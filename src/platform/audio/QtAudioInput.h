@@ -59,7 +59,7 @@ private:
     void processOutputChunk(const QByteArray &pcm);
     void appendPreRoll(const QByteArray &pcm);
     void flushPreRoll();
-    void flushPendingPostRoll();
+    void flushTail();
     bool sourceMatches(const AudioCaptureSettings &settings) const;
 
     QMediaDevices m_mediaDevices;

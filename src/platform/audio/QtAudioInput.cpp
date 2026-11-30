@@ -342,8 +342,8 @@ void QtAudioInput::finishStop()
     }
     if (m_captureSettings.vadEnabled) {
         const quint64 capture = m_captureId;
-        flushPendingPostRoll();
-        // A handler of the post-roll may have aborted or started again.
+        flushTail();
+        // A handler of the final audio may have aborted or started again.
         if (capture != m_captureId) {
             return;
         }
@@ -414,10 +414,19 @@ void QtAudioInput::keepSilence()
 
 void QtAudioInput::applySettings(const AudioCaptureSettings &settings)
 {
+    const bool wasGating = m_captureSettings.vadEnabled;
     m_captureSettings = settings;
     m_captureSettings.vadEnabled = settings.vadEnabled && !m_keepsSilence;
     m_gate.setSizes(bytesForMs(settings.preRollMs), bytesForMs(settings.postRollMs));
     if (m_capture != Capture::Off) {
+        // Audio now skips the gate, so what it holds goes out first. A starting
+        // capture sends its lead-in once it has started.
+        if (wasGating && !m_captureSettings.vadEnabled && m_capture != Capture::Starting) {
+            const QByteArray held = m_gate.takeHeld();
+            if (!held.isEmpty()) {
+                emit audioChunk(held);
+            }
+        }
         return;
     }
     if (settings.mode == QStringLiteral("warm")) {
@@ -685,11 +694,11 @@ void QtAudioInput::flushPreRoll()
     }
 }
 
-void QtAudioInput::flushPendingPostRoll()
+void QtAudioInput::flushTail()
 {
-    const QByteArray postRoll = m_gate.flushPostRoll();
-    if (m_capture != Capture::Off && !postRoll.isEmpty()) {
-        emit audioChunk(postRoll);
+    const QByteArray tail = m_gate.flushTail();
+    if (m_capture != Capture::Off && !tail.isEmpty()) {
+        emit audioChunk(tail);
     }
 }
 

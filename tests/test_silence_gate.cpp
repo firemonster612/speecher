@@ -6,6 +6,20 @@ using namespace speecher;
 
 namespace {
 
+// One 20 ms window at 16 kHz.
+constexpr int kWindowBytes = 640;
+
+QByteArray pcm(int samples, qint16 level)
+{
+    const QByteArray sample(reinterpret_cast<const char *>(&level), sizeof(level));
+    return sample.repeated(samples);
+}
+
+QByteArray pcmWindow(qint16 level)
+{
+    return pcm(kWindowBytes / int(sizeof(level)), level);
+}
+
 class SilenceGateTests : public QObject {
     Q_OBJECT
 
@@ -48,13 +62,6 @@ private slots:
     // silence, quieter than the threshold on average, still comes through.
     void judgesSpeechInWindows()
     {
-        const auto pcm = [](int samples, qint16 level) {
-            QByteArray bytes;
-            for (int i = 0; i < samples; ++i) {
-                bytes.append(reinterpret_cast<const char *>(&level), sizeof(level));
-            }
-            return bytes;
-        };
         const QByteArray silence = pcm(3200, 0);
         const QByteArray speech = pcm(640, 3000);
         // Shorter than a window, so it is judged with the speech before it.
@@ -64,6 +71,76 @@ private slots:
 
         SilenceGate gate;
         QCOMPARE(gate.passWindows(chunk, 640, 5).join(), speech + tail);
+    }
+
+    // Soft speech is quiet until a louder voice is learned. Only audio above
+    // the slider teaches the level, and the bar is an eighth of it: 1600
+    // teaches a bar of exactly 200, which outlives the capture.
+    void learnsTheLevelOnlyFromAudioAboveTheSlider()
+    {
+        SilenceGate gate;
+        QVERIFY(gate.passWindows(pcmWindow(400), kWindowBytes, 2).isEmpty());
+        QCOMPARE(gate.passWindows(pcmWindow(1600), kWindowBytes, 2).join(), pcmWindow(1600));
+        QCOMPARE(gate.passWindows(pcmWindow(400), kWindowBytes, 2).join(), pcmWindow(400));
+        QVERIFY(gate.passWindows(pcmWindow(199), kWindowBytes, 2).isEmpty());
+        gate.reset(false);
+        QCOMPARE(gate.passWindows(pcmWindow(200), kWindowBytes, 2).join(), pcmWindow(200));
+    }
+
+    // Gating that stops midway hands over what it held, even before speech,
+    // yet a later stop still sends the quiet ending of a capture that heard
+    // speech.
+    void handsOverHeldAudioButKeepsTheHeardSpeech()
+    {
+        SilenceGate gate;
+        gate.setSizes(8, 6);
+        gate.holdQuiet("qq");
+        QCOMPARE(gate.takeHeld(), QByteArray("qq"));
+
+        gate.pass("ss", true);
+        QVERIFY(gate.pass("abcd", false).isEmpty());
+        // Settings that shrink the post-roll don't cut what it held.
+        gate.setSizes(8, 2);
+        QCOMPARE(gate.takeHeld(), QByteArray("abcd"));
+        QVERIFY(gate.pass("ef", false).isEmpty());
+        QCOMPARE(gate.flushTail(), QByteArray("ef"));
+    }
+
+    void capsTheLearnedThresholdAtTheSlider()
+    {
+        SilenceGate gate;
+        const QByteArray loud = pcmWindow(29491);
+        const QByteArray speech = pcmWindow(819);
+
+        QCOMPARE(gate.passWindows(loud, kWindowBytes, 2).join(), loud);
+        QCOMPARE(gate.passWindows(speech, kWindowBytes, 2).join(), speech);
+    }
+
+    void flushesQuietAtStopAfterSpeech()
+    {
+        SilenceGate gate;
+        gate.setSizes(8, 6);
+        gate.pass("ss", true);
+        QVERIFY(gate.pass("abcd", false).isEmpty());
+        gate.holdQuiet("ef");
+        QCOMPARE(gate.flushTail(), QByteArray("abcdef"));
+
+        gate.reset(false);
+        gate.pass("ss", true);
+        QCOMPARE(gate.pass("efghijkl", false).join(), QByteArray("efghij"));
+        QVERIFY(gate.pass("mnop", false).isEmpty());
+        QCOMPARE(gate.flushTail(), QByteArray("klmnop"));
+        QVERIFY(gate.flushTail().isEmpty());
+
+        gate.reset(false);
+        gate.setSizes(8, 0);
+        gate.pass("ss", true);
+        QVERIFY(gate.pass("pq", false).isEmpty());
+        QCOMPARE(gate.flushTail(), QByteArray("pq"));
+
+        gate.reset(false);
+        QVERIFY(gate.pass("qrst", false).isEmpty());
+        QVERIFY(gate.flushTail().isEmpty());
     }
 };
 
