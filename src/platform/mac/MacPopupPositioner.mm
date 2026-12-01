@@ -10,6 +10,8 @@
 
 #import <AppKit/AppKit.h>
 
+#include <algorithm>
+
 namespace speecher {
 
 namespace {
@@ -72,6 +74,51 @@ public:
     }
 };
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 11, 0) // QNativeInterface::QCocoaScreen
+
+// Whether the screen's display is gone: AppKit no longer lists it, or
+// CGDisplayIsOnline calls it offline (0) or disconnected (-1), the rule
+// QCocoaScreen::isOnline draws by.
+bool isGone(QScreen *screen)
+{
+    // Null under the offscreen platform (tests).
+    auto *cocoa = screen->nativeInterface<QNativeInterface::QCocoaScreen>();
+    if (!cocoa) {
+        return false;
+    }
+    NSScreen *native = cocoa->nativeScreen();
+    if (!native) {
+        return true;
+    }
+    const boolean_t online = CGDisplayIsOnline([native.deviceDescription[@"NSScreenNumber"] unsignedIntValue]);
+    return !online || online == boolean_t(-1);
+}
+
+// While a Mac sleeps, macOS swaps its displays for a temporary one, and at
+// wake Qt can miss that display going away. Qt then keeps a screen whose
+// display is gone, and defers every draw of a window on it ("Display
+// requested for non-online display"), so the popup shows but stays empty
+// until Speecher restarts. Qt rereads the displays on this notification and
+// moves windows off the ones that are gone.
+void rereadScreensIfOneIsGone()
+{
+    if (std::ranges::none_of(QGuiApplication::screens(), isGone)) {
+        return;
+    }
+    // With no display online, rereading would leave Qt no screen at all, and
+    // Qt crashes showing a window then.
+    uint32_t online = 0;
+    if (CGGetOnlineDisplayList(0, nullptr, &online) != kCGErrorSuccess || online == 0) {
+        return;
+    }
+    qWarning().noquote() << "Qt still lists a display that is gone, so the dictation popup "
+                            "would not draw; rereading the displays.";
+    [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidChangeScreenParametersNotification
+                                                      object:NSApp];
+}
+
+#endif
+
 } // namespace
 
 MacPopupPositioner::MacPopupPositioner(QObject *parent)
@@ -95,6 +142,14 @@ void MacPopupPositioner::configurePopup(PopupSurface &surface)
     }
     harden(handle);
     handle->installEventFilter(new Rehardener(handle));
+}
+
+void MacPopupPositioner::positionBottomCenter(PopupSurface &surface)
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 11, 0)
+    rereadScreensIfOneIsGone();
+#endif
+    FallbackPopupPositioner::positionBottomCenter(surface);
 }
 
 } // namespace speecher
