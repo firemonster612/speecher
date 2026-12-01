@@ -1,0 +1,58 @@
+2026-12-01T14:11:50.575Z info Adding QCocoaScreen(0x600003f75200, "Unknown Display", Sleeping, QRect(0,0 1280x800), dpr=1, displayId=1535231424, <NSScreen: 0x7f9cb8b078b0>) as new primary screen
+2026-12-01T14:12:03.340Z info state changed state=starting messagePresent=0
+2026-12-01T14:12:03.344Z warning Qt still lists a display that is gone, so the dictation popup would not draw; rereading the displays.
+2026-12-01T14:12:03.344Z info Adding QCocoaScreen(0x600003f7ef40, "Unknown Display", QRect(0,0 1280x800), dpr=1, displayId=1535231424, <NSScreen: 0x7f9cb89f8d90>) as new primary screen
+2026-12-01T14:12:03.344Z info Removing  QCocoaScreen(0x600003f75200, "Unknown Display", Offline, QRect(0,0 1280x800), dpr=1, displayId=4)
+2026-12-01T14:12:03.617Z info state changed state=listening messagePresent=0
+2026-12-01T14:12:06.829Z info state changed state=stopping messagePresent=0
+2026-12-01T14:12:07.734Z info state changed state=refining messagePresent=0
+2026-12-01T14:12:09.649Z info state changed state=delivering messagePresent=0
+2026-12-01T14:12:09.688Z info deliverFinal length= 60
+2026-12-01T14:12:10.222Z info state changed state=idle messagePresent=0
+2026-12-01T14:12:23.079Z info state changed state=starting messagePresent=0
+2026-12-01T14:12:23.082Z warning Qt still lists a display that is gone, so the dictation popup would not draw; rereading the displays.
+2026-12-01T14:12:23.082Z info Adding QCocoaScreen(0x600003f2adc0, "Unknown Display", QRect(0,0 1280x800), dpr=1, displayId=1535231424, <NSScreen: 0x7f9cb89f8d90>) as new primary screen
+2026-12-01T14:12:23.082Z info Removing  QCocoaScreen(0x600003f7ef40, "Unknown Display", Offline, QRect(0,0 1280x800), dpr=1, displayId=4)
+2026-12-01T14:12:23.112Z info state changed state=listening messagePresent=0
+2026-12-01T14:12:26.489Z info state changed state=stopping messagePresent=0
+2026-12-01T14:12:27.411Z info state changed state=refining messagePresent=0
+2026-12-01T14:12:29.518Z info state changed state=delivering messagePresent=0
+2026-12-01T14:12:29.519Z info deliverFinal length= 60
+2026-12-01T14:12:30.089Z info state changed state=idle messagePresent=0
+2026-12-01T14:12:43.489Z info state changed state=starting messagePresent=0
+2026-12-01T14:12:43.491Z warning Qt still lists a display that is gone, so the dictation popup would not draw; rereading the displays.
+2026-12-01T14:12:43.491Z info Adding QCocoaScreen(0x600003f2b900, "Unknown Display", QRect(0,0 1280x800), dpr=1, displayId=1535231424, <NSScreen: 0x7f9cb89f8d90>) as new primary screen
+2026-12-01T14:12:43.491Z info Removing  QCocoaScreen(0x600003f2adc0, "Unknown Display", Offline, QRect(0,0 1280x800), dpr=1, displayId=4)
+2026-12-01T14:12:43.508Z info state changed state=listening messagePresent=0
+2026-12-01T14:12:46.873Z info state changed state=stopping messagePresent=0
+2026-12-01T14:12:47.795Z info state changed state=refining messagePresent=0
+2026-12-01T14:12:49.696Z info state changed state=delivering messagePresent=0
+2026-12-01T14:12:49.737Z info deliverFinal length= 60
+2026-12-01T14:12:50.353Z info state changed state=idle messagePresent=0
+2026-12-01T14:13:04.123Z info state changed state=starting messagePresent=0
+2026-12-01T14:13:04.125Z warning Qt still lists a display that is gone, so the dictation popup would not draw; rereading the displays.
+2026-12-01T14:13:04.125Z info Adding QCocoaScreen(0x600003f37000, "Unknown Display", QRect(0,0 1280x800), dpr=1, displayId=1535231424, <NSScreen: 0x7f9cb89f8d90>) as new primary screen
+2026-12-01T14:13:04.125Z info Removing  QCocoaScreen(0x600003f2b900, "Unknown Display", Offline, QRect(0,0 1280x800), dpr=1, displayId=4)
+2026-12-01T14:13:04.138Z info state changed state=listening messagePresent=0
+2026-12-01T14:13:07.557Z info state changed state=stopping messagePresent=0
+2026-12-01T14:13:08.507Z info state changed state=refining messagePresent=0
+2026-12-01T14:13:10.609Z info state changed state=delivering messagePresent=0
+2026-12-01T14:13:10.661Z info deliverFinal length= 60
+2026-12-01T14:13:11.185Z info state changed state=idle messagePresent=0
+2026-12-01T14:13:24.527Z info state changed state=starting messagePresent=0
+2026-12-01T14:13:24.529Z warning Qt still lists a display that is gone, so the dictation popup would not draw; rereading the displays.
+2026-12-01T14:13:24.529Z info Adding QCocoaScreen(0x600003f2eac0, "Unknown Display", QRect(0,0 1280x800), dpr=1, displayId=1535231424, <NSScreen: 0x7f9cb89f8d90>) as new primary screen
+2026-12-01T14:13:24.530Z info Removing  QCocoaScreen(0x600003f37000, "Unknown Display", Offline, QRect(0,0 1280x800), dpr=1, displayId=4)
+2026-12-01T14:13:24.542Z info state changed state=listening messagePresent=0
+2026-12-01T14:13:27.926Z info state changed state=stopping messagePresent=0
+2026-12-01T14:13:28.853Z info state changed state=refining messagePresent=0
+2026-12-01T14:13:30.755Z info state changed state=delivering messagePresent=0
+2026-12-01T14:13:30.755Z info deliverFinal length= 60
+2026-12-01T14:13:31.388Z info state changed state=idle messagePresent=0
+2026-12-01T14:13:33.111Z info state changed state=starting messagePresent=0
+2026-12-01T14:13:33.126Z info state changed state=listening messagePresent=0
+2026-12-01T14:13:36.524Z info state changed state=stopping messagePresent=0
+2026-12-01T14:13:37.448Z info state changed state=refining messagePresent=0
+2026-12-01T14:13:39.552Z info state changed state=delivering messagePresent=0
+2026-12-01T14:13:39.586Z info deliverFinal length= 60
+2026-12-01T14:13:40.163Z info state changed state=idle messagePresent=0

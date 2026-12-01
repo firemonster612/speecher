@@ -1,0 +1,34 @@
+2026-12-01T13:49:33.798Z info Updating screens with 1 online displays: QList(1535231424)
+2026-12-01T13:49:33.799Z info Adding QCocoaScreen(0x60000163d440, "Unknown Display", QRect(0,0 1280x800), dpr=1, displayId=1535231424, <NSScreen: 0x7fa22390b3e0>) as new primary screen
+2026-12-01T13:49:34.364Z info Updating screens with 1 online displays: QList(1535231424)
+2026-12-01T13:49:35.113Z info Updating screens with 1 online displays: QList(1535231424)
+2026-12-01T13:49:35.114Z info Updating screens with 1 online displays: QList(1535231424)
+2026-12-01T13:49:37.405Z info state changed state=starting messagePresent=0
+2026-12-01T13:49:37.579Z info state changed state=listening messagePresent=0
+2026-12-01T13:49:39.778Z info state changed state=stopping messagePresent=0
+2026-12-01T13:49:40.685Z info state changed state=refining messagePresent=0
+2026-12-01T13:49:42.613Z info state changed state=delivering messagePresent=0
+2026-12-01T13:49:42.614Z info deliverFinal length= 60
+2026-12-01T13:49:43.177Z info state changed state=idle messagePresent=0
+2026-12-01T13:49:49.809Z info state changed state=starting messagePresent=0
+2026-12-01T13:49:49.814Z warning Display requested for non-online display QCocoaScreen(0x60000163d440, "Unknown Display", Offline, QRect(0,0 1280x800), dpr=1, displayId=4) Deferring to next runloop pass
+2026-12-01T13:49:49.825Z warning Display requested for non-online display QCocoaScreen(0x60000163d440, "Unknown Display", Offline, QRect(0,0 1280x800), dpr=1, displayId=4) Deferring to next runloop pass
+2026-12-01T13:49:49.858Z warning Display requested for non-online display QCocoaScreen(0x60000163d440, "Unknown Display", Offline, QRect(0,0 1280x800), dpr=1, displayId=4) Deferring to next runloop pass
+2026-12-01T13:49:49.913Z info state changed state=listening messagePresent=0
+2026-12-01T13:49:54.892Z warning Display requested for non-online display QCocoaScreen(0x60000163d440, "Unknown Display", Offline, QRect(0,0 1280x800), dpr=1, displayId=4) Deferring to next runloop pass
+2026-12-01T13:49:59.096Z info state changed state=stopping messagePresent=0
+2026-12-01T13:49:59.958Z warning Display requested for non-online display QCocoaScreen(0x60000163d440, "Unknown Display", Offline, QRect(0,0 1280x800), dpr=1, displayId=4) Deferring to next runloop pass
+2026-12-01T13:50:00.002Z info state changed state=refining messagePresent=0
+2026-12-01T13:50:02.009Z info state changed state=delivering messagePresent=0
+2026-12-01T13:50:02.032Z info deliverFinal length= 60
+2026-12-01T13:50:02.607Z info state changed state=idle messagePresent=0
+2026-12-01T13:50:05.725Z warning Display requested for non-online display QCocoaScreen(0x60000163d440, "Unknown Display", Offline, QRect(0,0 1280x800), dpr=1, displayId=4) Deferring to next runloop pass
+2026-12-01T13:50:09.844Z info state changed state=starting messagePresent=0
+2026-12-01T13:50:09.919Z info state changed state=listening messagePresent=0
+2026-12-01T13:50:12.092Z warning Display requested for non-online display QCocoaScreen(0x60000163d440, "Unknown Display", Offline, QRect(0,0 1280x800), dpr=1, displayId=4) Deferring to next runloop pass
+2026-12-01T13:50:18.442Z warning Display requested for non-online display QCocoaScreen(0x60000163d440, "Unknown Display", Offline, QRect(0,0 1280x800), dpr=1, displayId=4) Deferring to next runloop pass
+2026-12-01T13:50:20.196Z info state changed state=stopping messagePresent=0
+2026-12-01T13:50:21.104Z info state changed state=refining messagePresent=0
+2026-12-01T13:50:23.009Z info state changed state=delivering messagePresent=0
+2026-12-01T13:50:23.014Z info deliverFinal length= 60
+2026-12-01T13:50:23.546Z info state changed state=idle messagePresent=0
