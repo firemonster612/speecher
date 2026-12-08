@@ -1,0 +1,53 @@
+#pragma once
+
+#include "core/CloudSpeechServices.h"
+#include "providers/UploadSpeechTranscriber.h"
+
+namespace speecher {
+
+// What one upload to a cloud speech service carries besides the audio.
+struct CloudSpeechInput {
+    // The origin requests go to (cloudServiceAddress).
+    QString address;
+    QString key;
+    // Empty sends none.
+    QString model;
+    // A SpeechSettings::language.
+    QString spokenLanguage;
+    // The spellings, within the service's limits (cloudVocabularyTerms).
+    QStringList terms;
+    // In a recording, the end of the text heard before this audio.
+    QString context;
+};
+
+// The request for 16 kHz mono pcm, as the service's row describes it.
+SpeechUpload cloudSpeechUpload(const CloudSpeechService &service, const CloudSpeechInput &input,
+                               const QByteArray &pcm16kMono);
+
+// The text at the row's textPath, empty where a list on the way is empty
+// (no words heard), or nothing when the answer has no transcript there.
+std::optional<QString> cloudSpeechTranscript(const CloudSpeechService &service, const QByteArray &body);
+
+// Transcription through one cloud speech service: its key, address and
+// model from the settings, its request from its row. See
+// UploadSpeechTranscriber.
+class CloudSpeechTranscriber final : public UploadSpeechTranscriber {
+    Q_OBJECT
+
+public:
+    explicit CloudSpeechTranscriber(const CloudSpeechService &service, QObject *parent = nullptr,
+                                    int inactivityTimeoutMs = 60000, int deadlineMs = 300000);
+
+    std::optional<ProviderFailure> prepare(const SpeechSettings &settings, const AccountSettings &accounts) override;
+
+protected:
+    void readSettings(const SpeechSettings &settings) override;
+    SpeechUpload upload(const QByteArray &pcm, const QString &context) const override;
+    std::optional<QString> transcript(const QByteArray &body) const override;
+
+private:
+    const CloudSpeechService &m_service;
+    CloudSpeechInput m_input;
+};
+
+} // namespace speecher

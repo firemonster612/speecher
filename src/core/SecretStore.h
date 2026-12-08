@@ -33,7 +33,11 @@ public:
         OpenAiApiKey,
         CliproxyApiKey,
         SpeechEndpointKey,
-        RefinementEndpointKey, // Last: sizes the cache.
+        RefinementEndpointKey,
+        // Every cloud speech service's key in one JSON object by service id
+        // (parseCloudSpeechKeys): read and changed one service at a time
+        // through cloudSpeechKey and saveCloudSpeechKey.
+        CloudSpeechKeys, // Last: sizes the cache.
     };
     Q_ENUM(Secret)
 
@@ -97,6 +101,15 @@ public:
     // The settings keys of the deletion markers (deletionPending) in the
     // settings file, each hiding a key the keyring kept.
     QStringList deletionMarkers() const;
+
+    // One cloud speech service's key, as secret() reads them all.
+    QString cloudSpeechKey(const QString &serviceId);
+    // Asks for the service's key to be key, trimmed, and every other
+    // service's to stay; an empty key clears it, and clears the secret once
+    // no service has one. Answers as saveSecret. Nothing while the store
+    // doesn't know the keys it would keep (isSecretKnown), as before the
+    // keyring answers a read: saving then could drop them.
+    std::optional<quint64> saveCloudSpeechKey(const QString &serviceId, const QString &key);
 
     QString apiKey();
     // Unlike saveSecret, refuses to fall back to the settings file.
@@ -250,7 +263,7 @@ private:
     std::optional<QString> m_removalError;
     // What afterWrites calls once the writes settle.
     std::function<void()> m_afterWrites;
-    mutable std::array<SecretState, size_t(Secret::RefinementEndpointKey) + 1> m_cache;
+    mutable std::array<SecretState, size_t(Secret::CloudSpeechKeys) + 1> m_cache;
 };
 
 } // namespace speecher

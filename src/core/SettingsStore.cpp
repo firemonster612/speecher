@@ -1,4 +1,6 @@
 #include "core/SettingsStore.h"
+
+#include "core/CloudSpeechServices.h"
 #include "core/EndpointSettings.h"
 #include "core/EndpointUrl.h"
 #include "core/DeliverySteps.h"
@@ -305,10 +307,10 @@ AppSettings SettingsStore::dictationSnapshot() const
 
 namespace {
 
-// A keyring key and the field of the settings it fills.
+// A keyring key and how its value fills the settings.
 struct ProviderSecret {
     SecretStore::Secret secret;
-    QString &(*field)(AppSettings &);
+    void (*fill)(AppSettings &, const QString &value);
 };
 
 // The keyring keys a provider reads in a role that the snapshot has not read.
@@ -321,14 +323,20 @@ QList<ProviderSecret> unreadProviderSecrets(const AppSettings &settings, Provide
     QList<ProviderSecret> secrets;
     // Speech uses local OAuth account files, never the remote proxy API key.
     if (role == ProviderRole::Speech && endpoint) {
-        secrets.append({Secret::SpeechEndpointKey, [](AppSettings &s) -> QString & { return s.speech.server.apiKey; }});
+        secrets.append({Secret::SpeechEndpointKey,
+                        [](AppSettings &s, const QString &value) { s.speech.server.apiKey = value; }});
+    }
+    if (role == ProviderRole::Speech && provider == ProviderId::Cloud) {
+        secrets.append({Secret::CloudSpeechKeys, [](AppSettings &s, const QString &value) {
+                            s.speech.cloudKeys = parseCloudSpeechKeys(value);
+                        }});
     }
     const RefinementSettings &refinement = settings.refinement;
     const bool refines = role == ProviderRole::Refinement;
     const auto endpointKey = SecretStore::settingsKey(Secret::RefinementEndpointKey);
     if (refines && endpoint) {
-        secrets.append(
-            {Secret::RefinementEndpointKey, [](AppSettings &s) -> QString & { return s.refinement.server.apiKey; }});
+        secrets.append({Secret::RefinementEndpointKey,
+                        [](AppSettings &s, const QString &value) { s.refinement.server.apiKey = value; }});
     }
     // The server needs the proxy's key only once its own is known to be
     // empty, as refinementEndpointKey picks.
@@ -338,7 +346,8 @@ QList<ProviderSecret> unreadProviderSecrets(const AppSettings &settings, Provide
         && ((provider == ProviderId::OpenAi && settings.accounts.openAiAuthMode == OpenAiAuthMode::Cliproxy)
             || (provider == ProviderId::Anthropic && settings.accounts.anthropicAuthMode == AnthropicAuthMode::Cliproxy));
     if (refines && (endpointProxyKey || remoteProxy)) {
-        secrets.append({Secret::CliproxyApiKey, [](AppSettings &s) -> QString & { return s.accounts.cliproxyApiKey; }});
+        secrets.append({Secret::CliproxyApiKey,
+                        [](AppSettings &s, const QString &value) { s.accounts.cliproxyApiKey = value; }});
     }
     secrets.removeIf([&settings](const ProviderSecret &secret) {
         return !settings.unreadSecretKeys.contains(SecretStore::settingsKey(secret.secret));
@@ -364,9 +373,9 @@ QString SettingsStore::resolveProviderSecrets(AppSettings &settings, ProviderRol
     // endpoint's own key decides whether the proxy's is needed.
     for (QList<ProviderSecret> unread = unreadProviderSecrets(settings, role, providerId); !unread.isEmpty();
          unread = unreadProviderSecrets(settings, role, providerId)) {
-        const auto &[secret, field] = unread.first();
-        QString &value = field(settings);
-        value = source.secrets()->secret(secret);
+        const auto &[secret, fill] = unread.first();
+        const QString value = source.secrets()->secret(secret);
+        fill(settings, value);
         if (const QString failure = source.secrets()->readFailure(secret); value.isEmpty() && !failure.isEmpty()) {
             return failure;
         }
@@ -389,6 +398,7 @@ AppSettings SettingsStore::snapshotReading(bool waitForKeyring) const
     settings.accounts.cliproxyApiKey = read(SecretStore::Secret::CliproxyApiKey);
     settings.refinement.server.apiKey = read(SecretStore::Secret::RefinementEndpointKey);
     settings.speech.server.apiKey = read(SecretStore::Secret::SpeechEndpointKey);
+    settings.speech.cloudKeys = parseCloudSpeechKeys(read(SecretStore::Secret::CloudSpeechKeys));
     return settings;
 }
 

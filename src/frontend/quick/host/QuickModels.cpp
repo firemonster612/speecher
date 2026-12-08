@@ -44,6 +44,8 @@ QString problemState(FallbackProblem problem)
         return QStringLiteral("noRunner");
     case FallbackProblem::NoServer:
         return QStringLiteral("noServer");
+    case FallbackProblem::NoKey:
+        return QStringLiteral("noKey");
     case FallbackProblem::CheckFailed:
         return QStringLiteral("checkFailed");
     case FallbackProblem::SpokenLanguage:

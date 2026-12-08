@@ -1,5 +1,6 @@
 #include "core/SecretStore.h"
 
+#include "core/CloudSpeechServices.h"
 #include "core/SettingsStore.h"
 #include "core/settings/SettingsKeys.h"
 
@@ -42,8 +43,9 @@ const SecretEntry secretEntries[] = {
     {SecretStore::Secret::CliproxyApiKey, "cliproxy-api-key", SettingsKeys::CliproxyApiKey},
     {SecretStore::Secret::SpeechEndpointKey, "speech-endpoint-key", SettingsKeys::SpeechEndpointApiKey},
     {SecretStore::Secret::RefinementEndpointKey, "refinement-endpoint-key", SettingsKeys::RefinementEndpointApiKey},
+    {SecretStore::Secret::CloudSpeechKeys, "cloud-speech-keys", SettingsKeys::CloudSpeechKeys},
 };
-static_assert(std::size(secretEntries) == size_t(SecretStore::Secret::RefinementEndpointKey) + 1);
+static_assert(std::size(secretEntries) == size_t(SecretStore::Secret::CloudSpeechKeys) + 1);
 
 const SecretEntry &entryFor(SecretStore::Secret secret)
 {
@@ -556,6 +558,25 @@ bool SecretStore::commit(Secret secret)
     }
     m_lastError = QStringLiteral("Could not save the settings file %1").arg(m_settings->raw().fileName());
     return false;
+}
+
+QString SecretStore::cloudSpeechKey(const QString &serviceId)
+{
+    return parseCloudSpeechKeys(secret(Secret::CloudSpeechKeys)).value(serviceId);
+}
+
+std::optional<quint64> SecretStore::saveCloudSpeechKey(const QString &serviceId, const QString &key)
+{
+    // The value asked for last, so a save waiting its turn keeps another
+    // service's key saved just before. Reading it first settles what the
+    // settings file alone can tell.
+    const QString stored = cachedSecret(Secret::CloudSpeechKeys);
+    if (!isSecretKnown(Secret::CloudSpeechKeys)) {
+        return std::nullopt;
+    }
+    QMap<QString, QString> keys = parseCloudSpeechKeys(stored);
+    keys.insert(serviceId, key.trimmed());
+    return saveSecret(Secret::CloudSpeechKeys, storedCloudSpeechKeys(keys));
 }
 
 QString SecretStore::apiKey()

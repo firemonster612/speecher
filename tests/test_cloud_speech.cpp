@@ -1,0 +1,909 @@
+#include "common/test_prelude.h"
+#include "common/test_http.h"
+#include "common/test_secrets.h"
+#include "common/test_settings_paths.h"
+#include "app/LocalSetup.h"
+#include "core/CloudSpeechServices.h"
+#include "core/ProviderRatings.h"
+#include "core/ProviderReadiness.h"
+#include "core/settings/SettingsKeys.h"
+#include "core/settings/SpokenLanguages.h"
+#include "dictation/DictationPlan.h"
+#include "providers/CloudSpeechRequest.h"
+#include "providers/CustomEndpoints.h"
+#include "providers/EndpointSpeechTranscriber.h"
+
+#include <QHttpMultiPart>
+#include <QJsonArray>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QScopeGuard>
+#include <QSignalSpy>
+
+using namespace speecher::test;
+
+// Every cloud speech service is tested against a fake server only: none was
+// called for real. Each row asserts the request as the service's own
+// documentation gives it (CloudSpeechServices.cpp names the pages).
+
+namespace {
+
+const QStringList kTerms{QStringLiteral("Speecher"), QStringLiteral("Kubernetes, Helm"), QStringLiteral("a <b>")};
+const QString kPrompt = QStringLiteral("prompt=Speecher, Kubernetes, Helm, a <b>");
+
+// The speech settings a dictation through the service runs with: its key,
+// the fake server as its address, German, and the terms above.
+SpeechSettings cloudSettings(const QString &id, const QString &origin)
+{
+    SpeechSettings speech;
+    speech.services.order = {id};
+    speech.language = QStringLiteral("de");
+    speech.vocabulary = kTerms;
+    speech.cloudKeys.insert(id, QStringLiteral("key-") + id);
+    speech.cloudAddresses.insert(id, origin);
+    return speech;
+}
+
+void dictate(SpeechTranscriber &transcriber, const SpeechSettings &speech, quint64 attempt = 1)
+{
+    transcriber.startAttempt(attempt, speech, {});
+    transcriber.sendAudio(attempt, QByteArray(640, '\0'));
+    transcriber.finishInput(attempt);
+}
+
+QByteArray headersOf(const QByteArray &request)
+{
+    return request.left(request.indexOf("\r\n\r\n")).toLower();
+}
+
+QByteArray bodyOf(const QByteArray &request)
+{
+    return request.mid(request.indexOf("\r\n\r\n") + 4);
+}
+
+QByteArray headerValue(const QByteArray &headers, const QByteArray &name)
+{
+    for (const QByteArray &line : headers.split('\n')) {
+        if (line.toLower().startsWith(name.toLower() + ':')) {
+            return line.mid(name.size() + 1).trimmed();
+        }
+    }
+    return {};
+}
+
+// A value as the expectations write it: a WAV as <wav>, base64 too.
+QString shown(const QByteArray &value)
+{
+    if (value.startsWith("RIFF") || QByteArray::fromBase64(value).startsWith("RIFF")) {
+        return QStringLiteral("<wav>");
+    }
+    return QString::fromUtf8(value);
+}
+
+// JSON with the base64 WAV of an input part shown as <wav>, compact.
+QString shownJson(const QByteArray &body)
+{
+    QJsonObject object = QJsonDocument::fromJson(body).object();
+    QJsonArray input = object.value(QStringLiteral("input")).toArray();
+    for (int i = 0; i < input.size(); ++i) {
+        QJsonObject part = input.at(i).toObject();
+        part.insert(QStringLiteral("data"), shown(part.value(QStringLiteral("data")).toString().toLatin1()));
+        input.replace(i, part);
+    }
+    if (!input.isEmpty()) object.insert(QStringLiteral("input"), input);
+    return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
+}
+
+// What a request carried, in order: each multipart part as
+// "name=value", with " (type)" after the name for a part with a content
+// type, or the whole body as "body (type)=value".
+QStringList sentParts(const QByteArray &request)
+{
+    const QByteArray headers = request.left(request.indexOf("\r\n\r\n"));
+    const QByteArray contentType = headerValue(headers, "content-type");
+    const QByteArray body = bodyOf(request);
+    if (!contentType.startsWith("multipart/form-data")) {
+        const QString value = contentType == "application/json" ? shownJson(body) : shown(body);
+        return {QStringLiteral("body (%1)=%2").arg(QString::fromLatin1(contentType), value)};
+    }
+    const QByteArray boundary = "--" + contentType.mid(contentType.indexOf("boundary=") + 9).replace("\"", "");
+    QStringList parts;
+    qsizetype at = body.indexOf(boundary);
+    while (at >= 0) {
+        const qsizetype start = at + boundary.size() + 2;
+        const qsizetype next = body.indexOf(boundary, start);
+        if (next < 0) break;
+        const QByteArray part = body.mid(start, next - start - 2);
+        const QByteArray partHeaders = part.left(part.indexOf("\r\n\r\n"));
+        const QByteArray value = part.mid(part.indexOf("\r\n\r\n") + 4);
+        const QByteArray disposition = headerValue(partHeaders, "content-disposition");
+        const qsizetype nameAt = disposition.indexOf("name=\"") + 6;
+        const QString name = QString::fromUtf8(disposition.mid(nameAt, disposition.indexOf('"', nameAt) - nameAt));
+        const QByteArray type = headerValue(partHeaders, "content-type");
+        parts.append(type.isEmpty() ? QStringLiteral("%1=%2").arg(name, shown(value))
+                                    : QStringLiteral("%1 (%2)=%3").arg(name, QString::fromLatin1(type), shown(value)));
+        at = next;
+    }
+    return parts;
+}
+
+// Set by the ctest that runs the suites against a real keyring.
+bool privateKeyring()
+{
+    return qEnvironmentVariableIntValue("SPEECHER_TEST_PRIVATE_KEYRING") == 1;
+}
+
+QByteArray json(const char *text)
+{
+    return QByteArray(text);
+}
+
+} // namespace
+
+class CloudSpeechTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void theTableHasEveryServiceOnce()
+    {
+        QStringList ids;
+        for (const CloudSpeechService &service : cloudSpeechServices()) {
+            QVERIFY2(!ids.contains(service.id), qPrintable(service.id));
+            ids.append(service.id);
+            QCOMPARE(parseProviderId(service.id), std::optional(ProviderId::Cloud));
+            QVERIFY(isChainProviderId(ProviderRole::Speech, service.id));
+            QVERIFY(!isChainProviderId(ProviderRole::Refinement, service.id));
+            QVERIFY(!service.keyUrl.isEmpty());
+        }
+        QCOMPARE(ids, (QStringList{"openai-api", "groq", "deepgram", "assemblyai", "elevenlabs", "openrouter", "mistral",
+                                   "xai", "gemini", "azure-speech", "cohere", "azure-openai", "together", "deepinfra",
+                                   "speechmatics"}));
+        // "openai" stays the cleanup service that signs in with ChatGPT.
+        QCOMPARE(parseProviderId(QStringLiteral("openai")), std::optional(ProviderId::OpenAi));
+        QVERIFY(!findCloudSpeechService(QStringLiteral("openai")));
+    }
+
+    void everyServiceSendsItsDocumentedRequest_data()
+    {
+        QTest::addColumn<QString>("id");
+        QTest::addColumn<QByteArray>("route");
+        QTest::addColumn<QByteArray>("auth");
+        QTest::addColumn<QStringList>("parts");
+        QTest::addColumn<QByteArray>("response");
+
+        const QString wav = QStringLiteral("file (audio/wav)=<wav>");
+        const QByteArray text = httpResponse("200 OK", "application/json", "{\"text\":\" Hallo Welt \"}");
+        QTest::newRow("openai-api")
+            << QStringLiteral("openai-api") << QByteArray("POST /v1/audio/transcriptions")
+            << QByteArray("authorization: bearer key-openai-api")
+            << QStringList{wav, "model=gpt-transcribe", "languages[]=de", "keywords[]=Speecher",
+                           "keywords[]=Kubernetes, Helm"}
+            << httpResponse("200 OK", "application/json", "{\"text\":\"Hallo Welt\",\"languages\":[{\"code\":\"de\"}]}");
+        QTest::newRow("groq") << QStringLiteral("groq") << QByteArray("POST /openai/v1/audio/transcriptions")
+                              << QByteArray("authorization: bearer key-groq")
+                              << QStringList{wav, "model=whisper-large-v3-turbo", "language=de", kPrompt} << text;
+        QTest::newRow("deepgram")
+            << QStringLiteral("deepgram")
+            << QByteArray("POST /v1/listen?smart_format=true&model=nova-3&language=de&keyterm=Speecher"
+                          "&keyterm=Kubernetes%2C%20Helm&keyterm=a%20%3Cb%3E")
+            << QByteArray("authorization: token key-deepgram") << QStringList{"body (audio/wav)=<wav>"}
+            << httpResponse("200 OK", "application/json",
+                            "{\"metadata\":{},\"results\":{\"channels\":[{\"alternatives\":"
+                            "[{\"transcript\":\"Hallo Welt\",\"confidence\":0.99}]}]}}");
+        QTest::newRow("assemblyai")
+            << QStringLiteral("assemblyai") << QByteArray("POST /v1/transcribe")
+            << QByteArray("authorization: key-assemblyai")
+            << QStringList{"audio (audio/wav)=<wav>",
+                           "config (application/json)={\"keyterms_prompt\":[\"Speecher\",\"Kubernetes, Helm\",\"a <b>\"],"
+                           "\"language_codes\":[\"de\"]}"}
+            << httpResponse("200 OK", "application/json",
+                            "{\"text\":\"Hallo Welt\",\"llm_response\":\"Hallo, Welt!\",\"llm_error\":null}");
+        QTest::newRow("elevenlabs")
+            << QStringLiteral("elevenlabs") << QByteArray("POST /v1/speech-to-text") << QByteArray("xi-api-key: key-elevenlabs")
+            << QStringList{wav, "model_id=scribe_v3", "language_code=de", "keyterms=Speecher", "keyterms=Kubernetes, Helm"}
+            << httpResponse("200 OK", "application/json",
+                            "{\"language_code\":\"de\",\"language_probability\":0.98,\"text\":\"Hallo Welt\",\"words\":[]}");
+        QTest::newRow("openrouter") << QStringLiteral("openrouter") << QByteArray("POST /api/v1/audio/transcriptions")
+                                    << QByteArray("authorization: bearer key-openrouter")
+                                    << QStringList{wav, "model=openai/whisper-large-v3", "language=de", kPrompt}
+                                    << httpResponse("200 OK", "application/json",
+                                                    "{\"text\":\"Hallo Welt\",\"usage\":{\"seconds\":1,\"cost\":0}}");
+        QTest::newRow("mistral")
+            << QStringLiteral("mistral") << QByteArray("POST /v1/audio/transcriptions")
+            << QByteArray("authorization: bearer key-mistral")
+            << QStringList{wav, "model=voxtral-mini-transcribe-3", "language=de", "context_bias=Speecher",
+                           "context_bias=Kubernetes, Helm", "context_bias=a <b>"}
+            << httpResponse("200 OK", "application/json", "{\"text\":\"Hallo Welt\",\"language\":null,\"segments\":[]}");
+        // The file last: fields after it may be ignored.
+        QTest::newRow("xai") << QStringLiteral("xai") << QByteArray("POST /v1/stt") << QByteArray("authorization: bearer key-xai")
+                             << QStringList{"model=grok-voice-transcribe-2.0", "language=de", "keyterm=Speecher",
+                                            "keyterm=Kubernetes, Helm", "keyterm=a <b>", wav}
+                             << httpResponse("200 OK", "application/json",
+                                             "{\"text\":\"Hallo Welt\",\"language\":\"de\",\"duration\":1.0}");
+        QTest::newRow("gemini")
+            << QStringLiteral("gemini") << QByteArray("POST /v1beta/interactions") << QByteArray("x-goog-api-key: key-gemini")
+            << QStringList{"body (application/json)={\"generation_config\":{\"transcription_config\":{\"custom_vocabulary\":"
+                           "[\"Speecher\",\"Kubernetes, Helm\",\"a <b>\"],\"language_codes\":[\"de\"]}},\"input\":"
+                           "[{\"data\":\"<wav>\",\"mime_type\":\"audio/wav\",\"type\":\"audio\"}],"
+                           "\"model\":\"models/gemini-3.5-transcribe\"}"}
+            << httpResponse("200 OK", "application/json",
+                            "{\"id\":\"interactions/1\",\"status\":\"completed\",\"steps\":[{\"type\":\"model_output\","
+                            "\"content\":[{\"type\":\"text\",\"text\":\"Hallo Welt\"}]}]}");
+        QTest::newRow("azure-speech")
+            << QStringLiteral("azure-speech")
+            << QByteArray("POST /speechtotext/transcriptions:transcribe?api-version=2025-10-15")
+            << QByteArray("ocp-apim-subscription-key: key-azure-speech")
+            << QStringList{"audio (audio/wav)=<wav>",
+                           "definition={\"enhancedMode\":{\"enabled\":true,\"model\":\"MAI-Transcribe-2.5\"},"
+                           "\"locales\":[\"de\"],\"phraseList\":{\"phrases\":[\"Speecher\",\"Kubernetes, Helm\",\"a <b>\"]}}"}
+            << httpResponse("200 OK", "application/json",
+                            "{\"durationMilliseconds\":1000,\"combinedPhrases\":[{\"channel\":0,\"text\":\"Hallo Welt\"}],"
+                            "\"phrases\":[]}");
+        // Takes no vocabulary at all.
+        QTest::newRow("cohere") << QStringLiteral("cohere") << QByteArray("POST /v2/audio/transcriptions")
+                                << QByteArray("authorization: bearer key-cohere")
+                                << QStringList{wav, "model=cohere-transcribe-2.0", "language=de"} << text;
+        QTest::newRow("azure-openai") << QStringLiteral("azure-openai") << QByteArray("POST /openai/v1/audio/transcriptions")
+                                      << QByteArray("api-key: key-azure-openai")
+                                      << QStringList{wav, "model=gpt-transcribe", "language=de", kPrompt} << text;
+        // The model before the file.
+        QTest::newRow("together") << QStringLiteral("together") << QByteArray("POST /v1/audio/transcriptions")
+                                  << QByteArray("authorization: bearer key-together")
+                                  << QStringList{"model=openai/whisper-large-v3", "language=de", kPrompt, wav} << text;
+        QTest::newRow("deepinfra") << QStringLiteral("deepinfra") << QByteArray("POST /v1/openai/audio/transcriptions")
+                                   << QByteArray("authorization: bearer key-deepinfra")
+                                   << QStringList{wav, "model=openai/whisper-large-v3-turbo", "language=de", kPrompt}
+                                   << text;
+        QTest::newRow("speechmatics")
+            << QStringLiteral("speechmatics") << QByteArray("POST /v2/jobs?wait=50&format=txt")
+            << QByteArray("authorization: bearer key-speechmatics")
+            << QStringList{"data_file (audio/wav)=<wav>",
+                           "config={\"transcription_config\":{\"additional_vocab\":[{\"content\":\"Speecher\"},"
+                           "{\"content\":\"Kubernetes, Helm\"},{\"content\":\"a <b>\"}],\"language\":\"de\","
+                           "\"model\":\"melia-1\"},\"type\":\"transcription\"}"}
+            << httpResponse("201 Created", "application/json", "{\"id\":\"a1b2\",\"status\":\"done\",\"txt\":\"Hallo Welt\"}");
+    }
+
+    void everyServiceSendsItsDocumentedRequest()
+    {
+        QFETCH(QString, id);
+        QFETCH(QByteArray, route);
+        QFETCH(QByteArray, auth);
+        QFETCH(QStringList, parts);
+        QFETCH(QByteArray, response);
+        FakeServer server;
+        server.route(route, response);
+        CloudSpeechTranscriber transcriber(*findCloudSpeechService(id));
+        QSignalSpy transcript(&transcriber, &SpeechTranscriber::attemptTranscript);
+        QSignalSpy completed(&transcriber, &SpeechTranscriber::attemptCompleted);
+        QSignalSpy failed(&transcriber, &SpeechTranscriber::failed);
+        const SpeechSettings speech = cloudSettings(id, server.origin());
+        QCOMPARE(transcriber.prepare(speech, {}).has_value(), false);
+
+        dictate(transcriber, speech);
+
+        QTRY_COMPARE_WITH_TIMEOUT(completed.size() + failed.size(), 1, 3000);
+        QCOMPARE(server.requests.size(), 1);
+        const QByteArray request = server.requests.first();
+        QCOMPARE(request.left(request.indexOf(" HTTP/1.1")), route);
+        QVERIFY2(headersOf(request).contains("\r\n" + auth + "\r\n"), headersOf(request).constData());
+        QCOMPARE(sentParts(request), parts);
+        QCOMPARE(failed.size(), 0);
+        QCOMPARE(transcript.size(), 1);
+        QCOMPARE(transcript.first().at(1).toString(), QStringLiteral("Hallo Welt"));
+    }
+
+    // Automatic leaves the language to the service: no field, or the value
+    // the service needs to detect it.
+    void automaticLeavesTheLanguageToTheService_data()
+    {
+        QTest::addColumn<QString>("id");
+        QTest::addColumn<QString>("sent");
+        QTest::addColumn<QString>("notSent");
+        QTest::newRow("openai-api") << QStringLiteral("openai-api") << QString() << QStringLiteral("languages[]");
+        QTest::newRow("deepgram") << QStringLiteral("deepgram") << QStringLiteral("detect_language=true")
+                                  << QStringLiteral("&language=");
+        QTest::newRow("speechmatics") << QStringLiteral("speechmatics") << QStringLiteral("\"language\":\"multi\"")
+                                      << QString();
+        QTest::newRow("assemblyai") << QStringLiteral("assemblyai") << QString() << QStringLiteral("language_codes");
+        // Mistral refuses a code longer than two letters, so it detects.
+        QTest::newRow("mistral three letters") << QStringLiteral("mistral") << QString() << QStringLiteral("language");
+    }
+
+    void automaticLeavesTheLanguageToTheService()
+    {
+        QFETCH(QString, id);
+        QFETCH(QString, sent);
+        QFETCH(QString, notSent);
+        // The server records the request whatever it answers.
+        FakeServer server;
+        CloudSpeechTranscriber transcriber(*findCloudSpeechService(id));
+        SpeechSettings speech = cloudSettings(id, server.origin());
+        speech.language = id == QLatin1String("mistral") ? QStringLiteral("haw") : QStringLiteral("auto");
+        speech.vocabulary.clear();
+
+        dictate(transcriber, speech);
+
+        QTRY_COMPARE_WITH_TIMEOUT(server.requests.size(), 1, 3000);
+        const QByteArray request = server.requests.first();
+        const QString seen = QString::fromUtf8(request.left(request.indexOf("\r\n"))) + u'\n'
+            + sentParts(request).join(u'\n');
+        if (!sent.isEmpty()) QVERIFY2(seen.contains(sent), qPrintable(seen));
+        if (!notSent.isEmpty()) QVERIFY2(!seen.contains(notSent), qPrintable(seen));
+    }
+
+    // In a recording each utterance carries the end of the text before it
+    // where the service takes a prompt, after the terms where they go there.
+    void aRecordingSendsTheTextBeforeAsThePrompt()
+    {
+        const auto sent = [](const QString &id, const QStringList &terms) {
+            const CloudSpeechService &service = *findCloudSpeechService(id);
+            FakeServer server;
+            const CloudSpeechInput input{.address = server.origin(), .key = QStringLiteral("k"),
+                                         .terms = cloudVocabularyTerms(service, terms),
+                                         .context = QStringLiteral("Earlier words")};
+            const SpeechUpload upload = cloudSpeechUpload(service, input, QByteArray(320, '\0'));
+            QNetworkAccessManager network;
+            QNetworkReply *reply = upload.parts ? network.post(upload.request, upload.parts)
+                                                : network.post(upload.request, upload.body);
+            if (upload.parts) upload.parts->setParent(reply);
+            if (!QTest::qWaitFor([reply] { return reply->isFinished(); }, 3000)) return QStringList();
+            reply->deleteLater();
+            return server.requests.isEmpty() ? QStringList() : sentParts(server.requests.first());
+        };
+        QVERIFY(sent(QStringLiteral("groq"), {QStringLiteral("Speecher")})
+                    .contains(QStringLiteral("prompt=Speecher. Earlier words")));
+        QVERIFY(sent(QStringLiteral("openai-api"), {QStringLiteral("Speecher")})
+                    .contains(QStringLiteral("prompt=Earlier words")));
+        QVERIFY(!sent(QStringLiteral("deepgram"), {}).join(u'\n').contains(QStringLiteral("Earlier words")));
+    }
+
+    // A server error with the service's error body is worded with its
+    // message; an empty transcript is silence; a refused key fails for
+    // good, so the walk moves to the next service.
+    void eachStyleWordsServerErrors_data()
+    {
+        QTest::addColumn<QString>("id");
+        QTest::addColumn<QByteArray>("route");
+        QTest::addColumn<QByteArray>("response");
+        QTest::addColumn<QString>("message");
+        QTest::newRow("multipart, OpenAI's shape")
+            << QStringLiteral("openai-api") << QByteArray("POST /v1/audio/transcriptions")
+            << httpResponse("400 Bad Request", "application/json", "{\"error\":{\"message\":\"Invalid keyword\",\"code\":null}}")
+            << QStringLiteral("OpenAI API failed: Invalid keyword");
+        QTest::newRow("multipart, ElevenLabs' validation")
+            << QStringLiteral("elevenlabs") << QByteArray("POST /v1/speech-to-text")
+            << httpResponse("422 Unprocessable Entity", "application/json",
+                            "{\"detail\":[{\"loc\":[\"body\",\"model_id\"],\"msg\":\"Field required\",\"type\":\"missing\"}]}")
+            << QStringLiteral("ElevenLabs failed: Field required");
+        QTest::newRow("audio and config, AssemblyAI's problem")
+            << QStringLiteral("assemblyai") << QByteArray("POST /v1/transcribe")
+            << httpResponse("400 Bad Request", "application/json",
+                            "{\"status\":400,\"title\":\"Bad Request\",\"detail\":\"Unknown config field\"}")
+            << QStringLiteral("AssemblyAI failed: Unknown config field");
+        QTest::newRow("audio and config, Speechmatics' job")
+            << QStringLiteral("speechmatics") << QByteArray("POST /v2/jobs?wait=50&format=txt")
+            << httpResponse("400 Bad Request", "application/json",
+                            "{\"code\":400,\"error\":\"Job rejected\",\"detail\":\"Job config JSON is invalid\"}")
+            << QStringLiteral("Speechmatics failed: Job rejected: Job config JSON is invalid");
+        QTest::newRow("raw audio, Deepgram's")
+            << QStringLiteral("deepgram")
+            << QByteArray("POST /v1/listen?smart_format=true&model=nova-3&language=de")
+            << httpResponse("400 Bad Request", "application/json",
+                            "{\"err_code\":\"Bad Request\",\"err_msg\":\"Bad language\",\"request_id\":\"r\"}")
+            << QStringLiteral("Deepgram failed: Bad language");
+        QTest::newRow("base64 json, Google's")
+            << QStringLiteral("gemini") << QByteArray("POST /v1beta/interactions")
+            << httpResponse("400 Bad Request", "application/json",
+                            "{\"error\":{\"code\":400,\"message\":\"Invalid audio\",\"status\":\"INVALID_ARGUMENT\"}}")
+            << QStringLiteral("Google Gemini failed: Invalid audio");
+    }
+
+    void eachStyleWordsServerErrors()
+    {
+        QFETCH(QString, id);
+        QFETCH(QByteArray, route);
+        QFETCH(QByteArray, response);
+        QFETCH(QString, message);
+        FakeServer server;
+        server.route(route, response);
+        CloudSpeechTranscriber transcriber(*findCloudSpeechService(id));
+        QSignalSpy failed(&transcriber, &SpeechTranscriber::failed);
+        SpeechSettings speech = cloudSettings(id, server.origin());
+        speech.vocabulary.clear();
+
+        dictate(transcriber, speech);
+
+        QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 3000);
+        const auto failure = failed.first().first().value<SpeechFailure>();
+        QCOMPARE(failure.message, message);
+        QVERIFY(!failure.retryable);
+    }
+
+    void anEmptyTranscriptIsSilence_data()
+    {
+        QTest::addColumn<QString>("id");
+        QTest::addColumn<QByteArray>("route");
+        QTest::addColumn<QByteArray>("body");
+        QTest::newRow("multipart") << QStringLiteral("groq") << QByteArray("POST /openai/v1/audio/transcriptions")
+                                   << json("{\"text\":\"\"}");
+        QTest::newRow("audio and config") << QStringLiteral("azure-speech")
+                                          << QByteArray("POST /speechtotext/transcriptions:transcribe?api-version=2025-10-15")
+                                          << json("{\"durationMilliseconds\":0,\"combinedPhrases\":[],\"phrases\":[]}");
+        QTest::newRow("raw audio") << QStringLiteral("deepgram")
+                                   << QByteArray("POST /v1/listen?smart_format=true&model=nova-3&language=de")
+                                   << json("{\"results\":{\"channels\":[{\"alternatives\":[{\"transcript\":\"\"}]}]}}");
+        QTest::newRow("base64 json") << QStringLiteral("gemini") << QByteArray("POST /v1beta/interactions")
+                                     << json("{\"status\":\"completed\",\"steps\":[{\"content\":[]}]}");
+    }
+
+    void anEmptyTranscriptIsSilence()
+    {
+        QFETCH(QString, id);
+        QFETCH(QByteArray, route);
+        QFETCH(QByteArray, body);
+        FakeServer server;
+        server.route(route, httpResponse("200 OK", "application/json", body));
+        CloudSpeechTranscriber transcriber(*findCloudSpeechService(id));
+        QSignalSpy transcript(&transcriber, &SpeechTranscriber::attemptTranscript);
+        QSignalSpy completed(&transcriber, &SpeechTranscriber::attemptCompleted);
+        QSignalSpy failed(&transcriber, &SpeechTranscriber::failed);
+        SpeechSettings speech = cloudSettings(id, server.origin());
+        speech.vocabulary.clear();
+
+        dictate(transcriber, speech);
+
+        QTRY_COMPARE_WITH_TIMEOUT(completed.size() + failed.size(), 1, 3000);
+        QCOMPARE(failed.size(), 0);
+        QCOMPARE(transcript.size(), 0);
+    }
+
+    // Anything but the transcript, such as a page a wrong address answered
+    // with, is a failure, not silence.
+    void anAnswerWithoutTheTextFails()
+    {
+        FakeServer server;
+        server.route("POST /v1/stt", httpResponse("200 OK", "text/html", "<html>login</html>"));
+        CloudSpeechTranscriber transcriber(*findCloudSpeechService(QStringLiteral("xai")));
+        QSignalSpy failed(&transcriber, &SpeechTranscriber::failed);
+        dictate(transcriber, cloudSettings(QStringLiteral("xai"), server.origin()));
+        QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 3000);
+        QCOMPARE(failed.first().first().value<SpeechFailure>().kind, ProviderFailureKind::InvalidResult);
+    }
+
+    void aRefusedKeyFailsForGoodAndFallsBack_data()
+    {
+        QTest::addColumn<QString>("id");
+        QTest::addColumn<QByteArray>("route");
+        QTest::newRow("multipart") << QStringLiteral("mistral") << QByteArray("POST /v1/audio/transcriptions");
+        QTest::newRow("audio and config") << QStringLiteral("assemblyai") << QByteArray("POST /v1/transcribe");
+        QTest::newRow("raw audio") << QStringLiteral("deepgram")
+                                   << QByteArray("POST /v1/listen?smart_format=true&model=nova-3&language=de");
+        QTest::newRow("base64 json") << QStringLiteral("gemini") << QByteArray("POST /v1beta/interactions");
+    }
+
+    void aRefusedKeyFailsForGoodAndFallsBack()
+    {
+        QFETCH(QString, id);
+        QFETCH(QByteArray, route);
+        FakeServer server;
+        server.route(route, httpResponse("401 Unauthorized", "application/json", "{\"message\":\"Invalid API key\"}"));
+        CloudSpeechTranscriber transcriber(*findCloudSpeechService(id));
+        QSignalSpy failed(&transcriber, &SpeechTranscriber::failed);
+        SpeechSettings speech = cloudSettings(id, server.origin());
+        speech.vocabulary.clear();
+
+        dictate(transcriber, speech);
+
+        QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 3000);
+        const auto failure = failed.first().first().value<SpeechFailure>();
+        QCOMPARE(failure.kind, ProviderFailureKind::Authentication);
+        QVERIFY(!failure.retryable);
+        QVERIFY(permitsProviderFallback(failure.kind));
+        QCOMPARE(server.requests.size(), 1);
+    }
+
+    // Two cloud services in one order each send their own key, and a key
+    // saved for one never reaches the other.
+    void eachServiceSendsItsOwnKey()
+    {
+        FakeServer groqServer;
+        FakeServer mistralServer;
+        groqServer.route("POST /openai/v1/audio/transcriptions", httpResponse("200 OK", "application/json", "{\"text\":\"a\"}"));
+        mistralServer.route("POST /v1/audio/transcriptions", httpResponse("200 OK", "application/json", "{\"text\":\"b\"}"));
+        SpeechSettings speech;
+        speech.services.order = {QStringLiteral("groq"), QStringLiteral("mistral")};
+        speech.cloudKeys = {{QStringLiteral("groq"), QStringLiteral("gsk_one")},
+                            {QStringLiteral("mistral"), QStringLiteral("mistral-two")}};
+        speech.cloudAddresses = {{QStringLiteral("groq"), groqServer.origin()},
+                                 {QStringLiteral("mistral"), mistralServer.origin()}};
+        CloudSpeechTranscriber groq(*findCloudSpeechService(QStringLiteral("groq")));
+        CloudSpeechTranscriber mistral(*findCloudSpeechService(QStringLiteral("mistral")));
+
+        dictate(groq, chainSpeechSettings(speech, QStringLiteral("groq")));
+        dictate(mistral, chainSpeechSettings(speech, QStringLiteral("mistral")));
+
+        QTRY_COMPARE_WITH_TIMEOUT(groqServer.requests.size(), 1, 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(mistralServer.requests.size(), 1, 3000);
+        QVERIFY(headersOf(groqServer.requests.first()).contains("authorization: bearer gsk_one\r\n"));
+        QVERIFY(!headersOf(groqServer.requests.first()).contains("mistral-two"));
+        QVERIFY(headersOf(mistralServer.requests.first()).contains("authorization: bearer mistral-two\r\n"));
+        QVERIFY(!headersOf(mistralServer.requests.first()).contains("gsk_one"));
+
+        speech.cloudKeys.remove(QStringLiteral("mistral"));
+        QCOMPARE(mistral.prepare(speech, {})->message, QStringLiteral("Add your Mistral API key."));
+    }
+
+    // The keys live in one secret, read and changed one service at a time;
+    // saving one keeps the others, and a restart reads them all.
+    void theCloudKeysShareOneSecret()
+    {
+        const auto keys = SecretStore::Secret::CloudSpeechKeys;
+        SettingsStore settings;
+        settings.raw().clear();
+        SecretStore *secrets = settings.secrets();
+        const auto restore = qScopeGuard([secrets, keys] { savedSecret(secrets, keys, {}); });
+
+        QVERIFY(storedAfter(secrets, keys, [&] { secrets->saveCloudSpeechKey(QStringLiteral("groq"), QStringLiteral(" gsk_1 ")); }));
+        // Asked for at once, the second keeps the first waiting its turn.
+        secrets->saveCloudSpeechKey(QStringLiteral("deepgram"), QStringLiteral("dg-2"));
+        QVERIFY(storedAfter(secrets, keys, [&] { secrets->saveCloudSpeechKey(QStringLiteral("xai"), QStringLiteral("xai-3")); }));
+
+        SettingsStore reopened;
+        QCOMPARE(readSecret(reopened.secrets(), keys).isEmpty(), false);
+        QCOMPARE(reopened.secrets()->cloudSpeechKey(QStringLiteral("groq")), QStringLiteral("gsk_1"));
+        QCOMPARE(reopened.secrets()->cloudSpeechKey(QStringLiteral("deepgram")), QStringLiteral("dg-2"));
+        QCOMPARE(reopened.secrets()->cloudSpeechKey(QStringLiteral("xai")), QStringLiteral("xai-3"));
+        QCOMPARE(reopened.secrets()->cloudSpeechKey(QStringLiteral("mistral")), QString());
+        const QMap<QString, QString> snapshot = reopened.snapshot().speech.cloudKeys;
+        QCOMPARE(snapshot.keys(), (QStringList{"deepgram", "groq", "xai"}));
+
+        // Clearing one keeps the rest; clearing the last clears the secret.
+        QVERIFY(storedAfter(secrets, keys, [&] { secrets->saveCloudSpeechKey(QStringLiteral("deepgram"), {}); }));
+        QCOMPARE(SettingsStore().snapshot().speech.cloudKeys.keys(), (QStringList{"groq", "xai"}));
+        secrets->saveCloudSpeechKey(QStringLiteral("groq"), {});
+        QVERIFY(storedAfter(secrets, keys, [&] { secrets->saveCloudSpeechKey(QStringLiteral("xai"), {}); }));
+        QCOMPARE(readSecret(SettingsStore().secrets(), keys), QString());
+        QVERIFY(!settings.raw().contains(SettingsKeys::CloudSpeechKeys));
+    }
+
+    // Without a keyring the keys stay in the settings file, which only the
+    // owner can read, and every reader finds them there.
+    void theCloudKeysFallBackToTheSettingsFile()
+    {
+        qputenv("SPEECHER_TEST_KEYRING_WRITE_FAILURE", "1");
+        const auto keys = SecretStore::Secret::CloudSpeechKeys;
+        SettingsStore settings;
+        settings.raw().clear();
+        SecretStore *secrets = settings.secrets();
+        const auto restore = qScopeGuard([secrets, keys] {
+            qunsetenv("SPEECHER_TEST_KEYRING_WRITE_FAILURE");
+            savedSecret(secrets, keys, {});
+        });
+        QVERIFY(storedAfter(secrets, keys, [&] { secrets->saveCloudSpeechKey(QStringLiteral("groq"), QStringLiteral("gsk_1")); }));
+
+        QCOMPARE(parseCloudSpeechKeys(settings.raw().value(SettingsKeys::CloudSpeechKeys).toString()),
+                 (QMap<QString, QString>{{QStringLiteral("groq"), QStringLiteral("gsk_1")}}));
+        QCOMPARE(SettingsStore().snapshot().speech.cloudKeys.value(QStringLiteral("groq")), QStringLiteral("gsk_1"));
+    }
+
+    // While the keyring hasn't answered for the keys, a save that would
+    // write them all is refused rather than dropping the others.
+    void aKeyIsNotSavedOverKeysNotYetRead()
+    {
+        SettingsStore settings;
+        settings.raw().clear();
+        settings.raw().setValue(SettingsKeys::SecretsInKeyring, QStringList{QStringLiteral("cloud-speech-keys")});
+        const auto restore = qScopeGuard([&settings] { settings.raw().remove(SettingsKeys::SecretsInKeyring); });
+        SettingsStore reader;
+        QVERIFY(!reader.secrets()->isSecretKnown(SecretStore::Secret::CloudSpeechKeys));
+
+        QCOMPARE(reader.secrets()->saveCloudSpeechKey(QStringLiteral("groq"), QStringLiteral("gsk_1")), std::nullopt);
+        QVERIFY(reader.dictationSnapshot().unreadSecretKeys.contains(SettingsKeys::CloudSpeechKeys));
+    }
+
+    // Removing Speecher deletes the cloud keys with the other secrets: the
+    // keyring's entry, and the settings file's copy with the settings.
+    void removalDeletesTheCloudKeys()
+    {
+        const auto keys = SecretStore::Secret::CloudSpeechKeys;
+        SettingsStore settings;
+        settings.raw().clear();
+        SecretStore *secrets = settings.secrets();
+        const auto kept = keepSettingsHere(settings);
+        QVERIFY(storedAfter(secrets, keys, [&] { secrets->saveCloudSpeechKey(QStringLiteral("groq"), QStringLiteral("gsk_1")); }));
+
+        // Without a private keyring the keyring refuses the deletions.
+        QCOMPARE(removedSecrets(secrets), privateKeyring());
+        QVERIFY(settings.deleteAll(nullptr));
+
+        QCOMPARE(secrets->cloudSpeechKey(QStringLiteral("groq")), QString());
+        QCOMPARE(SettingsStore().snapshot().speech.cloudKeys, (QMap<QString, QString>()));
+        QCOMPARE(secrets->saveCloudSpeechKey(QStringLiteral("groq"), QStringLiteral("late")).has_value(), true);
+        QCOMPARE(SettingsStore().snapshot().speech.cloudKeys, (QMap<QString, QString>()));
+    }
+
+    void readinessWordsWhatAServiceLacks()
+    {
+        AppSettings settings;
+        settings.speech.language = QStringLiteral("en");
+        settings.speech.services.order = {QStringLiteral("groq"), QStringLiteral("azure-speech"), QStringLiteral("cohere")};
+        const LiveFacts facts;
+        const auto labels = [](ProviderRole, const QString &id) { return findCloudSpeechService(id)->label; };
+        const auto report = [&](const QString &id) {
+            return providerReports(settings, facts, {id}, {}, labels).first();
+        };
+
+        QCOMPARE(fallbackProblem(ProviderRole::Speech, QStringLiteral("groq"), settings, facts), FallbackProblem::NoKey);
+        QCOMPARE(report(QStringLiteral("groq")).problem, QStringLiteral("Add your Groq API key."));
+        QCOMPARE(report(QStringLiteral("groq")).usable, std::optional(false));
+        QCOMPARE(report(QStringLiteral("groq")).configured, false);
+        QCOMPARE(report(QStringLiteral("groq")).signsIn, false);
+
+        settings.speech.cloudKeys = {{QStringLiteral("groq"), QStringLiteral("gsk")},
+                                     {QStringLiteral("azure-speech"), QStringLiteral("az")},
+                                     {QStringLiteral("cohere"), QStringLiteral("co")}};
+        QCOMPARE(report(QStringLiteral("groq")).usable, std::optional(true));
+        QCOMPARE(report(QStringLiteral("azure-speech")).problemKind, FallbackProblem::NoServer);
+        QCOMPARE(report(QStringLiteral("azure-speech")).problem,
+                 QStringLiteral("Enter your Azure Speech resource's address."));
+        settings.speech.cloudAddresses.insert(QStringLiteral("azure-speech"), QStringLiteral("https://mine.cognitiveservices.azure.com"));
+        QCOMPARE(report(QStringLiteral("azure-speech")).problemKind, FallbackProblem::None);
+
+        // Cohere needs the language named.
+        settings.speech.services.order = {QStringLiteral("cohere")};
+        settings.speech.language = QStringLiteral("auto");
+        QCOMPARE(report(QStringLiteral("cohere")).problemKind, FallbackProblem::SpokenLanguage);
+        QCOMPARE(report(QStringLiteral("cohere")).problem,
+                 QStringLiteral("Cohere can't detect the language. Choose the language you speak."));
+        settings.speech.language = QStringLiteral("de");
+        QCOMPARE(report(QStringLiteral("cohere")).problemKind, FallbackProblem::None);
+
+        // Keys the keyring has not answered for leave it unknown.
+        settings.speech.cloudKeys.clear();
+        settings.unreadSecretKeys = {SettingsKeys::CloudSpeechKeys};
+        QCOMPARE(report(QStringLiteral("cohere")).problemKind, FallbackProblem::None);
+        QCOMPARE(report(QStringLiteral("cohere")).usable, std::nullopt);
+
+        // A failed check of the key and address it holds stops it.
+        settings.unreadSecretKeys.clear();
+        settings.speech.cloudKeys = {{QStringLiteral("cohere"), QStringLiteral("co")}};
+        LiveFacts checked;
+        checked.cloudChecks.insert(QStringLiteral("cohere"), {QStringLiteral("Cohere refused the API key (HTTP 401)."), false, false, {}});
+        QCOMPARE(fallbackProblem(ProviderRole::Speech, QStringLiteral("cohere"), settings, checked),
+                 FallbackProblem::CheckFailed);
+        QVERIFY(needsInternet(ProviderRole::Speech, QStringLiteral("cohere"), settings));
+    }
+
+    void addedServicesAreTheOnesWithAKeyOrInTheOrder()
+    {
+        SpeechSettings speech;
+        speech.services.order = {QStringLiteral("claude"), QStringLiteral("deepgram")};
+        speech.cloudKeys = {{QStringLiteral("groq"), QStringLiteral("gsk")}};
+        QCOMPARE(withoutUnaddedCloudServices({QStringLiteral("claude"), QStringLiteral("groq"), QStringLiteral("mistral"),
+                                              QStringLiteral("deepgram"), QStringLiteral("endpoint")},
+                                             speech),
+                 (QStringList{"claude", "groq", "deepgram", "endpoint"}));
+    }
+
+    void aServiceGetsTheVocabularyWithinItsLimits()
+    {
+        const CloudSpeechService &elevenLabs = *findCloudSpeechService(QStringLiteral("elevenlabs"));
+        QStringList many;
+        for (int i = 0; i < 150; ++i) many.append(QStringLiteral("term%1").arg(i));
+        QCOMPARE(cloudVocabularyTerms(elevenLabs, many).size(), 100);
+        QCOMPARE(cloudVocabularyTerms(elevenLabs, {QStringLiteral("one two three four five six"), QStringLiteral("{x}"),
+                                                   QString(51, u'a'), QStringLiteral("fine")}),
+                 QStringList{QStringLiteral("fine")});
+        QCOMPARE(cloudVocabularyTerms(*findCloudSpeechService(QStringLiteral("cohere")), {QStringLiteral("x")}), QStringList());
+        QVERIFY(!VocabularyLimit::takesKeyterms(QStringLiteral("cohere")));
+        QVERIFY(VocabularyLimit::takesKeyterms(QStringLiteral("deepgram")));
+        QCOMPARE(VocabularyLimit::speechKeyterms({QStringLiteral("a <b>"), QStringLiteral("c")}, QStringLiteral("openai-api")),
+                 QStringList{QStringLiteral("c")});
+    }
+
+    void ratingsAndLanguagesComeFromTheTable()
+    {
+        AppSettings settings;
+        settings.speech.services.order = {QStringLiteral("elevenlabs")};
+        const std::optional<ProviderRating> rating =
+            providerRating(ProviderRole::Speech, QStringLiteral("elevenlabs"), {}, settings);
+        QVERIFY(rating.has_value());
+        QCOMPARE(rating->bars, (QList<Rating>{{RatingMeasure::Accuracy, accuracyRating(1.95)}}));
+        QVERIFY(!providerRating(ProviderRole::Speech, QStringLiteral("groq"), {}, settings));
+
+        QVERIFY(spokenLanguages(settings.speech).isEmpty());
+        settings.speech.services.order = {QStringLiteral("cohere")};
+        QVERIFY(!spokenLanguages(settings.speech).contains(QLatin1String(kAutomaticSpokenLanguage)));
+        QVERIFY(spokenLanguages(settings.speech).contains(QStringLiteral("ja")));
+        settings.speech.services.order = {QStringLiteral("azure-speech")};
+        QVERIFY(spokenLanguages(settings.speech).contains(QLatin1String(kAutomaticSpokenLanguage)));
+        QVERIFY(isKnownSpokenLanguage(QStringLiteral("yue")));
+    }
+
+    // Test connection: only a 2xx is connected; a refused key and any other
+    // answer are not.
+    void theCheckIsConnectedOnlyOnASuccess_data()
+    {
+        QTest::addColumn<QByteArray>("status");
+        QTest::addColumn<bool>("ok");
+        QTest::addColumn<QString>("message");
+        QTest::newRow("2xx") << QByteArray("200 OK") << true << QStringLiteral("Connected. Models available: 2.");
+        QTest::newRow("401") << QByteArray("401 Unauthorized") << false
+                             << QStringLiteral("Groq refused the API key (HTTP 401).");
+        QTest::newRow("404") << QByteArray("404 Not Found") << false
+                             << QStringLiteral("Groq answered HTTP 404: Unknown request URL");
+    }
+
+    void theCheckIsConnectedOnlyOnASuccess()
+    {
+        QFETCH(QByteArray, status);
+        QFETCH(bool, ok);
+        QFETCH(QString, message);
+        FakeServer server;
+        server.route("GET /openai/v1/models",
+                     httpResponse(status, "application/json",
+                                  status.startsWith("200")
+                                      ? "{\"data\":[{\"id\":\"whisper-large-v3\"},{\"id\":\"llama-4\"},"
+                                        "{\"id\":\"whisper-large-v3-turbo\"}]}"
+                                      : "{\"error\":{\"message\":\"Unknown request URL\"}}"));
+        const EndpointCheck check = checkCloudSpeechService(*findCloudSpeechService(QStringLiteral("groq")),
+                                                            server.origin(), QStringLiteral("gsk_1"));
+        QCOMPARE(check.ok, ok);
+        QCOMPARE(check.message, message);
+        QCOMPARE(check.models, (ok ? QStringList{"whisper-large-v3", "whisper-large-v3-turbo"} : QStringList()));
+        QVERIFY(headersOf(server.requests.first()).contains("authorization: bearer gsk_1\r\n"));
+    }
+
+    // A service whose listing needs no key is checked elsewhere, and one
+    // with no GET at all is sent a short silence.
+    void theCheckProvesTheKeyWhereTheServiceAllows()
+    {
+        FakeServer openRouter;
+        openRouter.route("GET /api/v1/key", httpResponse("200 OK", "application/json", "{\"data\":{\"label\":\"k\"}}"));
+        openRouter.route("GET /api/v1/models?output_modalities=transcription",
+                         httpResponse("200 OK", "application/json", "{\"data\":[{\"id\":\"openai/whisper-1\"}]}"));
+        const EndpointCheck listed = checkCloudSpeechService(*findCloudSpeechService(QStringLiteral("openrouter")),
+                                                             openRouter.origin(), QStringLiteral("sk-or-1"));
+        QVERIFY(listed.ok);
+        QCOMPARE(listed.models, QStringList{"openai/whisper-1"});
+
+        FakeServer gemini;
+        gemini.route("GET /v1beta/models",
+                     httpResponse("200 OK", "application/json",
+                                  "{\"models\":[{\"name\":\"models/gemini-3.5-transcribe\"},{\"name\":\"models/gemini-4\"}]}"));
+        QCOMPARE(checkCloudSpeechService(*findCloudSpeechService(QStringLiteral("gemini")), gemini.origin(),
+                                         QStringLiteral("AIza"))
+                     .models,
+                 QStringList{"gemini-3.5-transcribe"});
+
+        FakeServer assemblyAi;
+        assemblyAi.route("POST /v1/transcribe", httpResponse("200 OK", "application/json", "{\"text\":\"\"}"));
+        const EndpointCheck silent = checkCloudSpeechService(*findCloudSpeechService(QStringLiteral("assemblyai")),
+                                                             assemblyAi.origin(), QStringLiteral("aai"));
+        QVERIFY(silent.ok);
+        QCOMPARE(silent.message, QStringLiteral("Connected."));
+        QVERIFY(headersOf(assemblyAi.requests.first()).contains("authorization: aai\r\n"));
+
+        const EndpointCheck noKey = checkCloudSpeechService(*findCloudSpeechService(QStringLiteral("xai")),
+                                                            QStringLiteral("https://api.x.ai"), {});
+        QVERIFY(!noKey.ok);
+        QCOMPARE(noKey.message, QStringLiteral("Add your xAI API key."));
+    }
+
+    // Your server is connected only on a 2xx too, and lists its models
+    // beside the transcriptions path it is set to.
+    void theServerCheckFollowsItsPath_data()
+    {
+        QTest::addColumn<QString>("path");
+        QTest::addColumn<QByteArray>("route");
+        QTest::addColumn<QByteArray>("status");
+        QTest::addColumn<bool>("ok");
+        QTest::addColumn<QString>("message");
+        QTest::newRow("listed") << QStringLiteral("/v1/audio/transcriptions") << QByteArray("GET /v1/models")
+                                << QByteArray("200 OK") << true << QStringLiteral("Connected. Models available: 1.");
+        QTest::newRow("under a prefix") << QStringLiteral("/api/v1/audio/transcriptions")
+                                        << QByteArray("GET /api/v1/models") << QByteArray("200 OK") << true
+                                        << QStringLiteral("Connected. Models available: 1.");
+        QTest::newRow("refused") << QStringLiteral("/v1/audio/transcriptions") << QByteArray("GET /v1/models")
+                                 << QByteArray("401 Unauthorized") << false
+                                 << QStringLiteral("The server refused the API key (HTTP 401).");
+        QTest::newRow("not found") << QStringLiteral("/v1/audio/transcriptions") << QByteArray("GET /nothing")
+                                   << QByteArray("200 OK") << false
+                                   << QStringLiteral("The server answered HTTP 404 at /v1/models.");
+        QTest::newRow("whisper.cpp") << QStringLiteral("/inference") << QByteArray("GET /") << QByteArray("200 OK")
+                                     << true
+                                     << QStringLiteral("Connected. The server does not list its models; type one.");
+    }
+
+    void theServerCheckFollowsItsPath()
+    {
+        QFETCH(QString, path);
+        QFETCH(QByteArray, route);
+        QFETCH(QByteArray, status);
+        QFETCH(bool, ok);
+        QFETCH(QString, message);
+        FakeServer server;
+        server.route(route, httpResponse(status, route == "GET /" ? "text/html" : "application/json",
+                                         route == "GET /" ? "<html></html>" : "{\"data\":[{\"id\":\"whisper-1\"}]}"));
+        ServerSettings endpoint;
+        endpoint.baseUrl = server.origin();
+        endpoint.path = path;
+        const EndpointCheck check = checkSpeechEndpoint(endpoint);
+        QCOMPARE(check.ok, ok);
+        QCOMPARE(check.message, message);
+    }
+
+    // The check's verdict and list hold for the key and address it checked.
+    void aCheckHoldsForWhatItChecked()
+    {
+        FakeServer server;
+        server.route("GET /v1/models", httpResponse("200 OK", "application/json",
+                                                    "{\"data\":[{\"id\":\"voxtral-small-transcribe-3\"},{\"id\":\"mistral-large\"}]}"));
+        ApplicationController controller(true);
+        LocalSetup &local = *controller.localSetup();
+        AppSettings settings = controller.settings()->dictationSnapshot();
+        settings.speech.cloudKeys = {{QStringLiteral("mistral"), QStringLiteral("m-1")}};
+        settings.speech.cloudAddresses = {{QStringLiteral("mistral"), server.origin()}};
+
+        local.checkCloudService(QStringLiteral("mistral"), settings.speech);
+        QVERIFY(local.liveFacts(settings).cloudChecks.value(QStringLiteral("mistral")).checking);
+        QTRY_VERIFY_WITH_TIMEOUT(!local.liveFacts(settings).cloudChecks.value(QStringLiteral("mistral")).checking, 5000);
+
+        const CloudCheckFacts check = local.liveFacts(settings).cloudChecks.value(QStringLiteral("mistral"));
+        QVERIFY(check.ok);
+        QCOMPARE(check.models, QStringList{"voxtral-small-transcribe-3"});
+        settings.speech.cloudKeys.insert(QStringLiteral("mistral"), QStringLiteral("m-2"));
+        QVERIFY(!local.liveFacts(settings).cloudChecks.contains(QStringLiteral("mistral")));
+    }
+
+    // A cloud id survives a save and reload wherever a service is named, and
+    // leads a run that names it; an unknown one is still dropped.
+    void aCloudIdSurvivesASaveAndReload()
+    {
+        SettingsStore settings;
+        settings.raw().clear();
+        QVERIFY(settings.edit([](AppSettings &draft) {
+            draft.speech.services.order = {QStringLiteral("groq"), QStringLiteral("nosuch"), QStringLiteral("claude")};
+            draft.speech.services.choice(QStringLiteral("groq")).model = QStringLiteral("whisper-large-v3");
+            draft.speech.services.choice(QStringLiteral("nosuch")).model = QStringLiteral("x");
+            draft.refinement.writingProfiles.first().speechFirst = ServiceChoice{QStringLiteral("deepgram"), QStringLiteral("nova-2")};
+            draft.recording.first = ServiceChoice{QStringLiteral("speechmatics"), {}};
+            draft.speech.cloudAddresses = {{QStringLiteral("azure-openai"), QStringLiteral("https://mine.openai.azure.com/openai/v1/")},
+                                           {QStringLiteral("groq"), QStringLiteral("not a url")}};
+            return true;
+        }));
+
+        const AppSettings loaded = SettingsStore().snapshot();
+        QCOMPARE(loaded.speech.services.order, (QStringList{"groq", "claude"}));
+        QCOMPARE(loaded.speech.services.choice(QStringLiteral("groq")).model, QStringLiteral("whisper-large-v3"));
+        QVERIFY(!loaded.speech.services.choices.contains(QStringLiteral("nosuch")));
+        QCOMPARE(loaded.refinement.writingProfiles.first().speechFirst,
+                 std::optional(ServiceChoice{QStringLiteral("deepgram"), QStringLiteral("nova-2")}));
+        QCOMPARE(loaded.recording.first, std::optional(ServiceChoice{QStringLiteral("speechmatics"), {}}));
+        QCOMPARE(loaded.speech.cloudAddresses,
+                 (QMap<QString, QString>{{QStringLiteral("azure-openai"), QStringLiteral("https://mine.openai.azure.com")}}));
+
+        RunOverrides run;
+        run.speech = ServiceChoice{QStringLiteral("openai-api"), {}};
+        QCOMPARE(planDictation(loaded, Target{}, run).settings.speech.services.main(), QStringLiteral("openai-api"));
+    }
+
+    // "Your server" keeps its own name and rules beside the cloud services.
+    void yourServerIsNotACloudService()
+    {
+        QCOMPARE(parseProviderId(QStringLiteral("endpoint")), std::optional(ProviderId::Endpoint));
+        QVERIFY(servicePicksModel(ProviderRole::Speech, QStringLiteral("endpoint")));
+        QVERIFY(servicePicksModel(ProviderRole::Speech, QStringLiteral("groq")));
+        QVERIFY(!servicePicksModel(ProviderRole::Speech, QStringLiteral("assemblyai")));
+        QCOMPARE(providerKey(ProviderId::Cloud), QString());
+    }
+};
+
+int runCloudSpeechTests(int argc, char **argv)
+{
+    CloudSpeechTests tests;
+    return runTestSuite(&tests, argc, argv);
+}
+
+#include "test_cloud_speech.moc"

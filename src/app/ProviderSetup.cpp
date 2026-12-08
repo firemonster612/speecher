@@ -8,6 +8,7 @@
 #ifdef SPEECHER_E2E_HOOKS
 #include "providers/E2EProviders.h"
 #endif
+#include "providers/CloudSpeechRequest.h"
 #include "providers/EndpointSpeechTranscriber.h"
 #include "providers/EndpointTranscriptRefiner.h"
 #include "providers/LocalRunner.h"
@@ -64,6 +65,11 @@ void registerProviders(ProviderRegistry &registry, SecretStore *secrets, const L
     registry.registerSpeechProvider(
         {providerKey(ProviderId::Endpoint), QStringLiteral("Your server")},
         [](QObject *parent) { return new EndpointSpeechTranscriber(parent); });
+    for (const CloudSpeechService &service : cloudSpeechServices()) {
+        registry.registerSpeechProvider({service.id, service.label}, [&service](QObject *parent) {
+            return new CloudSpeechTranscriber(service, parent);
+        });
+    }
     const ProviderDescriptor endpointRefiner{providerKey(ProviderId::Endpoint), QStringLiteral("Your server")};
     registry.registerRefinementProvider(endpointRefiner, [label = endpointRefiner.label](QObject *parent) {
         return new EndpointTranscriptRefiner(label, parent);

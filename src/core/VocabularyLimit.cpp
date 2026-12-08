@@ -1,5 +1,6 @@
 #include "core/VocabularyLimit.h"
 
+#include "core/CloudSpeechServices.h"
 #include "core/ProviderTable.h"
 #include <QRegularExpression>
 #include <QSet>
@@ -72,6 +73,9 @@ QStringList claudeVoiceKeyterms(const QStringList &terms)
 bool takesKeyterms(const QString &speechProviderId)
 {
     const std::optional<ProviderId> provider = parseProviderId(speechProviderId);
+    if (provider == ProviderId::Cloud) {
+        return findCloudSpeechService(speechProviderId)->vocabulary != CloudVocabulary::None;
+    }
     return provider == ProviderId::Claude || provider == ProviderId::Endpoint;
 }
 
@@ -83,6 +87,9 @@ QStringList speechKeyterms(const QStringList &terms, const QString &speechProvid
     }
     if (provider == ProviderId::Endpoint) {
         return limited(terms);
+    }
+    if (provider == ProviderId::Cloud) {
+        return cloudVocabularyTerms(*findCloudSpeechService(speechProviderId), limited(terms));
     }
     return {};
 }

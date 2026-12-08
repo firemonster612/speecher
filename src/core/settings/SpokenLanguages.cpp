@@ -1,5 +1,6 @@
 #include "core/settings/SpokenLanguages.h"
 
+#include "core/CloudSpeechServices.h"
 #include "core/LocalModelCatalog.h"
 #include "core/ProviderTable.h"
 
@@ -58,6 +59,12 @@ QStringList spokenLanguages(const SpeechSettings &speech)
     }
     if (provider == ProviderId::Endpoint) {
         return withAutomatic(endpointLanguages());
+    }
+    if (provider == ProviderId::Cloud) {
+        // A service that takes any language keeps the empty list.
+        const CloudSpeechService &service = *findCloudSpeechService(speech.services.main());
+        return service.detectsLanguage && !service.languages.isEmpty() ? withAutomatic(service.languages)
+                                                                      : service.languages;
     }
     if (provider == ProviderId::Local) {
         const LocalModel *model = findLocalModel(localModelId(speech));
@@ -127,6 +134,9 @@ QStringList knownSpokenLanguages()
     QStringList languages = withAutomatic(claudeVoiceLanguages + codexLanguages);
     for (const LocalModel &model : localModelCatalog()) {
         languages += model.languages;
+    }
+    for (const CloudSpeechService &service : cloudSpeechServices()) {
+        languages += service.languages;
     }
     languages.removeDuplicates();
     languages.sort();

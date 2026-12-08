@@ -111,6 +111,7 @@ int runInsertionBaselineTests(int argc, char **argv);
 int runEchoCancellerTests(int argc, char **argv);
 int runLocalModelsTests(int argc, char **argv);
 int runCustomEndpointsTests(int argc, char **argv);
+int runCloudSpeechTests(int argc, char **argv);
 int runFileTranscriptionTests(int argc, char **argv);
 int runGptLiveTests(int argc, char **argv);
 #ifdef Q_OS_UNIX

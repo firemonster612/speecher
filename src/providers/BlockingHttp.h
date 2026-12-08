@@ -6,6 +6,8 @@
 #include <QNetworkRequest>
 #include <QTimer>
 
+#include <functional>
+
 namespace speecher {
 
 struct HttpResult {
@@ -15,12 +17,12 @@ struct HttpResult {
     QString error;
 };
 
-// Waits for the reply on a nested event loop, so it runs on a probe thread
-// (runProviderProbe), never on the GUI thread.
-inline HttpResult blockingGet(const QNetworkRequest &request, int timeoutMs)
+// Waits for the reply send starts on a nested event loop, so it runs on a
+// probe thread (runProviderProbe), never on the GUI thread.
+inline HttpResult blockingRequest(const std::function<QNetworkReply *(QNetworkAccessManager &)> &send, int timeoutMs)
 {
     QNetworkAccessManager network;
-    QNetworkReply *reply = network.get(request);
+    QNetworkReply *reply = send(network);
     QEventLoop loop;
     QTimer watchdog;
     watchdog.setSingleShot(true);
@@ -41,6 +43,11 @@ inline HttpResult blockingGet(const QNetworkRequest &request, int timeoutMs)
     }
     reply->deleteLater();
     return result;
+}
+
+inline HttpResult blockingGet(const QNetworkRequest &request, int timeoutMs)
+{
+    return blockingRequest([&request](QNetworkAccessManager &network) { return network.get(request); }, timeoutMs);
 }
 
 } // namespace speecher

@@ -82,6 +82,15 @@ public:
     // keychain works, then checks the sign-ins again.
     void saveSecret(SecretStore::Secret secret, const QString &value);
     void clearSecret(SecretStore::Secret secret);
+    // Saves or clears one cloud speech service's key in the secret that holds
+    // them all (SecretStore::saveCloudSpeechKey), as saveSecret and
+    // clearSecret do. Refused, as a write failure of CloudSpeechKeys, while
+    // the keyring has not answered for the keys it would keep.
+    void saveCloudKey(const QString &serviceId, const QString &key);
+    void clearCloudKey(const QString &serviceId);
+    // The service whose key was saved or cleared last: the one a failure or
+    // draftSettled of CloudSpeechKeys is about.
+    QString lastCloudKeyService() const { return m_lastCloudKeyService; }
 
 signals:
     // A service's check started or answered.
@@ -103,6 +112,7 @@ private:
     // Saves value, or clears the secret when it is empty. The answer comes
     // with SecretStore::saveFinished.
     void write(SecretStore::Secret secret, const QString &value);
+    void writeCloudKey(const QString &serviceId, const QString &key);
     void secretSaveFinished(SecretStore::Secret secret, quint64 request, bool cleared, bool stored,
                             const QString &error);
     void finishWrite(SecretStore::Secret secret, bool done, bool saved, const QString &error);
@@ -132,6 +142,7 @@ private:
     // Secrets whose save or clear waits for the store's answer, with the
     // number of the request each asked for last (SecretStore::saveSecret).
     QMap<SecretStore::Secret, quint64> m_saving;
+    QString m_lastCloudKeyService;
     // The settings the sign-ins depend on, as last checked.
     QStringList m_signInSettings;
 };

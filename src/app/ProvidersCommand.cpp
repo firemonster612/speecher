@@ -1,5 +1,7 @@
 #include "app/ProvidersCommand.h"
 
+#include "core/CloudSpeechServices.h"
+
 #include "app/LocalSetup.h"
 #include "app/NetworkReachability.h"
 #include "app/ProviderAvailability.h"
@@ -96,7 +98,10 @@ QList<ProviderReport> localProviderReports()
 QList<ProviderReport> providerReports(const SettingsStore &settings, const LocalSetup &local,
                                       const ProviderRegistry &providers)
 {
-    return providerReports(settings.dictationSnapshot(), local.liveFacts(), providerIds(providers.speechProviders()),
+    const AppSettings snapshot = settings.dictationSnapshot();
+    // A cloud service nobody added is not one of theirs to report.
+    return providerReports(snapshot, local.liveFacts(),
+                           withoutUnaddedCloudServices(providerIds(providers.speechProviders()), snapshot.speech),
                            providerIds(providers.refinementProviders()), providers.labels());
 }
 

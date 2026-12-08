@@ -1,5 +1,6 @@
 #include "core/settings/SettingsCodecs.h"
 
+#include "core/CloudSpeechServices.h"
 #include "core/EndpointUrl.h"
 #include "core/ProviderChain.h"
 #include "core/RefinementRules.h"
@@ -352,6 +353,35 @@ void SettingsCodecs::setSpeechServer(const ServerSettings &value)
 {
     m_settings.setValue(SettingsKeys::SpeechEndpointBaseUrl, endpointServerBase(value.baseUrl));
     m_settings.setValue(SettingsKeys::SpeechEndpointPath, normalizedEndpointPath(value.path));
+}
+
+QMap<QString, QString> SettingsCodecs::cloudSpeechAddresses() const
+{
+    QMap<QString, QString> addresses;
+    const QJsonObject stored =
+        QJsonDocument::fromJson(value(SettingsKeys::CloudSpeechAddresses, QString()).toString().toUtf8()).object();
+    for (auto it = stored.constBegin(); it != stored.constEnd(); ++it) {
+        if (const QString origin = cloudAddressOrigin(it.value().toString()); !origin.isEmpty()) {
+            addresses.insert(it.key(), origin);
+        }
+    }
+    return addresses;
+}
+
+void SettingsCodecs::setCloudSpeechAddresses(const QMap<QString, QString> &value)
+{
+    QJsonObject stored;
+    for (auto it = value.cbegin(); it != value.cend(); ++it) {
+        if (const QString origin = cloudAddressOrigin(it.value()); !origin.isEmpty()) {
+            stored.insert(it.key(), origin);
+        }
+    }
+    if (stored.isEmpty()) {
+        m_settings.remove(SettingsKeys::CloudSpeechAddresses);
+    } else {
+        m_settings.setValue(SettingsKeys::CloudSpeechAddresses,
+                            QString::fromUtf8(QJsonDocument(stored).toJson(QJsonDocument::Compact)));
+    }
 }
 
 ServerSettings SettingsCodecs::refinementServer() const

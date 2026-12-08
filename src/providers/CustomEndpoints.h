@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/CloudSpeechServices.h"
 #include "core/EndpointSettings.h"
 
 #include <QByteArray>
@@ -17,7 +18,15 @@ struct EndpointCheck {
 };
 
 // Blocking, a few seconds at most; run them through runProviderProbe.
+// The speech server is connected only when it answers with a 2xx: its model
+// listing beside the transcriptions path for an OpenAI-style path, else its
+// origin.
 EndpointCheck checkSpeechEndpoint(const ServerSettings &server, int timeoutMs = 5000);
+// One request that proves the key without spending audio (checkPath), or a
+// quarter second of silence for a service with none; connected only on a
+// 2xx. Where the service lists its models, they are its speech models.
+EndpointCheck checkCloudSpeechService(const CloudSpeechService &service, const QString &address, const QString &key,
+                                      int timeoutMs = 5000);
 EndpointCheck checkRefinementEndpoint(const RefinementEndpoint &endpoint, int timeoutMs = 5000);
 
 // Model ids from an OpenAI-style {"data":[{"id":..}]} or Ollama-style

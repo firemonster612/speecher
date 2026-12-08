@@ -197,7 +197,7 @@ void Accounts::readSavedSecrets()
             SettingsStore store;
             SecretPresence presence;
             // Every secret SecretStore keeps; the last one sizes the enum.
-            for (int i = 0; i <= int(SecretStore::Secret::RefinementEndpointKey); ++i) {
+            for (int i = 0; i <= int(SecretStore::Secret::CloudSpeechKeys); ++i) {
                 const auto secret = SecretStore::Secret(i);
                 const bool present = !store.secrets()->secret(secret).isEmpty();
                 if (store.secrets()->isSecretKnown(secret)) {
@@ -232,6 +232,33 @@ void Accounts::saveSecret(SecretStore::Secret secret, const QString &value)
 void Accounts::clearSecret(SecretStore::Secret secret)
 {
     write(secret, {});
+}
+
+void Accounts::saveCloudKey(const QString &serviceId, const QString &key)
+{
+    if (const QString cleaned = key.trimmed(); !cleaned.isEmpty()) {
+        writeCloudKey(serviceId, cleaned);
+    }
+}
+
+void Accounts::clearCloudKey(const QString &serviceId)
+{
+    writeCloudKey(serviceId, {});
+}
+
+void Accounts::writeCloudKey(const QString &serviceId, const QString &key)
+{
+    const auto secret = SecretStore::Secret::CloudSpeechKeys;
+    m_lastCloudKeyService = serviceId;
+    if (const std::optional<quint64> request = m_settings.secrets()->saveCloudSpeechKey(serviceId, key)) {
+        m_saving.insert(secret, *request);
+        return;
+    }
+    // A save now would drop the keys the keyring holds for the others. The
+    // read this starts lets the next try through.
+    m_settings.secrets()->secret(secret);
+    finishWrite(secret, false, !key.isEmpty(),
+                QStringLiteral("Speecher has not read your other keys from the keyring yet"));
 }
 
 void Accounts::write(SecretStore::Secret secret, const QString &value)
