@@ -34,7 +34,11 @@ Page {
     // The group whose panel shows, or the last one shown while it closes.
     property string panelGroup: ""
 
+    // A group with no job in the view (a cloud service, from Cleanup) opens
+    // in the view of the job it has.
     function openPanel(groupId) {
+        const g = ModelText.group(groupId)
+        if (g && !g[view] && !g.account) view = ModelText.views.find(v => !!g[v.id]).id
         panelGroup = groupId
         panel.open()
     }

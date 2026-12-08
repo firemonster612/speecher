@@ -2684,7 +2684,8 @@ private slots:
 
     // A cloud service in the order with no key reads No API key, warning
     // while it is first, and its Fix opens its panel on the key field; an
-    // Azure service with no address says that instead.
+    // Azure service with no address says that instead. Its panel says so
+    // from Cleanup too.
     void aCloudServiceWithNoKeyIsFixedInItsPanel()
     {
         ApplicationController controller(true);
@@ -2725,6 +2726,15 @@ private slots:
         QTRY_VERIFY((address = findItem(panel, QStringLiteral("cloudAddressField"))) && address->isVisible());
         QCOMPARE(address->property("placeholderText").toString(), QStringLiteral("https://your-resource.cognitiveservices.azure.com"));
         QVERIFY(!findItem(panel, QStringLiteral("cloudOtherAddress")));
+
+        // Reached from Cleanup, a speech-only service's panel opens in
+        // Speech to text, with its own state.
+        QMetaObject::invokeMethod(panel, "close");
+        QQuickItem *page = findItem(main->contentItem(), QStringLiteral("modelsPage"));
+        page->setProperty("view", QStringLiteral("refinement"));
+        QVERIFY(openServicePanel(main, navigation, QStringLiteral("groq")));
+        QCOMPARE(page->property("view").toString(), QStringLiteral("speech"));
+        QCOMPARE(panel->property("status").toString(), QStringLiteral("No API key"));
     }
 
     // Remove service asks in place first, then deletes the key and takes
