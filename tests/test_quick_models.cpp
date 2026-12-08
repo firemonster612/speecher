@@ -716,10 +716,10 @@ private slots:
         QCOMPARE(choosing.order(rows), QStringList{groq});
         QCOMPARE(choosing.model(rows, groq), QStringLiteral("whisper-large-v3"));
         QCOMPARE(choosing.toast(), QStringLiteral("Whisper Large v3 on Groq is in use. Deepgram Nova 3 left the order."));
-        choosing.call("addBackup", speech, deepgram, QStringLiteral("nova-2"));
+        choosing.call("addBackup", speech, deepgram, QStringLiteral("nova-3-medical"));
         QCOMPARE(choosing.order(rows), (QStringList{groq, deepgram}));
-        QCOMPARE(choosing.model(rows, deepgram), QStringLiteral("nova-2"));
-        QCOMPARE(choosing.toast(), QStringLiteral("Nova-2 is a backup."));
+        QCOMPARE(choosing.model(rows, deepgram), QStringLiteral("nova-3-medical"));
+        QCOMPARE(choosing.toast(), QStringLiteral("Nova-3 Medical is a backup."));
         choosing.call("setModel", speech, deepgram, QStringLiteral("nova-3"));
         QCOMPARE(choosing.order(rows), (QStringList{groq, deepgram}));
         QCOMPARE(choosing.model(rows, deepgram), QStringLiteral("nova-3"));

@@ -91,10 +91,10 @@ QList<CloudSpeechService> buildServices()
         .baseUrl = QStringLiteral("https://api.deepgram.com"),
         .path = QStringLiteral("/v1/listen?smart_format=true"),
         .authPrefix = QStringLiteral("Token "),
-        // Without a model Deepgram runs its old base model.
+        // Without a model Deepgram runs its old base model. Only Nova-3 and
+        // Flux take keyterm (/docs/keyterm), so Nova-2 is not offered.
         .models = {{QStringLiteral("nova-3"), QStringLiteral("Nova-3")},
-                   {QStringLiteral("nova-3-medical"), QStringLiteral("Nova-3 Medical")},
-                   {QStringLiteral("nova-2"), QStringLiteral("Nova-2")}},
+                   {QStringLiteral("nova-3-medical"), QStringLiteral("Nova-3 Medical")}},
         .modelField = QStringLiteral("model"),
         // Without a language Deepgram assumes English.
         .languageField = QStringLiteral("language"),

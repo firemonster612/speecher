@@ -688,6 +688,16 @@ private slots:
                  (QStringList{"claude", "groq", "deepgram", "endpoint"}));
     }
 
+    // Deepgram sends keyterm with every model, and only Nova-3 and Flux take
+    // it.
+    void deepgramOffersOnlyModelsThatTakeKeyterm()
+    {
+        for (const CloudModel &model : findCloudSpeechService(QStringLiteral("deepgram"))->models) {
+            QVERIFY2(model.id.startsWith(QStringLiteral("nova-3")) || model.id.startsWith(QStringLiteral("flux")),
+                     qPrintable(model.id));
+        }
+    }
+
     void aServiceGetsTheVocabularyWithinItsLimits()
     {
         const CloudSpeechService &elevenLabs = *findCloudSpeechService(QStringLiteral("elevenlabs"));

@@ -2857,8 +2857,8 @@ private slots:
         QVERIFY(searchResults(search, QStringLiteral("grok")).contains(std::pair{QStringLiteral("service:xai"), QStringLiteral("Models")}));
         QVERIFY(searchResults(search, QStringLiteral("microsoft"))
                     .contains(std::pair{QStringLiteral("service:azure-speech"), QStringLiteral("Models")}));
-        QVERIFY(searchResults(search, QStringLiteral("nova-2"))
-                    .contains(std::pair{QStringLiteral("model:speech/deepgram/nova-2"), QStringLiteral("Models, Deepgram")}));
+        QVERIFY(searchResults(search, QStringLiteral("nova-3-medical"))
+                    .contains(std::pair{QStringLiteral("model:speech/deepgram/nova-3-medical"), QStringLiteral("Models, Deepgram")}));
         // Groq isn't added, so its models are not among Models' yet.
         for (const auto &[id, trail] : searchResults(search, QStringLiteral("whisper"))) {
             QVERIFY2(!id.startsWith(QStringLiteral("model:speech/groq")), qPrintable(id));
