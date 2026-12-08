@@ -1,7 +1,7 @@
 .pragma library
 
 // The refinement services, in order, are custom: their choices come from
-// Models, and their sign-ins, runner and server live on Services.
+// Models, and their sign-ins, runner and server live in its panels.
 var rows = [
     { id: "refinementEnabled", page: "writing", section: "Cleanup level", kind: "toggle",
       label: "Clean up my words", help: "A service tidies what you said before it's pasted. Off, your words are pasted as spoken.",

@@ -6,9 +6,9 @@ import Speecher.Backend
 import Speecher.Wording
 import Speecher.App
 
-// The Local Runner's rows, under This computer on Services and in its Fix
+// The Local Runner's rows, in This computer's panel on Models and in its Fix
 // sheet: the runners running here, the one chosen, and the cleanup model
-// Ollama can download, with its download while it runs. Refinement's order
+// Ollama can download, with its download while it runs. The cleanup order
 // picks the model the runner runs. They look for runners when they load,
 // and each row saves as it changes.
 Column {

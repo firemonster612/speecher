@@ -161,14 +161,13 @@ LibraryLists {
         // A model nobody chose: the one the service picks.
         serviceDefault: "its default",
         custom: "Custom",
-        default_: "Default",
         speech: "Speech",
-        ownSpeechHelp: "Tried first, then the services under Speech to text.",
-        defaultSpeechHelp: "The services under Speech to text, in their order.",
+        ownSpeechHelp: "Tried first, then the speech order on Models.",
+        defaultSpeechHelp: "The speech order on Models, first to last.",
         speechModel: "Speech model",
         refinement: "Refinement",
         refinementSkipped: "Cleanup None skips refinement for this profile.",
-        defaultRefinementHelp: "The services under Refinement, in their order.",
+        defaultRefinementHelp: "The cleanup order on Models, first to last.",
         refinementModel: "Refinement model"
     })
     // Cleanup None with an output language still translates, which takes
@@ -178,11 +177,11 @@ LibraryLists {
     // Library.profiles' speechSkipped.
     function skippedSpeechHelp(reason, service, language) {
         return (reason === "unavailable" ? service + " isn't in this build of Speecher" : service + " can't listen for " + language)
-             + ", so this profile uses the services under Speech to text."
+             + ", so this profile uses the speech order on Models."
     }
     // A profile's own refinement service, whose thinking and speed are its
-    // entry's in Refinement's order.
-    function ownRefinementHelp(provider) { return "Thinking and speed are " + provider + "'s, as Refinement's order sets them." }
+    // entry's in the cleanup order on Models.
+    function ownRefinementHelp(provider) { return "Thinking and speed are " + provider + "'s, as the cleanup order on Models sets them." }
 
     // Vocabulary ---------------------------------------------------------
 
@@ -196,7 +195,7 @@ LibraryLists {
                                                                   : "Refinement uses all " + Words.count(spellings.length, "spelling", "spellings") + "."
         return speech + " " + refinement
     }
-    // Vocabulary's row on Speech to text, which the speech service reads too.
+    // Vocabulary's row on Models' Speech to text view, which the speech service reads too.
     readonly property string speechVocabularyText: spellings.length ? keyTermsText
         : "Names and words you say often. Key terms go to the speech service as hints, so it hears them."
     readonly property string openVocabulary: "Open Vocabulary"

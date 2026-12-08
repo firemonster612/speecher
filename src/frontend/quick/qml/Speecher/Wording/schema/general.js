@@ -109,11 +109,11 @@ var rows = [
       until: "Until deleted",
       withAudio: "Until deleted, with audio" },
     // The Apps and App Types whose History choice keeps less, read-only:
-    // each is changed in its editor on Apps.
+    // each is changed in its editor on Writing.
     { id: "historyExcludedApps", page: "privacy", section: "", kind: "custom",
       label: "Apps that keep less",
-      help: "Apps and app types that keep less than the choice above. Change them in Apps.",
-      emptyText: "No app keeps less.", changeLabel: "Change in Apps",
+      help: "Apps and app types that keep less than the choice above. Change them on Writing.",
+      emptyText: "No app keeps less.", changeLabel: "Change on Writing",
       keywords: "history exclude excluded private password manager incognito app per-app stats nothing privacy" },
     { id: "clearHistory", page: "privacy", section: "", kind: "custom",
       label: "Clear history",
@@ -121,7 +121,7 @@ var rows = [
       keywords: "delete clear erase privacy reset stats insights history" },
 
     { id: "privacyRefinementSees", page: "privacy", section: "Also kept, whatever the choice above", kind: "custom",
-      label: "What refinement sees",
+      label: "What cleanup sees",
       help: "Besides your words, what Speecher sends the refinement service for each dictation. Never kept afterwards.",
       keywords: "privacy context nearby text cursor screenshot screen share send cloud refinement" },
     { id: "privacyLearnedCorrections", page: "privacy", section: "Also kept, whatever the choice above", kind: "custom",

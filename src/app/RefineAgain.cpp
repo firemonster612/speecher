@@ -46,7 +46,7 @@ void RefineAgain::refine(qint64 entryId, const QString &raw, const QString &writ
     m_pipeline = TranscriptPipeline::prepare(raw, m_plan, Target{}, m_plan.settings.speech.language);
     const QStringList chain = serviceChain(m_plan.settings.refinement);
     if (chain.isEmpty()) {
-        emit failed(entryId, QStringLiteral("No refinement service is set up. Add one on Refinement."));
+        emit failed(entryId, QStringLiteral("No refinement service is set up. Add one on Models."));
         return;
     }
     if (m_pipeline.refinementSettings.style == QStringLiteral("none")) {

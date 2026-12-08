@@ -142,7 +142,7 @@ Page {
             helpLink: Schema.row("vadThresholdPercent").label
             onHelpLinkActivated: Navigation.follow("audio", "vadThresholdPercent")
         }
-        // The shortcut is set on Dictation with the others; this says
+        // The shortcut is set in Settings › Shortcuts with the others; this says
         // which it is.
         SettingRow {
             id: shortcutLine

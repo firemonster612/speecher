@@ -26,15 +26,13 @@ QtObject {
     function entry(role, id) { return entries(role).find(e => e.service === id) || { service: id } }
     // A service in either job, by role, with its wording.
     function serviceOf(role, id) { return role === "speech" ? service(id) : provider(id) }
-    // The Services card that fixes a service: chatgpt, claude, computer or
-    // servers.
+    // The panel on Models that fixes a service: chatgpt, claude, computer
+    // or servers.
     function cardOf(id) {
         return ({ codex: "chatgpt", openai: "chatgpt", claude: "claude", anthropic: "claude", local: "computer",
                   endpoint: "servers" })[id] || ""
     }
-    // The page that card is on: every service's panel is on Models.
-    function cardPage(id) { return "models" }
-    // The row a link to that card lands on, for a role's service.
+    // The row a link to that panel lands on, for a role's service.
     function servicesRow(role, id) {
         return ({ chatgpt: "openAiAuthMode", claude: "anthropicAuthMode",
                   computer: role === "speech" ? "speechLocalModel" : "localRunner",
@@ -113,8 +111,8 @@ QtObject {
         if (Models.speechServices.some(unknown)) Models.checkSignIns()
     }
     readonly property string notChecked: "Not checked yet"
-    // A sign-in no check has vouched for yet, as Accounts says Unknown.
-    readonly property string signInUnknown: "Sign-in unknown"
+    // A sign-in no check has vouched for yet.
+    readonly property string signInUnknown: Words.signInStates.unknown
     // What an order says under each service: { text, state }. Whether it
     // can run and its place are two facts: a later service says it stands
     // in only once it is ready, and keeps its own state until then.
@@ -122,14 +120,14 @@ QtObject {
         if (index > 0 && provider.state === "ready") return { text: "Ready, used when the ones above are unavailable", state: "ready" }
         return { text: status(provider), state: provider.state }
     }
-    // Whether a service's problem is fixed on Services: a sign-in, a runner
+    // Whether a service's problem is fixed in its panel on Models: a sign-in, a runner
     // or a server, rather than the Spoken Language above the list or a
     // Local Runner's model, which its order row chooses.
     function fixable(provider) {
         return !["ready", "unknown", "language", "offline", ""].includes(provider.state)
             && !(provider.refines && provider.id === "local" && provider.state === "noModel")
     }
-    // Whether Fix has something to open for a service: its Services card,
+    // Whether Fix has something to open for a service: its panel on Models,
     // where it has one, while its problem is fixable there or, with
     // signInInDoubt, while its sign-in may be the problem.
     function hasFix(provider, signInInDoubt) {
@@ -255,8 +253,7 @@ QtObject {
 
     // Refinement -----------------------------------------------------------------
 
-    // What refinement does to a sentence, for the Refinement page's and
-    // setup's proof: spoken words with refinement's edits, marked as core's
+    // What refinement does to a sentence, for setup's proof: spoken words with refinement's edits, marked as core's
     // CorrectionDiff marks a selection edit. An illustration, not a run.
     readonly property var refinementSample: [
         { kind: "removed", text: "um so" }, { kind: "same", text: " I think we should " },
@@ -268,7 +265,7 @@ QtObject {
 
     readonly property var _refiners: ({
         openai: { icon: "openai", help: "Uses your ChatGPT or Codex sign-in.",
-                  signIn: "Sign in with the Codex app, or add an OpenAI API key on Services." },
+                  signIn: "Sign in with the Codex app, or add an OpenAI API key on Models." },
         anthropic: { icon: "claude", help: "Uses your Claude Code sign-in.",
                      signIn: "Sign in to Claude Code in its desktop app or with /login in the claude CLI." },
         local: { icon: "cpu", help: "A model server running on this computer." },
@@ -351,6 +348,7 @@ QtObject {
     function group(id) { return groups.find(g => g.id === id) || groups[0] }
     // The two views, by job.
     readonly property var views: [{ id: "speech", label: "Speech to text" }, { id: "refinement", label: "Cleanup" }]
+    function viewLabel(role) { return views.find(v => v.id === role).label }
 
     // The model an entry of a job's order runs, by name: a Local Model's
     // from the catalog, a cleanup model's from the suggestions, a server's
@@ -458,7 +456,7 @@ QtObject {
     function usedFor(role, groupId) {
         const id = group(groupId)[role]
         const place = order(role).indexOf(id)
-        const job = views.find(v => v.id === role).label
+        const job = viewLabel(role)
         if (place < 0) return modelsPage.unused(job)
         const run = running(role)
         const where = run && run.id === id ? modelsPage.inUse : place === 0 ? modelsPage.cantRunShort : modelsPage.backup(place)

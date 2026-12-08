@@ -8,7 +8,7 @@ var rows = [
       keywords: "preview transcript overlay" },
     { id: "showRefinementText", page: "popup", section: "What you see while you dictate", kind: "toggle",
       label: "Show live text during refinement", help: "Watch the cleaned-up text arrive before it is pasted.",
-      noRefinerHelp: "Refinement's service is None, so there is no cleaned-up text to show.",
+      noRefinerHelp: "No service cleans up, so there is no cleaned-up text to show.",
       keywords: "streaming preview cleanup" },
     { id: "previewWords", page: "popup", section: "What you see while you dictate", kind: "slider",
       label: "Live text length", help: "Words the popup keeps in view: up to 8 fit on one line, up to 20 on two, more on three.",

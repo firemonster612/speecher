@@ -64,12 +64,12 @@ QtObject {
         const what = error.action === "clear" ? "Not cleared" : "Not saved"
         return error.reason ? what + ": " + error.reason : what
     }
-    // A sign-in's state, on Services and in setup.
+    // A sign-in's state, on Models and in setup.
     readonly property var signInStates: ({
-        signedIn: "Signed in", expired: "Expired", missing: "Not signed in", unknown: "Unknown",
+        signedIn: "Signed in", expired: "Expired", missing: "Not signed in", unknown: "Sign-in unknown",
         disabled: "Disabled", unusable: "Unusable", checking: "Checking"
     })
-    // A service's line on Services: what to do when the keyring didn't
+    // A service's line in its panel on Models: what to do when the keyring didn't
     // answer or, signing in through the Codex app or Claude Code (oauth),
     // a sign-in is missing or expired; else core's own words, else where
     // its last check found the sign-in (Accounts.services).
@@ -110,10 +110,10 @@ QtObject {
     // that saves each change at once, and a form that saves on its button.
     readonly property string savesAsYouGo: "Changes save as you make them."
     function savesOnPress(button) { return "Saves when you press " + button + "." }
-    // What each service on Services is used for, by its id.
+    // What each service on Models is used for, by its id.
     readonly property var serviceUses: ({
-        openai: "Speech to text and Refinement.",
-        anthropic: "Speech to text and Refinement."
+        openai: "Speech to text and cleanup.",
+        anthropic: "Speech to text and cleanup."
     })
 
     readonly property var shell: ({

@@ -169,7 +169,7 @@ var rows = [
 
     { id: "appsPasteDifferently", page: "pasting", section: "Apps that paste differently", kind: "custom",
       label: "Apps that paste differently",
-      help: "Apps and app types with steps or paste keys of their own. Change them in Apps.",
-      emptyText: "No app pastes differently.", changeLabel: "Change in Apps",
+      help: "Apps and app types with steps or paste keys of their own. Change them on Writing.",
+      emptyText: "No app pastes differently.", changeLabel: "Change on Writing",
       keywords: "exception paste rule app type category per-app application override terminal keys ctrl+shift+v own steps clipboard only" }
 ];
