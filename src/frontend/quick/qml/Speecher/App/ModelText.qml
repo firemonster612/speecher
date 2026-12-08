@@ -523,7 +523,8 @@ QtObject {
         deleteDownload: "Delete download",
         // What a change to an order says, in its toast.
         nowInUse: name => name + " is in use.",
-        leftOrder: (name, old) => name + " is in use. " + old + " left the order.",
+        isFirst: name => name + " is first.",
+        leftOrder: (first, old) => first + " " + old + " left the order.",
         keepAsBackup: "Keep as backup",
         isFirstBackup: name => name + " is the first backup.",
         isBackup: name => name + " is a backup.",

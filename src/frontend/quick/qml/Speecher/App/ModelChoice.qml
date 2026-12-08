@@ -149,7 +149,7 @@ QtObject {
             choice._save(role, now.slice(0, 1).concat([old], now.slice(1).filter(e => e.service !== old.service)), "")
             Toaster.show(t.isFirstBackup(oldName), { actions: [choice._undo(role, before)] })
         } }
-        Toaster.show(t.leftOrder(name, oldName), { actions: [keep, _undo(role, before)] })
+        Toaster.show(t.leftOrder(t.nowInUse(name), oldName), { actions: [keep, _undo(role, before)] })
     }
     // The service joins the end of the order with this model.
     function _append(role, service, model) {
@@ -180,10 +180,14 @@ QtObject {
         const gone = before.entries.find(e => !ids.includes(e.service))
         const entries = ids.map(id => before.entries.find(e => e.service === id) || { service: id })
         const newFirst = ids[0] !== (before.entries[0] || {}).service
-        const text = gone && newFirst ? t.leftOrder(ModelText.entryName(role, ids[0]), ModelText.entryName(role, gone.service))
-                   : gone ? t.leftBackups(ModelText.entryName(role, gone.service))
-                   : newFirst ? t.nowInUse(ModelText.entryName(role, ids[0])) : t.reordered
         _save(role, entries, "")
+        // A first that can't run is first while another takes over, as the
+        // Order row says.
+        const name = ModelText.entryName(role, ids[0])
+        const first = ModelText.firstCantRun(role) ? t.isFirst(name) + " " + ModelText.orderSummary(role) : t.nowInUse(name)
+        const text = gone && newFirst ? t.leftOrder(first, ModelText.entryName(role, gone.service))
+                   : gone ? t.leftBackups(ModelText.entryName(role, gone.service))
+                   : newFirst ? first : t.reordered
         Toaster.show(text, { actions: [_undo(role, before)] })
     }
     // Delete download: removes the file; core moves dictation to another
