@@ -246,6 +246,13 @@ void UploadSpeechTranscriber::postAudio(const QByteArray &pcm, const QString &co
 {
     const quint64 attemptId = m_attemptId;
     const SpeechUpload request = upload(pcm, context);
+    if (!request.refusal.isEmpty()) {
+        delete request.parts;
+        // Another service may take it.
+        emit failed(finalizeFailure(attemptId, {ProviderFailureKind::Unavailable,
+                                                m_name + QStringLiteral(" failed: ") + request.refusal}));
+        return;
+    }
     m_sseBuffer.clear();
     m_streamedText.clear();
     m_doneText.clear();

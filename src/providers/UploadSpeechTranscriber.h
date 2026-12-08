@@ -15,11 +15,13 @@ class QNetworkReply;
 namespace speecher {
 
 // The request for one upload's audio: a multipart body when parts is set,
-// which the caller then owns, else body.
+// which the caller then owns, else body. refusal, when set, says why the
+// audio can't go in one request, and nothing is sent.
 struct SpeechUpload {
     QNetworkRequest request;
     QHttpMultiPart *parts = nullptr;
     QByteArray body;
+    QString refusal;
 };
 
 // The message in a server's error answer: OpenAI's error.message or error,

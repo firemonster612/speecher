@@ -11,6 +11,9 @@
 #include <QJsonDocument>
 #include <QUrl>
 
+#include <algorithm>
+#include <iterator>
+
 namespace speecher {
 namespace {
 
@@ -179,6 +182,11 @@ SpeechUpload cloudSpeechUpload(const CloudSpeechService &service, const CloudSpe
         break;
     }
     }
+    const qsizetype size = upload.parts ? wav.size() : upload.body.size();
+    if (service.maxRequestBytes > 0 && size > service.maxRequestBytes) {
+        upload.refusal = QStringLiteral("the dictation is too long for one request, which takes at most %1 MB")
+                             .arg(service.maxRequestBytes / 1'000'000);
+    }
     return upload;
 }
 
@@ -189,14 +197,24 @@ std::optional<QString> cloudSpeechTranscript(const CloudSpeechService &service, 
     if (error.error != QJsonParseError::NoError || !document.isObject()) {
         return std::nullopt;
     }
+    const QStringList steps = service.textPath.split(QLatin1Char('.'));
+    const auto isIndex = [](const QString &step) {
+        bool number = false;
+        step.toInt(&number);
+        return number;
+    };
+    const qsizetype lastList = std::distance(std::find_if(steps.crbegin(), steps.crend(), isIndex), steps.crend()) - 1;
     QJsonValue value = document.object();
-    for (const QString &step : service.textPath.split(QLatin1Char('.'))) {
-        bool isIndex = false;
-        const int index = step.toInt(&isIndex);
-        if (isIndex && value.isArray() && value.toArray().isEmpty()) {
+    for (qsizetype i = 0; i < steps.size(); ++i) {
+        if (!isIndex(steps[i])) {
+            value = value.toObject().value(steps[i]);
+            continue;
+        }
+        // An empty list before the last means the answer holds no transcript.
+        if (i == lastList && value.isArray() && value.toArray().isEmpty()) {
             return QString();
         }
-        value = isIndex ? value.toArray().at(index) : value.toObject().value(step);
+        value = value.toArray().at(steps[i].toInt());
     }
     return value.isString() ? std::optional(value.toString()) : std::nullopt;
 }

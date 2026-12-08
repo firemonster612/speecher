@@ -114,8 +114,12 @@ struct CloudSpeechService {
     QString configPart;
     QString configContentType;
     QJsonObject configTemplate;
+    // The largest request the service takes, in bytes; a longer dictation is
+    // refused before it is sent. 0 for none known.
+    qsizetype maxRequestBytes = 0;
     // Where the transcript is in the answer, a dotted path with array
-    // indexes ("results.channels.0.alternatives.0.transcript").
+    // indexes ("results.channels.0.alternatives.0.transcript"). Only the
+    // last list on it may be empty, for no words heard.
     QString textPath = QStringLiteral("text");
     // Test connection: a GET on the origin that needs the key and costs no
     // audio. Empty for a service with none, which is sent a short silence.

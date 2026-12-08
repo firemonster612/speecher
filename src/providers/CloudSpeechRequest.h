@@ -20,12 +20,13 @@ struct CloudSpeechInput {
     QString context;
 };
 
-// The request for 16 kHz mono pcm, as the service's row describes it.
+// The request for 16 kHz mono pcm, as the service's row describes it, with
+// a refusal when it would be larger than the service takes (maxRequestBytes).
 SpeechUpload cloudSpeechUpload(const CloudSpeechService &service, const CloudSpeechInput &input,
                                const QByteArray &pcm16kMono);
 
-// The text at the row's textPath, empty where a list on the way is empty
-// (no words heard), or nothing when the answer has no transcript there.
+// The text at the row's textPath, empty where the last list on the way is
+// empty (no words heard), or nothing when the answer has no transcript there.
 std::optional<QString> cloudSpeechTranscript(const CloudSpeechService &service, const QByteArray &body);
 
 // Transcription through one cloud speech service: its key, address and

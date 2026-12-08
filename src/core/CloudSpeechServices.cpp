@@ -239,6 +239,8 @@ QList<CloudSpeechService> buildServices()
         .languageAsList = true,
         .vocabulary = CloudVocabulary::Terms,
         .vocabularyField = QStringLiteral("generation_config.transcription_config.custom_vocabulary"),
+        // An inline request holds 20 MB, about 7.5 minutes as base64 WAV.
+        .maxRequestBytes = 20'000'000,
         .textPath = QStringLiteral("steps.0.content.0.text"),
         .checkPath = QStringLiteral("/v1beta/models"),
         .modelsPath = QStringLiteral("/v1beta/models"),
