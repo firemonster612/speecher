@@ -191,8 +191,18 @@ Column {
                 Column {
                     width: parent.width
                     spacing: Theme.space2
+                    Txt {
+                        objectName: "cloudRemoveAfterSetup"
+                        visible: Settings.drafting
+                        width: parent.width
+                        text: ModelText.cloudText.removeAfterSetup
+                        variant: "small"
+                        tone: "secondary"
+                        wrapMode: Text.WordWrap
+                    }
                     Button {
                         objectName: "cloudRemove"
+                        visible: !Settings.drafting
                         text: ModelText.cloudText.remove
                         iconName: "trash-2"
                         variant: "danger"
@@ -202,7 +212,7 @@ Column {
                     }
                     InlineConfirm {
                         objectName: "cloudRemoveConfirm"
-                        open: cloudPanel.confirmingRemove
+                        open: cloudPanel.confirmingRemove && !Settings.drafting
                         inset: 0
                         ruled: false
                         text: ModelText.cloudText.removeQuestion(panel.cloud.label)

@@ -2714,7 +2714,9 @@ private slots:
     }
 
     // Remove service asks in place first, then deletes the key and takes
-    // the service out of the order, which keeps a service.
+    // the service out of the order, which keeps a service. While setup's
+    // draft is open it is not offered, as the draft would keep only the
+    // order's half.
     void removingACloudServiceAsksFirst()
     {
         ApplicationController controller(true);
@@ -2727,12 +2729,19 @@ private slots:
         QVERIFY(main);
         QVERIFY(QTest::qWaitForWindowExposed(main));
         auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
-        QVERIFY(navigation);
+        auto *shown = qmlEngine(main)->singletonInstance<QuickSettings *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Settings"));
+        QVERIFY(navigation && shown);
         QVERIFY(saveCloudKey(main, QStringLiteral("groq")));
+        shown->startDraft({QStringLiteral("speechServices")});
         QQuickItem *panel = openServicePanel(main, navigation, QStringLiteral("groq"));
         QVERIFY(panel);
+        QQuickItem *afterSetup = nullptr;
+        QTRY_VERIFY((afterSetup = findItem(panel, QStringLiteral("cloudRemoveAfterSetup"))) && afterSetup->isVisible());
+        QVERIFY(!findItem(panel, QStringLiteral("cloudRemove"))->isVisible());
+        shown->dropDraft();
         QQuickItem *remove = nullptr;
         QTRY_VERIFY((remove = findItem(panel, QStringLiteral("cloudRemove"))) && remove->isVisible());
+        QVERIFY(!afterSetup->isVisible());
         QMetaObject::invokeMethod(remove, "clicked");
         QQuickItem *confirm = findItem(panel, QStringLiteral("cloudRemoveConfirm"));
         QTRY_VERIFY(confirm->property("open").toBool());

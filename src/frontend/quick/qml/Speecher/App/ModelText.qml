@@ -87,6 +87,7 @@ QtObject {
         remove: "Remove service",
         removeQuestion: name => "Remove " + name + "?",
         removeBody: "Its saved API key is deleted and it leaves the speech order.",
+        removeAfterSetup: "You can remove this service once setup is closed.",
         anyLanguage: "Any language"
     })
 
