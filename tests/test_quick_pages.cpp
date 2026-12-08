@@ -2694,6 +2694,8 @@ private slots:
                  QVERIFY(!menuIds(menu).contains(groq) && !menuIds(menu).contains(QStringLiteral("deepgram")));
                  QMetaObject::invokeMethod(menu, "close");
              }},
+            // Each group's rows share one layout at a narrow width too.
+            {QStringLiteral("cloud three added narrow"), [main] { main->setProperty("captureWidth", 900); }},
             {QStringLiteral("cloud several added"), [&] {
                  for (const char *id : {"xai", "speechmatics", "azure-speech", "openrouter"}) {
                      QVERIFY(saveCloudKey(main, QLatin1String(id)));
@@ -2885,8 +2887,9 @@ private slots:
     }
 
     // A cloud service's rows draw a bar only for a measure it is rated
-    // on, and only on its default model's row; a row with none has no
-    // ratings column.
+    // on, and only on its default model's row. Its rows share one layout
+    // and one set of columns at every width: a row with no bars leaves the
+    // ratings cell empty, so its languages line up with the rated row's.
     void aCloudServiceShowsOnlyTheRatingsItHas()
     {
         ApplicationController controller(true);
@@ -2914,6 +2917,20 @@ private slots:
         QTRY_COMPARE(bars(QStringLiteral("elevenlabs/scribe_v3")), QStringList{QStringLiteral("Accuracy")});
         QCOMPARE(bars(QStringLiteral("elevenlabs/scribe_v2")), QStringList{});
         QCOMPARE(bars(QStringLiteral("groq/whisper-large-v3-turbo")), QStringList{});
+        QQuickItem *rated = findItem(main->contentItem(), QStringLiteral("modelRow_model:speech/elevenlabs/scribe_v3"));
+        QQuickItem *unrated = findItem(main->contentItem(), QStringLiteral("modelRow_model:speech/elevenlabs/scribe_v2"));
+        QVERIFY(rated && unrated);
+        const auto languagesX = [](QQuickItem *row) {
+            return findItem(row, QStringLiteral("modelLanguages"))->mapToItem(row, QPointF()).x();
+        };
+        // At each width, once the rows have taken it.
+        for (const int width : {1440, 1100, 900}) {
+            const qreal before = rated->width();
+            main->resize(width, main->height());
+            QTRY_VERIFY(rated->width() != before && unrated->width() == rated->width());
+            QCOMPARE(unrated->property("narrow").toBool(), rated->property("narrow").toBool());
+            QCOMPARE(languagesX(unrated), languagesX(rated));
+        }
     }
 
     // A cloud service sends its text after you stop, AssemblyAI's one

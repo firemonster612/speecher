@@ -14,12 +14,18 @@ import Speecher.App
 // other reads Use, or Download and use, or Check sign-in and use, a
 // download's progress while one runs. In a narrow row the name takes the
 // whole width, the ratings go on the line under it, and the action under the
-// note.
+// note. Its group decides which cells it shows and whether it is narrow, so
+// a group's rows line up.
 Item {
     id: row
 
     required property var entry          // a ModelsCatalog.catalogRows row
     required property string role
+    // { ratings, languages, size }: the cells the group's rows show, empty
+    // where this row has no value.
+    required property var columns
+    // Narrow, set by the group for all its rows at once.
+    required property bool narrow
     property bool first: false
     // Fix, and Set up for a server or runner, open the service's panel.
     signal panelRequested()
@@ -80,15 +86,17 @@ Item {
 
     // Wide: the facts, the action and the menu on the right. Narrow: the
     // facts go under the name, which is never cut, and the action and menu
-    // under the note. A row with none of them (most cleanup models) keeps
+    // under the note. A group with none of them (most cleanup models) keeps
     // its action on the right.
-    readonly property bool hasFacts: !!entry.bars || entry.languages.length > 0 || !!entry.languagesText || entry.sizeBytes > 0
+    readonly property bool hasFacts: columns.ratings || columns.languages || columns.size
     readonly property int _factsWidth: hasFacts ? facts.implicitWidth : 0
     // The action column's width in a wide row, a constant so the switch
     // to narrow doesn't move it.
     readonly property int _wideActionWidth: 160 + Theme.space1 + 28
     readonly property int _nameWidth: name.implicitWidth + (tagText.visible ? tagText.implicitWidth + Theme.space2 : 0)
-    readonly property bool narrow: width - Theme.rowInset * 2 - _factsWidth - _wideActionWidth - Theme.space4 < Math.max(240, _nameWidth)
+    // Whether this row's name and tag would not fit beside the facts and
+    // the action, which makes its group narrow.
+    readonly property bool cramped: width - Theme.rowInset * 2 - _factsWidth - _wideActionWidth - Theme.space4 < Math.max(240, _nameWidth)
 
     // The name column, or the ratings beside it where they are taller.
     readonly property real _contentHeight: Math.max(body.height, narrow || !hasFacts ? 0 : facts.height)
@@ -161,15 +169,16 @@ Item {
         spacing: Theme.space3
         Item {
             id: ratings
-            visible: !!row.entry.bars
+            visible: row.columns.ratings
             width: 164
             height: Math.max(bars.height, 20)
-            RatingBars { id: bars; bars: row.entry.bars || []; pipWidth: 6
+            RatingBars { id: bars; visible: !!row.entry.bars; bars: row.entry.bars || []; pipWidth: 6
                          color: row.action === "inUse" ? Theme.accent : Theme.textSecondary }
         }
         LinkedText {
             id: languages
             objectName: "modelLanguages"
+            visible: row.columns.languages
             width: 84
             plainText: row.entry.languages.length ? ModelText.languageCount(row.entry.languages) : row.entry.languagesText || ""
             link: ModelText.languageLink(row.entry.languages)
@@ -180,6 +189,7 @@ Item {
         }
         Txt {
             id: size
+            visible: row.columns.size
             width: 64
             text: row.entry.sizeBytes ? ModelText.size(row.entry.sizeBytes) : ""
             variant: "small"

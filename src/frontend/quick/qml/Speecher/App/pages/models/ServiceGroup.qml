@@ -25,6 +25,14 @@ Column {
     readonly property bool notInBuild: computerSpeech && !ModelText.localSpeech
     // Why a group lists nothing, and whether Set up fixes it.
     readonly property string emptyText: notInBuild ? Schema.row("localModelBrowser").notInBuild + "." : t[info.empty]
+    // The cells every row shows, any row having a value for it, so the
+    // group's columns line up; a row leaves a cell empty where it has none.
+    readonly property var columns: ({ ratings: rows.some(r => !!r.bars),
+                                      languages: rows.some(r => r.languages.length > 0 || !!r.languagesText),
+                                      size: rows.some(r => r.sizeBytes > 0) })
+    // Every row takes the narrow layout once any row's name would not fit
+    // beside the columns, at the window's width.
+    readonly property bool narrow: Array.from(list.contentItem.children).some(r => (r as ModelRow)?.cramped === true)
     // This computer's speech, whose models this build may not run.
     readonly property bool computerSpeech: info.panel === "computer" && role === "speech"
 
@@ -108,6 +116,8 @@ Column {
                 required property int index
                 entry: list.entry(key)
                 role: group.role
+                columns: group.columns
+                narrow: group.narrow
                 first: index === 0
                 onPanelRequested: group.panelRequested()
                 onLanguagesRequested: (at, codes) => group.languagesRequested(at, codes)

@@ -920,6 +920,10 @@ private slots:
         QQmlComponent component(&choosing.engine, QUrl(QStringLiteral("qrc:/qt/qml/Speecher/App/pages/models/ModelRow.qml")));
         const std::unique_ptr<QObject> row(component.createWithInitialProperties(
             {{QStringLiteral("role"), QStringLiteral("speech")},
+             {QStringLiteral("columns"), QVariantMap{{QStringLiteral("ratings"), false},
+                                                     {QStringLiteral("languages"), false},
+                                                     {QStringLiteral("size"), false}}},
+             {QStringLiteral("narrow"), false},
              {QStringLiteral("entry"), QVariantMap{{QStringLiteral("key"), QStringLiteral("model:speech/local/") + id},
                                                    {QStringLiteral("service"), QStringLiteral("local")},
                                                    {QStringLiteral("model"), id},
