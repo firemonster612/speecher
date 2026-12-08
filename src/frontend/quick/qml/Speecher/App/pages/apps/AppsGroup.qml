@@ -41,7 +41,7 @@ Section {
         EmptyState {
             compact: true
             text: group.spec.emptyText
-            TextLink { text: group.spec.changeLabel; onActivated: group.changeActivated() }
+            TextLink { objectName: "changeInApps"; text: group.spec.changeLabel; onActivated: group.changeActivated() }
         }
     }
 }

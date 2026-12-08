@@ -1613,7 +1613,7 @@ private slots:
         QVERIFY(schemaRow(main, QStringLiteral("localRunnerDetect")));
     }
 
-    // A link to another page, such as Pasting's Change in Apps, offers the
+    // A link to another page, such as Privacy & data's Change in Apps, offers the
     // way back above the page it opens, until the person goes anywhere else.
     // From a page in the Settings dialog it closes the dialog, and the way
     // back opens it again there.
@@ -1628,27 +1628,28 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(main));
         auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
         QVERIFY(navigation);
-        navigation->go(QStringLiteral("pasting"));
+        // With no app keeping less, the group links to where apps are set.
+        navigation->go(QStringLiteral("privacy"));
         QQuickItem *changeInApps = nullptr;
         QTRY_VERIFY((changeInApps = findItem(main->contentItem(), QStringLiteral("changeInApps"))));
-        QCOMPARE(navigation->dialogPage(), QStringLiteral("pasting"));
-        QMetaObject::invokeMethod(changeInApps, "clicked");
+        QCOMPARE(navigation->dialogPage(), QStringLiteral("privacy"));
+        QMetaObject::invokeMethod(changeInApps, "activated");
         QCOMPARE(navigation->current(), QStringLiteral("apps"));
         QCOMPARE(navigation->dialogPage(), QString());
-        QCOMPARE(navigation->returnTo(), QStringLiteral("pasting"));
+        QCOMPARE(navigation->returnTo(), QStringLiteral("privacy"));
         const auto backLink = [main] {
             QQuickItem *link = findItem(main->contentItem(), QStringLiteral("backLink"));
-            return link && link->isVisible() && link->property("text") == QStringLiteral("Back to Pasting") ? link : nullptr;
+            return link && link->isVisible() && link->property("text") == QStringLiteral("Back to Privacy & data") ? link : nullptr;
         };
         QTRY_VERIFY(backLink());
         QMetaObject::invokeMethod(backLink(), "activated");
-        QCOMPARE(navigation->dialogPage(), QStringLiteral("pasting"));
+        QCOMPARE(navigation->dialogPage(), QStringLiteral("privacy"));
         QCOMPARE(navigation->current(), QStringLiteral("apps"));
         QCOMPARE(navigation->returnTo(), QString());
 
         // Going anywhere else forgets it, and a search jump is not a link.
         navigation->follow(QStringLiteral("models"));
-        QCOMPARE(navigation->returnTo(), QStringLiteral("pasting"));
+        QCOMPARE(navigation->returnTo(), QStringLiteral("privacy"));
         navigation->goToRow(QStringLiteral("refinement"), QStringLiteral("refinementServices"));
         QCOMPARE(navigation->returnTo(), QString());
         navigation->follow(QStringLiteral("services"));
