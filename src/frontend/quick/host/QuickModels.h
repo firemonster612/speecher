@@ -120,8 +120,11 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
     Q_PROPERTY(QString inUse READ inUse NOTIFY changed)
 
     // Each server's connection check, for the server the settings
-    // name now: {checked, checking, ok, status, models}. status is core's
-    // verdict; checked is false before the first check of that server.
+    // name now: {checked, checking, ok, noModelList, status, models}. status
+    // is core's verdict; checked is false before the first check of that
+    // server. noModelList: the server answered but lists no models, so the
+    // person types one; ok, as the server is usable, but not connected with
+    // a list.
     Q_PROPERTY(QVariantMap speechEndpoint READ speechEndpoint NOTIFY changed)
     Q_PROPERTY(QVariantMap refinementEndpoint READ refinementEndpoint NOTIFY changed)
 

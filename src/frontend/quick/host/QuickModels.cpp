@@ -174,6 +174,7 @@ QVariantMap endpointEntry(const QString &status, bool checking, bool ok, const Q
         {QStringLiteral("checked"), !status.isEmpty()},
         {QStringLiteral("checking"), checking},
         {QStringLiteral("ok"), ok && !checking},
+        {QStringLiteral("noModelList"), ok && !checking && models.isEmpty()},
         {QStringLiteral("status"), checking ? QString() : status},
         {QStringLiteral("models"), models},
     };

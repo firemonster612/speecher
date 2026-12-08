@@ -23,9 +23,11 @@ struct EndpointCheck {
 };
 
 // Blocking, a few seconds at most; run them through runProviderProbe.
-// The speech server is connected only when it answers with a 2xx: its model
-// listing beside the transcriptions path for an OpenAI-style path, else its
-// origin.
+// The speech server's check reads its model listing beside the
+// transcriptions path for an OpenAI-style path, else its origin; the
+// refinement server's reads its listing. Either fails on no answer, a
+// refused key or a 5xx. Any other answer is ok: connected with the models a
+// 2xx lists, else ok with no models, a server to type a model for.
 EndpointCheck checkSpeechEndpoint(const ServerSettings &server, int timeoutMs = 5000);
 // One request that proves the key without spending audio (checkPath), or a
 // quarter second of silence for a service with none; connected only on a

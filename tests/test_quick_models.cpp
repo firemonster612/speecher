@@ -443,6 +443,16 @@ private slots:
         QVERIFY(check.value(QStringLiteral("ok")).toBool());
         QCOMPARE(check.value(QStringLiteral("models")).toStringList(), QStringList({"whisper-1", "distil"}));
         QVERIFY(!check.value(QStringLiteral("status")).toString().isEmpty());
+        QVERIFY(!check.value(QStringLiteral("noModelList")).toBool());
+
+        // A server that answers with no list works, and the person types a
+        // model.
+        models.testSpeechEndpoint();
+        serveJson(server, "{}");
+        QTRY_VERIFY(!models.speechEndpoint().value(QStringLiteral("checking")).toBool());
+        check = models.speechEndpoint();
+        QVERIFY(check.value(QStringLiteral("ok")).toBool());
+        QVERIFY(check.value(QStringLiteral("noModelList")).toBool());
 
         // Port 1, where nothing listens: a port let go could be taken by a
         // server in another test process.

@@ -24,6 +24,9 @@ bool isSuccess(int status)
     return status >= 200 && status < 300;
 }
 
+// A server that answers but lists no models, such as one serving only the
+// transcription route (a 404 at its listing), still works: the check is ok
+// with no models, and says to type one. A refused key or a 5xx is not.
 EndpointCheck checkFromListing(const HttpResult &result, const QString &url)
 {
     if (result.status == 0 || (result.status < 400 && !result.error.isEmpty())) {
@@ -32,9 +35,12 @@ EndpointCheck checkFromListing(const HttpResult &result, const QString &url)
     if (result.status == 401 || result.status == 403) {
         return {false, QStringLiteral("The server refused the API key (HTTP %1).").arg(result.status), {}};
     }
-    const QStringList models = result.status == 200 ? modelIdsFromListing(result.body) : QStringList{};
+    if (result.status >= 500) {
+        return {false, QStringLiteral("The server answered HTTP %1.").arg(result.status), {}};
+    }
+    const QStringList models = isSuccess(result.status) ? modelIdsFromListing(result.body) : QStringList{};
     if (models.isEmpty()) {
-        return {true, QStringLiteral("Connected. The server does not list its models; type one."), {}};
+        return {true, QStringLiteral("The server answered, but it lists no models. Type the model's name."), {}};
     }
     return {true, QStringLiteral("Connected. Models available: %1.").arg(models.size()), models};
 }
@@ -81,14 +87,7 @@ EndpointCheck checkSpeechEndpoint(const ServerSettings &endpoint, int timeoutMs)
     if (!endpoint.apiKey.isEmpty()) {
         request.setRawHeader("Authorization", "Bearer " + endpoint.apiKey.toUtf8());
     }
-    const HttpResult result = blockingGet(request, timeoutMs);
-    // A transport failure, a refused redirect included, and a refused key
-    // are checkFromListing's to word.
-    const bool answered = result.status >= 400 || (result.status != 0 && result.error.isEmpty());
-    if (answered && !isSuccess(result.status) && result.status != 401 && result.status != 403) {
-        return {false, QStringLiteral("The server answered HTTP %1 at %2.").arg(result.status).arg(path), {}};
-    }
-    return checkFromListing(result, endpoint.baseUrl);
+    return checkFromListing(blockingGet(request, timeoutMs), endpoint.baseUrl);
 }
 
 EndpointCheck checkCloudSpeechService(const CloudSpeechService &service, const QString &address, const QString &key,

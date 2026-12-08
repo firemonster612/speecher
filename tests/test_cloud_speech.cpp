@@ -890,8 +890,10 @@ private slots:
         QCOMPARE(noKey.message, QStringLiteral("Add your xAI API key."));
     }
 
-    // Your server is connected only on a 2xx too, and lists its models
-    // beside the transcriptions path it is set to.
+    // Your server lists its models beside the transcriptions path it is set
+    // to. One that answers without a list, as a server serving only the
+    // transcription route does, works and asks for a model's name; a 5xx
+    // fails.
     void theServerCheckFollowsItsPath_data()
     {
         QTest::addColumn<QString>("path");
@@ -907,12 +909,14 @@ private slots:
         QTest::newRow("refused") << QStringLiteral("/v1/audio/transcriptions") << QByteArray("GET /v1/models")
                                  << QByteArray("401 Unauthorized") << false
                                  << QStringLiteral("The server refused the API key (HTTP 401).");
+        const QString noList = QStringLiteral("The server answered, but it lists no models. Type the model's name.");
         QTest::newRow("not found") << QStringLiteral("/v1/audio/transcriptions") << QByteArray("GET /nothing")
-                                   << QByteArray("200 OK") << false
-                                   << QStringLiteral("The server answered HTTP 404 at /v1/models.");
+                                   << QByteArray("200 OK") << true << noList;
+        QTest::newRow("server error") << QStringLiteral("/v1/audio/transcriptions") << QByteArray("GET /v1/models")
+                                      << QByteArray("503 Service Unavailable") << false
+                                      << QStringLiteral("The server answered HTTP 503.");
         QTest::newRow("whisper.cpp") << QStringLiteral("/inference") << QByteArray("GET /") << QByteArray("200 OK")
-                                     << true
-                                     << QStringLiteral("Connected. The server does not list its models; type one.");
+                                     << true << noList;
     }
 
     void theServerCheckFollowsItsPath()
