@@ -267,6 +267,32 @@ std::unique_ptr<QQuickItem> tapProbe(QQuickItem *above)
     return probe;
 }
 
+// Drags the first row of the OrderedList under root by its grip, with a
+// real mouse, down past the row under it.
+void dragFirstRowDown(QQuickWindow *window, QQuickItem *root)
+{
+    QList<QQuickItem *> grips;
+    QList<QQuickItem *> items{root};
+    while (!items.isEmpty()) {
+        QQuickItem *item = items.takeLast();
+        items += item->childItems();
+        if (item->isVisible() && item->property("name").toString() == QLatin1String("grip-vertical")) {
+            grips.append(item);
+        }
+    }
+    QVERIFY(grips.size() >= 2);
+    std::sort(grips.begin(), grips.end(), [](QQuickItem *a, QQuickItem *b) { return a->mapToScene(QPointF()).y() < b->mapToScene(QPointF()).y(); });
+    const QPoint from = grips.first()->mapToScene(QPointF(grips.first()->width() / 2, grips.first()->height() / 2)).toPoint();
+    const int distance = int(grips.at(1)->mapToScene(QPointF()).y() - grips.first()->mapToScene(QPointF()).y()) + 20;
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, from);
+    for (int dy = 0; dy <= distance; dy += 4) {
+        QTest::mouseMove(window, from + QPoint(0, dy));
+        QTest::qWait(10);
+    }
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, from + QPoint(0, distance));
+    QTest::qWait(kSettleMs);
+}
+
 // A desktop that gives global shortcuts, or one that gives none, whatever
 // this desktop does. One that gives them binds any keys it is asked to.
 class FakeShortcutBinder final : public GlobalShortcutBinder {
@@ -1469,6 +1495,51 @@ private slots:
         QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, link->mapToScene(QPointF(link->width() / 2, link->height() / 2)).toPoint());
         QTRY_COMPARE(navigation->current(), QStringLiteral("models"));
         QCOMPARE(probe->property("taps").toInt(), 0);
+    }
+
+    // Dragging a row of a Service Order by its grip with a real mouse
+    // moves it, in Models' Edit order as in setup's Speech to text step.
+    void aRowDraggedByItsGripMovesInTheOrder()
+    {
+        ApplicationController controller(true);
+        const QStringList reordered{QStringLiteral("claude"), QStringLiteral("codex")};
+        const auto useOrder = [&controller] {
+            QuickSettings(&controller).set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("codex"), QStringLiteral("claude")}));
+        };
+        useOrder();
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("models"));
+        QQuickItem *edit = nullptr;
+        QTRY_VERIFY((edit = findItem(main->contentItem(), QStringLiteral("speechEditOrder"))));
+        QTest::qWait(kSettleMs);
+        QMetaObject::invokeMethod(edit, "clicked");
+        QTest::qWait(kSettleMs);
+        dragFirstRowDown(main, findItem(main->contentItem(), QStringLiteral("speechModelOrder")));
+        QCOMPARE(controller.settings()->dictationSnapshot().speech.services.order, reordered);
+
+        useOrder();
+        ui.showSetupAssistant(SetupAssistantPage::All);
+        QQuickWindow *setup = nullptr;
+        QTRY_VERIFY((setup = openWindow("SetupAssistant")));
+        QVERIFY(QTest::qWaitForWindowExposed(setup));
+        const QJSValue steps = setup->property("steps").value<QJSValue>();
+        for (int i = 0; i < steps.property(QStringLiteral("length")).toInt(); ++i) {
+            if (steps.property(i).property(QStringLiteral("id")).toString() == QLatin1String("transcription")) {
+                setup->setProperty("step", i);
+            }
+        }
+        QQuickItem *order = nullptr;
+        QTRY_VERIFY((order = findItem(setup->contentItem(), QStringLiteral("speechServiceOrder"))));
+        QTest::qWait(kSettleMs);
+        dragFirstRowDown(setup, order);
+        auto *settings = qmlEngine(setup)->singletonInstance<QuickSettings *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Settings"));
+        QCOMPARE(test::servicesOf(settings->values().value(QStringLiteral("speechServices"))), reordered);
     }
 
     // A toast's buttons go under its words only while the words need the
