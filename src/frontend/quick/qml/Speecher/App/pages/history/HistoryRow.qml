@@ -169,16 +169,26 @@ Column {
                 onClicked: root.togglePlay()
             },
             IconButton {
+                id: moreButton
                 iconName: "ellipsis"
                 size: 28
                 tooltip: T.text.more
-                onClicked: more.open()
-                Menu {
+                onClicked: {
+                    more.active = true
+                    (more.item as Menu).open()
+                }
+                // Built on first use, as a menu in every row would cost
+                // each row the list builds while it scrolls.
+                Loader {
                     id: more
-                    items: [root.opensReader ? { id: "open", label: T.text.open, icon: "file-text" }
-                                             : { id: "paste", label: T.text.pasteAgain, icon: "clipboard-paste" },
-                            { id: "delete", label: T.text.delete_, icon: "trash-2" }]
-                    onPicked: id => id === "paste" ? root.pasteAgain() : id === "open" ? root.readRequested(-1) : root.deleteRequested()
+                    active: false
+                    sourceComponent: Menu {
+                        parent: moreButton
+                        items: [root.opensReader ? { id: "open", label: T.text.open, icon: "file-text" }
+                                                 : { id: "paste", label: T.text.pasteAgain, icon: "clipboard-paste" },
+                                { id: "delete", label: T.text.delete_, icon: "trash-2" }]
+                        onPicked: id => id === "paste" ? root.pasteAgain() : id === "open" ? root.readRequested(-1) : root.deleteRequested()
+                    }
                 }
             }
         ]
