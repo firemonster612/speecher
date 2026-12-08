@@ -108,7 +108,7 @@ Column {
         // There is nothing to test before a key is saved.
         shown: rows.service.keySaved
         title: rows.t.connection
-        help: ModelText.checkSendsAudio(rows.serviceId) ? rows.t.sendsAudio : ""
+        help: rows.service.checkSendsAudio ? rows.t.sendsAudio : ""
         Row {
             spacing: Theme.space3
             // A long verdict, such as a server's error, wraps beside the

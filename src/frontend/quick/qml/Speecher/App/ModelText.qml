@@ -76,9 +76,6 @@ QtObject {
         if (s.check.httpStatus >= 500) return name + " had a problem on its side" + http + " Try again later."
         return name + " answered with an error" + http + " Try again later."
     }
-    // Whether its check sends audio: the one with no request that proves a
-    // key without transcribing (AssemblyAI).
-    function checkSendsAudio(id) { return id === "assemblyai" }
     // Whether its panel or Fix sheet opens with the cursor in the key
     // field: no key is saved, and the keyring has answered.
     function wantsKey(s) { return !s.keySaved && s.state !== "unknown" }

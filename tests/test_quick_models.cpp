@@ -268,6 +268,9 @@ private slots:
         QVERIFY(cloud().value(QStringLiteral("takesVocabulary")).toBool());
         QVERIFY(!cloud().value(QStringLiteral("check")).toMap().value(QStringLiteral("checked")).toBool());
         QVERIFY(entry(models.cloudServices(), QStringLiteral("azure-openai")).value(QStringLiteral("needsAddress")).toBool());
+        // Only a service with no key check of its own is sent silence.
+        QVERIFY(!cloud().value(QStringLiteral("checkSendsAudio")).toBool());
+        QVERIFY(entry(models.cloudServices(), QStringLiteral("assemblyai")).value(QStringLiteral("checkSendsAudio")).toBool());
         QVERIFY(entry(models.speechServices(), groq).isEmpty());
 
         // Test runs without a private keyring keep keys in the settings file.

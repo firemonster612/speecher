@@ -232,6 +232,7 @@ QVariantMap cloudServiceEntry(const CloudSpeechService &service, const AppSettin
         {QStringLiteral("needsAddress"), service.needsAddress()},
         {QStringLiteral("address"), settings.speech.cloudAddresses.value(service.id)},
         {QStringLiteral("takesVocabulary"), service.vocabulary != CloudVocabulary::None},
+        {QStringLiteral("checkSendsAudio"), service.checkPath.isEmpty()},
         {QStringLiteral("check"), QVariantMap{
              {QStringLiteral("checked"), check.checking || !check.status.isEmpty()},
              {QStringLiteral("checking"), check.checking},

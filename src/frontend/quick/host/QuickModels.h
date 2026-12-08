@@ -47,9 +47,9 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
     // Every named cloud speech service (CloudSpeechServices.h), in its
     // table's order, added or not: {id, label, searchWords, added, keySaved,
     // state, problem, models, model, languages, detects, bars, keyUrl,
-    // needsAddress, address, takesVocabulary, check}. searchWords is what
-    // else people call it, for search. added is true once it
-    // has a key or is in the speech order, and only then is it among
+    // needsAddress, address, takesVocabulary, checkSendsAudio, check}.
+    // searchWords is what else people call it, for search. added is true
+    // once it has a key or is in the speech order, and only then is it among
     // speechServices; keySaved whether a key is saved (false while the
     // keyring has not answered). state and problem are as speechServices'.
     // models is [{id, label, default}]: the service's own list from its last
@@ -60,6 +60,8 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
     // person makes a key. needsAddress says it has no address of its own
     // (Azure), and address is the one the person set, empty for the
     // service's own. takesVocabulary says whether it gets the Vocabulary.
+    // checkSendsAudio says its check sends a moment of silence, having no
+    // request that proves a key without transcribing.
     // check is its Test connection: {checked, checking, ok, status, failure,
     // httpStatus}, for the address and key it has now; status is core's
     // verdict, failure why a check that sent a request failed (unreachable,

@@ -92,8 +92,10 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   `state` is `noKey` without one, and `check` is its last Test connection
   (`testCloudService`), blank again once the key or address changes.
   `removeCloudService` deletes the key and address and takes it out of the
-  order. ModelText asks this list (`ModelText.cloud(id)`) rather than
-  naming ids, so a service added to core's table needs no QML. It reads the settings as `Settings` shows them
+  order. ModelText asks this list (`ModelText.cloud(id)`) and never names
+  a cloud service's id: what its check sends (`checkSendsAudio`) and what
+  else search finds it by (`searchWords`) come from core's table too, so a
+  service added there needs no QML. It reads the settings as `Settings` shows them
   (`QuickSettings::shown`), as System does, so setup's draft shows in the
   services' states and the Spoken Language warning. Each speech service and Local Model
   carries the language codes it listens for, from core's lists
@@ -107,8 +109,11 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   part it has) and where its speech model is kept. `groupOf(id)` and
   `cardOf(id)` read it, an id no group holds has none (never another
   group's name), and `modelSource(role, id)` (`fixed`, `localModel` or
-  `entry`) answers every question of what a service's model is, so no page
-  compares service ids to decide what kind a service is.
+  `entry`) answers every question of what a service's model is, so
+  ModelChoice, ServicePanel's loader, FixSheet and ServiceGroup read a
+  service's kind from its group, never its id. Only a row that belongs to
+  one built-in service names it, such as This computer's Local Model or
+  ChatGPT's second pass.
   `ModelChoice` (Speecher.App) is what choosing on Models does to a job's
   Service Order: Use puts the model first and the old first leaves the
   order, and every change toasts with Undo. A choice that can't run yet (a
