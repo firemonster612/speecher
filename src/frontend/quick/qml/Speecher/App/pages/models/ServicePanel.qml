@@ -12,7 +12,8 @@ import "../services"
 // cleanup's model, thinking and speed, and ChatGPT's second pass for
 // accuracy); This computer's library, runner and performance, and its
 // language as a later speech service; Your server's two servers, the view's
-// first, each with its job's choices; CLI Proxy API's shared rows.
+// first, each with its job's choices and the model typed for it, which
+// adds the server to the order; CLI Proxy API's shared rows.
 Column {
     id: panel
 
@@ -28,8 +29,10 @@ Column {
     spacing: Theme.sectionGap
 
     // Saves one field of one service's entry in a job's order, the rest as
-    // they are.
+    // they are. A model typed for a service the order lacks adds the
+    // service as a backup.
     function setField(role, id, field, value) {
+        if (field === "model" && !ModelText.order(role).includes(id)) return ModelChoice.addBackup(role, id, value)
         Settings.set(role === "speech" ? "speechServices" : "refinementServices", ModelText.entries(role).map(e => {
             if (e.service !== id) return e
             const changed = Object.assign({}, e)
@@ -149,7 +152,7 @@ Column {
                     width: parent.width
                     spacing: Theme.sectionGap
                     ServerSection { role: server.modelData }
-                    JobChoices { role: server.modelData; serviceId: "endpoint"; open: place >= 0 }
+                    JobChoices { role: server.modelData; serviceId: "endpoint"; open: true }
                 }
             }
         }

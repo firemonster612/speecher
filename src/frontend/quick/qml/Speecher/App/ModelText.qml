@@ -381,10 +381,12 @@ QtObject {
             key: "model:" + role + "/" + id + (model ? "/" + model : ""), service: id, model: model, name: name,
             note: "", bars: null, languages: [], sizeBytes: 0, local: null, pull: false }, more || {})
         // A model typed for the entry that no list has stays listed, so the
-        // entry has its row.
+        // entry has its row; a server's even with none typed, which runs
+        // the server's default.
         const withEntry = rows => {
-            const model = order(role).includes(id) ? entryModel(role, id) : ""
-            return model && !rows.some(r => r.model === model) ? rows.concat([row(model, model)]) : rows
+            const model = entryModel(role, id)
+            const listed = !order(role).includes(id) || rows.some(r => r.model === model) || !model && id !== "endpoint"
+            return listed ? rows : rows.concat([row(model, model || entryName(role, id))])
         }
         if (role === "speech" && id === "local")
             return localSpeech ? Models.catalog.map(m => row(m.id, m.name, { note: m.bestFor, bars: bars(m), languages: m.languages,

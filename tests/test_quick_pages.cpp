@@ -821,6 +821,41 @@ private slots:
         QCOMPARE(picker->property("currentId").toString(), QStringLiteral("fr"));
     }
 
+    // Your server takes a typed model, so a server that lists none still
+    // joins the order, as a backup, and its entry has its row in the
+    // catalog even with no model, which runs the server's default.
+    void aServerThatListsNoModelsJoinsTheOrder()
+    {
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("codex")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *panel = openServicePanel(main, navigation, QStringLiteral("servers"));
+        QVERIFY(panel);
+        QQuickItem *field = nullptr;
+        QTRY_VERIFY((field = findItem(findItem(panel, QStringLiteral("jobChoices_speech")), QStringLiteral("serviceModel")))
+                    && field->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(field, "chosen", Q_ARG(QString, QStringLiteral("large-v3"))));
+        QTRY_COMPARE(controller.settings()->snapshot().speech.services.order,
+                     (QStringList{QStringLiteral("codex"), QStringLiteral("endpoint")}));
+        QCOMPARE(controller.settings()->snapshot().speech.services.choice(QStringLiteral("endpoint")).model, QStringLiteral("large-v3"));
+        QTRY_VERIFY(findItem(main->contentItem(), QStringLiteral("modelRow_model:speech/endpoint/large-v3")));
+
+        settings.set(QStringLiteral("speechServices"),
+                     QVariantList{QVariantMap{{QStringLiteral("service"), QStringLiteral("codex")}},
+                                  QVariantMap{{QStringLiteral("service"), QStringLiteral("endpoint")}, {QStringLiteral("model"), QString()}}});
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = findItem(main->contentItem(), QStringLiteral("modelRow_model:speech/endpoint"))));
+        QCOMPARE(row->property("tag").toString(), QStringLiteral("Backup 1"));
+    }
+
     // The Spoken language's picker opens with every language, narrows as you
     // type by English name, own name or code, closes on Escape and chooses
     // with the arrows and Return. A service card's count of languages opens
