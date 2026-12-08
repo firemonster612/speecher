@@ -211,6 +211,7 @@ QuickHistory::QuickHistory(ApplicationController *controller, QObject *parent)
     // the rows name: the same query, as many entries as were showing.
     const auto refresh = [this] {
         m_results.update(search(std::max(pageSize, m_results.count())));
+        readKept();
         emit changed();
     };
     connect(controller->history(), &HistoryStore::changed, this, refresh);
@@ -220,6 +221,7 @@ QuickHistory::QuickHistory(ApplicationController *controller, QObject *parent)
         }
     });
     m_results.reset(search(pageSize));
+    readKept();
 }
 
 QuickHistory::~QuickHistory()
@@ -351,39 +353,27 @@ QVariantMap QuickHistory::resultOf(const HistoryHit &hit, const QList<WritingPro
     };
 }
 
-int QuickHistory::kept() const
+void QuickHistory::readKept()
 {
-    return m_controller->history()->count({});
-}
-
-int QuickHistory::keptText() const
-{
+    const HistoryStore &history = *m_controller->history();
+    m_kept = history.count({});
     HistoryQuery dictationsAndFiles;
     dictationsAndFiles.kinds = {HistoryKind::Dictation, HistoryKind::Edit, HistoryKind::File};
-    return m_controller->history()->count(dictationsAndFiles);
+    m_keptText = history.count(dictationsAndFiles);
+    m_apps = history.appNames();
+    const QList<WritingProfileSettings> settings = m_controller->settings()->dictationSnapshot().refinement.writingProfiles;
+    m_profiles.clear();
+    for (const QString &id : history.profiles()) {
+        DictationRecord record;
+        record.profile = id;
+        m_profiles.append(QVariantMap{{QStringLiteral("id"), id},
+                                      {QStringLiteral("name"), dictationProfileName(record, settings)}});
+    }
 }
 
 QStringList QuickHistory::searchTerms(const QString &text) const
 {
     return historySearchTerms(text);
-}
-
-QStringList QuickHistory::apps() const
-{
-    return m_controller->history()->appNames();
-}
-
-QVariantList QuickHistory::profiles() const
-{
-    const QList<WritingProfileSettings> settings = m_controller->settings()->dictationSnapshot().refinement.writingProfiles;
-    QVariantList profiles;
-    for (const QString &id : m_controller->history()->profiles()) {
-        DictationRecord record;
-        record.profile = id;
-        profiles.append(QVariantMap{{QStringLiteral("id"), id},
-                                    {QStringLiteral("name"), dictationProfileName(record, settings)}});
-    }
-    return profiles;
 }
 
 QVariantMap QuickHistory::playing() const
