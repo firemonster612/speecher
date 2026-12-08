@@ -34,12 +34,7 @@ Page {
         open: page.noShortcuts
         Section {
             ReachRow {}
-            StartCommandRow {}
-            CommandsRow {
-                rowId: "controlCommands"
-                Button { text: Schema.row("controlCommands").historyLabel; size: "small"; onClicked: Navigation.follow("history") }
-            }
-            CommandsRow { rowId: "recordCommands" }
+            ShortcutCommands {}
         }
     }
 

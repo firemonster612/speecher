@@ -1461,6 +1461,8 @@ private slots:
                 navigation->goToRow(QStringLiteral("shortcuts"), QStringLiteral("startCommand"));
                 QCOMPARE(dialog->property("_fold").toString(), gives ? QStringLiteral("shortcutCommands") : QString());
                 QTRY_VERIFY(shows(QStringLiteral("startCommand")));
+                // First on the fold's card; under the reach row on the page's.
+                QCOMPARE(schemaRow(dialog, QStringLiteral("startCommand"))->property("first").toBool(), gives);
                 QTRY_COMPARE(navigation->pendingRow(), QString());
                 QCOMPARE(shows(QStringLiteral("controlCommands")), true);
                 QCOMPARE(shows(QStringLiteral("recordCommands")), !gives);
