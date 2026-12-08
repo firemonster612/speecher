@@ -2614,7 +2614,7 @@ private slots:
              }},
             {QStringLiteral("cloud add a service"), [&] {
                  QMetaObject::invokeMethod(item(QStringLiteral("addService")), "clicked");
-                 QTRY_VERIFY((menu = main->findChild<QObject *>(QStringLiteral("addServiceMenu"))) && menu->property("opened").toBool());
+                 QTRY_VERIFY((menu = item(QStringLiteral("addService"))->findChild<QObject *>(QStringLiteral("addServiceMenu"))) && menu->property("opened").toBool());
                  QCOMPARE(menuIds(menu), (QStringList{"assemblyai", "azure-openai", "azure-speech", "cohere", "deepgram", "deepinfra",
                                                       "elevenlabs", "gemini", "groq", "mistral", "openai-api", "openrouter",
                                                       "speechmatics", "together", "xai", "servers"}));
@@ -2669,12 +2669,15 @@ private slots:
                  QTRY_VERIFY(y(speechGroup(QStringLiteral("computer"))) < y(deepgram));
                  QTRY_VERIFY(y(deepgram) < y(speechGroup(groq)));
                  QTRY_VERIFY(y(speechGroup(groq)) < y(speechGroup(QStringLiteral("servers"))));
-                 QVERIFY(y(speechGroup(QStringLiteral("cliproxy"))) < y(item(QStringLiteral("addServiceCard"))));
+                 // More speech services sits directly before Your server.
+                 QVERIFY(y(speechGroup(groq)) < y(item(QStringLiteral("addServiceCard"))));
+                 QVERIFY(y(item(QStringLiteral("addServiceCard"))) < y(speechGroup(QStringLiteral("servers"))));
                  // Cleanup lists none of them: they are speech only.
                  QVERIFY(!findItem(item(QStringLiteral("refinementView")), QStringLiteral("modelGroup_groq")));
                  QVERIFY(findItem(item(QStringLiteral("refinementView")), QStringLiteral("modelGroup_cliproxy")));
+                 // The new group made the card again, and its menu.
                  QMetaObject::invokeMethod(item(QStringLiteral("addService")), "clicked");
-                 QTRY_VERIFY(menu->property("opened").toBool());
+                 QTRY_VERIFY((menu = item(QStringLiteral("addService"))->findChild<QObject *>(QStringLiteral("addServiceMenu"))) && menu->property("opened").toBool());
                  QVERIFY(!menuIds(menu).contains(groq) && !menuIds(menu).contains(QStringLiteral("deepgram")));
                  QMetaObject::invokeMethod(menu, "close");
              }},

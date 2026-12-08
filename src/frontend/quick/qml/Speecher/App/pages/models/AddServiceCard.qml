@@ -4,7 +4,7 @@ import Speecher.Theme
 import Speecher.Controls
 import Speecher.App
 
-// The card after Models' speech groups that adds a cloud service: what they
+// The card before Your server's group on Models that adds a cloud service: what they
 // are, and Add a service, a menu of those not added yet by name, each with
 // its default model where it names one, then Your own server. Choosing one opens its panel;
 // nothing is saved until a key is.
