@@ -46,6 +46,13 @@ Column {
         else History.play(entry.id)
     }
 
+    // A list's row that scrolled away shows another entry: as though made
+    // for it.
+    function reuse() {
+        _detailLoaded = open
+        reveal.snap()
+    }
+
     width: parent ? parent.width : implicitWidth
     onOpenChanged: {
         if (open) _detailLoaded = true
@@ -196,6 +203,7 @@ Column {
     }
 
     Reveal {
+        id: reveal
         open: root.open && !root.opensReader
         Loader {
             active: root._detailLoaded

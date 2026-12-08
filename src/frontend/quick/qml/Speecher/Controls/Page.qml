@@ -18,9 +18,10 @@ import Speecher.Theme
 // page then scrolls as a ListView (list), its content the list's header,
 // and builds only the rows near the view. The list places a row at its left
 // edge, so a row spans the list and centres its content, columnWidth wide,
-// to line up with the page's. Without a listModel the page scrolls as a
-// Flickable: a ListView with no model goes back to its top whenever it lays
-// out again.
+// to line up with the page's. The list keeps a row that scrolled away to
+// show another later, so a row resets what it holds on ListView.onReused.
+// Without a listModel the page scrolls as a Flickable: a ListView with no
+// model goes back to its top whenever it lays out again.
 Item {
     id: page
 
@@ -195,6 +196,8 @@ Item {
         currentIndex: -1
         // A view's height of rows built past each edge.
         cacheBuffer: Math.max(0, height)
+        // Making a row costs more than a frame has.
+        reuseItems: true
         section.property: page.listSection
         header: Item { width: lead.width }
         footer: Item { width: 1; height: 44 }

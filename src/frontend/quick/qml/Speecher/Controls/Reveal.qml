@@ -26,6 +26,13 @@ Item {
     Grow on implicitHeight { id: growHeight }
     Grow on implicitWidth { id: growWidth }
 
+    // Takes its new size at once, for content that now shows something
+    // else, such as a list's row reused for another.
+    function snap() {
+        growHeight.animation.complete()
+        growWidth.animation.complete()
+    }
+
     Column {
         id: body
         width: reveal.sideways ? implicitWidth : reveal.width
