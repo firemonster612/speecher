@@ -1843,8 +1843,8 @@ private slots:
     }
 
     // The Fix sheet's way to the whole page, in setup, opens Main on it,
-    // whose way back is to setup; once setup closes there is nothing to go
-    // back to.
+    // whose way back is to setup, as a link to a Settings dialog page offers
+    // in the dialog; once setup closes there is nothing to go back to.
     void setupsServicesLinkReturnsToSetup()
     {
         QFETCH(QString, service);
@@ -1884,6 +1884,17 @@ private slots:
         QCOMPARE(navigation->current(), page);
         QCOMPARE(navigation->returnTo(), QString());
         QVERIFY(setup->isVisible());
+
+        // A link to a dialog page offers the way back in the dialog.
+        navigation->follow(QStringLiteral("privacy"), QStringLiteral("historyKeeps"), QStringLiteral("setup"));
+        QCOMPARE(navigation->dialogPage(), QStringLiteral("privacy"));
+        QCOMPARE(navigation->returnTo(), QStringLiteral("setup"));
+        QQuickItem *dialog = findItem(main->contentItem(), QStringLiteral("settingsDialog"));
+        QQuickItem *dialogBack = nullptr;
+        QTRY_VERIFY(dialog && (dialogBack = findItem(dialog, QStringLiteral("setupBack"))) && dialogBack->isVisible());
+        QCOMPARE(dialogBack->property("text").toString(), QStringLiteral("Back to setup"));
+        QMetaObject::invokeMethod(dialogBack, "activated");
+        QCOMPARE(navigation->returnTo(), QString());
 
         navigation->follow(QStringLiteral("models"), QStringLiteral("anthropicAuthMode"), QStringLiteral("setup"));
         QCOMPARE(navigation->returnTo(), QStringLiteral("setup"));

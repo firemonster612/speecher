@@ -19,6 +19,7 @@ import Speecher.Wording
 // opens it, and so does landing on a row in it; Escape and the way back
 // return to the page, and Settings opens the dialog on the fold it showed
 // last. What's new is About's fold, and marks the news seen when it builds.
+// A page the setup assistant's link opened offers the way back to setup.
 // Focus moves to the panel when it opens and back where it was when it
 // closes; Tab stays inside; Up and Down move through the list; Escape on a
 // page, the close button and a press on the scrim close it.
@@ -173,6 +174,18 @@ FocusScope {
                             text: Words.shell.backTo(Schema.page(dialog._page).title)
                             iconName: "arrow-left"
                             onActivated: dialog._closeFold()
+                        }
+                        Item { width: 1; height: Theme.space2 }
+                    }
+                    // The setup assistant's link to this page, once out of
+                    // any fold it landed in.
+                    Reveal {
+                        open: dialog._fold === "" && Navigation.returnTo === "setup"
+                        TextLink {
+                            objectName: "setupBack"
+                            text: Words.shell.backToSetup
+                            iconName: "arrow-left"
+                            onActivated: Navigation.goBack()
                         }
                         Item { width: 1; height: Theme.space2 }
                     }
