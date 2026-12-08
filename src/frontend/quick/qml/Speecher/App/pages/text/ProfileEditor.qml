@@ -20,9 +20,10 @@ import Speecher.App
 Column {
     id: editor
 
-    // A profile, or in run mode the run's own changes: { cleanupLevel, tone,
+    // A profile, or in run mode the run's own changes: { cleanup, tone,
     // speech, speechModel, refinement, refinementModel }, each "" while it
-    // is the same as the profile's.
+    // is the same as the profile's. cleanup is the level chosen here, and a
+    // profile's cleanupLevel the level that resolves to.
     property var profile: ({})
     property bool runMode: false
     // Run mode: each value without the run's change and the place it comes
@@ -54,7 +55,7 @@ Column {
     signal newRuleRequested()
 
     readonly property var levels: Library.cleanupLevels
-    readonly property var level: levels.find(l => l.id === (profile.cleanupLevel || inherited.cleanupLevel)) || levels[2]
+    readonly property var level: levels.find(l => l.id === (profile.cleanupLevel || profile.cleanup || inherited.cleanupLevel)) || levels[2]
     readonly property var tones: Library.tones
     readonly property var tone: tones.find(t => t.id === (profile.tone || inherited.tone)) || tones[0]
     readonly property string outputLanguage: runMode ? inherited.outputLanguage || "" : profile.language || ""
@@ -253,7 +254,7 @@ Column {
                     ? Words.sameAs(editor.inherited.profileName || "", Library.levelLabel(editor.inherited.cleanupLevel))
                     : Words.sameAs(Schema.page("writing").title, Library.levelLabel(Settings.values.cleanupLevel))
                 choices: editor.levels
-                currentId: (editor.runMode ? editor.profile.cleanupLevel : editor.profile.cleanup) || ""
+                currentId: editor.profile.cleanup || ""
                 onChosen: id => editor.edited({ cleanup: id })
             }
             // The built-in rules the profile switched away from its level,
