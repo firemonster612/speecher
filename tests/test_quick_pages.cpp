@@ -786,6 +786,41 @@ private slots:
         QCOMPARE(picker->property("shownId").toString(), QStringLiteral("de"));
     }
 
+    // A later speech service on This computer or Your server shows the
+    // language it listens for in its panel, as ChatGPT and Claude do.
+    void eachLaterServiceListensForItsLanguageInItsPanel_data()
+    {
+        QTest::addColumn<QString>("service");
+        QTest::addColumn<QString>("group");
+        QTest::newRow("your server") << QStringLiteral("endpoint") << QStringLiteral("servers");
+#ifdef SPEECHER_WITH_LOCAL_SPEECH
+        QTest::newRow("this computer") << QStringLiteral("local") << QStringLiteral("computer");
+#endif
+    }
+    void eachLaterServiceListensForItsLanguageInItsPanel()
+    {
+        QFETCH(QString, service);
+        QFETCH(QString, group);
+        ApplicationController controller(true);
+        QuickSettings(&controller).set(QStringLiteral("speechServices"),
+                                       QVariantList{QVariantMap{{QStringLiteral("service"), QStringLiteral("codex")}},
+                                                    QVariantMap{{QStringLiteral("service"), service},
+                                                                {QStringLiteral("language"), QStringLiteral("fr")}}});
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *panel = openServicePanel(main, navigation, group);
+        QVERIFY(panel);
+        QQuickItem *picker = nullptr;
+        QTRY_VERIFY((picker = findItem(panel, QStringLiteral("serviceLanguage_") + service)) && picker->isVisible());
+        QCOMPARE(picker->property("currentId").toString(), QStringLiteral("fr"));
+    }
+
     // The Spoken language's picker opens with every language, narrows as you
     // type by English name, own name or code, closes on Escape and chooses
     // with the arrows and Return. A service card's count of languages opens

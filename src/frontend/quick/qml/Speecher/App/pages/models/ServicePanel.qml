@@ -10,8 +10,9 @@ import "../services"
 // uses: ChatGPT's and Claude's sign-in card, then each job's own choices for
 // it while that job's order holds it (a later speech service's language,
 // cleanup's model, thinking and speed, and ChatGPT's second pass for
-// accuracy); This computer's library, runner and performance; Your
-// server's two servers, the view's first; CLI Proxy API's shared rows.
+// accuracy); This computer's library, runner and performance, and its
+// language as a later speech service; Your server's two servers, the view's
+// first, each with its job's choices; CLI Proxy API's shared rows.
 Column {
     id: panel
 
@@ -64,6 +65,40 @@ Column {
 
     LanguageList { id: languages; objectName: "panelLanguages" }
 
+    // One job's own choices for a service, as ServiceChoiceRow offers them,
+    // under the job's name.
+    component JobChoices: Reveal {
+        id: job
+        required property string role
+        required property string serviceId
+        readonly property int place: ModelText.order(role).indexOf(serviceId)
+        objectName: "jobChoices_" + role
+        Section {
+            title: ModelText.viewLabel(job.role)
+            Item {
+                width: parent.width
+                implicitHeight: choices.implicitHeight + Theme.space4 * 2
+                ServiceChoiceRow {
+                    id: choices
+                    x: Theme.rowInset
+                    y: Theme.space4
+                    width: parent.width - Theme.rowInset * 2
+                    role: job.role
+                    modelData: job.serviceId
+                    place: Math.max(0, job.place)
+                    onEdited: (field, value) => panel.setField(job.role, job.serviceId, field, value)
+                    onLanguagesRequested: (at, codes) => languages.show(at, codes)
+                }
+            }
+            // ChatGPT's second pass, among its speech choices.
+            Loader {
+                width: parent.width
+                active: job.role === "speech" && job.serviceId === "codex"
+                sourceComponent: SchemaRow { rowId: "codexFinalRetranscribe" }
+            }
+        }
+    }
+
     Component {
         id: account
         Column {
@@ -82,50 +117,41 @@ Column {
             // holds it.
             Repeater {
                 model: ["speech", "refinement"]
-                Reveal {
-                    id: job
+                JobChoices {
                     required property string modelData
-                    readonly property string serviceId: ModelText.group(panel.groupId)[modelData]
-                    readonly property int place: ModelText.order(modelData).indexOf(serviceId)
+                    role: modelData
+                    serviceId: ModelText.group(panel.groupId)[modelData]
                     open: place >= 0
-                    Section {
-                        title: ModelText.viewLabel(job.modelData)
-                        Item {
-                            width: parent.width
-                            implicitHeight: choices.implicitHeight + Theme.space4 * 2
-                            ServiceChoiceRow {
-                                id: choices
-                                x: Theme.rowInset
-                                y: Theme.space4
-                                width: parent.width - Theme.rowInset * 2
-                                role: job.modelData
-                                modelData: job.serviceId
-                                place: Math.max(0, job.place)
-                                onEdited: (field, value) => panel.setField(job.modelData, job.serviceId, field, value)
-                                onLanguagesRequested: (at, codes) => languages.show(at, codes)
-                            }
-                        }
-                        // ChatGPT's second pass, among its speech choices.
-                        Loader {
-                            width: parent.width
-                            active: job.modelData === "speech" && job.serviceId === "codex"
-                            sourceComponent: SchemaRow { rowId: "codexFinalRetranscribe" }
-                        }
-                    }
                 }
             }
         }
     }
+    // The Local Model's own speech choices show while it is a later
+    // speech service, for its language; the library and the runner choose
+    // its models.
     Component {
         id: computer
-        ComputerPanel {}
+        Column {
+            spacing: Theme.sectionGap
+            ComputerPanel {}
+            JobChoices { role: "speech"; serviceId: "local"; open: place > 0 }
+        }
     }
     Component {
         id: servers
         Column {
             spacing: Theme.sectionGap
-            ServerSection { role: panel.view }
-            ServerSection { role: panel.view === "speech" ? "refinement" : "speech" }
+            Repeater {
+                model: [panel.view, panel.view === "speech" ? "refinement" : "speech"]
+                Column {
+                    id: server
+                    required property string modelData
+                    width: parent.width
+                    spacing: Theme.sectionGap
+                    ServerSection { role: server.modelData }
+                    JobChoices { role: server.modelData; serviceId: "endpoint"; open: place >= 0 }
+                }
+            }
         }
     }
     Component {
