@@ -38,7 +38,6 @@ Page {
         if (selected) shownProfile = selected
         else panel.close()
     }
-    readonly property string otherProfile: (Apps.types.find(o => o.id === "general") || { profile: "" }).profile
 
     function openProfile(id) {
         selectedId = id
@@ -158,7 +157,7 @@ Page {
                         objectName: "profileCard_" + profile.id
                         width: cards.cardWidth
                         name: profile.name || ""
-                        tag: profile.id === page.otherProfile ? T.text.everyOtherApp : ""
+                        tag: profile.id === Library.otherAppsProfile() ? T.text.everyOtherApp : ""
                         line: profile.id ? page.profileLine(profile) : ""
                         users: Library.profileUsers(profile.id || "").map(u => u.name)
                         selected: panel.shown && profile.id === page.selectedId

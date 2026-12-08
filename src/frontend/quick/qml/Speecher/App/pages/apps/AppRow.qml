@@ -36,15 +36,20 @@ Column {
     // none, as every other profile falls back to it.
     readonly property string inheritedProfile: {
         if (isOther) return ""
-        const otherProfile = (Apps.types.find(o => o.id === "general") || { profile: "" }).profile
-        if (isType) return Words.sameAs(Schema.apps.otherAppsProfile, Library.profileName(otherProfile))
+        if (isType) return Words.sameAs(Schema.apps.otherAppsProfile, Library.profileName(Library.otherAppsProfile()))
         const inherited = entry.inherited || {}
         const name = Library.profileName(inherited.profile || "")
         return inherited.profileFrom === "type" ? Words.sameAs(appType.label, name)
              : inherited.profileFrom === "fallback" ? Words.sameAs(Schema.apps.otherAppsProfile, name)
              : t.automatic(name)
     }
+    // Why the last change was refused, shown under the head, or empty.
     property string refusal
+    // Saves patch, the editor's changes and Writes with alike.
+    function save(patch) {
+        const refused = isType ? Apps.updateType(entry.id, patch) : Apps.update(entry.id, patch)
+        refusal = isType && entry.custom ? Schema.apps.typeRefusal(refused) : Schema.apps.refusals[refused] || ""
+    }
 
     width: parent ? parent.width : implicitWidth
 
@@ -100,10 +105,7 @@ Column {
                 inheritedText: root.inheritedProfile
                 choices: Library.profileOptions
                 currentId: root.entry.profile || ""
-                onChosen: id => {
-                    const refused = root.isType ? Apps.updateType(root.entry.id, { profile: id }) : Apps.update(root.entry.id, { profile: id })
-                    root.refusal = Schema.apps.refusals[refused] || ""
-                }
+                onChosen: id => root.save({ profile: id })
             }
         ]
         SearchLanding { rowIds: [root.landingId]; target: head; onLanded: if (!root.open) root.toggled() }
@@ -117,7 +119,10 @@ Column {
         AppEditor {
             entry: root.entry
             isType: root.isType
+            isOther: root.isOther
+            appType: root.appType
             detected: root.detected
+            onSaveRequested: patch => root.save(patch)
             onAdopted: app => root.adopted(app)
         }
     }

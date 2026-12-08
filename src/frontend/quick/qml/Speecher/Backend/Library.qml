@@ -93,6 +93,9 @@ LibraryLists {
         if (p.cleanupLevel === "none" && !p.language) return "No cleanup"
         return [levelLabel(p.cleanupLevel) + " cleanup", p.tone === "none" ? "" : toneLabel(p.tone), p.language].filter(s => s).join(", ")
     }
+    // The profile Other apps writes with, which every app without one of
+    // its own falls back to.
+    function otherAppsProfile() { return (Apps.types.find(o => o.id === "general") || { profile: "" }).profile }
     // The Apps and App Types that write with a profile, for its "Used in":
     // App Types whose own profile it is (Other apps' profile always counts), then
     // Apps that write with it now. Each lands on its row on Writing.
