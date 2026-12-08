@@ -680,6 +680,7 @@ private slots:
         const QString rows = QStringLiteral("speechServices");
         const QString speech = QStringLiteral("speech");
         const QString download = QStringLiteral("download");
+        const QString use = QStringLiteral("use");
         const QString small = QStringLiteral("moonshine-small");
         const QString medium = QStringLiteral("moonshine-medium");
         const QString nano = QStringLiteral("cohere-2-nano");
@@ -690,12 +691,12 @@ private slots:
         });
         choosing.settings.set(rows, test::serviceOrder({claude}));
 
-        choosing.call("hold", speech, local, small, download);
+        choosing.call("hold", speech, local, small, download, use);
         QCOMPARE(choosing.pending(speech).value(QStringLiteral("model")).toString(), small);
         QVariant next;
         QVERIFY(QMetaObject::invokeMethod(choosing.choice, "nextLine", Q_RETURN_ARG(QVariant, next), Q_ARG(QVariant, speech)));
         QVERIFY2(next.toString().startsWith(QStringLiteral("Next: Moonshine")), qPrintable(next.toString()));
-        choosing.call("hold", speech, local, medium, download);
+        choosing.call("hold", speech, local, medium, download, use);
         QCOMPARE(choosing.pending(speech).value(QStringLiteral("model")).toString(), medium);
 
         // The one it replaced finishes as downloaded, and nothing changes.
@@ -708,14 +709,14 @@ private slots:
         QVERIFY(choosing.pending(speech).isEmpty());
         QVERIFY2(choosing.toast().endsWith(QStringLiteral(" is in use. Deepgram Nova 3 left the order.")), qPrintable(choosing.toast()));
 
-        choosing.call("hold", speech, local, nano, download);
+        choosing.call("hold", speech, local, nano, download, use);
         choosing.call("cancel", speech);
         QVERIFY(choosing.pending(speech).isEmpty());
         placeDownloaded(choosing.controller, nano);
         QCOMPARE(choosing.settings.values().value(QStringLiteral("speechLocalModel")).toString(), medium);
         removeDownloaded(choosing.controller, nano);
 
-        choosing.call("hold", speech, local, nano, download);
+        choosing.call("hold", speech, local, nano, download, use);
         choosing.settings.startDraft({rows});
         QVERIFY(choosing.pending(speech).isEmpty());
         placeDownloaded(choosing.controller, nano);
@@ -755,6 +756,79 @@ private slots:
         QCOMPARE(choosing.model(rows, QStringLiteral("local")), tag);
         QVERIFY(choosing.pending(role).isEmpty());
         QVERIFY2(choosing.toast().contains(QStringLiteral(" left the order.")), qPrintable(choosing.toast()));
+    }
+
+    // Use as This computer's model and Add as backup wait like Use does for
+    // a model still to download or pull: the order is not written until it
+    // is here.
+    void backupsAndModelsWaitForTheirModel()
+    {
+        Choosing choosing;
+        QVERIFY(choosing.choice);
+        LocalSetup &local = *choosing.controller.localSetup();
+        const QString role = QStringLiteral("refinement");
+        const QString rows = QStringLiteral("refinementServices");
+        const QString ollama = QStringLiteral("ollama");
+        const QString openai = QStringLiteral("openai");
+        const QString qwen = QStringLiteral("qwen3:8b");
+        LocalSetupTestAccess::setHardware(local, laptop());
+        LocalSetupTestAccess::setRunners(local, {{ollama, QStringLiteral("Ollama"), QStringLiteral("0.34.4"),
+                                                 QStringLiteral("http://127.0.0.1:11434/v1"), {qwen}}});
+        choosing.settings.set(QStringLiteral("localRunner"), ollama);
+        const QString tag = choosing.models.cleanupSuggestion().value(QStringLiteral("tag")).toString();
+        const auto pulled = [&] {
+            LocalSetupTestAccess::finishPull(local);
+            LocalSetupTestAccess::setRunners(local, {{ollama, QStringLiteral("Ollama"), QStringLiteral("0.34.4"),
+                                                     QStringLiteral("http://127.0.0.1:11434/v1"),
+                                                     {qwen, tag + QStringLiteral(":latest")}}});
+        };
+
+        choosing.settings.set(rows, test::serviceOrder({openai}));
+        LocalSetupTestAccess::startPull(local, tag);
+        choosing.call("addBackup", role, QStringLiteral("local"), tag);
+        QCOMPARE(choosing.order(rows), QStringList{openai});
+        QCOMPARE(choosing.pending(role).value(QStringLiteral("job")).toString(), QStringLiteral("pull"));
+        pulled();
+        QCOMPARE(choosing.order(rows), (QStringList{openai, QStringLiteral("local")}));
+        QCOMPARE(choosing.model(rows, QStringLiteral("local")), tag);
+        QVERIFY2(choosing.toast().endsWith(QStringLiteral(" is a backup.")), qPrintable(choosing.toast()));
+
+        LocalSetupTestAccess::setRunners(local, {{ollama, QStringLiteral("Ollama"), QStringLiteral("0.34.4"),
+                                                 QStringLiteral("http://127.0.0.1:11434/v1"), {qwen}}});
+        choosing.call("setModel", role, QStringLiteral("local"), qwen);
+        LocalSetupTestAccess::startPull(local, tag);
+        choosing.call("setModel", role, QStringLiteral("local"), tag);
+        QCOMPARE(choosing.model(rows, QStringLiteral("local")), qwen);
+        QCOMPARE(choosing.pending(role).value(QStringLiteral("job")).toString(), QStringLiteral("pull"));
+        pulled();
+        QCOMPARE(choosing.order(rows), (QStringList{openai, QStringLiteral("local")}));
+        QCOMPARE(choosing.model(rows, QStringLiteral("local")), tag);
+        QVERIFY2(choosing.toast().endsWith(QStringLiteral(" is This computer's model.")), qPrintable(choosing.toast()));
+    }
+
+    // A Local Model too large for this computer offers no way to use it,
+    // not even as This computer's model while This computer is a backup.
+    void aTooLargeModelOffersNoWayToUseIt()
+    {
+        Choosing choosing;
+        QVERIFY(choosing.choice);
+        choosing.settings.set(QStringLiteral("speechServices"),
+                              test::serviceOrder({QStringLiteral("claude"), QStringLiteral("local")}));
+        const QString id = QStringLiteral("moonshine-medium");
+        QQmlComponent component(&choosing.engine, QUrl(QStringLiteral("qrc:/qt/qml/Speecher/App/pages/models/ModelRow.qml")));
+        const std::unique_ptr<QObject> row(component.createWithInitialProperties(
+            {{QStringLiteral("role"), QStringLiteral("speech")},
+             {QStringLiteral("entry"), QVariantMap{{QStringLiteral("key"), QStringLiteral("model:speech/local/") + id},
+                                                   {QStringLiteral("service"), QStringLiteral("local")},
+                                                   {QStringLiteral("model"), id},
+                                                   {QStringLiteral("name"), id},
+                                                   {QStringLiteral("note"), QString()},
+                                                   {QStringLiteral("languages"), QVariantList()},
+                                                   {QStringLiteral("sizeBytes"), 0},
+                                                   {QStringLiteral("local"), QVariantMap{{QStringLiteral("fit"), QStringLiteral("tooLarge")}}}}}}));
+        QVERIFY2(row, qPrintable(component.errorString()));
+        QCOMPARE(row->property("action").toString(), QStringLiteral("tooLarge"));
+        QCOMPARE(row->property("menuItems").value<QJSValue>().toVariant().toList(), QVariantList());
     }
 
     // The pages and setup steps that read Models load over the C++ one

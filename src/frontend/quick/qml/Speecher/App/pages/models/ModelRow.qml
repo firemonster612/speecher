@@ -58,7 +58,7 @@ Item {
     readonly property var menuItems: {
         const items = []
         if (chosen && place > 0) items.push({ id: "remove", label: t.removeBackup, icon: "x" })
-        if (!chosen && place > 0) items.push({ id: "setModel", label: t.useAsModel(groupLabel), icon: "replace" })
+        if (!chosen && place > 0 && !tooLarge) items.push({ id: "setModel", label: t.useAsModel(groupLabel), icon: "replace" })
         if (place < 0 && need !== "setUp" && !tooLarge) items.push({ id: "backup", label: t.addBackup, icon: "plus" })
         if (entry.local && !downloaded && !downloading && !tooLarge) items.push({ id: "download", label: t.download, icon: "download" })
         if (downloading) items.push({ id: "cancel", label: t.cancelDownload, icon: "circle-x" })

@@ -2288,7 +2288,8 @@ private slots:
         QQuickItem *next = nullptr;
         QTRY_VERIFY((next = findItem(main->contentItem(), QStringLiteral("speechNextLine"))));
         QVERIFY(QMetaObject::invokeMethod(choice, "hold", Q_ARG(QVariant, QStringLiteral("speech")), Q_ARG(QVariant, QStringLiteral("local")),
-                                          Q_ARG(QVariant, QStringLiteral("parakeet")), Q_ARG(QVariant, QStringLiteral("download"))));
+                                          Q_ARG(QVariant, QStringLiteral("parakeet")), Q_ARG(QVariant, QStringLiteral("download")),
+                                          Q_ARG(QVariant, QStringLiteral("use"))));
         QTRY_VERIFY(next->property("text").toString().startsWith(QStringLiteral("Next: Parakeet")));
         QQuickItem *foot = findItem(main->contentItem(), QStringLiteral("dictationNextLine"));
         QVERIFY(foot);

@@ -20,8 +20,9 @@ import Speecher.Wording
 QtObject {
     id: choice
 
-    // By job: { service, model, name, job } where job is download, pull or
-    // signIn, or null.
+    // By job: { service, model, name, job, change } where job is download,
+    // pull or signIn and change is the one it applies (use, addBackup or
+    // setModel), or null.
     property var pending: ({ speech: null, refinement: null })
     // Whether pending's job has been seen running, so its end can be told
     // from the moment before it starts.
@@ -88,20 +89,36 @@ QtObject {
     function choose(role, service, model) {
         const need = needs(role, service, model)
         if (need === "setUp") return
-        if (need === "download" && Models.downloads[model] === undefined) Models.download(model)
-        if (need === "pull" && !Models.pull.running) Models.pullCleanupModel()
-        if (need === "signIn") ModelText.checkSignIn(role, service)
-        if (need === "download" || need === "pull" || need === "signIn") hold(role, service, model, need)
-        else {
-            cancel(role)
-            use(role, service, model)
-        }
+        if (need) return _start(role, service, model, need, "use")
+        cancel(role)
+        use(role, service, model)
+    }
+    // Add as backup and Use as <service>'s model, which wait only for the
+    // model to download or pull.
+    function addBackup(role, service, model) { _whenHere(role, service, model, "addBackup") }
+    function setModel(role, service, model) { _whenHere(role, service, model, "setModel") }
+    function _whenHere(role, service, model, change) {
+        const need = needs(role, service, model)
+        if (need === "download" || need === "pull") _start(role, service, model, need, change)
+        else _apply(role, change, service, model)
+    }
+    // Starts job and holds the change for it.
+    function _start(role, service, model, job, change) {
+        if (job === "download" && Models.downloads[model] === undefined) Models.download(model)
+        if (job === "pull" && !Models.pull.running) Models.pullCleanupModel()
+        if (job === "signIn") ModelText.checkSignIn(role, service)
+        hold(role, service, model, job, change)
     }
     // Waits for job (download, pull, signIn) to make the choice ready, in
-    // place of any choice waiting; choose starts the job first.
-    function hold(role, service, model, job) {
-        _set(role, { service: service, model: model, name: _name(role, service, model), job: job }, false)
+    // place of any choice waiting, then applies change.
+    function hold(role, service, model, job, change) {
+        _set(role, { service: service, model: model, name: _name(role, service, model), job: job, change: change }, false)
         _resolve(role)
+    }
+    function _apply(role, change, service, model) {
+        if (change === "addBackup") _append(role, service, model)
+        else if (change === "setModel") _replaceModel(role, service, model)
+        else use(role, service, model)
     }
     // Drops the waiting choice; a download it started keeps going.
     function cancel(role) { if (pending[role]) _set(role, null, false) }
@@ -134,23 +151,15 @@ QtObject {
         } }
         Toaster.show(t.leftOrder(name, oldName), { actions: [keep, _undo(role, before)] })
     }
-    // A Local Model a backup takes starts downloading if it isn't yet.
-    function _fetch(role, service, model) {
-        if (needs(role, service, model) === "download" && Models.downloads[model] === undefined) Models.download(model)
-    }
-    // Add as backup: the service joins the end of the order with this
-    // model.
-    function addBackup(role, service, model) {
-        _fetch(role, service, model)
+    // The service joins the end of the order with this model.
+    function _append(role, service, model) {
         const before = _snapshot(role)
         _save(role, before.entries.filter(e => e.service !== service).concat([_entry(role, service, model)]),
               role === "speech" && service === "local" ? model : "")
         Toaster.show(t.isBackup(_name(role, service, model)), { actions: [_undo(role, before)] })
     }
-    // Use as <service>'s model: the service's entry takes this model and
-    // keeps its place.
-    function setModel(role, service, model) {
-        _fetch(role, service, model)
+    // The service's entry takes this model and keeps its place.
+    function _replaceModel(role, service, model) {
         const before = _snapshot(role)
         _save(role, before.entries.map(e => e.service === service ? Object.assign({}, e, _entry(role, service, model)) : e),
               role === "speech" && service === "local" ? model : "")
@@ -214,7 +223,7 @@ QtObject {
         if (Settings.drafting) return _set(role, null, false)
         if (_ready(role, p)) {
             _set(role, null, false)
-            use(role, p.service, p.model)
+            _apply(role, p.change, p.service, p.model)
         } else if (_busy(role, p)) {
             if (!_started[role]) _set(role, p, true)
         } else if (_started[role]) {
