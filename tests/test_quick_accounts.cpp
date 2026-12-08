@@ -480,6 +480,33 @@ private slots:
         QCOMPARE(SettingsStore().snapshot().speech.cloudKeys.keys(), (QStringList{"deepgram", "groq"}));
     }
 
+    // Removing a cloud service before the keyring has answered for the keys
+    // changes nothing, as its key would stay and bring it back, and says why.
+    void aCloudServiceIsNotRemovedBeforeItsKeysAreRead()
+    {
+        {
+            SettingsStore saved;
+            saved.raw().setValue(SettingsKeys::SecretsInKeyring, QStringList{QStringLiteral("cloud-speech-keys")});
+            saved.raw().sync();
+        }
+        ApplicationController controller(true);
+        QuickAccounts accounts(&controller);
+        QuickSettings settings(&controller);
+        QuickModels models(&controller, &settings);
+        const QString azure = QStringLiteral("azure-openai");
+        settings.setCloudAddress(azure, QStringLiteral("https://mine.openai.azure.com"));
+        settings.set(QStringLiteral("speechServices"), QVariantList{QVariantMap{{QStringLiteral("service"), azure}}});
+        QVERIFY(!controller.settings()->secrets()->isSecretKnown(SecretStore::Secret::CloudSpeechKeys));
+
+        QVERIFY(!models.removeCloudService(azure));
+
+        const AppSettings kept = controller.settings()->dictationSnapshot();
+        QCOMPARE(kept.speech.cloudAddresses.value(azure), QStringLiteral("https://mine.openai.azure.com"));
+        QCOMPARE(kept.speech.services.order, QStringList{azure});
+        QCOMPARE(accounts.cloudKeyErrors().value(azure).toMap().value(QStringLiteral("action")).toString(),
+                 QStringLiteral("clear"));
+    }
+
     // What the refinement server sends, as the saved settings have it.
     static RefinementEndpoint sentEndpoint()
     {

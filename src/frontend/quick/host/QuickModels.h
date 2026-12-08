@@ -216,7 +216,10 @@ public:
     // Takes a service the person added away: clears its key and address and
     // takes it out of the speech order, which, left empty, goes back to the
     // default one. Its entry keeps its model for when it comes back.
-    Q_INVOKABLE void removeCloudService(const QString &id);
+    // Returns false and changes nothing while the keyring hasn't answered
+    // for the keys, as the key would stay; Accounts.cloudKeyErrors[id] then
+    // says why.
+    Q_INVOKABLE bool removeCloudService(const QString &id);
     Q_INVOKABLE void detectRunners();
     // Pulls the suggested cleanup model into Ollama, which becomes the
     // runner's model once it is there.

@@ -85,9 +85,10 @@ public:
     // Saves or clears one cloud speech service's key in the secret that holds
     // them all (SecretStore::saveCloudSpeechKey), as saveSecret and
     // clearSecret do. Refused, as a write failure of CloudSpeechKeys, while
-    // the keyring has not answered for the keys it would keep.
+    // the keyring has not answered for the keys it would keep; clearCloudKey
+    // then returns false.
     void saveCloudKey(const QString &serviceId, const QString &key);
-    void clearCloudKey(const QString &serviceId);
+    bool clearCloudKey(const QString &serviceId);
     // The services whose keys the last save or clear of CloudSpeechKeys
     // carried, the last asked for last: those a failure or draftSettled of
     // CloudSpeechKeys is about. A save asked for while another waits carries
@@ -114,7 +115,7 @@ private:
     // Saves value, or clears the secret when it is empty. The answer comes
     // with SecretStore::saveFinished.
     void write(SecretStore::Secret secret, const QString &value);
-    void writeCloudKey(const QString &serviceId, const QString &key);
+    bool writeCloudKey(const QString &serviceId, const QString &key);
     void secretSaveFinished(SecretStore::Secret secret, quint64 request, bool cleared, bool stored,
                             const QString &error);
     void finishWrite(SecretStore::Secret secret, bool done, bool saved, const QString &error);

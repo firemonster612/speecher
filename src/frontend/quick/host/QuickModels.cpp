@@ -547,13 +547,15 @@ void QuickModels::testCloudService(const QString &id)
     m_controller->localSetup()->checkCloudService(id, m_settings->shown().speech);
 }
 
-void QuickModels::removeCloudService(const QString &id)
+bool QuickModels::removeCloudService(const QString &id)
 {
     if (!findCloudSpeechService(id)) {
         qWarning().noquote() << "Models.removeCloudService:" << id << "is not a cloud speech service";
-        return;
+        return false;
     }
-    m_controller->accounts()->clearCloudKey(id);
+    if (!m_controller->accounts()->clearCloudKey(id)) {
+        return false;
+    }
     m_settings->setCloudAddress(id, {});
     QVariantList order;
     for (const QString &service : m_settings->shown().speech.services.order) {
@@ -562,6 +564,7 @@ void QuickModels::removeCloudService(const QString &id)
         }
     }
     m_settings->set(QStringLiteral("speechServices"), order);
+    return true;
 }
 
 void QuickModels::testRefinementEndpoint()

@@ -241,12 +241,12 @@ void Accounts::saveCloudKey(const QString &serviceId, const QString &key)
     }
 }
 
-void Accounts::clearCloudKey(const QString &serviceId)
+bool Accounts::clearCloudKey(const QString &serviceId)
 {
-    writeCloudKey(serviceId, {});
+    return writeCloudKey(serviceId, {});
 }
 
-void Accounts::writeCloudKey(const QString &serviceId, const QString &key)
+bool Accounts::writeCloudKey(const QString &serviceId, const QString &key)
 {
     const auto secret = SecretStore::Secret::CloudSpeechKeys;
     // A save asked for while another waits carries that one's keys too.
@@ -257,13 +257,14 @@ void Accounts::writeCloudKey(const QString &serviceId, const QString &key)
     m_cloudKeyServices.append(serviceId);
     if (const std::optional<quint64> request = m_settings.secrets()->saveCloudSpeechKey(serviceId, key)) {
         m_saving.insert(secret, *request);
-        return;
+        return true;
     }
     // A save now would drop the keys the keyring holds for the others. The
     // read this starts lets the next try through.
     m_settings.secrets()->secret(secret);
     finishWrite(secret, false, !key.isEmpty(),
                 QStringLiteral("Speecher has not read your other keys from the keyring yet"));
+    return false;
 }
 
 void Accounts::write(SecretStore::Secret secret, const QString &value)
