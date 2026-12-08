@@ -175,7 +175,8 @@ Column {
                 tooltip: T.text.more
                 onClicked: {
                     more.active = true
-                    (more.item as Menu).open()
+                    const menu = more.item as Menu
+                    menu.open()
                 }
                 // Built on first use, as a menu in every row would cost
                 // each row the list builds while it scrolls.
