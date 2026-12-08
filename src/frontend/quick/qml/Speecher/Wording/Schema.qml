@@ -102,11 +102,12 @@ QtObject {
         const p = page(id)
         return p.dialog ? Words.shell.settings + " › " + p.title : p.title
     }
-    // Where a row is: its page's trail, the fold it is in, and its section,
-    // if it has them: "Settings › Audio › Microphone timing".
-    function rowTrail(spec) {
+    // Where a row is: its page's trail, the fold it is in where this
+    // computer has it (has(need) answers), and its section, if it has them:
+    // "Settings › Audio › Microphone timing".
+    function rowTrail(spec, has) {
         const f = fold(spec.fold)
-        return trail(spec.page) + (f ? " › " + f.title : "") + (spec.section ? ", " + spec.section : "")
+        return trail(spec.page) + (f && available(f, has) ? " › " + f.title : "") + (spec.section ? ", " + spec.section : "")
     }
 
     // Whether this computer has the row; has(need) answers for a needs.
@@ -184,7 +185,7 @@ QtObject {
             const optionText = options(r, has).map(o => o.label).join(" ")
             const s = score([[r.label, 10], [r.keywords, 6], [r.section, 4], [optionText, 3], [r.help, 2]])
             if (s > 0 && !r.opens && available(r, has)) results.push({ type: r.type || "row", id: r.id, page: r.page, label: r.label, icon: page(r.page).icon,
-                                      trail: rowTrail(r), score: s })
+                                      trail: rowTrail(r, has), score: s })
         }
         results.forEach((r, i) => r.order = i)
         results.sort((a, b) => b.score - a.score || a.order - b.order)

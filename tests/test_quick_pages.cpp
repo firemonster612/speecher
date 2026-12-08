@@ -559,9 +559,10 @@ private slots:
                           QVERIFY(searchResults(search, QStringLiteral("TODO(enzo)"))
                                       .contains(std::pair{QStringLiteral("vocab:snippet-kate"),
                                                           QStringLiteral("Vocabulary, Your vocabulary")}));
+                          // The test platform gives no shortcuts, so the
+                          // commands are on the page, not in its fold.
                           QVERIFY(searchResults(search, QStringLiteral("keybinding"))
-                                      .contains(std::pair{QStringLiteral("startCommand"),
-                                                          QStringLiteral("Settings › Shortcuts › Commands for your own keybindings")}));
+                                      .contains(std::pair{QStringLiteral("startCommand"), QStringLiteral("Settings › Shortcuts")}));
                           // Recordings is a page of its own, and its settings
                           // are found by what they do.
                           QVERIFY(searchResults(search, QStringLiteral("recordings"))
@@ -1404,7 +1405,15 @@ private slots:
                     }
                 }
             };
-            const auto onCommand = [navigation, dialog, gives, &shows] {
+            const auto onCommand = [main, navigation, dialog, gives, &shows] {
+                // Search names the fold only where it is there.
+                auto *search = main->findChild<QObject *>(QStringLiteral("searchPalette"));
+                QMetaObject::invokeMethod(search, "open");
+                QVERIFY(searchResults(search, QStringLiteral("keybinding"))
+                            .contains(std::pair{QStringLiteral("startCommand"),
+                                                gives ? QStringLiteral("Settings › Shortcuts › Commands for your own keybindings")
+                                                      : QStringLiteral("Settings › Shortcuts")}));
+                QMetaObject::invokeMethod(search, "close");
                 navigation->goToRow(QStringLiteral("shortcuts"), QStringLiteral("startCommand"));
                 QCOMPARE(dialog->property("_fold").toString(), gives ? QStringLiteral("shortcutCommands") : QString());
                 QTRY_VERIFY(shows(QStringLiteral("startCommand")));

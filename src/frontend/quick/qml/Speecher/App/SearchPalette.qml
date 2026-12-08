@@ -69,7 +69,7 @@ FocusScope {
     readonly property var _suggestions: Schema.suggestions
         .map(id => Schema.row(id)).filter(r => r.kind !== "missing" && Schema.available(r, need => System[need]))
         .map(r => ({ type: "row", id: r.id, page: r.page, label: r.label, icon: Schema.page(r.page).icon,
-                     trail: Schema.rowTrail(r) }))
+                     trail: Schema.rowTrail(r, need => System[need]) }))
 
     // What had focus before opening, to give it back on close.
     property Item _returnFocus: null
