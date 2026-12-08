@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
 #include <QUrl>
 
 namespace speecher {
@@ -33,6 +34,35 @@ inline bool sameOrigin(const QString &first, const QString &second)
     const QUrl b(second.trimmed());
     const auto port = [](const QUrl &url) { return url.port(url.scheme() == QStringLiteral("https") ? 443 : 80); };
     return !a.host().isEmpty() && a.scheme() == b.scheme() && a.host() == b.host() && port(a) == port(b);
+}
+
+// A server on this computer or its network, which keeps answering without
+// internet: localhost, a bare or .local name, or a private address.
+inline bool isLocalNetworkServer(const QString &url)
+{
+    const QString host = QUrl(url).host().toLower();
+    if (host.contains(QLatin1Char(':'))) {
+        return host == QStringLiteral("::1") || host.startsWith(QStringLiteral("fc"))
+            || host.startsWith(QStringLiteral("fd")) || host.startsWith(QStringLiteral("fe80"));
+    }
+    if (!host.contains(QLatin1Char('.')) || host.endsWith(QStringLiteral(".local"))
+        || host.endsWith(QStringLiteral(".lan")) || host.endsWith(QStringLiteral(".home.arpa"))) {
+        return true;
+    }
+    const QStringList parts = host.split(QLatin1Char('.'));
+    QList<int> octets;
+    for (const QString &part : parts) {
+        bool number = false;
+        octets.append(part.toInt(&number));
+        if (!number) {
+            return false;
+        }
+    }
+    if (octets.size() != 4) {
+        return false;
+    }
+    return octets[0] == 127 || octets[0] == 10 || (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31)
+        || (octets[0] == 192 && octets[1] == 168) || (octets[0] == 169 && octets[1] == 254);
 }
 
 inline QString endpointApiBase(const QString &url)

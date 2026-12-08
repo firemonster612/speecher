@@ -143,9 +143,14 @@ const CloudSpeechService *findCloudSpeechService(const QString &id);
 // The address requests go to: the person's, as an origin, else the row's.
 // Empty for a service that needs one the person has not given.
 QString cloudServiceAddress(const CloudSpeechService &service, const SpeechSettings &speech);
-// An address as stored: the URL's scheme, host and port, empty for one with
-// no host.
+// An address as stored: the URL's scheme, host and port, https:// where it
+// was typed without one. Empty for one cloudAddressRefusal refuses.
 QString cloudAddressOrigin(const QString &url);
+// Why an address can't be stored, as a person reads it, empty when it can:
+// it has no host, or it isn't https:// and isn't http:// to a server on this
+// computer or its network (isLocalNetworkServer), so the key would travel
+// unencrypted.
+QString cloudAddressRefusal(const QString &url);
 // The service's key from the settings' cloud keys, empty when none is saved.
 QString cloudServiceKey(const SpeechSettings &speech, const QString &id);
 // The model the service runs: its entry's in the order, else its default.

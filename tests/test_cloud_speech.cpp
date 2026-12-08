@@ -889,6 +889,33 @@ private slots:
         QCOMPARE(planDictation(loaded, Target{}, run).settings.speech.services.main(), QStringLiteral("openai-api"));
     }
 
+    // An address typed without a scheme is https; plain http only reaches a
+    // server on this computer or its network, so a key never travels
+    // unencrypted to the internet.
+    void anAddressIsHttpsUnlessTheServerIsLocal_data()
+    {
+        QTest::addColumn<QString>("typed");
+        QTest::addColumn<QString>("origin");
+        QTest::newRow("bare Azure host") << QStringLiteral("my-res.openai.azure.com/openai/v1/")
+                                         << QStringLiteral("https://my-res.openai.azure.com");
+        QTest::newRow("https") << QStringLiteral("https://api.eu.residency.elevenlabs.io")
+                               << QStringLiteral("https://api.eu.residency.elevenlabs.io");
+        QTest::newRow("http to a public host") << QStringLiteral("http://api.eu.residency.elevenlabs.io") << QString();
+        QTest::newRow("http to this computer") << QStringLiteral("http://127.0.0.1:8080/v1")
+                                               << QStringLiteral("http://127.0.0.1:8080");
+        QTest::newRow("http to the network") << QStringLiteral("http://192.168.1.20:9000")
+                                             << QStringLiteral("http://192.168.1.20:9000");
+        QTest::newRow("another scheme") << QStringLiteral("ftp://files.example.com") << QString();
+    }
+
+    void anAddressIsHttpsUnlessTheServerIsLocal()
+    {
+        QFETCH(QString, typed);
+        QFETCH(QString, origin);
+        QCOMPARE(cloudAddressOrigin(typed), origin);
+        QCOMPARE(cloudAddressRefusal(typed).isEmpty(), !origin.isEmpty());
+    }
+
     // "Your server" keeps its own name and rules beside the cloud services.
     void yourServerIsNotACloudService()
     {

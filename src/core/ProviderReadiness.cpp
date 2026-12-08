@@ -2,46 +2,16 @@
 
 #include "core/CloudSpeechServices.h"
 #include "core/EndpointSettings.h"
+#include "core/EndpointUrl.h"
 #include "core/LocalModelCatalog.h"
 #include "core/settings/SettingsKeys.h"
 #include "core/settings/SpokenLanguages.h"
-
-#include <QUrl>
 
 #include <algorithm>
 
 namespace speecher {
 
 namespace {
-
-// A server on this computer or its network, which keeps answering without
-// internet: localhost, a bare or .local name, or a private address.
-bool isLocalNetworkServer(const QString &url)
-{
-    const QString host = QUrl(url).host().toLower();
-    if (host.contains(QLatin1Char(':'))) {
-        return host == QStringLiteral("::1") || host.startsWith(QStringLiteral("fc"))
-            || host.startsWith(QStringLiteral("fd")) || host.startsWith(QStringLiteral("fe80"));
-    }
-    if (!host.contains(QLatin1Char('.')) || host.endsWith(QStringLiteral(".local"))
-        || host.endsWith(QStringLiteral(".lan")) || host.endsWith(QStringLiteral(".home.arpa"))) {
-        return true;
-    }
-    const QStringList parts = host.split(QLatin1Char('.'));
-    QList<int> octets;
-    for (const QString &part : parts) {
-        bool number = false;
-        octets.append(part.toInt(&number));
-        if (!number) {
-            return false;
-        }
-    }
-    if (octets.size() != 4) {
-        return false;
-    }
-    return octets[0] == 127 || octets[0] == 10 || (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31)
-        || (octets[0] == 192 && octets[1] == 168) || (octets[0] == 169 && octets[1] == 254);
-}
 
 QString serverUrl(ProviderRole role, const QString &providerId, const AppSettings &settings)
 {

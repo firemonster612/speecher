@@ -284,8 +284,14 @@ private slots:
         QCOMPARE(cloud().value(QStringLiteral("state")).toString(), QStringLiteral("ready"));
         QCOMPARE(entry(models.speechServices(), groq).value(QStringLiteral("label")).toString(), QStringLiteral("Groq"));
 
+        // Plain http to a public host would send the key unencrypted.
+        const QString addressError = QStringLiteral("cloudAddresses.groq");
+        settings.setCloudAddress(groq, QStringLiteral("http://api.groq.com"));
+        QCOMPARE(cloud().value(QStringLiteral("address")).toString(), QString());
+        QVERIFY(!settings.errors().value(addressError).toString().isEmpty());
         settings.setCloudAddress(groq, server.origin() + QStringLiteral("/openai/v1/"));
         QCOMPARE(cloud().value(QStringLiteral("address")).toString(), server.origin());
+        QVERIFY(!settings.errors().contains(addressError));
         models.testCloudService(groq);
         QTRY_VERIFY_WITH_TIMEOUT(cloud().value(QStringLiteral("check")).toMap().value(QStringLiteral("ok")).toBool(), 5000);
         const QVariantList listed = cloud().value(QStringLiteral("models")).toList();

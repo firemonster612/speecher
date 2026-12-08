@@ -1,6 +1,7 @@
 #include "core/CloudSpeechServices.h"
 
 #include "core/AppSettings.h"
+#include "core/EndpointUrl.h"
 #include "core/LocalModelCatalog.h"
 #include "core/VocabularyLimit.h"
 
@@ -18,6 +19,13 @@ namespace {
 QStringList whisperLanguages()
 {
     return findLocalModel(QStringLiteral("whisper-turbo"))->languages;
+}
+
+// The address as typed, https:// where it names no scheme.
+QUrl typedCloudAddress(const QString &url)
+{
+    const QString trimmed = url.trimmed();
+    return QUrl(trimmed.contains(QStringLiteral("://")) ? trimmed : QStringLiteral("https://") + trimmed);
 }
 
 QList<CloudSpeechService> buildServices()
@@ -387,13 +395,29 @@ const CloudSpeechService *findCloudSpeechService(const QString &id)
     return found == services.cend() ? nullptr : &*found;
 }
 
-QString cloudAddressOrigin(const QString &url)
+QString cloudAddressRefusal(const QString &url)
 {
-    const QUrl parsed = QUrl::fromUserInput(url.trimmed());
-    if (url.trimmed().isEmpty() || parsed.host().isEmpty()) {
+    const QUrl parsed = typedCloudAddress(url);
+    if (parsed.host().isEmpty()) {
+        return QStringLiteral("Enter an address with a host, such as https://my-resource.openai.azure.com.");
+    }
+    if (parsed.scheme() == QStringLiteral("https")) {
         return {};
     }
-    return parsed.adjusted(QUrl::RemovePath | QUrl::RemoveQuery | QUrl::RemoveFragment | QUrl::RemoveUserInfo)
+    if (parsed.scheme() == QStringLiteral("http") && isLocalNetworkServer(parsed.toString())) {
+        return {};
+    }
+    return QStringLiteral("Use an https:// address. Only a server on this computer or your network can use http://, "
+                          "which would send your key unencrypted.");
+}
+
+QString cloudAddressOrigin(const QString &url)
+{
+    if (!cloudAddressRefusal(url).isEmpty()) {
+        return {};
+    }
+    return typedCloudAddress(url)
+        .adjusted(QUrl::RemovePath | QUrl::RemoveQuery | QUrl::RemoveFragment | QUrl::RemoveUserInfo)
         .toString(QUrl::StripTrailingSlash);
 }
 

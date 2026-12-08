@@ -172,7 +172,7 @@ const SettingRow settingRows[] = {
     FIELD_ROW("speechEndpointUrl", speech.server.baseUrl),
     FIELD_ROW("speechEndpointPath", speech.server.path),
     // {<cloud service id>: address}, only the services given one, each an
-    // origin (cloudAddressOrigin); one with no host goes.
+    // origin (cloudAddressOrigin); one it refuses goes.
     {"cloudAddresses",
      [](const AppSettings &s) {
          QVariantMap addresses;
@@ -472,6 +472,11 @@ void QuickSettings::set(const QString &id, const QVariant &value)
 
 void QuickSettings::setCloudAddress(const QString &id, const QString &address)
 {
+    const QString refusal = address.trimmed().isEmpty() ? QString() : cloudAddressRefusal(address);
+    setError(QStringLiteral("cloudAddresses.") + id, refusal);
+    if (!refusal.isEmpty()) {
+        return;
+    }
     QVariantMap addresses = m_values.value(QStringLiteral("cloudAddresses")).toMap();
     if (address.trimmed().isEmpty()) {
         addresses.remove(id);

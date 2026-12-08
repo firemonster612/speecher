@@ -55,7 +55,10 @@ public:
     Q_INVOKABLE void set(const QString &id, const QVariant &value);
     // Sets one cloud speech service's address in the cloudAddresses row,
     // the others as they are; an empty address goes back to the service's
-    // own. Through set, so it drafts as the row does.
+    // own. Through set, so it drafts as the row does. An address
+    // cloudAddressRefusal refuses, such as http:// to a public host, changes
+    // nothing saved, and errors["cloudAddresses.<id>"] says why until that
+    // service's address is next set.
     Q_INVOKABLE void setCloudAddress(const QString &id, const QString &address);
     // Opens a draft of the rows ids, replacing any draft open: from now on
     // set keeps their edits, in order, rather than saving them. Shortcut
