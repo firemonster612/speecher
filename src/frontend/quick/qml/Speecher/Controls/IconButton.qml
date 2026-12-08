@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 import Speecher.Theme
@@ -37,5 +38,12 @@ T.Button {
         Behavior on color { EaseColor {} }
     }
 
-    Tip { text: control.tooltip; shown: control.hovered && control.tooltip.length > 0 }
+    // Built the first time the pointer is on the button, as a tooltip in
+    // every button costs each row of a long list that has some.
+    onHoveredChanged: if (hovered) tip.active = true
+    Loader {
+        id: tip
+        active: false
+        sourceComponent: Tip { parent: control; text: control.tooltip; shown: control.hovered && control.tooltip.length > 0 }
+    }
 }

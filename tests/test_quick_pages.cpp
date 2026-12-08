@@ -4800,6 +4800,11 @@ private:
         QTRY_VERIFY((view = findItem(main->contentItem(), QStringLiteral("pageScroll"))) && view->property("count").toInt() > 0);
         QTest::qWait(kSettleMs);
         QCOMPARE(history->matches(), entries);
+        // Wheel notches per event, an event every 25 ms: 13 spins the wheel
+        // far faster than a hand can, which loads the most pages.
+        const int notches = qEnvironmentVariableIsSet("SPEECHER_SCROLL_BENCH_NOTCHES")
+                                ? qEnvironmentVariableIntValue("SPEECHER_SCROLL_BENCH_NOTCHES")
+                                : 13;
         const auto runHistory = [&](const char *name, int milliseconds, bool openRow) {
             ScrollRun run(main, view, history, sqlite);
             run.sample(view, true);
@@ -4829,10 +4834,10 @@ private:
                 QVERIFY(page);
                 QTRY_COMPARE(page->property("openId").toLongLong(), id);
             }
-            scrollLeg(run, view, 1, milliseconds - (openRow ? 7000 : 0), 13);
+            scrollLeg(run, view, 1, milliseconds - (openRow ? 7000 : 0), notches);
             QVERIFY2(ScrollRun::scrollY(view) > 400, "Wheel events did not scroll History");
             if (full) {
-                scrollLeg(run, view, -1, 60000, 13);
+                scrollLeg(run, view, -1, 60000, notches);
             }
             run.sample(view, true);
             run.report(name);
@@ -5010,6 +5015,37 @@ private slots:
         QTest::keyClick(main, Qt::Key_Down);
         const qint64 second = history->results().at(1).toMap().value(QStringLiteral("id")).toLongLong();
         QTRY_VERIFY((row = findItem(main->contentItem(), QStringLiteral("historyRow_%1").arg(second))) && row->hasActiveFocus());
+
+        // Its More button, which a row builds its tooltip and menu for only
+        // once they are wanted, shows both: the tooltip while the pointer
+        // rests on it, the menu under it once clicked.
+        QQuickItem *more = nullptr;
+        for (QList<QQuickItem *> items{row}; !items.isEmpty() && !more;) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            more = item->property("tooltip") == QStringLiteral("More") ? item : nullptr;
+        }
+        QVERIFY(more);
+        const auto shownPopup = [main](const char *property) -> QObject * {
+            for (QList<QQuickItem *> items{main->contentItem()}; !items.isEmpty();) {
+                QQuickItem *item = items.takeLast();
+                items += item->childItems();
+                if (item->isVisible() && item->parent() && item->parent()->property(property).isValid()
+                    && qstrcmp(item->metaObject()->className(), "QQuickPopupItem") == 0) {
+                    return item->parent();
+                }
+            }
+            return nullptr;
+        };
+        const QPoint at = more->mapToScene(more->boundingRect().center()).toPoint();
+        QTest::mouseMove(main, at);
+        QObject *tip = nullptr;
+        QTRY_VERIFY((tip = shownPopup("delay")) && tip->property("text") == QStringLiteral("More"));
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, at);
+        QObject *menu = nullptr;
+        QTRY_VERIFY((menu = shownPopup("items")));
+        QCOMPARE(menu->property("parent").value<QQuickItem *>(), more);
+        QVERIFY(menu->property("y").toReal() >= more->height());
     }
 
     // History in each of its states: off, keeping stats, nothing kept yet,
