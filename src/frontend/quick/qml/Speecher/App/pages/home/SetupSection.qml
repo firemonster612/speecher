@@ -25,7 +25,7 @@ Section {
     readonly property bool hasShortcuts: Schema.available(shortcutSpec, need => System[need])
     // The profiles that set their own level rather than follow the default.
     readonly property var ownLevels: Library.profiles.filter(p => p.cleanup).map(p => p.name)
-    readonly property string cleanupHelp: !Settings.values.refinementEnabled ? t.cleanupOff
+    readonly property string cleanupHelp: CleanupLevel.off ? t.cleanupOff
         : ownLevels.length ? t.cleanupDefault + " " + t.setTheirOwn(ownLevels) : t.cleanupEveryProfile
 
     // Set shortcut, in the session section: scroll here and focus the recorder.
@@ -138,11 +138,11 @@ Section {
     SettingRow {
         title: Schema.row("refinementEnabled").label
         help: setup.cleanupHelp
-        helpLink: Settings.values.refinementEnabled && setup.ownLevels.length ? Words.list(setup.ownLevels) : ""
+        helpLink: !CleanupLevel.off && setup.ownLevels.length ? Words.list(setup.ownLevels) : ""
         onHelpLinkActivated: Navigation.follow("writing", "")
         SegmentedControl {
             objectName: "homeCleanup"
-            options: [{ id: "off", label: setup.t.off }].concat(Schema.row("cleanupLevel").options)
+            options: CleanupLevel.options
             currentId: CleanupLevel.current
             onActivated: id => CleanupLevel.choose(id)
         }

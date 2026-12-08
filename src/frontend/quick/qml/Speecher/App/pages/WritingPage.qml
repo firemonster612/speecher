@@ -21,7 +21,7 @@ Page {
     title: Schema.page("writing").title
     subtitle: Schema.page("writing").subtitle
 
-    readonly property bool cleansUp: Settings.values.refinementEnabled !== false
+    readonly property bool cleansUp: !CleanupLevel.off
     // Every service a dictation may use, profiles' own included.
     readonly property bool refines: ModelText.refinersInUse().length > 0
     // The rows in the custom prompt's group, which opens for a search that
@@ -92,10 +92,9 @@ Page {
             OptionCards {
                 objectName: "levelCards"
                 width: parent.width
-                options: [{ id: "off", label: T.text.off, help: T.text.offHelp, sample: Library.cleanupSamples.none, sampleTone: "secondary" }]
-                    .concat(Schema.row("cleanupLevel").options.map(o => ({
-                        id: o.id, label: o.label, help: Library.cleanupLevels.find(l => l.id === o.id).help,
-                        sample: Library.cleanupSamples[o.id] })))
+                // Off's sample is the words as spoken.
+                options: CleanupLevel.options.map(o => o.id === "off" ? Object.assign({ sample: Library.cleanupSamples.none, sampleTone: "secondary" }, o)
+                                                                       : Object.assign({ sample: Library.cleanupSamples[o.id] }, o))
                 currentId: CleanupLevel.current
                 onActivated: id => CleanupLevel.choose(id)
             }

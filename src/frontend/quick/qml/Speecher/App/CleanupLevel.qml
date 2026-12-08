@@ -9,8 +9,13 @@ import Speecher.Wording
 // default. A new default drops the rule changes of the profiles that follow
 // it; the toast says how many, and its Undo puts back the level and them.
 QtObject {
+    // Whether cleanup is off in every app.
+    readonly property bool off: Settings.values.refinementEnabled === false
     // "off", or the default level.
-    readonly property string current: Settings.values.refinementEnabled !== false ? Settings.values.cleanupLevel || "" : "off"
+    readonly property string current: off ? "off" : Settings.values.cleanupLevel || ""
+    // The choice, as [{ id, label, help }]: Off, then each level.
+    readonly property var options: [{ id: "off", label: "Off", help: "Pastes your words as spoken in every app, with no cleanup or translation." }]
+        .concat(Schema.row("cleanupLevel").options.map(o => ({ id: o.id, label: o.label, help: Library.cleanupLevels.find(l => l.id === o.id).help })))
 
     function choose(id) {
         if (id === "off") {
@@ -18,7 +23,7 @@ QtObject {
             return
         }
         const before = Settings.values.cleanupLevel
-        const wasOff = Settings.values.refinementEnabled === false
+        const wasOff = off
         const reset = id === before ? [] : Library.profiles.filter(p => !p.cleanup && p.changedRules > 0).map(p => ({
             id: p.id, rules: Library.builtInRules.reduce((on, r) => Object.assign(on, { [r.id]: !!p.rules[r.id] }), {}) }))
         if (wasOff) Settings.set("refinementEnabled", true)

@@ -65,7 +65,6 @@ var setup = {
     speechModelHelp: "Every model and sign-in is on Models.",
     // "Downloading, 42%"
     downloading: progress => "Downloading, " + Math.round(progress * 100) + "%",
-    off: "Off",
     cleanupOff: "Off for every app. Your words are pasted as spoken.",
     cleanupDefault: "The default.",
     cleanupEveryProfile: "Every writing profile uses this level.",

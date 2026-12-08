@@ -10,8 +10,6 @@ var text = {
     levelCaption: "The level every writing profile follows unless it sets its own. Off turns cleanup off in every app.",
     offCaption: "Cleanup is off in every app, so your words are pasted as spoken. Pick a level to turn it on.",
     youSay: "You say:",
-    off: "Off",
-    offHelp: "Pastes your words as spoken in every app, with no cleanup or translation.",
     change: "Change",
 
     profiles: "Writing profiles",
