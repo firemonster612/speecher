@@ -1,7 +1,7 @@
 .pragma library
 
 var rows = [
-    { id: "themeControl", page: "general", section: "Look", kind: "custom",
+    { id: "themeControl", page: "general", section: "Look", kind: "choice",
       label: "Theme", help: "Follow your desktop, or pick one.",
       keywords: "appearance dark light mode colour color scheme",
       options: [
@@ -14,7 +14,7 @@ var rows = [
     { id: "colorScheme", page: "general", section: "Look", kind: "custom",
       label: "Colors", help: "Each comes in light and dark, and follows the theme.",
       keywords: "colour color scheme palette accent tint kde plasma desktop installed" },
-    { id: "windowLayout", page: "general", section: "Look", kind: "custom",
+    { id: "windowLayout", page: "general", section: "Look", kind: "choice",
       label: "Layout", help: "Pages on a sheet framed by the window, or beside the sidebar edge to edge.",
       keywords: "split framed sidebar frame border navigation window",
       options: [

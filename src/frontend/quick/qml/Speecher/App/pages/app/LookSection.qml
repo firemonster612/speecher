@@ -24,16 +24,8 @@ Section {
         .concat(ColorSchemes.presets.map(o => ({ id: o.id, label: o.label })))
         .concat(ColorSchemes.installed.map(o => ({ id: o.id, label: o.label, badge: t.installed })))
 
-    SchemaRow {
-        id: theme
-        rowId: "themeControl"
-        // The window applies it, following the desktop on System.
-        SegmentedControl {
-            options: theme.spec.options
-            currentId: Settings.values.themeControl || "system"
-            onActivated: id => Settings.set("themeControl", id)
-        }
-    }
+    // The window applies it, following the desktop on System.
+    SchemaRow { rowId: "themeControl" }
     SchemaRow {
         rowId: "colorScheme"
         Select {
@@ -45,15 +37,7 @@ Section {
             onChosen: id => Settings.set("colorScheme", id)
         }
     }
-    SchemaRow {
-        id: layout
-        rowId: "windowLayout"
-        SegmentedControl {
-            options: layout.spec.options
-            currentId: Settings.values.windowLayout || "framed"
-            onActivated: id => Settings.set("windowLayout", id)
-        }
-    }
+    SchemaRow { rowId: "windowLayout" }
     SchemaRow { rowId: "translucency" }
     SchemaRow { rowId: "roundedCorners" }
 }
