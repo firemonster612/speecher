@@ -637,8 +637,7 @@ Layout:
   update note while an update waits, the speech model in use with its state
   line (`DictationStatus`), which opens what fixes it (`fixPage`, `fixRow`,
   a service's panel on Models when a service is the problem), and Settings,
-  marked while a setting there stops dictation. A sidebar entry marks a page
-  that stops dictation the same way (`NavList.warnings`).
+  marked while a setting there stops dictation.
 - Settings opens a dialog over the window (`SettingsDialog`), an item in
   the window rather than a popup, so search and toasts draw over it. Its
   list holds General, Shortcuts, Popup, Audio, Pasting, Privacy & data and
@@ -858,7 +857,7 @@ Helpers:
 In Speecher.App, besides SchemaRow:
 
 - `SettingsDialog`: the Settings dialog, its list and the page or fold it shows (see Consistency rules). `FoldRow { foldId }` is a fold's row at the foot of its page.
-- `Sidebar` and `NavList { pages; currentId; gapAfter; warnings; activated(id) }`: the flat list of pages, which the dialog's list shares.
+- `Sidebar` and `NavList { pages; currentId; gapAfter; activated(id) }`: the flat list of pages, which the dialog's list shares.
 - `DictationStatus`: whether a dictation can start as set and with which speech model, as plain values (`speechState`, `stateLine`, `problems`, `warns`, `fixPage`, `fixRow`, `next` for a pending choice), which the sidebar's foot, Home's readiness and Your setup read.
 - `ModelChoice`: what choosing on Models does to a job's order, with its toasts and the pending choice (see Wiring plan).
 - `CleanupLevel { current; choose(id) }`: Clean up my words as one choice, Off or a level, with the toast whose Undo puts back dropped rule switches.

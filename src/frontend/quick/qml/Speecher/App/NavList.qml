@@ -6,17 +6,13 @@ import Speecher.Controls
 // A list of pages with one selection pill that glides to the current one,
 // for the sidebar and the Settings dialog. Up and Down move focus through
 // the entries and Return or Space opens one (activated). gapAfter leaves a
-// small gap after that page, between two groups. warnings marks pages that
-// stop dictation, by id ({ models: true }), each saying why to assistive
-// tech through warningText.
+// small gap after that page, between two groups.
 Item {
     id: list
 
     property var pages: []
     property string currentId
     property string gapAfter
-    property var warnings: ({})
-    property string warningText
     property bool icons: true
     signal activated(string pageId)
     // An entry took focus, or the pill moved to one, for a list that scrolls
@@ -81,8 +77,6 @@ Item {
                     iconName: list.icons ? slot.modelData.icon : ""
                     text: slot.modelData.title
                     marked: list.currentId === slot.modelData.id
-                    warning: !!list.warnings[slot.modelData.id]
-                    warningText: list.warningText
                     onMarkedChanged: if (marked) selection.moveTo(entry)
                     Component.onCompleted: if (marked) selection.moveTo(entry)
                     onActiveFocusChanged: if (activeFocus) list.entryFocused(entry)
