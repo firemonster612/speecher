@@ -22,6 +22,7 @@ Column {
         Row {
             spacing: Theme.space3
             StatusText {
+                objectName: "speechEndpointStatus"
                 text: endpointTest.check.text
                 busy: endpointTest.check.busy
                 tone: endpointTest.check.tone

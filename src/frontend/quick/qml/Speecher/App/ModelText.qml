@@ -325,9 +325,12 @@ QtObject {
     // Your servers -----------------------------------------------------------
 
     // A connection check as StatusText shows it: { text, tone, busy, dot }.
+    // A server that answered without a model list is usable, not
+    // connected, so its words read as plain information.
     function endpointCheck(check) {
         if (check.checking) return { text: "Checking…", tone: "neutral", busy: true, dot: true }
         if (!check.checked) return { text: "Not tested yet.", tone: "neutral", busy: false, dot: false }
+        if (check.noModelList) return { text: check.status, tone: "neutral", busy: false, dot: false }
         return { text: check.status, tone: check.ok ? "positive" : "negative", busy: false, dot: true }
     }
 

@@ -2831,6 +2831,36 @@ private slots:
         QCOMPARE(controller.settings()->snapshot().speech.services.order, QStringList{QStringLiteral("groq")});
     }
 
+    // Your server that answers without a model list reads as plain
+    // information, not Connected, beside the model field to type in.
+    void yourServerWithNoModelListAsksForTheModel()
+    {
+        test::FakeServer server;
+        server.route("GET /v1/models", test::httpResponse("200 OK", "application/json", "{}"));
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("speechEndpointUrl"), server.origin());
+        settings.set(QStringLiteral("speechEndpointPath"), QStringLiteral("/v1/audio/transcriptions"));
+        settings.set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("endpoint")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        auto *models = qmlEngine(main)->singletonInstance<QuickModels *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Models"));
+        QVERIFY(navigation && models);
+        QQuickItem *panel = openServicePanel(main, navigation, QStringLiteral("servers"));
+        QVERIFY(panel);
+        models->testSpeechEndpoint();
+        QQuickItem *status = nullptr;
+        QTRY_VERIFY((status = findItem(panel, QStringLiteral("speechEndpointStatus")))
+                    && status->property("text").toString().startsWith(QStringLiteral("The server answered, but it lists no models.")));
+        QCOMPARE(status->property("tone").toString(), QStringLiteral("neutral"));
+        QVERIFY(findItem(panel, QStringLiteral("jobChoices_speech"))->property("open").toBool());
+    }
+
     // A cloud service's rows draw a bar only for a measure it is rated
     // on, and only on its default model's row; a row with none has no
     // ratings column.
