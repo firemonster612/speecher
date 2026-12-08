@@ -3193,7 +3193,8 @@ private slots:
 
     // A profile's Cleanup starts with "Same as Writing (<level>)", which
     // makes it follow the default again. Duplicate makes a custom copy with
-    // the same choices, used by no app, and opens it.
+    // the same choices, used by no app, and opens it; deleting it closes
+    // the panel.
     void aProfileFollowsWritingOrIsDuplicated()
     {
         ApplicationController controller(true);
@@ -3255,6 +3256,14 @@ private slots:
         // A second copy takes the next free name.
         QVERIFY(QMetaObject::invokeMethod(findItem(panel, QStringLiteral("profileDuplicate")), "clicked"));
         QTRY_COMPARE(controller.settings()->snapshot().refinement.writingProfiles.last().name, QStringLiteral("Email copy copy"));
+
+        // Deleting the open copy closes the panel.
+        const QString second = controller.settings()->snapshot().refinement.writingProfiles.last().profile;
+        QVERIFY(QMetaObject::invokeMethod(findItem(panel, QStringLiteral("profileEditor")), "deleteRequested"));
+        QTRY_VERIFY(!panel->property("shown").toBool());
+        const QList<WritingProfileSettings> left = controller.settings()->snapshot().refinement.writingProfiles;
+        QCOMPARE(left.size(), before + 1);
+        QVERIFY(std::none_of(left.cbegin(), left.cend(), [&second](const auto &kept) { return kept.profile == second; }));
     }
 
     // "Writes with" on an App's row saves its profile without opening the

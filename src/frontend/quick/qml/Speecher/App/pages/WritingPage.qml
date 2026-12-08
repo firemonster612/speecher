@@ -29,7 +29,9 @@ Page {
     readonly property var promptRows: Schema.rows.filter(r => r.page === "writing" && r.section === Schema.row("customSystemPromptEnabled").section)
                                                  .map(r => r.id)
 
-    // The profile open in the panel, by id, or empty.
+    // The profile the panel opened last, by id. Closing the panel keeps it:
+    // a profile deleted while open closes the panel, and clearing the id
+    // then would change selected while it changes.
     property string selectedId: ""
     readonly property var selected: Library.profiles.find(p => p.id === selectedId) || null
     // What the panel shows, kept while it closes so it doesn't empty first.
@@ -247,7 +249,6 @@ Page {
             title: page.shownProfile.name || ""
             status: page.shownProfile.id ? page.profileLine(page.shownProfile) : ""
             closeText: Words.shell.close
-            onClosed: page.selectedId = ""
 
             ProfileEditor {
                 id: editor
