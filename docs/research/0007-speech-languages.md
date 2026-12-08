@@ -88,6 +88,7 @@ From `catalog/<variant>.json` (`languages`, `capabilities.lang_detect`):
 | Whisper Large v3 Turbo | 100 codes (Whisper's list) | yes |
 | Qwen3-ASR 1.7B | 30 | yes |
 | Cohere Transcribe | 14 | no |
+| Cohere Transcribe 2, 2 Nano | 14 | yes (Speecher treats it as no: it detects only among its 14) |
 | Voxtral Small 24B | 8 | yes |
 
 transcribe.cpp rejects a hint outside the model's list with

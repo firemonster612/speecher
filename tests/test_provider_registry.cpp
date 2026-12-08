@@ -190,6 +190,11 @@ private slots:
         };
         QCOMPARE(values(QStringLiteral("moonshine-small"), referencePc()), QList<double>({4, 8.5}));
         QCOMPARE(values(QStringLiteral("qwen3-asr"), referencePc()), QList<double>({9, 3.5}));
+        // 3.27% and 4.05% FLEURS, estimated 3.00% and 3.71% AA-WER; 10 s of
+        // speech in 10/9.15 and 10/30.18 s, a point off for each since text
+        // waits until you stop.
+        QCOMPARE(values(QStringLiteral("cohere-2"), referencePc()), QList<double>({9, 7}));
+        QCOMPARE(values(QStringLiteral("cohere-2-nano"), referencePc()), QList<double>({8.5, 8.5}));
         QCOMPARE(values(QStringLiteral("voxtral-small"), referencePc()), QList<double>({9, -1}));
         QCOMPARE(values(QStringLiteral("parakeet"), HardwareProfile{}), QList<double>({8.5, -1}));
         // Its own 4.5% AA-WER, behind Parakeet 0.6B as on FLEURS.

@@ -20,7 +20,7 @@ enum class ModelRating {
 };
 
 // One Local Model Speecher offers. The numbers come from transcribe.cpp
-// v0.2.4's catalog/<variant>.json and the pinned Hugging Face revision; see
+// v0.6.0's catalog/<variant>.json and the pinned Hugging Face revision; see
 // LocalModelCatalog.cpp.
 struct LocalModel {
     QString id;

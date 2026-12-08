@@ -14,7 +14,7 @@ constexpr double maxSuggestedSecondsFor10s = 1.5;
 
 // Q8_0 files unless noted. Revisions and sha256 are the Hugging Face commit and
 // LFS object checked on 2026-09-25 or later; WER, speed and languages are from transcribe.cpp
-// v0.2.4's catalog/<variant>.json (speed: xrt_compute on the 35 s dots
+// v0.6.0's catalog/<variant>.json (speed: xrt_compute on the 35 s dots
 // sample). Granite Speech 5.0 470M TurboCTC is left out: its output has no
 // punctuation or capitals. AA-WER is Artificial Analysis's speech-to-text
 // leaderboard, read 2026-10-05, and 2026-10-30 for Parakeet v3.
@@ -60,6 +60,33 @@ const QList<LocalModel> catalog{
         .pros = {QStringLiteral("Words appear as you speak"),
                  QStringLiteral("Fewer mistakes than Moonshine Small")},
         .cons = {QStringLiteral("About twice the mistakes of Parakeet 0.6B on everyday speech")},
+    },
+    {
+        // transcribe.cpp published no Apple speed for either Cohere Transcribe 2.
+        .id = QStringLiteral("cohere-2-nano"),
+        .name = QStringLiteral("Cohere Transcribe 2 Nano"),
+        .huggingFaceRepo = QStringLiteral("handy-computer/cohere-transcribe-2.0-nano-gguf"),
+        .revision = QStringLiteral("e964315c3683c5c767418452ccce0819f455ac11"),
+        .fileName = QStringLiteral("cohere-transcribe-2.0-nano-Q8_0.gguf"),
+        .sha256 = QStringLiteral("2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89"),
+        .sizeBytes = 527797280,
+        .librispeechCleanWer = 1.59,
+        .fleursEnglishWer = 4.05,
+        .streams = false,
+        .languages = languageCodes("en fr de it es pt el nl pl zh ja ko vi ar"),
+        // It detects only among its own 14, so Automatic stays with Whisper.
+        .detectsLanguage = false,
+        .licence = QStringLiteral("Apache 2.0"),
+        .m4MaxMetalSpeed = 0,
+        .ryzen4750uVulkanSpeed = 30.18,
+        .rating = ModelRating::Good,
+        .bestFor = QStringLiteral("Its 14 languages without the wait"),
+        .pros = {QStringLiteral("14 languages"),
+                 QStringLiteral("Fewer mistakes than Parakeet v3 in every language both take"),
+                 QStringLiteral("Quick even on older laptops")},
+        .cons = {QStringLiteral("Text appears after you stop"),
+                 QStringLiteral("A few more mistakes than Parakeet 0.6B in English"),
+                 QStringLiteral("Twice the mistakes of Cohere Transcribe 2 when you mix languages")},
     },
     {
         .id = QStringLiteral("parakeet"),
@@ -165,6 +192,30 @@ const QList<LocalModel> catalog{
         .cons = {QStringLiteral("2.2 GB download"),
                  QStringLiteral("Text appears after you stop"),
                  QStringLiteral("A few seconds' wait on older laptops")},
+    },
+    {
+        .id = QStringLiteral("cohere-2"),
+        .name = QStringLiteral("Cohere Transcribe 2"),
+        .huggingFaceRepo = QStringLiteral("handy-computer/cohere-transcribe-2.0-gguf"),
+        .revision = QStringLiteral("c5ee570b152bafdede71a08da15a10526d889209"),
+        .fileName = QStringLiteral("cohere-transcribe-2.0-Q8_0.gguf"),
+        .sha256 = QStringLiteral("5541edf296d1c2eac72aa299d653ad750dc1161c8986e1a3df560c3f1507d9ca"),
+        .sizeBytes = 2352361856,
+        .librispeechCleanWer = 1.37,
+        .fleursEnglishWer = 3.27,
+        .streams = false,
+        .languages = languageCodes("en fr de it es pt el nl pl zh ja ko vi ar"),
+        .detectsLanguage = false,
+        .licence = QStringLiteral("Apache 2.0"),
+        .m4MaxMetalSpeed = 0,
+        .ryzen4750uVulkanSpeed = 9.15,
+        .rating = ModelRating::Good,
+        .bestFor = QStringLiteral("Few mistakes in 14 languages, if you can wait"),
+        .pros = {QStringLiteral("Fewest mistakes in 12 of its 14 languages"),
+                 QStringLiteral("More than twice as quick as Qwen3-ASR")},
+        .cons = {QStringLiteral("2.4 GB download"),
+                 QStringLiteral("Text appears after you stop"),
+                 QStringLiteral("About a second's wait on older laptops")},
     },
     {
         .id = QStringLiteral("cohere"),
