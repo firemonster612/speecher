@@ -10,6 +10,7 @@
 #include "frontend/quick/host/QuickAudio.h"
 #include "frontend/quick/host/QuickHistory.h"
 #include "frontend/quick/host/QuickInsights.h"
+#include "frontend/quick/host/QuickLibrary.h"
 #include "frontend/quick/host/QuickModels.h"
 #include "frontend/quick/host/QuickNavigation.h"
 #include "frontend/quick/host/QuickSettings.h"
@@ -431,6 +432,7 @@ private slots:
         // Home says what stands in the way of dictating: the shortcut, the
         // microphone, the speech service. Here a microphone is plugged in.
         test::SystemSingletons system(&controller);
+        const QuickLibrary::ControllerScope library(&controller);
         QuickAudio audio(&controller, nullptr, oneMicrophone);
         QuickModels models(&controller, &system.settings);
         QGuiApplication::clipboard()->clear();
@@ -495,6 +497,7 @@ private slots:
         QuickInsights insights(&controller);
         QuickHistory history(&controller);
         test::SystemSingletons system(&controller);
+        const QuickLibrary::ControllerScope library(&controller);
         QuickAudio audio(&controller, nullptr, [] { return QList<AudioInputDeviceInfo>{}; });
         QuickModels models(&controller, &system.settings);
 
@@ -548,6 +551,7 @@ private slots:
         QuickInsights insights(&controller);
         QuickHistory history(&controller);
         test::SystemSingletons system(&controller);
+        const QuickLibrary::ControllerScope library(&controller);
         QuickAudio audio(&controller, nullptr, oneMicrophone);
         QuickModels models(&controller, &system.settings);
 
@@ -586,6 +590,7 @@ private slots:
         QuickInsights insights(&controller);
         QuickHistory history(&controller);
         test::SystemSingletons system(&controller);
+        const QuickLibrary::ControllerScope library(&controller);
         QuickAudio audio(&controller, nullptr, oneMicrophone);
         QuickModels models(&controller, &system.settings);
 
@@ -624,6 +629,7 @@ private slots:
         // Home says what stands in the way of dictating: the shortcut, the
         // microphone, the speech service. Here a microphone is plugged in.
         test::SystemSingletons system(&controller);
+        const QuickLibrary::ControllerScope library(&controller);
         QuickAudio audio(&controller, nullptr, oneMicrophone);
         QuickModels models(&controller, &system.settings);
 

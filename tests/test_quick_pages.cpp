@@ -13,6 +13,7 @@
 #include "app/ApplicationController.h"
 #include "app/PlatformComposition.h"
 #include "app/TrayIcon.h"
+#include "platform/GlobalShortcutBinder.h"
 #include "core/SettingsStore.h"
 #include "core/SeenApps.h"
 #include "core/Target.h"
@@ -61,6 +62,7 @@
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 
 using namespace speecher;
@@ -264,9 +266,35 @@ QQuickItem *addSidePanelProbe(QQuickWindow *main)
     return probe;
 }
 
+// A desktop that gives global shortcuts, or one that gives none, whatever
+// this desktop does. One that gives them binds any keys it is asked to.
+class FakeShortcutBinder final : public GlobalShortcutBinder {
+public:
+    FakeShortcutBinder(bool supported, GlobalShortcutRole role, QObject *parent)
+        : GlobalShortcutBinder(actionFor(role), parent)
+        , m_supported(supported)
+    {
+    }
+    bool supported() const override { return m_supported; }
+    QString unsupportedReason() const override { return m_supported ? QString() : QStringLiteral("No shortcuts here."); }
+    void bind() override {}
+    ShortcutBinding shortcut() const override { return m_shortcut; }
+    bool setShortcut(const ShortcutBinding &shortcut, QString *) override
+    {
+        m_shortcut = shortcut;
+        emit bindingChanged();
+        return true;
+    }
+
+private:
+    bool m_supported;
+    ShortcutBinding m_shortcut;
+};
+
 // This platform, but a Recording's microphone and system audio are fakes
 // the test drives, so the Recordings page and the pill can be seen in each
-// state of a real recording.
+// state of a real recording. With shortcuts set, its desktop gives global
+// shortcuts or none, as FakeShortcutBinder does.
 class RecordingPlatform final : public PlatformComposition {
 public:
     QString ipcListenName() const override { return m_platform->ipcListenName(); }
@@ -298,7 +326,8 @@ public:
     GlobalShortcutBinder *createGlobalShortcutBinder(GlobalShortcutRole role, SettingsStore *settings,
                                                      QObject *parent) const override
     {
-        return m_platform->createGlobalShortcutBinder(role, settings, parent);
+        return shortcuts ? new FakeShortcutBinder(*shortcuts, role, parent)
+                         : m_platform->createGlobalShortcutBinder(role, settings, parent);
     }
     AccessibilityState accessibilityState() const override { return m_platform->accessibilityState(); }
     bool requestAccessibility(QString *error) const override { return m_platform->requestAccessibility(error); }
@@ -309,6 +338,7 @@ public:
 
     mutable QPointer<test::FakeAudioInput> microphone;
     mutable QPointer<test::FakeAudioInput> systemAudio;
+    std::optional<bool> shortcuts;
 
 private:
     std::shared_ptr<const PlatformComposition> m_platform = platformComposition();
@@ -1084,6 +1114,136 @@ private slots:
         QTest::keyClick(main, Qt::Key_Return);
         const QString fix = status->property("fixPage").toString();
         QCOMPARE(QuickNavigation::isDialogPage(fix) ? navigation->dialogPage() : navigation->current(), fix);
+    }
+
+    // Home's Your setup card writes each setting it copies, through the
+    // control that setting's own page uses: the shortcut and what pressing
+    // it does (shown only where the desktop gives global shortcuts), the
+    // microphone, the Spoken Language, and Clean up my words as Off or a
+    // level, which turns cleanup on and sets the default Cleanup Level.
+    void homeSetupWritesItsSettings_data()
+    {
+        QTest::addColumn<bool>("shortcuts");
+        QTest::newRow("shortcuts") << true;
+        QTest::newRow("no shortcuts") << false;
+    }
+    void homeSetupWritesItsSettings()
+    {
+        QFETCH(bool, shortcuts);
+        const auto platform = std::make_shared<RecordingPlatform>();
+        platform->shortcuts = shortcuts;
+        ApplicationController controller(true, platform);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        QQmlEngine *engine = qmlEngine(main);
+        auto *settings = engine->singletonInstance<QuickSettings *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Settings"));
+        auto *system = engine->singletonInstance<QObject *>(QStringLiteral("Speecher.Backend"), QStringLiteral("System"));
+        QVERIFY(settings && system);
+        QQuickItem *card = nullptr;
+        QTRY_VERIFY((card = findItem(main->contentItem(), QStringLiteral("homeSetup"))));
+        const auto item = [card](const char *name) { return findItem(card, QLatin1String(name)); };
+        const auto value = [settings](const char *id) { return settings->values().value(QLatin1String(id)); };
+        QQuickItem *recorder = item("homeShortcutRecorder");
+        QQuickItem *behavior = item("homeShortcutBehavior");
+        QQuickItem *device = item("homeAudioDevice");
+        QQuickItem *language = item("homeSpokenLanguage");
+        QQuickItem *cleanup = item("homeCleanup");
+        QVERIFY(recorder && behavior && device && language && cleanup);
+
+        QCOMPARE(system->property("hasGlobalShortcuts").toBool(), shortcuts);
+        QTest::qWait(kSettleMs);
+        QCOMPARE(recorder->isVisible(), shortcuts);
+        QCOMPARE(behavior->isVisible(), shortcuts);
+        if (shortcuts) {
+            const QStringList keys{QStringLiteral("Ctrl"), QStringLiteral("Alt"), QStringLiteral("F9")};
+            QVERIFY(QMetaObject::invokeMethod(recorder, "recorded", Q_ARG(QVariant, keys)));
+            QTRY_COMPARE(value("globalShortcut").toStringList(), keys);
+        }
+        for (const QString id : {QStringLiteral("push_to_talk"), QStringLiteral("toggle")}) {
+            QVERIFY(QMetaObject::invokeMethod(behavior, "activated", Q_ARG(QString, id)));
+            QCOMPARE(value("shortcutBehavior").toString(), id);
+        }
+
+        settings->set(QStringLiteral("audioDevice"), QStringLiteral("a-microphone-that-has-gone"));
+        QVERIFY(QMetaObject::invokeMethod(device, "chosen", Q_ARG(QString, QString())));
+        QCOMPARE(value("audioDevice").toString(), QString());
+        QVERIFY(QMetaObject::invokeMethod(language, "chosen", Q_ARG(QString, QStringLiteral("de"))));
+        QCOMPARE(value("spokenLanguage").toString(), QStringLiteral("de"));
+        QCOMPARE(language->property("currentId").toString(), QStringLiteral("de"));
+
+        QVERIFY(QMetaObject::invokeMethod(cleanup, "activated", Q_ARG(QString, QStringLiteral("off"))));
+        QCOMPARE(value("refinementEnabled").toBool(), false);
+        QCOMPARE(cleanup->property("currentId").toString(), QStringLiteral("off"));
+        for (const QString level : {QStringLiteral("light_cleanup"), QStringLiteral("balanced"), QStringLiteral("strong_polish")}) {
+            QVERIFY(QMetaObject::invokeMethod(cleanup, "activated", Q_ARG(QString, QStringLiteral("off"))));
+            QVERIFY(QMetaObject::invokeMethod(cleanup, "activated", Q_ARG(QString, level)));
+            QCOMPARE(value("refinementEnabled").toBool(), true);
+            QCOMPARE(value("cleanupLevel").toString(), level);
+            QCOMPARE(cleanup->property("currentId").toString(), level);
+        }
+    }
+
+    // Your setup's Speech model row names the model dictation uses with its
+    // state, in the warning tone while no speech service can run, and opens
+    // Models.
+    void homeSpeechModelWarnsAndOpensModels()
+    {
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        // A server with no address can't run.
+        settings.set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("endpoint")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        QQmlEngine *engine = qmlEngine(main);
+        auto *navigation = engine->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        auto *status = engine->singletonInstance<QObject *>(QStringLiteral("Speecher.App"), QStringLiteral("DictationStatus"));
+        QVERIFY(navigation && status);
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = findItem(main->contentItem(), QStringLiteral("homeSpeechModel"))));
+        QQuickItem *state = findItem(row, QStringLiteral("homeSpeechModelState"));
+        QVERIFY(state);
+
+        QCOMPARE(status->property("speechState").toString(), QStringLiteral("attention"));
+        QTRY_COMPARE(state->property("text").toString(), status->property("speechStatus").toString());
+        QCOMPARE(state->property("tone").toString(), QStringLiteral("warning"));
+        QMetaObject::invokeMethod(row, "clicked");
+        QTRY_COMPARE(navigation->current(), QStringLiteral("models"));
+    }
+
+    // Set shortcut, in Home's session section, stays on Home and focuses
+    // Your setup's recorder rather than opening Shortcuts.
+    void homeSetShortcutFocusesTheRecorder()
+    {
+        const auto platform = std::make_shared<RecordingPlatform>();
+        platform->shortcuts = true;
+        ApplicationController controller(true, platform);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("globalShortcut"), QStringList());
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        main->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(main));
+        QQmlEngine *engine = qmlEngine(main);
+        auto *navigation = engine->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *button = nullptr;
+        QTRY_VERIFY((button = findItem(main->contentItem(), QStringLiteral("homeSetShortcut"))));
+        QQuickItem *recorder = findItem(main->contentItem(), QStringLiteral("homeShortcutRecorder"));
+        QVERIFY(recorder);
+        QVERIFY(!recorder->hasActiveFocus());
+        QMetaObject::invokeMethod(button, "clicked");
+        QTRY_VERIFY(recorder->hasActiveFocus());
+        QCOMPARE(navigation->current(), QStringLiteral("home"));
+        QCOMPARE(navigation->dialogPage(), QString());
     }
 
     // A SidePanel opens over its page with focus on its first control, keeps
