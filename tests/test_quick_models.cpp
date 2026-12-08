@@ -239,6 +239,67 @@ private slots:
         QCOMPARE(bars.at(0).toMap().value(QStringLiteral("value")).toDouble(), 8.5);
     }
 
+    // A cloud service's life: listed but not added, added once a key is
+    // saved, checked against its address, its listed models replacing its
+    // own, and gone again once removed.
+    void aCloudServiceIsAddedCheckedAndRemoved()
+    {
+        test::FakeServer server;
+        server.route("GET /openai/v1/models",
+                     test::httpResponse("200 OK", "application/json",
+                                  "{\"data\":[{\"id\":\"whisper-large-v3\"},{\"id\":\"llama-4\"}]}"));
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        QuickModels models(&controller, &settings);
+        QuickAccounts accounts(&controller);
+        const QString groq = QStringLiteral("groq");
+        const auto cloud = [&models, &groq] { return entry(models.cloudServices(), groq); };
+
+        QCOMPARE(models.cloudServices().size(), 15);
+        QCOMPARE(cloud().value(QStringLiteral("label")).toString(), QStringLiteral("Groq"));
+        QVERIFY(!cloud().value(QStringLiteral("added")).toBool());
+        QVERIFY(!cloud().value(QStringLiteral("keySaved")).toBool());
+        QCOMPARE(cloud().value(QStringLiteral("state")).toString(), QStringLiteral("noKey"));
+        QCOMPARE(cloud().value(QStringLiteral("problem")).toString(), QStringLiteral("Add your Groq API key."));
+        QCOMPARE(cloud().value(QStringLiteral("model")).toString(), QStringLiteral("whisper-large-v3-turbo"));
+        QCOMPARE(cloud().value(QStringLiteral("models")).toList().size(), 2);
+        QCOMPARE(cloud().value(QStringLiteral("keyUrl")).toString(), QStringLiteral("https://console.groq.com/keys"));
+        QVERIFY(!cloud().value(QStringLiteral("needsAddress")).toBool());
+        QVERIFY(cloud().value(QStringLiteral("takesVocabulary")).toBool());
+        QVERIFY(!cloud().value(QStringLiteral("check")).toMap().value(QStringLiteral("checked")).toBool());
+        QVERIFY(entry(models.cloudServices(), QStringLiteral("azure-openai")).value(QStringLiteral("needsAddress")).toBool());
+        QVERIFY(entry(models.speechServices(), groq).isEmpty());
+
+        // Test runs without a private keyring keep keys in the settings file.
+        if (qEnvironmentVariableIntValue("SPEECHER_TEST_PRIVATE_KEYRING") != 1) {
+            QTest::ignoreMessage(QtWarningMsg,
+                                 "keyring unavailable, keeping cloud-speech-keys in the settings file: Keyring write denied");
+        }
+        accounts.saveCloudKey(groq, QStringLiteral("gsk_1"));
+        QTRY_VERIFY(cloud().value(QStringLiteral("keySaved")).toBool());
+        QVERIFY(cloud().value(QStringLiteral("added")).toBool());
+        QCOMPARE(cloud().value(QStringLiteral("state")).toString(), QStringLiteral("ready"));
+        QCOMPARE(entry(models.speechServices(), groq).value(QStringLiteral("label")).toString(), QStringLiteral("Groq"));
+
+        settings.setCloudAddress(groq, server.origin() + QStringLiteral("/openai/v1/"));
+        QCOMPARE(cloud().value(QStringLiteral("address")).toString(), server.origin());
+        models.testCloudService(groq);
+        QTRY_VERIFY_WITH_TIMEOUT(cloud().value(QStringLiteral("check")).toMap().value(QStringLiteral("ok")).toBool(), 5000);
+        const QVariantList listed = cloud().value(QStringLiteral("models")).toList();
+        QCOMPARE(listed.size(), 1);
+        QCOMPARE(listed.first().toMap().value(QStringLiteral("id")).toString(), QStringLiteral("whisper-large-v3"));
+        QVERIFY(server.requests.first().toLower().contains("authorization: bearer gsk_1\r\n"));
+
+        settings.set(QStringLiteral("speechServices"), QVariantList{QVariantMap{{QStringLiteral("service"), groq}},
+                                                                    QVariantMap{{QStringLiteral("service"), QStringLiteral("claude")}}});
+        models.removeCloudService(groq);
+        QTRY_VERIFY(!cloud().value(QStringLiteral("added")).toBool());
+        QVERIFY(!cloud().value(QStringLiteral("keySaved")).toBool());
+        QCOMPARE(cloud().value(QStringLiteral("address")).toString(), QString());
+        QCOMPARE(test::servicesOf(settings.values().value(QStringLiteral("speechServices"))), QStringList{"claude"});
+        QVERIFY(entry(models.speechServices(), groq).isEmpty());
+    }
+
     // Each speech service lists the languages core says it listens for, so
     // the UI can show them; Automatic is not one of them.
     void speechServicesCarryTheirLanguages()

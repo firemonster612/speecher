@@ -49,6 +49,10 @@ class QuickAccounts final : public QObject, public HostSingleton<QuickAccounts> 
     // failed. action is save or clear, reason the keyring's words, possibly
     // empty.
     Q_PROPERTY(QVariantMap secretErrors READ secretErrors NOTIFY secretsChanged)
+    // By cloud speech service id: { action, reason } for the last save or
+    // clear of its key that failed, as secretErrors. Only the service saved
+    // or cleared last has one.
+    Q_PROPERTY(QVariantMap cloudKeyErrors READ cloudKeyErrors NOTIFY secretsChanged)
     // The names Settings.values holds for each auth mode, for QML to compare
     // against: { openAi: { auto, codexOauth, codexApiKey, env, settings,
     // cliproxy }, anthropic: { oauth, cliproxy } }.
@@ -68,12 +72,19 @@ public:
     QVariantMap pendingClears() const;
     QVariantMap secretErrors() const;
     QVariantMap authModes() const;
+    QVariantMap cloudKeyErrors() const;
 
     // Accounts::recheck, renew, saveSecret and clearSecret by id.
     Q_INVOKABLE void recheck(const QString &id);
     Q_INVOKABLE void renew(const QString &id);
     Q_INVOKABLE void saveSecret(const QString &rowId, const QString &value);
     Q_INVOKABLE void clearSecret(const QString &rowId);
+    // A cloud speech service's key, by its id (Models.cloudServices),
+    // through Accounts::saveCloudKey and clearCloudKey. Write-only, as the
+    // other secrets: QML never reads a key back, only whether one is saved
+    // (Models.cloudServices' keySaved).
+    Q_INVOKABLE void saveCloudKey(const QString &id, const QString &key);
+    Q_INVOKABLE void clearCloudKey(const QString &id);
 
 signals:
     void servicesChanged();
@@ -81,6 +92,8 @@ signals:
     void secretsChanged();
     // The row's field is done with the value it submitted (Accounts::draftSettled).
     void draftSettled(const QString &rowId);
+    // A cloud service's key field is done with the key it submitted.
+    void cloudKeySettled(const QString &id);
 
 private:
     // One of services by id, or an empty map.

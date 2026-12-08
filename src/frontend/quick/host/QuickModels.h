@@ -25,12 +25,15 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
     Q_OBJECT
     QML_NAMED_ELEMENT(Models)
     QML_SINGLETON
-    // [{id, label, signsIn, state, problem}] in the registry's order. state
-    // is ready, unknown (nothing seen says whether it works, such as a
-    // sign-in nobody has checked or a server not yet tested), offline,
-    // signedOut, noModel, noRunner, noServer, checkFailed (the server's last
-    // connection check failed) or language; problem is core's sentence for
-    // any but ready and unknown. Each also has signInChecking and
+    // [{id, label, signsIn, state, problem}] in the registry's order, a cloud
+    // service only once added (cloudServices). state is ready, unknown
+    // (nothing seen says whether it works, such as a sign-in nobody has
+    // checked, a server not yet tested or cloud keys the keyring has not
+    // answered for), offline, signedOut, noModel, noRunner, noServer (no
+    // server URL, or no address for a cloud service that needs one), noKey
+    // (a cloud service with no key), checkFailed (the server's or cloud
+    // service's last connection check failed) or language; problem is core's
+    // sentence for any but ready and unknown. Each also has signInChecking and
     // signInCheckFailure, setup's sign-in check apart from the state: whether
     // it runs, and why the last one couldn't reach the service, and
     // languages, the codes core says it listens for (spokenLanguages, without
@@ -41,6 +44,24 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
     Q_PROPERTY(QVariantList speechServices READ speechServices NOTIFY changed)
     // As speechServices, each with readsScreenshots.
     Q_PROPERTY(QVariantList refinementProviders READ refinementProviders NOTIFY changed)
+    // Every named cloud speech service (CloudSpeechServices.h), in its
+    // table's order, added or not: {id, label, added, keySaved, state,
+    // problem, models, model, languages, detects, bars, keyUrl,
+    // needsAddress, address, takesVocabulary, check}. added is true once it
+    // has a key or is in the speech order, and only then is it among
+    // speechServices; keySaved whether a key is saved (false while the
+    // keyring has not answered). state and problem are as speechServices'.
+    // models is [{id, label, default}]: the service's own list from its last
+    // check, where it lists them, else the built-in one; model the one it
+    // runs, its entry's in the order or the default. languages are the codes
+    // it listens for, empty for any; detects whether it offers Automatic.
+    // bars as speechRatings' (accuracy only, or none). keyUrl is where a
+    // person makes a key. needsAddress says it has no address of its own
+    // (Azure), and address is the one the person set, empty for the
+    // service's own. takesVocabulary says whether it gets the Vocabulary.
+    // check is its Test connection: {checked, checking, ok, status}, for the
+    // address and key it has now; status is core's verdict.
+    Q_PROPERTY(QVariantList cloudServices READ cloudServices NOTIFY changed)
     // By provider id, for those with one: {bars: [{measure, value}], ratedModel}.
     // measure is accuracy, quality or speed, value out of 10 or null.
     Q_PROPERTY(QVariantMap speechRatings READ speechRatings NOTIFY changed)
@@ -125,6 +146,7 @@ public:
 
     QVariantList speechServices() const { return m_speechServices; }
     QVariantList refinementProviders() const { return m_refinementProviders; }
+    QVariantList cloudServices() const { return m_cloudServices; }
     QVariantMap speechRatings() const { return m_speechRatings; }
     QVariantMap refinementRatings() const { return m_refinementRatings; }
     QString spokenLanguageProblem() const { return m_spokenLanguageProblem; }
@@ -181,6 +203,14 @@ public:
     // Checks the server the settings name now.
     Q_INVOKABLE void testSpeechEndpoint();
     Q_INVOKABLE void testRefinementEndpoint();
+    // Checks the cloud service with the key and address shown now; its
+    // check in cloudServices follows. A key saved or an address changed
+    // later shows no verdict until the next check.
+    Q_INVOKABLE void testCloudService(const QString &id);
+    // Takes a service the person added away: clears its key and address and
+    // takes it out of the speech order, which, left empty, goes back to the
+    // default one. Its entry keeps its model for when it comes back.
+    Q_INVOKABLE void removeCloudService(const QString &id);
     Q_INVOKABLE void detectRunners();
     // Pulls the suggested cleanup model into Ollama, which becomes the
     // runner's model once it is there.
@@ -200,6 +230,7 @@ private:
     QuickSettings *m_settings;
     QVariantList m_speechServices;
     QVariantList m_refinementProviders;
+    QVariantList m_cloudServices;
     QVariantMap m_speechRatings;
     QVariantMap m_refinementRatings;
     QString m_spokenLanguageProblem;

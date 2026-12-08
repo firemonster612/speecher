@@ -1,8 +1,10 @@
 #include "frontend/quick/host/QuickModels.h"
 
+#include "app/Accounts.h"
 #include "app/ApplicationController.h"
 #include "app/LocalSetup.h"
 #include "app/ProviderAvailability.h"
+#include "core/CloudSpeechServices.h"
 #include "core/EndpointSettings.h"
 #include "core/ProviderRatings.h"
 #include "core/ProviderTable.h"
@@ -177,6 +179,52 @@ QVariantMap endpointEntry(const QString &status, bool checking, bool ok, const Q
     };
 }
 
+// A cloud speech service as Models.cloudServices lists it; report is its
+// readiness, rating its bars, if any.
+QVariantMap cloudServiceEntry(const CloudSpeechService &service, const AppSettings &settings, const LiveFacts &facts,
+                              const ProviderReport &report, const QVariant &bars)
+{
+    const CloudCheckFacts check = facts.cloudChecks.value(service.id);
+    QVariantList models;
+    if (!check.models.isEmpty()) {
+        for (const QString &id : check.models) {
+            models.append(QVariantMap{{QStringLiteral("id"), id},
+                                      {QStringLiteral("label"), id},
+                                      {QStringLiteral("default"), id == service.defaultModel()}});
+        }
+    } else {
+        for (const CloudModel &model : service.models) {
+            models.append(QVariantMap{{QStringLiteral("id"), model.id},
+                                      {QStringLiteral("label"), model.label},
+                                      {QStringLiteral("default"), model.id == service.defaultModel()}});
+        }
+    }
+    const QVariantMap entry = providerEntry(report);
+    return {
+        {QStringLiteral("id"), service.id},
+        {QStringLiteral("label"), service.label},
+        {QStringLiteral("added"), cloudServiceAdded(settings.speech, service.id)},
+        {QStringLiteral("keySaved"), !cloudServiceKey(settings.speech, service.id).isEmpty()},
+        {QStringLiteral("state"), entry.value(QStringLiteral("state"))},
+        {QStringLiteral("problem"), entry.value(QStringLiteral("problem"))},
+        {QStringLiteral("models"), models},
+        {QStringLiteral("model"), cloudServiceModel(service, settings.speech)},
+        {QStringLiteral("languages"), service.languages},
+        {QStringLiteral("detects"), service.detectsLanguage},
+        {QStringLiteral("bars"), bars},
+        {QStringLiteral("keyUrl"), service.keyUrl},
+        {QStringLiteral("needsAddress"), service.needsAddress()},
+        {QStringLiteral("address"), settings.speech.cloudAddresses.value(service.id)},
+        {QStringLiteral("takesVocabulary"), service.vocabulary != CloudVocabulary::None},
+        {QStringLiteral("check"), QVariantMap{
+             {QStringLiteral("checked"), check.checking || !check.status.isEmpty()},
+             {QStringLiteral("checking"), check.checking},
+             {QStringLiteral("ok"), check.ok && !check.checking},
+             {QStringLiteral("status"), check.status},
+         }},
+    };
+}
+
 QVariantMap computerEntry(const LocalSetup &local)
 {
     if (!local.hardwareKnown()) {
@@ -220,6 +268,8 @@ QuickModels::QuickModels(ApplicationController *controller, QuickSettings *setti
     connect(local, &LocalSetup::changed, this, &QuickModels::pullChanged);
     connect(local, &LocalSetup::pullProgress, this, &QuickModels::pullChanged);
     connect(controller->settings(), &SettingsStore::snapshotApplied, this, &QuickModels::refresh);
+    // A cloud key saved or cleared changes which services are added.
+    connect(controller->accounts(), &Accounts::secretsChanged, this, &QuickModels::refresh);
     // A draft edit changes the shown settings without a save.
     connect(settings, &QuickSettings::valuesChanged, this, &QuickModels::refresh);
     // LocalSetup records the bytes from this signal, so it reads them after.
@@ -237,7 +287,8 @@ void QuickModels::refresh()
     const AppSettings settings = m_settings->shown();
     const LiveFacts facts = local.liveFacts(settings);
     const HardwareProfile &hardware = local.hardware().profile;
-    const QStringList speechIds = providerIds(registry.speechProviders());
+    // A cloud service shows among the speech services once added.
+    const QStringList speechIds = withoutUnaddedCloudServices(providerIds(registry.speechProviders()), settings.speech);
     const QStringList refinementIds = providerIds(registry.refinementProviders());
 
     QHash<QString, bool> readsScreenshots;
@@ -263,6 +314,20 @@ void QuickModels::refresh()
         }
         entry.insert(QStringLiteral("readsScreenshots"), readsScreenshots.value(report.id));
         refinementProviders.append(entry);
+    }
+
+    QStringList cloudIds;
+    for (const CloudSpeechService &service : cloudSpeechServices()) {
+        cloudIds.append(service.id);
+    }
+    const QList<ProviderReport> cloudReports =
+        providerReports(settings, facts, cloudIds, {}, registry.labels());
+    const QVariantMap cloudRatings = ratings(ProviderRole::Speech, cloudIds, hardware, settings);
+    QVariantList cloudServices;
+    for (const ProviderReport &report : cloudReports) {
+        cloudServices.append(cloudServiceEntry(*findCloudSpeechService(report.id), settings, facts, report,
+                                               cloudRatings.value(report.id).toMap().value(QStringLiteral("bars"),
+                                                                                         QVariantList())));
     }
 
     QVariantList accelerationOptions;
@@ -320,6 +385,7 @@ void QuickModels::refresh()
     };
     assign(m_speechServices, speechServices);
     assign(m_refinementProviders, refinementProviders);
+    assign(m_cloudServices, cloudServices);
     assign(m_speechRatings, ratings(ProviderRole::Speech, speechIds, hardware, settings));
     assign(m_refinementRatings, ratings(ProviderRole::Refinement, refinementIds, hardware, settings));
     assign(m_spokenLanguageProblem,
@@ -451,6 +517,32 @@ void QuickModels::openModelFolder()
 void QuickModels::testSpeechEndpoint()
 {
     m_controller->localSetup()->checkSpeechEndpoint(m_settings->shown().speech.server);
+}
+
+void QuickModels::testCloudService(const QString &id)
+{
+    if (!findCloudSpeechService(id)) {
+        qWarning().noquote() << "Models.testCloudService:" << id << "is not a cloud speech service";
+        return;
+    }
+    m_controller->localSetup()->checkCloudService(id, m_settings->shown().speech);
+}
+
+void QuickModels::removeCloudService(const QString &id)
+{
+    if (!findCloudSpeechService(id)) {
+        qWarning().noquote() << "Models.removeCloudService:" << id << "is not a cloud speech service";
+        return;
+    }
+    m_controller->accounts()->clearCloudKey(id);
+    m_settings->setCloudAddress(id, {});
+    QVariantList order;
+    for (const QString &service : m_settings->shown().speech.services.order) {
+        if (service != id) {
+            order.append(QVariantMap{{QStringLiteral("service"), service}});
+        }
+    }
+    m_settings->set(QStringLiteral("speechServices"), order);
 }
 
 void QuickModels::testRefinementEndpoint()

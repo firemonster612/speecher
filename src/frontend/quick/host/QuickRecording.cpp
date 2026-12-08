@@ -1,5 +1,7 @@
 #include "frontend/quick/host/QuickRecording.h"
 
+#include "core/CloudSpeechServices.h"
+
 #include "app/ApplicationController.h"
 #include "app/PlatformComposition.h"
 #include "core/Apps.h"
@@ -157,7 +159,8 @@ QVariantMap QuickRecording::plan() const
     const RecordingSettings &recording = settings.recording;
     const QString folder = recordingFolder(recording);
     QStringList canRecord;
-    for (const QString &service : providerIds(m_controller->providerRegistry()->speechProviders())) {
+    for (const QString &service :
+         withoutUnaddedCloudServices(providerIds(m_controller->providerRegistry()->speechProviders()), settings.speech)) {
         if (streams(service, chainSpeechSettings(settings.speech, service))) {
             canRecord << service;
         }
