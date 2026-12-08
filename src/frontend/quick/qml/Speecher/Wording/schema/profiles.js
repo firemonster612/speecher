@@ -1,7 +1,7 @@
 .pragma library
 
 // The profiles themselves live in Library, and the profile for apps Speecher
-// doesn't recognize is Other apps' on Apps; these rows give them labels, help
+// doesn't recognize is Other apps' in Your apps; these rows give them labels, help
 // and search terms.
 var rows = [
     { id: "writingProfileBehavior", page: "writing", section: "Writing profiles", kind: "custom",
@@ -25,7 +25,7 @@ var rows = [
       help: "Pick a speech or refinement service for this profile only. Each falls back to the ones set for every profile.",
       keywords: "speech service refinement provider model override per profile" },
     { id: "profileApps", page: "writing", section: "Writing profiles", kind: "custom",
-      label: "Used in", help: "Apps and app types pick their profile on Apps.",
+      label: "Used in", help: "Apps and app types pick their profile in Your apps.",
       keywords: "apps applications app type" },
 
     { id: "yourRules", page: "writing", section: "Your rules", kind: "custom",

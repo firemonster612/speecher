@@ -78,7 +78,7 @@ LibraryLists {
     }
     // The Apps and App Types that write with a profile, for its "Used in":
     // App Types whose own profile it is (Other apps' profile always counts), then
-    // Apps that write with it now. Each lands on its row in Apps.
+    // Apps that write with it now. Each lands on its row on Writing.
     function profileUsers(id) {
         const types = Apps.types.filter(o => o.profile === id).map(o => ({
             id: "apptype:" + o.id, name: appType(o.id).label, icon: "", typeIcon: appType(o.id).icon }))
@@ -110,11 +110,6 @@ LibraryLists {
         { id: "more", label: "More" },
         { id: "yours", label: "Yours" }
     ]
-    // Where one of your rules is on: "Every profile", "2 profiles" or "Off".
-    function ruleWhere(rule) {
-        const on = profiles.filter(p => p.rules[rule.id]).length
-        return on === profiles.length ? rulesText.everyProfile : on ? Words.count(on, "profile", "profiles") : rulesText.off
-    }
     readonly property var rulesText: ({
         addRule: "Add rule",
         newRule: "New rule",
@@ -126,8 +121,6 @@ LibraryLists {
         onEverywhere: "On in every profile",
         onEverywhereHelp: "Off, it is on only in the profiles that turn it on.",
         onlyIn: profile => "Off, it is on in " + profile + " and in the profiles that turn it on.",
-        everyProfile: "Every profile",
-        off: "Off",
         noRules: "No rules of your own",
         rulesEmpty: "Write down something refinement should always do, such as how you sign off, then turn it on in the profiles that need it.",
         skipped: "Cleanup None skips refinement, so rules have no effect.",
@@ -151,7 +144,6 @@ LibraryLists {
     // The Writing Profiles page's fixed wording, its forms' and the profile
     // editor's.
     readonly property var profilesText: ({
-        addProfile: "Add profile",
         duplicate: "Duplicate",
         newProfile: "New profile",
         unused: "No app or app type uses it yet.",

@@ -99,10 +99,20 @@ Page {
             if (page.promptRows.includes(Navigation.pendingRow)) advanced.open = true
         }
     }
-    Component.onCompleted: { Models.checkComputer(); ModelText.checkUnknownSignIns() }
+    // Page moves its content into the view as it completes; the jump bar
+    // finds its place again after that.
+    property int _placed: 0
+    Component.onCompleted: {
+        Models.checkComputer()
+        ModelText.checkUnknownSignIns()
+        Qt.callLater(() => _placed++)
+    }
 
     // The jump bar's sections, those showing, and the one in view: the last
-    // whose top has reached the bar.
+    // whose top has reached the bar, or the last of all once the page can
+    // scroll no further. One pressed stays lit while the page scrolls to it
+    // and until it scrolls on, as a short section at the end may not reach
+    // the bar.
     readonly property var jumps: [
         { label: T.text.jump.level, target: levelSection },
         { label: T.text.jump.profiles, target: profilesSection },
@@ -111,11 +121,32 @@ Page {
         { label: T.text.jump.context, target: contextReveal }
     ].filter(j => j.target !== contextReveal || page.refines)
     readonly property int inView: {
-        flickable.contentY
-        height
+        const flick = flickable
+        if (_jumped >= 0) return _jumped
+        if (flick.contentY >= flick.originY + flick.contentHeight - flick.height - 1) return jumps.length - 1
         let lit = 0
         jumps.forEach((j, i) => { if (j.target.mapToItem(page, 0, 0).y <= 100) lit = i })
         return lit
+    }
+    property int _jumped: -1
+    property real _jumpedTo
+    property bool _arrived
+    function jumpTo(i) {
+        const flick = flickable
+        const y = jumps[i].target.mapToItem(flick.contentItem, 0, 0).y
+        // Where reveal() scrolls it.
+        _jumpedTo = Math.max(flick.originY, Math.min(y - 90, flick.originY + flick.contentHeight - flick.height))
+        _arrived = Math.abs(flick.contentY - _jumpedTo) < 1
+        _jumped = i
+        reveal(jumps[i].target)
+    }
+    Connections {
+        target: page.flickable
+        function onContentYChanged() {
+            if (page._jumped < 0) return
+            if (Math.abs(page.flickable.contentY - page._jumpedTo) < 1) page._arrived = true
+            else if (page._arrived) page._jumped = -1
+        }
     }
 
     // Where the jump bar sits until the page scrolls it up to the top,
@@ -201,18 +232,21 @@ Page {
                 columns: 3
                 spacing: Theme.space3
                 readonly property real cardWidth: (width - spacing * (columns - 1)) / columns
+                // By count, so an edit that keeps the count keeps the cards,
+                // and the focus on one.
                 Repeater {
-                    model: Library.profiles
+                    model: Library.profiles.length
                     ProfileCard {
-                        required property var modelData
-                        objectName: "profileCard_" + modelData.id
+                        required property int index
+                        readonly property var profile: Library.profiles[index] || ({})
+                        objectName: "profileCard_" + profile.id
                         width: cards.cardWidth
-                        name: modelData.name
-                        tag: modelData.id === page.otherProfile ? T.text.everyOtherApp : ""
-                        line: page.profileLine(modelData)
-                        users: Library.profileUsers(modelData.id).map(u => u.name)
-                        selected: panel.shown && modelData.id === page.selectedId
-                        onClicked: page.openProfile(modelData.id)
+                        name: profile.name || ""
+                        tag: profile.id === page.otherProfile ? T.text.everyOtherApp : ""
+                        line: profile.id ? page.profileLine(profile) : ""
+                        users: Library.profileUsers(profile.id || "").map(u => u.name)
+                        selected: panel.shown && profile.id === page.selectedId
+                        onClicked: page.openProfile(profile.id)
                     }
                 }
                 ProfileCard {
@@ -291,19 +325,17 @@ Page {
         }
     }
 
-    // Room for the last section to scroll up to the jump bar.
-    Item {
-        readonly property Item last: page.jumps[page.jumps.length - 1].target
-        width: 1
-        height: Math.max(0, page.height - 134 - (y - last.y))
-    }
-
     overlay: [
         // The jump bar: in its place under the heading, and kept at the top
         // once the page scrolls past it.
         Rectangle {
             id: jumpStrip
-            readonly property point at: { page.flickable.contentY; page.width; return jumpPlace.mapToItem(page, 0, 0) }
+            // Its place in the page, worked out again whenever what moves it
+            // changes: the content's move into the view, the scroll, the
+            // width, and the heading above it as it lays out.
+            readonly property point at: placeOf(page._placed, page.flickable.contentY, page.width,
+                                                jumpPlace.parent.y, jumpPlace.parent.parent.y, jumpPlace.parent.parent.x)
+            function placeOf() { return jumpPlace.mapToItem(page, 0, 0) }
             readonly property bool pinned: at.y - Theme.space2 < 0
             y: Math.max(0, at.y - Theme.space2)
             width: page.width
@@ -316,7 +348,7 @@ Page {
                 y: Theme.space2
                 labels: page.jumps.map(j => j.label)
                 currentIndex: page.inView
-                onPicked: i => page.reveal(page.jumps[i].target)
+                onPicked: i => page.jumpTo(i)
             }
             Rectangle {
                 anchors.bottom: parent.bottom
@@ -340,6 +372,8 @@ Page {
                 id: editor
                 objectName: "profileEditor"
                 width: parent.width
+                searchLands: false
+                showsName: false
                 profile: page.shownProfile
                 apps: Library.profileUsers(page.shownProfile.id || "")
                 onEdited: patch => refusal = Library.refusalText("profiles", Library.update("profiles", page.selectedId, patch))

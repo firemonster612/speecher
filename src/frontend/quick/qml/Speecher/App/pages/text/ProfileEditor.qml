@@ -31,11 +31,16 @@ Column {
     // refinementModel }.
     property var inherited: ({})
     property string servicesTitle: Schema.row("profileServices").label
-    // A search for a profile's rows lands on the Writing profiles page,
-    // never on a run's copy of them.
-    function landsOn(rowIds) { return runMode ? [] : rowIds }
+    // Whether a search for a profile's rows lands in this editor: not in a
+    // run's copy of them, nor in Writing's panel, where the page lands them
+    // on its profiles instead.
+    property bool searchLands: !runMode
+    // Whether it shows a built-in profile's name, which a panel around it
+    // may show instead.
+    property bool showsName: true
+    function landsOn(rowIds) { return searchLands ? rowIds : [] }
     // The Apps and App Types that write with it, as Library.profileUsers
-    // lists them: [{ id (where it lands in Apps), name, icon, typeIcon }].
+    // lists them: [{ id (where it lands on Writing), name, icon, typeIcon }].
     property var apps: []
     // Why the page refused the last edit, under the name; empty after one it saved.
     property string refusal
@@ -146,7 +151,7 @@ Column {
                 width: parent.width - headActions.width - Theme.space4
                 spacing: Theme.space2
                 Txt {
-                    visible: !!editor.profile.builtIn
+                    visible: !!editor.profile.builtIn && editor.showsName
                     text: editor.profile.name || ""
                     variant: "title"
                 }
@@ -162,7 +167,7 @@ Column {
                     open: editor.refusal.length > 0
                     Txt { text: editor.refusal; variant: "small"; tone: "negative"; width: parent.width; wrapMode: Text.WordWrap }
                 }
-                // Each app or type that uses it opens in Apps.
+                // Each app or type that uses it, which appPicked opens.
                 Flow {
                     width: parent.width
                     spacing: Theme.space2

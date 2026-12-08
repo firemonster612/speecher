@@ -54,15 +54,15 @@ var rows = [
     { id: "screenRecording", page: "writing", section: "What cleanup sees", kind: "custom",
       label: "Screen Recording", opens: "includeScreenshotContext" },
 
-    { id: "customSystemPromptEnabled", page: "writing", section: "Advanced", kind: "toggle",
+    { id: "customSystemPromptEnabled", page: "writing", section: "Custom system prompt", kind: "toggle",
       label: "Use a custom system prompt",
       help: "Replaces the built-in rules. Each profile's tone and your rules still apply.",
       keywords: "prompt rules override instructions advanced" },
-    { id: "customSystemPrompt", page: "writing", section: "Advanced", kind: "custom",
+    { id: "customSystemPrompt", page: "writing", section: "Custom system prompt", kind: "custom",
       label: "Prompt", help: "Selection editing and local models keep their own prompts.",
       keywords: "prompt edit text", enabledWhen: { id: "customSystemPromptEnabled", equals: true },
       disabledHelp: "Turn on a custom system prompt above to edit it." },
-    { id: "resetCustomSystemPrompt", page: "writing", section: "Advanced", kind: "custom",
+    { id: "resetCustomSystemPrompt", page: "writing", section: "Custom system prompt", kind: "custom",
       label: "Built-in prompt", help: "The built-in prompt, at Medium cleanup with no tone.", actionLabel: "Reset to built-in",
       keywords: "reset restore default prompt", enabledWhen: { id: "customSystemPromptEnabled", equals: true },
       disabledHelp: "The built-in prompt is in use." }
