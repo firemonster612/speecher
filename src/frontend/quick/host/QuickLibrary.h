@@ -25,12 +25,12 @@ class QuickLibrary : public QObject {
     // changedRules }: the built-ins, then the user's in the order added.
     // cleanup is the stored choice, empty when following the default.
     // cleanupLevel is the level that resolves to.
-    // An empty service or model is the one the Speech to text or Refinement
-    // page chose. rules is whether each rule, built-in or the user's, is on
+    // An empty service or model follows its job's Service Order on Models.
+    // rules is whether each rule, built-in or the user's, is on
     // for the profile, by id (core's ruleOn); changedRules counts the
     // built-in rules it switched away from its cleanup level's defaults.
     // speechSkipped says why core's planDictation passes over the profile's
-    // own speech service for Speech to text's order: "language" where it
+    // own speech service for the Speech to text order: "language" where it
     // can't listen for the Spoken Language, "unavailable" where this build
     // lacks it; empty while the profile's service leads.
     Q_PROPERTY(QVariantList profiles READ profiles NOTIFY listsChanged)

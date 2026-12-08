@@ -42,7 +42,7 @@ bool idFree(const QList<T> &list, IdOf idOf, const QString &id)
     return id.startsWith(kCustomIdPrefix) && indexOf(list, idOf, id) < 0;
 }
 
-// An empty service is the one the Speech to text or Refinement page chose.
+// An empty service follows its job's Service Order on Models.
 bool serviceOffered(ProviderRole role, const std::optional<ServiceChoice> &first)
 {
     return !first || isChainProviderId(role, first->service);

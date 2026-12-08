@@ -225,7 +225,10 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   rather than saving them. `values` shows the draft over the saved
   settings, on every page, and a save from anywhere else shows under it.
   `saveDraft()` saves it in one go (Finish, Skip setup) and
-  `dropDraft()` drops it (the host, when setup closes). Every other row,
+  `dropDraft()` drops it (the host, when setup closes). `Settings.drafting`
+  is true while a draft is open, and `ModelChoice` drops a pending choice
+  then, so a choice still waiting on a download or a sign-in never lands
+  in the draft. Every other row,
   the microphone, the shortcuts and whatever a Fix sheet changes, saves at
   once, so the microphone test, the bound keys and the sign-in and server
   checks test what was chosen.
