@@ -46,7 +46,6 @@
 #include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
-#include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QRegularExpression>
@@ -251,24 +250,6 @@ bool isInside(QQuickItem *item, const QString &name)
         }
     }
     return false;
-}
-
-// Adds the side panel probe, a page whose overlay holds a SidePanel, over
-// the page Main shows, filling the page area as a page builder's page would.
-QQuickItem *addSidePanelProbe(QQuickWindow *main)
-{
-    QQmlComponent component(qmlEngine(main), QUrl(QStringLiteral("qrc:/qt/qml/Speecher/App/pages/SidePanelProbe.qml")));
-    auto *probe = qobject_cast<QQuickItem *>(component.create());
-    if (!probe) {
-        qWarning().noquote() << component.errorString();
-        return nullptr;
-    }
-    QQuickItem *stack = findItem(main->contentItem(), QStringLiteral("mainStack"));
-    probe->setParent(main);
-    probe->setParentItem(stack);
-    probe->setZ(1);
-    QQmlProperty(probe, QStringLiteral("anchors.fill")).write(QVariant::fromValue(stack));
-    return probe;
 }
 
 // A desktop that gives global shortcuts, or one that gives none, whatever
@@ -502,7 +483,6 @@ private slots:
         QVERIFY(pages.size() > 10);
 
         QList<std::pair<QString, std::function<void()>>> steps;
-        std::unique_ptr<QQuickItem> probe;
         // A page of the Settings dialog opens in the dialog over the page
         // Main shows.
         for (const QVariant &page : pages) {
@@ -738,12 +718,6 @@ private slots:
                               }});
             }
             steps.append({QStringLiteral("close settings"), [navigation] { navigation->closeDialog(); }});
-            steps.append({QStringLiteral("side panel probe"), [main, &probe] {
-                              probe.reset(addSidePanelProbe(main));
-                              QVERIFY(probe);
-                              QMetaObject::invokeMethod(probe->property("panel").value<QObject *>(), "open");
-                          }});
-            steps.append({QStringLiteral("close side panel probe"), [&probe] { probe.reset(); }});
         }
         runSteps(steps, main);
     }
@@ -1759,9 +1733,10 @@ private slots:
         QCOMPARE(navigation->dialogPage(), QString());
     }
 
-    // A SidePanel opens over its page with focus on its first control, keeps
-    // Tab inside, and closes on Escape and on a press beside it, giving focus
-    // back to what opened it. Changing what it shows leaves it open.
+    // A SidePanel, here ChatGPT's on Models, opens over its page with focus
+    // on its first control, keeps Tab inside, and closes on Escape and on a
+    // press beside it, giving focus back to what opened it. Changing what it
+    // shows leaves it open.
     void sidePanelTrapsFocusAndCloses()
     {
         ApplicationController controller(true);
@@ -1774,17 +1749,19 @@ private slots:
         main->resize(1240, 820);
         main->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(main));
-        std::unique_ptr<QQuickItem> probe(addSidePanelProbe(main));
-        QVERIFY(probe);
-        auto *panel = probe->property("panel").value<QQuickItem *>();
-        QQuickItem *opener = findItem(probe.get(), QStringLiteral("panelOpener"));
-        QVERIFY(panel && opener);
-        const auto inPanel = [main] { return isInside(main->activeFocusItem(), QStringLiteral("sidePanel")); };
+        qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"))
+            ->go(QStringLiteral("models"));
+        QQuickItem *opener = nullptr;
+        QTRY_VERIFY((opener = findItem(main->contentItem(), QStringLiteral("groupHeading_chatgpt"))));
+        QQuickItem *panel = findItem(main->contentItem(), QStringLiteral("servicePanel"));
+        QQuickItem *page = findItem(main->contentItem(), QStringLiteral("mainStack"));
+        QVERIFY(panel && page);
+        const auto inPanel = [main] { return isInside(main->activeFocusItem(), QStringLiteral("servicePanel")); };
 
         opener->forceActiveFocus(Qt::TabFocusReason);
-        QMetaObject::invokeMethod(opener, "clicked");
+        QTest::keyClick(main, Qt::Key_Return);
         QVERIFY(panel->property("shown").toBool());
-        QTRY_VERIFY(findItem(panel, QStringLiteral("panelSwitch"))->hasActiveFocus());
+        QTRY_VERIFY(isInside(main->activeFocusItem(), QStringLiteral("sidePanelScroll")));
         for (int i = 0; i < 12; ++i) {
             QTest::keyClick(main, Qt::Key_Tab);
             QVERIFY2(inPanel(), qPrintable(QStringLiteral("Tab %1 left the panel").arg(i + 1)));
@@ -1797,9 +1774,10 @@ private slots:
         QVERIFY(!panel->property("shown").toBool());
         QTRY_VERIFY(opener->hasActiveFocus());
 
-        QMetaObject::invokeMethod(opener, "clicked");
+        QTest::keyClick(main, Qt::Key_Return);
+        QVERIFY(panel->property("shown").toBool());
         QTest::qWait(kSettleMs);
-        QTest::mouseClick(main, Qt::LeftButton, {}, probe->mapToScene(QPointF(20, probe->height() / 2)).toPoint());
+        QTest::mouseClick(main, Qt::LeftButton, {}, page->mapToScene(QPointF(20, page->height() / 2)).toPoint());
         QVERIFY(!panel->property("shown").toBool());
         QTRY_VERIFY(opener->hasActiveFocus());
     }
