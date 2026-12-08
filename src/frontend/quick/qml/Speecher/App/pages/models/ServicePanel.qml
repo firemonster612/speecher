@@ -45,7 +45,7 @@ Column {
             Txt {
                 required property var modelData
                 width: parent ? parent.width : 0
-                text: ModelText.usedFor(modelData.id, panel.groupId)
+                text: ModelsCatalog.usedFor(modelData.id, panel.groupId)
                 variant: "small"
                 tone: "secondary"
                 wrapMode: Text.WordWrap
@@ -57,7 +57,7 @@ Column {
         objectName: "cloudKeyAdds"
         visible: panel.notAdded
         width: parent.width
-        text: ModelText.cloudText.keyAdds
+        text: ModelsCatalog.cloudText.keyAdds
         variant: "small"
         tone: "secondary"
         wrapMode: Text.WordWrap
@@ -169,7 +169,7 @@ Column {
             property bool confirmingRemove: false
             property string removeRefusal: ""
             spacing: Theme.sectionGap
-            Component.onCompleted: if (ModelText.wantsKey(panel.cloud)) Qt.callLater(() => cloudRows.focusKey())
+            Component.onCompleted: if (ModelsCatalog.wantsKey(panel.cloud)) Qt.callLater(() => cloudRows.focusKey())
             Section {
                 CloudServiceRows { id: cloudRows; serviceId: panel.groupId }
             }
@@ -183,7 +183,7 @@ Column {
                         objectName: "cloudRemoveAfterSetup"
                         visible: Settings.drafting
                         width: parent.width
-                        text: ModelText.cloudText.removeAfterSetup
+                        text: ModelsCatalog.cloudText.removeAfterSetup
                         variant: "small"
                         tone: "secondary"
                         wrapMode: Text.WordWrap
@@ -191,7 +191,7 @@ Column {
                     Button {
                         objectName: "cloudRemove"
                         visible: !Settings.drafting
-                        text: ModelText.cloudText.remove
+                        text: ModelsCatalog.cloudText.remove
                         iconName: "trash-2"
                         variant: "danger"
                         size: "small"
@@ -206,9 +206,9 @@ Column {
                         open: cloudPanel.confirmingRemove && !Settings.drafting
                         inset: 0
                         ruled: false
-                        text: ModelText.cloudText.removeQuestion(panel.cloud.label)
-                        detail: cloudPanel.removeRefusal || ModelText.cloudText.removeBody
-                        confirmText: ModelText.cloudText.remove
+                        text: ModelsCatalog.cloudText.removeQuestion(panel.cloud.label)
+                        detail: cloudPanel.removeRefusal || ModelsCatalog.cloudText.removeBody
+                        confirmText: ModelsCatalog.cloudText.remove
                         cancelText: Words.cancel
                         onCancelled: cloudPanel.confirmingRemove = false
                         onConfirmed: {

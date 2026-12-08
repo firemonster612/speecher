@@ -19,7 +19,7 @@ Column {
     // A group's heading, a Fix or a Set up asks for the service's panel.
     signal panelRequested(string groupId)
 
-    readonly property var t: ModelText.modelsPage
+    readonly property var t: ModelsCatalog.words
 
     objectName: role + "View"
     width: parent ? parent.width : 0
@@ -71,7 +71,7 @@ Column {
             width: parent.width
             spacing: Theme.space5
             Repeater {
-                model: ModelText.viewGroups(view.role)
+                model: ModelsCatalog.viewGroups(view.role)
                 Column {
                     id: slot
                     required property var modelData

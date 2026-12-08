@@ -12,7 +12,7 @@ data.
 |---|---|
 | `qml/Speecher/Theme/Theme.qml` | Every colour, size, font and motion value |
 | `qml/Speecher/Controls/` | The design system: buttons, switches, rows, cards, pages |
-| `qml/Speecher/App/` | The window, sidebar, Settings dialog, search palette and pages; `ThemeSetting`, which makes Theme follow General's Look settings, `ColorSchemes`, the colour schemes the Colors setting offers, and the singletons pages share (`ModelText`, `ModelChoice`, `DictationStatus`, `CleanupLevel`, `Microphones`) |
+| `qml/Speecher/App/` | The window, sidebar, Settings dialog, search palette and pages; `ThemeSetting`, which makes Theme follow General's Look settings, `ColorSchemes`, the colour schemes the Colors setting offers, and the singletons pages share (`ModelText`, `ModelChoice`, `DictationStatus`, `CleanupLevel`, `Microphones`), and `ModelsCatalog`, the Models page's own view model |
 | `qml/Speecher/App/pages/` | One file per page, local parts in `pages/<area>/` |
 | `qml/Speecher/Popup/` | The dictation popup |
 | `qml/Speecher/Wording/` | The UI's wording: `Schema` (pages and settings rows, from `schema/*.js`) and `Words` (shared words and the shell's) |
@@ -102,8 +102,12 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   (`SpokenLanguages`, the catalog). `QuickModels.h` documents each field.
   `ModelText` (in Speecher.App) words all of it and looks entries up by id,
   so pages read `ModelText.service(id)` or `ModelText.catalogModel(id)`
-  rather than Models' lists; `ModelText.catalogRows(role, group)` is the
-  Models page's catalog and `groupState` a service's state beside its name.
+  rather than Models' lists. The Models page's own view model is
+  `ModelsCatalog` (Speecher.App, `pages/models/`): `catalogRows(role, group)`
+  is the page's catalog, `groupState` a service's state beside its name,
+  `usedFor` what a panel says each job uses, `orderSummary` the Order row's
+  help, `searchEntries` what search finds on the page, the cloud panel's
+  lookups and words, and the page's words, which ModelChoice's toasts share.
   `ModelText.groups` is the one table of the page's services: each group's
   service in each job, its sign-in, its `panel` (which panel and Fix sheet
   part it has) and where its speech model is kept. `groupOf(id)` and

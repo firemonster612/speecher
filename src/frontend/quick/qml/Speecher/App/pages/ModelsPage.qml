@@ -93,7 +93,7 @@ Page {
         objectName: "servicePanel"
         // Before any panel opens, there is no group.
         readonly property var info: ModelText.group(page.panelGroup) || ({ label: "", icon: "" })
-        readonly property var groupState: ModelText.groupState(page.view, page.panelGroup)
+        readonly property var groupState: ModelsCatalog.groupState(page.view, page.panelGroup)
         title: info.label
         iconName: info.icon
         status: groupState.text

@@ -18,7 +18,7 @@ Card {
     // Fix: the first service's panel.
     signal panelRequested(string service)
 
-    readonly property var t: ModelText.modelsPage
+    readonly property var t: ModelsCatalog.words
     readonly property var spec: Schema.row(ModelText.orderRow(role))
     readonly property var ids: ModelText.order(role)
     readonly property string next: ModelChoice.nextLine(role)
@@ -32,7 +32,7 @@ Card {
         objectName: card.role + "OrderRow"
         first: true
         title: card.t.orderLabel
-        help: ModelText.orderSummary(card.role)
+        help: ModelsCatalog.orderSummary(card.role)
         Row {
             spacing: Theme.space2
             Reveal {

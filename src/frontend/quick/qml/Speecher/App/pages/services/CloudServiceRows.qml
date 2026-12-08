@@ -16,7 +16,7 @@ Column {
 
     required property string serviceId
     readonly property var service: ModelText.cloud(serviceId)
-    readonly property var t: ModelText.cloudText
+    readonly property var t: ModelsCatalog.cloudText
 
     function focusKey() { key.forceActiveFocus() }
 
@@ -113,7 +113,7 @@ Column {
     // The last verdict shows beside the button, as Your server's does.
     SettingRow {
         id: test
-        readonly property var check: ModelText.cloudCheck(rows.service)
+        readonly property var check: ModelsCatalog.cloudCheck(rows.service)
         objectName: "cloudTest"
         // There is nothing to test before a key is saved.
         shown: rows.service.keySaved

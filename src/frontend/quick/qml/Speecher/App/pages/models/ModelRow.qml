@@ -18,14 +18,14 @@ import Speecher.App
 Item {
     id: row
 
-    required property var entry          // a ModelText.catalogRows row
+    required property var entry          // a ModelsCatalog.catalogRows row
     required property string role
     property bool first: false
     // Fix, and Set up for a server or runner, open the service's panel.
     signal panelRequested()
     signal languagesRequested(Item at, var codes)
 
-    readonly property var t: ModelText.modelsPage
+    readonly property var t: ModelsCatalog.words
     readonly property string service: entry.service
     readonly property int place: ModelText.order(role).indexOf(service)
     readonly property bool chosen: place >= 0 && ModelText.entryModel(role, service) === entry.model

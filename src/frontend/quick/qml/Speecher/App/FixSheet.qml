@@ -129,7 +129,7 @@ T.Popup {
             CloudServiceRows {
                 id: cloudRows
                 serviceId: sheet.card
-                Component.onCompleted: if (ModelText.wantsKey(ModelText.cloud(sheet.card))) Qt.callLater(() => cloudRows.focusKey())
+                Component.onCompleted: if (ModelsCatalog.wantsKey(ModelText.cloud(sheet.card))) Qt.callLater(() => cloudRows.focusKey())
             }
         }
     }

@@ -17,10 +17,10 @@ Column {
     signal panelRequested()
     signal languagesRequested(Item at, var codes)
 
-    readonly property var t: ModelText.modelsPage
+    readonly property var t: ModelsCatalog.words
     readonly property var info: ModelText.group(groupId)
-    readonly property var rows: ModelText.catalogRows(role, groupId)
-    readonly property var groupState: ModelText.groupState(role, groupId)
+    readonly property var rows: ModelsCatalog.catalogRows(role, groupId)
+    readonly property var groupState: ModelsCatalog.groupState(role, groupId)
     // This build runs no local speech models, which Set up can't change.
     readonly property bool notInBuild: computerSpeech && !ModelText.localSpeech
     // Why a group lists nothing, and whether Set up fixes it.

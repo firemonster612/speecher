@@ -43,4 +43,5 @@ ClientWindow 1.0 ClientWindow.qml
 WindowControls 1.0 WindowControls.qml
 TrafficLights 1.0 TrafficLights.qml
 singleton ModelChoice 1.0 ModelChoice.qml
+singleton ModelsCatalog 1.0 pages/models/ModelsCatalog.qml
 singleton CleanupLevel 1.0 CleanupLevel.qml

@@ -27,7 +27,7 @@ QtObject {
     // Whether pending's job has been seen running, so its end can be told
     // from the moment before it starts.
     property var _started: ({ speech: false, refinement: false })
-    readonly property var t: ModelText.modelsPage
+    readonly property var t: ModelsCatalog.words
 
     // Order rows and snapshots ----------------------------------------------------
 
@@ -184,7 +184,7 @@ QtObject {
         // A first that can't run is first while another takes over, as the
         // Order row says.
         const name = ModelText.entryName(role, ids[0])
-        const first = ModelText.firstCantRun(role) ? t.isFirst(name) + " " + ModelText.orderSummary(role) : t.nowInUse(name)
+        const first = ModelText.firstCantRun(role) ? t.isFirst(name) + " " + ModelsCatalog.orderSummary(role) : t.nowInUse(name)
         const text = gone && newFirst ? t.leftOrder(first, ModelText.entryName(role, gone.service))
                    : gone ? t.leftBackups(ModelText.entryName(role, gone.service))
                    : newFirst ? first : t.reordered
