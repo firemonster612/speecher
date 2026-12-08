@@ -24,10 +24,10 @@ index a1e52363..2171dfd6 100644
          }
          VK_LOG_DEBUG("~vk_buffer_struct(" << buffer << ", " << size << ")");
 diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
-index 2d0ca690..39c3b31b 100644
+index 2d0ca690..dc2d51ee 100644
 --- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
 +++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
-@@ -4573,6 +4573,31 @@ static bool ggml_vk_has_rebar(const vk::PhysicalDevice & physical_device) {
+@@ -4573,6 +4573,40 @@ static bool ggml_vk_has_rebar(const vk::PhysicalDevice & physical_device) {
  
  static void ggml_vk_device_start_keepalive(vk_device& device);
  
@@ -38,8 +38,17 @@ index 2d0ca690..39c3b31b 100644
 +// can crash a process that finished its work. Each buffer type holds its
 +// device, so no destructor ever does it. Windows runs these handlers under the
 +// loader lock, where Vulkan calls can deadlock. Pinned host buffers go first,
-+// while their devices still exist.
++// once no work uses them and while their devices still exist.
 +static void ggml_vk_destroy_devices_at_exit() {
++    for (vk_device & device : vk_instance.devices) {
++        if (device && !device->destroyed) {
++            try {
++                device->device.waitIdle();
++            } catch (const vk::SystemError &) {
++                // A lost device runs nothing more.
++            }
++        }
++    }
 +    {
 +        std::unique_lock<std::shared_mutex> guard(vk_instance.host_allocations_mutex);
 +        for (vk_host_allocation & allocation : vk_instance.host_allocations) {
@@ -59,7 +68,7 @@ index 2d0ca690..39c3b31b 100644
  vk_device ggml_vk_get_device(size_t idx) {
      VK_LOG_DEBUG("ggml_vk_get_device(" << idx << ")");
  
-@@ -5451,6 +5476,9 @@ vk_device ggml_vk_get_device(size_t idx) {
+@@ -5451,6 +5485,9 @@ vk_device ggml_vk_get_device(size_t idx) {
              .setPEnabledExtensionNames(device_extensions);
          device_create_info.setPNext(&device_features2);
          device->device = device->physical_device.createDevice(device_create_info);
@@ -69,7 +78,7 @@ index 2d0ca690..39c3b31b 100644
  
          if (device->device_fault) {
              device->pfn_vkGetDeviceFaultInfoEXT = (PFN_vkGetDeviceFaultInfoEXT)
-@@ -17808,12 +17836,21 @@ void vk_queue_handle_unsynchronized::submit(vk::ArrayProxy<const vk::SubmitInfo>
+@@ -17808,12 +17845,21 @@ void vk_queue_handle_unsynchronized::submit(vk::ArrayProxy<const vk::SubmitInfo>
  }
  
  vk_device_struct::~vk_device_struct() {
@@ -92,7 +101,7 @@ index 2d0ca690..39c3b31b 100644
  
      device.destroyFence(fence);
  
-@@ -17840,6 +17877,7 @@ vk_device_struct::~vk_device_struct() {
+@@ -17840,6 +17886,7 @@ vk_device_struct::~vk_device_struct() {
      device.destroyDescriptorSetLayout(dsl);
  
      device.destroy();

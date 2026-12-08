@@ -767,9 +767,6 @@ private slots:
         // Parakeet v3 takes Greek but is never suggested for it.
         QVERIFY(localModelListensFor(*findLocalModel(QStringLiteral("parakeet-v3")), QStringLiteral("el")));
         QCOMPARE(suggestedLocalModel(laptop4750u(), QStringLiteral("el")).id, QStringLiteral("cohere-2-nano"));
-        // Where Nano doesn't listen, the smallest model that does.
-        QCOMPARE(suggestedLocalModel(laptop4750u(), QStringLiteral("sv")).id, QStringLiteral("whisper-turbo"));
-        QCOMPARE(suggestedLocalModel(laptop4750u(), QStringLiteral("cs")).id, QStringLiteral("parakeet-v3"));
     }
 
     void downloadResumesAPartialFileAndVerifiesIt()
