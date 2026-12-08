@@ -126,6 +126,7 @@ Section {
             error = Schema.apps.typeRefusal(added.refusal)
             if (added.id) {
                 open = false
+                find.text = ""
                 section.typesOpen = true
                 section.openId = "apptype:" + added.id
             }

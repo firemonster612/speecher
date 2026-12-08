@@ -2670,7 +2670,8 @@ private slots:
     // "Writes with" on an App's row saves its profile without opening the
     // row. The find field narrows the Apps by name and shows the App Types
     // that match; with nothing found it offers Other apps, which opens that
-    // type. The App Types fold opens and closes on a press.
+    // type. The App Types fold opens and closes on a press. A new type
+    // clears the field, so its open row shows.
     void writesWithAndTheFindField()
     {
         ApplicationController controller(true);
@@ -2732,6 +2733,22 @@ private slots:
         QTRY_VERIFY(!shown(QStringLiteral("apptype:general")));
         QVERIFY(QMetaObject::invokeMethod(fold, "clicked"));
         QTRY_VERIFY(shown(QStringLiteral("apptype:general")));
+
+        find->setProperty("text", QStringLiteral("slack"));
+        QVERIFY(QMetaObject::invokeMethod(findItem(main->contentItem(), QStringLiteral("newAppType")), "clicked"));
+        QQuickItem *form = findItem(main->contentItem(), QStringLiteral("newAppTypeForm"));
+        QVERIFY(form);
+        findItem(form, QStringLiteral("newAppTypeName"))->setProperty("text", QStringLiteral("Chat"));
+        QVERIFY(QMetaObject::invokeMethod(form, "saved"));
+        QString chat;
+        for (const AppTypeSettings &type : controller.settings()->snapshot().apps.types) {
+            if (type.name == QLatin1String("Chat")) {
+                chat = QStringLiteral("apptype:") + type.id;
+            }
+        }
+        QVERIFY(!chat.isEmpty());
+        QCOMPARE(find->property("text").toString(), QString());
+        QTRY_VERIFY(shown(chat) && findItem(main->contentItem(), chat)->parentItem()->property("open").toBool());
     }
 
     // Writing's jump bar scrolls a section up under it on a press and keeps
