@@ -143,8 +143,8 @@ signals:
 
 private:
     // previous is what dictationSnapshot read before the draft was made.
-    // Returns whether it saved: false once deleteAll ran.
-    bool applySnapshot(const AppSettings &draft, const AppSettings &previous);
+    // Returns whether the draft was accepted and saved.
+    bool applySnapshot(AppSettings draft, const AppSettings &previous);
 
     AppSettings snapshotReading(bool waitForKeyring) const;
     // Clears every setting but the deletion markers, marks the identity

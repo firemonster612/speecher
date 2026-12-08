@@ -3,6 +3,7 @@
 #include "core/EndpointUrl.h"
 #include "core/DeliverySteps.h"
 #include "core/ProviderTable.h"
+#include "core/RefinementRules.h"
 #include "core/SecretStore.h"
 #include "core/settings/AppsMigration.h"
 #include "core/settings/ServiceOrderMigration.h"
@@ -208,6 +209,7 @@ void migrateSavedSettings()
     migrateDeliverySteps(newSettings);
     migrateVocabulary(newSettings);
     migrateRules(newSettings);
+    migrateCleanupLevel(newSettings);
     migrateHistory(newSettings, existingInstall);
     migrateRecording(newSettings);
     // After the model renames, which it carries into the orders.
@@ -401,7 +403,7 @@ bool SettingsStore::edit(const std::function<bool(AppSettings &)> &change)
         qCritical().noquote() << "Settings: not saved, since the edit changed " + field + ", which is never stored";
         return false;
     }
-    return applySnapshot(draft, before);
+    return applySnapshot(std::move(draft), before);
 }
 
 void SettingsStore::applySnapshot(const AppSettings &draft)
@@ -409,11 +411,22 @@ void SettingsStore::applySnapshot(const AppSettings &draft)
     applySnapshot(draft, dictationSnapshot());
 }
 
-bool SettingsStore::applySnapshot(const AppSettings &draft, const AppSettings &previous)
+bool SettingsStore::applySnapshot(AppSettings draft, const AppSettings &previous)
 {
     if (m_settings.closed()) {
         qWarning().noquote() << "Settings: not saved, since removing Speecher deleted them";
         return false;
+    }
+    const QString &cleanupLevel = draft.refinement.cleanupLevel;
+    if (!isDefaultCleanupLevel(cleanupLevel)) {
+        return false;
+    }
+    if (cleanupLevel != previous.refinement.cleanupLevel) {
+        for (WritingProfileSettings &profile : draft.refinement.writingProfiles) {
+            if (profile.cleanupStrength.isEmpty()) {
+                resetBuiltInRules(profile);
+            }
+        }
     }
     using Secret = SecretStore::Secret;
     // A key belongs to its server: moved to another one, a key the edit

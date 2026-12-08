@@ -44,6 +44,7 @@ Page {
 
     Section {
         SchemaRow { rowId: "refinementEnabled" }
+        SchemaRow { rowId: "cleanupLevel" }
     }
 
     Reveal {

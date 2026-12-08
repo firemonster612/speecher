@@ -8,6 +8,14 @@ var rows = [
       // What a Writing Profile says over its cleanup while this is off.
       offNote: "Refinement is off.",
       keywords: "refinement cleanup enable disable off none raw as spoken" },
+    { id: "cleanupLevel", page: "refinement", section: "Clean up", kind: "choice",
+      label: "Cleanup level", help: "How much Speecher may change your words. A writing profile can set its own.",
+      options: [
+          { id: "light_cleanup", label: "Light" },
+          { id: "balanced", label: "Medium" },
+          { id: "strong_polish", label: "High" }
+      ],
+      keywords: "level strength light medium high polish" },
     { id: "refinementServices", page: "refinement", section: "Services, in order", kind: "custom",
       label: "Services, in order",
       help: "Speecher uses the first one that works. If none does, your words are pasted as spoken. Each service's model is chosen here; a writing profile can pick its own.",

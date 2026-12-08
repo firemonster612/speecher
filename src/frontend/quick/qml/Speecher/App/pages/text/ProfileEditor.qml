@@ -19,13 +19,13 @@ import Speecher.App
 Column {
     id: editor
 
-    // A profile, or in run mode the run's own changes: { cleanup, tone,
+    // A profile, or in run mode the run's own changes: { cleanupLevel, tone,
     // speech, speechModel, refinement, refinementModel }, each "" while it
     // is the same as the profile's.
     property var profile: ({})
     property bool runMode: false
     // Run mode: each value without the run's change and the place it comes
-    // from: { profileName, cleanup, tone, outputLanguage, speech,
+    // from: { profileName, cleanupLevel, tone, outputLanguage, speech,
     // speechPlace, speechModel, refinement, refinementPlace,
     // refinementModel }.
     property var inherited: ({})
@@ -45,7 +45,7 @@ Column {
     signal newRuleRequested()
 
     readonly property var levels: Library.cleanupLevels
-    readonly property var level: levels.find(l => l.id === (profile.cleanup || inherited.cleanup)) || levels[2]
+    readonly property var level: levels.find(l => l.id === (profile.cleanupLevel || inherited.cleanupLevel)) || levels[2]
     readonly property var tones: Library.tones
     readonly property var tone: tones.find(t => t.id === (profile.tone || inherited.tone)) || tones[0]
     readonly property string outputLanguage: runMode ? inherited.outputLanguage || "" : profile.language || ""
@@ -248,9 +248,9 @@ Column {
             }
             InheritSelect {
                 visible: editor.runMode
-                inheritedText: Words.sameAs(editor.inherited.profileName || "", Library.levelLabel(editor.inherited.cleanup))
+                inheritedText: Words.sameAs(editor.inherited.profileName || "", Library.levelLabel(editor.inherited.cleanupLevel))
                 choices: editor.levels
-                currentId: editor.profile.cleanup || ""
+                currentId: editor.profile.cleanupLevel || ""
                 onChosen: id => editor.edited({ cleanup: id })
             }
             // The level's sample sentence, quoted beside a rule.

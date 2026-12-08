@@ -49,9 +49,9 @@ bool ruleDefault(const QString &ruleId, const WritingProfileSettings &profile,
 bool ruleOn(const QString &ruleId, const WritingProfileSettings &profile,
             const QString &level, const QList<RefinementRule> &rules);
 // How many built-in rules the profile changed from its level's defaults.
-int changedBuiltInRules(const WritingProfileSettings &profile);
-// Drops the profile's switches for built-in rules, as choosing a cleanup
-// level does, so each starts as the level starts it.
+int changedBuiltInRules(const WritingProfileSettings &profile, const QString &level);
+// Drops the profile's switches for built-in rules so each starts as the
+// resolved cleanup level starts it.
 void resetBuiltInRules(WritingProfileSettings &profile);
 
 // The sentence of each built-in rule the profile switched away from its

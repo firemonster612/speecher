@@ -9,6 +9,7 @@
 #include "core/settings/CorrectionSettingsCodec.h"
 #include "core/settings/AppsSettingsCodec.h"
 #include "core/settings/ServiceOrderSettingsCodec.h"
+#include "core/settings/StoredJson.h"
 #include "core/settings/VocabularySettingsCodec.h"
 
 #include <QDateTime>
@@ -616,12 +617,73 @@ QString SettingsCodecs::refinementStyle() const
     return QStringLiteral("balanced");
 }
 
-// A profile whose tone or level is not built in, which a release with custom
-// ones may have left, falls back to no tone override or Medium.
+QString SettingsCodecs::cleanupLevel() const
+{
+    const QString level = value(SettingsKeys::RefinementCleanupLevel, kDefaultCleanupLevel).toString();
+    return isDefaultCleanupLevel(level) ? level : kDefaultCleanupLevel;
+}
+
+void SettingsCodecs::setCleanupLevel(const QString &value)
+{
+    m_settings.setValue(SettingsKeys::RefinementCleanupLevel, value);
+}
+
 static QString offeredChoice(const QString &value, const QStringList &builtIn, const QString &fallback)
 {
     const QString id = value.trimmed().toLower();
     return builtIn.contains(id) ? id : fallback;
+}
+
+void migrateCleanupLevel(QSettings &settings)
+{
+    if (settings.contains(SettingsKeys::RefinementCleanupLevel)) {
+        return;
+    }
+
+    const QString profileKey = QStringLiteral("profile");
+    const QString levelKey = QStringLiteral("cleanupStrength");
+    QJsonArray profiles = storedArray(settings, SettingsKeys::WritingProfiles);
+    QString oldLevel;
+    if (profiles.isEmpty()) {
+        oldLevel = settings.value(SettingsKeys::RefinementStyle).toString();
+        if (oldLevel == u"none") {
+            for (const WritingProfileSettings &profile : defaultWritingProfileSettings()) {
+                profiles.append(QJsonObject{{profileKey, profile.profile}, {levelKey, oldLevel}});
+            }
+        }
+    } else {
+        for (const QJsonValue &item : std::as_const(profiles)) {
+            const QJsonObject profile = item.toObject();
+            if (writingProfileFromName(profile.value(profileKey).toString()) == WritingProfile::Other) {
+                oldLevel = profile.value(levelKey).toString().trimmed().toLower();
+                break;
+            }
+        }
+    }
+
+    const QString level = isDefaultCleanupLevel(oldLevel) ? oldLevel : kDefaultCleanupLevel;
+    if (!profiles.isEmpty()) {
+        QStringList storedIds;
+        for (QJsonValueRef item : profiles) {
+            QJsonObject profile = item.toObject();
+            storedIds.append(writingProfileFromName(profile.value(profileKey).toString()));
+            if (profile.value(levelKey).toString().trimmed().toLower() == level) {
+                profile.insert(levelKey, QString());
+                item = profile;
+            }
+        }
+        if (level != kDefaultCleanupLevel) {
+            // Before inheritance, a missing built-in used Medium. A missing AI coding
+            // profile still takes Work's tuning when read.
+            for (const WritingProfileSettings &profile : defaultWritingProfileSettings()) {
+                if (profile.profile != WritingProfile::AiCoding && !storedIds.contains(profile.profile)) {
+                    profiles.append(QJsonObject{{profileKey, profile.profile}, {levelKey, kDefaultCleanupLevel}});
+                }
+            }
+        }
+        settings.setValue(SettingsKeys::WritingProfiles, QJsonDocument(profiles).toJson(QJsonDocument::Compact));
+    }
+    settings.setValue(SettingsKeys::RefinementCleanupLevel, level);
 }
 
 QJsonArray refinementRulesJson(const QList<RefinementRule> &rules)
@@ -672,15 +734,6 @@ static QList<WritingProfileSettings> customWritingProfiles(const QList<WritingPr
 QList<WritingProfileSettings> SettingsCodecs::writingProfileSettings() const
 {
     const QByteArray encoded = value(SettingsKeys::WritingProfiles, QByteArray()).toByteArray();
-    if (encoded.isEmpty()) {
-        QList<WritingProfileSettings> defaults = defaultWritingProfileSettings();
-        const QString legacyStrength = refinementStyle();
-        for (WritingProfileSettings &settings : defaults) {
-            settings.cleanupStrength = legacyStrength;
-        }
-        return defaults;
-    }
-
     const QJsonDocument document = QJsonDocument::fromJson(encoded);
     if (!document.isArray()) {
         return defaultWritingProfileSettings();
@@ -692,7 +745,7 @@ QList<WritingProfileSettings> SettingsCodecs::writingProfileSettings() const
         WritingProfileSettings profile;
         profile.profile = writingProfileFromName(object.value(QStringLiteral("profile")).toString());
         profile.cleanupStrength = offeredChoice(object.value(QStringLiteral("cleanupStrength")).toString(),
-                                                kBuiltInCleanupLevels, QStringLiteral("balanced"));
+                                                kBuiltInCleanupLevels, {});
         profile.tone = offeredChoice(object.value(QStringLiteral("tone")).toString(), kBuiltInTones,
                                      QStringLiteral("none"));
         const QJsonObject switches = object.value(QStringLiteral("rules")).toObject();
@@ -742,7 +795,7 @@ void SettingsCodecs::setWritingProfileSettings(const QList<WritingProfileSetting
         QJsonObject object{
             {QStringLiteral("profile"), settings.profile},
             {QStringLiteral("cleanupStrength"),
-             offeredChoice(settings.cleanupStrength, kBuiltInCleanupLevels, QStringLiteral("balanced"))},
+             offeredChoice(settings.cleanupStrength, kBuiltInCleanupLevels, {})},
             {QStringLiteral("tone"), offeredChoice(settings.tone, kBuiltInTones, QStringLiteral("none"))},
             {QStringLiteral("rules"), ruleSwitchesJson(switches)},
         };

@@ -47,7 +47,8 @@ QString writingProfileFromName(const QString &name);
 
 struct WritingProfileSettings {
     QString profile = WritingProfile::Other;
-    QString cleanupStrength = QStringLiteral("balanced");
+    // Empty follows the default Cleanup Level.
+    QString cleanupStrength;
     QString tone = QStringLiteral("none");
     // The rules this profile switched away from their default, by rule id,
     // built-in rules and the user's alike (see ruleOn). Switching never stores
@@ -91,6 +92,7 @@ inline const QStringList kBuiltInTones{
 inline const QStringList kBuiltInCleanupLevels{
     QStringLiteral("none"), QStringLiteral("light_cleanup"), QStringLiteral("balanced"),
     QStringLiteral("strong_polish")};
+inline const QString kDefaultCleanupLevel = QStringLiteral("balanced");
 
 // A rule the user wrote. Refinement is told `instruction`, or `name` when the
 // instruction is blank.
@@ -104,6 +106,9 @@ struct RefinementRule {
 
     bool operator==(const RefinementRule &other) const = default;
 };
+
+bool isDefaultCleanupLevel(const QString &level);
+QString cleanupLevelOf(const WritingProfileSettings &profile, const QString &defaultLevel);
 
 // The cleanup level refinement runs at. Translating is refinement, so None
 // with an output language refines at Light, the level that stays closest to

@@ -61,6 +61,7 @@ var since = {
     // The settings redesign: Apps, Service Orders and History.
     speechServices: "0.3.1",
     refinementEnabled: "0.3.1",
+    cleanupLevel: "0.3.1",
     refinementServices: "0.3.1",
     apps: "0.3.1",
     appTypes: "0.3.1",

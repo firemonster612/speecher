@@ -20,10 +20,12 @@ class ApplicationController;
 class QuickLibrary : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(LibraryLists)
-    // { id, name, builtIn, cleanup, tone, language, speech,
+    // { id, name, builtIn, cleanup, cleanupLevel, tone, language, speech,
     // speechModel, speechSkipped, refinement, refinementModel, rules,
-    // changedRules }: the built-ins, then the user's in the order added. An
-    // empty service or model is the one the Speech to text or Refinement
+    // changedRules }: the built-ins, then the user's in the order added.
+    // cleanup is the stored choice, empty when following the default.
+    // cleanupLevel is the level that resolves to.
+    // An empty service or model is the one the Speech to text or Refinement
     // page chose. rules is whether each rule, built-in or the user's, is on
     // for the profile, by id (core's ruleOn); changedRules counts the
     // built-in rules it switched away from its cleanup level's defaults.

@@ -105,6 +105,34 @@ private slots:
         QCOMPARE(SettingsStore().dictationSnapshot().refinement.writingProfiles.size(), 6);
     }
 
+    void profilesShowTheirStoredAndResolvedCleanupLevels()
+    {
+        ApplicationController controller(true);
+        QVERIFY(controller.settings()->edit([](AppSettings &draft) {
+            draft.refinement.cleanupLevel = QStringLiteral("strong_polish");
+            return true;
+        }));
+        QuickLibrary library(&controller);
+        const QString cleanup = QStringLiteral("cleanup");
+        const QString level = QStringLiteral("cleanupLevel");
+        const QString profiles = QStringLiteral("profiles");
+        const QString headings = QStringLiteral("headings");
+        const auto work = [&library] { return library.profiles().first().toMap(); };
+
+        QCOMPARE(work().value(cleanup).toString(), QString());
+        QCOMPARE(work().value(level).toString(), QStringLiteral("strong_polish"));
+        QVERIFY(work().value(QStringLiteral("rules")).toMap().value(headings).toBool());
+
+        QCOMPARE(library.update(profiles, WritingProfile::Work, {{cleanup, QStringLiteral("light_cleanup")}}), saved);
+        QCOMPARE(work().value(cleanup).toString(), QStringLiteral("light_cleanup"));
+        QCOMPARE(work().value(level).toString(), QStringLiteral("light_cleanup"));
+        QVERIFY(!work().value(QStringLiteral("rules")).toMap().value(headings).toBool());
+
+        QCOMPARE(library.update(profiles, WritingProfile::Work, {{cleanup, QString()}}), saved);
+        QCOMPARE(work().value(cleanup).toString(), QString());
+        QCOMPARE(work().value(level).toString(), QStringLiteral("strong_polish"));
+    }
+
     // A profile's own speech service shows as skipped while a dictation with
     // the profile passes it over, as core's resolver does: here Claude
     // Voice, which can't listen for Afrikaans, while ChatGPT can.

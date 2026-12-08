@@ -109,11 +109,11 @@ Column {
                 width: parent.width - 2 * Theme.rowInset
                 runMode: true
                 servicesTitle: TranscribeWords.services
-                profile: ({ cleanup: view.options.cleanup, tone: view.options.tone,
+                profile: ({ cleanupLevel: view.options.cleanup, tone: view.options.tone,
                             speech: view.options.service, speechModel: view.options.speechModel,
                             refinement: view.options.refiner, refinementModel: view.options.refinerModel })
                 inherited: ({ profileName: view.profileName,
-                              cleanup: view.inherited.cleanup, tone: view.inherited.tone,
+                              cleanupLevel: view.inherited.cleanup, tone: view.inherited.tone,
                               outputLanguage: view.inherited.outputLanguage,
                               speech: view.inherited.service, speechModel: view.inherited.speechModel,
                               speechPlace: view.place(view.inherited.sources.speech, "speech"),

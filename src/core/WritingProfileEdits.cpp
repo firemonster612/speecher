@@ -91,7 +91,8 @@ EditRefusal checkProfile(WritingProfileSettings &profile, const WritingProfileSe
         return stored && service(stored->*field) == service(profile.*field);
     };
     const bool offered =
-        kBuiltInCleanupLevels.contains(profile.cleanupStrength) && kBuiltInTones.contains(profile.tone)
+        (profile.cleanupStrength.isEmpty() || kBuiltInCleanupLevels.contains(profile.cleanupStrength))
+        && kBuiltInTones.contains(profile.tone)
         && (keptService(&WritingProfileSettings::speechFirst)
             || serviceOffered(ProviderRole::Speech, profile.speechFirst))
         && (keptService(&WritingProfileSettings::refinementFirst)
@@ -135,14 +136,16 @@ EditRefusal addWritingProfile(AppSettings &settings, WritingProfileSettings prof
 EditRefusal editWritingProfile(AppSettings &settings, const QString &id,
                                const EntryChange<WritingProfileSettings> &change)
 {
+    const RefinementSettings &refinement = settings.refinement;
     QList<WritingProfileSettings> &profiles = settings.refinement.writingProfiles;
     return changeEntry(profiles, indexOf(profiles, profileId, id), change,
-                       [&settings, &profiles](WritingProfileSettings &profile, qsizetype self) {
+                       [&refinement, &profiles](WritingProfileSettings &profile, qsizetype self) {
                            const WritingProfileSettings stored = profiles.at(self);
-                           if (profile.cleanupStrength != stored.cleanupStrength) {
+                           if (cleanupLevelOf(profile, refinement.cleanupLevel)
+                               != cleanupLevelOf(stored, refinement.cleanupLevel)) {
                                resetBuiltInRules(profile);
                            }
-                           return checkProfile(profile, &stored, self, settings.refinement);
+                           return checkProfile(profile, &stored, self, refinement);
                        });
 }
 
@@ -211,7 +214,7 @@ EditRefusal setProfileRule(AppSettings &settings, const QString &profile, const 
         return EditRefusal::Missing;
     }
     WritingProfileSettings &switched = profiles[index];
-    if (on == ruleDefault(rule, switched, switched.cleanupStrength, rules)) {
+    if (on == ruleDefault(rule, switched, cleanupLevelOf(switched, settings.refinement.cleanupLevel), rules)) {
         switched.rules.remove(rule);
     } else {
         switched.rules.insert(rule, on);

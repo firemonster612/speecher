@@ -25,8 +25,8 @@ QString newCustomId(const QString &prefix, const QStringList &taken);
 // profile goes by, and cleanup level, tone and services that are offered.
 EditRefusal addWritingProfile(AppSettings &settings, WritingProfileSettings profile);
 // Changes the profile id as change says, with the same rules; a choice the
-// profile held already stays valid. A built-in profile keeps its name. A new
-// cleanup level clears the profile's switches for built-in rules.
+// profile held already stays valid. A built-in profile keeps its name. Its
+// switches for built-in rules clear when its resolved cleanup level changes.
 EditRefusal editWritingProfile(AppSettings &settings, const QString &id,
                                const EntryChange<WritingProfileSettings> &change);
 // Removes one of the user's profiles; whether there was one by that id.

@@ -390,18 +390,20 @@ void QuickLibrary::refresh()
 
     QVariantList profiles;
     for (const WritingProfileSettings &profile : refinement.writingProfiles) {
+        const QString cleanupLevel = cleanupLevelOf(profile, refinement.cleanupLevel);
         QVariantMap rulesOn;
         for (const BuiltInRule &rule : speecher::builtInRules()) {
-            rulesOn.insert(rule.id, ruleOn(rule.id, profile, profile.cleanupStrength, refinement.rules));
+            rulesOn.insert(rule.id, ruleOn(rule.id, profile, cleanupLevel, refinement.rules));
         }
         for (const RefinementRule &rule : refinement.rules) {
-            rulesOn.insert(rule.id, ruleOn(rule.id, profile, profile.cleanupStrength, refinement.rules));
+            rulesOn.insert(rule.id, ruleOn(rule.id, profile, cleanupLevel, refinement.rules));
         }
         profiles.append(QVariantMap{
             {QStringLiteral("id"), profile.profile},
             {QStringLiteral("name"), writingProfileLabel(profile.profile, refinement.writingProfiles)},
             {QStringLiteral("builtIn"), isBuiltInWritingProfile(profile.profile)},
             {QStringLiteral("cleanup"), profile.cleanupStrength},
+            {QStringLiteral("cleanupLevel"), cleanupLevel},
             {QStringLiteral("tone"), profile.tone},
             {QStringLiteral("language"), profile.outputLanguage},
             {QStringLiteral("speech"), profile.speechFirst ? profile.speechFirst->service : QString()},
@@ -410,7 +412,7 @@ void QuickLibrary::refresh()
             {QStringLiteral("refinement"), profile.refinementFirst ? profile.refinementFirst->service : QString()},
             {QStringLiteral("refinementModel"), profile.refinementFirst ? profile.refinementFirst->model : QString()},
             {QStringLiteral("rules"), rulesOn},
-            {QStringLiteral("changedRules"), changedBuiltInRules(profile)},
+            {QStringLiteral("changedRules"), changedBuiltInRules(profile, cleanupLevel)},
         });
     }
     QVariantList rules;

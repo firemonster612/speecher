@@ -181,6 +181,7 @@ const SettingRow settingRows[] = {
 
     // Clean up my words.
     FIELD_ROW("refinementEnabled", refinement.enabled),
+    FIELD_ROW("cleanupLevel", refinement.cleanupLevel),
     // [{service, model, effort, speed}], the first service first.
     {"refinementServices", [](const AppSettings &s) { return serviceOrderValue(s.refinement.services); },
      [](AppSettings &s, const QVariant &v) { setServiceOrder(s.refinement.services, v); }},

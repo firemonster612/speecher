@@ -259,15 +259,23 @@ QList<Cell> layerTable()
          [](AppSettings &, Target &, RunOverrides &run) { run.spokenLanguage = QStringLiteral("de"); },
          QStringLiteral("spokenLanguage"), spokenLanguage, QStringLiteral("de"), run},
 
-        // Cleanup and tone: the profile, this run.
+        // Cleanup and tone: the default Cleanup Level, the profile, this run.
+        {"cleanup: default",
+         [](AppSettings &settings, Target &, RunOverrides &run) {
+             settings.refinement.cleanupLevel = QStringLiteral("light_cleanup");
+             run.writingProfile = WritingProfile::Work;
+         },
+         QStringLiteral("cleanup"), cleanup, QStringLiteral("light_cleanup"), byDefault},
         {"cleanup: profile",
          [](AppSettings &settings, Target &, RunOverrides &run) {
+             settings.refinement.cleanupLevel = QStringLiteral("light_cleanup");
              profile(settings, WritingProfile::Work).cleanupStrength = QStringLiteral("strong_polish");
              run.writingProfile = WritingProfile::Work;
          },
          QStringLiteral("cleanup"), cleanup, QStringLiteral("strong_polish"), work},
         {"cleanup: run (--cleanup)",
          [](AppSettings &settings, Target &, RunOverrides &run) {
+             settings.refinement.cleanupLevel = QStringLiteral("balanced");
              profile(settings, WritingProfile::Work).cleanupStrength = QStringLiteral("strong_polish");
              run.writingProfile = WritingProfile::Work;
              run.cleanupLevel = QStringLiteral("light_cleanup");
@@ -371,6 +379,9 @@ private slots:
             RunOverrides run;
             cell.setUp(settings, target, run);
             const DictationPlan plan = planDictation(settings, target, run);
+            if (cell.field == u"cleanup") {
+                QCOMPARE(plan.profile.cleanupStrength, cell.value);
+            }
             const QString value = cell.read(plan, target);
             const QString source = plan.sources.value(cell.field);
             QVERIFY2(value == cell.value,

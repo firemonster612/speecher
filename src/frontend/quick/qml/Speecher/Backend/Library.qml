@@ -73,8 +73,8 @@ LibraryLists {
     function appType(id) { return Schema.apps.type(id, Apps.types) }
     // "Medium cleanup, Casual, Spanish", or "No cleanup".
     function profileSummary(p) {
-        if (p.cleanup === "none" && !p.language) return "No cleanup"
-        return [levelLabel(p.cleanup) + " cleanup", p.tone === "none" ? "" : toneLabel(p.tone), p.language].filter(s => s).join(", ")
+        if (p.cleanupLevel === "none" && !p.language) return "No cleanup"
+        return [levelLabel(p.cleanupLevel) + " cleanup", p.tone === "none" ? "" : toneLabel(p.tone), p.language].filter(s => s).join(", ")
     }
     // The Apps and App Types that write with a profile, for its "Used in":
     // App Types whose own profile it is (Other apps' profile always counts), then

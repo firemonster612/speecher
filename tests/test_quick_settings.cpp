@@ -118,6 +118,20 @@ private slots:
         QCOMPARE(entry.value(QStringLiteral("speed")).toString(), QStringLiteral("standard"));
     }
 
+    void cleanupLevelReadsAndSetsOnlyDefaultLevels()
+    {
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        const QString row = QStringLiteral("cleanupLevel");
+        QCOMPARE(settings.values().value(row).toString(), QStringLiteral("balanced"));
+        settings.set(row, QStringLiteral("light_cleanup"));
+        QCOMPARE(settings.values().value(row).toString(), QStringLiteral("light_cleanup"));
+        QCOMPARE(SettingsStore().dictationSnapshot().refinement.cleanupLevel, QStringLiteral("light_cleanup"));
+        settings.set(row, QStringLiteral("none"));
+        QCOMPARE(settings.values().value(row).toString(), QStringLiteral("light_cleanup"));
+        QCOMPARE(SettingsStore().dictationSnapshot().refinement.cleanupLevel, QStringLiteral("light_cleanup"));
+    }
+
     void setupDraftKeepsSeparatelySavedRefinementModel()
     {
         ApplicationController controller(true);

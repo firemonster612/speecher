@@ -29,11 +29,11 @@ The desktop application and editable control selected when a Dictation Session s
 _Avoid_: Destination, focused app
 
 **Writing Profile**:
-How refinement treats a Target, chosen by its App or App Type, else Other apps' profile. A profile is built-in (Work, Email, Personal, AI coding, Other) or user-defined, and sets a Cleanup Level, a Tone, which Rules are on and an optional output language that refinement translates into. It may also name a speech and a refinement Service, with a model, that it tries first, ahead of the page's Service Order; unset, it is the same as the page's. AI coding wins over a terminal's own identity when a coding agent is detected inside it.
+How refinement treats a Target, chosen by its App or App Type, else Other apps' profile. A profile is built-in (Work, Email, Personal, AI coding, Other) or user-defined. It follows the default Cleanup Level unless it sets its own, and sets a Tone, which Rules are on and an optional output language that refinement translates into. It may also name a speech and a refinement Service, with a model, that it tries first, ahead of the page's Service Order; unset, it is the same as the page's. AI coding wins over a terminal's own identity when a coding agent is detected inside it.
 _Avoid_: Style preset, persona, Writing Profile Override, default writing profile
 
 **Cleanup Level**:
-How much refinement may rewrite the Raw Transcript: None, Light, Medium or High. It decides which built-in Rules start on (None starts what Light does). Choosing a level drops the Writing Profile's switches for built-in Rules.
+How much refinement may rewrite the Raw Transcript: None, Light, Medium or High. The Refinement page sets the default to Light, Medium or High. The level decides which built-in Rules start on (None starts what Light does). A Writing Profile loses its switches for built-in Rules when its resolved level changes.
 _Avoid_: Refinement style, polish level
 
 **Tone**:
@@ -157,7 +157,7 @@ What one Dictation Session, Transcribe batch or headless `transcribe`/`listen` r
 _Avoid_: Session overrides, run choices, batch options
 
 **Layers**:
-Where a setting's value comes from, widest first: the setting's own page (Defaults), the App Type, the App, the Writing Profile, then the Run Overrides. Each narrower place that can change a value starts with "Same as <wider place> (<value>)", and one resolver settles every run the same way and says which layer each value came from. An App sets a Writing Profile and Pasting, never a Service; a Writing Profile sets cleanup, tone, output language, Rules and its first Services.
+Where a setting's value comes from, widest first: the setting's own page (Defaults), the App Type, the App, the Writing Profile, then the Run Overrides. Each narrower place that can change a value starts with "Same as <wider place> (<value>)", and one resolver settles every run the same way and says which layer each value came from. An App sets a Writing Profile and Pasting, never a Service. A Writing Profile can set its own Cleanup Level over Refinement's default, along with its Tone, output language, Rules and first Services.
 _Avoid_: Inheritance chain, overrides (for saved settings)
 
 **Local Model**:

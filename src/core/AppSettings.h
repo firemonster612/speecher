@@ -388,6 +388,7 @@ struct RefinementSettings {
     ServerSettings server;
     LocalRunnerSettings localRunner;
     QString anthropicEndpointBase = QStringLiteral("https://api.anthropic.com/v1");
+    QString cleanupLevel = kDefaultCleanupLevel;
     QList<WritingProfileSettings> writingProfiles = defaultWritingProfileSettings();
     bool useTargetContext = true;
     bool includeScreenshotContext = false;
