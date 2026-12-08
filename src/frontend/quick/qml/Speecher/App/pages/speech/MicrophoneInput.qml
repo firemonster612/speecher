@@ -5,7 +5,7 @@ import Speecher.Backend
 import Speecher.Wording
 import Speecher.App
 
-// The Microphone page's input card, which its setup step shows too: whether
+// The Audio page's input card, which its setup step shows too: whether
 // Speecher may use the microphone, which one it records, and a saved one
 // that has gone.
 Section {

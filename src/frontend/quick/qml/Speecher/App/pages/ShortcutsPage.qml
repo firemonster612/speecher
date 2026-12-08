@@ -50,16 +50,10 @@ Page {
         Section {
             SchemaRow { rowId: "globalShortcut" }
             SchemaRow {
-                id: behavior
                 rowId: "shortcutBehavior"
-                stacked: false
+                shownAs: "segmented"
                 // What the chosen way does, as the setup step's cards say it.
                 note: Schema.valueHelp(spec, value)
-                SegmentedControl {
-                    options: behavior._options
-                    currentId: behavior.value ?? ""
-                    onActivated: id => Settings.set("shortcutBehavior", id)
-                }
             }
             SchemaRow { rowId: "cancelShortcut" }
             SchemaRow { rowId: "pauseShortcut" }

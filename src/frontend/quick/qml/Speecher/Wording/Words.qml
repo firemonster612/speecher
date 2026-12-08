@@ -140,7 +140,7 @@ QtObject {
         backTo: title => "Back to " + title,
         backToSetup: "Back to setup"
     })
-    // The updater's states and actions, as the Updates page and the popup's
+    // The updater's states and actions, as About and the popup's
     // update offer both word them. restart and restarting are keyed by what
     // the restart waits for (Updates.restartBlocker).
     readonly property var updates: ({

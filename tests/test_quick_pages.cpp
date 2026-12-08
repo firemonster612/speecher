@@ -12,6 +12,7 @@
 #include "app/AppFrontEnd.h"
 #include "app/ApplicationController.h"
 #include "app/PlatformComposition.h"
+#include "platform/GlobalShortcutBinder.h"
 #include "app/TrayIcon.h"
 #include "platform/GlobalShortcutBinder.h"
 #include "core/SettingsStore.h"
@@ -1170,6 +1171,72 @@ private slots:
         QMetaObject::invokeMethod(navEntry(main, QStringLiteral("audio")), "activated");
         QCOMPARE(fold(), QString());
         QCOMPARE(navigation->dialogPage(), QStringLiteral("audio"));
+    }
+
+    // Where the desktop gives shortcuts, Shortcuts is one card of them, with
+    // what the chosen way of pressing does as its help, and the commands
+    // wait in its fold; where it gives none, the commands lead the page and
+    // a link to one lands on the page. Captured in both themes for review.
+    void shortcutsLeadWithTheCommandsOnlyWithoutShortcuts_data() { themes(); }
+    void shortcutsLeadWithTheCommandsOnlyWithoutShortcuts()
+    {
+        QFETCH(QString, theme);
+        for (const bool gives : {true, false}) {
+            const auto platform = std::make_shared<RecordingPlatform>();
+            if (gives) {
+                platform->shortcuts = true;
+            }
+            ApplicationController controller(true, platform);
+            QuickSettings(&controller).set(QStringLiteral("themeControl"), theme);
+            TrayIcon tray(&controller);
+            QuickFrontEnd ui(&controller, &tray);
+            ui.showMainWindow();
+            QQuickWindow *main = openWindow("Main");
+            QVERIFY(main && QTest::qWaitForWindowExposed(main));
+            auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+            QQuickItem *dialog = findItem(main->contentItem(), QStringLiteral("settingsDialog"));
+            QVERIFY(navigation && dialog);
+            const auto shows = [dialog](const QString &rowId) {
+                QQuickItem *row = schemaRow(dialog, rowId);
+                return row && row->isVisible() && row->height() > 0;
+            };
+
+            const auto onPage = [navigation, dialog, gives, &shows] {
+                navigation->go(QStringLiteral("shortcuts"));
+                QTRY_VERIFY(findItem(dialog, QStringLiteral("fold_shortcutCommands")));
+                QTest::qWait(kSettleMs);
+                QCOMPARE(shows(QStringLiteral("globalShortcut")), gives);
+                QCOMPARE(shows(QStringLiteral("startCommand")), !gives);
+                QQuickItem *fold = findItem(dialog, QStringLiteral("fold_shortcutCommands"));
+                QCOMPARE(fold->isVisible() && fold->height() > 0, gives);
+                if (gives) {
+                    QQuickItem *behavior = schemaRow(dialog, QStringLiteral("shortcutBehavior"));
+                    QVERIFY(behavior->property("help").toString().endsWith(QLatin1Char('.')));
+                    QVERIFY(!behavior->property("stacked").toBool());
+                    // Segments, not the setup step's cards.
+                    QList<QQuickItem *> items{behavior};
+                    while (!items.isEmpty()) {
+                        QQuickItem *item = items.takeLast();
+                        items += item->childItems();
+                        QVERIFY(!QLatin1String(item->metaObject()->className()).startsWith(QLatin1String("OptionCards")));
+                    }
+                }
+            };
+            const auto onCommand = [navigation, dialog, gives, &shows] {
+                navigation->goToRow(QStringLiteral("shortcuts"), QStringLiteral("startCommand"));
+                QCOMPARE(dialog->property("_fold").toString(), gives ? QStringLiteral("shortcutCommands") : QString());
+                QTRY_VERIFY(shows(QStringLiteral("startCommand")));
+                QTRY_COMPARE(navigation->pendingRow(), QString());
+                QCOMPARE(shows(QStringLiteral("controlCommands")), true);
+                QCOMPARE(shows(QStringLiteral("recordCommands")), !gives);
+            };
+            runSteps({{gives ? QStringLiteral("shortcuts given") : QStringLiteral("no shortcuts"), onPage},
+                      {gives ? QStringLiteral("shortcut commands fold") : QStringLiteral("no shortcuts command"), onCommand}},
+                     main);
+            if (QTest::currentTestFailed()) {
+                return;
+            }
+        }
     }
 
     // General's code for the phone works only while it shows, so closing

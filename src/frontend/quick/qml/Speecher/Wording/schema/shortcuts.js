@@ -34,8 +34,8 @@ var rows = [
     { id: "recordingShortcut", page: "shortcuts", section: "", kind: "shortcut",
       label: "Record a call",
       help: "Starts a recording with your saved choices, or stops the one running, from any app.",
-      setOn: "Set on Dictation, with your other shortcuts.", notSet: "No shortcut yet. Set one on Dictation.",
-      change: "Change on Dictation",
+      setOn: "Set in Settings › Shortcuts, with your other shortcuts.", notSet: "No shortcut yet. Set one in Settings › Shortcuts.",
+      change: "Change in Shortcuts",
       keywords: "recording shortcut hotkey keybinding start stop record call meeting", needs: "hasGlobalShortcuts" },
     // bindHelp says where a desktop that gives no shortcut binds a command
     // to a key, by System.desktop; other is for a desktop Speecher doesn't know.

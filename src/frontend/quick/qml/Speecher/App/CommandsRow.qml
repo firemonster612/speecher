@@ -5,7 +5,7 @@ import Speecher.App
 
 // A row of commands to bind beside the start command where the desktop
 // gives Speecher no shortcut: its schema row's help, then each of its
-// commands (spec.commands) with a copy button, on Dictation and setup's
+// commands (spec.commands) with a copy button, on Shortcuts and setup's
 // Shortcut step alike. Items declared inside follow the commands.
 SchemaRow {
     id: row

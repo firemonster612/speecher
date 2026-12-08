@@ -59,7 +59,6 @@ Page {
     Section {
         SchemaRow {
             rowId: "copyToPhone"
-            stacked: true
             Button {
                 text: page._phoneOpen ? page.t.hideCode : page.t.showCode
                 iconName: page._phoneOpen ? "chevron-up" : "qr-code"

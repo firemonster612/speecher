@@ -12,6 +12,7 @@ import "app"
 Page {
     id: page
     objectName: "whatsNewFold"
+    subtitle: Schema.fold("whatsNew").summary
 
     // A nightly's commits and their comparison, then the releases' notes,
     // each one Section. Fixed for the run, so nothing comes or goes while
