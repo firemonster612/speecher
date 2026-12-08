@@ -3,11 +3,11 @@ import QtQuick
 import Speecher.Theme
 
 // The window's toast: it rises in at the bottom centre when something posts
-// to Toaster, leaves on its own after a while (not while the pointer is on
-// it), and a new toast rolls its words into the one already showing rather
-// than stacking. Its buttons (up to two) sit after its words, or under them
-// when the toast would grow wider than the window allows. Put one in the
-// window, over everything else.
+// to Toaster, leaves on its own after a while, longer with a button (not
+// while the pointer is on it), and a new toast rolls its words into the one
+// already showing rather than stacking. Its buttons (up to two) sit after
+// its words, or under them when the toast would grow wider than the window
+// allows. Put one in the window, over everything else.
 Item {
     id: toast
 
@@ -40,7 +40,12 @@ Item {
             hold.restart()
         }
     }
-    Timer { id: hold; interval: Theme.toastTime; running: toast.shown && !hover.hovered; onTriggered: toast.dismiss() }
+    Timer {
+        id: hold
+        interval: toast._actions.length ? Theme.toastActionTime : Theme.toastTime
+        running: toast.shown && !hover.hovered
+        onTriggered: toast.dismiss()
+    }
 
     Item {
         id: body

@@ -1542,6 +1542,36 @@ private slots:
         QCOMPARE(test::servicesOf(settings->values().value(QStringLiteral("speechServices"))), reordered);
     }
 
+    // A toast with a button stays twice as long as a plain one, so there is
+    // time to press it.
+    void aToastWithAButtonStaysLonger()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *toaster = qmlEngine(main)->singletonInstance<QObject *>(QStringLiteral("Speecher.Controls"), QStringLiteral("Toaster"));
+        QQuickItem *actions = findItem(main->contentItem(), QStringLiteral("toastActions"));
+        QVERIFY(toaster && actions);
+        QObject *toast = actions->parentItem()->parentItem();
+        QElapsedTimer shown;
+
+        QVERIFY(QMetaObject::invokeMethod(toaster, "show", Q_ARG(QVariant, QStringLiteral("Copied")), Q_ARG(QVariant, QVariantMap())));
+        shown.start();
+        QTRY_VERIFY_WITH_TIMEOUT(!toast->property("shown").toBool(), 5000);
+        QVERIFY2(shown.elapsed() < 4500, qPrintable(QString::number(shown.elapsed())));
+
+        const QVariantMap undo{{QStringLiteral("actionText"), QStringLiteral("Undo")}};
+        QVERIFY(QMetaObject::invokeMethod(toaster, "show", Q_ARG(QVariant, QStringLiteral("Removed")), Q_ARG(QVariant, undo)));
+        shown.start();
+        QTest::qWait(7000);
+        QVERIFY(toast->property("shown").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(!toast->property("shown").toBool(), 2000);
+        QVERIFY2(shown.elapsed() < 8600, qPrintable(QString::number(shown.elapsed())));
+    }
+
     // A toast's buttons go under its words only while the words need the
     // room: a short toast after a long one has them beside its words again.
     void aToastsButtonsWrapOnlyWhileTheWordsNeedTheRoom()

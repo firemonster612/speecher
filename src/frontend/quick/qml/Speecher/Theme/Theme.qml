@@ -343,8 +343,10 @@ QtObject {
     function motionScale(value) { return 1 + (value - 1) * movement }
     // How long the pointer rests on a control before its tooltip shows.
     readonly property int tipDelay: 450 * timeScale
-    // How long a toast stays before it leaves on its own.
+    // How long a toast stays before it leaves on its own, and one with a
+    // button, which needs the time to be pressed.
     readonly property int toastTime: 3600 * timeScale
+    readonly property int toastActionTime: 8000 * timeScale
 
     // Decelerates hard: things arriving.
     readonly property var easeOut: [0.16, 1, 0.3, 1, 1, 1]
