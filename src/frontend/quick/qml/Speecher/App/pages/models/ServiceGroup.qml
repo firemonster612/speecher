@@ -21,10 +21,12 @@ Column {
     readonly property var info: ModelText.group(groupId)
     readonly property var rows: ModelText.catalogRows(role, groupId)
     readonly property var groupState: ModelText.groupState(role, groupId)
+    // This build runs no local speech models, which Set up can't change.
+    readonly property bool notInBuild: groupId === "computer" && role === "speech" && !ModelText.localSpeech
     // Why a group lists nothing, and whether Set up fixes it.
     readonly property string emptyText: groupId === "cliproxy" ? t.cliproxyLine
         : groupId === "servers" ? t.serverEmpty
-        : groupId === "computer" && role === "speech" && !ModelText.localSpeech ? Schema.row("localModelBrowser").notInBuild + "."
+        : notInBuild ? Schema.row("localModelBrowser").notInBuild + "."
         : t.noModels
 
     objectName: "modelGroup_" + groupId
@@ -111,7 +113,7 @@ Column {
                 Txt {
                     id: empty
                     x: Theme.rowInset
-                    width: parent.width - x - setUp.width - Theme.rowInset - Theme.space4
+                    width: parent.width - x - (setUp.visible ? setUp.width + Theme.space4 : 0) - Theme.rowInset
                     anchors.verticalCenter: parent.verticalCenter
                     text: group.emptyText
                     variant: "small"
@@ -125,6 +127,7 @@ Column {
                     anchors.rightMargin: Theme.rowInset
                     anchors.verticalCenter: parent.verticalCenter
                     size: "small"
+                    visible: !group.notInBuild
                     text: group.t.setUp
                     onClicked: group.panelRequested()
                 }

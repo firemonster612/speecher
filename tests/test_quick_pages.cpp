@@ -1542,6 +1542,39 @@ private slots:
         QCOMPARE(test::servicesOf(settings->values().value(QStringLiteral("speechServices"))), reordered);
     }
 
+    // An order of one entry has nowhere to move it, so no arrows.
+    void anOrderOfOneShowsNoArrows()
+    {
+        ApplicationController controller(true);
+        QuickSettings(&controller).set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("codex")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("models"));
+        QQuickItem *edit = nullptr;
+        QTRY_VERIFY((edit = findItem(main->contentItem(), QStringLiteral("speechEditOrder"))));
+        QMetaObject::invokeMethod(edit, "clicked");
+        QQuickItem *order = nullptr;
+        QTRY_VERIFY((order = findItem(main->contentItem(), QStringLiteral("speechModelOrder"))));
+        QTest::qWait(kSettleMs);
+        QStringList icons;
+        QList<QQuickItem *> items{order};
+        while (!items.isEmpty()) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            if (item->isVisible()) {
+                icons += item->property("name").toString();
+            }
+        }
+        QVERIFY(icons.contains(QStringLiteral("grip-vertical")));
+        QVERIFY(!icons.contains(QStringLiteral("arrow-up")));
+        QVERIFY(!icons.contains(QStringLiteral("arrow-down")));
+    }
+
     // A toast with a button stays twice as long as a plain one, so there is
     // time to press it.
     void aToastWithAButtonStaysLonger()

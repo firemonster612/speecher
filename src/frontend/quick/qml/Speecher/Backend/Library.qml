@@ -191,8 +191,10 @@ LibraryLists {
         const service = Models.service(((Settings.values.speechServices || [])[0] || { service: "" }).service).label
         const speech = speechTakesKeyTerms ? keyTermsSent + " of " + keyTermLimit + " key terms go to " + service + "."
                                            : service + " takes no key terms."
-        const refinement = spellings.length > refinementTermLimit ? "Refinement uses the first " + Words.num(refinementTermLimit) + "."
-                                                                  : "Refinement uses all " + Words.count(spellings.length, "spelling", "spellings") + "."
+        const n = spellings.length
+        const refinement = n > refinementTermLimit ? "Refinement uses the first " + Words.num(refinementTermLimit) + "."
+                         : n === 1 ? "Refinement uses your one spelling."
+                         : "Refinement uses all " + Words.num(n) + " spellings."
         return speech + " " + refinement
     }
     // Vocabulary's row on Models' Speech to text view, which the speech service reads too.

@@ -199,12 +199,14 @@ Column {
                         },
                         IconButton {
                             iconName: "arrow-up"
+                            visible: list.count > 1
                             tooltip: root.moveUpText
                             enabled: slot.index > 0
                             onClicked: root._move(slot.index, slot.index - 1)
                         },
                         IconButton {
                             iconName: "arrow-down"
+                            visible: list.count > 1
                             tooltip: root.moveDownText
                             enabled: slot.index < list.count - 1
                             onClicked: root._move(slot.index, slot.index + 1)
