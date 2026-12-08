@@ -174,5 +174,11 @@ SettingRow {
         }
     }
 
-    SearchLanding { rowIds: [root.rowId]; target: root; onLanded: root.highlight() }
+    // Folded away by another row's choice, it lands on that row instead.
+    SearchLanding {
+        rowIds: [root.rowId]
+        target: root
+        onLanded: Schema.rowHidden(root.spec, Settings.values) ? Navigation.goToRow(root.spec.page, root.spec.hiddenWhen.id)
+                                                                : root.highlight()
+    }
 }

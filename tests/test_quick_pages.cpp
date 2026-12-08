@@ -1625,6 +1625,36 @@ private slots:
         QVERIFY(withBars > 0);
     }
 
+    // A search result for a row another row's choice folds away lands on
+    // the row that makes that choice, and flashes it, as Keep audio for
+    // does on What Speecher keeps while History keeps no audio.
+    void searchForAHiddenRowLandsOnTheRowThatHidesIt()
+    {
+        ApplicationController controller(true);
+        controller.settings()->edit([](AppSettings &draft) {
+            draft.history.keeps = HistoryKeep::Text;
+            return true;
+        });
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        auto *search = main->findChild<QObject *>(QStringLiteral("searchPalette"));
+        QVERIFY(navigation && search);
+        QMetaObject::invokeMethod(search, "open");
+        const auto results = searchResults(search, QStringLiteral("keep audio for"));
+        const auto hit = std::find_if(results.cbegin(), results.cend(), [](const auto &r) { return r.first == QLatin1String("historyAudioDays"); });
+        QVERIFY(hit != results.cend());
+        QMetaObject::invokeMethod(search, "activate", Q_ARG(QVariant, int(hit - results.cbegin())));
+        QCOMPARE(navigation->dialogPage(), QStringLiteral("privacy"));
+        QQuickItem *keeps = nullptr;
+        QTRY_VERIFY((keeps = schemaRow(main, QStringLiteral("historyKeeps"))));
+        QTRY_VERIFY_WITH_TIMEOUT(keeps->property("_lit").toBool(), 3000);
+        QVERIFY(!schemaRow(main, QStringLiteral("historyAudioDays"))->isVisible());
+    }
+
     // A toast's buttons go under its words only while the words need the
     // room: a short toast after a long one has them beside its words again.
     void aToastsButtonsWrapOnlyWhileTheWordsNeedTheRoom()
