@@ -107,7 +107,7 @@ QList<CloudSpeechService> buildServices()
         .checkPath = QStringLiteral("/v1/projects"),
         .keyUrl = QStringLiteral("https://console.deepgram.com"),
     });
-    // assemblyai.com/docs/dictation.md
+    // assemblyai.com/docs/dictation.md, /docs/dictation/language-selection.md
     services.append({
         .id = QStringLiteral("assemblyai"),
         .label = QStringLiteral("AssemblyAI"),
@@ -120,6 +120,10 @@ QList<CloudSpeechService> buildServices()
         // The Dictation API runs one model and takes no model field.
         .languageField = QStringLiteral("language_codes"),
         .languageAsList = true,
+        // Any other code is a 400. The list but for Xhosa (xh) and Zulu (zu),
+        // which the app doesn't name; Automatic still hears them.
+        .languages = languageCodes("af ar ca da de en es et fa fi fr gl he hi it ja ko mr nl nn no pt ro ru sv tr ur "
+                                   "vi yue zh"),
         .vocabulary = CloudVocabulary::Terms,
         .vocabularyField = QStringLiteral("keyterms_prompt"),
         .fileField = QStringLiteral("audio"),
@@ -203,6 +207,11 @@ QList<CloudSpeechService> buildServices()
         .models = {{QStringLiteral("grok-voice-transcribe-2.0"), QStringLiteral("Grok Voice Transcribe 2.0")}},
         .modelField = QStringLiteral("model"),
         .languageField = QStringLiteral("language"),
+        // The codes the page names, but for Filipino (fil) and Norwegian
+        // Bokmål (nb), which the app spells otherwise; Automatic still hears
+        // them.
+        .languages = languageCodes("ar bg bs ca cs da de el en es fa fi fr hi hr hu id it ja ko mk ms nl pl pt ro ru "
+                                   "sk sv th tr uk ur vi yue zh"),
         .vocabulary = CloudVocabulary::Terms,
         .vocabularyField = QStringLiteral("keyterm"),
         .maxTerms = 100,

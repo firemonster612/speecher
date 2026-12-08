@@ -661,6 +661,19 @@ private slots:
         settings.speech.language = QStringLiteral("de");
         QCOMPARE(report(QStringLiteral("cohere")).problemKind, FallbackProblem::None);
 
+        // AssemblyAI and xAI refuse a language outside their lists.
+        settings.speech.cloudKeys.insert(QStringLiteral("assemblyai"), QStringLiteral("aai"));
+        settings.speech.cloudKeys.insert(QStringLiteral("xai"), QStringLiteral("xai"));
+        settings.speech.language = QStringLiteral("cy");
+        for (const QString &id : {QStringLiteral("assemblyai"), QStringLiteral("xai")}) {
+            settings.speech.services.order = {id};
+            QCOMPARE(report(id).problemKind, FallbackProblem::SpokenLanguage);
+        }
+        QCOMPARE(report(QStringLiteral("xai")).problem, QStringLiteral("xAI can't listen for Welsh. Choose another Spoken Language."));
+        settings.speech.language = QStringLiteral("de");
+        QCOMPARE(report(QStringLiteral("xai")).problemKind, FallbackProblem::None);
+        settings.speech.services.order = {QStringLiteral("cohere")};
+
         // Keys the keyring has not answered for leave it unknown.
         settings.speech.cloudKeys.clear();
         settings.unreadSecretKeys = {SettingsKeys::CloudSpeechKeys};
