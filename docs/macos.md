@@ -182,8 +182,8 @@ allows them. It saves a dummy OpenAI key in the old app's Accounts pane, waits
 for the old app's own update check and presses Install and restart through
 System Events. After the relaunch it checks that `speecher.log` reads
 `trusted=1` for the candidate's cdhash, that the TCC records still allow it,
-that the settings carried over, that the new app's Services page shows the key
-as saved with no Keychain prompt and that Speecher has one login item. The job
+that the settings carried over, that the ChatGPT panel on the new app's Models
+page shows the key as saved with no Keychain prompt and that Speecher has one login item. The job
 summary marks each check PASS or FAIL, and the `release-gate-evidence`
 artifact keeps what step 8 asks for. 0.2.0 crashed on the runner now and then
 before offering the update; the gate then starts the update over, three
