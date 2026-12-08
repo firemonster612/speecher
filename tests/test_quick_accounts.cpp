@@ -461,6 +461,25 @@ private slots:
         QCOMPARE(readSecret(SettingsStore().secrets(), SecretStore::Secret::CliproxyApiKey), QString());
     }
 
+    // Two cloud keys saved before the keyring answers the first go in one
+    // request, so both fields hear its answer.
+    void twoCloudKeysSavedTogetherBothSettle()
+    {
+        ApplicationController controller(true);
+        QuickAccounts accounts(&controller);
+        QSignalSpy settled(&accounts, &QuickAccounts::cloudKeySettled);
+        QTest::ignoreMessage(QtWarningMsg,
+                             "keyring unavailable, keeping cloud-speech-keys in the settings file: Keyring write denied");
+
+        accounts.saveCloudKey(QStringLiteral("groq"), QStringLiteral("gsk_1"));
+        accounts.saveCloudKey(QStringLiteral("deepgram"), QStringLiteral("dg_1"));
+
+        QTRY_COMPARE(settled.size(), 2);
+        QCOMPARE((QStringList{settled.at(0).first().toString(), settled.at(1).first().toString()}),
+                 (QStringList{"groq", "deepgram"}));
+        QCOMPARE(SettingsStore().snapshot().speech.cloudKeys.keys(), (QStringList{"deepgram", "groq"}));
+    }
+
     // What the refinement server sends, as the saved settings have it.
     static RefinementEndpoint sentEndpoint()
     {

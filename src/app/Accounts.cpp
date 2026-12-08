@@ -249,7 +249,12 @@ void Accounts::clearCloudKey(const QString &serviceId)
 void Accounts::writeCloudKey(const QString &serviceId, const QString &key)
 {
     const auto secret = SecretStore::Secret::CloudSpeechKeys;
-    m_lastCloudKeyService = serviceId;
+    // A save asked for while another waits carries that one's keys too.
+    if (!m_saving.contains(secret)) {
+        m_cloudKeyServices.clear();
+    }
+    m_cloudKeyServices.removeAll(serviceId);
+    m_cloudKeyServices.append(serviceId);
     if (const std::optional<quint64> request = m_settings.secrets()->saveCloudSpeechKey(serviceId, key)) {
         m_saving.insert(secret, *request);
         return;

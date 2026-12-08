@@ -88,9 +88,11 @@ public:
     // the keyring has not answered for the keys it would keep.
     void saveCloudKey(const QString &serviceId, const QString &key);
     void clearCloudKey(const QString &serviceId);
-    // The service whose key was saved or cleared last: the one a failure or
-    // draftSettled of CloudSpeechKeys is about.
-    QString lastCloudKeyService() const { return m_lastCloudKeyService; }
+    // The services whose keys the last save or clear of CloudSpeechKeys
+    // carried, the last asked for last: those a failure or draftSettled of
+    // CloudSpeechKeys is about. A save asked for while another waits carries
+    // the waiting one's keys, so its services join the list.
+    QStringList cloudKeyServices() const { return m_cloudKeyServices; }
 
 signals:
     // A service's check started or answered.
@@ -142,7 +144,7 @@ private:
     // Secrets whose save or clear waits for the store's answer, with the
     // number of the request each asked for last (SecretStore::saveSecret).
     QMap<SecretStore::Secret, quint64> m_saving;
-    QString m_lastCloudKeyService;
+    QStringList m_cloudKeyServices;
     // The settings the sign-ins depend on, as last checked.
     QStringList m_signInSettings;
 };

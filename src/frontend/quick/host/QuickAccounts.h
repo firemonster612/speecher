@@ -50,8 +50,9 @@ class QuickAccounts final : public QObject, public HostSingleton<QuickAccounts> 
     // empty.
     Q_PROPERTY(QVariantMap secretErrors READ secretErrors NOTIFY secretsChanged)
     // By cloud speech service id: { action, reason } for the last save or
-    // clear of its key that failed, as secretErrors. Only the service saved
-    // or cleared last has one.
+    // clear of its key that failed, as secretErrors. Only the services the
+    // failed request carried have one: the one saved or cleared last, and
+    // any whose save still waited when it was asked for.
     Q_PROPERTY(QVariantMap cloudKeyErrors READ cloudKeyErrors NOTIFY secretsChanged)
     // The names Settings.values holds for each auth mode, for QML to compare
     // against: { openAi: { auto, codexOauth, codexApiKey, env, settings,

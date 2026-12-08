@@ -91,7 +91,9 @@ QuickAccounts::QuickAccounts(ApplicationController *controller, QObject *parent)
     connect(m_accounts, &Accounts::secretsChanged, this, &QuickAccounts::secretsChanged);
     connect(m_accounts, &Accounts::draftSettled, this, [this](SecretStore::Secret secret) {
         if (secret == SecretStore::Secret::CloudSpeechKeys) {
-            emit cloudKeySettled(m_accounts->lastCloudKeyService());
+            for (const QString &id : m_accounts->cloudKeyServices()) {
+                emit cloudKeySettled(id);
+            }
         }
         for (const SecretRow &row : secretRows) {
             if (row.secret == secret) {
@@ -202,11 +204,15 @@ QVariantMap QuickAccounts::cloudKeyErrors() const
     if (failure == m_accounts->writeFailures().cend()) {
         return {};
     }
-    return {{m_accounts->lastCloudKeyService(),
-             QVariantMap{
-                 {QStringLiteral("action"), failure->clearing ? QStringLiteral("clear") : QStringLiteral("save")},
-                 {QStringLiteral("reason"), failure->reason},
-             }}};
+    const QVariantMap error{
+        {QStringLiteral("action"), failure->clearing ? QStringLiteral("clear") : QStringLiteral("save")},
+        {QStringLiteral("reason"), failure->reason},
+    };
+    QVariantMap errors;
+    for (const QString &id : m_accounts->cloudKeyServices()) {
+        errors.insert(id, error);
+    }
+    return errors;
 }
 
 void QuickAccounts::saveCloudKey(const QString &id, const QString &key)
