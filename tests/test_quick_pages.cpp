@@ -4754,6 +4754,57 @@ private slots:
 #endif
     }
 
+    // With a long Vocabulary, opening a page reads the settings a few
+    // times, not once for every binding that shows one, since each read
+    // decodes all of them; and Vocabulary builds only the rows near the view.
+    void pagesStayCheapWithALongVocabulary()
+    {
+        ApplicationController controller(true);
+        QVERIFY(controller.settings()->edit([](AppSettings &draft) {
+            draft.vocabulary.clear();
+            for (int i = 0; i < 2000; ++i) {
+                draft.vocabulary.append(VocabularyEntry{QStringLiteral("Project term %1").arg(i, 4, 10, QLatin1Char('0'))});
+            }
+            return true;
+        }));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        const auto count = [main](const QString &prefix) {
+            int found = 0;
+            int items = 0;
+            for (QList<QQuickItem *> walk{main->contentItem()}; !walk.isEmpty(); ++items) {
+                QQuickItem *item = walk.takeLast();
+                walk += item->childItems();
+                found += item->objectName().startsWith(prefix);
+            }
+            return std::pair{found, items};
+        };
+        const auto open = [&](const QString &page) {
+            navigation->go(page);
+            QTRY_COMPARE(count(QStringLiteral("pageScroll")).first, 1);
+            QTest::qWait(kSettleMs);
+        };
+        for (const char *name : {"home", "history", "writing", "models", "vocabulary"}) {
+            const QString page = QString::fromLatin1(name);
+            open(page == u"home" ? QStringLiteral("writing") : QStringLiteral("home"));
+            const quint64 before = controller.settings()->snapshotsRead();
+            open(page);
+            // Models measured 9, the others at most 4.
+            QVERIFY2(controller.settings()->snapshotsRead() - before <= 20,
+                     qPrintable(page + QStringLiteral(": ") + QString::number(controller.settings()->snapshotsRead() - before)));
+        }
+        // The benchmark measured 22 rows and 4,800 items in a 640 px view.
+        const auto [rows, items] = count(QStringLiteral("vocab:"));
+        QVERIFY2(rows > 0 && rows <= 100, qPrintable(QString::number(rows)));
+        QVERIFY2(items <= 15000, qPrintable(QString::number(items)));
+    }
+
     void scrollBenchmark()
     {
 #ifndef Q_OS_LINUX
