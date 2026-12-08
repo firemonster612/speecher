@@ -123,6 +123,7 @@ Item {
                 width: parent.width - Theme.space3 * 2
                 spacing: 2
                 Txt {
+                    objectName: "dictationModel"
                     width: parent.width
                     text: DictationStatus.model
                     variant: "label"

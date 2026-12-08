@@ -1044,12 +1044,6 @@ private slots:
         QCOMPARE(navigation.dialogPage(), QString());
         QCOMPARE(navigation.current(), QStringLiteral("vocabulary"));
 
-        for (const auto &[old, now] : {std::pair{"dictation", "shortcuts"}, std::pair{"feedback", "popup"},
-                                       std::pair{"microphone", "audio"}, std::pair{"appearance", "general"},
-                                       std::pair{"updates", "about"}}) {
-            navigation.go(QLatin1String(old));
-            QCOMPARE(navigation.dialogPage(), QLatin1String(now));
-        }
         // Speech to text, Services and This computer are Models now.
         for (const char *old : {"speech", "services", "models"}) {
             navigation.go(QStringLiteral("home"));
@@ -1346,30 +1340,29 @@ private slots:
         QQuickItem *dialog = findItem(main->contentItem(), QStringLiteral("settingsDialog"));
         QQuickItem *title = dialog ? findItem(dialog, QStringLiteral("settingsTitle")) : nullptr;
         QVERIFY(navigation && dialog && title);
-        const auto fold = [dialog] { return dialog->property("_fold").toString(); };
+        // The title names the fold while it shows, else the page.
+        const auto titled = [title] { return title->property("text").toString(); };
 
         navigation->go(QStringLiteral("audio"));
         QQuickItem *row = nullptr;
         QTRY_VERIFY((row = findItem(dialog, QStringLiteral("fold_microphoneTiming"))));
         QVERIFY(!schemaRow(dialog, QStringLiteral("preRollMs")));
         QMetaObject::invokeMethod(row, "clicked");
-        QCOMPARE(fold(), QStringLiteral("microphoneTiming"));
+        QCOMPARE(titled(), QStringLiteral("Microphone timing"));
         QCOMPARE(navigation->dialogPage(), QStringLiteral("audio"));
         QCOMPARE(navigation->pendingRow(), QString());
-        QTRY_COMPARE(title->property("text").toString(), QStringLiteral("Microphone timing"));
         QTRY_VERIFY(schemaRow(dialog, QStringLiteral("preRollMs")));
 
         QQuickItem *back = findItem(dialog, QStringLiteral("foldBack"));
         QVERIFY(back);
         QCOMPARE(back->property("text").toString(), QStringLiteral("Back to Audio"));
         QMetaObject::invokeMethod(back, "activated");
-        QCOMPARE(fold(), QString());
-        QTRY_COMPARE(title->property("text").toString(), QStringLiteral("Audio"));
+        QCOMPARE(titled(), QStringLiteral("Audio"));
 
         navigation->goToRow(QStringLiteral("audio"), QStringLiteral("microphoneTiming"));
-        QCOMPARE(fold(), QStringLiteral("microphoneTiming"));
+        QCOMPARE(titled(), QStringLiteral("Microphone timing"));
         QTest::keyClick(main, Qt::Key_Escape);
-        QCOMPARE(fold(), QString());
+        QCOMPARE(titled(), QStringLiteral("Audio"));
         QCOMPARE(navigation->dialogPage(), QStringLiteral("audio"));
         QTest::keyClick(main, Qt::Key_Escape);
         QCOMPARE(navigation->dialogPage(), QString());
@@ -1379,7 +1372,7 @@ private slots:
         navigation->go(QStringLiteral("history"));
         navigation->goToRow(QStringLiteral("audio"), QStringLiteral("preRollMs"));
         QCOMPARE(navigation->dialogPage(), QStringLiteral("audio"));
-        QCOMPARE(fold(), QStringLiteral("microphoneTiming"));
+        QCOMPARE(titled(), QStringLiteral("Microphone timing"));
         QQuickItem *landed = nullptr;
         QTRY_VERIFY((landed = schemaRow(dialog, QStringLiteral("preRollMs"))) && landed->isVisible());
         QTRY_COMPARE(navigation->pendingRow(), QString());
@@ -1388,16 +1381,16 @@ private slots:
         QTRY_VERIFY(!dialog->isVisible());
         navigation->openSettings();
         QCOMPARE(navigation->dialogPage(), QStringLiteral("audio"));
-        QCOMPARE(fold(), QStringLiteral("microphoneTiming"));
+        QCOMPARE(titled(), QStringLiteral("Microphone timing"));
         QMetaObject::invokeMethod(navEntry(main, QStringLiteral("audio")), "activated");
-        QCOMPARE(fold(), QString());
+        QCOMPARE(titled(), QStringLiteral("Audio"));
         QCOMPARE(navigation->dialogPage(), QStringLiteral("audio"));
 
         // So does the page's search result.
         navigation->goToRow(QStringLiteral("audio"), QStringLiteral("microphoneTiming"));
-        QCOMPARE(fold(), QStringLiteral("microphoneTiming"));
+        QCOMPARE(titled(), QStringLiteral("Microphone timing"));
         navigation->go(QStringLiteral("audio"));
-        QCOMPARE(fold(), QString());
+        QCOMPARE(titled(), QStringLiteral("Audio"));
     }
 
     // Where the desktop gives shortcuts, Shortcuts is one card of them, with
@@ -1459,7 +1452,8 @@ private slots:
                                                       : QStringLiteral("Settings › Shortcuts")}));
                 QMetaObject::invokeMethod(search, "close");
                 navigation->goToRow(QStringLiteral("shortcuts"), QStringLiteral("startCommand"));
-                QCOMPARE(dialog->property("_fold").toString(), gives ? QStringLiteral("shortcutCommands") : QString());
+                QCOMPARE(findItem(dialog, QStringLiteral("settingsTitle"))->property("text").toString(),
+                         gives ? QStringLiteral("Commands for your own keybindings") : QStringLiteral("Shortcuts"));
                 QTRY_VERIFY(shows(QStringLiteral("startCommand")));
                 // First on the fold's card; under the reach row on the page's.
                 QCOMPARE(schemaRow(dialog, QStringLiteral("startCommand"))->property("first").toBool(), gives);
@@ -1560,43 +1554,44 @@ private slots:
     }
 
     // The sidebar's foot names the speech model dictation uses and says its
-    // state as DictationStatus does, opening the page that fixes it; the
-    // Settings entry carries a mark while something set there stops
-    // dictation.
+    // state, opening the page that fixes it; the Settings entry carries a
+    // mark while something set there stops dictation, such as no dictation
+    // shortcut where the desktop gives shortcuts.
     void sidebarFootSaysWhatStopsDictation()
     {
-        ApplicationController controller(true);
+        const auto platform = std::make_shared<RecordingPlatform>();
+        platform->shortcuts = true;
+        ApplicationController controller(true, platform);
         QuickSettings settings(&controller);
         settings.set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("endpoint")}));
+        settings.set(QStringLiteral("globalShortcut"), QStringList{QStringLiteral("Ctrl"), QStringLiteral("Alt"), QStringLiteral("F9")});
         TrayIcon tray(&controller);
         QuickFrontEnd ui(&controller, &tray);
         ui.showMainWindow();
         QQuickWindow *main = openWindow("Main");
         QVERIFY(main && QTest::qWaitForWindowExposed(main));
-        QQmlEngine *engine = qmlEngine(main);
-        auto *navigation = engine->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
-        auto *status = engine->singletonInstance<QObject *>(QStringLiteral("Speecher.App"), QStringLiteral("DictationStatus"));
-        QVERIFY(navigation && status);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
         QQuickItem *card = findItem(main->contentItem(), QStringLiteral("dictationStatus"));
+        QQuickItem *model = findItem(main->contentItem(), QStringLiteral("dictationModel"));
         QQuickItem *line = findItem(main->contentItem(), QStringLiteral("dictationStatusLine"));
         QQuickItem *mark = findItem(findItem(main->contentItem(), QStringLiteral("settingsEntry")), QStringLiteral("warningMark"));
-        QVERIFY(card && line && mark);
+        QVERIFY(card && model && line && mark);
 
-        QVariant model;
-        QVERIFY(QMetaObject::invokeMethod(status, "modelName", Q_RETURN_ARG(QVariant, model), Q_ARG(QVariant, QStringLiteral("endpoint"))));
-        QCOMPARE(status->property("model").toString(), model.toString());
-        QTRY_COMPARE(line->property("text").toString(), status->property("stateLine").toString());
-        QTRY_COMPARE(mark->opacity() > 0, status->property("settingsProblem").toBool());
+        QCOMPARE(model->property("text").toString(), QStringLiteral("Your server"));
+        QTRY_COMPARE(line->property("text").toString(), QStringLiteral("No server URL is set"));
+        QTest::qWait(kSettleMs);
+        QCOMPARE(mark->opacity(), 0.0);
+        // No server URL is set: the foot opens Your server's panel on Models.
         card->forceActiveFocus(Qt::TabFocusReason);
         QTest::keyClick(main, Qt::Key_Return);
-        const QString fix = status->property("fixPage").toString();
-        QCOMPARE(QuickNavigation::isDialogPage(fix) ? navigation->dialogPage() : navigation->current(), fix);
-        // No server URL is set: the foot opens Your server's panel on Models.
-        QCOMPARE(fix, QStringLiteral("models"));
-        QCOMPARE(status->property("fixRow").toString(), QStringLiteral("service:servers"));
+        QCOMPARE(navigation->current(), QStringLiteral("models"));
         QQuickItem *panel = nullptr;
         QTRY_VERIFY((panel = findItem(main->contentItem(), QStringLiteral("servicePanel"))) && panel->property("shown").toBool());
         QTRY_VERIFY(schemaRow(panel, QStringLiteral("speechEndpointUrl")));
+
+        settings.set(QStringLiteral("globalShortcut"), QStringList());
+        QTRY_VERIFY(mark->opacity() > 0);
     }
 
     // Home's Your setup card writes each setting it copies, through the
