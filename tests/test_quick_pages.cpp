@@ -2621,6 +2621,15 @@ private slots:
                                                       "elevenlabs", "gemini", "groq", "mistral", "openai-api", "openrouter",
                                                       "speechmatics", "together", "xai", "servers"}));
              }},
+            // The menu scrolls, so the rest of the services show too.
+            {QStringLiteral("cloud add a service scrolled"), [&] {
+                 auto *list = menu->property("contentItem").value<QQuickItem *>();
+                 QVERIFY(list);
+                 list->setProperty("contentY", (list->property("contentHeight").toReal() - list->height()) / 2);
+             }},
+            {QStringLiteral("cloud add a service at its end"), [&] {
+                 QVERIFY(QMetaObject::invokeMethod(menu->property("contentItem").value<QQuickItem *>(), "positionViewAtEnd"));
+             }},
             {QStringLiteral("cloud panel not added"), [&] {
                  QVERIFY(QMetaObject::invokeMethod(menu, "_pick", Q_ARG(QVariant, QVariant(int(menuIds(menu).indexOf(groq))))));
                  QTRY_VERIFY((panel = item(QStringLiteral("servicePanel"))) && panel->property("shown").toBool());
@@ -2684,6 +2693,12 @@ private slots:
                  QTRY_VERIFY((menu = item(QStringLiteral("addService"))->findChild<QObject *>(QStringLiteral("addServiceMenu"))) && menu->property("opened").toBool());
                  QVERIFY(!menuIds(menu).contains(groq) && !menuIds(menu).contains(QStringLiteral("deepgram")));
                  QMetaObject::invokeMethod(menu, "close");
+             }},
+            {QStringLiteral("cloud several added"), [&] {
+                 for (const char *id : {"xai", "speechmatics", "azure-speech", "openrouter"}) {
+                     QVERIFY(saveCloudKey(main, QLatin1String(id)));
+                 }
+                 QTRY_VERIFY(speechGroup(QStringLiteral("openrouter")));
              }},
             {QStringLiteral("cloud narrow window"), [main] { main->setProperty("captureWidth", 900); }},
             {QStringLiteral("cloud panel during setup"), [&] {

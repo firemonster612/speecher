@@ -49,6 +49,15 @@ QtObject {
     // added to the host's table needs nothing here.
     function cloud(id) { return Models.cloudServices.find(s => s.id === id) || null }
     function isCloud(id) { return !!cloud(id) }
+    // A cloud service's icon: its company's mark (Controls/brands.js), or
+    // the cloud glyph for one without a mark here.
+    readonly property var _cloudMarks: ({
+        "openai-api": "openai", "azure-openai": "azure", "azure-speech": "azure", groq: "groq",
+        deepgram: "deepgram", assemblyai: "assemblyai", elevenlabs: "elevenlabs", openrouter: "openrouter",
+        mistral: "mistral", xai: "xai", gemini: "gemini", cohere: "cohere", together: "together",
+        deepinfra: "deepinfra", speechmatics: "speechmatics"
+    })
+    function cloudIcon(id) { return _cloudMarks[id] || "cloud" }
     // Those the person has added, and those not yet added, as Add a
     // service offers them, each by name.
     readonly property var addedClouds: Models.cloudServices.filter(s => s.added).sort(_byLabel)
@@ -121,10 +130,13 @@ QtObject {
                   models: [{ name: "Deepgram Nova 3", note: "Writes your words as you speak." }] },
         endpoint: { icon: "server", help: "Your server sets speed, accuracy and languages.",
                     textShows: "Text after you stop", models: [] },
-        cloud: { icon: "cloud", help: "Uses your API key.", textShows: "Text after you stop", models: [] },
+        cloud: { help: "Uses your API key.", textShows: "Text after you stop", models: [] },
         local: { icon: "cpu", help: "Runs on this computer: no account, works offline after a one-time download.", models: [] }
     })
-    function _service(id) { return _services[isCloud(id) ? "cloud" : id] || { icon: "circle", help: "", textShows: "", models: [] } }
+    function _service(id) {
+        if (isCloud(id)) return Object.assign({ icon: cloudIcon(id) }, _services.cloud)
+        return _services[id] || { icon: "circle", help: "", textShows: "", models: [] }
+    }
 
     // A speech service with its wording: { id, label, icon, help,
     // signIn (how to sign in, for one that signs in), textShows, models,
@@ -453,7 +465,7 @@ QtObject {
     // A cloud service's group, by its id, for speech only. One not added
     // is in no catalog but still has its panel.
     function _cloudGroup(s) {
-        return { id: s.id, label: s.label, icon: "cloud", speech: s.id, refinement: "", account: "",
+        return { id: s.id, label: s.label, icon: cloudIcon(s.id), speech: s.id, refinement: "", account: "",
                  panel: "cloud", speechModel: "entry", empty: "noModels" }
     }
     // Every group, a cloud service's added or not, in one binding of

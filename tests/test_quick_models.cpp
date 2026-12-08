@@ -22,9 +22,12 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQmlProperty>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTcpServer>
@@ -999,6 +1002,117 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(list, "edited", Q_ARG(QVariant, QVariant(moved))));
         QCOMPARE(saved.count(), 1);
         QCOMPARE(test::servicesOf(settings.values().value(orderRow)), moved);
+    }
+
+    // Each cloud service the host lists shows its company's mark, so a
+    // service added there without one fails here until it has one.
+    void everyCloudServiceHasItsCompanysMark()
+    {
+        ApplicationController controller(true);
+        test::SystemSingletons system(&controller);
+        QuickModels models(&controller, &system.settings);
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+import QtQuick
+import Speecher.App
+import Speecher.Backend
+import "qrc:/qt/qml/Speecher/Controls/brands.js" as Brands
+QtObject {
+    readonly property var ids: Models.cloudServices.map(s => s.id)
+    readonly property var unmarked: ids.filter(id => !Brands.paths[ModelText.cloudIcon(id)])
+}
+)",
+                          QUrl());
+        const std::unique_ptr<QObject> marks(component.create());
+        QVERIFY2(marks, qPrintable(component.errorString()));
+        QVERIFY(!marks->property("ids").toStringList().isEmpty());
+        // Services that have no mark yet, and show the cloud glyph.
+        const QStringList withoutMark;
+        QCOMPARE(marks->property("unmarked").toStringList(), withoutMark);
+    }
+
+    // Every company mark draws, in light and dark, at the sizes the pages
+    // use. With SPEECHER_UI_CAPTURE_DIR set, the sheet is saved there to
+    // look at.
+    void everyMarkDraws_data()
+    {
+        QTest::addColumn<bool>("dark");
+        QTest::newRow("light") << false;
+        QTest::newRow("dark") << true;
+    }
+    void everyMarkDraws()
+    {
+        QFETCH(bool, dark);
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+import QtQuick
+import Speecher.Controls
+import Speecher.Theme
+import "qrc:/qt/qml/Speecher/Controls/brands.js" as Brands
+Window {
+    id: sheet
+    property bool dark
+    readonly property int count: Object.keys(Brands.paths).length
+    width: 300; height: rows.height + 16; visible: true; color: Theme.sheet
+    Component.onCompleted: Theme.dark = dark
+    Column {
+        id: rows
+        x: 8; y: 8; spacing: 8
+        Repeater {
+            model: Object.keys(Brands.paths)
+            Row {
+                id: row
+                required property string modelData
+                spacing: 12
+                Txt { width: 110; text: row.modelData; anchors.verticalCenter: parent.verticalCenter }
+                Repeater {
+                    model: [16, 24, 48]
+                    Icon {
+                        required property int modelData
+                        objectName: "mark_" + row.modelData + "_" + modelData
+                        name: row.modelData; size: modelData; color: Theme.text
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+            }
+        }
+    }
+}
+)",
+                          QUrl());
+        const std::unique_ptr<QObject> created(component.createWithInitialProperties({{QStringLiteral("dark"), dark}}));
+        auto *sheet = qobject_cast<QQuickWindow *>(created.get());
+        QVERIFY2(sheet, qPrintable(component.errorString()));
+        QVERIFY(QTest::qWaitForWindowExposed(sheet));
+        QTest::qWait(300);
+        const QImage image = sheet->grabWindow();
+        const QRgb paper = image.pixel(2, 2);
+        // The largest of each mark, which a Repeater parents only as an item.
+        QList<QQuickItem *> marks;
+        for (QList<QQuickItem *> items{sheet->contentItem()}; !items.isEmpty();) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            if (item->objectName().startsWith(QLatin1String("mark_")) && item->objectName().endsWith(QLatin1String("_48"))) {
+                marks += item;
+            }
+        }
+        QCOMPARE(marks.size(), sheet->property("count").toInt());
+        for (QQuickItem *mark : marks) {
+            const QRect box = mark->mapRectToScene(QRectF(0, 0, mark->width(), mark->height())).toRect();
+            int inked = 0;
+            for (int y = box.top(); y <= box.bottom(); ++y) {
+                for (int x = box.left(); x <= box.right(); ++x) {
+                    inked += image.pixel(x, y) != paper;
+                }
+            }
+            QVERIFY2(inked > 0, qPrintable(mark->objectName()));
+        }
+        if (const QString dir = qEnvironmentVariable("SPEECHER_UI_CAPTURE_DIR"); !dir.isEmpty()) {
+            QVERIFY(QDir().mkpath(dir));
+            QVERIFY(image.save(QDir(dir).filePath(QStringLiteral("%1-marks.png").arg(QLatin1String(QTest::currentDataTag())))));
+        }
     }
 
 private:
