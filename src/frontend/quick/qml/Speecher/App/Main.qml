@@ -120,6 +120,7 @@ ClientWindow {
         y: (window.titleBarHeight - height) / 2
         // The palette's own field takes its place while it is open.
         opacity: searchPalette.shown ? 0 : 1
+        enabled: !searchPalette.shown
         Behavior on opacity { Ease { duration: Theme.fast } }
         onActivated: searchPalette.open()
     }

@@ -1163,6 +1163,28 @@ private slots:
         QTRY_VERIFY(beside());
     }
 
+    // While the search palette is open, its field in the title strip is
+    // hidden, and a click there is one on the strip, which leaves the
+    // palette and its query as they are.
+    void aClickOnTheHiddenSearchFieldKeepsTheQuery()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *search = main->findChild<QObject *>(QStringLiteral("searchPalette"));
+        QQuickItem *trigger = findItem(main->contentItem(), QStringLiteral("searchTrigger"));
+        QVERIFY(search && trigger);
+        QMetaObject::invokeMethod(search, "open");
+        search->setProperty("query", QStringLiteral("theme"));
+        QTest::mouseClick(main, Qt::LeftButton, {}, trigger->mapToScene(QPointF(trigger->width() / 2, trigger->height() / 2)).toPoint());
+        QTest::qWait(kSettleMs);
+        QVERIFY(search->property("shown").toBool());
+        QCOMPARE(search->property("query").toString(), QStringLiteral("theme"));
+    }
+
     // History's / and Undo keys wait while the Settings dialog is open over
     // it: focus stays in the dialog and no delete is undone behind it.
     void historysKeysWaitUnderTheSettingsDialog()
