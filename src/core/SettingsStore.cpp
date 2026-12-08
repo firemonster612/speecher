@@ -6,6 +6,7 @@
 #include "core/SecretStore.h"
 #include "core/WritingProfileEdits.h"
 #include "core/settings/AppsMigration.h"
+#include "core/settings/CleanupLevelMigration.h"
 #include "core/settings/ServiceOrderMigration.h"
 #include "core/settings/RulesMigration.h"
 #include "core/settings/VocabularyMigration.h"

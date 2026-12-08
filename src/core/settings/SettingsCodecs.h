@@ -17,9 +17,6 @@ namespace speecher {
 QJsonArray refinementRulesJson(const QList<RefinementRule> &rules);
 QJsonObject ruleSwitchesJson(const QMap<QString, bool> &switches);
 
-// Seeds the default and profile choices together once, at startup after migrateRules.
-void migrateCleanupLevel(QSettings &settings);
-
 // Where Claude Code keeps its sign-in: its config directory, which
 // CLAUDE_CONFIG_DIR moves from ~/.claude.
 QString defaultClaudeCredentialsPath();

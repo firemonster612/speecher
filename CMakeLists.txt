@@ -267,6 +267,7 @@ set(SPEECHER_DOMAIN_SOURCES
   src/core/SeenApps.cpp
   src/core/SettingsStore.cpp
   src/core/ShortcutBinding.cpp
+  src/core/settings/CleanupLevelMigration.cpp
   src/core/settings/CorrectionSettingsCodec.cpp
   src/core/settings/AppsMigration.cpp
   src/core/settings/AppsSettingsCodec.cpp
@@ -328,6 +329,7 @@ set(SPEECHER_DOMAIN_HEADERS
   src/core/SeenApps.h
   src/core/SettingsStore.h
   src/core/ShortcutBinding.h
+  src/core/settings/CleanupLevelMigration.h
   src/core/settings/CorrectionSettingsCodec.h
   src/core/settings/AppsMigration.h
   src/core/settings/StoredJson.h
