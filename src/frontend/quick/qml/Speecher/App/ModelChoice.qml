@@ -128,10 +128,14 @@ QtObject {
         } }
         Toaster.show(t.leftOrder(name, oldName), { actions: [keep, _undo(role, before)] })
     }
-    // Add as backup: the service joins the end of the order with this
-    // model. A Local Model not downloaded yet starts downloading.
-    function addBackup(role, service, model) {
+    // A Local Model a backup takes starts downloading if it isn't yet.
+    function _fetch(role, service, model) {
         if (needs(role, service, model) === "download" && Models.downloads[model] === undefined) Models.download(model)
+    }
+    // Add as backup: the service joins the end of the order with this
+    // model.
+    function addBackup(role, service, model) {
+        _fetch(role, service, model)
         const before = _snapshot(role)
         _save(role, before.entries.filter(e => e.service !== service).concat([_entry(role, service, model)]),
               role === "speech" && service === "local" ? model : "")
@@ -140,6 +144,7 @@ QtObject {
     // Use as <service>'s model: the service's entry takes this model and
     // keeps its place.
     function setModel(role, service, model) {
+        _fetch(role, service, model)
         const before = _snapshot(role)
         _save(role, before.entries.map(e => e.service === service ? Object.assign({}, e, _entry(role, service, model)) : e),
               role === "speech" && service === "local" ? model : "")

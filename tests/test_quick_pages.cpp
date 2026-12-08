@@ -90,9 +90,13 @@ QString captureDir()
 // Saves window as <theme>-NN-<step>.png in captureDir(), first making it
 // tall enough that its page shows whole. With the Settings dialog open, its
 // page is the one captured, as the window shows it: the dialog doesn't grow
-// past its size, so its page scrolls instead.
+// past its size, so its page scrolls instead. A step can set the window's
+// "captureWidth" property for its own capture; the next one is 1100 px wide.
 void capture(QQuickWindow *window, int index, const QString &step)
 {
+    const QVariant asked = window->property("captureWidth");
+    const int width = asked.isValid() ? asked.toInt() : 1100;
+    window->setProperty("captureWidth", QVariant());
     // Searched from the last child first, so the dialog's page, over Main's,
     // is found before it.
     QQuickItem *scroll = nullptr;
@@ -126,7 +130,7 @@ void capture(QQuickWindow *window, int index, const QString &step)
         }
     };
     for (int fit = 0; fit < 5 && (fit == 0 || overflow() > 0); ++fit) {
-        window->resize(1100, inDialog ? 820 : std::max(820, int(std::ceil(window->height() + overflow()))));
+        window->resize(width, inDialog ? 820 : std::max(820, int(std::ceil(window->height() + overflow()))));
         settle();
     }
     // Under a pixel is the window's whole-pixel height rounding a
@@ -299,11 +303,11 @@ QQuickItem *openServicePanel(QQuickWindow *main, QuickNavigation *navigation, co
 {
     navigation->goToRow(QStringLiteral("models"), QStringLiteral("service:") + group);
     QQuickItem *panel = nullptr;
-    QTest::qWaitFor([&] {
+    const bool shown = QTest::qWaitFor([&] {
         panel = findItem(main->contentItem(), QStringLiteral("servicePanel"));
         return panel && panel->property("shown").toBool();
     });
-    return panel && panel->property("shown").toBool() ? panel : nullptr;
+    return shown ? panel : nullptr;
 }
 
 // This platform, but a Recording's microphone and system audio are fakes
@@ -645,10 +649,16 @@ private slots:
                               QVERIFY(row);
                               QMetaObject::invokeMethod(findItem(row, QStringLiteral("modelMenu")), "clicked");
                           }});
+            // A wide window keeps each row's action beside its facts; a
+            // narrow one moves it under the note.
+            steps.append({QStringLiteral("models wide window"), [main] {
+                              // The menu above closes, as a click elsewhere closes it.
+                              QTest::keyClick(main, Qt::Key_Escape);
+                              main->setProperty("captureWidth", 1440);
+                          }});
+            steps.append({QStringLiteral("models narrow window"), [main] { main->setProperty("captureWidth", 900); }});
             for (const char *group : {"chatgpt", "claude", "computer", "servers", "cliproxy"}) {
                 steps.append({QStringLiteral("models panel ") + QLatin1String(group), [main, navigation, group] {
-                                  // The menu above closes first, as a click elsewhere closes it.
-                                  QTest::keyClick(main, Qt::Key_Escape);
                                   QVERIFY(openServicePanel(main, navigation, QLatin1String(group)));
                               }});
             }

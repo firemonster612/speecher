@@ -75,6 +75,18 @@ Column {
         }
     }
 
+    // What This computer's ratings, speeds and fits are measured against.
+    Txt {
+        objectName: "computerRatedFor"
+        visible: group.groupId === "computer" && group.role === "speech" && ModelText.localSpeech
+        x: Theme.space3
+        width: parent.width - x
+        text: ModelText.computer ? ModelText.ratedFor.arg(ModelText.computer) : ModelText.ratedOnceChecked
+        variant: "small"
+        tone: "secondary"
+        wrapMode: Text.WordWrap
+    }
+
     Card {
         width: parent.width
         RowList {

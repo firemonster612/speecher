@@ -7,6 +7,7 @@
 #include "core/SeenApps.h"
 #include "core/SettingsStore.h"
 #include "dictation/DictationSession.h"
+#include "frontend/quick/host/QuickAccounts.h"
 #include "frontend/quick/host/QuickAudio.h"
 #include "frontend/quick/host/QuickHistory.h"
 #include "frontend/quick/host/QuickInsights.h"
@@ -141,11 +142,14 @@ private slots:
         QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
         QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
         qputenv("SPEECHER_INSIGHTS_TODAY", kToday.toString(Qt::ISODate).toUtf8());
+        // Home reads Accounts, whose keyring reads fail at once here.
+        qputenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT", "1");
     }
 
     void cleanupTestCase()
     {
         qunsetenv("SPEECHER_INSIGHTS_TODAY");
+        qunsetenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT");
     }
 
     void init()
@@ -435,6 +439,7 @@ private slots:
         const QuickLibrary::ControllerScope library(&controller);
         QuickAudio audio(&controller, nullptr, oneMicrophone);
         QuickModels models(&controller, &system.settings);
+        QuickAccounts accounts(&controller);
         QGuiApplication::clipboard()->clear();
 
         QQmlEngine engine;
@@ -500,6 +505,7 @@ private slots:
         const QuickLibrary::ControllerScope library(&controller);
         QuickAudio audio(&controller, nullptr, [] { return QList<AudioInputDeviceInfo>{}; });
         QuickModels models(&controller, &system.settings);
+        QuickAccounts accounts(&controller);
 
         QQmlEngine engine;
         QQmlComponent component(&engine);
@@ -554,6 +560,7 @@ private slots:
         const QuickLibrary::ControllerScope library(&controller);
         QuickAudio audio(&controller, nullptr, oneMicrophone);
         QuickModels models(&controller, &system.settings);
+        QuickAccounts accounts(&controller);
 
         QQmlEngine engine;
         QQmlComponent component(&engine);
@@ -593,6 +600,7 @@ private slots:
         const QuickLibrary::ControllerScope library(&controller);
         QuickAudio audio(&controller, nullptr, oneMicrophone);
         QuickModels models(&controller, &system.settings);
+        QuickAccounts accounts(&controller);
 
         QQmlEngine engine;
         QQmlComponent component(&engine);
@@ -632,6 +640,7 @@ private slots:
         const QuickLibrary::ControllerScope library(&controller);
         QuickAudio audio(&controller, nullptr, oneMicrophone);
         QuickModels models(&controller, &system.settings);
+        QuickAccounts accounts(&controller);
 
         QQmlEngine engine;
         QQmlComponent component(&engine);
