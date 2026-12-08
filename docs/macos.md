@@ -246,8 +246,8 @@ hand.
    - A dictation with screenshot context on refines with no Screen & System
      Audio Recording prompt, and System Settings still lists Speecher there,
      on.
-   - Services shows the OpenAI key as saved, and Claude and ChatGPT as signed
-     in, with no request to sign in again. A self-signed build asks once for
+   - Models shows Claude and ChatGPT as signed in, and ChatGPT's panel shows
+     the OpenAI key as saved, with no request to sign in again. A self-signed build asks once for
      your Mac password to read the OpenAI key (see CLI login Keychain
      prompts); any other Keychain prompt is a failure.
    - System Settings > General > Login Items lists Speecher once.
