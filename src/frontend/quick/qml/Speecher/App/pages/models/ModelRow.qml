@@ -91,8 +91,11 @@ Item {
     readonly property int _nameWidth: name.implicitWidth + (tagText.visible ? tagText.implicitWidth + Theme.space2 : 0)
     readonly property bool narrow: width - Theme.rowInset * 2 - _factsWidth - _wideActionWidth - Theme.space4 < Math.max(240, _nameWidth)
 
+    // The name column, or the ratings beside it where they are taller.
+    readonly property real _contentHeight: Math.max(body.height, narrow || !hasFacts ? 0 : facts.height)
+
     width: parent ? parent.width : 0
-    implicitHeight: body.height + Theme.space3 * 2 + confirm.height
+    implicitHeight: _contentHeight + Theme.space3 * 2 + confirm.height
     objectName: "modelRow_" + entry.key
     SearchLanding { rowIds: [row.entry.key]; target: row; onLanded: flash.restart() }
 
@@ -279,7 +282,7 @@ Item {
     // Delete download asks first, as This computer's library does.
     InlineConfirm {
         id: confirm
-        y: body.y + body.height + Theme.space3
+        y: body.y + row._contentHeight + Theme.space3
         width: parent.width
         open: row.confirmingDelete && row.downloaded
         text: ModelText.deleteQuestion(row.entry.name)

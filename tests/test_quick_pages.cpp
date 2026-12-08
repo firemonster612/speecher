@@ -1572,6 +1572,59 @@ private slots:
         QVERIFY2(shown.elapsed() < 8600, qPrintable(QString::number(shown.elapsed())));
     }
 
+    // Everything a catalog row on Models shows sits inside the row, its
+    // ratings too, on both views: a backup with two rating bars beside a
+    // one-line name grows the row to hold them.
+    void eachModelRowHoldsWhatItShows()
+    {
+        ApplicationController controller(true);
+        QuickSettings(&controller).set(QStringLiteral("refinementServices"),
+                                       test::serviceOrder({QStringLiteral("openai"), QStringLiteral("anthropic")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        main->resize(1210, 800);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        navigation->go(QStringLiteral("models"));
+        QQuickItem *page = nullptr;
+        QTRY_VERIFY((page = findItem(main->contentItem(), QStringLiteral("modelsPage"))));
+        int withBars = 0;
+        for (const char *view : {"speech", "refinement"}) {
+            page->setProperty("view", QLatin1String(view));
+            QTest::qWait(kSettleMs);
+            QList<QQuickItem *> items{page};
+            while (!items.isEmpty()) {
+                QQuickItem *row = items.takeLast();
+                items += row->childItems();
+                if (!row->isVisible() || !row->objectName().startsWith(QLatin1String("modelRow_"))) {
+                    continue;
+                }
+                const std::function<void(QQuickItem *)> check = [&](QQuickItem *item) {
+                    for (QQuickItem *child : item->childItems()) {
+                        if (!child->isVisible() || child->opacity() == 0 || child->height() == 0) {
+                            continue;
+                        }
+                        if (QByteArray(child->metaObject()->className()).startsWith("RatingBars")) {
+                            ++withBars;
+                        }
+                        const qreal bottom = child->mapToItem(row, QPointF(0, child->height())).y();
+                        QVERIFY2(bottom <= row->height() + 0.5, qPrintable(QStringLiteral("%1 in %2 ends at %3, past the row's %4")
+                                                                            .arg(QString::fromLatin1(child->metaObject()->className()), row->objectName())
+                                                                            .arg(bottom).arg(row->height())));
+                        check(child);
+                    }
+                };
+                check(row);
+                if (QTest::currentTestFailed()) {
+                    return;
+                }
+            }
+        }
+        QVERIFY(withBars > 0);
+    }
+
     // A toast's buttons go under its words only while the words need the
     // room: a short toast after a long one has them beside its words again.
     void aToastsButtonsWrapOnlyWhileTheWordsNeedTheRoom()
