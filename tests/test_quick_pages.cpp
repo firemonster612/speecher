@@ -651,6 +651,18 @@ public:
         return view->property("contentY").toReal() - view->property("originY").toReal();
     }
 
+    // The most each measure reached, and the rest as they ended.
+    ScrollSample peaks() const
+    {
+        ScrollSample peak = samples.last();
+        for (const ScrollSample &s : samples) {
+            peak.rssKiB = std::max(peak.rssKiB, s.rssKiB);
+            peak.items = std::max(peak.items, s.items);
+            peak.built = std::max(peak.built, s.built);
+        }
+        return peak;
+    }
+
     // One row per second and a total with percentiles over individual frames.
     void report(const char *phase)
     {
@@ -4729,6 +4741,19 @@ private slots:
         QCOMPARE(navigation->pendingRow(), QString());
     }
 
+    // A short scroll through History that fails if its rows stop being
+    // reused, build more than they show, grow memory per row loaded, fetch
+    // a page more than once or read settings for every row, or a new entry
+    // reads History's totals for every binding.
+    void historyScrollStaysCheap()
+    {
+#ifndef Q_OS_LINUX
+        QSKIP("The scroll guard uses Linux process and SQLite profiling.");
+#else
+        runScrollHistory(3000, false);
+#endif
+    }
+
     void scrollBenchmark()
     {
 #ifndef Q_OS_LINUX
@@ -4765,11 +4790,12 @@ private:
         QVERIFY(seedScrollHistory(store, entries, QDir(directory.path())));
         QuickSettings settings(&controller);
         settings.set(QStringLiteral("historyKeeps"), QStringLiteral("text"));
-        controller.settings()->edit([full](AppSettings &draft) {
-            if (full) {
-                for (int i = 0; i < 2000; ++i) {
-                    draft.vocabulary.append(VocabularyEntry{QStringLiteral("Project term %1").arg(i, 4, 10, QLatin1Char('0'))});
-                }
+        // Every settings read decodes the Vocabulary, so a read too many
+        // shows in time.
+        const int terms = qEnvironmentVariable("SPEECHER_SCROLL_BENCH_VOCABULARY") == u"0" ? 0 : full ? 2000 : 500;
+        controller.settings()->edit([terms](AppSettings &draft) {
+            for (int i = 0; i < terms; ++i) {
+                draft.vocabulary.append(VocabularyEntry{QStringLiteral("Project term %1").arg(i, 4, 10, QLatin1Char('0'))});
             }
             return true;
         });
@@ -4805,9 +4831,12 @@ private:
         const int notches = qEnvironmentVariableIsSet("SPEECHER_SCROLL_BENCH_NOTCHES")
                                 ? qEnvironmentVariableIntValue("SPEECHER_SCROLL_BENCH_NOTCHES")
                                 : 13;
+        ScrollSample start;
+        ScrollSample reached;
         const auto runHistory = [&](const char *name, int milliseconds, bool openRow) {
             ScrollRun run(main, view, history, sqlite);
             run.sample(view, true);
+            start = run.samples.first();
             if (openRow) {
                 scrollLeg(run, view, 1, 7000, 5, true);
                 QQuickItem *row = nullptr;
@@ -4841,20 +4870,35 @@ private:
             }
             run.sample(view, true);
             run.report(name);
+            reached = run.peaks();
         };
 
-        // SPEECHER_SCROLL_BENCH=history stops after History, =pages
-        // scrolls only the other pages.
+        // SPEECHER_SCROLL_BENCH=history stops after History, =switch only
+        // times opening pages, and =pages only scrolls the other pages.
         const QString mode = qEnvironmentVariable("SPEECHER_SCROLL_BENCH");
-        if (mode != u"pages") {
-            runHistory(full ? "History" : "History guard", full ? 60000 : 10000, false);
-            if (!full || QTest::currentTestFailed()) {
+        if (mode != u"pages" && mode != u"switch") {
+            runHistory(full ? "History" : "History guard", full ? 60000 : 6000, false);
+            if (QTest::currentTestFailed()) {
                 return;
             }
-            // Each next page as the page asks for it, to 5,000 rows, then a new
-            // dictation arriving while they are loaded.
+            if (!full) {
+                // Bounds several times what History measured once its rows
+                // were reused, built only what they show and read settings
+                // once a page.
+                const int loadedRows = reached.rows - start.rows;
+                QVERIFY2(loadedRows >= 500, qPrintable(QString::number(loadedRows)));
+                QVERIFY2(reached.created <= 150, qPrintable(QString::number(reached.created)));
+                QVERIFY2(reached.built <= 120, qPrintable(QString::number(reached.built)));
+                QVERIFY2(reached.items <= 15000, qPrintable(QString::number(reached.items)));
+                const qint64 kibPerThousandRows = (reached.rssKiB - start.rssKiB) * 1000 / loadedRows;
+                QVERIFY2(kibPerThousandRows <= 40 * 1024, qPrintable(QString::number(kibPerThousandRows)));
+                QVERIFY2(reached.fetches <= loadedRows / QuickHistory::pageSize + 1, qPrintable(QString::number(reached.fetches)));
+            }
+            // Each next page as the page asks for it, to 5,000 rows (1,500
+            // for the guard), then a new dictation arriving while they are
+            // loaded.
             QList<qint64> fetchNs;
-            while (history->hasMore() && history->resultsModel()->count() < 5000) {
+            while (history->hasMore() && history->resultsModel()->count() < (full ? 5000 : 1500)) {
                 QElapsedTimer timer;
                 timer.start();
                 history->fetchMore();
@@ -4874,6 +4918,12 @@ private:
                               << "rows ms p50/p95/p99/max" << ScrollRun::percentiles(fetchNs)
                               << "| new entry with" << loaded << "loaded: ms" << arrivalNs / 1e6
                               << "queries" << sqlite.count - queriesBefore;
+            if (!full) {
+                std::ranges::sort(fetchNs);
+                QVERIFY2(fetchNs.value(fetchNs.size() / 2) < 200'000'000, qPrintable(ScrollRun::percentiles(fetchNs)));
+                QVERIFY2(sqlite.count - queriesBefore <= 12, qPrintable(QString::number(sqlite.count - queriesBefore)));
+                return;
+            }
             if (mode == u"history") {
                 return;
             }
@@ -4900,22 +4950,97 @@ private:
             }
         }
 
+        const auto scrollViews = [main] {
+            QList<QQuickItem *> found;
+            QList<QQuickItem *> items{main->contentItem()};
+            while (!items.isEmpty()) {
+                QQuickItem *item = items.takeLast();
+                items += item->childItems();
+                if (item->objectName() == u"pageScroll") {
+                    found.append(item);
+                }
+            }
+            return found;
+        };
+
+        // Each page, a Models service's panel and the Settings dialog
+        // opening, three times: the time inside the call that opens it
+        // (building the page), to the next frame, and until it is done
+        // (the page it left is gone, the panel or dialog has shown).
+        if (mode != u"pages") {
+            qint64 swapped = 0;
+            QElapsedTimer clock;
+            clock.start();
+            QObject frames;
+            QObject::connect(main, &QQuickWindow::frameSwapped, &frames, [&] { swapped = clock.nsecsElapsed(); },
+                             Qt::DirectConnection);
+            const auto alone = [&] { return scrollViews().size() == 1; };
+            const auto goSettled = [&](const QString &page) {
+                navigation->go(page);
+                QVERIFY(QTest::qWaitFor(alone, 5000));
+                QTest::qWait(kSettleMs);
+            };
+            const auto timeOpening = [&](const QString &name, const std::function<void()> &prepare,
+                                         const std::function<void()> &open, const std::function<bool()> &done) {
+                QList<qint64> call, frame, settled, cpu;
+                for (int round = 0; round < 3; ++round) {
+                    prepare();
+                    const qint64 cpuStart = scrollCpuUs();
+                    const qint64 start = clock.nsecsElapsed();
+                    open();
+                    call.append(clock.nsecsElapsed() - start);
+                    QVERIFY(QTest::qWaitFor([&] { return swapped > start + call.last(); }, 10000));
+                    frame.append(swapped - start);
+                    QVERIFY2(QTest::qWaitFor(done, 10000), qPrintable(name));
+                    settled.append(clock.nsecsElapsed() - start);
+                    cpu.append((scrollCpuUs() - cpuStart) * 1000);
+                }
+                qInfo().noquote() << "TOTAL open" << name << "ms p50/max: in call" << ScrollRun::percentiles(call).section(u'/', 0, 0)
+                                  << ScrollRun::percentiles(call).section(u'/', 3) << "first frame"
+                                  << ScrollRun::percentiles(frame).section(u'/', 0, 0) << ScrollRun::percentiles(frame).section(u'/', 3)
+                                  << "done" << ScrollRun::percentiles(settled).section(u'/', 0, 0)
+                                  << ScrollRun::percentiles(settled).section(u'/', 3) << "CPU"
+                                  << ScrollRun::percentiles(cpu).section(u'/', 0, 0);
+            };
+            for (const char *name : {"home", "history", "writing", "models", "vocabulary"}) {
+                // From another page each time.
+                const QString page = QString::fromLatin1(name);
+                timeOpening(page, [&] { goSettled(page == u"home" ? QStringLiteral("writing") : QStringLiteral("home")); },
+                            [&] { navigation->go(page); }, alone);
+                if (QTest::currentTestFailed()) {
+                    return;
+                }
+            }
+            timeOpening(QStringLiteral("models service panel"), [&] { goSettled(QStringLiteral("home")); goSettled(QStringLiteral("models")); },
+                        [&] { navigation->goToRow(QStringLiteral("models"), QStringLiteral("service:claude")); },
+                        [&] {
+                            QQuickItem *panel = findItem(main->contentItem(), QStringLiteral("servicePanel"));
+                            return panel && panel->property("shown").toBool();
+                        });
+            const auto dialogShown = [&] {
+                QQuickItem *dialog = findItem(main->contentItem(), QStringLiteral("settingsDialog"));
+                return dialog && dialog->isVisible() && dialog->opacity() == 1;
+            };
+            timeOpening(QStringLiteral("settings dialog"),
+                        [&] {
+                            navigation->closeDialog();
+                            QVERIFY(QTest::qWaitFor([&] {
+                                QQuickItem *dialog = findItem(main->contentItem(), QStringLiteral("settingsDialog"));
+                                return !dialog || !dialog->isVisible();
+                            }, 5000));
+                            goSettled(QStringLiteral("home"));
+                        },
+                        [&] { navigation->openSettings(); }, dialogShown);
+            navigation->closeDialog();
+        }
+        if (mode == u"switch") {
+            return;
+        }
+
         for (const char *name : {"home", "writing", "models", "vocabulary"}) {
             navigation->go(QString::fromLatin1(name));
             // The page left behind keeps its scroll view until its
             // transition ends; take the new page's only once it is alone.
-            const auto scrollViews = [main] {
-                QList<QQuickItem *> found;
-                QList<QQuickItem *> items{main->contentItem()};
-                while (!items.isEmpty()) {
-                    QQuickItem *item = items.takeLast();
-                    items += item->childItems();
-                    if (item->objectName() == u"pageScroll") {
-                        found.append(item);
-                    }
-                }
-                return found;
-            };
             QTRY_COMPARE(scrollViews().size(), 1);
             QTest::qWait(kSettleMs);
             view = scrollViews().value(0);
