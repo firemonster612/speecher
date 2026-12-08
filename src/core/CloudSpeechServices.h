@@ -123,7 +123,9 @@ struct CloudSpeechService {
     // A GET listing the service's models, the same as checkPath or another
     // path; empty where the service lists none for speech.
     QString modelsPath;
-    // A listed model is a speech model when its id holds one of these.
+    // A listed model is offered when its id holds one of these: the models
+    // the fields above reach. One that only streams (realtime, live) never
+    // is, as it takes no file.
     QStringList modelsFilter;
     // Where a person makes a key.
     QString keyUrl;

@@ -757,6 +757,44 @@ private slots:
         QVERIFY(headersOf(server.requests.first()).contains("authorization: bearer gsk_1\r\n"));
     }
 
+    // A listed model is offered only where the row's request reaches it:
+    // OpenAI's older models read other fields, and a realtime model takes no
+    // file.
+    void aListedModelIsOfferedOnlyWhereTheRequestFitsIt_data()
+    {
+        QTest::addColumn<QString>("id");
+        QTest::addColumn<QByteArray>("route");
+        QTest::addColumn<QByteArray>("listing");
+        QTest::addColumn<QStringList>("offered");
+        QTest::newRow("openai-api")
+            << QStringLiteral("openai-api") << QByteArray("GET /v1/models")
+            << json("{\"data\":[{\"id\":\"whisper-1\"},{\"id\":\"gpt-4o-transcribe\"},{\"id\":\"gpt-4o-mini-transcribe\"},"
+                    "{\"id\":\"gpt-4o-transcribe-diarize\"},{\"id\":\"gpt-live-transcribe\"},{\"id\":\"gpt-transcribe\"}]}")
+            << QStringList{"gpt-transcribe"};
+        QTest::newRow("mistral")
+            << QStringLiteral("mistral") << QByteArray("GET /v1/models")
+            << json("{\"data\":[{\"id\":\"voxtral-mini-transcribe-3\"},{\"id\":\"voxtral-mini-transcribe-realtime-3\"},"
+                    "{\"id\":\"voxtral-small-transcribe-3\"}]}")
+            << QStringList{"voxtral-mini-transcribe-3", "voxtral-small-transcribe-3"};
+        QTest::newRow("gemini") << QStringLiteral("gemini") << QByteArray("GET /v1beta/models")
+                                << json("{\"models\":[{\"name\":\"models/gemini-3.5-transcribe\"},"
+                                        "{\"name\":\"models/gemini-3.5-transcribe-live\"}]}")
+                                << QStringList{"gemini-3.5-transcribe"};
+    }
+
+    void aListedModelIsOfferedOnlyWhereTheRequestFitsIt()
+    {
+        QFETCH(QString, id);
+        QFETCH(QByteArray, route);
+        QFETCH(QByteArray, listing);
+        QFETCH(QStringList, offered);
+        FakeServer server;
+        server.route(route, httpResponse("200 OK", "application/json", listing));
+        const EndpointCheck check = checkCloudSpeechService(*findCloudSpeechService(id), server.origin(), QStringLiteral("k"));
+        QVERIFY(check.ok);
+        QCOMPARE(check.models, offered);
+    }
+
     // A service whose listing needs no key is checked elsewhere, and one
     // with no GET at all is sent a short silence.
     void theCheckProvesTheKeyWhereTheServiceAllows()

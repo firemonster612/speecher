@@ -56,7 +56,9 @@ QList<CloudSpeechService> buildServices()
         .promptField = QStringLiteral("prompt"),
         .checkPath = QStringLiteral("/v1/models"),
         .modelsPath = QStringLiteral("/v1/models"),
-        .modelsFilter = {QStringLiteral("transcribe"), QStringLiteral("whisper")},
+        // Only gpt-transcribe reads the fields above; whisper-1 and the
+        // gpt-4o models read `language` and shut down on 2027-02-26.
+        .modelsFilter = {QStringLiteral("gpt-transcribe")},
         .keyUrl = QStringLiteral("https://platform.openai.com/api-keys"),
         .wordErrorRate = 3.31,
     });

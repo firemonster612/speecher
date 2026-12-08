@@ -11,6 +11,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QUrl>
 
 #include <algorithm>
@@ -36,6 +37,16 @@ EndpointCheck checkFromListing(const HttpResult &result, const QString &url)
         return {true, QStringLiteral("Connected. The server does not list its models; type one."), {}};
     }
     return {true, QStringLiteral("Connected. Models available: %1.").arg(models.size()), models};
+}
+
+// A listed model that only streams over a socket, such as
+// "voxtral-mini-transcribe-realtime-3" or "gemini-3.5-transcribe-live", so
+// it takes no file.
+bool isRealtimeOnly(const QString &modelId)
+{
+    static const QRegularExpression separators(QStringLiteral("[-_/.:]"));
+    const QStringList words = modelId.toLower().split(separators);
+    return words.contains(QStringLiteral("realtime")) || words.contains(QStringLiteral("live"));
 }
 
 } // namespace
@@ -136,10 +147,10 @@ EndpointCheck checkCloudSpeechService(const CloudSpeechService &service, const Q
             if (!service.modelPrefix.isEmpty() && id.startsWith(service.modelPrefix)) {
                 id = id.mid(service.modelPrefix.size());
             }
-            const bool speech = service.modelsFilter.isEmpty()
+            const bool fits = service.modelsFilter.isEmpty()
                 || std::ranges::any_of(service.modelsFilter,
                                        [&id](const QString &part) { return id.contains(part, Qt::CaseInsensitive); });
-            if (speech) models.append(id);
+            if (fits && !isRealtimeOnly(id)) models.append(id);
         }
     }
     if (models.isEmpty()) {
