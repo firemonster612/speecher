@@ -20,7 +20,7 @@ var rows = [
       keywords: "microphone input device source headset usb default missing" },
     { id: "microphoneTest", page: "audio", section: "Input", kind: "custom",
       label: "Test microphone", help: "Speak and watch the level to check that the microphone hears you.",
-      startLabel: "Start test", startingLabel: "Starting…", stopLabel: "Stop test", retryLabel: "Try again",
+      startLabel: "Start test", startingLabel: "Starting…", stopLabel: "Stop test",
       listeningText: "Listening to %1", noMicrophoneText: "No microphone found",
       accessOffText: "Microphone access is off.",
       notHeardText: "Not heard yet",

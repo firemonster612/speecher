@@ -10,7 +10,6 @@ Caret 1.0 Caret.qml
 CheckBox 1.0 CheckBox.qml
 Chip 1.0 Chip.qml
 ChoiceCard 1.0 ChoiceCard.qml
-CompactChoice 1.0 CompactChoice.qml
 CopyButton 1.0 CopyButton.qml
 DiffText 1.0 DiffText.qml
 Disclosure 1.0 Disclosure.qml

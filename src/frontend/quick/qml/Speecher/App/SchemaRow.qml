@@ -47,7 +47,7 @@ SettingRow {
         sourceComponent: {
             switch (root.spec.kind) {
             case "toggle": return toggle
-            // Segments for two to four options, as CompactChoice picks.
+            // Segments for two to four options, a Select for more.
             case "choice": return root.shownAs === "cards" ? cards
                                 : root.shownAs === "language" ? language
                                 : root.shownAs === "select" || root._options.length > 4 ? select : segmented
