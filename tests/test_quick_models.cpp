@@ -144,7 +144,11 @@ QtObject {
         target: Toaster
         function onPosted(posted) { harness.toast = posted }
     }
-    function press(text) { harness.toast.actions.find(a => a.text === text).action() }
+    // A toast's buttons, as Toast shows them: actions, or the one actionText names.
+    function press(text) {
+        const buttons = toast.actions.length ? toast.actions : [{ text: toast.actionText, action: toast.action }]
+        buttons.find(a => a.text === text).action()
+    }
 }
 )",
                           QUrl());

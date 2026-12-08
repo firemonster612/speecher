@@ -54,7 +54,10 @@ QtObject {
         _save(role, snapshot.entries, snapshot.local)
         Toaster.show(t.restored)
     }
-    function _undo(role, snapshot) { return { text: Words.undo, action: () => choice.restore(role, snapshot) } }
+    // Toasts text with Undo, which puts the order back as snapshot holds it.
+    function _toast(role, text, snapshot) {
+        Toaster.show(text, { actionText: Words.undo, action: () => choice.restore(role, snapshot) })
+    }
     function _name(role, service, model) { return ModelText.modelName(role, service, model) || ModelText.serviceOf(role, service).label }
 
     // What a choice needs before it can run: download, pull, signIn, setUp
@@ -138,37 +141,37 @@ QtObject {
         _save(role, [_entry(role, service, model)].concat(others), _localModel(role, service, model))
         const name = _name(role, service, model)
         if (!oldName) {
-            Toaster.show(t.nowInUse(name), { actions: [_undo(role, before)] })
+            _toast(role, t.nowInUse(name), before)
             return
         }
         const keep = { text: t.keepAsBackup, action: () => {
             const now = ModelText.entries(role)
             choice._save(role, now.slice(0, 1).concat([old], now.slice(1).filter(e => e.service !== old.service)), "")
-            Toaster.show(t.isFirstBackup(oldName), { actions: [choice._undo(role, before)] })
+            choice._toast(role, t.isFirstBackup(oldName), before)
         } }
-        Toaster.show(t.leftOrder(t.nowInUse(name), oldName), { actions: [keep, _undo(role, before)] })
+        Toaster.show(t.leftOrder(t.nowInUse(name), oldName),
+                     { actions: [keep, { text: Words.undo, action: () => choice.restore(role, before) }] })
     }
     // The service joins the end of the order with this model.
     function _append(role, service, model) {
         const before = _snapshot(role)
         _save(role, before.entries.filter(e => e.service !== service).concat([_entry(role, service, model)]),
               _localModel(role, service, model))
-        Toaster.show(t.isBackup(_name(role, service, model)), { actions: [_undo(role, before)] })
+        _toast(role, t.isBackup(_name(role, service, model)), before)
     }
     // The service's entry takes this model and keeps its place.
     function _replaceModel(role, service, model) {
         const before = _snapshot(role)
         _save(role, before.entries.map(e => e.service === service ? Object.assign({}, e, _entry(role, service, model)) : e),
               _localModel(role, service, model))
-        Toaster.show(t.isModelOf(_name(role, service, model), ModelText.groupLabel(role, service)),
-                     { actions: [_undo(role, before)] })
+        _toast(role, t.isModelOf(_name(role, service, model), ModelText.groupLabel(role, service)), before)
     }
     function removeBackup(role, service) {
         const before = _snapshot(role)
         if (before.entries.length < 2) return
         const name = ModelText.entryName(role, service)
         _save(role, before.entries.filter(e => e.service !== service), "")
-        Toaster.show(t.leftBackups(name), { actions: [_undo(role, before)] })
+        _toast(role, t.leftBackups(name), before)
     }
     // Edit order's drag, arrows and remove: the services in a new order,
     // each keeping its choices.
@@ -185,7 +188,7 @@ QtObject {
         const text = gone && newFirst ? t.leftOrder(first, ModelText.entryName(role, gone.service))
                    : gone ? t.leftBackups(ModelText.entryName(role, gone.service))
                    : newFirst ? first : t.reordered
-        Toaster.show(text, { actions: [_undo(role, before)] })
+        _toast(role, text, before)
     }
     // Saves one field of one service's entry in a job's order, the rest as
     // they are. A model typed for a service the order lacks adds the
