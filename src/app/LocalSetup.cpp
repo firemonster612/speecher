@@ -675,6 +675,7 @@ LiveFacts LocalSetup::liveFacts(const AppSettings &draft) const
             && it->key == cloudServiceKey(draft.speech, it.key())) {
             facts.cloudChecks.insert(it.key(), {it->state.checking ? QString() : it->state.result.message,
                                                 it->state.checking, it->state.result.ok,
+                                                it->state.result.failure, it->state.result.httpStatus,
                                                 it->state.result.models});
         }
     }

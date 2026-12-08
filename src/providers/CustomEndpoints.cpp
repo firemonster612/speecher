@@ -110,10 +110,12 @@ EndpointCheck checkCloudSpeechService(const CloudSpeechService &service, const Q
         result = blockingGet(authorized(service.checkPath), timeoutMs);
     }
     if (result.status == 0) {
-        return {false, QStringLiteral("Could not reach %1: %2").arg(service.label, result.error), {}};
+        return {false, QStringLiteral("Could not reach %1: %2").arg(service.label, result.error), {},
+                CloudCheckFailure::Unreachable};
     }
     if (result.status == 401 || result.status == 403) {
-        return {false, QStringLiteral("%1 refused the API key (HTTP %2).").arg(service.label).arg(result.status), {}};
+        return {false, QStringLiteral("%1 refused the API key (HTTP %2).").arg(service.label).arg(result.status), {},
+                CloudCheckFailure::KeyRefused, result.status};
     }
     if (!isSuccess(result.status)) {
         return {false,
@@ -121,7 +123,9 @@ EndpointCheck checkCloudSpeechService(const CloudSpeechService &service, const Q
                     .arg(service.label)
                     .arg(result.status)
                     .arg(serverErrorMessage(result.body, result.error)),
-                {}};
+                {},
+                CloudCheckFailure::ServiceError,
+                result.status};
     }
     QStringList models;
     if (!service.modelsPath.isEmpty()) {

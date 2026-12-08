@@ -2,6 +2,7 @@
 
 #include "core/CloudSpeechServices.h"
 #include "core/EndpointSettings.h"
+#include "core/ProviderReadiness.h"
 
 #include <QByteArray>
 #include <QStringList>
@@ -15,6 +16,10 @@ struct EndpointCheck {
     QString message;
     // The server's models, for the model picker; empty when it lists none.
     QStringList models;
+    // A cloud service's failed check: why, and the HTTP status it answered
+    // with, 0 for none.
+    CloudCheckFailure failure = CloudCheckFailure::None;
+    int httpStatus = 0;
 };
 
 // Blocking, a few seconds at most; run them through runProviderProbe.

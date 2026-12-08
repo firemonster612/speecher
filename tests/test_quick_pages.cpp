@@ -2640,10 +2640,24 @@ private slots:
                  settings.setCloudAddress(groq, server.origin());
                  QTRY_VERIFY(item(QStringLiteral("cloudTestButton"))->property("enabled").toBool());
                  QCOMPARE(check(), (std::pair{QStringLiteral("Connected. Models available: 1."), QStringLiteral("positive")}));
-                 QCOMPARE(check(), (std::pair{QStringLiteral("Groq refused the API key (HTTP 401)."), QStringLiteral("negative")}));
-                 const auto [text, tone] = check();
-                 QVERIFY2(text.startsWith(QStringLiteral("Groq answered HTTP 404")), qPrintable(text));
-                 QCOMPARE(tone, QStringLiteral("negative"));
+                 // A failure reads in words: one sentence in the Connection
+                 // row, a few words in the group's heading and the panel's.
+                 const auto heading = [&] {
+                     return std::pair{speechGroup(groq)->property("groupState").value<QJSValue>().property(QStringLiteral("text")).toString(),
+                                      panel->property("status").toString()};
+                 };
+                 QCOMPARE(check(), (std::pair{QStringLiteral("Groq refused the API key. Check the key, or make a new one."),
+                                              QStringLiteral("negative")}));
+                 QCOMPARE(heading(), (std::pair{QStringLiteral("Key refused"), QStringLiteral("Key refused")}));
+                 QCOMPARE(check(), (std::pair{QStringLiteral("Groq has nothing at this address (HTTP 404). Check the server address."),
+                                              QStringLiteral("negative")}));
+                 QCOMPARE(heading(), (std::pair{QStringLiteral("Connection failed"), QStringLiteral("Connection failed")}));
+                 // Nothing listens on port 1.
+                 settings.setCloudAddress(groq, QStringLiteral("http://127.0.0.1:1"));
+                 QTRY_VERIFY(item(QStringLiteral("cloudTestButton"))->property("enabled").toBool());
+                 QCOMPARE(check(), (std::pair{QStringLiteral("Speecher couldn't reach Groq. Check your internet connection and the server address."),
+                                              QStringLiteral("negative")}));
+                 QCOMPARE(heading(), (std::pair{QStringLiteral("Connection failed"), QStringLiteral("Connection failed")}));
              }},
             {QStringLiteral("cloud two added"), [&] {
                  QMetaObject::invokeMethod(panel, "close");

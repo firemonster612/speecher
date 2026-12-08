@@ -59,8 +59,23 @@ QtObject {
     function cloudModels(s) { return s.models.length ? s.models : [{ id: "", label: s.label, default: true }] }
     // A cloud service's model by id, by its label where the service lists it.
     function cloudModelLabel(s, model) { return (cloudModels(s).find(m => m.id === model) || { label: model }).label }
-    // A cloud service's Test connection as StatusText shows it.
-    function cloudCheck(s) { return endpointCheck(s.check) }
+    // A cloud service's Test connection as StatusText shows it, a failure
+    // in words.
+    function cloudCheck(s) {
+        const shown = endpointCheck(s.check)
+        return s.check.failure ? Object.assign(shown, { text: cloudCheckFailure(s) }) : shown
+    }
+    // What a failed check found, and what to try.
+    function cloudCheckFailure(s) {
+        const name = s.label
+        const http = " (HTTP " + s.check.httpStatus + ")."
+        if (s.check.failure === "keyRefused") return name + " refused the API key. Check the key, or make a new one."
+        if (s.check.failure === "unreachable") return "Speecher couldn't reach " + name + ". Check your internet connection and the server address."
+        if (s.check.httpStatus === 404) return name + " has nothing at this address" + http + " Check the server address."
+        if (s.check.httpStatus === 429) return name + " is getting too many requests" + http + " Try again in a minute."
+        if (s.check.httpStatus >= 500) return name + " had a problem on its side" + http + " Try again later."
+        return name + " answered with an error" + http + " Try again later."
+    }
     // Whether its check sends audio: the one with no request that proves a
     // key without transcribing (AssemblyAI).
     function checkSendsAudio(id) { return id === "assemblyai" }
@@ -82,6 +97,8 @@ QtObject {
         otherAddress: "Use another server address",
         otherAddressHelp: "For a regional host. Leave empty for the service's own.",
         connection: "Connection",
+        keyRefused: "Key refused",
+        connectionFailed: "Connection failed",
         test: "Test connection",
         sendsAudio: "Sends a moment of silence to check the key.",
         remove: "Remove service",
@@ -147,6 +164,8 @@ QtObject {
         if (provider.state === "ready") return "Ready"
         if (provider.state === "noKey") return noKey
         if (provider.state === "noServer" && isCloud(provider.id)) return noAddress
+        if (provider.state === "checkFailed" && isCloud(provider.id))
+            return cloud(provider.id).check.failure === "keyRefused" ? cloudText.keyRefused : cloudText.connectionFailed
         if (provider.signInChecking) return checking
         if (provider.state === "unknown")
             return (provider.signInCheckFailure || (provider.signsIn ? signInUnknown : notChecked)).replace(/\.$/, "")

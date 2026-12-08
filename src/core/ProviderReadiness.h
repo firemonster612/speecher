@@ -39,6 +39,12 @@ struct LocalGpu {
     QString description;
 };
 
+// Why a cloud service's connection check failed, for the UI to word: no
+// answer came, the key was refused (HTTP 401 or 403), or the service
+// answered with another error. None for a check that passed or sent no
+// request (no key or address yet).
+enum class CloudCheckFailure { None, Unreachable, KeyRefused, ServiceError };
+
 // A cloud speech service's last connection check, for the address and key
 // the settings hold now.
 struct CloudCheckFacts {
@@ -46,6 +52,9 @@ struct CloudCheckFacts {
     QString status;
     bool checking = false;
     bool ok = false;
+    CloudCheckFailure failure = CloudCheckFailure::None;
+    // The HTTP status the service answered with, 0 for none.
+    int httpStatus = 0;
     // The speech models it listed, which replace the row's own.
     QStringList models;
 };

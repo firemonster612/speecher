@@ -179,6 +179,21 @@ QVariantMap endpointEntry(const QString &status, bool checking, bool ok, const Q
     };
 }
 
+QString cloudCheckFailureName(CloudCheckFailure failure)
+{
+    switch (failure) {
+    case CloudCheckFailure::None:
+        return {};
+    case CloudCheckFailure::Unreachable:
+        return QStringLiteral("unreachable");
+    case CloudCheckFailure::KeyRefused:
+        return QStringLiteral("keyRefused");
+    case CloudCheckFailure::ServiceError:
+        return QStringLiteral("serviceError");
+    }
+    return {};
+}
+
 // A cloud speech service as Models.cloudServices lists it; report is its
 // readiness, rating its bars, if any.
 QVariantMap cloudServiceEntry(const CloudSpeechService &service, const AppSettings &settings, const LiveFacts &facts,
@@ -221,6 +236,8 @@ QVariantMap cloudServiceEntry(const CloudSpeechService &service, const AppSettin
              {QStringLiteral("checking"), check.checking},
              {QStringLiteral("ok"), check.ok && !check.checking},
              {QStringLiteral("status"), check.status},
+             {QStringLiteral("failure"), cloudCheckFailureName(check.failure)},
+             {QStringLiteral("httpStatus"), check.httpStatus},
          }},
     };
 }

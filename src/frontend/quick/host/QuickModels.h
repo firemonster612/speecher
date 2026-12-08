@@ -59,8 +59,11 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
     // person makes a key. needsAddress says it has no address of its own
     // (Azure), and address is the one the person set, empty for the
     // service's own. takesVocabulary says whether it gets the Vocabulary.
-    // check is its Test connection: {checked, checking, ok, status}, for the
-    // address and key it has now; status is core's verdict.
+    // check is its Test connection: {checked, checking, ok, status, failure,
+    // httpStatus}, for the address and key it has now; status is core's
+    // verdict, failure why a check that sent a request failed (unreachable,
+    // keyRefused or serviceError, else empty) and httpStatus the status the
+    // service answered with, 0 for none.
     Q_PROPERTY(QVariantList cloudServices READ cloudServices NOTIFY changed)
     // By provider id, for those with one: {bars: [{measure, value}], ratedModel}.
     // measure is accuracy, quality or speed, value out of 10 or null.
