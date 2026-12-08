@@ -34,11 +34,15 @@ FocusScope {
              icon: Schema.page("history").icon, trail: Schema.trail("history") }]
         : []
     // The person's Apps, found by name or what they are recognized by, and
-    // landing on their row on Apps (AppRow's appentry:<id>).
+    // the App Types, landing on their rows on Writing (AppRow's
+    // appentry:<id> and apptype:<id>).
     readonly property var _apps: Apps.entries.map(e => ({
-        type: "app", id: "appentry:" + e.id, page: "apps", section: Schema.apps.t.types,
+        type: "app", id: "appentry:" + e.id, page: "writing", section: Schema.apps.t.yourApps,
         label: e.name, keywords: e.ids.join(" ") + " app"
-    }))
+    })).concat(Apps.types.map(o => ({
+        type: "app", id: "apptype:" + o.id, page: "writing", section: Schema.apps.t.yourApps,
+        label: Schema.apps.type(o.id, Apps.types).label, keywords: "app type " + (Schema.apps.type(o.id, Apps.types).examples || "")
+    })))
     // The Vocabulary's entries, found by what they spell, replace or write,
     // and landing on their row, which opens them (VocabularyRow's vocab:<id>).
     readonly property var _vocabulary: Library.vocabulary.map(e => ({
@@ -46,12 +50,12 @@ FocusScope {
         label: e.term, keywords: [e.replacement, e.context].join(" ")
     }))
     // The Writing Profiles and your rules, found by name and landing on them
-    // on Writing profiles (profile:<id>, rule:<id>).
+    // on Writing (profile:<id>, rule:<id>).
     readonly property var _library: Library.profiles.map(p => ({
-        type: "profile", id: "profile:" + p.id, page: "profiles", section: Schema.row("writingProfileBehavior").section,
+        type: "profile", id: "profile:" + p.id, page: "writing", section: Schema.row("writingProfileBehavior").section,
         label: p.name, keywords: "writing profile " + Library.profileSummary(p)
     })).concat(Library.rules.map(r => ({
-        type: "rule", id: "rule:" + r.id, page: "profiles", section: Schema.row("yourRules").section,
+        type: "rule", id: "rule:" + r.id, page: "writing", section: Schema.row("yourRules").section,
         label: r.name, keywords: "rule " + r.instruction
     })))
     // How many results are pages and settings: Search History is an offer

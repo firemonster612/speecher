@@ -7,10 +7,11 @@ import Speecher.Wording
 import Speecher.App
 
 // One Writing Profile's settings: where it's used and the vocabulary limited
-// to it, its cleanup level with a
+// to it, its cleanup level (the default Writing sets, or its own) with a
 // preview of what that level does, its tone, output language, the rules it
 // turns on, and the services it may pick for itself. Edits go out through
-// edited(), ruleSwitched() and rulesReset(); the page writes them.
+// edited(), ruleSwitched() and rulesReset(), and Duplicate, Delete and a
+// press on an app it's used in through their signals; the page acts on them.
 //
 // In run mode it is what one run (a Transcribe batch) changes of its
 // profile: only cleanup, tone and the services show, each starting "Same as
@@ -40,6 +41,9 @@ Column {
     property string refusal
     signal edited(var patch)
     signal deleteRequested()
+    signal duplicateRequested()
+    // One of the Apps and App Types it's used in, by its landing id.
+    signal appPicked(string id)
     signal ruleSwitched(string rule, bool on)
     signal rulesReset()
     signal newRuleRequested()
@@ -70,7 +74,9 @@ Column {
     // Where a service the profile or run leaves alone comes from, and what
     // it is there.
     readonly property string speechPlace: runMode ? inherited.speechPlace : Schema.page("speech").title
-    readonly property string refinementPlace: runMode ? inherited.refinementPlace : Schema.page("refinement").title
+    // The page that puts the cleanup services in order.
+    readonly property string refinementOrderPage: Schema.page(Schema.row("refinementServices").page).title
+    readonly property string refinementPlace: runMode ? inherited.refinementPlace : refinementOrderPage
     readonly property string inheritedSpeech: runMode ? inherited.speech : ModelText.mainSpeech
     readonly property string inheritedRefiner: runMode ? inherited.refinement : ModelText.mainRefiner
     function speechModelName(model) { return (ModelText.catalogModel(model) || { name: model }).name || Library.profilesText.serviceDefault }
@@ -85,7 +91,7 @@ Column {
         : Words.sameAs(Schema.page("speech").title, speechModelName(ModelText.entry("speech", modelSpeech).model || ""))
     readonly property string inheritedRefinementModel: runMode && refiner.id === inheritedRefiner
         ? Words.sameAs(refinementPlace, inherited.refinementModel || Library.profilesText.serviceDefault)
-        : Words.sameAs(Schema.page("refinement").title, ModelText.refinementModel(refiner.id) || Library.profilesText.serviceDefault)
+        : Words.sameAs(refinementOrderPage, ModelText.refinementModel(refiner.id) || Library.profilesText.serviceDefault)
     // The language the Spoken Language names, for why a service is skipped.
     readonly property string spokenLanguageName: (Schema.row("spokenLanguage").options.find(o => o.id === Settings.values.spokenLanguage)
                                                   || { label: "" }).label
@@ -113,7 +119,7 @@ Column {
         // A run's changes are one run's throughout.
         if (runMode || profile.id === _shownId) return
         refusal = ""
-        _shownId = profile.id
+        _shownId = profile.id || ""
         if (!swapIn.running) { opacity = 0.2; slide.x = 10 * Theme.movement }
         swapIn.restart()
     }
@@ -137,7 +143,7 @@ Column {
             height: headCol.implicitHeight
             Column {
                 id: headCol
-                width: parent.width - deleteButton.width - Theme.space4
+                width: parent.width - headActions.width - Theme.space4
                 spacing: Theme.space2
                 Txt {
                     visible: !!editor.profile.builtIn
@@ -171,7 +177,7 @@ Column {
                             required property var modelData
                             text: modelData.name
                             iconName: modelData.typeIcon
-                            onActivated: Navigation.follow("apps", modelData.id)
+                            onActivated: editor.appPicked(modelData.id)
                         }
                     }
                 }
@@ -190,16 +196,26 @@ Column {
                 }
                 Txt { text: Words.savesAsYouGo; variant: "small"; tone: "tertiary" }
             }
-            Button {
-                id: deleteButton
+            Row {
+                id: headActions
                 anchors.right: parent.right
-                visible: !editor.profile.builtIn
-                text: Words.delete_
-                iconName: "trash-2"
-                variant: "danger"
-                size: "small"
-                enabled: !editor.confirmingDelete
-                onClicked: editor.confirmingDelete = true
+                spacing: Theme.space2
+                Button {
+                    objectName: "profileDuplicate"
+                    text: Library.profilesText.duplicate
+                    iconName: "copy"
+                    size: "small"
+                    onClicked: editor.duplicateRequested()
+                }
+                Button {
+                    visible: !editor.profile.builtIn
+                    text: Words.delete_
+                    iconName: "trash-2"
+                    variant: "danger"
+                    size: "small"
+                    enabled: !editor.confirmingDelete
+                    onClicked: editor.confirmingDelete = true
+                }
             }
         }
         InlineConfirm {
@@ -225,15 +241,19 @@ Column {
         Column {
             width: parent.width
             spacing: Theme.space3
-            CompactChoice {
-                visible: !editor.runMode
-                width: parent.width
-                stretch: true
-                options: editor.levels
-                currentId: editor.level.id
+            // The level Writing sets for every profile, or its own; a run's
+            // starts from its profile's.
+            InheritSelect {
+                objectName: "profileCleanupLevel"
+                inheritedText: editor.runMode
+                    ? Words.sameAs(editor.inherited.profileName || "", Library.levelLabel(editor.inherited.cleanupLevel))
+                    : Words.sameAs(Schema.page("writing").title, Library.levelLabel(Settings.values.cleanupLevel))
+                choices: editor.levels
+                currentId: (editor.runMode ? editor.profile.cleanupLevel : editor.profile.cleanup) || ""
                 onChosen: id => editor.edited({ cleanup: id })
             }
-            // The built-in rules the profile switched away from its level.
+            // The built-in rules the profile switched away from its level,
+            // which a new level resets.
             Reveal {
                 open: !editor.runMode && editor.profile.changedRules > 0
                 LinkedText {
@@ -243,15 +263,9 @@ Column {
                     link: Library.rulesText.reset
                     variant: "small"
                     tone: "secondary"
+                    wrapMode: Text.WordWrap
                     onActivated: editor.rulesReset()
                 }
-            }
-            InheritSelect {
-                visible: editor.runMode
-                inheritedText: Words.sameAs(editor.inherited.profileName || "", Library.levelLabel(editor.inherited.cleanupLevel))
-                choices: editor.levels
-                currentId: editor.profile.cleanupLevel || ""
-                onChosen: id => editor.edited({ cleanup: id })
             }
             // The level's sample sentence, quoted beside a rule.
             Item {

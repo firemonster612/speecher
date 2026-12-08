@@ -30,6 +30,7 @@ InheritSelect 1.0 InheritSelect.qml
 InlineConfirm 1.0 InlineConfirm.qml
 InlineForm 1.0 InlineForm.qml
 InputFrame 1.0 InputFrame.qml
+JumpBar 1.0 JumpBar.qml
 KeyCap 1.0 KeyCap.qml
 KeyCombo 1.0 KeyCombo.qml
 LanguagePopover 1.0 LanguagePopover.qml

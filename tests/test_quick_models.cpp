@@ -11,6 +11,7 @@
 #include "core/SettingsStore.h"
 #include "core/settings/SettingsKeys.h"
 #include "frontend/quick/host/QuickAccounts.h"
+#include "frontend/quick/host/QuickApps.h"
 #include "frontend/quick/host/QuickAudio.h"
 #include "frontend/quick/host/QuickLibrary.h"
 #include "frontend/quick/host/QuickModels.h"
@@ -528,10 +529,7 @@ private slots:
         QTest::addColumn<QString>("orderRow");
         QTest::newRow("pages/SpeechPage") << QStringLiteral("pages/SpeechPage") << QStringLiteral("speechServiceOrder")
                                           << QStringLiteral("speechServices");
-        QTest::newRow("pages/RefinementPage") << QStringLiteral("pages/RefinementPage")
-                                              << QStringLiteral("refinementServiceOrder")
-                                              << QStringLiteral("refinementServices");
-        for (const char *page : {"pages/ServicesPage", "pages/ModelsPage", "setup/TranscriptionStep",
+        for (const char *page : {"pages/WritingPage", "pages/ServicesPage", "pages/ModelsPage", "setup/TranscriptionStep",
                                  "setup/RefinementStep"}) {
             QTest::newRow(page) << QString::fromLatin1(page) << QString() << QString();
         }
@@ -551,6 +549,8 @@ private slots:
         // them.
         test::SystemSingletons system(&controller);
         QuickAudio audio(&controller, nullptr, [] { return QList<AudioInputDeviceInfo>{}; });
+        // Writing reads Apps for the apps each profile is used in.
+        QuickApps apps(&controller);
         // Their key rows read Accounts, which the host always makes. Its
         // keyring reads fail at once, so none is left waiting on this thread
         // when it goes.

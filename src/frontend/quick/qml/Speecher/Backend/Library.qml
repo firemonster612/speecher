@@ -131,12 +131,15 @@ LibraryLists {
         noRules: "No rules of your own",
         rulesEmpty: "Write down something refinement should always do, such as how you sign off, then turn it on in the profiles that need it.",
         skipped: "Cleanup None skips refinement, so rules have no effect.",
-        customPrompt: "Your custom system prompt on Refinement replaces the built-in rules. Tone and your rules still apply.",
+        customPrompt: "Your custom system prompt on Writing replaces the built-in rules. Tone and your rules still apply.",
         reset: "Reset"
     })
     // The cleanup line of a profile that changed built-in rules, ending in
-    // the link that resets them: "Medium, 2 changed. Reset".
-    function levelChanged(level, changed) { return level + ", " + changed + " changed. " + rulesText.reset }
+    // the link that resets them: "2 rules changed from Medium. Another
+    // level resets them. Reset".
+    function levelChanged(level, changed) {
+        return Words.count(changed, "rule", "rules") + " changed from " + level + ". Another level resets them. " + rulesText.reset
+    }
 
     // The question before deleting a profile, and what deleting it changes.
     function profileDeleteQuestion(name) { return "Delete " + name + "?" }
@@ -149,12 +152,13 @@ LibraryLists {
     // editor's.
     readonly property var profilesText: ({
         addProfile: "Add profile",
+        duplicate: "Duplicate",
         newProfile: "New profile",
         unused: "No app or app type uses it yet.",
         name: "Name",
         toneSkipped: "Cleanup None skips refinement, so tone has no effect.",
         languageHelp: "Writes in this language, whatever you speak. Pick one or type any language, regional varieties too.",
-        noRefiner: "Clean up my words is off on Refinement, so this profile's cleanup and output language have no effect.",
+        noRefiner: "Cleanup is off on Writing, so this profile's cleanup and output language have no effect.",
         everyProfile: "As for every profile.",
         // The services disclosure's trailing text: what it changes, or what
         // it is the same as.

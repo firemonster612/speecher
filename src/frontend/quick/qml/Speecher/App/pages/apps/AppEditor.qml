@@ -7,11 +7,11 @@ import Speecher.Wording
 import Speecher.App
 import "../text"
 
-// One App's or one App Type's settings, as rows on a wash under its row:
-// for an App what it is recognized by (with Edit), its type, writing
-// profile, Pasting, paste keys and History, each starting "Same as …" until
-// changed, the vocabulary limited to it, and Remove app; for an App Type its
-// writing profile, Pasting, paste keys and History, after the apps Speecher
+// One App's or one App Type's settings, as rows on a wash under its row
+// (whose Writes with is its writing profile): for an App what it is
+// recognized by (with Edit), its type, Pasting, paste keys and History, each
+// starting "Same as …" until changed, the vocabulary limited to it, and
+// Remove app; for an App Type its Pasting, paste keys and History, after the apps Speecher
 // puts in it that have nothing of their own, each picked to give it its
 // own (adopted). Pasting is "Same as …"
 // or its own steps, the Pasting page's step rows with their help, needs and
@@ -32,7 +32,6 @@ Item {
     readonly property bool isCustom: isType && !!entry.custom
     readonly property bool hasApps: Apps.entries.some(e => e.effective.type === entry.id)
     readonly property bool isOther: isType && entry.id === "general"
-    readonly property string otherProfile: (Apps.types.find(o => o.id === "general") || { profile: "" }).profile
     // The type that decides what an App follows.
     readonly property var appType: Library.appType(isType ? entry.id : (entry.effective || {}).type)
     // The Pasting page's steps, as { insert, press, keep }.
@@ -49,15 +48,7 @@ Item {
         return from === "terminal" ? Library.appType("terminal").label : appType.label
     }
     // "Same as …" for each of an App's own values, by where the value would
-    // come from without it; an App Type's profile is Other apps' profile.
-    function inheritedProfile() {
-        if (isType) return Words.sameAs(Schema.apps.otherAppsProfile, Library.profileName(otherProfile))
-        const inherited = entry.inherited || {}
-        const name = Library.profileName(inherited.profile || "")
-        return inherited.profileFrom === "type" ? Words.sameAs(appType.label, name)
-             : inherited.profileFrom === "fallback" ? Words.sameAs(Schema.apps.otherAppsProfile, name)
-             : t.automatic(name)
-    }
+    // come from without it.
     function inheritedSteps() {
         if (isType) return Words.sameAs(t.pastingPage, Schema.pasting.stepsText(pageSteps))
         const inherited = entry.inherited || {}
@@ -264,17 +255,6 @@ Item {
                 choices: Apps.types.map(o => Library.appType(o.id)).map(o => ({ id: o.id, label: o.label, icon: o.icon || "tag" }))
                 currentId: editor.entry.type || ""
                 onChosen: id => editor.save({ type: id })
-            }
-        }
-        SettingRow {
-            title: editor.t.profile
-            help: editor.isOther ? editor.t.otherProfileHelp : ""
-            InheritSelect {
-                objectName: "appProfile"
-                inheritedText: editor.isOther ? "" : editor.inheritedProfile()
-                choices: Library.profileOptions
-                currentId: editor.entry.profile || ""
-                onChosen: id => editor.save({ profile: id })
             }
         }
         SettingRow {

@@ -28,15 +28,9 @@ var pages = [
       subtitle: "Record a call to a transcript file: your microphone as me, everything your computer plays as them.",
       keywords: "record call meeting minutes interview transcript system audio speakers" },
 
-    { id: "refinement", title: "Refinement", icon: "spell-check", file: "RefinementPage.qml",
-      subtitle: "Turns what you said into clean text before it's pasted, with the services you put in order. Your writing profile decides how much it changes.",
-      keywords: "cleanup llm model ai punctuation filler prompt context screenshot" },
-    { id: "profiles", title: "Writing profiles", icon: "pen-line", file: "ProfilesPage.qml",
-      subtitle: "Speecher picks a profile from the app you're dictating into, then cleans up your words to match it.",
-      keywords: "tone style app per-app cleanup level rules instructions translate" },
-    { id: "apps", title: "Apps", icon: "app-window", file: "AppsPage.qml",
-      subtitle: "Set how Speecher writes and pastes in each app.",
-      keywords: "app application per-app type category recognize match writing profile paste terminal browser email exceptions" },
+    { id: "writing", title: "Writing", icon: "pen-line", file: "WritingPage.qml",
+      subtitle: "How Speecher cleans up your words before pasting them, and which apps write which way.",
+      keywords: "refinement cleanup llm ai punctuation filler level tone style writing profiles rules instructions translate prompt context screenshot app application per-app type category recognize match paste terminal browser email exceptions" },
     { id: "vocabulary", title: "Vocabulary", icon: "book-a", file: "VocabularyPage.qml",
       subtitle: "Words Speecher spells your way, phrases that become exact text, and corrections it learned from your edits. Each can be limited to some writing profiles or apps.",
       keywords: "words names spelling corrections replacements snippets terms dictionary learned" },
@@ -83,4 +77,5 @@ var pages = [
                 keywords: "release notes changelog changes commits new settings" }] }
 ];
 
-var aliases = { dictation: "shortcuts", feedback: "popup", microphone: "audio", appearance: "general", updates: "about" };
+var aliases = { dictation: "shortcuts", feedback: "popup", microphone: "audio", appearance: "general", updates: "about",
+                refinement: "writing", profiles: "writing", apps: "writing" };
