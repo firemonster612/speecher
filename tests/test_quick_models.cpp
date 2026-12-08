@@ -688,6 +688,48 @@ private slots:
         QCOMPARE(choosing.toast(), QStringLiteral("Deepgram Nova 3 is in use."));
     }
 
+    // A cloud service's models are chosen as any service's, with two of
+    // them in one order: each entry keeps its own model through Use, Add as
+    // backup, Use as the service's model, Keep as backup and Remove from
+    // backups.
+    void eachChoiceOfACloudModelWritesItsOrder()
+    {
+        Choosing choosing;
+        QVERIFY(choosing.choice);
+        const QString groq = QStringLiteral("groq");
+        const QString deepgram = QStringLiteral("deepgram");
+        const QString rows = QStringLiteral("speechServices");
+        const QString speech = QStringLiteral("speech");
+        choosing.settings.set(rows, test::serviceOrder({QStringLiteral("claude")}));
+
+        choosing.call("use", speech, groq, QStringLiteral("whisper-large-v3"));
+        QCOMPARE(choosing.order(rows), QStringList{groq});
+        QCOMPARE(choosing.model(rows, groq), QStringLiteral("whisper-large-v3"));
+        QCOMPARE(choosing.toast(), QStringLiteral("Whisper Large v3 is in use. Deepgram Nova 3 left the order."));
+        choosing.call("addBackup", speech, deepgram, QStringLiteral("nova-2"));
+        QCOMPARE(choosing.order(rows), (QStringList{groq, deepgram}));
+        QCOMPARE(choosing.model(rows, deepgram), QStringLiteral("nova-2"));
+        QCOMPARE(choosing.toast(), QStringLiteral("Nova-2 is a backup."));
+        choosing.call("setModel", speech, deepgram, QStringLiteral("nova-3"));
+        QCOMPARE(choosing.order(rows), (QStringList{groq, deepgram}));
+        QCOMPARE(choosing.model(rows, deepgram), QStringLiteral("nova-3"));
+        QCOMPARE(choosing.model(rows, groq), QStringLiteral("whisper-large-v3"));
+        QCOMPARE(choosing.toast(), QStringLiteral("Nova-3 is Deepgram's model."));
+
+        choosing.call("use", speech, deepgram, QStringLiteral("nova-3"));
+        QCOMPARE(choosing.order(rows), QStringList{deepgram});
+        QCOMPARE(choosing.toast(), QStringLiteral("Nova-3 is in use. Whisper Large v3 left the order."));
+        choosing.press(QStringLiteral("Keep as backup"));
+        QCOMPARE(choosing.order(rows), (QStringList{deepgram, groq}));
+        QCOMPARE(choosing.model(rows, groq), QStringLiteral("whisper-large-v3"));
+        choosing.call("removeBackup", speech, groq);
+        QCOMPARE(choosing.order(rows), QStringList{deepgram});
+        QCOMPARE(choosing.toast(), QStringLiteral("Whisper Large v3 left the backups."));
+        choosing.press(QStringLiteral("Undo"));
+        QCOMPARE(choosing.order(rows), (QStringList{deepgram, groq}));
+        QCOMPARE(choosing.model(rows, deepgram), QStringLiteral("nova-3"));
+    }
+
     // A Local Model chosen before it has downloaded waits: the order stays
     // as it was until the download is done, then the model is first.
     // Choosing another replaces it, Don't switch drops it, and so does

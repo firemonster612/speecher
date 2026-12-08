@@ -1,0 +1,137 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import Speecher.Theme
+import Speecher.Controls
+import Speecher.Backend
+import Speecher.Wording
+import Speecher.App
+
+// A cloud speech service's rows, in its panel on Models and in its Fix
+// sheet: its API key, write-only as the other keys, with a link to where
+// one is made; its server address, where it has none of its own, or folded
+// away for a regional host; and Test connection. focusKey() puts the
+// cursor in the key field.
+Column {
+    id: rows
+
+    required property string serviceId
+    readonly property var service: ModelText.cloud(serviceId)
+    readonly property var t: ModelText.cloudText
+
+    function focusKey() { key.forceActiveFocus() }
+
+    width: parent ? parent.width : implicitWidth
+
+    SettingRow {
+        id: keyRow
+        readonly property string error: rows.serviceId in Accounts.cloudKeyErrors
+                                        ? Words.secretError(Accounts.cloudKeyErrors[rows.serviceId]) : ""
+        objectName: "cloudKey"
+        title: rows.t.apiKey
+        // Why the last save failed, in place of the link.
+        help: error || rows.t.getKey
+        helpLink: error ? "" : rows.t.getKey
+        onHelpLinkActivated: Qt.openUrlExternally(rows.service.keyUrl)
+        TextField {
+            id: key
+            objectName: "cloudKeyField"
+            readonly property bool saved: rows.service.keySaved
+            // Whether the field changed since its key went to Accounts, as
+            // SchemaRow's secret field keeps it.
+            property bool _editedSinceSubmit: false
+            showText: Words.show
+            hideText: Words.hide
+            secret: true
+            placeholderText: saved ? Words.savedSecret : ""
+            onTextChanged: _editedSinceSubmit = true
+            onEditingFinished: {
+                if (!text.trim())
+                    return
+                _editedSinceSubmit = false
+                Accounts.saveCloudKey(rows.serviceId, text.trim())
+            }
+            Connections {
+                target: Accounts
+                function onCloudKeySettled(id) {
+                    if (id === rows.serviceId && !key._editedSinceSubmit)
+                        key.clear()
+                }
+            }
+            trailing: IconButton {
+                objectName: "cloudKeyClear"
+                visible: key.saved && !key.length
+                iconName: "x"
+                size: 24
+                tooltip: Words.clear
+                onClicked: Accounts.clearCloudKey(rows.serviceId)
+            }
+        }
+    }
+
+    // An Azure service has no address of its own; any other may take a
+    // regional host's.
+    Loader {
+        width: parent.width
+        sourceComponent: rows.service.needsAddress ? addressNeeded : addressOptional
+    }
+    component AddressRow: SettingRow {
+        id: addressRow
+        property alias placeholder: address.placeholderText
+        objectName: "cloudAddress"
+        title: rows.t.address
+        TextField {
+            id: address
+            objectName: "cloudAddressField"
+            text: rows.service.address
+            onEditingFinished: if (text.trim() !== rows.service.address) Settings.setCloudAddress(rows.serviceId, text.trim())
+        }
+    }
+    Component {
+        id: addressNeeded
+        AddressRow { help: rows.t.addressHelp; placeholder: rows.t.addressPlaceholder }
+    }
+    Component {
+        id: addressOptional
+        Disclosure {
+            objectName: "cloudOtherAddress"
+            title: rows.t.otherAddress
+            open: rows.service.address.length > 0
+            AddressRow { help: rows.t.otherAddressHelp }
+        }
+    }
+
+    // The last verdict shows beside the button, as Your server's does.
+    SettingRow {
+        id: test
+        readonly property var check: ModelText.cloudCheck(rows.service)
+        objectName: "cloudTest"
+        // There is nothing to test before a key is saved.
+        shown: rows.service.keySaved
+        title: rows.t.connection
+        help: ModelText.checkSendsAudio(rows.serviceId) ? rows.t.sendsAudio : ""
+        Row {
+            spacing: Theme.space3
+            // A long verdict, such as a server's error, wraps beside the
+            // button rather than running over the row's title.
+            Txt { id: verdict; visible: false; text: test.check.text; variant: "small" }
+            StatusText {
+                objectName: "cloudTestStatus"
+                width: Math.min(verdict.implicitWidth + 19, 240)
+                wrap: true
+                text: test.check.text
+                busy: test.check.busy
+                tone: test.check.tone
+                indicator: test.check.dot ? "dot" : "none"
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Button {
+                objectName: "cloudTestButton"
+                text: rows.t.test
+                iconName: "plug-zap"
+                size: "small"
+                enabled: !test.check.busy && rows.service.keySaved
+                onClicked: Models.testCloudService(rows.serviceId)
+            }
+        }
+    }
+}

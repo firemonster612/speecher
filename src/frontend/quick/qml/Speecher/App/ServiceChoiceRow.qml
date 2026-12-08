@@ -83,7 +83,8 @@ Column {
                 objectName: "serviceModel"
                 role: choice.role
                 service: choice.modelData
-                value: choice.localSpeech ? Models.localModelChoice : choice.entry.model || ""
+                // What the entry runs, a cloud service's default while it names none.
+                value: ModelText.entryModel(choice.role, choice.modelData)
                 onChosen: model => {
                     if (choice.localSpeech) Settings.set("speechLocalModel", model)
                     else choice.edited("model", model)

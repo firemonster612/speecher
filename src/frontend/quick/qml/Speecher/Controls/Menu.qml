@@ -3,8 +3,8 @@ import QtQuick
 import QtQuick.Templates as T
 
 // A menu that drops open under the item it is declared in. items:
-// [{ id, label, icon?, help?, badge?, enabled? }]; the one whose id is
-// currentId gets a check. Arrow keys move, Enter picks, Escape closes.
+// [{ id, label, icon?, help?, badge?, enabled?, ruled? }]; the one whose id is
+// currentId gets a check, and ruled parts an entry from those before it. Arrow keys move, Enter picks, Escape closes.
 MenuPopup {
     id: menu
 
@@ -53,6 +53,7 @@ MenuPopup {
             iconName: modelData.icon || ""
             help: modelData.help || ""
             badge: modelData.badge || ""
+            ruled: !!modelData.ruled
             current: modelData.id === menu.currentId
             enabled: modelData.enabled !== false
             highlighted: ListView.isCurrentItem

@@ -83,7 +83,7 @@ Item {
     // facts go under the name, which is never cut, and the action and menu
     // under the note. A row with none of them (most cleanup models) keeps
     // its action on the right.
-    readonly property bool hasFacts: !!entry.bars || entry.languages.length > 0 || entry.sizeBytes > 0
+    readonly property bool hasFacts: !!entry.bars || entry.languages.length > 0 || !!entry.languagesText || entry.sizeBytes > 0
     readonly property int _factsWidth: hasFacts ? ratings.width + languages.width + size.width + facts.spacing * 2 : 0
     // The action column's width in a wide row, a constant so the switch
     // to narrow doesn't move it.
@@ -171,7 +171,7 @@ Item {
             id: languages
             objectName: "modelLanguages"
             width: 84
-            plainText: row.entry.languages.length ? ModelText.languageCount(row.entry.languages) : ""
+            plainText: row.entry.languages.length ? ModelText.languageCount(row.entry.languages) : row.entry.languagesText || ""
             link: ModelText.languageLink(row.entry.languages)
             variant: "small"
             tone: "secondary"

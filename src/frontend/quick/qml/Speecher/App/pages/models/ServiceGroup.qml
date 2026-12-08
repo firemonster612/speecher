@@ -65,8 +65,17 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             spacing: Theme.space2
             Icon { name: group.info.icon; size: 18; color: Theme.text; anchors.verticalCenter: parent.verticalCenter }
-            Txt { text: group.info.label; variant: "heading"; strong: true; anchors.verticalCenter: parent.verticalCenter }
+            Txt { id: name; text: group.info.label; variant: "heading"; strong: true; anchors.verticalCenter: parent.verticalCenter }
+            // A long state, such as a server's error, ends in an ellipsis
+            // before the chevron; the panel says it whole.
+            Txt { id: stateWords; visible: false; text: group.groupState.text; variant: "small" }
             StatusText {
+                // Room for the spinner while busy; the heading draws no dot.
+                width: Math.min(Math.ceil(stateWords.implicitWidth) + (group.groupState.busy ? 19 : 0),
+                                group.width - Theme.space3 * 2 - 18 - name.width - 15 - headRow.spacing * 3)
+                wrap: true
+                maximumLineCount: 1
+                elide: Text.ElideRight
                 text: group.groupState.text
                 tone: group.groupState.tone
                 busy: group.groupState.busy

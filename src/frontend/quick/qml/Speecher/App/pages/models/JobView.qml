@@ -9,7 +9,7 @@ import "../speech"
 
 // One job's view on Models, speech or cleanup: its order, the Spoken
 // Language for speech, then every model that can do the job, grouped by
-// service. While Clean up my words is off the cleanup view says so, and
+// service, and for speech a way to add a cloud service. While Clean up my words is off the cleanup view says so, and
 // still shows the order and the models.
 Column {
     id: view
@@ -79,6 +79,12 @@ Column {
                     onPanelRequested: view.panelRequested(modelData.id)
                     onLanguagesRequested: (at, codes) => languages.show(at, codes)
                 }
+            }
+            // More cloud services, for speech.
+            Loader {
+                width: parent.width
+                active: view.role === "speech"
+                sourceComponent: AddServiceCard { onPanelRequested: groupId => view.panelRequested(groupId) }
             }
         }
     }

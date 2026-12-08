@@ -26,18 +26,69 @@ QtObject {
     function entry(role, id) { return entries(role).find(e => e.service === id) || { service: id } }
     // A service in either job, by role, with its wording.
     function serviceOf(role, id) { return role === "speech" ? service(id) : provider(id) }
-    // The panel on Models that fixes a service: chatgpt, claude, computer
-    // or servers.
+    // The panel on Models that fixes a service: chatgpt, claude, computer,
+    // servers, or a cloud service's own, by its id.
     function cardOf(id) {
+        if (isCloud(id)) return id
         return ({ codex: "chatgpt", openai: "chatgpt", claude: "claude", anthropic: "claude", local: "computer",
                   endpoint: "servers" })[id] || ""
     }
-    // The row a link to that panel lands on, for a role's service.
+    // The row a link to that panel lands on, for a role's service; a cloud
+    // service's panel itself.
     function servicesRow(role, id) {
+        if (isCloud(id)) return "service:" + id
         return ({ chatgpt: "openAiAuthMode", claude: "anthropicAuthMode",
                   computer: role === "speech" ? "speechLocalModel" : "localRunner",
                   servers: role === "speech" ? "speechEndpointUrl" : "refinementEndpointUrl" })[cardOf(id)] || ""
     }
+
+    // Cloud speech services -------------------------------------------------------
+
+    // A named cloud speech service as Models lists it, added or not, or null
+    // for any other id. Every question about one asks this, so a service
+    // added to the host's table needs nothing here.
+    function cloud(id) { return Models.cloudServices.find(s => s.id === id) || null }
+    function isCloud(id) { return !!cloud(id) }
+    // Those the person has added, in the host's order, and those not yet
+    // added, by name, as Add a service offers them.
+    readonly property var addedClouds: Models.cloudServices.filter(s => s.added)
+    readonly property var otherClouds: Models.cloudServices.filter(s => !s.added)
+                                                           .sort((a, b) => a.label.localeCompare(b.label))
+    // A cloud service's models, or for one that runs a single unnamed
+    // model (AssemblyAI) one row under the service's name.
+    function cloudModels(s) { return s.models.length ? s.models : [{ id: "", label: s.label, default: true }] }
+    // A cloud service's model by id, by its label where the service lists it.
+    function cloudModelLabel(s, model) { return (cloudModels(s).find(m => m.id === model) || { label: model }).label }
+    // A cloud service's Test connection as StatusText shows it.
+    function cloudCheck(s) { return endpointCheck(s.check) }
+    // Whether its check sends audio: the one with no request that proves a
+    // key without transcribing (AssemblyAI).
+    function checkSendsAudio(id) { return id === "assemblyai" }
+    // Whether its panel or Fix sheet opens with the cursor in the key
+    // field: no key is saved, and the keyring has answered.
+    function wantsKey(s) { return !s.keySaved && s.state !== "unknown" }
+    // Words for a cloud service, on its panel, its group and Add a service.
+    readonly property var cloudText: ({
+        moreTitle: "More speech services",
+        moreLine: "Cloud services you use with your own API key.",
+        add: "Add a service",
+        ownServer: "Your own server",
+        apiKey: "API key",
+        getKey: "Get a key",
+        keyAdds: "Saving a key adds this service to Models.",
+        address: "Server address",
+        addressHelp: "Your resource's address, from its page in the Azure portal.",
+        addressPlaceholder: "https://your-resource.cognitiveservices.azure.com",
+        otherAddress: "Use another server address",
+        otherAddressHelp: "For a regional host. Leave empty for the service's own.",
+        connection: "Connection",
+        test: "Test connection",
+        sendsAudio: "Sends a moment of silence to check the key.",
+        remove: "Remove service",
+        removeQuestion: name => "Remove " + name + "?",
+        removeBody: "Its saved API key is deleted and it leaves the speech order.",
+        anyLanguage: "Any language"
+    })
 
     // Speech services ----------------------------------------------------------
 
@@ -55,16 +106,17 @@ QtObject {
                   models: [{ name: "Deepgram Nova 3", note: "Writes your words as you speak." }] },
         endpoint: { icon: "server", help: "Your server sets speed, accuracy and languages.",
                     textShows: "Text after you stop", models: [] },
+        cloud: { icon: "cloud", help: "Uses your API key.", textShows: "Text after you stop", models: [] },
         local: { icon: "cpu", help: "Runs on this computer: no account, works offline after a one-time download.", models: [] }
     })
-    function _service(id) { return _services[id] || { icon: "circle", help: "", textShows: "", models: [] } }
+    function _service(id) { return _services[isCloud(id) ? "cloud" : id] || { icon: "circle", help: "", textShows: "", models: [] } }
 
     // A speech service with its wording: { id, label, icon, help,
     // signIn (how to sign in, for one that signs in), textShows, models,
     // state, problem, languages }, and languageLink, the
     // part of help that says how many languages, where it does.
     function service(id) {
-        const known = Models.speechServices.find(s => s.id === id)
+        const known = Models.speechServices.find(s => s.id === id) || cloud(id)
                       || { id: id, label: Models.service(id).label, state: "unknown", problem: "", languages: [] }
         const wording = _service(id)
         const saysCount = wording.help.indexOf("%1") >= 0
@@ -80,7 +132,7 @@ QtObject {
     // Whether a service sends text while you speak, so the popup can show it.
     function streams(id) {
         if (id === "local") return !!(catalogModel(Models.localModelChoice) || {}).streams
-        return id !== "endpoint"
+        return id !== "endpoint" && !isCloud(id)
     }
 
     // A provider's status beside it: its problem, as core says it, or Ready
@@ -90,6 +142,8 @@ QtObject {
     // fetch.
     function status(provider) {
         if (provider.state === "ready") return "Ready"
+        if (provider.state === "noKey") return noKey
+        if (provider.state === "noServer" && isCloud(provider.id)) return noAddress
         if (provider.signInChecking) return checking
         if (provider.state === "unknown")
             return (provider.signInCheckFailure || (provider.signsIn ? signInUnknown : notChecked)).replace(/\.$/, "")
@@ -111,6 +165,9 @@ QtObject {
         if (Models.speechServices.some(unknown)) Models.checkSignIns()
     }
     readonly property string notChecked: "Not checked yet"
+    // A cloud service with no key, or Azure with no address.
+    readonly property string noKey: "No API key"
+    readonly property string noAddress: "No server address"
     // A sign-in no check has vouched for yet.
     readonly property string signInUnknown: Words.signInStates.unknown
     // What an order says under each service: { text, state }. Whether it
@@ -198,7 +255,11 @@ QtObject {
     function languageOptions(codes) { return Schema.row("spokenLanguage").options.filter(o => codes.indexOf(o.id) >= 0) }
     // The Spoken Languages a speech service can be set to: those it listens
     // for, and Automatic where it detects the language.
-    function spokenLanguageOptions(s) { return languageOptions(s.detects ? s.languages.concat(["auto"]) : s.languages) }
+    // A cloud service that takes any language lists none.
+    function spokenLanguageOptions(s) {
+        if (!s.languages.length && isCloud(s.id)) return Schema.row("spokenLanguage").options.filter(o => o.id !== "auto" || s.detects)
+        return languageOptions(s.detects ? s.languages.concat(["auto"]) : s.languages)
+    }
     // The line under a model's name: languages and how its text arrives.
     function metaLine(m) {
         return languageCount(m.languages) + ", text " + (m.streams ? "as you speak" : "after you stop")
@@ -291,15 +352,21 @@ QtObject {
     // another service, whose model is typed or the runner's or server's.
     function suggestedModels(id) { return id === "openai" ? Models.openAiModels : id === "anthropic" ? Models.anthropicModels : [] }
     // Whether a job's service runs a model one can choose: every refinement
-    // service, and speech's Local Model and server. Claude Voice and
-    // ChatGPT dictation name theirs.
-    function choosesModel(role, id) { return role === "refinement" || id === "local" || id === "endpoint" }
+    // service, and speech's Local Model, server and cloud services. Claude
+    // Voice and ChatGPT dictation name theirs.
+    function choosesModel(role, id) {
+        return role === "refinement" || id === "local" || id === "endpoint" || isCloud(id) && cloud(id).models.length > 0
+    }
+    // Whether a job's order entry holds the model it runs: every one but
+    // speech's Local Model (a setting of its own), ChatGPT and Claude.
+    function keepsModel(role, id) { return role === "refinement" || id === "endpoint" || isCloud(id) }
     // The models a service offers to choose, [{ id, label }]: the Local
     // Models downloaded, a server's or the runner's once checked, ChatGPT's
     // and Claude's. ServiceModelField shows them.
     function modelChoices(role, id) {
         const named = models => models.map(m => ({ id: m, label: m }))
         if (id === "endpoint") return named((role === "speech" ? Models.speechEndpoint : Models.refinementEndpoint).models || [])
+        if (isCloud(id)) return cloud(id).models.map(m => ({ id: m.id, label: m.label }))
         if (id === "local" && role === "speech") return downloadedModels
         if (id === "local") {
             const runner = Models.runners.find(r => r.id === Settings.values.localRunner)
@@ -341,11 +408,18 @@ QtObject {
     readonly property var groups: [
         { id: "chatgpt", label: "ChatGPT", icon: "openai", speech: "codex", refinement: "openai", account: "openai" },
         { id: "claude", label: "Claude", icon: "claude", speech: "claude", refinement: "anthropic", account: "anthropic" },
-        { id: "computer", label: "This computer", icon: "cpu", speech: "local", refinement: "local", account: "" },
+        { id: "computer", label: "This computer", icon: "cpu", speech: "local", refinement: "local", account: "" }
+    ].concat(addedClouds.map(_cloudGroup), [
         { id: "servers", label: "Your server", icon: "server", speech: "endpoint", refinement: "endpoint", account: "" },
         { id: "cliproxy", label: "CLI Proxy API", icon: "waypoints", speech: "", refinement: "", account: "cliproxy" }
-    ]
-    function group(id) { return groups.find(g => g.id === id) || groups[0] }
+    ])
+    // A cloud service's group, by its id, for speech only. One not added
+    // has no place in groups but still has its panel.
+    function _cloudGroup(s) { return { id: s.id, label: s.label, icon: "cloud", speech: s.id, refinement: "", account: "" } }
+    function group(id) {
+        const s = groups.find(g => g.id === id) || cloud(id)
+        return !s ? groups[0] : s.speech !== undefined ? s : _cloudGroup(s)
+    }
     // The two views, by job.
     readonly property var views: [{ id: "speech", label: "Speech to text" }, { id: "refinement", label: "Cleanup" }]
     function viewLabel(role) { return views.find(v => v.id === role).label }
@@ -357,14 +431,17 @@ QtObject {
     function entryName(role, id) {
         const s = serviceOf(role, id)
         if (role === "speech" && id === "local") return (catalogModel(Models.localModelChoice) || s).name || s.label
+        if (role === "speech" && isCloud(id)) return cloudModelLabel(cloud(id), entryModel(role, id))
         if (role === "speech" && id !== "endpoint") return s.models && s.models.length ? s.models[0].name : s.label
         return role === "speech" ? entry(role, id).model || s.label : refinementModel(id) || s.label
     }
-    // The model an entry runs, by id: the Local Model speech runs, else
-    // the entry's own ("" for a speech service that names its model).
+    // The model an entry runs, by id: the Local Model speech runs, a cloud
+    // service's (its default while the entry names none), else the entry's
+    // own ("" for a speech service that names its model).
     function entryModel(role, id) {
         if (role === "speech" && id === "local") return Models.localModelChoice
-        return role === "speech" && id !== "endpoint" ? "" : entry(role, id).model || ""
+        if (role === "speech" && isCloud(id)) return cloud(id).model
+        return keepsModel(role, id) ? entry(role, id).model || "" : ""
     }
 
     // A group's models for a job, as its catalog lists them: [{ key,
@@ -379,7 +456,7 @@ QtObject {
         if (!id) return []
         const row = (model, name, more) => Object.assign({
             key: "model:" + role + "/" + id + (model ? "/" + model : ""), service: id, model: model, name: name,
-            note: "", bars: null, languages: [], sizeBytes: 0, local: null, pull: false }, more || {})
+            note: "", bars: null, languages: [], languagesText: "", sizeBytes: 0, local: null, pull: false }, more || {})
         // A model typed for the entry that no list has stays listed, so the
         // entry has its row; a server's even with none typed, which runs
         // the server's default.
@@ -391,6 +468,16 @@ QtObject {
         if (role === "speech" && id === "local")
             return localSpeech ? Models.catalog.map(m => row(m.id, m.name, { note: m.bestFor, bars: bars(m), languages: m.languages,
                                                                                sizeBytes: m.sizeBytes, local: m })) : []
+        if (isCloud(id)) {
+            // The service's rating is its default model's; a bar it lacks,
+            // and every other model's, draws empty.
+            const s = cloud(id)
+            const rated = m => ["accuracy", "speed"].map(measure => ({ label: _measures[measure],
+                value: m.default ? (s.bars.find(b => b.measure === measure) || { value: null }).value : null }))
+            return withEntry(cloudModels(s).map(m => row(m.id, m.label, {
+                bars: rated(m), languages: s.languages,
+                languagesText: s.languages.length ? "" : cloudText.anyLanguage })))
+        }
         if (role === "speech" && id !== "endpoint") {
             const s = service(id)
             return (s.models || []).slice(0, 1).map(m => row("", m.name, { note: m.note, bars: bars(Models.speechRatings[id]),
@@ -451,7 +538,7 @@ QtObject {
         }
         if (groupId === "computer") return { text: modelsPage.noAccount, tone: "neutral", busy: false }
         const p = serviceOf(role, id)
-        return { text: p.state === "noServer" ? modelsPage.notSetUp : status(p), tone: "neutral", busy: false }
+        return { text: p.state === "noServer" && !isCloud(id) ? modelsPage.notSetUp : status(p), tone: "neutral", busy: false }
     }
     // What a job's order says of a group's service in its panel: "Speech to
     // text: Parakeet 0.6B, in use", or that none of its models is used.
@@ -465,10 +552,12 @@ QtObject {
         return job + ": " + entryName(role, id) + ", " + where.toLowerCase()
     }
     // What a search finds on Models: each service by name, opening its
-    // panel, and each model of the catalog, landing on its row.
+    // panel, a cloud service even before it is added, and each model of the
+    // catalog, landing on its row.
     function searchEntries() {
-        const services = groups.map(g => ({ type: "service", id: "service:" + g.id, page: "models", label: g.label,
-                                            keywords: "service account sign in " + (g.speech ? serviceOf("speech", g.speech).label : "") }))
+        const services = groups.concat(otherClouds.map(_cloudGroup)).map(g => ({
+            type: "service", id: "service:" + g.id, page: "models", label: g.label,
+            keywords: "service account sign in " + (isCloud(g.id) ? "cloud speech API key" : g.speech ? serviceOf("speech", g.speech).label : "") }))
         const models = []
         for (const v of views)
             for (const g of groups)

@@ -3,6 +3,7 @@ import QtQuick
 import Speecher.Theme
 import Speecher.Controls
 import Speecher.Backend
+import Speecher.Wording
 import Speecher.App
 import "../services"
 
@@ -13,7 +14,8 @@ import "../services"
 // accuracy); This computer's library, runner and performance, and its
 // language as a later speech service; Your server's two servers, the view's
 // first, each with its job's choices and the model typed for it, which
-// adds the server to the order; CLI Proxy API's shared rows.
+// adds the server to the order; a cloud service's key, address and check,
+// its speech choices and Remove service; CLI Proxy API's shared rows.
 Column {
     id: panel
 
@@ -24,6 +26,9 @@ Column {
     // Read through groupId where the content is made, so content made for a
     // new group never sees the last group's.
     readonly property var jobs: ModelText.views.filter(v => !!ModelText.group(groupId)[v.id])
+    // The cloud service the panel is for, or null.
+    readonly property var cloud: ModelText.cloud(groupId)
+    readonly property bool notAdded: !!cloud && !cloud.added
 
     width: parent ? parent.width : 0
     spacing: Theme.sectionGap
@@ -43,7 +48,7 @@ Column {
 
     Column {
         objectName: "panelUsedFor"
-        visible: panel.jobs.length > 0
+        visible: panel.jobs.length > 0 && !panel.notAdded
         width: parent.width
         spacing: 2
         Repeater {
@@ -59,9 +64,20 @@ Column {
         }
     }
 
+    Txt {
+        objectName: "cloudKeyAdds"
+        visible: panel.notAdded
+        width: parent.width
+        text: ModelText.cloudText.keyAdds
+        variant: "small"
+        tone: "secondary"
+        wrapMode: Text.WordWrap
+    }
+
     Loader {
         width: parent.width
-        sourceComponent: panel.groupId === "chatgpt" || panel.groupId === "claude" ? account
+        sourceComponent: panel.cloud ? cloudService
+                       : panel.groupId === "chatgpt" || panel.groupId === "claude" ? account
                        : panel.groupId === "computer" ? computer
                        : panel.groupId === "servers" ? servers : cliproxy
     }
@@ -153,6 +169,52 @@ Column {
                     spacing: Theme.sectionGap
                     ServerSection { role: server.modelData }
                     JobChoices { role: server.modelData; serviceId: "endpoint"; open: true }
+                }
+            }
+        }
+    }
+    // Opened on a service with no key, the cursor waits in its key field,
+    // after the panel has focused its first control.
+    Component {
+        id: cloudService
+        Column {
+            id: cloudPanel
+            property bool confirmingRemove: false
+            spacing: Theme.sectionGap
+            Component.onCompleted: if (ModelText.wantsKey(panel.cloud)) Qt.callLater(() => cloudRows.focusKey())
+            Section {
+                CloudServiceRows { id: cloudRows; serviceId: panel.groupId }
+            }
+            JobChoices { role: "speech"; serviceId: panel.groupId; open: place >= 0 }
+            Reveal {
+                open: panel.cloud.added
+                Column {
+                    width: parent.width
+                    spacing: Theme.space2
+                    Button {
+                        objectName: "cloudRemove"
+                        text: ModelText.cloudText.remove
+                        iconName: "trash-2"
+                        variant: "danger"
+                        size: "small"
+                        enabled: !cloudPanel.confirmingRemove
+                        onClicked: cloudPanel.confirmingRemove = true
+                    }
+                    InlineConfirm {
+                        objectName: "cloudRemoveConfirm"
+                        open: cloudPanel.confirmingRemove
+                        inset: 0
+                        ruled: false
+                        text: ModelText.cloudText.removeQuestion(panel.cloud.label)
+                        detail: ModelText.cloudText.removeBody
+                        confirmText: ModelText.cloudText.remove
+                        cancelText: Words.cancel
+                        onCancelled: cloudPanel.confirmingRemove = false
+                        onConfirmed: {
+                            cloudPanel.confirmingRemove = false
+                            Models.removeCloudService(panel.groupId)
+                        }
+                    }
                 }
             }
         }

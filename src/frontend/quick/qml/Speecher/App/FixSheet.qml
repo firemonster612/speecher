@@ -9,7 +9,8 @@ import "pages/services"
 
 // The card that fixes one service, over the page that found it can't run,
 // so the person never leaves that page: ChatGPT's or Claude's sign-in, This
-// computer's part for the job, or the job's server. Open Models (or Open
+// computer's part for the job, the job's server, or a cloud service's key,
+// address and check. Open Models (or Open
 // This computer) leads to the service's panel on Models.
 // openFor(role, serviceId) opens it.
 T.Popup {
@@ -85,7 +86,8 @@ T.Popup {
             width: parent.width
             active: sheet.opened || sheet.visible
             sourceComponent: sheet.card === "chatgpt" || sheet.card === "claude" ? signIn
-                           : sheet.card === "computer" ? computer : sheet.card === "servers" ? server : null
+                           : sheet.card === "computer" ? computer : sheet.card === "servers" ? server
+                           : ModelText.isCloud(sheet.card) ? cloud : null
         }
         // Unless the card has its own button there.
         TextLink {
@@ -118,5 +120,16 @@ T.Popup {
     Component {
         id: server
         ServerSection { role: sheet.role }
+    }
+    // The cursor waits in the key field of a service with none.
+    Component {
+        id: cloud
+        Section {
+            CloudServiceRows {
+                id: cloudRows
+                serviceId: sheet.card
+                Component.onCompleted: if (ModelText.wantsKey(ModelText.cloud(sheet.card))) Qt.callLater(() => cloudRows.focusKey())
+            }
+        }
     }
 }

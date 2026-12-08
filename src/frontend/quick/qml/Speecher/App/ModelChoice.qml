@@ -35,7 +35,7 @@ QtObject {
     // The entry a choice writes: ChatGPT's and Claude's speech name no model,
     // and the Local Model's speech model is a row of its own.
     function _entry(role, service, model) {
-        return role === "speech" && service !== "endpoint" ? { service: service } : { service: service, model: model }
+        return ModelText.keepsModel(role, service) ? { service: service, model: model } : { service: service }
     }
     // A copy of the order as it is now, which later saves leave alone.
     function _snapshot(role) {
@@ -70,6 +70,8 @@ QtObject {
             return p.state === "noRunner" ? "setUp" : ""
         }
         if (service === "endpoint") return p.state === "noServer" ? "setUp" : ""
+        // A cloud service's key and address are set in its panel.
+        if (ModelText.isCloud(service)) return p.state === "noKey" || p.state === "noServer" ? "setUp" : ""
         // The first service isn't checked again to change its model.
         const unchecked = p.state === "unknown" && ModelText.order(role)[0] !== service
         return p.signsIn && (p.state === "signedOut" || unchecked) ? "signIn" : ""

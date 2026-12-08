@@ -4,6 +4,7 @@
 // animation stays inside its bar.
 #include "common/service_order_rows.h"
 #include "common/test_doubles.h"
+#include "common/test_http.h"
 #include "common/test_quick_windows.h"
 #include "common/test_suites.h"
 #include "common/apps_fixtures.h"
@@ -23,9 +24,11 @@
 #include "dictation/DictationSession.h"
 #include "dictation/PopupPresentation.h"
 #include "dictation/SelectionEditPresentation.h"
+#include "frontend/quick/host/QuickAccounts.h"
 #include "frontend/quick/host/QuickApps.h"
 #include "frontend/quick/host/QuickFrontEnd.h"
 #include "frontend/quick/host/QuickHistory.h"
+#include "frontend/quick/host/QuickModels.h"
 #include "frontend/quick/host/QuickRecording.h"
 #include "frontend/quick/host/QuickSettings.h"
 #include "frontend/quick/host/QuickSystem.h"
@@ -331,6 +334,37 @@ QQuickItem *openServicePanel(QQuickWindow *main, QuickNavigation *navigation, co
         return panel && panel->property("shown").toBool();
     });
     return shown ? panel : nullptr;
+}
+
+// The cloud speech service id as window's Models lists it.
+QVariantMap cloudService(QQuickWindow *window, const QString &id)
+{
+    auto *models = qmlEngine(window)->singletonInstance<QuickModels *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Models"));
+    for (const QVariant &service : models->cloudServices()) {
+        if (service.toMap().value(QStringLiteral("id")).toString() == id) {
+            return service.toMap();
+        }
+    }
+    return {};
+}
+
+// Saves a key for a cloud service through window's Accounts, as its key
+// field does, and says whether Models came to have it.
+bool saveCloudKey(QQuickWindow *window, const QString &id)
+{
+    auto *accounts = qmlEngine(window)->singletonInstance<QuickAccounts *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Accounts"));
+    accounts->saveCloudKey(id, QStringLiteral("key-") + id);
+    return QTest::qWaitFor([&] { return cloudService(window, id).value(QStringLiteral("keySaved")).toBool(); });
+}
+
+// The ids of a Menu's items.
+QStringList menuIds(QObject *menu)
+{
+    QStringList ids;
+    for (const QVariant &item : menu->property("items").value<QJSValue>().toVariant().toList()) {
+        ids.append(item.toMap().value(QStringLiteral("id")).toString());
+    }
+    return ids;
 }
 
 // This platform, but a Recording's microphone and system audio are fakes
@@ -2526,6 +2560,244 @@ private slots:
         QCOMPARE(panel->property("title").toString(), QStringLiteral("Your server"));
         QTRY_VERIFY(schemaRow(panel, QStringLiteral("speechEndpointUrl")));
         QCOMPARE(navigation->current(), QStringLiteral("models"));
+    }
+
+    // Speech to text offers the cloud services through Add a service: those
+    // not added, by name, then Your own server. Choosing one opens its
+    // panel, which says a key adds it and waits in the key field; saving a
+    // key adds its group among the others, and Test connection says what it
+    // found.
+    void cloudServicesAreAddedOnModels_data() { themes(); }
+    void cloudServicesAreAddedOnModels()
+    {
+        QFETCH(QString, theme);
+        test::FakeServer server;
+        server.route("GET /openai/v1/models", test::httpResponse("200 OK", "application/json",
+                                                                 "{\"data\":[{\"id\":\"whisper-large-v3\"}]}"));
+        server.route("GET /openai/v1/models", test::httpResponse("401 Unauthorized", "application/json", "{}"));
+        server.route("GET /openai/v1/models", test::httpResponse("404 Not Found", "application/json", "{}"));
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("themeControl"), theme);
+        settings.set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("claude")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        const QString groq = QStringLiteral("groq");
+        const auto item = [main](const QString &name) { return findItem(main->contentItem(), name); };
+        const auto y = [](QQuickItem *at) { return at->mapToScene(QPointF()).y(); };
+        QObject *menu = nullptr;
+        QQuickItem *panel = nullptr;
+        // Presses Test connection and waits for its verdict, its words and
+        // tone.
+        const auto check = [&item] {
+            QMetaObject::invokeMethod(item(QStringLiteral("cloudTestButton")), "clicked");
+            QQuickItem *status = item(QStringLiteral("cloudTestStatus"));
+            // It may answer before the busy state is seen.
+            std::ignore = QTest::qWaitFor([status] { return status->property("busy").toBool(); }, 1000);
+            std::ignore = QTest::qWaitFor([status] { return !status->property("busy").toBool(); });
+            return std::pair{status->property("text").toString(), status->property("tone").toString()};
+        };
+
+        runSteps({
+            {QStringLiteral("cloud none added"), [&] {
+                 navigation->go(QStringLiteral("models"));
+                 QTRY_VERIFY(item(QStringLiteral("addServiceCard")));
+                 QVERIFY(!item(QStringLiteral("modelGroup_groq")));
+             }},
+            {QStringLiteral("cloud add a service"), [&] {
+                 QMetaObject::invokeMethod(item(QStringLiteral("addService")), "clicked");
+                 QTRY_VERIFY((menu = main->findChild<QObject *>(QStringLiteral("addServiceMenu"))) && menu->property("opened").toBool());
+                 QCOMPARE(menuIds(menu), (QStringList{"assemblyai", "azure-openai", "azure-speech", "cohere", "deepgram", "deepinfra",
+                                                      "elevenlabs", "gemini", "groq", "mistral", "openai-api", "openrouter",
+                                                      "speechmatics", "together", "xai", "servers"}));
+             }},
+            {QStringLiteral("cloud panel not added"), [&] {
+                 QVERIFY(QMetaObject::invokeMethod(menu, "_pick", Q_ARG(QVariant, QVariant(int(menuIds(menu).indexOf(groq))))));
+                 QTRY_VERIFY((panel = item(QStringLiteral("servicePanel"))) && panel->property("shown").toBool());
+                 QCOMPARE(panel->property("title").toString(), QStringLiteral("Groq"));
+                 QTRY_VERIFY(findItem(panel, QStringLiteral("cloudKeyAdds"))->isVisible());
+                 QTRY_VERIFY(findItem(panel, QStringLiteral("cloudKeyField"))->hasActiveFocus());
+                 QVERIFY(!cloudService(main, groq).value(QStringLiteral("added")).toBool());
+             }},
+            {QStringLiteral("cloud a key adds it"), [&] {
+                 QQuickItem *field = findItem(panel, QStringLiteral("cloudKeyField"));
+                 field->setProperty("text", QStringLiteral("gsk_test"));
+                 QMetaObject::invokeMethod(field, "editingFinished");
+                 QTRY_VERIFY(cloudService(main, groq).value(QStringLiteral("keySaved")).toBool());
+                 QTRY_COMPARE(field->property("text").toString(), QString());
+                 QTRY_VERIFY(!findItem(panel, QStringLiteral("cloudKeyAdds"))->isVisible());
+                 QTRY_VERIFY(item(QStringLiteral("modelGroup_groq")));
+             }},
+            {QStringLiteral("cloud checked"), [&] {
+                 settings.setCloudAddress(groq, server.origin());
+                 QTRY_VERIFY(item(QStringLiteral("cloudTestButton"))->property("enabled").toBool());
+                 QCOMPARE(check(), (std::pair{QStringLiteral("Connected. Models available: 1."), QStringLiteral("positive")}));
+                 QCOMPARE(check(), (std::pair{QStringLiteral("Groq refused the API key (HTTP 401)."), QStringLiteral("negative")}));
+                 const auto [text, tone] = check();
+                 QVERIFY2(text.startsWith(QStringLiteral("Groq answered HTTP 404")), qPrintable(text));
+                 QCOMPARE(tone, QStringLiteral("negative"));
+             }},
+            {QStringLiteral("cloud two added"), [&] {
+                 QMetaObject::invokeMethod(panel, "close");
+                 QVERIFY(saveCloudKey(main, QStringLiteral("deepgram")));
+                 QQuickItem *deepgram = nullptr;
+                 QTRY_VERIFY((deepgram = item(QStringLiteral("modelGroup_deepgram"))));
+                 // In the host's order, after This computer and before Your server.
+                 QVERIFY(y(item(QStringLiteral("modelGroup_computer"))) < y(item(QStringLiteral("modelGroup_groq"))));
+                 QVERIFY(y(item(QStringLiteral("modelGroup_groq"))) < y(deepgram));
+                 QVERIFY(y(deepgram) < y(item(QStringLiteral("modelGroup_servers"))));
+                 QVERIFY(y(item(QStringLiteral("modelGroup_cliproxy"))) < y(item(QStringLiteral("addServiceCard"))));
+                 QMetaObject::invokeMethod(item(QStringLiteral("addService")), "clicked");
+                 QTRY_VERIFY(menu->property("opened").toBool());
+                 QVERIFY(!menuIds(menu).contains(groq) && !menuIds(menu).contains(QStringLiteral("deepgram")));
+                 QMetaObject::invokeMethod(menu, "close");
+             }},
+            {QStringLiteral("cloud narrow window"), [main] { main->setProperty("captureWidth", 900); }},
+        }, main);
+    }
+
+    // A cloud service in the order with no key reads No API key, warning
+    // while it is first, and its Fix opens its panel on the key field; an
+    // Azure service with no address says that instead.
+    void aCloudServiceWithNoKeyIsFixedInItsPanel()
+    {
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("groq"), QStringLiteral("azure-speech")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("models"));
+        // A group's state in words, and its tone.
+        const auto state = [main](const QString &group) {
+            const QJSValue value = findItem(main->contentItem(), QStringLiteral("modelGroup_") + group)
+                                       ->property("groupState").value<QJSValue>();
+            return std::pair{value.property(QStringLiteral("text")).toString(), value.property(QStringLiteral("tone")).toString()};
+        };
+        QTRY_VERIFY(findItem(main->contentItem(), QStringLiteral("modelGroup_azure-speech")));
+        QCOMPARE(state(QStringLiteral("groq")), (std::pair{QStringLiteral("No API key"), QStringLiteral("warning")}));
+        QCOMPARE(state(QStringLiteral("azure-speech")).first, QStringLiteral("No server address"));
+
+        QQuickItem *fix = nullptr;
+        QTRY_VERIFY((fix = findItem(main->contentItem(), QStringLiteral("speechOrderFix"))) && fix->isVisible());
+        QMetaObject::invokeMethod(fix, "clicked");
+        QQuickItem *panel = findItem(main->contentItem(), QStringLiteral("servicePanel"));
+        QTRY_VERIFY(panel->property("shown").toBool());
+        QCOMPARE(panel->property("title").toString(), QStringLiteral("Groq"));
+        QCOMPARE(panel->property("status").toString(), QStringLiteral("No API key"));
+        QTRY_VERIFY(findItem(panel, QStringLiteral("cloudKeyField"))->hasActiveFocus());
+        // Not a cloud service of its own, Groq has its address folded away.
+        QVERIFY(findItem(panel, QStringLiteral("cloudOtherAddress")));
+
+        QVERIFY(openServicePanel(main, navigation, QStringLiteral("azure-speech")));
+        QQuickItem *address = nullptr;
+        QTRY_VERIFY((address = findItem(panel, QStringLiteral("cloudAddressField"))) && address->isVisible());
+        QCOMPARE(address->property("placeholderText").toString(), QStringLiteral("https://your-resource.cognitiveservices.azure.com"));
+        QVERIFY(!findItem(panel, QStringLiteral("cloudOtherAddress")));
+    }
+
+    // Remove service asks in place first, then deletes the key and takes
+    // the service out of the order, which keeps a service.
+    void removingACloudServiceAsksFirst()
+    {
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("groq")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QVERIFY(saveCloudKey(main, QStringLiteral("groq")));
+        QQuickItem *panel = openServicePanel(main, navigation, QStringLiteral("groq"));
+        QVERIFY(panel);
+        QQuickItem *remove = nullptr;
+        QTRY_VERIFY((remove = findItem(panel, QStringLiteral("cloudRemove"))) && remove->isVisible());
+        QMetaObject::invokeMethod(remove, "clicked");
+        QQuickItem *confirm = findItem(panel, QStringLiteral("cloudRemoveConfirm"));
+        QTRY_VERIFY(confirm->property("open").toBool());
+        QVERIFY(cloudService(main, QStringLiteral("groq")).value(QStringLiteral("keySaved")).toBool());
+        QMetaObject::invokeMethod(confirm, "confirmed");
+        QTRY_VERIFY(!cloudService(main, QStringLiteral("groq")).value(QStringLiteral("added")).toBool());
+        QVERIFY(!cloudService(main, QStringLiteral("groq")).value(QStringLiteral("keySaved")).toBool());
+        const QStringList order = controller.settings()->snapshot().speech.services.order;
+        QVERIFY(!order.isEmpty() && !order.contains(QStringLiteral("groq")));
+        QTRY_VERIFY(!findItem(main->contentItem(), QStringLiteral("modelGroup_groq")));
+    }
+
+    // Search finds every cloud service by name, added or not, and opens
+    // its panel; an added one's models are found under it.
+    void searchFindsEachCloudService()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        auto *search = main->findChild<QObject *>(QStringLiteral("searchPalette"));
+        QVERIFY(navigation && search);
+        QVERIFY(saveCloudKey(main, QStringLiteral("deepgram")));
+        QMetaObject::invokeMethod(search, "open");
+        QVERIFY(searchResults(search, QStringLiteral("groq")).contains(std::pair{QStringLiteral("service:groq"), QStringLiteral("Models")}));
+        QVERIFY(searchResults(search, QStringLiteral("speechmatics"))
+                    .contains(std::pair{QStringLiteral("service:speechmatics"), QStringLiteral("Models")}));
+        QVERIFY(searchResults(search, QStringLiteral("nova-2"))
+                    .contains(std::pair{QStringLiteral("model:speech/deepgram/nova-2"), QStringLiteral("Models, Deepgram")}));
+        // Groq isn't added, so its models are not among Models' yet.
+        for (const auto &[id, trail] : searchResults(search, QStringLiteral("whisper"))) {
+            QVERIFY2(!id.startsWith(QStringLiteral("model:speech/groq")), qPrintable(id));
+        }
+        QMetaObject::invokeMethod(search, "close");
+
+        QQuickItem *panel = openServicePanel(main, navigation, QStringLiteral("groq"));
+        QVERIFY(panel);
+        QCOMPARE(panel->property("title").toString(), QStringLiteral("Groq"));
+        QTRY_VERIFY(findItem(panel, QStringLiteral("cloudKeyField")));
+    }
+
+    // The setup assistant's speech services offer a cloud service once it
+    // is added, and none of the others.
+    void setupOffersOnlyAddedCloudServices()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showSetupAssistant(SetupAssistantPage::All);
+        QQuickWindow *setup = openWindow("SetupAssistant");
+        QVERIFY(setup);
+        QVERIFY(QTest::qWaitForWindowExposed(setup));
+        QVERIFY(saveCloudKey(setup, QStringLiteral("groq")));
+        const QJSValue steps = setup->property("steps").value<QJSValue>();
+        for (int step = 0; step < steps.property(QStringLiteral("length")).toInt(); ++step) {
+            if (steps.property(step).property(QStringLiteral("id")).toString() == QStringLiteral("transcription")) {
+                setup->setProperty("step", step);
+            }
+        }
+        QObject *order = nullptr;
+        QTRY_VERIFY((order = findItem(setup->contentItem(), QStringLiteral("speechServiceOrder"))));
+        QStringList offered;
+        for (const QVariant &option : order->property("options").value<QJSValue>().toVariant().toList()) {
+            offered.append(option.toMap().value(QStringLiteral("id")).toString());
+        }
+        QVERIFY2(offered.contains(QStringLiteral("groq")), qPrintable(offered.join(u',')));
+        QVERIFY(!offered.contains(QStringLiteral("deepgram")));
     }
 
     void setupsServicesLinkReturnsToSetup_data()
