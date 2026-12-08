@@ -188,11 +188,14 @@ private:
     HistoryQuery currentQuery() const;
     // The query's first limit results, as rows; sets matches.
     QVariantList search(int limit);
+    // The entries query finds, as rows.
+    QVariantList resultPage(const HistoryQuery &query) const;
     // The stored entry, as entry reads it: a Recording's lines first taken
     // from its file where it changed.
     std::optional<HistoryEntry> syncedEntry(qint64 id) const;
     // terms: the search's, which pick a Recording's matching lines.
-    QVariantMap resultOf(const HistoryHit &hit, const QStringList &terms = {}) const;
+    QVariantMap resultOf(const HistoryHit &hit, const QList<WritingProfileSettings> &profiles,
+                         const QStringList &terms = {}) const;
 
     ApplicationController *m_controller;
     QVariantMap m_query;

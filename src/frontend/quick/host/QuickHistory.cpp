@@ -263,13 +263,8 @@ QVariantList QuickHistory::search(int limit)
 {
     HistoryQuery query = currentQuery();
     query.limit = limit;
-    const HistoryStore *history = m_controller->history();
-    QVariantList results;
-    const QStringList terms = historySearchTerms(query.text);
-    for (const HistoryHit &hit : history->search(query)) {
-        results.append(resultOf(hit, terms));
-    }
-    m_matches = history->count(query);
+    QVariantList results = resultPage(query);
+    m_matches = m_controller->history()->count(query);
     emit matchesChanged();
     return results;
 }
@@ -282,12 +277,7 @@ void QuickHistory::fetchMore()
     HistoryQuery query = currentQuery();
     query.limit = pageSize;
     query.beforeId = results().last().toMap().value(QStringLiteral("id")).toLongLong();
-    const QStringList terms = historySearchTerms(query.text);
-    QVariantList page;
-    for (const HistoryHit &hit : m_controller->history()->search(query)) {
-        page.append(resultOf(hit, terms));
-    }
-    m_results.append(page);
+    m_results.append(resultPage(query));
 }
 
 QVariantList QuickHistory::recent(const QString &kind, int limit) const
@@ -297,14 +287,29 @@ QVariantList QuickHistory::recent(const QString &kind, int limit) const
     if (const std::optional<HistoryKind> named = historyKindFromName(kind)) {
         query.kinds = {*named};
     }
+    return resultPage(query);
+}
+
+QVariantList QuickHistory::resultPage(const HistoryQuery &query) const
+{
+    const QList<HistoryHit> hits = m_controller->history()->search(query);
+    if (hits.isEmpty()) {
+        return {};
+    }
+    // A snapshot decodes settings including Vocabulary. Read it once per
+    // page so each row can resolve its profile name with the same snapshot.
+    const QList<WritingProfileSettings> profiles = m_controller->settings()->dictationSnapshot().refinement.writingProfiles;
+    const QStringList terms = historySearchTerms(query.text);
     QVariantList results;
-    for (const HistoryHit &hit : m_controller->history()->search(query)) {
-        results.append(resultOf(hit));
+    results.reserve(hits.size());
+    for (const HistoryHit &hit : hits) {
+        results.append(resultOf(hit, profiles, terms));
     }
     return results;
 }
 
-QVariantMap QuickHistory::resultOf(const HistoryHit &hit, const QStringList &terms) const
+QVariantMap QuickHistory::resultOf(const HistoryHit &hit, const QList<WritingProfileSettings> &profiles,
+                                   const QStringList &terms) const
 {
     const HistoryEntry &entry = hit.entry;
     const bool recording = entry.kind == HistoryKind::Recording;
@@ -317,7 +322,6 @@ QVariantMap QuickHistory::resultOf(const HistoryHit &hit, const QStringList &ter
         }
     }
     const QDateTime when = entry.stats.finishedAt.isValid() ? entry.stats.finishedAt : entry.startedAt;
-    const QList<WritingProfileSettings> profiles = m_controller->settings()->dictationSnapshot().refinement.writingProfiles;
     const bool savesFile = recording || (entry.kind == HistoryKind::File && !entry.transcriptPath.isEmpty());
     return {
         {QStringLiteral("id"), entry.id},
@@ -405,7 +409,8 @@ QVariantMap QuickHistory::entry(qint64 id) const
     if (!entry) {
         return {};
     }
-    QVariantMap map = resultOf({*entry, entry->text.value_or(QString())});
+    const AppSettings settings = m_controller->settings()->dictationSnapshot();
+    QVariantMap map = resultOf({*entry, entry->text.value_or(QString())}, settings.refinement.writingProfiles);
     map.insert(QStringLiteral("raw"), entry->rawText.value_or(QString()));
     map.insert(QStringLiteral("speech"), entry->stats.speechProviders);
     map.insert(QStringLiteral("refinement"), entry->stats.refinementProviders);
@@ -417,7 +422,7 @@ QVariantMap QuickHistory::entry(qint64 id) const
             lines.append(lineRecord(line));
         }
         map.insert(QStringLiteral("lines"), lines);
-        const QString folder = QDir(recordingFolder(m_controller->settings()->dictationSnapshot().recording)).absolutePath();
+        const QString folder = QDir(recordingFolder(settings.recording)).absolutePath();
         map.insert(QStringLiteral("inRecordingsFolder"),
                    QFileInfo(entry->transcriptPath).absolutePath() == folder);
         map.insert(QStringLiteral("fileDiverges"), !inStep);

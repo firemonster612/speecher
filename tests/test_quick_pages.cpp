@@ -55,6 +55,20 @@
 #include <QTemporaryDir>
 #include <QTextDocument>
 #include <QWheelEvent>
+#ifdef Q_OS_LINUX
+#include <QLibrary>
+#include <QMutex>
+#include <QRandomGenerator>
+#include <QSqlDatabase>
+#include <QSqlDriver>
+#include <QStandardPaths>
+#include <QTest>
+#include <QTimeZone>
+
+#include <ranges>
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
 #if defined(Q_OS_MACOS)
 #include <rhi/qrhi.h>
 #endif
@@ -65,6 +79,10 @@
 #include <memory>
 #include <optional>
 #include <utility>
+
+#ifdef Q_OS_LINUX
+struct sqlite3;
+#endif
 
 using namespace speecher;
 using speecher::test::openWindow;
@@ -407,6 +425,331 @@ void forgetRecordings(ApplicationController &controller)
         controller.history()->remove(hit.entry.id);
     }
 }
+
+#ifdef Q_OS_LINUX
+// Disk-backed, deterministic History with short dictations, long files and
+// recordings, and several apps/profiles on each day of a two-year timeline.
+bool seedScrollHistory(HistoryStore &store, int count, const QDir &files)
+{
+    const QDateTime newest(QDate(2026, 11, 8), QTime(9, 0), QTimeZone::UTC);
+    const auto words = QStringLiteral(
+        "Send the draft to Mira tomorrow morning while the team reviews our notes. "
+        "Please check whether the client changed their deadline or moved the planning call. "
+        "We could try the smaller version first and ask for feedback before lunch. "
+        "The invoice, meeting summary and screenshots are in the shared folder under November. "
+        "Look for <draft> & the updated chart before you post it.").split(u' ');
+    const QStringList apps{QStringLiteral("Kate"), QStringLiteral("Firefox"), QStringLiteral("Slack"),
+                           QStringLiteral("Obsidian"), QStringLiteral("Thunderbird")};
+    const QStringList profiles{WritingProfile::Work, WritingProfile::Email, WritingProfile::Personal,
+                               WritingProfile::AiCoding, WritingProfile::Other};
+    QRandomGenerator random(0x5eed);
+    for (int first = 0; first < count; first += 500) {
+        QList<HistoryEntry> batch;
+        for (int i = first; i < std::min(first + 500, count); ++i) {
+            HistoryEntry entry;
+            entry.stats.finishedAt = newest.addSecs(-qint64(count - 1 - i) * 730 * 86400 / count);
+            entry.stats.appName = apps.at(random.bounded(int(apps.size())));
+            entry.stats.profile = profiles.at(random.bounded(int(profiles.size())));
+            const int longEntry = i % std::max(3, count / 100);
+            entry.stats.words = longEntry < 2 ? random.bounded(1600, 3600) : random.bounded(5, 401);
+            entry.stats.audioMs = entry.stats.words * 390;
+            entry.kept = HistoryKeep::Text;
+            if (longEntry < 2) {
+                entry.kind = longEntry == 0 ? HistoryKind::File : HistoryKind::Recording;
+                entry.outcome = longEntry == 0 ? HistoryOutcome::Done : HistoryOutcome::Complete;
+                entry.title = QStringLiteral("Planning call %1").arg(i);
+                entry.startedAt = entry.stats.finishedAt.addMSecs(-entry.stats.audioMs);
+                entry.transcriptPath = files.filePath(entry.title + QStringLiteral(".txt"));
+            }
+            QString transcript;
+            QString line;
+            for (int w = 0; w < entry.stats.words; ++w) {
+                if (!line.isEmpty()) {
+                    line += u' ';
+                }
+                line += i % 5 == 0 && w % 31 == 0 ? QStringLiteral("roadmap") : words.at(random.bounded(int(words.size())));
+                if (w % 23 == 22 || w + 1 == entry.stats.words) {
+                    if (entry.kind == HistoryKind::Recording) {
+                        transcript += transcriptLineText({w * 390, (w / 23) % 2 ? QStringLiteral("me") : QStringLiteral("them"), line});
+                        transcript += u'\n';
+                    } else {
+                        transcript += line;
+                        transcript += entry.kind == HistoryKind::File ? QStringLiteral("\n\n") : QStringLiteral(" ");
+                    }
+                    line.clear();
+                }
+            }
+            if (!entry.transcriptPath.isEmpty()) {
+                QFile file(entry.transcriptPath);
+                const QByteArray utf8 = transcript.toUtf8();
+                if (!file.open(QIODevice::WriteOnly) || file.write(utf8) != utf8.size()) {
+                    return false;
+                }
+            }
+            entry.text = transcript.trimmed();
+            if (entry.kind != HistoryKind::Recording) {
+                entry.rawText = *entry.text + QStringLiteral(" um");
+            }
+            batch.append(std::move(entry));
+        }
+        if (!store.addAll(batch)) {
+            return false;
+        }
+    }
+    store.syncRecordingFiles();
+    return true;
+}
+
+struct SqliteProfile {
+    // Resolve from Qt's driver so the handle is always passed back to the
+    // SQLite library that created it. This benchmark uses the Linux plugin.
+    using Callback = int (*)(unsigned, void *, void *, void *);
+    using Trace = int (*)(sqlite3 *, unsigned, Callback, void *);
+    static constexpr unsigned profile = 0x02; // SQLITE_TRACE_PROFILE
+
+    bool attach(const QSqlDatabase &database)
+    {
+        const QVariant handle = database.driver()->handle();
+        if (qstrcmp(handle.typeName(), "sqlite3*") != 0) {
+            return false;
+        }
+        connection = *static_cast<sqlite3 *const *>(handle.constData());
+        for (const QString &path : QCoreApplication::libraryPaths()) {
+            trace = reinterpret_cast<Trace>(QLibrary::resolve(QDir(path).filePath(QStringLiteral("sqldrivers/libqsqlite.so")),
+                                                              "sqlite3_trace_v2"));
+            if (trace) {
+                return trace(connection, profile, &SqliteProfile::record, this) == 0;
+            }
+        }
+        return false;
+    }
+
+    ~SqliteProfile()
+    {
+        if (trace) {
+            trace(connection, 0, nullptr, nullptr);
+        }
+    }
+
+    static int record(unsigned, void *context, void *, void *data)
+    {
+        auto &self = *static_cast<SqliteProfile *>(context);
+        ++self.count;
+        self.ns += *static_cast<const qint64 *>(data);
+        return 0;
+    }
+
+    Trace trace = nullptr;
+    sqlite3 *connection = nullptr;
+    int count = 0;
+    qint64 ns = 0;
+};
+
+qint64 scrollRssKiB()
+{
+    QFile statm(QStringLiteral("/proc/self/statm"));
+    if (!statm.open(QIODevice::ReadOnly)) {
+        return -1;
+    }
+    return statm.readLine().simplified().split(' ').value(1).toLongLong() * sysconf(_SC_PAGESIZE) / 1024;
+}
+
+qint64 scrollCpuUs()
+{
+    rusage usage{};
+    getrusage(RUSAGE_SELF, &usage);
+    return qint64(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) * 1000000
+           + usage.ru_utime.tv_usec + usage.ru_stime.tv_usec;
+}
+
+struct ScrollSample {
+    qint64 ms = 0;
+    qint64 rssKiB = 0;
+    qint64 cpuUs = 0;
+    int items = 0;
+    int built = 0;
+    int rows = 0;
+    int fetches = 0;
+    int created = 0;
+    int queries = 0;
+    qint64 sqlNs = 0;
+    qsizetype frames = 0;
+    qreal y = 0;
+};
+
+class ScrollRun {
+public:
+    ScrollRun(QQuickWindow *window, QQuickItem *view, QuickHistory *history, const SqliteProfile &sqlite)
+        : window(window), history(history), sqlite(sqlite), firstQueries(sqlite.count), firstSqlNs(sqlite.ns)
+    {
+        elapsed.start();
+        cpuStart = scrollCpuUs();
+        // A fetched page arrives as rows appended to the model.
+        QObject::connect(history->resultsModel(), &QAbstractItemModel::rowsInserted, &connections,
+                         [this](const QModelIndex &, int first, int last) {
+                             fetches += first > 0 && last + 1 == this->history->resultsModel()->count();
+                         });
+        // A delegate the view builds becomes a child of its content item;
+        // one it reuses stays there.
+        auto *content = view->property("contentItem").value<QQuickItem *>();
+        childCount = int(content->childItems().size());
+        QObject::connect(content, &QQuickItem::childrenChanged, &connections, [this, content] {
+            const int now = int(content->childItems().size());
+            created += std::max(0, now - childCount);
+            childCount = now;
+        });
+        QObject::connect(window, &QQuickWindow::beforeRendering, &connections, [this] {
+            QMutexLocker lock(&frameLock);
+            beganFrame = elapsed.nsecsElapsed();
+        }, Qt::DirectConnection);
+        QObject::connect(window, &QQuickWindow::frameSwapped, &connections, [this] {
+            QMutexLocker lock(&frameLock);
+            const qint64 now = elapsed.nsecsElapsed();
+            if (beganFrame >= 0) {
+                frameDurations.append(now - beganFrame);
+                beganFrame = -1;
+            }
+            if (lastFrame >= 0) {
+                frameIntervals.append(now - lastFrame);
+            }
+            lastFrame = now;
+        }, Qt::DirectConnection);
+    }
+
+    void sample(QQuickItem *view, bool force = false)
+    {
+        const qint64 now = elapsed.elapsed();
+        if (!force && !samples.isEmpty() && now - samples.last().ms < 1000) {
+            return;
+        }
+        ScrollSample sample;
+        sample.ms = now;
+        sample.rssKiB = scrollRssKiB();
+        sample.cpuUs = scrollCpuUs() - cpuStart;
+        sample.rows = history->resultsModel()->count();
+        sample.fetches = fetches;
+        sample.created = created;
+        sample.queries = sqlite.count - firstQueries;
+        sample.sqlNs = sqlite.ns - firstSqlNs;
+        sample.y = scrollY(view);
+        {
+            QMutexLocker lock(&frameLock);
+            sample.frames = frameDurations.size();
+        }
+        QList<QQuickItem *> items{window->contentItem()};
+        while (!items.isEmpty()) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            ++sample.items;
+            sample.built += item->objectName().startsWith(QLatin1String("historyRow_"));
+        }
+        samples.append(sample);
+    }
+
+    static qreal scrollY(QQuickItem *view)
+    {
+        return view->property("contentY").toReal() - view->property("originY").toReal();
+    }
+
+    // One row per second and a total with percentiles over individual frames.
+    void report(const char *phase)
+    {
+        qInfo().noquote() << phase
+                          << "ms y rssKiB cpuMs items built created rows fetches queries sqliteMs frames";
+        for (const ScrollSample &s : std::as_const(samples)) {
+            qInfo().noquote() << s.ms << qRound(s.y) << s.rssKiB << s.cpuUs / 1000
+                              << s.items << s.built << s.created << s.rows << s.fetches
+                              << s.queries << s.sqlNs / 1e6 << s.frames;
+        }
+        const ScrollSample &last = samples.last();
+        const auto peak = [this](auto field) {
+            return std::ranges::max(samples | std::views::transform(field));
+        };
+        QMutexLocker lock(&frameLock);
+        qInfo().noquote() << "TOTAL" << phase << "ms" << last.ms << "RSS start/peak MiB"
+                          << samples.first().rssKiB / 1024.0 << peak(&ScrollSample::rssKiB) / 1024.0
+                          << "CPU ms" << last.cpuUs / 1000 << "peak items/rows built"
+                          << peak(&ScrollSample::items) << peak(&ScrollSample::built)
+                          << "delegates created" << last.created << "loaded" << peak(&ScrollSample::rows)
+                          << "fetches" << last.fetches
+                          << "SQL count/ms" << last.queries << last.sqlNs / 1e6
+                          << "frames" << last.frames
+                          << "software frame ms p50/p95/p99/max" << percentiles(frameDurations)
+                          << "swap interval ms p50/p95/p99/max" << percentiles(frameIntervals);
+    }
+
+    static QString percentiles(QList<qint64> values)
+    {
+        if (values.isEmpty()) {
+            return QStringLiteral("-");
+        }
+        std::ranges::sort(values);
+        QStringList result;
+        for (qreal percentile : {0.5, 0.95, 0.99, 1.0}) {
+            const auto at = qsizetype(std::ceil(percentile * values.size())) - 1;
+            result.append(QString::number(values.at(at) / 1e6, 'f', 2));
+        }
+        return result.join(u'/');
+    }
+
+    QQuickWindow *window;
+    QuickHistory *history;
+    const SqliteProfile &sqlite;
+    int firstQueries;
+    qint64 firstSqlNs;
+    QElapsedTimer elapsed;
+    qint64 cpuStart;
+    QList<ScrollSample> samples;
+    int fetches = 0;
+    int created = 0;
+    int childCount = 0;
+    QMutex frameLock;
+    qint64 beganFrame = -1;
+    qint64 lastFrame = -1;
+    QList<qint64> frameDurations;
+    QList<qint64> frameIntervals;
+    QObject connections;
+};
+
+void sendScrollWheel(QQuickWindow *window, QQuickItem *view, int angle, Qt::ScrollPhase phase = Qt::NoScrollPhase)
+{
+    // Stay clear of row actions, menus and other controls with a wheel handler.
+    const QPointF at = view->mapToScene({view->width() * 0.86, view->height() * 0.55});
+    QWheelEvent event(at, window->mapToGlobal(at), {}, {0, angle}, Qt::NoButton, Qt::NoModifier, phase, false);
+    QGuiApplication::sendEvent(window, &event);
+}
+
+bool atScrollEdge(QQuickItem *view, int direction)
+{
+    const qreal bottom = view->property("contentHeight").toReal() - view->height();
+    return direction > 0 ? ScrollRun::scrollY(view) >= bottom - 1 : ScrollRun::scrollY(view) <= 1;
+}
+
+void scrollLeg(ScrollRun &run, QQuickItem *view, int direction, int ms, int notches, bool touchpad = false)
+{
+    QElapsedTimer leg;
+    leg.start();
+    int step = 0;
+    while (leg.elapsed() < ms) {
+        const int angle = -direction * notches * 120;
+        if (!touchpad) {
+            sendScrollWheel(run.window, view, angle);
+        } else if (step % 12 == 0) {
+            sendScrollWheel(run.window, view, 0, Qt::ScrollBegin);
+        } else if (step % 12 <= 4) {
+            sendScrollWheel(run.window, view, angle, Qt::ScrollUpdate);
+        } else if (step % 12 == 5) {
+            sendScrollWheel(run.window, view, 0, Qt::ScrollEnd);
+        }
+        ++step;
+        QTest::qWait(25);
+        run.sample(view);
+        if (atScrollEdge(view, direction) && (direction < 0 || !run.history->hasMore())) {
+            break;
+        }
+    }
+}
+#endif
 
 } // namespace
 
@@ -4386,6 +4729,211 @@ private slots:
         QCOMPARE(navigation->pendingRow(), QString());
     }
 
+    void scrollBenchmark()
+    {
+#ifndef Q_OS_LINUX
+        QSKIP("The scroll benchmark uses Linux process and SQLite profiling.");
+#else
+        if (!qEnvironmentVariableIsSet("SPEECHER_SCROLL_BENCH")) {
+            QSKIP("Set SPEECHER_SCROLL_BENCH=1 to run the scroll benchmark.");
+        }
+        const int requested = qEnvironmentVariableIntValue("SPEECHER_SCROLL_BENCH_ENTRIES");
+        runScrollHistory(requested > 0 ? requested : 20000, true);
+#endif
+    }
+
+private:
+#ifdef Q_OS_LINUX
+    void runScrollHistory(int entries, bool full)
+    {
+        // ApplicationController uses AppLocalDataLocation. Give this run its
+        // own disk database and take it away after the UI and store close.
+        const QString appName = QCoreApplication::applicationName();
+        const QDir dataParent = QFileInfo(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).absoluteDir();
+        QVERIFY(dataParent.mkpath(QStringLiteral(".")));
+        QTemporaryDir directory(dataParent.filePath(QStringLiteral("scroll-XXXXXX")));
+        QVERIFY(directory.isValid());
+        QCoreApplication::setApplicationName(QFileInfo(directory.path()).fileName());
+        qputenv("SPEECHER_INSIGHTS_TODAY", "2026-11-08");
+        const auto restore = qScopeGuard([&] {
+            QCoreApplication::setApplicationName(appName);
+            qunsetenv("SPEECHER_INSIGHTS_TODAY");
+        });
+        ApplicationController controller(true);
+        HistoryStore &store = *controller.history();
+        QVERIFY(store.isOpen());
+        QVERIFY(seedScrollHistory(store, entries, QDir(directory.path())));
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("historyKeeps"), QStringLiteral("text"));
+        controller.settings()->edit([full](AppSettings &draft) {
+            if (full) {
+                for (int i = 0; i < 2000; ++i) {
+                    draft.vocabulary.append(VocabularyEntry{QStringLiteral("Project term %1").arg(i, 4, 10, QLatin1Char('0'))});
+                }
+            }
+            return true;
+        });
+
+        const QString dbPath = QDir(directory.path()).filePath(QStringLiteral("history.sqlite3"));
+        SqliteProfile sqlite;
+        for (const QString &name : QSqlDatabase::connectionNames()) {
+            const QSqlDatabase database = QSqlDatabase::database(name);
+            if (database.databaseName() == dbPath) {
+                QVERIFY(sqlite.attach(database));
+                break;
+            }
+        }
+        QVERIFY(sqlite.trace);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        main->resize(1024, 640);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        auto *history = qmlEngine(main)->singletonInstance<QuickHistory *>(QStringLiteral("Speecher.Backend"),
+                                                                          QStringLiteral("History"));
+        QVERIFY(navigation && history);
+        navigation->go(QStringLiteral("history"));
+        QQuickItem *view = nullptr;
+        QTRY_VERIFY((view = findItem(main->contentItem(), QStringLiteral("pageScroll"))) && view->property("count").toInt() > 0);
+        QTest::qWait(kSettleMs);
+        QCOMPARE(history->matches(), entries);
+        const auto runHistory = [&](const char *name, int milliseconds, bool openRow) {
+            ScrollRun run(main, view, history, sqlite);
+            run.sample(view, true);
+            if (openRow) {
+                scrollLeg(run, view, 1, 7000, 5, true);
+                QQuickItem *row = nullptr;
+                QList<QQuickItem *> items{view};
+                while (!items.isEmpty() && !row) {
+                    QQuickItem *item = items.takeLast();
+                    items += item->childItems();
+                    if (item->objectName().startsWith(QLatin1String("historyRow_"))) {
+                        const qreal y = item->mapToItem(view, {0, item->height() / 2}).y();
+                        if (y > 100 && y < view->height() - 100) {
+                            const qint64 id = item->objectName().sliced(11).toLongLong();
+                            const int index = history->resultsModel()->indexOf(id);
+                            if (index >= 0 && history->results().at(index).toMap().value(QStringLiteral("kind")).toString() == u"dictation") {
+                                row = item;
+                            }
+                        }
+                    }
+                }
+                QVERIFY(row);
+                const qint64 id = row->objectName().sliced(11).toLongLong();
+                const QPointF at = row->mapToScene({row->width() * 0.4, row->height() * 0.5});
+                QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, at.toPoint());
+                QQuickItem *page = view->parentItem();
+                QVERIFY(page);
+                QTRY_COMPARE(page->property("openId").toLongLong(), id);
+            }
+            scrollLeg(run, view, 1, milliseconds - (openRow ? 7000 : 0), 13);
+            QVERIFY2(ScrollRun::scrollY(view) > 400, "Wheel events did not scroll History");
+            if (full) {
+                scrollLeg(run, view, -1, 60000, 13);
+            }
+            run.sample(view, true);
+            run.report(name);
+        };
+
+        // SPEECHER_SCROLL_BENCH=history stops after History, =pages
+        // scrolls only the other pages.
+        const QString mode = qEnvironmentVariable("SPEECHER_SCROLL_BENCH");
+        if (mode != u"pages") {
+            runHistory(full ? "History" : "History guard", full ? 60000 : 10000, false);
+            if (!full || QTest::currentTestFailed()) {
+                return;
+            }
+            // Each next page as the page asks for it, to 5,000 rows, then a new
+            // dictation arriving while they are loaded.
+            QList<qint64> fetchNs;
+            while (history->hasMore() && history->resultsModel()->count() < 5000) {
+                QElapsedTimer timer;
+                timer.start();
+                history->fetchMore();
+                fetchNs.append(timer.nsecsElapsed());
+            }
+            HistoryEntry arriving;
+            arriving.stats.finishedAt = QDateTime::currentDateTimeUtc();
+            arriving.stats.words = 3;
+            arriving.text = QStringLiteral("A new dictation");
+            const int loaded = history->resultsModel()->count();
+            const int queriesBefore = sqlite.count;
+            QElapsedTimer arrival;
+            arrival.start();
+            QVERIFY(store.add(arriving) > 0);
+            const qint64 arrivalNs = arrival.nsecsElapsed();
+            qInfo().noquote() << "TOTAL History fetchMore to" << history->resultsModel()->count()
+                              << "rows ms p50/p95/p99/max" << ScrollRun::percentiles(fetchNs)
+                              << "| new entry with" << loaded << "loaded: ms" << arrivalNs / 1e6
+                              << "queries" << sqlite.count - queriesBefore;
+            if (mode == u"history") {
+                return;
+            }
+            QQuickItem *search = findItem(main->contentItem(), QStringLiteral("historySearch"));
+            QVERIFY(search);
+            search->forceActiveFocus();
+            for (const char key : QByteArray("roadmap")) {
+                QTest::keyClick(main, key);
+            }
+            QTRY_COMPARE(history->query().value(QStringLiteral("text")).toString(), QStringLiteral("roadmap"));
+            QTRY_VERIFY(!history->searching() && history->matches() > 0 && history->matches() < entries);
+            runHistory("History search", 60000, false);
+            if (QTest::currentTestFailed()) {
+                return;
+            }
+
+            search->forceActiveFocus();
+            QTest::keyClick(main, Qt::Key_A, Qt::ControlModifier);
+            QTest::keyClick(main, Qt::Key_Backspace);
+            QTRY_VERIFY(!history->searching() && history->matches() == entries);
+            runHistory("History open row", 60000, true);
+            if (QTest::currentTestFailed()) {
+                return;
+            }
+        }
+
+        for (const char *name : {"home", "writing", "models", "vocabulary"}) {
+            navigation->go(QString::fromLatin1(name));
+            // The page left behind keeps its scroll view until its
+            // transition ends; take the new page's only once it is alone.
+            const auto scrollViews = [main] {
+                QList<QQuickItem *> found;
+                QList<QQuickItem *> items{main->contentItem()};
+                while (!items.isEmpty()) {
+                    QQuickItem *item = items.takeLast();
+                    items += item->childItems();
+                    if (item->objectName() == u"pageScroll") {
+                        found.append(item);
+                    }
+                }
+                return found;
+            };
+            QTRY_COMPARE(scrollViews().size(), 1);
+            QTest::qWait(kSettleMs);
+            view = scrollViews().value(0);
+            QVERIFY(view);
+            QVERIFY2(view->property("contentHeight").toReal() > view->height(), name);
+            ScrollRun run(main, view, history, sqlite);
+            run.sample(view, true);
+            int direction = 1;
+            while (run.elapsed.elapsed() < 20000) {
+                sendScrollWheel(main, view, -direction * 3 * 120);
+                QTest::qWait(25);
+                run.sample(view);
+                if (atScrollEdge(view, direction)) {
+                    direction = -direction;
+                }
+            }
+            run.sample(view, true);
+            run.report(name);
+        }
+    }
+#endif
+
+private slots:
     // A long History builds only the rows near the view, however far it
     // scrolls, and scrolling to the end loads every page.
     void historyBuildsOnlyRowsInView()
