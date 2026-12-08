@@ -4792,7 +4792,10 @@ private:
         settings.set(QStringLiteral("historyKeeps"), QStringLiteral("text"));
         // Every settings read decodes the Vocabulary, so a read too many
         // shows in time.
-        const int terms = qEnvironmentVariable("SPEECHER_SCROLL_BENCH_VOCABULARY") == u"0" ? 0 : full ? 2000 : 500;
+        // SPEECHER_SCROLL_BENCH_VOCABULARY sets how many terms the benchmark seeds.
+        const int terms = qEnvironmentVariableIsSet("SPEECHER_SCROLL_BENCH_VOCABULARY")
+                              ? qEnvironmentVariableIntValue("SPEECHER_SCROLL_BENCH_VOCABULARY")
+                              : full ? 2000 : 500;
         controller.settings()->edit([terms](AppSettings &draft) {
             for (int i = 0; i < terms; ++i) {
                 draft.vocabulary.append(VocabularyEntry{QStringLiteral("Project term %1").arg(i, 4, 10, QLatin1Char('0'))});
@@ -5063,6 +5066,27 @@ private:
             run.sample(view, true);
             run.report(name);
         }
+
+        // Typing in Vocabulary's search, which filters every entry again on
+        // each key: each key's time to the next frame.
+        QQuickItem *search = findItem(main->contentItem(), QStringLiteral("vocabularySearch"));
+        QVERIFY(search);
+        search->forceActiveFocus();
+        qint64 swapped = 0;
+        QElapsedTimer clock;
+        clock.start();
+        QObject frames;
+        QObject::connect(main, &QQuickWindow::frameSwapped, &frames, [&] { swapped = clock.nsecsElapsed(); },
+                         Qt::DirectConnection);
+        QList<qint64> keys;
+        for (const char key : QByteArray("term 19")) {
+            const qint64 start = clock.nsecsElapsed();
+            QTest::keyClick(main, key);
+            QVERIFY(QTest::qWaitFor([&] { return swapped > start; }, 10000));
+            keys.append(swapped - start);
+            QTest::qWait(100);
+        }
+        qInfo().noquote() << "TOTAL vocabulary search key to frame ms p50/p95/p99/max" << ScrollRun::percentiles(keys);
     }
 #endif
 

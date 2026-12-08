@@ -20,6 +20,11 @@ ListRow {
     property var entry: ({})
     signal editRequested()
 
+    // A list's row that now shows another entry: as though made for it.
+    function reuse() {
+        for (const reveal of [keyTermMark, detail, limitMark, offMark]) reveal.snap()
+    }
+
     readonly property var t: Schema.vocabulary.t
     readonly property bool replacement: entry.kind === "replacement"
 
@@ -49,6 +54,7 @@ ListRow {
                 elide: Text.ElideRight
             }
             Reveal {
+                id: keyTermMark
                 sideways: true
                 open: !row.replacement && !!row.entry.keyTerm
                 anchors.verticalCenter: parent.verticalCenter
@@ -85,6 +91,7 @@ ListRow {
             variant: "transcript"
         }
         Reveal {
+            id: detail
             open: detailText.text.length > 0
             Txt {
                 id: detailText
@@ -100,12 +107,14 @@ ListRow {
     trailing: Row {
         spacing: 14
         Reveal {
+            id: limitMark
             sideways: true
             open: limits.text.length > 0
             anchors.verticalCenter: parent.verticalCenter
             Txt { id: limits; objectName: "vocabularyLimits"; text: Library.limitText(row.entry); variant: "small"; tone: "secondary" }
         }
         Reveal {
+            id: offMark
             sideways: true
             open: row.entry.enabled === false
             anchors.verticalCenter: parent.verticalCenter

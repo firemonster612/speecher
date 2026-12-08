@@ -55,6 +55,8 @@ Page {
     // Whether the page has applied the link it opened with, so the list
     // loads with that filter rather than fading the other rows out.
     property bool _opened: false
+    // An empty state shows in the card's place of rows.
+    readonly property bool _emptyShown: Library.vocabulary.length === 0 ? !editor.open : shown.length === 0
     Component.onCompleted: { _land(Navigation.pendingRow); _opened = true }
     Connections { target: Navigation; function onPendingRowChanged() { page._land(Navigation.pendingRow) } }
 
@@ -62,6 +64,8 @@ Page {
 
     Section {
         id: listSection
+        // The card goes on in the list under it, a slice at a time.
+        plain: true
         title: page.t.yourVocabulary
         caption: Library.spellings.length ? Library.keyTermsText : Schema.row("vocabularyEntries").help
         actions: [
@@ -71,101 +75,134 @@ Page {
         SearchLanding { rowIds: page.kindRows; target: listSection }
         SearchLanding { rowIds: page.linkRows; target: listSection }
 
-        VocabularyEditor {
-            id: editor
-            objectName: "vocabularyEditor"
-            onPickApp: picker.start()
-            onOpenChanged: if (!open) picker.close()
-        }
-        AppPicker {
-            id: picker
-            onPicked: id => editor.addApp(id)
-        }
+        // The card's top: the editor and the filters. The rows and the
+        // card's end follow in the page's list.
+        CardSlice {
+            first: true
+            last: page.shown.length === 0 && !page._emptyShown
+            VocabularyEditor {
+                id: editor
+                objectName: "vocabularyEditor"
+                onPickApp: picker.start()
+                onOpenChanged: if (!open) picker.close()
+            }
+            AppPicker {
+                id: picker
+                onPicked: id => editor.addApp(id)
+            }
 
-        // The filters, while there is anything to filter.
-        Reveal {
-            open: Library.vocabulary.length > 0
-            // The search takes the rest of the line, or a line of its own
-            // where too little is left.
-            Flow {
-                id: filters
-                x: Theme.rowInset
-                width: parent.width - Theme.rowInset * 2
-                topPadding: Theme.space3
-                bottomPadding: Theme.space3
-                spacing: Theme.space3
-                SegmentedControl {
-                    id: kinds
-                    objectName: "vocabularyFilter"
-                    options: Schema.vocabulary.filters.map(f => ({ id: f.id, label: f.label }))
-                    currentId: page.filter
-                    onActivated: id => page.filter = id
-                }
-                Select {
-                    id: limits
-                    objectName: "vocabularyLimitFilter"
-                    visible: page.limitChoices.length > 0
-                    options: [{ id: "", label: page.t.anyLimit }].concat(page.limitChoices)
-                    currentId: page.limit
-                    onChosen: id => page.limit = id
-                }
-                SearchField {
-                    id: search
-                    readonly property real rest: filters.width - kinds.width - (limits.visible ? limits.width + filters.spacing : 0) - filters.spacing
-                    width: rest >= 180 ? rest : filters.width
-                    clearText: Words.clear
-                    placeholderText: page.t.search
+            // The filters, while there is anything to filter.
+            Reveal {
+                open: Library.vocabulary.length > 0
+                // The search takes the rest of the line, or a line of its own
+                // where too little is left.
+                Flow {
+                    id: filters
+                    x: Theme.rowInset
+                    width: parent.width - Theme.rowInset * 2
+                    topPadding: Theme.space3
+                    bottomPadding: Theme.space3
+                    spacing: Theme.space3
+                    SegmentedControl {
+                        id: kinds
+                        objectName: "vocabularyFilter"
+                        options: Schema.vocabulary.filters.map(f => ({ id: f.id, label: f.label }))
+                        currentId: page.filter
+                        onActivated: id => page.filter = id
+                    }
+                    Select {
+                        id: limits
+                        objectName: "vocabularyLimitFilter"
+                        visible: page.limitChoices.length > 0
+                        options: [{ id: "", label: page.t.anyLimit }].concat(page.limitChoices)
+                        currentId: page.limit
+                        onChosen: id => page.limit = id
+                    }
+                    SearchField {
+                        id: search
+                        objectName: "vocabularySearch"
+                        readonly property real rest: filters.width - kinds.width - (limits.visible ? limits.width + filters.spacing : 0) - filters.spacing
+                        width: rest >= 180 ? rest : filters.width
+                        clearText: Words.clear
+                        placeholderText: page.t.search
+                    }
                 }
             }
         }
+    }
 
-        RowList {
-            id: list
-            values: page._opened ? page.shown : []
-            keyOf: e => e.id
-            delegate: VocabularyRow {
-                required property string key
-                required property int index
-                width: ListView.view.width
-                entry: list.entry(key)
+    // Only the rows near the view are built, as a long Vocabulary would
+    // otherwise build every row, each on its stretch of the card.
+    listModel: page._opened ? page.shown : []
+    listDelegate: Item {
+        id: listed
+        required property var modelData
+        required property int index
+        width: ListView.view.width
+        height: slice.height
+        ListView.onReused: vocabularyRow.reuse()
+        CardSlice {
+            id: slice
+            x: (listed.width - width) / 2
+            width: page.columnWidth
+            first: false
+            last: listed.index === page.shown.length - 1
+            VocabularyRow {
+                id: vocabularyRow
+                entry: listed.modelData
                 // The filters sit above every row.
                 first: false
                 onEditRequested: { picker.close(); editor.startEdit(entry); page.reveal(editor) }
             }
         }
-
-        Reveal {
-            open: Library.vocabulary.length === 0 && !editor.open
-            EmptyState { compact: true; title: page.t.noEntries; text: page.t.noEntriesHelp }
-        }
-        Reveal {
-            open: Library.vocabulary.length > 0 && page.shown.length === 0
-            EmptyState {
-                compact: true
-                title: page.limit && !page.query ? page.t.noLimited : page.t.noMatch
-                text: page.limit && !page.query ? page.t.noLimitedHelp : page.t.noMatchHelp
-            }
-        }
     }
 
-    Section {
-        id: learning
-        title: page.t.learning
-        caption: page.t.learningHelp
-        actions: [
-            Button {
-                text: page.t.undoCorrection
-                iconName: "undo-2"
-                size: "small"
-                enabled: Library.vocabulary.some(e => e.learned)
-                onClicked: {
-                    const newest = Library.vocabulary.filter(e => e.learned).sort((a, b) => b.learnedAtMs - a.learnedAtMs)[0]
-                    const undo = Library.undoLastCorrection()
-                    if (undo >= 0) Toaster.show(Words.deleted(newest.replacement), { icon: "undo-2", actionText: Words.undo, action: () => Library.undo(undo) })
+    afterList: [
+        // The card's end when no rows show, saying why.
+        CardSlice {
+            visible: page._emptyShown
+            first: false
+            last: true
+            Column {
+                width: parent.width
+                Reveal {
+                    open: Library.vocabulary.length === 0 && !editor.open
+                    EmptyState { compact: true; title: page.t.noEntries; text: page.t.noEntriesHelp }
+                }
+                Reveal {
+                    open: Library.vocabulary.length > 0 && page.shown.length === 0
+                    EmptyState {
+                        compact: true
+                        title: page.limit && !page.query ? page.t.noLimited : page.t.noMatch
+                        text: page.limit && !page.query ? page.t.noLimitedHelp : page.t.noMatchHelp
+                    }
                 }
             }
-        ]
-        AccessibilityNotice { what: Schema.pasting.accessibilityUses.learning }
-        SchemaRow { rowId: "correctionLearningControl" }
-    }
+        },
+        // Under the card, a section's gap away.
+        Column {
+            width: parent.width
+            topPadding: Theme.sectionGap
+            Section {
+                id: learning
+                title: page.t.learning
+                caption: page.t.learningHelp
+                actions: [
+                    Button {
+                        text: page.t.undoCorrection
+                        iconName: "undo-2"
+                        size: "small"
+                        enabled: Library.vocabulary.some(e => e.learned)
+                        onClicked: {
+                            const newest = Library.vocabulary.filter(e => e.learned).sort((a, b) => b.learnedAtMs - a.learnedAtMs)[0]
+                            const undo = Library.undoLastCorrection()
+                            if (undo >= 0) Toaster.show(Words.deleted(newest.replacement), { icon: "undo-2", actionText: Words.undo, action: () => Library.undo(undo) })
+                        }
+                    }
+                ]
+                AccessibilityNotice { what: Schema.pasting.accessibilityUses.learning }
+                SchemaRow { rowId: "correctionLearningControl" }
+            }
+        }
+    ]
 }

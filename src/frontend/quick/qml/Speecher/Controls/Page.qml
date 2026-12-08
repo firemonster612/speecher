@@ -20,6 +20,9 @@ import Speecher.Theme
 // edge, so a row spans the list and centres its content, columnWidth wide,
 // to line up with the page's. The list keeps a row that scrolled away to
 // show another later, so a row resets what it holds on ListView.onReused.
+// What goes under the rows, such as a section after a long list, goes in
+// afterList: right under the last row, columnWidth wide. Without a list it
+// follows the content.
 // Without a listModel the page scrolls as a Flickable: a ListView with no
 // model goes back to its top whenever it lays out again.
 Item {
@@ -39,6 +42,7 @@ Item {
     default property alias content: body.data
     property alias overlay: overlayLayer.data
     property alias headerActions: actions.data
+    property alias afterList: tail.data
     // Whether the page lists rows now, and so scrolls as its list.
     readonly property bool showsList: !!listDelegate && !!listModel
     readonly property Flickable flickable: showsList ? listView : plain
@@ -166,6 +170,14 @@ Item {
         }
     }
 
+    // afterList's content, which _placeContent puts under the rows, or
+    // under the content when there is no list.
+    Column {
+        id: tail
+        x: parent === column ? 0 : (page.width - width) / 2
+        width: column.width
+    }
+
     Flickable {
         id: plain
         visible: !page.showsList
@@ -200,7 +212,7 @@ Item {
         reuseItems: true
         section.property: page.listSection
         header: Item { width: lead.width }
-        footer: Item { width: 1; height: 44 }
+        footer: Item { width: lead.width; height: tail.implicitHeight + 44 }
     }
     // Over the page and its scroll bar, so what lies here stays put while
     // the page scrolls under it.
@@ -249,16 +261,18 @@ Item {
     function _placeContent() {
         if (!showsList) {
             lead.parent = plain.contentItem
+            tail.parent = column
             return
         }
-        // The list makes its header as it completes, which can be after
-        // the page.
-        if (!listView.headerItem) {
+        // The list makes its header and footer as it completes, which can
+        // be after the page.
+        if (!listView.headerItem || !listView.footerItem) {
             Qt.callLater(_placeContent)
             return
         }
         listView.headerItem.height = lead.height
         lead.parent = listView.headerItem
+        tail.parent = listView.footerItem
     }
     Component.onCompleted: _placeContent()
     onShowsListChanged: _placeContent()
