@@ -2670,9 +2670,9 @@ private slots:
     // "Writes with" on an App's row saves its profile without opening the
     // row. The find field narrows the Apps by name and shows the App Types
     // that match, by name or by an app detected in them; with nothing found
-    // it offers Other apps, which opens that type. The App Types fold opens
-    // and closes on a press. A new type clears the field, so its open row
-    // shows.
+    // it offers Other apps, which opens that type and says what it is for.
+    // The App Types fold opens and closes on a press. A new type clears the
+    // field, so its open row shows.
     void writesWithAndTheFindField()
     {
         ApplicationController controller(true);
@@ -2735,6 +2735,7 @@ private slots:
         QTRY_COMPARE(find->property("text").toString(), QString());
         QQuickItem *other = nullptr;
         QTRY_VERIFY((other = findItem(main->contentItem(), QStringLiteral("apptype:general"))) && other->parentItem()->property("open").toBool());
+        QCOMPARE(other->property("summary").toString(), QStringLiteral("The profile for apps Speecher doesn't recognize."));
         QTRY_VERIFY(findItem(main->contentItem(), fooRow));
 
         // The fold closes and opens again on a press.

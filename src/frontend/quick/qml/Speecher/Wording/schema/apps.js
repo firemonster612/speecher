@@ -168,10 +168,10 @@ function typeRefusal(reason) {
 function capitalized(s) { return s.charAt(0).toUpperCase() + s.slice(1) }
 // What an App's or App Type's row on Writing says beside its Writes with: an
 // App's type, then its own Pasting and History; a type's own Pasting and
-// History, else some of its apps.
+// History, else some of its apps, or for Other apps what its profile is for.
 function rowDetail(entry, isType, appType) {
     const own = pastingSummary(entry).concat(entry.history ? [t.inHistory(entry.history)] : [])
-    if (isType) return own.length ? capitalized(own.join(", ")) : appType(entry.id).examples || ""
+    if (isType) return own.length ? capitalized(own.join(", ")) : entry.id === "general" ? t.otherProfileHelp : appType(entry.id).examples || ""
     return [appType((entry.effective || {}).type).one].concat(own).join(", ")
 }
 var rows = [
