@@ -2568,7 +2568,7 @@ private slots:
     // not added, by name, then Your own server. Choosing one opens its
     // panel, which says a key adds it and waits in the key field; saving a
     // key adds its group among the others, and Test connection says what it
-    // found.
+    // found. During setup's draft its panel offers no Remove.
     void cloudServicesAreAddedOnModels_data() { themes(); }
     void cloudServicesAreAddedOnModels()
     {
@@ -2661,15 +2661,17 @@ private slots:
                                               QStringLiteral("negative")}));
                  QCOMPARE(heading(), (std::pair{QStringLiteral("Connection failed"), QStringLiteral("Connection failed")}));
              }},
-            {QStringLiteral("cloud two added"), [&] {
+            {QStringLiteral("cloud three added"), [&] {
                  QMetaObject::invokeMethod(panel, "close");
                  QVERIFY(saveCloudKey(main, QStringLiteral("deepgram")));
+                 QVERIFY(saveCloudKey(main, QStringLiteral("elevenlabs")));
                  QQuickItem *deepgram = nullptr;
-                 QTRY_VERIFY((deepgram = speechGroup(QStringLiteral("deepgram"))));
+                 QTRY_VERIFY((deepgram = speechGroup(QStringLiteral("deepgram"))) && speechGroup(QStringLiteral("elevenlabs")));
                  // By name, after This computer and before Your server, once
-                 // the catalog has laid the new group out.
+                 // the catalog has laid the new groups out.
                  QTRY_VERIFY(y(speechGroup(QStringLiteral("computer"))) < y(deepgram));
-                 QTRY_VERIFY(y(deepgram) < y(speechGroup(groq)));
+                 QTRY_VERIFY(y(deepgram) < y(speechGroup(QStringLiteral("elevenlabs"))));
+                 QTRY_VERIFY(y(speechGroup(QStringLiteral("elevenlabs"))) < y(speechGroup(groq)));
                  QTRY_VERIFY(y(speechGroup(groq)) < y(speechGroup(QStringLiteral("servers"))));
                  // More speech services sits directly before Your server.
                  QVERIFY(y(speechGroup(groq)) < y(item(QStringLiteral("addServiceCard"))));
@@ -2684,6 +2686,12 @@ private slots:
                  QMetaObject::invokeMethod(menu, "close");
              }},
             {QStringLiteral("cloud narrow window"), [main] { main->setProperty("captureWidth", 900); }},
+            {QStringLiteral("cloud panel during setup"), [&] {
+                 auto *shown = qmlEngine(main)->singletonInstance<QuickSettings *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Settings"));
+                 shown->startDraft({QStringLiteral("speechServices")});
+                 QVERIFY((panel = openServicePanel(main, navigation, groq)));
+                 QTRY_VERIFY(findItem(panel, QStringLiteral("cloudRemoveAfterSetup"))->isVisible());
+             }},
         }, main);
     }
 
