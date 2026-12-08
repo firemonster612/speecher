@@ -2534,7 +2534,7 @@ private slots:
     // A level card turns cleanup on at that level, the default every
     // profile follows; Off turns cleanup off. A new default resets the rule
     // changes of the profiles that follow it, and the toast's Undo puts the
-    // level and those changes back.
+    // level, Off included, and those changes back.
     void levelCardsSetTheDefaultAndUndoPutsRulesBack()
     {
         ApplicationController controller(true);
@@ -2594,6 +2594,7 @@ private slots:
         QVERIFY(!toast.property("action").call().isError());
         QCOMPARE(controller.settings()->snapshot().refinement.cleanupLevel, QStringLiteral("balanced"));
         QCOMPARE(workRules(), (QMap<QString, bool>{{QStringLiteral("fillers"), false}}));
+        QVERIFY(!controller.settings()->snapshot().refinement.enabled);
 
         // A level that resets nothing says nothing.
         choose(QStringLiteral("balanced"));

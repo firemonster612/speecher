@@ -18,15 +18,17 @@ QtObject {
             return
         }
         const before = Settings.values.cleanupLevel
+        const wasOff = Settings.values.refinementEnabled === false
         const reset = id === before ? [] : Library.profiles.filter(p => !p.cleanup && p.changedRules > 0).map(p => ({
             id: p.id, rules: Library.builtInRules.reduce((on, r) => Object.assign(on, { [r.id]: !!p.rules[r.id] }), {}) }))
-        if (Settings.values.refinementEnabled === false) Settings.set("refinementEnabled", true)
+        if (wasOff) Settings.set("refinementEnabled", true)
         if (id !== before) Settings.set("cleanupLevel", id)
         if (!reset.length) return
         Toaster.show(rulesReset(Library.levelLabel(id), reset.length), {
             icon: "rotate-ccw", actionText: Words.undo,
             action: () => {
                 Settings.set("cleanupLevel", before)
+                if (wasOff) Settings.set("refinementEnabled", false)
                 reset.forEach(p => Object.keys(p.rules).forEach(rule => Library.setProfileRule(p.id, rule, p.rules[rule])))
             }
         })
