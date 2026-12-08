@@ -56,6 +56,10 @@ T.Popup {
     T.Overlay.modal: Rectangle {
         color: Theme.scrim
         Behavior on opacity { Ease { duration: Theme.fast } }
+        // Qt 6 still shows a press the popup accepted to the pointer
+        // handlers under it, so a handler's exclusive grab takes the
+        // presses, leaving those the sheet's controls grab to them.
+        TapHandler { acceptedButtons: Qt.AllButtons; gesturePolicy: TapHandler.WithinBounds; grabPermissions: PointerHandler.TakeOverForbidden }
     }
 
     contentItem: Column {

@@ -93,14 +93,23 @@ FocusScope {
         radius: dialog.cornerRadius
         color: Theme.scrim
         // Takes every press, hover and wheel turn, so nothing under it
-        // reacts; a click beside the panel closes, one on it does not.
+        // reacts; a click beside the panel closes, one on it does not. Qt 6
+        // still shows a press an item accepted to the pointer handlers
+        // under it, so a handler's exclusive grab takes the presses,
+        // leaving those the panel's controls grab to them.
+        TapHandler {
+            acceptedButtons: Qt.AllButtons
+            gesturePolicy: TapHandler.WithinBounds
+            grabPermissions: PointerHandler.TakeOverForbidden
+            onTapped: (point, button) => {
+                if (button === Qt.LeftButton && !panel.contains(panel.mapFromItem(null, point.scenePosition))) Navigation.closeDialog()
+            }
+        }
         MouseArea {
             anchors.fill: parent
+            acceptedButtons: Qt.NoButton
             hoverEnabled: true
             onWheel: wheel => wheel.accepted = true
-            onClicked: mouse => {
-                if (!panel.contains(mapToItem(panel, mouse.x, mouse.y))) Navigation.closeDialog()
-            }
         }
     }
 

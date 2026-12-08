@@ -252,6 +252,21 @@ bool isInside(QQuickItem *item, const QString &name)
     return false;
 }
 
+// An item that counts the taps reaching it, over everything under above
+// and under above itself, wherever a press lands.
+std::unique_ptr<QQuickItem> tapProbe(QQuickItem *above)
+{
+    QQmlComponent type(qmlEngine(above->window()));
+    type.setData("import QtQuick\nItem { property int taps: 0; TapHandler { onTapped: parent.taps++ } }", QUrl());
+    std::unique_ptr<QQuickItem> probe(qobject_cast<QQuickItem *>(type.create()));
+    if (probe) {
+        probe->setParentItem(above->parentItem());
+        probe->stackBefore(above);
+        probe->setSize(above->parentItem()->size());
+    }
+    return probe;
+}
+
 // A desktop that gives global shortcuts, or one that gives none, whatever
 // this desktop does. One that gives them binds any keys it is asked to.
 class FakeShortcutBinder final : public GlobalShortcutBinder {
@@ -1173,6 +1188,287 @@ private slots:
         QVERIFY(close);
         QMetaObject::invokeMethod(close, "clicked");
         QCOMPARE(navigation->dialogPage(), QString());
+    }
+
+    // A real press on any control of the Settings dialog, its pages and
+    // folds, and on any entry of a menu one opens, reaches only that control:
+    // nothing under the dialog sees it, neither Home's rows and the sidebar
+    // nor a handler watching the whole window, and the dialog stays open
+    // unless the press closed it or followed a link out of it.
+    void pressesInTheSettingsDialogReachNothingUnderIt()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        main->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        auto *schema = qmlEngine(main)->singletonInstance<QObject *>(QStringLiteral("Speecher.Wording"), QStringLiteral("Schema"));
+        QQuickItem *dialog = findItem(main->contentItem(), QStringLiteral("settingsDialog"));
+        QQuickItem *toastActions = findItem(main->contentItem(), QStringLiteral("toastActions"));
+        QVERIFY(navigation && schema && dialog && toastActions);
+        QObject *toast = toastActions->parentItem()->parentItem();
+        QCOMPARE(navigation->current(), QStringLiteral("home"));
+
+        const std::unique_ptr<QQuickItem> probe = tapProbe(dialog);
+        QVERIFY(probe);
+
+        // Each page of the dialog, then each fold.
+        QList<std::pair<QString, QString>> views;
+        for (const QString &page : QuickNavigation::dialogPages()) {
+            views.append({page, QString()});
+        }
+        for (const QVariant &fold : schema->property("folds").value<QJSValue>().toVariant().toList()) {
+            views.append({fold.toMap().value(QStringLiteral("page")).toString(), fold.toMap().value(QStringLiteral("id")).toString()});
+        }
+        const auto open = [&](const QString &page, const QString &fold) {
+            if (fold.isEmpty()) {
+                navigation->go(page);
+            } else {
+                navigation->goToRow(page, fold);
+            }
+            QTest::qWait(kSettleMs);
+        };
+        // The first entry of a menu open in the window, or null.
+        const std::function<QQuickItem *(QQuickItem *)> firstEntry = [&](QQuickItem *item) -> QQuickItem * {
+            for (QQuickItem *child : item->childItems()) {
+                if (!child->isVisible() || child->opacity() == 0) {
+                    continue;
+                }
+                if (child->inherits("QQuickItemDelegate")) {
+                    return child;
+                }
+                if (QQuickItem *found = firstEntry(child)) {
+                    return found;
+                }
+            }
+            return nullptr;
+        };
+        const auto menuEntry = [&]() -> QQuickItem * {
+            for (QQuickItem *child : main->contentItem()->childItems()) {
+                if (child->inherits("QQuickOverlay")) {
+                    return firstEntry(child);
+                }
+            }
+            return nullptr;
+        };
+        // What a press can reach: Tab's stops, as every control that acts is one.
+        const auto controlsIn = [](QQuickItem *root) {
+            QList<QPointer<QQuickItem>> controls;
+            const std::function<void(QQuickItem *)> walk = [&](QQuickItem *item) {
+                for (QQuickItem *child : item->childItems()) {
+                    if (!child->isVisible() || !child->isEnabled() || child->opacity() == 0) {
+                        continue;
+                    }
+                    if (child->activeFocusOnTab() && child->width() > 0 && child->height() > 0) {
+                        controls.append(child);
+                    }
+                    walk(child);
+                }
+            };
+            walk(root);
+            return controls;
+        };
+        // Presses item at its middle, scrolled into the dialog's view.
+        const auto press = [&](QQuickItem *item, const QString &what) {
+            for (QQuickItem *p = item->parentItem(); p; p = p->parentItem()) {
+                if (p->inherits("QQuickFlickable")) {
+                    const auto *content = p->property("contentItem").value<QQuickItem *>();
+                    const qreal origin = p->property("originY").toReal();
+                    const qreal end = std::max(origin, origin + p->property("contentHeight").toReal() - p->height());
+                    const qreal y = item->mapToItem(content, QPointF(0, item->height() / 2)).y();
+                    p->setProperty("contentY", std::clamp(y - p->height() / 2, origin, end));
+                    break;
+                }
+            }
+            QMetaObject::invokeMethod(toast, "dismiss");
+            QTRY_VERIFY(!toastActions->parentItem()->isVisible());
+            const QPointF at = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+            // Folded away out of sight, as in a closed Reveal: nothing to press.
+            for (QQuickItem *p = item->parentItem(); p; p = p->parentItem()) {
+                if (p->clip() && !p->contains(p->mapFromScene(at))) {
+                    return;
+                }
+            }
+            qInfo().noquote() << "press:" << what;
+            QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, at.toPoint());
+            QTest::qWait(150);
+            QVERIFY2(probe->property("taps").toInt() == 0, qPrintable(what + QStringLiteral(" reached under the dialog")));
+        };
+
+        for (const auto &[page, fold] : views) {
+            const QString view = fold.isEmpty() ? page : page + QStringLiteral(" › ") + fold;
+            open(page, fold);
+            QList<QPointer<QQuickItem>> controls = controlsIn(dialog);
+            QVERIFY2(controls.size() > 3, qPrintable(view));
+            for (int i = 0; i < controls.size(); ++i) {
+                QQuickItem *control = controls.at(i);
+                if (!control || !control->isVisible()) {
+                    continue;
+                }
+                const QString what = view + QStringLiteral(": ") + QString::fromLatin1(control->metaObject()->className()) + QLatin1Char(' ')
+                                   + control->objectName() + QLatin1Char(' ') + control->property("text").toString();
+                const bool closes = control->objectName() == QLatin1String("settingsClose");
+                press(control, what);
+                if (QTest::currentTestFailed()) {
+                    return;
+                }
+                if (QQuickItem *entry = menuEntry()) {
+                    press(entry, what + QStringLiteral(" › its menu's first entry"));
+                    if (QTest::currentTestFailed()) {
+                        return;
+                    }
+                    if (menuEntry()) {
+                        QTest::keyClick(main, Qt::Key_Escape);
+                        QTest::qWait(kSettleMs);
+                    }
+                }
+                QCOMPARE(navigation->current() == QLatin1String("home"), !navigation->dialogPage().isEmpty() || closes);
+                if (navigation->dialogPage() != page || dialog->property("_fold").toString() != fold) {
+                    // It closed the dialog, left it by a link or moved it on:
+                    // the rest of the view's controls, from a fresh view.
+                    QVERIFY2(navigation->dialogPage().isEmpty() || navigation->dialogPage() == page || isInside(control, QStringLiteral("settingsList")),
+                             qPrintable(what + QStringLiteral(" moved the dialog to ") + navigation->dialogPage()));
+                    navigation->go(QStringLiteral("home"));
+                    open(page, fold);
+                    controls = controlsIn(dialog);
+                }
+            }
+        }
+    }
+
+    // A real press on the search palette or on a toast's button over the
+    // Settings dialog reaches only what was pressed: the dialog and what is
+    // under it see none of it.
+    void pressesOverTheSettingsDialogReachOnlyWhatWasPressed()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        main->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        auto *toaster = qmlEngine(main)->singletonInstance<QObject *>(QStringLiteral("Speecher.Controls"), QStringLiteral("Toaster"));
+        auto *search = main->findChild<QQuickItem *>(QStringLiteral("searchPalette"));
+        QVERIFY(navigation && toaster && search);
+        // Over the dialog, under the palette and the toast.
+        const std::unique_ptr<QQuickItem> probe = tapProbe(search);
+        QVERIFY(probe);
+        // The taps that reached under what a press at at on item pressed.
+        const auto press = [&](QQuickItem *item, QPointF at) {
+            QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, item->mapToScene(at).toPoint());
+            QTest::qWait(150);
+            return probe->property("taps").toInt();
+        };
+        const auto middle = [](QQuickItem *item) { return QPointF(item->width() / 2, item->height() / 2); };
+        navigation->go(QStringLiteral("general"));
+        QTRY_VERIFY(findItem(main->contentItem(), QStringLiteral("generalPage")));
+        QTest::qWait(kSettleMs);
+
+        // A result's switch, the result, and the palette's scrim.
+        QMetaObject::invokeMethod(search, "open");
+        search->setProperty("query", QStringLiteral("rounded corners"));
+        QTest::qWait(kSettleMs);
+        QQuickItem *list = nullptr;
+        const std::function<void(QQuickItem *)> findList = [&](QQuickItem *item) {
+            for (QQuickItem *child : item->childItems()) {
+                if (!list && child->inherits("QQuickListView")) {
+                    list = child;
+                }
+                findList(child);
+            }
+        };
+        findList(search);
+        QVERIFY(list);
+        auto *hit = list->property("currentItem").value<QQuickItem *>();
+        QVERIFY(hit);
+        QQuickItem *toggle = nullptr;
+        const std::function<void(QQuickItem *)> findSwitch = [&](QQuickItem *item) {
+            for (QQuickItem *child : item->childItems()) {
+                if (!toggle && child->isVisible() && QByteArray(child->metaObject()->className()).startsWith("Switch")) {
+                    toggle = child;
+                }
+                findSwitch(child);
+            }
+        };
+        findSwitch(hit);
+        QVERIFY(toggle);
+        QCOMPARE(press(toggle, middle(toggle)), 0);
+        QVERIFY(search->property("shown").toBool());
+        QCOMPARE(press(hit, QPointF(60, hit->height() / 2)), 0);
+        QVERIFY(!search->property("shown").toBool());
+        QCOMPARE(navigation->dialogPage(), QStringLiteral("general"));
+        QTest::qWait(kSettleMs);
+        QMetaObject::invokeMethod(search, "open");
+        QTest::qWait(kSettleMs);
+        QCOMPARE(press(search, QPointF(search->width() / 2, search->height() - 60)), 0);
+        QVERIFY(!search->property("shown").toBool());
+        QCOMPARE(navigation->dialogPage(), QStringLiteral("general"));
+
+        // A toast's button.
+        const QVariantMap undo{{QStringLiteral("actionText"), QStringLiteral("Undo")}};
+        QVERIFY(QMetaObject::invokeMethod(toaster, "show", Q_ARG(QVariant, QStringLiteral("Theme changed")), Q_ARG(QVariant, undo)));
+        QQuickItem *actions = findItem(main->contentItem(), QStringLiteral("toastActions"));
+        QVERIFY(actions);
+        QTest::qWait(kSettleMs);
+        QQuickItem *button = actions->childItems().first();
+        QCOMPARE(press(button, middle(button)), 0);
+        QTRY_VERIFY(!actions->parentItem()->isVisible());
+        QCOMPARE(navigation->dialogPage(), QStringLiteral("general"));
+    }
+
+    // A real press on a fix sheet's link, or beside the sheet, reaches only
+    // the link or the sheet: the page under it sees none of it.
+    void aPressOnAFixSheetReachesNothingUnderIt()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        QTest::qWait(kSettleMs);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QPointer<QObject> sheet = main->findChild<QObject *>(QStringLiteral("fixSheet"));
+        QVERIFY(navigation && sheet);
+        QQuickItem *overlay = nullptr;
+        for (QQuickItem *child : main->contentItem()->childItems()) {
+            if (child->inherits("QQuickOverlay")) {
+                overlay = child;
+            }
+        }
+        QVERIFY(overlay);
+        const std::unique_ptr<QQuickItem> probe = tapProbe(overlay);
+        QVERIFY(probe);
+        const auto open = [&sheet] {
+            QMetaObject::invokeMethod(sheet, "openFor", Q_ARG(QVariant, QStringLiteral("speech")), Q_ARG(QVariant, QStringLiteral("codex")));
+            QTest::qWait(kSettleMs);
+        };
+        open();
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, QPoint(30, main->height() - 30));
+        QTRY_VERIFY(!sheet->property("visible").toBool());
+        QCOMPARE(probe->property("taps").toInt(), 0);
+        open();
+        QQuickItem *link = nullptr;
+        const std::function<void(QQuickItem *)> findLink = [&](QQuickItem *item) {
+            for (QQuickItem *child : item->childItems()) {
+                if (!link && child->isVisible() && child->property("text").toString() == QLatin1String("Open Models")) {
+                    link = child;
+                }
+                findLink(child);
+            }
+        };
+        findLink(sheet->property("contentItem").value<QQuickItem *>());
+        QVERIFY(link);
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, link->mapToScene(QPointF(link->width() / 2, link->height() / 2)).toPoint());
+        QTRY_COMPARE(navigation->current(), QStringLiteral("models"));
+        QCOMPARE(probe->property("taps").toInt(), 0);
     }
 
     // A toast's buttons go under its words only while the words need the
