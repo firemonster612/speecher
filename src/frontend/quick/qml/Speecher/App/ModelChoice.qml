@@ -55,11 +55,7 @@ QtObject {
         Toaster.show(t.restored)
     }
     function _undo(role, snapshot) { return { text: Words.undo, action: () => choice.restore(role, snapshot) } }
-    function _name(role, service, model) {
-        if (ModelText.modelSource(role, service) === "localModel") return (ModelText.catalogModel(model) || { name: model }).name
-        const row = ModelText.catalogRows(role, ModelText.cardOf(service)).find(r => r.model === model)
-        return ModelText.distinctName(service, row ? row.name : model || ModelText.serviceOf(role, service).label)
-    }
+    function _name(role, service, model) { return ModelText.modelName(role, service, model) || ModelText.serviceOf(role, service).label }
 
     // What a choice needs before it can run: download, pull, signIn, setUp
     // (a server or runner the panel sets up), or "".

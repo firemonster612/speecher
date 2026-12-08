@@ -482,19 +482,23 @@ QtObject {
     readonly property var views: [{ id: "speech", label: "Speech to text" }, { id: "refinement", label: "Cleanup" }]
     function viewLabel(role) { return views.find(v => v.id === role).label }
 
-    // The model an entry of a job's order runs, by name: a Local Model's
-    // from the catalog, a cleanup model's from the suggestions, a server's
-    // or runner's as typed, ChatGPT's and Claude's speech model their own,
-    // a cloud service's as distinctName gives it; the service's name where
-    // there is no other.
-    function entryName(role, id) {
-        const s = serviceOf(role, id)
+    // A model of a job's service by name: a Local Model's from the catalog,
+    // a listed model's as its service lists it, the cleanup model Ollama
+    // would pull by its suggested name, ChatGPT's and Claude's speech model
+    // their own, else as typed, and a cloud service's as distinctName gives
+    // it; "" where it has none.
+    function modelName(role, id, model) {
         const source = modelSource(role, id)
-        if (source === "localModel") return (catalogModel(Models.localModelChoice) || s).name || s.label
-        if (source === "fixed") return s.models && s.models.length ? s.models[0].name : s.label
-        const model = entryModel(role, id)
-        return distinctName(id, (modelChoices(role, id).find(m => m.id === model) || { label: model }).label || s.label)
+        if (source === "localModel") return (catalogModel(model) || { name: model }).name
+        if (source === "fixed") return ((serviceOf(role, id).models || [])[0] || { name: "" }).name
+        const pull = Models.cleanupSuggestion
+        const listed = modelChoices(role, id).find(m => m.id === model)
+                       || (model && model === pull.tag && pull.name ? { label: pull.name } : { label: model })
+        return distinctName(id, listed.label)
     }
+    // The model an entry of a job's order runs, by name, or the service's
+    // name where there is no other.
+    function entryName(role, id) { return modelName(role, id, entryModel(role, id)) || serviceOf(role, id).label }
     // A model's name, with its cloud service's after it where another
     // service offers a model by that name: "Whisper Large v3 on Groq".
     function distinctName(id, name) {
