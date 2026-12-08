@@ -85,7 +85,15 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   core's `problem` sentence, their ratings as `{ measure, value }` bars, the
   Local Model catalog with fits, speeds, downloads and Speed Tests, the
   hardware, the Local Runners and the Ollama pull, and both servers'
-  checks. It reads the settings as `Settings` shows them
+  checks. `cloudServices` lists every named cloud speech service (Groq,
+  Deepgram and the rest), added or not: a service is added once it has a
+  key (`Accounts.saveCloudKey`, write-only) or is in the speech order, and
+  only then joins `speechServices`; `keySaved` says whether a key is saved,
+  `state` is `noKey` without one, and `check` is its last Test connection
+  (`testCloudService`), blank again once the key or address changes.
+  `removeCloudService` deletes the key and address and takes it out of the
+  order. ModelText asks this list (`ModelText.cloud(id)`) rather than
+  naming ids, so a service added to core's table needs no QML. It reads the settings as `Settings` shows them
   (`QuickSettings::shown`), as System does, so setup's draft shows in the
   services' states and the Spoken Language warning. Each speech service and Local Model
   carries the language codes it listens for, from core's lists
@@ -482,6 +490,10 @@ Choosing:
   order, which opens the entries in place to drag and remove. Its catalog
   lists every model that can do the job, grouped by service, each with one
   action (`ModelRow`), and choosing writes the order through `ModelChoice`.
+  Each added cloud service is a group of its own between This computer and
+  Your server; after the groups, More speech services (`AddServiceCard`)
+  offers those not added, by name, then Your own server, and choosing one
+  opens its panel, where saving a key adds it.
   Setup's steps put services in order with `ServiceOrderList`: each service
   first to last with its status, its own choices under it
   (`ServiceChoiceRow`) and a Fix while it can't run.
@@ -494,7 +506,8 @@ Choosing:
   where each value came from, so the "Same as …" text and the run agree. A
   run changes its profile through the profile editor in run mode
   (`ProfileEditor { runMode }`), the same rows worded the same way.
-- A service is signed in to or set up once, in its panel on Models.
+- A service is signed in to or set up once, in its panel on Models, a
+  cloud service's API key and address too (`CloudServiceRows`).
   Elsewhere a service that can't run shows its status and a Fix
   (`ServiceStatus`, or a row's Fix in the order), which opens the part of
   that panel that fixes it in a `FixSheet` over the page; nothing else
