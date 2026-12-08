@@ -2137,19 +2137,18 @@ private slots:
             pages.insert(id);
             (page.toMap().value(QStringLiteral("dialog")).toBool() ? dialogPages : mainPages).append(id);
         }
-        // Navigation knows the schema's pages, which of them the Settings
-        // dialog shows and the same old ids, each for a page that exists;
-        // an id no page has goes Home. Old ids are for links that arrive
-        // from core and saved settings; the UI's own QML names real pages.
+        // Navigation knows the schema's pages and which of them the Settings
+        // dialog shows. Its old ids are no page's, and each names a page
+        // that exists; an id no page has goes Home. Old ids are for links
+        // that arrive from core and saved settings; the UI's own QML names
+        // real pages.
         QCOMPARE(mainPages, QuickNavigation::mainPages());
         QCOMPARE(dialogPages, QuickNavigation::dialogPages());
-        const QVariantMap aliases = schema->property("aliases").value<QJSValue>().toVariant().toMap();
-        QCOMPARE(QSet<QString>(aliases.keyBegin(), aliases.keyEnd()),
-                 QSet<QString>(QuickNavigation::aliases().keyBegin(), QuickNavigation::aliases().keyEnd()));
+        const auto &aliases = QuickNavigation::aliases();
         for (auto it = aliases.cbegin(); it != aliases.cend(); ++it) {
             QVERIFY2(!pages.contains(it.key()), qPrintable(it.key()));
-            QVERIFY2(pages.contains(it.value().toString()), qPrintable(it.value().toString()));
-            QCOMPARE(QuickNavigation::canonicalPage(it.key()), it.value().toString());
+            QVERIFY2(pages.contains(it.value()), qPrintable(it.value()));
+            QCOMPARE(QuickNavigation::canonicalPage(it.key()), it.value());
         }
         QCOMPARE(QuickNavigation::canonicalPage(QStringLiteral("nowhere")), QStringLiteral("home"));
         QSet<QString> rows;
@@ -3555,6 +3554,24 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(transcription, "setOption", Q_ARG(QString, QStringLiteral("language")),
                                           Q_ARG(QVariant, QStringLiteral("fr"))));
         QCOMPARE(language->property("shownId").toString(), QStringLiteral("fr"));
+    }
+
+    // A batch's services, where it keeps the settings' own, name the view
+    // of Models whose order they come from.
+    void aBatchNamesWhereItsServicesComeFrom()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"))
+            ->go(QStringLiteral("transcribe"));
+        QQuickItem *editor = nullptr;
+        QTRY_VERIFY((editor = findItem(main->contentItem(), QStringLiteral("runEditor"))));
+        QCOMPARE(editor->property("speechPlace").toString(), QStringLiteral("Speech to text"));
+        QCOMPARE(editor->property("refinementPlace").toString(), QStringLiteral("Cleanup"));
     }
 
     // Recordings' help names each speech service once: as able to record

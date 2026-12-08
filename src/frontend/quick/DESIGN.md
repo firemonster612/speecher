@@ -282,9 +282,8 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   assistant. The host holds it and opens Main on a page through it.
   Old page ids (`dictation`, `services`, `apps`, …) still arrive from saved
   links, and `canonicalPage` maps them to the page that took their place,
-  through `aliases()` in `QuickNavigation.cpp` and `aliases` in
-  `schema/pages.js`, which a test keeps in step. The UI's own QML names
-  only pages that exist.
+  through the one alias table, `aliases()` in `QuickNavigation.cpp`. The
+  UI's own QML names only pages that exist.
 - `Updates` is the updater as `QuickUpdates.h` documents it: the running
   `version`, its state
   (checking through restarting, with check and install failures apart), the
@@ -906,7 +905,7 @@ In Speecher.App, besides SchemaRow:
   `view` and `panel`, so a landing opens them first.
 - A new page goes in `schema/pages.js` and in `QuickNavigation`'s
   `mainPages()` or `dialogPages()`, in the same order; a page that takes
-  another's place adds the old id to both alias tables.
+  another's place adds the old id to `QuickNavigation::aliases()`.
 - Templates controls (`QtQuick.Templates`) have no implicit size: set
   `implicitWidth`/`implicitHeight`. Do not import `QtQuick.Controls` (it
   brings a platform style) or Kirigami.

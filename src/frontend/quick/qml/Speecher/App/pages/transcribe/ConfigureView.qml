@@ -24,9 +24,9 @@ Column {
     readonly property string profileName: Library.profileName(planned.profile)
     readonly property int changes: ["service", "refiner", "cleanup", "tone", "language"].filter(id => !!options[id]).length
                                    + (options.vocabulary ? 0 : 1)
-    // Where a value the batch leaves alone comes from: the profile when it
-    // sets it, otherwise the page that does.
-    function place(source, pageId) { return (source || "").startsWith("profile:") ? profileName : Schema.page(pageId).title }
+    // Where a service the batch leaves alone comes from: the profile when it
+    // sets it, otherwise the job's view of Models.
+    function place(source, role) { return (source || "").startsWith("profile:") ? profileName : ModelText.viewLabel(role) }
     function languageName(id) { return (Schema.row("spokenLanguage").options.find(o => o.id === id) || { label: id }).label }
     // The editor's edits, by the batch's option ids. A new service drops its
     // model on its own.

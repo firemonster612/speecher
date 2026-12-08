@@ -55,8 +55,6 @@ QtObject {
     // The dialog pages' folds, each with its page: { id, page, title,
     // summary, file, keywords, needs }.
     readonly property var folds: pages.reduce((all, p) => all.concat((p.folds || []).map(f => Object.assign({ page: p.id }, f))), [])
-    // Old page ids and the page that took each one's place (schema/pages.js).
-    readonly property var aliases: Pages.aliases
     // Rows the search palette offers before anything is typed.
     readonly property var suggestions: ["globalShortcut", "shortcutBehavior", "showLiveText", "pauseMedia"]
     readonly property var rows: [].concat(Shortcuts.rows, Microphone.rows, Speech.rows, Feedback.rows,
@@ -94,8 +92,8 @@ QtObject {
     function keepsText(keeps) { return keeps === "text" || keeps === "audio" }
     // A fold by its id, or null.
     function fold(id) { return folds.find(f => f.id === id) || null }
-    // A page by its id, or by an old id the page took the place of.
-    function page(id) { return _pagesById[id] || _pagesById[aliases[id]] || { id: id, title: id, icon: "circle" } }
+    // A page by its id.
+    function page(id) { return _pagesById[id] || { id: id, title: id, icon: "circle" } }
     // Where a page is, as words: "Settings › Pasting" for a page in the
     // Settings dialog, or its title.
     function trail(id) {

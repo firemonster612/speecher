@@ -10,10 +10,6 @@
 // way back to it, for rows few people change. Each fold is a row at the foot
 // of its page (FoldRow), and rows in it carry fold: "<id>". A fold with needs
 // is there only on a computer that has it, as a row's needs say.
-//
-// aliases are old page ids and the page that took each one's place, as
-// QuickNavigation.cpp maps them for links core and saved settings still
-// make (a test checks the two agree); the UI's own QML names the new ids.
 
 var pages = [
     { id: "home", title: "Home", icon: "house", file: "HomePage.qml",
@@ -70,6 +66,3 @@ var pages = [
                 summary: "The release notes of this version and the ones it crossed.",
                 keywords: "release notes changelog changes commits new settings" }] }
 ];
-
-var aliases = { dictation: "shortcuts", feedback: "popup", microphone: "audio", appearance: "general", updates: "about",
-                refinement: "writing", profiles: "writing", apps: "writing", speech: "models", services: "models" };
