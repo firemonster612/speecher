@@ -759,14 +759,17 @@ private slots:
 
     void suggestionListensForTheSpokenLanguage()
     {
-        // No streaming model takes German, so the smallest that does; Cohere
-        // takes it as a hint but cannot detect a language.
-        QCOMPARE(suggestedLocalModel(laptop4750u(), QStringLiteral("de")).id, QStringLiteral("parakeet-v3"));
+        // No streaming model takes German, so the smallest that does; the
+        // Cohere models take it as a hint but don't detect a language.
+        QCOMPARE(suggestedLocalModel(laptop4750u(), QStringLiteral("de")).id, QStringLiteral("cohere-2-nano"));
         QCOMPARE(suggestedLocalModel(laptop4750u(), QStringLiteral("auto")).id, QStringLiteral("whisper-turbo"));
+        QVERIFY(!localModelListensFor(*findLocalModel(QStringLiteral("cohere-2-nano")), QStringLiteral("auto")));
         // Parakeet v3 takes Greek but is never suggested for it.
         QVERIFY(localModelListensFor(*findLocalModel(QStringLiteral("parakeet-v3")), QStringLiteral("el")));
-        QCOMPARE(suggestedLocalModel(laptop4750u(), QStringLiteral("el")).id, QStringLiteral("whisper-turbo"));
-        QVERIFY(!localModelListensFor(*findLocalModel(QStringLiteral("cohere")), QStringLiteral("auto")));
+        QCOMPARE(suggestedLocalModel(laptop4750u(), QStringLiteral("el")).id, QStringLiteral("cohere-2-nano"));
+        // Where Nano doesn't listen, the smallest model that does.
+        QCOMPARE(suggestedLocalModel(laptop4750u(), QStringLiteral("sv")).id, QStringLiteral("whisper-turbo"));
+        QCOMPARE(suggestedLocalModel(laptop4750u(), QStringLiteral("cs")).id, QStringLiteral("parakeet-v3"));
     }
 
     void downloadResumesAPartialFileAndVerifiesIt()
