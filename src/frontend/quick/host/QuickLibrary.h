@@ -89,6 +89,9 @@ public:
     // fields its records show; a profile or rule carries its newId. Returns why it was refused,
     // as EditRefusal says: blank, taken, incomplete, missing or builtIn, or
     // invalid for a field the records lack. Empty when saved.
+    // A profile's rules field (rule id to on) switches its rules as
+    // setProfileRule does, after its other fields, in the same save: one
+    // refused saves none of it.
     Q_INVOKABLE QString add(const QString &list, const QVariantMap &item);
     // Changes the fields patch names on the entry `key` names in the list
     // named: its id. What the record does not show

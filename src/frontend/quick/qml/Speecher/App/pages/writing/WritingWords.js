@@ -54,13 +54,6 @@ function usedIn(names, shown) {
     return "Used in " + names.slice(0, shown).join(", ") + " and " + (names.length - shown) + " more"
 }
 
-// "Work copy", then "Work copy 2" while that is taken.
-function copyName(name, taken) {
-    let copy = name + " copy"
-    for (let n = 2; taken(copy); ++n) copy = name + " copy " + n
-    return copy
-}
-
 // Where one of your rules is on, by profile name: "On in every profile",
 // "On in Work and Email", "On in Work, Email and 2 more" or "Off".
 function ruleWhere(names, every) {

@@ -29,7 +29,7 @@ QtObject {
             action: () => {
                 Settings.set("cleanupLevel", before)
                 if (wasOff) Settings.set("refinementEnabled", false)
-                reset.forEach(p => Object.keys(p.rules).forEach(rule => Library.setProfileRule(p.id, rule, p.rules[rule])))
+                reset.forEach(p => Library.update("profiles", p.id, { rules: p.rules }))
             }
         })
     }

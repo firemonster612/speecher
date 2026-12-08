@@ -217,6 +217,43 @@ private slots:
         QCOMPARE(test::replacementEntries(SettingsStore().dictationSnapshot().vocabulary).size(), 2);
     }
 
+    // A profile's rule switches save with it, each kept only where it
+    // differs from its level's default. A refused switch saves none of the
+    // add or update, so no half-made profile is left.
+    void aProfileTakesItsRuleSwitchesInTheSameSave()
+    {
+        ApplicationController controller(true);
+        QuickLibrary library(&controller);
+        const QString profiles = QStringLiteral("profiles");
+        const QString rules = QStringLiteral("rules");
+        const QString fillers = QStringLiteral("fillers");
+        const QString lowercase = QStringLiteral("lowercase");
+        // Sorts after the others, so it is refused after they switch.
+        const QString gone = QStringLiteral("vanished");
+        const auto rulesOf = [](const QString &id) {
+            return writingProfileSettingsFor(SettingsStore().dictationSnapshot().refinement.writingProfiles, id).rules;
+        };
+
+        const QString id = library.newId(QStringLiteral("custom_profile"));
+        QVariantMap item = profileItem(id, QStringLiteral("Notes"));
+        item.insert(rules, QVariantMap{{fillers, true}, {lowercase, true}});
+        QCOMPARE(library.add(profiles, item), saved);
+        QCOMPARE(rulesOf(id), (QMap<QString, bool>{{lowercase, true}}));
+        QCOMPARE(library.update(profiles, id, {{rules, QVariantMap{{fillers, false}, {lowercase, false}}}}), saved);
+        QCOMPARE(rulesOf(id), (QMap<QString, bool>{{fillers, false}}));
+
+        QCOMPARE(library.update(profiles, id, {{QStringLiteral("tone"), QStringLiteral("formal")},
+                                               {rules, QVariantMap{{lowercase, true}, {gone, true}}}}),
+                 QStringLiteral("missing"));
+        const WritingProfileSettings kept = writingProfileSettingsFor(SettingsStore().dictationSnapshot().refinement.writingProfiles, id);
+        QCOMPARE(kept.tone, QStringLiteral("none"));
+        QCOMPARE(kept.rules, (QMap<QString, bool>{{fillers, false}}));
+        QVariantMap refused = profileItem(library.newId(QStringLiteral("custom_profile")), QStringLiteral("Drafts"));
+        refused.insert(rules, QVariantMap{{fillers, false}, {gone, true}});
+        QCOMPARE(library.add(profiles, refused), QStringLiteral("missing"));
+        QCOMPARE(SettingsStore().dictationSnapshot().refinement.writingProfiles.size(), 6);
+    }
+
     // Removing a profile leaves the Apps and Other apps that picked it
     // following their wider place.
     void removingAProfileResetsTheAppsThatPickedIt()

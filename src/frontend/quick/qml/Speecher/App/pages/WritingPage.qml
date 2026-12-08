@@ -55,21 +55,6 @@ Page {
                                        speech: "", speechModel: "", refinement: "", refinementModel: "" }))
             openProfile(id)
     }
-    // A custom profile with the same level, tone, language, rule switches
-    // and first services, used by no app yet. A first service no longer
-    // offered can't be copied, so it is left out then.
-    function duplicateProfile(p) {
-        const id = Library.newId("custom_profile")
-        const copy = { id: id, name: T.copyName(p.name, n => Library.profiles.some(o => o.name.toLowerCase() === n.toLowerCase())),
-                       cleanup: p.cleanup, tone: p.tone, language: p.language,
-                       speech: p.speech, speechModel: p.speechModel, refinement: p.refinement, refinementModel: p.refinementModel }
-        let refused = Library.add("profiles", copy)
-        if (refused === "missing")
-            refused = Library.add("profiles", Object.assign(copy, { speech: "", speechModel: "", refinement: "", refinementModel: "" }))
-        if (refused) return
-        Object.keys(p.rules).forEach(rule => Library.setProfileRule(id, rule, p.rules[rule]))
-        openProfile(id)
-    }
     Connections {
         target: Navigation
         function onPendingRowChanged() {
@@ -280,7 +265,10 @@ Page {
                     Library.removeProfile(page.selectedId)
                     panel.close()
                 }
-                onDuplicateRequested: page.duplicateProfile(page.shownProfile)
+                onDuplicateRequested: {
+                    const id = Library.duplicateProfile(page.shownProfile)
+                    if (id) page.openProfile(id)
+                }
                 onRuleSwitched: (rule, on) => refusal = Library.refusalText("rules", Library.setProfileRule(page.selectedId, rule, on))
                 onRulesReset: refusal = Library.refusalText("profiles", Library.resetRules(page.selectedId))
                 onNewRuleRequested: {

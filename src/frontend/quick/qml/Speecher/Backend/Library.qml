@@ -60,12 +60,29 @@ LibraryLists {
     // A profile's icon: a built-in's own, a pen for one you added.
     readonly property var _profileIcons: ({ work: "briefcase", email: "mail", personal: "message-circle", ai_coding: "bot", other: "shapes" })
     function profileIcon(id) { return _profileIcons[id] || "pen-line" }
-    // "New profile", or "New profile 2" and on while that name is taken.
-    function newProfileName() {
+    // base, or base and 2, 3 and on while a profile goes by that name.
+    function _freeName(base) {
         const taken = name => profiles.some(p => p.name.toLowerCase() === name.toLowerCase())
-        let name = profilesText.newProfile
-        for (let n = 2; taken(name); ++n) name = profilesText.newProfile + " " + n
+        let name = base
+        for (let n = 2; taken(name); ++n) name = base + " " + n
         return name
+    }
+    // "New profile", or "New profile 2" and on while that name is taken.
+    function newProfileName() { return _freeName(profilesText.newProfile) }
+    // Adds a custom copy of profile p, "Work copy" (then "Work copy 2"),
+    // with its level, tone, language, rule switches and first services,
+    // used by no app yet. A first service no longer offered can't be
+    // copied, so it is left out then. Returns the copy's id, or "" when
+    // refused.
+    function duplicateProfile(p) {
+        const id = newId("custom_profile")
+        const copy = { id: id, name: _freeName(p.name + " copy"), cleanup: p.cleanup, tone: p.tone, language: p.language,
+                       speech: p.speech, speechModel: p.speechModel, refinement: p.refinement, refinementModel: p.refinementModel,
+                       rules: p.rules }
+        let refused = add("profiles", copy)
+        if (refused === "missing")
+            refused = add("profiles", Object.assign(copy, { speech: "", speechModel: "", refinement: "", refinementModel: "" }))
+        return refused ? "" : id
     }
     function profileName(id) { const p = profiles.find(o => o.id === id); return p ? p.name : id }
     // App Type `id` as the apps schema words it, the person's own types
