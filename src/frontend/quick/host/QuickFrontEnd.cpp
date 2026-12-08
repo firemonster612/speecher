@@ -211,7 +211,7 @@ QuickFrontEnd::QuickFrontEnd(ApplicationController *controller, TrayIcon *tray, 
             m_setup->requestActivate();
         }
     });
-    connect(&m_updates, &QuickUpdates::pageRequested, this, &QuickFrontEnd::showPage);
+    connect(&m_updates, &QuickUpdates::whatsNewRequested, this, &QuickFrontEnd::showWhatsNew);
     // An update restart brings back the windows that were on screen, never
     // the microphone: the new process has no dictation gesture behind it.
     controller->updates()->setReopenMainWindowProvider([this] { return m_main && m_main->isVisible(); });
@@ -237,13 +237,26 @@ QuickFrontEnd::~QuickFrontEnd()
 void QuickFrontEnd::showMainWindow()
 {
     // After an update, Main first opens on its news.
-    showPage(!m_main && m_updates.whatsNewPending() ? QStringLiteral("about") : QString());
+    if (!m_main && m_updates.whatsNewPending()) {
+        showWhatsNew();
+    } else {
+        showPage({});
+    }
+}
+
+void QuickFrontEnd::showWhatsNew()
+{
+    // whatsNew is the id of About's fold (schema/pages.js), which the
+    // Settings dialog shows for it as for a row in it.
+    m_navigation.goToRow(QStringLiteral("about"), QStringLiteral("whatsNew"));
+    showPage({});
 }
 
 void QuickFrontEnd::showPage(const QString &pageId)
 {
     // Before a first Main is made, so it builds only the page asked for:
-    // building About on the way to another page would mark the news seen.
+    // building What's new on the way to another page would mark the news
+    // seen.
     // Through go(), so asking for the page already showing lands on it again.
     if (!pageId.isEmpty()) {
         m_navigation.go(pageId);

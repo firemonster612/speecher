@@ -26,7 +26,8 @@ import "schema/updates.js" as Updates
 // shortcut, action, custom), label, help, options
 // [{ id, label, help?, icon? }], control (segmented, select, cards, or
 // language for the Spoken language's LanguageSelect) for choices, min/max/step/unit for sliders, placeholder for text, actionLabel
-// and actionIcon for actions, keywords for search, and enabledWhen
+// and actionIcon for actions, keywords for search, fold for a row in one of
+// its page's folds (pages.js), and enabledWhen
 // { id, equals } to grey a row out until another row has a value (a list
 // of them: until any has), and hiddenWhen { id, equals } to fold it away
 // while another row has a value (equals is one value, or a list of them;
@@ -48,6 +49,9 @@ QtObject {
     // The sidebar's pages and the Settings dialog's, each in order.
     readonly property var sidebarPages: pages.filter(p => !p.dialog)
     readonly property var dialogPages: pages.filter(p => p.dialog)
+    // The dialog pages' folds, each with its page: { id, page, title,
+    // summary, file, keywords, needs }.
+    readonly property var folds: pages.reduce((all, p) => all.concat((p.folds || []).map(f => Object.assign({ page: p.id }, f))), [])
     // Old page ids and the page that took each one's place (schema/pages.js).
     readonly property var aliases: Pages.aliases
     // Rows the search palette offers before anything is typed.
@@ -85,6 +89,8 @@ QtObject {
     // Whether What Speecher Keeps (the historyKeeps row's option id) keeps
     // the words of new dictations and files: text, or text and audio.
     function keepsText(keeps) { return keeps === "text" || keeps === "audio" }
+    // A fold by its id, or null.
+    function fold(id) { return folds.find(f => f.id === id) || null }
     // A page by its id, or by an old id the page took the place of.
     function page(id) { return _pagesById[id] || _pagesById[aliases[id]] || { id: id, title: id, icon: "circle" } }
     // Where a page is, as words: "Settings › Pasting" for a page in the
@@ -93,8 +99,12 @@ QtObject {
         const p = page(id)
         return p.dialog ? Words.shell.settings + " › " + p.title : p.title
     }
-    // Where a row is: its page's trail and its section, if it has one.
-    function rowTrail(spec) { return trail(spec.page) + (spec.section ? ", " + spec.section : "") }
+    // Where a row is: its page's trail, the fold it is in, and its section,
+    // if it has them: "Settings › Audio › Microphone timing".
+    function rowTrail(spec) {
+        const f = fold(spec.fold)
+        return trail(spec.page) + (f ? " › " + f.title : "") + (spec.section ? ", " + spec.section : "")
+    }
 
     // Whether this computer has the row; has(need) answers for a needs.
     function available(spec, has) {
@@ -126,7 +136,8 @@ QtObject {
     // Every word has to match somewhere; matches in the label count most,
     // then keywords, section and help. A page in the Settings dialog also
     // matches "Settings", so searching for it finds them all; such a page
-    // and its rows carry the path to it as their trail.
+    // and its rows carry the path to it as their trail, and so does a fold
+    // this computer has, found by its title.
     // extra are rows that aren't in the schema, such as saved exceptions,
     // searched the same way; each carries its own type.
     function search(query, limit, has, extra) {
@@ -160,6 +171,11 @@ QtObject {
             const s = score([[p.title, 12], [parentTitle, 6], [p.keywords, 5]]) + (named ? 30 : 0)
             if (s > 0) results.push({ type: "page", id: p.id, page: p.id, label: p.title, icon: p.icon,
                                       trail: p.dialog ? trail(p.id) : "", score: s + 4 })
+        }
+        for (const f of folds) {
+            const s = score([[f.title, 10], [f.keywords, 6], [f.summary, 2]])
+            if (s > 0 && available(f, has)) results.push({ type: "fold", id: f.id, page: f.page, label: f.title, icon: page(f.page).icon,
+                                                            trail: trail(f.page), score: s })
         }
         for (const r of rows.concat(extra || [])) {
             const optionText = options(r, has).map(o => o.label).join(" ")

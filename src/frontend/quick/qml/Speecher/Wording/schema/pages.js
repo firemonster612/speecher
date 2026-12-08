@@ -6,6 +6,11 @@
 // window that lists the pages with dialog: true, in order. subtitle is the
 // line of explanation under a page's title.
 //
+// A dialog page may have folds: views that take the page's place, under a
+// way back to it, for rows few people change. Each fold is a row at the foot
+// of its page (FoldRow), and rows in it carry fold: "<id>". A fold with needs
+// is there only on a computer that has it, as a row's needs say.
+//
 // aliases are old page ids and the page that took each one's place, as
 // QuickNavigation.cpp maps them for links core and saved settings still
 // make (a test checks the two agree); the UI's own QML names the new ids.
@@ -46,27 +51,36 @@ var pages = [
       keywords: "local models offline download whisper gpu acceleration runner ollama lm studio llama-server" },
 
     { id: "general", title: "General", icon: "settings-2", dialog: true, file: "GeneralPage.qml",
-      subtitle: "How Speecher starts, moving it to your phone or off this computer, and the setup assistant.",
-      keywords: "login startup phone setup assistant uninstall remove appearance theme dark light colors color scheme layout split framed translucent blur" },
-    { id: "shortcuts", title: "Shortcuts", icon: "mic-vocal", dialog: true, file: "DictationPage.qml",
+      subtitle: "How Speecher starts and looks, and copying your settings to your phone.",
+      keywords: "login startup phone appearance look theme dark light colors color scheme layout split framed translucent blur" },
+    { id: "shortcuts", title: "Shortcuts", icon: "mic-vocal", dialog: true, file: "ShortcutsPage.qml",
       subtitle: "Start, pause and cancel a dictation from any app, without leaving the keyboard.",
       subtitleNoShortcuts: "Start a dictation with the speecher command, and pause or cancel it with the popup's buttons.",
-      keywords: "dictate start shortcut hotkey keybinding push to talk toggle hold cancel pause dictation" },
-    { id: "popup", title: "Popup", icon: "message-square-text", dialog: true, file: "FeedbackPage.qml",
-      subtitle: "What you see and hear while you dictate. The preview follows your choices.",
-      keywords: "overlay preview live text sounds media pause review feedback" },
-    { id: "audio", title: "Audio", icon: "mic", dialog: true, file: "MicrophonePage.qml",
-      subtitle: "The microphone Speecher records from, and a test that it hears you.",
-      keywords: "input device audio recording silence level test microphone" },
+      keywords: "dictate start shortcut hotkey keybinding push to talk toggle hold cancel pause dictation",
+      folds: [{ id: "shortcutCommands", title: "Commands for your own keybindings", file: "ShortcutCommandsFold.qml",
+                summary: "The commands that start, finish and cancel a dictation, to bind keys to yourself.",
+                keywords: "command line cli terminal script keybinding", needs: "hasGlobalShortcuts" }] },
+    { id: "popup", title: "Popup", icon: "message-square-text", dialog: true, file: "PopupPage.qml",
+      subtitle: "What you see while you dictate. The preview follows your choices.",
+      keywords: "overlay preview live text review feedback" },
+    { id: "audio", title: "Audio", icon: "mic", dialog: true, file: "AudioPage.qml",
+      subtitle: "The microphone Speecher records from, a test that it hears you, and what you hear while you dictate.",
+      keywords: "input device audio recording silence level test microphone sounds media",
+      folds: [{ id: "microphoneTiming", title: "Microphone timing", file: "MicrophoneTimingFold.qml",
+                summary: "Keeping it open, waiting for it, and the audio taken before and after you speak.",
+                keywords: "advanced timing latency" }] },
     { id: "pasting", title: "Pasting", icon: "clipboard-paste", dialog: true, file: "PastingPage.qml",
       subtitle: "How your words get into the app you're using.",
       keywords: "output delivery paste clipboard insertion virtual keyboard formatting" },
     { id: "privacy", title: "Privacy & data", icon: "shield", dialog: true, file: "PrivacyPage.qml",
       subtitle: "What Speecher keeps of your dictations, files and recordings, for how long, and what else it sends or holds.",
       keywords: "privacy data history insights stats keep retention delete clear share send" },
-    { id: "about", title: "About", icon: "refresh-cw", dialog: true, file: "UpdatesPage.qml",
-      subtitle: "Which builds you get and when, and what changed in this one.",
-      keywords: "version nightly stable channel release notes what's new updates" }
+    { id: "about", title: "About", icon: "refresh-cw", dialog: true, file: "AboutPage.qml",
+      subtitle: "Which version you have, which builds you get and when, and the setup assistant.",
+      keywords: "version nightly stable channel release notes what's new updates setup assistant uninstall remove",
+      folds: [{ id: "whatsNew", title: "What's new", file: "WhatsNewFold.qml",
+                summary: "The release notes of this version and the ones it crossed.",
+                keywords: "release notes changelog changes commits new settings" }] }
 ];
 
 var aliases = { dictation: "shortcuts", feedback: "popup", microphone: "audio", appearance: "general", updates: "about" };

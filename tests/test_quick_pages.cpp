@@ -541,7 +541,7 @@ private slots:
                                                           QStringLiteral("Vocabulary, Your vocabulary")}));
                           QVERIFY(searchResults(search, QStringLiteral("keybinding"))
                                       .contains(std::pair{QStringLiteral("startCommand"),
-                                                          QStringLiteral("Settings › Shortcuts, How shortcuts reach Speecher")}));
+                                                          QStringLiteral("Settings › Shortcuts › Commands for your own keybindings")}));
                           // Recordings is a page of its own, and its settings
                           // are found by what they do.
                           QVERIFY(searchResults(search, QStringLiteral("recordings"))
@@ -555,7 +555,13 @@ private slots:
                                       .contains(std::pair{QStringLiteral("privacy"), QStringLiteral("Settings › Privacy & data")}));
                           QVERIFY(searchResults(search, QStringLiteral("what speecher keeps"))
                                       .contains(std::pair{QStringLiteral("historyKeeps"),
-                                                          QStringLiteral("Settings › Privacy & data, History")}));
+                                                          QStringLiteral("Settings › Privacy & data")}));
+                          // A fold is found by its title, with its page's
+                          // path, and a row in it with the fold's.
+                          QVERIFY(searchResults(search, QStringLiteral("microphone timing"))
+                                      .contains(std::pair{QStringLiteral("microphoneTiming"), QStringLiteral("Settings › Audio")}));
+                          QVERIFY(searchResults(search, QStringLiteral("audio before you speak"))
+                                      .contains(std::pair{QStringLiteral("preRollMs"), QStringLiteral("Settings › Audio › Microphone timing")}));
                           // Services is a page of its own, with no path.
                           QVERIFY(searchResults(search, QStringLiteral("services"))
                                       .contains(std::pair{QStringLiteral("services"), QString()}));
@@ -635,6 +641,24 @@ private slots:
             steps.append({QStringLiteral("framed layout"), [&settings] {
                               settings.set(QStringLiteral("windowLayout"), QStringLiteral("framed"));
                           }});
+            // Each fold, and each dialog page's end, which the dialog's
+            // height leaves out of the page's own capture.
+            for (const auto &[page, fold] : {std::pair{QStringLiteral("shortcuts"), QStringLiteral("shortcutCommands")},
+                                             std::pair{QStringLiteral("audio"), QStringLiteral("microphoneTiming")},
+                                             std::pair{QStringLiteral("about"), QStringLiteral("whatsNew")}}) {
+                steps.append({QStringLiteral("fold ") + fold, [navigation, page, fold] { navigation->goToRow(page, fold); }});
+            }
+            for (const QString &page : QuickNavigation::dialogPages()) {
+                steps.append({QStringLiteral("end of ") + page, [navigation, main, page] {
+                                  navigation->go(page);
+                                  QTest::qWait(kSettleMs);
+                                  QQuickItem *dialog = findItem(main->contentItem(), QStringLiteral("settingsDialog"));
+                                  QQuickItem *scroll = dialog ? findItem(dialog, QStringLiteral("pageScroll")) : nullptr;
+                                  QVERIFY(scroll);
+                                  scroll->setProperty("contentY", std::max(0.0, scroll->property("contentHeight").toReal() - scroll->height()));
+                              }});
+            }
+            steps.append({QStringLiteral("close settings"), [navigation] { navigation->closeDialog(); }});
             steps.append({QStringLiteral("side panel probe"), [main, &probe] {
                               probe.reset(addSidePanelProbe(main));
                               QVERIFY(probe);
@@ -1060,8 +1084,7 @@ private slots:
         QCOMPARE(navigation->current(), QStringLiteral("vocabulary"));
     }
 
-    // The dialog builds a page only while it shows it, so About marks the
-    // news seen only once it is opened.
+    // The dialog builds a page only while it shows it.
     void settingsDialogBuildsOnlyThePageItShows()
     {
         ApplicationController controller(true);
@@ -1074,12 +1097,162 @@ private slots:
         QVERIFY(navigation);
         navigation->go(QStringLiteral("general"));
         QTRY_VERIFY(findItem(main->contentItem(), QStringLiteral("generalPage")));
-        QVERIFY(!findItem(main->contentItem(), QStringLiteral("updatesPage")));
+        QVERIFY(!findItem(main->contentItem(), QStringLiteral("aboutPage")));
         navigation->go(QStringLiteral("about"));
-        QTRY_VERIFY(findItem(main->contentItem(), QStringLiteral("updatesPage")));
+        QTRY_VERIFY(findItem(main->contentItem(), QStringLiteral("aboutPage")));
         QTRY_VERIFY(!findItem(main->contentItem(), QStringLiteral("generalPage")));
         navigation->closeDialog();
-        QTRY_VERIFY(!findItem(main->contentItem(), QStringLiteral("updatesPage")));
+        QTRY_VERIFY(!findItem(main->contentItem(), QStringLiteral("aboutPage")));
+    }
+
+    // A fold's row at the foot of its page shows the fold in the page's
+    // place, under the way back, which returns to the page, as Escape does;
+    // Escape on the page closes the dialog. A row in a fold lands in it, the
+    // gear opens the fold the dialog closed on, and the page's own entry in
+    // the list leaves it.
+    void aFoldOpensInThePagesPlace()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        main->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QQuickItem *dialog = findItem(main->contentItem(), QStringLiteral("settingsDialog"));
+        QQuickItem *title = dialog ? findItem(dialog, QStringLiteral("settingsTitle")) : nullptr;
+        QVERIFY(navigation && dialog && title);
+        const auto fold = [dialog] { return dialog->property("_fold").toString(); };
+
+        navigation->go(QStringLiteral("audio"));
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = findItem(dialog, QStringLiteral("fold_microphoneTiming"))));
+        QVERIFY(!schemaRow(dialog, QStringLiteral("preRollMs")));
+        QMetaObject::invokeMethod(row, "clicked");
+        QCOMPARE(fold(), QStringLiteral("microphoneTiming"));
+        QCOMPARE(navigation->dialogPage(), QStringLiteral("audio"));
+        QCOMPARE(navigation->pendingRow(), QString());
+        QTRY_COMPARE(title->property("text").toString(), QStringLiteral("Microphone timing"));
+        QTRY_VERIFY(schemaRow(dialog, QStringLiteral("preRollMs")));
+
+        QQuickItem *back = findItem(dialog, QStringLiteral("foldBack"));
+        QVERIFY(back);
+        QCOMPARE(back->property("text").toString(), QStringLiteral("Back to Audio"));
+        QMetaObject::invokeMethod(back, "activated");
+        QCOMPARE(fold(), QString());
+        QTRY_COMPARE(title->property("text").toString(), QStringLiteral("Audio"));
+
+        navigation->goToRow(QStringLiteral("audio"), QStringLiteral("microphoneTiming"));
+        QCOMPARE(fold(), QStringLiteral("microphoneTiming"));
+        QTest::keyClick(main, Qt::Key_Escape);
+        QCOMPARE(fold(), QString());
+        QCOMPARE(navigation->dialogPage(), QStringLiteral("audio"));
+        QTest::keyClick(main, Qt::Key_Escape);
+        QCOMPARE(navigation->dialogPage(), QString());
+        QTRY_VERIFY(!dialog->isVisible());
+
+        // Search lands on a row in a fold from anywhere.
+        navigation->go(QStringLiteral("history"));
+        navigation->goToRow(QStringLiteral("audio"), QStringLiteral("preRollMs"));
+        QCOMPARE(navigation->dialogPage(), QStringLiteral("audio"));
+        QCOMPARE(fold(), QStringLiteral("microphoneTiming"));
+        QQuickItem *landed = nullptr;
+        QTRY_VERIFY((landed = schemaRow(dialog, QStringLiteral("preRollMs"))) && landed->isVisible());
+        QTRY_COMPARE(navigation->pendingRow(), QString());
+
+        navigation->closeDialog();
+        QTRY_VERIFY(!dialog->isVisible());
+        navigation->openSettings();
+        QCOMPARE(navigation->dialogPage(), QStringLiteral("audio"));
+        QCOMPARE(fold(), QStringLiteral("microphoneTiming"));
+        QMetaObject::invokeMethod(navEntry(main, QStringLiteral("audio")), "activated");
+        QCOMPARE(fold(), QString());
+        QCOMPARE(navigation->dialogPage(), QStringLiteral("audio"));
+    }
+
+    // General's code for the phone works only while it shows, so closing
+    // the dialog stops it.
+    void phoneCodeStopsWhenTheDialogCloses()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        QQmlEngine *engine = qmlEngine(main);
+        auto *navigation = engine->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        auto *phone = engine->singletonInstance<QObject *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Phone"));
+        QVERIFY(navigation && phone);
+        navigation->go(QStringLiteral("general"));
+        QQuickItem *page = nullptr;
+        QTRY_VERIFY((page = findItem(main->contentItem(), QStringLiteral("generalPage"))));
+        QVERIFY(QMetaObject::invokeMethod(page, "showPhoneCode", Q_ARG(QVariant, true)));
+        QVERIFY(!phone->property("state").toString().isEmpty());
+        navigation->closeDialog();
+        QTRY_COMPARE(phone->property("state").toString(), QString());
+    }
+
+    // Pasting lists every App that pastes differently and Privacy & data
+    // every App that keeps less, each one row, with no cap; with none, one
+    // line says so.
+    void appsGroupsListEveryAppOrSayNone_data()
+    {
+        QTest::addColumn<int>("count");
+        QTest::newRow("none") << 0;
+        QTest::newRow("one") << 1;
+        QTest::newRow("three") << 3;
+    }
+    void appsGroupsListEveryAppOrSayNone()
+    {
+        QFETCH(int, count);
+        ApplicationController controller(true);
+        controller.settings()->edit([count](AppSettings &draft) {
+            draft.apps.apps.clear();
+            for (int i = 0; i < count; ++i) {
+                AppEntry app = test::idApp(QStringLiteral("org.example.App%1").arg(i), std::nullopt,
+                                           {DeliverySteps{.insert = false, .press = false, .keep = true}, std::nullopt});
+                app.history = HistoryKeep::Nothing;
+                draft.apps.apps.append(app);
+            }
+            return true;
+        });
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        // The rows whose objectName starts with prefix, and whether the
+        // group's line for none is open.
+        const auto listed = [main](const QString &prefix) {
+            int rows = 0;
+            QList<QQuickItem *> items{main->contentItem()};
+            while (!items.isEmpty()) {
+                QQuickItem *item = items.takeLast();
+                items += item->childItems();
+                rows += item->objectName().startsWith(prefix) ? 1 : 0;
+            }
+            return rows;
+        };
+        const auto saysNone = [main](const QString &group) {
+            QQuickItem *item = findItem(main->contentItem(), group);
+            QQuickItem *none = item ? findItem(item, QStringLiteral("appsNone")) : nullptr;
+            return none && none->property("open").toBool();
+        };
+
+        navigation->go(QStringLiteral("privacy"));
+        QTRY_VERIFY(findItem(main->contentItem(), QStringLiteral("historyExcludedApps")));
+        QTRY_COMPARE(listed(QStringLiteral("leftOut_")), count);
+        QCOMPARE(saysNone(QStringLiteral("historyExcludedApps")), count == 0);
+
+        navigation->go(QStringLiteral("pasting"));
+        QTRY_VERIFY(findItem(main->contentItem(), QStringLiteral("appsPasteDifferently")));
+        QTRY_COMPARE(listed(QStringLiteral("differently_appentry:")), count);
+        QCOMPARE(saysNone(QStringLiteral("appsPasteDifferently")), listed(QStringLiteral("differently_")) == 0);
     }
 
     // The sidebar's foot names the speech model dictation uses and says its
@@ -1591,6 +1764,25 @@ private slots:
         for (const QVariant &row : rowList) {
             rows.insert(row.toMap().value(QStringLiteral("id")).toString());
         }
+        // A fold is landed on as a row of its page is, so its id is one, and
+        // never a row's; a row in a fold is on the fold's page.
+        QHash<QString, QString> foldPages;
+        for (const QVariant &fold : schema->property("folds").value<QJSValue>().toVariant().toList()) {
+            const QString id = fold.toMap().value(QStringLiteral("id")).toString();
+            QVERIFY2(!rows.contains(id), qPrintable(id));
+            QVERIFY2(QuickNavigation::isDialogPage(fold.toMap().value(QStringLiteral("page")).toString()), qPrintable(id));
+            foldPages.insert(id, fold.toMap().value(QStringLiteral("page")).toString());
+        }
+        for (const QVariant &value : rowList) {
+            const QVariantMap row = value.toMap();
+            if (row.contains(QStringLiteral("fold"))) {
+                QCOMPARE(foldPages.value(row.value(QStringLiteral("fold")).toString(), QStringLiteral("(no fold)")),
+                         row.value(QStringLiteral("page")).toString());
+            }
+        }
+        for (auto it = foldPages.cbegin(); it != foldPages.cend(); ++it) {
+            rows.insert(it.key());
+        }
         QStringList stale;
         const auto check = [&](const QString &where, const QString &id, const QSet<QString> &known) {
             if (!id.isEmpty() && !id.contains(u':') && !known.contains(id)) {
@@ -1771,14 +1963,13 @@ private slots:
         QVERIFY(!row->isVisible());
     }
 
-    // A search for a row in a page's Advanced group, a timing row on
-    // Audio or the system prompt on Refinement, opens the group, which
-    // is closed otherwise, and lands on the row.
+    // A search for a row in a page's Advanced group, the system prompt on
+    // Refinement, opens the group, which is closed otherwise, and lands on
+    // the row.
     void searchOpensAnAdvancedGroup_data()
     {
         QTest::addColumn<QString>("pageId");
         QTest::addColumn<QString>("rowId");
-        QTest::newRow("audio") << QStringLiteral("audio") << QStringLiteral("preRollMs");
         QTest::newRow("refinement") << QStringLiteral("refinement") << QStringLiteral("customSystemPromptEnabled");
     }
     void searchOpensAnAdvancedGroup()
@@ -1836,25 +2027,32 @@ private slots:
         QCOMPARE(shown("result"), QStringLiteral("Well so, fine  done"));
     }
 
-    // Under the dictation shortcut's keys, that clicking them changes it;
-    // with no keys, or while it listens for new ones, the field itself says
-    // what to do, and what pressing them does is the cards' to say. The test
-    // gives the field its keys, as a desktop may pick them itself.
+    // Under the dictation shortcut's keys in setup's Shortcut step, that
+    // clicking them changes it; with no keys, or while it listens for new
+    // ones, the field itself says what to do, and what pressing them does is
+    // the cards' to say. The test gives the field its keys, as a desktop may
+    // pick them itself.
     void dictationShortcutSaysItCanBeChanged()
     {
         ApplicationController controller(true);
         TrayIcon tray(&controller);
         QuickFrontEnd ui(&controller, &tray);
-        ui.showMainWindow();
-        QQuickWindow *main = openWindow("Main");
-        QVERIFY(main);
-        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
-        QVERIFY(navigation);
-        navigation->go(QStringLiteral("shortcuts"));
+        ui.showSetupAssistant(SetupAssistantPage::All);
+        QQuickWindow *setup = openWindow("SetupAssistant");
+        QVERIFY(setup);
+        const QJSValue info = setup->property("steps").value<QJSValue>();
+        int shortcutStep = -1;
+        for (int step = 0; step < info.property(QStringLiteral("length")).toInt(); ++step) {
+            if (info.property(step).property(QStringLiteral("id")).toString() == QLatin1String("shortcut")) {
+                shortcutStep = step;
+            }
+        }
+        QVERIFY(shortcutStep >= 0);
+        setup->setProperty("step", shortcutStep);
         QQuickItem *caption = nullptr;
         QQuickItem *recorder = nullptr;
-        QTRY_VERIFY((caption = findItem(main->contentItem(), QStringLiteral("shortcutCaption"))));
-        QVERIFY((recorder = findItem(main->contentItem(), QStringLiteral("dictationShortcut"))));
+        QTRY_VERIFY((caption = findItem(setup->contentItem(), QStringLiteral("shortcutCaption"))));
+        QVERIFY((recorder = findItem(setup->contentItem(), QStringLiteral("dictationShortcut"))));
         recorder->setProperty("keys", QStringList{QStringLiteral("Ctrl"), QStringLiteral("Alt"), QStringLiteral("D")});
         QTRY_COMPARE(caption->property("text").toString(), QStringLiteral("Click to change"));
         recorder->setProperty("listening", true);

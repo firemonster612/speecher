@@ -11,7 +11,6 @@
 #include "frontend/quick/host/QuickModels.h"
 #include "frontend/quick/host/QuickSettings.h"
 
-#include <QAccessible>
 #include <QDir>
 #include <QFile>
 #include <QJSValue>
@@ -24,6 +23,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <memory>
@@ -707,75 +707,62 @@ private slots:
     }
 #endif
 
-    // To assistive technology the pictures are radio buttons, named, the
-    // chosen one checked, each chosen by its Press or Toggle action. From
-    // the keyboard, arrows move the choice, and Return or Space choose the
-    // first picture when the choice is in another picker.
-    void lookPickerIsARadioGroup()
+    // Colors is one dropdown: the desktop's own colours first, then
+    // Speecher's schemes, then those installed on the desktop. A scheme that
+    // has gone shows as Steno, as the window draws it.
+    void colorsListTheSystemOursAndTheInstalledSchemes()
     {
         QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
-        QAccessible::setActive(true);
+        const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
+        QVERIFY(QDir().mkpath(colorSchemesFolder(dataDir)));
+        QVERIFY(writeFile(colorSchemesFolder(dataDir) + QStringLiteral("/Amber.colors"),
+                          QByteArray(breezeColors).replace("Name=Breeze Light", "Name=Amber")));
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        QuickAppearance appearance(&controller);
+        QuickApps apps(&controller);
+        const QuickLibrary::ControllerScope library(&controller);
+        QuickModels models(&controller, &settings);
+        test::SystemSingletons system(&controller);
+        QuickHistory history(&controller);
         QQmlEngine engine;
         QQmlComponent component(&engine);
         component.setData(R"(
             import QtQuick
             import "app"
             Window {
-                id: root
-                property string chosen
-                property alias picker: picker
-                width: 600; height: 300; visible: true
-                LookPicker {
-                    id: picker
-                    width: 420
-                    focus: true
-                    options: [{ id: "ash", label: "Ash" }, { id: "birch", label: "Birch" }, { id: "cedar", label: "Cedar" }]
-                    currentId: root.chosen
-                    thumbnail: Rectangle { property var option }
-                    onActivated: id => root.chosen = id
-                }
+                width: 700; height: 600; visible: true
+                LookSection { width: parent.width }
             })",
-                          QUrl(QStringLiteral("qrc:/qt/qml/Speecher/App/pages/LookPickerProbe.qml")));
+                          QUrl(QStringLiteral("qrc:/qt/qml/Speecher/App/pages/LookProbe.qml")));
         std::unique_ptr<QObject> root(component.create());
         QVERIFY2(root, qPrintable(component.errorString()));
         auto *window = qobject_cast<QQuickWindow *>(root.get());
-        QVERIFY(QTest::qWaitForWindowActive(window));
-        auto *picker = root->property("picker").value<QQuickItem *>();
-
-        QAccessibleInterface *list = QAccessible::queryAccessibleInterface(picker);
-        QVERIFY(list);
-        QCOMPARE(list->role(), QAccessible::List);
-        QList<QAccessibleInterface *> buttons;
-        for (int i = 0; i < list->childCount(); ++i) {
-            if (list->child(i)->role() == QAccessible::RadioButton) {
-                buttons.append(list->child(i));
-            }
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QQuickItem *colors = nullptr;
+        QList<QQuickItem *> items{window->contentItem()};
+        while (!items.isEmpty() && !colors) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            colors = item->objectName() == QLatin1String("colorScheme") ? item : nullptr;
         }
-        const auto names = [&buttons] {
-            QStringList named;
-            for (QAccessibleInterface *button : buttons) {
-                named.append(button->text(QAccessible::Name) + (button->state().checked ? "*" : ""));
-            }
-            return named;
-        };
-        QCOMPARE(names(), (QStringList{"Ash", "Birch", "Cedar"}));
+        QVERIFY(colors);
 
-        buttons.at(1)->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
-        QCOMPARE(root->property("chosen").toString(), QStringLiteral("birch"));
-        QCOMPARE(names(), (QStringList{"Ash", "Birch*", "Cedar"}));
-        buttons.at(2)->actionInterface()->doAction(QAccessibleActionInterface::toggleAction());
-        QCOMPARE(root->property("chosen").toString(), QStringLiteral("cedar"));
-
-        for (const Qt::Key key : {Qt::Key_Return, Qt::Key_Space}) {
-            root->setProperty("chosen", QString());
-            picker->forceActiveFocus();
-            QTest::keyClick(window, key);
-            QCOMPARE(root->property("chosen").toString(), QStringLiteral("ash"));
+        QStringList ids;
+        for (const QVariant &option : colors->property("options").value<QJSValue>().toVariant().toList()) {
+            ids.append(option.toMap().value(QStringLiteral("id")).toString());
         }
-        QTest::keyClick(window, Qt::Key_Right);
-        QCOMPARE(root->property("chosen").toString(), QStringLiteral("birch"));
-        QTest::keyClick(window, Qt::Key_Space);
-        QCOMPARE(root->property("chosen").toString(), QStringLiteral("birch"));
+        // The computer may have schemes of its own besides the test's.
+        QCOMPARE(ids.first(), QStringLiteral("system"));
+        QCOMPARE(ids.at(1), QStringLiteral("steno"));
+        const auto installed = std::find_if(ids.cbegin(), ids.cend(), [](const QString &id) { return id.startsWith(u"installed:"); });
+        QVERIFY(std::all_of(installed, ids.cend(), [](const QString &id) { return id.startsWith(u"installed:"); }));
+        QVERIFY(std::find(installed, ids.cend(), QStringLiteral("installed:Amber")) != ids.cend());
+        QCOMPARE(colors->property("currentId").toString(), QStringLiteral("steno"));
+        settings.set(QStringLiteral("colorScheme"), QStringLiteral("installed:Amber"));
+        QCOMPARE(colors->property("currentId").toString(), QStringLiteral("installed:Amber"));
+        settings.set(QStringLiteral("colorScheme"), QStringLiteral("installed:Gone"));
+        QCOMPARE(colors->property("currentId").toString(), QStringLiteral("steno"));
     }
 
     // The window's corners follow the Rounded corners setting as it changes.

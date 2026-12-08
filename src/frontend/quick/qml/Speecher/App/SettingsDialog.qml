@@ -12,11 +12,16 @@ import Speecher.Wording
 // names on the right, under its title. It is an item in the window rather
 // than a popup, so search and toasts draw over it.
 // Each page is built while it shows and destroyed when another is chosen or
-// the dialog closes: About marks the news seen when it builds, and General's
-// phone code and Audio's microphone test stop when they go.
+// the dialog closes: General's phone code and Audio's microphone test stop
+// when they go.
+// A page's fold (Schema.folds) shows in the page's place, under its title
+// and a way back to the page, as a page change moves. Its row on the page
+// opens it, and so does landing on a row in it; Escape and the way back
+// return to the page, and Settings opens the dialog on the fold it showed
+// last. What's new is About's fold, and marks the news seen when it builds.
 // Focus moves to the panel when it opens and back where it was when it
-// closes; Tab stays inside; Up and Down move through the list; Escape, the close button
-// and a press on the scrim close it.
+// closes; Tab stays inside; Up and Down move through the list; Escape on a
+// page, the close button and a press on the scrim close it.
 FocusScope {
     id: dialog
     objectName: "settingsDialog"
@@ -24,35 +29,63 @@ FocusScope {
     // The window's corners, which the scrim follows.
     property real cornerRadius
     readonly property bool shown: Navigation.dialogPage !== ""
-    // The page showing, kept while the dialog fades out.
+    // The page showing and its fold, or "" for the page itself, kept while
+    // the dialog fades out.
     property string _page
+    property string _fold
+    // The page and fold showing when the dialog last closed.
+    property var _last: ({ page: "", fold: "" })
     property Item _returnFocus: null
 
     visible: shown || opacity > 0
     opacity: shown ? 1 : 0
     Behavior on opacity { Ease { duration: dialog.shown ? Theme.base : Theme.fast } }
-    onVisibleChanged: if (!visible) { stack.clear(T.StackView.Immediate); _page = "" }
+    onVisibleChanged: if (!visible) { stack.clear(T.StackView.Immediate); _page = ""; _fold = "" }
 
     onShownChanged: shown ? _open() : _close()
     Component.onCompleted: if (shown) _open()
     Connections {
         target: Navigation
-        function onDialogPageChanged() { if (dialog.shown) stack.show(Navigation.dialogPage) }
+        // After every go, goToRow and follow, once the page and the row are set.
+        function onRequested() { if (dialog.shown) dialog._sync() }
     }
     function _open() {
         _returnFocus = Window.activeFocusItem
-        stack.show(Navigation.dialogPage)
+        _sync()
         // On the panel, so Tab goes on to the list without a focus ring on
         // a page that was clicked.
         panel.forceActiveFocus()
     }
     function _close() {
+        _last = { page: _page, fold: _fold }
         if (_returnFocus && !trap.inside(_returnFocus)) _returnFocus.forceActiveFocus()
         else focus = false
         _returnFocus = null
     }
+    // Shows the page Navigation asks for, in the fold the row it lands on is
+    // in, or the fold asked for by its id, which has no row to land on.
+    // Asked for without a row, the page showing keeps its fold, and the page
+    // the dialog closed on opens again in the fold it showed.
+    function _sync() {
+        const page = Navigation.dialogPage
+        const row = Navigation.pendingRow
+        const asked = Schema.fold(row)
+        const holding = Schema.fold(Schema.row(row).fold)
+        let fold = null
+        if (asked && asked.page === page) {
+            fold = asked
+            Navigation.pendingRow = ""
+        } else if (holding && holding.page === page) {
+            fold = holding
+        } else if (!row) {
+            fold = Schema.fold(page === _page ? _fold : _page === "" && page === _last.page ? _last.fold : "")
+        }
+        // Where the computer lacks what a fold needs, its rows are the page's.
+        stack.show(page, fold && Schema.available(fold, need => System[need]) ? fold.id : "")
+    }
+    function _closeFold() { stack.show(_page, "") }
 
-    Keys.onEscapePressed: Navigation.closeDialog()
+    Keys.onEscapePressed: _fold ? _closeFold() : Navigation.closeDialog()
     FocusTrap { id: trap; scope: panel }
 
     Rectangle {
@@ -112,7 +145,8 @@ FocusScope {
                 pages: Schema.dialogPages
                 currentId: dialog._page
                 icons: false
-                onActivated: pageId => Navigation.go(pageId)
+                // The page showing, chosen again, leaves its fold.
+                onActivated: pageId => pageId === dialog._page ? dialog._closeFold() : Navigation.go(pageId)
             }
         }
 
@@ -122,18 +156,33 @@ FocusScope {
             width: parent.width - x - 1
             height: parent.height
 
+            // The page's title, or a fold's under the way back to its page.
             Item {
                 id: header
                 width: parent.width
-                height: 60
-                MorphText {
-                    objectName: "settingsTitle"
+                height: Math.max(60, titles.height + Theme.space4 * 2)
+                Column {
+                    id: titles
                     x: Theme.pageInset
                     width: parent.width - x - close.width - Theme.space5
                     anchors.verticalCenter: parent.verticalCenter
-                    text: Schema.page(dialog._page).title
-                    variant: "display"
-                    elide: Text.ElideRight
+                    Reveal {
+                        open: dialog._fold !== ""
+                        TextLink {
+                            objectName: "foldBack"
+                            text: Words.shell.backTo(Schema.page(dialog._page).title)
+                            iconName: "arrow-left"
+                            onActivated: dialog._closeFold()
+                        }
+                        Item { width: 1; height: Theme.space2 }
+                    }
+                    MorphText {
+                        objectName: "settingsTitle"
+                        width: parent.width
+                        text: dialog._fold ? Schema.fold(dialog._fold).title : Schema.page(dialog._page).title
+                        variant: "display"
+                        elide: Text.ElideRight
+                    }
                 }
                 IconButton {
                     id: close
@@ -167,14 +216,17 @@ FocusScope {
                     Ease { property: "opacity"; to: 0; duration: Theme.fast; curve: Theme.easeIn }
                 }
 
-                function show(pageId) {
-                    if (pageId === dialog._page && depth > 0) return
+                // Into a fold and down the list move one way, out of a fold
+                // and up the list the other.
+                function show(pageId, foldId) {
+                    if (pageId === dialog._page && foldId === dialog._fold && depth > 0) return
                     const pages = Schema.dialogPages
                     const from = pages.findIndex(p => p.id === dialog._page)
                     const to = pages.findIndex(p => p.id === pageId)
-                    travel = (to >= from ? 16 : -16) * Theme.movement
+                    travel = ((to === from ? foldId !== "" : to > from) ? 16 : -16) * Theme.movement
                     dialog._page = pageId
-                    const url = Qt.resolvedUrl("pages/" + Schema.page(pageId).file)
+                    dialog._fold = foldId
+                    const url = Qt.resolvedUrl("pages/" + (foldId ? Schema.fold(foldId) : Schema.page(pageId)).file)
                     const properties = { inDialog: true }
                     if (depth === 0) push(url, properties, T.StackView.Immediate)
                     else replace(null, url, properties)

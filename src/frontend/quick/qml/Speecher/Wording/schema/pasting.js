@@ -159,16 +159,17 @@ var rows = [
       help: "Leaves your words on the clipboard, so they're there when nothing else delivers.",
       offHelp: "After a paste, Speecher puts back what was on your clipboard.",
       keywords: "clipboard copy restore previous keep" },
-    { id: "outputFormat", page: "pasting", section: "Options", kind: "choice",
+    { id: "outputFormat", page: "pasting", section: "", kind: "choice",
       label: "Paste as", help: "Formatted text keeps lists and emphasis in apps that accept it. Inserting through accessibility always writes plain text.",
       keywords: "plain text html rich formatted markdown",
       options: [ { id: "plain", label: "Plain text" }, { id: "html", label: "Formatted" } ] },
-    { id: "reviewSelectionEdits", page: "pasting", section: "Options", kind: "toggle",
+    { id: "reviewSelectionEdits", page: "pasting", section: "", kind: "toggle",
       label: "Review edits to selected text", help: "When you dictate over a selection, see what will change and press Replace to apply it.",
       keywords: "diff selection edit confirm replace review" },
 
     { id: "appsPasteDifferently", page: "pasting", section: "Apps that paste differently", kind: "custom",
       label: "Apps that paste differently",
       help: "Apps and app types with steps or paste keys of their own. Change them in Apps.",
+      emptyText: "No app pastes differently.", changeLabel: "Change in Apps",
       keywords: "exception paste rule app type category per-app application override terminal keys ctrl+shift+v own steps clipboard only" }
 ];

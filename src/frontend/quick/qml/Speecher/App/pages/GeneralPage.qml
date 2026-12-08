@@ -14,18 +14,10 @@ Page {
     subtitle: Schema.page("general").subtitle
 
     property bool _phoneOpen: false
-    property bool _confirmRemove: false
-    property bool _removeSettings: false
-    readonly property bool _removed: Removal.report.steps !== undefined
 
     readonly property var t: ({
         showCode: "Show code",
-        hideCode: "Hide code",
-        remove: "Remove…",
-        confirmRemove: "Remove Speecher",
-        removeQuestion: "Remove Speecher from this computer?",
-        removeDetail: "Dictation stops working. Any system helper Speecher installed goes too, and each asks for your password. The helpers are shared by every account on this computer. Your settings stay unless you delete them as well.",
-        removeSettings: "Also delete my settings, vocabulary and API keys"
+        hideCode: "Hide code"
     })
     // "Brings over 7 vocabulary terms, 4 snippets and 6 Writing Profiles."
     function phoneSummary(bundle) {
@@ -43,8 +35,8 @@ Page {
         default: return "In Speecher for Android, go to Settings, then Import from computer. The code works once, while it shows, on the same network as " + System.computerName + "."
         }
     }
-    // The code works only while it shows: hiding the window takes it away,
-    // and showing it again makes a new one.
+    // The code works only while it shows: hiding the window or closing the
+    // dialog takes it away, and showing it again makes a new one.
     function showPhoneCode(open) {
         _phoneOpen = open
         if (open) Phone.start()
@@ -58,16 +50,13 @@ Page {
 
     // The switch where Speecher can start at login, else how to do it by hand.
     Section {
-        title: Schema.row("launchAtLogin").section
         SchemaRow { rowId: "launchAtLogin" }
         SchemaRow { rowId: "launchAtLoginGuide" }
     }
 
-    AppearanceSection {}
+    LookSection {}
 
     Section {
-        id: phoneSection
-        title: Schema.row("copyToPhone").section
         SchemaRow {
             rowId: "copyToPhone"
             stacked: true
@@ -92,6 +81,7 @@ Page {
                     text: Phone.link
                 }
                 Column {
+                    objectName: "phoneNotes"
                     anchors.left: qr.right
                     anchors.leftMargin: Theme.space4
                     anchors.right: parent.right
@@ -114,48 +104,6 @@ Page {
                     }
                 }
             }
-        }
-    }
-
-
-    // One row, which needs no heading over it.
-    Section { SchemaRow { rowId: "runSetup" } }
-
-    // Removing Speecher where it can remove itself, else how the system does.
-    Section {
-        title: Schema.row("removeSpeecher").section
-        SchemaRow { rowId: "removeSpeecherGuide" }
-        SchemaRow {
-            rowId: "removeSpeecher"
-            Button {
-                text: page.t.remove
-                variant: "danger"
-                size: "small"
-                busy: Removal.running
-                enabled: !Removal.running && !page._removed && !page._confirmRemove
-                onClicked: page._confirmRemove = true
-            }
-        }
-        InlineConfirm {
-            cancelText: Words.cancel
-            open: page._confirmRemove
-            text: page.t.removeQuestion
-            detail: page.t.removeDetail
-            confirmText: page.t.confirmRemove
-            onCancelled: page._confirmRemove = false
-            onConfirmed: {
-                Removal.start(!page._removeSettings)
-                page._confirmRemove = false
-            }
-            leading: CheckBox {
-                text: page.t.removeSettings
-                checked: page._removeSettings
-                onToggled: page._removeSettings = checked
-            }
-        }
-        Reveal {
-            open: page._removed
-            RemovalReport { inset: Theme.rowInset }
         }
     }
 }

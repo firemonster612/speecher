@@ -7,6 +7,8 @@ import Speecher.Wording
 import Speecher.App
 import Speecher.Popup
 
+// What the popup shows while you dictate, under the real popup playing a
+// demo dictation that follows the choices. Its sounds are on Audio.
 Page {
     id: page
     title: Schema.page("popup").title
@@ -73,7 +75,16 @@ Page {
     }
 
     Section {
-        title: Schema.row("showLiveText").section
+        title: Schema.row("boringMode").section
+        SchemaRow {
+            id: voiceDisplay
+            rowId: "boringMode"
+            SegmentedControl {
+                options: voiceDisplay.spec.options
+                currentId: Settings.values.boringMode ? "bars" : "ridges"
+                onActivated: id => Settings.set("boringMode", id === "bars")
+            }
+        }
         SchemaRow {
             rowId: "showLiveText"
             note: ModelText.streams(page.speech) ? spec.help : spec.afterStopHelp.arg(ModelText.service(page.speech).label)
@@ -84,22 +95,7 @@ Page {
             note: page.refines ? spec.help : spec.noRefinerHelp
         }
         SchemaRow { rowId: "resultDuration" }
-        SchemaRow {
-            id: voiceDisplay
-            rowId: "boringMode"
-            SegmentedControl {
-                options: voiceDisplay.spec.options
-                currentId: Settings.values.boringMode ? "bars" : "ridges"
-                onActivated: id => Settings.set("boringMode", id === "bars")
-            }
-        }
         // While a recording runs, the popup shows its pill.
         SchemaRow { rowId: "recordingPill" }
-    }
-
-    Section {
-        title: Schema.row("playSounds").section
-        SchemaRow { rowId: "playSounds" }
-        SchemaRow { rowId: "pauseMedia" }
     }
 }
