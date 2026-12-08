@@ -51,9 +51,6 @@ struct PopupErrorAction {
     // The settings page to open, for SettingsPage.
     QString pageId;
 };
-// Where a speech service that cannot start is set up: Accounts for a
-// sign-in, This computer for a model on this computer, Speech to text for a server.
-PopupErrorAction speechSetupAction(const QString &providerId);
 
 // What the popup says once a Dictation Session delivered: the receipt
 // ("Sent to the app"), then a note on the fallbacks that did the work and why, in

@@ -77,10 +77,9 @@ Column {
         : profile.refinement || (runMode ? inherited.refinement : ModelText.mainRefiner))
     readonly property bool refinerOff: refiner.id === "none"
     // Where a service the profile or run leaves alone comes from, and what
-    // it is there.
-    readonly property string speechPlace: runMode ? inherited.speechPlace : Schema.page("speech").title
-    // The page that puts the cleanup services in order.
-    readonly property string refinementOrderPage: Schema.page(Schema.row("refinementServices").page).title
+    // it is there: a view of Models, or in run mode the run's place.
+    readonly property string speechPlace: runMode ? inherited.speechPlace : ModelText.viewLabel("speech")
+    readonly property string refinementOrderPage: ModelText.viewLabel("refinement")
     readonly property string refinementPlace: runMode ? inherited.refinementPlace : refinementOrderPage
     readonly property string inheritedSpeech: runMode ? inherited.speech : ModelText.mainSpeech
     readonly property string inheritedRefiner: runMode ? inherited.refinement : ModelText.mainRefiner
@@ -93,7 +92,7 @@ Column {
     // model; any other service runs its page's entry.
     readonly property string inheritedSpeechModel: runMode && speech.id === inheritedSpeech
         ? Words.sameAs(speechPlace, speechModelName(inherited.speechModel))
-        : Words.sameAs(Schema.page("speech").title, speechModelName(ModelText.entry("speech", modelSpeech).model || ""))
+        : Words.sameAs(ModelText.viewLabel("speech"), speechModelName(ModelText.entry("speech", modelSpeech).model || ""))
     readonly property string inheritedRefinementModel: runMode && refiner.id === inheritedRefiner
         ? Words.sameAs(refinementPlace, inherited.refinementModel || Library.profilesText.serviceDefault)
         : Words.sameAs(refinementOrderPage, ModelText.refinementModel(refiner.id) || Library.profilesText.serviceDefault)

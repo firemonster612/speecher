@@ -1490,6 +1490,9 @@ private slots:
         QTest::qWait(kSettleMs);
         QCOMPARE(recorder->isVisible(), shortcuts);
         QCOMPARE(behavior->isVisible(), shortcuts);
+        if (!captureDir().isEmpty()) {
+            capture(main, 0, shortcuts ? QStringLiteral("home-with-shortcuts") : QStringLiteral("home-without-shortcuts"));
+        }
         if (shortcuts) {
             const QStringList keys{QStringLiteral("Ctrl"), QStringLiteral("Alt"), QStringLiteral("F9")};
             QVERIFY(QMetaObject::invokeMethod(recorder, "recorded", Q_ARG(QVariant, keys)));
@@ -1521,7 +1524,7 @@ private slots:
 
     // Your setup's Speech model row names the model dictation uses with its
     // state, in the warning tone while no speech service can run, and opens
-    // Models.
+    // Models on the panel of the service that can't run.
     void homeSpeechModelWarnsAndOpensModels()
     {
         ApplicationController controller(true);
@@ -1547,6 +1550,9 @@ private slots:
         QCOMPARE(state->property("tone").toString(), QStringLiteral("warning"));
         QMetaObject::invokeMethod(row, "clicked");
         QTRY_COMPARE(navigation->current(), QStringLiteral("models"));
+        QQuickItem *panel = nullptr;
+        QTRY_VERIFY((panel = findItem(main->contentItem(), QStringLiteral("servicePanel"))) && panel->property("shown").toBool());
+        QCOMPARE(panel->property("title").toString(), QStringLiteral("Your server"));
     }
 
     // Set shortcut, in Home's session section, stays on Home and focuses
@@ -1714,7 +1720,7 @@ private slots:
         QVERIFY(!schemaRow(panel, QStringLiteral("openAiAuthMode")));
     }
 
-    // A link to another page, such as Privacy & data's Change in Apps, offers the
+    // A link to another page, such as Privacy & data's Change on Writing, offers the
     // way back above the page it opens, until the person goes anywhere else.
     // From a page in the Settings dialog it closes the dialog, and the way
     // back opens it again there.
@@ -1731,10 +1737,10 @@ private slots:
         QVERIFY(navigation);
         // With no app keeping less, the group links to where apps are set.
         navigation->go(QStringLiteral("privacy"));
-        QQuickItem *changeInApps = nullptr;
-        QTRY_VERIFY((changeInApps = findItem(main->contentItem(), QStringLiteral("changeInApps"))));
+        QQuickItem *changeOnWriting = nullptr;
+        QTRY_VERIFY((changeOnWriting = findItem(main->contentItem(), QStringLiteral("changeOnWriting"))));
         QCOMPARE(navigation->dialogPage(), QStringLiteral("privacy"));
-        QMetaObject::invokeMethod(changeInApps, "activated");
+        QMetaObject::invokeMethod(changeOnWriting, "activated");
         QCOMPARE(navigation->current(), QStringLiteral("writing"));
         QCOMPARE(navigation->dialogPage(), QString());
         QCOMPARE(navigation->returnTo(), QStringLiteral("privacy"));
@@ -1757,6 +1763,44 @@ private slots:
         QCOMPARE(navigation->returnTo(), QStringLiteral("models"));
         navigation->go(QStringLiteral("home"));
         QCOMPARE(navigation->returnTo(), QString());
+    }
+
+    void aLinkLandsOnItsRowWhereverItLives_data()
+    {
+        QTest::addColumn<QString>("page");
+        QTest::addColumn<QString>("row");
+        QTest::addColumn<QString>("shownIn");
+        // A row on a main page, the links Privacy & data and Pasting make
+        // to Writing, a row in a dialog page, one in a fold, one in a
+        // panel on Models, and the speech order Home's readiness opens.
+        QTest::newRow("main page") << QStringLiteral("writing") << QStringLiteral("targetContextControl") << QStringLiteral("main");
+        QTest::newRow("app types on writing") << QStringLiteral("writing") << QStringLiteral("appTypes") << QStringLiteral("main");
+        QTest::newRow("an app's history on writing") << QStringLiteral("writing") << QStringLiteral("appHistory") << QStringLiteral("main");
+        QTest::newRow("dialog page") << QStringLiteral("privacy") << QStringLiteral("historyKeeps") << QStringLiteral("dialog");
+        QTest::newRow("fold") << QStringLiteral("audio") << QStringLiteral("preRollMs") << QStringLiteral("dialog");
+        QTest::newRow("models panel") << QStringLiteral("models") << QStringLiteral("speechEndpointUrl") << QStringLiteral("main");
+        QTest::newRow("models order") << QStringLiteral("models") << QStringLiteral("speechServices") << QStringLiteral("main");
+    }
+
+    // A link to a row opens the page the row lives on now, in Main or the
+    // Settings dialog, and lands on it, which clears the pending row.
+    void aLinkLandsOnItsRowWhereverItLives()
+    {
+        QFETCH(QString, page);
+        QFETCH(QString, row);
+        QFETCH(QString, shownIn);
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->follow(page, row);
+        QCOMPARE(shownIn == QStringLiteral("dialog") ? navigation->dialogPage() : navigation->current(), page);
+        QTRY_COMPARE(navigation->pendingRow(), QString());
     }
 
     // While the first speech service can't run, Models' Order row offers
@@ -1910,7 +1954,8 @@ private slots:
         }
         // Navigation knows the schema's pages, which of them the Settings
         // dialog shows and the same old ids, each for a page that exists;
-        // an id no page has goes Home.
+        // an id no page has goes Home. Old ids are for links that arrive
+        // from core and saved settings; the UI's own QML names real pages.
         QCOMPARE(mainPages, QuickNavigation::mainPages());
         QCOMPARE(dialogPages, QuickNavigation::dialogPages());
         const QVariantMap aliases = schema->property("aliases").value<QJSValue>().toVariant().toMap();
@@ -1922,11 +1967,6 @@ private slots:
             QCOMPARE(QuickNavigation::canonicalPage(it.key()), it.value().toString());
         }
         QCOMPARE(QuickNavigation::canonicalPage(QStringLiteral("nowhere")), QStringLiteral("home"));
-        // An old id still names its page, as links not rewritten yet do.
-        QSet<QString> linkable = pages;
-        for (auto it = aliases.cbegin(); it != aliases.cend(); ++it) {
-            linkable.insert(it.key());
-        }
         QSet<QString> rows;
         const QVariantList rowList = schema->property("rows").value<QJSValue>().toVariant().toList();
         for (const QVariant &row : rowList) {
@@ -1960,7 +2000,7 @@ private slots:
         for (const QVariant &value : rowList) {
             const QVariantMap row = value.toMap();
             const QString id = row.value(QStringLiteral("id")).toString();
-            check(id + QStringLiteral(" page"), row.value(QStringLiteral("page")).toString(), linkable);
+            check(id + QStringLiteral(" page"), row.value(QStringLiteral("page")).toString(), pages);
             check(id + QStringLiteral(" opens"), row.value(QStringLiteral("opens")).toString(), rows);
             for (const char *when : {"hiddenWhen", "enabledWhen"}) {
                 // One condition, or a list of them.
@@ -1978,8 +2018,10 @@ private slots:
             check(QStringLiteral("since"), id, rows);
         }
         // Links and landings written into the QML: Navigation.go("page"),
-        // goToRow and follow("page", "row"), rowId: "row" and rowIds: [...].
-        static const QRegularExpression link(QStringLiteral("Navigation\\.(?:go|goToRow|follow)\\(\\s*\"([^\"]+)\"(?:\\s*,\\s*\"([^\"]*)\")?"));
+        // goToRow, follow and openInMain("page", "row"), Schema.page and
+        // trail("page"), page: "page", rowId: "row" and rowIds: [...].
+        static const QRegularExpression link(QStringLiteral("Navigation\\.(?:go|goToRow|follow|openInMain)\\(\\s*\"([^\"]+)\"(?:\\s*,\\s*\"([^\"]*)\")?"));
+        static const QRegularExpression pageId(QStringLiteral("(?:Schema\\.(?:page|trail)\\(|\\bpage:\\s*)\"([^\"]+)\""));
         static const QRegularExpression rowId(QStringLiteral("\\browId:\\s*\"([^\"]+)\""));
         static const QRegularExpression rowIds(QStringLiteral("\\browIds:\\s*\\[([^\\]]*)\\]"));
         static const QRegularExpression quoted(QStringLiteral("\"([^\"]+)\""));
@@ -1997,11 +2039,15 @@ private slots:
             ++scanned;
             for (auto it = link.globalMatch(text); it.hasNext();) {
                 const QRegularExpressionMatch match = it.next();
-                check(where, match.captured(1), linkable);
+                check(where, match.captured(1), pages);
                 check(where, match.captured(2), rows);
             }
             for (auto it = rowId.globalMatch(text); it.hasNext();) {
                 check(where, it.next().captured(1), rows);
+            }
+            // Wording's schema rows are checked above, and its words are words.
+            for (auto it = pageId.globalMatch(text); it.hasNext() && !files.filePath().contains(QLatin1String("/Wording/"));) {
+                check(where, it.next().captured(1), pages);
             }
             for (auto it = rowIds.globalMatch(text); it.hasNext();) {
                 const QString list = it.next().captured(1);

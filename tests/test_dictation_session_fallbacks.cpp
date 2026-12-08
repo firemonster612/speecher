@@ -152,7 +152,7 @@ private slots:
                                {speechIssue(QStringLiteral("codex"), Stage::Prepare,
                                             ProviderFailureKind::Authentication)}}
             << false << QString() << QStringLiteral("Pasted • Used Local Model. Your ChatGPT sign-in has expired.")
-            << fallback << QStringLiteral("services");
+            << fallback << QStringLiteral("models");
         QTest::newRow("refinement fallback")
             << ProviderHistory{{QStringLiteral("codex")}, {QStringLiteral("openai"), QStringLiteral("local")},
                                {refinementIssue(QStringLiteral("openai"), ProviderFailureKind::Network)}}
@@ -310,7 +310,7 @@ private slots:
         QCOMPARE(errors.last().at(0).toString(),
                  QStringLiteral("No speech service is available. ChatGPT Codex couldn't be reached, Custom Endpoint "
                                 "didn't answer and Local Model has no model downloaded."));
-        QCOMPARE(errors.last().at(1).value<PopupErrorAction>().pageId, QStringLiteral("speech"));
+        QCOMPARE(errors.last().at(1).value<PopupErrorAction>().pageId, QStringLiteral("models"));
         QCOMPARE(rig.microphoneStarts, 0);
     }
 
@@ -1484,7 +1484,7 @@ private slots:
                  QStringLiteral("Sent to the app • Used Local Model. Your ChatGPT sign-in has expired."));
         const PopupErrorAction fix = outcome.first().at(2).value<PopupErrorAction>();
         QCOMPARE(fix.fix, ErrorFix::SettingsPage);
-        QCOMPARE(fix.pageId, QStringLiteral("services"));
+        QCOMPARE(fix.pageId, QStringLiteral("models"));
         QTest::qWait(400);
         QCOMPARE(rig.session->state(), DictationState::Delivering);
     }

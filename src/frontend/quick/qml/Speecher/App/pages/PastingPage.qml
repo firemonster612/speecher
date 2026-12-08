@@ -90,6 +90,6 @@ Page {
             effective: e.effective, terminalWins: false
         })))
         detailOf: entry => Schema.pasting.pastingResult(System.stepsPlan(entry.effective.steps), entry.effective.keys, entry.terminalWins)
-        onChangeActivated: Navigation.follow("apps", "appTypes")
+        onChangeActivated: Navigation.follow("writing", "appTypes")
     }
 }

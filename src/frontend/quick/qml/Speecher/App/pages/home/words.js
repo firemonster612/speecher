@@ -336,9 +336,9 @@ function shareText(s, period) {
 
 // One tip, a different one each day.
 var _tips = [
-    { page: "profiles", action: "Writing",
+    { page: "writing", action: "Writing",
       text: "Select some text, press the shortcut and say what to change, such as \"make this friendlier\"." },
-    { page: "profiles", action: "Writing",
+    { page: "writing", action: "Writing",
       text: "Writing profiles set the tone and cleanup for each app, so Slack stays casual and email stays formal." },
     { page: "vocabulary", action: "Vocabulary",
       text: "Names and terms in Vocabulary are spelled right the first time." },

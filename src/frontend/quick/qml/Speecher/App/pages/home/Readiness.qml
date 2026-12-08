@@ -57,13 +57,12 @@ Column {
     readonly property string speechState: DictationStatus.speechState
     readonly property var speechService: DictationStatus.speechService
     // While no service works and the first's problem is a sign-in, a model,
-    // a runner or a server, the row opens its card (Services, or This
-    // computer for a model or a runner) and its Fix
-    // opens that card over the page.
+    // a runner or a server, the row opens that service's panel on Models,
+    // and its Fix opens the fix sheet over the page.
     readonly property bool speechFixable: !working && !!speechService && ModelText.hasFix(speechService)
     readonly property var speechItem: ({
-        id: "speech", title: Schema.page("speech").title, state: speechState,
-        page: speechFixable ? ModelText.cardPage(speechService.id) : "speech", row: speechFixable ? ModelText.servicesRow("speech", speechService.id) : "",
+        id: "speech", title: ModelText.viewLabel("speech"), state: speechState,
+        page: "models", row: speechFixable ? ModelText.servicesRow("speech", speechService.id) : "",
         status: DictationStatus.speechStatus,
         fixLabel: speechFixable ? Words.fix : "", fixService: speechFixable ? speechService.id : ""
     })

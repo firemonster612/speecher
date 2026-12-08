@@ -28,7 +28,7 @@ T.Popup {
     function openPage() {
         const fromSetup = sheet.contentItem.Window.window?.objectName === "SetupAssistant"
         sheet.close()
-        Navigation.follow(ModelText.cardPage(sheet.serviceId), "service:" + sheet.card, fromSetup ? "setup" : "")
+        Navigation.follow("models", "service:" + sheet.card, fromSetup ? "setup" : "")
     }
 
     objectName: "fixSheet"

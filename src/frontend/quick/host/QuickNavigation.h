@@ -65,7 +65,7 @@ public:
     // Shows pageId, the page rowId is on, and lands on that row. On the page
     // already showing, pendingRowChanged fires even for the same row again.
     Q_INVOKABLE void goToRow(const QString &pageId, const QString &rowId);
-    // A link from one page to another, such as Open Accounts: goToRow (or go,
+    // A link from one page to another, such as Open Models: goToRow (or go,
     // without a row), remembering from (the page showing unless given) in
     // returnTo, so the page it opens offers the way back. A link into the
     // dialog from a page under it remembers nothing, since closing the

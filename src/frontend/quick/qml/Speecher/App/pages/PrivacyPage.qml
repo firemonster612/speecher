@@ -116,7 +116,7 @@ Page {
         prefix: "leftOut_"
         entries: page._leftOut
         detailOf: entry => Schema.apps.historyLabel(entry.history)
-        onChangeActivated: Navigation.follow("apps", "appHistory")
+        onChangeActivated: Navigation.follow("writing", "appHistory")
     }
 
     // What is kept or sent besides History. Links, not copies: each setting
@@ -140,7 +140,7 @@ Page {
             rowId: "privacyRefinementSees"
             trailingText: page._refinementSees
             clickable: true
-            onClicked: Navigation.follow("refinement", "targetContextControl")
+            onClicked: Navigation.follow("writing", "targetContextControl")
         }
     }
 }
