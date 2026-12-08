@@ -1136,6 +1136,46 @@ private slots:
         QCOMPARE(navigation->dialogPage(), QString());
     }
 
+    // History's / and Undo keys wait while the Settings dialog is open over
+    // it: focus stays in the dialog and no delete is undone behind it.
+    void historysKeysWaitUnderTheSettingsDialog()
+    {
+        ApplicationController controller(true);
+        controller.history()->clear({}, {}, true);
+        const auto forget = qScopeGuard([&controller] { controller.history()->clear({}, {}, true); });
+        controller.settings()->edit([](AppSettings &draft) {
+            draft.history.keeps = HistoryKeep::Text;
+            return true;
+        });
+        controller.history()->add(keptDictation(QStringLiteral("Kept words.")));
+        const qint64 deleted = controller.history()->add(keptDictation(QStringLiteral("Deleted words.")));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        main->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        auto *history = qmlEngine(main)->singletonInstance<QuickHistory *>(QStringLiteral("Speecher.Backend"), QStringLiteral("History"));
+        QVERIFY(navigation && history);
+        navigation->go(QStringLiteral("history"));
+        QQuickItem *stack = findItem(main->contentItem(), QStringLiteral("mainStack"));
+        QVERIFY(stack);
+        QTRY_VERIFY(findItem(main->contentItem(), QStringLiteral("historySearch")));
+        QObject *page = stack->property("currentItem").value<QObject *>();
+        QVERIFY(QMetaObject::invokeMethod(page, "remove", Q_ARG(QVariant, deleted), Q_ARG(QVariant, QVariant())));
+        QCOMPARE(history->kept(), 1);
+
+        navigation->openSettings();
+        QTRY_VERIFY(isInside(main->activeFocusItem(), QStringLiteral("settingsDialog")));
+        QTest::keyClick(main, Qt::Key_Slash);
+        QVERIFY(isInside(main->activeFocusItem(), QStringLiteral("settingsDialog")));
+        QTest::keySequence(main, QKeySequence::Undo);
+        QTest::qWait(kSettleMs);
+        QCOMPARE(history->kept(), 1);
+    }
+
     // Search opens over the Settings dialog: a result on a dialog page
     // switches the dialog to it, one on another page closes the dialog.
     void searchOpensOverTheSettingsDialog()

@@ -152,8 +152,8 @@ Page {
         value: ({ text: search.text, kind: filters.kind, app: filters.app, profile: filters.profile, when: filters.when })
     }
     findField: readingId ? reader.findField : listing ? search : null
-    Shortcut { sequences: ["/"]; enabled: page.listing && !page.readingId; onActivated: search.forceActiveFocus() }
-    Shortcut { sequences: [StandardKey.Undo]; enabled: page.lastUndo >= 0; onActivated: page.undo() }
+    Shortcut { sequences: ["/"]; enabled: page.listing && !page.readingId && Navigation.dialogPage === ""; onActivated: search.forceActiveFocus() }
+    Shortcut { sequences: [StandardKey.Undo]; enabled: page.lastUndo >= 0 && Navigation.dialogPage === ""; onActivated: page.undo() }
 
     // The results, newest first, each day's on a card. Only the rows near
     // the view are built, so a long History scrolls as a short one does.
