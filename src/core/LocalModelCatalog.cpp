@@ -85,6 +85,7 @@ const QList<LocalModel> catalog{
                  QStringLiteral("Fewer mistakes than Parakeet v3 in every language both take"),
                  QStringLiteral("Quick even on older laptops")},
         .cons = {QStringLiteral("Text appears after you stop"),
+                 QStringLiteral("A few more mistakes than Parakeet 0.6B in English"),
                  QStringLiteral("Twice the mistakes of Cohere Transcribe 2 when you mix languages")},
     },
     {
@@ -232,8 +233,8 @@ const QList<LocalModel> catalog{
         .licence = QStringLiteral("Apache 2.0"),
         .m4MaxMetalSpeed = 75.14,
         .ryzen4750uVulkanSpeed = 8.52,
-        .rating = ModelRating::NotRecommended,
-        .bestFor = QStringLiteral("Not worth it: Cohere Transcribe 2 makes fewer mistakes at the same size"),
+        .rating = ModelRating::Situational,
+        .bestFor = QStringLiteral("Clear read-aloud speech, if you can wait"),
         .pros = {QStringLiteral("Fewest mistakes on clear speech")},
         .cons = {QStringLiteral("2.4 GB download"),
                  QStringLiteral("Text appears after you stop"),
