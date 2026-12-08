@@ -125,6 +125,4 @@ Page {
             EmptyState { compact: true; title: "Every app follows the steps above"; text: "Give an app or app type its own steps or paste keys in Apps." }
         }
     }
-
-    SubpageRows { pageId: "pasting" }
 }

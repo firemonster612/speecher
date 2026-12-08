@@ -21,8 +21,8 @@ StepPage {
     readonly property var _open: page.choices.steps.filter(s => !s.done && s.id !== "ready")
     readonly property var _needed: _open.filter(s => s.needed)
     // The step that sets what a readiness row opens, by page.
-    readonly property var _stepOf: ({ speech: "transcription", services: "transcription", microphone: "microphone",
-                                      pasting: "delivery", refinement: "refinement", dictation: "shortcut" })
+    readonly property var _stepOf: ({ speech: "transcription", services: "transcription", audio: "microphone",
+                                      pasting: "delivery", refinement: "refinement", shortcuts: "shortcut" })
     readonly property var _keys: Settings.values.globalShortcut || []
     readonly property bool _command: Health.noShortcuts(System.checks)
 

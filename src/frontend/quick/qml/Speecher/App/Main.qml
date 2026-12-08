@@ -7,8 +7,10 @@ import Speecher.Backend
 import Speecher.Wording
 
 // The main window: sidebar on the window background, the current page on an
-// inset panel, the search palette above both, and toasts above that. The host
-// opens it, hides it on close and opens the setup assistant itself.
+// inset panel, the Settings dialog over both while it is open, the search
+// palette above that, and toasts above everything. Search's field sits in
+// the title strip. The host opens it, hides it on close and opens the setup
+// assistant itself.
 // Once removing Speecher has deleted the settings, only quitting is left: the
 // window shows only the removal's report, and closing it quits, as the
 // report's button does, whether removal finishes before the close or after.
@@ -23,8 +25,9 @@ ClientWindow {
     title: Words.shell.appName
     readonly property bool settingsDeleted: Removal.report.settingsDeleted === true
     readonly property bool leftToQuit: settingsDeleted && !visible
-    // Search opened while removal ran goes with the rest of the window.
-    onSettingsDeletedChanged: if (settingsDeleted) searchPalette.close()
+    // Search and Settings opened while removal ran go with the rest of the
+    // window.
+    onSettingsDeletedChanged: if (settingsDeleted) { searchPalette.close(); Navigation.closeDialog() }
     onLeftToQuitChanged: if (leftToQuit) System.quit()
 
     // What the search palette blurs. Clear while translucent, so the
@@ -41,7 +44,6 @@ ClientWindow {
             visible: !window.settingsDeleted
             width: Theme.sidebarWidth
             height: parent.height
-            onSearchRequested: searchPalette.open()
         }
 
         Sheet {
@@ -50,6 +52,7 @@ ClientWindow {
 
             T.StackView {
                 id: stack
+                objectName: "mainStack"
                 anchors.fill: parent
                 anchors.margins: 1
                 clip: true
@@ -71,16 +74,13 @@ ClientWindow {
                 }
 
                 property int _index: 0
-                // A subpage's title leads with the path to it, and a step
-                // in the path opens that page.
                 function show(pageId) {
-                    const index = Schema.pages.findIndex(p => p.id === pageId)
+                    const index = Schema.sidebarPages.findIndex(p => p.id === pageId)
                     travel = (index >= _index ? 24 : -24) * Theme.movement
                     _index = index
                     const url = Qt.resolvedUrl("pages/" + Schema.page(pageId).file)
-                    const properties = { path: Schema.ancestors(pageId) }
-                    if (depth === 0) push(url, properties)
-                    else replace(null, url, properties)
+                    if (depth === 0) push(url)
+                    else replace(null, url)
                 }
                 Component.onCompleted: show(Navigation.current)
                 Connections {
@@ -89,7 +89,6 @@ ClientWindow {
                 }
                 Connections {
                     target: stack.currentItem as Page
-                    function onPathPicked(pageId) { Navigation.go(pageId) }
                     function onBackPicked() { Navigation.goBack() }
                 }
                 // The way back from a page a link opened, to the page or the
@@ -103,6 +102,26 @@ ClientWindow {
                 }
             }
         }
+
+        SettingsDialog {
+            id: settingsDialog
+            anchors.fill: parent
+            cornerRadius: window.cornerRadius
+        }
+    }
+
+    // Search's field, centred over the page area between the sidebar and
+    // the window buttons.
+    titleContent: SearchTrigger {
+        visible: !window.settingsDeleted
+        readonly property real _area: content.width - Theme.sidebarWidth
+        width: Math.min(implicitWidth, _area - 2 * 120)
+        x: Theme.sidebarWidth + (_area - width) / 2
+        y: (window.titleBarHeight - height) / 2
+        // The palette's own field takes its place while it is open.
+        opacity: searchPalette.shown ? 0 : 1
+        Behavior on opacity { Ease { duration: Theme.fast } }
+        onActivated: searchPalette.open()
     }
 
     RemovalReport {
@@ -129,7 +148,7 @@ ClientWindow {
         sequence: "Ctrl+F"
         enabled: !window.settingsDeleted
         onActivated: {
-            const field = (stack.currentItem as Page)?.findField
+            const field = settingsDialog.shown ? null : (stack.currentItem as Page)?.findField
             if (field && !searchPalette.shown) field.forceActiveFocus()
             else searchPalette.open()
         }

@@ -1,7 +1,7 @@
 .pragma library
 
 var rows = [
-    { id: "themeControl", page: "appearance", section: "", kind: "custom",
+    { id: "themeControl", page: "general", section: "Appearance", kind: "custom",
       label: "Theme", help: "Follow your desktop, or pick one.",
       keywords: "appearance dark light mode colour color scheme",
       options: [
@@ -11,21 +11,21 @@ var rows = [
       ] },
     // A scheme's id: one of Theme.presets, "system", or "installed:<id>" for
     // one of Appearance.installedSchemes.
-    { id: "colorScheme", page: "appearance", section: "", kind: "custom",
+    { id: "colorScheme", page: "general", section: "Appearance", kind: "custom",
       label: "Colors", help: "Each comes in light and dark, and follows the theme.",
       keywords: "colour color scheme palette accent tint kde plasma desktop installed" },
-    { id: "windowLayout", page: "appearance", section: "", kind: "custom",
+    { id: "windowLayout", page: "general", section: "Appearance", kind: "custom",
       label: "Layout", help: "Pages on a sheet framed by the window, or beside the sidebar edge to edge.",
       keywords: "split framed sidebar frame border navigation window",
       options: [
           { id: "framed", label: "Framed" },
           { id: "split", label: "Split" }
       ] },
-    { id: "translucency", page: "appearance", section: "", kind: "toggle",
+    { id: "translucency", page: "general", section: "Appearance", kind: "toggle",
       label: "Translucent sidebar", help: "Your desktop shows through the sidebar, blurred.",
       disabledHelp: "Your desktop can't blur behind windows, or has transparency turned down.",
       usableWhen: "blur", keywords: "transparency transparent blur glass vibrancy mica acrylic background" },
-    { id: "roundedCorners", page: "appearance", section: "", kind: "toggle",
+    { id: "roundedCorners", page: "general", section: "Appearance", kind: "toggle",
       label: "Rounded corners", help: "Round the window's corners, or keep them square.",
       keywords: "corner radius round square window frame border" },
     { id: "launchAtLogin", page: "general", section: "Startup", kind: "toggle",
@@ -41,12 +41,12 @@ var rows = [
     // by the same id, and each sits on the page of what it gates. Home lists
     // them all. A check whose row there is a delivery step names it in
     // opens: Home opens that row, and search finds the step instead.
-    { id: "microphoneAccess", page: "microphone", section: "Input", kind: "custom",
+    { id: "microphoneAccess", page: "audio", section: "Input", kind: "custom",
       label: "Microphone access", keywords: "permission privacy recording input" },
     { id: "desktopAccessibility", page: "pasting", section: "", kind: "custom",
       label: Qt.platform.os === "osx" ? "Accessibility" : "Desktop accessibility", opens: "insertThroughAccessibility",
       keywords: "at-spi permission paste rules context learning target app chromium electron chrome" },
-    { id: "globalShortcuts", page: "dictation", section: "How shortcuts reach Speecher", kind: "custom",
+    { id: "globalShortcuts", page: "shortcuts", section: "How shortcuts reach Speecher", kind: "custom",
       label: "Global shortcuts", keywords: "hotkey portal kde registered permission" },
     { id: "virtualKeyboardHealth", page: "pasting", section: "", kind: "custom",
       label: "Virtual keyboard", opens: "pressPasteKeys", keywords: "typing uinput ydotool delivery paste password",

@@ -63,14 +63,17 @@ public slots:
     void open(const QUrl &url) { opened.append(url); }
 };
 
-// The page the main window shows.
+// The page the main window shows: the Settings dialog's while it is open.
 QString mainPage()
 {
     QQuickWindow *main = openWindow("Main");
     QuickNavigation *navigation = main ? qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
                                                                                        QStringLiteral("Navigation"))
                                : nullptr;
-    return navigation ? navigation->current() : QString();
+    if (!navigation) {
+        return {};
+    }
+    return navigation->dialogPage().isEmpty() ? navigation->current() : navigation->dialogPage();
 }
 
 } // namespace
@@ -278,7 +281,7 @@ private slots:
 
         updates.showWhatsNew();
         QCOMPARE(page.count(), 1);
-        QCOMPARE(page.first().first().toString(), QStringLiteral("updates"));
+        QCOMPARE(page.first().first().toString(), QStringLiteral("about"));
 
         updates.acknowledgeWhatsNew();
         QCOMPARE(pending.count(), 1);
@@ -305,7 +308,7 @@ private slots:
         TrayIcon tray(&controller);
         QuickFrontEnd ui(&controller, &tray);
         ui.showMainWindow();
-        QCOMPARE(mainPage(), QStringLiteral("updates"));
+        QCOMPARE(mainPage(), QStringLiteral("about"));
         QVERIFY(controller.whatsNew()->pendingVersion().isEmpty());
     }
 

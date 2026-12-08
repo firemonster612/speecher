@@ -21,6 +21,7 @@ EmptyState 1.0 EmptyState.qml
 OrderedList 1.0 OrderedList.qml
 Flag 1.0 Flag.qml
 FocusRing 1.0 FocusRing.qml
+FocusTrap 1.0 FocusTrap.qml
 FormField 1.0 FormField.qml
 Grow 1.0 Grow.qml
 Icon 1.0 Icon.qml
@@ -53,6 +54,7 @@ RowList 1.0 RowList.qml
 ScrollBar 1.0 ScrollBar.qml
 SearchField 1.0 SearchField.qml
 Section 1.0 Section.qml
+SidePanel 1.0 SidePanel.qml
 SegmentedControl 1.0 SegmentedControl.qml
 Select 1.0 Select.qml
 Settle 1.0 Settle.qml

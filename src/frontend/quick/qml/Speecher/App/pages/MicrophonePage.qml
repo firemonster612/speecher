@@ -10,12 +10,12 @@ import "speech"
 // the timing few people change, folded away until opened or searched for.
 Page {
     id: page
-    title: Schema.page("microphone").title
-    subtitle: Schema.page("microphone").subtitle
+    title: Schema.page("audio").title
+    subtitle: Schema.page("audio").subtitle
 
     // The rows in the Advanced group, which opens for a search that lands
     // on one of them.
-    readonly property var advancedRows: Schema.rows.filter(r => r.page === "microphone" && r.section === Schema.row("captureMode").section)
+    readonly property var advancedRows: Schema.rows.filter(r => r.page === "audio" && r.section === Schema.row("captureMode").section)
                                                    .map(r => r.id)
     Connections {
         target: Navigation

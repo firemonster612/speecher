@@ -109,6 +109,4 @@ Page {
             }
         }
     }
-
-    SubpageRows { pageId: "refinement" }
 }

@@ -9,8 +9,8 @@ import Speecher.Popup
 
 Page {
     id: page
-    title: Schema.page("feedback").title
-    subtitle: Schema.page("feedback").subtitle
+    title: Schema.page("popup").title
+    subtitle: Schema.page("popup").subtitle
 
     // The speech service and refinement provider in use, whose text the
     // live rows show; each row says when its service sends none.

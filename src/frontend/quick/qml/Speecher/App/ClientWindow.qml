@@ -10,7 +10,9 @@ import Speecher.Backend
 // the top right, or as traffic lights at the top left on macOS, and a
 // resize grip in the shadow margin. Maximized or full screen, the margin
 // and corners go. Content goes inside and should leave the top
-// titleBarHeight free of controls, since the strip lies over it. While
+// titleBarHeight free of controls, since the strip lies over it; controls
+// for the strip go in titleContent, which takes the pointer ahead of the
+// strip and Tab ahead of the content. While
 // Theme is translucent, the frame's paper lets the desktop through, blurred
 // by the compositor; on Windows, whose backdrop fills the whole window, DWM
 // draws the shadow and corners instead.
@@ -18,6 +20,7 @@ Window {
     id: client
 
     default property alias content: body.data
+    property alias titleContent: titleSlot.data
     readonly property bool framed: visibility !== Window.Maximized && visibility !== Window.FullScreen
     readonly property bool _drawsShadow: framed && !(Theme.translucent && Qt.platform.os === "windows")
     readonly property int margin: _drawsShadow ? Theme.windowShadow : 0
@@ -56,6 +59,14 @@ Window {
         radius: client.cornerRadius
         color: Theme.sidePaper
 
+        // Before body, so Tab reaches it first; over the strip, so it
+        // takes the pointer first.
+        Item {
+            id: titleSlot
+            z: 1
+            width: parent.width
+            height: client.titleBarHeight
+        }
         Item {
             id: body
             anchors.fill: parent

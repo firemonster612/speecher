@@ -285,9 +285,9 @@ private slots:
         QCOMPARE(dictation.property("state").toString(), QStringLiteral("idle"));
     }
 
-    // A refused microphone's fix is the Microphone page, whose first row is
+    // A refused microphone's fix is the Audio page, whose first row is
     // microphone access, on every platform.
-    void aMicrophonePermissionErrorOpensTheMicrophonePage()
+    void aMicrophonePermissionErrorOpensTheAudioPage()
     {
         ApplicationController controller(true);
         QuickDictation dictation(&controller);
@@ -296,10 +296,10 @@ private slots:
 
         dictation.showError(QStringLiteral("Microphone access is off"), {ErrorFix::MicrophonePermission});
         QCOMPARE(dictation.property("error").toMap().value(QStringLiteral("page")).toString(),
-                 QStringLiteral("microphone"));
+                 QStringLiteral("audio"));
         emit dictation.errorActionRequested();
         QCOMPARE(pages.count(), 1);
-        QCOMPARE(pages.first().first().toString(), QStringLiteral("microphone"));
+        QCOMPARE(pages.first().first().toString(), QStringLiteral("audio"));
         QCOMPARE(dictation.property("state").toString(), QStringLiteral("idle"));
     }
 

@@ -44,6 +44,7 @@
 #include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QRegularExpression>
@@ -84,9 +85,13 @@ QString captureDir()
 }
 
 // Saves window as <theme>-NN-<step>.png in captureDir(), first making it
-// tall enough that its page shows whole.
+// tall enough that its page shows whole. With the Settings dialog open, its
+// page is the one captured, as the window shows it: the dialog doesn't grow
+// past its size, so its page scrolls instead.
 void capture(QQuickWindow *window, int index, const QString &step)
 {
+    // Searched from the last child first, so the dialog's page, over Main's,
+    // is found before it.
     QQuickItem *scroll = nullptr;
     QList<QQuickItem *> items{window->contentItem()};
     while (!items.isEmpty() && !scroll) {
@@ -97,7 +102,13 @@ void capture(QQuickWindow *window, int index, const QString &step)
         }
     }
     QVERIFY(scroll);
-    const auto overflow = [scroll] { return scroll->property("contentHeight").toReal() - scroll->height(); };
+    bool inDialog = false;
+    for (QQuickItem *item = scroll; item; item = item->parentItem()) {
+        inDialog = inDialog || item->objectName() == QLatin1String("settingsDialog");
+    }
+    const auto overflow = [scroll, inDialog] {
+        return inDialog ? 0 : scroll->property("contentHeight").toReal() - scroll->height();
+    };
     // Waits until the window and the page hold their heights: a window
     // manager can apply a resize late, and a page can grow a little as it
     // lays out at the new height, easing there (Grow).
@@ -112,7 +123,7 @@ void capture(QQuickWindow *window, int index, const QString &step)
         }
     };
     for (int fit = 0; fit < 5 && (fit == 0 || overflow() > 0); ++fit) {
-        window->resize(1100, std::max(820, int(std::ceil(window->height() + overflow()))));
+        window->resize(1100, inDialog ? 820 : std::max(820, int(std::ceil(window->height() + overflow()))));
         settle();
     }
     // Under a pixel is the window's whole-pixel height rounding a
@@ -217,22 +228,40 @@ QString sectionCaption(QQuickItem *item)
     return item ? item->property("caption").toString() : QStringLiteral("(no section)");
 }
 
-// The sidebar entry for pageId in window, or null.
-QQuickItem *sidebarEntry(QQuickWindow *window, const QString &pageId)
+// The entry for pageId in the sidebar, or in the Settings dialog's list for
+// a dialog page, or null.
+QQuickItem *navEntry(QQuickWindow *window, const QString &pageId)
 {
-    QList<QQuickItem *> items{window->contentItem()};
-    while (!items.isEmpty()) {
-        QQuickItem *item = items.takeLast();
-        items += item->childItems();
-        QVariant page = item->property("page");
-        if (page.canConvert<QJSValue>()) {
-            page = page.value<QJSValue>().toVariant();
-        }
-        if (item->property("hasSubpages").isValid() && page.toMap().value(QStringLiteral("id")).toString() == pageId) {
-            return item;
+    return findItem(window->contentItem(), QStringLiteral("nav_") + pageId);
+}
+
+// Whether item is under the item named name.
+bool isInside(QQuickItem *item, const QString &name)
+{
+    for (; item; item = item->parentItem()) {
+        if (item->objectName() == name) {
+            return true;
         }
     }
-    return nullptr;
+    return false;
+}
+
+// Adds the side panel probe, a page whose overlay holds a SidePanel, over
+// the page Main shows, filling the page area as a page builder's page would.
+QQuickItem *addSidePanelProbe(QQuickWindow *main)
+{
+    QQmlComponent component(qmlEngine(main), QUrl(QStringLiteral("qrc:/qt/qml/Speecher/App/pages/SidePanelProbe.qml")));
+    auto *probe = qobject_cast<QQuickItem *>(component.create());
+    if (!probe) {
+        qWarning().noquote() << component.errorString();
+        return nullptr;
+    }
+    QQuickItem *stack = findItem(main->contentItem(), QStringLiteral("mainStack"));
+    probe->setParent(main);
+    probe->setParentItem(stack);
+    probe->setZ(1);
+    QQmlProperty(probe, QStringLiteral("anchors.fill")).write(QVariant::fromValue(stack));
+    return probe;
 }
 
 // This platform, but a Recording's microphone and system audio are fakes
@@ -424,16 +453,20 @@ private slots:
         QVERIFY(pages.size() > 10);
 
         QList<std::pair<QString, std::function<void()>>> steps;
+        std::unique_ptr<QQuickItem> probe;
+        // A page of the Settings dialog opens in the dialog over the page
+        // Main shows.
         for (const QVariant &page : pages) {
             const QString id = page.toMap().value(QStringLiteral("id")).toString();
-            steps.append({QStringLiteral("page ") + id, [navigation, id] {
+            const bool dialog = page.toMap().value(QStringLiteral("dialog")).toBool();
+            steps.append({QStringLiteral("page ") + id, [navigation, id, dialog] {
                               navigation->go(id);
-                              QCOMPARE(navigation->current(), id);
+                              QCOMPARE(dialog ? navigation->dialogPage() : navigation->current(), id);
                           }});
         }
-        // Rows moved to a subpage land there.
-        for (const auto &[row, page] : {std::pair{QStringLiteral("themeControl"), QStringLiteral("appearance")},
-                                        std::pair{QStringLiteral("microphoneAccess"), QStringLiteral("microphone")},
+        // Rows land on their pages, a dialog page's in the dialog.
+        for (const auto &[row, page] : {std::pair{QStringLiteral("themeControl"), QStringLiteral("general")},
+                                        std::pair{QStringLiteral("microphoneAccess"), QStringLiteral("audio")},
                                         std::pair{QStringLiteral("otherAppsProfile"), QStringLiteral("apps")},
                                         std::pair{QStringLiteral("appsPasteDifferently"), QStringLiteral("pasting")},
                                         std::pair{QStringLiteral("speechEndpointUrl"), QStringLiteral("services")},
@@ -443,7 +476,8 @@ private slots:
                                         std::pair{QStringLiteral("historyKeeps"), QStringLiteral("privacy")}}) {
             steps.append({QStringLiteral("row ") + row, [navigation, row, page] {
                               navigation->goToRow(page, row);
-                              QCOMPARE(navigation->current(), page);
+                              QCOMPARE(QuickNavigation::isDialogPage(page) ? navigation->dialogPage() : navigation->current(), page);
+                              QTRY_COMPARE(navigation->pendingRow(), QString());
                           }});
         }
         for (const QString query : {QStringLiteral("shortcut"), QStringLiteral("api key"), QStringLiteral("paste"), QStringLiteral("refinement"),
@@ -453,12 +487,17 @@ private slots:
                               search->setProperty("query", query);
                           }});
         }
-        // A parent's title finds its subpages, and they and their rows show
-        // the path to them.
-        steps.append({QStringLiteral("search paths"), [search] {
+        // The search above ran over the Settings dialog, still open on the
+        // last row's page. "Settings" finds the dialog's pages, and they
+        // and their rows show the path to them.
+        steps.append({QStringLiteral("search paths"), [search, navigation] {
+                          QCOMPARE(navigation->dialogPage(), QStringLiteral("privacy"));
                           QMetaObject::invokeMethod(search, "open");
-                          const auto parent = searchResults(search, QStringLiteral("refinement"));
-                          QVERIFY(parent.contains(std::pair{QStringLiteral("profiles"), QStringLiteral("Refinement › Writing profiles")}));
+                          const auto settings = searchResults(search, QStringLiteral("settings"));
+                          QVERIFY(settings.contains(std::pair{QStringLiteral("pasting"), QStringLiteral("Settings › Pasting")}));
+                          // A page in the sidebar has no path.
+                          QVERIFY(searchResults(search, QStringLiteral("refinement"))
+                                      .contains(std::pair{QStringLiteral("refinement"), QString()}));
                           const auto child = searchResults(search, QStringLiteral("spelling"));
                           QVERIFY(std::any_of(child.cbegin(), child.cend(), [](const auto &result) {
                               return result.second == QStringLiteral("Vocabulary, Your vocabulary");
@@ -471,7 +510,8 @@ private slots:
                                       .contains(std::pair{QStringLiteral("vocab:snippet-kate"),
                                                           QStringLiteral("Vocabulary, Your vocabulary")}));
                           QVERIFY(searchResults(search, QStringLiteral("keybinding"))
-                                      .contains(std::pair{QStringLiteral("startCommand"), QStringLiteral("Dictation, How shortcuts reach Speecher")}));
+                                      .contains(std::pair{QStringLiteral("startCommand"),
+                                                          QStringLiteral("Settings › Shortcuts, How shortcuts reach Speecher")}));
                           // Recordings is a page of its own, and its settings
                           // are found by what they do.
                           QVERIFY(searchResults(search, QStringLiteral("recordings"))
@@ -479,13 +519,13 @@ private slots:
                           QVERIFY(searchResults(search, QStringLiteral("silence"))
                                       .contains(std::pair{QStringLiteral("recordingAutoStop"),
                                                           QStringLiteral("Recordings, Recording settings")}));
-                          // Privacy & data is General's subpage, and holds
-                          // what Speecher keeps.
+                          // Privacy & data is in Settings, and holds what
+                          // Speecher keeps.
                           QVERIFY(searchResults(search, QStringLiteral("privacy"))
-                                      .contains(std::pair{QStringLiteral("privacy"), QStringLiteral("General › Privacy & data")}));
+                                      .contains(std::pair{QStringLiteral("privacy"), QStringLiteral("Settings › Privacy & data")}));
                           QVERIFY(searchResults(search, QStringLiteral("what speecher keeps"))
                                       .contains(std::pair{QStringLiteral("historyKeeps"),
-                                                          QStringLiteral("General › Privacy & data, History")}));
+                                                          QStringLiteral("Settings › Privacy & data, History")}));
                           // Services is a page of its own, with no path.
                           QVERIFY(searchResults(search, QStringLiteral("services"))
                                       .contains(std::pair{QStringLiteral("services"), QString()}));
@@ -550,6 +590,27 @@ private slots:
             steps.append({QStringLiteral("vocabulary limited to Kate"), [navigation] {
                               navigation->goToRow(QStringLiteral("vocabulary"), QStringLiteral("vocabularyFor:app/app:org.kde.kate"));
                           }});
+            // The sidebar's foot while no speech service can run and
+            // nothing can deliver the words, over Home.
+            steps.append({QStringLiteral("sidebar foot warning"), [navigation, &settings] {
+                              navigation->go(QStringLiteral("home"));
+                              settings.set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("endpoint")}));
+                              for (const char *step : {"insertThroughAccessibility", "pressPasteKeys", "keepOnClipboard"}) {
+                                  settings.set(QLatin1String(step), false);
+                              }
+                          }});
+            steps.append({QStringLiteral("split layout"), [&settings] {
+                              settings.set(QStringLiteral("windowLayout"), QStringLiteral("split"));
+                          }});
+            steps.append({QStringLiteral("framed layout"), [&settings] {
+                              settings.set(QStringLiteral("windowLayout"), QStringLiteral("framed"));
+                          }});
+            steps.append({QStringLiteral("side panel probe"), [main, &probe] {
+                              probe.reset(addSidePanelProbe(main));
+                              QVERIFY(probe);
+                              QMetaObject::invokeMethod(probe->property("panel").value<QObject *>(), "open");
+                          }});
+            steps.append({QStringLiteral("close side panel probe"), [&probe] { probe.reset(); }});
         }
         runSteps(steps, main);
     }
@@ -772,10 +833,65 @@ private slots:
         QCOMPARE(named, knownSpokenLanguages());
     }
 
-    // Closing a group hands a subpage's keyboard focus to its parent;
-    // asking for a page whose group was closed by hand opens it again, even
-    // when that page is already showing; and one group is open at a time.
-    void sidebarGroupsFollowRequestsAndFocus()
+    // Navigation shows a dialog page in the Settings dialog over the page
+    // Main shows, maps old page ids to the pages that took their place and
+    // an id no page has to Home, and remembers a way back only where the
+    // page it opens can offer one.
+    void navigationOpensTheDialogAndMapsOldIds()
+    {
+        QuickNavigation navigation(nullptr);
+        QSignalSpy landings(&navigation, &QuickNavigation::pendingRowChanged);
+        navigation.go(QStringLiteral("history"));
+        navigation.go(QStringLiteral("privacy"));
+        QCOMPARE(navigation.current(), QStringLiteral("history"));
+        QCOMPARE(navigation.dialogPage(), QStringLiteral("privacy"));
+
+        // A row on the dialog page showing lands again.
+        navigation.goToRow(QStringLiteral("privacy"), QStringLiteral("historyKeeps"));
+        navigation.setPendingRow({});
+        landings.clear();
+        navigation.goToRow(QStringLiteral("privacy"), QStringLiteral("historyKeeps"));
+        QCOMPARE(landings.count(), 1);
+        QCOMPARE(navigation.pendingRow(), QStringLiteral("historyKeeps"));
+
+        // A main page closes the dialog; Settings opens it on its last page.
+        navigation.go(QStringLiteral("vocabulary"));
+        QCOMPARE(navigation.dialogPage(), QString());
+        QCOMPARE(navigation.current(), QStringLiteral("vocabulary"));
+        navigation.openSettings();
+        QCOMPARE(navigation.dialogPage(), QStringLiteral("privacy"));
+        navigation.closeDialog();
+        QCOMPARE(navigation.dialogPage(), QString());
+        QCOMPARE(navigation.current(), QStringLiteral("vocabulary"));
+
+        for (const auto &[old, now] : {std::pair{"dictation", "shortcuts"}, std::pair{"feedback", "popup"},
+                                       std::pair{"microphone", "audio"}, std::pair{"appearance", "general"},
+                                       std::pair{"updates", "about"}}) {
+            navigation.go(QLatin1String(old));
+            QCOMPARE(navigation.dialogPage(), QLatin1String(now));
+        }
+        navigation.go(QStringLiteral("nowhere"));
+        QCOMPARE(navigation.current(), QStringLiteral("home"));
+        QCOMPARE(navigation.dialogPage(), QString());
+
+        // Into the dialog from a page under it: closing it is the way back.
+        navigation.follow(QStringLiteral("pasting"));
+        QCOMPARE(navigation.returnTo(), QString());
+        // Out of the dialog to a page: back opens the dialog there again.
+        navigation.follow(QStringLiteral("apps"), QStringLiteral("appTypes"));
+        QCOMPARE(navigation.dialogPage(), QString());
+        QCOMPARE(navigation.returnTo(), QStringLiteral("pasting"));
+        navigation.goBack();
+        QCOMPARE(navigation.dialogPage(), QStringLiteral("pasting"));
+        QCOMPARE(navigation.current(), QStringLiteral("apps"));
+        // From setup into the dialog, the way back is to setup.
+        navigation.follow(QStringLiteral("privacy"), QStringLiteral("historyKeeps"), QuickNavigation::setupOrigin);
+        QCOMPARE(navigation.returnTo(), QuickNavigation::setupOrigin);
+    }
+
+    // Up and Down move through the sidebar's pages, past the gap between its
+    // groups, and Return opens one.
+    void sidebarArrowsMoveThroughThePages()
     {
         ApplicationController controller(true);
         TrayIcon tray(&controller);
@@ -783,66 +899,236 @@ private slots:
         ui.showMainWindow();
         QQuickWindow *main = openWindow("Main");
         QVERIFY(main);
-        QVERIFY(QTest::qWaitForWindowExposed(main));
+        main->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(main));
         auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
         QVERIFY(navigation);
-        navigation->go(QStringLiteral("profiles"));
-        QQuickItem *refinement = sidebarEntry(main, QStringLiteral("refinement"));
-        QQuickItem *profiles = sidebarEntry(main, QStringLiteral("profiles"));
-        QVERIFY(refinement && profiles);
-        QTRY_VERIFY(refinement->property("open").toBool());
-        QTest::qWait(kSettleMs);
+        QQuickItem *home = navEntry(main, QStringLiteral("home"));
+        QQuickItem *recordings = navEntry(main, QStringLiteral("recordings"));
+        QQuickItem *refinement = navEntry(main, QStringLiteral("refinement"));
+        QVERIFY(home && recordings && refinement);
 
-        profiles->forceActiveFocus(Qt::TabFocusReason);
-        QVERIFY(profiles->hasActiveFocus());
-        QMetaObject::invokeMethod(refinement, "openRequested", Q_ARG(bool, false));
-        QVERIFY(!refinement->property("open").toBool());
+        recordings->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(main, Qt::Key_Down);
         QVERIFY(refinement->hasActiveFocus());
+        QTest::keyClick(main, Qt::Key_Up);
+        QVERIFY(recordings->hasActiveFocus());
+        QTest::keyClick(main, Qt::Key_Return);
+        QCOMPARE(navigation->current(), QStringLiteral("recordings"));
+        home->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(main, Qt::Key_Up);
+        QVERIFY(home->hasActiveFocus());
+        // No dialog page is in the sidebar.
+        QVERIFY(!isInside(navEntry(main, QStringLiteral("general")), QStringLiteral("sidebar")));
+    }
 
-        navigation->go(QStringLiteral("profiles"));
-        QVERIFY(refinement->property("open").toBool());
+    // Settings, at the sidebar's foot, opens the Settings dialog over the
+    // page, on General at first and then on the page it showed last. Focus
+    // moves in and Tab stays in; Up and Down move through its list; Escape,
+    // a press on the scrim and the close button close it, giving focus back,
+    // while a press on the panel does not. A row on a dialog page lands
+    // there.
+    void settingsDialogOpensOverThePage()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        main->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *settings = findItem(main->contentItem(), QStringLiteral("settingsEntry"));
+        QVERIFY(settings);
+        const auto inDialog = [main] { return isInside(main->activeFocusItem(), QStringLiteral("settingsDialog")); };
 
-        QMetaObject::invokeMethod(refinement, "openRequested", Q_ARG(bool, false));
-        navigation->goToRow(QStringLiteral("profiles"), QStringLiteral("profileServices"));
-        QVERIFY(refinement->property("open").toBool());
-        QCOMPARE(navigation->current(), QStringLiteral("profiles"));
-
-        // One group open at a time: going to a page opens its group and
-        // closes the others, and so does opening a group by hand, which
-        // hands a closing subpage's focus to its parent too.
-        QQuickItem *general = sidebarEntry(main, QStringLiteral("general"));
-        QQuickItem *dictation = sidebarEntry(main, QStringLiteral("dictation"));
-        QVERIFY(general && dictation);
-        navigation->go(QStringLiteral("appearance"));
-        QVERIFY(general->property("open").toBool());
-        QVERIFY(!refinement->property("open").toBool());
+        navigation->go(QStringLiteral("history"));
+        settings->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(main, Qt::Key_Return);
+        QCOMPARE(navigation->dialogPage(), QStringLiteral("general"));
+        QCOMPARE(navigation->current(), QStringLiteral("history"));
+        QTRY_VERIFY(findItem(main->contentItem(), QStringLiteral("generalPage")));
+        QVERIFY(inDialog());
         QTest::qWait(kSettleMs);
-        sidebarEntry(main, QStringLiteral("appearance"))->forceActiveFocus(Qt::TabFocusReason);
-        QMetaObject::invokeMethod(dictation, "openRequested", Q_ARG(bool, true));
-        QVERIFY(dictation->property("open").toBool());
-        QVERIFY(!general->property("open").toBool());
-        QVERIFY(general->hasActiveFocus());
-        navigation->go(QStringLiteral("home"));
-        QVERIFY(!dictation->property("open").toBool());
 
-        // A search that goes to another group from a subpage leaves focus on
-        // the subpage's parent, not on the subpage it folded away.
-        navigation->go(QStringLiteral("profiles"));
-        QTRY_VERIFY(refinement->property("open").toBool());
+        for (int i = 0; i < 30; ++i) {
+            QTest::keyClick(main, Qt::Key_Tab);
+            QVERIFY2(inDialog(), qPrintable(QStringLiteral("Tab %1 left the dialog").arg(i + 1)));
+        }
+        for (int i = 0; i < 5; ++i) {
+            QTest::keyClick(main, Qt::Key_Tab, Qt::ShiftModifier);
+            QVERIFY2(inDialog(), qPrintable(QStringLiteral("Shift+Tab %1 left the dialog").arg(i + 1)));
+        }
+
+        navEntry(main, QStringLiteral("general"))->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(main, Qt::Key_Down);
+        QVERIFY(navEntry(main, QStringLiteral("shortcuts"))->hasActiveFocus());
+        QTest::keyClick(main, Qt::Key_Return);
+        QCOMPARE(navigation->dialogPage(), QStringLiteral("shortcuts"));
+
+        QTest::keyClick(main, Qt::Key_Escape);
+        QCOMPARE(navigation->dialogPage(), QString());
+        QTRY_VERIFY(settings->hasActiveFocus());
+
+        QMetaObject::invokeMethod(settings, "activated");
+        QCOMPARE(navigation->dialogPage(), QStringLiteral("shortcuts"));
         QTest::qWait(kSettleMs);
-        profiles->forceActiveFocus(Qt::TabFocusReason);
+        QQuickItem *list = findItem(main->contentItem(), QStringLiteral("settingsList"));
+        QVERIFY(list);
+        QTest::mouseClick(main, Qt::LeftButton, {}, list->mapToScene(QPointF(list->width() / 2, list->height() + 40)).toPoint());
+        QCOMPARE(navigation->dialogPage(), QStringLiteral("shortcuts"));
+        QTest::mouseClick(main, Qt::LeftButton, {}, QPoint(40, main->height() / 2));
+        QCOMPARE(navigation->dialogPage(), QString());
+
+        navigation->goToRow(QStringLiteral("privacy"), QStringLiteral("historyKeeps"));
+        QCOMPARE(navigation->current(), QStringLiteral("history"));
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = schemaRow(main, QStringLiteral("historyKeeps"))));
+        QVERIFY(isInside(row, QStringLiteral("settingsDialog")));
+        QTRY_COMPARE(navigation->pendingRow(), QString());
+        QQuickItem *close = findItem(main->contentItem(), QStringLiteral("settingsClose"));
+        QVERIFY(close);
+        QMetaObject::invokeMethod(close, "clicked");
+        QCOMPARE(navigation->dialogPage(), QString());
+    }
+
+    // Search opens over the Settings dialog: a result on a dialog page
+    // switches the dialog to it, one on another page closes the dialog.
+    void searchOpensOverTheSettingsDialog()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        main->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
         auto *search = main->findChild<QObject *>(QStringLiteral("searchPalette"));
-        QVERIFY(search);
+        QVERIFY(navigation && search);
+        const auto activate = [search](const QString &query, const QString &id) {
+            const auto results = searchResults(search, query);
+            const auto hit = std::find_if(results.cbegin(), results.cend(), [&id](const auto &result) { return result.first == id; });
+            QVERIFY(hit != results.cend());
+            QMetaObject::invokeMethod(search, "activate", Q_ARG(QVariant, int(hit - results.cbegin())));
+        };
+
+        navigation->go(QStringLiteral("privacy"));
+        QTRY_VERIFY(findItem(main->contentItem(), QStringLiteral("privacyPage")));
+        QTest::keyClick(main, Qt::Key_K, Qt::ControlModifier);
+        QTRY_VERIFY(search->property("shown").toBool());
+        activate(QStringLiteral("pasting"), QStringLiteral("pasting"));
+        QCOMPARE(navigation->dialogPage(), QStringLiteral("pasting"));
+        QVERIFY(!search->property("shown").toBool());
+
         QMetaObject::invokeMethod(search, "open");
-        const auto results = searchResults(search, QStringLiteral("services"));
-        const auto accounts = std::find_if(results.cbegin(), results.cend(),
-                                           [](const auto &result) { return result.first == QStringLiteral("services"); });
-        QVERIFY(accounts != results.cend());
-        QMetaObject::invokeMethod(search, "activate", Q_ARG(QVariant, int(accounts - results.cbegin())));
-        QCOMPARE(navigation->current(), QStringLiteral("services"));
-        QVERIFY(!refinement->property("open").toBool());
-        QVERIFY(!profiles->hasActiveFocus());
-        QVERIFY(refinement->hasActiveFocus());
+        activate(QStringLiteral("vocabulary"), QStringLiteral("vocabulary"));
+        QCOMPARE(navigation->dialogPage(), QString());
+        QCOMPARE(navigation->current(), QStringLiteral("vocabulary"));
+    }
+
+    // The dialog builds a page only while it shows it, so About marks the
+    // news seen only once it is opened.
+    void settingsDialogBuildsOnlyThePageItShows()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("general"));
+        QTRY_VERIFY(findItem(main->contentItem(), QStringLiteral("generalPage")));
+        QVERIFY(!findItem(main->contentItem(), QStringLiteral("updatesPage")));
+        navigation->go(QStringLiteral("about"));
+        QTRY_VERIFY(findItem(main->contentItem(), QStringLiteral("updatesPage")));
+        QTRY_VERIFY(!findItem(main->contentItem(), QStringLiteral("generalPage")));
+        navigation->closeDialog();
+        QTRY_VERIFY(!findItem(main->contentItem(), QStringLiteral("updatesPage")));
+    }
+
+    // The sidebar's foot names the speech model dictation uses and says its
+    // state as DictationStatus does, opening the page that fixes it; the
+    // Settings entry carries a mark while something set there stops
+    // dictation.
+    void sidebarFootSaysWhatStopsDictation()
+    {
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("endpoint")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        QQmlEngine *engine = qmlEngine(main);
+        auto *navigation = engine->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        auto *status = engine->singletonInstance<QObject *>(QStringLiteral("Speecher.App"), QStringLiteral("DictationStatus"));
+        QVERIFY(navigation && status);
+        QQuickItem *card = findItem(main->contentItem(), QStringLiteral("dictationStatus"));
+        QQuickItem *line = findItem(main->contentItem(), QStringLiteral("dictationStatusLine"));
+        QQuickItem *mark = findItem(findItem(main->contentItem(), QStringLiteral("settingsEntry")), QStringLiteral("warningMark"));
+        QVERIFY(card && line && mark);
+
+        QVariant model;
+        QVERIFY(QMetaObject::invokeMethod(status, "modelName", Q_RETURN_ARG(QVariant, model), Q_ARG(QVariant, QStringLiteral("endpoint"))));
+        QCOMPARE(status->property("model").toString(), model.toString());
+        QTRY_COMPARE(line->property("text").toString(), status->property("stateLine").toString());
+        QTRY_COMPARE(mark->opacity() > 0, status->property("settingsProblem").toBool());
+        card->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(main, Qt::Key_Return);
+        const QString fix = status->property("fixPage").toString();
+        QCOMPARE(QuickNavigation::isDialogPage(fix) ? navigation->dialogPage() : navigation->current(), fix);
+    }
+
+    // A SidePanel opens over its page with focus on its first control, keeps
+    // Tab inside, and closes on Escape and on a press beside it, giving focus
+    // back to what opened it. Changing what it shows leaves it open.
+    void sidePanelTrapsFocusAndCloses()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        // Wider than the panel, so there is page beside it.
+        main->resize(1240, 820);
+        main->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(main));
+        std::unique_ptr<QQuickItem> probe(addSidePanelProbe(main));
+        QVERIFY(probe);
+        auto *panel = probe->property("panel").value<QQuickItem *>();
+        QQuickItem *opener = findItem(probe.get(), QStringLiteral("panelOpener"));
+        QVERIFY(panel && opener);
+        const auto inPanel = [main] { return isInside(main->activeFocusItem(), QStringLiteral("sidePanel")); };
+
+        opener->forceActiveFocus(Qt::TabFocusReason);
+        QMetaObject::invokeMethod(opener, "clicked");
+        QVERIFY(panel->property("shown").toBool());
+        QTRY_VERIFY(findItem(panel, QStringLiteral("panelSwitch"))->hasActiveFocus());
+        for (int i = 0; i < 12; ++i) {
+            QTest::keyClick(main, Qt::Key_Tab);
+            QVERIFY2(inPanel(), qPrintable(QStringLiteral("Tab %1 left the panel").arg(i + 1)));
+        }
+        QTest::keyClick(main, Qt::Key_Tab, Qt::ShiftModifier);
+        QVERIFY(inPanel());
+        panel->setProperty("title", QStringLiteral("Another service"));
+        QVERIFY(panel->property("shown").toBool());
+        QTest::keyClick(main, Qt::Key_Escape);
+        QVERIFY(!panel->property("shown").toBool());
+        QTRY_VERIFY(opener->hasActiveFocus());
+
+        QMetaObject::invokeMethod(opener, "clicked");
+        QTest::qWait(kSettleMs);
+        QTest::mouseClick(main, Qt::LeftButton, {}, probe->mapToScene(QPointF(20, probe->height() / 2)).toPoint());
+        QVERIFY(!panel->property("shown").toBool());
+        QTRY_VERIFY(opener->hasActiveFocus());
     }
 
     // Accounts shows the API key row only while the OpenAI auth mode is the
@@ -904,9 +1190,8 @@ private slots:
         }
     }
 
-    // This computer is configured in one place, Services' subpage: Services
-    // keeps a row saying how it stands, and the subpage holds the cleanup
-    // runner beside the speech models.
+    // This computer is configured in one place, its own page, which holds the
+    // cleanup runner beside the speech models; Services leaves it out.
     void thisComputerIsOnePage()
     {
         ApplicationController controller(true);
@@ -920,21 +1205,7 @@ private slots:
         QVERIFY(navigation);
 
         navigation->go(QStringLiteral("services"));
-        QQuickItem *summary = nullptr;
-        QTRY_VERIFY((summary = findItem(main->contentItem(), QStringLiteral("thisComputer"))));
-        const auto saysModels = [summary] {
-            QList<QQuickItem *> items{summary};
-            while (!items.isEmpty()) {
-                QQuickItem *item = items.takeLast();
-                items += item->childItems();
-                if (item->property("title").toString() == QStringLiteral("This computer")
-                    && item->property("help").toString().contains(QStringLiteral("speech model"))) {
-                    return true;
-                }
-            }
-            return false;
-        };
-        QTRY_VERIFY(saysModels());
+        QTRY_VERIFY(schemaRow(main, QStringLiteral("openAiAuthMode")));
         QVERIFY(!schemaRow(main, QStringLiteral("localRunner")));
 
         navigation->go(QStringLiteral("models"));
@@ -944,6 +1215,8 @@ private slots:
 
     // A link to another page, such as Pasting's Change in Apps, offers the
     // way back above the page it opens, until the person goes anywhere else.
+    // From a page in the Settings dialog it closes the dialog, and the way
+    // back opens it again there.
     void aLinkOffersTheWayBack()
     {
         ApplicationController controller(true);
@@ -958,8 +1231,10 @@ private slots:
         navigation->go(QStringLiteral("pasting"));
         QQuickItem *changeInApps = nullptr;
         QTRY_VERIFY((changeInApps = findItem(main->contentItem(), QStringLiteral("changeInApps"))));
+        QCOMPARE(navigation->dialogPage(), QStringLiteral("pasting"));
         QMetaObject::invokeMethod(changeInApps, "clicked");
         QCOMPARE(navigation->current(), QStringLiteral("apps"));
+        QCOMPARE(navigation->dialogPage(), QString());
         QCOMPARE(navigation->returnTo(), QStringLiteral("pasting"));
         const auto backLink = [main] {
             QQuickItem *link = findItem(main->contentItem(), QStringLiteral("backLink"));
@@ -967,7 +1242,8 @@ private slots:
         };
         QTRY_VERIFY(backLink());
         QMetaObject::invokeMethod(backLink(), "activated");
-        QCOMPARE(navigation->current(), QStringLiteral("pasting"));
+        QCOMPARE(navigation->dialogPage(), QStringLiteral("pasting"));
+        QCOMPARE(navigation->current(), QStringLiteral("apps"));
         QCOMPARE(navigation->returnTo(), QString());
 
         // Going anywhere else forgets it, and a search jump is not a link.
@@ -1129,9 +1405,27 @@ private slots:
         auto *schema = qmlEngine(main)->singletonInstance<QObject *>(QStringLiteral("Speecher.Wording"), QStringLiteral("Schema"));
         QVERIFY(schema);
         QSet<QString> pages;
+        QStringList mainPages;
+        QStringList dialogPages;
         for (const QVariant &page : schema->property("pages").value<QJSValue>().toVariant().toList()) {
-            pages.insert(page.toMap().value(QStringLiteral("id")).toString());
+            const QString id = page.toMap().value(QStringLiteral("id")).toString();
+            pages.insert(id);
+            (page.toMap().value(QStringLiteral("dialog")).toBool() ? dialogPages : mainPages).append(id);
         }
+        // Navigation knows the schema's pages, which of them the Settings
+        // dialog shows and the same old ids, each for a page that exists;
+        // an id no page has goes Home.
+        QCOMPARE(mainPages, QuickNavigation::mainPages());
+        QCOMPARE(dialogPages, QuickNavigation::dialogPages());
+        const QVariantMap aliases = schema->property("aliases").value<QJSValue>().toVariant().toMap();
+        QCOMPARE(QSet<QString>(aliases.keyBegin(), aliases.keyEnd()),
+                 QSet<QString>(QuickNavigation::aliases().keyBegin(), QuickNavigation::aliases().keyEnd()));
+        for (auto it = aliases.cbegin(); it != aliases.cend(); ++it) {
+            QVERIFY2(!pages.contains(it.key()), qPrintable(it.key()));
+            QVERIFY2(pages.contains(it.value().toString()), qPrintable(it.value().toString()));
+            QCOMPARE(QuickNavigation::canonicalPage(it.key()), it.value().toString());
+        }
+        QCOMPARE(QuickNavigation::canonicalPage(QStringLiteral("nowhere")), QStringLiteral("home"));
         QSet<QString> rows;
         const QVariantList rowList = schema->property("rows").value<QJSValue>().toVariant().toList();
         for (const QVariant &row : rowList) {
@@ -1300,7 +1594,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(main));
         auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
         QVERIFY(navigation);
-        navigation->goToRow(QStringLiteral("dictation"), QStringLiteral("globalShortcut"));
+        navigation->goToRow(QStringLiteral("shortcuts"), QStringLiteral("globalShortcut"));
         QQuickItem *row = nullptr;
         QTRY_VERIFY((row = schemaRow(main, QStringLiteral("globalShortcut"))));
         QQuickItem *page = row;
@@ -1318,13 +1612,13 @@ private slots:
     }
 
     // A search for a row in a page's Advanced group, a timing row on
-    // Microphone or the system prompt on Refinement, opens the group, which
+    // Audio or the system prompt on Refinement, opens the group, which
     // is closed otherwise, and lands on the row.
     void searchOpensAnAdvancedGroup_data()
     {
         QTest::addColumn<QString>("pageId");
         QTest::addColumn<QString>("rowId");
-        QTest::newRow("microphone") << QStringLiteral("microphone") << QStringLiteral("preRollMs");
+        QTest::newRow("audio") << QStringLiteral("audio") << QStringLiteral("preRollMs");
         QTest::newRow("refinement") << QStringLiteral("refinement") << QStringLiteral("customSystemPromptEnabled");
     }
     void searchOpensAnAdvancedGroup()
@@ -1382,38 +1676,6 @@ private slots:
         QCOMPARE(shown("result"), QStringLiteral("Well so, fine  done"));
     }
 
-    // Dictation's page says how each of its subpages is set now. The test
-    // sets Popup & sounds' toggles, so that line is the same on every
-    // platform.
-    void dictationSaysHowItsSubpagesAreSet()
-    {
-        ApplicationController controller(true);
-        QuickSettings settings(&controller);
-        settings.set(QStringLiteral("showLiveText"), false);
-        settings.set(QStringLiteral("playSounds"), true);
-        TrayIcon tray(&controller);
-        QuickFrontEnd ui(&controller, &tray);
-        ui.showMainWindow();
-        QQuickWindow *main = openWindow("Main");
-        QVERIFY(main);
-        QVERIFY(QTest::qWaitForWindowExposed(main));
-        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
-        QVERIFY(navigation);
-        navigation->go(QStringLiteral("dictation"));
-        const auto helpShown = [main](const QString &help) {
-            QList<QQuickItem *> items{main->contentItem()};
-            while (!items.isEmpty()) {
-                QQuickItem *item = items.takeLast();
-                items += item->childItems();
-                if (item->isVisible() && item->property("help").toString() == help) {
-                    return true;
-                }
-            }
-            return false;
-        };
-        QTRY_VERIFY(helpShown(QStringLiteral("Live text off, sounds on")));
-    }
-
     // Under the dictation shortcut's keys, that clicking them changes it;
     // with no keys, or while it listens for new ones, the field itself says
     // what to do, and what pressing them does is the cards' to say. The test
@@ -1428,7 +1690,7 @@ private slots:
         QVERIFY(main);
         auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
         QVERIFY(navigation);
-        navigation->go(QStringLiteral("dictation"));
+        navigation->go(QStringLiteral("shortcuts"));
         QQuickItem *caption = nullptr;
         QQuickItem *recorder = nullptr;
         QTRY_VERIFY((caption = findItem(main->contentItem(), QStringLiteral("shortcutCaption"))));
@@ -1663,7 +1925,7 @@ private slots:
         QVERIFY(navigation && search);
         QMetaObject::invokeMethod(search, "open");
         QCOMPARE(searchResults(search, QStringLiteral("lab notebook")).first(),
-                 std::make_pair(QStringLiteral("profile:custom_profile_lab"), QStringLiteral("Refinement › Writing profiles, Profiles")));
+                 std::make_pair(QStringLiteral("profile:custom_profile_lab"), QStringLiteral("Writing profiles, Profiles")));
         searchResults(search, QStringLiteral("lab notebook"));
         QMetaObject::invokeMethod(search, "activate", Q_ARG(QVariant, 0));
         QTRY_COMPARE(navigation->current(), QStringLiteral("profiles"));
@@ -1673,7 +1935,7 @@ private slots:
 
         QMetaObject::invokeMethod(search, "open");
         QCOMPARE(searchResults(search, QStringLiteral("sign off")).first(),
-                 std::make_pair(QStringLiteral("rule:custom_rule_sign"), QStringLiteral("Refinement › Writing profiles, Your rules")));
+                 std::make_pair(QStringLiteral("rule:custom_rule_sign"), QStringLiteral("Writing profiles, Your rules")));
         QMetaObject::invokeMethod(search, "activate", Q_ARG(QVariant, 0));
         QQuickItem *form = nullptr;
         QTRY_VERIFY((form = findItem(page, QStringLiteral("ruleForm"))));
@@ -2318,7 +2580,7 @@ private slots:
         QVERIFY(navigation && settings && search);
         const auto offered = [search] {
             const auto results = searchResults(search, QStringLiteral("quarterly deck"));
-            return !results.isEmpty() && results.last() == std::pair{QStringLiteral("historyFind:quarterly deck"), QStringLiteral("Home › History")};
+            return !results.isEmpty() && results.last() == std::pair{QStringLiteral("historyFind:quarterly deck"), QStringLiteral("History")};
         };
         settings->set(QStringLiteral("historyKeeps"), QStringLiteral("stats"));
         QMetaObject::invokeMethod(search, "open");

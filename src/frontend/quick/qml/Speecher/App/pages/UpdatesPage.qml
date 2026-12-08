@@ -9,8 +9,9 @@ import "app"
 
 Page {
     id: page
-    title: Schema.page("updates").title
-    subtitle: Schema.page("updates").subtitle
+    objectName: "updatesPage"
+    title: Schema.page("about").title
+    subtitle: Schema.page("about").subtitle
 
     readonly property var _channel: Schema.row("updateChannel").options.find(o => o.id === Settings.values.updateChannel)
     // A nightly's commits and their comparison, then the releases' notes,

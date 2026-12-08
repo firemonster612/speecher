@@ -10,8 +10,7 @@ import "services"
 // The services Speecher can use, each connected once: ChatGPT and Claude
 // side by side with their sign-ins, CLI Proxy API's shared rows while either
 // signs in through it, and Your servers, one for speech and one for
-// refinement; This computer, its subpage, is a row at the end saying how it
-// stands. Speech to text and
+// refinement. Speech to text and
 // Refinement put them in order and choose their models; each order row's
 // Fix opens the same card in a sheet.
 Page {
@@ -73,10 +72,4 @@ Page {
     // Your servers: one for speech, one for refinement.
     ServerSection { role: "speech" }
     ServerSection { role: "refinement" }
-
-    SubpageRows {
-        objectName: "thisComputer"
-        pageId: "services"
-        lines: ({ models: ModelText.computerSummary })
-    }
 }

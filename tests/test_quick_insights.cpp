@@ -532,7 +532,7 @@ private slots:
         }
         QVERIFY(row);
         QVERIFY(QMetaObject::invokeMethod(row, "clicked"));
-        QCOMPARE(navigation.current(), QStringLiteral("microphone"));
+        QCOMPARE(navigation.dialogPage(), QStringLiteral("audio"));
     }
 
     // With no service in the speech chain working, Home is not ready and

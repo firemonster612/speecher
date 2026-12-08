@@ -4,10 +4,12 @@ import QtQuick.Templates as T
 import Speecher.Theme
 
 // A scrolling page: the title and a line of explanation, then sections of
-// grouped rows. A page with no title brings its own heading. A page under
-// others leads its title with the path to it, each step a link that asks
-// for its page through pathPicked. A page a link opened has the way back
-// above its title while backText says where to (backPicked).
+// grouped rows. A page with no title brings its own heading. A page a link
+// opened has the way back above its title while backText says where to
+// (backPicked). A page in a dialog whose header names it (inDialog) leaves
+// out its title and the way back, and starts with its line of explanation.
+// What lies over the page rather than scrolling with it, such as a
+// SidePanel, goes in overlay.
 //
 // A page with more rows than it should build at once, such as History,
 // lists them under its content through listModel and listDelegate: the
@@ -22,9 +24,7 @@ Item {
 
     property string title
     property string subtitle
-    // The pages above this one, outermost first: [{ id, title }].
-    property var path: []
-    signal pathPicked(string pageId)
+    property bool inDialog: false
     property string backText
     signal backPicked()
     // The page's own search field while it shows one, or null: Ctrl+F puts
@@ -34,6 +34,7 @@ Item {
     property string _shownBack
     onBackTextChanged: if (backText.length) _shownBack = backText
     default property alias content: body.data
+    property alias overlay: overlayLayer.data
     property alias headerActions: actions.data
     // Whether the page lists rows now, and so scrolls as its list.
     readonly property bool showsList: !!listDelegate && !!listModel
@@ -63,17 +64,17 @@ Item {
     Item {
         id: lead
         width: page.width
-        height: column.implicitHeight + 28
+        height: column.implicitHeight + column.y
 
         Column {
             id: column
             width: Math.min(Theme.contentMaxWidth, page.width - Theme.pageInset * 2)
             x: (parent.width - width) / 2
-            y: 28
+            y: page.inDialog ? Theme.space1 : 28
             spacing: Theme.sectionGap
 
             Item {
-                visible: page.title.length > 0
+                visible: page.inDialog ? page.subtitle.length > 0 || actions.children.length > 0 : page.title.length > 0
                 width: parent.width
                 height: Math.max(headText.implicitHeight, actions.childrenRect.height)
                 Column {
@@ -81,7 +82,7 @@ Item {
                     width: parent.width - actions.childrenRect.width - 16
                     spacing: 4
                     Reveal {
-                        open: page.backText.length > 0
+                        open: page.backText.length > 0 && !page.inDialog
                         TextLink {
                             objectName: "backLink"
                             text: page._shownBack
@@ -90,26 +91,7 @@ Item {
                         }
                         Item { width: 1; height: Theme.space2 }
                     }
-                    Flow {
-                        width: parent.width
-                        spacing: Theme.space2
-                        Repeater {
-                            model: page.path
-                            delegate: Row {
-                                id: step
-                                required property var modelData
-                                spacing: Theme.space2
-                                TextLink {
-                                    text: step.modelData.title
-                                    variant: "display"
-                                    quiet: true
-                                    onActivated: page.pathPicked(step.modelData.id)
-                                }
-                                Icon { name: "chevron-right"; size: 20; color: Theme.textTertiary; anchors.verticalCenter: parent.verticalCenter }
-                            }
-                        }
-                        Txt { text: page.title; variant: "display" }
-                    }
+                    Txt { visible: !page.inDialog; text: page.title; variant: "display" }
                     Txt {
                         visible: page.subtitle.length > 0
                         text: page.subtitle
@@ -169,6 +151,14 @@ Item {
         header: Item { width: lead.width }
         footer: Item { width: 1; height: 44 }
     }
+    // Over the page and its scroll bar, so what lies here stays put while
+    // the page scrolls under it.
+    Item {
+        id: overlayLayer
+        anchors.fill: parent
+        z: 1
+    }
+
     // The content goes to whichever scrolls the page.
     function _placeContent() {
         if (!showsList) {

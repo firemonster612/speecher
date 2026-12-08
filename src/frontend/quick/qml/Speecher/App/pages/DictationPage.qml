@@ -7,21 +7,14 @@ import Speecher.App
 import "dictation"
 
 // What starts, pauses and cancels a dictation, and how shortcuts reach
-// Speecher, then a way into the microphone and the popup, each row saying
-// how that is set now.
+// Speecher.
 Page {
     id: page
     // The desktop gives Speecher no shortcut: the command is the way in, so
     // the page says so and leads with it.
     readonly property bool noShortcuts: Health.noShortcuts(System.checks)
-    title: Schema.page("dictation").title
-    subtitle: noShortcuts ? Schema.page("dictation").subtitleNoShortcuts : Schema.page("dictation").subtitle
-
-    readonly property var t: ({
-        recordsFrom: name => "Records from " + name,
-        liveText: on => on ? "Live text on" : "Live text off",
-        sounds: on => on ? "sounds on" : "sounds off"
-    })
+    title: Schema.page("shortcuts").title
+    subtitle: noShortcuts ? Schema.page("shortcuts").subtitleNoShortcuts : Schema.page("shortcuts").subtitle
 
     // How shortcuts reach Speecher: first where the command is the way in,
     // last where it is the extra.
@@ -105,12 +98,4 @@ Page {
     }
 
     Reveal { open: !page.noShortcuts; Reach {} }
-
-    SubpageRows {
-        pageId: "dictation"
-        lines: ({
-            microphone: Microphones.deviceName ? page.t.recordsFrom(Microphones.deviceName) : Schema.row("audioDevice").noneLabel,
-            feedback: page.t.liveText(Settings.values.showLiveText) + ", " + page.t.sounds(Settings.values.playSounds)
-        })
-    }
 }

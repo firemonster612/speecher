@@ -63,6 +63,8 @@ Page {
         SchemaRow { rowId: "launchAtLoginGuide" }
     }
 
+    AppearanceSection {}
+
     Section {
         id: phoneSection
         title: Schema.row("copyToPhone").section
@@ -156,6 +158,4 @@ Page {
             RemovalReport { inset: Theme.rowInset }
         }
     }
-
-    SubpageRows { pageId: "general" }
 }

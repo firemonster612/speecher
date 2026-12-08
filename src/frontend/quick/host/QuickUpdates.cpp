@@ -216,7 +216,7 @@ void QuickUpdates::acknowledgeWhatsNew()
 
 void QuickUpdates::showWhatsNew()
 {
-    emit pageRequested(QStringLiteral("updates"));
+    emit pageRequested(QStringLiteral("about"));
 }
 
 } // namespace speecher

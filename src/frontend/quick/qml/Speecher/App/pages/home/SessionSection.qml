@@ -47,7 +47,7 @@ Section {
                 sideways: true
                 open: !readiness.cantStart && !session.hasShortcut && !session.noShortcuts
                 anchors.verticalCenter: parent.verticalCenter
-                Button { text: session.t.setShortcut; size: "small"; onClicked: Navigation.follow("dictation", "globalShortcut") }
+                Button { text: session.t.setShortcut; size: "small"; onClicked: Navigation.follow("shortcuts", "globalShortcut") }
             }
             Reveal {
                 sideways: true

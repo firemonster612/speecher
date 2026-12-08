@@ -124,8 +124,7 @@ QtObject {
         // Over Search History when no page or setting matches the words.
         noSettings: "No settings match",
         page: "Page",
-        showSubpages: "Show subpages",
-        hideSubpages: "Hide subpages",
+        settings: "Settings",
         searchTip: "Try a setting's name, a service such as Claude, or a word like hotkey.",
         // The search result that looks for the words in History.
         searchHistory: query => "Search History for “" + query + "”",

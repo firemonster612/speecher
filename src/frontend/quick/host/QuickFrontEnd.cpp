@@ -237,15 +237,14 @@ QuickFrontEnd::~QuickFrontEnd()
 void QuickFrontEnd::showMainWindow()
 {
     // After an update, Main first opens on its news.
-    showPage(!m_main && m_updates.whatsNewPending() ? QStringLiteral("updates") : QString());
+    showPage(!m_main && m_updates.whatsNewPending() ? QStringLiteral("about") : QString());
 }
 
 void QuickFrontEnd::showPage(const QString &pageId)
 {
     // Before a first Main is made, so it builds only the page asked for:
-    // building Updates on the way to another page would mark the news seen.
-    // Through go(), so asking for the page already showing still opens the
-    // sidebar group that holds it.
+    // building About on the way to another page would mark the news seen.
+    // Through go(), so asking for the page already showing lands on it again.
     if (!pageId.isEmpty()) {
         m_navigation.go(pageId);
     }

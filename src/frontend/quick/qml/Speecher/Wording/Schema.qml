@@ -45,6 +45,11 @@ import "schema/updates.js" as Updates
 // out, and offHelp for help shown while its switch is off.
 QtObject {
     readonly property var pages: Pages.pages
+    // The sidebar's pages and the Settings dialog's, each in order.
+    readonly property var sidebarPages: pages.filter(p => !p.dialog)
+    readonly property var dialogPages: pages.filter(p => p.dialog)
+    // Old page ids and the page that took each one's place (schema/pages.js).
+    readonly property var aliases: Pages.aliases
     // Rows the search palette offers before anything is typed.
     readonly property var suggestions: ["globalShortcut", "shortcutBehavior", "showLiveText", "pauseMedia"]
     readonly property var rows: [].concat(Shortcuts.rows, Microphone.rows, Speech.rows, Feedback.rows,
@@ -80,16 +85,14 @@ QtObject {
     // Whether What Speecher Keeps (the historyKeeps row's option id) keeps
     // the words of new dictations and files: text, or text and audio.
     function keepsText(keeps) { return keeps === "text" || keeps === "audio" }
-    function page(id) { return _pagesById[id] || { id: id, title: id, icon: "circle" } }
-    // The pages under a page, in sidebar order.
-    function subpages(id) { return pages.filter(p => p.parent === id) }
-    // The pages a page sits under, outermost first: [Refinement] for Writing profiles.
-    function ancestors(id) {
+    // A page by its id, or by an old id the page took the place of.
+    function page(id) { return _pagesById[id] || _pagesById[aliases[id]] || { id: id, title: id, icon: "circle" } }
+    // Where a page is, as words: "Settings › Pasting" for a page in the
+    // Settings dialog, or its title.
+    function trail(id) {
         const p = page(id)
-        return p.parent ? ancestors(p.parent).concat([page(p.parent)]) : []
+        return p.dialog ? Words.shell.settings + " › " + p.title : p.title
     }
-    // Where a page is, as words: "Refinement › Writing profiles", or its title.
-    function trail(id) { return ancestors(id).concat([page(id)]).map(p => p.title).join(" › ") }
     // Where a row is: its page's trail and its section, if it has one.
     function rowTrail(spec) { return trail(spec.page) + (spec.section ? ", " + spec.section : "") }
 
@@ -121,8 +124,8 @@ QtObject {
 
     // Ranks pages and the rows this computer has (available) against query.
     // Every word has to match somewhere; matches in the label count most,
-    // then keywords, section and help. A subpage also matches its parent's
-    // title, so searching for a page finds the pages under it; a subpage
+    // then keywords, section and help. A page in the Settings dialog also
+    // matches "Settings", so searching for it finds them all; such a page
     // and its rows carry the path to it as their trail.
     // extra are rows that aren't in the schema, such as saved exceptions,
     // searched the same way; each carries its own type.
@@ -149,14 +152,14 @@ QtObject {
         // there.
         const results = []
         for (const p of pages) {
-            const parentTitle = p.parent ? page(p.parent).title : ""
+            const parentTitle = p.dialog ? Words.shell.settings : ""
             // A page whose title the query names, give or take its ending
             // ("paste" for Pasting), comes before its own rows.
             const stems = p.title.toLowerCase().split(/\s+/)
             const named = words.every(w => w.length >= 4 && stems.some(t => t.startsWith(w.slice(0, -1))))
             const s = score([[p.title, 12], [parentTitle, 6], [p.keywords, 5]]) + (named ? 30 : 0)
             if (s > 0) results.push({ type: "page", id: p.id, page: p.id, label: p.title, icon: p.icon,
-                                      trail: p.parent ? trail(p.id) : "", score: s + 4 })
+                                      trail: p.dialog ? trail(p.id) : "", score: s + 4 })
         }
         for (const r of rows.concat(extra || [])) {
             const optionText = options(r, has).map(o => o.label).join(" ")

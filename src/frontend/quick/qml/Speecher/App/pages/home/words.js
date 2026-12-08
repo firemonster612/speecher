@@ -39,7 +39,8 @@ var text = {
     setupAgainHelp: "Goes through each of these with you.",
     needsThese: "Dictation needs these",
     worksWithout: "Works without these",
-    takesOver: label => label + " takes over",
+    // The microphone's row, on the Audio page in Settings.
+    microphone: "Microphone",
     // What dictation needs, as the caption names it.
     aMicrophone: "a microphone",
     yourMicrophone: "the microphone you chose",
@@ -325,7 +326,7 @@ var _tips = [
       text: "Writing profiles set the tone and cleanup for each app, so Slack stays casual and email stays formal." },
     { page: "vocabulary", action: "Vocabulary",
       text: "Names and terms in Vocabulary are spelled right the first time." },
-    { page: "dictation", action: "Dictation shortcuts",
+    { page: "shortcuts", action: "Dictation shortcuts",
       text: "Pause a dictation while you think, then resume it. Nothing you said is lost." },
     { page: "transcribe", action: "Transcribe files",
       text: "Meetings, voice memos and podcasts can be transcribed with the same cleanup as dictation." }

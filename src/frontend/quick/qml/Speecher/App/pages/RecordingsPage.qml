@@ -140,7 +140,7 @@ Page {
             rowId: "recordingAutoStop"
             note: T.autoStopHelp(spec.help, Schema.valueLabel(Schema.row("vadThresholdPercent"), Settings.values.vadThresholdPercent))
             helpLink: Schema.row("vadThresholdPercent").label
-            onHelpLinkActivated: Navigation.follow("microphone", "vadThresholdPercent")
+            onHelpLinkActivated: Navigation.follow("audio", "vadThresholdPercent")
         }
         // The shortcut is set on Dictation with the others; this says
         // which it is.
@@ -154,7 +154,7 @@ Page {
             Row {
                 spacing: Theme.space3
                 KeyCombo { visible: shortcutLine.keys.length > 0; keys: shortcutLine.keys; anchors.verticalCenter: parent.verticalCenter }
-                Button { text: shortcutLine.spec.change; size: "small"; onClicked: Navigation.follow("dictation", "recordingShortcut") }
+                Button { text: shortcutLine.spec.change; size: "small"; onClicked: Navigation.follow("shortcuts", "recordingShortcut") }
             }
         }
     }
