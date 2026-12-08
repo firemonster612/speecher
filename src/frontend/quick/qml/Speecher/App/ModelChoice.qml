@@ -199,9 +199,6 @@ QtObject {
             return changed
         }))
     }
-    // Delete download: removes the file; core moves dictation to another
-    // downloaded model if this one was chosen.
-    function deleteDownload(id) { Models.remove(id) }
 
     // The waiting choice ---------------------------------------------------------------
 

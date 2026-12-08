@@ -293,7 +293,7 @@ Item {
         onCancelled: row.confirmingDelete = false
         onConfirmed: {
             row.confirmingDelete = false
-            ModelChoice.deleteDownload(row.entry.model)
+            Models.remove(row.entry.model)
         }
     }
 }
