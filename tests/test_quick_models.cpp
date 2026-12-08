@@ -722,6 +722,41 @@ private slots:
         QCOMPARE(choosing.settings.values().value(QStringLiteral("speechLocalModel")).toString(), medium);
     }
 
+    // A cleanup model chosen while Ollama pulls it waits for the pull and
+    // for Ollama to list it after, then is first.
+    void aChoiceWaitsForItsPull()
+    {
+        Choosing choosing;
+        QVERIFY(choosing.choice);
+        LocalSetup &local = *choosing.controller.localSetup();
+        const QString role = QStringLiteral("refinement");
+        const QString rows = QStringLiteral("refinementServices");
+        const QString ollama = QStringLiteral("ollama");
+        LocalSetupTestAccess::setHardware(local, laptop());
+        LocalSetupTestAccess::setRunners(local, {{ollama, QStringLiteral("Ollama"), QStringLiteral("0.34.4"),
+                                                 QStringLiteral("http://127.0.0.1:11434/v1"), {QStringLiteral("qwen3:8b")}}});
+        choosing.settings.set(QStringLiteral("localRunner"), ollama);
+        choosing.settings.set(rows, test::serviceOrder({QStringLiteral("openai")}));
+        const QString tag = choosing.models.cleanupSuggestion().value(QStringLiteral("tag")).toString();
+        QVERIFY(!tag.isEmpty());
+
+        LocalSetupTestAccess::startPull(local, tag);
+        choosing.call("choose", role, QStringLiteral("local"), tag);
+        QCOMPARE(choosing.pending(role).value(QStringLiteral("job")).toString(), QStringLiteral("pull"));
+        QCOMPARE(choosing.order(rows), QStringList{QStringLiteral("openai")});
+
+        // Ollama lists what it pulled once asked again.
+        LocalSetupTestAccess::finishPull(local);
+        QCOMPARE(choosing.pending(role).value(QStringLiteral("model")).toString(), tag);
+        LocalSetupTestAccess::setRunners(local, {{ollama, QStringLiteral("Ollama"), QStringLiteral("0.34.4"),
+                                                 QStringLiteral("http://127.0.0.1:11434/v1"),
+                                                 {tag + QStringLiteral(":latest")}}});
+        QCOMPARE(choosing.order(rows), QStringList{QStringLiteral("local")});
+        QCOMPARE(choosing.model(rows, QStringLiteral("local")), tag);
+        QVERIFY(choosing.pending(role).isEmpty());
+        QVERIFY2(choosing.toast().contains(QStringLiteral(" left the order.")), qPrintable(choosing.toast()));
+    }
+
     // The pages and setup steps that read Models load over the C++ one
     // without a warning, so every property they read exists. On a page that
     // chooses a provider, choosing its fallback is one save, which takes it

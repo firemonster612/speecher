@@ -27,6 +27,14 @@ public:
         setup.m_runnersChecked = true;
         emit setup.changed();
     }
+    // An Ollama pull of tag under way, with no request behind it.
+    static void startPull(LocalSetup &setup, const QString &tag)
+    {
+        setup.m_pull = {tag, 0, 0, true, {}};
+        emit setup.changed();
+    }
+    // The pull ends as Ollama's answer would end it.
+    static void finishPull(LocalSetup &setup) { emit setup.m_ollamaPull.finished(); }
 };
 
 } // namespace speecher

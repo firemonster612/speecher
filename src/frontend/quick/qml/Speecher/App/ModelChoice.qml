@@ -65,14 +65,20 @@ QtObject {
         if (role === "speech" && service === "local") return Models.downloaded.includes(model) ? "" : "download"
         const p = ModelText.serviceOf(role, service)
         if (service === "local") {
-            const runner = Models.runners.find(r => r.id === Settings.values.localRunner)
-            if (model && model === Models.cleanupSuggestion.tag && !(runner && runner.models.includes(model))) return "pull"
+            if (model && model === Models.cleanupSuggestion.tag && !_listed(model)) return "pull"
             return p.state === "noRunner" ? "setUp" : ""
         }
         if (service === "endpoint") return p.state === "noServer" ? "setUp" : ""
         // The first service isn't checked again to change its model.
         const unchecked = p.state === "unknown" && ModelText.order(role)[0] !== service
         return p.signsIn && (p.state === "signedOut" || unchecked) ? "signIn" : ""
+    }
+
+    // The chosen runner lists model, as Ollama does with ":latest" where
+    // the name has no tag.
+    function _listed(model) {
+        const runner = Models.runners.find(r => r.id === Settings.values.localRunner)
+        return !!runner && (runner.models.includes(model) || runner.models.includes(model + ":latest"))
     }
 
     // Choices ----------------------------------------------------------------------
@@ -186,13 +192,14 @@ QtObject {
     }
     function _ready(role, p) {
         if (p.job === "download") return Models.downloaded.includes(p.model)
-        if (p.job === "pull") return Models.runners.some(r => r.id === Settings.values.localRunner && r.models.includes(p.model))
+        if (p.job === "pull") return _listed(p.model)
         if (role === "speech") return ModelText.service(p.service).state === "ready"
         return (Accounts.services.find(s => s.id === p.service) || {}).state === "signedIn"
     }
     function _busy(role, p) {
         if (p.job === "download") return Models.downloads[p.model] !== undefined
-        if (p.job === "pull") return !!Models.pull.running
+        // A pull that ends asks Ollama again for its models.
+        if (p.job === "pull") return Models.pull.running || Models.detectingRunners
         return ModelText.checkingSignIn(role, ModelText.serviceOf(role, p.service))
     }
     function _failure(role, p) {

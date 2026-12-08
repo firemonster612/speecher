@@ -207,12 +207,14 @@ LocalSetup::LocalSetup(SettingsStore &settings,
             });
     connect(&m_ollamaPull, &OllamaPull::finished, this, [this] {
         m_pull.running = false;
+        // The look for runners starts first, so no one reads the pull as
+        // over while the runners still list Ollama's models from before it.
+        detectRunners();
         m_settings.edit([this](AppSettings &settings) {
             settings.refinement.localRunner.runner = QStringLiteral("ollama");
             runnerModel(settings) = ollamaListedName(m_pull.tag);
             return true;
         });
-        detectRunners();
     });
     connect(&m_ollamaPull, &OllamaPull::failed, this, [this](const QString &message) {
         m_pull.running = false;
