@@ -71,7 +71,7 @@ Column {
             width: parent.width
             spacing: Theme.space5
             Repeater {
-                model: ModelText.groups
+                model: ModelText.viewGroups(view.role)
                 ServiceGroup {
                     required property var modelData
                     role: view.role

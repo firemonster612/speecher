@@ -25,7 +25,9 @@ Column {
 
     // Read through groupId where the content is made, so content made for a
     // new group never sees the last group's.
-    readonly property var jobs: ModelText.views.filter(v => !!ModelText.group(groupId)[v.id])
+    // An id no group has (a stale link) shows an empty panel.
+    readonly property var info: ModelText.group(groupId) || ({ panel: "" })
+    readonly property var jobs: ModelText.views.filter(v => !!info[v.id])
     // The cloud service the panel is for, or null.
     readonly property var cloud: ModelText.cloud(groupId)
     readonly property bool notAdded: !!cloud && !cloud.added
@@ -76,10 +78,8 @@ Column {
 
     Loader {
         width: parent.width
-        sourceComponent: panel.cloud ? cloudService
-                       : panel.groupId === "chatgpt" || panel.groupId === "claude" ? account
-                       : panel.groupId === "computer" ? computer
-                       : panel.groupId === "servers" ? servers : cliproxy
+        sourceComponent: ({ account: account, computer: computer, servers: servers, cloud: cloudService,
+                            cliproxy: cliproxy })[panel.info.panel] || null
     }
 
     LanguageList { id: languages; objectName: "panelLanguages" }
@@ -126,7 +126,7 @@ Column {
                 id: signIn
                 objectName: panel.groupId + "SignIn"
                 width: parent.width
-                serviceId: ModelText.group(panel.groupId).account
+                serviceId: panel.info.account
             }
             Reveal {
                 open: signIn.cliproxy
@@ -139,7 +139,7 @@ Column {
                 JobChoices {
                     required property string modelData
                     role: modelData
-                    serviceId: ModelText.group(panel.groupId)[modelData]
+                    serviceId: panel.info[modelData]
                     open: place >= 0
                 }
             }

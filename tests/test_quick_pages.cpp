@@ -2590,6 +2590,8 @@ private slots:
         QVERIFY(navigation);
         const QString groq = QStringLiteral("groq");
         const auto item = [main](const QString &name) { return findItem(main->contentItem(), name); };
+        // A group in Speech to text's catalog.
+        const auto speechGroup = [&item](const QString &id) { return findItem(item(QStringLiteral("speechView")), QStringLiteral("modelGroup_") + id); };
         const auto y = [](QQuickItem *at) { return at->mapToScene(QPointF()).y(); };
         QObject *menu = nullptr;
         QQuickItem *panel = nullptr;
@@ -2647,12 +2649,16 @@ private slots:
                  QMetaObject::invokeMethod(panel, "close");
                  QVERIFY(saveCloudKey(main, QStringLiteral("deepgram")));
                  QQuickItem *deepgram = nullptr;
-                 QTRY_VERIFY((deepgram = item(QStringLiteral("modelGroup_deepgram"))));
-                 // In the host's order, after This computer and before Your server.
-                 QVERIFY(y(item(QStringLiteral("modelGroup_computer"))) < y(item(QStringLiteral("modelGroup_groq"))));
-                 QVERIFY(y(item(QStringLiteral("modelGroup_groq"))) < y(deepgram));
-                 QVERIFY(y(deepgram) < y(item(QStringLiteral("modelGroup_servers"))));
-                 QVERIFY(y(item(QStringLiteral("modelGroup_cliproxy"))) < y(item(QStringLiteral("addServiceCard"))));
+                 QTRY_VERIFY((deepgram = speechGroup(QStringLiteral("deepgram"))));
+                 // In the host's order, after This computer and before Your
+                 // server, once the catalog has laid the new group out.
+                 QTRY_VERIFY(y(speechGroup(QStringLiteral("computer"))) < y(speechGroup(groq)));
+                 QTRY_VERIFY(y(speechGroup(groq)) < y(deepgram));
+                 QTRY_VERIFY(y(deepgram) < y(speechGroup(QStringLiteral("servers"))));
+                 QVERIFY(y(speechGroup(QStringLiteral("cliproxy"))) < y(item(QStringLiteral("addServiceCard"))));
+                 // Cleanup lists none of them: they are speech only.
+                 QVERIFY(!findItem(item(QStringLiteral("refinementView")), QStringLiteral("modelGroup_groq")));
+                 QVERIFY(findItem(item(QStringLiteral("refinementView")), QStringLiteral("modelGroup_cliproxy")));
                  QMetaObject::invokeMethod(item(QStringLiteral("addService")), "clicked");
                  QTRY_VERIFY(menu->property("opened").toBool());
                  QVERIFY(!menuIds(menu).contains(groq) && !menuIds(menu).contains(QStringLiteral("deepgram")));

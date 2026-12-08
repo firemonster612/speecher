@@ -77,7 +77,7 @@ Card {
             // its place.
             statusOf: (id, index) => {
                 const s = ModelText.orderStatus(ModelText.serviceOf(card.role, id), index)
-                const label = ModelText.group(ModelText.cardOf(id)).label
+                const label = ModelText.groupLabel(card.role, id)
                 return { text: s.text.includes(label) ? s.text : label + ": " + s.text, tone: States.tone(s.state) }
             }
             minCount: 1

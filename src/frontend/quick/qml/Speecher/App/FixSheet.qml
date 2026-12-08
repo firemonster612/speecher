@@ -18,7 +18,10 @@ T.Popup {
 
     property string role
     property string serviceId
-    readonly property string card: ModelText.cardOf(serviceId)
+    // The service's group on Models, whose panel the sheet holds part of.
+    readonly property var group: ModelText.groupOf(serviceId)
+    readonly property string card: group ? group.id : ""
+    readonly property string panel: group ? group.panel : ""
 
     function openFor(role, serviceId) {
         sheet.role = role
@@ -85,15 +88,13 @@ T.Popup {
             id: card
             width: parent.width
             active: sheet.opened || sheet.visible
-            sourceComponent: sheet.card === "chatgpt" || sheet.card === "claude" ? signIn
-                           : sheet.card === "computer" ? computer : sheet.card === "servers" ? server
-                           : ModelText.isCloud(sheet.card) ? cloud : null
+            sourceComponent: ({ account: signIn, computer: computer, servers: server, cloud: cloud })[sheet.panel] || null
         }
         // Unless the card has its own button there.
         TextLink {
             objectName: "openModels"
             visible: !(card.item as ComputerSection)?.leadsToPage
-            text: sheet.card === "computer" ? Schema.row("speechLocalModel").actionLabel : Words.openModels
+            text: sheet.panel === "computer" ? Schema.row("speechLocalModel").actionLabel : Words.openModels
             onActivated: sheet.openPage()
         }
     }
@@ -103,7 +104,7 @@ T.Popup {
         id: signIn
         Column {
             spacing: Theme.sectionGap
-            SignInCard { id: signInCard; width: parent.width; serviceId: sheet.card === "chatgpt" ? "openai" : "anthropic" }
+            SignInCard { id: signInCard; width: parent.width; serviceId: sheet.group.account }
             Reveal {
                 open: signInCard.cliproxy
                 CliproxySection {}

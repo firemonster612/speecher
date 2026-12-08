@@ -42,7 +42,7 @@ Item {
     readonly property bool tooLarge: !!entry.local && entry.local.fit === "tooLarge" && !downloaded
     readonly property string need: ModelChoice.needs(role, service, entry.model)
     readonly property bool cleanupOff: role === "refinement" && Settings.values.refinementEnabled === false
-    readonly property string groupLabel: ModelText.group(ModelText.cardOf(service)).label
+    readonly property string groupLabel: ModelText.groupLabel(role, service)
 
     // The one action, in the order a model moves through them.
     readonly property string action: chosen && place === 0 ? (runs || !ModelText.firstCantRun(role) ? "inUse" : "cantRun")

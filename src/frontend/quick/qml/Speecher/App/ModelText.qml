@@ -26,17 +26,17 @@ QtObject {
     function entry(role, id) { return entries(role).find(e => e.service === id) || { service: id } }
     // A service in either job, by role, with its wording.
     function serviceOf(role, id) { return role === "speech" ? service(id) : provider(id) }
-    // The panel on Models that fixes a service: chatgpt, claude, computer,
-    // servers, or a cloud service's own, by its id.
-    function cardOf(id) {
-        if (isCloud(id)) return id
-        return ({ codex: "chatgpt", openai: "chatgpt", claude: "claude", anthropic: "claude", local: "computer",
-                  endpoint: "servers" })[id] || ""
-    }
+    // The group on Models a service belongs to, in either job, or null for
+    // one no group holds (the test stub); its id names the panel that fixes
+    // the service, or "" for none.
+    function groupOf(id) { return !id ? null : _everyGroup.find(g => g.speech === id || g.refinement === id) || null }
+    function cardOf(id) { return (groupOf(id) || { id: "" }).id }
+    // A service's name for the choices about it: its group's, else its own.
+    function groupLabel(role, id) { return (groupOf(id) || serviceOf(role, id)).label }
     // The row a link to that panel lands on, for a role's service; a cloud
     // service's panel itself.
     function servicesRow(role, id) {
-        if (isCloud(id)) return "service:" + id
+        if ((groupOf(id) || {}).panel === "cloud") return "service:" + id
         return ({ chatgpt: "openAiAuthMode", claude: "anthropicAuthMode",
                   computer: role === "speech" ? "speechLocalModel" : "localRunner",
                   servers: role === "speech" ? "speechEndpointUrl" : "refinementEndpointUrl" })[cardOf(id)] || ""
@@ -126,13 +126,15 @@ QtObject {
     }
     // How a service's text arrives; a Local Model's depends on its model.
     function textShows(id) {
-        if (id !== "local") return _service(id).textShows
+        if (modelSource("speech", id) !== "localModel") return _service(id).textShows
         return streams(id) ? "Words as you speak" : "Text after you stop"
     }
     // Whether a service sends text while you speak, so the popup can show it.
+    // ChatGPT's and Claude's do; a server's and a cloud service's don't.
     function streams(id) {
-        if (id === "local") return !!(catalogModel(Models.localModelChoice) || {}).streams
-        return id !== "endpoint" && !isCloud(id)
+        const source = modelSource("speech", id)
+        if (source === "localModel") return !!(catalogModel(Models.localModelChoice) || {}).streams
+        return source === "fixed"
     }
 
     // A provider's status beside it: its problem, as core says it, or Ready
@@ -351,23 +353,29 @@ QtObject {
     // The models ChatGPT and Claude suggest, [{ id, label }]; none for
     // another service, whose model is typed or the runner's or server's.
     function suggestedModels(id) { return id === "openai" ? Models.openAiModels : id === "anthropic" ? Models.anthropicModels : [] }
-    // Whether a job's service runs a model one can choose: every refinement
-    // service, and speech's Local Model, server and cloud services. Claude
-    // Voice and ChatGPT dictation name theirs.
-    function choosesModel(role, id) {
-        return role === "refinement" || id === "local" || id === "endpoint" || isCloud(id) && cloud(id).models.length > 0
+    // Where a job's service keeps the model it runs: "entry", its entry in
+    // the order (every refinement service, a server, a cloud service);
+    // "localModel", the Local Model setting (This computer's speech);
+    // "fixed", none, as it runs its own (ChatGPT, Claude, a cloud service
+    // with one unnamed model, a service no group holds). Every question of
+    // what a service's model is asks this.
+    function modelSource(role, id) {
+        if (role === "refinement") return "entry"
+        const g = groupOf(id)
+        if (g && g.panel === "cloud") return cloud(id).models.length ? "entry" : "fixed"
+        return g ? g.speechModel : "fixed"
     }
-    // Whether a job's order entry holds the model it runs: every one but
-    // speech's Local Model (a setting of its own), ChatGPT and Claude.
-    function keepsModel(role, id) { return role === "refinement" || id === "endpoint" || isCloud(id) }
+    // Whether a job's service runs a model one can choose: all but those
+    // that name their own.
+    function choosesModel(role, id) { return modelSource(role, id) !== "fixed" }
     // The models a service offers to choose, [{ id, label }]: the Local
     // Models downloaded, a server's or the runner's once checked, ChatGPT's
     // and Claude's. ServiceModelField shows them.
     function modelChoices(role, id) {
         const named = models => models.map(m => ({ id: m, label: m }))
-        if (id === "endpoint") return named((role === "speech" ? Models.speechEndpoint : Models.refinementEndpoint).models || [])
+        if (modelSource(role, id) === "localModel") return downloadedModels
         if (isCloud(id)) return cloud(id).models.map(m => ({ id: m.id, label: m.label }))
-        if (id === "local" && role === "speech") return downloadedModels
+        if (id === "endpoint") return named((role === "speech" ? Models.speechEndpoint : Models.refinementEndpoint).models || [])
         if (id === "local") {
             const runner = Models.runners.find(r => r.id === Settings.values.localRunner)
             return named(runner ? runner.models : [])
@@ -402,24 +410,40 @@ QtObject {
 
     // The Models page ------------------------------------------------------------
 
-    // The services Models groups its catalog under, each with its provider
-    // id in each job ("" for a job it doesn't do) and the Accounts id of the
-    // sign-in behind it. The ids are cardOf's.
-    readonly property var groups: [
-        { id: "chatgpt", label: "ChatGPT", icon: "openai", speech: "codex", refinement: "openai", account: "openai" },
-        { id: "claude", label: "Claude", icon: "claude", speech: "claude", refinement: "anthropic", account: "anthropic" },
-        { id: "computer", label: "This computer", icon: "cpu", speech: "local", refinement: "local", account: "" }
-    ].concat(addedClouds.map(_cloudGroup), [
-        { id: "servers", label: "Your server", icon: "server", speech: "endpoint", refinement: "endpoint", account: "" },
-        { id: "cliproxy", label: "CLI Proxy API", icon: "waypoints", speech: "", refinement: "", account: "cliproxy" }
-    ])
+    // The services Models groups its catalog under, in its order, each with
+    // its provider id in each job ("" for a job it doesn't do), the Accounts
+    // id of the sign-in behind it, its panel (account, computer, servers,
+    // cloud or cliproxy), where its speech model is kept (modelSource) and
+    // what it says while it lists no models (modelsPage's words).
+    readonly property var groups: _firstGroups.concat(addedClouds.map(_cloudGroup), _lastGroups)
+    readonly property var _firstGroups: [
+        { id: "chatgpt", label: "ChatGPT", icon: "openai", speech: "codex", refinement: "openai", account: "openai",
+          panel: "account", speechModel: "fixed", empty: "noModels" },
+        { id: "claude", label: "Claude", icon: "claude", speech: "claude", refinement: "anthropic", account: "anthropic",
+          panel: "account", speechModel: "fixed", empty: "noModels" },
+        { id: "computer", label: "This computer", icon: "cpu", speech: "local", refinement: "local", account: "",
+          panel: "computer", speechModel: "localModel", empty: "noModels" }
+    ]
+    readonly property var _lastGroups: [
+        { id: "servers", label: "Your server", icon: "server", speech: "endpoint", refinement: "endpoint", account: "",
+          panel: "servers", speechModel: "entry", empty: "serverEmpty" },
+        { id: "cliproxy", label: "CLI Proxy API", icon: "waypoints", speech: "", refinement: "", account: "cliproxy",
+          panel: "cliproxy", speechModel: "fixed", empty: "cliproxyLine" }
+    ]
     // A cloud service's group, by its id, for speech only. One not added
-    // has no place in groups but still has its panel.
-    function _cloudGroup(s) { return { id: s.id, label: s.label, icon: "cloud", speech: s.id, refinement: "", account: "" } }
-    function group(id) {
-        const s = groups.find(g => g.id === id) || cloud(id)
-        return !s ? groups[0] : s.speech !== undefined ? s : _cloudGroup(s)
+    // is in no catalog but still has its panel.
+    function _cloudGroup(s) {
+        return { id: s.id, label: s.label, icon: "cloud", speech: s.id, refinement: "", account: "",
+                 panel: "cloud", speechModel: "entry", empty: "noModels" }
     }
+    // Every group, a cloud service's added or not, in one binding of
+    // Models' list, so a service being added or removed is never in neither.
+    readonly property var _everyGroup: _firstGroups.concat(Models.cloudServices.map(_cloudGroup), _lastGroups)
+    // The groups a job's view lists: those that do the job, and CLI Proxy
+    // API's sign-in, which serves both.
+    function viewGroups(role) { return groups.filter(g => !!g[role] || !!g.account) }
+    // A group by its id, or null for none.
+    function group(id) { return _everyGroup.find(g => g.id === id) || null }
     // The two views, by job.
     readonly property var views: [{ id: "speech", label: "Speech to text" }, { id: "refinement", label: "Cleanup" }]
     function viewLabel(role) { return views.find(v => v.id === role).label }
@@ -430,18 +454,20 @@ QtObject {
     // the service's name where there is no other.
     function entryName(role, id) {
         const s = serviceOf(role, id)
-        if (role === "speech" && id === "local") return (catalogModel(Models.localModelChoice) || s).name || s.label
-        if (role === "speech" && isCloud(id)) return cloudModelLabel(cloud(id), entryModel(role, id))
-        if (role === "speech" && id !== "endpoint") return s.models && s.models.length ? s.models[0].name : s.label
-        return role === "speech" ? entry(role, id).model || s.label : refinementModel(id) || s.label
+        const source = modelSource(role, id)
+        if (source === "localModel") return (catalogModel(Models.localModelChoice) || s).name || s.label
+        if (source === "fixed") return s.models && s.models.length ? s.models[0].name : s.label
+        const model = entryModel(role, id)
+        return (modelChoices(role, id).find(m => m.id === model) || { label: model }).label || s.label
     }
     // The model an entry runs, by id: the Local Model speech runs, a cloud
     // service's (its default while the entry names none), else the entry's
     // own ("" for a speech service that names its model).
     function entryModel(role, id) {
-        if (role === "speech" && id === "local") return Models.localModelChoice
-        if (role === "speech" && isCloud(id)) return cloud(id).model
-        return keepsModel(role, id) ? entry(role, id).model || "" : ""
+        const source = modelSource(role, id)
+        if (source === "localModel") return Models.localModelChoice
+        if (source === "fixed") return ""
+        return isCloud(id) ? cloud(id).model : entry(role, id).model || ""
     }
 
     // A group's models for a job, as its catalog lists them: [{ key,
@@ -452,8 +478,10 @@ QtObject {
     // per Local Model, per service for ChatGPT's and Claude's speech, and
     // for a cleanup model only where it is the one rated.
     function catalogRows(role, groupId) {
-        const id = group(groupId)[role]
+        const g = group(groupId)
+        const id = g ? g[role] : ""
         if (!id) return []
+        const source = modelSource(role, id)
         const row = (model, name, more) => Object.assign({
             key: "model:" + role + "/" + id + (model ? "/" + model : ""), service: id, model: model, name: name,
             note: "", bars: null, languages: [], languagesText: "", sizeBytes: 0, local: null, pull: false }, more || {})
@@ -462,13 +490,13 @@ QtObject {
         // the server's default.
         const withEntry = rows => {
             const model = entryModel(role, id)
-            const listed = !order(role).includes(id) || rows.some(r => r.model === model) || !model && id !== "endpoint"
+            const listed = !order(role).includes(id) || rows.some(r => r.model === model) || !model && g.panel !== "servers"
             return listed ? rows : rows.concat([row(model, model || entryName(role, id))])
         }
-        if (role === "speech" && id === "local")
+        if (source === "localModel")
             return localSpeech ? Models.catalog.map(m => row(m.id, m.name, { note: m.bestFor, bars: bars(m), languages: m.languages,
                                                                                sizeBytes: m.sizeBytes, local: m })) : []
-        if (isCloud(id)) {
+        if (g.panel === "cloud") {
             // The service's rating is its default model's; a bar it lacks,
             // and every other model's, draws empty.
             const s = cloud(id)
@@ -478,12 +506,13 @@ QtObject {
                 bars: rated(m), languages: s.languages,
                 languagesText: s.languages.length ? "" : cloudText.anyLanguage })))
         }
-        if (role === "speech" && id !== "endpoint") {
+        if (source === "fixed") {
             const s = service(id)
             return (s.models || []).slice(0, 1).map(m => row("", m.name, { note: m.note, bars: bars(Models.speechRatings[id]),
                                                                            languages: s.languages || [] }))
         }
-        if (id === "endpoint") return withEntry(modelChoices(role, id).map(m => row(m.id, m.label)))
+        // A server's, as its check lists them or as typed.
+        if (role === "speech") return withEntry(modelChoices(role, id).map(m => row(m.id, m.label)))
         const rated = Models.refinementRatings[id]
         const rows = modelChoices(role, id).map(m => row(m.id, m.label, {
             bars: rated && entry(role, id).model === m.id ? bars(rated) : null }))
@@ -524,6 +553,7 @@ QtObject {
     // tone, busy }.
     function groupState(role, groupId) {
         const g = group(groupId)
+        if (!g) return { text: "", tone: "neutral", busy: false }
         const id = g[role]
         const inOrder = !!id && order(role).includes(id)
         const account = g.account ? Accounts.services.find(s => s.id === g.account) : null
@@ -532,13 +562,14 @@ QtObject {
             return { text: status(p), tone: States.tone(p.state), busy: false }
         }
         if (account) {
-            const unused = !inOrder && !(groupId === "cliproxy" && account.inUse)
-            return { text: groupId === "cliproxy" && !account.inUse ? modelsPage.notInUse : Words.signInStates[account.state] || "",
+            const proxy = g.panel === "cliproxy"
+            const unused = !inOrder && !(proxy && account.inUse)
+            return { text: proxy && !account.inUse ? modelsPage.notInUse : Words.signInStates[account.state] || "",
                      tone: unused ? "neutral" : States.tone(account.state), busy: States.busy(account.state) }
         }
-        if (groupId === "computer") return { text: modelsPage.noAccount, tone: "neutral", busy: false }
+        if (g.panel === "computer") return { text: modelsPage.noAccount, tone: "neutral", busy: false }
         const p = serviceOf(role, id)
-        return { text: p.state === "noServer" && !isCloud(id) ? modelsPage.notSetUp : status(p), tone: "neutral", busy: false }
+        return { text: p.state === "noServer" && g.panel === "servers" ? modelsPage.notSetUp : status(p), tone: "neutral", busy: false }
     }
     // What a job's order says of a group's service in its panel: "Speech to
     // text: Parakeet 0.6B, in use", or that none of its models is used.
@@ -555,9 +586,9 @@ QtObject {
     // panel, a cloud service even before it is added, and each model of the
     // catalog, landing on its row.
     function searchEntries() {
-        const services = groups.concat(otherClouds.map(_cloudGroup)).map(g => ({
+        const services = _everyGroup.map(g => ({
             type: "service", id: "service:" + g.id, page: "models", label: g.label,
-            keywords: "service account sign in " + (isCloud(g.id) ? "cloud speech API key" : g.speech ? serviceOf("speech", g.speech).label : "") }))
+            keywords: "service account sign in " + (g.panel === "cloud" ? "cloud speech API key" : g.speech ? serviceOf("speech", g.speech).label : "") }))
         const models = []
         for (const v of views)
             for (const g of groups)

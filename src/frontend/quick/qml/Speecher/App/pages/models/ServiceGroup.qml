@@ -22,12 +22,11 @@ Column {
     readonly property var rows: ModelText.catalogRows(role, groupId)
     readonly property var groupState: ModelText.groupState(role, groupId)
     // This build runs no local speech models, which Set up can't change.
-    readonly property bool notInBuild: groupId === "computer" && role === "speech" && !ModelText.localSpeech
+    readonly property bool notInBuild: computerSpeech && !ModelText.localSpeech
     // Why a group lists nothing, and whether Set up fixes it.
-    readonly property string emptyText: groupId === "cliproxy" ? t.cliproxyLine
-        : groupId === "servers" ? t.serverEmpty
-        : notInBuild ? Schema.row("localModelBrowser").notInBuild + "."
-        : t.noModels
+    readonly property string emptyText: notInBuild ? Schema.row("localModelBrowser").notInBuild + "." : t[info.empty]
+    // This computer's speech, whose models this build may not run.
+    readonly property bool computerSpeech: info.panel === "computer" && role === "speech"
 
     objectName: "modelGroup_" + groupId
     width: parent ? parent.width : 0
@@ -89,7 +88,7 @@ Column {
     // What This computer's ratings, speeds and fits are measured against.
     Txt {
         objectName: "computerRatedFor"
-        visible: group.groupId === "computer" && group.role === "speech" && ModelText.localSpeech
+        visible: group.computerSpeech && ModelText.localSpeech
         x: Theme.space3
         width: parent.width - x
         text: ModelText.computer ? ModelText.ratedFor.arg(ModelText.computer) : ModelText.ratedOnceChecked

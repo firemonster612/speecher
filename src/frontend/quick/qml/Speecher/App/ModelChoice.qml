@@ -35,8 +35,10 @@ QtObject {
     // The entry a choice writes: ChatGPT's and Claude's speech name no model,
     // and the Local Model's speech model is a row of its own.
     function _entry(role, service, model) {
-        return ModelText.keepsModel(role, service) ? { service: service, model: model } : { service: service }
+        return ModelText.modelSource(role, service) === "entry" ? { service: service, model: model } : { service: service }
     }
+    // The Local Model a choice makes speech's, or "" for any other choice.
+    function _localModel(role, service, model) { return ModelText.modelSource(role, service) === "localModel" ? model : "" }
     // A copy of the order as it is now, which later saves leave alone.
     function _snapshot(role) {
         return { entries: Array.from(ModelText.entries(role), e => Object.assign({}, e)),
@@ -55,7 +57,7 @@ QtObject {
     }
     function _undo(role, snapshot) { return { text: Words.undo, action: () => choice.restore(role, snapshot) } }
     function _name(role, service, model) {
-        if (role === "speech" && service === "local") return (ModelText.catalogModel(model) || { name: model }).name
+        if (ModelText.modelSource(role, service) === "localModel") return (ModelText.catalogModel(model) || { name: model }).name
         const row = ModelText.catalogRows(role, ModelText.cardOf(service)).find(r => r.model === model)
         return row ? row.name : model || ModelText.serviceOf(role, service).label
     }
@@ -63,15 +65,13 @@ QtObject {
     // What a choice needs before it can run: download, pull, signIn, setUp
     // (a server or runner the panel sets up), or "".
     function needs(role, service, model) {
-        if (role === "speech" && service === "local") return Models.downloaded.includes(model) ? "" : "download"
+        if (ModelText.modelSource(role, service) === "localModel") return Models.downloaded.includes(model) ? "" : "download"
+        // The cleanup model suggested here, which Ollama pulls for the runner.
+        const runner = (ModelText.groupOf(service) || {}).panel === "computer"
+        if (runner && model && model === Models.cleanupSuggestion.tag && !_listed(model)) return "pull"
+        // A runner, a server, a key or an address, which its panel sets up.
         const p = ModelText.serviceOf(role, service)
-        if (service === "local") {
-            if (model && model === Models.cleanupSuggestion.tag && !_listed(model)) return "pull"
-            return p.state === "noRunner" ? "setUp" : ""
-        }
-        if (service === "endpoint") return p.state === "noServer" ? "setUp" : ""
-        // A cloud service's key and address are set in its panel.
-        if (ModelText.isCloud(service)) return p.state === "noKey" || p.state === "noServer" ? "setUp" : ""
+        if (["noRunner", "noServer", "noKey"].includes(p.state)) return "setUp"
         // The first service isn't checked again to change its model.
         const unchecked = p.state === "unknown" && ModelText.order(role)[0] !== service
         return p.signsIn && (p.state === "signedOut" || unchecked) ? "signIn" : ""
@@ -140,7 +140,7 @@ QtObject {
         const old = before.entries[0]
         const others = before.entries.filter((e, i) => i > 0 && e.service !== service)
         const oldName = old && old.service !== service ? ModelText.entryName(role, old.service) : ""
-        _save(role, [_entry(role, service, model)].concat(others), role === "speech" && service === "local" ? model : "")
+        _save(role, [_entry(role, service, model)].concat(others), _localModel(role, service, model))
         const name = _name(role, service, model)
         if (!oldName) {
             Toaster.show(t.nowInUse(name), { actions: [_undo(role, before)] })
@@ -157,15 +157,15 @@ QtObject {
     function _append(role, service, model) {
         const before = _snapshot(role)
         _save(role, before.entries.filter(e => e.service !== service).concat([_entry(role, service, model)]),
-              role === "speech" && service === "local" ? model : "")
+              _localModel(role, service, model))
         Toaster.show(t.isBackup(_name(role, service, model)), { actions: [_undo(role, before)] })
     }
     // The service's entry takes this model and keeps its place.
     function _replaceModel(role, service, model) {
         const before = _snapshot(role)
         _save(role, before.entries.map(e => e.service === service ? Object.assign({}, e, _entry(role, service, model)) : e),
-              role === "speech" && service === "local" ? model : "")
-        Toaster.show(t.isModelOf(_name(role, service, model), ModelText.group(ModelText.cardOf(service)).label),
+              _localModel(role, service, model))
+        Toaster.show(t.isModelOf(_name(role, service, model), ModelText.groupLabel(role, service)),
                      { actions: [_undo(role, before)] })
     }
     function removeBackup(role, service) {
@@ -226,7 +226,7 @@ QtObject {
         if (p.job === "download") return (ModelText.catalogModel(p.model) || {}).problem ? t.notDownloaded(p.name, ModelText.catalogModel(p.model).problem) : ""
         if (p.job === "pull") return Models.pull.error ? t.notDownloaded(p.name, Models.pull.error) : ""
         const s = ModelText.serviceOf(role, p.service)
-        return t.notReady(ModelText.group(ModelText.cardOf(p.service)).label, ModelText.status(s))
+        return t.notReady(ModelText.groupLabel(role, p.service), ModelText.status(s))
     }
     function _resolve(role) {
         const p = pending[role]

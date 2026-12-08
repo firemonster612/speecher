@@ -102,6 +102,13 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   so pages read `ModelText.service(id)` or `ModelText.catalogModel(id)`
   rather than Models' lists; `ModelText.catalogRows(role, group)` is the
   Models page's catalog and `groupState` a service's state beside its name.
+  `ModelText.groups` is the one table of the page's services: each group's
+  service in each job, its sign-in, its `panel` (which panel and Fix sheet
+  part it has) and where its speech model is kept. `groupOf(id)` and
+  `cardOf(id)` read it, an id no group holds has none (never another
+  group's name), and `modelSource(role, id)` (`fixed`, `localModel` or
+  `entry`) answers every question of what a service's model is, so no page
+  compares service ids to decide what kind a service is.
   `ModelChoice` (Speecher.App) is what choosing on Models does to a job's
   Service Order: Use puts the model first and the old first leaves the
   order, and every change toasts with Undo. A choice that can't run yet (a
