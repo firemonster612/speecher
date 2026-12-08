@@ -434,22 +434,6 @@ void QuickModels::remove(const QString &id)
     }
 }
 
-void QuickModels::use(const QString &id)
-{
-    if (!findLocalModel(id)) {
-        qWarning().noquote() << "Models.use:" << id << "is not a Local Model";
-        return;
-    }
-    // The model first, so no save has Local Model first with the model it
-    // had before.
-    m_settings->set(QStringLiteral("speechLocalModel"), id);
-    QVariantList order;
-    for (const QString &service : m_settings->shown().speech.services.withMain(providerKey(ProviderId::Local)).order) {
-        order.append(QVariantMap{{QStringLiteral("service"), service}});
-    }
-    m_settings->set(QStringLiteral("speechServices"), order);
-}
-
 void QuickModels::testSpeed(const QString &id)
 {
     m_controller->localSetup()->runSpeedTest(id);

@@ -120,8 +120,7 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
 
 public:
     // Reads the settings as settings shows them (QuickSettings::shown), so
-    // setup's draft shows in the services' states, as in System's, and
-    // chooses through it, so use waits in that draft too.
+    // setup's draft shows in the services' states, as in System's.
     QuickModels(ApplicationController *controller, QuickSettings *settings, QObject *parent = nullptr);
 
     QVariantList speechServices() const { return m_speechServices; }
@@ -172,13 +171,10 @@ public:
 
     // The Local Model catalog's operations, by model id. A download keeps
     // going with the window closed and resumes at the next start; deleting
-    // the model dictation uses moves it to another downloaded one. use
-    // chooses the model and makes Local Model the speech service, through
-    // Settings as its rows do.
+    // the model dictation uses moves it to another downloaded one.
     Q_INVOKABLE void download(const QString &id);
     Q_INVOKABLE void cancel(const QString &id);
     Q_INVOKABLE void remove(const QString &id);
-    Q_INVOKABLE void use(const QString &id);
     Q_INVOKABLE void testSpeed(const QString &id);
     Q_INVOKABLE void openModelFolder();
 
