@@ -179,8 +179,10 @@ QtObject {
         const before = _snapshot(role)
         const gone = before.entries.find(e => !ids.includes(e.service))
         const entries = ids.map(id => before.entries.find(e => e.service === id) || { service: id })
-        const text = gone ? t.leftBackups(ModelText.entryName(role, gone.service))
-                   : ids[0] !== (before.entries[0] || {}).service ? t.nowInUse(ModelText.entryName(role, ids[0])) : t.reordered
+        const newFirst = ids[0] !== (before.entries[0] || {}).service
+        const text = gone && newFirst ? t.leftOrder(ModelText.entryName(role, ids[0]), ModelText.entryName(role, gone.service))
+                   : gone ? t.leftBackups(ModelText.entryName(role, gone.service))
+                   : newFirst ? t.nowInUse(ModelText.entryName(role, ids[0])) : t.reordered
         _save(role, entries, "")
         Toaster.show(text, { actions: [_undo(role, before)] })
     }

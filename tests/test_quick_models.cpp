@@ -629,8 +629,8 @@ private slots:
 
     // Each other choice writes the order it names: Use as the service's
     // model keeps the backup's place, Remove from backups takes it out but
-    // never the last, Add as backup appends, Edit order moves, and each
-    // toast's Undo puts the order back.
+    // never the last, Add as backup appends, Edit order moves and removes,
+    // and each toast's Undo puts the order back.
     void eachChoiceWritesItsOrder()
     {
         Choosing choosing;
@@ -665,6 +665,12 @@ private slots:
         choosing.press(QStringLiteral("Undo"));
         QCOMPARE(choosing.order(rows), (QStringList{openai, endpoint}));
         QCOMPARE(choosing.model(rows, openai), otherGpt);
+
+        // Removing the first says what is in use now.
+        choosing.call("reorder", role, QStringList{endpoint});
+        QCOMPARE(choosing.order(rows), QStringList{endpoint});
+        QVERIFY2(choosing.toast().startsWith(QStringLiteral("qwen3:8b is in use. ")) && choosing.toast().endsWith(QStringLiteral(" left the order.")),
+                 qPrintable(choosing.toast()));
     }
 
     // A Local Model chosen before it has downloaded waits: the order stays
