@@ -180,6 +180,7 @@ Column {
         Column {
             id: cloudPanel
             property bool confirmingRemove: false
+            property string removeRefusal: ""
             spacing: Theme.sectionGap
             Component.onCompleted: if (ModelText.wantsKey(panel.cloud)) Qt.callLater(() => cloudRows.focusKey())
             Section {
@@ -208,7 +209,10 @@ Column {
                         variant: "danger"
                         size: "small"
                         enabled: !cloudPanel.confirmingRemove
-                        onClicked: cloudPanel.confirmingRemove = true
+                        onClicked: {
+                            cloudPanel.removeRefusal = ""
+                            cloudPanel.confirmingRemove = true
+                        }
                     }
                     InlineConfirm {
                         objectName: "cloudRemoveConfirm"
@@ -216,13 +220,17 @@ Column {
                         inset: 0
                         ruled: false
                         text: ModelText.cloudText.removeQuestion(panel.cloud.label)
-                        detail: ModelText.cloudText.removeBody
+                        detail: cloudPanel.removeRefusal || ModelText.cloudText.removeBody
                         confirmText: ModelText.cloudText.remove
                         cancelText: Words.cancel
                         onCancelled: cloudPanel.confirmingRemove = false
                         onConfirmed: {
-                            cloudPanel.confirmingRemove = false
-                            Models.removeCloudService(panel.groupId)
+                            if (Models.removeCloudService(panel.groupId)) {
+                                cloudPanel.confirmingRemove = false
+                                return
+                            }
+                            const error = Accounts.cloudKeyErrors[panel.groupId]
+                            cloudPanel.removeRefusal = error ? Words.secretError(error) : ""
                         }
                     }
                 }

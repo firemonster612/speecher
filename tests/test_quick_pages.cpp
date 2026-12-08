@@ -16,9 +16,11 @@
 #include "platform/GlobalShortcutBinder.h"
 #include "app/TrayIcon.h"
 #include "platform/GlobalShortcutBinder.h"
+#include "core/SecretStore.h"
 #include "core/SettingsStore.h"
 #include "core/SeenApps.h"
 #include "core/Target.h"
+#include "core/settings/SettingsKeys.h"
 #include "core/settings/SpokenLanguages.h"
 #include "core/history/HistoryStore.h"
 #include "dictation/DictationSession.h"
@@ -2793,6 +2795,40 @@ private slots:
         const QStringList order = controller.settings()->snapshot().speech.services.order;
         QVERIFY(!order.isEmpty() && !order.contains(QStringLiteral("groq")));
         QTRY_VERIFY(!findItem(main->contentItem(), QStringLiteral("modelGroup_groq")));
+    }
+
+    // Remove before the keyring has answered for the keys changes nothing,
+    // and its confirmation stays open and says why.
+    void removingACloudServiceWaitsForItsKeys()
+    {
+        {
+            SettingsStore saved;
+            saved.raw().setValue(SettingsKeys::SecretsInKeyring, QStringList{QStringLiteral("cloud-speech-keys")});
+            saved.raw().sync();
+        }
+        ApplicationController controller(true);
+        QuickSettings(&controller).set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("groq")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *panel = openServicePanel(main, navigation, QStringLiteral("groq"));
+        QVERIFY(panel);
+        QQuickItem *remove = nullptr;
+        QTRY_VERIFY((remove = findItem(panel, QStringLiteral("cloudRemove"))) && remove->isVisible());
+        QVERIFY(!controller.settings()->secrets()->isSecretKnown(SecretStore::Secret::CloudSpeechKeys));
+        QMetaObject::invokeMethod(remove, "clicked");
+        QQuickItem *confirm = findItem(panel, QStringLiteral("cloudRemoveConfirm"));
+        QTRY_VERIFY(confirm->property("open").toBool());
+        QMetaObject::invokeMethod(confirm, "confirmed");
+        QVERIFY(confirm->property("open").toBool());
+        QVERIFY2(confirm->property("detail").toString().startsWith(QStringLiteral("Not cleared")),
+                 qPrintable(confirm->property("detail").toString()));
+        QCOMPARE(controller.settings()->snapshot().speech.services.order, QStringList{QStringLiteral("groq")});
     }
 
     // A cloud service's rows draw a bar only for a measure it is rated
