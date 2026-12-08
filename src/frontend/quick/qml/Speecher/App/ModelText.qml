@@ -322,8 +322,9 @@ QtObject {
     readonly property string inUse: "In use"
     readonly property string suggested: "Suggested for this computer"
     readonly property string tooLarge: "Too large for this computer"
-    readonly property string ratedFor: "Ratings, speeds and fits are for this computer: %1."
-    readonly property string ratedOnceChecked: "Ratings, speeds and fits will match this computer once it has been checked."
+    // What the ratings, speeds and fits beside This computer's models are for.
+    readonly property string ratedForLine: computer ? "Ratings, speeds and fits are for this computer: " + computer + "."
+                                                    : "Ratings, speeds and fits will match this computer once it has been checked."
     readonly property string compareNote: "Accuracy is measured on clear read speech and on everyday speech. Speed is an estimate until a model is downloaded and tested here."
     readonly property string deleteModel: "Delete model"
     readonly property string deleteBody: "The model file is removed from this computer. You can download it again later."
@@ -410,10 +411,7 @@ QtObject {
         if (modelSource(role, id) === "localModel") return downloadedModels
         if (isCloud(id)) return cloud(id).models.map(m => ({ id: m.id, label: m.label }))
         if (id === "endpoint") return named((role === "speech" ? Models.speechEndpoint : Models.refinementEndpoint).models || [])
-        if (id === "local") {
-            const runner = Models.runners.find(r => r.id === Settings.values.localRunner)
-            return named(runner ? runner.models : [])
-        }
+        if (id === "local") return named(chosenRunner ? chosenRunner.models : [])
         return role === "refinement" ? suggestedModels(id) : []
     }
     // The model a refinement service refines with, by its name in the
@@ -431,8 +429,12 @@ QtObject {
              : Models.runnersChecked ? "None found. Install and start Ollama, LM Studio or llama-server."
              : "Not checked yet."
     }
+    // The Local Runner chosen, as Models lists it, or null.
+    readonly property var chosenRunner: Models.runners.find(r => r.id === Settings.values.localRunner) || null
     // A chosen runner that has stopped, as the runner menu lists it.
     function stoppedRunner(label) { return label + " (not running)" }
+    // How far the Ollama pull has come, 0 to 1.
+    readonly property real pullFraction: Models.pull.totalBytes ? Models.pull.completedBytes / Models.pull.totalBytes : 0
     // The Ollama pull of the cleanup model suggested here.
     readonly property string pullText: {
         const s = Models.cleanupSuggestion

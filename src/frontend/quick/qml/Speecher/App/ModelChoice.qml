@@ -75,7 +75,7 @@ QtObject {
     // The chosen runner lists model, as Ollama does with ":latest" where
     // the name has no tag.
     function _listed(model) {
-        const runner = Models.runners.find(r => r.id === Settings.values.localRunner)
+        const runner = ModelText.chosenRunner
         return !!runner && (runner.models.includes(model) || runner.models.includes(model + ":latest"))
     }
 
@@ -210,8 +210,7 @@ QtObject {
         if (!p) return ""
         const worded = p.change === "addBackup" ? t.nextBackup : p.change === "setModel" ? t.nextModel : t.next
         if (p.job === "signIn") return worded(p.name, t.checkingSignIn)
-        const fraction = p.job === "download" ? Models.downloads[p.model]
-                       : Models.pull.totalBytes ? Models.pull.completedBytes / Models.pull.totalBytes : 0
+        const fraction = p.job === "download" ? Models.downloads[p.model] : ModelText.pullFraction
         return worded(p.name, Words.percent(fraction || 0))
     }
     function _ready(role, p) {

@@ -91,7 +91,7 @@ Column {
         visible: group.computerSpeech && ModelText.localSpeech
         x: Theme.space3
         width: parent.width - x
-        text: ModelText.computer ? ModelText.ratedFor.arg(ModelText.computer) : ModelText.ratedOnceChecked
+        text: ModelText.ratedForLine
         variant: "small"
         tone: "secondary"
         wrapMode: Text.WordWrap

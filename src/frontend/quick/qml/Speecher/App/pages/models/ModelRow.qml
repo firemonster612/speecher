@@ -36,8 +36,7 @@ Item {
     readonly property bool waiting: !!pending && pending.service === service && pending.model === entry.model
     readonly property bool downloaded: !entry.local || Models.downloaded.includes(entry.model)
     readonly property var progress: entry.local ? Models.downloads[entry.model]
-        : entry.pull && Models.pull.running && Models.pull.tag === entry.model
-          ? (Models.pull.totalBytes ? Models.pull.completedBytes / Models.pull.totalBytes : 0) : undefined
+        : entry.pull && Models.pull.running && Models.pull.tag === entry.model ? ModelText.pullFraction : undefined
     readonly property bool downloading: progress !== undefined
     readonly property bool tooLarge: !!entry.local && entry.local.fit === "tooLarge" && !downloaded
     readonly property string need: ModelChoice.needs(role, service, entry.model)

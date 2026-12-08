@@ -54,7 +54,7 @@ Column {
         visible: ModelText.localSpeech
         title: panel.library.label
         // What the ratings, speeds and fits are measured against.
-        caption: ModelText.computer ? ModelText.ratedFor.arg(ModelText.computer) : ModelText.ratedOnceChecked
+        caption: ModelText.ratedForLine
         plain: true
         SearchLanding { rowIds: ModelText.localSpeech ? ["localModelBrowser", "speechLocalModel"] : []; target: librarySection }
         actions: [
