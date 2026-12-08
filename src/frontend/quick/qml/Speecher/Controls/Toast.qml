@@ -17,8 +17,11 @@ Item {
     readonly property var _actions: (current.actions && current.actions.length ? current.actions
         : current.actionText ? [{ text: current.actionText, action: current.action }] : []).slice(0, 2)
     readonly property real _maxWidth: Math.min(560, (parent ? parent.width : 600) - Theme.space6 * 2)
-    // Whether the buttons go under the words.
-    readonly property bool _wraps: lead.implicitWidth + (buttons.width > 0 ? Theme.space2 + buttons.width : 0) + Theme.space4 * 2 > _maxWidth
+    // The toast's width with its words on one line, and whether the
+    // buttons go under them instead.
+    readonly property real _oneLineWidth: (icon.visible ? icon.width + lead.spacing : 0) + words.implicitWidth
+        + (buttons.width > 0 ? Theme.space2 + buttons.width : 0) + Theme.space4 * 2
+    readonly property bool _wraps: _oneLineWidth > _maxWidth
 
     function dismiss() { shown = false }
 
@@ -41,7 +44,7 @@ Item {
 
     Item {
         id: body
-        width: toast._wraps ? toast._maxWidth : lead.implicitWidth + (buttons.width > 0 ? Theme.space2 + buttons.width : 0) + Theme.space4 * 2
+        width: toast._wraps ? toast._maxWidth : toast._oneLineWidth
         height: toast._wraps ? lead.height + Theme.space2 + buttons.height + Theme.space3 * 2 : 44
         opacity: toast.shown ? 1 : 0
         visible: opacity > 0
@@ -67,6 +70,7 @@ Item {
                 anchors.verticalCenter: toast._wraps ? undefined : parent.verticalCenter
             }
             MorphText {
+                id: words
                 text: toast.current.text
                 variant: "label"
                 wrap: toast._wraps

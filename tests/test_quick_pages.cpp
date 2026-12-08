@@ -1136,6 +1136,33 @@ private slots:
         QCOMPARE(navigation->dialogPage(), QString());
     }
 
+    // A toast's buttons go under its words only while the words need the
+    // room: a short toast after a long one has them beside its words again.
+    void aToastsButtonsWrapOnlyWhileTheWordsNeedTheRoom()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *toaster = qmlEngine(main)->singletonInstance<QObject *>(QStringLiteral("Speecher.Controls"), QStringLiteral("Toaster"));
+        QVERIFY(toaster);
+        const QVariantMap undo{{QStringLiteral("actionText"), QStringLiteral("Undo")}};
+        const auto show = [toaster, &undo](const QString &text) {
+            QVERIFY(QMetaObject::invokeMethod(toaster, "show", Q_ARG(QVariant, text), Q_ARG(QVariant, undo)));
+        };
+        QQuickItem *actions = findItem(main->contentItem(), QStringLiteral("toastActions"));
+        QVERIFY(actions);
+        QQuickItem *body = actions->parentItem();
+        const auto beside = [actions, body] { return qAbs(actions->y() + actions->height() / 2 - body->height() / 2) < 1; };
+
+        show(QStringLiteral("Speecher saved the transcript of the interview next to its audio file, in the same folder, with the same name"));
+        QTRY_VERIFY(!beside());
+        show(QStringLiteral("Copied"));
+        QTRY_VERIFY(beside());
+    }
+
     // History's / and Undo keys wait while the Settings dialog is open over
     // it: focus stays in the dialog and no delete is undone behind it.
     void historysKeysWaitUnderTheSettingsDialog()
