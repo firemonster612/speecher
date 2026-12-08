@@ -470,15 +470,24 @@ QtObject {
 
     // The model an entry of a job's order runs, by name: a Local Model's
     // from the catalog, a cleanup model's from the suggestions, a server's
-    // or runner's as typed, ChatGPT's and Claude's speech model their own;
-    // the service's name where there is no other.
+    // or runner's as typed, ChatGPT's and Claude's speech model their own,
+    // a cloud service's as distinctName gives it; the service's name where
+    // there is no other.
     function entryName(role, id) {
         const s = serviceOf(role, id)
         const source = modelSource(role, id)
         if (source === "localModel") return (catalogModel(Models.localModelChoice) || s).name || s.label
         if (source === "fixed") return s.models && s.models.length ? s.models[0].name : s.label
         const model = entryModel(role, id)
-        return (modelChoices(role, id).find(m => m.id === model) || { label: model }).label || s.label
+        return distinctName(id, (modelChoices(role, id).find(m => m.id === model) || { label: model }).label || s.label)
+    }
+    // A model's name, with its cloud service's after it where another
+    // service offers a model by that name: "Whisper Large v3 on Groq".
+    function distinctName(id, name) {
+        if (!isCloud(id)) return name
+        const shared = Models.cloudServices.some(s => s.id !== id && cloudModels(s).some(m => m.label === name))
+                       || Models.catalog.some(m => m.name === name)
+        return shared ? modelsPage.onService(name, cloud(id).label) : name
     }
     // The model an entry runs, by id: the Local Model speech runs, a cloud
     // service's (its default while the entry names none), else the entry's
@@ -670,6 +679,7 @@ QtObject {
         isBackup: name => name + " is a backup.",
         leftBackups: name => name + " left the backups.",
         isModelOf: (name, service) => name + " is " + service + "'s model.",
+        onService: (name, service) => name + " on " + service,
         reordered: "The backups are in a new order.",
         restored: "The order is back as it was.",
         notDownloaded: (name, why) => name + " didn't download" + (why ? ": " + why.replace(/\.$/, "") : "") + ".",

@@ -59,7 +59,7 @@ QtObject {
     function _name(role, service, model) {
         if (ModelText.modelSource(role, service) === "localModel") return (ModelText.catalogModel(model) || { name: model }).name
         const row = ModelText.catalogRows(role, ModelText.cardOf(service)).find(r => r.model === model)
-        return row ? row.name : model || ModelText.serviceOf(role, service).label
+        return ModelText.distinctName(service, row ? row.name : model || ModelText.serviceOf(role, service).label)
     }
 
     // What a choice needs before it can run: download, pull, signIn, setUp

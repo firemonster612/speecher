@@ -691,7 +691,8 @@ private slots:
     // A cloud service's models are chosen as any service's, with two of
     // them in one order: each entry keeps its own model through Use, Add as
     // backup, Use as the service's model, Keep as backup and Remove from
-    // backups.
+    // backups. A model another service also offers is named with its
+    // service.
     void eachChoiceOfACloudModelWritesItsOrder()
     {
         Choosing choosing;
@@ -705,7 +706,7 @@ private slots:
         choosing.call("use", speech, groq, QStringLiteral("whisper-large-v3"));
         QCOMPARE(choosing.order(rows), QStringList{groq});
         QCOMPARE(choosing.model(rows, groq), QStringLiteral("whisper-large-v3"));
-        QCOMPARE(choosing.toast(), QStringLiteral("Whisper Large v3 is in use. Deepgram Nova 3 left the order."));
+        QCOMPARE(choosing.toast(), QStringLiteral("Whisper Large v3 on Groq is in use. Deepgram Nova 3 left the order."));
         choosing.call("addBackup", speech, deepgram, QStringLiteral("nova-2"));
         QCOMPARE(choosing.order(rows), (QStringList{groq, deepgram}));
         QCOMPARE(choosing.model(rows, deepgram), QStringLiteral("nova-2"));
@@ -718,16 +719,22 @@ private slots:
 
         choosing.call("use", speech, deepgram, QStringLiteral("nova-3"));
         QCOMPARE(choosing.order(rows), QStringList{deepgram});
-        QCOMPARE(choosing.toast(), QStringLiteral("Nova-3 is in use. Whisper Large v3 left the order."));
+        QCOMPARE(choosing.toast(), QStringLiteral("Nova-3 is in use. Whisper Large v3 on Groq left the order."));
         choosing.press(QStringLiteral("Keep as backup"));
         QCOMPARE(choosing.order(rows), (QStringList{deepgram, groq}));
         QCOMPARE(choosing.model(rows, groq), QStringLiteral("whisper-large-v3"));
         choosing.call("removeBackup", speech, groq);
         QCOMPARE(choosing.order(rows), QStringList{deepgram});
-        QCOMPARE(choosing.toast(), QStringLiteral("Whisper Large v3 left the backups."));
+        QCOMPARE(choosing.toast(), QStringLiteral("Whisper Large v3 on Groq left the backups."));
         choosing.press(QStringLiteral("Undo"));
         QCOMPARE(choosing.order(rows), (QStringList{deepgram, groq}));
         QCOMPARE(choosing.model(rows, deepgram), QStringLiteral("nova-3"));
+
+        // Two services running models of one name are told apart.
+        choosing.call("use", speech, groq, QStringLiteral("whisper-large-v3-turbo"));
+        QCOMPARE(choosing.toast(), QStringLiteral("Whisper Large v3 Turbo on Groq is in use. Nova-3 left the order."));
+        choosing.call("addBackup", speech, QStringLiteral("deepinfra"), QStringLiteral("openai/whisper-large-v3-turbo"));
+        QCOMPARE(choosing.toast(), QStringLiteral("Whisper Large v3 Turbo on DeepInfra is a backup."));
     }
 
     // A Local Model chosen before it has downloaded waits: the order stays
