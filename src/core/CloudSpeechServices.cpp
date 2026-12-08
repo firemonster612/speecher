@@ -301,9 +301,13 @@ QList<CloudSpeechService> buildServices()
         // The model is the person's deployment name.
         .models = {{QStringLiteral("gpt-transcribe"), QStringLiteral("GPT Transcribe")}},
         .modelField = QStringLiteral("model"),
-        .languageField = QStringLiteral("language"),
+        // gpt-transcribe's fields, as openai-api's; a deployment of whisper-1
+        // or a gpt-4o model reads `language` and `prompt` instead.
+        .languageField = QStringLiteral("languages[]"),
         .languages = whisperLanguages(),
-        .vocabulary = CloudVocabulary::Prompt,
+        .vocabulary = CloudVocabulary::Terms,
+        .vocabularyField = QStringLiteral("keywords[]"),
+        .forbiddenTermChars = QStringLiteral("<>\r\n"),
         .promptField = QStringLiteral("prompt"),
         // Lists the base models, not the deployments, so not for choosing.
         .checkPath = QStringLiteral("/openai/v1/models"),

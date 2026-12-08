@@ -245,7 +245,9 @@ private slots:
                                 << QStringList{wav, "model=cohere-transcribe-2.0", "language=de"} << text;
         QTest::newRow("azure-openai") << QStringLiteral("azure-openai") << QByteArray("POST /openai/v1/audio/transcriptions")
                                       << QByteArray("api-key: key-azure-openai")
-                                      << QStringList{wav, "model=gpt-transcribe", "language=de", kPrompt} << text;
+                                      << QStringList{wav, "model=gpt-transcribe", "languages[]=de", "keywords[]=Speecher",
+                                                     "keywords[]=Kubernetes, Helm"}
+                                      << text;
         // The model before the file.
         QTest::newRow("together") << QStringLiteral("together") << QByteArray("POST /v1/audio/transcriptions")
                                   << QByteArray("authorization: bearer key-together")
