@@ -7,10 +7,10 @@ import Speecher.Backend
 import Speecher.Wording
 import "pages/services"
 
-// The Services card that fixes one service, over the page that found it
-// can't run, so the person never leaves that page: ChatGPT's or Claude's
-// sign-in, This computer's part for the job, or the job's server. Open
-// Services (or Open This computer) leads to the whole page.
+// The card that fixes one service, over the page that found it can't run,
+// so the person never leaves that page: ChatGPT's or Claude's sign-in, This
+// computer's part for the job, or the job's server. Open Models (or Open
+// This computer) leads to the service's panel on Models.
 // openFor(role, serviceId) opens it.
 T.Popup {
     id: sheet
@@ -28,7 +28,7 @@ T.Popup {
     function openPage() {
         const fromSetup = sheet.contentItem.Window.window?.objectName === "SetupAssistant"
         sheet.close()
-        Navigation.follow(ModelText.cardPage(sheet.serviceId), "", fromSetup ? "setup" : "")
+        Navigation.follow(ModelText.cardPage(sheet.serviceId), "service:" + sheet.card, fromSetup ? "setup" : "")
     }
 
     objectName: "fixSheet"
@@ -87,9 +87,9 @@ T.Popup {
         }
         // Unless the card has its own button there.
         TextLink {
-            objectName: "openServices"
+            objectName: "openModels"
             visible: !(card.item as ComputerSection)?.leadsToPage
-            text: sheet.card === "computer" ? Schema.row("speechLocalModel").actionLabel : Words.openServices
+            text: sheet.card === "computer" ? Schema.row("speechLocalModel").actionLabel : Words.openModels
             onActivated: sheet.openPage()
         }
     }

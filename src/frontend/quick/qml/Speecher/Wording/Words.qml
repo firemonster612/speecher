@@ -105,7 +105,7 @@ QtObject {
     readonly property string disabledInCliproxy: "Disabled in CLI Proxy API"
     readonly property string checkAll: "Check all"
     readonly property string signInAgain: "Sign in again"
-    readonly property string openServices: "Open Services"
+    readonly property string openModels: "Open Models"
     // When a record editor's changes save, said the same way in each: one
     // that saves each change at once, and a form that saves on its button.
     readonly property string savesAsYouGo: "Changes save as you make them."

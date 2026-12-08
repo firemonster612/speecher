@@ -30,6 +30,10 @@ class QuickSettings final : public QObject, public HostSingleton<QuickSettings> 
     QML_SINGLETON
     Q_PROPERTY(QVariantMap values READ values NOTIFY valuesChanged)
     Q_PROPERTY(QVariantMap errors READ errors NOTIFY errorsChanged)
+    // A draft is open (startDraft until saveDraft or dropDraft), so a change
+    // made for the person later, such as Models' pending switch, would land
+    // in setup's draft rather than the saved settings.
+    Q_PROPERTY(bool drafting READ drafting NOTIFY draftingChanged)
 
 public:
     explicit QuickSettings(ApplicationController *controller, QObject *parent = nullptr);
@@ -41,6 +45,7 @@ public:
     // Why a row's last save was refused, by row id, such as a shortcut another
     // app owns; a row with nothing refused is absent.
     QVariantMap errors() const;
+    bool drafting() const { return !m_draftRows.isEmpty(); }
     // Saves one row's value, or keeps it in the draft while one drafts the
     // row. A row this build does not save is refused with a warning in the
     // log. A shortcut row takes the keys ShortcutField records (["Ctrl",
@@ -87,6 +92,7 @@ public:
 signals:
     void valuesChanged();
     void errorsChanged();
+    void draftingChanged();
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;

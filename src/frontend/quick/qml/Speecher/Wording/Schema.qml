@@ -41,6 +41,9 @@ import "schema/updates.js" as Updates
 // computer without it has; without it, its page and search leave it out,
 // and a choice left with one option leaves its row out (available,
 // options).
+// On Models, view names the job's view a row is in (speech or refinement),
+// and panel the service panel that holds it (chatgpt, claude, computer,
+// servers, cliproxy); a search for the row opens both first.
 // Custom rows may also carry wording for their own controls: emptyText and
 // addLabel for lists, disabledHelp for help shown while the row is greyed
 // out, and offHelp for help shown while its switch is off.

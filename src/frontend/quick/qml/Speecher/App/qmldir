@@ -42,3 +42,4 @@ Setup 1.0 setup/setup.js
 ClientWindow 1.0 ClientWindow.qml
 WindowControls 1.0 WindowControls.qml
 TrafficLights 1.0 TrafficLights.qml
+singleton ModelChoice 1.0 ModelChoice.qml

@@ -15,6 +15,7 @@ import Speecher.Theme
 // shows while open (its title, content) leaves it where it is. Tab stays
 // inside; Escape (after an open menu), the close button and a press on the
 // scrim close it, giving focus back to what had it, and say closed().
+// reveal(item) scrolls the content to an item in it, as Page.reveal does.
 // The page hands it every word it shows, closeText (the close button's
 // tooltip) included.
 //   Page { overlay: SidePanel { id: panel; title: …; closeText: Words.shell.close; SettingRow { … } } }
@@ -47,6 +48,13 @@ FocusScope {
         else focus = false
         _returnFocus = null
         closed()
+    }
+    function reveal(item) {
+        const to = Math.max(0, Math.min(item.mapToItem(scroll.contentItem, 0, 0).y - Theme.space6,
+                                        scroll.contentHeight - scroll.height))
+        if (Theme.movement === 0) { scroll.contentY = to; return }
+        scrollTo.to = to
+        scrollTo.restart()
     }
     // The first control in the content, else the close button.
     function _focusFirst() {
@@ -138,6 +146,7 @@ FocusScope {
             Rectangle { anchors.bottom: parent.bottom; x: 1; width: parent.width - 2; height: 1; color: Theme.rule }
         }
 
+        Ease { id: scrollTo; target: scroll; property: "contentY"; duration: Theme.page; curve: Theme.easeInOut }
         Flickable {
             id: scroll
             objectName: "sidePanelScroll"

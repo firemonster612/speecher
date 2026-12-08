@@ -32,9 +32,8 @@ QtObject {
         return ({ codex: "chatgpt", openai: "chatgpt", claude: "claude", anthropic: "claude", local: "computer",
                   endpoint: "servers" })[id] || ""
     }
-    // The page that card is on: This computer's on its own subpage, the
-    // rest on Services.
-    function cardPage(id) { return cardOf(id) === "computer" ? "models" : "services" }
+    // The page that card is on: every service's panel is on Models.
+    function cardPage(id) { return "models" }
     // The row a link to that card lands on, for a role's service.
     function servicesRow(role, id) {
         return ({ chatgpt: "openAiAuthMode", claude: "anthropicAuthMode",
@@ -326,22 +325,6 @@ QtObject {
              : Models.runnersChecked ? "None found. Install and start Ollama, LM Studio or llama-server."
              : "Not checked yet."
     }
-    // How This computer stands, for its row on Services: the cleanup
-    // runner, then the speech models. "Ollama isn't running, no speech
-    // model downloaded."
-    readonly property string computerSummary: {
-        const runner = Models.runners.find(r => r.id === Settings.values.localRunner)
-        const running = Models.runners.filter(r => r.running)
-        const cleanup = runner ? runner.label + (runner.running ? " runs cleanup" : " isn't running")
-                      : running.length ? Words.list(running.map(r => r.label)) + " found, not chosen for cleanup"
-                      : Models.runnersChecked ? "No cleanup runner found" : ""
-        const count = Models.downloaded.length
-        const speech = !localSpeech ? "this build can't run speech models"
-                     : count === 0 ? "no speech model downloaded"
-                     : count === 1 ? "1 speech model downloaded" : count + " speech models downloaded"
-        const line = [cleanup, speech].filter(s => s).join(", ")
-        return line.charAt(0).toUpperCase() + line.slice(1) + "."
-    }
     // A chosen runner that has stopped, as the runner menu lists it.
     function stoppedRunner(label) { return label + " (not running)" }
     // The Ollama pull of the cleanup model suggested here.
@@ -352,4 +335,201 @@ QtObject {
         if (!s.name) return "Cleanup would be slow on this computer. A cloud service or skipping cleanup will feel faster."
         return "Suggested for this computer: " + s.name + ", " + size(s.sizeBytes) + "." + (pull.error ? " " + pull.error : "")
     }
+
+    // The Models page ------------------------------------------------------------
+
+    // The services Models groups its catalog under, each with its provider
+    // id in each job ("" for a job it doesn't do) and the Accounts id of the
+    // sign-in behind it. The ids are cardOf's.
+    readonly property var groups: [
+        { id: "chatgpt", label: "ChatGPT", icon: "openai", speech: "codex", refinement: "openai", account: "openai" },
+        { id: "claude", label: "Claude", icon: "claude", speech: "claude", refinement: "anthropic", account: "anthropic" },
+        { id: "computer", label: "This computer", icon: "cpu", speech: "local", refinement: "local", account: "" },
+        { id: "servers", label: "Your server", icon: "server", speech: "endpoint", refinement: "endpoint", account: "" },
+        { id: "cliproxy", label: "CLI Proxy API", icon: "waypoints", speech: "", refinement: "", account: "cliproxy" }
+    ]
+    function group(id) { return groups.find(g => g.id === id) || groups[0] }
+    // The two views, by job.
+    readonly property var views: [{ id: "speech", label: "Speech to text" }, { id: "refinement", label: "Cleanup" }]
+
+    // The model an entry of a job's order runs, by name: a Local Model's
+    // from the catalog, a cleanup model's from the suggestions, a server's
+    // or runner's as typed, ChatGPT's and Claude's speech model their own;
+    // the service's name where there is no other.
+    function entryName(role, id) {
+        const s = serviceOf(role, id)
+        if (role === "speech" && id === "local") return (catalogModel(Models.localModelChoice) || s).name || s.label
+        if (role === "speech" && id !== "endpoint") return s.models && s.models.length ? s.models[0].name : s.label
+        return role === "speech" ? entry(role, id).model || s.label : refinementModel(id) || s.label
+    }
+    // The model an entry runs, by id: the Local Model speech runs, else
+    // the entry's own ("" for a speech service that names its model).
+    function entryModel(role, id) {
+        if (role === "speech" && id === "local") return Models.localModelChoice
+        return role === "speech" && id !== "endpoint" ? "" : entry(role, id).model || ""
+    }
+
+    // A group's models for a job, as its catalog lists them: [{ key,
+    // service, model, name, note, bars, languages, sizeBytes, local }],
+    // local being a Local Model's catalog entry and pull the cleanup model
+    // Ollama would download. key is where a search for the model lands.
+    // Ratings, languages and sizes are at the grain the Backend has them:
+    // per Local Model, per service for ChatGPT's and Claude's speech, and
+    // for a cleanup model only where it is the one rated.
+    function catalogRows(role, groupId) {
+        const id = group(groupId)[role]
+        if (!id) return []
+        const row = (model, name, more) => Object.assign({
+            key: "model:" + role + "/" + id + (model ? "/" + model : ""), service: id, model: model, name: name,
+            note: "", bars: null, languages: [], sizeBytes: 0, local: null, pull: false }, more || {})
+        // A model typed for the entry that no list has stays listed, so the
+        // entry has its row.
+        const withEntry = rows => {
+            const model = order(role).includes(id) ? entryModel(role, id) : ""
+            return model && !rows.some(r => r.model === model) ? rows.concat([row(model, model)]) : rows
+        }
+        if (role === "speech" && id === "local")
+            return localSpeech ? Models.catalog.map(m => row(m.id, m.name, { note: m.bestFor, bars: bars(m), languages: m.languages,
+                                                                               sizeBytes: m.sizeBytes, local: m })) : []
+        if (role === "speech" && id !== "endpoint") {
+            const s = service(id)
+            return (s.models || []).slice(0, 1).map(m => row("", m.name, { note: m.note, bars: bars(Models.speechRatings[id]),
+                                                                           languages: s.languages || [] }))
+        }
+        if (id === "endpoint") return withEntry(modelChoices(role, id).map(m => row(m.id, m.label)))
+        const rated = Models.refinementRatings[id]
+        const rows = modelChoices(role, id).map(m => row(m.id, m.label, {
+            bars: rated && entry(role, id).model === m.id ? bars(rated) : null }))
+        const s = Models.cleanupSuggestion
+        const offered = id === "local" && Models.offerPull && s.tag && !rows.some(r => r.model === s.tag)
+        return withEntry(offered ? rows.concat([row(s.tag, s.name || s.tag, { sizeBytes: s.sizeBytes, pull: true,
+                                                                              note: suggested })]) : rows)
+    }
+
+    // The service a job runs now: the first that is ready, else the first
+    // while nothing says it can't (not checked yet), else none. Speech's is
+    // DictationStatus's runner, while the first can.
+    function running(role) {
+        const chain = order(role).map(id => serviceOf(role, id))
+        return chain.find(s => s.state === "ready")
+            || (chain.length && ["unknown", ""].includes(chain[0].state) && !chain[0].signInCheckFailure ? chain[0] : null)
+    }
+    // The first service of a job's order can't run now, and Fix opens it.
+    function firstCantRun(role) {
+        const first = order(role)[0]
+        return !!first && (running(role) || { id: "" }).id !== first
+    }
+    // The Order row's help: what runs, and what comes after it.
+    function orderSummary(role) {
+        const ids = order(role)
+        if (!ids.length) return modelsPage.nothingInOrder
+        const names = ids.map(id => entryName(role, id))
+        const run = running(role)
+        if (!firstCantRun(role))
+            return modelsPage.inUseThen(names[0], names.slice(1))
+        const problem = status(serviceOf(role, ids[0]))
+        return run ? modelsPage.takesOver(names[0], problem, entryName(role, run.id))
+                   : modelsPage.cantRun(names[0], problem)
+    }
+    // A group's state in words, beside its name: the sign-in's for ChatGPT,
+    // Claude and CLI Proxy API, the service's for a group in the job's
+    // order; warning tone only while the order holds the service. { text,
+    // tone, busy }.
+    function groupState(role, groupId) {
+        const g = group(groupId)
+        const id = g[role]
+        const inOrder = !!id && order(role).includes(id)
+        const account = g.account ? Accounts.services.find(s => s.id === g.account) : null
+        if (inOrder && !account) {
+            const p = serviceOf(role, id)
+            return { text: status(p), tone: States.tone(p.state), busy: false }
+        }
+        if (account) {
+            const unused = !inOrder && !(groupId === "cliproxy" && account.inUse)
+            return { text: groupId === "cliproxy" && !account.inUse ? modelsPage.notInUse : Words.signInStates[account.state] || "",
+                     tone: unused ? "neutral" : States.tone(account.state), busy: States.busy(account.state) }
+        }
+        if (groupId === "computer") return { text: modelsPage.noAccount, tone: "neutral", busy: false }
+        const p = serviceOf(role, id)
+        return { text: p.state === "noServer" ? modelsPage.notSetUp : status(p), tone: "neutral", busy: false }
+    }
+    // What a job's order says of a group's service in its panel: "Speech to
+    // text: Parakeet 0.6B, in use", or that none of its models is used.
+    function usedFor(role, groupId) {
+        const id = group(groupId)[role]
+        const place = order(role).indexOf(id)
+        const job = views.find(v => v.id === role).label
+        if (place < 0) return modelsPage.unused(job)
+        const run = running(role)
+        const where = run && run.id === id ? modelsPage.inUse : place === 0 ? modelsPage.cantRunShort : modelsPage.backup(place)
+        return job + ": " + entryName(role, id) + ", " + where.toLowerCase()
+    }
+    // What a search finds on Models: each service by name, opening its
+    // panel, and each model of the catalog, landing on its row.
+    function searchEntries() {
+        const services = groups.map(g => ({ type: "service", id: "service:" + g.id, page: "models", label: g.label,
+                                            keywords: "service account sign in " + (g.speech ? serviceOf("speech", g.speech).label : "") }))
+        const models = []
+        for (const v of views)
+            for (const g of groups)
+                for (const r of catalogRows(v.id, g.id))
+                    models.push({ type: "model", id: r.key, page: "models", section: g.label, label: r.name,
+                                  keywords: v.label + " model " + r.model + " " + r.note })
+        return services.concat(models)
+    }
+
+    // The page's own words.
+    readonly property var modelsPage: ({
+        orderLabel: "Order",
+        editOrder: "Edit order",
+        done: "Done",
+        nothingInOrder: "Nothing in the order yet. Pick a model below.",
+        inUseThen: (first, rest) => first + " in use. " + (rest.length ? "Then " + Words.list(rest) + "." : "No backups."),
+        takesOver: (first, problem, other) => first + ": " + problem.charAt(0).toLowerCase() + problem.slice(1) + ". " + other + " takes over.",
+        cantRun: (first, problem) => first + " can't run: " + problem.charAt(0).toLowerCase() + problem.slice(1) + ".",
+        // While a choice waits for its model to be ready.
+        next: (name, how) => "Next: " + name + ", " + how,
+        checkingSignIn: "checking sign-in…",
+        cancelNext: "Don't switch",
+        cleanupOff: "Clean up my words is off, so cleanup uses none of these.",
+        turnOn: "Turn it on",
+        catalogTitle: { speech: "All speech models", refinement: "All cleanup models" },
+        catalogCaption: "Press a service's name for its account and options.",
+        columns: { ratings: "Ratings", languages: "Languages", size: "Download" },
+        noAccount: "No account needed",
+        notSetUp: "Not set up",
+        notInUse: "Not in use",
+        unused: job => "None of its models is used for " + job.toLowerCase() + ".",
+        noModels: "No models listed for this job yet.",
+        serverEmpty: "Add your server's address and test it, and Speecher lists its models here.",
+        cliproxyLine: "Signs in to ChatGPT and Claude through a CLI Proxy API server. Their models stay listed under them.",
+        setUp: "Set up",
+        // A row's action and its state.
+        use: "Use",
+        downloadAndUse: "Download and use",
+        checkAndUse: "Check sign-in and use",
+        inUse: "In use",
+        firstInOrder: "First in order",
+        cantRunShort: "Can't run",
+        backup: n => "Backup " + n,
+        // A row's menu.
+        addBackup: "Add as backup",
+        removeBackup: "Remove from backups",
+        useAsModel: service => "Use as " + service + "'s model",
+        download: "Download",
+        cancelDownload: "Cancel download",
+        deleteDownload: "Delete download",
+        // What a change to an order says, in its toast.
+        nowInUse: name => name + " is in use.",
+        leftOrder: (name, old) => name + " is in use. " + old + " left the order.",
+        keepAsBackup: "Keep as backup",
+        isFirstBackup: name => name + " is the first backup.",
+        isBackup: name => name + " is a backup.",
+        leftBackups: name => name + " left the backups.",
+        isModelOf: (name, service) => name + " is " + service + "'s model.",
+        reordered: "The backups are in a new order.",
+        restored: "The order is back as it was.",
+        notDownloaded: (name, why) => name + " didn't download" + (why ? ": " + why.replace(/\.$/, "") : "") + ".",
+        notReady: (service, why) => service + " can't run yet: " + why.charAt(0).toLowerCase() + why.slice(1) + "."
+    })
 }

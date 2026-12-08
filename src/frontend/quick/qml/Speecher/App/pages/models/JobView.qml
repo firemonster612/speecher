@@ -1,0 +1,86 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import Speecher.Theme
+import Speecher.Controls
+import Speecher.Backend
+import Speecher.Wording
+import Speecher.App
+import "../speech"
+
+// One job's view on Models, speech or cleanup: its order, the Spoken
+// Language for speech, then every model that can do the job, grouped by
+// service. While Clean up my words is off the cleanup view says so, and
+// still shows the order and the models.
+Column {
+    id: view
+
+    // "speech" or "refinement".
+    required property string role
+    // A group's heading, a Fix or a Set up asks for the service's panel.
+    signal panelRequested(string groupId)
+
+    readonly property var t: ModelText.modelsPage
+
+    objectName: role + "View"
+    width: parent ? parent.width : 0
+    spacing: Theme.sectionGap
+
+    Reveal {
+        open: view.role === "refinement" && Settings.values.refinementEnabled === false
+        Card {
+            width: parent.width
+            Notice {
+                objectName: "cleanupOff"
+                inset: Theme.rowInset
+                text: view.t.cleanupOff
+                actionText: view.t.turnOn
+                onAction: Navigation.follow(Schema.row("refinementEnabled").page, "refinementEnabled")
+            }
+        }
+    }
+
+    OrderCard {
+        role: view.role
+        onPanelRequested: service => view.panelRequested(ModelText.cardOf(service))
+    }
+
+    Loader {
+        width: parent.width
+        active: view.role === "speech"
+        sourceComponent: Column {
+            spacing: Theme.sectionGap
+            SpokenLanguageSection { accuracyShown: false }
+            // Vocabulary's key terms help the service hear names, so it is a
+            // click away from here.
+            Section {
+                SettingRow {
+                    title: Schema.page("vocabulary").title
+                    help: Library.speechVocabularyText
+                    Button { text: Library.openVocabulary; size: "small"; onClicked: Navigation.follow("vocabulary") }
+                }
+            }
+        }
+    }
+
+    Section {
+        title: view.t.catalogTitle[view.role]
+        caption: view.t.catalogCaption
+        plain: true
+        Column {
+            width: parent.width
+            spacing: Theme.space5
+            Repeater {
+                model: ModelText.groups
+                ServiceGroup {
+                    required property var modelData
+                    role: view.role
+                    groupId: modelData.id
+                    onPanelRequested: view.panelRequested(modelData.id)
+                    onLanguagesRequested: (at, codes) => languages.show(at, codes)
+                }
+            }
+        }
+    }
+
+    LanguageList { id: languages; objectName: view.role + "Languages" }
+}

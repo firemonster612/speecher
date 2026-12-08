@@ -1042,7 +1042,7 @@ private slots:
         QString error;
         QVERIFY(!engine->load(QStringLiteral("/nonexistent.gguf"), {QStringLiteral("rocm"), {}}, &error));
         QCOMPARE(error, QStringLiteral("ROCm is not available on this computer. Choose where the model "
-                                       "runs in Services › This computer."));
+                                       "runs in Models › This computer."));
         QVERIFY(engine->runsOnDescription().isEmpty());
     }
 
@@ -1508,7 +1508,7 @@ private slots:
         QVERIFY(failed.wait(2000));
         const SpeechFailure failure = failed.first().at(0).value<SpeechFailure>();
         QCOMPARE(failure.attemptId, quint64(7));
-        QVERIFY(failure.message.contains(QStringLiteral("Services › This computer")));
+        QVERIFY(failure.message.contains(QStringLiteral("Models › This computer")));
         QCOMPARE(failure.kind, ProviderFailureKind::Unavailable);
     }
 #endif

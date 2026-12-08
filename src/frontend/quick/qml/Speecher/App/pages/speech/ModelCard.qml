@@ -181,7 +181,7 @@ Card {
                         size: "small"
                         variant: "primary"
                         text: ModelText.useModel
-                        onClicked: Models.use(card.entry.id)
+                        onClicked: ModelChoice.choose("speech", "local", card.entry.id)
                     }
                 }
                 Item {

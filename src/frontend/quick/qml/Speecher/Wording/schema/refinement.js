@@ -16,7 +16,7 @@ var rows = [
           { id: "strong_polish", label: "High" }
       ],
       keywords: "level strength light medium high polish" },
-    { id: "refinementServices", page: "refinement", section: "Services, in order", kind: "custom",
+    { id: "refinementServices", page: "models", view: "refinement", section: "Services, in order", kind: "custom",
       label: "Services, in order",
       help: "Speecher uses the first one that works. If none does, your words are pasted as spoken. Each service's model is chosen here; a writing profile can pick its own.",
       addLabel: "Add a service", addHelp: "Used when the ones above are unavailable.",

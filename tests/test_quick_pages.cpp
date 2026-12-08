@@ -292,6 +292,20 @@ private:
     ShortcutBinding m_shortcut;
 };
 
+// Opens Models on a service's panel (chatgpt, claude, computer, servers,
+// cliproxy), as its name in the catalog does, and returns the panel once it
+// shows, or null.
+QQuickItem *openServicePanel(QQuickWindow *main, QuickNavigation *navigation, const QString &group)
+{
+    navigation->goToRow(QStringLiteral("models"), QStringLiteral("service:") + group);
+    QQuickItem *panel = nullptr;
+    QTest::qWaitFor([&] {
+        panel = findItem(main->contentItem(), QStringLiteral("servicePanel"));
+        return panel && panel->property("shown").toBool();
+    });
+    return panel && panel->property("shown").toBool() ? panel : nullptr;
+}
+
 // This platform, but a Recording's microphone and system audio are fakes
 // the test drives, so the Recordings page and the pill can be seen in each
 // state of a real recording. With shortcuts set, its desktop gives global
@@ -500,7 +514,7 @@ private slots:
                                         std::pair{QStringLiteral("microphoneAccess"), QStringLiteral("audio")},
                                         std::pair{QStringLiteral("otherAppsProfile"), QStringLiteral("writing")},
                                         std::pair{QStringLiteral("appsPasteDifferently"), QStringLiteral("pasting")},
-                                        std::pair{QStringLiteral("speechEndpointUrl"), QStringLiteral("services")},
+                                        std::pair{QStringLiteral("speechEndpointUrl"), QStringLiteral("models")},
                                         std::pair{QStringLiteral("pressPasteKeys"), QStringLiteral("pasting")},
                                         std::pair{QStringLiteral("recordingFolder"), QStringLiteral("recordings")},
                                         std::pair{QStringLiteral("recordingAutoStop"), QStringLiteral("recordings")},
@@ -564,9 +578,15 @@ private slots:
                                       .contains(std::pair{QStringLiteral("microphoneTiming"), QStringLiteral("Settings › Audio")}));
                           QVERIFY(searchResults(search, QStringLiteral("audio before you speak"))
                                       .contains(std::pair{QStringLiteral("preRollMs"), QStringLiteral("Settings › Audio › Microphone timing")}));
-                          // Services is a page of its own, with no path.
-                          QVERIFY(searchResults(search, QStringLiteral("services"))
-                                      .contains(std::pair{QStringLiteral("services"), QString()}));
+                          // Models is a page of its own, with no path; it finds
+                          // each service, which opens its panel, and each model,
+                          // under its service.
+                          QVERIFY(searchResults(search, QStringLiteral("models"))
+                                      .contains(std::pair{QStringLiteral("models"), QString()}));
+                          QVERIFY(searchResults(search, QStringLiteral("claude"))
+                                      .contains(std::pair{QStringLiteral("service:claude"), QStringLiteral("Models")}));
+                          QVERIFY(searchResults(search, QStringLiteral("deepgram"))
+                                      .contains(std::pair{QStringLiteral("model:speech/claude"), QStringLiteral("Models, Claude")}));
                       }});
         steps.append({QStringLiteral("close search"), [search] { QMetaObject::invokeMethod(search, "close"); }});
         // History with a dictation open, then a file's entry, then the
@@ -604,15 +624,34 @@ private slots:
         // For review, a speech service's Fix sheet over Speech to text, then
         // Apps with an app's editor open, then with Add app's picker open.
         if (!captureDir().isEmpty()) {
-            steps.append({QStringLiteral("speech fix sheet"), [navigation, main] {
-                              navigation->go(QStringLiteral("speech"));
-                              QQuickItem *fix = nullptr;
-                              QTRY_VERIFY((fix = findItem(main->contentItem(), QStringLiteral("fix_endpoint"))));
-                              QMetaObject::invokeMethod(fix, "clicked");
+            // Models: both views, Edit order open, a model's menu, each
+            // service's panel, and a row as a narrow window lays it out.
+            const auto modelsPage = [main] { return findItem(main->contentItem(), QStringLiteral("modelsPage")); };
+            steps.append({QStringLiteral("models cleanup view"), [navigation, &modelsPage] {
+                              navigation->go(QStringLiteral("models"));
+                              QTRY_VERIFY(modelsPage());
+                              modelsPage()->setProperty("view", QStringLiteral("refinement"));
                           }});
-            steps.append({QStringLiteral("close fix sheet"), [main] {
-                              QObject *sheet = main->findChild<QObject *>(QStringLiteral("fixSheet"));
-                              if (sheet) QMetaObject::invokeMethod(sheet, "close");
+            steps.append({QStringLiteral("models edit order"), [main, &modelsPage] {
+                              modelsPage()->setProperty("view", QStringLiteral("speech"));
+                              QQuickItem *edit = findItem(main->contentItem(), QStringLiteral("speechEditOrder"));
+                              QVERIFY(edit);
+                              QMetaObject::invokeMethod(edit, "clicked");
+                          }});
+            steps.append({QStringLiteral("models menu"), [main] {
+                              QQuickItem *edit = findItem(main->contentItem(), QStringLiteral("speechEditOrder"));
+                              QMetaObject::invokeMethod(edit, "clicked");
+                              QQuickItem *row = findItem(main->contentItem(), QStringLiteral("modelRow_model:speech/codex"));
+                              QVERIFY(row);
+                              QMetaObject::invokeMethod(findItem(row, QStringLiteral("modelMenu")), "clicked");
+                          }});
+            for (const char *group : {"chatgpt", "claude", "computer", "servers", "cliproxy"}) {
+                steps.append({QStringLiteral("models panel ") + QLatin1String(group), [main, navigation, group] {
+                                  QVERIFY(openServicePanel(main, navigation, QLatin1String(group)));
+                              }});
+            }
+            steps.append({QStringLiteral("close models panel"), [main] {
+                              QMetaObject::invokeMethod(findItem(main->contentItem(), QStringLiteral("servicePanel")), "close");
                           }});
             // Writing: each section as its jump bar scrolls to it, a
             // profile in the side panel, an app's editor, the App Types
@@ -716,9 +755,11 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(main));
         auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
         QVERIFY(navigation);
-        navigation->go(QStringLiteral("speech"));
+        // Claude's own speech choices are in its panel.
+        QQuickItem *panel = openServicePanel(main, navigation, QStringLiteral("claude"));
+        QVERIFY(panel);
         QQuickItem *picker = nullptr;
-        QTRY_VERIFY((picker = findItem(main->contentItem(), QStringLiteral("serviceLanguage_claude"))));
+        QTRY_VERIFY((picker = findItem(panel, QStringLiteral("serviceLanguage_claude"))));
         const QVariantMap first =
             picker->property("options").value<QJSValue>().toVariant().toList().value(0).toMap();
         QCOMPARE(first.value(QStringLiteral("id")).toString(), QString());
@@ -779,7 +820,7 @@ private slots:
         QObject *serviceLanguages = nullptr;
 
         runSteps({
-            {QStringLiteral("speech page"), [navigation] { navigation->go(QStringLiteral("speech")); }},
+            {QStringLiteral("models page"), [navigation] { navigation->go(QStringLiteral("models")); }},
             {QStringLiteral("open the picker"), [&] {
                  picker = main->findChild<QObject *>(QStringLiteral("languageSelect_spokenLanguage"));
                  QVERIFY(picker);
@@ -823,8 +864,9 @@ private slots:
                  QCOMPARE(language(), QStringLiteral("fo"));
                  QCOMPARE(picker->property("currentId").toString(), QStringLiteral("fo"));
 
-                 QQuickItem *codexLanguages = findItem(main->contentItem(), QStringLiteral("languages_codex"));
-                 serviceLanguages = main->findChild<QObject *>(QStringLiteral("serviceLanguages"));
+                 QQuickItem *codexLanguages = findItem(findItem(main->contentItem(), QStringLiteral("modelRow_model:speech/codex")),
+                                                       QStringLiteral("modelLanguages"));
+                 serviceLanguages = main->findChild<QObject *>(QStringLiteral("speechLanguages"));
                  QVERIFY(codexLanguages);
                  QVERIFY(serviceLanguages);
                  QCOMPARE(codexLanguages->property("link").toString(), QStringLiteral("67 languages"));
@@ -950,6 +992,13 @@ private slots:
                                        std::pair{"updates", "about"}}) {
             navigation.go(QLatin1String(old));
             QCOMPARE(navigation.dialogPage(), QLatin1String(now));
+        }
+        // Speech to text, Services and This computer are Models now.
+        for (const char *old : {"speech", "services", "models"}) {
+            navigation.go(QStringLiteral("home"));
+            navigation.go(QLatin1String(old));
+            QCOMPARE(navigation.current(), QStringLiteral("models"));
+            QCOMPARE(navigation.dialogPage(), QString());
         }
         navigation.go(QStringLiteral("nowhere"));
         QCOMPARE(navigation.current(), QStringLiteral("home"));
@@ -1380,6 +1429,12 @@ private slots:
         QTest::keyClick(main, Qt::Key_Return);
         const QString fix = status->property("fixPage").toString();
         QCOMPARE(QuickNavigation::isDialogPage(fix) ? navigation->dialogPage() : navigation->current(), fix);
+        // No server URL is set: the foot opens Your server's panel on Models.
+        QCOMPARE(fix, QStringLiteral("models"));
+        QCOMPARE(status->property("fixRow").toString(), QStringLiteral("service:servers"));
+        QQuickItem *panel = nullptr;
+        QTRY_VERIFY((panel = findItem(main->contentItem(), QStringLiteral("servicePanel"))) && panel->property("shown").toBool());
+        QTRY_VERIFY(schemaRow(panel, QStringLiteral("speechEndpointUrl")));
     }
 
     // Home's Your setup card writes each setting it copies, through the
@@ -1557,7 +1612,7 @@ private slots:
         QTRY_VERIFY(opener->hasActiveFocus());
     }
 
-    // Accounts shows the API key row only while the OpenAI auth mode is the
+    // ChatGPT's panel shows the API key row only while the OpenAI auth mode is the
     // key saved in Speecher.
     void accountsShowsTheApiKeyRowForItsAuthMode()
     {
@@ -1569,9 +1624,10 @@ private slots:
         QVERIFY(main);
         auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
         QVERIFY(navigation);
-        navigation->go(QStringLiteral("services"));
+        QQuickItem *panel = openServicePanel(main, navigation, QStringLiteral("chatgpt"));
+        QVERIFY(panel);
         QQuickItem *row = nullptr;
-        QTRY_VERIFY((row = findItem(main->contentItem(), QStringLiteral("openAiApiKeyRow"))));
+        QTRY_VERIFY((row = findItem(panel, QStringLiteral("openAiApiKeyRow"))));
         QVERIFY(!row->property("shown").toBool());
         QuickSettings(&controller).set(QStringLiteral("openAiAuthMode"), QStringLiteral("settings"));
         QTRY_VERIFY(row->property("shown").toBool());
@@ -1581,7 +1637,8 @@ private slots:
 
     // CLI Proxy API is a way to sign in to ChatGPT or Claude: the card that
     // signs in through it chooses its account, and the directory and server
-    // both share show once, in a section of their own.
+    // both share show under it, never in the card; CLI Proxy API's own panel
+    // holds them too.
     void cliProxyRowsShowOnceForBothServices()
     {
         ApplicationController controller(true);
@@ -1592,10 +1649,11 @@ private slots:
         QVERIFY(main);
         auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
         QVERIFY(navigation);
-        navigation->go(QStringLiteral("services"));
+        QQuickItem *panel = openServicePanel(main, navigation, QStringLiteral("chatgpt"));
+        QVERIFY(panel);
         QQuickItem *card = nullptr;
-        QTRY_VERIFY((card = findItem(main->contentItem(), QStringLiteral("chatgptCard"))));
-        QQuickItem *shared = findItem(main->contentItem(), QStringLiteral("cliproxySection"));
+        QTRY_VERIFY((card = findItem(panel, QStringLiteral("chatgptSignIn"))));
+        QQuickItem *shared = findItem(panel, QStringLiteral("signInCliproxy"));
         QVERIFY(shared);
         QQuickItem *account = schemaRow(card, QStringLiteral("openAiCliproxyAccount"));
         QVERIFY(account);
@@ -1607,18 +1665,20 @@ private slots:
         QVERIFY(shared->parentItem()->parentItem()->property("open").toBool());
         QVERIFY(schemaRow(shared, QStringLiteral("cliproxyOauthDir")));
         QVERIFY(schemaRow(shared, QStringLiteral("cliproxyBaseUrl")));
-        // Neither card has a copy of them.
-        QQuickItem *claude = findItem(main->contentItem(), QStringLiteral("claudeCard"));
-        QVERIFY(claude);
-        for (QQuickItem *signIn : {card, claude}) {
-            QVERIFY(!schemaRow(signIn, QStringLiteral("cliproxyOauthDir")));
-            QVERIFY(!schemaRow(signIn, QStringLiteral("cliproxyBaseUrl")));
-        }
+        // The card has no copy of them.
+        QVERIFY(!schemaRow(card, QStringLiteral("cliproxyOauthDir")));
+        QVERIFY(!schemaRow(card, QStringLiteral("cliproxyBaseUrl")));
+
+        panel = openServicePanel(main, navigation, QStringLiteral("cliproxy"));
+        QVERIFY(panel);
+        QTRY_VERIFY(schemaRow(findItem(panel, QStringLiteral("cliproxySection")), QStringLiteral("cliproxyOauthDir")));
+        QVERIFY(!findItem(panel, QStringLiteral("chatgptSignIn")));
     }
 
-    // This computer is configured in one place, its own page, which holds the
-    // cleanup runner beside the speech models; Services leaves it out.
-    void thisComputerIsOnePage()
+    // This computer is configured in one place, its panel on Models, which
+    // holds the cleanup runner beside the speech models; ChatGPT's leaves it
+    // out.
+    void thisComputerIsOnePanel()
     {
         ApplicationController controller(true);
         TrayIcon tray(&controller);
@@ -1630,13 +1690,16 @@ private slots:
         auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
         QVERIFY(navigation);
 
-        navigation->go(QStringLiteral("services"));
-        QTRY_VERIFY(schemaRow(main, QStringLiteral("openAiAuthMode")));
-        QVERIFY(!schemaRow(main, QStringLiteral("localRunner")));
+        QQuickItem *panel = openServicePanel(main, navigation, QStringLiteral("chatgpt"));
+        QVERIFY(panel);
+        QTRY_VERIFY(schemaRow(panel, QStringLiteral("openAiAuthMode")));
+        QVERIFY(!schemaRow(panel, QStringLiteral("localRunner")));
 
-        navigation->go(QStringLiteral("models"));
-        QTRY_VERIFY(schemaRow(main, QStringLiteral("localRunner")));
-        QVERIFY(schemaRow(main, QStringLiteral("localRunnerDetect")));
+        panel = openServicePanel(main, navigation, QStringLiteral("computer"));
+        QVERIFY(panel);
+        QTRY_VERIFY(schemaRow(panel, QStringLiteral("localRunner")));
+        QVERIFY(schemaRow(panel, QStringLiteral("localRunnerDetect")));
+        QVERIFY(!schemaRow(panel, QStringLiteral("openAiAuthMode")));
     }
 
     // A link to another page, such as Privacy & data's Change in Apps, offers the
@@ -1676,18 +1739,17 @@ private slots:
         // Going anywhere else forgets it, and a search jump is not a link.
         navigation->follow(QStringLiteral("models"));
         QCOMPARE(navigation->returnTo(), QStringLiteral("privacy"));
-        navigation->goToRow(QStringLiteral("writing"), QStringLiteral("yourRules"));
+        navigation->goToRow(QStringLiteral("models"), QStringLiteral("refinementServices"));
         QCOMPARE(navigation->returnTo(), QString());
-        navigation->follow(QStringLiteral("services"));
-        QCOMPARE(navigation->returnTo(), QStringLiteral("writing"));
+        navigation->follow(QStringLiteral("vocabulary"));
+        QCOMPARE(navigation->returnTo(), QStringLiteral("models"));
         navigation->go(QStringLiteral("home"));
         QCOMPARE(navigation->returnTo(), QString());
     }
 
-    // A speech service in the order that can't run offers Fix, which opens
-    // its Services card in a sheet over the page; Open Services in the sheet
-    // follows to the whole page, from setup too, whose way back is to setup.
-    void aFixSheetOpensTheServicesCard()
+    // While the first speech service can't run, Models' Order row offers
+    // Fix, which opens that service's panel over the page.
+    void aFixOpensTheServicesPanel()
     {
         ApplicationController controller(true);
         QuickSettings(&controller).set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("endpoint")}));
@@ -1699,23 +1761,17 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(main));
         auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
         QVERIFY(navigation);
-        navigation->go(QStringLiteral("speech"));
+        navigation->go(QStringLiteral("models"));
         QQuickItem *fix = nullptr;
-        // No server URL is set, which Services fixes.
-        QTRY_VERIFY((fix = findItem(main->contentItem(), QStringLiteral("fix_endpoint"))) && fix->isVisible());
+        // No server URL is set, which its panel fixes.
+        QTRY_VERIFY((fix = findItem(main->contentItem(), QStringLiteral("speechOrderFix"))) && fix->isVisible());
         QMetaObject::invokeMethod(fix, "clicked");
-        QObject *sheet = nullptr;
-        QTRY_VERIFY((sheet = main->findChild<QObject *>(QStringLiteral("fixSheet"))) && sheet->property("opened").toBool());
-        QCOMPARE(sheet->property("card").toString(), QStringLiteral("servers"));
-        QTRY_VERIFY(schemaRow(main->contentItem(), QStringLiteral("speechEndpointUrl")));
-        QCOMPARE(navigation->current(), QStringLiteral("speech"));
-
-        QQuickItem *openServices = nullptr;
-        QTRY_VERIFY((openServices = findItem(main->contentItem(), QStringLiteral("openServices"))));
-        QMetaObject::invokeMethod(openServices, "activated");
-        QCOMPARE(navigation->current(), QStringLiteral("services"));
-        QCOMPARE(navigation->returnTo(), QStringLiteral("speech"));
-        QTRY_VERIFY(!sheet->property("visible").toBool());
+        QQuickItem *panel = findItem(main->contentItem(), QStringLiteral("servicePanel"));
+        QVERIFY(panel);
+        QTRY_VERIFY(panel->property("shown").toBool());
+        QCOMPARE(panel->property("title").toString(), QStringLiteral("Your server"));
+        QTRY_VERIFY(schemaRow(panel, QStringLiteral("speechEndpointUrl")));
+        QCOMPARE(navigation->current(), QStringLiteral("models"));
     }
 
     void setupsServicesLinkReturnsToSetup_data()
@@ -1723,7 +1779,7 @@ private slots:
         QTest::addColumn<QString>("service");
         QTest::addColumn<QString>("link");
         QTest::addColumn<QString>("page");
-        QTest::newRow("server") << QStringLiteral("endpoint") << QStringLiteral("openServices") << QStringLiteral("services");
+        QTest::newRow("server") << QStringLiteral("endpoint") << QStringLiteral("openModels") << QStringLiteral("models");
 #ifdef SPEECHER_WITH_LOCAL_SPEECH
         // No model is downloaded, so the card's own button leads there.
         QTest::newRow("this computer") << QStringLiteral("local") << QStringLiteral("openLocalModels") << QStringLiteral("models");
@@ -1773,7 +1829,7 @@ private slots:
         QCOMPARE(navigation->returnTo(), QString());
         QVERIFY(setup->isVisible());
 
-        navigation->follow(QStringLiteral("services"), QStringLiteral("anthropicAuthMode"), QStringLiteral("setup"));
+        navigation->follow(QStringLiteral("models"), QStringLiteral("anthropicAuthMode"), QStringLiteral("setup"));
         QCOMPARE(navigation->returnTo(), QStringLiteral("setup"));
         setup->close();
         QTRY_COMPARE(navigation->returnTo(), QString());
@@ -1805,9 +1861,10 @@ private slots:
         QVERIFY(main);
         auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
         QVERIFY(navigation);
-        navigation->go(QStringLiteral("services"));
+        QQuickItem *panel = openServicePanel(main, navigation, QStringLiteral("chatgpt"));
+        QVERIFY(panel);
         QQuickItem *card = nullptr;
-        QTRY_VERIFY((card = findItem(main->contentItem(), QStringLiteral("chatgptCard"))));
+        QTRY_VERIFY((card = findItem(panel, QStringLiteral("chatgptSignIn"))));
         QQuickItem *mode = schemaRow(card, QStringLiteral("openAiAuthMode"));
         QVERIFY(mode);
         QTRY_VERIFY(mode->property("note").toString().startsWith(QStringLiteral("Using API key from the environment.")));
@@ -1946,7 +2003,7 @@ private slots:
     }
 
     // A search result for a row on another page, such as the speech
-    // server's URL among Your servers, lands on the row; keypad Enter picks
+    // server's URL in Your server's panel on Models, lands on the row; keypad Enter picks
     // a result as Return does.
     void searchLandsOnARowOfAnotherPage()
     {
@@ -1971,18 +2028,21 @@ private slots:
         }
         QTest::keyClick(main, Qt::Key_Enter, Qt::KeypadModifier);
 
-        QTRY_COMPARE(navigation->current(), QStringLiteral("services"));
+        // In Your server's panel on Models, which opens for it.
+        QTRY_COMPARE(navigation->current(), QStringLiteral("models"));
+        QQuickItem *panel = nullptr;
+        QTRY_VERIFY((panel = findItem(main->contentItem(), QStringLiteral("servicePanel"))) && panel->property("shown").toBool());
         QQuickItem *row = nullptr;
-        QTRY_VERIFY((row = schemaRow(main, QStringLiteral("speechEndpointUrl"))));
+        QTRY_VERIFY((row = schemaRow(panel, QStringLiteral("speechEndpointUrl"))));
         QTRY_VERIFY(row->isVisible() && row->height() > 0);
         // Landed, which clears the pending row, then scrolled into the window.
         QTRY_COMPARE(navigation->pendingRow(), QString());
         QTRY_VERIFY(row->mapToScene(QPointF(0, 0)).y() >= 0 && row->mapToScene(QPointF(0, row->height())).y() <= main->height());
     }
 
-    // Add service lists the services not in the order with their ratings,
-    // so they can be compared before one is added.
-    void addServiceShowsTheRatings()
+    // Models' catalog shows each speech service's ratings on its model's
+    // row, so they can be compared before one is chosen.
+    void theCatalogShowsTheRatings()
     {
         ApplicationController controller(true);
         QuickSettings(&controller).set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("codex")}));
@@ -1993,16 +2053,43 @@ private slots:
         QVERIFY(main);
         auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
         QVERIFY(navigation);
-        navigation->go(QStringLiteral("speech"));
+        navigation->go(QStringLiteral("models"));
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = findItem(main->contentItem(), QStringLiteral("modelRow_model:speech/claude"))));
+        const QVariantList bars = row->property("entry").value<QJSValue>().toVariant().toMap().value(QStringLiteral("bars")).toList();
+        QCOMPARE(bars.size(), 2);
+        QCOMPARE(bars.first().toMap().value(QStringLiteral("label")).toString(), QStringLiteral("Accuracy"));
+        QVERIFY(bars.first().toMap().value(QStringLiteral("value")).toDouble() > 0);
+    }
+
+    // A search for a refinement service's thinking lands on the cleanup
+    // order on Models, which opens the Cleanup view for it.
+    void searchLandsOnTheServiceOrder()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        auto *search = main->findChild<QObject *>(QStringLiteral("searchPalette"));
+        QVERIFY(navigation && search);
+        QMetaObject::invokeMethod(search, "open");
+        const auto results = searchResults(search, QStringLiteral("thinking"));
+        QVERIFY(std::any_of(results.cbegin(), results.cend(),
+                            [](const auto &result) { return result.first == QStringLiteral("refinementServices"); }));
+        QMetaObject::invokeMethod(search, "close");
+
+        navigation->goToRow(QStringLiteral("models"), QStringLiteral("refinementServices"));
+        QQuickItem *page = nullptr;
+        QTRY_VERIFY((page = findItem(main->contentItem(), QStringLiteral("modelsPage"))));
+        QTRY_COMPARE(page->property("view").toString(), QStringLiteral("refinement"));
         QQuickItem *order = nullptr;
-        QTRY_VERIFY((order = findItem(main->contentItem(), QStringLiteral("speechServiceOrder"))));
-        const QVariantList available = order->property("available").value<QJSValue>().toVariant().toList();
-        const auto claude = std::find_if(available.cbegin(), available.cend(), [](const QVariant &option) {
-            return option.toMap().value(QStringLiteral("id")).toString() == QLatin1String("claude");
-        });
-        QVERIFY(claude != available.cend());
-        const QString help = claude->toMap().value(QStringLiteral("help")).toString();
-        QVERIFY2(help.startsWith(QLatin1String("Accuracy ")) && help.contains(QLatin1String("out of 10.")), qPrintable(help));
+        QTRY_VERIFY((order = findItem(main->contentItem(), QStringLiteral("refinementOrderCard"))));
+        QTRY_VERIFY(order->isVisible() && order->height() > 0);
+        QTRY_COMPARE(navigation->pendingRow(), QString());
     }
 
     // A search for a row whose section is hidden on purpose, such as the
@@ -2550,30 +2637,30 @@ private slots:
                  QMetaObject::invokeMethod(pasting, "chosen", Q_ARG(QString, QStringLiteral("own")));
                  QTRY_VERIFY(findItem(main->contentItem(), QStringLiteral("stepSwitch_press")));
              }},
-            {QStringLiteral("This computer's model picker with nothing downloaded"), [&] {
-                 navigation->go(QStringLiteral("speech"));
-                 QTRY_VERIFY((model = [&]() -> QQuickItem * {
-                     QList<QQuickItem *> items{main->contentItem()};
-                     while (!items.isEmpty()) {
-                         QQuickItem *item = items.takeLast();
-                         items += item->childItems();
-                         if (item->objectName() == QLatin1String("serviceModel") && item->property("service").toString() == QLatin1String("local")) {
-                             return item->property("item").value<QQuickItem *>();
+            {QStringLiteral("a model's menu on Models"), [&] {
+                 navigation->go(QStringLiteral("models"));
+                 QQuickItem *row = nullptr;
+                 QTRY_VERIFY((row = findItem(main->contentItem(), QStringLiteral("modelRow_model:speech/codex"))));
+                 QTRY_VERIFY((model = findItem(row, QStringLiteral("modelMenu"))) && model->isVisible());
+                 QObject *menu = nullptr;
+                 QVERIFY(QMetaObject::invokeMethod(model, "clicked"));
+                 QTRY_VERIFY((menu = [model]() -> QObject * {
+                     for (QObject *child : model->children()) {
+                         if (child->property("opened").toBool()) {
+                             return child;
                          }
                      }
                      return nullptr;
                  }()));
-                 QVERIFY(!model->property("emptyText").toString().isEmpty());
-                 QVERIFY(QMetaObject::invokeMethod(popupOf(model), "open"));
-                 QTRY_VERIFY(popupOf(model)->property("opened").toBool());
-                 QVERIFY(popupOf(model)->property("height").toReal() > 40);
+                 const QList<QQuickItem *> items = rows(menu);
+                 QVERIFY(!items.isEmpty());
+                 for (QQuickItem *item : items) {
+                     QVERIFY2(!item->isVisible() || item->width() >= item->implicitWidth(),
+                              qPrintable(QStringLiteral("%1 is cut short").arg(item->property("text").toString())));
+                 }
+                 QMetaObject::invokeMethod(menu, "close");
              }},
         }, main);
-        // A failed step leaves the rest, and the model picker, unreached.
-        if (QTest::currentTestFailed()) {
-            return;
-        }
-        QVERIFY(QMetaObject::invokeMethod(popupOf(model), "close"));
     }
 
     // A saved App is found by its name or what it is recognized by, and the

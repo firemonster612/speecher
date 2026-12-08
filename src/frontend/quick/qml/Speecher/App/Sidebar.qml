@@ -137,6 +137,19 @@ Item {
                     variant: "small"
                     tone: DictationStatus.warns ? "warning" : "secondary"
                 }
+                // A model chosen on Models that waits for its download or
+                // sign-in check.
+                Reveal {
+                    open: DictationStatus.next.length > 0
+                    Txt {
+                        objectName: "dictationNextLine"
+                        width: parent.width
+                        text: DictationStatus.next
+                        variant: "small"
+                        tone: "secondary"
+                        elide: Text.ElideRight
+                    }
+                }
             }
             HoverHandler { id: statusHover; cursorShape: Qt.PointingHandCursor }
             TapHandler { id: statusTap; onTapped: sidebar._openStatus() }

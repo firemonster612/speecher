@@ -16,10 +16,12 @@ QtObject {
     required property Item target
     signal landed(string rowId)
 
+    // Scrolls the side panel the target is in, else its page.
     function _land() {
         let p = target.parent
-        while (p && !(p as Page)) p = p.parent
-        if (p) (p as Page).reveal(target)
+        while (p && !(p as SidePanel) && !(p as Page)) p = p.parent
+        if (p as SidePanel) (p as SidePanel).reveal(target)
+        else if (p) (p as Page).reveal(target)
         const rowId = Navigation.pendingRow
         Navigation.pendingRow = ""
         landed(rowId)

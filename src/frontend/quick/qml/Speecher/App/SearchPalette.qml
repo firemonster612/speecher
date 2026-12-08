@@ -22,7 +22,7 @@ FocusScope {
     property bool shown: false
     property alias query: input.text
     readonly property var results: query.trim().length
-        ? Schema.search(query, 40, need => System[need], _apps.concat(_vocabulary, _library)).concat(_historyResult)
+        ? Schema.search(query, 40, need => System[need], _apps.concat(_vocabulary, _library, _models)).concat(_historyResult)
         : _suggestions
     // While History holds words or keeps text, the last result looks for the
     // query in what was said, landing on History with it typed in its search
@@ -58,6 +58,9 @@ FocusScope {
         type: "rule", id: "rule:" + r.id, page: "writing", section: Schema.row("yourRules").section,
         label: r.name, keywords: "rule " + r.instruction
     })))
+    // Models' services, opening their panels, and every model of its
+    // catalog, landing on its row (service:<group>, model:<job>/<service>/<model>).
+    readonly property var _models: shown ? ModelText.searchEntries() : []
     // How many results are pages and settings: Search History is an offer
     // to look elsewhere, not a match, so it is never counted.
     readonly property int _matches: results.filter(r => r.type !== "history").length

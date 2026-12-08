@@ -15,6 +15,8 @@ const QHash<QString, QString> &QuickNavigation::aliases()
         {QStringLiteral("refinement"), QStringLiteral("writing")},
         {QStringLiteral("profiles"), QStringLiteral("writing")},
         {QStringLiteral("apps"), QStringLiteral("writing")},
+        {QStringLiteral("speech"), QStringLiteral("models")},
+        {QStringLiteral("services"), QStringLiteral("models")},
     };
     return table;
 }
@@ -28,8 +30,7 @@ const QStringList &QuickNavigation::mainPages()
 {
     static const QStringList pages{
         QStringLiteral("home"),       QStringLiteral("history"),  QStringLiteral("transcribe"), QStringLiteral("recordings"),
-        QStringLiteral("writing"),    QStringLiteral("vocabulary"), QStringLiteral("speech"),   QStringLiteral("services"),
-        QStringLiteral("models"),
+        QStringLiteral("writing"),    QStringLiteral("vocabulary"), QStringLiteral("models"),
     };
     return pages;
 }

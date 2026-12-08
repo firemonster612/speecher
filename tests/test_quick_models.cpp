@@ -98,6 +98,85 @@ void placeDownloaded(ApplicationController &controller, const QString &id)
     emit controller.localSetup()->changed();
 }
 
+// Takes a model placeDownloaded put there away again.
+void removeDownloaded(ApplicationController &controller, const QString &id)
+{
+    QFile::remove(controller.localModelStore()->modelPath(*findLocalModel(id)));
+    emit controller.localSetup()->changed();
+}
+
+// Models' ModelChoice over the real Settings and Models, with the last toast
+// it posted and a way to press that toast's buttons.
+struct Choosing {
+    // The key rows read Accounts, whose keyring reads fail at once here.
+    struct KeyringTimeout {
+        KeyringTimeout() { qputenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT", "1"); }
+        ~KeyringTimeout() { qunsetenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT"); }
+    } keyring;
+    ApplicationController controller{true};
+    QuickLibrary::ControllerScope library{&controller};
+    // System's Settings is the one QML reads, made last.
+    test::SystemSingletons system{&controller};
+    QuickSettings &settings = system.settings;
+    QuickModels models{&controller, &settings};
+    QuickAccounts accounts{&controller};
+    QuickNavigation navigation{nullptr};
+    QQmlEngine engine;
+    std::unique_ptr<QObject> harness;
+    QObject *choice = nullptr;
+
+    Choosing()
+    {
+        QQmlComponent component(&engine);
+        component.setData(R"(
+import QtQuick
+import Speecher.App
+import Speecher.Controls
+QtObject {
+    id: harness
+    readonly property QtObject choice: ModelChoice
+    property var toast: null
+    readonly property string toastText: toast ? toast.text : ""
+    readonly property Connections posts: Connections {
+        target: Toaster
+        function onPosted(posted) { harness.toast = posted }
+    }
+    function press(text) { harness.toast.actions.find(a => a.text === text).action() }
+}
+)",
+                          QUrl());
+        harness.reset(component.create());
+        if (!harness) {
+            qWarning().noquote() << component.errorString();
+            return;
+        }
+        choice = harness->property("choice").value<QObject *>();
+    }
+    // Calls one of ModelChoice's functions, which take each argument as a
+    // QVariant.
+    template <typename... Args>
+    void call(const char *method, const Args &...args)
+    {
+        QVERIFY(QMetaObject::invokeMethod(choice, method, QArgument<QVariant>("QVariant", QVariant(args))...));
+    }
+    void press(const QString &button) { QVERIFY(QMetaObject::invokeMethod(harness.get(), "press", Q_ARG(QVariant, button))); }
+    QString toast() const { return harness->property("toastText").toString(); }
+    QStringList order(const QString &row) const { return test::servicesOf(settings.values().value(row)); }
+    QString model(const QString &row, const QString &service) const
+    {
+        for (const QVariant &item : settings.values().value(row).toList()) {
+            if (item.toMap().value(QStringLiteral("service")).toString() == service) {
+                return item.toMap().value(QStringLiteral("model")).toString();
+            }
+        }
+        return {};
+    }
+    QVariantMap pending(const QString &role) const
+    {
+        return choice->property("pending").value<QJSValue>().toVariant().toMap().value(role).toMap();
+    }
+};
+
 // The step in setup's choices with this id.
 QVariantMap setupStep(QObject *choices, const QString &id)
 {
@@ -518,6 +597,131 @@ private slots:
         QVERIFY(pulled.count() >= 2);
     }
 
+    // Use on Models puts the model first and the old first leaves the
+    // order. Keep as backup puts it back as the first backup, and Undo puts
+    // back the exact order Use replaced, models and all.
+    void useReplacesTheFirstAndUndoPutsItBack()
+    {
+        Choosing choosing;
+        QVERIFY(choosing.choice);
+        const QString claude = QStringLiteral("claude");
+        const QString codex = QStringLiteral("codex");
+        const QString endpoint = QStringLiteral("endpoint");
+        const QString rows = QStringLiteral("speechServices");
+        choosing.settings.set(rows, test::serviceOrder({claude, codex, endpoint}));
+
+        choosing.call("use", QStringLiteral("speech"), endpoint, QStringLiteral("whisper-1"));
+        QCOMPARE(choosing.order(rows), (QStringList{endpoint, codex}));
+        QCOMPARE(choosing.model(rows, endpoint), QStringLiteral("whisper-1"));
+        QCOMPARE(choosing.toast(), QStringLiteral("whisper-1 is in use. Deepgram Nova 3 left the order."));
+        choosing.press(QStringLiteral("Keep as backup"));
+        QCOMPARE(choosing.order(rows), (QStringList{endpoint, claude, codex}));
+        QCOMPARE(choosing.toast(), QStringLiteral("Deepgram Nova 3 is the first backup."));
+        choosing.press(QStringLiteral("Undo"));
+        QCOMPARE(choosing.order(rows), (QStringList{claude, codex, endpoint}));
+        QCOMPARE(choosing.model(rows, endpoint), QString());
+
+        // Use of the first service's own model leaves no one out.
+        choosing.call("use", QStringLiteral("speech"), claude, QString());
+        QCOMPARE(choosing.order(rows), (QStringList{claude, codex, endpoint}));
+        QCOMPARE(choosing.toast(), QStringLiteral("Deepgram Nova 3 is in use."));
+    }
+
+    // Each other choice writes the order it names: Use as the service's
+    // model keeps the backup's place, Remove from backups takes it out but
+    // never the last, Add as backup appends, Edit order moves, and each
+    // toast's Undo puts the order back.
+    void eachChoiceWritesItsOrder()
+    {
+        Choosing choosing;
+        QVERIFY(choosing.choice);
+        const QString openai = QStringLiteral("openai");
+        const QString anthropic = QStringLiteral("anthropic");
+        const QString endpoint = QStringLiteral("endpoint");
+        const QString rows = QStringLiteral("refinementServices");
+        const QString role = QStringLiteral("refinement");
+        const QString haiku = choosing.models.anthropicModels().last().toMap().value(QStringLiteral("id")).toString();
+        const QString otherGpt = choosing.models.openAiModels().last().toMap().value(QStringLiteral("id")).toString();
+        choosing.settings.set(rows, test::serviceOrder({openai, anthropic}));
+
+        choosing.call("setModel", role, anthropic, haiku);
+        QCOMPARE(choosing.order(rows), (QStringList{openai, anthropic}));
+        QCOMPARE(choosing.model(rows, anthropic), haiku);
+        choosing.call("removeBackup", role, anthropic);
+        QCOMPARE(choosing.order(rows), QStringList{openai});
+        choosing.call("removeBackup", role, openai);
+        QCOMPARE(choosing.order(rows), QStringList{openai});
+        choosing.call("addBackup", role, endpoint, QStringLiteral("qwen3:8b"));
+        QCOMPARE(choosing.order(rows), (QStringList{openai, endpoint}));
+        QCOMPARE(choosing.model(rows, endpoint), QStringLiteral("qwen3:8b"));
+        QCOMPARE(choosing.toast(), QStringLiteral("qwen3:8b is a backup."));
+        choosing.call("use", role, openai, otherGpt);
+        QCOMPARE(choosing.order(rows), (QStringList{openai, endpoint}));
+        QCOMPARE(choosing.model(rows, openai), otherGpt);
+
+        choosing.call("reorder", role, QStringList{endpoint, openai});
+        QCOMPARE(choosing.order(rows), (QStringList{endpoint, openai}));
+        QCOMPARE(choosing.toast(), QStringLiteral("qwen3:8b is in use."));
+        choosing.press(QStringLiteral("Undo"));
+        QCOMPARE(choosing.order(rows), (QStringList{openai, endpoint}));
+        QCOMPARE(choosing.model(rows, openai), otherGpt);
+    }
+
+    // A Local Model chosen before it has downloaded waits: the order stays
+    // as it was until the download is done, then the model is first.
+    // Choosing another replaces it, Don't switch drops it, and so does
+    // setup's draft opening, rather than drafting it.
+    void aChoiceWaitsForItsDownload()
+    {
+        Choosing choosing;
+        QVERIFY(choosing.choice);
+        const QString claude = QStringLiteral("claude");
+        const QString local = QStringLiteral("local");
+        const QString rows = QStringLiteral("speechServices");
+        const QString speech = QStringLiteral("speech");
+        const QString download = QStringLiteral("download");
+        const QString small = QStringLiteral("moonshine-small");
+        const QString medium = QStringLiteral("moonshine-medium");
+        const QString nano = QStringLiteral("cohere-2-nano");
+        const auto cleanUp = qScopeGuard([&choosing, &small, &medium, &nano] {
+            for (const QString &id : {small, medium, nano}) {
+                removeDownloaded(choosing.controller, id);
+            }
+        });
+        choosing.settings.set(rows, test::serviceOrder({claude}));
+
+        choosing.call("hold", speech, local, small, download);
+        QCOMPARE(choosing.pending(speech).value(QStringLiteral("model")).toString(), small);
+        QVariant next;
+        QVERIFY(QMetaObject::invokeMethod(choosing.choice, "nextLine", Q_RETURN_ARG(QVariant, next), Q_ARG(QVariant, speech)));
+        QVERIFY2(next.toString().startsWith(QStringLiteral("Next: Moonshine")), qPrintable(next.toString()));
+        choosing.call("hold", speech, local, medium, download);
+        QCOMPARE(choosing.pending(speech).value(QStringLiteral("model")).toString(), medium);
+
+        // The one it replaced finishes as downloaded, and nothing changes.
+        placeDownloaded(choosing.controller, small);
+        QCOMPARE(choosing.order(rows), QStringList{claude});
+        QVERIFY(!choosing.pending(speech).isEmpty());
+        placeDownloaded(choosing.controller, medium);
+        QCOMPARE(choosing.order(rows).join(u','), local);
+        QCOMPARE(choosing.settings.values().value(QStringLiteral("speechLocalModel")).toString(), medium);
+        QVERIFY(choosing.pending(speech).isEmpty());
+        QVERIFY2(choosing.toast().endsWith(QStringLiteral(" is in use. Deepgram Nova 3 left the order.")), qPrintable(choosing.toast()));
+
+        choosing.call("hold", speech, local, nano, download);
+        choosing.call("cancel", speech);
+        QVERIFY(choosing.pending(speech).isEmpty());
+        placeDownloaded(choosing.controller, nano);
+        QCOMPARE(choosing.settings.values().value(QStringLiteral("speechLocalModel")).toString(), medium);
+        removeDownloaded(choosing.controller, nano);
+
+        choosing.call("hold", speech, local, nano, download);
+        choosing.settings.startDraft({rows});
+        QVERIFY(choosing.pending(speech).isEmpty());
+        placeDownloaded(choosing.controller, nano);
+        QCOMPARE(choosing.settings.values().value(QStringLiteral("speechLocalModel")).toString(), medium);
+    }
+
     // The pages and setup steps that read Models load over the C++ one
     // without a warning, so every property they read exists. On a page that
     // chooses a provider, choosing its fallback is one save, which takes it
@@ -527,10 +731,9 @@ private slots:
         QTest::addColumn<QString>("page");
         QTest::addColumn<QString>("order");
         QTest::addColumn<QString>("orderRow");
-        QTest::newRow("pages/SpeechPage") << QStringLiteral("pages/SpeechPage") << QStringLiteral("speechServiceOrder")
+        QTest::newRow("pages/ModelsPage") << QStringLiteral("pages/ModelsPage") << QStringLiteral("speechModelOrder")
                                           << QStringLiteral("speechServices");
-        for (const char *page : {"pages/WritingPage", "pages/ServicesPage", "pages/ModelsPage", "setup/TranscriptionStep",
-                                 "setup/RefinementStep"}) {
+        for (const char *page : {"pages/WritingPage", "setup/TranscriptionStep", "setup/RefinementStep"}) {
             QTest::newRow(page) << QString::fromLatin1(page) << QString() << QString();
         }
     }

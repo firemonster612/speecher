@@ -34,15 +34,9 @@ var pages = [
     { id: "vocabulary", title: "Vocabulary", icon: "book-a", file: "VocabularyPage.qml",
       subtitle: "Words Speecher spells your way, phrases that become exact text, and corrections it learned from your edits. Each can be limited to some writing profiles or apps.",
       keywords: "words names spelling corrections replacements snippets terms dictionary learned" },
-    { id: "speech", title: "Speech to text", icon: "audio-lines", file: "SpeechPage.qml",
-      subtitle: "The services that turn your voice into text, in the order Speecher tries them.",
-      keywords: "transcription service provider language fallback order server whisper" },
-    { id: "services", title: "Services", icon: "key-round", file: "ServicesPage.qml",
-      subtitle: "The services Speecher can use, and how it signs in to each. Keys are kept in your system keychain.",
-      keywords: "accounts sign in login openai anthropic chatgpt claude api key cli proxy this computer local server endpoint" },
-    { id: "models", title: "This computer", icon: "cpu", file: "ModelsPage.qml",
-      subtitle: "Speech models and the cleanup runner on this computer, with no account and no network once set up.",
-      keywords: "local models offline download whisper gpu acceleration runner ollama lm studio llama-server" },
+    { id: "models", title: "Models", icon: "cpu", file: "ModelsPage.qml",
+      subtitle: "Every model Speecher can use, and the accounts behind them. Pick one to use it; Speecher tries each job's order first to last.",
+      keywords: "speech to text transcription cleanup services accounts sign in login openai anthropic chatgpt claude api key cli proxy local offline download whisper parakeet this computer server endpoint runner ollama lm studio llama-server gpu acceleration fallback backup order" },
 
     { id: "general", title: "General", icon: "settings-2", dialog: true, file: "GeneralPage.qml",
       subtitle: "How Speecher starts and looks, and copying your settings to your phone.",
@@ -78,4 +72,4 @@ var pages = [
 ];
 
 var aliases = { dictation: "shortcuts", feedback: "popup", microphone: "audio", appearance: "general", updates: "about",
-                refinement: "writing", profiles: "writing", apps: "writing" };
+                refinement: "writing", profiles: "writing", apps: "writing", speech: "models", services: "models" };

@@ -42,20 +42,16 @@ QtObject {
         : speechState === "checking" ? ModelText.checking
         : speechService ? ModelText.status(speechService) : t.noSpeech
 
-    // The model a speech service runs, by name: a Local Model's from the
-    // catalog, a server's as typed, ChatGPT's and Claude's own; the
-    // service's name where there is no other.
-    function modelName(serviceId) {
-        const service = ModelText.service(serviceId)
-        if (serviceId === "local") return (ModelText.catalogModel(Models.localModelChoice) || service).name || service.label
-        if (serviceId === "endpoint") return ModelText.entry("speech", serviceId).model || service.label
-        return service.models.length ? service.models[0].name : service.label
-    }
+    // The model a speech service runs, by name.
+    function modelName(serviceId) { return ModelText.entryName("speech", serviceId) }
     // The model dictation uses now, or would once it can run.
     readonly property string model: speechService ? modelName(speechService.id) : t.noSpeech
     // How far the chosen Local Model has downloaded, 0 to 1, or -1 while it
     // isn't downloading.
     readonly property real downloadProgress: Models.downloads[Models.localModelChoice] ?? -1
+    // The speech model a choice on Models waits for, and how far it is:
+    // "Next: Parakeet 0.6B, 40%", or empty.
+    readonly property string next: ModelChoice.nextLine("speech")
 
     // Problems -------------------------------------------------------------------
 
@@ -78,8 +74,13 @@ QtObject {
         : problems.pasting ? t.cantPaste
         : problems.noShortcut ? t.noShortcut : speechStatus
     readonly property bool warns: problems.speech || settingsProblem || takesOver
-    // The page, and the row on it, that fixes what stateLine says.
+    // The page, and the row on it, that fixes what stateLine says: the
+    // panel of the speech service that can't run, or the speech order.
     readonly property string fixPage: !problems.speech && problems.pasting ? "pasting"
-        : !problems.speech && problems.noShortcut ? "shortcuts" : "speech"
-    readonly property string fixRow: fixPage === "shortcuts" ? "globalShortcut" : ""
+        : !problems.speech && problems.noShortcut ? "shortcuts" : "models"
+    readonly property string fixRow: fixPage === "shortcuts" ? "globalShortcut"
+        : fixPage === "pasting" ? ""
+        : first && ModelText.firstCantRun("speech") && ModelText.cardOf(first.id) ? "service:" + ModelText.cardOf(first.id)
+        : "speechServices"
 }
+
