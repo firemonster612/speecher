@@ -185,6 +185,7 @@ public:
     std::unique_ptr<Session> openSession(std::function<bool()> shouldAbort, QString *error) override;
 
     bool timesSegments() const { return m_timesSegments; }
+    bool dropsFillers() const { return m_dropsFillers; }
     const QStringList &languages() const { return m_languages; }
 
 private:
@@ -193,6 +194,9 @@ private:
     LocalRunsOn m_runsOn;
     bool m_streams = false;
     bool m_timesSegments = false;
+    // The model can leave out fillers, repetitions and false starts (Cohere
+    // Transcribe 2), which dictation wants.
+    bool m_dropsFillers = false;
     // The language codes the loaded model declares.
     QStringList m_languages;
 };
@@ -240,6 +244,7 @@ bool TranscribeEngine::load(const QString &modelPath, const LocalRunsOn &runsOn,
     const bool knowsCapabilities = transcribe_model_get_capabilities(m_model, &capabilities) == TRANSCRIBE_OK;
     m_streams = knowsCapabilities && capabilities.supports_streaming;
     m_timesSegments = knowsCapabilities && capabilities.max_timestamp_kind == TRANSCRIBE_TIMESTAMPS_SEGMENT;
+    m_dropsFillers = transcribe_model_supports(m_model, TRANSCRIBE_FEATURE_TRANSCRIPT_STYLE);
     m_languages.clear();
     for (int index = 0; knowsCapabilities && index < capabilities.n_languages; ++index) {
         m_languages.append(QString::fromUtf8(capabilities.languages[index]));
@@ -257,6 +262,7 @@ void TranscribeEngine::unload()
     m_runsOn = {};
     m_streams = false;
     m_timesSegments = false;
+    m_dropsFillers = false;
 }
 
 bool TranscribeEngine::isLoaded(const QString &modelPath, const LocalRunsOn &runsOn) const
@@ -349,6 +355,9 @@ std::optional<QString> TranscribeSession::run(const QByteArray &pcm16,
     transcribe_run_params params;
     transcribe_run_params_init(&params);
     params.timestamps = timed ? TRANSCRIBE_TIMESTAMPS_SEGMENT : TRANSCRIBE_TIMESTAMPS_NONE;
+    if (m_engine.dropsFillers()) {
+        params.transcript_style = TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN;
+    }
     const QByteArray language = languageHint(spokenLanguage);
     params.language = language.isEmpty() ? nullptr : language.constData();
     const transcribe_status status = transcribe_run(m_session, pcm.data(), int(pcm.size()), &params);
