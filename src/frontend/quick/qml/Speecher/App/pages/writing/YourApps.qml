@@ -32,7 +32,9 @@ Section {
     function _row(isType, value) { return { id: (isType ? "apptype:" : "appentry:") + value.id, isType: isType, value: value } }
     readonly property var apps: Apps.entries.filter(e => !e.titleOnly && _found(e.name)).map(e => _row(false, e))
     readonly property var titled: Apps.entries.filter(e => e.titleOnly && _found(e.name)).map(e => _row(false, e))
-    readonly property var types: Apps.types.filter(o => _found(Library.appType(o.id).label)).map(o => _row(true, o))
+    // A type is found by its name or by an app detected in it.
+    readonly property var types: Apps.types.filter(o => _found(Library.appType(o.id).label) || detectedIn(o.id).some(a => _found(a.name)))
+        .map(o => _row(true, o))
     readonly property bool nothingFound: query.length > 0 && !apps.length && !titled.length && !types.length
     // While finding, the types that match show without opening the fold.
     readonly property bool typesShown: typesOpen || (query.length > 0 && types.length > 0)

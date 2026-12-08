@@ -2669,9 +2669,10 @@ private slots:
 
     // "Writes with" on an App's row saves its profile without opening the
     // row. The find field narrows the Apps by name and shows the App Types
-    // that match; with nothing found it offers Other apps, which opens that
-    // type. The App Types fold opens and closes on a press. A new type
-    // clears the field, so its open row shows.
+    // that match, by name or by an app detected in them; with nothing found
+    // it offers Other apps, which opens that type. The App Types fold opens
+    // and closes on a press. A new type clears the field, so its open row
+    // shows.
     void writesWithAndTheFindField()
     {
         ApplicationController controller(true);
@@ -2683,6 +2684,10 @@ private slots:
             draft.apps.apps = {foo, bar};
             return true;
         });
+        DictationRecord seen;
+        seen.appName = QStringLiteral("Wave Browser");
+        seen.applicationId = QStringLiteral("org.example.Wave");
+        controller.seenApps()->record(seen);
         TrayIcon tray(&controller);
         QuickFrontEnd ui(&controller, &tray);
         ui.showMainWindow();
@@ -2717,10 +2722,14 @@ private slots:
         QTRY_VERIFY(!findItem(main->contentItem(), barRow));
         QTRY_VERIFY(shown(QStringLiteral("apptype:browser")));
         QVERIFY(!findItem(main->contentItem(), QStringLiteral("apptype:terminal")));
-
-        find->setProperty("text", QStringLiteral("zzz"));
         QQuickItem *openOther = findItem(main->contentItem(), QStringLiteral("openOtherApps"));
         QVERIFY(openOther);
+        find->setProperty("text", QStringLiteral("wave"));
+        QTRY_VERIFY(shown(QStringLiteral("apptype:browser")));
+        QTest::qWait(kSettleMs);
+        QVERIFY(!openOther->isVisible());
+
+        find->setProperty("text", QStringLiteral("zzz"));
         QTRY_VERIFY(openOther->isVisible());
         QVERIFY(QMetaObject::invokeMethod(openOther, "clicked"));
         QTRY_COMPARE(find->property("text").toString(), QString());
