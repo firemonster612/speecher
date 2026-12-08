@@ -90,11 +90,10 @@ Page {
                 tone: "secondary"
                 wrapMode: Text.WordWrap
             }
-            LevelCards {
-                id: levelCards
+            OptionCards {
                 objectName: "levelCards"
                 width: parent.width
-                options: [{ id: "off", label: T.text.off, help: T.text.offHelp, sample: Library.cleanupSamples.none }]
+                options: [{ id: "off", label: T.text.off, help: T.text.offHelp, sample: Library.cleanupSamples.none, sampleTone: "secondary" }]
                     .concat(Schema.row("cleanupLevel").options.map(o => ({
                         id: o.id, label: o.label, help: Library.cleanupLevels.find(l => l.id === o.id).help,
                         sample: Library.cleanupSamples[o.id] })))

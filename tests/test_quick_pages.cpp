@@ -3159,7 +3159,7 @@ private slots:
         QTRY_VERIFY((cards = findItem(main->contentItem(), QStringLiteral("levelCards"))));
         QCOMPARE(cards->property("currentId").toString(), QStringLiteral("balanced"));
         const auto choose = [cards](const QString &id) {
-            QQuickItem *card = findItem(cards, QStringLiteral("levelCard_") + id);
+            QQuickItem *card = findItem(cards, QStringLiteral("optionCard_") + id);
             QVERIFY(card);
             QVERIFY(QMetaObject::invokeMethod(card, "activated"));
         };
