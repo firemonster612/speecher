@@ -44,7 +44,7 @@ FocusScope {
     onVisibleChanged: if (!visible) { stack.clear(T.StackView.Immediate); _page = ""; _fold = "" }
 
     onShownChanged: shown ? _open() : _close()
-    Component.onCompleted: if (shown) _open()
+    Component.onCompleted: if (shown) { _open(); _sync() }
     Connections {
         target: Navigation
         // After every go, goToRow and follow, once the page and the row are set.
@@ -52,7 +52,6 @@ FocusScope {
     }
     function _open() {
         _returnFocus = Window.activeFocusItem
-        _sync()
         // On the panel, so Tab goes on to the list without a focus ring on
         // a page that was clicked.
         panel.forceActiveFocus()
@@ -65,8 +64,8 @@ FocusScope {
     }
     // Shows the page Navigation asks for, in the fold the row it lands on is
     // in, or the fold asked for by its id, which has no row to land on.
-    // Asked for without a row, the page showing keeps its fold, and the page
-    // the dialog closed on opens again in the fold it showed.
+    // Asked for without a row, the page shows without a fold, except the
+    // page the dialog closed on, which opens again in the fold it showed.
     function _sync() {
         const page = Navigation.dialogPage
         const row = Navigation.pendingRow
@@ -79,7 +78,7 @@ FocusScope {
         } else if (holding && holding.page === page) {
             fold = holding
         } else if (!row) {
-            fold = Schema.fold(page === _page ? _fold : _page === "" && page === _last.page ? _last.fold : "")
+            fold = Schema.fold(_page === "" && page === _last.page ? _last.fold : "")
         }
         // Where the computer lacks what a fold needs, its rows are the page's.
         stack.show(page, fold && Schema.available(fold, need => System[need]) ? fold.id : "")

@@ -1237,7 +1237,7 @@ private slots:
     // place, under the way back, which returns to the page, as Escape does;
     // Escape on the page closes the dialog. A row in a fold lands in it, the
     // gear opens the fold the dialog closed on, and the page's own entry in
-    // the list leaves it.
+    // the list or its search result leaves it.
     void aFoldOpensInThePagesPlace()
     {
         ApplicationController controller(true);
@@ -1298,6 +1298,12 @@ private slots:
         QMetaObject::invokeMethod(navEntry(main, QStringLiteral("audio")), "activated");
         QCOMPARE(fold(), QString());
         QCOMPARE(navigation->dialogPage(), QStringLiteral("audio"));
+
+        // So does the page's search result.
+        navigation->goToRow(QStringLiteral("audio"), QStringLiteral("microphoneTiming"));
+        QCOMPARE(fold(), QStringLiteral("microphoneTiming"));
+        navigation->go(QStringLiteral("audio"));
+        QCOMPARE(fold(), QString());
     }
 
     // Where the desktop gives shortcuts, Shortcuts is one card of them, with
