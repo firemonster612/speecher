@@ -88,23 +88,10 @@ FocusScope {
         else focus = false
         _returnFocus = null
     }
+    Keys.onEscapePressed: close()
     // Tab and Shift+Tab move through the palette's own controls, wrapping
     // around instead of reaching the window behind.
-    function _tab(forward) {
-        let next = Window.activeFocusItem
-        do next = next.nextItemInFocusChain(forward)
-        while (next && !_inside(next))
-        if (next) next.forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason)
-    }
-    function _inside(item) {
-        for (let p = item; p; p = p.parent) if (p === card) return true
-        return false
-    }
-    Keys.onEscapePressed: close()
-    // Shortcuts, because the focused control moves focus on Tab itself
-    // before the key could reach a handler here.
-    Shortcut { sequences: ["Tab"]; enabled: root.shown; onActivated: root._tab(true) }
-    Shortcut { sequences: ["Backtab", "Shift+Tab", "Shift+Backtab"]; enabled: root.shown; onActivated: root._tab(false) }
+    FocusTrap { id: trap; scope: card; enabled: root.shown }
 
     function activate(index) {
         const r = results[index]
@@ -135,7 +122,7 @@ FocusScope {
     }
     Rectangle { anchors.fill: parent; color: Theme.scrim }
     // A tap outside the card closes the palette; one on the card does not.
-    TapHandler { onTapped: point => { if (!root._inside(root.childAt(point.position.x, point.position.y))) root.close() } }
+    TapHandler { onTapped: point => { if (!trap.inside(root.childAt(point.position.x, point.position.y))) root.close() } }
 
     Item {
         id: card
