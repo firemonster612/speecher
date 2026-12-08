@@ -4982,9 +4982,10 @@ private:
             };
             const auto timeOpening = [&](const QString &name, const std::function<void()> &prepare,
                                          const std::function<void()> &open, const std::function<bool()> &done) {
-                QList<qint64> call, frame, settled, cpu;
+                QList<qint64> call, frame, settled, cpu, reads;
                 for (int round = 0; round < 3; ++round) {
                     prepare();
+                    const quint64 readsBefore = controller.settings()->snapshotsRead();
                     const qint64 cpuStart = scrollCpuUs();
                     const qint64 start = clock.nsecsElapsed();
                     open();
@@ -4994,13 +4995,15 @@ private:
                     QVERIFY2(QTest::qWaitFor(done, 10000), qPrintable(name));
                     settled.append(clock.nsecsElapsed() - start);
                     cpu.append((scrollCpuUs() - cpuStart) * 1000);
+                    reads.append(qint64(controller.settings()->snapshotsRead() - readsBefore) * 1'000'000);
                 }
                 qInfo().noquote() << "TOTAL open" << name << "ms p50/max: in call" << ScrollRun::percentiles(call).section(u'/', 0, 0)
                                   << ScrollRun::percentiles(call).section(u'/', 3) << "first frame"
                                   << ScrollRun::percentiles(frame).section(u'/', 0, 0) << ScrollRun::percentiles(frame).section(u'/', 3)
                                   << "done" << ScrollRun::percentiles(settled).section(u'/', 0, 0)
                                   << ScrollRun::percentiles(settled).section(u'/', 3) << "CPU"
-                                  << ScrollRun::percentiles(cpu).section(u'/', 0, 0);
+                                  << ScrollRun::percentiles(cpu).section(u'/', 0, 0) << "settings reads"
+                                  << ScrollRun::percentiles(reads).section(u'/', 3).toDouble();
             };
             for (const char *name : {"home", "history", "writing", "models", "vocabulary"}) {
                 // From another page each time.
