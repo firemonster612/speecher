@@ -617,7 +617,8 @@ QtObject {
     function searchEntries() {
         const services = _everyGroup.map(g => ({
             type: "service", id: "service:" + g.id, page: "models", label: g.label,
-            keywords: "service account sign in " + (g.panel === "cloud" ? "cloud speech API key" : g.speech ? serviceOf("speech", g.speech).label : "") }))
+            keywords: "service account sign in " + (g.panel === "cloud" ? "cloud speech API key " + cloud(g.id).searchWords
+                                                    : g.speech ? serviceOf("speech", g.speech).label : "") }))
         const models = []
         for (const v of views)
             for (const g of groups)

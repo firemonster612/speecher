@@ -33,6 +33,7 @@ QList<CloudSpeechService> buildServices()
     services.append({
         .id = QStringLiteral("openai-api"),
         .label = QStringLiteral("OpenAI API"),
+        .searchWords = QStringLiteral("ChatGPT GPT"),
         .baseUrl = QStringLiteral("https://api.openai.com"),
         .path = QStringLiteral("/v1/audio/transcriptions"),
         .models = {{QStringLiteral("gpt-transcribe"), QStringLiteral("GPT Transcribe")}},
@@ -55,6 +56,7 @@ QList<CloudSpeechService> buildServices()
     services.append({
         .id = QStringLiteral("groq"),
         .label = QStringLiteral("Groq"),
+        .searchWords = QStringLiteral("Whisper"),
         .baseUrl = QStringLiteral("https://api.groq.com"),
         .path = QStringLiteral("/openai/v1/audio/transcriptions"),
         .models = {{QStringLiteral("whisper-large-v3-turbo"), QStringLiteral("Whisper Large v3 Turbo")},
@@ -74,6 +76,7 @@ QList<CloudSpeechService> buildServices()
     services.append({
         .id = QStringLiteral("deepgram"),
         .label = QStringLiteral("Deepgram"),
+        .searchWords = QStringLiteral("Nova"),
         .style = CloudRequestStyle::RawAudio,
         .baseUrl = QStringLiteral("https://api.deepgram.com"),
         .path = QStringLiteral("/v1/listen?smart_format=true"),
@@ -98,6 +101,7 @@ QList<CloudSpeechService> buildServices()
     services.append({
         .id = QStringLiteral("assemblyai"),
         .label = QStringLiteral("AssemblyAI"),
+        .searchWords = QStringLiteral("Assembly Universal"),
         .style = CloudRequestStyle::AudioWithConfig,
         .baseUrl = QStringLiteral("https://dictation.assemblyai.com"),
         .path = QStringLiteral("/v1/transcribe"),
@@ -119,6 +123,7 @@ QList<CloudSpeechService> buildServices()
     services.append({
         .id = QStringLiteral("elevenlabs"),
         .label = QStringLiteral("ElevenLabs"),
+        .searchWords = QStringLiteral("Eleven Labs Scribe"),
         .baseUrl = QStringLiteral("https://api.elevenlabs.io"),
         .path = QStringLiteral("/v1/speech-to-text"),
         .authHeader = QStringLiteral("xi-api-key"),
@@ -142,6 +147,7 @@ QList<CloudSpeechService> buildServices()
     services.append({
         .id = QStringLiteral("openrouter"),
         .label = QStringLiteral("OpenRouter"),
+        .searchWords = QStringLiteral("Open Router Whisper"),
         .baseUrl = QStringLiteral("https://openrouter.ai"),
         .path = QStringLiteral("/api/v1/audio/transcriptions"),
         .models = {{QStringLiteral("openai/whisper-large-v3"), QStringLiteral("Whisper Large v3")}},
@@ -160,6 +166,7 @@ QList<CloudSpeechService> buildServices()
     services.append({
         .id = QStringLiteral("mistral"),
         .label = QStringLiteral("Mistral"),
+        .searchWords = QStringLiteral("Mistral AI Voxtral"),
         .baseUrl = QStringLiteral("https://api.mistral.ai"),
         .path = QStringLiteral("/v1/audio/transcriptions"),
         .models = {{QStringLiteral("voxtral-mini-transcribe-3"), QStringLiteral("Voxtral Mini Transcribe")},
@@ -180,6 +187,7 @@ QList<CloudSpeechService> buildServices()
     services.append({
         .id = QStringLiteral("xai"),
         .label = QStringLiteral("xAI"),
+        .searchWords = QStringLiteral("Grok"),
         .baseUrl = QStringLiteral("https://api.x.ai"),
         .path = QStringLiteral("/v1/stt"),
         .models = {{QStringLiteral("grok-voice-transcribe-2.0"), QStringLiteral("Grok Voice Transcribe 2.0")}},
@@ -199,6 +207,7 @@ QList<CloudSpeechService> buildServices()
     services.append({
         .id = QStringLiteral("gemini"),
         .label = QStringLiteral("Google Gemini"),
+        .searchWords = QStringLiteral("Google"),
         .style = CloudRequestStyle::Base64Json,
         .baseUrl = QStringLiteral("https://generativelanguage.googleapis.com"),
         .path = QStringLiteral("/v1beta/interactions"),
@@ -223,6 +232,7 @@ QList<CloudSpeechService> buildServices()
     services.append({
         .id = QStringLiteral("azure-speech"),
         .label = QStringLiteral("Azure Speech"),
+        .searchWords = QStringLiteral("Microsoft Azure AI Speech MAI"),
         .style = CloudRequestStyle::AudioWithConfig,
         .path = QStringLiteral("/speechtotext/transcriptions:transcribe?api-version=2025-10-15"),
         .authHeader = QStringLiteral("Ocp-Apim-Subscription-Key"),
@@ -254,6 +264,7 @@ QList<CloudSpeechService> buildServices()
     services.append({
         .id = QStringLiteral("cohere"),
         .label = QStringLiteral("Cohere"),
+        .searchWords = QStringLiteral("Cohere Transcribe"),
         .baseUrl = QStringLiteral("https://api.cohere.com"),
         .path = QStringLiteral("/v2/audio/transcriptions"),
         .models = {{QStringLiteral("cohere-transcribe-2.0"), QStringLiteral("Cohere Transcribe 2")},
@@ -275,6 +286,7 @@ QList<CloudSpeechService> buildServices()
     services.append({
         .id = QStringLiteral("azure-openai"),
         .label = QStringLiteral("Azure OpenAI"),
+        .searchWords = QStringLiteral("Microsoft GPT"),
         .path = QStringLiteral("/openai/v1/audio/transcriptions"),
         .authHeader = QStringLiteral("api-key"),
         .authPrefix = QString(),
@@ -293,6 +305,7 @@ QList<CloudSpeechService> buildServices()
     services.append({
         .id = QStringLiteral("together"),
         .label = QStringLiteral("Together AI"),
+        .searchWords = QStringLiteral("Together Whisper Parakeet"),
         .baseUrl = QStringLiteral("https://api.together.ai"),
         .path = QStringLiteral("/v1/audio/transcriptions"),
         // Parakeet takes a prompt and ignores it.
@@ -312,6 +325,7 @@ QList<CloudSpeechService> buildServices()
     services.append({
         .id = QStringLiteral("deepinfra"),
         .label = QStringLiteral("DeepInfra"),
+        .searchWords = QStringLiteral("Deep Infra Whisper"),
         .baseUrl = QStringLiteral("https://api.deepinfra.com"),
         .path = QStringLiteral("/v1/openai/audio/transcriptions"),
         .models = {{QStringLiteral("openai/whisper-large-v3-turbo"), QStringLiteral("Whisper Large v3 Turbo")},
@@ -331,6 +345,7 @@ QList<CloudSpeechService> buildServices()
     services.append({
         .id = QStringLiteral("speechmatics"),
         .label = QStringLiteral("Speechmatics"),
+        .searchWords = QStringLiteral("Melia"),
         .style = CloudRequestStyle::AudioWithConfig,
         .baseUrl = QStringLiteral("https://asr.api.speechmatics.com"),
         // Waits for the job in the same request, inside the inactivity limit,

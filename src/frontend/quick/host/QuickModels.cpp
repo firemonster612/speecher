@@ -218,6 +218,7 @@ QVariantMap cloudServiceEntry(const CloudSpeechService &service, const AppSettin
     return {
         {QStringLiteral("id"), service.id},
         {QStringLiteral("label"), service.label},
+        {QStringLiteral("searchWords"), service.searchWords},
         {QStringLiteral("added"), cloudServiceAdded(settings.speech, service.id)},
         {QStringLiteral("keySaved"), !cloudServiceKey(settings.speech, service.id).isEmpty()},
         {QStringLiteral("state"), entry.value(QStringLiteral("state"))},

@@ -45,9 +45,10 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
     // As speechServices, each with readsScreenshots.
     Q_PROPERTY(QVariantList refinementProviders READ refinementProviders NOTIFY changed)
     // Every named cloud speech service (CloudSpeechServices.h), in its
-    // table's order, added or not: {id, label, added, keySaved, state,
-    // problem, models, model, languages, detects, bars, keyUrl,
-    // needsAddress, address, takesVocabulary, check}. added is true once it
+    // table's order, added or not: {id, label, searchWords, added, keySaved,
+    // state, problem, models, model, languages, detects, bars, keyUrl,
+    // needsAddress, address, takesVocabulary, check}. searchWords is what
+    // else people call it, for search. added is true once it
     // has a key or is in the speech order, and only then is it among
     // speechServices; keySaved whether a key is saved (false while the
     // keyring has not answered). state and problem are as speechServices'.

@@ -54,6 +54,8 @@ struct CloudSpeechService {
     // The id an order stores, short and stable: "groq".
     QString id;
     QString label;
+    // What else people call it, for search: its company, its models.
+    QString searchWords;
     CloudRequestStyle style = CloudRequestStyle::Multipart;
     // The service's origin. Empty where the person's own resource names the
     // host (Azure), so it needs an address (needsAddress).

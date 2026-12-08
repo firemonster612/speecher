@@ -2830,8 +2830,9 @@ private slots:
         QCOMPARE(row->property("note").toString(), QStringLiteral("AssemblyAI sends its text after you stop, so the popup shows it then."));
     }
 
-    // Search finds every cloud service by name, added or not, and opens
-    // its panel; an added one's models are found under it.
+    // Search finds every cloud service by name or what else people call
+    // it, added or not, and opens its panel; an added one's models are
+    // found under it.
     void searchFindsEachCloudService()
     {
         ApplicationController controller(true);
@@ -2849,6 +2850,10 @@ private slots:
         QVERIFY(searchResults(search, QStringLiteral("groq")).contains(std::pair{QStringLiteral("service:groq"), QStringLiteral("Models")}));
         QVERIFY(searchResults(search, QStringLiteral("speechmatics"))
                     .contains(std::pair{QStringLiteral("service:speechmatics"), QStringLiteral("Models")}));
+        // By what else people call it, before it is added.
+        QVERIFY(searchResults(search, QStringLiteral("grok")).contains(std::pair{QStringLiteral("service:xai"), QStringLiteral("Models")}));
+        QVERIFY(searchResults(search, QStringLiteral("microsoft"))
+                    .contains(std::pair{QStringLiteral("service:azure-speech"), QStringLiteral("Models")}));
         QVERIFY(searchResults(search, QStringLiteral("nova-2"))
                     .contains(std::pair{QStringLiteral("model:speech/deepgram/nova-2"), QStringLiteral("Models, Deepgram")}));
         // Groq isn't added, so its models are not among Models' yet.
