@@ -54,6 +54,8 @@ QList<CloudSpeechService> buildServices()
         // One keyword with these refuses the whole request.
         .forbiddenTermChars = QStringLiteral("<>\r\n"),
         .promptField = QStringLiteral("prompt"),
+        // Uploads are limited to 25 MB, about 13 minutes of the WAV sent.
+        .maxRequestBytes = 25'000'000,
         .checkPath = QStringLiteral("/v1/models"),
         .modelsPath = QStringLiteral("/v1/models"),
         // Only gpt-transcribe reads the fields above; whisper-1 and the
@@ -76,6 +78,8 @@ QList<CloudSpeechService> buildServices()
         .languages = whisperLanguages(),
         .vocabulary = CloudVocabulary::Prompt,
         .promptField = QStringLiteral("prompt"),
+        // 25 MB on the free tier (100 MB on the developer tier).
+        .maxRequestBytes = 25'000'000,
         .checkPath = QStringLiteral("/openai/v1/models"),
         .modelsPath = QStringLiteral("/openai/v1/models"),
         .modelsFilter = {QStringLiteral("whisper")},
@@ -103,6 +107,8 @@ QList<CloudSpeechService> buildServices()
         .vocabulary = CloudVocabulary::Terms,
         // A comma inside one stays part of that term.
         .vocabularyField = QStringLiteral("keyterm"),
+        // Files up to 2 GB.
+        .maxRequestBytes = 2'000'000'000,
         .textPath = QStringLiteral("results.channels.0.alternatives.0.transcript"),
         .checkPath = QStringLiteral("/v1/projects"),
         .keyUrl = QStringLiteral("https://console.deepgram.com"),
@@ -130,6 +136,8 @@ QList<CloudSpeechService> buildServices()
         .configPart = QStringLiteral("config"),
         .configContentType = QStringLiteral("application/json"),
         .configTemplate = empty,
+        // The Dictation API takes up to 256 MB (and 20 minutes).
+        .maxRequestBytes = 256'000'000,
         // No GET checks a key, so Test connection sends a short silence.
         .keyUrl = QStringLiteral("https://www.assemblyai.com/dashboard"),
     });
@@ -153,6 +161,8 @@ QList<CloudSpeechService> buildServices()
         .maxTermChars = 50,
         .maxTermWords = 5,
         .forbiddenTermChars = QStringLiteral("<>{}[]\\"),
+        // Files up to 5 GB.
+        .maxRequestBytes = 5'000'000'000,
         .checkPath = QStringLiteral("/v1/models"),
         .keyUrl = QStringLiteral("https://elevenlabs.io/app/settings/api-keys"),
         .wordErrorRate = 1.95,
@@ -171,6 +181,8 @@ QList<CloudSpeechService> buildServices()
         // Forwarded by OpenAI, Azure, Groq and Together, ignored by the rest.
         .vocabulary = CloudVocabulary::Prompt,
         .promptField = QStringLiteral("prompt"),
+        // A multipart upload holds 25 MB.
+        .maxRequestBytes = 25'000'000,
         // Its model listing answers without a key; this one needs it.
         .checkPath = QStringLiteral("/api/v1/key"),
         .modelsPath = QStringLiteral("/api/v1/models?output_modalities=transcription"),
@@ -218,6 +230,8 @@ QList<CloudSpeechService> buildServices()
         .maxTermChars = 50,
         // Fields after the file may be ignored.
         .fileLast = true,
+        // Files up to 500 MB.
+        .maxRequestBytes = 500'000'000,
         .checkPath = QStringLiteral("/v1/models"),
         .keyUrl = QStringLiteral("https://console.x.ai"),
         .wordErrorRate = 2.29,
@@ -275,6 +289,8 @@ QList<CloudSpeechService> buildServices()
         .fileField = QStringLiteral("audio"),
         .configPart = QStringLiteral("definition"),
         .configTemplate = QJsonObject{{QStringLiteral("enhancedMode"), QJsonObject{{QStringLiteral("enabled"), true}}}},
+        // Fast transcription takes files under 500 MB.
+        .maxRequestBytes = 500'000'000,
         .textPath = QStringLiteral("combinedPhrases.0.text"),
         // Lists the locales the resource transcribes, at no cost.
         .checkPath = QStringLiteral("/speechtotext/transcriptions/locales?api-version=2024-11-15"),
@@ -297,6 +313,8 @@ QList<CloudSpeechService> buildServices()
         .languages = languageCodes("ar de el en es fr it ja ko nl pl pt vi zh"),
         .detectsLanguage = false,
         // "The models don't support keyword prompting or custom vocabulary lists."
+        // Files up to 25 MB.
+        .maxRequestBytes = 25'000'000,
         .checkPath = QStringLiteral("/v1/models"),
         .modelsPath = QStringLiteral("/v1/models"),
         .modelsFilter = {QStringLiteral("transcribe")},
@@ -322,6 +340,8 @@ QList<CloudSpeechService> buildServices()
         .vocabularyField = QStringLiteral("keywords[]"),
         .forbiddenTermChars = QStringLiteral("<>\r\n"),
         .promptField = QStringLiteral("prompt"),
+        // Files up to 25 MB.
+        .maxRequestBytes = 25'000'000,
         // Lists the base models, not the deployments, so not for choosing.
         .checkPath = QStringLiteral("/openai/v1/models"),
         .keyUrl = QStringLiteral("https://portal.azure.com"),
@@ -343,6 +363,8 @@ QList<CloudSpeechService> buildServices()
         .promptField = QStringLiteral("prompt"),
         // The model before the file.
         .fileLast = true,
+        // Uploads up to 80 MB (1 GB by URL, which the app doesn't send).
+        .maxRequestBytes = 80'000'000,
         .checkPath = QStringLiteral("/v1/models"),
         .keyUrl = QStringLiteral("https://api.together.ai/settings/api-keys"),
     });

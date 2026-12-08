@@ -475,24 +475,39 @@ private slots:
         QCOMPARE(failed.first().first().value<SpeechFailure>().kind, ProviderFailureKind::InvalidResult);
     }
 
-    // A dictation larger than Gemini takes inline is not sent, and the next
-    // service may take it.
+    // A dictation larger than a service takes in one request is not sent,
+    // and the next service may take it. Each service in the table whose
+    // limit a test can fill in memory.
+    void aDictationTooLargeForTheServiceIsNotSent_data()
+    {
+        QTest::addColumn<QString>("id");
+        constexpr qsizetype kLargestFilled = 100'000'000;
+        for (const CloudSpeechService &service : cloudSpeechServices()) {
+            if (service.maxRequestBytes > 0 && service.maxRequestBytes <= kLargestFilled) {
+                QTest::newRow(qPrintable(service.id)) << service.id;
+            }
+        }
+    }
+
     void aDictationTooLargeForTheServiceIsNotSent()
     {
+        QFETCH(QString, id);
+        const CloudSpeechService &service = *findCloudSpeechService(id);
         FakeServer server;
-        CloudSpeechTranscriber transcriber(*findCloudSpeechService(QStringLiteral("gemini")));
+        CloudSpeechTranscriber transcriber(service);
         QSignalSpy failed(&transcriber, &SpeechTranscriber::failed);
-        transcriber.startAttempt(1, cloudSettings(QStringLiteral("gemini"), server.origin()), {});
-        // 480 s of 16 kHz mono, over 20 MB once in base64.
-        transcriber.sendAudio(1, QByteArray(480 * kSpeechBytesPerSecond, '\0'));
+        transcriber.startAttempt(1, cloudSettings(id, server.origin()), {});
+        // Audio as large as the limit, so the request around it is larger.
+        transcriber.sendAudio(1, QByteArray(service.maxRequestBytes, '\0'));
         transcriber.finishInput(1);
 
-        QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 10000);
         const auto failure = failed.first().first().value<SpeechFailure>();
         QCOMPARE(failure.kind, ProviderFailureKind::Unavailable);
         QVERIFY(permitsProviderFallback(failure.kind));
-        QCOMPARE(failure.message, QStringLiteral("Google Gemini failed: the dictation is too long for one request, "
-                                                 "which takes at most 20 MB"));
+        QCOMPARE(failure.message, service.label + QStringLiteral(" failed: the dictation is too long for one request, "
+                                                                 "which takes at most %1 MB")
+                                                      .arg(service.maxRequestBytes / 1'000'000));
         QCOMPARE(server.requests.size(), 0);
     }
 
