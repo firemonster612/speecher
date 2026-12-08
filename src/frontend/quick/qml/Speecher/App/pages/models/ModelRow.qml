@@ -80,7 +80,10 @@ Item {
 
     // Wide: the facts, the action and the menu on the right. Narrow: the
     // facts stay there and the action and menu go under the note.
-    readonly property int _factsWidth: ratings.width + languages.width + size.width + facts.spacing * 2
+    // A row with none of them (most cleanup models) keeps its action on
+    // the right.
+    readonly property bool hasFacts: !!entry.bars || entry.languages.length > 0 || entry.sizeBytes > 0
+    readonly property int _factsWidth: hasFacts ? ratings.width + languages.width + size.width + facts.spacing * 2 : 0
     readonly property bool narrow: width - Theme.rowInset * 2 - _factsWidth - actionSlot.width < 240
 
     width: parent ? parent.width : 0
@@ -114,7 +117,7 @@ Item {
         id: body
         x: Theme.rowInset
         y: Theme.space3
-        width: row.width - Theme.rowInset * 2 - (row.narrow ? facts.width : facts.width + actionSlot.width) - Theme.space4
+        width: row.width - Theme.rowInset * 2 - row._factsWidth - (row.narrow ? 0 : actionSlot.width) - Theme.space4
         spacing: 2
         Row {
             spacing: Theme.space2
@@ -140,6 +143,7 @@ Item {
 
     Row {
         id: facts
+        visible: row.hasFacts
         anchors.right: parent.right
         anchors.rightMargin: Theme.rowInset + (row.narrow ? 0 : actionSlot.width)
         y: Theme.space3

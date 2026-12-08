@@ -26,11 +26,12 @@ Column {
     spacing: Theme.sectionGap
 
     Reveal {
+        objectName: "cleanupOff"
         open: view.role === "refinement" && Settings.values.refinementEnabled === false
         Card {
             width: parent.width
             Notice {
-                objectName: "cleanupOff"
+                objectName: "cleanupOffNotice"
                 inset: Theme.rowInset
                 text: view.t.cleanupOff
                 actionText: view.t.turnOn

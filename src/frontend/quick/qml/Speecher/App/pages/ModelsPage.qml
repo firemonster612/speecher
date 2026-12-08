@@ -95,11 +95,15 @@ Page {
         statusTone: groupState.tone === "neutral" ? "secondary" : groupState.tone
         closeText: Words.shell.close
 
-        Loader {
-            objectName: "servicePanelContent"
-            width: parent.width
-            active: panel.visible && page.panelGroup.length > 0
-            sourceComponent: ServicePanel { groupId: page.panelGroup; view: page.view }
+        // Made again for each group, so nothing made for one ever reads
+        // another's.
+        Repeater {
+            model: panel.visible && page.panelGroup.length > 0 ? [page.panelGroup] : []
+            ServicePanel {
+                required property string modelData
+                groupId: modelData
+                view: page.view
+            }
         }
     }
 }

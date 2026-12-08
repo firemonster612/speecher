@@ -118,7 +118,7 @@ Section {
                     text: recorder.blocker
                     inset: Theme.rowInset
                     actionText: recorder.t.openSpeech
-                    onAction: Navigation.follow("speech", "speechServices")
+                    onAction: Navigation.follow("models", "speechServices")
                 }
             }
             InlineConfirm {

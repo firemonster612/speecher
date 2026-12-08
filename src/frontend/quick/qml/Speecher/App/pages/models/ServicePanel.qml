@@ -19,8 +19,9 @@ Column {
     // The page's view, whose server comes first.
     required property string view
 
-    readonly property var info: ModelText.group(groupId)
-    readonly property var jobs: ModelText.views.filter(v => !!info[v.id])
+    // Read through groupId where the content is made, so content made for a
+    // new group never sees the last group's.
+    readonly property var jobs: ModelText.views.filter(v => !!ModelText.group(groupId)[v.id])
 
     width: parent ? parent.width : 0
     spacing: Theme.sectionGap
@@ -45,7 +46,7 @@ Column {
             model: panel.jobs
             Txt {
                 required property var modelData
-                width: parent.width
+                width: parent ? parent.width : 0
                 text: ModelText.usedFor(modelData.id, panel.groupId)
                 variant: "small"
                 tone: "secondary"
@@ -71,7 +72,7 @@ Column {
                 id: signIn
                 objectName: panel.groupId + "SignIn"
                 width: parent.width
-                serviceId: panel.info.account
+                serviceId: ModelText.group(panel.groupId).account
             }
             Reveal {
                 open: signIn.cliproxy
@@ -84,7 +85,7 @@ Column {
                 Reveal {
                     id: job
                     required property string modelData
-                    readonly property string serviceId: panel.info[modelData]
+                    readonly property string serviceId: ModelText.group(panel.groupId)[modelData]
                     readonly property int place: ModelText.order(modelData).indexOf(serviceId)
                     open: place >= 0
                     Section {

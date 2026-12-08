@@ -647,6 +647,8 @@ private slots:
                           }});
             for (const char *group : {"chatgpt", "claude", "computer", "servers", "cliproxy"}) {
                 steps.append({QStringLiteral("models panel ") + QLatin1String(group), [main, navigation, group] {
+                                  // The menu above closes first, as a click elsewhere closes it.
+                                  QTest::keyClick(main, Qt::Key_Escape);
                                   QVERIFY(openServicePanel(main, navigation, QLatin1String(group)));
                               }});
             }
@@ -2060,6 +2062,70 @@ private slots:
         QCOMPARE(bars.size(), 2);
         QCOMPARE(bars.first().toMap().value(QStringLiteral("label")).toString(), QStringLiteral("Accuracy"));
         QVERIFY(bars.first().toMap().value(QStringLiteral("value")).toDouble() > 0);
+    }
+
+    // While Clean up my words is off, Models' Cleanup view says so with a
+    // way to turn it on, and still shows the order and every cleanup model.
+    void cleanupViewSaysWhenCleanupIsOff()
+    {
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("refinementEnabled"), false);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->goToRow(QStringLiteral("models"), QStringLiteral("refinementServices"));
+        QQuickItem *view = nullptr;
+        QTRY_VERIFY((view = findItem(main->contentItem(), QStringLiteral("refinementView"))));
+        QQuickItem *off = findItem(view, QStringLiteral("cleanupOff"));
+        QQuickItem *notice = findItem(view, QStringLiteral("cleanupOffNotice"));
+        QVERIFY(off && notice);
+        QTRY_VERIFY(off->property("open").toBool());
+        QVERIFY(findItem(view, QStringLiteral("refinementOrderCard")));
+        QVERIFY(findItem(view, QStringLiteral("modelRow_model:refinement/openai/") + settings.values()
+                                   .value(QStringLiteral("refinementServices")).toList().first().toMap()
+                                   .value(QStringLiteral("model")).toString()));
+
+        QMetaObject::invokeMethod(notice, "action");
+        QCOMPARE(navigation->pendingRow(), QStringLiteral("refinementEnabled"));
+        settings.set(QStringLiteral("refinementEnabled"), true);
+        QTRY_VERIFY(!off->property("open").toBool());
+    }
+
+    // A choice that waits for its model says so under the Order row and in
+    // the sidebar's foot, and Don't switch drops it, leaving the order.
+    void aWaitingChoiceSaysWhatComesNext()
+    {
+        ApplicationController controller(true);
+        QuickSettings(&controller).set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("claude")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        QQmlEngine *engine = qmlEngine(main);
+        auto *navigation = engine->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        auto *choice = engine->singletonInstance<QObject *>(QStringLiteral("Speecher.App"), QStringLiteral("ModelChoice"));
+        QVERIFY(navigation && choice);
+        navigation->go(QStringLiteral("models"));
+        QQuickItem *next = nullptr;
+        QTRY_VERIFY((next = findItem(main->contentItem(), QStringLiteral("speechNextLine"))));
+        QVERIFY(QMetaObject::invokeMethod(choice, "hold", Q_ARG(QVariant, QStringLiteral("speech")), Q_ARG(QVariant, QStringLiteral("local")),
+                                          Q_ARG(QVariant, QStringLiteral("parakeet")), Q_ARG(QVariant, QStringLiteral("download"))));
+        QTRY_VERIFY(next->property("text").toString().startsWith(QStringLiteral("Next: Parakeet")));
+        QQuickItem *foot = findItem(main->contentItem(), QStringLiteral("dictationNextLine"));
+        QVERIFY(foot);
+        QTRY_COMPARE(foot->property("text").toString(), next->property("text").toString());
+
+        QMetaObject::invokeMethod(next, "action");
+        QTRY_COMPARE(next->property("text").toString(), QString());
+        QCOMPARE(controller.settings()->snapshot().speech.services.order, QStringList{QStringLiteral("claude")});
     }
 
     // A search for a refinement service's thinking lands on the cleanup

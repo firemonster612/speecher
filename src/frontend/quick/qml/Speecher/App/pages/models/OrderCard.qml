@@ -73,10 +73,12 @@ Card {
             ids: card.ids
             options: card.ids.map(id => ({ id: id, label: ModelText.entryName(card.role, id),
                                            icon: ModelText.serviceOf(card.role, id).icon }))
-            // Its service, and how it stands in its place.
+            // Its service, unless its state names it, and how it stands in
+            // its place.
             statusOf: (id, index) => {
                 const s = ModelText.orderStatus(ModelText.serviceOf(card.role, id), index)
-                return { text: ModelText.group(ModelText.cardOf(id)).label + ": " + s.text, tone: States.tone(s.state) }
+                const label = ModelText.group(ModelText.cardOf(id)).label
+                return { text: s.text.includes(label) ? s.text : label + ": " + s.text, tone: States.tone(s.state) }
             }
             minCount: 1
             moveUpText: Words.moveUp

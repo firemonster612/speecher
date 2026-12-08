@@ -70,7 +70,9 @@ QtObject {
             return p.state === "noRunner" ? "setUp" : ""
         }
         if (service === "endpoint") return p.state === "noServer" ? "setUp" : ""
-        return p.signsIn && ["signedOut", "unknown"].includes(p.state) ? "signIn" : ""
+        // The first service isn't checked again to change its model.
+        const unchecked = p.state === "unknown" && ModelText.order(role)[0] !== service
+        return p.signsIn && (p.state === "signedOut" || unchecked) ? "signIn" : ""
     }
 
     // Choices ----------------------------------------------------------------------

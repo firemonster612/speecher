@@ -34,7 +34,9 @@ Column {
         rowId: "localRunnerDetect"
         help: ModelText.runnersText
         stacked: true
-        Row {
+        // Wraps where the row is narrow, as in This computer's panel.
+        Flow {
+            width: parent ? parent.width : implicitWidth
             spacing: Theme.space5
             Repeater {
                 model: Models.runners
@@ -42,7 +44,7 @@ Column {
                     id: runner
                     required property var modelData
                     spacing: Theme.space2
-                    anchors.verticalCenter: parent.verticalCenter
+                    height: Theme.controlHeight
                     Txt { text: runner.modelData.label; variant: "label"; anchors.verticalCenter: parent.verticalCenter }
                     // While a search runs, each says so with a spinner rather than greying out.
                     StatusText {
@@ -60,7 +62,6 @@ Column {
                 size: "small"
                 busy: Models.detectingRunners
                 enabled: !Models.detectingRunners
-                anchors.verticalCenter: parent.verticalCenter
                 onClicked: Models.detectRunners()
             }
         }
