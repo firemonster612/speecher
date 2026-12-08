@@ -13,7 +13,7 @@ Section {
     required property string role
     property bool brief: false
     property bool _choicesAsked: false
-    readonly property var spec: Schema.row(role === "speech" ? "speechServices" : "refinementServices")
+    readonly property var spec: Schema.row(ModelText.orderRow(role))
 
     title: spec.label
     caption: brief ? spec.briefHelp || spec.help : spec.help

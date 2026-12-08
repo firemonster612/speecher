@@ -19,7 +19,7 @@ Card {
     signal panelRequested(string service)
 
     readonly property var t: ModelText.modelsPage
-    readonly property var spec: Schema.row(role === "speech" ? "speechServices" : "refinementServices")
+    readonly property var spec: Schema.row(ModelText.orderRow(role))
     readonly property var ids: ModelText.order(role)
     readonly property string next: ModelChoice.nextLine(role)
 

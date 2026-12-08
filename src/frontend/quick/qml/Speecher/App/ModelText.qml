@@ -12,9 +12,11 @@ QtObject {
 
     // Service Orders --------------------------------------------------------------
 
+    // The setting that holds a job's order.
+    function orderRow(role) { return role === "speech" ? "speechServices" : "refinementServices" }
     // Each job's order as Settings holds it, [{ service, model, language,
     // effort, speed }], the first service first, and its services by id.
-    function entries(role) { return (role === "speech" ? Settings.values.speechServices : Settings.values.refinementServices) || [] }
+    function entries(role) { return Settings.values[orderRow(role)] || [] }
     function order(role) { return entries(role).map(e => e.service) }
     // The services a dictation tries for refinement: none while Clean up my
     // words is off.

@@ -35,19 +35,6 @@ Column {
     width: parent ? parent.width : 0
     spacing: Theme.sectionGap
 
-    // Saves one field of one service's entry in a job's order, the rest as
-    // they are. A model typed for a service the order lacks adds the
-    // service as a backup.
-    function setField(role, id, field, value) {
-        if (field === "model" && !ModelText.order(role).includes(id)) return ModelChoice.addBackup(role, id, value)
-        Settings.set(role === "speech" ? "speechServices" : "refinementServices", ModelText.entries(role).map(e => {
-            if (e.service !== id) return e
-            const changed = Object.assign({}, e)
-            changed[field] = value
-            return changed
-        }))
-    }
-
     Column {
         objectName: "panelUsedFor"
         visible: panel.jobs.length > 0 && !panel.notAdded
@@ -105,7 +92,7 @@ Column {
                     role: job.role
                     modelData: job.serviceId
                     place: Math.max(0, job.place)
-                    onEdited: (field, value) => panel.setField(job.role, job.serviceId, field, value)
+                    onEdited: (field, value) => ModelChoice.setField(job.role, job.serviceId, field, value)
                     onLanguagesRequested: (at, codes) => languages.show(at, codes)
                 }
             }

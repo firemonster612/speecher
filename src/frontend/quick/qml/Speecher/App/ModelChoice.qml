@@ -31,7 +31,6 @@ QtObject {
 
     // Order rows and snapshots ----------------------------------------------------
 
-    function _row(role) { return role === "speech" ? "speechServices" : "refinementServices" }
     // The entry a choice writes: ChatGPT's and Claude's speech name no model,
     // and the Local Model's speech model is a row of its own.
     function _entry(role, service, model) {
@@ -49,7 +48,7 @@ QtObject {
     function _save(role, entries, localModel) {
         if (role === "speech" && localModel && localModel !== Settings.values.speechLocalModel)
             Settings.set("speechLocalModel", localModel)
-        Settings.set(_row(role), entries)
+        Settings.set(ModelText.orderRow(role), entries)
     }
     function restore(role, snapshot) {
         _save(role, snapshot.entries, snapshot.local)
@@ -191,6 +190,18 @@ QtObject {
                    : gone ? t.leftBackups(ModelText.entryName(role, gone.service))
                    : newFirst ? first : t.reordered
         Toaster.show(text, { actions: [_undo(role, before)] })
+    }
+    // Saves one field of one service's entry in a job's order, the rest as
+    // they are. A model typed for a service the order lacks adds the
+    // service as a backup.
+    function setField(role, id, field, value) {
+        if (field === "model" && !ModelText.order(role).includes(id)) return addBackup(role, id, value)
+        Settings.set(ModelText.orderRow(role), ModelText.entries(role).map(e => {
+            if (e.service !== id) return e
+            const changed = Object.assign({}, e)
+            changed[field] = value
+            return changed
+        }))
     }
     // Delete download: removes the file; core moves dictation to another
     // downloaded model if this one was chosen.
