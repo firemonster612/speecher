@@ -2,6 +2,7 @@
 // profile cards, Your apps and Your rules. Names, levels and tones come in
 // already worded (Library, the apps schema); this only puts them together.
 .pragma library
+.import Speecher.Wording 1.0 as Wording
 
 var text = {
     jump: { level: "Level", profiles: "Profiles", apps: "Apps", rules: "Rules", context: "What cleanup sees" },
@@ -17,10 +18,8 @@ var text = {
     newProfileHelp: "Follows the cleanup level above.",
     everyOtherApp: "Every other app",
     cleanupOff: "Cleanup off",
-    duplicate: "Duplicate",
 
     findApp: "Find an app",
-    test: "Test",
     noAppFound: query => "No app called “" + query + "” yet. Apps Speecher doesn't recognize write with Other apps' profile.",
     openOtherApps: "Open Other apps",
 
@@ -48,7 +47,7 @@ function profileLine(profile, levelLabel, toneLabel, cleansUp) {
 // "Used in A, B and 3 more": the first `shown` names, the rest counted.
 function usedIn(names, shown) {
     if (!names.length) return "Used in no app yet"
-    if (shown >= names.length) return "Used in " + list(names)
+    if (shown >= names.length) return "Used in " + Wording.Words.list(names)
     return "Used in " + names.slice(0, shown).join(", ") + " and " + (names.length - shown) + " more"
 }
 
@@ -57,10 +56,5 @@ function usedIn(names, shown) {
 function ruleWhere(names, every) {
     if (every) return "On in every profile"
     if (!names.length) return "Off"
-    return "On in " + (names.length <= 3 ? list(names) : names.slice(0, 2).join(", ") + " and " + (names.length - 2) + " more")
+    return "On in " + (names.length <= 3 ? Wording.Words.list(names) : names.slice(0, 2).join(", ") + " and " + (names.length - 2) + " more")
 }
-
-// "7 App Types: Terminals, Browsers, …".
-function typesFold(names) { return names.length + " App Types: " + names.join(", ") }
-
-function list(names) { return names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1] }

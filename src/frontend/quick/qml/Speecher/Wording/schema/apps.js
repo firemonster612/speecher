@@ -83,7 +83,6 @@ var t = {
     yourApps: "Your apps",
     yourAppsHelp: "Apps you've set something for, then the App Types every other app follows.",
     types: "App types",
-    typesHelp: "Every app follows its type until you give it settings of its own. Your apps are listed under their types.",
     detected: "Speecher puts these apps here. Pick one to give it settings of its own.",
     byTitleGroup: "Matched by window title",
     type: "Type",

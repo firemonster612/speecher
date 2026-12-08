@@ -88,7 +88,9 @@ LibraryLists {
     // App Type `id` as the apps schema words it, the person's own types
     // included: { id, label, one, icon, custom }.
     function appType(id) { return Schema.apps.type(id, Apps.types) }
-    // "Medium cleanup, Casual, Spanish", or "No cleanup".
+    // The words a search finds a profile by: "Medium cleanup, Casual,
+    // Spanish", or "No cleanup". Its card and panel word it with
+    // WritingWords.profileLine.
     function profileSummary(p) {
         if (p.cleanupLevel === "none" && !p.language) return "No cleanup"
         return [levelLabel(p.cleanupLevel) + " cleanup", p.tone === "none" ? "" : toneLabel(p.tone), p.language].filter(s => s).join(", ")
