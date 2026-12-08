@@ -35,9 +35,9 @@ QtObject {
     function cardOf(id) { return (groupOf(id) || { id: "" }).id }
     // A service's name for the choices about it: its group's, else its own.
     function groupLabel(role, id) { return (groupOf(id) || serviceOf(role, id)).label }
-    // The row a link to that panel lands on, for a role's service; a cloud
-    // service's panel itself.
-    function servicesRow(role, id) {
+    // Where a link to that panel lands, for a role's service: the row in
+    // it that fixes the service, or a cloud service's panel itself.
+    function panelRow(role, id) {
         if ((groupOf(id) || {}).panel === "cloud") return "service:" + id
         return ({ chatgpt: "openAiAuthMode", claude: "anthropicAuthMode",
                   computer: role === "speech" ? "speechLocalModel" : "localRunner",
@@ -628,7 +628,7 @@ QtObject {
         const job = viewLabel(role)
         if (place < 0) return modelsPage.unused(job)
         const run = running(role)
-        const where = run && run.id === id ? modelsPage.inUse : place === 0 ? modelsPage.cantRunShort : modelsPage.backup(place)
+        const where = run && run.id === id ? inUse : place === 0 ? modelsPage.cantRunShort : modelsPage.backup(place)
         return job + ": " + entryName(role, id) + ", " + where.toLowerCase()
     }
     // What a search finds on Models: each service by name, opening its
@@ -667,7 +667,6 @@ QtObject {
         turnOn: "Turn it on",
         catalogTitle: { speech: "All speech models", refinement: "All cleanup models" },
         catalogCaption: "Press a service's name for its account and options.",
-        columns: { ratings: "Ratings", languages: "Languages", size: "Download" },
         noAccount: "No account needed",
         notSetUp: "Not set up",
         notInUse: "Not in use",
@@ -680,7 +679,6 @@ QtObject {
         use: "Use",
         downloadAndUse: "Download and use",
         checkAndUse: "Check sign-in and use",
-        inUse: "In use",
         firstInOrder: "First in order",
         cantRunShort: "Can't run",
         backup: n => "Backup " + n,

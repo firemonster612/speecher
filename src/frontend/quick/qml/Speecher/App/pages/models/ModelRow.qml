@@ -221,7 +221,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: Theme.space1
                     Icon { visible: !row.cleanupOff; name: "check"; size: 15; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
-                    Txt { text: row.cleanupOff ? row.t.firstInOrder : row.t.inUse; variant: "label"
+                    Txt { text: row.cleanupOff ? row.t.firstInOrder : ModelText.inUse; variant: "label"
                           tone: row.cleanupOff ? "tertiary" : "accent"; anchors.verticalCenter: parent.verticalCenter }
                 }
             }

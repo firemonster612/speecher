@@ -5,15 +5,15 @@ import Speecher.Wording
 import Speecher.App
 
 // This computer's part for a job, in a Fix sheet under the sheet's own
-// title: the Local Models downloaded for speech to text, with the This
-// computer page a click away (pageRequested), or the Local Runner cleanup
-// runs on. Which model each runs is its order's choice.
+// title: the Local Models downloaded for speech to text, with This
+// computer's panel on Models a click away (pageRequested), or the Local
+// Runner cleanup runs on. Which model each runs is its order's choice.
 Section {
     id: section
 
     // "speech" or "refinement".
     property string part: "speech"
-    // Whether its own button leads to the This computer page.
+    // Whether its own button leads to This computer's panel on Models.
     readonly property bool leadsToPage: localRow.shown
     signal pageRequested()
 

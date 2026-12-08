@@ -62,7 +62,7 @@ Column {
     readonly property bool speechFixable: !working && !!speechService && ModelText.hasFix(speechService)
     readonly property var speechItem: ({
         id: "speech", title: ModelText.viewLabel("speech"), state: speechState,
-        page: "models", row: speechFixable ? ModelText.servicesRow("speech", speechService.id) : "",
+        page: "models", row: speechFixable ? ModelText.panelRow("speech", speechService.id) : "",
         status: DictationStatus.speechStatus,
         fixLabel: speechFixable ? Words.fix : "", fixService: speechFixable ? speechService.id : ""
     })
