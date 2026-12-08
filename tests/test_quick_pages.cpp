@@ -2687,8 +2687,8 @@ private slots:
 
     // A cloud service in the order with no key reads No API key, warning
     // while it is first, and its Fix opens its panel on the key field; an
-    // Azure service with no address says that instead. Its panel says so
-    // from Cleanup too.
+    // Azure service with no address says that instead, and why an address
+    // typed is refused. Its panel says so from Cleanup too.
     void aCloudServiceWithNoKeyIsFixedInItsPanel()
     {
         ApplicationController controller(true);
@@ -2729,6 +2729,20 @@ private slots:
         QTRY_VERIFY((address = findItem(panel, QStringLiteral("cloudAddressField"))) && address->isVisible());
         QCOMPARE(address->property("placeholderText").toString(), QStringLiteral("https://your-resource.cognitiveservices.azure.com"));
         QVERIFY(!findItem(panel, QStringLiteral("cloudOtherAddress")));
+        // A refused address says why in place of the help and saves
+        // nothing; a bare host is saved with https and shows so.
+        QQuickItem *addressRow = findItem(panel, QStringLiteral("cloudAddress"));
+        const QString help = addressRow->property("help").toString();
+        const auto type = [address](const QString &text) {
+            address->setProperty("text", text);
+            QMetaObject::invokeMethod(address, "editingFinished");
+        };
+        type(QStringLiteral("http://mine.cognitiveservices.azure.com"));
+        QTRY_VERIFY(addressRow->property("help").toString().startsWith(QStringLiteral("Use an https:// address.")));
+        QCOMPARE(cloudService(main, QStringLiteral("azure-speech")).value(QStringLiteral("address")).toString(), QString());
+        type(QStringLiteral("mine.cognitiveservices.azure.com"));
+        QTRY_COMPARE(address->property("text").toString(), QStringLiteral("https://mine.cognitiveservices.azure.com"));
+        QCOMPARE(addressRow->property("help").toString(), help);
 
         // Reached from Cleanup, a speech-only service's panel opens in
         // Speech to text, with its own state.
