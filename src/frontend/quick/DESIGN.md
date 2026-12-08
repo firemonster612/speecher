@@ -12,7 +12,7 @@ data.
 |---|---|
 | `qml/Speecher/Theme/Theme.qml` | Every colour, size, font and motion value |
 | `qml/Speecher/Controls/` | The design system: buttons, switches, rows, cards, pages |
-| `qml/Speecher/App/` | The window, sidebar, search palette and pages; `ThemeSetting`, which makes Theme follow the Appearance settings, and `ColorSchemes`, the colour schemes the Colors setting offers |
+| `qml/Speecher/App/` | The window, sidebar, Settings dialog, search palette and pages; `ThemeSetting`, which makes Theme follow General's Look settings, `ColorSchemes`, the colour schemes the Colors setting offers, and the singletons pages share (`ModelText`, `ModelChoice`, `DictationStatus`, `CleanupLevel`, `Microphones`) |
 | `qml/Speecher/App/pages/` | One file per page, local parts in `pages/<area>/` |
 | `qml/Speecher/Popup/` | The dictation popup |
 | `qml/Speecher/Wording/` | The UI's wording: `Schema` (pages and settings rows, from `schema/*.js`) and `Words` (shared words and the shell's) |
@@ -69,13 +69,13 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   in the rows. `Phone`'s code lives from `Phone.start()` to `Phone.stop()`,
   and `QrCode` draws it through the host's `image://qr` provider.
   `Removal.start(keepSettings)` reports in `Removal.report` by part and
-  outcome, and `RemovalReport` words it: under General's row, and alone in
-  Main once the settings are deleted. The delivery steps are Settings rows
+  outcome, and `RemovalReport` words it: under About's Remove Speecher row,
+  and alone in Main once the settings are deleted. The delivery steps are Settings rows
   (`insertThroughAccessibility`, `pressPasteKeys`, `keepOnClipboard`), and
   core keeps one on. An App or App Type may have steps of its own, the same
   three switches, and its own paste keys; Pasting lists those that do,
-  read-only, by what their steps do here, each opening in Apps, whose
-  editor shows its own steps as the same `DeliveryStepRow`s (`ownSteps`,
+  read-only, by what their steps do here, each opening its row on Writing,
+  whose editor shows its own steps as the same `DeliveryStepRow`s (`ownSteps`,
   read through `stepsPlan(steps)`) with the keys on Press paste keys.
   Every step row shows each need it has here, one status line apiece, and
   every other page that needs accessibility says what of it needs it in
@@ -92,7 +92,14 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   (`SpokenLanguages`, the catalog). `QuickModels.h` documents each field.
   `ModelText` (in Speecher.App) words all of it and looks entries up by id,
   so pages read `ModelText.service(id)` or `ModelText.catalogModel(id)`
-  rather than Models' lists. A page that shows hardware calls
+  rather than Models' lists; `ModelText.catalogRows(role, group)` is the
+  Models page's catalog and `groupState` a service's state beside its name.
+  `ModelChoice` (Speecher.App) is what choosing on Models does to a job's
+  Service Order: Use puts the model first and the old first leaves the
+  order, and every change toasts with Undo. A choice that can't run yet (a
+  download, an Ollama pull, a sign-in check) waits in `ModelChoice.pending`,
+  one per job, and applies once it is ready; it lives in the singleton, not
+  the page, so it outlives the window. A page that shows hardware calls
   `Models.checkComputer()` when it opens, which probes the hardware the
   first time; the daemon never loads the speech engine's backends for that
   on its own. The Local Runner rows look for runners when they load, and
@@ -111,7 +118,7 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   rows on `CardSlice`s. `entry(id)` reads one whole;
   `copy`, `pasteAgain`, `play` and `remove`/`undo` act on one; `countIn`
   and `clear` take a span (hour, today, 7d, all), which History's Clear…
-  and General's Clear history both ask about through `ClearConfirm`, which
+  and Privacy & data's Clear history both ask about through `ClearConfirm`, which
   names the audio files a clear couldn't delete and offers Try again. What
   History keeps is the `historyKeeps` row; `pages/history/HistoryWords.js`
   words all of it. A dictation opens in place (`EntryDetail`); a file or a
@@ -153,8 +160,8 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   The first recording ever asks the consent question on Recordings,
   where the tray and the shortcut open it. `pages/recordings/RecordingWords.js`
   words it. The popup's pill and Home's row read it too.
-- `Apps` is core's Apps and App Types (`core/Apps`) as the Apps page shows
-  them: each App with what it sets (its type, profile, steps, paste keys and
+- `Apps` is core's Apps and App Types (`core/Apps`) as Writing's Your apps
+  shows them: each App with what it sets (its type, profile, steps, paste keys and
   History choice), what core makes of it (`effective`) and
   what each value would be without its own (`inherited`, with where from,
   from core's `inheritedFor`, for the app as it reports itself: its
@@ -180,8 +187,9 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   with an entry that leaves a field out keeps that field's saved value.
   `ModelText` (`entries`, `order`, `entry`, `mainSpeech`, `mainRefiner`,
   `refiners`, `withFirst`) is how pages read them; nothing else names a
-  first service. An order's Add service shows each service's ratings
-  (`ModelText.ratingLine`, from `Models`), so they can be compared there. `Settings.act("useCliproxyServer")` points the refinement
+  first service. Models' catalog shows each model's ratings (`RatingBars`,
+  from `Models`), and setup's orders show them as a line
+  (`ModelText.ratingLine`). `Settings.act("useCliproxyServer")` points the refinement
   server at the CLI Proxy API server a sign-in names.
 - `Accounts` shows the daemon's `Accounts` (`app/Accounts`), which runs
   each service's sign-in check on a worker and queues secret writes; a
@@ -191,8 +199,8 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   `signInInUse`, says whether the settings sign in through it. The speech
   providers' sign-ins (ChatGPT, Claude) have one owner, core's
   `ProviderAvailability`:
-  `Models` shows them, setup checks them, and renewing a sign-in on Services
-  checks them again.
+  `Models` shows them, setup checks them, and renewing a sign-in in a
+  service's panel on Models checks them again.
 - `Settings.values[id]` and `Settings.set(id, value)` are the settings store,
   keyed by the schema's row ids. One table in `QuickSettings.cpp` maps each id
   to its `AppSettings` field, and `set` saves through the daemon's
@@ -243,18 +251,40 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   profile, and `resetRules(profile)` drops its built-in switches.
   `importVocabulary` takes the file the page's FileDialog chose, CSV
   spellings or JSON snippets. Library.qml words the lists, and says what an
-  entry is limited to (`limitText`, `limitedTo`, `appName`), so Vocabulary,
-  Writing profiles and Apps count and filter them alike.
+  entry is limited to (`limitText`, `limitedTo`, `appName`), so Vocabulary
+  and Writing count and filter them alike.
+- `Settings.values.cleanupLevel` is the default Cleanup Level (Light,
+  Medium, High), which every Writing Profile follows unless it sets its
+  own. A profile's `cleanup` is its own level, empty while it follows the
+  default, and `cleanupLevel` the level it resolves to; read that one to
+  show or word a level. Its `rules` and `changedRules` are at that level,
+  and core drops a profile's built-in rule switches when the level it
+  resolves to changes. `refinementEnabled` false (Off) is no cleanup for any
+  profile, which is not the level None. `CleanupLevel` (Speecher.App) is the
+  one place that writes the two as one choice, Off or a level, for
+  Writing's level cards and Home's Your setup: a new default that drops
+  rule switches says so in a toast whose Undo puts back the level and the
+  switches.
 - `Settings.act(id)` runs an action row (`runSetup`), and
   `Settings.completeSetup()` records that the setup assistant finished.
-- `Navigation` is which page Main shows (`current`) and the row a page
-  lands on (`pendingRow`); `go(pageId)` and `goToRow(pageId, rowId)` ask for
-  them. A link from one page to another (Open Services, Change in Apps, a fix)
-  calls `follow(pageId, rowId)` instead, which remembers where it came from
-  in `returnTo` until the person goes anywhere else, so the page it opens
-  offers the way back (`goBack()`). A link in the setup assistant follows
-  from `"setup"`, which opens Main and leads back to the assistant. The host
-  holds it and opens Main on a page through it.
+- `Navigation` is which page Main shows (`current`), which page the
+  Settings dialog shows over it (`dialogPage`, empty while it is closed) and
+  the row a page lands on (`pendingRow`); `go(pageId)` and
+  `goToRow(pageId, rowId)` ask for them. A dialog page opens the dialog and
+  leaves `current` alone; a main page closes the dialog. `openSettings()`
+  opens the dialog on the page it showed last, General at first. A link
+  from one page to another (Open Models, Change on Writing, a fix) calls
+  `follow(pageId, rowId)` instead, which remembers where it came from in
+  `returnTo` until the person goes anywhere else, so the page it opens
+  offers the way back (`goBack()`); a link into the dialog remembers
+  nothing, since closing the dialog is the way back. A link in the setup
+  assistant follows from `"setup"`, which opens Main and leads back to the
+  assistant. The host holds it and opens Main on a page through it.
+  Old page ids (`dictation`, `services`, `apps`, …) still arrive from saved
+  links, and `canonicalPage` maps them to the page that took their place,
+  through `aliases()` in `QuickNavigation.cpp` and `aliases` in
+  `schema/pages.js`, which a test keeps in step. The UI's own QML names
+  only pages that exist.
 - `Updates` is the updater as `QuickUpdates.h` documents it: the running
   `version`, its state
   (checking through restarting, with check and install failures apart), the
@@ -264,8 +294,9 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   restart off until another version. What's New is `whatsNew` (a nightly's
   commits with their links and GitHub's comparison, and the releases
   crossed, from core's `whatsNew`), fixed for the
-  run, and `whatsNewPending` until the Updates page is opened, which the
-  popup's What's New chip offers and Main opens on after an update. New
+  run, and `whatsNewPending` until About's What's new fold is built, which
+  the popup's What's New chip offers and the Settings dialog opens on after
+  an update. New
   settings are the rows whose `Schema.since` comes after the version run
   before (`Updates.newSince`).
 - `Audio` is the microphones the platform sees, `devices` ({ id, label,
@@ -324,7 +355,7 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   after the first frame of that dictation (a later show or a hide drops the
   answer), and hides itself once `PopupWindow.empty`, faded out, so the
   popup works whether or not Main was ever opened. While a recording runs
-  and Show a pill while recording a call (Popup & sounds) is on, it shows
+  and Show a pill while recording a call (Popup) is on, it shows
   too, for the recording pill (`RecordingPill`), which stands in the
   capsule's place while no
   dictation is up: Connecting…, the time with Stop, a stream that needs
@@ -368,7 +399,7 @@ Palette (all in `Theme`; never write a hex value in a page):
 | `warning` | `#9A6A12` | Something to set up or fix that isn't a failure: a step still open, the chosen service not signed in (an unchosen card says its state in plain ink) |
 | `positive` | `#2E7D4F` | A check that passed, such as a sign-in or a delivered dictation |
 
-The pad is Steno, the first of the colour schemes (Colors, on Appearance). A
+The pad is Steno, the first of the colour schemes (Colors, on General). A
 scheme is six roles, in light and dark: `paper`, `sheet`, `raised`, `text`,
 `accent` and `negative`, and a `rule` if it wants its own. Every other
 colour (hover, borders, fills, the quieter inks, ink on the accent, key
@@ -395,9 +426,8 @@ nothing else.
   opaque and translucent.
 - Light, Dark and System work with every scheme; `ColorSchemes.source(id)`
   is what `Theme.colorSource` takes, and a scheme that has gone is Steno.
-- Thumbnails of a scheme, a theme or a layout are `MiniWindow`s in a
-  `LookPicker` (Appearance's, in `pages/app`), with the pencil outline gliding to
-  the chosen one.
+  General's Colors is one `Select`: System, Speecher's schemes, then the
+  installed desktop schemes.
 
 Translucency: with Translucent sidebar on and `Appearance.canBlur`,
 `Theme.translucent` makes the window's paper (`Theme.sidePaper`) let 15%
@@ -406,14 +436,14 @@ compositor to blur behind its frame. The sidebar's inks are checked against
 that paper over a black and a white desktop. The page and cards stay
 opaque; search lays its blurred copy of the window on opaque paper. On
 Windows, whose Mica fills the whole window, the window drops its drawn
-shadow margin and corners for DWM's. With Rounded corners off (Appearance),
+shadow margin and corners for DWM's. With Rounded corners off (General),
 the window's corners are square, its own or DWM's. Where
 the platform cannot blur (no KWin blur, X11, Reduce transparency,
 Transparency effects off, high contrast) it stays opaque, and the row says
 why. Never make paper translucent without the blur: text over a sharp
 wallpaper does not read.
 
-Layout (Appearance): Framed puts the page on a `Sheet` inset under the title
+Layout (General): Framed puts the page on a `Sheet` inset under the title
 strip; Split runs it edge to edge beside the sidebar, divided by a rule,
 with the page's content starting under the strip. `Sheet` eases between
 the two over `Theme.page` (at once under reduced motion), and setup
@@ -435,8 +465,8 @@ follows the same setting.
   action. No tinted icon squares, no icon on every row.
 - No gradients, glows, coloured shadows or decorative washes.
   The popup's reflected range is the one exception: its light and glow are
-  part of the voice animation. Voice display: Level bars (Popup &
-  sounds) shows plain level bars in its place.
+  part of the voice animation. Voice display: Level bars (Popup) shows
+  plain level bars in its place.
 
 ## Consistency rules
 
@@ -445,10 +475,14 @@ shared control or Theme, not in a page.
 
 Choosing:
 
-- Speech to text and Refinement put their services in order with
-  `ServiceOrderList`: each service first to last with its status, its own
-  choices under it (`ServiceChoiceRow`) and a Fix while it can't run.
-  Setup's steps show the same lists.
+- Models shows each job's Service Order as one row (`OrderCard`): what
+  runs, what comes after it, a Fix while the first can't run, and Edit
+  order, which opens the entries in place to drag and remove. Its catalog
+  lists every model that can do the job, grouped by service, each with one
+  action (`ModelRow`), and choosing writes the order through `ModelChoice`.
+  Setup's steps put services in order with `ServiceOrderList`: each service
+  first to last with its status, its own choices under it
+  (`ServiceChoiceRow`) and a Fix while it can't run.
 - A value a narrower place may change (an App's or App Type's, a Writing
   Profile's first services, one Transcribe batch's) is an `InheritSelect`
   whose first option is the wider place's value, "Same as <place>
@@ -458,17 +492,18 @@ Choosing:
   where each value came from, so the "Same as …" text and the run agree. A
   run changes its profile through the profile editor in run mode
   (`ProfileEditor { runMode }`), the same rows worded the same way.
-- A service is signed in to or set up once, on Services. Elsewhere a
-  service that can't run shows its status and a Fix (`ServiceStatus`, or a
-  row's Fix in the order), which opens that service's Services card in a
-  `FixSheet` over the page; nothing else copies a sign-in control.
+- A service is signed in to or set up once, in its panel on Models.
+  Elsewhere a service that can't run shows its status and a Fix
+  (`ServiceStatus`, or a row's Fix in the order), which opens the part of
+  that panel that fixes it in a `FixSheet` over the page; nothing else
+  copies a sign-in control.
 - A provider company has one name everywhere, "ChatGPT" or "Claude", with
   its mark (`Icon { name: "openai" }`, `"claude"`); how it signs in is help
-  or Services' business, never part of the name.
+  or its panel's business, never part of the name.
 - A check means a committed choice. The editor that is open (a profile in
   the list) is a selected `ListRow`, with no check.
 - Two to four short options are segments; more, or a list that grows, is a
-  `Select` (`CompactChoice` picks for you; SchemaRow does the same), except
+  `Select` (SchemaRow picks for you), except
   a language: the Spoken language is a `LanguageSelect`, with flags and a
   search, wherever it is chosen. `Chip`s are for choosing several at once or
   inserting a snippet.
@@ -479,32 +514,44 @@ Choosing:
 - Languages are named once, in the `spokenLanguage` row's options (English,
   then the language's own name), which cover every code core knows; lists
   of codes take those names (`ModelText.languageOptions`).
-- An app is chosen from the Apps picker (`AppPicker`: installed apps, apps
+- An app is chosen from the apps picker (`AppPicker`: installed apps, apps
   dictated into, Switch to it, or a name or window title), or from the apps
   an App Type's editor lists as Speecher putting there, never by typing its
-  id; Apps adds an App for it. A Vocabulary Entry limited to apps names
+  id; Writing adds an App for it. A Vocabulary Entry limited to apps names
   those Apps.
-- The Apps page is one list: each App Type, Other apps last, with the
-  person's Apps of that type under it, then the Apps matched only by window
-  title, which follow no one type. Each App has one row (`appentry:<id>`),
-  so changing its type moves the row.
+- Writing's Your apps is one list: the person's Apps, each with the profile
+  it writes with on its row, then the Apps matched only by window title,
+  which follow no one type, then the App Types folded into one row, Other
+  apps last. Each App has one row (`appentry:<id>`, a type `apptype:<id>`),
+  which opens in place to its editor, one at a time.
 - A link to what is limited to a profile or an App (the Vocabulary entries)
   lands on that page filtered to it (`vocabularyFor:profile/<id>`,
   `vocabularyFor:app/<id>`), and a search for one entry opens it
   (`vocab:<id>`).
 - Every choice about what Speecher keeps or shares has one home, and
-  Privacy & data, General's subpage, gathers them: it edits What Speecher Keeps, its
-  days and Clear history itself, lists the Apps and App Types whose
-  History choice keeps less (read-only, each opening in Apps, where the
-  editor's History row changes it, as Pasting lists the apps that paste
-  differently), and links to what refinement sees (Refinement) and to
-  learning from edits (Vocabulary), each saying how it is set there. A
-  link row never copies the control it leads to.
-- Search (`SearchPalette`) finds pages, schema rows (by label, keywords,
-  section, options and help, `Schema.search`), the person's Apps
-  (`appentry:<id>`), Writing Profiles and the person's rules
-  (`profile:<id>`, `rule:<id>`, which select the profile or open the rule
-  to edit) and Vocabulary entries (`vocab:<id>`). A
+  Privacy & data, in the Settings dialog, gathers them: it edits What
+  Speecher Keeps, its days and Clear history itself, lists the Apps and App
+  Types whose History choice keeps less (`AppsGroup`, read-only, each
+  opening its row on Writing, where the editor's History row changes it, as
+  Pasting lists the apps that paste differently), and links to Recordings,
+  the last dictation, what cleanup sees (Writing) and learning from edits
+  (Vocabulary), each saying how it is set there. A link row never copies
+  the control it leads to.
+- Home's Your setup is the exception, on purpose: quick copies of the
+  settings people change most (the dictation shortcut, the microphone, the
+  Spoken language, Clean up my words), each writing the same setting
+  through the same control as its home page, and the speech model, which
+  opens Models. Its rows have no `SearchLanding`, so a search lands on the
+  setting's home.
+- Search (`SearchPalette`, opened from the title strip's `SearchTrigger`
+  or Ctrl+K) finds pages, a dialog page's folds, schema rows (by label,
+  keywords, section, options and help, `Schema.search`), the person's Apps
+  and App Types (`appentry:<id>`, `apptype:<id>`), Writing Profiles and the
+  person's rules (`profile:<id>`, `rule:<id>`, which open the profile in its
+  panel or the rule to edit), Vocabulary entries (`vocab:<id>`), and on
+  Models each service (`service:<group>`, opening its panel) and each model
+  of the catalog (landing on its row). Its trail says where a result is:
+  "Writing", "Models › ChatGPT", "Settings › Audio › Microphone timing". A
   `SearchLanding`'s `landed` names the row it landed for. While History
   keeps text, its last result is Search History for the words, which
   opens History with them in its search (`historyFind:<words>`). A result
@@ -520,8 +567,8 @@ Press, hover, selection:
   pointer, `fillStrong` while pressed (`surfaceHover`/`surfacePressed` on
   raised buttons and fields). Nothing grows under the pointer.
 - Only a button or a whole-card choice shrinks when pressed: text buttons
-  and chips to 0.965, icon buttons to 0.92, `ChoiceCard`s (`OptionCards`)
-  and theme thumbnails to 0.98, over `Theme.fast` springy.
+  and chips to 0.965, icon buttons to 0.92, `ChoiceCard`s (`OptionCards`,
+  Writing's level cards) to 0.98, over `Theme.fast` springy.
   Rows, menus, segments, fields and the header of a card that opens never
   shrink.
 - A card that opens is a `Card` whose header has the row wash and a chevron
@@ -584,68 +631,79 @@ Layout:
   starts under the strip; split, the page's surface reaches the top and the
   strip lies over it; the 14 px shadow room around a framed window goes when it is
   maximized and is not padding.
-- The sidebar is one list with no headings: eleven top-level pages (Home,
-  Transcribe files, Recordings, Dictation, Speech to text, Refinement,
-  Vocabulary, Apps, Pasting, Services, General), in the order a dictation
-  goes, and their subpages. Recordings sits beside Transcribe files, as
-  both turn audio that isn't being dictated into a transcript. Vocabulary stands alone because speech, refinement and the
-  replacements all read it. A
-  page sits under another (`parent` in `schema/pages.js`) when it is a part
-  of that page a person looks for on its own: History under Home,
-  Microphone and Popup & sounds under Dictation, This computer (the
-  speech models and the cleanup runner) under Services, Writing profiles under Refinement, and Privacy & data,
-  Appearance and Updates under General. Every page has settings of its own; none only lists its
-  subpages.
-  Top-level entries have icons; subpages have none, set in past a guide
-  line from their parent's icon, with their wash and the pill on them
-  starting right of the guide.
-- One group is open at a time, growing in through a `Reveal`: asking for a
-  page (`Navigation.requested`, the page showing included) opens the group
-  holding it and closes the rest, and so does opening a group with its
-  chevron. A group closed by hand stays closed when its parent is asked
-  for, until it is opened again or one of its subpages is asked for. While
-  a current subpage is folded away the pill sits on its parent, and a
-  subpage that had keyboard focus hands it to the parent when its group
-  closes. Up and Down step through the entries that show, Right and Left
-  open and close a parent's subpages.
-- A subpage's title leads with the path to it ("Dictation › Microphone"),
-  each step a quiet link to that page, and search gives a subpage and its
-  rows the same path. A parent lists its subpages in a `SubpageRows` card
-  at its end, except Home, whose Your dictation card ends with History, so
-  one card stands for what Speecher kept. Dictation's rows say how each is set now (the microphone,
-  live text and sounds) in place of the subtitle. A subpage keeps its id,
-  so links to it still land.
+- The sidebar is one flat list with no headings and no subpages: Home,
+  History, Transcribe files and Recordings, the pages for what was said,
+  then a small gap and Writing, Vocabulary and Models, the pages that set
+  dictation up (`NavList`, `gapAfter: "recordings"`). At its foot are the
+  update note while an update waits, the speech model in use with its state
+  line (`DictationStatus`), which opens what fixes it (`fixPage`, `fixRow`,
+  a service's panel on Models when a service is the problem), and Settings,
+  marked while a setting there stops dictation. A sidebar entry marks a page
+  that stops dictation the same way (`NavList.warnings`).
+- Settings opens a dialog over the window (`SettingsDialog`), an item in
+  the window rather than a popup, so search and toasts draw over it. Its
+  list holds General, Shortcuts, Popup, Audio, Pasting, Privacy & data and
+  About (`dialog: true` in `schema/pages.js`); each page is built while it
+  shows and destroyed when it goes, so General's phone code and Audio's
+  microphone test stop with it. A dialog page is a `Page { inDialog: true }`:
+  the dialog's header names it, so it starts with its line of explanation.
+  Escape, the close button and a press on the scrim close it, and focus
+  goes back where it was.
+- A fold holds rows few people change, as its own view of a dialog page:
+  Shortcuts' Commands for your own keybindings, Audio's Microphone timing
+  and About's What's new (`folds` in `schema/pages.js`, rows in one carry
+  `fold`). Its `FoldRow` sits at the foot of its page; pressing it, or
+  landing on a row in it, shows the fold in the page's place under a way
+  back, and the dialog's heading becomes the fold's title. Escape and the
+  way back return to the page; Settings reopens the fold it showed last.
+  The dialog host does this once for every fold.
+- Something to look at or edit beside a page, such as a service's panel on
+  Models or a profile on Writing, opens in a `SidePanel` in the page's
+  `overlay`: it slides in over the right of the page, a scrim covers the
+  rest, Tab stays inside (`FocusTrap`, which the dialog uses too), and
+  Escape, its close button and the scrim close it. One is open at a time,
+  and a search or link for a row in it opens the panel and lands on the
+  row.
+- A long page with several sections, such as Writing, has a `JumpBar`
+  under its heading: a link per section, the one in view lit, scrolling its
+  section to the top when pressed.
+- A page keeps its id and its rows keep theirs wherever they move, so links
+  and searches still land; an old page id lands on the page that took its
+  place (see `Navigation`).
 - A check (`System.checks`) shows on the page of what it gates, as a
-  `HealthRow` with its fix: microphone access on Microphone, global
-  shortcuts on Dictation, accessibility and the virtual keyboard on
-  Pasting, as the needs of the delivery steps, and Screen Recording (macOS,
-  while screenshots are on) on Refinement. Home's session card lists
+  `HealthRow` with its fix: microphone access on Audio, global shortcuts on
+  Shortcuts, accessibility and the virtual keyboard on Pasting, as the
+  needs of the delivery steps, and Screen Recording (macOS, while
+  screenshots are on) on Writing, under What cleanup sees. Home's session card lists
   the checks that apply in its `Readiness` card (`pages/home`), grouped as
   what dictation needs (a check marked
   `needed`, a microphone, a working speech service, a way to deliver the
   words) and what it works without, each row opening its page: a speech
-  service that can't run opens its card (on Services, or This computer)
-  and has a Fix that opens that card in a `FixSheet`. Each permission the
+  service that can't run opens its panel on Models and has a Fix that
+  opens the part of the panel that fixes it in a `FixSheet`. Each permission the
   delivery steps rely on is a row of its own, saying what it turns on, with
   its own fix: accessibility always, the virtual keyboard while a step that
   is on relies on it, both among what dictation needs while nothing else
   delivers. Pasting is a row only for a missing tool, which has no check,
   or for words that stay on the clipboard by choice. While all pass the
   card is one line; Run setup again shows either way.
-- Setup is the pages, in order. After Welcome, each step shows the page's
-  own sections and writes the same settings: Speech to text's Spoken
-  language and Service Order, Microphone's test and Input card, Pasting's
-  Steps, Refinement's sample, Clean up my words and Service Order, and
-  Dictation's shortcut recorder and what pressing it does; Ready shows
-  Home's `Readiness` card over the draft, where a row with a step of its
-  own goes back to that step. A step has no control or wording of its own: the part
-  a page shares with setup lives in `pages/<area>/` (or `App/` when two
-  areas share it, as `ServiceOrderSection` does) and both use it. What the
-  steps choose waits in `Settings`' draft until Finish or Skip setup
-  saves it, so setup, the pages and Home's readiness read one set of
-  values. Speech, the microphone and a delivery that gets the words
-  somewhere are needed; Finish is always there and names what is missing,
-  and no button rewrites a setting to get past a step.
+- Setup writes the same settings as the pages, in steps, through parts the
+  pages share or once shared. After Welcome: the speech order and Spoken
+  language (`ServiceOrderSection`, `SpokenLanguageSection`), Audio's
+  microphone test and Input device (`MicCheck`, `MicrophoneInput`),
+  Pasting's steps (`DeliverySteps`), a cleanup sample, Clean up my words
+  and the cleanup order (`RefinementSample`, `ServiceOrderSection`), and
+  the dictation shortcut with what pressing it does (`ShortcutHero`, which
+  only setup shows); Ready shows Home's `Readiness` card over the draft,
+  where a row with a step of its own goes back to that step. A step has no
+  control or wording of its own: the part lives in `pages/<area>/` (or
+  `App/` when two areas share it) and keeps its objectName, even where
+  setup is now its only user. What the steps choose waits in `Settings`'
+  draft until Finish or Skip setup saves it, so setup, the pages and Home's
+  readiness read one set of values. Speech, the microphone and a delivery
+  that gets the words somewhere are needed; Finish is always there and
+  names what is missing, and no button rewrites a setting to get past a
+  step.
 
 Things to avoid, because they read as generated:
 
@@ -714,7 +772,7 @@ The shared controls already move; use them rather than animating by hand:
 | Rows added, removed, reordered | `RowList { values; keyOf }`: replacing the array moves rows instead of rebuilding them |
 | A number, word or note that changes in place | `MorphText` (`wrap` for text over several lines); `Section` titles and captions, `StatusText` and `Button` labels already use it |
 | A mode of a proof sample | `DiffText { mode }` cross-fades and eases its height |
-| Something finished out of sight | `Toaster.show(text, { icon, tone, actionText, action })` |
+| Something finished out of sight | `Toaster.show(text, { icon, tone, actionText, action })`, or `actions: [{ text, action }, …]` for two buttons |
 
 ## Component catalogue
 
@@ -730,7 +788,7 @@ control fades to `Theme.disabledOpacity`.
 
 Layout and rows:
 
-- `Page { title; subtitle; headerActions; path; pathPicked(id); backText; backPicked() }`: a scrolling page. With no title the page brings its own heading. `path` is the pages above it (`[{ id, title }]`), which lead its title as links; Main sets it from the schema and opens the page a step asks for. `backText` is the way back above the title, which Main sets from `Navigation.returnTo`. A page with more rows than it should build at once sets `listModel`, `listDelegate` and `listSection`: it then scrolls as a ListView (`list`), its content the list's header, and builds only the rows near the view. A row spans the list and centres its content `columnWidth` wide. A list's positions start at its `originY`, not 0, so scroll through `flickable` and `reveal(item)` rather than setting `contentY` to 0.
+- `Page { title; subtitle; headerActions; overlay; inDialog; backText; backPicked() }`: a scrolling page. With no title the page brings its own heading. `backText` is the way back above the title, which Main sets from `Navigation.returnTo`. `inDialog` leaves out the title and the way back, for a page whose dialog names it. `overlay` holds what lies over the page without scrolling with it, such as a `SidePanel`. A page with more rows than it should build at once sets `listModel`, `listDelegate` and `listSection`: it then scrolls as a ListView (`list`), its content the list's header, and builds only the rows near the view. A row spans the list and centres its content `columnWidth` wide. A list's positions start at its `originY`, not 0, so scroll through `flickable` and `reveal(item)` rather than setting `contentY` to 0.
 - `CardSlice { first; last }`: one row's stretch of a card, for a list row; stacked, slices read as one card.
 - `Section { title; caption; actions; plain; cardPadding }`: a heading over a raised card. Two side by side line up with `minimumHeaderHeight`/`minimumCardHeight` set from each other's `naturalHeaderHeight`/`naturalCardHeight`. Sections stacked outside a Page (in a Reveal or a Switcher view) go in a `Column { spacing: Theme.sectionGap }`.
 - `Card`: the raised card on its own. `Surface`: a floating panel (menus, palettes). `Plate`: the recessed panel a page's or setup step's picture sits on.
@@ -742,6 +800,9 @@ Layout and rows:
 - `Reveal { open; sideways }`: content that opens and closes in place. Rows inside draw their divider unless the Reveal starts its card, so no `first: false` is needed.
 - `Switcher { currentIndex }`: one of several views, sliding between them. `width: implicitWidth` sizes it to the current view, for buttons that swap in a row.
 - `FormField { label; help }`: a label and help around one input in a form.
+- `SidePanel { title; status; statusTone; iconName; closeText; headerActions; open(); close(); reveal(item); closed() }`: a panel over the right of a page, in `Page.overlay`, with its own scrolling content. `open()` moves focus into it; closing gives focus back.
+- `JumpBar { labels; currentIndex; picked(index) }`: links to a long page's sections, the one in view lit; the page scrolls and follows the scroll. Tab reaches it once; Left and Right move within.
+- `FocusTrap`: keeps Tab inside something modal that is an item in the window (the Settings dialog, a SidePanel).
 - `InlineForm { open; title; saveText; canSave; error; note }`: an add or edit form in place, instead of a dialog; `error` says why a save was refused, and `note` when its changes save (`Words.savesOnPress(saveText)`). An editor that saves each change at once says `Words.savesAsYouGo` instead.
 - `InlineConfirm { open; text; detail; confirmText; variant; leading }`: the question before an action that can't be undone: always a question and what it costs; leading (a check box) goes under them.
 - `EmptyState { iconName; title; text; compact }`: what an empty list says. compact on a card, centred elsewhere.
@@ -754,7 +815,6 @@ Choosing:
 - `InheritSelect { inheritedText; choices; currentId; chosen(id) }`: the Select for a value a narrower place may change. Its first option, id "", is `inheritedText`, the wider place's value as `Words.sameAs(place, value)` words it, marked with a link; `choices` follow. Without `inheritedText` it is a plain Select, for the widest place.
 - `LanguageSelect { options; currentId; shownId; placeholder; searchText; clearText; emptyText; chosen(id) }`: the current language's flag and name, opening a `LanguagePopover` to choose from. `shownId` is what the button shows when the checked option stands for another language, as a later speech service's "Same as Spoken language" does.
 - `LanguagePopover { languages; currentId; choosing; searchText; clearText; emptyText; align; openFrom(item); chosen(id) }`: languages with their flags under a search field that filters by English name, own name or code; arrows, Return and Escape. `choosing` checks `currentId` and picks; without it the list only shows. It grows from what opened it, as menus do. An option's `icon` stands in for the flag (Automatic).
-- `CompactChoice { options; currentId; stretch; chosen(id) }`: segments for up to four options, a Select for more.
 - `OptionCards { options; currentId; activated(id) }`: a few choices as cards with help. `ChoiceCard` is its card.
 - `Chip { text; iconName; checkable }`: small choices or snippet buttons in a Flow.
 - `OrderedList { ids; options; statusOf; rowControl; rowDetail; minCount; addLabel; allAddedText; emptyText }`: an ordered list to drag, reorder, add to and remove from; `rowControl` puts a control at each row's end, such as a Fix, and `rowDetail` a line of choices under its name; `minCount` rows always stay. An option's `help` shows under it in the add choices; once every option is listed, the add row says `allAddedText` instead.
@@ -798,22 +858,26 @@ Helpers:
 
 In Speecher.App, besides SchemaRow:
 
-- `SubpageRows { pageId; lines }`: a card of rows leading to a page's subpages, with their titles and subtitles, or a line of `lines` by subpage id, such as how it is set now, in place of the subtitle.
-- `SearchLanding { rowIds; target; landed() }`: where a search for schema rows lands when no SchemaRow stands for them (a custom row, a Disclosure, a card or a section). It scrolls to target and emits landed so the target can flash or open. It opens nothing that hides target: a section folded away until a choice makes it apply opens for a search only where its page says so, as Refinement's Advanced group does when a search lands in it.
+- `SettingsDialog`: the Settings dialog, its list and the page or fold it shows (see Consistency rules). `FoldRow { foldId }` is a fold's row at the foot of its page.
+- `Sidebar` and `NavList { pages; currentId; gapAfter; warnings; activated(id) }`: the flat list of pages, which the dialog's list shares.
+- `DictationStatus`: whether a dictation can start as set and with which speech model, as plain values (`speechState`, `stateLine`, `problems`, `warns`, `fixPage`, `fixRow`, `next` for a pending choice), which the sidebar's foot, Home's readiness and Your setup read.
+- `ModelChoice`: what choosing on Models does to a job's order, with its toasts and the pending choice (see Wiring plan).
+- `CleanupLevel { current; choose(id) }`: Clean up my words as one choice, Off or a level, with the toast whose Undo puts back dropped rule switches.
+- `SearchLanding { rowIds; target; landed() }`: where a search for schema rows lands when no SchemaRow stands for them (a custom row, a Disclosure, a card or a section). It scrolls to target and emits landed so the target can flash or open. It opens nothing that hides target: a section folded away until a choice makes it apply opens for a search only where its page says so, as Writing's Custom system prompt does when a search lands in it.
 - `AccessibilityNotice { what; shown }`: one line at the top of a card whose rows need desktop accessibility, while it is off, saying what of the card needs it and linking to Home's row for it.
 - `HealthRow { rowId; checkId }`: a schema row showing one of `System.checks` with its fix; items inside follow the fix button. `AccessibilityMenu` is the desktopAccessibility row's menu that stops keeping it on. `StateText { stateId }` words a sign-in or check state, and `States` (states.js) maps states to tones: a state to sign in to, turn on or set up is `warning`, one that failed or can't be used `negative`.
 - `ServiceOrderList { role }`: a job's Service Order, speech or refinement, on an `OrderedList`: each service with its status and a Fix while it can't run, its `ServiceChoiceRow` under it, saving as it changes. `ServiceChoiceRow` is one entry's choices: its model (picked where the service lets you, else named), a later speech service's Spoken language with "Same as Spoken language" first, and ChatGPT's and Claude's thinking and speed.
-- `ServiceOrderSection { role }`: a ServiceOrderList under the order row's label and help, as Speech to text, Refinement and their setup steps show it.
-- `ModelText.hasFix(service, signInInDoubt)`: whether a Fix for the service has a Services card to open, which ServiceStatus, ServiceOrderList and Home's readiness ask alike.
-- `AppLinkRow { entry; detail }` (pages/apps): an App or App Type another page lists (Pasting's own steps, Privacy & data's keep less), opening it in Apps; `Schema.apps.typeLink` and `appLink` make its entry.
+- `ServiceOrderSection { role }`: a ServiceOrderList under the order row's label and help, as setup's speech and cleanup steps show it.
+- `ModelText.hasFix(service, signInInDoubt)`: whether a Fix for the service has a panel on Models to open, which ServiceStatus, ServiceOrderList and Home's readiness ask alike.
+- `AppsGroup { rowId; entries; detailOf; changeActivated() }` (pages/apps): the Apps and App Types a dialog page lists under a row's label (Pasting's apps that paste differently, Privacy & data's apps that keep less), each an `AppLinkRow` opening its row on Writing, or one quiet line and a link to Writing when there are none; `Schema.apps.typeLink` and `appLink` make its entries.
 - `ServiceStatus { role; serviceId }`: under Run with (Transcribe files and Recordings), what a service the batch runs with still needs and how to sign in, with Check again and Fix; folded away while it is ready and before the first check answers.
-- `FixSheet { openFor(role, serviceId) }`: the Services card that fixes one service (ChatGPT's or Claude's sign-in, This computer's part for the job, or the job's server) in a modal sheet over the page, with Open Services (Open This computer for its part), which leads back to setup when opened from there.
+- `FixSheet { openFor(role, serviceId) }`: the part of a service's panel on Models that fixes it (ChatGPT's or Claude's sign-in, This computer's part for the job, or the job's server) in a modal sheet over the page, with Open Models (Open This computer for its part), which opens the panel and leads back to setup when opened from there.
 - `ErrorDetails { text }`: a failure's own words behind a Details link, under its plain sentence.
-- `ShortcutRecorder { rowId }`: a shortcut setting's ShortcutField wired to Settings, for the shortcut rows and Dictation's hero, which is where the dictation shortcut is set.
+- `ShortcutRecorder { rowId }`: a shortcut setting's ShortcutField wired to Settings, for the shortcut rows on Shortcuts, Home's Your setup and setup's hero.
 - `Usable.usable(spec)`: whether a row can be used now, by its schema `usableWhen` (blur, accessibility, automaticDownloads, screenshotReader). SchemaRow and search both read it; a page doesn't disable a row by its own logic.
 - `CommandChip { command }`: a command in code type with a copy button.
 - `StartCommandRow`: the `startCommand` row, the command that starts one dictation with a copy button, wherever the desktop gives no shortcut.
-- `CommandsRow { rowId }`: a schema row's `commands`, each with a copy button: the commands that finish, cancel and toggle a dictation and those that record a call, beside the start command on Dictation and setup's Shortcut step.
+- `CommandsRow { rowId }`: a schema row's `commands`, each with a copy button: the commands that finish, cancel and toggle a dictation and those that record a call, beside the start command in Shortcuts' Commands fold (on the page itself where the desktop gives no shortcuts) and setup's Shortcut step.
 - `Sheet { side }`: the page a window shows beside its side column, framed or split as `Theme.split` says.
 - `Brand { title; detail; detailTip }`: the mark and the window's name in the title strip, for the main window and setup.
 - `LanguageList { show(at, codes) }`: a LanguagePopover that only shows the languages a service or model listens for, named and worded.
@@ -821,7 +885,7 @@ In Speecher.App, besides SchemaRow:
 ## Building pages
 
 - `Page { title; subtitle; headerActions: [...] }` holds `Section`s. Its
-  title is `Schema.page(id).title` (a subpage's path comes from Main), and a Section holding schema rows takes
+  title is `Schema.page(id).title`, and a Section holding schema rows takes
   `Schema.row(id).section`, so a page never retypes a title.
 - `Section { title; caption; actions: [...] }` puts its title above and its
   children on a raised card; `plain: true` drops the card for content with
@@ -838,7 +902,11 @@ In Speecher.App, besides SchemaRow:
 - Add the page's rows to `qml/Speecher/Wording/schema/<area>.js`, and their
   value rows to the table in `host/QuickSettings.cpp`. Row fields
   are documented at the top of `Schema.qml`. Give rows good `keywords`; search
-  depends on them.
+  depends on them. A row in a fold carries `fold`, and a row on Models its
+  `view` and `panel`, so a landing opens them first.
+- A new page goes in `schema/pages.js` and in `QuickNavigation`'s
+  `mainPages()` or `dialogPages()`, in the same order; a page that takes
+  another's place adds the old id to both alias tables.
 - Templates controls (`QtQuick.Templates`) have no implicit size: set
   `implicitWidth`/`implicitHeight`. Do not import `QtQuick.Controls` (it
   brings a platform style) or Kirigami.
@@ -861,5 +929,10 @@ check that the packaged UI opens.
 
 With `SPEECHER_UI_CAPTURE_DIR=<dir>` set, `everyPageAndSearchLoads` and
 `everySetupStepLoads` save a PNG of the window after each step, the window
-grown to show the whole page, for UX review. `.github/workflows/ui-capture.yml`
+grown to show the whole page, for UX review: every page and dialog page
+(and the end of each), each fold, a landing on a row of each kind, a few
+searches, Models' two views, Edit order, a model's menu, each service's
+panel and a narrow window, Writing's sections, a profile panel, an app's
+editor and the App Types, and the sidebar's foot warning. A new view gets a
+step there. `.github/workflows/ui-capture.yml`
 does the same on macOS and Windows for a push to `ui-capture/<name>`.

@@ -29,11 +29,11 @@ The desktop application and editable control selected when a Dictation Session s
 _Avoid_: Destination, focused app
 
 **Writing Profile**:
-How refinement treats a Target, chosen by its App or App Type, else Other apps' profile. A profile is built-in (Work, Email, Personal, AI coding, Other) or user-defined. It follows the default Cleanup Level unless it sets its own, and sets a Tone, which Rules are on and an optional output language that refinement translates into. It may also name a speech and a refinement Service, with a model, that it tries first, ahead of the page's Service Order; unset, it is the same as the page's. AI coding wins over a terminal's own identity when a coding agent is detected inside it.
+How refinement treats a Target, chosen by its App or App Type, else Other apps' profile. A profile is built-in (Work, Email, Personal, AI coding, Other) or user-defined. It follows the default Cleanup Level unless it sets its own, and sets a Tone, which Rules are on and an optional output language that refinement translates into. It may also name a speech and a refinement Service, with a model, that it tries first, ahead of the Service Order on Models; unset, it is the same as that order. AI coding wins over a terminal's own identity when a coding agent is detected inside it.
 _Avoid_: Style preset, persona, Writing Profile Override, default writing profile
 
 **Cleanup Level**:
-How much refinement may rewrite the Raw Transcript: None, Light, Medium or High. The Refinement page sets the default to Light, Medium or High. The level decides which built-in Rules start on (None starts what Light does). A Writing Profile loses its switches for built-in Rules when its resolved level changes.
+How much refinement may rewrite the Raw Transcript: None, Light, Medium or High. Writing (and Home's Your setup) sets the default to Light, Medium or High. The level decides which built-in Rules start on (None starts what Light does). A Writing Profile loses its switches for built-in Rules when its resolved level changes.
 _Avoid_: Refinement style, polish level
 
 **Tone**:
@@ -57,7 +57,7 @@ The kind of app a Target is: Terminal, Browser, Email, Office, Code editor, AI c
 _Avoid_: Category, app category
 
 **Pasting choice**:
-How an App or App Type gets its words out: "Same as" what it follows, or Delivery Steps of its own, the same three switches as the Pasting page's; and, apart from them, the paste keys Press presses. Steps of its own are its steps, one on at least, even one the Pasting page has off. Its steps and its keys each come from the app's own, then Terminals' for anything running in a terminal, then its App Type's, then the Pasting page and the usual keys. Terminals press Ctrl+Shift+V on Linux and Windows. The Pasting page lists those with steps or keys of their own, read-only, and Apps changes them.
+How an App or App Type gets its words out: "Same as" what it follows, or Delivery Steps of its own, the same three switches as Pasting's, in Settings; and, apart from them, the paste keys Press presses. Steps of its own are its steps, one on at least, even one Pasting has off. Its steps and its keys each come from the app's own, then Terminals' for anything running in a terminal, then its App Type's, then Pasting and the usual keys. Terminals press Ctrl+Shift+V on Linux and Windows. Pasting lists those with steps or keys of their own, read-only, and Writing changes them.
 _Avoid_: Paste Rule, exception, output route
 
 **History choice**:
@@ -77,7 +77,7 @@ Home's summary of History's delivered dictations: counts, streaks, apps and prof
 _Avoid_: Insights history, insights log
 
 **History**:
-Everything Speecher kept on this computer of your Dictation Sessions, file transcriptions and Recordings, newest first and searchable, on the History page under Home and through `speecher history`. Each History Entry keeps what What Speecher Keeps allowed when it was made, and Home's stats are a summary of it. Recordings are kept whatever What Speecher Keeps says, never expire, audio included, and stay through a Clear; deleting one may take its files, and stays until every file it was asked to take is gone. An edit to a Recording's file comes back into its lines and search. A file transcription's entry is removed from History alone; its audio and saved transcript stay.
+Everything Speecher kept on this computer of your Dictation Sessions, file transcriptions and Recordings, newest first and searchable, on the History page and through `speecher history`. Each History Entry keeps what What Speecher Keeps allowed when it was made, and Home's stats are a summary of it. Recordings are kept whatever What Speecher Keeps says, never expire, audio included, and stay through a Clear; deleting one may take its files, and stays until every file it was asked to take is gone. An edit to a Recording's file comes back into its lines and search. A file transcription's entry is removed from History alone; its audio and saved transcript stay.
 _Avoid_: Log, archive, transcript list, insights log
 
 **History Entry**:
@@ -89,7 +89,7 @@ How much of each dictation History holds, set in Privacy & data: Nothing, Stats,
 _Avoid_: History mode, logging level, privacy level, Keep insights
 
 **Privacy & data**:
-The subpage of General that holds every choice about what Speecher keeps or shares, each in one place: What Speecher Keeps and its days, the History choices that keep less, Clear history, and links to what refinement sees (the text around the cursor and a screenshot, set on Refinement) and to learning Learned Corrections (set on Vocabulary). The last dictation's text stays in memory until Speecher quits, whatever History keeps, for Paste Again and `speecher last`.
+The page of the Settings dialog that holds every choice about what Speecher keeps or shares, each in one place: What Speecher Keeps and its days, the History choices that keep less, Clear history, and links to what refinement sees (the text around the cursor and a screenshot, set on Writing) and to learning Learned Corrections (set on Vocabulary). The last dictation's text stays in memory until Speecher quits, whatever History keeps, for Paste Again and `speecher last`.
 _Avoid_: Insights section, privacy settings (as several places)
 
 **Paste Again**:
@@ -125,7 +125,7 @@ The untested prerelease republished automatically from every push to master. Des
 _Avoid_: Dev build, edge, snapshot
 
 **What's New Page**:
-The settings page shown after an upgrade, containing the release notes and real settings introduced since the previous run.
+The view of About, in the Settings dialog, shown after an upgrade, containing the release notes and real settings introduced since the previous run.
 _Avoid_: Changelog page, update summary
 
 **Last-run Version**:
@@ -137,11 +137,11 @@ The first Stable Release in which a setting appears, used to include that settin
 _Avoid_: Added version, introduced version
 
 **CLI Proxy API Account**:
-One OAuth login (claude or codex) stored as a JSON file in CLI Proxy API's auth directory: CLI Proxy API is one way to sign in to ChatGPT or to Claude (Sign in with, on the Services page). Claude's sign-in covers Claude Voice dictation and Claude refinement, ChatGPT's covers Codex dictation and ChatGPT refinement. CLI Proxy API owns and refreshes these files; Speecher may also refresh an expired account and writes rotated tokens back while holding the account's adjacent lock file. The directory is auto-detected (`~/.cli-proxy-api`, then `~/.local/share/cliproxy-api/oauth`; override with `cliproxy/oauthDir`). On machines that don't host CLI Proxy API, set its server URL and API key in that service's card on Services instead: refinement then goes through the proxy's own `/v1/messages` and `/v1/responses` endpoints and the server routes accounts itself (speech still needs the local files, since its websockets connect to the vendors directly).
+One OAuth login (claude or codex) stored as a JSON file in CLI Proxy API's auth directory: CLI Proxy API is one way to sign in to ChatGPT or to Claude (Sign in with, in that service's panel on Models). Claude's sign-in covers Claude Voice dictation and Claude refinement, ChatGPT's covers Codex dictation and ChatGPT refinement. CLI Proxy API owns and refreshes these files; Speecher may also refresh an expired account and writes rotated tokens back while holding the account's adjacent lock file. The directory is auto-detected (`~/.cli-proxy-api`, then `~/.local/share/cliproxy-api/oauth`; override with `cliproxy/oauthDir`). On machines that don't host CLI Proxy API, set its server URL and API key in CLI Proxy API's panel on Models instead: refinement then goes through the proxy's own `/v1/messages` and `/v1/responses` endpoints and the server routes accounts itself (speech still needs the local files, since its websockets connect to the vendors directly).
 _Avoid_: Proxy token, cliproxy key
 
 **Service**:
-Something that turns speech into text or cleans text up: ChatGPT, Claude, This computer (a Local Model for speech, a Local Runner for refinement), or one of Your servers. Each is signed in to or connected once, on the Services page (This computer on its subpage).
+Something that turns speech into text or cleans text up: ChatGPT, Claude, This computer (a Local Model for speech, a Local Runner for refinement), or one of Your servers. Each is signed in to or connected once, in its panel on the Models page.
 _Avoid_: Provider (in the UI), backend, engine
 
 **Service Order**:
@@ -157,11 +157,11 @@ What one Dictation Session, Transcribe batch or headless `transcribe`/`listen` r
 _Avoid_: Session overrides, run choices, batch options
 
 **Layers**:
-Where a setting's value comes from, widest first: the setting's own page (Defaults), the App Type, the App, the Writing Profile, then the Run Overrides. Each narrower place that can change a value starts with "Same as <wider place> (<value>)", and one resolver settles every run the same way and says which layer each value came from. An App sets a Writing Profile and Pasting, never a Service. A Writing Profile can set its own Cleanup Level over Refinement's default, along with its Tone, output language, Rules and first Services.
+Where a setting's value comes from, widest first: the setting's own page (Defaults), the App Type, the App, the Writing Profile, then the Run Overrides. Each narrower place that can change a value starts with "Same as <wider place> (<value>)", and one resolver settles every run the same way and says which layer each value came from. An App sets a Writing Profile and Pasting, never a Service. A Writing Profile can set its own Cleanup Level over the default one, along with its Tone, output language, Rules and first Services.
 _Avoid_: Inheritance chain, overrides (for saved settings)
 
 **Local Model**:
-A speech-to-text model file Speecher downloads and runs on the user's own machine through transcribe.cpp, managed on the This computer page under Services, beside the Local Runner.
+A speech-to-text model file Speecher downloads and runs on the user's own machine through transcribe.cpp, managed in This computer's panel on Models, beside the Local Runner.
 _Avoid_: Offline model, on-device model, embedded model
 
 **Local Runner**:
