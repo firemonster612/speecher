@@ -89,7 +89,7 @@ Column {
                     readonly property int place: ModelText.order(modelData).indexOf(serviceId)
                     open: place >= 0
                     Section {
-                        title: ModelText.views.find(v => v.id === job.modelData).label
+                        title: ModelText.viewLabel(job.modelData)
                         Item {
                             width: parent.width
                             implicitHeight: choices.implicitHeight + Theme.space4 * 2

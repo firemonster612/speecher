@@ -12,8 +12,9 @@ import Speecher.App
 // name. Where it is in its job's order decides the action (ModelChoice
 // writes it): the first's model reads In use, or Can't run with Fix; any
 // other reads Use, or Download and use, or Check sign-in and use, a
-// download's progress while one runs. In a narrow row the action moves
-// under the note.
+// download's progress while one runs. In a narrow row the name takes the
+// whole width, the ratings go on the line under it, and the action under the
+// note.
 Item {
     id: row
 
@@ -79,12 +80,16 @@ Item {
     property bool confirmingDelete: false
 
     // Wide: the facts, the action and the menu on the right. Narrow: the
-    // facts stay there and the action and menu go under the note.
-    // A row with none of them (most cleanup models) keeps its action on
-    // the right.
+    // facts go under the name, which is never cut, and the action and menu
+    // under the note. A row with none of them (most cleanup models) keeps
+    // its action on the right.
     readonly property bool hasFacts: !!entry.bars || entry.languages.length > 0 || entry.sizeBytes > 0
     readonly property int _factsWidth: hasFacts ? ratings.width + languages.width + size.width + facts.spacing * 2 : 0
-    readonly property bool narrow: width - Theme.rowInset * 2 - _factsWidth - actionSlot.width < 240
+    // The action column's width in a wide row, a constant so the switch
+    // to narrow doesn't move it.
+    readonly property int _wideActionWidth: 160 + Theme.space1 + 28
+    readonly property int _nameWidth: name.implicitWidth + (tagText.visible ? tagText.implicitWidth + Theme.space2 : 0)
+    readonly property bool narrow: width - Theme.rowInset * 2 - _factsWidth - _wideActionWidth - Theme.space4 < Math.max(240, _nameWidth)
 
     width: parent ? parent.width : 0
     implicitHeight: body.height + Theme.space3 * 2 + confirm.height
@@ -117,14 +122,19 @@ Item {
         id: body
         x: Theme.rowInset
         y: Theme.space3
-        width: row.width - Theme.rowInset * 2 - row._factsWidth - (row.narrow ? 0 : actionSlot.width) - Theme.space4
+        width: row.width - Theme.rowInset * 2 - (row.narrow ? 0 : row._factsWidth + row._wideActionWidth + Theme.space4)
         spacing: 2
         Row {
             spacing: Theme.space2
             width: parent.width
-            Txt { id: name; text: row.entry.name; variant: "label"; strong: true; elide: Text.ElideRight
-                  width: Math.min(implicitWidth, parent.width - (tagText.visible ? tagText.width + parent.spacing : 0)) }
+            Txt { id: name; text: row.entry.name; variant: "label"; strong: true }
             Txt { id: tagText; visible: text.length > 0; text: row.tag; variant: "small"; tone: "secondary"; anchors.baseline: name.baseline }
+        }
+        Item {
+            id: factsSlot
+            visible: row.narrow && row.hasFacts
+            width: parent.width
+            height: visible ? facts.height + Theme.space1 : 0
         }
         Txt {
             width: parent.width
@@ -144,9 +154,8 @@ Item {
     Row {
         id: facts
         visible: row.hasFacts
-        anchors.right: parent.right
-        anchors.rightMargin: Theme.rowInset + (row.narrow ? 0 : actionSlot.width)
-        y: Theme.space3
+        x: row.narrow ? Theme.rowInset : row.width - Theme.rowInset - row._wideActionWidth - width
+        y: row.narrow ? body.y + factsSlot.y + 2 : Theme.space3
         spacing: Theme.space3
         Item {
             id: ratings
@@ -183,11 +192,14 @@ Item {
 
         Switcher {
             id: switcher
-            width: 160
+            // Narrow, the menu follows the action it belongs to.
+            width: row.narrow ? implicitWidth : 160
             currentIndex: row._actions.indexOf(row.action)
             Item {
+                implicitWidth: actionButton.width
                 implicitHeight: Theme.controlHeight
                 Button {
+                    id: actionButton
                     objectName: "modelAction"
                     x: row.narrow ? 0 : parent.width - width
                     size: "small"
@@ -198,8 +210,10 @@ Item {
                 }
             }
             Item {
+                implicitWidth: inUse.width
                 implicitHeight: Theme.controlHeight
                 Row {
+                    id: inUse
                     x: row.narrow ? 0 : parent.width - width
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: Theme.space1
@@ -209,8 +223,10 @@ Item {
                 }
             }
             Item {
+                implicitWidth: cantRun.width
                 implicitHeight: Theme.controlHeight
                 Row {
+                    id: cantRun
                     x: row.narrow ? 0 : parent.width - width
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: Theme.space2
@@ -224,16 +240,18 @@ Item {
                 // A plain line: it changes every tick, too often for
                 // MorphText's roll to settle.
                 Txt { text: Words.percent(row.progress || 0); variant: "mono"; tone: "secondary" }
-                ProgressBar { width: parent.width; value: row.progress || 0 }
+                ProgressBar { width: 160; value: row.progress || 0 }
             }
             Item {
+                implicitWidth: checking.width
                 implicitHeight: Theme.controlHeight
-                StatusText { x: row.narrow ? 0 : parent.width - width; anchors.verticalCenter: parent.verticalCenter
+                StatusText { id: checking; x: row.narrow ? 0 : parent.width - width; anchors.verticalCenter: parent.verticalCenter
                              text: ModelText.checking; busy: true }
             }
             Item {
+                implicitWidth: tooLargeText.width
                 implicitHeight: Theme.controlHeight
-                Txt { x: row.narrow ? 0 : parent.width - width; anchors.verticalCenter: parent.verticalCenter
+                Txt { id: tooLargeText; x: row.narrow ? 0 : parent.width - width; anchors.verticalCenter: parent.verticalCenter
                       text: ModelText.tooLarge; variant: "small"; tone: "tertiary" }
             }
         }

@@ -28,18 +28,6 @@ Section {
     readonly property string cleanupHelp: !Settings.values.refinementEnabled ? t.cleanupOff
         : ownLevels.length ? t.cleanupDefault + " " + t.setTheirOwn(ownLevels) : t.cleanupEveryProfile
 
-    // Clean up my words as one choice: off, or on at the default level.
-    // Writing's level cards make the same write, so a shared place can take
-    // this over.
-    function setCleanup(id) {
-        if (id === "off") {
-            Settings.set("refinementEnabled", false)
-            return
-        }
-        Settings.set("cleanupLevel", id)
-        Settings.set("refinementEnabled", true)
-    }
-
     // Set shortcut, in the session section: scroll here and focus the recorder.
     function focusShortcut(page) {
         page.reveal(shortcutRow)
@@ -105,7 +93,8 @@ Section {
             onChosen: id => Settings.set("spokenLanguage", id)
         }
     }
-    // The model dictation uses and its state, opening Models.
+    // The model dictation uses and its state, opening Models, or the panel
+    // of the service that can't run.
     SettingRow {
         id: modelRow
         objectName: "homeSpeechModel"
@@ -117,7 +106,7 @@ Section {
         title: setup.t.speechModel
         help: setup.t.speechModelHelp
         clickable: true
-        onClicked: Navigation.follow("models", "")
+        onClicked: Navigation.follow("models", DictationStatus.problems.speech ? DictationStatus.fixRow : "")
         Accessible.description: DictationStatus.model + ", " + DictationStatus.speechStatus
         Column {
             spacing: 2
@@ -150,12 +139,12 @@ Section {
         title: Schema.row("refinementEnabled").label
         help: setup.cleanupHelp
         helpLink: Settings.values.refinementEnabled && setup.ownLevels.length ? Words.list(setup.ownLevels) : ""
-        onHelpLinkActivated: Navigation.follow("profiles", "")
+        onHelpLinkActivated: Navigation.follow("writing", "")
         SegmentedControl {
             objectName: "homeCleanup"
             options: [{ id: "off", label: setup.t.off }].concat(Schema.row("cleanupLevel").options)
-            currentId: Settings.values.refinementEnabled ? Settings.values.cleanupLevel || "" : "off"
-            onActivated: id => setup.setCleanup(id)
+            currentId: CleanupLevel.current
+            onActivated: id => CleanupLevel.choose(id)
         }
     }
 }

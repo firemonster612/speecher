@@ -39,13 +39,6 @@ function cleanedUpBy(provider, model, status) {
     return "Cleaned up by " + provider.label + (model ? " with " + model : "") + "."
 }
 
-// The toast after a new default level dropped the rule changes of the
-// profiles that follow it.
-function rulesReset(level, profiles) {
-    return "Cleanup level is " + level + ". " + (profiles === 1 ? "1 profile's" : profiles + " profiles'")
-         + " rule changes went with the old level."
-}
-
 // A profile card's line: "Medium (the default), casual, Spanish", or
 // "Cleanup off" while cleanup is off everywhere.
 function profileLine(profile, levelLabel, toneLabel, cleansUp) {

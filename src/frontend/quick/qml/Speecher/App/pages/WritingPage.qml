@@ -70,29 +70,6 @@ Page {
         Object.keys(p.rules).forEach(rule => Library.setProfileRule(id, rule, p.rules[rule]))
         openProfile(id)
     }
-    // Off turns cleanup off everywhere; a level turns it on as the default.
-    // A new default resets the rule changes of the profiles that follow it,
-    // which the toast's Undo puts back with the old level.
-    function chooseLevel(id) {
-        if (id === "off") {
-            Settings.set("refinementEnabled", false)
-            return
-        }
-        const before = Settings.values.cleanupLevel
-        const reset = id === before ? [] : Library.profiles.filter(p => !p.cleanup && p.changedRules > 0).map(p => ({
-            id: p.id, rules: Library.builtInRules.reduce((on, r) => Object.assign(on, { [r.id]: !!p.rules[r.id] }), {}) }))
-        if (!cleansUp) Settings.set("refinementEnabled", true)
-        if (id !== before) Settings.set("cleanupLevel", id)
-        if (!reset.length) return
-        Toaster.show(T.rulesReset(Library.levelLabel(id), reset.length), {
-            icon: "rotate-ccw", actionText: Words.undo,
-            action: () => {
-                Settings.set("cleanupLevel", before)
-                reset.forEach(p => Object.keys(p.rules).forEach(rule => Library.setProfileRule(p.id, rule, p.rules[rule])))
-            }
-        })
-    }
-
     Connections {
         target: Navigation
         function onPendingRowChanged() {
@@ -181,8 +158,8 @@ Page {
                     .concat(Schema.row("cleanupLevel").options.map(o => ({
                         id: o.id, label: o.label, help: Library.cleanupLevels.find(l => l.id === o.id).help,
                         sample: Library.cleanupSamples[o.id] })))
-                currentId: page.cleansUp ? Settings.values.cleanupLevel || "" : "off"
-                onActivated: id => page.chooseLevel(id)
+                currentId: CleanupLevel.current
+                onActivated: id => CleanupLevel.choose(id)
             }
             // Who cleans up, or what stands in the way, with the way to the
             // services' order.
