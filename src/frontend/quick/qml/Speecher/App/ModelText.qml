@@ -526,13 +526,13 @@ QtObject {
             return localSpeech ? Models.catalog.map(m => row(m.id, m.name, { note: m.bestFor, bars: bars(m), languages: m.languages,
                                                                                sizeBytes: m.sizeBytes, local: m })) : []
         if (g.panel === "cloud") {
-            // The service's rating is its default model's; a bar it lacks,
-            // and every other model's, draws empty.
+            // The service's rating is its default model's, a bar for each
+            // measure it has a value for; other models have none.
             const s = cloud(id)
-            const rated = m => ["accuracy", "speed"].map(measure => ({ label: _measures[measure],
-                value: m.default ? (s.bars.find(b => b.measure === measure) || { value: null }).value : null }))
+            const rated = (s.bars || []).filter(b => b.value !== null && b.value !== undefined)
+                                        .map(b => ({ label: _measures[b.measure], value: b.value }))
             return withEntry(cloudModels(s).map(m => row(m.id, m.label, {
-                bars: rated(m), languages: s.languages,
+                bars: m.default && rated.length ? rated : null, languages: s.languages,
                 languagesText: s.languages.length ? "" : cloudText.anyLanguage })))
         }
         if (source === "fixed") {

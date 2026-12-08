@@ -84,7 +84,7 @@ Item {
     // under the note. A row with none of them (most cleanup models) keeps
     // its action on the right.
     readonly property bool hasFacts: !!entry.bars || entry.languages.length > 0 || !!entry.languagesText || entry.sizeBytes > 0
-    readonly property int _factsWidth: hasFacts ? ratings.width + languages.width + size.width + facts.spacing * 2 : 0
+    readonly property int _factsWidth: hasFacts ? facts.implicitWidth : 0
     // The action column's width in a wide row, a constant so the switch
     // to narrow doesn't move it.
     readonly property int _wideActionWidth: 160 + Theme.space1 + 28
@@ -162,9 +162,10 @@ Item {
         spacing: Theme.space3
         Item {
             id: ratings
+            visible: !!row.entry.bars
             width: 164
             height: Math.max(bars.height, 20)
-            RatingBars { id: bars; bars: row.entry.bars || []; visible: !!row.entry.bars; pipWidth: 6
+            RatingBars { id: bars; bars: row.entry.bars || []; pipWidth: 6
                          color: row.action === "inUse" ? Theme.accent : Theme.textSecondary }
         }
         LinkedText {

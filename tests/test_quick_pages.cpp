@@ -2778,6 +2778,38 @@ private slots:
         QTRY_VERIFY(!findItem(main->contentItem(), QStringLiteral("modelGroup_groq")));
     }
 
+    // A cloud service's rows draw a bar only for a measure it is rated
+    // on, and only on its default model's row; a row with none has no
+    // ratings column.
+    void aCloudServiceShowsOnlyTheRatingsItHas()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QVERIFY(saveCloudKey(main, QStringLiteral("elevenlabs")));
+        QVERIFY(saveCloudKey(main, QStringLiteral("groq")));
+        navigation->go(QStringLiteral("models"));
+        // A row's bars, as labels, or nothing for a row with none.
+        const auto bars = [main](const QString &key) {
+            QQuickItem *row = findItem(main->contentItem(), QStringLiteral("modelRow_model:speech/") + key);
+            if (!row) return QStringList{QStringLiteral("no row")};
+            QStringList labels;
+            for (const QVariant &bar : row->property("entry").value<QJSValue>().property(QStringLiteral("bars")).toVariant().toList()) {
+                labels.append(bar.toMap().value(QStringLiteral("label")).toString());
+            }
+            return labels;
+        };
+        QTRY_COMPARE(bars(QStringLiteral("elevenlabs/scribe_v3")), QStringList{QStringLiteral("Accuracy")});
+        QCOMPARE(bars(QStringLiteral("elevenlabs/scribe_v2")), QStringList{});
+        QCOMPARE(bars(QStringLiteral("groq/whisper-large-v3-turbo")), QStringList{});
+    }
+
     // A cloud service sends its text after you stop, AssemblyAI's one
     // unnamed model too, so Popup says live text waits for it.
     void aCloudServiceShowsItsTextAfterYouStop()
