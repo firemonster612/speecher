@@ -3396,6 +3396,128 @@ private slots:
         QTRY_COMPARE(bar->property("currentIndex").toInt(), 4);
     }
 
+    // A real press on a link in the pinned jump bar, on a side panel or on
+    // its scrim reaches only what was pressed: a level card scrolled under
+    // it stays as it was.
+    void pressesOverWritingReachNothingUnderThem()
+    {
+        ApplicationController controller(true);
+        // So the card under each press is one a press would change.
+        controller.settings()->edit([](AppSettings &draft) {
+            draft.refinement.cleanupLevel = QStringLiteral("strong_polish");
+            return true;
+        });
+        const auto cleanup = [&controller] {
+            const RefinementSettings refinement = controller.settings()->snapshot().refinement;
+            return std::pair(refinement.enabled, refinement.cleanupLevel);
+        };
+        const auto before = cleanup();
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        main->resize(1100, 900);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("writing"));
+        QQuickItem *page = nullptr;
+        QQuickItem *bar = nullptr;
+        QTRY_VERIFY((page = findItem(main->contentItem(), QStringLiteral("writingPage"))) && (bar = findItem(page, QStringLiteral("jumpBar"))));
+        // The page stack drops presses while the page is still coming in.
+        QQuickItem *stack = page;
+        while (stack && !stack->inherits("QQuickStackView")) {
+            stack = stack->parentItem();
+        }
+        QVERIFY(stack);
+        QTRY_VERIFY(!stack->property("busy").toBool());
+        auto *scroll = page->property("flickable").value<QQuickItem *>();
+        QQuickItem *cards = findItem(page, QStringLiteral("levelCards"));
+        QQuickItem *link = findItem(bar, QStringLiteral("jumpLink_2"));
+        QQuickItem *panel = findItem(page, QStringLiteral("profilePanel"));
+        QVERIFY(scroll && cards && link && panel);
+        // The level card under a point in the window, if it is not the
+        // chosen one.
+        const auto unchosenCardAt = [cards](QPointF scenePoint) -> QQuickItem * {
+            for (const char *id : {"off", "light_cleanup", "balanced", "strong_polish"}) {
+                QQuickItem *card = findItem(cards, QStringLiteral("optionCard_") + QLatin1String(id));
+                if (card && card->contains(card->mapFromScene(scenePoint)) && !card->property("selected").toBool()) {
+                    return card;
+                }
+            }
+            return nullptr;
+        };
+        // The level cards scrolled up to the top, under the pinned bar.
+        const auto scrollCardsTo = [&](qreal top) {
+            scroll->setProperty("contentY", scroll->property("contentY").toReal() + cards->mapToItem(page, QPointF()).y() - top);
+        };
+
+        scrollCardsTo(0);
+        const QPointF onLink = link->mapToScene(QPointF(link->width() / 2, link->height() / 2));
+        QVERIFY(unchosenCardAt(onLink));
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, onLink.toPoint());
+        QTRY_COMPARE(bar->property("currentIndex").toInt(), 2);
+        QCOMPARE(cleanup(), before);
+
+        QVERIFY(QMetaObject::invokeMethod(findItem(page, QStringLiteral("profileCard_work")), "clicked"));
+        QTRY_VERIFY(panel->property("shown").toBool());
+        QTest::qWait(kSettleMs);
+        scrollCardsTo(bar->parentItem()->height() + 10);
+        const qreal cardsMiddle = cards->mapToScene(QPointF(0, cards->height() / 2)).y();
+        // The panel's own padding, left of anything in it that takes a press.
+        const qreal panelLeft = panel->mapToScene(QPointF(panel->width() - std::min<qreal>(520, panel->width()), 0)).x();
+        const QPointF onPanel(panelLeft + 10, cardsMiddle);
+        QVERIFY(unchosenCardAt(onPanel));
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, onPanel.toPoint());
+        QTest::qWait(kSettleMs);
+        QVERIFY(panel->property("shown").toBool());
+        QCOMPARE(cleanup(), before);
+
+        // A control in the panel that grabs its presses.
+        QQuickItem *level = findItem(panel, QStringLiteral("profileCleanupLevel"));
+        QVERIFY(level);
+        const QPointF onLevel = level->mapToScene(QPointF(10, level->height() / 2));
+        scrollCardsTo(cards->mapToItem(page, QPointF()).y() + onLevel.y() - cardsMiddle);
+        QVERIFY(unchosenCardAt(onLevel));
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, onLevel.toPoint());
+        QTRY_VERIFY(level->property("popup").value<QObject *>()->property("visible").toBool());
+        QCOMPARE(cleanup(), before);
+        QTest::keyClick(main, Qt::Key_Escape);
+        QTRY_VERIFY(panel->property("shown").toBool());
+
+        // A link in the panel, which only watches its presses.
+        QQuickItem *usedIn = nullptr;
+        const std::function<void(QQuickItem *)> findLink = [&](QQuickItem *item) {
+            for (QQuickItem *child : item->childItems()) {
+                if (!usedIn && child->isVisible()) {
+                    if (QByteArray(child->metaObject()->className()).startsWith("TextLink")) {
+                        usedIn = child;
+                    }
+                    findLink(child);
+                }
+            }
+        };
+        findLink(panel);
+        QVERIFY(usedIn);
+        const QPointF onUsedIn = usedIn->mapToScene(QPointF(10, usedIn->height() / 2));
+        scrollCardsTo(cards->mapToItem(page, QPointF()).y() + onUsedIn.y() - cardsMiddle);
+        QVERIFY(unchosenCardAt(onUsedIn));
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, onUsedIn.toPoint());
+        QTRY_VERIFY(!panel->property("shown").toBool());
+        QCOMPARE(cleanup(), before);
+
+        QVERIFY(QMetaObject::invokeMethod(findItem(page, QStringLiteral("profileCard_work")), "clicked"));
+        QTRY_VERIFY(panel->property("shown").toBool());
+        QTest::qWait(kSettleMs);
+        scrollCardsTo(bar->parentItem()->height() + 10);
+        const QPointF onScrim(panelLeft - 20, cards->mapToScene(QPointF(0, cards->height() / 2)).y());
+        QVERIFY(unchosenCardAt(onScrim));
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, onScrim.toPoint());
+        QTRY_VERIFY(!panel->property("shown").toBool());
+        QCOMPARE(cleanup(), before);
+    }
+
     // Pasting lists the App Types and Apps with steps or keys of their own,
     // each with what it does here, and opens one in Apps with its editor
     // open.

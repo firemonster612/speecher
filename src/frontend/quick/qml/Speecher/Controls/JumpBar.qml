@@ -51,6 +51,7 @@ FocusScope {
                 id: link
                 required property string modelData
                 required property int index
+                objectName: "jumpLink_" + index
                 readonly property bool lit: index === root.currentIndex
                 width: label.implicitWidth + 20
                 height: row.height
