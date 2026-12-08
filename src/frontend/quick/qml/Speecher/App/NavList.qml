@@ -19,6 +19,7 @@ Item {
     // to keep it in view.
     signal entryFocused(Item entry)
     signal entryMarked(Item entry)
+    readonly property Item markedEntry: selection.target
 
     implicitHeight: column.implicitHeight
 

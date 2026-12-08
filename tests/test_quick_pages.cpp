@@ -1655,6 +1655,38 @@ private slots:
         QVERIFY(!schemaRow(main, QStringLiteral("historyAudioDays"))->isVisible());
     }
 
+    // The first Tab in the Settings dialog goes to the showing page's entry,
+    // and Escape from a fold gives focus back to the fold's row.
+    void keysInTheSettingsDialogStartFromWhatShows()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        main->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+
+        navigation->go(QStringLiteral("audio"));
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = findItem(main->contentItem(), QStringLiteral("fold_microphoneTiming"))));
+        QTest::qWait(kSettleMs);
+        QTest::keyClick(main, Qt::Key_Tab);
+        QVERIFY(navEntry(main, QStringLiteral("audio"))->hasActiveFocus());
+
+        row->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(main, Qt::Key_Return);
+        QTRY_VERIFY(schemaRow(main, QStringLiteral("preRollMs")));
+        QTest::qWait(kSettleMs);
+        QTest::keyClick(main, Qt::Key_Tab);
+        QTest::keyClick(main, Qt::Key_Escape);
+        QCOMPARE(navigation->dialogPage(), QStringLiteral("audio"));
+        QTRY_VERIFY((row = findItem(main->contentItem(), QStringLiteral("fold_microphoneTiming"))) && row->hasActiveFocus());
+    }
+
     // A toast's buttons go under its words only while the words need the
     // room: a short toast after a long one has them beside its words again.
     void aToastsButtonsWrapOnlyWhileTheWordsNeedTheRoom()

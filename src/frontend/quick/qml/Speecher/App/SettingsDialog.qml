@@ -21,8 +21,10 @@ import Speecher.Wording
 // last. What's new is About's fold, and marks the news seen when it builds.
 // A page the setup assistant's link opened offers the way back to setup.
 // Focus moves to the panel when it opens and back where it was when it
-// closes; Tab stays inside; Up and Down move through the list; Escape on a
-// page, the close button and a press on the scrim close it.
+// closes; the first Tab goes to the showing page's entry and Tab stays
+// inside; Up and Down move through the list; Escape from a fold gives focus
+// to the fold's row; Escape on a page, the close button and a press on the
+// scrim close it.
 FocusScope {
     id: dialog
     objectName: "settingsDialog"
@@ -84,9 +86,22 @@ FocusScope {
         stack.show(page, fold && Schema.available(fold, need => System[need]) ? fold.id : "")
     }
     function _closeFold() { stack.show(_page, "") }
+    function _find(item, name) {
+        if (item.objectName === name) return item
+        for (const child of item.children) {
+            const found = _find(child, name)
+            if (found) return found
+        }
+        return null
+    }
 
-    Keys.onEscapePressed: _fold ? _closeFold() : Navigation.closeDialog()
-    FocusTrap { id: trap; scope: panel }
+    Keys.onEscapePressed: {
+        if (!_fold) { Navigation.closeDialog(); return }
+        const row = "fold_" + _fold
+        _closeFold()
+        _find(stack.currentItem, row)?.forceActiveFocus(Qt.OtherFocusReason)
+    }
+    FocusTrap { id: trap; scope: panel; first: list.markedEntry }
 
     Rectangle {
         anchors.fill: parent
