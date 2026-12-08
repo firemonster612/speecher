@@ -391,6 +391,22 @@ private slots:
         QCOMPARE(profile(settings, WritingProfile::Other).cleanupStrength, QStringLiteral("none"));
     }
 
+    // The old reader took a missing or unknown level, such as an orphaned
+    // custom level, as Medium, whatever Other's level was.
+    void profileWithoutABuiltInLevelKeepsMedium()
+    {
+        loadSettingsFile(QStringLiteral("master-0.2.0.conf"),
+                         {{SettingsKeys::WritingProfiles,
+                           QByteArray(R"([{"profile":"work","cleanupStrength":"custom_x"},{"profile":"email"},)"
+                                      R"({"profile":"other","cleanupStrength":"light_cleanup"}])")}});
+        const auto controller = launch();
+        const AppSettings settings = controller->settings()->dictationSnapshot();
+        QCOMPARE(settings.refinement.cleanupLevel, QStringLiteral("light_cleanup"));
+        QCOMPARE(profile(settings, WritingProfile::Work).cleanupStrength, QStringLiteral("balanced"));
+        QCOMPARE(profile(settings, WritingProfile::Email).cleanupStrength, QStringLiteral("balanced"));
+        QCOMPARE(profile(settings, WritingProfile::Other).cleanupStrength, QString());
+    }
+
     void legacyCleanupWithoutProfiles_data()
     {
         QTest::addColumn<QString>("savedLevel");

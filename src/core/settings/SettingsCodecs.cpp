@@ -662,10 +662,11 @@ void migrateCleanupLevel(QSettings &settings)
         for (QJsonValueRef item : profiles) {
             QJsonObject profile = item.toObject();
             storedIds.append(writingProfileFromName(profile.value(profileKey).toString()));
-            if (profile.value(levelKey).toString().trimmed().toLower() == level) {
-                profile.insert(levelKey, QString());
-                item = profile;
-            }
+            // Before inheritance, a missing or unknown level read as Medium.
+            const QString stored =
+                offeredChoice(profile.value(levelKey).toString(), kBuiltInCleanupLevels, kDefaultCleanupLevel);
+            profile.insert(levelKey, stored == level ? QString() : stored);
+            item = profile;
         }
         if (level != kDefaultCleanupLevel) {
             // Before inheritance, a missing built-in used Medium. A missing AI coding
