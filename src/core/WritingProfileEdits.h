@@ -29,6 +29,11 @@ EditRefusal addWritingProfile(AppSettings &settings, WritingProfileSettings prof
 // switches for built-in rules clear when its resolved cleanup level changes.
 EditRefusal editWritingProfile(AppSettings &settings, const QString &id,
                                const EntryChange<WritingProfileSettings> &change);
+// Checks the draft's default Cleanup Level against what the settings held
+// before it: Missing for a level that is not a default one. When the default
+// changed, the profiles that follow it lose their switches for built-in
+// rules, as editWritingProfile drops a profile's own.
+EditRefusal followDefaultCleanupLevel(AppSettings &draft, const AppSettings &previous);
 // Removes one of the user's profiles; whether there was one by that id.
 bool removeWritingProfile(AppSettings &settings, const QString &id);
 

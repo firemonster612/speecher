@@ -3,8 +3,8 @@
 #include "core/EndpointUrl.h"
 #include "core/DeliverySteps.h"
 #include "core/ProviderTable.h"
-#include "core/RefinementRules.h"
 #include "core/SecretStore.h"
+#include "core/WritingProfileEdits.h"
 #include "core/settings/AppsMigration.h"
 #include "core/settings/ServiceOrderMigration.h"
 #include "core/settings/RulesMigration.h"
@@ -417,16 +417,10 @@ bool SettingsStore::applySnapshot(AppSettings draft, const AppSettings &previous
         qWarning().noquote() << "Settings: not saved, since removing Speecher deleted them";
         return false;
     }
-    const QString &cleanupLevel = draft.refinement.cleanupLevel;
-    if (!isDefaultCleanupLevel(cleanupLevel)) {
+    if (followDefaultCleanupLevel(draft, previous) != EditRefusal::None) {
+        qWarning().noquote() << "Settings: not saved, since" << draft.refinement.cleanupLevel
+                             << "is not a default Cleanup Level";
         return false;
-    }
-    if (cleanupLevel != previous.refinement.cleanupLevel) {
-        for (WritingProfileSettings &profile : draft.refinement.writingProfiles) {
-            if (profile.cleanupStrength.isEmpty()) {
-                resetBuiltInRules(profile);
-            }
-        }
     }
     using Secret = SecretStore::Secret;
     // A key belongs to its server: moved to another one, a key the edit

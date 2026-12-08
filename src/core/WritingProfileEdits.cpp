@@ -149,6 +149,22 @@ EditRefusal editWritingProfile(AppSettings &settings, const QString &id,
                        });
 }
 
+EditRefusal followDefaultCleanupLevel(AppSettings &draft, const AppSettings &previous)
+{
+    const QString &cleanupLevel = draft.refinement.cleanupLevel;
+    if (!isDefaultCleanupLevel(cleanupLevel)) {
+        return EditRefusal::Missing;
+    }
+    if (cleanupLevel != previous.refinement.cleanupLevel) {
+        for (WritingProfileSettings &profile : draft.refinement.writingProfiles) {
+            if (profile.cleanupStrength.isEmpty()) {
+                resetBuiltInRules(profile);
+            }
+        }
+    }
+    return EditRefusal::None;
+}
+
 bool removeWritingProfile(AppSettings &settings, const QString &id)
 {
     return !isBuiltInWritingProfile(id)

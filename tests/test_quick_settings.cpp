@@ -127,6 +127,7 @@ private slots:
         settings.set(row, QStringLiteral("light_cleanup"));
         QCOMPARE(settings.values().value(row).toString(), QStringLiteral("light_cleanup"));
         QCOMPARE(SettingsStore().dictationSnapshot().refinement.cleanupLevel, QStringLiteral("light_cleanup"));
+        QTest::ignoreMessage(QtWarningMsg, "Settings: not saved, since none is not a default Cleanup Level");
         settings.set(row, QStringLiteral("none"));
         QCOMPARE(settings.values().value(row).toString(), QStringLiteral("light_cleanup"));
         QCOMPARE(SettingsStore().dictationSnapshot().refinement.cleanupLevel, QStringLiteral("light_cleanup"));
