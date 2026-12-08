@@ -51,6 +51,12 @@ struct PopupErrorAction {
     // The settings page to open, for SettingsPage.
     QString pageId;
 };
+// The fix for a speech service that cannot start or a sign-in that was
+// turned down: each is set up on Models.
+inline PopupErrorAction modelsPageFix()
+{
+    return {ErrorFix::SettingsPage, QStringLiteral("models")};
+}
 
 // What the popup says once a Dictation Session delivered: the receipt
 // ("Sent to the app"), then a note on the fallbacks that did the work and why, in

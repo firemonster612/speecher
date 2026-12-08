@@ -146,7 +146,7 @@ DictationOutcome dictationOutcome(const QString &receipt,
         : copiedOnly                                                 ? PopupOutcome::Copied
                                                                      : PopupOutcome::Inserted;
     if (std::any_of(history.issues.cbegin(), history.issues.cend(), rejectedSignIn)) {
-        outcome.fix = {ErrorFix::SettingsPage, QStringLiteral("models")};
+        outcome.fix = modelsPageFix();
     }
     return outcome;
 }
