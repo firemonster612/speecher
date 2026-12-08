@@ -646,11 +646,6 @@ void migrateCleanupLevel(QSettings &settings)
     QString oldLevel;
     if (profiles.isEmpty()) {
         oldLevel = settings.value(SettingsKeys::RefinementStyle).toString();
-        if (oldLevel == u"none") {
-            for (const WritingProfileSettings &profile : defaultWritingProfileSettings()) {
-                profiles.append(QJsonObject{{profileKey, profile.profile}, {levelKey, oldLevel}});
-            }
-        }
     } else {
         for (const QJsonValue &item : std::as_const(profiles)) {
             const QJsonObject profile = item.toObject();

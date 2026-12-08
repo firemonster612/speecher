@@ -397,7 +397,8 @@ private slots:
         QTest::addColumn<QString>("defaultLevel");
         QTest::addColumn<QString>("profileLevel");
         QTest::newRow("Light") << QStringLiteral("light_cleanup") << QStringLiteral("light_cleanup") << QString();
-        QTest::newRow("None") << QStringLiteral("none") << QStringLiteral("balanced") << QStringLiteral("none");
+        // The old reader took a legacy none, like any value it didn't offer, as Medium.
+        QTest::newRow("None") << QStringLiteral("none") << QStringLiteral("balanced") << QString();
     }
 
     void legacyCleanupWithoutProfiles()
