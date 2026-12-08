@@ -152,7 +152,7 @@ QtObject {
     function streams(id) {
         const source = modelSource("speech", id)
         if (source === "localModel") return !!(catalogModel(Models.localModelChoice) || {}).streams
-        return source === "fixed"
+        return source === "fixed" && !isCloud(id)
     }
 
     // A provider's status beside it: its problem, as core says it, or Ready

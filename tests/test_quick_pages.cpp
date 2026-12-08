@@ -2768,6 +2768,26 @@ private slots:
         QTRY_VERIFY(!findItem(main->contentItem(), QStringLiteral("modelGroup_groq")));
     }
 
+    // A cloud service sends its text after you stop, AssemblyAI's one
+    // unnamed model too, so Popup says live text waits for it.
+    void aCloudServiceShowsItsTextAfterYouStop()
+    {
+        ApplicationController controller(true);
+        QuickSettings(&controller).set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("assemblyai")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("popup"));
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = schemaRow(main, QStringLiteral("showLiveText"))));
+        QCOMPARE(row->property("note").toString(), QStringLiteral("AssemblyAI sends its text after you stop, so the popup shows it then."));
+    }
+
     // Search finds every cloud service by name, added or not, and opens
     // its panel; an added one's models are found under it.
     void searchFindsEachCloudService()
