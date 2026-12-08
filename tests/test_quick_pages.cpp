@@ -2664,11 +2664,11 @@ private slots:
                  QVERIFY(saveCloudKey(main, QStringLiteral("deepgram")));
                  QQuickItem *deepgram = nullptr;
                  QTRY_VERIFY((deepgram = speechGroup(QStringLiteral("deepgram"))));
-                 // In the host's order, after This computer and before Your
-                 // server, once the catalog has laid the new group out.
-                 QTRY_VERIFY(y(speechGroup(QStringLiteral("computer"))) < y(speechGroup(groq)));
-                 QTRY_VERIFY(y(speechGroup(groq)) < y(deepgram));
-                 QTRY_VERIFY(y(deepgram) < y(speechGroup(QStringLiteral("servers"))));
+                 // By name, after This computer and before Your server, once
+                 // the catalog has laid the new group out.
+                 QTRY_VERIFY(y(speechGroup(QStringLiteral("computer"))) < y(deepgram));
+                 QTRY_VERIFY(y(deepgram) < y(speechGroup(groq)));
+                 QTRY_VERIFY(y(speechGroup(groq)) < y(speechGroup(QStringLiteral("servers"))));
                  QVERIFY(y(speechGroup(QStringLiteral("cliproxy"))) < y(item(QStringLiteral("addServiceCard"))));
                  // Cleanup lists none of them: they are speech only.
                  QVERIFY(!findItem(item(QStringLiteral("refinementView")), QStringLiteral("modelGroup_groq")));

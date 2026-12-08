@@ -502,8 +502,8 @@ Choosing:
   order, which opens the entries in place to drag and remove. Its catalog
   lists every model that can do the job, grouped by service, each with one
   action (`ModelRow`), and choosing writes the order through `ModelChoice`.
-  Each added cloud service is a group of its own between This computer and
-  Your server; after the groups, More speech services (`AddServiceCard`)
+  Each added cloud service is a group of its own, by name, between This
+  computer and Your server; after the groups, More speech services (`AddServiceCard`)
   offers those not added, by name, then Your own server, and choosing one
   opens its panel, where saving a key adds it.
   Setup's steps put services in order with `ServiceOrderList`: each service

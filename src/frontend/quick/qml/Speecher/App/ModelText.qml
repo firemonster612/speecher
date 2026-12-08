@@ -49,11 +49,11 @@ QtObject {
     // added to the host's table needs nothing here.
     function cloud(id) { return Models.cloudServices.find(s => s.id === id) || null }
     function isCloud(id) { return !!cloud(id) }
-    // Those the person has added, in the host's order, and those not yet
-    // added, by name, as Add a service offers them.
-    readonly property var addedClouds: Models.cloudServices.filter(s => s.added)
-    readonly property var otherClouds: Models.cloudServices.filter(s => !s.added)
-                                                           .sort((a, b) => a.label.localeCompare(b.label))
+    // Those the person has added, and those not yet added, as Add a
+    // service offers them, each by name.
+    readonly property var addedClouds: Models.cloudServices.filter(s => s.added).sort(_byLabel)
+    readonly property var otherClouds: Models.cloudServices.filter(s => !s.added).sort(_byLabel)
+    function _byLabel(a, b) { return a.label.localeCompare(b.label) }
     // A cloud service's models, or for one that runs a single unnamed
     // model (AssemblyAI) one row under the service's name.
     function cloudModels(s) { return s.models.length ? s.models : [{ id: "", label: s.label, default: true }] }
