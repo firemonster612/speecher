@@ -489,6 +489,8 @@ QtObject {
         cantRun: (first, problem) => first + " can't run: " + problem.charAt(0).toLowerCase() + problem.slice(1) + ".",
         // While a choice waits for its model to be ready.
         next: (name, how) => "Next: " + name + ", " + how,
+        nextBackup: (name, how) => "Adding " + name + " as a backup, " + how,
+        nextModel: (name, how) => "Getting " + name + ", " + how,
         checkingSignIn: "checking sign-in…",
         cancelNext: "Don't switch",
         cleanupOff: "Clean up my words is off, so cleanup uses none of these.",

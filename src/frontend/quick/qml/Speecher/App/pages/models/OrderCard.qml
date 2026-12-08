@@ -62,7 +62,7 @@ Card {
             indicator: "none"
             variant: "small"
             text: card.next
-            actionText: card.t.cancelNext
+            actionText: ModelChoice.pending[card.role]?.change === "use" ? card.t.cancelNext : Words.cancel
             onAction: ModelChoice.cancel(card.role)
         }
     }

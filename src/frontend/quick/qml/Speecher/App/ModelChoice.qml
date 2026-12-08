@@ -192,14 +192,17 @@ QtObject {
 
     // The waiting choice ---------------------------------------------------------------
 
-    // "Next: Parakeet 0.6B, 40%", or empty while nothing waits.
+    // "Next: Parakeet 0.6B, 40%" for a model about to be in use, "Adding
+    // Parakeet 0.6B as a backup, 40%" or "Getting Parakeet 0.6B, 40%" for one
+    // that won't be, or empty while nothing waits.
     function nextLine(role) {
         const p = pending[role]
         if (!p) return ""
-        if (p.job === "signIn") return t.next(p.name, t.checkingSignIn)
+        const worded = p.change === "addBackup" ? t.nextBackup : p.change === "setModel" ? t.nextModel : t.next
+        if (p.job === "signIn") return worded(p.name, t.checkingSignIn)
         const fraction = p.job === "download" ? Models.downloads[p.model]
                        : Models.pull.totalBytes ? Models.pull.completedBytes / Models.pull.totalBytes : 0
-        return t.next(p.name, Words.percent(fraction || 0))
+        return worded(p.name, Words.percent(fraction || 0))
     }
     function _ready(role, p) {
         if (p.job === "download") return Models.downloaded.includes(p.model)

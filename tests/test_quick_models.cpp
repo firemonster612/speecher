@@ -794,6 +794,12 @@ private slots:
         choosing.call("addBackup", role, QStringLiteral("local"), tag);
         QCOMPARE(choosing.order(rows), QStringList{openai});
         QCOMPARE(choosing.pending(role).value(QStringLiteral("job")).toString(), QStringLiteral("pull"));
+        // What waits says it will be a backup, not the model in use next.
+        QVariant waiting;
+        QVERIFY(QMetaObject::invokeMethod(choosing.choice, "nextLine", Q_RETURN_ARG(QVariant, waiting),
+                                          Q_ARG(QVariant, role)));
+        QVERIFY2(waiting.toString().startsWith(QStringLiteral("Adding ")) && waiting.toString().contains(QStringLiteral(" as a backup, ")),
+                 qPrintable(waiting.toString()));
         pulled();
         QCOMPARE(choosing.order(rows), (QStringList{openai, QStringLiteral("local")}));
         QCOMPARE(choosing.model(rows, QStringLiteral("local")), tag);
