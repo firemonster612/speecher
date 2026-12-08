@@ -502,8 +502,9 @@ Choosing:
 - A provider company has one name everywhere, "ChatGPT" or "Claude", with
   its mark (`Icon { name: "openai" }`, `"claude"`); how it signs in is help
   or its panel's business, never part of the name.
-- A check means a committed choice. The editor that is open (a profile in
-  the list) is a selected `ListRow`, with no check.
+- A check means a committed choice. The editor that is open (a profile's
+  card on Writing, whose panel is open) is marked `selected`, with no
+  check.
 - Two to four short options are segments; more, or a list that grows, is a
   `Select` (SchemaRow picks for you), except
   a language: the Spoken language is a `LanguageSelect`, with flags and a
@@ -541,9 +542,10 @@ Choosing:
   the control it leads to.
 - Home's Your setup is the exception, on purpose: quick copies of the
   settings people change most (the dictation shortcut, the microphone, the
-  Spoken language, Clean up my words), each writing the same setting
-  through the same control as its home page, and the speech model, which
-  opens Models. Its rows have no `SearchLanding`, so a search lands on the
+  Spoken language, Clean up my words), each writing the same setting with
+  the same choices as its home page (a choice its page shows as cards,
+  such as Writing's cleanup levels, is segments here), and the speech
+  model, which opens Models. Its rows have no `SearchLanding`, so a search lands on the
   setting's home.
 - Search (`SearchPalette`, opened from the title strip's `SearchTrigger`
   or Ctrl+K) finds pages, a dialog page's folds, schema rows (by label,
