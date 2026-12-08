@@ -22,6 +22,9 @@ Column {
     property bool open: false
     // The Spoken version shows in place of the Refined one.
     property bool spoken: false
+    // Keep an opened detail while this row lives, including a refinement
+    // that may finish after the person closes it.
+    property bool _detailLoaded: false
     // The whole entry, read once it opens.
     readonly property var whole: open ? History.entry(entry.id) : ({})
     readonly property bool playing: History.playing.id === entry.id
@@ -44,7 +47,10 @@ Column {
     }
 
     width: parent ? parent.width : implicitWidth
-    onOpenChanged: if (!open) spoken = false
+    onOpenChanged: {
+        if (open) _detailLoaded = true
+        else spoken = false
+    }
 
     ListRow {
         id: row
@@ -180,16 +186,20 @@ Column {
 
     Reveal {
         open: root.open && !root.opensReader
-        EntryDetail {
-            entry: root.entry
-            raw: root.open ? root.whole.raw || "" : ""
-            spoken: root.spoken
-            playing: root.playing
-            onSpokenPicked: spoken => root.spoken = spoken
-            onCopyRequested: root.copy()
-            onPasteRequested: root.pasteAgain()
-            onPlayRequested: root.togglePlay()
-            onDeleteRequested: root.deleteRequested()
+        Loader {
+            active: root._detailLoaded
+            width: parent.width
+            sourceComponent: EntryDetail {
+                entry: root.entry
+                raw: root.open ? root.whole.raw || "" : ""
+                spoken: root.spoken
+                playing: root.playing
+                onSpokenPicked: spoken => root.spoken = spoken
+                onCopyRequested: root.copy()
+                onPasteRequested: root.pasteAgain()
+                onPlayRequested: root.togglePlay()
+                onDeleteRequested: root.deleteRequested()
+            }
         }
     }
 }
