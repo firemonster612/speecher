@@ -7,7 +7,7 @@ import Speecher.Theme
 // (picked); the page scrolls there and follows the scroll. Tab reaches it
 // once; Left and Right pick the section before or after, Return and Space
 // the lit one again.
-//   JumpBar { labels: ["Level", "Profiles"]; currentIndex: page.inView; onPicked: i => page.reveal(sections[i]) }
+// Page draws one for its jumps.
 FocusScope {
     id: root
 

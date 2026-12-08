@@ -9,7 +9,9 @@ import Speecher.Theme
 // (backPicked). A page in a dialog whose header names it (inDialog) leaves
 // out its title and the way back, and starts with its line of explanation.
 // What lies over the page rather than scrolling with it, such as a
-// SidePanel, goes in overlay.
+// SidePanel, goes in overlay. A long page names its sections in jumps
+// ([{ label, target }]): a JumpBar under its heading links to each, lights
+// the one in view, and stays at the top once the page scrolls past it.
 //
 // A page with more rows than it should build at once, such as History,
 // lists them under its content through listModel and listDelegate: the
@@ -46,16 +48,54 @@ Item {
     // through ListView.section, previousSection and nextSection.
     property string listSection
     readonly property alias columnWidth: column.width
+    property var jumps: []
 
-    // Scrolls so item sits near the top of the view, for search jumps.
+    // How far below the top of the view reveal() puts an item, and so where
+    // the jump bar's sections light.
+    readonly property int _revealGap: 90
+
+    // Scrolls so item sits near the top of the view, for search jumps, and
+    // returns where it scrolls to.
     function reveal(item) {
         const flick = flickable
         const p = item.mapToItem(flick.contentItem, 0, 0)
-        const to = Math.max(flick.originY, Math.min(p.y - 90, flick.originY + flick.contentHeight - flick.height))
+        const to = Math.max(flick.originY, Math.min(p.y - _revealGap, flick.originY + flick.contentHeight - flick.height))
         // Under reduced motion the page jumps there.
-        if (Theme.movement === 0) { flick.contentY = to; return }
-        scrollTo.to = to
-        scrollTo.restart()
+        if (Theme.movement === 0) flick.contentY = to
+        else {
+            scrollTo.to = to
+            scrollTo.restart()
+        }
+        return to
+    }
+
+    // The section in view: the last whose top has reached where reveal()
+    // puts it, or the last of all once the page can scroll no further. One
+    // pressed stays lit while the page scrolls to it and until it scrolls
+    // on, as a short section at the end may not reach that far.
+    readonly property int _inView: {
+        const flick = flickable
+        if (_jumped >= 0) return _jumped
+        if (flick.contentY >= flick.originY + flick.contentHeight - flick.height - 1) return jumps.length - 1
+        let lit = 0
+        jumps.forEach((j, i) => { if (j.target.mapToItem(page, 0, 0).y < _revealGap + 1) lit = i })
+        return lit
+    }
+    property int _jumped: -1
+    property real _jumpedTo
+    property bool _arrived
+    function _jumpTo(i) {
+        _jumpedTo = reveal(jumps[i].target)
+        _arrived = Math.abs(flickable.contentY - _jumpedTo) < 1
+        _jumped = i
+    }
+    Connections {
+        target: page.jumps.length ? page.flickable : null
+        function onContentYChanged() {
+            if (page._jumped < 0) return
+            if (Math.abs(page.flickable.contentY - page._jumpedTo) < 1) page._arrived = true
+            else if (page._arrived) page._jumped = -1
+        }
     }
 
     Ease { id: scrollTo; target: page.flickable; property: "contentY"; duration: Theme.page; curve: Theme.easeInOut }
@@ -113,6 +153,14 @@ Item {
                 id: body
                 width: parent.width
                 spacing: Theme.sectionGap
+                // Where the jump bar sits until the page scrolls it up to
+                // the top.
+                Item {
+                    id: jumpPlace
+                    visible: page.jumps.length > 0
+                    width: parent.width
+                    height: jumpBar.implicitHeight
+                }
             }
         }
     }
@@ -157,6 +205,36 @@ Item {
         id: overlayLayer
         anchors.fill: parent
         z: 1
+
+        Rectangle {
+            id: jumpStrip
+            visible: page.jumps.length > 0
+            // The bar's place in the view: the content scrolls up from the
+            // flickable's origin.
+            readonly property real placeY: column.y + body.y + jumpPlace.y - (page.flickable.contentY - page.flickable.originY)
+            readonly property bool pinned: placeY - Theme.space2 < 0
+            y: Math.max(0, placeY - Theme.space2)
+            width: page.width
+            height: jumpBar.implicitHeight + Theme.space2 * 2
+            color: Theme.sheet
+            JumpBar {
+                id: jumpBar
+                objectName: "jumpBar"
+                x: column.x
+                y: Theme.space2
+                labels: page.jumps.map(j => j.label)
+                currentIndex: page._inView
+                onPicked: i => page._jumpTo(i)
+            }
+            Rectangle {
+                anchors.bottom: parent.bottom
+                width: parent.width
+                height: 1
+                color: Theme.rule
+                opacity: jumpStrip.pinned ? 1 : 0
+                Behavior on opacity { Ease { duration: Theme.fast } }
+            }
+        }
     }
 
     // The content goes to whichever scrolls the page.

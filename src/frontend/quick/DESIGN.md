@@ -665,9 +665,10 @@ Layout:
   Escape, its close button and the scrim close it. One is open at a time,
   and a search or link for a row in it opens the panel and lands on the
   row.
-- A long page with several sections, such as Writing, has a `JumpBar`
-  under its heading: a link per section, the one in view lit, scrolling its
-  section to the top when pressed.
+- A long page with several sections, such as Writing, names them in
+  `Page.jumps`, and Page draws a `JumpBar` under its heading: a link per
+  section, the one in view lit, scrolling its section to the top when
+  pressed, and kept at the top once the page scrolls past it.
 - A page keeps its id and its rows keep theirs wherever they move, so links
   and searches still land; an old page id lands on the page that took its
   place (see `Navigation`).
@@ -789,7 +790,7 @@ control fades to `Theme.disabledOpacity`.
 
 Layout and rows:
 
-- `Page { title; subtitle; headerActions; overlay; inDialog; backText; backPicked() }`: a scrolling page. With no title the page brings its own heading. `backText` is the way back above the title, which Main sets from `Navigation.returnTo`. `inDialog` leaves out the title and the way back, for a page whose dialog names it. `overlay` holds what lies over the page without scrolling with it, such as a `SidePanel`. A page with more rows than it should build at once sets `listModel`, `listDelegate` and `listSection`: it then scrolls as a ListView (`list`), its content the list's header, and builds only the rows near the view. A row spans the list and centres its content `columnWidth` wide. A list's positions start at its `originY`, not 0, so scroll through `flickable` and `reveal(item)` rather than setting `contentY` to 0.
+- `Page { title; subtitle; headerActions; overlay; jumps; inDialog; backText; backPicked() }`: a scrolling page. With no title the page brings its own heading. `backText` is the way back above the title, which Main sets from `Navigation.returnTo`. `inDialog` leaves out the title and the way back, for a page whose dialog names it. `overlay` holds what lies over the page without scrolling with it, such as a `SidePanel`. `jumps` (`[{ label, target }]`) names a long page's sections for its `JumpBar`. A page with more rows than it should build at once sets `listModel`, `listDelegate` and `listSection`: it then scrolls as a ListView (`list`), its content the list's header, and builds only the rows near the view. A row spans the list and centres its content `columnWidth` wide. A list's positions start at its `originY`, not 0, so scroll through `flickable` and `reveal(item)` rather than setting `contentY` to 0.
 - `CardSlice { first; last }`: one row's stretch of a card, for a list row; stacked, slices read as one card.
 - `Section { title; caption; actions; plain; cardPadding }`: a heading over a raised card. Two side by side line up with `minimumHeaderHeight`/`minimumCardHeight` set from each other's `naturalHeaderHeight`/`naturalCardHeight`. Sections stacked outside a Page (in a Reveal or a Switcher view) go in a `Column { spacing: Theme.sectionGap }`.
 - `Card`: the raised card on its own. `Surface`: a floating panel (menus, palettes). `Plate`: the recessed panel a page's or setup step's picture sits on.
