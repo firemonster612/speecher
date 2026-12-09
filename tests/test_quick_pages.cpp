@@ -6405,7 +6405,12 @@ private slots:
             return nullptr;
         };
         const QPoint at = more->mapToScene(more->boundingRect().center()).toPoint();
+        // The pointer comes onto the row, then onto More. Qt drops a move to
+        // where the pointer already is, which an earlier test may have left
+        // it at.
+        QTest::mouseMove(main, row->mapToScene(QPointF(row->width() * 0.3, row->height() / 2)).toPoint());
         QTest::mouseMove(main, at);
+        QTRY_VERIFY(more->property("hovered").toBool());
         QObject *tip = nullptr;
         QTRY_VERIFY((tip = shownPopup("delay")) && tip->property("text") == QStringLiteral("More"));
         QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, at);
