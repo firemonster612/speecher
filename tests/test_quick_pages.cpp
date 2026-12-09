@@ -6354,11 +6354,11 @@ private slots:
             QGuiApplication::sendEvent(main, &wheel);
             QTest::qWait(16);
         }
-        // Once the list stops.
-        for (qreal was = -1; view->property("contentY").toReal() != was;) {
-            was = view->property("contentY").toReal();
-            QTest::qWait(50);
-        }
+        // Once the list is at rest and a frame has shown it there: Qt moves
+        // hover for a pointer standing still only as it draws a frame after
+        // what lies under it moved.
+        QVERIFY(waitForRest(main, view));
+        letSettle();
         QVERIFY(view->property("contentY").toReal() - from >= view->height() * 3);
         for (QQuickItem *row : shownRows()) {
             if (QQuickItem *copy = copyOf(row); copy && !copied.contains(row->objectName())) {
@@ -6366,8 +6366,16 @@ private slots:
             }
             for (QQuickItem *item : within(row, "hovered")) {
                 const bool under = item->contains(item->mapFromScene(QPointF(pointer)));
+                const QRectF box = item->mapRectToScene(item->boundingRect());
                 QVERIFY2(!item->property("hovered").toBool() || under,
-                         qPrintable(row->objectName() + u' ' + QString::fromLatin1(item->metaObject()->className())));
+                         qPrintable(QStringLiteral("%1 %2 says it is hovered at %3,%4 to %5,%6, the pointer at %7,%8; "
+                                                   "the row was %9 before the wheel")
+                                        .arg(row->objectName(), QString::fromLatin1(item->metaObject()->className()))
+                                        .arg(box.left()).arg(box.top()).arg(box.right()).arg(box.bottom())
+                                        .arg(pointer.x()).arg(pointer.y())
+                                        .arg(row == shown.at(2) ? QStringLiteral("the one under the pointer")
+                                             : shown.contains(row) ? QStringLiteral("shown elsewhere")
+                                                                   : QStringLiteral("not shown"))));
             }
         }
     }
