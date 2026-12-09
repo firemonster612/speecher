@@ -95,13 +95,11 @@ Page {
     function undo() {
         if (lastUndo >= 0 && History.undo(lastUndo)) lastUndo = -1
     }
-    // Focuses the row step from index, scrolling to it first if it's out of
-    // the rows built.
+    // Focuses the row step from index.
     function stepFocus(index, step) {
         const to = index + step
         if (to < 0 || to >= History.results.count) return
-        if (!page.list.itemAtIndex(to)) page.list.positionViewAtIndex(to, ListView.Contain)
-        const next = page.list.itemAtIndex(to) as HistoryListRow
+        const next = page.rowAt(to) as HistoryListRow
         if (next) {
             next.row.rowItem.forceActiveFocus()
             page.reveal(next.row)

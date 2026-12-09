@@ -4923,14 +4923,17 @@ private slots:
         auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
                                                                                 QStringLiteral("Navigation"));
         QVERIFY(navigation);
-        // Whether item is in one of view's rows, not its header or footer.
-        const auto inRow = [](QQuickItem *view, QQuickItem *item) {
+        // The index of the row of view's that item is in, or -1 outside
+        // the rows.
+        const auto rowOf = [](QQuickItem *view, QQuickItem *item) {
             const auto *rows = view->property("contentItem").value<QQuickItem *>();
             while (item && item->parentItem() != rows) {
                 item = item->parentItem();
             }
             return item && item != view->property("headerItem").value<QQuickItem *>()
-                   && item != view->property("footerItem").value<QQuickItem *>();
+                           && item != view->property("footerItem").value<QQuickItem *>()
+                       ? item->property("index").toInt()
+                       : -1;
         };
         for (const auto &[pageId, searchName] : {std::pair{QStringLiteral("history"), QStringLiteral("historySearch")},
                                                  std::pair{QStringLiteral("vocabulary"), QStringLiteral("vocabularySearch")}}) {
@@ -4944,7 +4947,7 @@ private slots:
             for (int i = 0; i < 150 && view->property("contentY").toReal() - top < view->height(); ++i) {
                 QTest::keyClick(main, Qt::Key_Tab);
                 QQuickItem *focused = main->activeFocusItem();
-                QTRY_VERIFY2(!inRow(view, focused) || insideView(focused, view),
+                QTRY_VERIFY2(rowOf(view, focused) < 0 || insideView(focused, view),
                              qPrintable(QStringLiteral("%1, Tab %2").arg(pageId).arg(i + 1)));
             }
             QVERIFY2(view->property("contentY").toReal() - top >= view->height(), qPrintable(pageId));
@@ -4953,17 +4956,25 @@ private slots:
             QVERIFY(wheelBy(main, view, view->height() * 2) > view->height());
             QCOMPARE(main->activeFocusItem(), focused);
             QVERIFY2(!insideView(focused, view), qPrintable(pageId));
-            // Shift+Tab goes to what shows before it, the row above or the
-            // controls above the rows, and shows that.
-            QTest::keyClick(main, Qt::Key_Backtab);
-            QVERIFY(main->activeFocusItem() != focused);
-            QTRY_VERIFY2(insideView(main->activeFocusItem(), view), qPrintable(pageId));
+            // Tab out of its row goes to the row after it, which the list
+            // had not built, and shows it; then, the wheel two views on
+            // again, Shift+Tab out of that row goes back to the row before.
+            const int index = rowOf(view, focused);
+            QVERIFY2(index >= 0, qPrintable(pageId));
+            for (const auto &[key, to] : {std::pair{Qt::Key_Tab, index + 1}, std::pair{Qt::Key_Backtab, index}}) {
+                const int from = rowOf(view, main->activeFocusItem());
+                for (int i = 0; i < 10 && rowOf(view, main->activeFocusItem()) == from; ++i) {
+                    QTest::keyClick(main, key);
+                }
+                QVERIFY2(rowOf(view, main->activeFocusItem()) == to,
+                         qPrintable(QStringLiteral("%1: to row %2, not %3").arg(pageId).arg(to).arg(rowOf(view, main->activeFocusItem()))));
+                QTRY_VERIFY2(insideView(main->activeFocusItem(), view), qPrintable(pageId));
+                if (key == Qt::Key_Tab) {
+                    QVERIFY(wheelBy(main, view, view->height() * 2) > view->height());
+                }
+            }
             // History's Down moves from a row to the next row, and shows it.
             if (pageId == u"history") {
-                if (!inRow(view, main->activeFocusItem())) {
-                    QTest::keyClick(main, Qt::Key_Tab);
-                }
-                QTRY_VERIFY(inRow(view, main->activeFocusItem()));
                 focused = main->activeFocusItem();
                 QVERIFY(wheelBy(main, view, view->height() * 2) > view->height());
                 QTest::keyClick(main, Qt::Key_Down);

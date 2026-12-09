@@ -286,11 +286,7 @@ Item {
         // reveal() already scrolls there.
         if (moved && !scrollTo.running && _inList(focused)) _bringIntoView(focused)
     }
-    function _inList(item) {
-        for (; item; item = item.parent)
-            if (item === listView.contentItem) return true
-        return false
-    }
+    function _inList(item) { return _within(item, listView.contentItem) }
     // Scrolls the list the least that shows item whole, or its top when
     // it is taller than the view.
     function _bringIntoView(item) {
@@ -338,6 +334,45 @@ Item {
     }
     // Tab goes through the list in the order it stacks what it built.
     ShownOrder { list: page.showsList ? listView : null }
+    // The row at index, built first when the list has not, as when the
+    // wheel took the view far from it: the list scrolls the least that
+    // shows it.
+    function rowAt(index) {
+        if (!listView.itemAtIndex(index)) listView.positionViewAtIndex(index, ListView.Contain)
+        return listView.itemAtIndex(index)
+    }
+    // Tab past a row's last control goes to the row after it, and Shift+Tab
+    // before its first to the row before, by index: the list builds only
+    // the rows near the view, so the focus chain alone skips those between
+    // once the wheel has taken the view away from the focused row.
+    Shortcut {
+        sequences: ["Tab"]
+        enabled: page._tabLeavesRow(page.Window.activeFocusItem, true)
+        onActivated: page._focusRow(page._focusedRow().index + 1, true)
+    }
+    Shortcut {
+        sequences: ["Backtab", "Shift+Tab", "Shift+Backtab"]
+        enabled: page._tabLeavesRow(page.Window.activeFocusItem, false)
+        onActivated: page._focusRow(page._focusedRow().index - 1, false)
+    }
+    function _tabLeavesRow(focused, forward) {
+        const row = showsList ? _focusedRow() : null
+        const to = row && row.index >= 0 ? row.index + (forward ? 1 : -1) : -1
+        return to >= 0 && to < listView.count && !_within(focused.nextItemInFocusChain(forward), row)
+    }
+    // Focuses the row's first control, or its last.
+    function _focusRow(index, first) {
+        const row = rowAt(index)
+        let control = row ? row.nextItemInFocusChain(true) : null
+        if (!_within(control, row)) return
+        for (let next = control; !first && _within(next, row); next = next.nextItemInFocusChain(true)) control = next
+        control.forceActiveFocus(first ? Qt.TabFocusReason : Qt.BacktabFocusReason)
+    }
+    function _within(item, ancestor) {
+        for (; item; item = item.parent)
+            if (item === ancestor) return true
+        return false
+    }
     // Over the page and its scroll bar, so what lies here stays put while
     // the page scrolls under it.
     Item {
