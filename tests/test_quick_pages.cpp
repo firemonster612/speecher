@@ -3955,14 +3955,35 @@ private slots:
         QQuickItem *remove = nullptr;
         QTRY_VERIFY((remove = findItem(panel, QStringLiteral("cloudRemove"))) && remove->isVisible());
         letSettle();
-        clickInView(main, remove);
+        // Scrolled to its end, as the tester's was, Remove sits at the
+        // bottom of the view and the question opens below it.
+        const qreal end = scroll->property("contentHeight").toReal() - scroll->height();
+        QVERIFY(end > 0);
+        scroll->setProperty("contentY", end);
+        letSettle();
+        QVERIFY(insideView(remove, scroll));
+        // On a desktop the question, and the Reveals around it that chase
+        // it, went on growing after the scroll had ended; here they end
+        // first. A scroll quicker than their growing stands in for that.
+        QObject *scrollTo = panel->findChild<QObject *>(QStringLiteral("sidePanelRevealScroll"));
+        QVERIFY(scrollTo);
+        scrollTo->setProperty("duration", 30);
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, remove->mapToScene(QPointF(remove->width() / 2, remove->height() / 2)).toPoint());
         QQuickItem *confirm = findItem(panel, QStringLiteral("cloudRemoveConfirm"));
         QTRY_VERIFY(confirm->property("open").toBool());
-        QTRY_VERIFY2(confirm->height() > 0 && insideView(confirm, scroll),
-                     qPrintable(QStringLiteral("the question at %1 to %2 in a view %3 tall")
-                                    .arg(confirm->mapToItem(scroll, QPointF()).y())
-                                    .arg(confirm->mapToItem(scroll, QPointF(0, confirm->height())).y())
-                                    .arg(scroll->height())));
+        // The end is judged once nothing moves any more, not at a moment
+        // the question passes through the view.
+        QVERIFY(QTest::qWaitFor([&] {
+            const auto at = [&] { return std::pair{scroll->property("contentY").toReal(), scroll->property("contentHeight").toReal()}; };
+            const auto before = at();
+            letSettle();
+            return at() == before;
+        }));
+        QVERIFY2(confirm->height() == confirm->implicitHeight() && insideView(confirm, scroll),
+                 qPrintable(QStringLiteral("the question at %1 to %2 in a view %3 tall")
+                                .arg(confirm->mapToItem(scroll, QPointF()).y())
+                                .arg(confirm->mapToItem(scroll, QPointF(0, confirm->height())).y())
+                                .arg(scroll->height())));
     }
 
     // Your server's error wraps beside Test connection, clear of the row's

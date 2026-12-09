@@ -16,7 +16,7 @@ import Speecher.Theme
 // inside; Escape (after an open menu), the close button and a press on the
 // scrim close it, giving focus back to what had it, and say closed().
 // reveal(item) scrolls the content to an item in it, as Page.reveal does,
-// following it while it opens.
+// following it until it and what holds it have stopped growing.
 // The page hands it every word it shows, closeText (the close button's
 // tooltip) included.
 //   Page { overlay: SidePanel { id: panel; title: …; closeText: Words.shell.close; SettingRow { … } } }
@@ -53,20 +53,36 @@ FocusScope {
     function reveal(item) {
         _revealed = item
         _revealFrom = scroll.contentY
-        if (Theme.movement === 0) scroll.contentY = _revealTo()
-        else scrollTo.restart()
+        _revealLast = NaN
+        _revealStill = 0
+        if (Theme.movement > 0) scrollTo.restart()
+        else { scrollTo.stop(); _revealDone = 1 }
     }
-    // Where reveal() is going, read again at each step of the scroll, so an
-    // item that is still opening, such as a question, comes whole into view.
+    // Where reveal() is going is read again each frame until it has held
+    // still for a few, so an item still opening, such as a question, and
+    // the Reveals around it that grow after it, end whole in view however
+    // their growing and the scroll are timed. The person's own scroll ends it.
     property Item _revealed: null
     property real _revealFrom
     // How far the scroll has come, 0 to 1.
     property real _revealDone
+    property real _revealLast
+    // Frames since where reveal() is going last moved.
+    property int _revealStill
     function _revealTo() {
         return Math.max(0, Math.min(_revealed.mapToItem(scroll.contentItem, 0, 0).y - Theme.space6,
                                     scroll.contentHeight - scroll.height))
     }
-    on_RevealDoneChanged: if (_revealed) scroll.contentY = _revealFrom + (_revealTo() - _revealFrom) * _revealDone
+    FrameAnimation {
+        running: panel._revealed !== null
+        onTriggered: {
+            const to = panel._revealTo()
+            if (Math.abs(to - panel._revealLast) < 0.5) ++panel._revealStill
+            else { panel._revealLast = to; panel._revealStill = 0 }
+            scroll.contentY = panel._revealFrom + (to - panel._revealFrom) * panel._revealDone
+            if (!scrollTo.running && panel._revealStill >= 3) panel._revealed = null
+        }
+    }
     // The first control in the content, else the close button.
     function _focusFirst() {
         const first = body.nextItemInFocusChain(true)
@@ -146,7 +162,7 @@ FocusScope {
             Rectangle { anchors.bottom: parent.bottom; x: 1; width: parent.width - 2; height: 1; color: Theme.rule }
         }
 
-        Ease { id: scrollTo; target: panel; property: "_revealDone"; from: 0; to: 1; duration: Theme.page; curve: Theme.easeInOut }
+        Ease { id: scrollTo; objectName: "sidePanelRevealScroll"; target: panel; property: "_revealDone"; from: 0; to: 1; duration: Theme.page; curve: Theme.easeInOut }
         Flickable {
             id: scroll
             objectName: "sidePanelScroll"
@@ -159,7 +175,12 @@ FocusScope {
             boundsBehavior: Flickable.StopAtBounds
             // A mouse drags nothing on a desktop; touch still does.
             acceptedButtons: Qt.NoButton
-            WheelScroll {}
+            WheelScroll {
+                onScrolled: {
+                    scrollTo.stop()
+                    panel._revealed = null
+                }
+            }
             clip: true
             T.ScrollBar.vertical: ScrollBar {}
 
