@@ -2085,6 +2085,54 @@ private slots:
         QCOMPARE(titled(), QStringLiteral("Audio"));
     }
 
+    // In a short window, coming back from a fold, by Escape or by its way
+    // back, shows the fold's row.
+    void comingBackFromAFoldShowsItsRow()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        main->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(main));
+        main->resize(1100, 600);
+        QTRY_COMPARE(main->height(), 600);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QQuickItem *dialog = findItem(main->contentItem(), QStringLiteral("settingsDialog"));
+        QVERIFY(navigation && dialog);
+        // Whether item lies wholly in the view of the dialog's page showing.
+        const auto inView = [dialog](QQuickItem *item) {
+            QQuickItem *view = nullptr;
+            for (QQuickItem *at = item; at && !view; at = at->parentItem()) {
+                view = at->objectName() == QLatin1String("pageScroll") ? at : nullptr;
+            }
+            const QRectF box = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+            return view && view->mapRectToScene(QRectF(0, 0, view->width(), view->height())).contains(box);
+        };
+        const auto foldRow = [dialog] { return findItem(dialog, QStringLiteral("fold_microphoneTiming")); };
+
+        navigation->go(QStringLiteral("audio"));
+        QTRY_VERIFY(foldRow());
+        QTest::qWait(kSettleMs);
+        QVERIFY2(!inView(foldRow()), "Audio's fold row should start out of view for this test");
+        QMetaObject::invokeMethod(foldRow(), "clicked");
+        QTRY_VERIFY(schemaRow(dialog, QStringLiteral("preRollMs")));
+        QTest::keyClick(main, Qt::Key_Escape);
+        QTRY_VERIFY(foldRow() && foldRow()->hasActiveFocus());
+        QTRY_VERIFY2(inView(foldRow()), "Escape from the fold left its row out of view");
+
+        QMetaObject::invokeMethod(foldRow(), "clicked");
+        QTRY_VERIFY(schemaRow(dialog, QStringLiteral("preRollMs")));
+        QQuickItem *back = findItem(dialog, QStringLiteral("foldBack"));
+        QTRY_VERIFY(back->isVisible() && back->height() > 0);
+        QTest::qWait(kSettleMs);
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, back->mapToScene(QPointF(back->width() / 2, back->height() / 2)).toPoint());
+        QTRY_VERIFY(foldRow());
+        QTRY_VERIFY2(inView(foldRow()), "Back to Audio left the fold's row out of view");
+    }
+
     // Where the desktop gives shortcuts, Shortcuts is one card of them, with
     // what the chosen way of pressing does as its help, and the commands
     // wait in its fold; where it gives none, the commands lead the page and
