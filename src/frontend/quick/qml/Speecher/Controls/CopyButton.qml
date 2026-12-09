@@ -37,7 +37,7 @@ Item {
             iconColor: root._done ? Theme.accent : hovered ? Theme.text : Theme.textSecondary
             tooltip: root._done ? "" : root.tooltip
             onClicked: root._press()
-            Tip { text: root.copiedText; shown: root._done; delay: 0 }
+            HoverTip { text: root.copiedText; shown: root._done; delay: 0 }
         }
     }
     Component {

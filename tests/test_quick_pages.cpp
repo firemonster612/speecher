@@ -5253,10 +5253,10 @@ private slots:
         QTRY_VERIFY((row = findItem(main->contentItem(), QStringLiteral("historyRow_%1").arg(second))) && row->hasActiveFocus());
     }
 
-    // A History row's More button, which the row builds its tooltip and
-    // menu for only once they are wanted, shows both: the tooltip while the
-    // pointer rests on it, the menu under it once clicked.
-    void aHistoryRowsMoreShowsItsTooltipAndMenu()
+    // A History row builds no tooltip or menu until one is wanted, and then
+    // shows it: More's tooltip while the pointer rests on it, its menu under
+    // it once clicked, and Copy's word that it copied at once.
+    void aHistoryRowBuildsItsTipsAndMenuWhenWanted()
     {
         ApplicationController controller(true);
         QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
@@ -5281,6 +5281,11 @@ private slots:
             more = item->property("tooltip") == QStringLiteral("More") ? item : nullptr;
         }
         QVERIFY(more);
+        const auto tips = [row] {
+            const QList<QObject *> objects = row->parentItem()->findChildren<QObject *>();
+            return std::ranges::count_if(objects, [](QObject *object) { return object->inherits("QQuickToolTip"); });
+        };
+        QCOMPARE(tips(), 0);
         const auto shownPopup = [main](const char *property) -> QObject * {
             for (QList<QQuickItem *> items{main->contentItem()}; !items.isEmpty();) {
                 QQuickItem *item = items.takeLast();
@@ -5301,6 +5306,19 @@ private slots:
         QTRY_VERIFY((menu = shownPopup("items")));
         QCOMPARE(menu->property("parent").value<QQuickItem *>(), more);
         QVERIFY(menu->property("y").toReal() >= more->height());
+        QTest::keyClick(main, Qt::Key_Escape);
+        QTRY_VERIFY(!shownPopup("items"));
+
+        QQuickItem *copy = nullptr;
+        for (QList<QQuickItem *> items{row}; !items.isEmpty() && !copy;) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            copy = item->property("tooltip") == QStringLiteral("Copy") ? item : nullptr;
+        }
+        QVERIFY(copy);
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, copy->mapToScene(copy->boundingRect().center()).toPoint());
+        QTRY_VERIFY((tip = shownPopup("delay")) && tip->property("text") == QStringLiteral("Copied"));
+        QCOMPARE(tip->property("delay").toInt(), 0);
     }
 
     // History in each of its states: off, keeping stats, nothing kept yet,

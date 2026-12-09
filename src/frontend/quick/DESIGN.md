@@ -843,7 +843,7 @@ Status and feedback:
 - `Notice { text; tone; indicator: dot|icon|none; inset; actionText }`: why something needs attention, and its fix.
 - `Badge { text; tone; dot }`: a short outlined word, for menu entries and small labels, not for every state.
 - `StatusDot { color; pulse }`, `Spinner`, `ProgressBar { value; indeterminate }`.
-- `Tip { text; detail }` for a control's tooltip, or `HoverTip { text; detail; shown }`, which builds it the first time it shows, in a control a long list may hold many of, `PointTip { text; detail; shown; pointX; pointY }` for a chart's, both drawing `TipBody`.
+- `Tip { text; detail }` for a control's tooltip, or `HoverTip { text; detail; shown; delay }`, which builds it the first time it shows, in a control a long list may hold many of, `PointTip { text; detail; shown; pointX; pointY }` for a chart's, both drawing `TipBody`.
 - `Toast` (one in the window) shows what `Toaster.show(...)` posts.
 - `MorphText { text; wrap; maximumLineCount; elide }`: text that animates only its changed characters, or fades when it runs over several lines.
 
