@@ -424,6 +424,9 @@ QList<CloudSpeechService> buildServices()
         .configPart = QStringLiteral("config"),
         .configTemplate = QJsonObject{{QStringLiteral("type"), QStringLiteral("transcription")},
                                       {QStringLiteral("transcription_config"), QJsonObject()}},
+        // A job's file must be under 1 GB
+        // (docs.speechmatics.com/speech-to-text/batch/limits).
+        .maxRequestBytes = 1'000'000'000,
         .textPath = QStringLiteral("txt"),
         .checkPath = QStringLiteral("/v2/jobs?limit=1"),
         .keyUrl = QStringLiteral("https://portal.speechmatics.com"),
