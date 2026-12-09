@@ -36,7 +36,8 @@ Item {
     property string _to
     property string _tail
     property real _travel: 0
-    // Text set while the item is still loading is shown as it is.
+    // Text set while the item is still loading, or while it does not show,
+    // is shown as it is: a roll nobody saw start would show from its middle.
     Settle { id: settle }
     Component.onCompleted: whole.text = text
 
@@ -49,10 +50,16 @@ Item {
     onTextChanged: _change()
     function _fits(s) { measure.text = s; return measure.advanceWidth <= width + 0.5 }
     function _change() {
-        if (!settle.done) { whole.text = text; return }
         const before = _rolling ? _head + _to + _tail : whole.text
         roll.stop()
         fade.stop()
+        if (!settle.done || !visible) {
+            _rolling = false
+            middle.width = 0
+            whole.opacity = 1
+            whole.text = text
+            return
+        }
         const after = text
         const bounded = wrap || elide !== Text.ElideNone
         if (bounded && !(_fits(before) && _fits(after))) {
