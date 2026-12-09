@@ -73,11 +73,23 @@ Item {
     // it lands, not a link pressed before.
     function reveal(item) {
         _jumped = -1
+        _placeEndOf(item)
         _revealed = item
         _revealFrom = flickable.contentY
         // Under reduced motion the page jumps there.
         if (Theme.movement === 0) flickable.contentY = _revealTo()
         else scrollTo.restart()
+    }
+    // A list lays out its header above its first row and its footer under
+    // its last only while it has built that row; far from it, the list
+    // leaves them where its estimate of the rows between put them, which
+    // moves as it builds others, and the place an item there maps to may
+    // hold no rows at all. So an item in the header or footer is brought
+    // near by placing the list at that end first.
+    function _placeEndOf(item) {
+        if (!showsList) return
+        if (_within(item, listView.headerItem) && !listView.itemAtIndex(0)) listView.positionViewAtBeginning()
+        else if (_within(item, listView.footerItem) && !listView.itemAtIndex(listView.count - 1)) listView.positionViewAtEnd()
     }
     property Item _revealed: null
     property real _revealFrom
@@ -287,6 +299,7 @@ Item {
     // Scrolls the list the least that shows item whole, or its top when
     // it is taller than the view.
     function _bringIntoView(item) {
+        _placeEndOf(item)
         const top = item.mapToItem(listView.contentItem, 0, 0).y
         let to = listView.contentY
         if (top + item.height > to + listView.height) to = top + item.height - listView.height

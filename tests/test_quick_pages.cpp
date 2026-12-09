@@ -2602,6 +2602,49 @@ private slots:
         QCOMPARE(history->kept(), 1);
     }
 
+    // History's / puts the cursor in its search and goes no further: the
+    // search stays empty. So does / once the wheel has taken the search out
+    // of view while it kept the focus History opened with, and the search
+    // comes back into view; in view, a / in the search is a /.
+    void historysSlashFocusesTheSearchWithoutTypingIt()
+    {
+        ApplicationController controller(true);
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        main->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *view = openListPage(main, navigation, QStringLiteral("history"));
+        QVERIFY(view);
+        QQuickItem *search = findItem(main->contentItem(), QStringLiteral("historySearch"));
+        QVERIFY(search);
+        // Escape in the empty search gives focus to the page.
+        search->forceActiveFocus();
+        QTest::keyClick(main, Qt::Key_Escape);
+        QTRY_VERIFY(!search->hasActiveFocus());
+        QTest::keyClick(main, '/');
+        QTRY_VERIFY(search->hasActiveFocus());
+        letSettle();
+        QCOMPARE(search->property("text").toString(), QString());
+
+        QVERIFY(wheelBy(main, view, view->height() * 3) > view->height() * 2);
+        QVERIFY(search->hasActiveFocus());
+        QVERIFY(!insideView(search, view));
+        QTest::keyClick(main, '/');
+        QVERIFY(waitForRest(main, view));
+        QCOMPARE(search->property("text").toString(), QString());
+        QVERIFY2(insideView(search, view), "the search stayed out of view");
+        QVERIFY(search->hasActiveFocus());
+        QTest::keyClick(main, '/');
+        QCOMPARE(search->property("text").toString(), QStringLiteral("/"));
+    }
+
     // Search opens over the Settings dialog: a result on a dialog page
     // switches the dialog to it, one on another page closes the dialog.
     void searchOpensOverTheSettingsDialog()
@@ -7316,6 +7359,175 @@ private slots:
         QVERIFY2(menu->property("opened").toBool(), "the menu shut as the header grew");
     }
 
+    // A menu closes when the person scrolls the view it lies in, wherever it
+    // is declared: a model's menu on Models, whose rows lie in a list that
+    // only lays them out, and a choice in a side panel, which goes as the
+    // panel scrolls and stays while the page behind it does not move.
+    void aMenuClosesWhenTheViewItLiesInScrolls()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        main->resize(1240, 600);
+        QTRY_COMPARE(main->height(), 600);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("models"));
+        const auto centre = [](QQuickItem *item) { return item->mapToScene(item->boundingRect().center()); };
+        const auto contentY = [](QQuickItem *flickable) { return flickable->property("contentY").toReal(); };
+        const auto popupIn = [](QQuickItem *opener) -> QObject * {
+            for (QObject *object : opener->findChildren<QObject *>()) {
+                if (object->inherits("QQuickPopup") && !object->inherits("QQuickToolTip")) {
+                    return object;
+                }
+            }
+            return nullptr;
+        };
+
+        QQuickItem *row = nullptr;
+        QQuickItem *more = nullptr;
+        QTRY_VERIFY((row = findItem(main->contentItem(), QStringLiteral("modelRow_model:speech/codex")))
+                    && (more = findItem(row, QStringLiteral("modelMenu"))) && more->isVisible());
+        letSettle();
+        QQuickItem *page = more;
+        while (page && page->objectName() != QLatin1String("pageScroll")) {
+            page = page->parentItem();
+        }
+        QVERIFY(page);
+        // The row up from the foot, so the page can scroll down under it.
+        if (centre(more).y() > main->height() * 0.6) {
+            page->setProperty("contentY", contentY(page) + centre(more).y() - main->height() * 0.4);
+            letSettle();
+        }
+        QTest::mouseMove(main, centre(more).toPoint());
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, centre(more).toPoint());
+        QObject *menu = popupIn(more);
+        QVERIFY(menu);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        const qreal before = contentY(page);
+        wheelAt(main, page->mapToScene(QPointF(page->width() * 0.1, page->height() * 0.5)), 2);
+        QVERIFY(contentY(page) != before);
+        QTRY_VERIFY2(!menu->property("opened").toBool(), "the model's menu rode on with its row");
+
+        // A choice in This computer's panel, in a window short enough that
+        // the panel scrolls.
+        main->resize(1240, 420);
+        QTRY_COMPARE(main->height(), 420);
+        letSettle();
+        QQuickItem *opener = findItem(main->contentItem(), QStringLiteral("groupHeading_computer"));
+        QQuickItem *panel = findItem(main->contentItem(), QStringLiteral("servicePanel"));
+        QVERIFY(opener && panel);
+        opener->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(main, Qt::Key_Return);
+        QTRY_VERIFY(panel->property("shown").toBool());
+        QQuickItem *panelScroll = findItem(panel, QStringLiteral("sidePanelScroll"));
+        QVERIFY(panelScroll);
+        letSettle();
+        QVERIFY2(panelScroll->property("contentHeight").toReal() > panelScroll->height(), "the panel has nothing to scroll");
+        // The panel's first choice, scrolled up from the foot.
+        QQuickItem *select = shownIn(panelScroll, [](QQuickItem *item) { return item->property("popup").isValid(); }).value(0);
+        QVERIFY(select);
+        panelScroll->setProperty("contentY", contentY(panelScroll) + select->mapToItem(panelScroll, QPointF()).y()
+                                                  - panelScroll->height() * 0.4);
+        letSettle();
+        QVERIFY(contentY(panelScroll) > 0);
+        QTest::mouseMove(main, centre(select).toPoint());
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, centre(select).toPoint());
+        auto *choices = select->property("popup").value<QObject *>();
+        QTRY_VERIFY(choices->property("opened").toBool());
+        // Over the scrim, where the page behind does not move.
+        const qreal pageAt = contentY(page);
+        wheelAt(main, page->mapToScene(QPointF(page->width() * 0.05, page->height() * 0.5)), 2);
+        QCOMPARE(contentY(page), pageAt);
+        QVERIFY2(choices->property("opened").toBool(), "the choices shut though nothing scrolled");
+        const qreal panelAt = contentY(panelScroll);
+        // Beside the open choices, in the panel's margin.
+        wheelAt(main, panelScroll->mapToScene(QPointF(8, panelScroll->height() * 0.2)), -2);
+        QVERIFY(contentY(panelScroll) < panelAt);
+        QTRY_VERIFY2(!choices->property("opened").toBool(), "the choices rode on with the panel");
+    }
+
+    // Focus moving within a long list's header from far down the list, as
+    // Tab or / does, brings the header into view with the rows
+    // under it, though the list only estimates where its start is from the
+    // rows it has built: here the newest entries run to several lines and
+    // the rest to one, so the estimate moves as the wheel goes down.
+    void focusInAListsHeaderFromFarDownShowsItsRows()
+    {
+        ApplicationController controller(true);
+        controller.history()->clear({}, {}, true);
+        const auto forget = qScopeGuard([&controller] { controller.history()->clear({}, {}, true); });
+        controller.settings()->edit([](AppSettings &draft) {
+            draft.history.keeps = HistoryKeep::Text;
+            return true;
+        });
+        QList<HistoryEntry> entries;
+        const QDateTime newest = QDateTime::currentDateTime();
+        const QString long_ = QStringLiteral("A long note that wraps over several lines of the row, ").repeated(6);
+        for (int i = 0; i < 300; ++i) {
+            HistoryEntry entry;
+            entry.stats.finishedAt = newest.addSecs(-600 * (300 - i));
+            entry.stats.words = 2;
+            entry.kept = HistoryKeep::Text;
+            entry.text = (i >= 260 ? long_ : QString()) + QStringLiteral("note %1").arg(i);
+            entries.append(entry);
+        }
+        QVERIFY(controller.history()->addAll(entries));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        main->resize(1100, 600);
+        main->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *view = openListPage(main, navigation, QStringLiteral("history"));
+        QVERIFY(view);
+        const auto firstRow = [view] {
+            QQuickItem *row = nullptr;
+            QMetaObject::invokeMethod(view, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, 0));
+            return row;
+        };
+        const auto contentY = [view] { return view->property("contentY").toReal(); };
+        const auto originY = [view] { return view->property("originY").toReal(); };
+        QQuickItem *search = findItem(main->contentItem(), QStringLiteral("historySearch"));
+        QVERIFY(search);
+        search->forceActiveFocus();
+        letSettle();
+
+        // Tab from the search to the filters under it, then / from there
+        // back to the search.
+        for (const QString &key : {QStringLiteral("Tab"), QStringLiteral("/")}) {
+            QQuickItem *from = main->activeFocusItem();
+            QVERIFY(wheelBy(main, view, view->height() * 30) > view->height() * 20);
+            QVERIFY(!firstRow());
+            const QString placed = QStringLiteral("the header at %1, the origin at %2")
+                                       .arg(view->property("headerItem").value<QQuickItem *>()->y())
+                                       .arg(originY());
+            if (key == u"Tab") {
+                QTest::keyClick(main, Qt::Key_Tab);
+            } else {
+                QTest::keyClick(main, '/');
+            }
+            QTRY_VERIFY(main->activeFocusItem() != from);
+            QVERIFY(isInside(main->activeFocusItem(), QStringLiteral("pageScroll")));
+            QVERIFY(waitForRest(main, view));
+            QQuickItem *focused = main->activeFocusItem();
+            QVERIFY2(insideView(focused, view), qPrintable(key + u": the focus is out of view, " + placed));
+            QQuickItem *first = firstRow();
+            QVERIFY2(first && first->isVisible() && first->y() < contentY() + view->height(),
+                     qPrintable(key + u": no row shows under the header, " + placed));
+            QVERIFY2(contentY() >= originY() - 1, qPrintable(key + u": the view is above the list's start, " + placed));
+        }
+    }
+
     // Tab goes from the control above a long list's rows to the first row
     // in view and on down through the rows, in History and Vocabulary, and
     // Shift+Tab goes back the same way, never out of the page between.
@@ -7654,6 +7866,70 @@ private slots:
                                         .arg(row == shown.at(2) ? QStringLiteral("the one under the pointer")
                                              : shown.contains(row) ? QStringLiteral("shown elsewhere")
                                                                    : QStringLiteral("not shown"))));
+            }
+        }
+    }
+
+    // Once the wheel has moved a long list and it is at rest, only the row
+    // under the pointer standing still looks hovered, though the rows the
+    // list reused take other heights for their entries as it lays them out.
+    void onlyTheRowUnderAStillPointerLooksHoveredAtRest()
+    {
+        ApplicationController controller(true);
+        controller.history()->clear({}, {}, true);
+        const auto forget = qScopeGuard([&controller] { controller.history()->clear({}, {}, true); });
+        controller.settings()->edit([](AppSettings &draft) {
+            draft.history.keeps = HistoryKeep::Text;
+            return true;
+        });
+        QList<HistoryEntry> entries;
+        const QDateTime newest = QDateTime::currentDateTime();
+        const QString long_ = QStringLiteral("A long note that wraps over several lines of the row, ").repeated(4);
+        for (int i = 0; i < 300; ++i) {
+            HistoryEntry entry;
+            entry.stats.finishedAt = newest.addSecs(-60 * (300 - i));
+            entry.stats.words = 2;
+            entry.kept = HistoryKeep::Text;
+            entry.text = (i % 3 == 0 ? long_ : QString()) + QStringLiteral("note %1").arg(i);
+            entries.append(entry);
+        }
+        QVERIFY(controller.history()->addAll(entries));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        main->resize(1100, 600);
+        QTRY_COMPARE(main->height(), 600);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *view = openListPage(main, navigation, QStringLiteral("history"));
+        QVERIFY(view);
+        QVERIFY(wheelBy(main, view, view->height()) > 0);
+        const QPoint pointer = view->mapToScene(QPointF(view->width() * 0.5, view->height() * 0.5)).toPoint();
+        QTest::mouseMove(main, pointer);
+        for (int round = 0; round < 6; ++round) {
+            // Two to seven notches, so the list stops at many places.
+            for (int i = 0; i < 2 + round; ++i) {
+                QWheelEvent wheel(pointer, main->mapToGlobal(QPointF(pointer)), {}, {0, -120}, Qt::NoButton, Qt::NoModifier,
+                                  Qt::NoScrollPhase, false);
+                QGuiApplication::sendEvent(main, &wheel);
+            }
+            QVERIFY(waitForRest(main, view));
+            letSettle();
+            const QList<QQuickItem *> hovered = shownIn(view, [](QQuickItem *item) {
+                return item->objectName().startsWith(u"historyRow_") && item->property("hovered").toBool();
+            });
+            for (QQuickItem *row : hovered) {
+                const QRectF box = row->mapRectToScene(row->boundingRect());
+                QVERIFY2(box.contains(pointer),
+                         qPrintable(QStringLiteral("round %1: %2 looks hovered at %3 to %4, the pointer at %5")
+                                        .arg(round)
+                                        .arg(row->objectName())
+                                        .arg(box.top())
+                                        .arg(box.bottom())
+                                        .arg(pointer.y())));
             }
         }
     }
