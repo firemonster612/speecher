@@ -2504,6 +2504,49 @@ private slots:
         QCOMPARE(history->kept(), 1);
     }
 
+    // History's / puts the cursor in its search and goes no further: the
+    // search stays empty. So does / once the wheel has taken the search out
+    // of view while it kept the focus History opened with, and the search
+    // comes back into view; in view, a / in the search is a /.
+    void historysSlashFocusesTheSearchWithoutTypingIt()
+    {
+        ApplicationController controller(true);
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        main->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *view = openListPage(main, navigation, QStringLiteral("history"));
+        QVERIFY(view);
+        QQuickItem *search = findItem(main->contentItem(), QStringLiteral("historySearch"));
+        QVERIFY(search);
+        // Escape in the empty search gives focus to the page.
+        search->forceActiveFocus();
+        QTest::keyClick(main, Qt::Key_Escape);
+        QTRY_VERIFY(!search->hasActiveFocus());
+        QTest::keyClick(main, '/');
+        QTRY_VERIFY(search->hasActiveFocus());
+        letSettle();
+        QCOMPARE(search->property("text").toString(), QString());
+
+        QVERIFY(wheelBy(main, view, view->height() * 3) > view->height() * 2);
+        QVERIFY(search->hasActiveFocus());
+        QVERIFY(!insideView(search, view));
+        QTest::keyClick(main, '/');
+        QVERIFY(waitForRest(main, view));
+        QCOMPARE(search->property("text").toString(), QString());
+        QVERIFY2(insideView(search, view), "the search stayed out of view");
+        QVERIFY(search->hasActiveFocus());
+        QTest::keyClick(main, '/');
+        QCOMPARE(search->property("text").toString(), QStringLiteral("/"));
+    }
+
     // Search opens over the Settings dialog: a result on a dialog page
     // switches the dialog to it, one on another page closes the dialog.
     void searchOpensOverTheSettingsDialog()

@@ -211,6 +211,16 @@ Page {
                             else page.forceActiveFocus()
                         }
                         Keys.onDownPressed: page.stepFocus(-1, 1)
+                        // The search keeps the focus History opened with
+                        // while the wheel takes it out of view, where a /
+                        // the person presses for it would only be typed.
+                        Keys.onPressed: event => {
+                            const at = search.mapToItem(page, 0, 0).y
+                            if (event.text === "/" && (at < 0 || at + search.height > page.height)) {
+                                page.reveal(search)
+                                event.accepted = true
+                            }
+                        }
                     }
                     HistoryFilters { id: filters; width: parent.width }
                     Txt {
