@@ -108,10 +108,9 @@ Item {
         reveal(jumps[i].target)
         _jumped = i
     }
-    // The person scrolling on unlights it: the wheel or touchpad, a scroll
-    // bar, or a touch drag, each hooked where the page scrolls. The page
-    // moving as it lays out again, its content above changing height or its
-    // end moving up as the window grows, scrolls nobody anywhere.
+    // The person scrolling on, as the page's WheelScroll says, unlights it.
+    // The page moving as it lays out again, its content above changing
+    // height or its end moving up as the window grows, scrolls nobody.
 
     // The page's content, which the Flickable holds, or the list's header.
     Item {
@@ -197,12 +196,8 @@ Item {
         // A mouse drags nothing on a desktop; touch still does.
         acceptedButtons: Qt.NoButton
         WheelScroll { onScrolled: page._jumped = -1 }
-        onMovementStarted: page._jumped = -1
         clip: true
-        T.ScrollBar.vertical: ScrollBar {
-            id: plainBar
-            onPressedChanged: if (pressed) page._jumped = -1
-        }
+        T.ScrollBar.vertical: ScrollBar { id: plainBar }
     }
 
     ListView {
@@ -213,12 +208,8 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         acceptedButtons: Qt.NoButton
         WheelScroll { onScrolled: page._jumped = -1 }
-        onMovementStarted: page._jumped = -1
         clip: true
-        T.ScrollBar.vertical: ScrollBar {
-            id: listBar
-            onPressedChanged: if (pressed) page._jumped = -1
-        }
+        T.ScrollBar.vertical: ScrollBar { id: listBar }
         // Up and Down belong to the page's controls, not the list.
         keyNavigationEnabled: false
         currentIndex: -1
@@ -328,6 +319,28 @@ Item {
             const focused = page._focusedIndex()
             if (focused >= first && focused <= last) page._focusedRow().focus = false
             if (listView.currentIndex >= first && listView.currentIndex <= last) listView.currentIndex = -1
+        }
+    }
+    // Rows that go with the one at the top of the view, as when History
+    // clears its newest entries while scrolled far, leave the row after
+    // them at the top: the list alone puts it wherever the rows it had
+    // built happened to reach. The list hears of the removal after the
+    // page does, so the page places the row once the list has it.
+    property int _topGone: -1
+    function _placeTopGone() {
+        const index = _topGone
+        _topGone = -1
+        listView.forceLayout()
+        if (index < listView.count) listView.positionViewAtIndex(index, ListView.Beginning)
+    }
+    Connections {
+        target: page.showsList ? listView.model : null
+        function onRowsAboutToBeRemoved(parent, first, last) {
+            const top = listView.indexAt(listView.width / 2, listView.contentY + 1)
+            if (page._topGone < 0 && top >= first && top <= last) {
+                page._topGone = first
+                Qt.callLater(page._placeTopGone)
+            }
         }
     }
     // A list given other entries, as by a new search, takes focus off its

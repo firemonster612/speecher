@@ -27,10 +27,9 @@ Item {
     height: implicitHeight
     clip: _moving
     Grow on height { snapping: switcher._snapping }
-    Settle { id: settle }
-    // Its size is simply there until the window has laid it out once, as a
-    // Reveal's is: one made outside a frame, as a page just opened, may be
-    // laid out only after its Grows have settled.
+    // Its size and its view are simply there until the window has laid it
+    // out once, as a Reveal's are: one made outside a frame, as a page just
+    // opened, may be laid out only after its Grows have settled.
     property bool _snapping: true
     Connections {
         target: switcher._snapping ? switcher.Window.window : null
@@ -61,7 +60,7 @@ Item {
         const to = holder.children.length > currentIndex ? holder.children[currentIndex] : null
         const forward = currentIndex > _previousIndex
         _previousIndex = currentIndex
-        if (!settle.done || !to || to === from) { _place(); _previous = to; return }
+        if (_snapping || !to || to === from) { _place(); _previous = to; return }
         swap.stop()
         for (const view of holder.children)
             if (view !== from && view !== to) { view.visible = false; view.opacity = 1; view.x = 0 }
