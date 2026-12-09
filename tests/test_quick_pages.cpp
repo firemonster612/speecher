@@ -1242,7 +1242,7 @@ private slots:
         QQuickItem *dialog = findItem(main->contentItem(), QStringLiteral("settingsDialog"));
         QQuickItem *toastActions = findItem(main->contentItem(), QStringLiteral("toastActions"));
         QVERIFY(navigation && schema && dialog && toastActions);
-        QObject *toast = toastActions->parentItem()->parentItem();
+        QObject *toast = findItem(main->contentItem(), QStringLiteral("toast"));
         QCOMPARE(navigation->current(), QStringLiteral("home"));
 
         const std::unique_ptr<QQuickItem> probe = tapProbe(dialog);
@@ -1733,9 +1733,8 @@ private slots:
         QQuickWindow *main = openWindow("Main");
         QVERIFY(main && QTest::qWaitForWindowExposed(main));
         auto *toaster = qmlEngine(main)->singletonInstance<QObject *>(QStringLiteral("Speecher.Controls"), QStringLiteral("Toaster"));
-        QQuickItem *actions = findItem(main->contentItem(), QStringLiteral("toastActions"));
-        QVERIFY(toaster && actions);
-        QObject *toast = actions->parentItem()->parentItem();
+        QObject *toast = findItem(main->contentItem(), QStringLiteral("toast"));
+        QVERIFY(toaster && toast);
         QElapsedTimer shown;
 
         QVERIFY(QMetaObject::invokeMethod(toaster, "show", Q_ARG(QVariant, QStringLiteral("Copied")), Q_ARG(QVariant, QVariantMap())));
@@ -1892,6 +1891,62 @@ private slots:
         QTRY_VERIFY(!beside());
         show(QStringLiteral("Copied"));
         QTRY_VERIFY(beside());
+    }
+
+    // A toast's words never draw outside its box, also while the box grows
+    // for longer words rolled into it, and as it first rises in.
+    void aToastsWordsStayInsideItsBox()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *toaster = qmlEngine(main)->singletonInstance<QObject *>(QStringLiteral("Speecher.Controls"), QStringLiteral("Toaster"));
+        QQuickItem *actions = findItem(main->contentItem(), QStringLiteral("toastActions"));
+        QVERIFY(toaster && actions);
+        QQuickItem *body = actions->parentItem();
+        // The part of each piece of text under body that shows, cut by
+        // whatever clips it, must lie in body.
+        const auto spills = [body] {
+            const QRectF box = body->mapRectToScene(QRectF(0, 0, body->width(), body->height())).adjusted(-0.5, -0.5, 0.5, 0.5);
+            QList<QQuickItem *> items{body};
+            while (!items.isEmpty()) {
+                QQuickItem *item = items.takeLast();
+                items += item->childItems();
+                if (!item->isVisible() || item->opacity() == 0 || item->property("text").toString().isEmpty()) {
+                    continue;
+                }
+                QRectF shown = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+                for (QQuickItem *clip = item->parentItem(); clip; clip = clip->parentItem()) {
+                    if (clip->clip()) {
+                        shown &= clip->mapRectToScene(QRectF(0, 0, clip->width(), clip->height()));
+                    }
+                }
+                if (!shown.isEmpty() && !box.contains(shown)) {
+                    return QStringLiteral("\"%1\" shows at %2 to %3 in a box from %4 to %5")
+                        .arg(item->property("text").toString()).arg(shown.left()).arg(shown.right()).arg(box.left()).arg(box.right());
+                }
+            }
+            return QString();
+        };
+        const auto watch = [&] {
+            for (int frame = 0; frame < 25; ++frame) {
+                const QString wrong = spills();
+                QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
+                QTest::qWait(16);
+            }
+        };
+
+        QVERIFY(QMetaObject::invokeMethod(toaster, "show", Q_ARG(QVariant, QStringLiteral("Copied")), Q_ARG(QVariant, QVariantMap())));
+        watch();
+        if (QTest::currentTestFailed()) {
+            return;
+        }
+        QVERIFY(QMetaObject::invokeMethod(toaster, "show", Q_ARG(QVariant, QStringLiteral("Speecher saved the transcript next to its audio file")),
+                                          Q_ARG(QVariant, QVariantMap())));
+        watch();
     }
 
     // While the search palette is open, its field in the title strip is
