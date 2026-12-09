@@ -4973,6 +4973,47 @@ private slots:
         }
     }
 
+    // Focus a popup hands back to a row that scrolled away leaves the list
+    // where the wheel left it: Copy clicked, the wheel far on, then the
+    // search palette opened and closed.
+    void focusHandedBackLeavesTheListWhereItIs()
+    {
+        ApplicationController controller(true);
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *view = openListPage(main, navigation, QStringLiteral("history"));
+        QVERIFY(view);
+        QQuickItem *copy = nullptr;
+        for (QList<QQuickItem *> items{view}; !items.isEmpty() && !copy;) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            copy = item->isVisible() && item->property("tooltip") == QStringLiteral("Copy") && insideView(item, view) ? item : nullptr;
+        }
+        QVERIFY(copy);
+        const QPoint at = copy->mapToScene(copy->boundingRect().center()).toPoint();
+        QTest::mouseMove(main, at);
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, at);
+        QTRY_VERIFY(main->activeFocusItem() && (main->activeFocusItem() == copy || copy->isAncestorOf(main->activeFocusItem())));
+        QQuickItem *focused = main->activeFocusItem();
+        QVERIFY(wheelBy(main, view, view->height() * 4) > view->height() * 3);
+        const qreal scrolled = view->property("contentY").toReal();
+        QTest::keyClick(main, Qt::Key_K, Qt::ControlModifier);
+        QTRY_VERIFY(main->activeFocusItem() != focused);
+        QTest::qWait(kSettleMs);
+        QTest::keyClick(main, Qt::Key_Escape);
+        QTRY_COMPARE(main->activeFocusItem(), focused);
+        QTest::qWait(kSettleMs);
+        QVERIFY2(std::abs(view->property("contentY").toReal() - scrolled) < 2,
+                 qPrintable(QString::number(view->property("contentY").toReal() - scrolled)));
+    }
+
     // A History row the list reuses shows nothing of the entry it showed
     // before: no Copy tick from a copy a moment ago, and no hover look
     // where the pointer no longer is.

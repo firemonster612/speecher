@@ -260,8 +260,8 @@ Item {
     // index is -1. The list makes that index current, and focus goes to the
     // row it holds there, or to the current row, or else to the list. What
     // focus moves to in the list, as by Tab, comes into view; focus that only
-    // comes back to it, as when the window is active again, leaves the list
-    // where the person scrolled it.
+    // comes back to it, as when a popup closes or the window is active
+    // again, leaves the list where the person scrolled it.
     Connections {
         target: page.showsList ? page.Window.window : null
         function onActiveFocusItemChanged() { Qt.callLater(page._keepFocusedRow) }
@@ -269,7 +269,9 @@ Item {
     property Item _lastFocused: null
     function _keepFocusedRow() {
         const focused = page.Window.activeFocusItem
-        const moved = !!focused && focused !== page.Window.contentItem && focused !== _lastFocused
+        // Moved within the list, as by a key, rather than handed back to
+        // what last had it there, as by a popup closing.
+        const moved = _inList(focused) && focused !== _lastFocused
         if (moved) _lastFocused = focused
         const row = _focusedRow()
         if (row) {
