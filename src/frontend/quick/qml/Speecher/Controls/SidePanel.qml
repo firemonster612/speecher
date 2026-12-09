@@ -53,34 +53,34 @@ FocusScope {
     function reveal(item) {
         _revealed = item
         _revealFrom = scroll.contentY
-        _revealLast = NaN
-        _revealStill = 0
         if (Theme.movement > 0) scrollTo.restart()
         else { scrollTo.stop(); _revealDone = 1 }
+        // A frame comes even with nothing to animate.
+        panel.Window.window?.update()
     }
-    // Where reveal() is going is read again each frame until it has held
-    // still for a few, so an item still opening, such as a question, and
-    // the Reveals around it that grow after it, end whole in view however
-    // their growing and the scroll are timed. The person's own scroll ends it.
+    // Where reveal() is going is read again each frame, once the frame has
+    // laid out, until the scroll has ended and no Reveal that holds the item
+    // is still growing, so an item still opening, such as a question, and the
+    // Reveals around it that grow after it, end whole in view however slowly
+    // their growing starts or the frames come. The person's own scroll ends it.
     property Item _revealed: null
     property real _revealFrom
     // How far the scroll has come, 0 to 1.
     property real _revealDone
-    property real _revealLast
-    // Frames since where reveal() is going last moved.
-    property int _revealStill
     function _revealTo() {
         return Math.max(0, Math.min(_revealed.mapToItem(scroll.contentItem, 0, 0).y - Theme.space6,
                                     scroll.contentHeight - scroll.height))
     }
-    FrameAnimation {
-        running: panel._revealed !== null
-        onTriggered: {
-            const to = panel._revealTo()
-            if (Math.abs(to - panel._revealLast) < 0.5) ++panel._revealStill
-            else { panel._revealLast = to; panel._revealStill = 0 }
-            scroll.contentY = panel._revealFrom + (to - panel._revealFrom) * panel._revealDone
-            if (!scrollTo.running && panel._revealStill >= 3) panel._revealed = null
+    function _revealGrowing() {
+        for (let item = _revealed; item && item !== scroll.contentItem; item = item.parent)
+            if ((item as Reveal)?.moving) return true
+        return false
+    }
+    Connections {
+        target: panel._revealed ? panel.Window.window : null
+        function onAfterAnimating() {
+            scroll.contentY = panel._revealFrom + (panel._revealTo() - panel._revealFrom) * panel._revealDone
+            if (!scrollTo.running && !panel._revealGrowing()) panel._revealed = null
         }
     }
     // The first control in the content, else the close button.

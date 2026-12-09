@@ -4102,6 +4102,20 @@ private slots:
         QObject *scrollTo = panel->findChild<QObject *>(QStringLiteral("sidePanelRevealScroll"));
         QVERIFY(scrollTo);
         scrollTo->setProperty("duration", 30);
+        // On a slow machine the Reveal around the question can go frames
+        // without moving while it still grows. One that starts its growing
+        // slowly, at each step the question takes, stands in for that.
+        QQuickItem *around = remove->parentItem();
+        while (around && !QByteArray(around->metaObject()->className()).startsWith("Reveal_QMLTYPE")) {
+            around = around->parentItem();
+        }
+        QVERIFY(around);
+        for (QObject *grow : around->findChildren<QObject *>(Qt::FindDirectChildrenOnly)) {
+            if (QByteArray(grow->metaObject()->className()).startsWith("Grow_QMLTYPE")) {
+                grow->setProperty("duration", 600);
+                grow->property("animation").value<QObject *>()->setProperty("curve", QVariantList{1, 0, 1, 0, 1, 1});
+            }
+        }
         QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, remove->mapToScene(QPointF(remove->width() / 2, remove->height() / 2)).toPoint());
         QQuickItem *confirm = findItem(panel, QStringLiteral("cloudRemoveConfirm"));
         QTRY_VERIFY(confirm->property("open").toBool());
@@ -4114,10 +4128,12 @@ private slots:
             return at() == before;
         }));
         QVERIFY2(confirm->height() == confirm->implicitHeight() && insideView(confirm, scroll),
-                 qPrintable(QStringLiteral("the question at %1 to %2 in a view %3 tall")
+                 qPrintable(QStringLiteral("the question at %1 to %2 in a view %3 tall, scrolled to %4 of %5")
                                 .arg(confirm->mapToItem(scroll, QPointF()).y())
                                 .arg(confirm->mapToItem(scroll, QPointF(0, confirm->height())).y())
-                                .arg(scroll->height())));
+                                .arg(scroll->height())
+                                .arg(scroll->property("contentY").toReal())
+                                .arg(scroll->property("contentHeight").toReal() - scroll->height())));
     }
 
     // Your server's error wraps beside Test connection, clear of the row's
