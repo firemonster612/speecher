@@ -185,6 +185,32 @@ QQuickItem *findItem(QQuickItem *root, const QString &name)
     return nullptr;
 }
 
+// Where a piece of text under box shows outside box, cut by whatever clips
+// it, worded for a failure; empty while every piece shows inside.
+QString textOutside(QQuickItem *box)
+{
+    const QRectF bounds = box->mapRectToScene(QRectF(0, 0, box->width(), box->height())).adjusted(-0.5, -0.5, 0.5, 0.5);
+    QList<QQuickItem *> items{box};
+    while (!items.isEmpty()) {
+        QQuickItem *item = items.takeLast();
+        items += item->childItems();
+        if (!item->isVisible() || item->opacity() == 0 || item->property("text").toString().isEmpty()) {
+            continue;
+        }
+        QRectF shown = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+        for (QQuickItem *clip = item->parentItem(); clip; clip = clip->parentItem()) {
+            if (clip->clip()) {
+                shown &= clip->mapRectToScene(QRectF(0, 0, clip->width(), clip->height()));
+            }
+        }
+        if (!shown.isEmpty() && !bounds.contains(shown)) {
+            return QStringLiteral("\"%1\" shows at %2 to %3 in a box from %4 to %5")
+                .arg(item->property("text").toString()).arg(shown.left()).arg(shown.right()).arg(bounds.left()).arg(bounds.right());
+        }
+    }
+    return QString();
+}
+
 // Scrolls scroll as far as it goes toward putting select's top at viewY in
 // main, opens menu with a press on select and checks that it opened up or
 // down as up says, inside the window's frame and without covering select.
@@ -2012,33 +2038,9 @@ private slots:
         QQuickItem *actions = findItem(main->contentItem(), QStringLiteral("toastActions"));
         QVERIFY(toaster && actions);
         QQuickItem *body = actions->parentItem();
-        // The part of each piece of text under body that shows, cut by
-        // whatever clips it, must lie in body.
-        const auto spills = [body] {
-            const QRectF box = body->mapRectToScene(QRectF(0, 0, body->width(), body->height())).adjusted(-0.5, -0.5, 0.5, 0.5);
-            QList<QQuickItem *> items{body};
-            while (!items.isEmpty()) {
-                QQuickItem *item = items.takeLast();
-                items += item->childItems();
-                if (!item->isVisible() || item->opacity() == 0 || item->property("text").toString().isEmpty()) {
-                    continue;
-                }
-                QRectF shown = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
-                for (QQuickItem *clip = item->parentItem(); clip; clip = clip->parentItem()) {
-                    if (clip->clip()) {
-                        shown &= clip->mapRectToScene(QRectF(0, 0, clip->width(), clip->height()));
-                    }
-                }
-                if (!shown.isEmpty() && !box.contains(shown)) {
-                    return QStringLiteral("\"%1\" shows at %2 to %3 in a box from %4 to %5")
-                        .arg(item->property("text").toString()).arg(shown.left()).arg(shown.right()).arg(box.left()).arg(box.right());
-                }
-            }
-            return QString();
-        };
         const auto watch = [&] {
             for (int frame = 0; frame < 25; ++frame) {
-                const QString wrong = spills();
+                const QString wrong = textOutside(body);
                 QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
                 QTest::qWait(16);
             }
@@ -2052,6 +2054,71 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(toaster, "show", Q_ARG(QVariant, QStringLiteral("Speecher saved the transcript next to its audio file")),
                                           Q_ARG(QVariant, QVariantMap())));
         watch();
+    }
+
+    // A toast's box is around its words and its button from the first frame
+    // they show and eases with them: as it comes in, and as longer and then
+    // shorter words roll into it. The box once eased against the words'
+    // own easing and stayed an empty pill until they stopped.
+    void aToastsBoxGrowsWithItsWords()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *toaster = qmlEngine(main)->singletonInstance<QObject *>(QStringLiteral("Speecher.Controls"), QStringLiteral("Toaster"));
+        auto *theme = qmlEngine(main)->singletonInstance<QObject *>(QStringLiteral("Speecher.Theme"), QStringLiteral("Theme"));
+        QQuickItem *actions = findItem(main->contentItem(), QStringLiteral("toastActions"));
+        QVERIFY(toaster && theme && actions);
+        QQuickItem *box = actions->parentItem();
+        const int slow = theme->property("slow").toInt();
+        const QVariantMap undo{{QStringLiteral("actionText"), QStringLiteral("Undo")}};
+
+        // Shows text and watches the box frame by frame until it holds
+        // still: what shows stays inside it, and by half of Theme.slow it
+        // has gone at least a third of the way to its new width.
+        const auto comeIn = [&](const QString &text, const QString &frames) {
+            const qreal from = box->width();
+            QList<std::pair<qint64, qreal>> widths;
+            QList<int> saveAt{0, 100, 200, 400};
+            QElapsedTimer clock;
+            QVERIFY(QMetaObject::invokeMethod(toaster, "show", Q_ARG(QVariant, text), Q_ARG(QVariant, undo)));
+            clock.start();
+            int still = 0;
+            while (still < 10 || clock.elapsed() < 2 * slow) {
+                const QString wrong = textOutside(box);
+                QVERIFY2(wrong.isEmpty(), qPrintable(QStringLiteral("%1 at %2 ms").arg(wrong).arg(clock.elapsed())));
+                still = !widths.isEmpty() && widths.last().second == box->width() ? still + 1 : 0;
+                widths.append({clock.elapsed(), box->width()});
+                if (!captureDir().isEmpty() && !saveAt.isEmpty() && clock.elapsed() >= saveAt.first()) {
+                    QVERIFY(QDir().mkpath(captureDir()));
+                    QVERIFY(main->grabWindow().save(QDir(captureDir()).filePath(QStringLiteral("%1-%2ms.png").arg(frames).arg(saveAt.takeFirst(), 3, 10, QLatin1Char('0')))));
+                }
+                QVERIFY2(clock.elapsed() < 10 * slow, "the toast's box never held still");
+                QTest::qWait(16);
+            }
+            const qreal to = box->width();
+            for (const auto &[at, width] : widths) {
+                if (at >= slow / 2) {
+                    QVERIFY2(qAbs(width - from) >= qAbs(to - from) / 3,
+                             qPrintable(QStringLiteral("\"%1\": the box was %2 px wide at %3 ms, on its way from %4 to %5")
+                                            .arg(text).arg(width).arg(at).arg(from).arg(to)));
+                    break;
+                }
+            }
+        };
+
+        comeIn(QStringLiteral("Removed"), QStringLiteral("toast-first"));
+        if (QTest::currentTestFailed()) {
+            return;
+        }
+        comeIn(QStringLiteral("Speecher saved the transcript next to its audio file"), QStringLiteral("toast-longer"));
+        if (QTest::currentTestFailed()) {
+            return;
+        }
+        comeIn(QStringLiteral("Copied"), QStringLiteral("toast-shorter"));
     }
 
     // While the search palette is open, its field in the title strip is
