@@ -511,6 +511,61 @@ private slots:
         QCOMPARE(server.requests.size(), 0);
     }
 
+    // A dictation longer than a service takes in one request is not sent,
+    // though it is under the size limit, and the next service may take it.
+    // Each service in the table whose limit a test can fill in memory.
+    void aDictationTooLongForTheServiceIsNotSent_data()
+    {
+        QTest::addColumn<QString>("id");
+        constexpr qsizetype kLargestFilled = 100'000'000;
+        for (const CloudSpeechService &service : cloudSpeechServices()) {
+            const qsizetype limit = qsizetype(service.maxAudioMinutes) * 60 * kSpeechBytesPerSecond;
+            if (service.maxAudioMinutes > 0 && limit <= kLargestFilled) {
+                QTest::newRow(qPrintable(service.id)) << service.id;
+            }
+        }
+    }
+
+    void aDictationTooLongForTheServiceIsNotSent()
+    {
+        QFETCH(QString, id);
+        const CloudSpeechService &service = *findCloudSpeechService(id);
+        const qsizetype limit = qsizetype(service.maxAudioMinutes) * 60 * kSpeechBytesPerSecond;
+        QVERIFY(service.maxRequestBytes == 0 || limit < service.maxRequestBytes);
+        FakeServer server;
+        CloudSpeechTranscriber transcriber(service);
+        QSignalSpy failed(&transcriber, &SpeechTranscriber::failed);
+        transcriber.startAttempt(1, cloudSettings(id, server.origin()), {});
+        // One sample past the limit.
+        transcriber.sendAudio(1, QByteArray(limit + 2, '\0'));
+        transcriber.finishInput(1);
+
+        QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 10000);
+        const auto failure = failed.first().first().value<SpeechFailure>();
+        QCOMPARE(failure.kind, ProviderFailureKind::Unavailable);
+        QVERIFY(permitsProviderFallback(failure.kind));
+        QVERIFY2(failure.message.startsWith(service.label + QStringLiteral(" failed: the dictation is too long for one "
+                                                                           "request, which takes at most ")),
+                 qPrintable(failure.message));
+        QCOMPARE(server.requests.size(), 0);
+    }
+
+    // AssemblyAI's limit reads as a person says it.
+    void aDurationLimitIsWordedInMinutes()
+    {
+        FakeServer server;
+        CloudSpeechTranscriber transcriber(*findCloudSpeechService(QStringLiteral("assemblyai")));
+        QSignalSpy failed(&transcriber, &SpeechTranscriber::failed);
+        transcriber.startAttempt(1, cloudSettings(QStringLiteral("assemblyai"), server.origin()), {});
+        transcriber.sendAudio(1, QByteArray(qsizetype(20) * 60 * kSpeechBytesPerSecond + 2, '\0'));
+        transcriber.finishInput(1);
+
+        QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 10000);
+        QCOMPARE(failed.first().first().value<SpeechFailure>().message,
+                 QStringLiteral("AssemblyAI failed: the dictation is too long for one request, which takes at most "
+                                "20 minutes"));
+    }
+
     // Anything but the transcript, such as a page a wrong address answered
     // with, is a failure, not silence.
     void anAnswerWithoutTheTextFails()

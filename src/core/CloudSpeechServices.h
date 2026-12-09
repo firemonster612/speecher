@@ -121,6 +121,10 @@ struct CloudSpeechService {
     // The largest request the service takes, in bytes; a longer dictation is
     // refused before it is sent. 0 for none known.
     qsizetype maxRequestBytes = 0;
+    // The longest audio the service takes in one request, in minutes; a
+    // longer dictation is refused before it is sent, as for maxRequestBytes.
+    // 0 for none known.
+    int maxAudioMinutes = 0;
     // Where the transcript is in the answer, a dotted path with array
     // indexes ("results.channels.0.alternatives.0.transcript"). Only the
     // last list on it may be empty, for no words heard.

@@ -102,6 +102,13 @@ QByteArray compact(const QJsonObject &object)
     return QJsonDocument(object).toJson(QJsonDocument::Compact);
 }
 
+// A length of audio as a person reads it: "20 minutes", "an hour", "4 hours".
+QString audioMinutes(int minutes)
+{
+    if (minutes % 60 != 0) return QStringLiteral("%1 minutes").arg(minutes);
+    return minutes == 60 ? QStringLiteral("an hour") : QStringLiteral("%1 hours").arg(minutes / 60);
+}
+
 bool isSuccess(int status)
 {
     return status >= 200 && status < 300;
@@ -181,9 +188,11 @@ SpeechUpload cloudSpeechUpload(const CloudSpeechService &service, const CloudSpe
     }
     }
     const qsizetype size = upload.parts ? wav.size() : upload.body.size();
+    const QString tooLong = QStringLiteral("the dictation is too long for one request, which takes at most %1");
     if (service.maxRequestBytes > 0 && size > service.maxRequestBytes) {
-        upload.refusal = QStringLiteral("the dictation is too long for one request, which takes at most %1 MB")
-                             .arg(service.maxRequestBytes / 1'000'000);
+        upload.refusal = tooLong.arg(QStringLiteral("%1 MB").arg(service.maxRequestBytes / 1'000'000));
+    } else if (service.maxAudioMinutes > 0 && pcm16kMono.size() > qsizetype(service.maxAudioMinutes) * 60 * kSpeechBytesPerSecond) {
+        upload.refusal = tooLong.arg(audioMinutes(service.maxAudioMinutes));
     }
     return upload;
 }

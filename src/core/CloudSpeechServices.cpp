@@ -137,8 +137,10 @@ QList<CloudSpeechService> buildServices()
         .configPart = QStringLiteral("config"),
         .configContentType = QStringLiteral("application/json"),
         .configTemplate = empty,
-        // The Dictation API takes up to 256 MB (and 20 minutes).
+        // The Dictation API takes up to 256 MB and 20 minutes
+        // (assemblyai.com/docs/dictation.md); the minutes come first.
         .maxRequestBytes = 256'000'000,
+        .maxAudioMinutes = 20,
         // No GET checks a key, so Test connection sends a short silence.
         .keyUrl = QStringLiteral("https://www.assemblyai.com/dashboard"),
     });
@@ -162,8 +164,9 @@ QList<CloudSpeechService> buildServices()
         .maxTermChars = 50,
         .maxTermWords = 5,
         .forbiddenTermChars = QStringLiteral("<>{}[]\\"),
-        // Files up to 5 GB.
+        // Files up to 5 GB and 15 hours.
         .maxRequestBytes = 5'000'000'000,
+        .maxAudioMinutes = 15 * 60,
         .checkPath = QStringLiteral("/v1/models"),
         .keyUrl = QStringLiteral("https://elevenlabs.io/app/settings/api-keys"),
         .wordErrorRate = 1.95,
@@ -254,8 +257,10 @@ QList<CloudSpeechService> buildServices()
         .languageAsList = true,
         .vocabulary = CloudVocabulary::Terms,
         .vocabularyField = QStringLiteral("generation_config.transcription_config.custom_vocabulary"),
-        // An inline request holds 20 MB, about 7.5 minutes as base64 WAV.
+        // An inline request holds 20 MB, about 7.5 minutes as base64 WAV,
+        // and an hour of audio: past it the audio is cut without an error.
         .maxRequestBytes = 20'000'000,
+        .maxAudioMinutes = 60,
         .textPath = QStringLiteral("steps.0.content.0.text"),
         .checkPath = QStringLiteral("/v1beta/models"),
         .modelsPath = QStringLiteral("/v1beta/models"),
@@ -292,8 +297,9 @@ QList<CloudSpeechService> buildServices()
         .fileField = QStringLiteral("audio"),
         .configPart = QStringLiteral("definition"),
         .configTemplate = QJsonObject{{QStringLiteral("enhancedMode"), QJsonObject{{QStringLiteral("enabled"), true}}}},
-        // Fast transcription takes files under 500 MB.
+        // Fast transcription takes files under 500 MB and 5 hours.
         .maxRequestBytes = 500'000'000,
+        .maxAudioMinutes = 5 * 60,
         .textPath = QStringLiteral("combinedPhrases.0.text"),
         // Lists the locales the resource transcribes, at no cost.
         .checkPath = QStringLiteral("/speechtotext/transcriptions/locales?api-version=2024-11-15"),
@@ -368,8 +374,10 @@ QList<CloudSpeechService> buildServices()
         .promptField = QStringLiteral("prompt"),
         // The model before the file.
         .fileLast = true,
-        // Uploads up to 80 MB (1 GB by URL, which the app doesn't send).
+        // Uploads up to 80 MB (1 GB by URL, which the app doesn't send) and
+        // 4 hours.
         .maxRequestBytes = 80'000'000,
+        .maxAudioMinutes = 4 * 60,
         .checkPath = QStringLiteral("/v1/models"),
         .keyUrl = QStringLiteral("https://api.together.ai/settings/api-keys"),
     });
