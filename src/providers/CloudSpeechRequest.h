@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/CloudSpeechServices.h"
+#include "providers/CustomEndpoints.h"
 #include "providers/UploadSpeechTranscriber.h"
 
 namespace speecher {
@@ -20,6 +21,9 @@ struct CloudSpeechInput {
     QString context;
 };
 
+// A request to url carrying the key as the service takes it.
+QNetworkRequest cloudRequest(const CloudSpeechService &service, const QUrl &url, const QString &key);
+
 // The request for 16 kHz mono pcm, as the service's row describes it, with
 // a refusal when it would be larger than the service takes (maxRequestBytes).
 SpeechUpload cloudSpeechUpload(const CloudSpeechService &service, const CloudSpeechInput &input,
@@ -28,6 +32,14 @@ SpeechUpload cloudSpeechUpload(const CloudSpeechService &service, const CloudSpe
 // The text at the row's textPath, empty where the last list on the way is
 // empty (no words heard), or nothing when the answer has no transcript there.
 std::optional<QString> cloudSpeechTranscript(const CloudSpeechService &service, const QByteArray &body);
+
+// Test connection: one request that proves the key without spending audio
+// (checkPath), or a quarter second of silence for a service with none;
+// connected only on a 2xx. Where the service lists its models, they are its
+// speech models. Blocking, a few seconds at most: run it through
+// runProviderProbe.
+EndpointCheck checkCloudSpeechService(const CloudSpeechService &service, const QString &address, const QString &key,
+                                      int timeoutMs = 5000);
 
 // Transcription through one cloud speech service: its key, address and
 // model from the settings, its request from its row. See

@@ -482,12 +482,12 @@ QString cloudServiceModel(const CloudSpeechService &service, const SpeechSetting
     return chosen.isEmpty() ? service.defaultModel() : chosen;
 }
 
-QString cloudServiceProblem(const CloudSpeechService &service, const SpeechSettings &speech)
+QString cloudServiceProblem(const CloudSpeechService &service, const QString &address, const QString &key)
 {
-    if (cloudServiceAddress(service, speech).isEmpty()) {
+    if (address.isEmpty()) {
         return QStringLiteral("Enter your %1 resource's address.").arg(service.label);
     }
-    if (cloudServiceKey(speech, service.id).isEmpty()) {
+    if (key.isEmpty()) {
         return QStringLiteral("Add your %1 API key.").arg(service.label);
     }
     return {};

@@ -86,7 +86,8 @@ QString problemText(FallbackProblem problem, ProviderRole role, const AppSetting
     case FallbackProblem::NoServer:
     case FallbackProblem::NoKey:
         if (const CloudSpeechService *service = findCloudSpeechService(providerId)) {
-            return cloudServiceProblem(*service, settings.speech);
+            return cloudServiceProblem(*service, cloudServiceAddress(*service, settings.speech),
+                                       cloudServiceKey(settings.speech, service->id));
         }
         return QStringLiteral("No server URL is set.");
     case FallbackProblem::CheckFailed:

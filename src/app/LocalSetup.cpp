@@ -7,6 +7,7 @@
 #include "core/SettingsStore.h"
 #include "core/ProviderReadiness.h"
 #include "core/settings/SettingsKeys.h"
+#include "providers/CloudSpeechRequest.h"
 #include "providers/LocalModelStore.h"
 #include "providers/ProviderProbe.h"
 #include "providers/ProviderRegistry.h"

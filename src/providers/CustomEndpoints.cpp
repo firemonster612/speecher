@@ -3,18 +3,11 @@
 
 #include "core/EndpointUrl.h"
 #include "providers/BlockingHttp.h"
-#include "providers/CloudSpeechRequest.h"
-#include "providers/SpeechAudio.h"
-
-#include <QHttpMultiPart>
 
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QRegularExpression>
 #include <QUrl>
-
-#include <algorithm>
 
 namespace speecher {
 namespace {
@@ -43,16 +36,6 @@ EndpointCheck checkFromListing(const HttpResult &result, const QString &url)
         return {true, QStringLiteral("The server answered, but it lists no models. Type the model's name."), {}};
     }
     return {true, QStringLiteral("Connected. Models available: %1.").arg(models.size()), models};
-}
-
-// A listed model that only streams over a socket, such as
-// "voxtral-mini-transcribe-realtime-3" or "gemini-3.5-transcribe-live", so
-// it takes no file.
-bool isRealtimeOnly(const QString &modelId)
-{
-    static const QRegularExpression separators(QStringLiteral("[-_/.:]"));
-    const QStringList words = modelId.toLower().split(separators);
-    return words.contains(QStringLiteral("realtime")) || words.contains(QStringLiteral("live"));
 }
 
 } // namespace
@@ -88,74 +71,6 @@ EndpointCheck checkSpeechEndpoint(const ServerSettings &endpoint, int timeoutMs)
         request.setRawHeader("Authorization", "Bearer " + endpoint.apiKey.toUtf8());
     }
     return checkFromListing(blockingGet(request, timeoutMs), endpoint.baseUrl);
-}
-
-EndpointCheck checkCloudSpeechService(const CloudSpeechService &service, const QString &address, const QString &key,
-                                      int timeoutMs)
-{
-    SpeechSettings speech;
-    speech.cloudAddresses.insert(service.id, address);
-    speech.cloudKeys.insert(service.id, key);
-    if (const QString problem = cloudServiceProblem(service, speech); !problem.isEmpty()) {
-        return {false, problem, {}};
-    }
-    const auto authorized = [&](const QString &path) {
-        QNetworkRequest request = endpointRequest(QUrl(address + path));
-        request.setRawHeader(service.authHeader.toUtf8(), (service.authPrefix + key).toUtf8());
-        return request;
-    };
-    HttpResult result;
-    if (service.checkPath.isEmpty()) {
-        const CloudSpeechInput input{.address = address, .key = key, .model = service.defaultModel()};
-        const SpeechUpload upload = cloudSpeechUpload(service, input, QByteArray(kSpeechBytesPerSecond / 4, '\0'));
-        result = blockingRequest(
-            [&upload](QNetworkAccessManager &network) {
-                QNetworkReply *reply = upload.parts ? network.post(upload.request, upload.parts)
-                                                    : network.post(upload.request, upload.body);
-                if (upload.parts) upload.parts->setParent(reply);
-                return reply;
-            },
-            timeoutMs);
-    } else {
-        result = blockingGet(authorized(service.checkPath), timeoutMs);
-    }
-    if (result.status == 0) {
-        return {false, QStringLiteral("Could not reach %1: %2").arg(service.label, result.error), {},
-                CloudCheckFailure::Unreachable};
-    }
-    if (result.status == 401 || result.status == 403) {
-        return {false, QStringLiteral("%1 refused the API key (HTTP %2).").arg(service.label).arg(result.status), {},
-                CloudCheckFailure::KeyRefused, result.status};
-    }
-    if (!isSuccess(result.status)) {
-        return {false,
-                QStringLiteral("%1 answered HTTP %2: %3")
-                    .arg(service.label)
-                    .arg(result.status)
-                    .arg(serverErrorMessage(result.body, result.error)),
-                {},
-                CloudCheckFailure::ServiceError,
-                result.status};
-    }
-    QStringList models;
-    if (!service.modelsPath.isEmpty()) {
-        const HttpResult listing =
-            service.modelsPath == service.checkPath ? result : blockingGet(authorized(service.modelsPath), timeoutMs);
-        for (QString id : isSuccess(listing.status) ? modelIdsFromListing(listing.body) : QStringList()) {
-            // Gemini names its models "models/<id>".
-            if (!service.modelPrefix.isEmpty() && id.startsWith(service.modelPrefix)) {
-                id = id.mid(service.modelPrefix.size());
-            }
-            const bool fits = service.modelsFilter.isEmpty()
-                || std::ranges::any_of(service.modelsFilter,
-                                       [&id](const QString &part) { return id.contains(part, Qt::CaseInsensitive); });
-            if (fits && !isRealtimeOnly(id)) models.append(id);
-        }
-    }
-    if (models.isEmpty()) {
-        return {true, QStringLiteral("Connected."), {}};
-    }
-    return {true, QStringLiteral("Connected. Models available: %1.").arg(models.size()), models};
 }
 
 EndpointCheck checkRefinementEndpoint(const RefinementEndpoint &endpoint, int timeoutMs)

@@ -168,7 +168,7 @@ QString cloudServiceKey(const SpeechSettings &speech, const QString &id);
 QString cloudServiceModel(const CloudSpeechService &service, const SpeechSettings &speech);
 // What stops the service before any request, as a person reads it: no
 // address where it needs one, then no key. Empty when neither.
-QString cloudServiceProblem(const CloudSpeechService &service, const SpeechSettings &speech);
+QString cloudServiceProblem(const CloudSpeechService &service, const QString &address, const QString &key);
 // Whether the person added the service: it has a key, or it is in the
 // speech order. Only an added service is offered or counted.
 bool cloudServiceAdded(const SpeechSettings &speech, const QString &id);
