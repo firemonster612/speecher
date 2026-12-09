@@ -21,10 +21,10 @@ import Speecher.Theme
 // to line up with the page's. The list keeps a row that scrolled away to
 // show another later, so a row resets what it holds on ListView.onReused.
 // What goes under the rows, such as a section after a long list, goes in
-// afterList: right under the last row, columnWidth wide. Without a list it
-// follows the content.
-// Without a listModel the page scrolls as a Flickable: a ListView with no
-// model goes back to its top whenever it lays out again.
+// afterList: right under the last row, columnWidth wide. Without a
+// listModel the page scrolls as a Flickable, afterList following its
+// content: a ListView with no model goes back to its top whenever it lays
+// out again.
 Item {
     id: page
 

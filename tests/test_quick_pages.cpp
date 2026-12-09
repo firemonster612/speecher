@@ -43,6 +43,7 @@
 #include <QImage>
 #include <QJSValue>
 #include <QSet>
+#include <QClipboard>
 #include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -4752,6 +4753,125 @@ private slots:
 #else
         runScrollHistory(3000, false);
 #endif
+    }
+
+    // History and Vocabulary reuse a row that scrolled away for another
+    // entry. A real press on such a row, or on its action, acts on the
+    // entry it shows now, never on the one it showed before.
+    void reusedRowsActOnTheEntryTheyShow()
+    {
+        qputenv("SPEECHER_INSIGHTS_TODAY", "2026-11-08");
+        const auto unpin = qScopeGuard([] { qunsetenv("SPEECHER_INSIGHTS_TODAY"); });
+        ApplicationController controller(true);
+        controller.history()->clear({}, {}, true);
+        QList<HistoryEntry> entries;
+        for (int i = 0; i < 300; ++i) {
+            HistoryEntry entry;
+            entry.stats.finishedAt = QDateTime(QDate(2026, 11, 8), QTime(9, 0)).addSecs(-600 * (300 - i));
+            entry.stats.words = 2;
+            entry.kept = HistoryKeep::Text;
+            entry.text = QStringLiteral("note %1").arg(i);
+            entries.append(entry);
+        }
+        QVERIFY(controller.history()->addAll(entries));
+        QVERIFY(controller.settings()->edit([](AppSettings &draft) {
+            draft.history.keeps = HistoryKeep::Text;
+            draft.vocabulary.clear();
+            for (int i = 0; i < 300; ++i) {
+                draft.vocabulary.append(VocabularyEntry{QStringLiteral("Term %1").arg(i, 3, 10, QLatin1Char('0'))});
+            }
+            return true;
+        }));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+
+        // The rows built under the page, by what their objectName starts with.
+        const auto rows = [main](const QString &prefix) {
+            QList<QQuickItem *> found;
+            for (QList<QQuickItem *> items{main->contentItem()}; !items.isEmpty();) {
+                QQuickItem *item = items.takeLast();
+                items += item->childItems();
+                if (item->isVisible() && item->objectName().startsWith(prefix)) {
+                    found.append(item);
+                }
+            }
+            return found;
+        };
+        // Opens the page, scrolls it far in steps, and returns a row in the
+        // middle of the view that was built for an entry near the top: a
+        // reused row.
+        const auto reusedRow = [&](const QString &pageId, const QString &prefix) -> QQuickItem * {
+            navigation->go(pageId);
+            // Once the page it left, and its scroll view, are gone.
+            QQuickItem *view = nullptr;
+            if (!QTest::qWaitFor([&] {
+                    const QList<QQuickItem *> views = rows(QStringLiteral("pageScroll"));
+                    view = views.size() == 1 ? views.first() : nullptr;
+                    return view && !rows(prefix).isEmpty();
+                })) {
+                return nullptr;
+            }
+            QTest::qWait(kSettleMs);
+            QHash<QQuickItem *, QString> first;
+            for (QQuickItem *row : rows(prefix)) {
+                first.insert(row, row->objectName());
+            }
+            for (int step = 0; step < 12; ++step) {
+                view->setProperty("contentY", view->property("contentY").toReal() + view->height() * 0.8);
+                QTest::qWait(50);
+            }
+            QTest::qWait(kSettleMs);
+            for (QQuickItem *row : rows(prefix)) {
+                const qreal middle = row->mapToItem(view, QPointF(0, row->height() / 2)).y();
+                if (first.contains(row) && first.value(row) != row->objectName() && middle > 120
+                    && middle < view->height() - 120) {
+                    return row;
+                }
+            }
+            return nullptr;
+        };
+
+        QQuickItem *row = reusedRow(QStringLiteral("history"), QStringLiteral("historyRow_"));
+        QVERIFY(row);
+        const qint64 id = row->objectName().sliced(QStringLiteral("historyRow_").size()).toLongLong();
+        const QString text = controller.history()->entry(id)->text.value_or(QString());
+        QVERIFY(text.startsWith(u"note "));
+        // Its Copy copies the words it shows.
+        QQuickItem *copy = nullptr;
+        for (QList<QQuickItem *> items{row}; !items.isEmpty() && !copy;) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            copy = item->property("tooltip") == QStringLiteral("Copy") && item->isVisible() ? item : nullptr;
+        }
+        QVERIFY(copy);
+        QGuiApplication::clipboard()->clear();
+        const QPoint onCopy = copy->mapToScene(copy->boundingRect().center()).toPoint();
+        QTest::mouseMove(main, onCopy);
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, onCopy);
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), text);
+        // A press on it opens the entry it shows.
+        QQuickItem *page = findItem(main->contentItem(), QStringLiteral("pageScroll"))->parentItem();
+        QVERIFY(page);
+        const QPoint onRow = row->mapToScene(QPointF(row->width() * 0.3, row->height() / 2)).toPoint();
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, onRow);
+        QTRY_COMPARE(page->property("openId").toLongLong(), id);
+
+        row = reusedRow(QStringLiteral("vocabulary"), QStringLiteral("vocab:"));
+        QVERIFY(row);
+        const QString entryId = row->objectName().sliced(QStringLiteral("vocab:").size());
+        // A press on it edits the entry it shows.
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier,
+                          row->mapToScene(QPointF(row->width() * 0.3, row->height() / 2)).toPoint());
+        QQuickItem *editor = findItem(main->contentItem(), QStringLiteral("vocabularyEditor"));
+        QVERIFY(editor);
+        QTRY_COMPARE(editor->property("entry").toMap().value(QStringLiteral("id")).toString(), entryId);
+        QVERIFY(editor->property("entry").toMap().value(QStringLiteral("term")).toString().startsWith(u"Term "));
     }
 
     // With a long Vocabulary, opening a page reads the settings a few
