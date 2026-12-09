@@ -145,7 +145,8 @@ Page {
         required property int index
         width: ListView.view.width
         height: slice.height
-        ListView.onReused: Reuse.snapWithin(listed)
+        ListView.onPooled: Reuse.pooled(listed)
+        ListView.onReused: Reuse.reused(listed)
         CardSlice {
             id: slice
             x: (listed.width - width) / 2

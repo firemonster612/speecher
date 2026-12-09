@@ -18,8 +18,11 @@ import Speecher.Theme
 // page then scrolls as a ListView (list), its content the list's header,
 // and builds only the rows near the view. The list places a row at its left
 // edge, so a row spans the list and centres its content, columnWidth wide,
-// to line up with the page's. The list keeps a row that scrolled away to
-// show another later, so a row resets what it holds on ListView.onReused.
+// to line up with the page's. A row declares its index, as
+// `required property int index`. The list keeps a row that scrolled away to
+// show another later: a row sets itself aside with Reuse.pooled on
+// ListView.onPooled, and resets what it holds with Reuse.reused on
+// ListView.onReused.
 // The row with keyboard focus stays as it is: the list makes it current,
 // which focuses it, so a row is a FocusScope, giving focus back to the
 // control in it that had it. Given a KeyedRows, the list keeps its place as
@@ -251,36 +254,46 @@ Item {
     // that entry. Focus also moves while the list lays out, as when it
     // removes its current row, and Qt 6.11's ListView crashes if its current
     // row changes then, so the row is made current once the list is done.
+    // Focus can also land on a row the list does not hold: Tab reaches one
+    // built ahead, and a menu gives focus back to the row it deleted, whose
+    // index is -1. The list makes that index current, and focus goes to the
+    // row it holds there, or to the current row, or else to the list.
     Connections {
         target: page.showsList ? page.Window.window : null
         function onActiveFocusItemChanged() { Qt.callLater(page._keepFocusedRow) }
     }
     function _keepFocusedRow() {
-        const index = _focusedIndex()
-        if (index >= 0) listView.currentIndex = index
+        const row = _focusedRow()
+        if (!row) return
+        if (row.index >= 0 && row.index < listView.count) listView.currentIndex = row.index
+        const current = listView.currentItem
+        if (current === row) return
+        if (current) current.forceActiveFocus()
+        else row.focus = false
     }
-    // The row holding focus, and its index while the list shows it, or -1.
+    // The row holding focus, or null, and the index of the entry it shows
+    // while the list holds it for that entry, or -1.
     function _focusedRow() {
         for (let item = page.Window.activeFocusItem; item; item = item.parent)
-            if (item.parent === listView.contentItem) return item
+            if (item.parent === listView.contentItem)
+                return item === listView.headerItem || item === listView.footerItem ? null : item
         return null
     }
     function _focusedIndex() {
         const row = _focusedRow()
-        const index = row ? listView.indexAt(row.x, row.y + row.height / 2) : -1
-        return index >= 0 && listView.itemAtIndex(index) === row ? index : -1
+        return row && (row === listView.currentItem || listView.itemAtIndex(row.index) === row) ? row.index : -1
     }
-    // A row on its way out, such as one deleted by its own button, stops
-    // being current and gives up focus first: Qt 6.11's ListView drops its
+    // A row on its way out, such as one deleted by its own button, gives up
+    // focus and stops being current first: Qt 6.11's ListView drops its
     // current row at once, with no remove transition, and keeps a removed
     // row to reuse, where it would hold the focus for another entry. The
     // list then holds the focus.
     Connections {
         target: listView._keyed ? listView.model : null
         function onRowsAboutToBeRemoved(parent, first, last) {
-            if (listView.currentIndex >= first && listView.currentIndex <= last) listView.currentIndex = -1
             const focused = page._focusedIndex()
             if (focused >= first && focused <= last) page._focusedRow().focus = false
+            if (listView.currentIndex >= first && listView.currentIndex <= last) listView.currentIndex = -1
         }
     }
     // Over the page and its scroll bar, so what lies here stays put while

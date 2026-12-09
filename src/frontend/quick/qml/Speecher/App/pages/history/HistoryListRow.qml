@@ -27,7 +27,8 @@ FocusScope {
 
     // The list gives its current row focus; the row's keys are on its row.
     onActiveFocusChanged: if (activeFocus && Window.activeFocusItem === listed) historyRow.rowItem.forceActiveFocus()
-    ListView.onReused: Reuse.snapWithin(listed)
+    ListView.onPooled: Reuse.pooled(listed)
+    ListView.onReused: Reuse.reused(listed)
     // A Column lays out after the list has placed it, so until then the row
     // counts as a typical one rather than as nothing, which would have the
     // list build every row.
