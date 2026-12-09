@@ -6361,6 +6361,83 @@ private slots:
         QTRY_VERIFY2(!choices->property("opened").toBool(), "the choices rode on with the panel");
     }
 
+    // Focus moving within a long list's header from far down the list, as
+    // Tab or / does, brings the header into view with the rows
+    // under it, though the list only estimates where its start is from the
+    // rows it has built: here the newest entries run to several lines and
+    // the rest to one, so the estimate moves as the wheel goes down.
+    void focusInAListsHeaderFromFarDownShowsItsRows()
+    {
+        ApplicationController controller(true);
+        controller.history()->clear({}, {}, true);
+        const auto forget = qScopeGuard([&controller] { controller.history()->clear({}, {}, true); });
+        controller.settings()->edit([](AppSettings &draft) {
+            draft.history.keeps = HistoryKeep::Text;
+            return true;
+        });
+        QList<HistoryEntry> entries;
+        const QDateTime newest = QDateTime::currentDateTime();
+        const QString long_ = QStringLiteral("A long note that wraps over several lines of the row, ").repeated(6);
+        for (int i = 0; i < 300; ++i) {
+            HistoryEntry entry;
+            entry.stats.finishedAt = newest.addSecs(-600 * (300 - i));
+            entry.stats.words = 2;
+            entry.kept = HistoryKeep::Text;
+            entry.text = (i >= 260 ? long_ : QString()) + QStringLiteral("note %1").arg(i);
+            entries.append(entry);
+        }
+        QVERIFY(controller.history()->addAll(entries));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        main->resize(1100, 600);
+        main->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *view = openListPage(main, navigation, QStringLiteral("history"));
+        QVERIFY(view);
+        const auto firstRow = [view] {
+            QQuickItem *row = nullptr;
+            QMetaObject::invokeMethod(view, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, 0));
+            return row;
+        };
+        const auto contentY = [view] { return view->property("contentY").toReal(); };
+        const auto originY = [view] { return view->property("originY").toReal(); };
+        QQuickItem *search = findItem(main->contentItem(), QStringLiteral("historySearch"));
+        QVERIFY(search);
+        search->forceActiveFocus();
+        letSettle();
+
+        // Tab from the search to the filters under it, then / from there
+        // back to the search.
+        for (const QString &key : {QStringLiteral("Tab"), QStringLiteral("/")}) {
+            QQuickItem *from = main->activeFocusItem();
+            QVERIFY(wheelBy(main, view, view->height() * 30) > view->height() * 20);
+            QVERIFY(!firstRow());
+            const QString placed = QStringLiteral("the header at %1, the origin at %2")
+                                       .arg(view->property("headerItem").value<QQuickItem *>()->y())
+                                       .arg(originY());
+            if (key == u"Tab") {
+                QTest::keyClick(main, Qt::Key_Tab);
+            } else {
+                QTest::keyClick(main, '/');
+            }
+            QTRY_VERIFY(main->activeFocusItem() != from);
+            QVERIFY(isInside(main->activeFocusItem(), QStringLiteral("pageScroll")));
+            QVERIFY(waitForRest(main, view));
+            QQuickItem *focused = main->activeFocusItem();
+            QVERIFY2(insideView(focused, view), qPrintable(key + u": the focus is out of view, " + placed));
+            QQuickItem *first = firstRow();
+            QVERIFY2(first && first->isVisible() && first->y() < contentY() + view->height(),
+                     qPrintable(key + u": no row shows under the header, " + placed));
+            QVERIFY2(contentY() >= originY() - 1, qPrintable(key + u": the view is above the list's start, " + placed));
+        }
+    }
+
     // Tab goes from the control above a long list's rows to the first row
     // in view and on down through the rows, in History and Vocabulary, and
     // Shift+Tab goes back the same way, never out of the page between.
