@@ -843,7 +843,7 @@ Status and feedback:
 - `Notice { text; tone; indicator: dot|icon|none; inset; actionText }`: why something needs attention, and its fix.
 - `Badge { text; tone; dot }`: a short outlined word, for menu entries and small labels, not for every state.
 - `StatusDot { color; pulse }`, `Spinner`, `ProgressBar { value; indeterminate }`.
-- `Tip { text; detail }` for a control's tooltip, or `HoverTip { text; detail; shown; delay }`, which builds it the first time it shows, in a control a long list may hold many of, `PointTip { text; detail; shown; pointX; pointY }` for a chart's, both drawing `TipBody`.
+- `Tip { text; detail }` for a control's tooltip, which goes when the page scrolls the control under it, as a menu does, or `HoverTip { text; detail; shown; delay }`, which builds it the first time it shows, in a control a long list may hold many of, `PointTip { text; detail; shown; pointX; pointY }` for a chart's, both drawing `TipBody`.
 - `Toast` (one in the window) shows what `Toaster.show(...)` posts.
 - `MorphText { text; wrap; maximumLineCount; elide }`: text that animates only its changed characters, or fades when it runs over several lines.
 
@@ -858,7 +858,7 @@ Pictures of speech:
 Helpers:
 
 - `Grow on implicitHeight {}`: a size that eases once laid out.
-- `ScrollWatch { item; active; scrolled() }`: says when the page item lies in (the nearest Flickable) scrolls while active, which closes a menu opened from item.
+- `ScrollWatch { item; active; scrolled() }`: says when the page item lies in (the nearest Flickable) scrolls while active, which closes a menu or tip opened from item.
 - `ScrollBar { persistent }`: `T.ScrollBar.vertical` on a scrolling view. It shows while scrolling; `persistent` keeps a narrow one in view, as `Select` and `Menu` lists do, and their rows end its `gutter` before it.
 - `Caret { edit }`: the blinking pencil caret after a TextEdit's last character, declared inside the edit.
 - `RichText.escape(s)`: text made safe to put in rich text, before adding markup.

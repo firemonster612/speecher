@@ -5972,6 +5972,60 @@ private slots:
         QTRY_VERIFY(!popover->property("opened").toBool());
     }
 
+    // A History row's "Copied" tip goes as soon as the wheel scrolls the
+    // page under it, while the button still shows its tick, rather than
+    // linger at the window's edge.
+    void aTipGoesWhenThePageScrollsUnderIt()
+    {
+        ApplicationController controller(true);
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *view = openListPage(main, navigation, QStringLiteral("history"));
+        QVERIFY(view);
+        QVERIFY(wheelBy(main, view, view->height() * 2) > view->height());
+
+        // The Copy of the row nearest the top of the view.
+        QQuickItem *copy = nullptr;
+        for (QList<QQuickItem *> items{view}; !items.isEmpty();) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            const qreal y = item->mapToItem(view, QPointF()).y();
+            if (item->isVisible() && item->property("copiedText").isValid() && y > 40
+                && (!copy || y < copy->mapToItem(view, QPointF()).y())) {
+                copy = item;
+            }
+        }
+        QVERIFY(copy);
+        const QPoint at = copy->mapToScene(copy->boundingRect().center()).toPoint();
+        QTest::mouseMove(main, at);
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, at);
+        QObject *tip = nullptr;
+        QTRY_VERIFY([&] {
+            for (QObject *object : copy->findChildren<QObject *>()) {
+                if (object->inherits("QQuickToolTip") && object->property("text") == QStringLiteral("Copied")) {
+                    tip = object;
+                }
+            }
+            return tip && tip->property("opened").toBool();
+        }());
+
+        // Down, so the row goes up out of view.
+        for (int i = 0; i < 3; ++i) {
+            const QPointF over = view->mapToScene(QPointF(view->width() * 0.3, view->height() * 0.6));
+            QWheelEvent wheel(over, main->mapToGlobal(over), {}, {0, -120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QGuiApplication::sendEvent(main, &wheel);
+        }
+        QTRY_VERIFY(!tip->property("opened").toBool() || !copy->property("_done").toBool());
+        QVERIFY2(copy->property("_done").toBool(), "the tip went only once the tick ended, not as the page scrolled");
+    }
+
     // Tab goes from the control above a long list's rows to the first row
     // in view and on down through the rows, in History and Vocabulary, and
     // Shift+Tab goes back the same way, never out of the page between.
