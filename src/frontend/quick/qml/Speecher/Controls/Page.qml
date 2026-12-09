@@ -22,7 +22,8 @@ import Speecher.Theme
 // show another later, so a row resets what it holds on ListView.onReused.
 // The row with keyboard focus stays as it is: the list makes it current,
 // which focuses it, so a row is a FocusScope, giving focus back to the
-// control in it that had it.
+// control in it that had it. Given a KeyedRows, the list keeps its place as
+// entries change, and moves the rows it has built as a RowList does.
 // What goes under the rows, such as a section after a long list, goes in
 // afterList: right under the last row, columnWidth wide. Without a
 // listModel the page scrolls as a Flickable, afterList following its
@@ -209,6 +210,11 @@ Item {
         // Up and Down belong to the page's controls, not the list.
         keyNavigationEnabled: false
         currentIndex: -1
+        // The current row is kept built, never scrolled to: a range that
+        // covers every place keeps the list where it is as that row moves.
+        highlightRangeMode: ListView.ApplyRange
+        preferredHighlightBegin: -1e9
+        preferredHighlightEnd: 1e9
         // A view's height of rows built past each edge.
         cacheBuffer: Math.max(0, height)
         // Making a row costs more than a frame has.
@@ -216,19 +222,65 @@ Item {
         section.property: page.listSection
         header: Item { width: lead.width }
         footer: Item { width: lead.width; height: tail.implicitHeight + 44 }
+        // A KeyedRows moves the rows built as entries come, go and move.
+        // The rows the page opens with, and the rows a KeyedRows lists
+        // afresh, are simply there: without motion until the list has laid
+        // them out, in the frame after.
+        readonly property bool _keyed: model instanceof KeyedRows
+        readonly property bool _moves: _keyed && !_restarting
+        property bool _restarting: false
+        RowMotion { id: rowMotion; ready: listSettle.done }
+        Settle { id: listSettle }
+        add: _moves ? rowMotion.add : null
+        remove: _moves ? rowMotion.remove : null
+        displaced: _moves ? rowMotion.displaced : null
+        move: _moves ? rowMotion.move : null
+        moveDisplaced: _moves ? rowMotion.moveDisplaced : null
+    }
+    Connections {
+        target: listView._keyed ? listView.model : null
+        function onRestarted() { listView._restarting = true }
+    }
+    Connections {
+        target: listView._restarting ? page.Window.window : null
+        function onAfterAnimating() { listView._restarting = false }
     }
     // The row holding keyboard focus, on itself or on any control in it, is
     // the list's current row, which the list keeps built while it scrolls
     // away rather than reuse it for another entry, where a key would act on
-    // that entry.
+    // that entry. Focus also moves while the list lays out, as when it
+    // removes its current row, and Qt 6.11's ListView crashes if its current
+    // row changes then, so the row is made current once the list is done.
     Connections {
         target: page.showsList ? page.Window.window : null
-        function onActiveFocusItemChanged() {
-            for (let item = page.Window.activeFocusItem; item; item = item.parent) {
-                if (item.parent !== listView.contentItem) continue
-                listView.currentIndex = listView.indexAt(item.x, item.y + item.height / 2)
-                return
-            }
+        function onActiveFocusItemChanged() { Qt.callLater(page._keepFocusedRow) }
+    }
+    function _keepFocusedRow() {
+        const index = _focusedIndex()
+        if (index >= 0) listView.currentIndex = index
+    }
+    // The row holding focus, and its index while the list shows it, or -1.
+    function _focusedRow() {
+        for (let item = page.Window.activeFocusItem; item; item = item.parent)
+            if (item.parent === listView.contentItem) return item
+        return null
+    }
+    function _focusedIndex() {
+        const row = _focusedRow()
+        const index = row ? listView.indexAt(row.x, row.y + row.height / 2) : -1
+        return index >= 0 && listView.itemAtIndex(index) === row ? index : -1
+    }
+    // A row on its way out, such as one deleted by its own button, stops
+    // being current and gives up focus first: Qt 6.11's ListView drops its
+    // current row at once, with no remove transition, and keeps a removed
+    // row to reuse, where it would hold the focus for another entry. The
+    // list then holds the focus.
+    Connections {
+        target: listView._keyed ? listView.model : null
+        function onRowsAboutToBeRemoved(parent, first, last) {
+            if (listView.currentIndex >= first && listView.currentIndex <= last) listView.currentIndex = -1
+            const focused = page._focusedIndex()
+            if (focused >= first && focused <= last) page._focusedRow().focus = false
         }
     }
     // Over the page and its scroll bar, so what lies here stays put while

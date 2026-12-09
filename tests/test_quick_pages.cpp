@@ -287,6 +287,31 @@ std::unique_ptr<QQuickItem> tapProbe(QQuickItem *above)
     return probe;
 }
 
+// Fills History with 300 dictations ("note 0" to "note 299", ten minutes
+// apart, the last ten minutes before newest) kept as text, and the
+// Vocabulary with 300 spellings ("Term 000" to "Term 299").
+bool seedLongLists(ApplicationController &controller, const QDateTime &newest)
+{
+    controller.history()->clear({}, {}, true);
+    QList<HistoryEntry> entries;
+    for (int i = 0; i < 300; ++i) {
+        HistoryEntry entry;
+        entry.stats.finishedAt = newest.addSecs(-600 * (300 - i));
+        entry.stats.words = 2;
+        entry.kept = HistoryKeep::Text;
+        entry.text = QStringLiteral("note %1").arg(i);
+        entries.append(entry);
+    }
+    return controller.history()->addAll(entries) && controller.settings()->edit([](AppSettings &draft) {
+        draft.history.keeps = HistoryKeep::Text;
+        draft.vocabulary.clear();
+        for (int i = 0; i < 300; ++i) {
+            draft.vocabulary.append(VocabularyEntry{QStringLiteral("Term %1").arg(i, 3, 10, QLatin1Char('0'))});
+        }
+        return true;
+    });
+}
+
 // Drags the first row of the OrderedList under root by its grip, with a
 // real mouse, down past the row under it.
 void dragFirstRowDown(QQuickWindow *window, QQuickItem *root)
@@ -4763,25 +4788,7 @@ private slots:
         qputenv("SPEECHER_INSIGHTS_TODAY", "2026-11-08");
         const auto unpin = qScopeGuard([] { qunsetenv("SPEECHER_INSIGHTS_TODAY"); });
         ApplicationController controller(true);
-        controller.history()->clear({}, {}, true);
-        QList<HistoryEntry> entries;
-        for (int i = 0; i < 300; ++i) {
-            HistoryEntry entry;
-            entry.stats.finishedAt = QDateTime(QDate(2026, 11, 8), QTime(9, 0)).addSecs(-600 * (300 - i));
-            entry.stats.words = 2;
-            entry.kept = HistoryKeep::Text;
-            entry.text = QStringLiteral("note %1").arg(i);
-            entries.append(entry);
-        }
-        QVERIFY(controller.history()->addAll(entries));
-        QVERIFY(controller.settings()->edit([](AppSettings &draft) {
-            draft.history.keeps = HistoryKeep::Text;
-            draft.vocabulary.clear();
-            for (int i = 0; i < 300; ++i) {
-                draft.vocabulary.append(VocabularyEntry{QStringLiteral("Term %1").arg(i, 3, 10, QLatin1Char('0'))});
-            }
-            return true;
-        }));
+        QVERIFY(seedLongLists(controller, QDateTime(QDate(2026, 11, 8), QTime(9, 0))));
         TrayIcon tray(&controller);
         QuickFrontEnd ui(&controller, &tray);
         ui.showMainWindow();
@@ -4880,25 +4887,7 @@ private slots:
     void aFocusedRowKeepsItsEntryWhileItScrollsAway()
     {
         ApplicationController controller(true);
-        controller.history()->clear({}, {}, true);
-        QList<HistoryEntry> entries;
-        for (int i = 0; i < 300; ++i) {
-            HistoryEntry entry;
-            entry.stats.finishedAt = QDateTime::currentDateTime().addSecs(-600 * (300 - i));
-            entry.stats.words = 2;
-            entry.kept = HistoryKeep::Text;
-            entry.text = QStringLiteral("note %1").arg(i);
-            entries.append(entry);
-        }
-        QVERIFY(controller.history()->addAll(entries));
-        QVERIFY(controller.settings()->edit([](AppSettings &draft) {
-            draft.history.keeps = HistoryKeep::Text;
-            draft.vocabulary.clear();
-            for (int i = 0; i < 300; ++i) {
-                draft.vocabulary.append(VocabularyEntry{QStringLiteral("Term %1").arg(i, 3, 10, QLatin1Char('0'))});
-            }
-            return true;
-        }));
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
         TrayIcon tray(&controller);
         QuickFrontEnd ui(&controller, &tray);
         ui.showMainWindow();
@@ -5023,6 +5012,151 @@ private slots:
             return left.size() == 299;
         }());
         QVERIFY2(!left.contains(focusedTerm), qPrintable(focusedTerm));
+    }
+
+    // Vocabulary keeps its place while its entries change under the view:
+    // a delete, an entry's new use count and an entry put back move only
+    // the rows they touch, and the row deleted fades out. History keeps its
+    // place as a new dictation arrives.
+    void listsKeepTheirPlaceAsEntriesChange()
+    {
+        ApplicationController controller(true);
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        // Opens pageId and, once the page it left is gone, scrolls its list
+        // to its 80th row.
+        const auto openScrolled = [&](const QString &pageId) -> QQuickItem * {
+            navigation->go(pageId);
+            QQuickItem *view = nullptr;
+            const bool listed = QTest::qWaitFor([&] {
+                QList<QQuickItem *> views;
+                for (QList<QQuickItem *> items{main->contentItem()}; !items.isEmpty();) {
+                    QQuickItem *item = items.takeLast();
+                    items += item->childItems();
+                    if (item->objectName() == u"pageScroll") {
+                        views.append(item);
+                    }
+                }
+                view = views.size() == 1 ? views.first() : nullptr;
+                return view && view->property("count").toInt() > 80;
+            });
+            if (!listed) {
+                return nullptr;
+            }
+            QTest::qWait(kSettleMs);
+            QMetaObject::invokeMethod(view, "positionViewAtIndex", Q_ARG(int, 80), Q_ARG(int, 0));
+            QTest::qWait(kSettleMs);
+            return view;
+        };
+        // The row named prefix… nearest the middle of view, and where it is.
+        const auto middleRow = [](QQuickItem *view, const QString &prefix) {
+            QQuickItem *found = nullptr;
+            qreal best = 1e9;
+            for (QList<QQuickItem *> items{view}; !items.isEmpty();) {
+                QQuickItem *item = items.takeLast();
+                items += item->childItems();
+                if (!item->isVisible() || !item->objectName().startsWith(prefix)) {
+                    continue;
+                }
+                const qreal off = std::abs(item->mapToItem(view, QPointF(0, item->height() / 2)).y() - view->height() / 2);
+                if (off < best) {
+                    best = off;
+                    found = item;
+                }
+            }
+            return found;
+        };
+        const auto sceneY = [](QQuickItem *item) { return item->mapToScene(QPointF()).y(); };
+        // Whether item is still where it was, at y.
+        const auto stayed = [&sceneY](QQuickItem *item, qreal y) { return std::abs(sceneY(item) - y) < 0.5; };
+
+        QQuickItem *view = openScrolled(QStringLiteral("vocabulary"));
+        QVERIFY(view);
+        QQuickItem *row = middleRow(view, QStringLiteral("vocab:"));
+        QVERIFY(row);
+        // The row above the one deleted stays where it was.
+        QQuickItem *above = nullptr;
+        for (QList<QQuickItem *> items{view}; !items.isEmpty();) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            const qreal gap = sceneY(row) - sceneY(item);
+            if (item->isVisible() && item->objectName().startsWith(u"vocab:") && gap > 0 && gap < row->height() * 2.5
+                && (!above || sceneY(item) > sceneY(above))) {
+                above = item;
+            }
+        }
+        QVERIFY(above);
+        const QPointer<QQuickItem> kept(above);
+        const QString keptName = above->objectName();
+        const qreal keptY = sceneY(above);
+        QQuickItem *remove = nullptr;
+        for (QList<QQuickItem *> items{row}; !items.isEmpty() && !remove;) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            remove = item->property("tooltip") == QStringLiteral("Delete") ? item : nullptr;
+        }
+        QVERIFY(remove);
+        // The list's own item for the row, which fades as it goes.
+        QQuickItem *listed = row;
+        while (listed->parentItem() != view->property("contentItem").value<QQuickItem *>()) {
+            listed = listed->parentItem();
+        }
+        const QPoint onRemove = remove->mapToScene(remove->boundingRect().center()).toPoint();
+        QTest::mouseMove(main, onRemove);
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, onRemove);
+        QTRY_COMPARE(controller.settings()->snapshot().vocabulary.size(), 299);
+        QTRY_VERIFY(listed->opacity() < 0.5);
+        QTest::qWait(kSettleMs);
+        QVERIFY(kept);
+        QCOMPARE(kept->objectName(), keptName);
+        QVERIFY2(stayed(kept, keptY), qPrintable(QString::number(sceneY(kept) - keptY)));
+        // A dictation that uses a term changes only its count, and an entry
+        // put back, as Undo does, comes in where it was.
+        QVERIFY(controller.settings()->edit([](AppSettings &draft) {
+            draft.vocabulary.first().frequency += 1;
+            return true;
+        }));
+        QTest::qWait(kSettleMs);
+        QCOMPARE(kept->objectName(), keptName);
+        QVERIFY2(stayed(kept, keptY), qPrintable(QString::number(sceneY(kept) - keptY)));
+        QVERIFY(controller.settings()->edit([](AppSettings &draft) {
+            draft.vocabulary.insert(100, VocabularyEntry{QStringLiteral("Term put back")});
+            return true;
+        }));
+        QTRY_COMPARE(controller.settings()->snapshot().vocabulary.size(), 300);
+        QTest::qWait(kSettleMs);
+        QCOMPARE(kept->objectName(), keptName);
+        QVERIFY2(stayed(kept, keptY), qPrintable(QString::number(sceneY(kept) - keptY)));
+
+        view = openScrolled(QStringLiteral("history"));
+        QVERIFY(view);
+        row = middleRow(view, QStringLiteral("historyRow_"));
+        QVERIFY(row);
+        const QPointer<QQuickItem> shown(row);
+        const QString shownName = row->objectName();
+        const qreal shownY = sceneY(row);
+        HistoryEntry newest;
+        newest.stats.finishedAt = QDateTime::currentDateTime();
+        newest.stats.words = 2;
+        newest.kept = HistoryKeep::Text;
+        newest.text = QStringLiteral("the newest note");
+        auto *history = qmlEngine(main)->singletonInstance<QuickHistory *>(QStringLiteral("Speecher.Backend"),
+                                                                          QStringLiteral("History"));
+        QVERIFY(history);
+        const qint64 newId = controller.history()->add(newest);
+        QVERIFY(newId > 0);
+        QTRY_COMPARE(history->resultsModel()->indexOf(newId), 0);
+        QTest::qWait(kSettleMs);
+        QVERIFY(shown);
+        QCOMPARE(shown->objectName(), shownName);
+        QVERIFY2(stayed(shown, shownY), qPrintable(QString::number(sceneY(shown) - shownY)));
     }
 
     // With a long Vocabulary, opening a page reads the settings a few

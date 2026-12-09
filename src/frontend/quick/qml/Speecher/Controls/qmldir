@@ -32,6 +32,7 @@ InputFrame 1.0 InputFrame.qml
 JumpBar 1.0 JumpBar.qml
 KeyCap 1.0 KeyCap.qml
 KeyCombo 1.0 KeyCombo.qml
+KeyedRows 1.0 KeyedRows.qml
 LanguagePopover 1.0 LanguagePopover.qml
 LanguageSelect 1.0 LanguageSelect.qml
 LinkedText 1.0 LinkedText.qml
@@ -52,6 +53,7 @@ RatingBars 1.0 RatingBars.qml
 Reveal 1.0 Reveal.qml
 RichText 1.0 richtext.js
 RowList 1.0 RowList.qml
+RowMotion 1.0 RowMotion.qml
 ScrollBar 1.0 ScrollBar.qml
 SearchField 1.0 SearchField.qml
 Section 1.0 Section.qml

@@ -133,10 +133,15 @@ Page {
 
     // Only the rows near the view are built, as a long Vocabulary would
     // otherwise build every row, each on its stretch of the card.
-    listModel: page._opened ? page.shown : []
+    listModel: KeyedRows {
+        id: rows
+        values: page._opened ? page.shown : []
+        // A new filter, limit or search lists the rows afresh.
+        scopeOf: () => [page._opened, page.filter, page.limit, page.query].join("\n")
+    }
     listDelegate: FocusScope {
         id: listed
-        required property var modelData
+        required property string key
         required property int index
         width: ListView.view.width
         height: slice.height
@@ -146,10 +151,10 @@ Page {
             x: (listed.width - width) / 2
             width: page.columnWidth
             first: false
-            last: listed.index === page.shown.length - 1
+            last: listed.index === rows.count - 1
             VocabularyRow {
                 id: vocabularyRow
-                entry: listed.modelData
+                entry: rows.entry(listed.key)
                 // The filters sit above every row.
                 first: false
                 onEditRequested: { picker.close(); editor.startEdit(entry); page.reveal(editor) }
@@ -159,22 +164,24 @@ Page {
 
     afterList: [
         // The card's end when no rows show, saying why.
-        CardSlice {
-            visible: page._emptyShown
-            first: false
-            last: true
-            Column {
-                width: parent.width
-                Reveal {
-                    open: Library.vocabulary.length === 0 && !editor.open
-                    EmptyState { compact: true; title: page.t.noEntries; text: page.t.noEntriesHelp }
-                }
-                Reveal {
-                    open: Library.vocabulary.length > 0 && page.shown.length === 0
-                    EmptyState {
-                        compact: true
-                        title: page.limit && !page.query ? page.t.noLimited : page.t.noMatch
-                        text: page.limit && !page.query ? page.t.noLimitedHelp : page.t.noMatchHelp
+        Reveal {
+            open: page._emptyShown
+            CardSlice {
+                first: false
+                last: true
+                Column {
+                    width: parent.width
+                    Reveal {
+                        open: Library.vocabulary.length === 0 && !editor.open
+                        EmptyState { compact: true; title: page.t.noEntries; text: page.t.noEntriesHelp }
+                    }
+                    Reveal {
+                        open: Library.vocabulary.length > 0 && page.shown.length === 0
+                        EmptyState {
+                            compact: true
+                            title: page.limit && !page.query ? page.t.noLimited : page.t.noMatch
+                            text: page.limit && !page.query ? page.t.noLimitedHelp : page.t.noMatchHelp
+                        }
                     }
                 }
             }
