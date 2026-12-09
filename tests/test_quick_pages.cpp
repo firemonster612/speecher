@@ -3801,6 +3801,18 @@ private slots:
         // Pinned at the top of the page.
         QVERIFY(barTop() < restingTop && barTop() < 20);
 
+        // A scroll that isn't a jump, as a profile's New rule makes, lights
+        // where it lands. The window is short enough that the page doesn't
+        // end before Rules reaches the top.
+        main->resize(main->width(), 600);
+        QTRY_COMPARE(main->height(), 600);
+        QObject *rules = page->property("jumps").value<QJSValue>().property(3).property("target").toQObject();
+        QVERIFY(rules);
+        QVERIFY(QMetaObject::invokeMethod(page, "reveal", Q_ARG(QVariant, QVariant::fromValue(rules))));
+        QTRY_COMPARE(bar->property("currentIndex").toInt(), 3);
+        QTest::qWait(kSettleMs);
+        QCOMPARE(bar->property("currentIndex").toInt(), 3);
+
         scroll->setProperty("contentY", 0);
         QTRY_COMPARE(bar->property("currentIndex").toInt(), 0);
         QTRY_COMPARE(barTop(), restingTop);

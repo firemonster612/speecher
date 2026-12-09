@@ -56,8 +56,10 @@ Item {
 
     // Scrolls so item sits near the top of the view, for search jumps and
     // the jump bar. On the way it follows the item as the page still places
-    // its content, as one just opened does.
+    // its content, as one just opened does. The jump bar then lights where
+    // it lands, not a link pressed before.
     function reveal(item) {
+        _jumped = -1
         _revealed = item
         _revealFrom = flickable.contentY
         // Under reduced motion the page jumps there.
