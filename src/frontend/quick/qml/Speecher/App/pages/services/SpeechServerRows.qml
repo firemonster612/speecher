@@ -14,30 +14,35 @@ Column {
     SchemaRow { rowId: "speechEndpointUrl" }
     SchemaRow { rowId: "speechEndpointPath" }
     SchemaRow { rowId: "speechEndpointApiKey" }
-    // The last verdict shows beside the button, where a new one rolls in;
-    // a long one, such as an error, wraps there.
+    // The last verdict shows beside the button, where a new one rolls in.
+    // The row is stacked, so a long verdict, such as an error, wraps there
+    // with the row's width to itself, under the title and help.
     SchemaRow {
         id: endpointTest
         readonly property var check: ModelText.endpointCheck(Models.speechEndpoint)
         rowId: "speechEndpointTest"
+        stacked: true
         Row {
+            width: parent.width
             spacing: Theme.space3
-            StatusText {
-                objectName: "speechEndpointStatus"
-                maximumWidth: Theme.selectWidth
-                text: endpointTest.check.text
-                busy: endpointTest.check.busy
-                tone: endpointTest.check.tone
-                indicator: endpointTest.check.dot ? "dot" : "none"
-                anchors.verticalCenter: parent.verticalCenter
-            }
             Button {
+                id: testButton
                 objectName: "speechEndpointTestButton"
                 text: endpointTest.spec.actionLabel
                 iconName: endpointTest.spec.actionIcon
                 size: "small"
                 enabled: !endpointTest.check.busy
+                anchors.verticalCenter: parent.verticalCenter
                 onClicked: Models.testSpeechEndpoint()
+            }
+            StatusText {
+                objectName: "speechEndpointStatus"
+                maximumWidth: parent.width - testButton.width - parent.spacing
+                text: endpointTest.check.text
+                busy: endpointTest.check.busy
+                tone: endpointTest.check.tone
+                indicator: endpointTest.check.dot ? "dot" : "none"
+                anchors.verticalCenter: parent.verticalCenter
             }
         }
     }

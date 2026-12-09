@@ -4062,7 +4062,8 @@ private slots:
     }
 
     // Your server's error wraps beside Test connection, clear of the row's
-    // title and help, and the group's heading and the panel's say it in a
+    // title and help and with room enough that neither is squeezed to a
+    // word or two a line, and the group's heading and the panel's say it in a
     // few words, as a cloud service's do; the Connection row says it whole.
     void yourServersErrorWrapsBesideItsButton()
     {
@@ -4102,12 +4103,20 @@ private slots:
                 continue;
             }
             ++words;
+            // Nor is either squeezed to a word or two a line beside it.
+            QVERIFY2(item->property("lineCount").toInt() <= 2, qPrintable(QStringLiteral("\"%1\" takes %2 lines").arg(text).arg(item->property("lineCount").toInt())));
             const QRectF drawn = item->mapRectToScene(QRectF(0, 0, item->property("contentWidth").toReal(), item->property("contentHeight").toReal()));
             QVERIFY2(!drawn.intersects(verdict), qPrintable(QStringLiteral("\"%1\" at %2,%3 %4x%5 runs under the verdict at %6,%7 %8x%9")
                                                                 .arg(text).arg(drawn.x()).arg(drawn.y()).arg(drawn.width()).arg(drawn.height())
                                                                 .arg(verdict.x()).arg(verdict.y()).arg(verdict.width()).arg(verdict.height())));
         }
         QCOMPARE(words, 2);
+        // The error has a fair share of the row too.
+        QVERIFY2(status->width() >= row->width() / 2, qPrintable(QStringLiteral("the verdict is %1 wide in a row %2 wide").arg(status->width()).arg(row->width())));
+        if (!captureDir().isEmpty()) {
+            QVERIFY(QDir().mkpath(captureDir()));
+            QVERIFY(main->grabWindow().save(QDir(captureDir()).filePath(QStringLiteral("your-server-error.png"))));
+        }
 
         const QJSValue heading = findItem(main->contentItem(), QStringLiteral("modelGroup_servers"))->property("groupState").value<QJSValue>();
         QCOMPARE(heading.property(QStringLiteral("text")).toString(), QStringLiteral("Connection failed"));
