@@ -55,7 +55,8 @@ T.Popup {
     background: Surface { color: Theme.sheet; radius: Theme.radiusPanel }
     T.Overlay.modal: PointerShield {
         color: Theme.scrim
-        takesHoverAndWheel: false
+        takesHover: false
+        takesWheel: false
         Behavior on opacity { Ease { duration: Theme.fast } }
     }
 

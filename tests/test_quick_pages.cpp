@@ -54,6 +54,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTextDocument>
+#include <QWheelEvent>
 #if defined(Q_OS_MACOS)
 #include <rhi/qrhi.h>
 #endif
@@ -3471,6 +3472,19 @@ private slots:
         QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, onLink.toPoint());
         QTRY_COMPARE(bar->property("currentIndex").toInt(), 2);
         QCOMPARE(cleanup(), before);
+
+        // The page still scrolls with the pointer over the pinned bar (up:
+        // the jump left it at its end), and the bar leaves the page's scroll
+        // bar free.
+        QTest::qWait(kSettleMs);
+        const qreal beforeWheel = scroll->property("contentY").toReal();
+        QWheelEvent wheel(onLink, main->mapToGlobal(onLink.toPoint()), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::NoModifier,
+                          Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(main, &wheel);
+        QTRY_VERIFY(scroll->property("contentY").toReal() < beforeWheel);
+        QTest::qWait(kSettleMs);
+        QCOMPARE(cleanup(), before);
+        QVERIFY(bar->parentItem()->width() < page->width());
 
         QVERIFY(QMetaObject::invokeMethod(findItem(page, QStringLiteral("profileCard_work")), "clicked"));
         QTRY_VERIFY(panel->property("shown").toBool());

@@ -9,14 +9,16 @@ import QtQuick
 //
 // It draws color (none by default). With around set to the card it lies
 // around, a left tap on the shield beside that card says closeRequested().
-// takesHoverAndWheel: false leaves hover and wheel to a popup's own modal
-// overlay.
+// takesWheel: false lets a wheel turn through, for a strip pinned over a
+// page that should still scroll under the pointer. takesHover: false with it
+// leaves both to a popup's own modal handling.
 //   PointerShield { anchors.fill: parent; color: Theme.scrim; around: card; onCloseRequested: close() }
 Rectangle {
     id: shield
 
     property Item around: null
-    property bool takesHoverAndWheel: true
+    property bool takesHover: true
+    property bool takesWheel: true
     signal closeRequested()
 
     color: "transparent"
@@ -33,9 +35,9 @@ Rectangle {
     }
     MouseArea {
         anchors.fill: parent
-        enabled: shield.takesHoverAndWheel
+        enabled: shield.takesHover || shield.takesWheel
         acceptedButtons: Qt.NoButton
-        hoverEnabled: true
-        onWheel: wheel => wheel.accepted = true
+        hoverEnabled: shield.takesHover
+        onWheel: wheel => wheel.accepted = shield.takesWheel
     }
 }

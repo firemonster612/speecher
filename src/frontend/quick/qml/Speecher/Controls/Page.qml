@@ -177,7 +177,7 @@ Item {
         acceptedButtons: Qt.NoButton
         WheelScroll {}
         clip: true
-        T.ScrollBar.vertical: ScrollBar {}
+        T.ScrollBar.vertical: ScrollBar { id: plainBar }
     }
 
     ListView {
@@ -189,7 +189,7 @@ Item {
         acceptedButtons: Qt.NoButton
         WheelScroll {}
         clip: true
-        T.ScrollBar.vertical: ScrollBar {}
+        T.ScrollBar.vertical: ScrollBar { id: listBar }
         // Up and Down belong to the page's controls, not the list.
         keyNavigationEnabled: false
         currentIndex: -1
@@ -214,7 +214,10 @@ Item {
             readonly property real placeY: column.y + body.y + jumpPlace.y - (page.flickable.contentY - page.flickable.originY)
             readonly property bool pinned: placeY - Theme.space2 < 0
             y: Math.max(0, placeY - Theme.space2)
-            width: page.width
+            // The page still scrolls under the pointer, and its scroll bar
+            // stays free beside the strip.
+            width: page.width - (page.showsList ? listBar : plainBar).width
+            takesWheel: false
             height: jumpBar.implicitHeight + Theme.space2 * 2
             color: Theme.sheet
             JumpBar {
