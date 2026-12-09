@@ -5014,6 +5014,46 @@ private slots:
                  qPrintable(QString::number(view->property("contentY").toReal() - scrolled)));
     }
 
+    // A new search takes focus off History's rows, rather than leave it on
+    // whatever entry the new list puts where the focused one was.
+    void aNewSearchTakesFocusOffTheRows()
+    {
+        ApplicationController controller(true);
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        QQmlEngine *engine = qmlEngine(main);
+        auto *navigation = engine->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        auto *history = engine->singletonInstance<QuickHistory *>(QStringLiteral("Speecher.Backend"), QStringLiteral("History"));
+        QVERIFY(navigation && history);
+        QQuickItem *view = openListPage(main, navigation, QStringLiteral("history"));
+        QVERIFY(view);
+        // The entry whose row holds focus, or 0.
+        const auto focusedEntry = [main] {
+            QQuickItem *item = main->activeFocusItem();
+            while (item && !item->objectName().startsWith(u"historyRow_")) {
+                item = item->parentItem();
+            }
+            return item ? item->objectName().sliced(QStringLiteral("historyRow_").size()).toLongLong() : 0;
+        };
+        QQuickItem *search = findItem(main->contentItem(), QStringLiteral("historySearch"));
+        QVERIFY(search);
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, search->mapToScene(search->boundingRect().center()).toPoint());
+        // Tab to the tenth row or so.
+        const auto far = [&] { return focusedEntry() > 0 && focusedEntry() <= 290; };
+        for (int i = 0; i < 60 && !far(); ++i) {
+            QTest::keyClick(main, Qt::Key_Tab);
+        }
+        QVERIFY(far());
+        history->setQuery({{QStringLiteral("text"), QStringLiteral("note 1")}});
+        QTRY_VERIFY(history->resultsModel()->count() > 0 && history->resultsModel()->count() < 200);
+        QTest::qWait(kSettleMs);
+        QCOMPARE(focusedEntry(), 0);
+    }
+
     // A History row the list reuses shows nothing of the entry it showed
     // before: no Copy tick from a copy a moment ago, and no hover look
     // where the pointer no longer is.

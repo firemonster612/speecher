@@ -325,6 +325,17 @@ Item {
             if (listView.currentIndex >= first && listView.currentIndex <= last) listView.currentIndex = -1
         }
     }
+    // A list given other entries, as by a new search, takes focus off its
+    // rows rather than leave it on whatever entry now sits where it was.
+    Connections {
+        target: page.showsList ? listView.model : null
+        function onModelAboutToBeReset() {
+            const row = page._focusedRow()
+            if (!row) return
+            row.focus = false
+            listView.currentIndex = -1
+        }
+    }
     // Tab goes through the list in the order it stacks what it built.
     ShownOrder { list: page.showsList ? listView : null }
     // Over the page and its scroll bar, so what lies here stays put while
