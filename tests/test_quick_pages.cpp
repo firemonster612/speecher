@@ -627,6 +627,23 @@ private:
     QStringList m_lines;
 };
 
+// Where the last mouse move a window received went, in the window, for a
+// failure to say where the pointer was: QCursor doesn't follow QTest's moves.
+class LastMouseMove : public QObject {
+public:
+    explicit LastMouseMove(QWindow *window) { window->installEventFilter(this); }
+    QPointF at{-1, -1};
+
+protected:
+    bool eventFilter(QObject *, QEvent *event) override
+    {
+        if (event->type() == QEvent::MouseMove) {
+            at = static_cast<QMouseEvent *>(event)->position();
+        }
+        return false;
+    }
+};
+
 // What a press on a jump bar link does to its page: the link jumped to,
 // where the page is scrolled, its content's and its own height, whether it
 // is still scrolling to the section, and the link lit.
@@ -6423,14 +6440,39 @@ private slots:
             return nullptr;
         };
         const QPoint at = more->mapToScene(more->boundingRect().center()).toPoint();
+        // More's HoverTip, the Loader that builds its Tip.
+        QObject *hoverTip = nullptr;
+        for (QObject *child : more->children()) {
+            hoverTip = child->property("_built").isValid() ? child : hoverTip;
+        }
+        QVERIFY(hoverTip);
+        // On a failure, whether hovering flickered, which restarts the tip's
+        // delay each time.
+        const PropertyTrace trace({{QStringLiteral("hovered"), more, "hovered"},
+                                   {QStringLiteral("shown"), hoverTip, "shown"},
+                                   {QStringLiteral("built"), hoverTip, "_built"}});
+        const LastMouseMove pointer(main);
         // The pointer comes onto the row, then onto More. Qt drops a move to
         // where the pointer already is, which an earlier test may have left
         // it at.
         QTest::mouseMove(main, row->mapToScene(QPointF(row->width() * 0.3, row->height() / 2)).toPoint());
         QTest::mouseMove(main, at);
         QTRY_VERIFY(more->property("hovered").toBool());
-        QObject *tip = nullptr;
-        QTRY_VERIFY((tip = shownPopup("delay")) && tip->property("text") == QStringLiteral("More"));
+        // The Tip itself, which shows once its delay has passed.
+        const auto moreTip = [hoverTip] { return hoverTip->property("item").value<QObject *>(); };
+        QTRY_VERIFY2_WITH_TIMEOUT(moreTip() && moreTip()->property("visible").toBool()
+                                      && moreTip()->property("text") == QStringLiteral("More"),
+                                  qPrintable(QStringLiteral("hovered %1, tip %2, visible %3, text \"%4\", pointer at %5,%6 "
+                                                            "in the window, More's center at %7,%8")
+                                                 .arg(more->property("hovered").toBool())
+                                                 .arg(moreTip() ? "built" : "none")
+                                                 .arg(moreTip() && moreTip()->property("visible").toBool())
+                                                 .arg(moreTip() ? moreTip()->property("text").toString() : QString())
+                                                 .arg(pointer.at.x())
+                                                 .arg(pointer.at.y())
+                                                 .arg(at.x())
+                                                 .arg(at.y())),
+                                  15000);
         QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, at);
         QObject *menu = nullptr;
         QTRY_VERIFY((menu = shownPopup("items")));
@@ -6447,6 +6489,7 @@ private slots:
         }
         QVERIFY(copy);
         QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, copy->mapToScene(copy->boundingRect().center()).toPoint());
+        QObject *tip = nullptr;
         QTRY_VERIFY((tip = shownPopup("delay")) && tip->property("text") == QStringLiteral("Copied"));
         QCOMPARE(tip->property("delay").toInt(), 0);
     }
