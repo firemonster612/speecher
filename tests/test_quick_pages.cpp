@@ -4874,6 +4874,157 @@ private slots:
         QVERIFY(editor->property("entry").toMap().value(QStringLiteral("term")).toString().startsWith(u"Term "));
     }
 
+    // A row's control that holds keyboard focus keeps it while the wheel
+    // scrolls the row far out of view, and a key then acts on the entry
+    // focused, never on another entry the list shows in that row.
+    void aFocusedRowKeepsItsEntryWhileItScrollsAway()
+    {
+        ApplicationController controller(true);
+        controller.history()->clear({}, {}, true);
+        QList<HistoryEntry> entries;
+        for (int i = 0; i < 300; ++i) {
+            HistoryEntry entry;
+            entry.stats.finishedAt = QDateTime::currentDateTime().addSecs(-600 * (300 - i));
+            entry.stats.words = 2;
+            entry.kept = HistoryKeep::Text;
+            entry.text = QStringLiteral("note %1").arg(i);
+            entries.append(entry);
+        }
+        QVERIFY(controller.history()->addAll(entries));
+        QVERIFY(controller.settings()->edit([](AppSettings &draft) {
+            draft.history.keeps = HistoryKeep::Text;
+            draft.vocabulary.clear();
+            for (int i = 0; i < 300; ++i) {
+                draft.vocabulary.append(VocabularyEntry{QStringLiteral("Term %1").arg(i, 3, 10, QLatin1Char('0'))});
+            }
+            return true;
+        }));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        // Opens pageId and returns its list once the page it left is gone
+        // and the list lists rows.
+        const auto open = [&](const QString &pageId) -> QQuickItem * {
+            navigation->go(pageId);
+            QQuickItem *view = nullptr;
+            const bool listed = QTest::qWaitFor([&] {
+                QList<QQuickItem *> views;
+                for (QList<QQuickItem *> items{main->contentItem()}; !items.isEmpty();) {
+                    QQuickItem *item = items.takeLast();
+                    items += item->childItems();
+                    if (item->objectName() == u"pageScroll") {
+                        views.append(item);
+                    }
+                }
+                view = views.size() == 1 ? views.first() : nullptr;
+                return view && view->property("count").toInt() > 0;
+            });
+            QTest::qWait(kSettleMs);
+            return listed ? view : nullptr;
+        };
+        // The row item is in, by its objectName's prefix.
+        const auto rowOf = [](QQuickItem *item, const QString &prefix) {
+            while (item && !item->objectName().startsWith(prefix)) {
+                item = item->parentItem();
+            }
+            return item;
+        };
+        // Wheels the view down four of its heights.
+        const auto scrollAway = [main](QQuickItem *view) {
+            const qreal from = view->property("contentY").toReal();
+            for (int i = 0; i < 400 && view->property("contentY").toReal() - from < view->height() * 4; ++i) {
+                const QPointF at = view->mapToScene({view->width() * 0.86, view->height() * 0.55});
+                QWheelEvent wheel(at, main->mapToGlobal(at), {}, {0, -360}, Qt::NoButton, Qt::NoModifier,
+                                  Qt::NoScrollPhase, false);
+                QGuiApplication::sendEvent(main, &wheel);
+                QTest::qWait(16);
+            }
+            QTest::qWait(kSettleMs);
+            QVERIFY(view->property("contentY").toReal() - from >= view->height() * 4);
+        };
+
+        // History: a click on a row's Copy leaves it focused.
+        QQuickItem *view = open(QStringLiteral("history"));
+        QVERIFY(view);
+        QQuickItem *row = nullptr;
+        for (QList<QQuickItem *> items{view}; !items.isEmpty() && !row;) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            const qreal y = item->mapToItem(view, QPointF()).y();
+            row = item->objectName().startsWith(u"historyRow_") && item->isVisible() && y > 200 && y < 400 ? item : nullptr;
+        }
+        QVERIFY(row);
+        const qint64 id = row->objectName().sliced(QStringLiteral("historyRow_").size()).toLongLong();
+        QQuickItem *copy = nullptr;
+        for (QList<QQuickItem *> items{row}; !items.isEmpty() && !copy;) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            copy = item->property("tooltip") == QStringLiteral("Copy") && item->isVisible() ? item : nullptr;
+        }
+        QVERIFY(copy);
+        const QPoint onCopy = copy->mapToScene(copy->boundingRect().center()).toPoint();
+        QTest::mouseMove(main, onCopy);
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, onCopy);
+        QTRY_VERIFY(main->activeFocusItem() && copy->isAncestorOf(main->activeFocusItem()));
+        scrollAway(view);
+        QGuiApplication::clipboard()->clear();
+        QTest::keyClick(main, Qt::Key_Space);
+        QTRY_COMPARE(QGuiApplication::clipboard()->text(), controller.history()->entry(id)->text.value_or(QString()));
+        // A new entry above the focused row leaves the rows in view where
+        // they are: the list grows above them.
+        const qreal at = view->property("contentY").toReal();
+        HistoryEntry newest;
+        newest.stats.finishedAt = QDateTime::currentDateTime();
+        newest.stats.words = 2;
+        newest.kept = HistoryKeep::Text;
+        newest.text = QStringLiteral("the newest note");
+        auto *history = qmlEngine(main)->singletonInstance<QuickHistory *>(QStringLiteral("Speecher.Backend"),
+                                                                          QStringLiteral("History"));
+        QVERIFY(history);
+        const qint64 newId = controller.history()->add(newest);
+        QVERIFY(newId > 0);
+        QTRY_COMPARE(history->resultsModel()->indexOf(newId), 0);
+        QTest::qWait(kSettleMs);
+        QVERIFY2(std::abs(view->property("contentY").toReal() - at) < 2,
+                 qPrintable(QString::number(view->property("contentY").toReal() - at)));
+
+        // Vocabulary: Tab from the search reaches the third row's Delete.
+        view = open(QStringLiteral("vocabulary"));
+        QVERIFY(view);
+        QQuickItem *search = findItem(main->contentItem(), QStringLiteral("vocabularySearch"));
+        QVERIFY(search);
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, search->mapToScene(search->boundingRect().center()).toPoint());
+        QQuickItem *remove = nullptr;
+        for (int i = 0, passed = 0; i < 30 && !remove; ++i) {
+            QTest::keyClick(main, Qt::Key_Tab);
+            QQuickItem *focused = main->activeFocusItem();
+            if (focused && focused->property("tooltip") == QStringLiteral("Delete") && ++passed == 3) {
+                remove = focused;
+            }
+        }
+        QVERIFY(remove);
+        row = rowOf(remove, QStringLiteral("vocab:"));
+        QVERIFY(row);
+        const QString focusedTerm = row->property("entry").toMap().value(QStringLiteral("term")).toString();
+        QVERIFY(focusedTerm.startsWith(u"Term "));
+        scrollAway(view);
+        QTest::keyClick(main, Qt::Key_Space);
+        QStringList left;
+        QTRY_VERIFY([&] {
+            left.clear();
+            for (const VocabularyEntry &entry : controller.settings()->snapshot().vocabulary) {
+                left.append(entry.term);
+            }
+            return left.size() == 299;
+        }());
+        QVERIFY2(!left.contains(focusedTerm), qPrintable(focusedTerm));
+    }
+
     // With a long Vocabulary, opening a page reads the settings a few
     // times, not once for every binding that shows one, since each read
     // decodes all of them; and Vocabulary builds only the rows near the view.

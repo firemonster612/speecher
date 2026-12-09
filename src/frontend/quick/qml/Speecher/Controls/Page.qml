@@ -20,6 +20,9 @@ import Speecher.Theme
 // edge, so a row spans the list and centres its content, columnWidth wide,
 // to line up with the page's. The list keeps a row that scrolled away to
 // show another later, so a row resets what it holds on ListView.onReused.
+// The row with keyboard focus stays as it is: the list makes it current,
+// which focuses it, so a row is a FocusScope, giving focus back to the
+// control in it that had it.
 // What goes under the rows, such as a section after a long list, goes in
 // afterList: right under the last row, columnWidth wide. Without a
 // listModel the page scrolls as a Flickable, afterList following its
@@ -213,6 +216,20 @@ Item {
         section.property: page.listSection
         header: Item { width: lead.width }
         footer: Item { width: lead.width; height: tail.implicitHeight + 44 }
+    }
+    // The row holding keyboard focus, on itself or on any control in it, is
+    // the list's current row, which the list keeps built while it scrolls
+    // away rather than reuse it for another entry, where a key would act on
+    // that entry.
+    Connections {
+        target: page.showsList ? page.Window.window : null
+        function onActiveFocusItemChanged() {
+            for (let item = page.Window.activeFocusItem; item; item = item.parent) {
+                if (item.parent !== listView.contentItem) continue
+                listView.currentIndex = listView.indexAt(item.x, item.y + item.height / 2)
+                return
+            }
+        }
     }
     // Over the page and its scroll bar, so what lies here stays put while
     // the page scrolls under it.

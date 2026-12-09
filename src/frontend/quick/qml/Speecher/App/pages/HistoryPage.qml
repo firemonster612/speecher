@@ -168,8 +168,6 @@ Page {
         onReadRequested: atMs => page.read(entry.id, atMs, entry)
         onDeleteRequested: page.remove(entry.id, entry)
         onStepFocus: step => page.stepFocus(index, step)
-        // The row with focus stays built while it scrolls away.
-        onFocused: page.list.currentIndex = index
     }
 
     headerActions: MenuButton {

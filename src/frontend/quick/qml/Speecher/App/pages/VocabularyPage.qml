@@ -134,7 +134,7 @@ Page {
     // Only the rows near the view are built, as a long Vocabulary would
     // otherwise build every row, each on its stretch of the card.
     listModel: page._opened ? page.shown : []
-    listDelegate: Item {
+    listDelegate: FocusScope {
         id: listed
         required property var modelData
         required property int index

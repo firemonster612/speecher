@@ -9,9 +9,8 @@ import "HistoryWords.js" as T
 // the day's heading above the day's first row, then the row on its stretch
 // of the day's card. It spans the list, as a ListView places its rows at
 // its left edge, and centres its content, columnWidth wide, as the page
-// does. Its signals are HistoryRow's, and focused says its row took
-// keyboard focus.
-Column {
+// does. Its signals are HistoryRow's.
+FocusScope {
     id: listed
 
     required property var entry
@@ -25,49 +24,50 @@ Column {
     signal readRequested(real atMs)
     signal deleteRequested()
     signal stepFocus(int step)
-    signal focused()
 
     // The list gives its current row focus; the row's keys are on its row.
-    onActiveFocusChanged: if (activeFocus) historyRow.rowItem.forceActiveFocus()
+    onActiveFocusChanged: if (activeFocus && Window.activeFocusItem === listed) historyRow.rowItem.forceActiveFocus()
     ListView.onReused: historyRow.reuse()
     // A Column lays out after the list has placed it, so until then the row
     // counts as a typical one rather than as nothing, which would have the
     // list build every row.
+    implicitHeight: column.implicitHeight
     height: implicitHeight > 0 ? implicitHeight : 80
 
-    // The day's heading, spaced as a Section's.
-    Item {
-        visible: listed.firstOfDay
-        x: (listed.width - width) / 2
-        width: listed.columnWidth
-        height: Theme.sectionGap + heading.implicitHeight + Theme.space2
-        Txt {
-            id: heading
-            x: 2
-            y: parent.height - Theme.space2 - implicitHeight
-            width: parent.width - 2
-            text: T.dayHeading(listed.entry.day, Insights.today)
-            variant: "heading"
-            wrapMode: Text.WordWrap
+    Column {
+        id: column
+        width: listed.width
+
+        // The day's heading, spaced as a Section's.
+        Item {
+            visible: listed.firstOfDay
+            x: (listed.width - width) / 2
+            width: listed.columnWidth
+            height: Theme.sectionGap + heading.implicitHeight + Theme.space2
+            Txt {
+                id: heading
+                x: 2
+                y: parent.height - Theme.space2 - implicitHeight
+                width: parent.width - 2
+                text: T.dayHeading(listed.entry.day, Insights.today)
+                variant: "heading"
+                wrapMode: Text.WordWrap
+            }
         }
-    }
-    CardSlice {
-        x: (listed.width - width) / 2
-        width: listed.columnWidth
-        first: listed.firstOfDay
-        last: listed.lastOfDay
-        HistoryRow {
-            id: historyRow
-            entry: listed.entry
+        CardSlice {
+            x: (listed.width - width) / 2
+            width: listed.columnWidth
             first: listed.firstOfDay
-            onToggled: listed.toggled()
-            onReadRequested: atMs => listed.readRequested(atMs)
-            onDeleteRequested: listed.deleteRequested()
-            onStepFocus: step => listed.stepFocus(step)
+            last: listed.lastOfDay
+            HistoryRow {
+                id: historyRow
+                entry: listed.entry
+                first: listed.firstOfDay
+                onToggled: listed.toggled()
+                onReadRequested: atMs => listed.readRequested(atMs)
+                onDeleteRequested: listed.deleteRequested()
+                onStepFocus: step => listed.stepFocus(step)
+            }
         }
-    }
-    Connections {
-        target: historyRow.rowItem
-        function onActiveFocusChanged() { if (historyRow.rowItem.activeFocus) listed.focused() }
     }
 }
