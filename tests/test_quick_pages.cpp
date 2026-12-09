@@ -3354,6 +3354,14 @@ private slots:
                                               QStringLiteral("negative")}));
                  QCOMPARE(heading(), (std::pair{QStringLiteral("Connection failed"), QStringLiteral("Connection failed")}));
              }},
+            // Remove's question comes into view in the short window.
+            {QStringLiteral("cloud remove asks"), [&] {
+                 main->setProperty("captureHeight", 640);
+                 main->resize(1100, 640);
+                 letSettle();
+                 clickInView(main, item(QStringLiteral("cloudRemove")));
+                 QTRY_VERIFY(item(QStringLiteral("cloudRemoveConfirm"))->property("open").toBool());
+             }},
             {QStringLiteral("cloud three added"), [&] {
                  QMetaObject::invokeMethod(panel, "close");
                  QVERIFY(saveCloudKey(main, QStringLiteral("deepgram")));
@@ -3753,6 +3761,41 @@ private slots:
         QVERIFY2(confirm->property("detail").toString().startsWith(QStringLiteral("Not cleared")),
                  qPrintable(confirm->property("detail").toString()));
         QCOMPARE(controller.settings()->snapshot().speech.services.order, QStringList{QStringLiteral("groq")});
+    }
+
+    // Remove service's question comes into the panel's view as it opens, in
+    // a window too short to show the panel whole.
+    void aCloudServicesRemoveQuestionComesIntoView()
+    {
+        const QString groq = QStringLiteral("groq");
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("speechServices"), test::serviceOrder({groq}));
+        // An address of its own opens the address rows, as the tester's did.
+        QCOMPARE(settings.setCloudAddress(groq, QStringLiteral("http://127.0.0.1:1")), QString());
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        main->resize(1100, 640);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QVERIFY(saveCloudKey(main, groq));
+        QQuickItem *panel = openServicePanel(main, navigation, groq);
+        QVERIFY(panel);
+        QQuickItem *scroll = findItem(panel, QStringLiteral("sidePanelScroll"));
+        QQuickItem *remove = nullptr;
+        QTRY_VERIFY((remove = findItem(panel, QStringLiteral("cloudRemove"))) && remove->isVisible());
+        letSettle();
+        clickInView(main, remove);
+        QQuickItem *confirm = findItem(panel, QStringLiteral("cloudRemoveConfirm"));
+        QTRY_VERIFY(confirm->property("open").toBool());
+        QTRY_VERIFY2(confirm->height() > 0 && insideView(confirm, scroll),
+                     qPrintable(QStringLiteral("the question at %1 to %2 in a view %3 tall")
+                                    .arg(confirm->mapToItem(scroll, QPointF()).y())
+                                    .arg(confirm->mapToItem(scroll, QPointF(0, confirm->height())).y())
+                                    .arg(scroll->height())));
     }
 
     // Your server that answers without a model list reads as plain

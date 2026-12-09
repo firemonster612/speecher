@@ -108,6 +108,7 @@ Page {
                 required property string modelData
                 groupId: modelData
                 view: page.view
+                onRevealRequested: item => panel.reveal(item)
             }
         }
     }

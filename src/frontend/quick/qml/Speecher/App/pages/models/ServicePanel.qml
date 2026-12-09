@@ -22,6 +22,8 @@ Column {
     required property string groupId
     // The page's view, whose server comes first.
     required property string view
+    // Asks the side panel to scroll to an item that opens in it.
+    signal revealRequested(Item item)
 
     // Read through groupId where the content is made, so content made for a
     // new group never sees the last group's.
@@ -196,9 +198,11 @@ Column {
                         onClicked: {
                             cloudPanel.removeRefusal = ""
                             cloudPanel.confirmingRemove = true
+                            panel.revealRequested(removeConfirm)
                         }
                     }
                     InlineConfirm {
+                        id: removeConfirm
                         objectName: "cloudRemoveConfirm"
                         open: cloudPanel.confirmingRemove && !Settings.drafting
                         inset: 0

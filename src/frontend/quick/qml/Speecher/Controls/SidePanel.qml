@@ -15,7 +15,8 @@ import Speecher.Theme
 // shows while open (its title, content) leaves it where it is. Tab stays
 // inside; Escape (after an open menu), the close button and a press on the
 // scrim close it, giving focus back to what had it, and say closed().
-// reveal(item) scrolls the content to an item in it, as Page.reveal does.
+// reveal(item) scrolls the content to an item in it, as Page.reveal does,
+// following it while it opens.
 // The page hands it every word it shows, closeText (the close button's
 // tooltip) included.
 //   Page { overlay: SidePanel { id: panel; title: …; closeText: Words.shell.close; SettingRow { … } } }
@@ -50,12 +51,22 @@ FocusScope {
         closed()
     }
     function reveal(item) {
-        const to = Math.max(0, Math.min(item.mapToItem(scroll.contentItem, 0, 0).y - Theme.space6,
-                                        scroll.contentHeight - scroll.height))
-        if (Theme.movement === 0) { scroll.contentY = to; return }
-        scrollTo.to = to
-        scrollTo.restart()
+        _revealed = item
+        _revealFrom = scroll.contentY
+        if (Theme.movement === 0) scroll.contentY = _revealTo()
+        else scrollTo.restart()
     }
+    // Where reveal() is going, read again at each step of the scroll, so an
+    // item that is still opening, such as a question, comes whole into view.
+    property Item _revealed: null
+    property real _revealFrom
+    // How far the scroll has come, 0 to 1.
+    property real _revealDone
+    function _revealTo() {
+        return Math.max(0, Math.min(_revealed.mapToItem(scroll.contentItem, 0, 0).y - Theme.space6,
+                                    scroll.contentHeight - scroll.height))
+    }
+    on_RevealDoneChanged: if (_revealed) scroll.contentY = _revealFrom + (_revealTo() - _revealFrom) * _revealDone
     // The first control in the content, else the close button.
     function _focusFirst() {
         const first = body.nextItemInFocusChain(true)
@@ -133,7 +144,7 @@ FocusScope {
             Rectangle { anchors.bottom: parent.bottom; x: 1; width: parent.width - 2; height: 1; color: Theme.rule }
         }
 
-        Ease { id: scrollTo; target: scroll; property: "contentY"; duration: Theme.page; curve: Theme.easeInOut }
+        Ease { id: scrollTo; target: panel; property: "_revealDone"; from: 0; to: 1; duration: Theme.page; curve: Theme.easeInOut }
         Flickable {
             id: scroll
             objectName: "sidePanelScroll"
