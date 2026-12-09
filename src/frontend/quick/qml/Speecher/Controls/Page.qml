@@ -322,10 +322,13 @@ Item {
         }
     }
     // A list given other entries, as by a new search, takes focus off its
-    // rows rather than leave it on whatever entry now sits where it was.
+    // rows rather than leave it on whatever entry now sits where it was, and
+    // forgets what last had focus in it, which the list may reuse for
+    // another entry.
     Connections {
         target: page.showsList ? listView.model : null
         function onModelAboutToBeReset() {
+            page._lastFocused = null
             const row = page._focusedRow()
             if (!row) return
             row.focus = false
