@@ -160,8 +160,6 @@ Column {
             }
         }
     }
-    // Opened on a service with no key, the cursor waits in its key field,
-    // after the panel has focused its first control.
     Component {
         id: cloudService
         Column {
@@ -169,9 +167,8 @@ Column {
             property bool confirmingRemove: false
             property string removeRefusal: ""
             spacing: Theme.sectionGap
-            Component.onCompleted: if (ModelsCatalog.wantsKey(panel.cloud)) Qt.callLater(() => cloudRows.focusKey())
             Section {
-                CloudServiceRows { id: cloudRows; serviceId: panel.groupId }
+                CloudServiceRows { serviceId: panel.groupId }
             }
             JobChoices { role: "speech"; serviceId: panel.groupId; open: place >= 0 }
             Reveal {

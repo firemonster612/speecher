@@ -122,15 +122,10 @@ T.Popup {
         id: server
         ServerSection { role: sheet.role }
     }
-    // The cursor waits in the key field of a service with none.
     Component {
         id: cloud
         Section {
-            CloudServiceRows {
-                id: cloudRows
-                serviceId: sheet.card
-                Component.onCompleted: if (ModelsCatalog.wantsKey(ModelText.cloud(sheet.card))) Qt.callLater(() => cloudRows.focusKey())
-            }
+            CloudServiceRows { serviceId: sheet.card }
         }
     }
 }

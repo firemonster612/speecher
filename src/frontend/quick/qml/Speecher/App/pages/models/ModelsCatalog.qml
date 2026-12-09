@@ -5,7 +5,7 @@ import Speecher.Wording
 
 // The Models page's own view model: each group's catalog rows and state,
 // what a panel says each job uses, the Order row's summary, what search
-// finds on the page, a cloud service's panel lookups, and the page's words.
+// finds on the page, and the page's words.
 // What other pages and setup read about Models stays in ModelText.
 QtObject {
     // The groups a job's view lists: those that do the job, and CLI Proxy
@@ -135,26 +135,6 @@ QtObject {
     readonly property var otherClouds: Models.cloudServices.filter(s => !s.added).sort((a, b) => a.label.localeCompare(b.label))
     // A cloud service's model by id, by its label where the service lists it.
     function cloudModelLabel(s, model) { return (ModelText.cloudModels(s).find(m => m.id === model) || { label: model }).label }
-    // A cloud service's Test connection as StatusText shows it, a failure
-    // in words.
-    function cloudCheck(s) {
-        const shown = ModelText.endpointCheck(s.check)
-        return s.check.failure ? Object.assign(shown, { text: cloudCheckFailure(s) }) : shown
-    }
-    // What a failed check found, and what to try.
-    function cloudCheckFailure(s) {
-        const name = s.label
-        const http = " (HTTP " + s.check.httpStatus + ")."
-        if (s.check.failure === "keyRefused") return name + " refused the API key. Check the key, or make a new one."
-        if (s.check.failure === "unreachable") return "Speecher couldn't reach " + name + ". Check your internet connection and the server address."
-        if (s.check.httpStatus === 404) return name + " has nothing at this address" + http + " Check the server address."
-        if (s.check.httpStatus === 429) return name + " is getting too many requests" + http + " Try again in a minute."
-        if (s.check.httpStatus >= 500) return name + " had a problem on its side" + http + " Try again later."
-        return name + " answered with an error" + http + " Try again later."
-    }
-    // Whether its panel or Fix sheet opens with the cursor in the key
-    // field: no key is saved, and the keyring has answered.
-    function wantsKey(s) { return !s.keySaved && s.state !== "unknown" }
     // Words for a cloud service, on its panel, its group and Add a service.
     readonly property var cloudText: ({
         moreTitle: "More speech services",

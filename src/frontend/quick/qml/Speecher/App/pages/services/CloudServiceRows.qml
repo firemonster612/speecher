@@ -9,8 +9,9 @@ import Speecher.App
 // A cloud speech service's rows, in its panel on Models and in its Fix
 // sheet: its API key, write-only as the other keys, with a link to where
 // one is made; its server address, where it has none of its own, or folded
-// away for a regional host; and Test connection. focusKey() puts the
-// cursor in the key field.
+// away for a regional host; and Test connection. Opened on a service with
+// no key once the keyring has answered, the cursor waits in the key field,
+// after its host has focused its first control.
 Column {
     id: rows
 
@@ -18,9 +19,25 @@ Column {
     readonly property var service: ModelText.cloud(serviceId)
     readonly property var t: ModelsCatalog.cloudText
 
-    function focusKey() { key.forceActiveFocus() }
+    // Test connection as StatusText shows it, a failure in words.
+    function shownCheck(s) {
+        const shown = ModelText.endpointCheck(s.check)
+        return s.check.failure ? Object.assign(shown, { text: checkFailure(s) }) : shown
+    }
+    // What a failed check found, and what to try.
+    function checkFailure(s) {
+        const name = s.label
+        const http = " (HTTP " + s.check.httpStatus + ")."
+        if (s.check.failure === "keyRefused") return name + " refused the API key. Check the key, or make a new one."
+        if (s.check.failure === "unreachable") return "Speecher couldn't reach " + name + ". Check your internet connection and the server address."
+        if (s.check.httpStatus === 404) return name + " has nothing at this address" + http + " Check the server address."
+        if (s.check.httpStatus === 429) return name + " is getting too many requests" + http + " Try again in a minute."
+        if (s.check.httpStatus >= 500) return name + " had a problem on its side" + http + " Try again later."
+        return name + " answered with an error" + http + " Try again later."
+    }
 
     width: parent ? parent.width : implicitWidth
+    Component.onCompleted: if (!service.keySaved && service.state !== "unknown") Qt.callLater(() => key.forceActiveFocus())
 
     SettingRow {
         id: keyRow
@@ -114,7 +131,7 @@ Column {
     // The last verdict shows beside the button, as Your server's does.
     SettingRow {
         id: test
-        readonly property var check: ModelsCatalog.cloudCheck(rows.service)
+        readonly property var check: rows.shownCheck(rows.service)
         objectName: "cloudTest"
         // There is nothing to test before a key is saved.
         shown: rows.service.keySaved
