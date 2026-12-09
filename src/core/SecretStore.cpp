@@ -151,8 +151,22 @@ void SecretStore::startRead(Secret secret)
         });
         return;
     }
-    askKeyring(this, KeyringRequest::Read, secret, {},
-               [this, secret](const KeyringAnswer &answer) { finishRead(secret, answer); });
+    const auto ask = [this, secret] {
+        askKeyring(this, KeyringRequest::Read, secret, {},
+                   [this, secret](const KeyringAnswer &answer) { finishRead(secret, answer); });
+    };
+    // Tests that something waits for the keyring's answer.
+    const int delay = QStandardPaths::isTestModeEnabled() ? qEnvironmentVariableIntValue("SPEECHER_TEST_KEYRING_READ_DELAY_MS") : 0;
+    if (delay > 0) {
+        QTimer::singleShot(delay, this, ask);
+        return;
+    }
+    ask();
+}
+
+bool SecretStore::readUnderWay(Secret secret) const
+{
+    return state(secret).reading;
 }
 
 void SecretStore::finishRead(Secret secret, const KeyringAnswer &answer)
@@ -160,15 +174,15 @@ void SecretStore::finishRead(Secret secret, const KeyringAnswer &answer)
     SecretState &entry = state(secret);
     entry.reading = false;
     // A value saved or asked for meanwhile is newer than this answer.
-    if (isSecretKnown(secret)) {
-        return;
+    if (!isSecretKnown(secret)) {
+        if (answer.ok) {
+            cacheValue(secret, answer.value);
+        } else {
+            m_lastError = answer.error;
+            entry.retryTimer.start();
+        }
     }
-    if (!answer.ok) {
-        m_lastError = answer.error;
-        entry.retryTimer.start();
-        return;
-    }
-    cacheValue(secret, answer.value);
+    emit readFinished(secret, isSecretKnown(secret));
 }
 
 QString SecretStore::settingsFallback(Secret secret) const

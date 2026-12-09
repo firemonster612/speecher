@@ -5,6 +5,7 @@
 #include "common/test_doubles.h"
 #include "core/EndpointSettings.h"
 #include "core/settings/SettingsKeys.h"
+#include "frontend/quick/host/QuickAccounts.h"
 #include "providers/ChatCompletionsRefiner.h"
 #include "providers/CustomEndpoints.h"
 #include "providers/EndpointSpeechTranscriber.h"
@@ -2876,6 +2877,54 @@ private slots:
 
         QVERIFY(savedSecret(settings.secrets(), SecretStore::Secret::CliproxyApiKey, {}));
         QCOMPARE(readSecret(SettingsStore().secrets(), SecretStore::Secret::CliproxyApiKey), QString());
+    }
+
+    // A cloud key saved before the keyring has answered for the other
+    // services' keys waits for that answer, saving meanwhile, then is saved
+    // beside them. A keyring that fails the read fails the save, which
+    // would otherwise drop the keys it may hold.
+    void aCloudKeySavedBeforeTheKeyringAnswersIsSavedOnceItDoes()
+    {
+        const auto keys = SecretStore::Secret::CloudSpeechKeys;
+        const QString groq = QStringLiteral("groq");
+        {
+            SettingsStore saved;
+            saved.raw().clear();
+            if (privateKeyring()) {
+                QVERIFY(storedAfter(saved.secrets(), keys,
+                                    [&] { saved.secrets()->saveCloudSpeechKey(QStringLiteral("deepgram"), QStringLiteral("dg_1")); }));
+            } else {
+                saved.raw().setValue(SettingsKeys::SecretsInKeyring, QStringList{QStringLiteral("cloud-speech-keys")});
+            }
+            saved.raw().sync();
+        }
+        qputenv("SPEECHER_TEST_KEYRING_READ_DELAY_MS", "250");
+        const auto restore = qScopeGuard([] {
+            qunsetenv("SPEECHER_TEST_KEYRING_READ_DELAY_MS");
+            SettingsStore().raw().clear();
+        });
+        ApplicationController controller(true);
+        QuickAccounts accounts(&controller);
+        QSignalSpy settled(&accounts, &QuickAccounts::cloudKeySettled);
+
+        accounts.saveCloudKey(groq, QStringLiteral("gsk_1"));
+
+        QCOMPARE(accounts.cloudKeysWaiting(), QStringList{groq});
+        QVERIFY(accounts.cloudKeyErrors().isEmpty());
+        QTRY_VERIFY(accounts.cloudKeysWaiting().isEmpty());
+        if (!privateKeyring()) {
+            const QVariantMap error = accounts.cloudKeyErrors().value(groq).toMap();
+            QCOMPARE(error.value(QStringLiteral("action")).toString(), QStringLiteral("save"));
+            QVERIFY2(error.value(QStringLiteral("reason")).toString().startsWith(QStringLiteral("Desktop keyring unavailable")),
+                     qPrintable(error.value(QStringLiteral("reason")).toString()));
+            return;
+        }
+        QTRY_COMPARE(settled.size(), 1);
+        QCOMPARE(settled.first().first().toString(), groq);
+        SettingsStore reopened;
+        QVERIFY(!readSecret(reopened.secrets(), keys).isEmpty());
+        QCOMPARE(reopened.secrets()->cloudSpeechKey(groq), QStringLiteral("gsk_1"));
+        QCOMPARE(reopened.secrets()->cloudSpeechKey(QStringLiteral("deepgram")), QStringLiteral("dg_1"));
     }
 };
 

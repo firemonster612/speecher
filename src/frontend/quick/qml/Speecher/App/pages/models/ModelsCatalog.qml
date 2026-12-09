@@ -163,6 +163,7 @@ QtObject {
         ownServer: "Your own server",
         apiKey: "API key",
         getKey: "Get a key",
+        saving: "Saving…",
         keyAdds: "Saving a key adds this service to Models.",
         address: "Server address",
         addressHelp: "Your resource's address, from its page in the Azure portal.",

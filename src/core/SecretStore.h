@@ -63,6 +63,9 @@ public:
     // of a secret not in the keyring, else an empty string.
     QString cachedSecret(Secret secret) const;
     bool isSecretKnown(Secret secret) const;
+    // Whether the main thread's keyring read of the secret, which secret()
+    // starts, is under way; readFinished answers it.
+    bool readUnderWay(Secret secret) const;
     // Whether a deletion the keyring refused waits to be retried; the secret
     // reads as empty meanwhile.
     bool deletionPending(Secret secret) const;
@@ -130,6 +133,9 @@ signals:
     // own. Also comes, as request 0, when an earlier change of the secret
     // that the settings file didn't save reaches it (saveSecrets).
     void saveFinished(SecretStore::Secret secret, quint64 request, bool cleared, bool stored, const QString &error);
+    // The main thread's keyring read of the secret answered: read when the
+    // store now knows it (isSecretKnown), else readFailure says why not.
+    void readFinished(SecretStore::Secret secret, bool read);
 
 private:
     // Startup migration belongs to the controller, not temporary settings stores.

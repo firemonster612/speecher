@@ -26,11 +26,13 @@ Column {
         id: keyRow
         readonly property string error: rows.serviceId in Accounts.cloudKeyErrors
                                         ? Words.secretError(Accounts.cloudKeyErrors[rows.serviceId]) : ""
+        // A key typed before the keyring answered, saved once it does.
+        readonly property bool waiting: Accounts.cloudKeysWaiting.includes(rows.serviceId)
         objectName: "cloudKey"
         title: rows.t.apiKey
-        // Why the last save failed, in place of the link.
-        help: error || rows.t.getKey
-        helpLink: error ? "" : rows.t.getKey
+        // Saving, or why the last save failed, in place of the link.
+        help: waiting ? rows.t.saving : error || rows.t.getKey
+        helpLink: waiting || error ? "" : rows.t.getKey
         onHelpLinkActivated: Qt.openUrlExternally(rows.service.keyUrl)
         TextField {
             id: key

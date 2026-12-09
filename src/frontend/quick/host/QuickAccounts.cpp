@@ -215,6 +215,11 @@ QVariantMap QuickAccounts::cloudKeyErrors() const
     return errors;
 }
 
+QStringList QuickAccounts::cloudKeysWaiting() const
+{
+    return m_accounts->cloudKeysWaiting();
+}
+
 void QuickAccounts::saveCloudKey(const QString &id, const QString &key)
 {
     if (findCloudSpeechService(id)) {
