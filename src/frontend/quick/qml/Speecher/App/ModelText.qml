@@ -56,8 +56,15 @@ QtObject {
     // A cloud service's icon: its company's mark (Controls/brands.js), as
     // the host names it, or the cloud glyph for an id that is no service.
     function cloudIcon(id) { return (cloud(id) || { mark: "cloud" }).mark }
+    // Orders services by name, the same in every locale: the names are
+    // companies', and localeCompare puts DeepInfra before Deepgram in the C
+    // locale.
+    function byLabel(a, b) {
+        const x = a.label.toLowerCase(), y = b.label.toLowerCase()
+        return x < y ? -1 : x > y ? 1 : 0
+    }
     // Those the person has added, by name.
-    readonly property var addedClouds: Models.cloudServices.filter(s => s.added).sort((a, b) => a.label.localeCompare(b.label))
+    readonly property var addedClouds: Models.cloudServices.filter(s => s.added).sort(byLabel)
     // A cloud service's models, or for one that runs a single unnamed
     // model (AssemblyAI) one row under the service's name.
     function cloudModels(s) { return s.models.length ? s.models : [{ id: "", label: s.label, default: true }] }
