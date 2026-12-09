@@ -91,19 +91,17 @@ Item {
         return lit
     }
     property int _jumped: -1
-    // Where the jump ended, which a scroll away from unlights it.
-    property real _jumpedTo
     function _jumpTo(i) {
         reveal(jumps[i].target)
         _jumped = i
-        _jumpedTo = flickable.contentY
     }
+    // A scroll away from where the jump put its section unlights it. The page
+    // keeping to that place as it lays out again, such as its end moving up
+    // once the content gets shorter or the window taller, does not.
     Connections {
         target: page.jumps.length ? page.flickable : null
         function onContentYChanged() {
-            if (page._jumped < 0) return
-            if (scrollTo.running) page._jumpedTo = page.flickable.contentY
-            else if (Math.abs(page.flickable.contentY - page._jumpedTo) >= 1) page._jumped = -1
+            if (page._jumped >= 0 && !scrollTo.running && Math.abs(page.flickable.contentY - page._revealTo()) >= 1) page._jumped = -1
         }
     }
 

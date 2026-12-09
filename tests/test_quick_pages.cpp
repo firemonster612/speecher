@@ -3891,6 +3891,18 @@ private slots:
         // Pinned at the top of the page.
         QVERIFY(barTop() < restingTop && barTop() < 20);
 
+        // A jump to Rules leaves the page at its end. A taller window moves
+        // that end up, and the page with it, and Rules stays lit: the person
+        // scrolled nowhere.
+        QVERIFY(QMetaObject::invokeMethod(bar, "picked", Q_ARG(int, 3)));
+        QTest::qWait(kSettleMs);
+        const qreal jumpedTo = scroll->property("contentY").toReal();
+        QCOMPARE(jumpedTo, scroll->property("contentHeight").toReal() - scroll->height() + scroll->property("originY").toReal());
+        main->resize(main->width(), main->height() + 200);
+        QTRY_VERIFY(scroll->property("contentY").toReal() < jumpedTo - 1);
+        QTest::qWait(kSettleMs);
+        QCOMPARE(bar->property("currentIndex").toInt(), 3);
+
         // A scroll that isn't a jump, as a profile's New rule makes, lights
         // where it lands. The window is short enough that the page doesn't
         // end before Rules reaches the top.
@@ -4045,21 +4057,17 @@ private slots:
         scrollCardsTo(0);
         const QPointF onLink = link->mapToScene(QPointF(link->width() / 2, link->height() / 2));
         QVERIFY(unchosenCardAt(onLink));
-        // On macOS CI the press lit the last link: say whether the page was
-        // still arriving or at its end, and whether the press lit link 2 at all.
-        qInfo() << "before the press: window" << main->size() << "page y" << page->y() << "opacity" << page->opacity()
-                << "contentY" << scroll->property("contentY").toReal() << "of" << scroll->property("contentHeight").toReal()
-                << "in" << scroll->height() << "link at" << onLink << "lit" << bar->property("currentIndex").toInt();
         QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, onLink.toPoint());
-        qInfo() << "after the press: lit" << bar->property("currentIndex").toInt() << "contentY"
-                << scroll->property("contentY").toReal() << "cleanup changed" << (cleanup() != before);
         QTRY_COMPARE(bar->property("currentIndex").toInt(), 2);
         QCOMPARE(cleanup(), before);
+        // Still lit once the page settles, though the window's new size
+        // reached it after the press and made it shorter.
+        QTest::qWait(kSettleMs);
+        QCOMPARE(bar->property("currentIndex").toInt(), 2);
 
         // The page still scrolls with the pointer over the pinned bar (up:
         // the jump left it at its end), and the bar leaves the page's scroll
         // bar free.
-        QTest::qWait(kSettleMs);
         const qreal beforeWheel = scroll->property("contentY").toReal();
         QWheelEvent wheel(onLink, main->mapToGlobal(onLink.toPoint()), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::NoModifier,
                           Qt::NoScrollPhase, false);
