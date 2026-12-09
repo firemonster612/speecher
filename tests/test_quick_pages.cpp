@@ -6418,6 +6418,119 @@ private slots:
         QVERIFY2(stayed(shown, shownY), qPrintable(QString::number(sceneY(shown) - shownY)));
     }
 
+    // The Settings dialog opened over History or Vocabulary scrolled far
+    // down, and a setting changed in it, leave the list where it was with
+    // its rows once Escape closes it. A clear in it that takes the rows in
+    // view leaves History at the newest entry left, still scrolling.
+    void aSettingChangedOverAListLeavesItWhereItWas()
+    {
+        ApplicationController controller(true);
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        main->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *settings = findItem(main->contentItem(), QStringLiteral("settingsEntry"));
+        QVERIFY(settings);
+        const auto press = [main](QQuickItem *item) {
+            const QPoint at = item->mapToScene(item->boundingRect().center()).toPoint();
+            QTest::mouseMove(main, at);
+            QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, at);
+        };
+        // The rows named prefix… whole in view, top to bottom, each as its
+        // name and where it is.
+        const auto shownRows = [](QQuickItem *view, const QString &prefix) {
+            QList<QQuickItem *> found;
+            for (QList<QQuickItem *> items{view}; !items.isEmpty();) {
+                QQuickItem *item = items.takeLast();
+                items += item->childItems();
+                if (item->isVisible() && item->objectName().startsWith(prefix) && insideView(item, view)) {
+                    found.append(item);
+                }
+            }
+            std::ranges::sort(found, {}, [](QQuickItem *item) { return item->mapToScene(QPointF()).y(); });
+            QStringList shown;
+            for (QQuickItem *item : found) {
+                shown.append(QStringLiteral("%1@%2").arg(item->objectName()).arg(item->mapToScene(QPointF()).y()));
+            }
+            return shown;
+        };
+        const auto where = [](QQuickItem *view) {
+            return QStringLiteral("contentY %1, originY %2, contentHeight %3, count %4")
+                .arg(view->property("contentY").toReal())
+                .arg(view->property("originY").toReal())
+                .arg(view->property("contentHeight").toReal())
+                .arg(view->property("count").toInt());
+        };
+        // Opens Settings with a press, flips Rounded corners with
+        // changeSetting, runs meanwhile while it shows, and closes it with
+        // Escape.
+        const auto throughSettings = [&](bool changeSetting, const std::function<void()> &meanwhile = {}) {
+            press(settings);
+            QTRY_COMPARE(navigation->dialogPage(), QStringLiteral("general"));
+            letSettle();
+            if (changeSetting) {
+                QQuickItem *row = schemaRow(main, QStringLiteral("roundedCorners"));
+                QVERIFY(row);
+                QQuickItem *control = nullptr;
+                for (QList<QQuickItem *> items{row}; !items.isEmpty() && !control;) {
+                    QQuickItem *item = items.takeLast();
+                    items += item->childItems();
+                    control = item->property("checkable").toBool() && item->isVisible() ? item : nullptr;
+                }
+                QVERIFY(control);
+                const bool was = controller.settings()->snapshot().ui.roundedCorners;
+                press(control);
+                QTRY_COMPARE(controller.settings()->snapshot().ui.roundedCorners, !was);
+            }
+            if (meanwhile) {
+                meanwhile();
+            }
+            letSettle();
+            QTest::keyClick(main, Qt::Key_Escape);
+            QTRY_COMPARE(navigation->dialogPage(), QString());
+            letSettle();
+        };
+
+        for (const auto &[pageId, prefix] : {std::pair{QStringLiteral("history"), QStringLiteral("historyRow_")},
+                                            std::pair{QStringLiteral("vocabulary"), QStringLiteral("vocab:")}}) {
+            QQuickItem *view = openListPage(main, navigation, pageId);
+            QVERIFY(view);
+            // Past History's first page of entries.
+            QVERIFY(wheelBy(main, view, view->height() * 14) > view->height() * 13);
+            const QStringList before = shownRows(view, prefix);
+            QVERIFY2(before.size() > 2, qPrintable(before.join(u' ')));
+            for (const bool changeSetting : {false, true, true}) {
+                throughSettings(changeSetting);
+                const QStringList after = shownRows(view, prefix);
+                QVERIFY2(after == before, qPrintable(QStringLiteral("%1, %2: before %3; after %4; %5")
+                                                         .arg(pageId, changeSetting ? QStringLiteral("changed") : QStringLiteral("unchanged"),
+                                                              before.join(u' '), after.join(u' '), where(view))));
+            }
+        }
+
+        // Every entry from the last in view on is cleared.
+        QQuickItem *view = openListPage(main, navigation, QStringLiteral("history"));
+        QVERIFY(view);
+        QVERIFY(wheelBy(main, view, view->height() * 14) > view->height() * 13);
+        const QStringList before = shownRows(view, QStringLiteral("historyRow_"));
+        QVERIFY(before.size() > 2);
+        const qint64 last = before.last().section(u'@', 0, 0).sliced(QStringLiteral("historyRow_").size()).toLongLong();
+        const QDateTime from = controller.history()->entry(last)->stats.finishedAt;
+        throughSettings(false, [&] { QVERIFY(controller.history()->clear(from, QDateTime::currentDateTime().addDays(1), true)); });
+        QVERIFY(!controller.history()->entry(last));
+        const QStringList after = shownRows(view, QStringLiteral("historyRow_"));
+        QVERIFY2(!after.isEmpty() && after.first().startsWith(QStringLiteral("historyRow_%1@").arg(last - 1)),
+                 qPrintable(QStringLiteral("before %1; after %2; %3").arg(before.join(u' '), after.join(u' '), where(view))));
+        QVERIFY(wheelBy(main, view, view->height() * 2) > view->height());
+    }
+
     // A long History builds only the rows near the view, however far it
     // scrolls, and scrolling to the end loads every page.
     void historyBuildsOnlyRowsInView()
