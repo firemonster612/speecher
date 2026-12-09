@@ -15,8 +15,9 @@ Item {
 
     // The Flickable this was declared in, found once it is complete.
     property Flickable flickable: null
-    // The person scrolled the view with the wheel or touchpad, as opposed
-    // to something else placing it. A coast after the fingers lift says
+    // The person scrolled the view: the wheel or a touchpad, its scroll bar
+    // or a touch drag, as opposed to something else placing it, such as a
+    // page bringing what has focus into view. A glide or a coast after says
     // nothing more.
     signal scrolled()
 
@@ -46,6 +47,23 @@ Item {
     Component.onCompleted: {
         flickable = _owner(parent)
         parent = flickable
+        _bar = Array.from(flickable.children).find(child => child instanceof ScrollBar) ?? null
+    }
+    property ScrollBar _bar: null
+    Connections {
+        target: scroll.flickable
+        function onMovementStarted() { scroll.scrolled() }
+    }
+    Connections {
+        target: scroll._bar
+        function onPressedChanged() { if (scroll._bar.pressed) scroll.scrolled() }
+    }
+
+    // A press anywhere in the view stops a glide or a coast where it is, as
+    // on every desktop, and goes on to what it pressed.
+    PointHandler {
+        acceptedButtons: Qt.AllButtons
+        onActiveChanged: if (active) scroll._stop()
     }
 
     property real _velocity: 0          // px/s, positive scrolls down

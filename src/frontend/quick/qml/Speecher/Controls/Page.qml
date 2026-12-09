@@ -108,10 +108,9 @@ Item {
         reveal(jumps[i].target)
         _jumped = i
     }
-    // The person scrolling on unlights it: the wheel or touchpad, a scroll
-    // bar, or a touch drag, each hooked where the page scrolls. The page
-    // moving as it lays out again, its content above changing height or its
-    // end moving up as the window grows, scrolls nobody anywhere.
+    // The person scrolling on, as the page's WheelScroll says, unlights it.
+    // The page moving as it lays out again, its content above changing
+    // height or its end moving up as the window grows, scrolls nobody.
 
     // The page's content, which the Flickable holds, or the list's header.
     Item {
@@ -197,12 +196,8 @@ Item {
         // A mouse drags nothing on a desktop; touch still does.
         acceptedButtons: Qt.NoButton
         WheelScroll { onScrolled: page._jumped = -1 }
-        onMovementStarted: page._jumped = -1
         clip: true
-        T.ScrollBar.vertical: ScrollBar {
-            id: plainBar
-            onPressedChanged: if (pressed) page._jumped = -1
-        }
+        T.ScrollBar.vertical: ScrollBar { id: plainBar }
     }
 
     ListView {
@@ -213,12 +208,8 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         acceptedButtons: Qt.NoButton
         WheelScroll { onScrolled: page._jumped = -1 }
-        onMovementStarted: page._jumped = -1
         clip: true
-        T.ScrollBar.vertical: ScrollBar {
-            id: listBar
-            onPressedChanged: if (pressed) page._jumped = -1
-        }
+        T.ScrollBar.vertical: ScrollBar { id: listBar }
         // Up and Down belong to the page's controls, not the list.
         keyNavigationEnabled: false
         currentIndex: -1

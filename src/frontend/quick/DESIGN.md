@@ -835,7 +835,7 @@ Actions and menus:
 
 - `Button { variant; size; iconName; trailingIcon; trailing; busy; tooltip }`, `IconButton { iconName; tooltip }`, `TextLink { text; iconName; variant; quiet }` for a link in a line of text; `quiet` is secondary ink rather than pencil, for a page's path in its title. `LinkedText { plainText; link; activated() }` is a Txt with one part of it a link (Tab reaches it, and a click goes no further than the link). `trailing` ends the button with an item, such as the `KeyCombo { size: "small" }` of its key.
 - `CopyButton { text; tooltip; copiedText; copied() }`: icon-only without text; the caller copies on `copied`.
-- `Menu { items; currentId; minWidth; picked(id) }`: a menu declared inside what opens it, as wide as its items need and at least `minWidth`. It closes when the item it is declared in is hidden, as a long list's row is when the list sets it aside for another entry, and when the page that item lies in scrolls under it, as desktop menus do. A wheel turned over an open menu scrolls its list, never the page; turned anywhere else it scrolls the page, which closes the menu. A Select's menu and a LanguagePopover do the same. `MenuButton { label; items; confirm(text) }` is a Button with one. `MenuItem` (an icon or a language's `flagCode`) and `MenuPopup` are their parts, shared with Select and LanguagePopover.
+- `Menu { items; currentId; minWidth; picked(id) }`: a menu declared inside what opens it, as wide as its items need and at least `minWidth`. It closes when the item it is declared in is hidden, as a long list's row is when the list sets it aside for another entry, and when the person scrolls the page that item lies in, as desktop menus do; the page moving by itself, as a list's header changes height or the page brings a row into view, leaves it open. A wheel turned over an open menu scrolls its list, never the page; turned anywhere else it scrolls the page, which closes the menu. A Select's menu and a LanguagePopover do the same. `MenuButton { label; items; confirm(text) }` is a Button with one. `MenuItem` (an icon or a language's `flagCode`) and `MenuPopup` are their parts, shared with Select and LanguagePopover.
 
 Status and feedback:
 
@@ -843,7 +843,7 @@ Status and feedback:
 - `Notice { text; tone; indicator: dot|icon|none; inset; actionText }`: why something needs attention, and its fix.
 - `Badge { text; tone; dot }`: a short outlined word, for menu entries and small labels, not for every state.
 - `StatusDot { color; pulse }`, `Spinner`, `ProgressBar { value; indeterminate }`.
-- `Tip { text; detail }` for a control's tooltip, which goes when the page scrolls the control under it, as a menu does, or `HoverTip { text; detail; shown; delay }`, which builds it the first time it shows, in a control a long list may hold many of, `PointTip { text; detail; shown; pointX; pointY }` for a chart's, both drawing `TipBody`.
+- `Tip { text; detail }` for a control's tooltip, which goes when the person scrolls the page under the control, as a menu does, or `HoverTip { text; detail; shown; delay }`, which builds it the first time it shows, in a control a long list may hold many of, `PointTip { text; detail; shown; pointX; pointY }` for a chart's, both drawing `TipBody`.
 - `Toast` (one in the window) shows what `Toaster.show(...)` posts.
 - `MorphText { text; wrap; maximumLineCount; elide }`: text that animates only its changed characters, or fades when it runs over several lines.
 
@@ -858,7 +858,8 @@ Pictures of speech:
 Helpers:
 
 - `Grow on implicitHeight {}`: a size that eases once laid out.
-- `ScrollWatch { item; active; scrolled() }`: says when the page item lies in (the nearest Flickable) scrolls while active, which closes a menu or tip opened from item.
+- `ScrollWatch { item; active; scrolled() }`: says when the person scrolls the page item lies in (the nearest Flickable) while active, as its `WheelScroll` says, which closes a menu or tip opened from item.
+- `WheelScroll { scrolled() }`: wheel and touchpad scrolling for the Flickable it is declared in, with a glide per wheel notch and a coast after a touchpad flick. A press anywhere in the view stops either where it is and goes on to what it pressed. `scrolled()` says the person scrolled the view: the wheel, a touchpad, its scroll bar or a touch drag, never a glide or coast after, nor code placing it.
 - `ScrollBar { persistent }`: `T.ScrollBar.vertical` on a scrolling view. It shows while scrolling; `persistent` keeps a narrow one in view, as `Select` and `Menu` lists do, and their rows end its `gutter` before it.
 - `Caret { edit }`: the blinking pencil caret after a TextEdit's last character, declared inside the edit.
 - `RichText.escape(s)`: text made safe to put in rich text, before adding markup.

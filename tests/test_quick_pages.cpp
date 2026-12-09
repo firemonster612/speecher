@@ -521,6 +521,22 @@ void wheelAt(QQuickWindow *window, QPointF at, int notches)
     letSettle();
 }
 
+// The items under view that show and match, from the top of view down.
+template <typename Matches>
+QList<QQuickItem *> shownIn(QQuickItem *view, Matches matches)
+{
+    QList<QQuickItem *> found;
+    for (QList<QQuickItem *> items{view}; !items.isEmpty();) {
+        QQuickItem *item = items.takeLast();
+        items += item->childItems();
+        if (item->isVisible() && matches(item)) {
+            found.append(item);
+        }
+    }
+    std::ranges::sort(found, {}, [view](QQuickItem *item) { return item->mapToItem(view, QPointF()).y(); });
+    return found;
+}
+
 // Whether item shows whole in view's height.
 bool insideView(QQuickItem *item, QQuickItem *view)
 {
@@ -6036,6 +6052,178 @@ private slots:
         }
         QTRY_VERIFY(!tip->property("opened").toBool() || !copy->property("_done").toBool());
         QVERIFY2(copy->property("_done").toBool(), "the tip went only once the tick ended, not as the page scrolled");
+    }
+
+    // A press while the page still glides from a wheel notch stops the page
+    // where it is, as a press stops kinetic scrolling on a desktop, and
+    // reaches what it pressed: a row's More opens its menu, and Copy shows
+    // "Copied".
+    void aPressStopsTheGlideAndReachesWhatItPressed()
+    {
+        ApplicationController controller(true);
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        main->resize(1100, 600);
+        QTRY_COMPARE(main->height(), 600);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *view = openListPage(main, navigation, QStringLiteral("history"));
+        QVERIFY(view);
+        QVERIFY(wheelBy(main, view, view->height() * 2) > view->height());
+        QObject *glide = scrollers(view).value(0);
+        QVERIFY(glide);
+        const auto contentY = [view] { return view->property("contentY").toReal(); };
+        const auto lowerHalf = [view](QQuickItem *item) { return item->mapToItem(view, QPointF()).y() > view->height() * 0.4; };
+
+        // Turns the wheel a notch over the page and, once the glide has moved
+        // it, presses control where it then is. Returns where the page was
+        // as the press landed, or NaN when the glide had already ended.
+        const auto clickWhileGliding = [&](QQuickItem *control) {
+            const qreal from = contentY();
+            const QPointF over = view->mapToScene(QPointF(view->width() * 0.3, view->height() * 0.5));
+            QWheelEvent wheel(over, main->mapToGlobal(over), {}, {0, -120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QGuiApplication::sendEvent(main, &wheel);
+            if (!QTest::qWaitFor([&] { return contentY() != from; }) || !glide->property("running").toBool()) {
+                return qQNaN();
+            }
+            const QPoint at = control->mapToScene(control->boundingRect().center()).toPoint();
+            QTest::mousePress(main, Qt::LeftButton, Qt::NoModifier, at);
+            const qreal pressedAt = contentY();
+            QTest::mouseRelease(main, Qt::LeftButton, Qt::NoModifier, at);
+            return pressedAt;
+        };
+
+        const QList<QQuickItem *> mores = shownIn(view, [&](QQuickItem *item) {
+            return item->property("tooltip") == QStringLiteral("More") && lowerHalf(item);
+        });
+        QVERIFY(!mores.isEmpty());
+        QQuickItem *more = mores.first();
+        qreal pressedAt = clickWhileGliding(more);
+        QVERIFY2(!qIsNaN(pressedAt), "the glide ended before the press");
+        QVERIFY(waitForRest(main, view));
+        QObject *menu = nullptr;
+        for (QObject *object : more->findChildren<QObject *>()) {
+            if (object->inherits("QQuickPopup") && !object->inherits("QQuickToolTip")) {
+                menu = object;
+            }
+        }
+        QVERIFY(menu);
+        QTRY_VERIFY2(menu->property("opened").toBool(), "the menu shut as the page glided on");
+        // Where the press stopped it, give or take the list's rounding.
+        QVERIFY2(std::abs(contentY() - pressedAt) < 1, qPrintable(QStringLiteral("the page went on from %1 to %2").arg(pressedAt).arg(contentY())));
+        QTest::keyClick(main, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        const QList<QQuickItem *> copies = shownIn(view, [&](QQuickItem *item) {
+            return item->property("copiedText").isValid() && lowerHalf(item);
+        });
+        QVERIFY(!copies.isEmpty());
+        QQuickItem *copy = copies.first();
+        pressedAt = clickWhileGliding(copy);
+        QVERIFY2(!qIsNaN(pressedAt), "the glide ended before the press");
+        QVERIFY(waitForRest(main, view));
+        QVERIFY2(std::abs(contentY() - pressedAt) < 1, qPrintable(QStringLiteral("the page went on from %1 to %2").arg(pressedAt).arg(contentY())));
+        QVERIFY(copy->property("_done").toBool());
+        QTRY_VERIFY2([&] {
+            for (QObject *object : copy->findChildren<QObject *>()) {
+                if (object->inherits("QQuickToolTip") && object->property("text") == QStringLiteral("Copied")) {
+                    return object->property("opened").toBool();
+                }
+            }
+            return false;
+        }(), "no Copied tip shows");
+    }
+
+    // A menu opened with the keys on a row the page is still bringing into
+    // view, as Down brings the next row up under the top, stays open: the
+    // page moving by itself is nobody scrolling it.
+    void aMenuOpenedByKeysWhileThePageBringsItsRowUpStaysOpen()
+    {
+        ApplicationController controller(true);
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        main->resize(1100, 600);
+        QTRY_COMPARE(main->height(), 600);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *view = openListPage(main, navigation, QStringLiteral("history"));
+        QVERIFY(view);
+        QVERIFY(wheelBy(main, view, view->height() * 2) > view->height());
+        QObject *reveal = scrollers(view).value(1);
+        QVERIFY(reveal);
+
+        // The lowest row that shows whole, so the one after it does not.
+        const QList<QQuickItem *> rows = shownIn(view, [view](QQuickItem *item) {
+            return item->objectName().startsWith(u"historyRow_") && insideView(item, view);
+        });
+        QVERIFY(!rows.isEmpty());
+        rows.last()->forceActiveFocus(Qt::TabFocusReason);
+        QVERIFY(waitForRest(main, view));
+        QTest::keyClick(main, Qt::Key_Down);
+        QVERIFY(reveal->property("running").toBool());
+        for (int i = 0; i < 4 && main->activeFocusItem()->property("tooltip") != QStringLiteral("More"); ++i) {
+            QTest::keyClick(main, Qt::Key_Tab);
+        }
+        QQuickItem *more = main->activeFocusItem();
+        QCOMPARE(more->property("tooltip").toString(), QStringLiteral("More"));
+        QTest::keyClick(main, Qt::Key_Space);
+        QVERIFY2(reveal->property("running").toBool(), "the page brought the row up before the menu opened");
+
+        QVERIFY(waitForRest(main, view));
+        QObject *menu = nullptr;
+        for (QObject *object : more->findChildren<QObject *>()) {
+            if (object->inherits("QQuickPopup") && !object->inherits("QQuickToolTip")) {
+                menu = object;
+            }
+        }
+        QVERIFY(menu);
+        QTRY_VERIFY2(menu->property("opened").toBool(), "the menu shut as the page brought its row up");
+    }
+
+    // A menu open in a list page's header stays open as the header changes
+    // height, which moves the list's content though nothing moves on screen:
+    // History's When filter, as the count of matches shows under it.
+    void aMenuStaysOpenAsAListsHeaderChangesHeight()
+    {
+        ApplicationController controller(true);
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *view = openListPage(main, navigation, QStringLiteral("history"));
+        QVERIFY(view);
+        QQuickItem *when = findItem(main->contentItem(), QStringLiteral("historyWhen"));
+        QQuickItem *search = findItem(main->contentItem(), QStringLiteral("historySearch"));
+        QVERIFY(when && search);
+        const QPoint at = when->mapToScene(when->boundingRect().center()).toPoint();
+        QTest::mouseMove(main, at);
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, at);
+        auto *menu = when->property("popup").value<QObject *>();
+        QVERIFY(menu);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        const QPointF shownAt = when->mapToScene(QPointF());
+        const qreal before = view->property("contentY").toReal();
+
+        search->setProperty("text", QStringLiteral("a"));
+        QTRY_VERIFY(view->property("contentY").toReal() != before);
+        QVERIFY(waitForStill(main, view));
+        QCOMPARE(when->mapToScene(QPointF()), shownAt);
+        QVERIFY2(menu->property("opened").toBool(), "the menu shut as the header grew");
     }
 
     // Tab goes from the control above a long list's rows to the first row
