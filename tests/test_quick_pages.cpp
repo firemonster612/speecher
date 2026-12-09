@@ -6780,6 +6780,70 @@ private slots:
         }
     }
 
+    // Once the wheel has moved a long list and it is at rest, only the row
+    // under the pointer standing still looks hovered, though the rows the
+    // list reused take other heights for their entries as it lays them out.
+    void onlyTheRowUnderAStillPointerLooksHoveredAtRest()
+    {
+        ApplicationController controller(true);
+        controller.history()->clear({}, {}, true);
+        const auto forget = qScopeGuard([&controller] { controller.history()->clear({}, {}, true); });
+        controller.settings()->edit([](AppSettings &draft) {
+            draft.history.keeps = HistoryKeep::Text;
+            return true;
+        });
+        QList<HistoryEntry> entries;
+        const QDateTime newest = QDateTime::currentDateTime();
+        const QString long_ = QStringLiteral("A long note that wraps over several lines of the row, ").repeated(4);
+        for (int i = 0; i < 300; ++i) {
+            HistoryEntry entry;
+            entry.stats.finishedAt = newest.addSecs(-60 * (300 - i));
+            entry.stats.words = 2;
+            entry.kept = HistoryKeep::Text;
+            entry.text = (i % 3 == 0 ? long_ : QString()) + QStringLiteral("note %1").arg(i);
+            entries.append(entry);
+        }
+        QVERIFY(controller.history()->addAll(entries));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        main->resize(1100, 600);
+        QTRY_COMPARE(main->height(), 600);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *view = openListPage(main, navigation, QStringLiteral("history"));
+        QVERIFY(view);
+        QVERIFY(wheelBy(main, view, view->height()) > 0);
+        const QPoint pointer = view->mapToScene(QPointF(view->width() * 0.5, view->height() * 0.5)).toPoint();
+        QTest::mouseMove(main, pointer);
+        for (int round = 0; round < 6; ++round) {
+            // Two to seven notches, so the list stops at many places.
+            for (int i = 0; i < 2 + round; ++i) {
+                QWheelEvent wheel(pointer, main->mapToGlobal(QPointF(pointer)), {}, {0, -120}, Qt::NoButton, Qt::NoModifier,
+                                  Qt::NoScrollPhase, false);
+                QGuiApplication::sendEvent(main, &wheel);
+            }
+            QVERIFY(waitForRest(main, view));
+            letSettle();
+            const QList<QQuickItem *> hovered = shownIn(view, [](QQuickItem *item) {
+                return item->objectName().startsWith(u"historyRow_") && item->property("hovered").toBool();
+            });
+            for (QQuickItem *row : hovered) {
+                const QRectF box = row->mapRectToScene(row->boundingRect());
+                QVERIFY2(box.contains(pointer),
+                         qPrintable(QStringLiteral("round %1: %2 looks hovered at %3 to %4, the pointer at %5")
+                                        .arg(round)
+                                        .arg(row->objectName())
+                                        .arg(box.top())
+                                        .arg(box.bottom())
+                                        .arg(pointer.y())));
+            }
+        }
+    }
+
     // A row the list reuses for the open History entry shows its detail
     // whole as it scrolls back into view, rather than growing it in again,
     // and so does a row the list builds afresh for it, as it does with no
