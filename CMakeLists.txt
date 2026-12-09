@@ -1780,10 +1780,11 @@ if(SPEECHER_BUILD_TESTS)
     set_tests_properties(speecher_${suite} PROPERTIES
       ENVIRONMENT "${SPEECHER_TEST_ENVIRONMENT}" TIMEOUT 240)
   endforeach()
-  # Every page in both themes, setup and their states: over 200 s on a
-  # Windows runner by itself, and 475 s beside the other suites.
+  # Every page in both themes, setup and their states, each test opening
+  # the app: about 300 s on a Linux desktop, 520 s on a macOS runner, and
+  # past 720 s on a Windows runner beside the other suites.
   if(TEST speecher_quick_pages)
-    set_tests_properties(speecher_quick_pages PROPERTIES TIMEOUT 720)
+    set_tests_properties(speecher_quick_pages PROPERTIES TIMEOUT 1500)
   endif()
   # Suites run in parallel: test_main.cpp gives each process its own settings
   # and sign-in homes, and each suite its own data folders. These share what

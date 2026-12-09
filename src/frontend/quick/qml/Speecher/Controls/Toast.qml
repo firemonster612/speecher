@@ -10,6 +10,7 @@ import Speecher.Theme
 // allows. Put one in the window, over everything else.
 Item {
     id: toast
+    objectName: "toast"
 
     property bool shown: false
     property var current: ({ text: "", icon: "", tone: "neutral", actionText: "", action: null, actions: [] })
@@ -17,9 +18,10 @@ Item {
     readonly property var _actions: (current.actions && current.actions.length ? current.actions
         : current.actionText ? [{ text: current.actionText, action: current.action }] : []).slice(0, 2)
     readonly property real _maxWidth: Math.min(560, (parent ? parent.width : 600) - Theme.space6 * 2)
-    // The toast's width with its words on one line, and whether the
-    // buttons go under them instead.
-    readonly property real _oneLineWidth: (icon.visible ? icon.width + lead.spacing : 0) + words.implicitWidth
+    // The toast's width with its words on one line once they have rolled
+    // in, and whether the buttons go under them instead. The box eases to
+    // it alongside the words, on the same curve.
+    readonly property real _oneLineWidth: (icon.visible ? icon.width + lead.spacing : 0) + words.restingWidth
         + (buttons.width > 0 ? Theme.space2 + buttons.width : 0) + Theme.space4 * 2
     readonly property bool _wraps: _oneLineWidth > _maxWidth
 
@@ -57,47 +59,54 @@ Item {
         transform: Translate { y: toast.shown ? 0 : 14 * Theme.movement; Behavior on y { Ease { duration: toast.shown ? Theme.slow : Theme.base; curve: toast.shown ? Theme.easeOut : Theme.easeIn } } }
         Behavior on opacity { Ease { duration: toast.shown ? Theme.base : Theme.fast } }
         Behavior on scale { Ease { duration: Theme.slow } }
-        Behavior on width { Ease { duration: Theme.slow } }
-        Behavior on height { Ease { duration: Theme.slow } }
+        // A toast coming in is already the size of its words.
+        Behavior on width { enabled: body.visible; Ease { duration: Theme.slow } }
+        Behavior on height { enabled: body.visible; Ease { duration: Theme.slow } }
 
         Surface { anchors.fill: parent; radius: Theme.radiusLarge }
-        Row {
-            id: lead
-            x: Theme.space4
-            y: toast._wraps ? Theme.space3 : (parent.height - height) / 2
-            spacing: Theme.space2
-            Icon {
-                id: icon
-                visible: toast.current.icon.length > 0
-                name: toast.current.icon
-                size: 16
-                color: toast.current.tone === "neutral" ? Theme.textSecondary : Theme.tone(toast.current.tone)
-                anchors.verticalCenter: toast._wraps ? undefined : parent.verticalCenter
+        // The words and buttons, cut at the box while it eases to a new
+        // size, so they never show outside it.
+        Item {
+            anchors.fill: parent
+            clip: true
+            Row {
+                id: lead
+                x: Theme.space4
+                y: toast._wraps ? Theme.space3 : (parent.height - height) / 2
+                spacing: Theme.space2
+                Icon {
+                    id: icon
+                    visible: toast.current.icon.length > 0
+                    name: toast.current.icon
+                    size: 16
+                    color: toast.current.tone === "neutral" ? Theme.textSecondary : Theme.tone(toast.current.tone)
+                    anchors.verticalCenter: toast._wraps ? undefined : parent.verticalCenter
+                }
+                MorphText {
+                    id: words
+                    text: toast.current.text
+                    variant: "label"
+                    wrap: toast._wraps
+                    width: toast._wraps ? toast._maxWidth - Theme.space4 * 2 - (icon.visible ? icon.width + lead.spacing : 0) : implicitWidth
+                    anchors.verticalCenter: toast._wraps ? undefined : parent.verticalCenter
+                }
             }
-            MorphText {
-                id: words
-                text: toast.current.text
-                variant: "label"
-                wrap: toast._wraps
-                width: toast._wraps ? toast._maxWidth - Theme.space4 * 2 - (icon.visible ? icon.width + lead.spacing : 0) : implicitWidth
-                anchors.verticalCenter: toast._wraps ? undefined : parent.verticalCenter
-            }
-        }
-        Row {
-            id: buttons
-            objectName: "toastActions"
-            x: toast._wraps ? parent.width - width - Theme.space3 : lead.x + lead.implicitWidth + Theme.space2
-            y: toast._wraps ? lead.y + lead.height + Theme.space2 : (parent.height - height) / 2
-            spacing: Theme.space1
-            Repeater {
-                model: toast._actions
-                Button {
-                    id: actionButton
-                    required property var modelData
-                    text: actionButton.modelData.text
-                    variant: "ghost"
-                    size: "small"
-                    onClicked: { if (actionButton.modelData.action) actionButton.modelData.action(); toast.dismiss() }
+            Row {
+                id: buttons
+                objectName: "toastActions"
+                x: toast._wraps ? parent.width - width - Theme.space3 : lead.x + lead.implicitWidth + Theme.space2
+                y: toast._wraps ? lead.y + lead.height + Theme.space2 : (parent.height - height) / 2
+                spacing: Theme.space1
+                Repeater {
+                    model: toast._actions
+                    Button {
+                        id: actionButton
+                        required property var modelData
+                        text: actionButton.modelData.text
+                        variant: "ghost"
+                        size: "small"
+                        onClicked: { if (actionButton.modelData.action) actionButton.modelData.action(); toast.dismiss() }
+                    }
                 }
             }
         }

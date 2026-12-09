@@ -50,7 +50,7 @@ struct sqlite3;
 
 using namespace speecher;
 using speecher::test::findItem;
-using speecher::test::kSettleMs;
+using speecher::test::letSettle;
 using speecher::test::openWindow;
 
 namespace {
@@ -473,7 +473,7 @@ void inScrollSession(int entries, int terms, const std::function<void(ScrollSess
     navigation->go(QStringLiteral("history"));
     QQuickItem *view = nullptr;
     QTRY_VERIFY((view = findItem(main->contentItem(), QStringLiteral("pageScroll"))) && view->property("count").toInt() > 0);
-    QTest::qWait(kSettleMs);
+    letSettle();
     QCOMPARE(history->matches(), entries);
     ScrollSession session{controller, store, sqlite, main, navigation, history, view};
     body(session);
@@ -608,7 +608,7 @@ private slots:
         const auto open = [&](const QString &page) {
             navigation->go(page);
             QTRY_COMPARE(count(QStringLiteral("pageScroll")).first, 1);
-            QTest::qWait(kSettleMs);
+            letSettle();
         };
         for (const char *name : {"home", "history", "writing", "models", "vocabulary"}) {
             const QString page = QString::fromLatin1(name);
@@ -751,7 +751,7 @@ private:
             const auto goSettled = [&](const QString &page) {
                 navigation->go(page);
                 QVERIFY(QTest::qWaitFor(alone, 5000));
-                QTest::qWait(kSettleMs);
+                letSettle();
             };
             const auto timeOpening = [&](const QString &name, const std::function<void()> &prepare,
                                          const std::function<void()> &open, const std::function<bool()> &done) {
@@ -818,7 +818,7 @@ private:
             // The page left behind keeps its scroll view until its
             // transition ends; take the new page's only once it is alone.
             QTRY_COMPARE(scrollViews(main).size(), 1);
-            QTest::qWait(kSettleMs);
+            letSettle();
             view = scrollViews(main).value(0);
             QVERIFY(view);
             QVERIFY2(view->property("contentHeight").toReal() > view->height(), name);
@@ -847,7 +847,7 @@ private:
             QTest::qWait(25);
         }
         QTRY_VERIFY(atScrollEdge(view, -1) && !view->property("moving").toBool());
-        QTest::qWait(kSettleMs);
+        letSettle();
         QQuickItem *search = findItem(main->contentItem(), QStringLiteral("vocabularySearch"));
         QVERIFY(search);
         QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, search->mapToScene(search->boundingRect().center()).toPoint());

@@ -67,25 +67,34 @@ Item {
     // the jump bar's sections light.
     readonly property int _revealGap: 90
 
-    // Scrolls so item sits near the top of the view, for search jumps, and
-    // returns where it scrolls to.
+    // Scrolls so item sits near the top of the view, for search jumps and
+    // the jump bar. On the way it follows the item as the page still places
+    // its content, as one just opened does. The jump bar then lights where
+    // it lands, not a link pressed before.
     function reveal(item) {
-        const flick = flickable
-        const p = item.mapToItem(flick.contentItem, 0, 0)
-        const to = Math.max(flick.originY, Math.min(p.y - _revealGap, flick.originY + flick.contentHeight - flick.height))
+        _jumped = -1
+        _revealed = item
+        _revealFrom = flickable.contentY
         // Under reduced motion the page jumps there.
-        if (Theme.movement === 0) flick.contentY = to
-        else {
-            scrollTo.to = to
-            scrollTo.restart()
-        }
-        return to
+        if (Theme.movement === 0) flickable.contentY = _revealTo()
+        else scrollTo.restart()
     }
+    property Item _revealed: null
+    property real _revealFrom
+    // How far the scroll has come from _revealFrom to the item, 0 to 1.
+    property real _revealDone
+    function _revealTo() {
+        const flick = flickable
+        const p = _revealed.mapToItem(flick.contentItem, 0, 0)
+        return Math.max(flick.originY, Math.min(p.y - _revealGap, flick.originY + flick.contentHeight - flick.height))
+    }
+    on_RevealDoneChanged: if (_revealed) flickable.contentY = _revealFrom + (_revealTo() - _revealFrom) * _revealDone
+    Ease { id: scrollTo; objectName: "revealScroll"; target: page; property: "_revealDone"; from: 0; to: 1; duration: Theme.page; curve: Theme.easeInOut }
 
     // The section in view: the last whose top has reached where reveal()
     // puts it, or the last of all once the page can scroll no further. One
-    // pressed stays lit while the page scrolls to it and until it scrolls
-    // on, as a short section at the end may not reach that far.
+    // pressed stays lit while the page scrolls to it and until the person
+    // scrolls on, as a short section at the end may not reach that far.
     readonly property int _inView: {
         const flick = flickable
         if (_jumped >= 0) return _jumped
@@ -95,23 +104,14 @@ Item {
         return lit
     }
     property int _jumped: -1
-    property real _jumpedTo
-    property bool _arrived
     function _jumpTo(i) {
-        _jumpedTo = reveal(jumps[i].target)
-        _arrived = Math.abs(flickable.contentY - _jumpedTo) < 1
+        reveal(jumps[i].target)
         _jumped = i
     }
-    Connections {
-        target: page.jumps.length ? page.flickable : null
-        function onContentYChanged() {
-            if (page._jumped < 0) return
-            if (Math.abs(page.flickable.contentY - page._jumpedTo) < 1) page._arrived = true
-            else if (page._arrived) page._jumped = -1
-        }
-    }
-
-    Ease { id: scrollTo; target: page.flickable; property: "contentY"; duration: Theme.page; curve: Theme.easeInOut }
+    // The person scrolling on unlights it: the wheel or touchpad, a scroll
+    // bar, or a touch drag, each hooked where the page scrolls. The page
+    // moving as it lays out again, its content above changing height or its
+    // end moving up as the window grows, scrolls nobody anywhere.
 
     // The page's content, which the Flickable holds, or the list's header.
     Item {
@@ -196,9 +196,13 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         // A mouse drags nothing on a desktop; touch still does.
         acceptedButtons: Qt.NoButton
-        WheelScroll {}
+        WheelScroll { onScrolled: page._jumped = -1 }
+        onMovementStarted: page._jumped = -1
         clip: true
-        T.ScrollBar.vertical: ScrollBar { id: plainBar }
+        T.ScrollBar.vertical: ScrollBar {
+            id: plainBar
+            onPressedChanged: if (pressed) page._jumped = -1
+        }
     }
 
     ListView {
@@ -208,9 +212,13 @@ Item {
         objectName: visible ? "pageScroll" : ""
         boundsBehavior: Flickable.StopAtBounds
         acceptedButtons: Qt.NoButton
-        WheelScroll {}
+        WheelScroll { onScrolled: page._jumped = -1 }
+        onMovementStarted: page._jumped = -1
         clip: true
-        T.ScrollBar.vertical: ScrollBar { id: listBar }
+        T.ScrollBar.vertical: ScrollBar {
+            id: listBar
+            onPressedChanged: if (pressed) page._jumped = -1
+        }
         // Up and Down belong to the page's controls, not the list.
         keyNavigationEnabled: false
         currentIndex: -1

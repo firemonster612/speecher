@@ -45,7 +45,10 @@ ListView {
     implicitHeight: contentHeight
     height: implicitHeight
     interactive: false
-    Grow on implicitHeight {}
+    Grow on implicitHeight { id: grow }
+    // A row added shows, and takes presses, only as far as the list has
+    // grown, rather than over what follows the list.
+    clip: grow.running
 
     // The rows there on load are simply there.
     RowMotion { id: motion; ready: settle.done }
