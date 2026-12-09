@@ -54,9 +54,8 @@ class QuickAccounts final : public QObject, public HostSingleton<QuickAccounts> 
     // failed request carried have one: the one saved or cleared last, and
     // any whose save still waited when it was asked for.
     Q_PROPERTY(QVariantMap cloudKeyErrors READ cloudKeyErrors NOTIFY secretsChanged)
-    // The cloud speech services whose key, asked to be saved before the
-    // keyring answered for the others', waits for that answer to be saved.
-    Q_PROPERTY(QStringList cloudKeysWaiting READ cloudKeysWaiting NOTIFY secretsChanged)
+    // The cloud speech services whose key a save under way carries.
+    Q_PROPERTY(QStringList cloudKeysSaving READ cloudKeysSaving NOTIFY secretsChanged)
     // The names Settings.values holds for each auth mode, for QML to compare
     // against: { openAi: { auto, codexOauth, codexApiKey, env, settings,
     // cliproxy }, anthropic: { oauth, cliproxy } }.
@@ -77,7 +76,7 @@ public:
     QVariantMap secretErrors() const;
     QVariantMap authModes() const;
     QVariantMap cloudKeyErrors() const;
-    QStringList cloudKeysWaiting() const;
+    QStringList cloudKeysSaving() const;
 
     // Accounts::recheck, renew, saveSecret and clearSecret by id.
     Q_INVOKABLE void recheck(const QString &id);

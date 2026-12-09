@@ -215,9 +215,9 @@ QVariantMap QuickAccounts::cloudKeyErrors() const
     return errors;
 }
 
-QStringList QuickAccounts::cloudKeysWaiting() const
+QStringList QuickAccounts::cloudKeysSaving() const
 {
-    return m_accounts->cloudKeysWaiting();
+    return m_accounts->saving(SecretStore::Secret::CloudSpeechKeys) ? m_accounts->cloudKeyServices() : QStringList();
 }
 
 void QuickAccounts::saveCloudKey(const QString &id, const QString &key)

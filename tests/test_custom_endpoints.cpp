@@ -2909,9 +2909,9 @@ private slots:
 
         accounts.saveCloudKey(groq, QStringLiteral("gsk_1"));
 
-        QCOMPARE(accounts.cloudKeysWaiting(), QStringList{groq});
+        QCOMPARE(accounts.cloudKeysSaving(), QStringList{groq});
         QVERIFY(accounts.cloudKeyErrors().isEmpty());
-        QTRY_VERIFY(accounts.cloudKeysWaiting().isEmpty());
+        QTRY_VERIFY(accounts.cloudKeysSaving().isEmpty());
         if (!privateKeyring()) {
             const QVariantMap error = accounts.cloudKeyErrors().value(groq).toMap();
             QCOMPARE(error.value(QStringLiteral("action")).toString(), QStringLiteral("save"));

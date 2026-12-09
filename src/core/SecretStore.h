@@ -2,6 +2,7 @@
 
 #include <QElapsedTimer>
 #include <QList>
+#include <QMap>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -63,9 +64,6 @@ public:
     // of a secret not in the keyring, else an empty string.
     QString cachedSecret(Secret secret) const;
     bool isSecretKnown(Secret secret) const;
-    // Whether the main thread's keyring read of the secret, which secret()
-    // starts, is under way; readFinished answers it.
-    bool readUnderWay(Secret secret) const;
     // Whether a deletion the keyring refused waits to be retried; the secret
     // reads as empty meanwhile.
     bool deletionPending(Secret secret) const;
@@ -109,9 +107,12 @@ public:
     QString cloudSpeechKey(const QString &serviceId);
     // Asks for the service's key to be key, trimmed, and every other
     // service's to stay; an empty key clears it, and clears the secret once
-    // no service has one. Answers as saveSecret. Nothing while the store
-    // doesn't know the keys it would keep (isSecretKnown), as before the
-    // keyring answers a read: saving then could drop them.
+    // no service has one. Answers as saveSecret. While the store doesn't know
+    // the keys it would keep (isSecretKnown), writing could drop them: a save
+    // then waits for the keyring read it starts, and is written over what
+    // that read finds, or refused for the read's failure (readFailure). A
+    // save asked for meanwhile joins it, replacing its number. Nothing, for a
+    // clear then, or a save when no read can start.
     std::optional<quint64> saveCloudSpeechKey(const QString &serviceId, const QString &key);
 
     QString apiKey();
@@ -133,9 +134,6 @@ signals:
     // own. Also comes, as request 0, when an earlier change of the secret
     // that the settings file didn't save reaches it (saveSecrets).
     void saveFinished(SecretStore::Secret secret, quint64 request, bool cleared, bool stored, const QString &error);
-    // The main thread's keyring read of the secret answered: read when the
-    // store now knows it (isSecretKnown), else readFailure says why not.
-    void readFinished(SecretStore::Secret secret, bool read);
 
 private:
     // Startup migration belongs to the controller, not temporary settings stores.
@@ -231,6 +229,13 @@ private:
     static KeyringAnswer waitForKeyring(Secret secret);
     void deleteKeyringEntry(Secret secret, KeyringDone done);
 
+    // Cloud keys asked to be saved before the keyring answered for the
+    // others' (saveCloudSpeechKey), by service, and the request's number.
+    struct UnreadCloudKeys {
+        QMap<QString, QString> keys;
+        quint64 number = 0;
+    };
+
     SecretState &state(Secret secret) const;
     void cacheValue(Secret secret, const QString &value) const;
     std::optional<QString> readWithoutKeyring(Secret secret) const;
@@ -241,6 +246,8 @@ private:
     void recordKeyringEntry(Secret secret, bool present) const;
     QString writeRefusal() const;
     quint64 save(Secret secret, Request request);
+    void queue(Secret secret, Request request);
+    void saveUnreadCloudKeys();
     void writeNext(Secret secret);
     FileSays fileSays(Secret secret) const;
     bool say(Secret secret, const FileSays &says);
@@ -267,6 +274,7 @@ private:
     QList<std::function<void(bool, const QString &)>> m_removals;
     // The first refusal the removal under way met.
     std::optional<QString> m_removalError;
+    std::optional<UnreadCloudKeys> m_unreadCloudKeys;
     // What afterWrites calls once the writes settle.
     std::function<void()> m_afterWrites;
     mutable std::array<SecretState, size_t(Secret::CloudSpeechKeys) + 1> m_cache;

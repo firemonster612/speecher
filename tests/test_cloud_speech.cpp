@@ -640,18 +640,33 @@ private slots:
         QCOMPARE(SettingsStore().snapshot().speech.cloudKeys.value(QStringLiteral("groq")), QStringLiteral("gsk_1"));
     }
 
-    // While the keyring hasn't answered for the keys, a save that would
-    // write them all is refused rather than dropping the others.
+    // While the keyring hasn't answered for the keys, nothing is written
+    // that would drop the others: a clear is refused, and a save waits for
+    // the read, failing as it does.
     void aKeyIsNotSavedOverKeysNotYetRead()
     {
+        qputenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT", "1");
         SettingsStore settings;
         settings.raw().clear();
         settings.raw().setValue(SettingsKeys::SecretsInKeyring, QStringList{QStringLiteral("cloud-speech-keys")});
-        const auto restore = qScopeGuard([&settings] { settings.raw().remove(SettingsKeys::SecretsInKeyring); });
+        const auto restore = qScopeGuard([&settings] {
+            qunsetenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT");
+            settings.raw().remove(SettingsKeys::SecretsInKeyring);
+        });
         SettingsStore reader;
-        QVERIFY(!reader.secrets()->isSecretKnown(SecretStore::Secret::CloudSpeechKeys));
+        SecretStore *secrets = reader.secrets();
+        QVERIFY(!secrets->isSecretKnown(SecretStore::Secret::CloudSpeechKeys));
+        QSignalSpy finished(secrets, &SecretStore::saveFinished);
 
-        QCOMPARE(reader.secrets()->saveCloudSpeechKey(QStringLiteral("groq"), QStringLiteral("gsk_1")), std::nullopt);
+        QCOMPARE(secrets->saveCloudSpeechKey(QStringLiteral("groq"), {}), std::nullopt);
+        const std::optional<quint64> save = secrets->saveCloudSpeechKey(QStringLiteral("groq"), QStringLiteral("gsk_1"));
+
+        QVERIFY(save);
+        QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(finished.first().at(1).toULongLong(), *save);
+        QCOMPARE(finished.first().at(3).toBool(), false);
+        QVERIFY(finished.first().at(4).toString().startsWith(QStringLiteral("Desktop keyring unavailable")));
+        QVERIFY(!reader.raw().contains(SettingsKeys::CloudSpeechKeys));
         QVERIFY(reader.dictationSnapshot().unreadSecretKeys.contains(SettingsKeys::CloudSpeechKeys));
     }
 

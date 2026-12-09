@@ -26,8 +26,7 @@ Column {
         id: keyRow
         readonly property string error: rows.serviceId in Accounts.cloudKeyErrors
                                         ? Words.secretError(Accounts.cloudKeyErrors[rows.serviceId]) : ""
-        // A key typed before the keyring answered, saved once it does.
-        readonly property bool waiting: Accounts.cloudKeysWaiting.includes(rows.serviceId)
+        readonly property bool waiting: Accounts.cloudKeysSaving.includes(rows.serviceId)
         objectName: "cloudKey"
         title: rows.t.apiKey
         // Saving, or why the last save failed, in place of the link.

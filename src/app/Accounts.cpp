@@ -99,7 +99,6 @@ Accounts::Accounts(SettingsStore &settings, ProviderAvailability &availability, 
 {
     connect(&settings, &SettingsStore::snapshotApplied, this, &Accounts::settingsSaved);
     connect(settings.secrets(), &SecretStore::saveFinished, this, &Accounts::secretSaveFinished);
-    connect(settings.secrets(), &SecretStore::readFinished, this, &Accounts::saveWaitingCloudKeys);
 }
 
 void Accounts::start()
@@ -250,19 +249,7 @@ bool Accounts::clearCloudKey(const QString &serviceId)
 bool Accounts::writeCloudKey(const QString &serviceId, const QString &key)
 {
     const auto secret = SecretStore::Secret::CloudSpeechKeys;
-    SecretStore *secrets = m_settings.secrets();
-    const std::optional<quint64> request = secrets->saveCloudSpeechKey(serviceId, key);
-    if (!request) {
-        // A write now would drop the keys the keyring holds for the others,
-        // so a save waits for the read this starts.
-        secrets->secret(secret);
-        m_cloudKeysWaiting.remove(serviceId);
-        if (!key.isEmpty() && secrets->readUnderWay(secret)) {
-            m_cloudKeysWaiting.insert(serviceId, key);
-            emit secretsChanged();
-            return true;
-        }
-    }
+    const std::optional<quint64> request = m_settings.secrets()->saveCloudSpeechKey(serviceId, key);
     // A save asked for while another waits carries that one's keys too.
     if (!m_saving.contains(secret)) {
         m_cloudKeyServices.clear();
@@ -271,29 +258,13 @@ bool Accounts::writeCloudKey(const QString &serviceId, const QString &key)
     m_cloudKeyServices.append(serviceId);
     if (request) {
         m_saving.insert(secret, *request);
+        emit secretsChanged();
         return true;
     }
-    const QString failure = secrets->readFailure(secret);
+    const QString failure = m_settings.secrets()->readFailure(secret);
     finishWrite(secret, false, !key.isEmpty(),
                 failure.isEmpty() ? QStringLiteral("Speecher has not read your other keys from the keyring yet") : failure);
     return false;
-}
-
-void Accounts::saveWaitingCloudKeys(SecretStore::Secret secret, bool read)
-{
-    if (secret != SecretStore::Secret::CloudSpeechKeys || m_cloudKeysWaiting.isEmpty()) {
-        return;
-    }
-    const QMap<QString, QString> waiting = std::exchange(m_cloudKeysWaiting, {});
-    if (!read) {
-        m_cloudKeyServices = waiting.keys();
-        finishWrite(secret, false, true, m_settings.secrets()->readFailure(secret));
-        return;
-    }
-    for (auto it = waiting.cbegin(); it != waiting.cend(); ++it) {
-        writeCloudKey(it.key(), it.value());
-    }
-    emit secretsChanged();
 }
 
 void Accounts::write(SecretStore::Secret secret, const QString &value)
@@ -325,6 +296,9 @@ void Accounts::secretSaveFinished(SecretStore::Secret secret, quint64 request, b
     noteOtherWrite(secret, cleared, stored, error);
     if (fieldWaited && cleared) {
         emit draftSettled(secret);
+    }
+    if (fieldWaited) {
+        emit secretsChanged();
     }
 }
 

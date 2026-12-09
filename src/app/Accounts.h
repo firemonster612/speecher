@@ -84,15 +84,15 @@ public:
     void clearSecret(SecretStore::Secret secret);
     // Saves or clears one cloud speech service's key in the secret that holds
     // them all (SecretStore::saveCloudSpeechKey), as saveSecret and
-    // clearSecret do. Refused, as a write failure of CloudSpeechKeys, while
-    // the keyring has not answered for the keys it would keep; clearCloudKey
-    // then returns false. A save waits for that answer instead
-    // (cloudKeysWaiting), and fails as the read did.
+    // clearSecret do. A clear is refused, as a write failure of
+    // CloudSpeechKeys, while the keyring has not answered for the keys it
+    // would keep; clearCloudKey then returns false. A save waits for that
+    // answer instead, saving meanwhile, and fails as the read did.
     void saveCloudKey(const QString &serviceId, const QString &key);
     bool clearCloudKey(const QString &serviceId);
-    // The cloud speech services whose key waits for the keyring to answer
-    // for the other services' keys before it is saved, which it then is.
-    QStringList cloudKeysWaiting() const { return m_cloudKeysWaiting.keys(); }
+    // Whether a save or clear a field asked for of the secret waits for the
+    // store's answer.
+    bool saving(SecretStore::Secret secret) const { return m_saving.contains(secret); }
     // The services whose keys the last save or clear of CloudSpeechKeys
     // carried, the last asked for last: those a failure or draftSettled of
     // CloudSpeechKeys is about. A save asked for while another waits carries
@@ -120,9 +120,6 @@ private:
     // with SecretStore::saveFinished.
     void write(SecretStore::Secret secret, const QString &value);
     bool writeCloudKey(const QString &serviceId, const QString &key);
-    // Saves the cloud keys that waited for the keyring's answer, or fails
-    // them as the read failed.
-    void saveWaitingCloudKeys(SecretStore::Secret secret, bool read);
     void secretSaveFinished(SecretStore::Secret secret, quint64 request, bool cleared, bool stored,
                             const QString &error);
     void finishWrite(SecretStore::Secret secret, bool done, bool saved, const QString &error);
@@ -153,9 +150,6 @@ private:
     // number of the request each asked for last (SecretStore::saveSecret).
     QMap<SecretStore::Secret, quint64> m_saving;
     QStringList m_cloudKeyServices;
-    // Keys asked to be saved before the keyring answered for the others', by
-    // service.
-    QMap<QString, QString> m_cloudKeysWaiting;
     // The settings the sign-ins depend on, as last checked.
     QStringList m_signInSettings;
 };
