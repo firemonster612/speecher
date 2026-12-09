@@ -23,11 +23,19 @@ Item {
     width: parent ? parent.width : implicitWidth
     implicitWidth: current ? current.implicitWidth : 0
     implicitHeight: current ? current.implicitHeight : 0
-    Grow on implicitWidth {}
+    Grow on implicitWidth { snapping: switcher._snapping }
     height: implicitHeight
     clip: _moving
-    Grow on height {}
+    Grow on height { snapping: switcher._snapping }
     Settle { id: settle }
+    // Its size is simply there until the window has laid it out once, as a
+    // Reveal's is: one made outside a frame, as a page just opened, may be
+    // laid out only after its Grows have settled.
+    property bool _snapping: true
+    Connections {
+        target: switcher._snapping ? switcher.Window.window : null
+        function onAfterAnimating() { switcher._snapping = false }
+    }
 
     Item {
         id: holder

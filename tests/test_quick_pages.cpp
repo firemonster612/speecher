@@ -456,6 +456,18 @@ bool waitForRest(QQuickWindow *window, QQuickItem *view)
     }, 15000);
 }
 
+// Waits until item holds still in window across a drawn frame, as a page
+// does once it has slid in. False when it is still moving after 15 s.
+bool waitForStill(QQuickWindow *window, QQuickItem *item)
+{
+    return QTest::qWaitFor([&] {
+        const QPointF at = item->mapToScene(QPointF());
+        QSignalSpy drawn(window, &QQuickWindow::frameSwapped);
+        window->update();
+        return drawn.wait(1000) && item->mapToScene(QPointF()) == at;
+    }, 15000);
+}
+
 // Turns the wheel over view, down for a positive distance, until it has
 // scrolled that far or can scroll no further, and returns how far it went
 // once view is at rest. Each round turns it the notches the distance left
@@ -6811,11 +6823,23 @@ private slots:
                                                                                 QStringLiteral("Navigation"));
         QVERIFY(navigation);
         navigation->go(QStringLiteral("history"));
-        // The newest row, once History has loaded and settled.
+        // The newest row, once History has loaded and settled. Once drawn,
+        // it stays where it is in the page as the page slides in: what
+        // lies above it is there from the start, not growing in. Its day's
+        // heading comes with the frame after the first.
         QTRY_VERIFY(findItem(main->contentItem(), QStringLiteral("historyRow_300")));
-        letSettle();
+        QSignalSpy drawn(main, &QQuickWindow::frameSwapped);
+        QTRY_VERIFY(drawn.size() >= 2);
         QQuickItem *row = findItem(main->contentItem(), QStringLiteral("historyRow_300"));
         QVERIFY(row);
+        QQuickItem *page = row;
+        while (page && !page->property("listModel").isValid()) {
+            page = page->parentItem();
+        }
+        QVERIFY(page);
+        const qreal firstDrawn = row->mapToItem(page, QPointF()).y();
+        letSettle();
+        QCOMPARE(row->mapToItem(page, QPointF()).y(), firstDrawn);
         QQuickItem *more = nullptr;
         for (QList<QQuickItem *> items{row}; !items.isEmpty() && !more;) {
             QQuickItem *item = items.takeLast();
@@ -6846,11 +6870,24 @@ private slots:
             hoverTip = child->property("_built").isValid() ? child : hoverTip;
         }
         QVERIFY(hoverTip);
+        // The page slides in as it opens, and More with it, which would
+        // slide it out from under a pointer that came to rest on it.
+        QQuickItem *view = row;
+        while (view && view->objectName() != QLatin1String("pageScroll")) {
+            view = view->parentItem();
+        }
+        QVERIFY(view);
+        QVERIFY(waitForStill(main, more));
         // On a failure, whether hovering flickered, which restarts the tip's
-        // delay each time.
+        // delay each time, and whether the page or its list moved meanwhile,
+        // frame by frame.
         const PropertyTrace trace({{QStringLiteral("hovered"), more, "hovered"},
                                    {QStringLiteral("shown"), hoverTip, "shown"},
-                                   {QStringLiteral("built"), hoverTip, "_built"}});
+                                   {QStringLiteral("built"), hoverTip, "_built"},
+                                   {QStringLiteral("page y"), view->parentItem(), "y"},
+                                   {QStringLiteral("contentY"), view, "contentY"},
+                                   {QStringLiteral("originY"), view, "originY"}},
+                                  main);
         const LastMouseMove pointer(main);
         // The pointer comes onto the row, then onto More. Qt drops a move to
         // where the pointer already is, which an earlier test may have left
