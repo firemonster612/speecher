@@ -1498,8 +1498,11 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(toaster, "show", Q_ARG(QVariant, QStringLiteral("Theme changed")), Q_ARG(QVariant, undo)));
         QQuickItem *actions = findItem(main->contentItem(), QStringLiteral("toastActions"));
         QVERIFY(actions);
-        QTest::qWait(kSettleMs);
         QQuickItem *button = actions->childItems().first();
+        // Pressed once the toast has grown around it: until then the toast
+        // cuts it off, and a press where it doesn't show goes under.
+        QQuickItem *toast = findItem(main->contentItem(), QStringLiteral("toast"));
+        QTRY_VERIFY(toast->boundingRect().contains(button->mapRectToItem(toast, button->boundingRect())));
         QCOMPARE(press(button, middle(button)), 0);
         QTRY_VERIFY(!actions->parentItem()->isVisible());
         QCOMPARE(navigation->dialogPage(), QStringLiteral("general"));
