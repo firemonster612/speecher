@@ -28,7 +28,7 @@ Item {
 
     // Takes its new state at once, with what its content lays out this
     // frame, for content that now shows something else, such as a list's
-    // row reused for another. Reuse.snapWithin calls it.
+    // row reused for another. Reuse.reused calls it.
     function snap() {
         _snapping = true
         for (const ease of [growHeight.animation, growWidth.animation, fade, slideX, slideY]) ease.complete()

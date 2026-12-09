@@ -320,8 +320,10 @@ std::unique_ptr<QQuickItem> tapProbe(QQuickItem *above)
 // apart, the last ten minutes before newest) kept as text, and the
 // Vocabulary with 300 spellings ("Term 000" to "Term 299"). Given an
 // audioFolder, each dictation keeps its own audio file there, so its row
-// offers Play.
-bool seedLongLists(ApplicationController &controller, const QDateTime &newest, const QString &audioFolder = {})
+// offers Play. Given apps, the dictations go into them in no steady turn,
+// so rows the list reuses show other apps.
+bool seedLongLists(ApplicationController &controller, const QDateTime &newest, const QString &audioFolder = {},
+                   const QStringList &apps = {})
 {
     controller.history()->clear({}, {}, true);
     QList<HistoryEntry> entries;
@@ -331,6 +333,9 @@ bool seedLongLists(ApplicationController &controller, const QDateTime &newest, c
         entry.stats.words = 2;
         entry.kept = HistoryKeep::Text;
         entry.text = QStringLiteral("note %1").arg(i);
+        if (!apps.isEmpty()) {
+            entry.stats.appName = apps.at((i + i / 4) % apps.size());
+        }
         if (!audioFolder.isEmpty()) {
             entry.kept = HistoryKeep::Audio;
             entry.audioPath = QDir(audioFolder).filePath(QStringLiteral("%1.m4a").arg(i));
@@ -7341,6 +7346,123 @@ private slots:
         }(), "no Copied tip shows");
     }
 
+    // A wheel turn that comes while a press is held leaves the page where
+    // the press found it, so the menu the press opens stays on its row. On
+    // a Wayland desktop a turn and a press can arrive in one frame of input,
+    // and Qt hands on the press first and the turn after it, the button
+    // still down. A menu the keys open while the page glides goes as the
+    // glide moves the page, rather than ride off with its row.
+    void aWheelTurnedWhileAPressIsHeldLeavesThePageWhereItIs()
+    {
+        ApplicationController controller(true);
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        main->resize(1100, 600);
+        QTRY_COMPARE(main->height(), 600);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *view = openListPage(main, navigation, QStringLiteral("history"));
+        QVERIFY(view);
+        QVERIFY(wheelBy(main, view, view->height() * 2) > view->height());
+        const auto contentY = [view] { return view->property("contentY").toReal(); };
+        const auto menuOf = [](QQuickItem *opener) {
+            for (QObject *object : opener->findChildren<QObject *>()) {
+                if (object->inherits("QQuickPopup") && !object->inherits("QQuickToolTip")) {
+                    return object;
+                }
+            }
+            return static_cast<QObject *>(nullptr);
+        };
+        const QList<QQuickItem *> mores = shownIn(view, [view](QQuickItem *item) {
+            return item->property("tooltip") == QStringLiteral("More")
+                && item->mapToItem(view, QPointF()).y() > view->height() * 0.4;
+        });
+        QVERIFY(mores.size() >= 2);
+
+        QQuickItem *more = mores.first();
+        const QPoint at = more->mapToScene(more->boundingRect().center()).toPoint();
+        QTest::mouseMove(main, at);
+        letSettle();
+        const qreal from = contentY();
+        QTest::mousePress(main, Qt::LeftButton, Qt::NoModifier, at);
+        QWheelEvent turn(at, main->mapToGlobal(at), {}, {0, -360}, Qt::LeftButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QGuiApplication::sendEvent(main, &turn);
+        QTest::mouseRelease(main, Qt::LeftButton, Qt::NoModifier, at);
+        QVERIFY(waitForRest(main, view));
+        QVERIFY2(std::abs(contentY() - from) < 1, qPrintable(QStringLiteral("the page went from %1 to %2").arg(from).arg(contentY())));
+        QObject *menu = menuOf(more);
+        QVERIFY(menu);
+        QTRY_VERIFY2(menu->property("opened").toBool(), "the press opened no menu");
+        QTest::keyClick(main, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        more = mores.last();
+        more->forceActiveFocus(Qt::TabFocusReason);
+        QVERIFY(waitForRest(main, view));
+        const QPointF over = view->mapToScene(QPointF(view->width() * 0.3, view->height() * 0.5));
+        QWheelEvent notch(over, main->mapToGlobal(over), {}, {0, -120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QGuiApplication::sendEvent(main, &notch);
+        QTest::keyClick(main, Qt::Key_Space);
+        // A row builds its menu as it first opens it.
+        menu = menuOf(more);
+        QVERIFY2(menu, "Space opened no menu");
+        QVERIFY(waitForRest(main, view));
+        QVERIFY2(contentY() > from + 1, "the notch did not glide the page");
+        QTRY_VERIFY2(!menu->property("visible").toBool(), "the menu rode off with its row as the page glided");
+    }
+
+    // A wheel turn while History's header eases shut, as the count of
+    // matches goes once the search is cleared and the list has its
+    // entries again, scrolls the page as far as any turn does, though the
+    // list moves the view with its header.
+    void theWheelScrollsWhileAListsHeaderEasesShut()
+    {
+        ApplicationController controller(true);
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *view = openListPage(main, navigation, QStringLiteral("history"));
+        QVERIFY(view);
+        QQuickItem *search = findItem(main->contentItem(), QStringLiteral("historySearch"));
+        QVERIFY(search);
+        search->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(main, Qt::Key_E);
+        QVERIFY(waitForRest(main, view));
+        letSettle();
+        const auto fromTop = [view] { return view->property("contentY").toReal() - view->property("originY").toReal(); };
+        auto *results = view->property("model").value<QAbstractItemModel *>();
+        QVERIFY(results);
+        QSignalSpy listed(results, &QAbstractItemModel::modelReset);
+
+        QTest::keyClick(main, Qt::Key_Escape);
+        QVERIFY(listed.wait());
+        // The list lays out its new entries from its top in the frame after.
+        QSignalSpy drawn(main, &QQuickWindow::frameSwapped);
+        QVERIFY(drawn.wait());
+        const qreal origin = view->property("originY").toReal();
+        const qreal before = fromTop();
+        const QPointF over = view->mapToScene(QPointF(view->width() * 0.5, view->height() * 0.6));
+        QWheelEvent turn(over, main->mapToGlobal(over), {}, {0, -360}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QGuiApplication::sendEvent(main, &turn);
+        QVERIFY(waitForRest(main, view));
+        QVERIFY2(view->property("originY").toReal() != origin, "the header had stopped easing before the turn");
+        const QObject *wheelScroll = scrollers(view).value(0)->parent();
+        const qreal turned = 3 * wheelScroll->property("wheelLines").toReal() * wheelScroll->property("lineHeight").toReal();
+        QVERIFY2(std::abs(fromTop() - before - turned) < 1,
+                 qPrintable(QStringLiteral("the turn scrolled %1 of %2").arg(fromTop() - before).arg(turned)));
+    }
+
     // A menu opened with the keys on a row the page is still bringing into
     // view, as Down brings the next row up under the top, stays open: the
     // page moving by itself is nobody scrolling it.
@@ -7830,12 +7952,14 @@ private slots:
     }
 
     // A History row the list reuses shows nothing of the entry it showed
-    // before: no Copy tick from a copy a moment ago, and no hover look
-    // where the pointer no longer is.
+    // before: no Copy tick from a copy a moment ago, no hover look where the
+    // pointer no longer is, and no colour of its app's badge, which eases
+    // as the app changes.
     void aReusedRowShowsNothingOfItsLastEntry()
     {
         ApplicationController controller(true);
-        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime(), {},
+                              {QStringLiteral("Slack"), QStringLiteral("Firefox"), QStringLiteral("Konsole")}));
         TrayIcon tray(&controller);
         QuickFrontEnd ui(&controller, &tray);
         ui.showMainWindow();
@@ -7906,12 +8030,30 @@ private slots:
         const QPoint pointer = centre(copyOf(shown.at(2)));
         QTest::mouseMove(main, pointer);
         QTRY_VERIFY(shown.at(2)->property("hovered").toBool());
+        // A shown badge that is not its own app's colour, or "": each has
+        // that colour from the frame it shows.
+        const auto wrongBadge = [&] {
+            for (QQuickItem *row : shownRows()) {
+                for (QQuickItem *badge : within(row, "_ink")) {
+                    const QColor wanted = badge->property("_imaged").toBool() ? QColor(Qt::transparent)
+                                                                              : badge->property("_ink").value<QColor>();
+                    const QColor shows = badge->property("color").value<QColor>();
+                    if (shows != wanted) {
+                        return QStringLiteral("%1's badge for %2 shows %3, not %4")
+                            .arg(row->objectName(), badge->property("name").toString(), shows.name(), wanted.name());
+                    }
+                }
+            }
+            return QString();
+        };
         const qreal from = view->property("contentY").toReal();
         for (int i = 0; i < 100 && view->property("contentY").toReal() - from < view->height() * 3; ++i) {
             QWheelEvent wheel(pointer, main->mapToGlobal(QPointF(pointer)), {}, {0, -960}, Qt::NoButton,
                               Qt::NoModifier, Qt::NoScrollPhase, false);
             QGuiApplication::sendEvent(main, &wheel);
             QTest::qWait(16);
+            const QString wrong = wrongBadge();
+            QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
         }
         // Once the list is at rest and a frame has shown it there: Qt moves
         // hover for a pointer standing still only as it draws a frame after
@@ -7919,6 +8061,8 @@ private slots:
         QVERIFY(waitForRest(main, view));
         letSettle();
         QVERIFY(view->property("contentY").toReal() - from >= view->height() * 3);
+        const QString wrong = wrongBadge();
+        QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
         for (QQuickItem *row : shownRows()) {
             if (QQuickItem *copy = copyOf(row); copy && !copied.contains(row->objectName())) {
                 QVERIFY2(!copy->property("_done").toBool(), qPrintable(row->objectName()));

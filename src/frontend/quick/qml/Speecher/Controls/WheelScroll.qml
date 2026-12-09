@@ -17,8 +17,9 @@ Item {
     property Flickable flickable: null
     // The person scrolled the view: the wheel or a touchpad, its scroll bar
     // or a touch drag, as opposed to something else placing it, such as a
-    // page bringing what has focus into view. A glide or a coast after says
-    // nothing more.
+    // page bringing what has focus into view. Its glide or coast says it
+    // again with each frame it moves the view, so a menu the keys open as
+    // the view glides goes too.
     signal scrolled()
 
     // How long momentum takes to fade to about a third of its speed, in
@@ -60,15 +61,27 @@ Item {
     }
 
     // A press anywhere in the view stops a glide or a coast where it is, as
-    // on every desktop, and goes on to what it pressed.
-    PointHandler {
-        acceptedButtons: Qt.AllButtons
-        onActiveChanged: if (active) scroll._stop()
+    // on every desktop, and goes on to what it pressed. While it is held the
+    // wheel leaves the view there: Wayland can send a turn and a press in
+    // one frame of input, which Qt hands on press first, and the turn would
+    // glide the page off from under the press and carry off the menu it
+    // opens. The handler that watches presses also takes a turn while the
+    // button is held, and leaves it unaccepted, which would hand it on to
+    // the Flickable's own scrolling; on an item over this one it sees the
+    // turn first, and the wheel's handler here has the last word.
+    Item {
+        anchors.fill: parent
+        PointHandler {
+            id: held
+            acceptedButtons: Qt.AllButtons
+            onActiveChanged: if (active) scroll._stop()
+        }
     }
 
     property real _velocity: 0          // px/s, positive scrolls down
     property real _glideTo: NaN         // where a wheel step is heading
     property real _placedY: NaN         // where this last put contentY
+    property real _placedOrigin: NaN    // the view's originY then
     property var _samples: []           // recent touchpad moves: { at, dy }
 
     function _owner(item) {
@@ -82,8 +95,11 @@ Item {
     }
     function _place(y) {
         const clamped = Math.max(_top(), Math.min(_bottom(), y))
+        const moved = clamped !== flickable.contentY
         flickable.contentY = clamped
         _placedY = clamped
+        _placedOrigin = flickable.originY
+        if (moved) scrolled()
         return clamped === y
     }
     function _stop() {
@@ -102,6 +118,11 @@ Item {
         acceptedModifiers: Qt.NoModifier
         enabled: scroll.flickable !== null
         onWheel: event => {
+            if (held.active) {
+                scroll._stop()
+                event.accepted = true
+                return
+            }
             // Only a touchpad reports scroll phases; a wheel, even one that
             // also reports pixels, steps by lines.
             const precise = event.phase !== Qt.NoScrollPhase
@@ -146,6 +167,7 @@ Item {
                 if (isNaN(scroll._glideTo)) {
                     scroll._glideTo = scroll.flickable.contentY
                     scroll._placedY = scroll.flickable.contentY
+                    scroll._placedOrigin = scroll.flickable.originY
                 }
                 scroll._glideTo = Math.max(scroll._top(), Math.min(scroll._bottom(), scroll._glideTo + dy))
                 if (Theme.movement === 0) {
@@ -171,6 +193,15 @@ Item {
         running: scroll._velocity !== 0 || !isNaN(scroll._glideTo)
         onTriggered: {
             const dt = frameTime / Theme.timeScale
+            // What lies above the view changed height, as a list's header
+            // does as it eases open or shut, and the list moved the view
+            // with it: go on from there, as far as the step had left.
+            const shift = scroll.flickable.originY - scroll._placedOrigin
+            if (shift !== 0 && Math.abs(scroll.flickable.contentY - scroll._placedY - shift) <= 0.5) {
+                scroll._placedY += shift
+                scroll._glideTo += shift
+            }
+            scroll._placedOrigin = scroll.flickable.originY
             // Something else moved the view (a scroll bar drag, a jump to a
             // search result): let it.
             if (!isNaN(scroll._placedY) && Math.abs(scroll.flickable.contentY - scroll._placedY) > 0.5) {
