@@ -33,7 +33,10 @@ Item {
         _snapping = true
         for (const ease of [growHeight.animation, growWidth.animation, fade, slideX, slideY]) ease.complete()
     }
-    property bool _snapping: false
+    // It also takes its state at once until the window has laid it out
+    // once: one made outside a frame, as a list's row built as the list
+    // scrolls, may be laid out only after its Grows have settled.
+    property bool _snapping: true
     Connections {
         target: reveal._snapping ? reveal.Window.window : null
         function onAfterAnimating() { reveal._snapping = false }

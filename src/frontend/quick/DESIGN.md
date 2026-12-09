@@ -802,7 +802,7 @@ Layout and rows:
 - `RowList { values; keyOf; entry(key); first }`: a non-scrolling list of rows that animates adds, removes and moves. Delegates take `required property string key`, read `list.entry(key)` (still there while a row fades out) and set `first: index === 0 && list.first`.
 - `KeyedRows { values; keyOf; scopeOf; entry(key) }`: the model under a RowList, and under a page's long list: a new `values` array inserts, removes and moves rows by key instead of resetting them, and a new scope lists them afresh. `RowMotion` holds the motion both lists give their rows.
 - `Disclosure { title; help; trailingText; open; highlight() }`: a row that opens to more rows.
-- `Reveal { open; sideways }`: content that opens and closes in place. Rows inside draw their divider unless the Reveal starts its card, so no `first: false` is needed.
+- `Reveal { open; sideways }`: content that opens and closes in place. It takes its state at once until its window has laid it out once, so one built open, as a long list's row for an open entry, shows whole. Rows inside draw their divider unless the Reveal starts its card, so no `first: false` is needed.
 - `Switcher { currentIndex }`: one of several views, sliding between them. `width: implicitWidth` sizes it to the current view, for buttons that swap in a row.
 - `FormField { label; help }`: a label and help around one input in a form.
 - `SidePanel { title; status; statusTone; iconName; closeText; headerActions; open(); close(); reveal(item); closed() }`: a panel over the right of a page, in `Page.overlay`, with its own scrolling content. `open()` moves focus into it; closing gives focus back.

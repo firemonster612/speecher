@@ -6361,7 +6361,9 @@ private slots:
     }
 
     // A row the list reuses for the open History entry shows its detail
-    // whole as it scrolls back into view, rather than growing it in again.
+    // whole as it scrolls back into view, rather than growing it in again,
+    // and so does a row the list builds afresh for it, as it does with no
+    // row set aside to reuse.
     void aReusedRowShowsTheOpenEntryWhole()
     {
         ApplicationController controller(true);
@@ -6423,18 +6425,38 @@ private slots:
             view->setProperty("contentY", view->property("contentY").toReal() + by);
             QTest::qWait(20);
         };
-        for (int i = 0; i < 15; ++i) {
-            step(view->height() * 0.8);
-        }
-        letSettle();
-        QVERIFY(!detail());
-        for (int i = 0; i < 40 && view->property("contentY").toReal() > view->property("originY").toReal(); ++i) {
-            step(-view->height() * 0.3);
-            if (QQuickItem *shown = detail()) {
-                QCOMPARE(shown->height(), whole);
+        for (const bool reuse : {true, false}) {
+            view->setProperty("reuseItems", reuse);
+            for (int i = 0; i < 15; ++i) {
+                step(view->height() * 0.8);
             }
+            letSettle();
+            QVERIFY(!detail());
+            // The rows the list holds now, shown or set aside.
+            QSet<QQuickItem *> held;
+            for (QQuickItem *item : view->property("contentItem").value<QQuickItem *>()->childItems()) {
+                held.insert(item);
+            }
+            for (int i = 0; i < 40 && view->property("contentY").toReal() > view->property("originY").toReal(); ++i) {
+                step(-view->height() * 0.3);
+                if (QQuickItem *shown = detail()) {
+                    QQuickItem *listed = shown;
+                    while (listed->parentItem() != view->property("contentItem").value<QQuickItem *>()) {
+                        listed = listed->parentItem();
+                    }
+                    QVERIFY2(qFuzzyCompare(shown->height(), whole),
+                             qPrintable(QStringLiteral("%1, a row %2 for entry %3: its detail %4 of %5 high, open %6, moving %7")
+                                            .arg(reuse ? QStringLiteral("reusing") : QStringLiteral("building afresh"),
+                                                 held.contains(listed) ? QStringLiteral("held before") : QStringLiteral("built now"))
+                                            .arg(listed->property("entry").toMap().value(QStringLiteral("id")).toLongLong())
+                                            .arg(shown->height())
+                                            .arg(whole)
+                                            .arg(shown->property("open").toBool())
+                                            .arg(shown->property("moving").toBool())));
+                }
+            }
+            QVERIFY(detail());
         }
-        QVERIFY(detail());
     }
 
     // Vocabulary keeps its place while its entries change under the view:
