@@ -10,7 +10,8 @@ import Speecher.Wording
 // while it can't run, Check again while no check has vouched for its
 // sign-in, and under it its own choices (ServiceChoiceRow).
 // Reordering, adding and removing save the order at once; a service always
-// stays.
+// stays. Speech offers every cloud service, as Models' Add a service does,
+// and one added without its key opens its Fix sheet on the key field.
 Column {
     id: list
 
@@ -20,7 +21,8 @@ Column {
     // and their states show.
     property bool choicesShown: true
     readonly property var spec: Schema.row(ModelText.orderRow(role))
-    readonly property var services: role === "speech" ? Models.speechServices : Models.refinementProviders
+    readonly property var services: role === "speech" ? Models.speechServices.concat(ModelsCatalog.otherClouds)
+                                                      : Models.refinementProviders
 
     width: parent ? parent.width : implicitWidth
 
@@ -42,7 +44,11 @@ Column {
         moveUpText: Words.moveUp
         moveDownText: Words.moveDown
         removeText: Words.remove
-        onEdited: ids => Settings.set(list.spec.id, ids.map(id => ModelText.entry(list.role, id)))
+        onEdited: ids => {
+            const added = ModelText.cloud(ids.find(id => !ModelText.order(list.role).includes(id)))
+            Settings.set(list.spec.id, ids.map(id => ModelText.entry(list.role, id)))
+            if (added && !added.keySaved) sheet.openFor(list.role, added.id)
+        }
         rowControl: Component {
             Row {
                 id: actions

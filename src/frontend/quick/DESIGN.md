@@ -513,7 +513,9 @@ Choosing:
   own server, and choosing one opens its panel, where saving a key adds it.
   Setup's steps put services in order with `ServiceOrderList`: each service
   first to last with its status, its own choices under it
-  (`ServiceChoiceRow`) and a Fix while it can't run.
+  (`ServiceChoiceRow`) and a Fix while it can't run. Its Add a service
+  offers every cloud service too, by name after the rest, and one added
+  without a key opens its Fix sheet on the key field.
 - A value a narrower place may change (an App's or App Type's, a Writing
   Profile's first services, one Transcribe batch's) is an `InheritSelect`
   whose first option is the wider place's value, "Same as <place>

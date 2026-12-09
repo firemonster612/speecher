@@ -441,6 +441,33 @@ qreal wheelBy(QQuickWindow *window, QQuickItem *view, qreal distance)
     return view->property("contentY").toReal() - from;
 }
 
+// Scrolls the view item is in so its middle is in the middle of the view,
+// as far as the view goes, then clicks there in window as a person does.
+void clickInView(QQuickWindow *window, QQuickItem *item)
+{
+    QVERIFY(item && item->isVisible());
+    for (QQuickItem *p = item->parentItem(); p; p = p->parentItem()) {
+        if (p->inherits("QQuickFlickable")) {
+            const auto *content = p->property("contentItem").value<QQuickItem *>();
+            const qreal origin = p->property("originY").toReal();
+            const qreal end = std::max(origin, origin + p->property("contentHeight").toReal() - p->height());
+            const qreal y = item->mapToItem(content, QPointF(0, item->height() / 2)).y();
+            p->setProperty("contentY", std::clamp(y - p->height() / 2, origin, end));
+            break;
+        }
+    }
+    letSettle();
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+}
+
+// Types text into window a key at a time, as a person does.
+void typeKeys(QWindow *window, const char *text)
+{
+    for (const char *key = text; *key; ++key) {
+        QTest::keyClick(window, *key);
+    }
+}
+
 // Whether item shows whole in view's height.
 bool insideView(QQuickItem *item, QQuickItem *view)
 {
@@ -3577,19 +3604,7 @@ private slots:
         // Presses item at its middle, scrolled into the panel's view, and
         // checks the page under the panel saw none of it.
         const auto press = [&](QQuickItem *item) {
-            QVERIFY(item && item->isVisible());
-            for (QQuickItem *p = item->parentItem(); p; p = p->parentItem()) {
-                if (p->inherits("QQuickFlickable")) {
-                    const auto *content = p->property("contentItem").value<QQuickItem *>();
-                    const qreal origin = p->property("originY").toReal();
-                    const qreal end = std::max(origin, origin + p->property("contentHeight").toReal() - p->height());
-                    const qreal y = item->mapToItem(content, QPointF(0, item->height() / 2)).y();
-                    p->setProperty("contentY", std::clamp(y - p->height() / 2, origin, end));
-                    break;
-                }
-            }
-            letSettle();
-            QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+            clickInView(main, item);
             QTest::qWait(150);
             QCOMPARE(probe->property("taps").toInt(), 0);
             QVERIFY(panel->property("shown").toBool());
@@ -3869,15 +3884,17 @@ private slots:
         }
         QMetaObject::invokeMethod(search, "close");
 
-        QQuickItem *panel = openServicePanel(main, navigation, QStringLiteral("groq"));
+        QQuickItem *panel QStringLiteral("groq"));
         QVERIFY(panel);
         QCOMPARE(panel->property("title").toString(), QStringLiteral("Groq"));
         QTRY_VERIFY(findItem(panel, QStringLiteral("cloudKeyField")));
     }
 
-    // The setup assistant's speech services offer a cloud service once it
-    // is added, and none of the others.
-    void setupOffersOnlyAddedCloudServices()
+    // The setup assistant's Add a service offers every cloud service, as
+    // Models' does. Choosing one with no key puts it in setup's order and
+    // opens its Fix sheet on the key field, where the key typed saves.
+    // Welcome counts a cloud service with a saved key as a sign-in found.
+    void setupAddsAnyCloudServiceWithItsKey()
     {
         ApplicationController controller(true);
         TrayIcon tray(&controller);
@@ -3886,21 +3903,52 @@ private slots:
         QQuickWindow *setup = openWindow("SetupAssistant");
         QVERIFY(setup);
         QVERIFY(QTest::qWaitForWindowExposed(setup));
-        QVERIFY(saveCloudKey(setup, QStringLiteral("groq")));
+        QVERIFY(saveCloudKey(setup, QStringLiteral("deepgram")));
+        QTRY_VERIFY(findItem(setup->contentItem(), QStringLiteral("signInFound_deepgram")));
+
         const QJSValue steps = setup->property("steps").value<QJSValue>();
         for (int step = 0; step < steps.property(QStringLiteral("length")).toInt(); ++step) {
             if (steps.property(step).property(QStringLiteral("id")).toString() == QStringLiteral("transcription")) {
                 setup->setProperty("step", step);
             }
         }
-        QObject *order = nullptr;
-        QTRY_VERIFY((order = findItem(setup->contentItem(), QStringLiteral("speechServiceOrder"))));
+        QQuickItem *order = nullptr;
+        QQuickItem *add = nullptr;
+        QTRY_VERIFY((order = findItem(setup->contentItem(), QStringLiteral("speechServiceOrder")))
+                    && (add = findItem(order, QStringLiteral("speechServiceOrderAdd"))) && add->isVisible());
         QStringList offered;
-        for (const QVariant &option : order->property("options").value<QJSValue>().toVariant().toList()) {
+        for (const QVariant &option : add->property("options").value<QJSValue>().toVariant().toList()) {
             offered.append(option.toMap().value(QStringLiteral("id")).toString());
         }
-        QVERIFY2(offered.contains(QStringLiteral("groq")), qPrintable(offered.join(u',')));
-        QVERIFY(!offered.contains(QStringLiteral("deepgram")));
+        for (const char *id : {"assemblyai", "azure-openai", "azure-speech", "cohere", "deepgram", "deepinfra", "elevenlabs", "gemini",
+                               "groq", "mistral", "openai-api", "openrouter", "speechmatics", "together", "xai"}) {
+            QVERIFY2(offered.contains(QLatin1String(id)), qPrintable(offered.join(u',')));
+        }
+
+        letSettle();
+        clickInView(setup, add);
+        auto *menu = add->property("popup").value<QObject *>();
+        QTRY_VERIFY(menu->property("opened").toBool());
+        auto *list = menu->property("contentItem").value<QQuickItem *>();
+        const int groq = int(offered.indexOf(QStringLiteral("groq")));
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, groq), Q_ARG(int, 1)));
+        letSettle();
+        QQuickItem *entry = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, groq)));
+        QVERIFY(entry && entry->isVisible());
+        QTest::mouseClick(setup, Qt::LeftButton, Qt::NoModifier, entry->mapToScene(QPointF(entry->width() / 2, entry->height() / 2)).toPoint());
+
+        QTRY_VERIFY(order->property("ids").toStringList().contains(QStringLiteral("groq")));
+        QObject *sheet = nullptr;
+        // The sheet is the order list's, beside it in ServiceOrderList.
+        QTRY_VERIFY((sheet = order->parentItem()->findChild<QObject *>(QStringLiteral("fixSheet"))) && sheet->property("opened").toBool());
+        QQuickItem *key = nullptr;
+        QTRY_VERIFY((key = findItem(sheet->property("contentItem").value<QQuickItem *>(), QStringLiteral("cloudKeyField")))
+                    && key->hasActiveFocus());
+        typeKeys(setup, "gsk_test");
+        QTest::keyClick(setup, Qt::Key_Return);
+        QTRY_VERIFY(cloudService(setup, QStringLiteral("groq")).value(QStringLiteral("keySaved")).toBool());
+        QVERIFY(order->property("ids").toStringList().contains(QStringLiteral("groq")));
     }
 
     void setupsServicesLinkReturnsToSetup_data()
@@ -7650,6 +7698,14 @@ private slots:
         for (int step = 0; step < count; ++step) {
             const QString id = info.property(step).property(QStringLiteral("id")).toString();
             steps.append({QStringLiteral("setup step %1 %2").arg(step).arg(id), [setup, step] { setup->setProperty("step", step); }});
+            // Add a service open, every cloud service among its choices.
+            if (id == QLatin1String("transcription")) {
+                steps.append({QStringLiteral("setup step %1 add a service").arg(step), [setup] {
+                                  QQuickItem *add = findItem(setup->contentItem(), QStringLiteral("speechServiceOrderAdd"));
+                                  clickInView(setup, add);
+                                  QTRY_VERIFY(add->property("popup").value<QObject *>()->property("opened").toBool());
+                              }});
+            }
         }
         runSteps(steps, setup);
     }

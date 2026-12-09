@@ -7,12 +7,15 @@ import Speecher.Wording
 import Speecher.App
 
 // What Speecher does, shown as the shortcut that starts it, then the
-// sign-ins it already found on this computer.
+// sign-ins it already found on this computer, a cloud service's saved key
+// among them.
 StepPage {
     id: page
     title: Setup.text.welcomeTitle
 
     readonly property var _found: Accounts.services.filter(s => s.state === "signedIn")
+        .concat(Models.cloudServices.filter(s => s.keySaved).sort(ModelText.byLabel)
+                .map(s => ({ id: s.id, name: s.label, state: "signedIn", stateText: Setup.text.keySaved })))
 
     // The whole idea in one picture: press the shortcut, talk, and the
     // words land where you were typing. Until there is a shortcut, the
@@ -70,13 +73,14 @@ StepPage {
                 values: page._found
                 delegate: SettingRow {
                     id: foundRow
+                    objectName: "signInFound_" + key
                     required property string key
                     required property int index
                     readonly property var service: found.entry(key)
                     first: index === 0 && found.first
                     title: service.name
                     help: Words.signInDetail(service)
-                    StateText { stateId: foundRow.service.state; text: Words.signInStates[foundRow.service.state] }
+                    StateText { stateId: foundRow.service.state; text: foundRow.service.stateText || Words.signInStates[foundRow.service.state] }
                 }
             }
         }

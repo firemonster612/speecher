@@ -44,6 +44,7 @@ var text = {
     welcomeHintCommand: "Once setup is done, run this from a terminal or your own keybinding, speak, and Speecher types what you said.",
     signInsFound: "Sign-ins found on this computer",
     noSignIns: "No sign-ins found yet. The next step helps you choose a service.",
+    keySaved: "API key saved",
     // The Pasting step's verdict once the words get into the app, by the
     // steps on; otherwise Schema.pasting.outcomes says where they end up.
     stepNames: { insert: "Insert", press: "Paste keys", keep: "Clipboard" },
