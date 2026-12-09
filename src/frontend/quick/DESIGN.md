@@ -860,7 +860,7 @@ Helpers:
 
 - `Grow on implicitHeight {}`: a size that eases after its item loads; `snapping` takes values at once.
 - `ScrollWatch { item; active; scrolled() }`: says when the person scrolls a view item lies in while active, as that view's `WheelScroll` says: the page, a side panel, any Flickable holding item with a WheelScroll, but not a list that only lays out rows, such as a `RowList`. It closes a menu or tip opened from item.
-- `WheelScroll { scrolled() }`: wheel and touchpad scrolling for the Flickable it is declared in, with a glide per wheel notch and a coast after a touchpad flick. A press anywhere in the view stops either where it is and goes on to what it pressed. `scrolled()` says the person scrolled the view: the wheel, a touchpad, its scroll bar or a touch drag, never a glide or coast after, nor code placing it.
+- `WheelScroll { scrolled() }`: wheel and touchpad scrolling for the Flickable it is declared in, with a glide per wheel notch and a coast after a touchpad flick. A press anywhere in the view stops either where it is and goes on to what it pressed, and while it is held the wheel leaves the view there. `scrolled()` says the person scrolled the view: the wheel, a touchpad, its scroll bar or a touch drag, and each frame of the glide or coast after, never code placing it.
 - `ScrollBar { persistent }`: `T.ScrollBar.vertical` on a scrolling view. It shows while scrolling; `persistent` keeps a narrow one in view, as `Select` and `Menu` lists do, and their rows end its `gutter` before it.
 - `Caret { edit }`: the blinking pencil caret after a TextEdit's last character, declared inside the edit.
 - `RichText.escape(s)`: text made safe to put in rich text, before adding markup.

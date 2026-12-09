@@ -6182,6 +6182,76 @@ private slots:
         }(), "no Copied tip shows");
     }
 
+    // A wheel turn that comes while a press is held leaves the page where
+    // the press found it, so the menu the press opens stays on its row. On
+    // a Wayland desktop a turn and a press can arrive in one frame of input,
+    // and Qt hands on the press first and the turn after it, the button
+    // still down. A menu the keys open while the page glides goes as the
+    // glide moves the page, rather than ride off with its row.
+    void aWheelTurnedWhileAPressIsHeldLeavesThePageWhereItIs()
+    {
+        ApplicationController controller(true);
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        main->resize(1100, 600);
+        QTRY_COMPARE(main->height(), 600);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *view = openListPage(main, navigation, QStringLiteral("history"));
+        QVERIFY(view);
+        QVERIFY(wheelBy(main, view, view->height() * 2) > view->height());
+        const auto contentY = [view] { return view->property("contentY").toReal(); };
+        const auto menuOf = [](QQuickItem *opener) {
+            for (QObject *object : opener->findChildren<QObject *>()) {
+                if (object->inherits("QQuickPopup") && !object->inherits("QQuickToolTip")) {
+                    return object;
+                }
+            }
+            return static_cast<QObject *>(nullptr);
+        };
+        const QList<QQuickItem *> mores = shownIn(view, [view](QQuickItem *item) {
+            return item->property("tooltip") == QStringLiteral("More")
+                && item->mapToItem(view, QPointF()).y() > view->height() * 0.4;
+        });
+        QVERIFY(mores.size() >= 2);
+
+        QQuickItem *more = mores.first();
+        const QPoint at = more->mapToScene(more->boundingRect().center()).toPoint();
+        QTest::mouseMove(main, at);
+        letSettle();
+        const qreal from = contentY();
+        QTest::mousePress(main, Qt::LeftButton, Qt::NoModifier, at);
+        QWheelEvent turn(at, main->mapToGlobal(at), {}, {0, -360}, Qt::LeftButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QGuiApplication::sendEvent(main, &turn);
+        QTest::mouseRelease(main, Qt::LeftButton, Qt::NoModifier, at);
+        QVERIFY(waitForRest(main, view));
+        QVERIFY2(std::abs(contentY() - from) < 1, qPrintable(QStringLiteral("the page went from %1 to %2").arg(from).arg(contentY())));
+        QObject *menu = menuOf(more);
+        QVERIFY(menu);
+        QTRY_VERIFY2(menu->property("opened").toBool(), "the press opened no menu");
+        QTest::keyClick(main, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        more = mores.last();
+        more->forceActiveFocus(Qt::TabFocusReason);
+        QVERIFY(waitForRest(main, view));
+        const QPointF over = view->mapToScene(QPointF(view->width() * 0.3, view->height() * 0.5));
+        QWheelEvent notch(over, main->mapToGlobal(over), {}, {0, -120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QGuiApplication::sendEvent(main, &notch);
+        QTest::keyClick(main, Qt::Key_Space);
+        // A row builds its menu as it first opens it.
+        menu = menuOf(more);
+        QVERIFY2(menu, "Space opened no menu");
+        QVERIFY(waitForRest(main, view));
+        QVERIFY2(contentY() > from + 1, "the notch did not glide the page");
+        QTRY_VERIFY2(!menu->property("visible").toBool(), "the menu rode off with its row as the page glided");
+    }
+
     // A menu opened with the keys on a row the page is still bringing into
     // view, as Down brings the next row up under the top, stays open: the
     // page moving by itself is nobody scrolling it.
