@@ -113,12 +113,15 @@ FocusScope {
 
     Item {
         id: panel
+        objectName: "settingsPanel"
         // Never larger than the window less a margin, nor smaller than the
-        // list needs.
+        // list needs. Centred, but below the title strip, whose search
+        // field stays clear.
+        readonly property real _top: Theme.titleBarHeight + Theme.space4
         width: Math.max(list.width + 320, Math.min(880, dialog.width - Theme.space8 * 2))
-        height: Math.max(side.needs, Math.min(640, dialog.height - Theme.space8 * 2))
+        height: Math.max(side.needs, Math.min(640, dialog.height - _top - Theme.space4))
         x: (dialog.width - width) / 2
-        y: (dialog.height - height) / 2 + (dialog.shown ? 0 : 12 * Theme.movement)
+        y: Math.max(_top, (dialog.height - height) / 2) + (dialog.shown ? 0 : 12 * Theme.movement)
         scale: dialog.shown ? 1 : Theme.motionScale(0.97)
         Behavior on y { Ease { duration: Theme.slow } }
         Behavior on scale { Ease { duration: Theme.slow } }

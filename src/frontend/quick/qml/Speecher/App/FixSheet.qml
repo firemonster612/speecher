@@ -39,7 +39,10 @@ T.Popup {
     // Templates have no size of their own.
     implicitHeight: implicitContentHeight + topPadding + bottomPadding
     x: parent ? (parent.width - width) / 2 : 0
-    y: parent ? Math.max(Theme.space6, (parent.height - height) / 3) : 0
+    // Below the title strip of the window it opens in, whose frame starts
+    // the window's margin in, so the search field stays clear.
+    readonly property var _window: contentItem.Window.window
+    y: parent ? Math.max((_window ? _window.margin : 0) + Theme.titleBarHeight + Theme.space4, (parent.height - height) / 3) : 0
     padding: Theme.space6
     transformOrigin: Item.Center
 

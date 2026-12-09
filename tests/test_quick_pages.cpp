@@ -1501,6 +1501,63 @@ private slots:
         QCOMPARE(probe->property("taps").toInt(), 0);
     }
 
+    // In a short window the Settings dialog, a fix sheet of each kind and
+    // the search palette's card sit wholly below the title strip, clear of
+    // its search field, and inside the window's frame.
+    void aShortWindowKeepsDialogsBelowTheTitleStrip()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        main->resize(1100, 600);
+        QTRY_COMPARE(main->height(), 600);
+        QTest::qWait(kSettleMs);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QObject *sheet = main->findChild<QObject *>(QStringLiteral("fixSheet"));
+        QObject *palette = main->findChild<QObject *>(QStringLiteral("searchPalette"));
+        QVERIFY(navigation && sheet && palette);
+        const qreal margin = main->property("margin").toReal();
+        const qreal stripBottom = margin + main->property("titleBarHeight").toReal();
+        const auto inPlace = [&](const QRectF &box, const QString &what) {
+            return box.top() > stripBottom && box.bottom() < main->height() - margin
+                ? QString()
+                : QStringLiteral("%1 spans %2 to %3; the strip ends at %4, the frame at %5")
+                      .arg(what).arg(box.top()).arg(box.bottom()).arg(stripBottom).arg(main->height() - margin);
+        };
+        const auto boxOf = [](QQuickItem *item) { return item->mapRectToScene(QRectF(0, 0, item->width(), item->height())); };
+
+        navigation->go(QStringLiteral("general"));
+        QQuickItem *panel = nullptr;
+        QTRY_VERIFY((panel = findItem(main->contentItem(), QStringLiteral("settingsPanel"))));
+        QTest::qWait(kSettleMs);
+        QString wrong = inPlace(boxOf(panel), QStringLiteral("The Settings dialog"));
+        QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
+        navigation->closeDialog();
+        QTest::qWait(kSettleMs);
+
+        for (const QString &service : {QStringLiteral("codex"), QStringLiteral("claude"), QStringLiteral("local"), QStringLiteral("endpoint")}) {
+            QMetaObject::invokeMethod(sheet, "openFor", Q_ARG(QVariant, QStringLiteral("speech")), Q_ARG(QVariant, service));
+            QTest::qWait(kSettleMs);
+            const QRectF box(sheet->property("x").toReal(), sheet->property("y").toReal(), sheet->property("width").toReal(),
+                             sheet->property("height").toReal());
+            wrong = inPlace(box, QStringLiteral("The fix sheet for ") + service);
+            QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
+            QMetaObject::invokeMethod(sheet, "close");
+            QTRY_VERIFY(!sheet->property("visible").toBool());
+        }
+
+        QMetaObject::invokeMethod(palette, "open");
+        palette->setProperty("query", QStringLiteral("a"));
+        QTest::qWait(kSettleMs);
+        QQuickItem *card = findItem(main->contentItem(), QStringLiteral("searchCard"));
+        QVERIFY(card);
+        wrong = inPlace(boxOf(card), QStringLiteral("The search palette"));
+        QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
+    }
+
     // Dragging a row of a Service Order by its grip with a real mouse
     // moves it, in Models' Edit order as in setup's Speech to text step.
     void aRowDraggedByItsGripMovesInTheOrder()
