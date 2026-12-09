@@ -482,7 +482,11 @@ private slots:
             qunsetenv("SPEECHER_HISTORY_SEED");
             qunsetenv("SPEECHER_INSIGHTS_TODAY");
         });
-        ApplicationController controller(true);
+        // A desktop that gives no shortcuts, so Shortcuts leads with the
+        // commands.
+        const auto platform = std::make_shared<RecordingPlatform>();
+        platform->shortcuts = false;
+        ApplicationController controller(true, platform);
         QuickSettings settings(&controller);
         settings.set(QStringLiteral("themeControl"), theme);
         // Orders whose rows show every kind of choice: a named model, a
@@ -612,7 +616,7 @@ private slots:
                           QVERIFY(searchResults(search, QStringLiteral("TODO(enzo)"))
                                       .contains(std::pair{QStringLiteral("vocab:snippet-kate"),
                                                           QStringLiteral("Vocabulary, Your vocabulary")}));
-                          // The test platform gives no shortcuts, so the
+                          // This desktop gives no shortcuts, so the
                           // commands are on the page, not in its fold.
                           QVERIFY(searchResults(search, QStringLiteral("keybinding"))
                                       .contains(std::pair{QStringLiteral("startCommand"), QStringLiteral("Settings › Shortcuts")}));
@@ -2266,9 +2270,7 @@ private slots:
         QFETCH(QString, theme);
         for (const bool gives : {true, false}) {
             const auto platform = std::make_shared<RecordingPlatform>();
-            if (gives) {
-                platform->shortcuts = true;
-            }
+            platform->shortcuts = gives;
             ApplicationController controller(true, platform);
             QuickSettings(&controller).set(QStringLiteral("themeControl"), theme);
             TrayIcon tray(&controller);
