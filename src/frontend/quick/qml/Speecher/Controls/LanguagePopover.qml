@@ -72,9 +72,6 @@ MenuPopup {
 
     width: fitWidth(languages, Math.max(_openerWidth, 280), true)
     implicitHeight: implicitContentHeight + topPadding + bottomPadding
-    // Kept inside the window, over what opened it where there is no room
-    // below.
-    margins: Theme.space2
     // Choosing, it is declared in its button, and a press on the button is
     // the button's to answer, so it toggles rather than closing and opening
     // again. Showing only languages, it is declared in a page or card, so

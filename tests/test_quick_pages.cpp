@@ -52,6 +52,7 @@
 #include <QScopeGuard>
 #include <QSGRendererInterface>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTextDocument>
 #include <QWheelEvent>
@@ -91,12 +92,16 @@ QString captureDir()
 // tall enough that its page shows whole. With the Settings dialog open, its
 // page is the one captured, as the window shows it: the dialog doesn't grow
 // past its size, so its page scrolls instead. A step can set the window's
-// "captureWidth" property for its own capture; the next one is 1100 px wide.
+// "captureWidth" property for its own capture, and "captureHeight" for a
+// window at least that tall; the next one is 1100 by 820.
 void capture(QQuickWindow *window, int index, const QString &step)
 {
     const QVariant asked = window->property("captureWidth");
     const int width = asked.isValid() ? asked.toInt() : 1100;
+    const QVariant askedHeight = window->property("captureHeight");
+    const int height = askedHeight.isValid() ? askedHeight.toInt() : 820;
     window->setProperty("captureWidth", QVariant());
+    window->setProperty("captureHeight", QVariant());
     // Searched from the last child first, so the dialog's page, over Main's,
     // is found before it.
     QQuickItem *scroll = nullptr;
@@ -130,7 +135,7 @@ void capture(QQuickWindow *window, int index, const QString &step)
         }
     };
     for (int fit = 0; fit < 5 && (fit == 0 || overflow() > 0); ++fit) {
-        window->resize(width, inDialog ? 820 : std::max(820, int(std::ceil(window->height() + overflow()))));
+        window->resize(width, inDialog ? height : std::max(height, int(std::ceil(window->height() + overflow()))));
         settle();
     }
     // Under a pixel is the window's whole-pixel height rounding a
@@ -1556,6 +1561,87 @@ private slots:
         QVERIFY(card);
         wrong = inPlace(boxOf(card), QStringLiteral("The search palette"));
         QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
+    }
+
+    // A select's menu never leaves the window's frame: in a short window,
+    // Colors, with installed schemes too many to fit either side of the
+    // middle, opens down near the top of the view, up near the bottom and
+    // toward the more room in the middle, no taller than the room there and
+    // without covering the select. Captured for review with the dialog at
+    // that size.
+    void aMenuOpensTowardTheRoomInsideTheWindow_data() { themes(); }
+    void aMenuOpensTowardTheRoomInsideTheWindow()
+    {
+        const QDir schemes(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/color-schemes"));
+        QVERIFY(schemes.mkpath(QStringLiteral(".")));
+        const auto removeSchemes = qScopeGuard([schemes] { QDir(schemes).removeRecursively(); });
+        for (const QString &name : {QStringLiteral("Amber"), QStringLiteral("Birch"), QStringLiteral("Cedar")}) {
+            QFile file(schemes.filePath(name + QStringLiteral(".colors")));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("[Colors:Selection]\nBackgroundNormal=61,174,233\n[Colors:View]\nBackgroundNormal=255,255,255\n"
+                       "ForegroundNegative=218,68,83\n[Colors:Window]\nBackgroundNormal=239,240,241\n"
+                       "ForegroundNormal=35,38,41\n[General]\nName=" + name.toUtf8() + "\n");
+        }
+        QFETCH(QString, theme);
+        ApplicationController controller(true);
+        QuickSettings(&controller).set(QStringLiteral("themeControl"), theme);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        main->resize(1100, 600);
+        QTRY_COMPARE(main->height(), 600);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        const qreal margin = main->property("margin").toReal();
+        QQuickItem *select = nullptr;
+        QQuickItem *scroll = nullptr;
+        // Scrolls the dialog's page as far as it goes toward putting the
+        // select's top at viewY in the window, opens its menu with a press
+        // and checks where it opened.
+        const auto openAt = [&](qreal viewY, bool up) {
+            QMetaObject::invokeMethod(select->property("popup").value<QObject *>(), "close");
+            const qreal start = scroll->property("originY").toReal();
+            const qreal end = start + scroll->property("contentHeight").toReal() - scroll->height();
+            const qreal to = scroll->property("contentY").toReal() + select->mapToScene(QPointF()).y() - viewY;
+            scroll->setProperty("contentY", std::clamp(to, start, end));
+            QTest::qWait(kSettleMs);
+            const QRectF field = select->mapRectToScene(QRectF(0, 0, select->width(), select->height()));
+            QVERIFY2(up == field.center().y() > main->height() / 2, qPrintable(QStringLiteral("Colors sits at %1").arg(field.top())));
+            QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, field.center().toPoint());
+            auto *menu = select->property("popup").value<QObject *>();
+            QTRY_VERIFY(menu->property("opened").toBool());
+            auto *panel = menu->property("background").value<QQuickItem *>();
+            const QRectF box = panel->mapRectToScene(QRectF(0, 0, panel->width(), panel->height()));
+            const QString where = QStringLiteral("Colors at %1 to %2 opened its menu at %3 to %4 in a frame from %5 to %6")
+                                      .arg(field.top()).arg(field.bottom()).arg(box.top()).arg(box.bottom()).arg(margin).arg(main->height() - margin);
+            QVERIFY2(box.top() >= margin && box.bottom() <= main->height() - margin, qPrintable(where));
+            QVERIFY2(up ? box.bottom() <= field.top() : box.top() >= field.bottom(), qPrintable(where));
+        };
+        const auto viewTop = [&] { return scroll->mapToScene(QPointF()).y(); };
+        const auto viewMiddle = [&] { return scroll->mapToScene(QPointF(0, scroll->height() / 2)).y(); };
+        runSteps({
+            {QStringLiteral("general in a short window"), [&] {
+                 navigation->go(QStringLiteral("general"));
+                 QTRY_VERIFY((select = findItem(main->contentItem(), QStringLiteral("colorScheme"))));
+                 QQuickItem *dialog = findItem(main->contentItem(), QStringLiteral("settingsDialog"));
+                 QTRY_VERIFY((scroll = findItem(dialog, QStringLiteral("pageScroll"))));
+                 main->setProperty("captureHeight", 600);
+             }},
+            {QStringLiteral("colors near the top of a short window"), [&] {
+                 openAt(viewTop(), false);
+                 main->setProperty("captureHeight", 600);
+             }},
+            {QStringLiteral("colors in the middle of a short window"), [&] {
+                 openAt(viewMiddle(), true);
+                 main->setProperty("captureHeight", 600);
+             }},
+            {QStringLiteral("colors near the bottom of a short window"), [&] {
+                 openAt(main->height(), true);
+                 main->setProperty("captureHeight", 600);
+             }},
+        }, main);
     }
 
     // Dragging a row of a Service Order by its grip with a real mouse

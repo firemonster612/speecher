@@ -11,7 +11,7 @@ MenuPopup {
     property var items: []
     onItemsChanged: measured = 0
     property string currentId
-    property int maxHeight: 340
+    maxHeight: 340
     signal picked(string id)
 
     function _pick(index) {
@@ -24,7 +24,6 @@ MenuPopup {
     // Wide enough for its items, and at least minWidth.
     property int minWidth: 200
     width: fitWidth(items, minWidth)
-    implicitHeight: Math.min(list.contentHeight + topPadding + bottomPadding, maxHeight)
     focus: true
     // A press on what opened the menu is left to its toggle; closing on it
     // too would open the menu again when the press outlasts the close.

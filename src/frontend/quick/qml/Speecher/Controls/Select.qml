@@ -106,7 +106,6 @@ T.ComboBox {
     popup: MenuPopup {
         id: menu
         width: control.menuWidth
-        implicitHeight: Math.min(list.implicitHeight + topPadding + bottomPadding, 360)
 
         contentItem: ListView {
             id: list
