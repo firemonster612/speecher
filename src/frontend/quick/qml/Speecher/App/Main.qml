@@ -78,9 +78,10 @@ ClientWindow {
                     currentItem = page
                     if (!old) return
                     arrive.stop()
-                    // Out of reach of presses as it goes.
-                    old.enabled = false
-                    leave.createObject(stack, { page: old, travel: travel })
+                    // A control on it that has the keys gives them up.
+                    for (let item = window.activeFocusItem; item; item = item.parent)
+                        if (item === old) { stack.forceActiveFocus(); break }
+                    leave.createObject(old, { page: old, travel: travel })
                     arrive.page = page
                     arrive.start()
                 }
@@ -90,16 +91,23 @@ ClientWindow {
                     Ease { target: arrive.page; property: "opacity"; from: 0; to: 1; duration: Theme.slow }
                     Ease { target: arrive.page; property: "y"; from: stack.travel; to: 0; duration: Theme.page }
                 }
+                // Over the page as it goes, so the page stays as it was drawn
+                // while the pointer can't reach it.
                 Component {
                     id: leave
-                    ParallelAnimation {
+                    PointerShield {
                         id: leaving
                         required property Item page
                         required property real travel
-                        running: true
-                        Ease { target: leaving.page; property: "opacity"; to: 0; duration: Theme.fast; curve: Theme.easeIn }
-                        Ease { target: leaving.page; property: "y"; to: -leaving.travel / 2; curve: Theme.easeIn }
-                        onFinished: { leaving.page.destroy(); leaving.destroy() }
+                        anchors.fill: parent
+                        // Over its overlay too.
+                        z: 2
+                        ParallelAnimation {
+                            running: true
+                            Ease { target: leaving.page; property: "opacity"; to: 0; duration: Theme.fast; curve: Theme.easeIn }
+                            Ease { target: leaving.page; property: "y"; to: -leaving.travel / 2; curve: Theme.easeIn }
+                            onFinished: leaving.page.destroy()
+                        }
                     }
                 }
                 Component.onCompleted: show(Navigation.current)

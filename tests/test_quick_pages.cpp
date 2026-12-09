@@ -3889,6 +3889,40 @@ private slots:
         QTRY_COMPARE(bar->property("currentIndex").toInt(), 4);
     }
 
+    // The page leaving Main fades as it was drawn, its controls not dimmed
+    // as disabled ones are, while a real press on one of its buttons does
+    // nothing and a control focused on it gives up the keys.
+    void theLeavingPageKeepsItsLookOutOfReach()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("models"));
+        QQuickItem *button = nullptr;
+        QTRY_VERIFY((button = findItem(main->contentItem(), QStringLiteral("checkAllSignIns"))));
+        QTest::qWait(kSettleMs);
+        button->forceActiveFocus();
+        QVERIFY(button->hasActiveFocus());
+        QSignalSpy clicked(button, SIGNAL(clicked()));
+        const QPoint at = button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
+        const QPointer<QQuickItem> leaving = button;
+
+        // Recordings has nothing where Models' header button was.
+        navigation->go(QStringLiteral("recordings"));
+        QVERIFY(!button->hasActiveFocus());
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, at);
+        // Part way through the fade.
+        QTest::qWait(80);
+        QVERIFY(leaving);
+        QCOMPARE(button->opacity(), 1.0);
+        QCOMPARE(clicked.count(), 0);
+    }
+
     // A real press on a jump bar link on the first frame that shows Writing
     // scrolls its section up under the bar, as a later press does.
     void aJumpRightAfterThePageOpensScrolls()
