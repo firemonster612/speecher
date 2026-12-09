@@ -6226,6 +6226,98 @@ private slots:
         QVERIFY2(menu->property("opened").toBool(), "the menu shut as the header grew");
     }
 
+    // A menu closes when the person scrolls the view it lies in, wherever it
+    // is declared: a model's menu on Models, whose rows lie in a list that
+    // only lays them out, and a choice in a side panel, which goes as the
+    // panel scrolls and stays while the page behind it does not move.
+    void aMenuClosesWhenTheViewItLiesInScrolls()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        main->resize(1240, 600);
+        QTRY_COMPARE(main->height(), 600);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("models"));
+        const auto centre = [](QQuickItem *item) { return item->mapToScene(item->boundingRect().center()); };
+        const auto contentY = [](QQuickItem *flickable) { return flickable->property("contentY").toReal(); };
+        const auto popupIn = [](QQuickItem *opener) -> QObject * {
+            for (QObject *object : opener->findChildren<QObject *>()) {
+                if (object->inherits("QQuickPopup") && !object->inherits("QQuickToolTip")) {
+                    return object;
+                }
+            }
+            return nullptr;
+        };
+
+        QQuickItem *row = nullptr;
+        QQuickItem *more = nullptr;
+        QTRY_VERIFY((row = findItem(main->contentItem(), QStringLiteral("modelRow_model:speech/codex")))
+                    && (more = findItem(row, QStringLiteral("modelMenu"))) && more->isVisible());
+        letSettle();
+        QQuickItem *page = more;
+        while (page && page->objectName() != QLatin1String("pageScroll")) {
+            page = page->parentItem();
+        }
+        QVERIFY(page);
+        // The row up from the foot, so the page can scroll down under it.
+        if (centre(more).y() > main->height() * 0.6) {
+            page->setProperty("contentY", contentY(page) + centre(more).y() - main->height() * 0.4);
+            letSettle();
+        }
+        QTest::mouseMove(main, centre(more).toPoint());
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, centre(more).toPoint());
+        QObject *menu = popupIn(more);
+        QVERIFY(menu);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        const qreal before = contentY(page);
+        wheelAt(main, page->mapToScene(QPointF(page->width() * 0.1, page->height() * 0.5)), 2);
+        QVERIFY(contentY(page) != before);
+        QTRY_VERIFY2(!menu->property("opened").toBool(), "the model's menu rode on with its row");
+
+        // A choice in This computer's panel, in a window short enough that
+        // the panel scrolls.
+        main->resize(1240, 420);
+        QTRY_COMPARE(main->height(), 420);
+        letSettle();
+        QQuickItem *opener = findItem(main->contentItem(), QStringLiteral("groupHeading_computer"));
+        QQuickItem *panel = findItem(main->contentItem(), QStringLiteral("servicePanel"));
+        QVERIFY(opener && panel);
+        opener->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(main, Qt::Key_Return);
+        QTRY_VERIFY(panel->property("shown").toBool());
+        QQuickItem *panelScroll = findItem(panel, QStringLiteral("sidePanelScroll"));
+        QVERIFY(panelScroll);
+        letSettle();
+        QVERIFY2(panelScroll->property("contentHeight").toReal() > panelScroll->height(), "the panel has nothing to scroll");
+        // The panel's first choice, scrolled up from the foot.
+        QQuickItem *select = shownIn(panelScroll, [](QQuickItem *item) { return item->property("popup").isValid(); }).value(0);
+        QVERIFY(select);
+        panelScroll->setProperty("contentY", contentY(panelScroll) + select->mapToItem(panelScroll, QPointF()).y()
+                                                  - panelScroll->height() * 0.4);
+        letSettle();
+        QVERIFY(contentY(panelScroll) > 0);
+        QTest::mouseMove(main, centre(select).toPoint());
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, centre(select).toPoint());
+        auto *choices = select->property("popup").value<QObject *>();
+        QTRY_VERIFY(choices->property("opened").toBool());
+        // Over the scrim, where the page behind does not move.
+        const qreal pageAt = contentY(page);
+        wheelAt(main, page->mapToScene(QPointF(page->width() * 0.05, page->height() * 0.5)), 2);
+        QCOMPARE(contentY(page), pageAt);
+        QVERIFY2(choices->property("opened").toBool(), "the choices shut though nothing scrolled");
+        const qreal panelAt = contentY(panelScroll);
+        // Beside the open choices, in the panel's margin.
+        wheelAt(main, panelScroll->mapToScene(QPointF(8, panelScroll->height() * 0.2)), -2);
+        QVERIFY(contentY(panelScroll) < panelAt);
+        QTRY_VERIFY2(!choices->property("opened").toBool(), "the choices rode on with the panel");
+    }
+
     // Tab goes from the control above a long list's rows to the first row
     // in view and on down through the rows, in History and Vocabulary, and
     // Shift+Tab goes back the same way, never out of the page between.
