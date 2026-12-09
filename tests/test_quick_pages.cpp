@@ -4188,7 +4188,14 @@ private slots:
         QQuickItem *cards = findItem(page, QStringLiteral("levelCards"));
         QQuickItem *link = findItem(bar, QStringLiteral("jumpLink_2"));
         QQuickItem *panel = findItem(page, QStringLiteral("profilePanel"));
-        QVERIFY(scroll && cards && link && panel);
+        QObject *reveal = page->findChild<QObject *>(QStringLiteral("revealScroll"));
+        QVERIFY(scroll && cards && link && panel && reveal);
+        // The page at the window's new size, arrived and at rest before the
+        // first press: this is about where presses go, not about a page
+        // still laying out, which aJumpRightAfterThePageOpensScrolls covers.
+        QTRY_COMPARE(main->contentItem()->size(), QSizeF(1100, 900));
+        QTRY_VERIFY(page->y() == 0 && page->opacity() == 1);
+        QTRY_VERIFY(!scroll->property("moving").toBool() && !reveal->property("running").toBool());
         // The level card under a point in the window, if it is not the
         // chosen one.
         const auto unchosenCardAt = [cards](QPointF scenePoint) -> QQuickItem * {
@@ -4211,8 +4218,7 @@ private slots:
         QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, onLink.toPoint());
         QTRY_COMPARE(bar->property("currentIndex").toInt(), 2);
         QCOMPARE(cleanup(), before);
-        // Still lit once the page settles, though the window's new size
-        // reached it after the press and made it shorter.
+        // Still lit once the page settles.
         QTest::qWait(kSettleMs);
         QCOMPARE(bar->property("currentIndex").toInt(), 2);
 
