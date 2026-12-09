@@ -222,7 +222,9 @@ Item {
             color: Theme.sheet
             JumpBar {
                 id: jumpBar
-                objectName: "jumpBar"
+                // Named only on a page with sections to jump to, as a
+                // page's scroller is named only while it shows.
+                objectName: page.jumps.length ? "jumpBar" : ""
                 x: column.x
                 y: Theme.space2
                 labels: page.jumps.map(j => j.label)
