@@ -36,5 +36,5 @@ T.Button {
         color: control.hovered ? Theme.text : Theme.textSecondary
         Behavior on color { EaseColor {} }
     }
-    Tip { text: control.tooltip; shown: control.hovered }
+    HoverTip { text: control.tooltip; shown: control.hovered }
 }

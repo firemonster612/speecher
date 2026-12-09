@@ -98,5 +98,5 @@ T.Button {
         Row { id: trailingSlot; anchors.verticalCenter: parent.verticalCenter }
     }
 
-    Tip { text: control.tooltip; shown: control.hovered }
+    HoverTip { text: control.tooltip; shown: control.hovered }
 }

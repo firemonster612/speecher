@@ -23,6 +23,7 @@ FocusRing 1.0 FocusRing.qml
 FocusTrap 1.0 FocusTrap.qml
 FormField 1.0 FormField.qml
 Grow 1.0 Grow.qml
+HoverTip 1.0 HoverTip.qml
 Icon 1.0 Icon.qml
 IconButton 1.0 IconButton.qml
 InheritSelect 1.0 InheritSelect.qml

@@ -38,12 +38,5 @@ T.Button {
         Behavior on color { EaseColor {} }
     }
 
-    // Built the first time the pointer is on the button, as a tooltip in
-    // every button costs each row of a long list that has some.
-    onHoveredChanged: if (hovered) tip.active = true
-    Loader {
-        id: tip
-        active: false
-        sourceComponent: Tip { parent: control; text: control.tooltip; shown: control.hovered && control.tooltip.length > 0 }
-    }
+    HoverTip { text: control.tooltip; shown: control.hovered }
 }
