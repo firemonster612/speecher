@@ -50,6 +50,7 @@ PointerShield 1.0 PointerShield.qml
 PointTip 1.0 PointTip.qml
 ProgressBar 1.0 ProgressBar.qml
 RatingBars 1.0 RatingBars.qml
+Reuse 1.0 reuse.js
 Reveal 1.0 Reveal.qml
 RichText 1.0 richtext.js
 RowList 1.0 RowList.qml

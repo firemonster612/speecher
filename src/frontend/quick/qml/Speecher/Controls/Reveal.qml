@@ -23,14 +23,20 @@ Item {
     implicitHeight: !sideways && !open ? 0 : body.implicitHeight
     visible: width > 0.5 && height > 0.5
     clip: moving || !open
-    Grow on implicitHeight { id: growHeight }
-    Grow on implicitWidth { id: growWidth }
+    Grow on implicitHeight { id: growHeight; snapping: reveal._snapping }
+    Grow on implicitWidth { id: growWidth; snapping: reveal._snapping }
 
-    // Takes its new size at once, for content that now shows something
-    // else, such as a list's row reused for another.
+    // Takes its new state at once, with what its content lays out this
+    // frame, for content that now shows something else, such as a list's
+    // row reused for another. Reuse.snapWithin calls it.
     function snap() {
-        growHeight.animation.complete()
-        growWidth.animation.complete()
+        _snapping = true
+        for (const ease of [growHeight.animation, growWidth.animation, fade, slideX, slideY]) ease.complete()
+    }
+    property bool _snapping: false
+    Connections {
+        target: reveal._snapping ? reveal.Window.window : null
+        function onAfterAnimating() { reveal._snapping = false }
     }
 
     Column {
@@ -40,10 +46,10 @@ Item {
         transform: Translate {
             x: reveal.sideways && !reveal.open ? -8 * Theme.movement : 0
             y: !reveal.sideways && !reveal.open ? -8 * Theme.movement : 0
-            Behavior on x { Ease { duration: Theme.slow } }
-            Behavior on y { Ease { duration: Theme.slow } }
+            Behavior on x { enabled: !reveal._snapping; Ease { id: slideX; duration: Theme.slow } }
+            Behavior on y { enabled: !reveal._snapping; Ease { id: slideY; duration: Theme.slow } }
         }
-        Behavior on opacity { Ease { duration: reveal.open ? Theme.slow : Theme.fast } }
+        Behavior on opacity { enabled: !reveal._snapping; Ease { id: fade; duration: reveal.open ? Theme.slow : Theme.fast } }
 
         // A row's first flag comes from its place in this column. This
         // stand-in takes first place when something sits above the Reveal,

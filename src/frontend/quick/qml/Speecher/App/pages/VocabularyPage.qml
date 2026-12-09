@@ -145,7 +145,7 @@ Page {
         required property int index
         width: ListView.view.width
         height: slice.height
-        ListView.onReused: vocabularyRow.reuse()
+        ListView.onReused: Reuse.snapWithin(listed)
         CardSlice {
             id: slice
             x: (listed.width - width) / 2
@@ -153,7 +153,6 @@ Page {
             first: false
             last: listed.index === rows.count - 1
             VocabularyRow {
-                id: vocabularyRow
                 entry: rows.entry(listed.key)
                 // The filters sit above every row.
                 first: false

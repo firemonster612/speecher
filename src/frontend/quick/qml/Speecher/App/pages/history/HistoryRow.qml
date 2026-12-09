@@ -22,9 +22,9 @@ Column {
     property bool open: false
     // The Spoken version shows in place of the Refined one.
     property bool spoken: false
-    // Keep an opened detail while this row lives, including a refinement
-    // that may finish after the person closes it.
-    property bool _detailLoaded: false
+    // Keep an opened detail while this row shows its entry, including a
+    // refinement that may finish after the person closes it.
+    property real _openedId: 0
     // The whole entry, read once it opens.
     readonly property var whole: open ? History.entry(entry.id) : ({})
     readonly property bool playing: History.playing.id === entry.id
@@ -46,16 +46,9 @@ Column {
         else History.play(entry.id)
     }
 
-    // A list's row that scrolled away shows another entry: as though made
-    // for it.
-    function reuse() {
-        _detailLoaded = open
-        reveal.snap()
-    }
-
     width: parent ? parent.width : implicitWidth
     onOpenChanged: {
-        if (open) _detailLoaded = true
+        if (open) _openedId = entry.id
         else spoken = false
     }
 
@@ -203,10 +196,9 @@ Column {
     }
 
     Reveal {
-        id: reveal
         open: root.open && !root.opensReader
         Loader {
-            active: root._detailLoaded
+            active: root.open || root._openedId === root.entry.id
             width: parent.width
             sourceComponent: EntryDetail {
                 entry: root.entry

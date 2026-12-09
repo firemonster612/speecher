@@ -5014,6 +5014,83 @@ private slots:
         QVERIFY2(!left.contains(focusedTerm), qPrintable(focusedTerm));
     }
 
+    // A row the list reuses for the open History entry shows its detail
+    // whole as it scrolls back into view, rather than growing it in again.
+    void aReusedRowShowsTheOpenEntryWhole()
+    {
+        ApplicationController controller(true);
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("history"));
+        // Once the page it left, and its scroll view, are gone.
+        QQuickItem *view = nullptr;
+        QTRY_VERIFY([&] {
+            QList<QQuickItem *> views;
+            for (QList<QQuickItem *> items{main->contentItem()}; !items.isEmpty();) {
+                QQuickItem *item = items.takeLast();
+                items += item->childItems();
+                if (item->objectName() == u"pageScroll") {
+                    views.append(item);
+                }
+            }
+            view = views.size() == 1 ? views.first() : nullptr;
+            return view && view->property("count").toInt() > 80;
+        }());
+        QTest::qWait(kSettleMs);
+        // The list's third row, and its detail once it opens.
+        QList<QQuickItem *> listed;
+        for (QList<QQuickItem *> items{view}; !items.isEmpty();) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            if (item->objectName().startsWith(u"historyRow_") && item->isVisible()) {
+                listed.append(item);
+            }
+        }
+        std::ranges::sort(listed, {}, [](QQuickItem *item) { return item->mapToScene(QPointF()).y(); });
+        QVERIFY(listed.size() > 3);
+        const qint64 id = listed.at(2)->objectName().sliced(QStringLiteral("historyRow_").size()).toLongLong();
+        QVERIFY(id > 0);
+        const auto detail = [&]() -> QQuickItem * {
+            QQuickItem *row = findItem(view, QStringLiteral("historyRow_%1").arg(id));
+            if (!row || !row->isVisible()) {
+                return nullptr;
+            }
+            const QList<QQuickItem *> parts = row->parentItem()->childItems();
+            return parts.last()->property("moving").isValid() ? parts.last() : nullptr;
+        };
+        QQuickItem *page = view;
+        while (page && !page->property("openId").isValid()) {
+            page = page->parentItem();
+        }
+        QVERIFY(page);
+        page->setProperty("openId", id);
+        QTRY_VERIFY(detail() && detail()->height() > 0 && !detail()->property("moving").toBool());
+        const qreal whole = detail()->height();
+        const auto step = [&](qreal by) {
+            view->setProperty("contentY", view->property("contentY").toReal() + by);
+            QTest::qWait(20);
+        };
+        for (int i = 0; i < 15; ++i) {
+            step(view->height() * 0.8);
+        }
+        QTest::qWait(kSettleMs);
+        QVERIFY(!detail());
+        for (int i = 0; i < 40 && view->property("contentY").toReal() > view->property("originY").toReal(); ++i) {
+            step(-view->height() * 0.3);
+            if (QQuickItem *shown = detail()) {
+                QCOMPARE(shown->height(), whole);
+            }
+        }
+        QVERIFY(detail());
+    }
+
     // Vocabulary keeps its place while its entries change under the view:
     // a delete, an entry's new use count and an entry put back move only
     // the rows they touch, and the row deleted fades out. History keeps its

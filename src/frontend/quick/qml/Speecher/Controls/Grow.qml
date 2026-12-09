@@ -9,11 +9,13 @@ Behavior {
     id: grow
 
     property int duration: Theme.slow
+    // Takes new values at once while true, as a reused row does.
+    property bool snapping: false
     readonly property bool running: ease.running
     property Settle _settle: Settle {}
 
     // The engine can let go of the Settle as it fires, by which time the
     // first layout is behind it.
-    enabled: !_settle || _settle.done
+    enabled: !snapping && (!_settle || _settle.done)
     Ease { id: ease; duration: grow.duration }
 }
