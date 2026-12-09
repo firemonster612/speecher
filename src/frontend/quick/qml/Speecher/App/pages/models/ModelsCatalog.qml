@@ -142,8 +142,6 @@ QtObject {
 
     // Cloud speech services -------------------------------------------------------
 
-    // Those not yet added, as Add a service offers them, by name.
-    readonly property var otherClouds: Models.cloudServices.filter(s => !s.added).sort(ModelText.byLabel)
     // A cloud service's model by id, by its label where the service lists it.
     function cloudModelLabel(s, model) { return (ModelText.cloudModels(s).find(m => m.id === model) || { label: model }).label }
     // Words for a cloud service, on its panel, its group and Add a service.

@@ -21,7 +21,7 @@ Column {
     // and their states show.
     property bool choicesShown: true
     readonly property var spec: Schema.row(ModelText.orderRow(role))
-    readonly property var services: role === "speech" ? Models.speechServices.concat(ModelsCatalog.otherClouds)
+    readonly property var services: role === "speech" ? Models.speechServices.concat(ModelText.otherClouds)
                                                       : Models.refinementProviders
 
     width: parent ? parent.width : implicitWidth

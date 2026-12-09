@@ -32,13 +32,13 @@ Column {
                                       size: rows.some(r => r.sizeBytes > 0) })
     // The widest name and tag among the rows, from which every row takes
     // the narrow layout once it would not fit beside the columns. Measured
-    // from the rows' values, not from the rows the list has built, which
-    // follow the list's height and so the rows' own.
-    readonly property real widestName: {
-        let widest = 0
-        for (let i = 0; i < names.count; ++i) widest = Math.max(widest, names.itemAt(i)?.width ?? 0)
-        return widest
-    }
+    // from the rows' values, set as ModelRow sets them, not from the rows
+    // the list has built, which follow the list's height and so the rows'
+    // own.
+    readonly property real widestName: rows.reduce((widest, r) => {
+        const tag = ModelsCatalog.rowTag(role, r)
+        return Math.max(widest, nameFont.advanceWidth(r.name) + (tag ? Theme.space2 + tagFont.advanceWidth(tag) : 0))
+    }, 0)
     // This computer's speech, whose models this build may not run.
     readonly property bool computerSpeech: info.panel === "computer" && role === "speech"
 
@@ -99,19 +99,11 @@ Column {
         }
     }
 
-    // Each row's name and tag, set as ModelRow sets them, never shown.
-    Repeater {
-        id: names
-        model: group.rows
-        Item {
-            id: measure
-            required property var modelData
-            visible: false
-            width: rowName.implicitWidth + (rowTag.text ? rowTag.implicitWidth + Theme.space2 : 0)
-            Txt { id: rowName; text: measure.modelData.name; variant: "label"; strong: true }
-            Txt { id: rowTag; text: ModelsCatalog.rowTag(group.role, measure.modelData); variant: "small" }
-        }
-    }
+    // The fonts of a row's name and tag, as ModelRow sets them, never shown.
+    Txt { id: nameStyle; visible: false; variant: "label"; strong: true }
+    Txt { id: tagStyle; visible: false; variant: "small" }
+    FontMetrics { id: nameFont; font: nameStyle.font }
+    FontMetrics { id: tagFont; font: tagStyle.font }
 
     // What This computer's ratings, speeds and fits are measured against.
     Txt {

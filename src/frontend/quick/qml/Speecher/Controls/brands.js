@@ -1,9 +1,9 @@
 .pragma library
 
 // Company marks, as SVG path data on a 24 x 24 box, that Icon draws as
-// shapes so they take any colour like the Lucide glyphs. A mark is a list
-// of parts, each filled on its own, so parts that overlap draw as one shape
-// in one colour. The marks are their companies' trademarks, shown only to
+// shapes (on a Canvas under Qt's software renderer) so they take any colour
+// like the Lucide glyphs. A mark is a list of parts, each filled on its own,
+// so parts that overlap draw as one shape in one colour. The marks are their companies' trademarks, shown only to
 // name the services Speecher connects to; THIRD_PARTY_NOTICES.md says so.
 //
 // Where each comes from. Simple Icons (https://simpleicons.org) is CC0-1.0;

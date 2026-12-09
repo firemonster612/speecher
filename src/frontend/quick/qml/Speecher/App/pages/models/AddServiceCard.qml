@@ -14,9 +14,9 @@ Card {
     signal panelRequested(string groupId)
 
     readonly property var t: ModelsCatalog.cloudText
-    readonly property var items: ModelsCatalog.otherClouds.map(s => ({
+    readonly property var items: ModelText.otherClouds.map(s => ({
         id: s.id, label: s.label, icon: ModelText.cloudIcon(s.id), help: s.models.length ? ModelsCatalog.cloudModelLabel(s, s.model) : "" }))
-        .concat([{ id: "servers", label: t.ownServer, icon: "server", ruled: ModelsCatalog.otherClouds.length > 0 }])
+        .concat([{ id: "servers", label: t.ownServer, icon: "server", ruled: ModelText.otherClouds.length > 0 }])
 
     objectName: "addServiceCard"
     width: parent ? parent.width : 0

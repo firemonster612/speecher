@@ -7,7 +7,8 @@ import "brands.js" as Brands
 
 // A Lucide icon by name, drawn from the bundled icon font, or a company's
 // mark (brands.js: openai, claude, the cloud speech services' companies)
-// drawn as shapes, so either takes any colour and animates like text.
+// drawn as shapes, or painted on a Canvas under Qt's software renderer, so
+// either takes any colour and animates like text.
 Item {
     id: icon
     property string name

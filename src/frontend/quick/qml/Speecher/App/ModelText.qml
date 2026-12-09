@@ -65,6 +65,8 @@ QtObject {
     }
     // Those the person has added, by name.
     readonly property var addedClouds: Models.cloudServices.filter(s => s.added).sort(byLabel)
+    // Those not yet added, as Add a service and setup offer them, by name.
+    readonly property var otherClouds: Models.cloudServices.filter(s => !s.added).sort(byLabel)
     // A cloud service's models, or for one that runs a single unnamed
     // model (AssemblyAI) one row under the service's name.
     function cloudModels(s) { return s.models.length ? s.models : [{ id: "", label: s.label, default: true }] }
