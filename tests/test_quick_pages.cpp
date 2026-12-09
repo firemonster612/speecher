@@ -4013,7 +4013,12 @@ private slots:
                          "The row added should still be easing in");
             } else {
                 QMetaObject::invokeMethod(page, "reveal", Q_ARG(QVariant, QVariant::fromValue(head)));
-                QTest::qWait(kSettleMs * 2);
+                // There: a slow machine can take longer over the scroll than
+                // any fixed wait.
+                QObject *revealing = page->findChild<QObject *>(QStringLiteral("revealScroll"));
+                QVERIFY(revealing);
+                QTRY_VERIFY(!revealing->property("running").toBool());
+                letSettle();
             }
             auto *menu = select->property("popup").value<QObject *>();
             for (const QPointF at : {middle, QPointF(select->width() - 10, select->height() / 2)}) {
@@ -4287,7 +4292,15 @@ private slots:
         auto *scroll = page->property("flickable").value<QQuickItem *>();
         QVERIFY(find && scroll);
         const auto findTop = [find, page] { return find->mapToScene(QPointF()).y() - page->mapToScene(QPointF()).y(); };
-        QTest::qWait(1000);
+        QObject *reveal = page->findChild<QObject *>(QStringLiteral("revealScroll"));
+        QVERIFY(reveal);
+        // The scroll there has ended and the page has laid out.
+        const auto rested = [reveal] {
+            QTRY_VERIFY(!reveal->property("running").toBool());
+            letSettle();
+            letSettle();
+        };
+        rested();
         const qreal jumped = findTop();
 
         // Back to the first section the way a person goes, by its link, and
@@ -4299,11 +4312,9 @@ private slots:
         };
         press(QStringLiteral("jumpLink_0"));
         QCOMPARE(bar->property("currentIndex").toInt(), 0);
-        QObject *reveal = page->findChild<QObject *>(QStringLiteral("revealScroll"));
-        QVERIFY(reveal);
         QTRY_VERIFY(!reveal->property("running").toBool());
         press(QStringLiteral("jumpLink_2"));
-        QTest::qWait(1000);
+        rested();
         QVERIFY2(std::abs(findTop() - jumped) < 1, qPrintable(QStringLiteral("The first jump put Apps' find field %1 from the page's top, a later one %2")
                                                                   .arg(jumped).arg(findTop())));
     }
