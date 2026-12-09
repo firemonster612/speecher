@@ -315,8 +315,10 @@ std::unique_ptr<QQuickItem> tapProbe(QQuickItem *above)
 // apart, the last ten minutes before newest) kept as text, and the
 // Vocabulary with 300 spellings ("Term 000" to "Term 299"). Given an
 // audioFolder, each dictation keeps its own audio file there, so its row
-// offers Play.
-bool seedLongLists(ApplicationController &controller, const QDateTime &newest, const QString &audioFolder = {})
+// offers Play. Given apps, the dictations go into them in no steady turn,
+// so rows the list reuses show other apps.
+bool seedLongLists(ApplicationController &controller, const QDateTime &newest, const QString &audioFolder = {},
+                   const QStringList &apps = {})
 {
     controller.history()->clear({}, {}, true);
     QList<HistoryEntry> entries;
@@ -326,6 +328,9 @@ bool seedLongLists(ApplicationController &controller, const QDateTime &newest, c
         entry.stats.words = 2;
         entry.kept = HistoryKeep::Text;
         entry.text = QStringLiteral("note %1").arg(i);
+        if (!apps.isEmpty()) {
+            entry.stats.appName = apps.at((i + i / 4) % apps.size());
+        }
         if (!audioFolder.isEmpty()) {
             entry.kept = HistoryKeep::Audio;
             entry.audioPath = QDir(audioFolder).filePath(QStringLiteral("%1.m4a").arg(i));
@@ -6788,12 +6793,14 @@ private slots:
     }
 
     // A History row the list reuses shows nothing of the entry it showed
-    // before: no Copy tick from a copy a moment ago, and no hover look
-    // where the pointer no longer is.
+    // before: no Copy tick from a copy a moment ago, no hover look where the
+    // pointer no longer is, and no colour of its app's badge, which eases
+    // as the app changes.
     void aReusedRowShowsNothingOfItsLastEntry()
     {
         ApplicationController controller(true);
-        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime(), {},
+                              {QStringLiteral("Slack"), QStringLiteral("Firefox"), QStringLiteral("Konsole")}));
         TrayIcon tray(&controller);
         QuickFrontEnd ui(&controller, &tray);
         ui.showMainWindow();
@@ -6864,12 +6871,30 @@ private slots:
         const QPoint pointer = centre(copyOf(shown.at(2)));
         QTest::mouseMove(main, pointer);
         QTRY_VERIFY(shown.at(2)->property("hovered").toBool());
+        // A shown badge that is not its own app's colour, or "": each has
+        // that colour from the frame it shows.
+        const auto wrongBadge = [&] {
+            for (QQuickItem *row : shownRows()) {
+                for (QQuickItem *badge : within(row, "_ink")) {
+                    const QColor wanted = badge->property("_imaged").toBool() ? QColor(Qt::transparent)
+                                                                              : badge->property("_ink").value<QColor>();
+                    const QColor shows = badge->property("color").value<QColor>();
+                    if (shows != wanted) {
+                        return QStringLiteral("%1's badge for %2 shows %3, not %4")
+                            .arg(row->objectName(), badge->property("name").toString(), shows.name(), wanted.name());
+                    }
+                }
+            }
+            return QString();
+        };
         const qreal from = view->property("contentY").toReal();
         for (int i = 0; i < 100 && view->property("contentY").toReal() - from < view->height() * 3; ++i) {
             QWheelEvent wheel(pointer, main->mapToGlobal(QPointF(pointer)), {}, {0, -960}, Qt::NoButton,
                               Qt::NoModifier, Qt::NoScrollPhase, false);
             QGuiApplication::sendEvent(main, &wheel);
             QTest::qWait(16);
+            const QString wrong = wrongBadge();
+            QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
         }
         // Once the list is at rest and a frame has shown it there: Qt moves
         // hover for a pointer standing still only as it draws a frame after
@@ -6877,6 +6902,8 @@ private slots:
         QVERIFY(waitForRest(main, view));
         letSettle();
         QVERIFY(view->property("contentY").toReal() - from >= view->height() * 3);
+        const QString wrong = wrongBadge();
+        QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
         for (QQuickItem *row : shownRows()) {
             if (QQuickItem *copy = copyOf(row); copy && !copied.contains(row->objectName())) {
                 QVERIFY2(!copy->property("_done").toBool(), qPrintable(row->objectName()));
