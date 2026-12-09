@@ -354,7 +354,11 @@ void dragFirstRowDown(QQuickWindow *window, QQuickItem *root)
         qInfo() << "grips shown" << grips.size() << "hidden" << hidden.size() << "list height" << root->height()
                 << "hidden under" << (root->isVisible() ? nullptr : hider) << "open" << hider->property("open")
                 << "moving" << hider->property("moving") << "implicit height" << hider->implicitHeight() << "editing"
-                << (card ? card->property("editing") : QVariant()) << "window" << window->size() << "exposed" << window->isExposed();
+                << (card ? card->property("editing") : QVariant()) << "window" << window->size() << "exposed" << window->isExposed()
+                << "platform" << QGuiApplication::platformName() << "drawn by" << QQuickWindow::sceneGraphBackend();
+        for (QWindow *other : QGuiApplication::topLevelWindows()) {
+            qInfo() << "window" << other << "visible" << other->isVisible() << "exposed" << other->isExposed();
+        }
     }
     QVERIFY(grips.size() >= 2);
     std::sort(grips.begin(), grips.end(), [](QQuickItem *a, QQuickItem *b) { return a->mapToScene(QPointF()).y() < b->mapToScene(QPointF()).y(); });
@@ -1886,6 +1890,10 @@ private slots:
                                                                          {QStringLiteral("list"), modelOrder, "height"}},
                                            main);
         QMetaObject::invokeMethod(edit, "clicked");
+        // The order has opened: a slow machine draws its first frames late.
+        if (!QTest::qWaitFor([reveal] { return reveal->height() > 0 && !reveal->property("moving").toBool(); })) {
+            qInfo() << "the order never opened";
+        }
         QTest::qWait(kSettleMs);
         dragFirstRowDown(main, modelOrder);
         QCOMPARE(controller.settings()->dictationSnapshot().speech.services.order, reordered);
