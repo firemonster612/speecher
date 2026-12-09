@@ -6252,6 +6252,53 @@ private slots:
         QTRY_VERIFY2(!menu->property("visible").toBool(), "the menu rode off with its row as the page glided");
     }
 
+    // A wheel turn while History's header eases shut, as the count of
+    // matches goes once the search is cleared and the list has its
+    // entries again, scrolls the page as far as any turn does, though the
+    // list moves the view with its header.
+    void theWheelScrollsWhileAListsHeaderEasesShut()
+    {
+        ApplicationController controller(true);
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *view = openListPage(main, navigation, QStringLiteral("history"));
+        QVERIFY(view);
+        QQuickItem *search = findItem(main->contentItem(), QStringLiteral("historySearch"));
+        QVERIFY(search);
+        search->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(main, Qt::Key_E);
+        QVERIFY(waitForRest(main, view));
+        letSettle();
+        const auto fromTop = [view] { return view->property("contentY").toReal() - view->property("originY").toReal(); };
+        auto *results = view->property("model").value<QAbstractItemModel *>();
+        QVERIFY(results);
+        QSignalSpy listed(results, &QAbstractItemModel::modelReset);
+
+        QTest::keyClick(main, Qt::Key_Escape);
+        QVERIFY(listed.wait());
+        // The list lays out its new entries from its top in the frame after.
+        QSignalSpy drawn(main, &QQuickWindow::frameSwapped);
+        QVERIFY(drawn.wait());
+        const qreal origin = view->property("originY").toReal();
+        const qreal before = fromTop();
+        const QPointF over = view->mapToScene(QPointF(view->width() * 0.5, view->height() * 0.6));
+        QWheelEvent turn(over, main->mapToGlobal(over), {}, {0, -360}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QGuiApplication::sendEvent(main, &turn);
+        QVERIFY(waitForRest(main, view));
+        QVERIFY2(view->property("originY").toReal() != origin, "the header had stopped easing before the turn");
+        const QObject *wheelScroll = scrollers(view).value(0)->parent();
+        const qreal turned = 3 * wheelScroll->property("wheelLines").toReal() * wheelScroll->property("lineHeight").toReal();
+        QVERIFY2(std::abs(fromTop() - before - turned) < 1,
+                 qPrintable(QStringLiteral("the turn scrolled %1 of %2").arg(fromTop() - before).arg(turned)));
+    }
+
     // A menu opened with the keys on a row the page is still bringing into
     // view, as Down brings the next row up under the top, stays open: the
     // page moving by itself is nobody scrolling it.

@@ -81,6 +81,7 @@ Item {
     property real _velocity: 0          // px/s, positive scrolls down
     property real _glideTo: NaN         // where a wheel step is heading
     property real _placedY: NaN         // where this last put contentY
+    property real _placedOrigin: NaN    // the view's originY then
     property var _samples: []           // recent touchpad moves: { at, dy }
 
     function _owner(item) {
@@ -97,6 +98,7 @@ Item {
         const moved = clamped !== flickable.contentY
         flickable.contentY = clamped
         _placedY = clamped
+        _placedOrigin = flickable.originY
         if (moved) scrolled()
         return clamped === y
     }
@@ -165,6 +167,7 @@ Item {
                 if (isNaN(scroll._glideTo)) {
                     scroll._glideTo = scroll.flickable.contentY
                     scroll._placedY = scroll.flickable.contentY
+                    scroll._placedOrigin = scroll.flickable.originY
                 }
                 scroll._glideTo = Math.max(scroll._top(), Math.min(scroll._bottom(), scroll._glideTo + dy))
                 if (Theme.movement === 0) {
@@ -190,6 +193,15 @@ Item {
         running: scroll._velocity !== 0 || !isNaN(scroll._glideTo)
         onTriggered: {
             const dt = frameTime / Theme.timeScale
+            // What lies above the view changed height, as a list's header
+            // does as it eases open or shut, and the list moved the view
+            // with it: go on from there, as far as the step had left.
+            const shift = scroll.flickable.originY - scroll._placedOrigin
+            if (shift !== 0 && Math.abs(scroll.flickable.contentY - scroll._placedY - shift) <= 0.5) {
+                scroll._placedY += shift
+                scroll._glideTo += shift
+            }
+            scroll._placedOrigin = scroll.flickable.originY
             // Something else moved the view (a scroll bar drag, a jump to a
             // search result): let it.
             if (!isNaN(scroll._placedY) && Math.abs(scroll.flickable.contentY - scroll._placedY) > 0.5) {
