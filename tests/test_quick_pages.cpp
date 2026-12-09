@@ -304,13 +304,24 @@ std::unique_ptr<QQuickItem> tapProbe(QQuickItem *above)
 void dragFirstRowDown(QQuickWindow *window, QQuickItem *root)
 {
     QList<QQuickItem *> grips;
+    QList<QQuickItem *> hidden;
     QList<QQuickItem *> items{root};
     while (!items.isEmpty()) {
         QQuickItem *item = items.takeLast();
         items += item->childItems();
-        if (item->isVisible() && item->property("name").toString() == QLatin1String("grip-vertical")) {
-            grips.append(item);
+        if (item->property("name").toString() == QLatin1String("grip-vertical")) {
+            (item->isVisible() ? grips : hidden).append(item);
         }
+    }
+    // Fewer than two showed on Windows CI only: say whether the list was
+    // hidden, folded shut or held fewer rows.
+    if (grips.size() < 2) {
+        QQuickItem *hider = root;
+        while (hider->parentItem() && !hider->parentItem()->isVisible()) {
+            hider = hider->parentItem();
+        }
+        qInfo() << "grips shown" << grips.size() << "hidden" << hidden.size() << "list height" << root->height()
+                << "hidden under" << (root->isVisible() ? nullptr : hider) << "window" << window->size();
     }
     QVERIFY(grips.size() >= 2);
     std::sort(grips.begin(), grips.end(), [](QQuickItem *a, QQuickItem *b) { return a->mapToScene(QPointF()).y() < b->mapToScene(QPointF()).y(); });
@@ -1226,7 +1237,13 @@ private slots:
         QTest::keyClick(main, Qt::Key_Return);
         QCOMPARE(navigation->dialogPage(), QStringLiteral("shortcuts"));
 
+        // Escape here left the dialog open on Windows CI only: whatever
+        // took the Escape holds focus, or the dialog showed a fold.
+        qInfo() << "before Escape: focus" << main->activeFocusItem() << "fold"
+                << findItem(main->contentItem(), QStringLiteral("settingsDialog"))->property("_fold") << "pending row"
+                << navigation->pendingRow();
         QTest::keyClick(main, Qt::Key_Escape);
+        qInfo() << "after Escape: focus" << main->activeFocusItem();
         QCOMPARE(navigation->dialogPage(), QString());
         QTRY_VERIFY(settings->hasActiveFocus());
 
@@ -4028,7 +4045,14 @@ private slots:
         scrollCardsTo(0);
         const QPointF onLink = link->mapToScene(QPointF(link->width() / 2, link->height() / 2));
         QVERIFY(unchosenCardAt(onLink));
+        // On macOS CI the press lit the last link: say whether the page was
+        // still arriving or at its end, and whether the press lit link 2 at all.
+        qInfo() << "before the press: window" << main->size() << "page y" << page->y() << "opacity" << page->opacity()
+                << "contentY" << scroll->property("contentY").toReal() << "of" << scroll->property("contentHeight").toReal()
+                << "in" << scroll->height() << "link at" << onLink << "lit" << bar->property("currentIndex").toInt();
         QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, onLink.toPoint());
+        qInfo() << "after the press: lit" << bar->property("currentIndex").toInt() << "contentY"
+                << scroll->property("contentY").toReal() << "cleanup changed" << (cleanup() != before);
         QTRY_COMPARE(bar->property("currentIndex").toInt(), 2);
         QCOMPARE(cleanup(), before);
 
