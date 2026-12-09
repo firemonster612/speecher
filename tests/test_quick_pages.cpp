@@ -185,6 +185,32 @@ QQuickItem *findItem(QQuickItem *root, const QString &name)
     return nullptr;
 }
 
+// Scrolls scroll as far as it goes toward putting select's top at viewY in
+// main, opens menu with a press on select and checks that it opened up or
+// down as up says, inside the window's frame and without covering select.
+void openMenuAt(QQuickWindow *main, QQuickItem *scroll, QQuickItem *select, QObject *menu, qreal viewY, bool up)
+{
+    QMetaObject::invokeMethod(menu, "close");
+    QTRY_VERIFY(!menu->property("visible").toBool());
+    const qreal start = scroll->property("originY").toReal();
+    const qreal end = start + scroll->property("contentHeight").toReal() - scroll->height();
+    const qreal to = scroll->property("contentY").toReal() + select->mapToScene(QPointF()).y() - viewY;
+    scroll->setProperty("contentY", std::clamp(to, start, end));
+    QTest::qWait(kSettleMs);
+    const QRectF field = select->mapRectToScene(QRectF(0, 0, select->width(), select->height()));
+    QVERIFY2(up == field.center().y() > main->height() / 2, qPrintable(QStringLiteral("%1 sits at %2").arg(select->objectName()).arg(field.top())));
+    QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, field.center().toPoint());
+    QTRY_VERIFY(menu->property("opened").toBool());
+    auto *panel = menu->property("background").value<QQuickItem *>();
+    const QRectF box = panel->mapRectToScene(QRectF(0, 0, panel->width(), panel->height()));
+    const qreal margin = main->property("margin").toReal();
+    const QString where = QStringLiteral("%1 at %2 to %3 opened its menu at %4 to %5 in a frame from %6 to %7")
+                              .arg(select->objectName()).arg(field.top()).arg(field.bottom()).arg(box.top()).arg(box.bottom())
+                              .arg(margin).arg(main->height() - margin);
+    QVERIFY2(box.top() >= margin && box.bottom() <= main->height() - margin, qPrintable(where));
+    QVERIFY2(up ? box.bottom() <= field.top() : box.top() >= field.bottom(), qPrintable(where));
+}
+
 // The search palette's results for query: { id, trail } of each.
 QList<std::pair<QString, QString>> searchResults(QObject *search, const QString &query)
 {
@@ -1594,30 +1620,10 @@ private slots:
         QTRY_COMPARE(main->height(), 600);
         auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
         QVERIFY(navigation);
-        const qreal margin = main->property("margin").toReal();
         QQuickItem *select = nullptr;
         QQuickItem *scroll = nullptr;
-        // Scrolls the dialog's page as far as it goes toward putting the
-        // select's top at viewY in the window, opens its menu with a press
-        // and checks where it opened.
         const auto openAt = [&](qreal viewY, bool up) {
-            QMetaObject::invokeMethod(select->property("popup").value<QObject *>(), "close");
-            const qreal start = scroll->property("originY").toReal();
-            const qreal end = start + scroll->property("contentHeight").toReal() - scroll->height();
-            const qreal to = scroll->property("contentY").toReal() + select->mapToScene(QPointF()).y() - viewY;
-            scroll->setProperty("contentY", std::clamp(to, start, end));
-            QTest::qWait(kSettleMs);
-            const QRectF field = select->mapRectToScene(QRectF(0, 0, select->width(), select->height()));
-            QVERIFY2(up == field.center().y() > main->height() / 2, qPrintable(QStringLiteral("Colors sits at %1").arg(field.top())));
-            QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, field.center().toPoint());
-            auto *menu = select->property("popup").value<QObject *>();
-            QTRY_VERIFY(menu->property("opened").toBool());
-            auto *panel = menu->property("background").value<QQuickItem *>();
-            const QRectF box = panel->mapRectToScene(QRectF(0, 0, panel->width(), panel->height()));
-            const QString where = QStringLiteral("Colors at %1 to %2 opened its menu at %3 to %4 in a frame from %5 to %6")
-                                      .arg(field.top()).arg(field.bottom()).arg(box.top()).arg(box.bottom()).arg(margin).arg(main->height() - margin);
-            QVERIFY2(box.top() >= margin && box.bottom() <= main->height() - margin, qPrintable(where));
-            QVERIFY2(up ? box.bottom() <= field.top() : box.top() >= field.bottom(), qPrintable(where));
+            openMenuAt(main, scroll, select, select->property("popup").value<QObject *>(), viewY, up);
         };
         const auto viewTop = [&] { return scroll->mapToScene(QPointF()).y(); };
         const auto viewMiddle = [&] { return scroll->mapToScene(QPointF(0, scroll->height() / 2)).y(); };
@@ -1642,6 +1648,68 @@ private slots:
                  main->setProperty("captureHeight", 600);
              }},
         }, main);
+    }
+
+    // The Spoken language select's popover opens as a select's menu does,
+    // on Models and on Home's setup card: in a short window it opens toward
+    // the more room, inside the window's frame and without covering the
+    // select, and keeps its search field in view over a list that scrolls.
+    void aLanguagePopoverOpensTowardTheRoomInsideTheWindow()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        main->resize(1100, 600);
+        QTRY_COMPARE(main->height(), 600);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        const std::pair<QString, QString> selects[] = {{QStringLiteral("models"), QStringLiteral("languageSelect_spokenLanguage")},
+                                                       {QStringLiteral("home"), QStringLiteral("homeSpokenLanguage")}};
+        for (const auto &[pageId, selectName] : selects) {
+            navigation->go(pageId);
+            QQuickItem *select = nullptr;
+            QTRY_VERIFY((select = findItem(main->contentItem(), selectName)) && select->isVisible());
+            // In place, once the page has come in.
+            QTest::qWait(kSettleMs);
+            QQuickItem *scroll = select;
+            while (scroll && scroll->objectName() != QLatin1String("pageScroll")) {
+                scroll = scroll->parentItem();
+            }
+            QVERIFY(scroll);
+            auto *popover = select->findChild<QObject *>(QStringLiteral("languagePopover"));
+            auto *search = popover->findChild<QQuickItem *>(QStringLiteral("languageSearch"));
+            auto *rows = popover->findChild<QQuickItem *>(QStringLiteral("languageRows"));
+            QVERIFY(search && rows);
+            const qreal viewTop = scroll->mapToScene(QPointF()).y();
+            const qreal viewMiddle = scroll->mapToScene(QPointF(0, scroll->height() / 2)).y();
+            const qreal viewBottom = scroll->mapToScene(QPointF(0, scroll->height())).y() - select->height() - 16;
+            for (const auto &[viewY, up] : {std::pair{viewTop, false}, {viewMiddle, true}, {viewBottom, true}}) {
+                openMenuAt(main, scroll, select, popover, viewY, up);
+                if (QTest::currentTestFailed()) {
+                    return;
+                }
+                auto *panel = popover->property("background").value<QQuickItem *>();
+                const QRectF box = panel->mapRectToScene(QRectF(0, 0, panel->width(), panel->height()));
+                const QRectF field = search->mapRectToScene(QRectF(0, 0, search->width(), search->height()));
+                const QRectF list = rows->mapRectToScene(QRectF(0, 0, rows->width(), rows->height()));
+                const QString where = QStringLiteral("%1: the popover at %2 to %3 holds its search field at %4 to %5 and its list at %6 to %7")
+                                          .arg(selectName).arg(box.top()).arg(box.bottom()).arg(field.top()).arg(field.bottom())
+                                          .arg(list.top()).arg(list.bottom());
+                QVERIFY2(field.top() >= box.top() && list.top() >= field.bottom() && list.bottom() <= box.bottom() + 0.5 && list.height() > 0,
+                         qPrintable(where));
+                // The checked language shows in the list it scrolls.
+                const int checked = popover->property("_highlighted").toInt();
+                QQuickItem *row = nullptr;
+                QMetaObject::invokeMethod(rows, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, checked));
+                QVERIFY(row && row->property("current").toBool());
+                const QRectF rowBox = row->mapRectToScene(QRectF(0, 0, row->width(), row->height()));
+                QVERIFY2(rowBox.top() >= list.top() - 0.5 && rowBox.bottom() <= list.bottom() + 0.5,
+                         qPrintable(where + QStringLiteral(", the checked row at %1 to %2").arg(rowBox.top()).arg(rowBox.bottom())));
+            }
+        }
     }
 
     // Dragging a row of a Service Order by its grip with a real mouse

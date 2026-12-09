@@ -34,6 +34,10 @@ T.Popup {
         font.weight: Font.Medium
     }
 
+    // Where what opened it lies in the popup's parent: the parent itself,
+    // unless set to another item's place.
+    property rect openerRect: parent ? Qt.rect(0, 0, parent.width, parent.height) : Qt.rect(0, 0, 0, 0)
+
     // It opens under what opened it, or over it when it doesn't fit below
     // and there is more room above, as tall as its entries up to maxHeight
     // and no taller than the room inside the window's frame on that side,
@@ -49,13 +53,13 @@ T.Popup {
     // margin in.
     readonly property var _window: parent ? parent.Window.window : null
     onAboutToShow: {
-        const top = parent.mapToItem(null, 0, 0).y
-        _roomBelow = _window.height - bottomMargin - top - parent.height - _gap
+        const top = parent.mapToItem(null, 0, openerRect.y).y
+        _roomBelow = _window.height - bottomMargin - top - openerRect.height - _gap
         _roomAbove = top - _gap - topMargin
     }
 
-    y: parent ? (_up ? -height - _gap : parent.height + _gap) : 0
-    x: parent && align === "right" ? parent.width - width : 0
+    y: _up ? openerRect.y - height - _gap : openerRect.y + openerRect.height + _gap
+    x: align === "right" ? openerRect.x + openerRect.width - width : openerRect.x
     padding: Theme.menuInset
     margins: (_window && _window.margin ? _window.margin : 0) + Theme.space2
     transformOrigin: _up ? (align === "right" ? Item.BottomRight : Item.BottomLeft)
