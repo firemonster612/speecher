@@ -1912,6 +1912,14 @@ private slots:
         }
         QQuickItem *order = nullptr;
         QTRY_VERIFY((order = findItem(setup->contentItem(), QStringLiteral("speechServiceOrder"))));
+        // The step has arrived: setup's StackView drops every press while a
+        // step moves, and a slow machine draws that move late.
+        QQuickItem *stack = order;
+        while (stack && !stack->inherits("QQuickStackView")) {
+            stack = stack->parentItem();
+        }
+        QVERIFY(stack);
+        QTRY_VERIFY(!stack->property("busy").toBool());
         QTest::qWait(kSettleMs);
         dragFirstRowDown(setup, order);
         auto *settings = qmlEngine(setup)->singletonInstance<QuickSettings *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Settings"));
