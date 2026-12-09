@@ -756,8 +756,9 @@ Every animation is an `Ease` (numbers) or `EaseColor` (colours), never a
 bare `NumberAnimation` or `ColorAnimation`, which fall back to Qt's linear
 curve: `Behavior on opacity { Ease {} }`, `Ease { duration: Theme.slow;
 curve: Theme.springy }`. A height or width that opens, closes or follows
-its content uses `Grow on implicitHeight {}`, which skips the first
-layout. Durations come from `Theme.fast`, `Theme.base`,
+its content uses `Grow on implicitHeight {}`, which takes the values its
+item loads with at once; `Reveal` and `Switcher` snap until their window's
+first frame. Durations come from `Theme.fast`, `Theme.base`,
 `Theme.slow`, `Theme.page` or `Theme.ms(n)`, except a countdown's, which is
 the real time it counts (the popup error's `error.dismissMs`); curves from
 `Theme.easeOut` (the default), `Theme.easeInOut`, `Theme.springy`,
@@ -803,7 +804,7 @@ Layout and rows:
 - `KeyedRows { values; keyOf; scopeOf; entry(key) }`: the model under a RowList, and under a page's long list: a new `values` array inserts, removes and moves rows by key instead of resetting them, and a new scope lists them afresh. `RowMotion` holds the motion both lists give their rows.
 - `Disclosure { title; help; trailingText; open; highlight() }`: a row that opens to more rows.
 - `Reveal { open; sideways }`: content that opens and closes in place. It takes its state at once until its window has laid it out once, so one built open, as a long list's row for an open entry, shows whole. Rows inside draw their divider unless the Reveal starts its card, so no `first: false` is needed.
-- `Switcher { currentIndex }`: one of several views, sliding between them. Its size is simply there until its window has laid it out once, as a Reveal's is. `width: implicitWidth` sizes it to the current view, for buttons that swap in a row.
+- `Switcher { currentIndex }`: one of several views, sliding between them. Its size and its view are simply there until its window has laid it out once, as a Reveal's are. `width: implicitWidth` sizes it to the current view, for buttons that swap in a row.
 - `FormField { label; help }`: a label and help around one input in a form.
 - `SidePanel { title; status; statusTone; iconName; closeText; headerActions; open(); close(); reveal(item); closed() }`: a panel over the right of a page, in `Page.overlay`, with its own scrolling content. `open()` moves focus into it; closing gives focus back.
 - `JumpBar { labels; currentIndex; picked(index) }`: links to a long page's sections, the one in view lit; the page scrolls and follows the scroll. Tab reaches it once; Left and Right move within.
@@ -857,7 +858,7 @@ Pictures of speech:
 
 Helpers:
 
-- `Grow on implicitHeight {}`: a size that eases once laid out.
+- `Grow on implicitHeight {}`: a size that eases after its item loads; `snapping` takes values at once.
 - `ScrollWatch { item; active; scrolled() }`: says when the person scrolls the page item lies in (the nearest Flickable) while active, as its `WheelScroll` says, which closes a menu or tip opened from item.
 - `WheelScroll { scrolled() }`: wheel and touchpad scrolling for the Flickable it is declared in, with a glide per wheel notch and a coast after a touchpad flick. A press anywhere in the view stops either where it is and goes on to what it pressed. `scrolled()` says the person scrolled the view: the wheel, a touchpad, its scroll bar or a touch drag, never a glide or coast after, nor code placing it.
 - `ScrollBar { persistent }`: `T.ScrollBar.vertical` on a scrolling view. It shows while scrolling; `persistent` keeps a narrow one in view, as `Select` and `Menu` lists do, and their rows end its `gutter` before it.

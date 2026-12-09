@@ -2,9 +2,12 @@ import QtQuick
 import Speecher.Theme
 
 // A size that eases to its new value, for things that open, close and
-// change height: Grow on implicitHeight {}. The first layout snaps instead,
-// so a page that has just loaded does not grow its content in. running says
-// whether it is easing, for clipping while it does.
+// change height: Grow on implicitHeight {}. It takes the values its item
+// loads with at once, up to a Settle just after. A layout after that still
+// eases, as of an item made outside a frame, which the window may lay out
+// only later; Reveal and Switcher set snapping until their window's first
+// frame for that. running says whether it is easing, for clipping while it
+// does.
 Behavior {
     id: grow
 
