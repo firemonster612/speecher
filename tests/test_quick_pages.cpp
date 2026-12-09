@@ -2506,7 +2506,10 @@ private slots:
         if (shortcuts) {
             const QStringList keys{QStringLiteral("Ctrl"), QStringLiteral("Alt"), QStringLiteral("F9")};
             QVERIFY(QMetaObject::invokeMethod(recorder, "recorded", Q_ARG(QVariant, keys)));
-            QTRY_COMPARE(value("globalShortcut").toStringList(), keys);
+            QTRY_COMPARE(controller.globalShortcut(), ShortcutBinding::fromString(keys.join(QLatin1Char('+'))));
+            // The row shows the keys as this platform writes them, which on
+            // macOS is one run of symbols with no + between the keys.
+            QCOMPARE(value("globalShortcut").toStringList(), shortcutKeys(controller.globalShortcutDisplay()));
         }
         for (const QString id : {QStringLiteral("push_to_talk"), QStringLiteral("toggle")}) {
             QVERIFY(QMetaObject::invokeMethod(behavior, "activated", Q_ARG(QString, id)));
