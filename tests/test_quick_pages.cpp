@@ -5936,8 +5936,23 @@ private slots:
             for (int i = 0; i < 150 && view->property("contentY").toReal() - top < view->height(); ++i) {
                 QTest::keyClick(main, Qt::Key_Tab);
                 QQuickItem *focused = main->activeFocusItem();
-                QTRY_VERIFY2(rowOf(view, focused) < 0 || insideView(focused, view),
-                             qPrintable(QStringLiteral("%1, Tab %2").arg(pageId).arg(i + 1)));
+                const QString step = QStringLiteral("%1, Tab %2").arg(pageId).arg(i + 1);
+                QVERIFY2(waitForRest(main, view), qPrintable(step + QStringLiteral(": the list never came to rest")));
+                const QRectF shown = focused->mapRectToItem(view, focused->boundingRect());
+                QVERIFY2(rowOf(view, focused) < 0 || insideView(focused, view),
+                         qPrintable(step + QStringLiteral(": %1 in row %2 at %3 to %4 in a view %5 high at contentY %6; "
+                                                          "focus now on %7 in row %8, the list's current row %9")
+                                               .arg(QString::fromLatin1(focused->metaObject()->className()))
+                                               .arg(rowOf(view, focused))
+                                               .arg(shown.top())
+                                               .arg(shown.bottom())
+                                               .arg(view->height())
+                                               .arg(view->property("contentY").toReal())
+                                               .arg(QString::fromLatin1(main->activeFocusItem()
+                                                                            ? main->activeFocusItem()->metaObject()->className()
+                                                                            : "nothing"))
+                                               .arg(rowOf(view, main->activeFocusItem()))
+                                               .arg(view->property("currentIndex").toInt())));
             }
             QVERIFY2(view->property("contentY").toReal() - top >= view->height(), qPrintable(pageId));
             // The wheel takes the focused row out of view, and leaves it there.
