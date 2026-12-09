@@ -6,7 +6,7 @@
 #include <QObject>
 #include <QString>
 
-// The apps dictated into lately, for the Apps page's "Recently dictated into".
+// The apps dictated into lately, for the app picker's "Recently dictated into" on Writing.
 // It hears the delivered dictations History is given, so it records only
 // while History keeps at least stats, and clearing everything with the stats
 // empties it: app names and ids, never text. Kept as seen-apps.json beside

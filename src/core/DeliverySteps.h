@@ -9,7 +9,7 @@ namespace speecher {
 
 // The three ways a delivery gets words out, in the order it tries them, the
 // paste keys Press presses, and the plan one delivery follows once its App's
-// Pasting choice has had its say. The Pasting page, the Apps page, the setup
+// Pasting choice has had its say. The Pasting page, an App's editor on Writing, the setup
 // assistant, search and TextDelivery all read this, so what the settings
 // show is what a delivery does.
 enum class DeliveryStep {

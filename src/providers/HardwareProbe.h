@@ -5,7 +5,7 @@
 
 namespace speecher {
 
-// What the This computer page summarises and the Hardware Tier is computed
+// What Models' This computer panel summarises and the Hardware Tier is computed
 // from.
 struct HardwareSummary {
     HardwareProfile profile;
