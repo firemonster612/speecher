@@ -38,7 +38,15 @@ Item {
     Loader {
         active: icon._brand.length > 0
         anchors.centerIn: parent
-        sourceComponent: Item {
+        // Qt's software renderer draws a Shape that lies wholly outside a
+        // clip as if nothing clipped it, so a mark scrolled out of a list
+        // would show past the list's edge. There a mark is painted instead,
+        // which clips as text does.
+        sourceComponent: icon.GraphicsInfo.api === GraphicsInfo.Software ? painted : shapes
+    }
+    Component {
+        id: shapes
+        Item {
             width: 24
             height: 24
             scale: icon.size * 0.86 / 24
@@ -55,6 +63,28 @@ Item {
                         fillRule: ShapePath.WindingFill
                         PathSvg { path: part.modelData }
                     }
+                }
+            }
+        }
+    }
+    Component {
+        id: painted
+        Canvas {
+            width: icon.size
+            height: icon.size
+            readonly property color fill: icon.color
+            readonly property var parts: icon._brand
+            onFillChanged: requestPaint()
+            onPartsChanged: requestPaint()
+            onPaint: {
+                const ctx = getContext("2d")
+                ctx.reset()
+                ctx.fillStyle = fill
+                ctx.translate(icon.size * 0.07, icon.size * 0.07)
+                ctx.scale(icon.size * 0.86 / 24, icon.size * 0.86 / 24)
+                for (const part of parts) {
+                    ctx.path = part
+                    ctx.fill()
                 }
             }
         }

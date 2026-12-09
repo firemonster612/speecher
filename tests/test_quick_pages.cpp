@@ -3369,6 +3369,69 @@ private slots:
         }, main);
     }
 
+    // Add a service's list cuts a company's mark at its edge as it cuts the
+    // row's words: once the wheel takes a mark wholly out of view, nothing
+    // around the menu shows it.
+    void aMarkScrolledOutOfAddAServiceIsCutAtItsEdge()
+    {
+        ApplicationController controller(true);
+        QuickSettings(&controller).set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("claude")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("models"));
+        QQuickItem *add = nullptr;
+        QTRY_VERIFY((add = findItem(main->contentItem(), QStringLiteral("addService"))));
+        QMetaObject::invokeMethod(add, "clicked");
+        QObject *menu = nullptr;
+        QTRY_VERIFY((menu = add->findChild<QObject *>(QStringLiteral("addServiceMenu"))) && menu->property("opened").toBool());
+        letSettle();
+        auto *list = menu->property("contentItem").value<QQuickItem *>();
+        auto *surface = menu->property("background").value<QQuickItem *>();
+        QVERIFY(list && surface);
+        const QRect box = surface->mapRectToScene(surface->boundingRect()).toAlignedRect();
+        // Whether a mark lies wholly above the list's top, as none can
+        // before it scrolls.
+        const auto markAbove = [list] {
+            QList<QQuickItem *> items{list->property("contentItem").value<QQuickItem *>()};
+            for (int i = 0; i < items.size(); ++i) {
+                items += items[i]->childItems();
+                if (items[i]->isVisible() && !items[i]->property("_brand").toList().isEmpty()
+                    && items[i]->mapRectToItem(list, items[i]->boundingRect()).bottom() < 0) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        QVERIFY(!markAbove());
+        const QImage before = main->grabWindow();
+        const QPointF over = list->mapToScene({list->width() / 2, list->height() / 2});
+        for (int notch = 0; notch < 20 && !markAbove(); ++notch) {
+            QWheelEvent wheel(over, main->mapToGlobal(over), {}, {0, -120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QGuiApplication::sendEvent(main, &wheel);
+            letSettle();
+        }
+        QVERIFY(markAbove());
+        // Around the menu, as far as a row's mark could reach past it, the
+        // window shows what it did before the list scrolled.
+        const QImage after = main->grabWindow();
+        QCOMPARE(after.size(), before.size());
+        const qreal ratio = after.devicePixelRatio();
+        const QRect around = box.adjusted(0, -80, 0, 80);
+        int stray = 0;
+        for (int y = std::max(0, int(around.top() * ratio)); y < std::min(after.height(), int(around.bottom() * ratio)); ++y) {
+            for (int x = std::max(0, int(around.left() * ratio)); x < std::min(after.width(), int(around.right() * ratio)); ++x) {
+                const QPoint at(qRound(x / ratio), qRound(y / ratio));
+                stray += !box.contains(at) && after.pixel(x, y) != before.pixel(x, y);
+            }
+        }
+        QCOMPARE(stray, 0);
+    }
+
     // A cloud service in the order with no key reads No API key, warning
     // while it is first, and its Fix opens its panel on the key field; an
     // Azure service with no address says that instead, and why an address
