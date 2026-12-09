@@ -577,11 +577,6 @@ bool SecretStore::commit(Secret secret)
     return false;
 }
 
-QString SecretStore::cloudSpeechKey(const QString &serviceId)
-{
-    return parseCloudSpeechKeys(secret(Secret::CloudSpeechKeys)).value(serviceId);
-}
-
 std::optional<quint64> SecretStore::saveCloudSpeechKey(const QString &serviceId, const QString &key)
 {
     const auto keysSecret = Secret::CloudSpeechKeys;

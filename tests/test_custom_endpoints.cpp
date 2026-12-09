@@ -3,6 +3,7 @@
 #include "common/test_settings_paths.h"
 #include "common/test_http.h"
 #include "common/test_doubles.h"
+#include "core/CloudSpeechServices.h"
 #include "core/EndpointSettings.h"
 #include "core/settings/SettingsKeys.h"
 #include "frontend/quick/host/QuickAccounts.h"
@@ -2922,9 +2923,8 @@ private slots:
         QTRY_COMPARE(settled.size(), 1);
         QCOMPARE(settled.first().first().toString(), groq);
         SettingsStore reopened;
-        QVERIFY(!readSecret(reopened.secrets(), keys).isEmpty());
-        QCOMPARE(reopened.secrets()->cloudSpeechKey(groq), QStringLiteral("gsk_1"));
-        QCOMPARE(reopened.secrets()->cloudSpeechKey(QStringLiteral("deepgram")), QStringLiteral("dg_1"));
+        QCOMPARE(parseCloudSpeechKeys(readSecret(reopened.secrets(), keys)),
+                 (QMap<QString, QString>{{"deepgram", "dg_1"}, {groq, "gsk_1"}}));
     }
 };
 

@@ -36,8 +36,8 @@ public:
         SpeechEndpointKey,
         RefinementEndpointKey,
         // Every cloud speech service's key in one JSON object by service id
-        // (parseCloudSpeechKeys): read and changed one service at a time
-        // through cloudSpeechKey and saveCloudSpeechKey.
+        // (parseCloudSpeechKeys), changed one service at a time through
+        // saveCloudSpeechKey.
         CloudSpeechKeys, // Last: sizes the cache.
     };
     Q_ENUM(Secret)
@@ -103,8 +103,6 @@ public:
     // settings file, each hiding a key the keyring kept.
     QStringList deletionMarkers() const;
 
-    // One cloud speech service's key, as secret() reads them all.
-    QString cloudSpeechKey(const QString &serviceId);
     // Asks for the service's key to be key, trimmed, and every other
     // service's to stay; an empty key clears it, and clears the secret once
     // no service has one. Answers as saveSecret. While the store doesn't know

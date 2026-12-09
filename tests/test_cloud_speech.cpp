@@ -603,13 +603,9 @@ private slots:
         QVERIFY(storedAfter(secrets, keys, [&] { secrets->saveCloudSpeechKey(QStringLiteral("xai"), QStringLiteral("xai-3")); }));
 
         SettingsStore reopened;
-        QCOMPARE(readSecret(reopened.secrets(), keys).isEmpty(), false);
-        QCOMPARE(reopened.secrets()->cloudSpeechKey(QStringLiteral("groq")), QStringLiteral("gsk_1"));
-        QCOMPARE(reopened.secrets()->cloudSpeechKey(QStringLiteral("deepgram")), QStringLiteral("dg-2"));
-        QCOMPARE(reopened.secrets()->cloudSpeechKey(QStringLiteral("xai")), QStringLiteral("xai-3"));
-        QCOMPARE(reopened.secrets()->cloudSpeechKey(QStringLiteral("mistral")), QString());
-        const QMap<QString, QString> snapshot = reopened.snapshot().speech.cloudKeys;
-        QCOMPARE(snapshot.keys(), (QStringList{"deepgram", "groq", "xai"}));
+        QCOMPARE(parseCloudSpeechKeys(readSecret(reopened.secrets(), keys)),
+                 (QMap<QString, QString>{{"deepgram", "dg-2"}, {"groq", "gsk_1"}, {"xai", "xai-3"}}));
+        QCOMPARE(reopened.snapshot().speech.cloudKeys.keys(), (QStringList{"deepgram", "groq", "xai"}));
 
         // Clearing one keeps the rest; clearing the last clears the secret.
         QVERIFY(storedAfter(secrets, keys, [&] { secrets->saveCloudSpeechKey(QStringLiteral("deepgram"), {}); }));
@@ -685,7 +681,7 @@ private slots:
         QCOMPARE(removedSecrets(secrets), privateKeyring());
         QVERIFY(settings.deleteAll(nullptr));
 
-        QCOMPARE(secrets->cloudSpeechKey(QStringLiteral("groq")), QString());
+        QCOMPARE(readSecret(secrets, keys), QString());
         QCOMPARE(SettingsStore().snapshot().speech.cloudKeys, (QMap<QString, QString>()));
         QCOMPARE(secrets->saveCloudSpeechKey(QStringLiteral("groq"), QStringLiteral("late")).has_value(), true);
         QCOMPARE(SettingsStore().snapshot().speech.cloudKeys, (QMap<QString, QString>()));
