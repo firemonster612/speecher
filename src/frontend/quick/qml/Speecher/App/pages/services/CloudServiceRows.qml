@@ -99,7 +99,7 @@ Column {
     }
     Component {
         id: addressNeeded
-        AddressRow { note: rows.t.addressHelp; placeholder: rows.t.addressPlaceholder }
+        AddressRow { note: rows.t.addressHelp; placeholder: rows.service.addressExample }
     }
     Component {
         id: addressOptional

@@ -219,6 +219,7 @@ QVariantMap cloudServiceEntry(const CloudSpeechService &service, const AppSettin
     return {
         {QStringLiteral("id"), service.id},
         {QStringLiteral("label"), service.label},
+        {QStringLiteral("mark"), service.markName()},
         {QStringLiteral("searchWords"), service.searchWords},
         {QStringLiteral("added"), cloudServiceAdded(settings.speech, service.id)},
         {QStringLiteral("keySaved"), !cloudServiceKey(settings.speech, service.id).isEmpty()},
@@ -231,6 +232,7 @@ QVariantMap cloudServiceEntry(const CloudSpeechService &service, const AppSettin
         {QStringLiteral("bars"), bars},
         {QStringLiteral("keyUrl"), service.keyUrl},
         {QStringLiteral("needsAddress"), service.needsAddress()},
+        {QStringLiteral("addressExample"), service.addressExample},
         {QStringLiteral("address"), settings.speech.cloudAddresses.value(service.id)},
         {QStringLiteral("takesVocabulary"), service.vocabulary != CloudVocabulary::None},
         {QStringLiteral("checkSendsAudio"), service.checkPath.isEmpty()},

@@ -41,6 +41,7 @@ QList<CloudSpeechService> buildServices()
     services.append({
         .id = QStringLiteral("openai-api"),
         .label = QStringLiteral("OpenAI API"),
+        .mark = QStringLiteral("openai"),
         .searchWords = QStringLiteral("ChatGPT GPT"),
         .baseUrl = QStringLiteral("https://api.openai.com"),
         .path = QStringLiteral("/v1/audio/transcriptions"),
@@ -267,8 +268,10 @@ QList<CloudSpeechService> buildServices()
     services.append({
         .id = QStringLiteral("azure-speech"),
         .label = QStringLiteral("Azure Speech"),
+        .mark = QStringLiteral("azure"),
         .searchWords = QStringLiteral("Microsoft Azure AI Speech MAI"),
         .style = CloudRequestStyle::AudioWithConfig,
+        .addressExample = QStringLiteral("https://your-resource.cognitiveservices.azure.com"),
         .path = QStringLiteral("/speechtotext/transcriptions:transcribe?api-version=2025-10-15"),
         .authHeader = QStringLiteral("Ocp-Apim-Subscription-Key"),
         .authPrefix = QString(),
@@ -325,7 +328,9 @@ QList<CloudSpeechService> buildServices()
     services.append({
         .id = QStringLiteral("azure-openai"),
         .label = QStringLiteral("Azure OpenAI"),
+        .mark = QStringLiteral("azure"),
         .searchWords = QStringLiteral("Microsoft GPT"),
+        .addressExample = QStringLiteral("https://your-resource.openai.azure.com"),
         .path = QStringLiteral("/openai/v1/audio/transcriptions"),
         .authHeader = QStringLiteral("api-key"),
         .authPrefix = QString(),
@@ -438,7 +443,7 @@ QString cloudAddressRefusal(const QString &url)
 {
     const QUrl parsed = typedCloudAddress(url);
     if (parsed.host().isEmpty()) {
-        return QStringLiteral("Enter an address with a host, such as https://my-resource.openai.azure.com.");
+        return QStringLiteral("Enter an address with a host, such as https://speech.example.com.");
     }
     if (parsed.scheme() == QStringLiteral("https")) {
         return {};

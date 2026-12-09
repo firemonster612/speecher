@@ -49,7 +49,8 @@ setup and as groups on Models; the rest wait in Add a service. Its panel
 holds the key, an address (required for Azure, optional elsewhere for a
 regional host), Test connection, which proves the key without sending
 audio wherever the service allows, and Remove service. The UI asks
-`Models.cloudServices` about each, so a new row needs no QML.
+`Models.cloudServices` about each, its company's mark included, so a new
+row needs no QML beyond that mark in `brands.js`.
 
 ## What it does not do
 
@@ -61,7 +62,8 @@ audio wherever the service allows, and Remove service. The UI asks
 
 ## Consequences
 
-- A sixteenth service is a row in `CloudSpeechServices` and its tests.
+- A sixteenth service is a row in `CloudSpeechServices`, its tests, and
+  its company's mark in `brands.js`.
 - Every service is built from its documentation and tested against a fake
   server; none has been called for real.
 - The Android client does not have them yet.

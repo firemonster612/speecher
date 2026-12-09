@@ -53,15 +53,9 @@ QtObject {
     // added to the host's table needs nothing here.
     function cloud(id) { return Models.cloudServices.find(s => s.id === id) || null }
     function isCloud(id) { return !!cloud(id) }
-    // A cloud service's icon: its company's mark (Controls/brands.js), or
-    // the cloud glyph for one without a mark here.
-    readonly property var _cloudMarks: ({
-        "openai-api": "openai", "azure-openai": "azure", "azure-speech": "azure", groq: "groq",
-        deepgram: "deepgram", assemblyai: "assemblyai", elevenlabs: "elevenlabs", openrouter: "openrouter",
-        mistral: "mistral", xai: "xai", gemini: "gemini", cohere: "cohere", together: "together",
-        deepinfra: "deepinfra", speechmatics: "speechmatics"
-    })
-    function cloudIcon(id) { return _cloudMarks[id] || "cloud" }
+    // A cloud service's icon: its company's mark (Controls/brands.js), as
+    // the host names it, or the cloud glyph for an id that is no service.
+    function cloudIcon(id) { return (cloud(id) || { mark: "cloud" }).mark }
     // Those the person has added, by name.
     readonly property var addedClouds: Models.cloudServices.filter(s => s.added).sort((a, b) => a.label.localeCompare(b.label))
     // A cloud service's models, or for one that runs a single unnamed

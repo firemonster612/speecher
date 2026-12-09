@@ -54,12 +54,16 @@ struct CloudSpeechService {
     // The id an order stores, short and stable: "groq".
     QString id;
     QString label;
+    // Its company's mark in the UI's brands.js, where that isn't the id.
+    QString mark;
     // What else people call it, for search: its company, its models.
     QString searchWords;
     CloudRequestStyle style = CloudRequestStyle::Multipart;
     // The service's origin. Empty where the person's own resource names the
     // host (Azure), so it needs an address (needsAddress).
     QString baseUrl;
+    // What the person's address looks like, for a service that needs one.
+    QString addressExample;
     // The request's path on the origin, with any query it always sends.
     QString path;
     // The key's header and what goes before the key in it.
@@ -138,6 +142,7 @@ struct CloudSpeechService {
     std::optional<double> wordErrorRate;
 
     bool needsAddress() const { return baseUrl.isEmpty(); }
+    QString markName() const { return mark.isEmpty() ? id : mark; }
     QString defaultModel() const { return models.isEmpty() ? QString() : models.first().id; }
 };
 

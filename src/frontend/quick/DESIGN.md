@@ -93,9 +93,10 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   (`testCloudService`), blank again once the key or address changes.
   `removeCloudService` deletes the key and address and takes it out of the
   order. ModelText asks this list (`ModelText.cloud(id)`) and never names
-  a cloud service's id: what its check sends (`checkSendsAudio`) and what
+  a cloud service's id: its company's mark (`mark`), what its address looks
+  like (`addressExample`), what its check sends (`checkSendsAudio`) and what
   else search finds it by (`searchWords`) come from core's table too, so a
-  service added there needs no QML. It reads the settings as `Settings` shows them
+  service added there needs no QML beyond its mark in `brands.js`. It reads the settings as `Settings` shows them
   (`QuickSettings::shown`), as System does, so setup's draft shows in the
   services' states and the Spoken Language warning. Each speech service and Local Model
   carries the language codes it listens for, from core's lists
@@ -532,8 +533,7 @@ Choosing:
   its mark (`Icon { name: "openai" }`, `"claude"`); how it signs in is help
   or its panel's business, never part of the name. A cloud speech service
   shows its company's mark the same way, one size and colour for all,
-  through `ModelText.cloudIcon(id)`; one without a mark there shows
-  `cloud`.
+  through `ModelText.cloudIcon(id)`, which reads the service's `mark`.
 - A check means a committed choice. The editor that is open (a profile's
   card on Writing, whose panel is open) is marked `selected`, with no
   check.
