@@ -104,10 +104,7 @@ Item {
             }
             if (event.phase === Qt.ScrollMomentum) {
                 // The system already coasts (macOS): follow it as it is.
-                if (scroll._canScroll(dy)) {
-                    scroll._place(scroll.flickable.contentY + dy)
-                    scroll.scrolled()
-                }
+                if (scroll._canScroll(dy)) scroll._place(scroll.flickable.contentY + dy)
                 event.accepted = true
                 return
             }

@@ -2366,6 +2366,33 @@ private slots:
             return;
         }
         comeIn(QStringLiteral("Copied"), QStringLiteral("toast-shorter"));
+        if (QTest::currentTestFailed()) {
+            return;
+        }
+        // A toast that comes once the last has gone shows its words at
+        // rest. They once rolled in from the last one's words, unseen at
+        // first, and started outside the box when those were longer.
+        comeIn(QStringLiteral("Speecher saved the transcript next to its audio file"), QStringLiteral("toast-long-again"));
+        if (QTest::currentTestFailed()) {
+            return;
+        }
+        QQuickItem *toast = findItem(main->contentItem(), QStringLiteral("toast"));
+        QVERIFY(toast && QMetaObject::invokeMethod(toast, "dismiss"));
+        QTRY_VERIFY(!box->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(toaster, "show", Q_ARG(QVariant, QStringLiteral("Saved")), Q_ARG(QVariant, undo)));
+        QElapsedTimer clock;
+        clock.start();
+        // From the first frame drawn: the row of words lays out with it.
+        QSignalSpy drawn(main, &QQuickWindow::frameSwapped);
+        QVERIFY(drawn.wait());
+        while (clock.elapsed() < 2 * slow) {
+            QQuickItem *button = actions->childItems().value(0);
+            QVERIFY(button);
+            const qreal right = button->mapToItem(box, QPointF(button->width(), 0)).x();
+            QVERIFY2(right <= box->width() + 0.5,
+                     qPrintable(QStringLiteral("Undo ends at %1 in a box %2 wide, %3 ms in").arg(right).arg(box->width()).arg(clock.elapsed())));
+            QTest::qWait(16);
+        }
     }
 
     // While the search palette is open, its field in the title strip is
