@@ -53,13 +53,10 @@ T.Popup {
     }
     // The sheet is a small page: page paper, so the card on it reads as one.
     background: Surface { color: Theme.sheet; radius: Theme.radiusPanel }
-    T.Overlay.modal: Rectangle {
+    T.Overlay.modal: PointerShield {
         color: Theme.scrim
+        takesHoverAndWheel: false
         Behavior on opacity { Ease { duration: Theme.fast } }
-        // Qt 6 still shows a press the popup accepted to the pointer
-        // handlers under it, so a handler's exclusive grab takes the
-        // presses, leaving those the sheet's controls grab to them.
-        TapHandler { acceptedButtons: Qt.AllButtons; gesturePolicy: TapHandler.WithinBounds; grabPermissions: PointerHandler.TakeOverForbidden }
     }
 
     contentItem: Column {

@@ -206,7 +206,7 @@ Item {
         anchors.fill: parent
         z: 1
 
-        Rectangle {
+        PointerShield {
             id: jumpStrip
             visible: page.jumps.length > 0
             // The bar's place in the view: the content scrolls up from the
@@ -217,17 +217,6 @@ Item {
             width: page.width
             height: jumpBar.implicitHeight + Theme.space2 * 2
             color: Theme.sheet
-            // Takes every press, hover and wheel turn, so nothing scrolled
-            // under the bar reacts. Qt 6 still shows a press an item
-            // accepted to the pointer handlers under it, so a handler's
-            // exclusive grab takes the presses.
-            TapHandler { acceptedButtons: Qt.AllButtons; gesturePolicy: TapHandler.WithinBounds; grabPermissions: PointerHandler.TakeOverForbidden }
-            MouseArea {
-                anchors.fill: parent
-                acceptedButtons: Qt.NoButton
-                hoverEnabled: true
-                onWheel: wheel => wheel.accepted = true
-            }
             JumpBar {
                 id: jumpBar
                 objectName: "jumpBar"

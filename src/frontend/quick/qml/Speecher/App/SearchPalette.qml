@@ -120,26 +120,7 @@ FocusScope {
         saturation: -0.2
         Behavior on blur { Ease { duration: Theme.slow } }
     }
-    Rectangle { anchors.fill: parent; color: Theme.scrim }
-    // Takes every press, hover and wheel turn, so nothing under the palette
-    // reacts; a tap outside the card closes it, one on the card does not.
-    // Qt 6 still shows a press an item accepted to the pointer handlers
-    // under it, so a handler's exclusive grab takes the presses, leaving
-    // those the card's controls grab to them.
-    TapHandler {
-        acceptedButtons: Qt.AllButtons
-        gesturePolicy: TapHandler.WithinBounds
-        grabPermissions: PointerHandler.TakeOverForbidden
-        onTapped: (point, button) => {
-            if (button === Qt.LeftButton && !trap.inside(root.childAt(point.position.x, point.position.y))) root.close()
-        }
-    }
-    MouseArea {
-        anchors.fill: parent
-        acceptedButtons: Qt.NoButton
-        hoverEnabled: true
-        onWheel: wheel => wheel.accepted = true
-    }
+    PointerShield { anchors.fill: parent; color: Theme.scrim; around: card; onCloseRequested: root.close() }
 
     Item {
         id: card
