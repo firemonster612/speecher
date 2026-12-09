@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 
 // A Tip built the first time it shows, for a control a long list may hold
