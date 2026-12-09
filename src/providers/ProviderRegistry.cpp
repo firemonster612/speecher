@@ -1,5 +1,6 @@
 #include "providers/ProviderRegistry.h"
 
+#include "core/CloudSpeechServices.h"
 
 #include <algorithm>
 
@@ -51,6 +52,11 @@ QList<ProviderDescriptor> ProviderRegistry::speechProviders() const
     }
     sortProviders(providers);
     return providers;
+}
+
+QStringList ProviderRegistry::offeredSpeechProviders(const SpeechSettings &speech) const
+{
+    return withoutUnaddedCloudServices(providerIds(speechProviders()), speech);
 }
 
 QList<ProviderDescriptor> ProviderRegistry::refinementProviders() const

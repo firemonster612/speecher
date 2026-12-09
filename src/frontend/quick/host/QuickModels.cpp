@@ -309,8 +309,7 @@ void QuickModels::refresh()
     const AppSettings settings = m_settings->shown();
     const LiveFacts facts = local.liveFacts(settings);
     const HardwareProfile &hardware = local.hardware().profile;
-    // A cloud service shows among the speech services once added.
-    const QStringList speechIds = withoutUnaddedCloudServices(providerIds(registry.speechProviders()), settings.speech);
+    const QStringList speechIds = registry.offeredSpeechProviders(settings.speech);
     const QStringList refinementIds = providerIds(registry.refinementProviders());
 
     QHash<QString, bool> readsScreenshots;
