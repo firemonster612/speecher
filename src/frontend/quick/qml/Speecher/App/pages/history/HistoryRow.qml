@@ -157,6 +157,7 @@ Column {
         }
         actions: [
             CopyButton {
+                subject: root.entry.id
                 tooltip: T.text.copy
                 copiedText: T.text.copied
                 onCopied: History.copy(root.entry.id, root.spoken)

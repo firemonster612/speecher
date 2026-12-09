@@ -5014,6 +5014,108 @@ private slots:
         QVERIFY2(!left.contains(focusedTerm), qPrintable(focusedTerm));
     }
 
+    // A History row the list reuses shows nothing of the entry it showed
+    // before: no Copy tick from a copy a moment ago, and no hover look
+    // where the pointer no longer is.
+    void aReusedRowShowsNothingOfItsLastEntry()
+    {
+        ApplicationController controller(true);
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("history"));
+        // Once the page it left, and its scroll view, are gone.
+        QQuickItem *view = nullptr;
+        QTRY_VERIFY([&] {
+            QList<QQuickItem *> views;
+            for (QList<QQuickItem *> items{main->contentItem()}; !items.isEmpty();) {
+                QQuickItem *item = items.takeLast();
+                items += item->childItems();
+                if (item->objectName() == u"pageScroll") {
+                    views.append(item);
+                }
+            }
+            view = views.size() == 1 ? views.first() : nullptr;
+            return view && view->property("count").toInt() > 80;
+        }());
+        QTest::qWait(kSettleMs);
+        // The rows shown, top first.
+        const auto shownRows = [&] {
+            QList<QQuickItem *> shown;
+            for (QList<QQuickItem *> items{view}; !items.isEmpty();) {
+                QQuickItem *item = items.takeLast();
+                items += item->childItems();
+                const qreal y = item->mapToItem(view, QPointF()).y();
+                if (item->objectName().startsWith(u"historyRow_") && item->isVisible() && y > -item->height()
+                    && y < view->height()) {
+                    shown.append(item);
+                }
+            }
+            std::ranges::sort(shown, {}, [](QQuickItem *item) { return item->mapToScene(QPointF()).y(); });
+            return shown;
+        };
+        // The items under row with property name.
+        const auto within = [](QQuickItem *row, const char *name) {
+            QList<QQuickItem *> found;
+            for (QList<QQuickItem *> items{row}; !items.isEmpty();) {
+                QQuickItem *item = items.takeLast();
+                items += item->childItems();
+                if (item->property(name).isValid()) {
+                    found.append(item);
+                }
+            }
+            return found;
+        };
+        const auto copyOf = [&](QQuickItem *row) { return within(row, "copiedText").value(0); };
+        const auto centre = [](QQuickItem *item) { return item->mapToScene(item->boundingRect().center()).toPoint(); };
+        QList<QQuickItem *> shown = shownRows();
+        QVERIFY(shown.size() > 4);
+        // Copies the second row, then the fourth, which takes the focus, so
+        // the second's tick shows while the list may reuse its row.
+        QStringList copied;
+        for (int at : {1, 3}) {
+            QQuickItem *copy = copyOf(shown.at(at));
+            QVERIFY(copy);
+            QTest::mouseMove(main, centre(copy));
+            QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, centre(copy));
+            QTRY_VERIFY(copy->property("_done").toBool());
+            copied.append(shown.at(at)->objectName());
+        }
+        // The pointer rests on the third row, then wheels the list.
+        const QPoint pointer = centre(copyOf(shown.at(2)));
+        QTest::mouseMove(main, pointer);
+        QTRY_VERIFY(shown.at(2)->property("hovered").toBool());
+        const qreal from = view->property("contentY").toReal();
+        for (int i = 0; i < 100 && view->property("contentY").toReal() - from < view->height() * 3; ++i) {
+            QWheelEvent wheel(pointer, main->mapToGlobal(QPointF(pointer)), {}, {0, -960}, Qt::NoButton,
+                              Qt::NoModifier, Qt::NoScrollPhase, false);
+            QGuiApplication::sendEvent(main, &wheel);
+            QTest::qWait(16);
+        }
+        // Once the list stops.
+        for (qreal was = -1; view->property("contentY").toReal() != was;) {
+            was = view->property("contentY").toReal();
+            QTest::qWait(50);
+        }
+        QVERIFY(view->property("contentY").toReal() - from >= view->height() * 3);
+        for (QQuickItem *row : shownRows()) {
+            if (QQuickItem *copy = copyOf(row); copy && !copied.contains(row->objectName())) {
+                QVERIFY2(!copy->property("_done").toBool(), qPrintable(row->objectName()));
+            }
+            for (QQuickItem *item : within(row, "hovered")) {
+                const bool under = item->contains(item->mapFromScene(QPointF(pointer)));
+                QVERIFY2(!item->property("hovered").toBool() || under,
+                         qPrintable(row->objectName() + u' ' + QString::fromLatin1(item->metaObject()->className())));
+            }
+        }
+    }
+
     // A row the list reuses for the open History entry shows its detail
     // whole as it scrolls back into view, rather than growing it in again.
     void aReusedRowShowsTheOpenEntryWhole()
