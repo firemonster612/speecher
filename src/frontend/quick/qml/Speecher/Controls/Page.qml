@@ -257,19 +257,39 @@ Item {
     // Focus can also land on a row the list does not hold: Tab reaches one
     // built ahead, and a menu gives focus back to the row it deleted, whose
     // index is -1. The list makes that index current, and focus goes to the
-    // row it holds there, or to the current row, or else to the list.
+    // row it holds there, or to the current row, or else to the list. What
+    // focus moves to in a row, as by Tab, comes into view; focus that only
+    // comes back to it, as when the window is active again, leaves the list
+    // where the person scrolled it.
     Connections {
         target: page.showsList ? page.Window.window : null
         function onActiveFocusItemChanged() { Qt.callLater(page._keepFocusedRow) }
     }
+    property Item _lastFocused: null
     function _keepFocusedRow() {
+        const focused = page.Window.activeFocusItem
+        const moved = !!focused && focused !== page.Window.contentItem && focused !== _lastFocused
+        if (moved) _lastFocused = focused
         const row = _focusedRow()
         if (!row) return
         if (row.index >= 0 && row.index < listView.count) listView.currentIndex = row.index
         const current = listView.currentItem
-        if (current === row) return
-        if (current) current.forceActiveFocus()
-        else row.focus = false
+        if (current !== row) {
+            if (current) current.forceActiveFocus()
+            else row.focus = false
+        } else if (moved && !scrollTo.running) {
+            // reveal() already scrolls there.
+            _bringIntoView(focused)
+        }
+    }
+    // Scrolls the list the least that shows item whole, or its top when
+    // it is taller than the view.
+    function _bringIntoView(item) {
+        const top = item.mapToItem(listView.contentItem, 0, 0).y
+        let to = listView.contentY
+        if (top + item.height > to + listView.height) to = top + item.height - listView.height
+        if (top < to) to = top
+        listView.contentY = to
     }
     // The row holding focus, or null, and the index of the entry it shows
     // while the list holds it for that entry, or -1.

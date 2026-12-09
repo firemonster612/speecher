@@ -356,6 +356,13 @@ qreal wheelBy(QQuickWindow *window, QQuickItem *view, qreal distance)
     return view->property("contentY").toReal() - from;
 }
 
+// Whether item shows whole in view's height.
+bool insideView(QQuickItem *item, QQuickItem *view)
+{
+    const QRectF at = item->mapRectToItem(view, item->boundingRect());
+    return at.top() > -1 && at.bottom() < view->height() + 1;
+}
+
 // A desktop that gives global shortcuts, or one that gives none, whatever
 // this desktop does. One that gives them binds any keys it is asked to.
 class FakeShortcutBinder final : public GlobalShortcutBinder {
@@ -4703,6 +4710,7 @@ private slots:
         QCOMPARE(focusBreak(view, QStringLiteral("More, deleted")), QString());
         const qint64 next = entryOf(main->activeFocusItem());
         QVERIFY(next > 0 && next != id);
+        QVERIFY(insideView(main->activeFocusItem(), view));
         QVERIFY(scrollAway(view));
         QCOMPARE(focusBreak(view, QStringLiteral("Delete, scrolled")), QString());
         QCOMPARE(entryOf(main->activeFocusItem()), next);
@@ -4711,6 +4719,7 @@ private slots:
         QCOMPARE(controller.history()->count({}), kept - 2);
         QTest::qWait(kSettleMs);
         QCOMPARE(focusBreak(view, QStringLiteral("Delete, deleted")), QString());
+        QVERIFY(entryOf(main->activeFocusItem()) > 0 && insideView(main->activeFocusItem(), view));
         // A new search lists other entries, taking the focused row away.
         QVERIFY(scrollAway(view));
         QVERIFY(entryOf(main->activeFocusItem()) > 0);
@@ -4781,6 +4790,65 @@ private slots:
         }));
         QTest::qWait(kSettleMs);
         QCOMPARE(focusBreak(view, QStringLiteral("Vocabulary, replaced")), QString());
+    }
+
+    // Tab, Shift+Tab and History's Down bring what they focus in a row
+    // into view, in History and Vocabulary, while a row that only keeps
+    // focus as the wheel scrolls it away stays where the wheel leaves it.
+    void keysBringWhatTheyFocusIntoView()
+    {
+        ApplicationController controller(true);
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        // Whether item is in one of view's rows, not its header or footer.
+        const auto inRow = [](QQuickItem *view, QQuickItem *item) {
+            const auto *rows = view->property("contentItem").value<QQuickItem *>();
+            while (item && item->parentItem() != rows) {
+                item = item->parentItem();
+            }
+            return item && item != view->property("headerItem").value<QQuickItem *>()
+                   && item != view->property("footerItem").value<QQuickItem *>();
+        };
+        for (const auto &[pageId, searchName] : {std::pair{QStringLiteral("history"), QStringLiteral("historySearch")},
+                                                 std::pair{QStringLiteral("vocabulary"), QStringLiteral("vocabularySearch")}}) {
+            QQuickItem *view = openListPage(main, navigation, pageId);
+            QVERIFY(view);
+            QQuickItem *search = findItem(main->contentItem(), searchName);
+            QVERIFY(search);
+            QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, search->mapToScene(search->boundingRect().center()).toPoint());
+            // Tab on past the rows the page opened with.
+            const qreal top = view->property("contentY").toReal();
+            for (int i = 0; i < 150 && view->property("contentY").toReal() - top < view->height(); ++i) {
+                QTest::keyClick(main, Qt::Key_Tab);
+                QQuickItem *focused = main->activeFocusItem();
+                QTRY_VERIFY2(!inRow(view, focused) || insideView(focused, view),
+                             qPrintable(QStringLiteral("%1, Tab %2").arg(pageId).arg(i + 1)));
+            }
+            QVERIFY2(view->property("contentY").toReal() - top >= view->height(), qPrintable(pageId));
+            // The wheel takes the focused row out of view, and leaves it there.
+            QQuickItem *focused = main->activeFocusItem();
+            QVERIFY(wheelBy(main, view, view->height() * 2) > view->height());
+            QCOMPARE(main->activeFocusItem(), focused);
+            QVERIFY2(!insideView(focused, view), qPrintable(pageId));
+            QTest::keyClick(main, Qt::Key_Backtab);
+            QVERIFY(main->activeFocusItem() != focused);
+            QTRY_VERIFY2(insideView(main->activeFocusItem(), view), qPrintable(pageId));
+            // History's Down moves to the next row, and shows it.
+            if (pageId == u"history") {
+                focused = main->activeFocusItem();
+                QVERIFY(wheelBy(main, view, view->height() * 2) > view->height());
+                QTest::keyClick(main, Qt::Key_Down);
+                QVERIFY(main->activeFocusItem() != focused);
+                QTRY_VERIFY(insideView(main->activeFocusItem(), view));
+            }
+        }
     }
 
     // A History row the list reuses shows nothing of the entry it showed
