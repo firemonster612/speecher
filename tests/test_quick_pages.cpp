@@ -75,6 +75,24 @@ namespace {
 // Long enough for a page to load and its entrance animations to finish.
 constexpr int kSettleMs = 400;
 
+// Waits for what shows to come to rest: the time its eases take, and then
+// two frames from each window showing. An ease moves on with the frames, and
+// a slow machine can go longer than the eases take without drawing one.
+void letSettle()
+{
+    QTest::qWait(kSettleMs);
+    for (QWindow *window : QGuiApplication::topLevelWindows()) {
+        auto *quick = qobject_cast<QQuickWindow *>(window);
+        for (int frame = 0; quick && quick->isExposed() && frame < 2; ++frame) {
+            QSignalSpy drawn(quick, &QQuickWindow::frameSwapped);
+            quick->update();
+            if (!drawn.wait(1000)) {
+                break;
+            }
+        }
+    }
+}
+
 // Whether the Theme that window draws with is dark.
 bool themeIsDark(QQuickWindow *window)
 {
@@ -125,7 +143,7 @@ void capture(QQuickWindow *window, int index, const QString &step)
     // manager can apply a resize late, and a page can grow a little as it
     // lays out at the new height, easing there (Grow).
     const auto settle = [&overflow] {
-        QTest::qWait(kSettleMs);
+        letSettle();
         for (int wait = 0; wait < 20; ++wait) {
             const qreal before = overflow();
             QTest::qWait(50);
@@ -160,7 +178,7 @@ void runSteps(const QList<std::pair<QString, std::function<void()>>> &steps, QQu
         if (QTest::currentTestFailed()) {
             return;
         }
-        QTest::qWait(kSettleMs);
+        letSettle();
         if (window && !captureDir().isEmpty()) {
             capture(window, i, name);
             if (QTest::currentTestFailed()) {
@@ -222,7 +240,7 @@ void openMenuAt(QQuickWindow *main, QQuickItem *scroll, QQuickItem *select, QObj
     const qreal end = start + scroll->property("contentHeight").toReal() - scroll->height();
     const qreal to = scroll->property("contentY").toReal() + select->mapToScene(QPointF()).y() - viewY;
     scroll->setProperty("contentY", std::clamp(to, start, end));
-    QTest::qWait(kSettleMs);
+    letSettle();
     const QRectF field = select->mapRectToScene(QRectF(0, 0, select->width(), select->height()));
     QVERIFY2(up == field.center().y() > main->height() / 2, qPrintable(QStringLiteral("%1 sits at %2").arg(select->objectName()).arg(field.top())));
     QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, field.center().toPoint());
@@ -370,7 +388,7 @@ void dragFirstRowDown(QQuickWindow *window, QQuickItem *root)
         QTest::qWait(10);
     }
     QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, from + QPoint(0, distance));
-    QTest::qWait(kSettleMs);
+    letSettle();
 }
 
 // A desktop that gives global shortcuts, or one that gives none, whatever
@@ -917,7 +935,7 @@ private slots:
             for (const QString &page : QuickNavigation::dialogPages()) {
                 steps.append({QStringLiteral("end of ") + page, [navigation, main, page] {
                                   navigation->go(page);
-                                  QTest::qWait(kSettleMs);
+                                  letSettle();
                                   QQuickItem *dialog = findItem(main->contentItem(), QStringLiteral("settingsDialog"));
                                   QQuickItem *scroll = dialog ? findItem(dialog, QStringLiteral("pageScroll")) : nullptr;
                                   QVERIFY(scroll);
@@ -1339,7 +1357,7 @@ private slots:
         QCOMPARE(navigation->current(), QStringLiteral("history"));
         QTRY_VERIFY(findItem(main->contentItem(), QStringLiteral("generalPage")));
         QVERIFY(inDialog());
-        QTest::qWait(kSettleMs);
+        letSettle();
 
         for (int i = 0; i < 30; ++i) {
             QTest::keyClick(main, Qt::Key_Tab);
@@ -1362,7 +1380,7 @@ private slots:
 
         QMetaObject::invokeMethod(settings, "activated");
         QCOMPARE(navigation->dialogPage(), QStringLiteral("shortcuts"));
-        QTest::qWait(kSettleMs);
+        letSettle();
         QQuickItem *list = findItem(main->contentItem(), QStringLiteral("settingsList"));
         QVERIFY(list);
         QTest::mouseClick(main, Qt::LeftButton, {}, list->mapToScene(QPointF(list->width() / 2, list->height() + 40)).toPoint());
@@ -1427,7 +1445,7 @@ private slots:
             } else {
                 navigation->goToRow(page, fold);
             }
-            QTest::qWait(kSettleMs);
+            letSettle();
         };
         // The first entry of a menu open in the window, or null.
         const std::function<QQuickItem *(QQuickItem *)> firstEntry = [&](QQuickItem *item) -> QQuickItem * {
@@ -1523,7 +1541,7 @@ private slots:
                     }
                     if (menuEntry()) {
                         QTest::keyClick(main, Qt::Key_Escape);
-                        QTest::qWait(kSettleMs);
+                        letSettle();
                     }
                 }
                 QCOMPARE(navigation->current() == QLatin1String("home"), !navigation->dialogPage().isEmpty() || closes);
@@ -1569,12 +1587,12 @@ private slots:
         const auto middle = [](QQuickItem *item) { return QPointF(item->width() / 2, item->height() / 2); };
         navigation->go(QStringLiteral("general"));
         QTRY_VERIFY(findItem(main->contentItem(), QStringLiteral("generalPage")));
-        QTest::qWait(kSettleMs);
+        letSettle();
 
         // A result's switch, the result, and the palette's scrim.
         QMetaObject::invokeMethod(search, "open");
         search->setProperty("query", QStringLiteral("rounded corners"));
-        QTest::qWait(kSettleMs);
+        letSettle();
         QQuickItem *list = nullptr;
         const std::function<void(QQuickItem *)> findList = [&](QQuickItem *item) {
             for (QQuickItem *child : item->childItems()) {
@@ -1604,9 +1622,9 @@ private slots:
         QCOMPARE(press(hit, QPointF(60, hit->height() / 2)), 0);
         QVERIFY(!search->property("shown").toBool());
         QCOMPARE(navigation->dialogPage(), QStringLiteral("general"));
-        QTest::qWait(kSettleMs);
+        letSettle();
         QMetaObject::invokeMethod(search, "open");
-        QTest::qWait(kSettleMs);
+        letSettle();
         QCOMPARE(press(search, QPointF(search->width() / 2, search->height() - 60)), 0);
         QVERIFY(!search->property("shown").toBool());
         QCOMPARE(navigation->dialogPage(), QStringLiteral("general"));
@@ -1636,7 +1654,7 @@ private slots:
         ui.showMainWindow();
         QQuickWindow *main = openWindow("Main");
         QVERIFY(main && QTest::qWaitForWindowExposed(main));
-        QTest::qWait(kSettleMs);
+        letSettle();
         auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
         QPointer<QObject> sheet = main->findChild<QObject *>(QStringLiteral("fixSheet"));
         QVERIFY(navigation && sheet);
@@ -1651,7 +1669,7 @@ private slots:
         QVERIFY(probe);
         const auto open = [&sheet] {
             QMetaObject::invokeMethod(sheet, "openFor", Q_ARG(QVariant, QStringLiteral("speech")), Q_ARG(QVariant, QStringLiteral("codex")));
-            QTest::qWait(kSettleMs);
+            letSettle();
         };
         open();
         QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, QPoint(30, main->height() - 30));
@@ -1687,7 +1705,7 @@ private slots:
         QVERIFY(main && QTest::qWaitForWindowExposed(main));
         main->resize(1100, 600);
         QTRY_COMPARE(main->height(), 600);
-        QTest::qWait(kSettleMs);
+        letSettle();
         auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
         QObject *sheet = main->findChild<QObject *>(QStringLiteral("fixSheet"));
         QObject *palette = main->findChild<QObject *>(QStringLiteral("searchPalette"));
@@ -1705,15 +1723,15 @@ private slots:
         navigation->go(QStringLiteral("general"));
         QQuickItem *panel = nullptr;
         QTRY_VERIFY((panel = findItem(main->contentItem(), QStringLiteral("settingsPanel"))));
-        QTest::qWait(kSettleMs);
+        letSettle();
         QString wrong = inPlace(boxOf(panel), QStringLiteral("The Settings dialog"));
         QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
         navigation->closeDialog();
-        QTest::qWait(kSettleMs);
+        letSettle();
 
         for (const QString &service : {QStringLiteral("codex"), QStringLiteral("claude"), QStringLiteral("local"), QStringLiteral("endpoint")}) {
             QMetaObject::invokeMethod(sheet, "openFor", Q_ARG(QVariant, QStringLiteral("speech")), Q_ARG(QVariant, service));
-            QTest::qWait(kSettleMs);
+            letSettle();
             const QRectF box(sheet->property("x").toReal(), sheet->property("y").toReal(), sheet->property("width").toReal(),
                              sheet->property("height").toReal());
             wrong = inPlace(box, QStringLiteral("The fix sheet for ") + service);
@@ -1724,7 +1742,7 @@ private slots:
 
         QMetaObject::invokeMethod(palette, "open");
         palette->setProperty("query", QStringLiteral("a"));
-        QTest::qWait(kSettleMs);
+        letSettle();
         QQuickItem *card = findItem(main->contentItem(), QStringLiteral("searchCard"));
         QVERIFY(card);
         wrong = inPlace(boxOf(card), QStringLiteral("The search palette"));
@@ -1815,7 +1833,7 @@ private slots:
             QQuickItem *select = nullptr;
             QTRY_VERIFY((select = findItem(main->contentItem(), selectName)) && select->isVisible());
             // In place, once the page has come in.
-            QTest::qWait(kSettleMs);
+            letSettle();
             QQuickItem *scroll = select;
             while (scroll && scroll->objectName() != QLatin1String("pageScroll")) {
                 scroll = scroll->parentItem();
@@ -1874,7 +1892,7 @@ private slots:
         navigation->go(QStringLiteral("models"));
         QQuickItem *edit = nullptr;
         QTRY_VERIFY((edit = findItem(main->contentItem(), QStringLiteral("speechEditOrder"))));
-        QTest::qWait(kSettleMs);
+        letSettle();
         // On Windows CI the order's Reveal was still shut and easing after
         // Edit order: say frame by frame whether it eased at all, and to what.
         QQuickItem *modelOrder = findItem(main->contentItem(), QStringLiteral("speechModelOrder"));
@@ -1894,7 +1912,7 @@ private slots:
         if (!QTest::qWaitFor([reveal] { return reveal->height() > 0 && !reveal->property("moving").toBool(); })) {
             qInfo() << "the order never opened";
         }
-        QTest::qWait(kSettleMs);
+        letSettle();
         dragFirstRowDown(main, modelOrder);
         QCOMPARE(controller.settings()->dictationSnapshot().speech.services.order, reordered);
         trace.reset();
@@ -1920,7 +1938,7 @@ private slots:
         }
         QVERIFY(stack);
         QTRY_VERIFY(!stack->property("busy").toBool());
-        QTest::qWait(kSettleMs);
+        letSettle();
         dragFirstRowDown(setup, order);
         auto *settings = qmlEngine(setup)->singletonInstance<QuickSettings *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Settings"));
         QCOMPARE(test::servicesOf(settings->values().value(QStringLiteral("speechServices"))), reordered);
@@ -1944,7 +1962,7 @@ private slots:
         QMetaObject::invokeMethod(edit, "clicked");
         QQuickItem *order = nullptr;
         QTRY_VERIFY((order = findItem(main->contentItem(), QStringLiteral("speechModelOrder"))));
-        QTest::qWait(kSettleMs);
+        letSettle();
         QStringList icons;
         QList<QQuickItem *> items{order};
         while (!items.isEmpty()) {
@@ -2009,7 +2027,7 @@ private slots:
         int withBars = 0;
         for (const char *view : {"speech", "refinement"}) {
             page->setProperty("view", QLatin1String(view));
-            QTest::qWait(kSettleMs);
+            letSettle();
             QList<QQuickItem *> items{page};
             while (!items.isEmpty()) {
                 QQuickItem *row = items.takeLast();
@@ -2089,14 +2107,14 @@ private slots:
         navigation->go(QStringLiteral("audio"));
         QQuickItem *row = nullptr;
         QTRY_VERIFY((row = findItem(main->contentItem(), QStringLiteral("fold_microphoneTiming"))));
-        QTest::qWait(kSettleMs);
+        letSettle();
         QTest::keyClick(main, Qt::Key_Tab);
         QVERIFY(navEntry(main, QStringLiteral("audio"))->hasActiveFocus());
 
         row->forceActiveFocus(Qt::TabFocusReason);
         QTest::keyClick(main, Qt::Key_Return);
         QTRY_VERIFY(schemaRow(main, QStringLiteral("preRollMs")));
-        QTest::qWait(kSettleMs);
+        letSettle();
         QTest::keyClick(main, Qt::Key_Tab);
         QTest::keyClick(main, Qt::Key_Escape);
         QCOMPARE(navigation->dialogPage(), QStringLiteral("audio"));
@@ -2244,7 +2262,7 @@ private slots:
         QMetaObject::invokeMethod(search, "open");
         search->setProperty("query", QStringLiteral("theme"));
         QTest::mouseClick(main, Qt::LeftButton, {}, trigger->mapToScene(QPointF(trigger->width() / 2, trigger->height() / 2)).toPoint());
-        QTest::qWait(kSettleMs);
+        letSettle();
         QVERIFY(search->property("shown").toBool());
         QCOMPARE(search->property("query").toString(), QStringLiteral("theme"));
     }
@@ -2285,7 +2303,7 @@ private slots:
         QTest::keyClick(main, Qt::Key_Slash);
         QVERIFY(isInside(main->activeFocusItem(), QStringLiteral("settingsDialog")));
         QTest::keySequence(main, QKeySequence::Undo);
-        QTest::qWait(kSettleMs);
+        letSettle();
         QCOMPARE(history->kept(), 1);
     }
 
@@ -2448,7 +2466,7 @@ private slots:
 
         navigation->go(QStringLiteral("audio"));
         QTRY_VERIFY(foldRow());
-        QTest::qWait(kSettleMs);
+        letSettle();
         QVERIFY2(!inView(foldRow()), "Audio's fold row should start out of view for this test");
         QMetaObject::invokeMethod(foldRow(), "clicked");
         QTRY_VERIFY(schemaRow(dialog, QStringLiteral("preRollMs")));
@@ -2460,7 +2478,7 @@ private slots:
         QTRY_VERIFY(schemaRow(dialog, QStringLiteral("preRollMs")));
         QQuickItem *back = findItem(dialog, QStringLiteral("foldBack"));
         QTRY_VERIFY(back->isVisible() && back->height() > 0);
-        QTest::qWait(kSettleMs);
+        letSettle();
         QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, back->mapToScene(QPointF(back->width() / 2, back->height() / 2)).toPoint());
         QTRY_VERIFY(foldRow());
         QTRY_VERIFY2(inView(foldRow()), "Back to Audio left the fold's row out of view");
@@ -2495,7 +2513,7 @@ private slots:
             const auto onPage = [navigation, dialog, gives, &shows] {
                 navigation->go(QStringLiteral("shortcuts"));
                 QTRY_VERIFY(findItem(dialog, QStringLiteral("fold_shortcutCommands")));
-                QTest::qWait(kSettleMs);
+                letSettle();
                 QCOMPARE(shows(QStringLiteral("globalShortcut")), gives);
                 QCOMPARE(shows(QStringLiteral("startCommand")), !gives);
                 QQuickItem *fold = findItem(dialog, QStringLiteral("fold_shortcutCommands"));
@@ -2651,7 +2669,7 @@ private slots:
 
         QCOMPARE(model->property("text").toString(), QStringLiteral("Your server"));
         QTRY_COMPARE(line->property("text").toString(), QStringLiteral("No server URL is set"));
-        QTest::qWait(kSettleMs);
+        letSettle();
         QCOMPARE(mark->opacity(), 0.0);
         // No server URL is set: the foot opens Your server's panel on Models.
         card->forceActiveFocus(Qt::TabFocusReason);
@@ -2703,7 +2721,7 @@ private slots:
         QVERIFY(recorder && behavior && device && language && cleanup);
 
         QCOMPARE(system->property("hasGlobalShortcuts").toBool(), shortcuts);
-        QTest::qWait(kSettleMs);
+        letSettle();
         QCOMPARE(recorder->isVisible(), shortcuts);
         QCOMPARE(behavior->isVisible(), shortcuts);
         if (!captureDir().isEmpty()) {
@@ -2847,7 +2865,7 @@ private slots:
 
         QTest::keyClick(main, Qt::Key_Return);
         QVERIFY(panel->property("shown").toBool());
-        QTest::qWait(kSettleMs);
+        letSettle();
         QTest::mouseClick(main, Qt::LeftButton, {}, page->mapToScene(QPointF(20, page->height() / 2)).toPoint());
         QVERIFY(!panel->property("shown").toBool());
         QTRY_VERIFY(opener->hasActiveFocus());
@@ -3474,7 +3492,7 @@ private slots:
         }
         // Past the landing's wait and any Reveal's growth.
         QTRY_COMPARE(navigation->pendingRow(), QString());
-        QTest::qWait(kSettleMs);
+        letSettle();
         QVERIFY(!row->isVisible());
     }
 
@@ -3505,7 +3523,7 @@ private slots:
         navigation->go(pageId);
         QQuickItem *row = nullptr;
         QTRY_VERIFY((row = schemaRow(main, rowId)));
-        QTest::qWait(kSettleMs);
+        letSettle();
         QVERIFY(!row->isVisible());
 
         navigation->goToRow(pageId, rowId);
@@ -3848,7 +3866,7 @@ private slots:
         QVERIFY(openOther);
         find->setProperty("text", QStringLiteral("wave"));
         QTRY_VERIFY(shown(QStringLiteral("apptype:browser")));
-        QTest::qWait(kSettleMs);
+        letSettle();
         QVERIFY(!openOther->isVisible());
 
         find->setProperty("text", QStringLiteral("zzz"));
@@ -3910,7 +3928,7 @@ private slots:
         QQuickItem *page = nullptr;
         QTRY_VERIFY((page = findItem(main->contentItem(), QStringLiteral("writingPage"))));
         auto *scroll = page->property("flickable").value<QQuickItem *>();
-        QTest::qWait(kSettleMs);
+        letSettle();
         const auto click = [main](QQuickItem *item, QPointF at) { QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, item->mapToScene(at).toPoint()); };
         // Whether at, in item, shows: inside every item that clips it.
         const auto shows = [](QQuickItem *item, QPointF at) {
@@ -3978,7 +3996,7 @@ private slots:
                 QTest::keyClick(main, Qt::Key_Escape);
                 QTRY_VERIFY(!menu->property("visible").toBool());
             }
-            QTest::qWait(kSettleMs);
+            letSettle();
             QVERIFY(!row->property("open").toBool());
             click(head, QPointF(head->width() / 3, head->height() / 2));
             QTRY_VERIFY2(row->property("open").toBool(), qPrintable(rowId + QStringLiteral(": a press beside the select didn't open the row")));
@@ -4034,12 +4052,12 @@ private slots:
             }
             return static_cast<QQuickItem *>(nullptr);
         }()));
-        QTest::qWait(kSettleMs);
+        letSettle();
         QObject *sheet = main->findChild<QObject *>(QStringLiteral("fixSheet"));
         QVERIFY(sheet);
         QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, fix->mapToScene(QPointF(fix->width() / 2, fix->height() / 2)).toPoint());
         QTRY_VERIFY(sheet->property("opened").toBool());
-        QTest::qWait(kSettleMs);
+        letSettle();
         QCOMPARE(navigation->current(), QStringLiteral("home"));
     }
 
@@ -4083,7 +4101,7 @@ private slots:
         jump(2);
         QCOMPARE(bar->property("currentIndex").toInt(), 2);
         QTRY_VERIFY(scroll->property("contentY").toReal() > 200);
-        QTest::qWait(kSettleMs);
+        letSettle();
         QCOMPARE(bar->property("currentIndex").toInt(), 2);
         // Pinned at the top of the page.
         QVERIFY(barTop() < restingTop && barTop() < 20);
@@ -4092,12 +4110,12 @@ private slots:
         // that end up, and the page with it, and Rules stays lit: the person
         // scrolled nowhere.
         jump(3);
-        QTest::qWait(kSettleMs);
+        letSettle();
         const qreal jumpedTo = scroll->property("contentY").toReal();
         QCOMPARE(jumpedTo, end());
         main->resize(main->width(), main->height() + 200);
         QTRY_VERIFY(scroll->property("contentY").toReal() < jumpedTo - 1);
-        QTest::qWait(kSettleMs);
+        letSettle();
         QCOMPARE(bar->property("currentIndex").toInt(), 3);
 
         // A scroll that isn't a jump, as a profile's New rule makes, lights
@@ -4109,7 +4127,7 @@ private slots:
         QVERIFY(rules);
         QVERIFY(QMetaObject::invokeMethod(page, "reveal", Q_ARG(QVariant, QVariant::fromValue(rules))));
         QTRY_COMPARE(bar->property("currentIndex").toInt(), 3);
-        QTest::qWait(kSettleMs);
+        letSettle();
         QCOMPARE(bar->property("currentIndex").toInt(), 3);
 
         // A jump to Rules in a narrow window leaves the page going on past
@@ -4119,21 +4137,21 @@ private slots:
         // nowhere.
         main->resize(900, 600);
         QTRY_COMPARE(main->contentItem()->size(), QSizeF(900, 600));
-        QTest::qWait(kSettleMs);
+        letSettle();
         jump(3);
-        QTest::qWait(kSettleMs);
+        letSettle();
         const qreal narrowJump = scroll->property("contentY").toReal();
         QVERIFY2(narrowJump < end() - 1, qPrintable(QStringLiteral("Rules took the page to %1, its end").arg(narrowJump)));
         main->resize(1240, 600);
         QTRY_VERIFY2(scroll->property("contentY").toReal() < narrowJump - 1,
                      qPrintable(QStringLiteral("the page stayed at %1, its end now %2").arg(scroll->property("contentY").toReal()).arg(end())));
-        QTest::qWait(kSettleMs);
+        letSettle();
         QCOMPARE(bar->property("currentIndex").toInt(), 3);
 
         // A turn of the wheel after a jump to Apps unlights it: the page
         // goes back up, Profiles in view.
         jump(2);
-        QTest::qWait(kSettleMs);
+        letSettle();
         QCOMPARE(bar->property("currentIndex").toInt(), 2);
         const QPointF middle = page->mapToScene(QPointF(page->width() / 2, page->height() / 2));
         QWheelEvent wheel(middle, main->mapToGlobal(middle.toPoint()), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase,
@@ -4143,7 +4161,7 @@ private slots:
 
         // So does a real drag of the page's scroll bar.
         jump(2);
-        QTest::qWait(kSettleMs);
+        letSettle();
         QCOMPARE(bar->property("currentIndex").toInt(), 2);
         QQuickItem *scrollBar = nullptr;
         for (QQuickItem *child : scroll->childItems()) {
@@ -4189,7 +4207,7 @@ private slots:
         navigation->go(QStringLiteral("models"));
         QQuickItem *button = nullptr;
         QTRY_VERIFY((button = findItem(main->contentItem(), QStringLiteral("checkAllSignIns"))));
-        QTest::qWait(kSettleMs);
+        letSettle();
         button->forceActiveFocus();
         QVERIFY(button->hasActiveFocus());
         QSignalSpy clicked(button, SIGNAL(clicked()));
@@ -4219,7 +4237,7 @@ private slots:
         QVERIFY(main && QTest::qWaitForWindowExposed(main));
         auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
         QVERIFY(navigation);
-        QTest::qWait(kSettleMs);
+        letSettle();
         QQuickItem *page = nullptr;
         bool pressed = false;
         const QMetaObject::Connection onFrame = connect(main, &QQuickWindow::frameSwapped, this, [&] {
@@ -4328,7 +4346,7 @@ private slots:
         QTRY_COMPARE(bar->property("currentIndex").toInt(), 2);
         QCOMPARE(cleanup(), before);
         // Still lit once the page settles.
-        QTest::qWait(kSettleMs);
+        letSettle();
         QCOMPARE(bar->property("currentIndex").toInt(), 2);
         trace.reset();
 
@@ -4340,7 +4358,7 @@ private slots:
                           Qt::NoScrollPhase, false);
         QCoreApplication::sendEvent(main, &wheel);
         QTRY_VERIFY(scroll->property("contentY").toReal() < beforeWheel);
-        QTest::qWait(kSettleMs);
+        letSettle();
         QCOMPARE(cleanup(), before);
         QVERIFY(bar->parentItem()->width() < page->width());
 
@@ -4353,7 +4371,7 @@ private slots:
                     << "found" << !page->property("selected").isNull() << "on" << navigation->current() << "page opacity" << page->opacity();
         }
         QVERIFY(panel->property("shown").toBool());
-        QTest::qWait(kSettleMs);
+        letSettle();
         scrollCardsTo(bar->parentItem()->height() + 10);
         const qreal cardsMiddle = cards->mapToScene(QPointF(0, cards->height() / 2)).y();
         // The panel's own padding, left of anything in it that takes a press.
@@ -4361,7 +4379,7 @@ private slots:
         const QPointF onPanel(panelLeft + 10, cardsMiddle);
         QVERIFY(unchosenCardAt(onPanel));
         QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, onPanel.toPoint());
-        QTest::qWait(kSettleMs);
+        letSettle();
         QVERIFY(panel->property("shown").toBool());
         QCOMPARE(cleanup(), before);
 
@@ -4400,7 +4418,7 @@ private slots:
 
         QVERIFY(QMetaObject::invokeMethod(findItem(page, QStringLiteral("profileCard_work")), "clicked"));
         QTRY_VERIFY(panel->property("shown").toBool());
-        QTest::qWait(kSettleMs);
+        letSettle();
         scrollCardsTo(bar->parentItem()->height() + 10);
         const QPointF onScrim(panelLeft - 20, cards->mapToScene(QPointF(0, cards->height() / 2)).y());
         QVERIFY(unchosenCardAt(onScrim));
@@ -5553,7 +5571,7 @@ private slots:
             if (captureDir().isEmpty()) {
                 return;
             }
-            QTest::qWait(kSettleMs);
+            letSettle();
             QVERIFY(QDir().mkpath(captureDir()));
             QVERIFY(popup->grabWindow().save(QDir(captureDir()).filePath(theme + QStringLiteral("-popup-") + step + QStringLiteral(".png"))));
         };
@@ -6114,10 +6132,10 @@ private slots:
         emit session->popupSelectionEditReviewRequested(edit);
         emit session->previewDisplayChanged(QString());
         QTRY_VERIFY(capsule->width() > 460);
-        QTest::qWait(kSettleMs);
+        letSettle();
         QTRY_VERIFY(fillsTheStrip());
         emit session->stateChanged(DictationState::Paused);
-        QTest::qWait(kSettleMs);
+        letSettle();
         QTRY_VERIFY(fillsTheStrip());
 
         settings->set(QStringLiteral("boringMode"), false);
