@@ -1,9 +1,10 @@
 .pragma library
 
-// Rows for the speech to text page. The services, in order, are custom:
-// their choices come from Models and their sign-ins live on Services.
+// Rows for Models' Speech to text view. The services, in order, are
+// custom: their choices come from Models and their sign-ins live in the
+// service panels.
 var rows = [
-    { id: "speechServices", page: "speech", section: "Services, in order", kind: "custom",
+    { id: "speechServices", page: "models", view: "speech", section: "Services, in order", kind: "custom",
       label: "Services, in order",
       help: "Speecher uses the first one that works, and tells you when it used a later one. Each service's model is chosen here; a writing profile can pick its own.",
       addLabel: "Add a service", addHelp: "Used when the ones above are unavailable.",
@@ -15,7 +16,7 @@ var rows = [
 
     // Every language core knows (knownSpokenLanguages), named in English
     // with the language's own name, which the language picker searches too.
-    { id: "spokenLanguage", page: "speech", section: "Language and accuracy", sectionAlone: "Language", kind: "choice", control: "language",
+    { id: "spokenLanguage", page: "models", view: "speech", section: "Language and accuracy", sectionAlone: "Language", kind: "choice", control: "language",
       label: "Spoken language", help: "The language you dictate in.",
       keywords: "language locale english detect automatic multilingual",
       options: [
@@ -121,7 +122,7 @@ var rows = [
           { id: "yi", label: "Yiddish (ייִדיש)" },
           { id: "yo", label: "Yoruba (Èdè Yorùbá)" }
       ] },
-    { id: "codexFinalRetranscribe", page: "speech", section: "Language and accuracy", kind: "toggle",
+    { id: "codexFinalRetranscribe", page: "models", view: "speech", panel: "chatgpt", section: "Language and accuracy", kind: "toggle",
       label: "Transcribe again for accuracy",
       help: "ChatGPT goes over the whole dictation once more when you stop, fixing words the live pass misheard. Adds one to five seconds and one ChatGPT request; dictations over about a minute and a half keep the live text.",
       keywords: "retranscribe second pass accuracy chatgpt codex final" },

@@ -4,6 +4,7 @@
 #include "dictation/DictationSession.h"
 #include "dictation/SelectionEditPresentation.h"
 #include "frontend/quick/host/QmlValues.h"
+#include "frontend/quick/host/QuickNavigation.h"
 #include "frontend/quick/host/QuickSettings.h"
 
 #include <QDebug>
@@ -65,12 +66,13 @@ QString outcomeName(PopupOutcome outcome)
 
 // The page the popup's fix opens. A refused permission opens the page whose
 // row shows it, which opens the system's own settings where it has them:
-// Microphone for microphone access, Pasting for accessibility.
+// Audio for microphone access, Pasting for accessibility. An id from an
+// older name of a page is mapped to the page that took its place.
 QString fixPage(const PopupErrorAction &fix)
 {
     switch (fix.fix) {
-    case ErrorFix::SettingsPage: return fix.pageId;
-    case ErrorFix::MicrophonePermission: return QStringLiteral("microphone");
+    case ErrorFix::SettingsPage: return fix.pageId.isEmpty() ? QString() : QuickNavigation::canonicalPage(fix.pageId);
+    case ErrorFix::MicrophonePermission: return QStringLiteral("audio");
     case ErrorFix::AccessibilityPermission: return QStringLiteral("pasting");
     case ErrorFix::None: break;
     }

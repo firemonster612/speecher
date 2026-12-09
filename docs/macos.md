@@ -182,8 +182,8 @@ allows them. It saves a dummy OpenAI key in the old app's Accounts pane, waits
 for the old app's own update check and presses Install and restart through
 System Events. After the relaunch it checks that `speecher.log` reads
 `trusted=1` for the candidate's cdhash, that the TCC records still allow it,
-that the settings carried over, that the new app's Services page shows the key
-as saved with no Keychain prompt and that Speecher has one login item. The job
+that the settings carried over, that the ChatGPT panel on the new app's Models
+page shows the key as saved with no Keychain prompt and that Speecher has one login item. The job
 summary marks each check PASS or FAIL, and the `release-gate-evidence`
 artifact keeps what step 8 asks for. 0.2.0 crashed on the runner now and then
 before offering the update; the gate then starts the update over, three
@@ -222,8 +222,8 @@ hand.
      `CFBundleVersion` is higher.
 3. Set up the shipped app as a user would: copy it to `/Applications`, run
    the setup assistant, grant Microphone, Accessibility and Input Monitoring,
-   turn on Start Speecher at login, save a dummy OpenAI key in General >
-   Accounts, and dictate once into TextEdit with the shortcut. Then give it
+   turn on Start Speecher at login, save a dummy OpenAI key in ChatGPT's
+   panel on Models, and dictate once into TextEdit with the shortcut. Then give it
    the rest of what a user may have granted: dictate while Music plays and
    allow the Automation prompt (media pause); turn on screenshot context for
    ChatGPT refinement and allow Screen & System Audio Recording at the first
@@ -246,8 +246,8 @@ hand.
    - A dictation with screenshot context on refines with no Screen & System
      Audio Recording prompt, and System Settings still lists Speecher there,
      on.
-   - Services shows the OpenAI key as saved, and Claude and ChatGPT as signed
-     in, with no request to sign in again. A self-signed build asks once for
+   - Models shows Claude and ChatGPT as signed in, and ChatGPT's panel shows
+     the OpenAI key as saved, with no request to sign in again. A self-signed build asks once for
      your Mac password to read the OpenAI key (see CLI login Keychain
      prompts); any other Keychain prompt is a failure.
    - System Settings > General > Login Items lists Speecher once.

@@ -39,7 +39,8 @@ var text = {
     setupAgainHelp: "Goes through each of these with you.",
     needsThese: "Dictation needs these",
     worksWithout: "Works without these",
-    takesOver: label => label + " takes over",
+    // The microphone's row, on the Audio page in Settings.
+    microphone: "Microphone",
     // What dictation needs, as the caption names it.
     aMicrophone: "a microphone",
     yourMicrophone: "the microphone you chose",
@@ -54,6 +55,21 @@ var text = {
     emptyTitle: "No dictation yet",
     emptyBody: "Counts, streaks and your busiest hours appear here after your first dictation.",
     history: "History"
+}
+
+// Your setup, the card of quick copies under the session.
+var setup = {
+    title: "Your setup",
+    caption: "Quick copies of the choices you change most. Each one's own page has the rest.",
+    speechModel: "Speech model",
+    speechModelHelp: "Every model and sign-in is on Models.",
+    // "Downloading, 42%"
+    downloading: progress => "Downloading, " + Math.round(progress * 100) + "%",
+    cleanupOff: "Off for every app. Your words are pasted as spoken.",
+    cleanupDefault: "The default.",
+    cleanupEveryProfile: "Every writing profile uses this level.",
+    // "Work and Email set their own."
+    setTheirOwn: names => _words().list(names) + (names.length === 1 ? " sets its own." : " set their own.")
 }
 
 // "Recording a call, 12:03"
@@ -319,13 +335,13 @@ function shareText(s, period) {
 
 // One tip, a different one each day.
 var _tips = [
-    { page: "refinement", action: "Refinement settings",
+    { page: "writing", action: "Writing",
       text: "Select some text, press the shortcut and say what to change, such as \"make this friendlier\"." },
-    { page: "profiles", action: "Writing profiles",
+    { page: "writing", action: "Writing",
       text: "Writing profiles set the tone and cleanup for each app, so Slack stays casual and email stays formal." },
     { page: "vocabulary", action: "Vocabulary",
       text: "Names and terms in Vocabulary are spelled right the first time." },
-    { page: "dictation", action: "Dictation shortcuts",
+    { page: "shortcuts", action: "Shortcuts",
       text: "Pause a dictation while you think, then resume it. Nothing you said is lost." },
     { page: "transcribe", action: "Transcribe files",
       text: "Meetings, voice memos and podcasts can be transcribed with the same cleanup as dictation." }

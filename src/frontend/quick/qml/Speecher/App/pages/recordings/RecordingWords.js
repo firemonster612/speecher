@@ -14,8 +14,8 @@ var text = {
     finishing: "Finishing…",
     saved: "Saved",
     recording: "Recording",
-    openSpeech: "Open Speech to text",
-    openMicrophone: "Open Microphone",
+    openSpeech: "Open Models",
+    openMicrophone: "Open Audio",
     cancel: "Cancel",
     changes: "Change for recordings",
     changesHelp: "The speech service recordings try first. Dictation keeps its own.",
@@ -87,9 +87,9 @@ function runningSummary(running, serviceLabel) {
 
 // Stop after silence's help, with what counts as speaking and where that's
 // set, which the page makes a link: "… Sound louder than Quiet below, now
-// 4%, on Microphone, counts as speaking."
+// 4%, in Settings › Audio, counts as speaking."
 function autoStopHelp(help, threshold) {
-    return help + " Sound louder than Quiet below, now " + threshold + ", on Microphone, counts as speaking."
+    return help + " Sound louder than Quiet below, now " + threshold + ", in Settings › Audio, counts as speaking."
 }
 
 // A folder with the home folder as ~.

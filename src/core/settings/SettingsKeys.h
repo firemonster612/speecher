@@ -104,6 +104,7 @@ inline const QString RefinementEnabled = QStringLiteral("refinement/enabled");
 inline const QString RefinementProvider = QStringLiteral("refinement/provider");
 inline const QString RefinementFallbackProviders = QStringLiteral("refinement/fallbackProviders");
 inline const QString RefinementStyle = QStringLiteral("refinement/style");
+inline const QString RefinementCleanupLevel = QStringLiteral("refinement/cleanupLevel");
 // Retired, as AppRecognitionRules: Other apps' profile in AppsTypes.
 inline const QString DefaultWritingProfile = QStringLiteral("refinement/defaultWritingProfile");
 inline const QString WritingProfiles = QStringLiteral("refinement/writingProfiles");

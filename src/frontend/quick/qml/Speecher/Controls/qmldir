@@ -10,7 +10,6 @@ Caret 1.0 Caret.qml
 CheckBox 1.0 CheckBox.qml
 Chip 1.0 Chip.qml
 ChoiceCard 1.0 ChoiceCard.qml
-CompactChoice 1.0 CompactChoice.qml
 CopyButton 1.0 CopyButton.qml
 DiffText 1.0 DiffText.qml
 Disclosure 1.0 Disclosure.qml
@@ -21,6 +20,7 @@ EmptyState 1.0 EmptyState.qml
 OrderedList 1.0 OrderedList.qml
 Flag 1.0 Flag.qml
 FocusRing 1.0 FocusRing.qml
+FocusTrap 1.0 FocusTrap.qml
 FormField 1.0 FormField.qml
 Grow 1.0 Grow.qml
 Icon 1.0 Icon.qml
@@ -29,6 +29,7 @@ InheritSelect 1.0 InheritSelect.qml
 InlineConfirm 1.0 InlineConfirm.qml
 InlineForm 1.0 InlineForm.qml
 InputFrame 1.0 InputFrame.qml
+JumpBar 1.0 JumpBar.qml
 KeyCap 1.0 KeyCap.qml
 KeyCombo 1.0 KeyCombo.qml
 LanguagePopover 1.0 LanguagePopover.qml
@@ -44,6 +45,7 @@ Notice 1.0 Notice.qml
 OptionCards 1.0 OptionCards.qml
 Page 1.0 Page.qml
 Plate 1.0 Plate.qml
+PointerShield 1.0 PointerShield.qml
 PointTip 1.0 PointTip.qml
 ProgressBar 1.0 ProgressBar.qml
 RatingBars 1.0 RatingBars.qml
@@ -53,6 +55,7 @@ RowList 1.0 RowList.qml
 ScrollBar 1.0 ScrollBar.qml
 SearchField 1.0 SearchField.qml
 Section 1.0 Section.qml
+SidePanel 1.0 SidePanel.qml
 SegmentedControl 1.0 SegmentedControl.qml
 Select 1.0 Select.qml
 Settle 1.0 Settle.qml

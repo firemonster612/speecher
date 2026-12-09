@@ -105,6 +105,34 @@ private slots:
         QCOMPARE(SettingsStore().dictationSnapshot().refinement.writingProfiles.size(), 6);
     }
 
+    void profilesShowTheirStoredAndResolvedCleanupLevels()
+    {
+        ApplicationController controller(true);
+        QVERIFY(controller.settings()->edit([](AppSettings &draft) {
+            draft.refinement.cleanupLevel = QStringLiteral("strong_polish");
+            return true;
+        }));
+        QuickLibrary library(&controller);
+        const QString cleanup = QStringLiteral("cleanup");
+        const QString level = QStringLiteral("cleanupLevel");
+        const QString profiles = QStringLiteral("profiles");
+        const QString headings = QStringLiteral("headings");
+        const auto work = [&library] { return library.profiles().first().toMap(); };
+
+        QCOMPARE(work().value(cleanup).toString(), QString());
+        QCOMPARE(work().value(level).toString(), QStringLiteral("strong_polish"));
+        QVERIFY(work().value(QStringLiteral("rules")).toMap().value(headings).toBool());
+
+        QCOMPARE(library.update(profiles, WritingProfile::Work, {{cleanup, QStringLiteral("light_cleanup")}}), saved);
+        QCOMPARE(work().value(cleanup).toString(), QStringLiteral("light_cleanup"));
+        QCOMPARE(work().value(level).toString(), QStringLiteral("light_cleanup"));
+        QVERIFY(!work().value(QStringLiteral("rules")).toMap().value(headings).toBool());
+
+        QCOMPARE(library.update(profiles, WritingProfile::Work, {{cleanup, QString()}}), saved);
+        QCOMPARE(work().value(cleanup).toString(), QString());
+        QCOMPARE(work().value(level).toString(), QStringLiteral("strong_polish"));
+    }
+
     // A profile's own speech service shows as skipped while a dictation with
     // the profile passes it over, as core's resolver does: here Claude
     // Voice, which can't listen for Afrikaans, while ChatGPT can.
@@ -187,6 +215,43 @@ private slots:
         QCOMPARE(library.remove(QStringLiteral("profiles"), QStringLiteral("work")), -1);
         QCOMPARE(SettingsStore().dictationSnapshot().refinement.writingProfiles.size(), 6);
         QCOMPARE(test::replacementEntries(SettingsStore().dictationSnapshot().vocabulary).size(), 2);
+    }
+
+    // A profile's rule switches save with it, each kept only where it
+    // differs from its level's default. A refused switch saves none of the
+    // add or update, so no half-made profile is left.
+    void aProfileTakesItsRuleSwitchesInTheSameSave()
+    {
+        ApplicationController controller(true);
+        QuickLibrary library(&controller);
+        const QString profiles = QStringLiteral("profiles");
+        const QString rules = QStringLiteral("rules");
+        const QString fillers = QStringLiteral("fillers");
+        const QString lowercase = QStringLiteral("lowercase");
+        // Sorts after the others, so it is refused after they switch.
+        const QString gone = QStringLiteral("vanished");
+        const auto rulesOf = [](const QString &id) {
+            return writingProfileSettingsFor(SettingsStore().dictationSnapshot().refinement.writingProfiles, id).rules;
+        };
+
+        const QString id = library.newId(QStringLiteral("custom_profile"));
+        QVariantMap item = profileItem(id, QStringLiteral("Notes"));
+        item.insert(rules, QVariantMap{{fillers, true}, {lowercase, true}});
+        QCOMPARE(library.add(profiles, item), saved);
+        QCOMPARE(rulesOf(id), (QMap<QString, bool>{{lowercase, true}}));
+        QCOMPARE(library.update(profiles, id, {{rules, QVariantMap{{fillers, false}, {lowercase, false}}}}), saved);
+        QCOMPARE(rulesOf(id), (QMap<QString, bool>{{fillers, false}}));
+
+        QCOMPARE(library.update(profiles, id, {{QStringLiteral("tone"), QStringLiteral("formal")},
+                                               {rules, QVariantMap{{lowercase, true}, {gone, true}}}}),
+                 QStringLiteral("missing"));
+        const WritingProfileSettings kept = writingProfileSettingsFor(SettingsStore().dictationSnapshot().refinement.writingProfiles, id);
+        QCOMPARE(kept.tone, QStringLiteral("none"));
+        QCOMPARE(kept.rules, (QMap<QString, bool>{{fillers, false}}));
+        QVariantMap refused = profileItem(library.newId(QStringLiteral("custom_profile")), QStringLiteral("Drafts"));
+        refused.insert(rules, QVariantMap{{fillers, false}, {gone, true}});
+        QCOMPARE(library.add(profiles, refused), QStringLiteral("missing"));
+        QCOMPARE(SettingsStore().dictationSnapshot().refinement.writingProfiles.size(), 6);
     }
 
     // Removing a profile leaves the Apps and Other apps that picked it

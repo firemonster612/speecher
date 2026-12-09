@@ -3,8 +3,8 @@ import QtQuick.Templates as T
 import Speecher.Theme
 
 // The floating panel menus open in: it drops under the item that opened it,
-// lined up with its right or left edge, and grows from that corner, kept
-// inside the window.
+// or rises over it where there is more room, lined up with its right or left
+// edge, and grows from that corner, kept inside the window's frame.
 T.Popup {
     id: popup
 
@@ -34,11 +34,36 @@ T.Popup {
         font.weight: Font.Medium
     }
 
-    y: parent ? parent.height + 6 : 0
-    x: parent && align === "right" ? parent.width - width : 0
+    // Where what opened it lies in the popup's parent: the parent itself,
+    // unless set to another item's place.
+    property rect openerRect: parent ? Qt.rect(0, 0, parent.width, parent.height) : Qt.rect(0, 0, 0, 0)
+
+    // It opens under what opened it, or over it when it doesn't fit below
+    // and there is more room above, as tall as its entries up to maxHeight
+    // and no taller than the room inside the window's frame on that side,
+    // measured as it opens; its list scrolls.
+    property real maxHeight: 360
+    readonly property real _wanted: Math.min(implicitContentHeight + topPadding + bottomPadding, maxHeight)
+    implicitHeight: Math.min(_wanted, _up ? _roomAbove : _roomBelow)
+    property real _roomBelow: Infinity
+    property real _roomAbove: 0
+    readonly property bool _up: _wanted > _roomBelow && _roomAbove > _roomBelow
+    readonly property int _gap: 6
+    // The window's frame, which a window that draws its own shadow starts
+    // margin in.
+    readonly property var _window: parent ? parent.Window.window : null
+    onAboutToShow: {
+        const top = parent.mapToItem(null, 0, openerRect.y).y
+        _roomBelow = _window.height - bottomMargin - top - openerRect.height - _gap
+        _roomAbove = top - _gap - topMargin
+    }
+
+    y: _up ? openerRect.y - height - _gap : openerRect.y + openerRect.height + _gap
+    x: align === "right" ? openerRect.x + openerRect.width - width : openerRect.x
     padding: Theme.menuInset
-    margins: Theme.space2
-    transformOrigin: align === "right" ? Item.TopRight : Item.TopLeft
+    margins: (_window && _window.margin ? _window.margin : 0) + Theme.space2
+    transformOrigin: _up ? (align === "right" ? Item.BottomRight : Item.BottomLeft)
+                         : (align === "right" ? Item.TopRight : Item.TopLeft)
 
     enter: Transition {
         Ease { property: "opacity"; from: 0; to: 1; duration: Theme.fast }

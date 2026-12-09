@@ -161,9 +161,11 @@ QVariant readField(ApplicationController &controller, const QString &name)
         {QStringLiteral("savedShortcut"), [&] { return store.raw().value(SettingsKeys::GlobalShortcut); }},
         {QStringLiteral("shortcut"), [&] { return controller.globalShortcut().toString(); }},
         {QStringLiteral("theme"), [&] { return settings.ui.theme; }},
-        {QStringLiteral("workCleanup"), [&] { return profile(settings, QStringLiteral("work")).cleanupStrength; }},
+        {QStringLiteral("workCleanup"),
+         [&] { return cleanupLevelOf(profile(settings, WritingProfile::Work), settings.refinement.cleanupLevel); }},
         {QStringLiteral("workTone"), [&] { return profile(settings, QStringLiteral("work")).tone; }},
-        {QStringLiteral("aiCodingCleanup"), [&] { return profile(settings, QStringLiteral("ai_coding")).cleanupStrength; }},
+        {QStringLiteral("aiCodingCleanup"),
+         [&] { return cleanupLevelOf(profile(settings, WritingProfile::AiCoding), settings.refinement.cleanupLevel); }},
         {QStringLiteral("aiCodingTone"), [&] { return profile(settings, QStringLiteral("ai_coding")).tone; }},
     };
     const auto field = fields.find(name);
@@ -336,6 +338,100 @@ private slots:
         controller.reset();
         controller = launch();
         checkFields(*controller, expected);
+    }
+
+    void migratedCleanupDefaultSurvivesSavingProfilesAlone()
+    {
+        loadSettingsFile(QStringLiteral("master-0.2.0.conf"),
+                         {{SettingsKeys::RefinementStyle, QStringLiteral("light_cleanup")},
+                          {SettingsKeys::WritingProfiles,
+                           QByteArray(R"([{"profile":"work","cleanupStrength":"strong_polish","rules":{"headings":false}},)"
+                                      R"({"profile":"personal","cleanupStrength":"light_cleanup"},)"
+                                      R"({"profile":"other","cleanupStrength":"strong_polish"}])")}});
+        auto controller = launch();
+        const AppSettings settings = controller->settings()->dictationSnapshot();
+        QCOMPARE(settings.refinement.cleanupLevel, QStringLiteral("strong_polish"));
+        QCOMPARE(controller->settings()->raw().value(SettingsKeys::RefinementCleanupLevel).toString(),
+                 QStringLiteral("strong_polish"));
+        const WritingProfileSettings work = profile(settings, WritingProfile::Work);
+        QCOMPARE(work.cleanupStrength, QString());
+        QCOMPARE(work.rules, (QMap<QString, bool>{{QStringLiteral("headings"), false}}));
+        QCOMPARE(profile(settings, WritingProfile::Other).cleanupStrength, QString());
+        QCOMPARE(profile(settings, WritingProfile::Personal).cleanupStrength, QStringLiteral("light_cleanup"));
+        QCOMPARE(profile(settings, WritingProfile::Email).cleanupStrength, QStringLiteral("balanced"));
+        controller.reset();
+
+        {
+            SettingsCodecs codecs;
+            QList<WritingProfileSettings> profiles = codecs.writingProfileSettings();
+            for (WritingProfileSettings &entry : profiles) {
+                if (entry.profile == WritingProfile::Other) {
+                    entry.cleanupStrength = QStringLiteral("light_cleanup");
+                }
+            }
+            codecs.setWritingProfileSettings(profiles);
+        }
+        controller = launch();
+        const AppSettings reloaded = controller->settings()->dictationSnapshot();
+        QCOMPARE(reloaded.refinement.cleanupLevel, QStringLiteral("strong_polish"));
+        QCOMPARE(profile(reloaded, WritingProfile::Work).cleanupStrength, QString());
+        QCOMPARE(profile(reloaded, WritingProfile::Other).cleanupStrength, QStringLiteral("light_cleanup"));
+    }
+
+    void otherWithNoCleanupKeepsItsOwnLevel()
+    {
+        loadSettingsFile(QStringLiteral("master-0.2.0.conf"),
+                         {{SettingsKeys::WritingProfiles,
+                           QByteArray(R"([{"profile":"work","cleanupStrength":"balanced"},)"
+                                      R"({"profile":"other","cleanupStrength":"none"}])")}});
+        const auto controller = launch();
+        const AppSettings settings = controller->settings()->dictationSnapshot();
+        QCOMPARE(settings.refinement.cleanupLevel, QStringLiteral("balanced"));
+        QCOMPARE(profile(settings, WritingProfile::Work).cleanupStrength, QString());
+        QCOMPARE(profile(settings, WritingProfile::Other).cleanupStrength, QStringLiteral("none"));
+    }
+
+    // The old reader took a missing or unknown level, such as an orphaned
+    // custom level, as Medium, whatever Other's level was.
+    void profileWithoutABuiltInLevelKeepsMedium()
+    {
+        loadSettingsFile(QStringLiteral("master-0.2.0.conf"),
+                         {{SettingsKeys::WritingProfiles,
+                           QByteArray(R"([{"profile":"work","cleanupStrength":"custom_x"},{"profile":"email"},)"
+                                      R"({"profile":"other","cleanupStrength":"light_cleanup"}])")}});
+        const auto controller = launch();
+        const AppSettings settings = controller->settings()->dictationSnapshot();
+        QCOMPARE(settings.refinement.cleanupLevel, QStringLiteral("light_cleanup"));
+        QCOMPARE(profile(settings, WritingProfile::Work).cleanupStrength, QStringLiteral("balanced"));
+        QCOMPARE(profile(settings, WritingProfile::Email).cleanupStrength, QStringLiteral("balanced"));
+        QCOMPARE(profile(settings, WritingProfile::Other).cleanupStrength, QString());
+    }
+
+    void legacyCleanupWithoutProfiles_data()
+    {
+        QTest::addColumn<QString>("savedLevel");
+        QTest::addColumn<QString>("defaultLevel");
+        QTest::addColumn<QString>("profileLevel");
+        QTest::newRow("Light") << QStringLiteral("light_cleanup") << QStringLiteral("light_cleanup") << QString();
+        // The old reader took a legacy none, like any value it didn't offer, as Medium.
+        QTest::newRow("None") << QStringLiteral("none") << QStringLiteral("balanced") << QString();
+    }
+
+    void legacyCleanupWithoutProfiles()
+    {
+        QFETCH(QString, savedLevel);
+        QFETCH(QString, defaultLevel);
+        QFETCH(QString, profileLevel);
+        loadSettingsFile(QStringLiteral("master-0.2.0.conf"),
+                         {{SettingsKeys::WritingProfiles, QVariant()}, {SettingsKeys::RefinementStyle, savedLevel}});
+        const auto controller = launch();
+        const auto refinement = controller->settings()->dictationSnapshot().refinement;
+        QCOMPARE(refinement.cleanupLevel, defaultLevel);
+        QCOMPARE(refinement.writingProfiles.size(), 5);
+        for (const WritingProfileSettings &entry : refinement.writingProfiles) {
+            QCOMPARE(entry.cleanupStrength, profileLevel);
+        }
+        QCOMPARE(controller->settings()->raw().value(SettingsKeys::RefinementStyle).toString(), savedLevel);
     }
 
     void whatSpeecherKeepsFollowsKeepInsights_data()

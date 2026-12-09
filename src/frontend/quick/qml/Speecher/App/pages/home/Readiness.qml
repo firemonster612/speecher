@@ -51,29 +51,19 @@ Column {
     readonly property var neededChecks: checks.filter(c => isNeeded(c)).map(c => c.id)
     readonly property var optionalChecks: checks.filter(c => !isNeeded(c)).map(c => c.id)
 
-    // The speech services in order: dictation works while any of them does.
-    // Checking while none works and one is being checked; a service nobody
-    // has checked yet isn't ready, though dictation can start to try it, and
-    // one whose check failed is missing.
-    readonly property var chain: ModelText.order("speech").map(id => ModelText.service(id))
-    readonly property var working: chain.find(s => s.state === "ready")
-    readonly property string speechState: working ? "ok"
-        : chain.some(s => s.signInChecking) ? "checking"
-        : chain.some(s => s.state === "unknown" && !s.signInCheckFailure) ? "notChecked" : "attention"
-    // The service the row is about: the one working, else the first that
-    // isn't checked yet, else the first.
-    readonly property var speechService: working || chain.find(s => s.state === "unknown") || chain[0] || null
+    // Which speech service runs, and what is said of it, as the sidebar's
+    // status says it.
+    readonly property var working: DictationStatus.runner
+    readonly property string speechState: DictationStatus.speechState
+    readonly property var speechService: DictationStatus.speechService
     // While no service works and the first's problem is a sign-in, a model,
-    // a runner or a server, the row opens its card (Services, or This
-    // computer for a model or a runner) and its Fix
-    // opens that card over the page.
+    // a runner or a server, the row opens that service's panel on Models,
+    // and its Fix opens the fix sheet over the page.
     readonly property bool speechFixable: !working && !!speechService && ModelText.hasFix(speechService)
     readonly property var speechItem: ({
-        id: "speech", title: Schema.page("speech").title, state: speechState,
-        page: speechFixable ? ModelText.cardPage(speechService.id) : "speech", row: speechFixable ? ModelText.servicesRow("speech", speechService.id) : "",
-        status: working ? (working === chain[0] ? ModelText.status(working) : t.takesOver(working.label))
-              : speechState === "checking" ? ModelText.checking
-              : ModelText.status(speechService),
+        id: "speech", title: ModelText.viewLabel("speech"), state: speechState,
+        page: "models", row: speechFixable ? ModelText.servicesRow("speech", speechService.id) : "",
+        status: DictationStatus.speechStatus,
         fixLabel: speechFixable ? Words.fix : "", fixService: speechFixable ? speechService.id : ""
     })
     // The microphone, one row: access first, with its fix, then whether
@@ -81,7 +71,7 @@ Column {
     readonly property var access: Health.find(System.checks, "microphoneAccess")
     readonly property bool accessFails: !Health.passes(access)
     readonly property var microphoneItem: ({
-        id: "microphone", title: Schema.page("microphone").title, page: "microphone", row: accessFails ? "microphoneAccess" : "audioDevice",
+        id: "microphone", title: t.microphone, page: "audio", row: accessFails ? "microphoneAccess" : "audioDevice",
         state: accessFails ? access.state : !Audio.hasMicrophones || Microphones.deviceMissing ? "missing" : "ok",
         status: accessFails ? Health.status(access)
               : !Audio.hasMicrophones ? Schema.row("audioDevice").noneLabel

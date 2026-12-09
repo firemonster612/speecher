@@ -432,12 +432,12 @@ bool DictationSession::selectProviders()
     qInfo().noquote() << "startListening speechProvider=" + speech
                       << "refinementProvider=" + (refiners.isEmpty() ? kNoRefinementProvider : refiners.first());
     if (!m_speech->selectProviders(settings.speech)) {
-        failStartup(QStringLiteral("Unknown speech provider: %1").arg(speech), speechSetupAction(speech));
+        failStartup(QStringLiteral("Unknown speech provider: %1").arg(speech), modelsPageFix());
         return false;
     }
     if (const QString problem = spokenLanguageProblem(settings.speech, m_providers->speechProviderLabel(speech));
         !problem.isEmpty()) {
-        failStartup(problem, {ErrorFix::SettingsPage, QStringLiteral("speech")});
+        failStartup(problem, modelsPageFix());
         return false;
     }
     if (!refiners.isEmpty()) {
@@ -459,10 +459,10 @@ void DictationSession::speechChainExhausted(const SpeechFailure &switchFailure)
     const QString message = m_speech->failureText(only.message, m_providerHistory.issues);
     if (!m_speech->triedFallbacks(m_providerHistory.issues)) {
         // Without internet, no setting would help.
-        failStartup(message, only.offline ? PopupErrorAction{} : speechSetupAction(only.providerId));
+        failStartup(message, only.offline ? PopupErrorAction{} : modelsPageFix());
         return;
     }
-    failStartup(message, {ErrorFix::SettingsPage, QStringLiteral("speech")});
+    failStartup(message, modelsPageFix());
 }
 
 void DictationSession::noteProviderIssue(ProviderRole role,
@@ -1398,7 +1398,7 @@ void DictationSession::endSpeechAfterFailure(const SpeechFailure &failure)
     // With fallbacks, every provider tried says why it could not take over.
     const QString message = m_speech->failureText(failure.message, m_providerHistory.issues);
     const PopupErrorAction fix = m_speech->triedFallbacks(m_providerHistory.issues)
-        ? PopupErrorAction{ErrorFix::SettingsPage, QStringLiteral("speech")}
+        ? modelsPageFix()
         : PopupErrorAction{};
     failSession(message, fix);
 }

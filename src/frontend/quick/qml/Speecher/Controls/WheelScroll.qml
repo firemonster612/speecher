@@ -15,6 +15,10 @@ Item {
 
     // The Flickable this was declared in, found once it is complete.
     property Flickable flickable: null
+    // The person scrolled the view with the wheel or touchpad, as opposed
+    // to something else placing it. A coast after the fingers lift says
+    // nothing more.
+    signal scrolled()
 
     // How long momentum takes to fade to about a third of its speed, in
     // seconds, and the speed below which it stops, in pixels a second.
@@ -110,6 +114,7 @@ Item {
                 return
             }
             event.accepted = true
+            scroll.scrolled()
             if (precise) {
                 scroll._velocity = 0
                 scroll._glideTo = NaN

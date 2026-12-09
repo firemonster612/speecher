@@ -36,18 +36,21 @@ SettingRow {
     // The options this computer has; a row it doesn't have, or one whose
     // schema entry says hiddenWhen, folds away rather than greying.
     readonly property var _options: Schema.options(spec, need => System[need])
+    // How a choice shows, as the schema's control says; a page may show it
+    // another way, as Shortcuts shows the setup step's cards as segments.
+    property string shownAs: spec.control || ""
     shown: Schema.available(spec, need => System[need])
            && !Schema.rowHidden(spec, Settings.values)
-    stacked: spec.kind === "choice" && spec.control === "cards"
+    stacked: spec.kind === "choice" && shownAs === "cards"
 
     Loader {
         sourceComponent: {
             switch (root.spec.kind) {
             case "toggle": return toggle
-            // Segments for two to four options, as CompactChoice picks.
-            case "choice": return root.spec.control === "cards" ? cards
-                                : root.spec.control === "language" ? language
-                                : root.spec.control === "select" || root._options.length > 4 ? select : segmented
+            // Segments for two to four options, a Select for more.
+            case "choice": return root.shownAs === "cards" ? cards
+                                : root.shownAs === "language" ? language
+                                : root.shownAs === "select" || root._options.length > 4 ? select : segmented
             case "slider": return slider
             case "text": return textField
             case "secret": return secretField
@@ -171,5 +174,11 @@ SettingRow {
         }
     }
 
-    SearchLanding { rowIds: [root.rowId]; target: root; onLanded: root.highlight() }
+    // Folded away by another row's choice, it lands on that row instead.
+    SearchLanding {
+        rowIds: [root.rowId]
+        target: root
+        onLanded: Schema.rowHidden(root.spec, Settings.values) ? Navigation.goToRow(root.spec.page, root.spec.hiddenWhen.id)
+                                                                : root.highlight()
+    }
 }

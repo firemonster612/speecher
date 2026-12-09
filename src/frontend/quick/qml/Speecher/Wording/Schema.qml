@@ -26,7 +26,8 @@ import "schema/updates.js" as Updates
 // shortcut, action, custom), label, help, options
 // [{ id, label, help?, icon? }], control (segmented, select, cards, or
 // language for the Spoken language's LanguageSelect) for choices, min/max/step/unit for sliders, placeholder for text, actionLabel
-// and actionIcon for actions, keywords for search, and enabledWhen
+// and actionIcon for actions, keywords for search, fold for a row in one of
+// its page's folds (pages.js), and enabledWhen
 // { id, equals } to grey a row out until another row has a value (a list
 // of them: until any has), and hiddenWhen { id, equals } to fold it away
 // while another row has a value (equals is one value, or a list of them;
@@ -40,11 +41,20 @@ import "schema/updates.js" as Updates
 // computer without it has; without it, its page and search leave it out,
 // and a choice left with one option leaves its row out (available,
 // options).
+// On Models, view names the job's view a row is in (speech or refinement),
+// and panel the service panel that holds it (chatgpt, claude, computer,
+// servers, cliproxy); a search for the row opens both first.
 // Custom rows may also carry wording for their own controls: emptyText and
 // addLabel for lists, disabledHelp for help shown while the row is greyed
 // out, and offHelp for help shown while its switch is off.
 QtObject {
     readonly property var pages: Pages.pages
+    // The sidebar's pages and the Settings dialog's, each in order.
+    readonly property var sidebarPages: pages.filter(p => !p.dialog)
+    readonly property var dialogPages: pages.filter(p => p.dialog)
+    // The dialog pages' folds, each with its page: { id, page, title,
+    // summary, file, keywords, needs }.
+    readonly property var folds: pages.reduce((all, p) => all.concat((p.folds || []).map(f => Object.assign({ page: p.id }, f))), [])
     // Rows the search palette offers before anything is typed.
     readonly property var suggestions: ["globalShortcut", "shortcutBehavior", "showLiveText", "pauseMedia"]
     readonly property var rows: [].concat(Shortcuts.rows, Microphone.rows, Speech.rows, Feedback.rows,
@@ -80,18 +90,23 @@ QtObject {
     // Whether What Speecher Keeps (the historyKeeps row's option id) keeps
     // the words of new dictations and files: text, or text and audio.
     function keepsText(keeps) { return keeps === "text" || keeps === "audio" }
+    // A fold by its id, or null.
+    function fold(id) { return folds.find(f => f.id === id) || null }
+    // A page by its id.
     function page(id) { return _pagesById[id] || { id: id, title: id, icon: "circle" } }
-    // The pages under a page, in sidebar order.
-    function subpages(id) { return pages.filter(p => p.parent === id) }
-    // The pages a page sits under, outermost first: [Refinement] for Writing profiles.
-    function ancestors(id) {
+    // Where a page is, as words: "Settings › Pasting" for a page in the
+    // Settings dialog, or its title.
+    function trail(id) {
         const p = page(id)
-        return p.parent ? ancestors(p.parent).concat([page(p.parent)]) : []
+        return p.dialog ? Words.shell.settings + " › " + p.title : p.title
     }
-    // Where a page is, as words: "Refinement › Writing profiles", or its title.
-    function trail(id) { return ancestors(id).concat([page(id)]).map(p => p.title).join(" › ") }
-    // Where a row is: its page's trail and its section, if it has one.
-    function rowTrail(spec) { return trail(spec.page) + (spec.section ? ", " + spec.section : "") }
+    // Where a row is: its page's trail, the fold it is in where this
+    // computer has it (has(need) answers), and its section, if it has them:
+    // "Settings › Audio › Microphone timing".
+    function rowTrail(spec, has) {
+        const f = fold(spec.fold)
+        return trail(spec.page) + (f && available(f, has) ? " › " + f.title : "") + (spec.section ? ", " + spec.section : "")
+    }
 
     // Whether this computer has the row; has(need) answers for a needs.
     function available(spec, has) {
@@ -121,9 +136,10 @@ QtObject {
 
     // Ranks pages and the rows this computer has (available) against query.
     // Every word has to match somewhere; matches in the label count most,
-    // then keywords, section and help. A subpage also matches its parent's
-    // title, so searching for a page finds the pages under it; a subpage
-    // and its rows carry the path to it as their trail.
+    // then keywords, section and help. A page in the Settings dialog also
+    // matches "Settings", so searching for it finds them all; such a page
+    // and its rows carry the path to it as their trail, and so does a fold
+    // this computer has, found by its title.
     // extra are rows that aren't in the schema, such as saved exceptions,
     // searched the same way; each carries its own type.
     function search(query, limit, has, extra) {
@@ -149,20 +165,25 @@ QtObject {
         // there.
         const results = []
         for (const p of pages) {
-            const parentTitle = p.parent ? page(p.parent).title : ""
+            const parentTitle = p.dialog ? Words.shell.settings : ""
             // A page whose title the query names, give or take its ending
             // ("paste" for Pasting), comes before its own rows.
             const stems = p.title.toLowerCase().split(/\s+/)
             const named = words.every(w => w.length >= 4 && stems.some(t => t.startsWith(w.slice(0, -1))))
             const s = score([[p.title, 12], [parentTitle, 6], [p.keywords, 5]]) + (named ? 30 : 0)
             if (s > 0) results.push({ type: "page", id: p.id, page: p.id, label: p.title, icon: p.icon,
-                                      trail: p.parent ? trail(p.id) : "", score: s + 4 })
+                                      trail: p.dialog ? trail(p.id) : "", score: s + 4 })
+        }
+        for (const f of folds) {
+            const s = score([[f.title, 10], [f.keywords, 6], [f.summary, 2]])
+            if (s > 0 && available(f, has)) results.push({ type: "fold", id: f.id, page: f.page, label: f.title, icon: page(f.page).icon,
+                                                            trail: trail(f.page), score: s })
         }
         for (const r of rows.concat(extra || [])) {
             const optionText = options(r, has).map(o => o.label).join(" ")
             const s = score([[r.label, 10], [r.keywords, 6], [r.section, 4], [optionText, 3], [r.help, 2]])
             if (s > 0 && !r.opens && available(r, has)) results.push({ type: r.type || "row", id: r.id, page: r.page, label: r.label, icon: page(r.page).icon,
-                                      trail: rowTrail(r), score: s })
+                                      trail: rowTrail(r, has), score: s })
         }
         results.forEach((r, i) => r.order = i)
         results.sort((a, b) => b.score - a.score || a.order - b.order)

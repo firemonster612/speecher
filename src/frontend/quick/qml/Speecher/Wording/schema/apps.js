@@ -1,7 +1,7 @@
 .pragma library
 .import "pasting.js" as Pasting
 
-// The Apps page's rows and wording: the person's Apps, the App Types, and
+// Your apps' rows and wording, on Writing: the person's Apps, the App Types, and
 // the picker that adds an app. Type ids are core's built-in or custom ids, paste
 // keys' ids its key names (Pasting.keyChoices), and an empty id is "Same as
 // …".
@@ -32,7 +32,7 @@ function type(id, appTypes) {
     return custom ? { id, label: custom.name, one: custom.name, icon: "", custom: true } : types[types.length - 1]
 }
 // An App Type (of Apps.types) or an App (of Apps.entries) as another page
-// lists it, linking to it in Apps: { id, name, typeIcon, icon }, id being
+// lists it, linking to it on Writing: { id, name, typeIcon, icon }, id being
 // the Apps page's landing id.
 // appType is Library.appType.
 function typeLink(settings, appType) {
@@ -81,13 +81,13 @@ var t = {
     removeType: "Remove type",
     removeTypeHelp: "Its apps go back to Automatic.",
     yourApps: "Your apps",
-    yourAppsHelp: "Apps you've set something for, each listed under its type.",
+    yourAppsHelp: "Apps you've set something for, then the App Types every other app follows.",
     types: "App types",
-    typesHelp: "Every app follows its type until you give it settings of its own. Your apps are listed under their types.",
     detected: "Speecher puts these apps here. Pick one to give it settings of its own.",
     byTitleGroup: "Matched by window title",
     type: "Type",
     profile: "Writing profile",
+    writesWith: "Writes with",
     pasting: "Pasting",
     history: "History",
     inHistory: id => historyLabel(id) + " in History",
@@ -164,43 +164,33 @@ function typeRefusal(reason) {
     return reason === "blank" ? refusals.typeBlank : reason === "taken" ? refusals.typeTaken : refusals[reason] || ""
 }
 
-// What an app's row says it sets: "Email profile, Clipboard only", or
-// "Same as its type" when nothing.
-function summary(entry, profileName, appType) {
-    const parts = []
-    if (entry.type) parts.push(appType(entry.type).one)
-    if (entry.profile) parts.push(profileName(entry.profile) + " profile")
-    parts.push(...pastingSummary(entry))
-    if (entry.history) parts.push(t.inHistory(entry.history))
-    return parts.length ? capitalized(parts.join(", ")) : "Same as " + appType(entry.effective.type).label
-}
 function capitalized(s) { return s.charAt(0).toUpperCase() + s.slice(1) }
-// What an App Type's row says: its profile, Pasting and History choices.
-function typeSummary(settings, profileName) {
-    const parts = [settings.profile ? profileName(settings.profile) + " profile" : "Same as " + otherAppsProfile]
-    parts.push(...pastingSummary(settings))
-    if (settings.history) parts.push(t.inHistory(settings.history))
-    return capitalized(parts.join(", "))
+// What an App's or App Type's row on Writing says beside its Writes with: an
+// App's type, then its own Pasting and History; a type's own Pasting and
+// History, else some of its apps, or for Other apps what its profile is for.
+function rowDetail(entry, isType, appType) {
+    const own = pastingSummary(entry).concat(entry.history ? [t.inHistory(entry.history)] : [])
+    if (isType) return own.length ? capitalized(own.join(", ")) : entry.id === "general" ? t.otherProfileHelp : appType(entry.id).examples || ""
+    return [appType((entry.effective || {}).type).one].concat(own).join(", ")
 }
-
 var rows = [
-    { id: "apps", page: "apps", section: t.types, kind: "custom",
+    { id: "apps", page: "writing", section: t.yourApps, kind: "custom",
       label: t.yourApps, help: t.yourAppsHelp,
       keywords: "app per-app application exception rule recognition recognize match desktop id bundle program window title profile paste" },
-    { id: "addApp", page: "apps", section: t.types, kind: "custom",
+    { id: "addApp", page: "writing", section: t.yourApps, kind: "custom",
       label: t.addApp, help: "Pick an installed app, or one you dictated into.",
       keywords: "new app exception single app installed switch match name window title web app" },
-    { id: "newAppType", page: "apps", section: t.types, kind: "custom",
+    { id: "newAppType", page: "writing", section: t.yourApps, kind: "custom",
       label: t.newType, help: "Make a type for apps you put together.",
       keywords: "custom type group category own add" },
-    { id: "appTypes", page: "apps", section: t.types, kind: "custom",
+    { id: "appTypes", page: "writing", section: t.yourApps, kind: "custom",
       label: t.types, help: "Each type has a writing profile and a way of pasting its apps follow.",
       keywords: "app type category terminal keys built-in " + types.map(c => c.label.toLowerCase()).join(" ") },
-    { id: "appHistory", page: "apps", section: t.types, kind: "custom",
+    { id: "appHistory", page: "writing", section: t.yourApps, kind: "custom",
       label: "History for an app",
       help: "Keep only stats, or nothing, of what you dictate into an app or a type of app. It never keeps more than Privacy & data.",
       keywords: "history privacy exclude leave out private password manager incognito keep stats nothing" },
-    { id: "otherAppsProfile", page: "apps", section: t.types, kind: "custom",
+    { id: "otherAppsProfile", page: "writing", section: t.yourApps, kind: "custom",
       label: "Profile for apps Speecher doesn't recognize", help: t.otherProfileHelp,
       keywords: "fallback default profile unknown unrecognized other apps writing profile" }
 ];

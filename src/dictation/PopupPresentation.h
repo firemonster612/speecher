@@ -51,14 +51,17 @@ struct PopupErrorAction {
     // The settings page to open, for SettingsPage.
     QString pageId;
 };
-// Where a speech service that cannot start is set up: Accounts for a
-// sign-in, This computer for a model on this computer, Speech to text for a server.
-PopupErrorAction speechSetupAction(const QString &providerId);
+// The fix for a speech service that cannot start or a sign-in that was
+// turned down: each is set up on Models.
+inline PopupErrorAction modelsPageFix()
+{
+    return {ErrorFix::SettingsPage, QStringLiteral("models")};
+}
 
 // What the popup says once a Dictation Session delivered: the receipt
 // ("Sent to the app"), then a note on the fallbacks that did the work and why, in
 // one line. Exactly the receipt and speech warning of a session without a
-// fallback. The fix opens Accounts when a sign-in was turned down.
+// fallback. The fix opens Models when a sign-in was turned down.
 struct DictationOutcome {
     QString message;
     PopupOutcome outcome = PopupOutcome::Inserted;

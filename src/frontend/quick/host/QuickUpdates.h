@@ -98,8 +98,8 @@ public:
 signals:
     void changed();
     void whatsNewPendingChanged();
-    // The main window should open on this page.
-    void pageRequested(const QString &pageId);
+    // The main window should open on the news: About's What's new.
+    void whatsNewRequested();
 
 private:
     ApplicationController *m_controller;

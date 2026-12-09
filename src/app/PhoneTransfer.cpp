@@ -151,7 +151,7 @@ QByteArray phoneTransferBundle(const AppSettings &settings, const QString &compu
         profiles.append(QJsonObject{
             {QStringLiteral("id"), profile.profile},
             {QStringLiteral("name"), profile.name},
-            {QStringLiteral("cleanupLevel"), profile.cleanupStrength},
+            {QStringLiteral("cleanupLevel"), cleanupLevelOf(profile, refinement.cleanupLevel)},
             {QStringLiteral("tone"), profile.tone},
             {QStringLiteral("outputLanguage"), profile.outputLanguage},
             {QStringLiteral("rules"), ruleSwitchesJson(profile.rules)},

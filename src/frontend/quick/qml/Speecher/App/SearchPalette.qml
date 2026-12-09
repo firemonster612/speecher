@@ -22,7 +22,7 @@ FocusScope {
     property bool shown: false
     property alias query: input.text
     readonly property var results: query.trim().length
-        ? Schema.search(query, 40, need => System[need], _apps.concat(_vocabulary, _library)).concat(_historyResult)
+        ? Schema.search(query, 40, need => System[need], _apps.concat(_vocabulary, _library, _models)).concat(_historyResult)
         : _suggestions
     // While History holds words or keeps text, the last result looks for the
     // query in what was said, landing on History with it typed in its search
@@ -34,11 +34,15 @@ FocusScope {
              icon: Schema.page("history").icon, trail: Schema.trail("history") }]
         : []
     // The person's Apps, found by name or what they are recognized by, and
-    // landing on their row on Apps (AppRow's appentry:<id>).
+    // the App Types, landing on their rows on Writing (AppRow's
+    // appentry:<id> and apptype:<id>).
     readonly property var _apps: Apps.entries.map(e => ({
-        type: "app", id: "appentry:" + e.id, page: "apps", section: Schema.apps.t.types,
+        type: "app", id: "appentry:" + e.id, page: "writing", section: Schema.apps.t.yourApps,
         label: e.name, keywords: e.ids.join(" ") + " app"
-    }))
+    })).concat(Apps.types.map(o => ({
+        type: "app", id: "apptype:" + o.id, page: "writing", section: Schema.apps.t.yourApps,
+        label: Schema.apps.type(o.id, Apps.types).label, keywords: "app type " + (Schema.apps.type(o.id, Apps.types).examples || "")
+    })))
     // The Vocabulary's entries, found by what they spell, replace or write,
     // and landing on their row, which opens them (VocabularyRow's vocab:<id>).
     readonly property var _vocabulary: Library.vocabulary.map(e => ({
@@ -46,14 +50,17 @@ FocusScope {
         label: e.term, keywords: [e.replacement, e.context].join(" ")
     }))
     // The Writing Profiles and your rules, found by name and landing on them
-    // on Writing profiles (profile:<id>, rule:<id>).
+    // on Writing (profile:<id>, rule:<id>).
     readonly property var _library: Library.profiles.map(p => ({
-        type: "profile", id: "profile:" + p.id, page: "profiles", section: Schema.row("writingProfileBehavior").section,
+        type: "profile", id: "profile:" + p.id, page: "writing", section: Schema.row("writingProfileBehavior").section,
         label: p.name, keywords: "writing profile " + Library.profileSummary(p)
     })).concat(Library.rules.map(r => ({
-        type: "rule", id: "rule:" + r.id, page: "profiles", section: Schema.row("yourRules").section,
+        type: "rule", id: "rule:" + r.id, page: "writing", section: Schema.row("yourRules").section,
         label: r.name, keywords: "rule " + r.instruction
     })))
+    // Models' services, opening their panels, and every model of its
+    // catalog, landing on its row (service:<group>, model:<job>/<service>/<model>).
+    readonly property var _models: shown ? ModelText.searchEntries() : []
     // How many results are pages and settings: Search History is an offer
     // to look elsewhere, not a match, so it is never counted.
     readonly property int _matches: results.filter(r => r.type !== "history").length
@@ -62,7 +69,7 @@ FocusScope {
     readonly property var _suggestions: Schema.suggestions
         .map(id => Schema.row(id)).filter(r => r.kind !== "missing" && Schema.available(r, need => System[need]))
         .map(r => ({ type: "row", id: r.id, page: r.page, label: r.label, icon: Schema.page(r.page).icon,
-                     trail: Schema.rowTrail(r) }))
+                     trail: Schema.rowTrail(r, need => System[need]) }))
 
     // What had focus before opening, to give it back on close.
     property Item _returnFocus: null
@@ -81,23 +88,10 @@ FocusScope {
         else focus = false
         _returnFocus = null
     }
+    Keys.onEscapePressed: close()
     // Tab and Shift+Tab move through the palette's own controls, wrapping
     // around instead of reaching the window behind.
-    function _tab(forward) {
-        let next = Window.activeFocusItem
-        do next = next.nextItemInFocusChain(forward)
-        while (next && !_inside(next))
-        if (next) next.forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason)
-    }
-    function _inside(item) {
-        for (let p = item; p; p = p.parent) if (p === card) return true
-        return false
-    }
-    Keys.onEscapePressed: close()
-    // Shortcuts, because the focused control moves focus on Tab itself
-    // before the key could reach a handler here.
-    Shortcut { sequences: ["Tab"]; enabled: root.shown; onActivated: root._tab(true) }
-    Shortcut { sequences: ["Backtab", "Shift+Tab", "Shift+Backtab"]; enabled: root.shown; onActivated: root._tab(false) }
+    FocusTrap { id: trap; scope: card; enabled: root.shown }
 
     function activate(index) {
         const r = results[index]
@@ -126,12 +120,11 @@ FocusScope {
         saturation: -0.2
         Behavior on blur { Ease { duration: Theme.slow } }
     }
-    Rectangle { anchors.fill: parent; color: Theme.scrim }
-    // A tap outside the card closes the palette; one on the card does not.
-    TapHandler { onTapped: point => { if (!root._inside(root.childAt(point.position.x, point.position.y))) root.close() } }
+    PointerShield { anchors.fill: parent; color: Theme.scrim; around: card; onCloseRequested: root.close() }
 
     Item {
         id: card
+        objectName: "searchCard"
         width: Math.min(620, parent.width - 80)
         height: field.height + listBox.height + footer.height
         x: (parent.width - width) / 2

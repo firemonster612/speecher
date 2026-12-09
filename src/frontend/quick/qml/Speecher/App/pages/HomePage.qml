@@ -10,7 +10,8 @@ import Speecher.App
 import "home"
 import "home/words.js" as T
 
-// Home: the latest dictation and whether Speecher is ready, then the chosen
+// Home: whether Speecher is ready, quick copies of the choices people change
+// most (Your setup), the latest dictation, then the chosen
 // period's figures, the year's activity, and the lists that go with them in
 // pairs across the page. With History keeping nothing or nothing dictated
 // yet, one line says so in their place. History, its subpage, opens from the
@@ -100,7 +101,8 @@ Page {
         onClicked: Navigation.go("history")
     }
 
-    SessionSection {}
+    SessionSection { onSetShortcut: setup.focusShortcut(page) }
+    SetupSection { id: setup }
 
     // Insights off, or nothing dictated yet.
     Reveal {

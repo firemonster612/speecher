@@ -60,25 +60,47 @@ LibraryLists {
     // A profile's icon: a built-in's own, a pen for one you added.
     readonly property var _profileIcons: ({ work: "briefcase", email: "mail", personal: "message-circle", ai_coding: "bot", other: "shapes" })
     function profileIcon(id) { return _profileIcons[id] || "pen-line" }
-    // "New profile", or "New profile 2" and on while that name is taken.
-    function newProfileName() {
+    // base, or base and 2, 3 and on while a profile goes by that name.
+    function _freeName(base) {
         const taken = name => profiles.some(p => p.name.toLowerCase() === name.toLowerCase())
-        let name = profilesText.newProfile
-        for (let n = 2; taken(name); ++n) name = profilesText.newProfile + " " + n
+        let name = base
+        for (let n = 2; taken(name); ++n) name = base + " " + n
         return name
+    }
+    // "New profile", or "New profile 2" and on while that name is taken.
+    function newProfileName() { return _freeName(profilesText.newProfile) }
+    // Adds a custom copy of profile p, "Work copy" (then "Work copy 2"),
+    // with its level, tone, language, rule switches and first services,
+    // used by no app yet. A first service no longer offered can't be
+    // copied, so it is left out then. Returns the copy's id, or "" when
+    // refused.
+    function duplicateProfile(p) {
+        const id = newId("custom_profile")
+        const copy = { id: id, name: _freeName(p.name + " copy"), cleanup: p.cleanup, tone: p.tone, language: p.language,
+                       speech: p.speech, speechModel: p.speechModel, refinement: p.refinement, refinementModel: p.refinementModel,
+                       rules: p.rules }
+        let refused = add("profiles", copy)
+        if (refused === "missing")
+            refused = add("profiles", Object.assign(copy, { speech: "", speechModel: "", refinement: "", refinementModel: "" }))
+        return refused ? "" : id
     }
     function profileName(id) { const p = profiles.find(o => o.id === id); return p ? p.name : id }
     // App Type `id` as the apps schema words it, the person's own types
     // included: { id, label, one, icon, custom }.
     function appType(id) { return Schema.apps.type(id, Apps.types) }
-    // "Medium cleanup, Casual, Spanish", or "No cleanup".
+    // The words a search finds a profile by: "Medium cleanup, Casual,
+    // Spanish", or "No cleanup". Its card and panel word it with
+    // WritingWords.profileLine.
     function profileSummary(p) {
-        if (p.cleanup === "none" && !p.language) return "No cleanup"
-        return [levelLabel(p.cleanup) + " cleanup", p.tone === "none" ? "" : toneLabel(p.tone), p.language].filter(s => s).join(", ")
+        if (p.cleanupLevel === "none" && !p.language) return "No cleanup"
+        return [levelLabel(p.cleanupLevel) + " cleanup", p.tone === "none" ? "" : toneLabel(p.tone), p.language].filter(s => s).join(", ")
     }
+    // The profile Other apps writes with, which every app without one of
+    // its own falls back to.
+    function otherAppsProfile() { return (Apps.types.find(o => o.id === "general") || { profile: "" }).profile }
     // The Apps and App Types that write with a profile, for its "Used in":
     // App Types whose own profile it is (Other apps' profile always counts), then
-    // Apps that write with it now. Each lands on its row in Apps.
+    // Apps that write with it now. Each lands on its row on Writing.
     function profileUsers(id) {
         const types = Apps.types.filter(o => o.profile === id).map(o => ({
             id: "apptype:" + o.id, name: appType(o.id).label, icon: "", typeIcon: appType(o.id).icon }))
@@ -110,11 +132,6 @@ LibraryLists {
         { id: "more", label: "More" },
         { id: "yours", label: "Yours" }
     ]
-    // Where one of your rules is on: "Every profile", "2 profiles" or "Off".
-    function ruleWhere(rule) {
-        const on = profiles.filter(p => p.rules[rule.id]).length
-        return on === profiles.length ? rulesText.everyProfile : on ? Words.count(on, "profile", "profiles") : rulesText.off
-    }
     readonly property var rulesText: ({
         addRule: "Add rule",
         newRule: "New rule",
@@ -126,17 +143,18 @@ LibraryLists {
         onEverywhere: "On in every profile",
         onEverywhereHelp: "Off, it is on only in the profiles that turn it on.",
         onlyIn: profile => "Off, it is on in " + profile + " and in the profiles that turn it on.",
-        everyProfile: "Every profile",
-        off: "Off",
         noRules: "No rules of your own",
         rulesEmpty: "Write down something refinement should always do, such as how you sign off, then turn it on in the profiles that need it.",
         skipped: "Cleanup None skips refinement, so rules have no effect.",
-        customPrompt: "Your custom system prompt on Refinement replaces the built-in rules. Tone and your rules still apply.",
+        customPrompt: "Your custom system prompt on Writing replaces the built-in rules. Tone and your rules still apply.",
         reset: "Reset"
     })
     // The cleanup line of a profile that changed built-in rules, ending in
-    // the link that resets them: "Medium, 2 changed. Reset".
-    function levelChanged(level, changed) { return level + ", " + changed + " changed. " + rulesText.reset }
+    // the link that resets them: "2 rules changed from Medium. Another
+    // level resets them. Reset".
+    function levelChanged(level, changed) {
+        return Words.count(changed, "rule", "rules") + " changed from " + level + ". Another level resets them. " + rulesText.reset
+    }
 
     // The question before deleting a profile, and what deleting it changes.
     function profileDeleteQuestion(name) { return "Delete " + name + "?" }
@@ -148,13 +166,13 @@ LibraryLists {
     // The Writing Profiles page's fixed wording, its forms' and the profile
     // editor's.
     readonly property var profilesText: ({
-        addProfile: "Add profile",
+        duplicate: "Duplicate",
         newProfile: "New profile",
         unused: "No app or app type uses it yet.",
         name: "Name",
         toneSkipped: "Cleanup None skips refinement, so tone has no effect.",
         languageHelp: "Writes in this language, whatever you speak. Pick one or type any language, regional varieties too.",
-        noRefiner: "Clean up my words is off on Refinement, so this profile's cleanup and output language have no effect.",
+        noRefiner: "Cleanup is off on Writing, so this profile's cleanup and output language have no effect.",
         everyProfile: "As for every profile.",
         // The services disclosure's trailing text: what it changes, or what
         // it is the same as.
@@ -165,14 +183,13 @@ LibraryLists {
         // A model nobody chose: the one the service picks.
         serviceDefault: "its default",
         custom: "Custom",
-        default_: "Default",
         speech: "Speech",
-        ownSpeechHelp: "Tried first, then the services under Speech to text.",
-        defaultSpeechHelp: "The services under Speech to text, in their order.",
+        ownSpeechHelp: "Tried first, then the speech order on Models.",
+        defaultSpeechHelp: "The speech order on Models, first to last.",
         speechModel: "Speech model",
         refinement: "Refinement",
         refinementSkipped: "Cleanup None skips refinement for this profile.",
-        defaultRefinementHelp: "The services under Refinement, in their order.",
+        defaultRefinementHelp: "The cleanup order on Models, first to last.",
         refinementModel: "Refinement model"
     })
     // Cleanup None with an output language still translates, which takes
@@ -182,11 +199,11 @@ LibraryLists {
     // Library.profiles' speechSkipped.
     function skippedSpeechHelp(reason, service, language) {
         return (reason === "unavailable" ? service + " isn't in this build of Speecher" : service + " can't listen for " + language)
-             + ", so this profile uses the services under Speech to text."
+             + ", so this profile uses the speech order on Models."
     }
     // A profile's own refinement service, whose thinking and speed are its
-    // entry's in Refinement's order.
-    function ownRefinementHelp(provider) { return "Thinking and speed are " + provider + "'s, as Refinement's order sets them." }
+    // entry's in the cleanup order on Models.
+    function ownRefinementHelp(provider) { return "Thinking and speed are " + provider + "'s, as the cleanup order on Models sets them." }
 
     // Vocabulary ---------------------------------------------------------
 
@@ -196,11 +213,13 @@ LibraryLists {
         const service = Models.service(((Settings.values.speechServices || [])[0] || { service: "" }).service).label
         const speech = speechTakesKeyTerms ? keyTermsSent + " of " + keyTermLimit + " key terms go to " + service + "."
                                            : service + " takes no key terms."
-        const refinement = spellings.length > refinementTermLimit ? "Refinement uses the first " + Words.num(refinementTermLimit) + "."
-                                                                  : "Refinement uses all " + Words.count(spellings.length, "spelling", "spellings") + "."
+        const n = spellings.length
+        const refinement = n > refinementTermLimit ? "Refinement uses the first " + Words.num(refinementTermLimit) + "."
+                         : n === 1 ? "Refinement uses your one spelling."
+                         : "Refinement uses all " + Words.num(n) + " spellings."
         return speech + " " + refinement
     }
-    // Vocabulary's row on Speech to text, which the speech service reads too.
+    // Vocabulary's row on Models' Speech to text view, which the speech service reads too.
     readonly property string speechVocabularyText: spellings.length ? keyTermsText
         : "Names and words you say often. Key terms go to the speech service as hints, so it hears them."
     readonly property string openVocabulary: "Open Vocabulary"

@@ -84,22 +84,24 @@ Column {
                 onEntered: if (root._dragIndex >= 0 && root._dragIndex !== slot.index) list.moveRow(root._dragIndex, slot.index)
             }
 
-            ListRow {
-                id: row
+            // What a drag moves. It stays unscaled and the row in it lifts:
+            // once the item a Drag rides on is scaled, the drag reaches no
+            // DropArea (Qt 6.11), and no row would take another's place.
+            Item {
+                id: dragged
                 width: slot.width
                 height: slot.height
                 anchors.verticalCenter: parent.verticalCenter
-                first: slot.index === 0 && list.first || grip.active
                 Drag.active: grip.active
-                Drag.source: row
+                Drag.source: dragged
                 Drag.keys: ["orderedRow"]
                 Drag.hotSpot.y: height / 2
 
                 states: State {
                     when: grip.active
-                    ParentChange { target: row; parent: list }
-                    AnchorChanges { target: row; anchors.verticalCenter: undefined }
-                    PropertyChanges { row.z: 10; row.scale: Theme.motionScale(1.02); lift.opacity: 1 }
+                    ParentChange { target: dragged; parent: list }
+                    AnchorChanges { target: dragged; anchors.verticalCenter: undefined }
+                    PropertyChanges { dragged.z: 10; row.scale: Theme.motionScale(1.02); lift.opacity: 1 }
                 }
                 transitions: Transition {
                     from: "*"; to: ""
@@ -107,108 +109,116 @@ Column {
                     Ease { property: "scale"; duration: Theme.base; curve: Theme.springy }
                 }
 
-                // The card it lifts onto while dragged.
-                Rectangle {
-                    id: lift
+                ListRow {
+                    id: row
                     anchors.fill: parent
-                    anchors.topMargin: 2
-                    anchors.bottomMargin: 2
-                    anchors.leftMargin: -row.inset + 3
-                    anchors.rightMargin: -row.inset + 3
-                    radius: Theme.radius
-                    color: Theme.raised
-                    border.width: 1
-                    border.color: Theme.borderStrong
-                    opacity: 0
-                    Behavior on opacity { Ease { duration: Theme.fast } }
-                }
+                    first: slot.index === 0 && list.first || grip.active
 
-                Item {
-                    id: handle
-                    x: -4
-                    width: 24
-                    height: parent.height
+                    // The card it lifts onto while dragged.
+                    Rectangle {
+                        id: lift
+                        anchors.fill: parent
+                        anchors.topMargin: 2
+                        anchors.bottomMargin: 2
+                        anchors.leftMargin: -row.inset + 3
+                        anchors.rightMargin: -row.inset + 3
+                        radius: Theme.radius
+                        color: Theme.raised
+                        border.width: 1
+                        border.color: Theme.borderStrong
+                        opacity: 0
+                        Behavior on opacity { Ease { duration: Theme.fast } }
+                    }
+
+                    Item {
+                        id: handle
+                        x: -4
+                        width: 24
+                        height: parent.height
+                        Icon {
+                            anchors.centerIn: parent
+                            name: "grip-vertical"
+                            size: 16
+                            color: grip.active || row.hovered ? Theme.textSecondary : Theme.textTertiary
+                        }
+                        HoverHandler { cursorShape: grip.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor }
+                        DragHandler {
+                            id: grip
+                            target: dragged
+                            xAxis.enabled: false
+                            onActiveChanged: {
+                                root._dragIndex = active ? slot.index : -1
+                                if (!active) root._commit()
+                            }
+                        }
+                    }
+                    Txt {
+                        x: 26
+                        width: 14
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: slot.index + 1
+                        variant: "mono"
+                        tone: "tertiary"
+                    }
                     Icon {
-                        anchors.centerIn: parent
-                        name: "grip-vertical"
+                        id: glyph
+                        visible: !!slot.option.icon
+                        x: 46
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: slot.option.icon || ""
                         size: 16
-                        color: grip.active || row.hovered ? Theme.textSecondary : Theme.textTertiary
+                        color: Theme.textSecondary
                     }
-                    HoverHandler { cursorShape: grip.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor }
-                    DragHandler {
-                        id: grip
-                        target: row
-                        xAxis.enabled: false
-                        onActiveChanged: {
-                            root._dragIndex = active ? slot.index : -1
-                            if (!active) root._commit()
+                    Column {
+                        x: glyph.visible ? 74 : 48
+                        width: parent.width - x
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 3
+                        Txt { text: slot.option.label; variant: "label"; width: parent.width; elide: Text.ElideRight }
+                        StatusText {
+                            visible: slot.status.text.length > 0
+                            text: slot.status.text
+                            tone: slot.status.tone
+                        }
+                        Loader {
+                            id: detail
+                            active: !!root.rowDetail
+                            width: parent.width
+                            sourceComponent: root.rowDetail
+                            onLoaded: {
+                                item.modelData = Qt.binding(() => slot.key)
+                                item.place = Qt.binding(() => slot.index)
+                            }
                         }
                     }
-                }
-                Txt {
-                    x: 26
-                    width: 14
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: slot.index + 1
-                    variant: "mono"
-                    tone: "tertiary"
-                }
-                Icon {
-                    id: glyph
-                    visible: !!slot.option.icon
-                    x: 46
-                    anchors.verticalCenter: parent.verticalCenter
-                    name: slot.option.icon || ""
-                    size: 16
-                    color: Theme.textSecondary
-                }
-                Column {
-                    x: glyph.visible ? 74 : 48
-                    width: parent.width - x
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 3
-                    Txt { text: slot.option.label; variant: "label"; width: parent.width; elide: Text.ElideRight }
-                    StatusText {
-                        visible: slot.status.text.length > 0
-                        text: slot.status.text
-                        tone: slot.status.tone
-                    }
-                    Loader {
-                        id: detail
-                        active: !!root.rowDetail
-                        width: parent.width
-                        sourceComponent: root.rowDetail
-                        onLoaded: {
-                            item.modelData = Qt.binding(() => slot.key)
-                            item.place = Qt.binding(() => slot.index)
-                        }
-                    }
-                }
 
-                trailing: [
-                    Repeater {
-                        model: root.rowControl ? [slot.key] : []
-                        delegate: root.rowControl
-                    },
-                    IconButton {
-                        iconName: "arrow-up"
-                        tooltip: root.moveUpText
-                        enabled: slot.index > 0
-                        onClicked: root._move(slot.index, slot.index - 1)
-                    },
-                    IconButton {
-                        iconName: "arrow-down"
-                        tooltip: root.moveDownText
-                        enabled: slot.index < list.count - 1
-                        onClicked: root._move(slot.index, slot.index + 1)
-                    },
-                    IconButton {
-                        iconName: "x"
-                        tooltip: root.removeText
-                        visible: root.ids.length > root.minCount
-                        onClicked: root.edited(root.ids.filter(id => id !== slot.key))
-                    }
-                ]
+                    trailing: [
+                        Repeater {
+                            model: root.rowControl ? [slot.key] : []
+                            delegate: root.rowControl
+                        },
+                        IconButton {
+                            iconName: "arrow-up"
+                            visible: list.count > 1
+                            tooltip: root.moveUpText
+                            enabled: slot.index > 0
+                            onClicked: root._move(slot.index, slot.index - 1)
+                        },
+                        IconButton {
+                            iconName: "arrow-down"
+                            visible: list.count > 1
+                            tooltip: root.moveDownText
+                            enabled: slot.index < list.count - 1
+                            onClicked: root._move(slot.index, slot.index + 1)
+                        },
+                        IconButton {
+                            iconName: "x"
+                            tooltip: root.removeText
+                            visible: root.ids.length > root.minCount
+                            onClicked: root.edited(root.ids.filter(id => id !== slot.key))
+                        }
+                    ]
+                }
             }
         }
     }

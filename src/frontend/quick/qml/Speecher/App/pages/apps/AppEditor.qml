@@ -7,16 +7,17 @@ import Speecher.Wording
 import Speecher.App
 import "../text"
 
-// One App's or one App Type's settings, as rows on a wash under its row:
-// for an App what it is recognized by (with Edit), its type, writing
-// profile, Pasting, paste keys and History, each starting "Same as …" until
-// changed, the vocabulary limited to it, and Remove app; for an App Type its
-// writing profile, Pasting, paste keys and History, after the apps Speecher
+// One App's or one App Type's settings, as rows on a wash under its row
+// (whose Writes with is its writing profile): for an App what it is
+// recognized by (with Edit), its type, Pasting, paste keys and History, each
+// starting "Same as …" until changed, the vocabulary limited to it, and
+// Remove app; for an App Type its Pasting, paste keys and History, after the apps Speecher
 // puts in it that have nothing of their own, each picked to give it its
 // own (adopted). Pasting is "Same as …"
 // or its own steps, the Pasting page's step rows with their help, needs and
 // fixes, the paste keys on Press paste keys. Every change saves at once
-// through Apps, as the editor says; a refusal shows under the rows.
+// through its row (saveRequested), as the editor says; a refusal shows
+// under the row's head.
 Item {
     id: editor
 
@@ -25,16 +26,15 @@ Item {
     property bool isType: false
     // For a type: the apps Speecher puts in it with nothing of their own.
     property var detected: []
-    property string refusal
+    // Other apps, and the type that decides what an App follows, from its row.
+    property bool isOther
+    property var appType
+    signal saveRequested(var patch)
     signal adopted(var app)
 
     readonly property var t: Schema.apps.t
     readonly property bool isCustom: isType && !!entry.custom
     readonly property bool hasApps: Apps.entries.some(e => e.effective.type === entry.id)
-    readonly property bool isOther: isType && entry.id === "general"
-    readonly property string otherProfile: (Apps.types.find(o => o.id === "general") || { profile: "" }).profile
-    // The type that decides what an App follows.
-    readonly property var appType: Library.appType(isType ? entry.id : (entry.effective || {}).type)
     // The Pasting page's steps, as { insert, press, keep }.
     readonly property var pageSteps: System.deliverySteps.reduce((steps, s) => Object.assign(steps, { [s.id]: s.on }), {})
     // What delivering here does: the steps and keys this App or App Type
@@ -49,15 +49,7 @@ Item {
         return from === "terminal" ? Library.appType("terminal").label : appType.label
     }
     // "Same as …" for each of an App's own values, by where the value would
-    // come from without it; an App Type's profile is Other apps' profile.
-    function inheritedProfile() {
-        if (isType) return Words.sameAs(Schema.apps.otherAppsProfile, Library.profileName(otherProfile))
-        const inherited = entry.inherited || {}
-        const name = Library.profileName(inherited.profile || "")
-        return inherited.profileFrom === "type" ? Words.sameAs(appType.label, name)
-             : inherited.profileFrom === "fallback" ? Words.sameAs(Schema.apps.otherAppsProfile, name)
-             : t.automatic(name)
-    }
+    // come from without it.
     function inheritedSteps() {
         if (isType) return Words.sameAs(t.pastingPage, Schema.pasting.stepsText(pageSteps))
         const inherited = entry.inherited || {}
@@ -70,7 +62,7 @@ Item {
     }
     // Turns one of its own steps on or off, keeping one on.
     function setStep(id, on) {
-        save({ steps: Object.assign({}, entry.steps, { [id]: on }) })
+        saveRequested({ steps: Object.assign({}, entry.steps, { [id]: on }) })
     }
     // History: what Privacy & data keeps, which an App or App Type can only
     // lower, and the choice this one follows without its own.
@@ -91,11 +83,6 @@ Item {
     // The Vocabulary Entries limited to the App, corrections learned in it
     // included.
     readonly property int vocabularyCount: isType ? 0 : Library.vocabulary.filter(e => Library.limitedToApp(e, entry)).length
-    function save(patch) {
-        const refused = isType ? Apps.updateType(entry.id, patch) : Apps.update(entry.id, patch)
-        refusal = isCustom ? Schema.apps.typeRefusal(refused) : Schema.apps.refusals[refused] || ""
-        return !refusal
-    }
     // The match an App goes by, worded: an id as it is, text with what it
     // is looked for in.
     function matchText(match) {
@@ -138,7 +125,7 @@ Item {
             TextField {
                 objectName: "appTypeName"
                 text: editor.entry.name || ""
-                onEditingFinished: editor.save({ name: text })
+                onEditingFinished: editor.saveRequested({ name: text })
             }
         }
         Reveal {
@@ -263,18 +250,7 @@ Item {
                 // their names in line with the others'.
                 choices: Apps.types.map(o => Library.appType(o.id)).map(o => ({ id: o.id, label: o.label, icon: o.icon || "tag" }))
                 currentId: editor.entry.type || ""
-                onChosen: id => editor.save({ type: id })
-            }
-        }
-        SettingRow {
-            title: editor.t.profile
-            help: editor.isOther ? editor.t.otherProfileHelp : ""
-            InheritSelect {
-                objectName: "appProfile"
-                inheritedText: editor.isOther ? "" : editor.inheritedProfile()
-                choices: Library.profileOptions
-                currentId: editor.entry.profile || ""
-                onChosen: id => editor.save({ profile: id })
+                onChosen: id => editor.saveRequested({ type: id })
             }
         }
         SettingRow {
@@ -287,7 +263,7 @@ Item {
                 inheritedText: editor.inheritedSteps()
                 choices: [Schema.apps.ownSteps]
                 currentId: editor.entry.steps ? Schema.apps.ownSteps.id : ""
-                onChosen: id => editor.save({ steps: id ? editor.effective.steps : null })
+                onChosen: id => editor.saveRequested({ steps: id ? editor.effective.steps : null })
             }
         }
         Reveal {
@@ -313,7 +289,7 @@ Item {
                             choices: Schema.pasting.keyChoices
                             currentId: editor.entry.keys || ""
                             anchors.verticalCenter: parent.verticalCenter
-                            onChosen: id => editor.save({ keys: id })
+                            onChosen: id => editor.saveRequested({ keys: id })
                         }
                     }
                 }
@@ -329,7 +305,7 @@ Item {
                 inheritedText: editor.inheritedKeys()
                 choices: Schema.pasting.keyChoices
                 currentId: editor.entry.keys || ""
-                onChosen: id => editor.save({ keys: id })
+                onChosen: id => editor.saveRequested({ keys: id })
             }
         }
         SettingRow {
@@ -340,7 +316,7 @@ Item {
                 inheritedText: editor.inheritedHistory()
                 choices: Schema.apps.historyChoices
                 currentId: editor.entry.history || ""
-                onChosen: id => editor.save({ history: id })
+                onChosen: id => editor.saveRequested({ history: id })
             }
         }
         Reveal {
@@ -366,10 +342,6 @@ Item {
                 size: "small"
                 onClicked: Navigation.follow("vocabulary", "vocabularyFor:app/" + editor.entry.id)
             }
-        }
-        Reveal {
-            open: editor.refusal.length > 0
-            Txt { x: Theme.rowInset; width: parent.width - Theme.rowInset * 2; text: editor.refusal; variant: "small"; tone: "negative"; wrapMode: Text.WordWrap }
         }
         Txt {
             x: Theme.rowInset

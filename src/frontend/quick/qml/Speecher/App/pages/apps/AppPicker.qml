@@ -51,7 +51,7 @@ Reveal {
         const also = app.also && app.also.length ? t.sameAppAs(app.also) : ""
         if (app.entry) return [t.hasSettings, also].filter(s => s).join(". ")
         const type = app.type !== "general" && app.type !== "unknown" ? Library.appType(app.type).one : ""
-        const profile = app.profile !== (Apps.types.find(o => o.id === "general") || {}).profile ? Library.profileName(app.profile) + " profile" : ""
+        const profile = app.profile !== Library.otherAppsProfile() ? Library.profileName(app.profile) + " profile" : ""
         return [[type, profile].filter(s => s).join(", "), also].filter(s => s).join(". ")
     }
 

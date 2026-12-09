@@ -146,19 +146,9 @@ DictationOutcome dictationOutcome(const QString &receipt,
         : copiedOnly                                                 ? PopupOutcome::Copied
                                                                      : PopupOutcome::Inserted;
     if (std::any_of(history.issues.cbegin(), history.issues.cend(), rejectedSignIn)) {
-        outcome.fix = {ErrorFix::SettingsPage, QStringLiteral("services")};
+        outcome.fix = modelsPageFix();
     }
     return outcome;
-}
-
-PopupErrorAction speechSetupAction(const QString &providerId)
-{
-    const std::optional<ProviderId> provider = parseProviderId(providerId);
-    if (provider == ProviderId::Local) {
-        return {ErrorFix::SettingsPage, QStringLiteral("models")};
-    }
-    // The sign-ins and the speech server are both on Services.
-    return {ErrorFix::SettingsPage, QStringLiteral("services")};
 }
 
 } // namespace speecher

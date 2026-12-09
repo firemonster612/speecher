@@ -24,9 +24,9 @@ Column {
     readonly property string profileName: Library.profileName(planned.profile)
     readonly property int changes: ["service", "refiner", "cleanup", "tone", "language"].filter(id => !!options[id]).length
                                    + (options.vocabulary ? 0 : 1)
-    // Where a value the batch leaves alone comes from: the profile when it
-    // sets it, otherwise the page that does.
-    function place(source, pageId) { return (source || "").startsWith("profile:") ? profileName : Schema.page(pageId).title }
+    // Where a service the batch leaves alone comes from: the profile when it
+    // sets it, otherwise the job's view of Models.
+    function place(source, role) { return (source || "").startsWith("profile:") ? profileName : ModelText.viewLabel(role) }
     function languageName(id) { return (Schema.row("spokenLanguage").options.find(o => o.id === id) || { label: id }).label }
     // The editor's edits, by the batch's option ids. A new service drops its
     // model on its own.
@@ -113,7 +113,7 @@ Column {
                             speech: view.options.service, speechModel: view.options.speechModel,
                             refinement: view.options.refiner, refinementModel: view.options.refinerModel })
                 inherited: ({ profileName: view.profileName,
-                              cleanup: view.inherited.cleanup, tone: view.inherited.tone,
+                              cleanupLevel: view.inherited.cleanup, tone: view.inherited.tone,
                               outputLanguage: view.inherited.outputLanguage,
                               speech: view.inherited.service, speechModel: view.inherited.speechModel,
                               speechPlace: view.place(view.inherited.sources.speech, "speech"),
@@ -128,7 +128,7 @@ Column {
             LanguageSelect {
                 objectName: "batchLanguage"
                 placeholder: Words.choose; searchText: Words.searchLanguages; clearText: Words.clear; emptyText: Words.noLanguage
-                options: [{ id: "", label: Words.sameAs(Schema.page("speech").title, view.languageName(view.inherited.language)), icon: "link" }]
+                options: [{ id: "", label: Words.sameAs(ModelText.viewLabel("speech"), view.languageName(view.inherited.language)), icon: "link" }]
                          .concat(Schema.row("spokenLanguage").options)
                 currentId: view.options.language
                 shownId: view.options.language || view.inherited.language

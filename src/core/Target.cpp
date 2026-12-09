@@ -103,11 +103,11 @@ QString offeredWritingProfile(const QString &id,
 QList<WritingProfileSettings> defaultWritingProfileSettings()
 {
     return {
-        {WritingProfile::Work, QStringLiteral("balanced"), QStringLiteral("none")},
-        {WritingProfile::Email, QStringLiteral("balanced"), QStringLiteral("none")},
-        {WritingProfile::Personal, QStringLiteral("balanced"), QStringLiteral("none")},
-        {WritingProfile::AiCoding, QStringLiteral("balanced"), QStringLiteral("none")},
-        {WritingProfile::Other, QStringLiteral("balanced"), QStringLiteral("none")},
+        {WritingProfile::Work, {}, QStringLiteral("none")},
+        {WritingProfile::Email, {}, QStringLiteral("none")},
+        {WritingProfile::Personal, {}, QStringLiteral("none")},
+        {WritingProfile::AiCoding, {}, QStringLiteral("none")},
+        {WritingProfile::Other, {}, QStringLiteral("none")},
     };
 }
 
@@ -125,6 +125,16 @@ WritingProfileSettings writingProfileSettingsFor(const QList<WritingProfileSetti
         }
     }
     return {};
+}
+
+bool isDefaultCleanupLevel(const QString &level)
+{
+    return level != u"none" && kBuiltInCleanupLevels.contains(level);
+}
+
+QString cleanupLevelOf(const WritingProfileSettings &profile, const QString &defaultLevel)
+{
+    return profile.cleanupStrength.isEmpty() ? defaultLevel : profile.cleanupStrength;
 }
 
 QString refinedCleanupLevel(const QString &level, const QString &outputLanguage)

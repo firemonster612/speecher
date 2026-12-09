@@ -4,10 +4,14 @@ import QtQuick.Templates as T
 import Speecher.Theme
 
 // A scrolling page: the title and a line of explanation, then sections of
-// grouped rows. A page with no title brings its own heading. A page under
-// others leads its title with the path to it, each step a link that asks
-// for its page through pathPicked. A page a link opened has the way back
-// above its title while backText says where to (backPicked).
+// grouped rows. A page with no title brings its own heading. A page a link
+// opened has the way back above its title while backText says where to
+// (backPicked). A page in a dialog whose header names it (inDialog) leaves
+// out its title and the way back, and starts with its line of explanation.
+// What lies over the page rather than scrolling with it, such as a
+// SidePanel, goes in overlay. A long page names its sections in jumps
+// ([{ label, target }]): a JumpBar under its heading links to each, lights
+// the one in view, and stays at the top once the page scrolls past it.
 //
 // A page with more rows than it should build at once, such as History,
 // lists them under its content through listModel and listDelegate: the
@@ -22,9 +26,7 @@ Item {
 
     property string title
     property string subtitle
-    // The pages above this one, outermost first: [{ id, title }].
-    property var path: []
-    signal pathPicked(string pageId)
+    property bool inDialog: false
     property string backText
     signal backPicked()
     // The page's own search field while it shows one, or null: Ctrl+F puts
@@ -34,6 +36,7 @@ Item {
     property string _shownBack
     onBackTextChanged: if (backText.length) _shownBack = backText
     default property alias content: body.data
+    property alias overlay: overlayLayer.data
     property alias headerActions: actions.data
     // Whether the page lists rows now, and so scrolls as its list.
     readonly property bool showsList: !!listDelegate && !!listModel
@@ -45,35 +48,73 @@ Item {
     // through ListView.section, previousSection and nextSection.
     property string listSection
     readonly property alias columnWidth: column.width
+    property var jumps: []
 
-    // Scrolls so item sits near the top of the view, for search jumps.
+    // How far below the top of the view reveal() puts an item, and so where
+    // the jump bar's sections light.
+    readonly property int _revealGap: 90
+
+    // Scrolls so item sits near the top of the view, for search jumps and
+    // the jump bar. On the way it follows the item as the page still places
+    // its content, as one just opened does. The jump bar then lights where
+    // it lands, not a link pressed before.
     function reveal(item) {
-        const flick = flickable
-        const p = item.mapToItem(flick.contentItem, 0, 0)
-        const to = Math.max(flick.originY, Math.min(p.y - 90, flick.originY + flick.contentHeight - flick.height))
+        _jumped = -1
+        _revealed = item
+        _revealFrom = flickable.contentY
         // Under reduced motion the page jumps there.
-        if (Theme.movement === 0) { flick.contentY = to; return }
-        scrollTo.to = to
-        scrollTo.restart()
+        if (Theme.movement === 0) flickable.contentY = _revealTo()
+        else scrollTo.restart()
     }
+    property Item _revealed: null
+    property real _revealFrom
+    // How far the scroll has come from _revealFrom to the item, 0 to 1.
+    property real _revealDone
+    function _revealTo() {
+        const flick = flickable
+        const p = _revealed.mapToItem(flick.contentItem, 0, 0)
+        return Math.max(flick.originY, Math.min(p.y - _revealGap, flick.originY + flick.contentHeight - flick.height))
+    }
+    on_RevealDoneChanged: if (_revealed) flickable.contentY = _revealFrom + (_revealTo() - _revealFrom) * _revealDone
+    Ease { id: scrollTo; objectName: "revealScroll"; target: page; property: "_revealDone"; from: 0; to: 1; duration: Theme.page; curve: Theme.easeInOut }
 
-    Ease { id: scrollTo; target: page.flickable; property: "contentY"; duration: Theme.page; curve: Theme.easeInOut }
+    // The section in view: the last whose top has reached where reveal()
+    // puts it, or the last of all once the page can scroll no further. One
+    // pressed stays lit while the page scrolls to it and until the person
+    // scrolls on, as a short section at the end may not reach that far.
+    readonly property int _inView: {
+        const flick = flickable
+        if (_jumped >= 0) return _jumped
+        if (flick.contentY >= flick.originY + flick.contentHeight - flick.height - 1) return jumps.length - 1
+        let lit = 0
+        jumps.forEach((j, i) => { if (j.target.mapToItem(page, 0, 0).y < _revealGap + 1) lit = i })
+        return lit
+    }
+    property int _jumped: -1
+    function _jumpTo(i) {
+        reveal(jumps[i].target)
+        _jumped = i
+    }
+    // The person scrolling on unlights it: the wheel or touchpad, a scroll
+    // bar, or a touch drag, each hooked where the page scrolls. The page
+    // moving as it lays out again, its content above changing height or its
+    // end moving up as the window grows, scrolls nobody anywhere.
 
     // The page's content, which the Flickable holds, or the list's header.
     Item {
         id: lead
         width: page.width
-        height: column.implicitHeight + 28
+        height: column.implicitHeight + column.y
 
         Column {
             id: column
             width: Math.min(Theme.contentMaxWidth, page.width - Theme.pageInset * 2)
             x: (parent.width - width) / 2
-            y: 28
+            y: page.inDialog ? Theme.space1 : 28
             spacing: Theme.sectionGap
 
             Item {
-                visible: page.title.length > 0
+                visible: page.inDialog ? page.subtitle.length > 0 || actions.children.length > 0 : page.title.length > 0
                 width: parent.width
                 height: Math.max(headText.implicitHeight, actions.childrenRect.height)
                 Column {
@@ -81,7 +122,7 @@ Item {
                     width: parent.width - actions.childrenRect.width - 16
                     spacing: 4
                     Reveal {
-                        open: page.backText.length > 0
+                        open: page.backText.length > 0 && !page.inDialog
                         TextLink {
                             objectName: "backLink"
                             text: page._shownBack
@@ -90,26 +131,7 @@ Item {
                         }
                         Item { width: 1; height: Theme.space2 }
                     }
-                    Flow {
-                        width: parent.width
-                        spacing: Theme.space2
-                        Repeater {
-                            model: page.path
-                            delegate: Row {
-                                id: step
-                                required property var modelData
-                                spacing: Theme.space2
-                                TextLink {
-                                    text: step.modelData.title
-                                    variant: "display"
-                                    quiet: true
-                                    onActivated: page.pathPicked(step.modelData.id)
-                                }
-                                Icon { name: "chevron-right"; size: 20; color: Theme.textTertiary; anchors.verticalCenter: parent.verticalCenter }
-                            }
-                        }
-                        Txt { text: page.title; variant: "display" }
-                    }
+                    Txt { visible: !page.inDialog; text: page.title; variant: "display" }
                     Txt {
                         visible: page.subtitle.length > 0
                         text: page.subtitle
@@ -131,6 +153,14 @@ Item {
                 id: body
                 width: parent.width
                 spacing: Theme.sectionGap
+                // Where the jump bar sits until the page scrolls it up to
+                // the top.
+                Item {
+                    id: jumpPlace
+                    visible: page.jumps.length > 0
+                    width: parent.width
+                    height: jumpBar.implicitHeight
+                }
             }
         }
     }
@@ -145,9 +175,13 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         // A mouse drags nothing on a desktop; touch still does.
         acceptedButtons: Qt.NoButton
-        WheelScroll {}
+        WheelScroll { onScrolled: page._jumped = -1 }
+        onMovementStarted: page._jumped = -1
         clip: true
-        T.ScrollBar.vertical: ScrollBar {}
+        T.ScrollBar.vertical: ScrollBar {
+            id: plainBar
+            onPressedChanged: if (pressed) page._jumped = -1
+        }
     }
 
     ListView {
@@ -157,9 +191,13 @@ Item {
         objectName: visible ? "pageScroll" : ""
         boundsBehavior: Flickable.StopAtBounds
         acceptedButtons: Qt.NoButton
-        WheelScroll {}
+        WheelScroll { onScrolled: page._jumped = -1 }
+        onMovementStarted: page._jumped = -1
         clip: true
-        T.ScrollBar.vertical: ScrollBar {}
+        T.ScrollBar.vertical: ScrollBar {
+            id: listBar
+            onPressedChanged: if (pressed) page._jumped = -1
+        }
         // Up and Down belong to the page's controls, not the list.
         keyNavigationEnabled: false
         currentIndex: -1
@@ -169,6 +207,49 @@ Item {
         header: Item { width: lead.width }
         footer: Item { width: 1; height: 44 }
     }
+    // Over the page and its scroll bar, so what lies here stays put while
+    // the page scrolls under it.
+    Item {
+        id: overlayLayer
+        anchors.fill: parent
+        z: 1
+
+        PointerShield {
+            id: jumpStrip
+            visible: page.jumps.length > 0
+            // The bar's place in the view: the content scrolls up from the
+            // flickable's origin.
+            readonly property real placeY: column.y + body.y + jumpPlace.y - (page.flickable.contentY - page.flickable.originY)
+            readonly property bool pinned: placeY - Theme.space2 < 0
+            y: Math.max(0, placeY - Theme.space2)
+            // The page still scrolls under the pointer, and its scroll bar
+            // stays free beside the strip.
+            width: page.width - (page.showsList ? listBar : plainBar).width
+            takesWheel: false
+            height: jumpBar.implicitHeight + Theme.space2 * 2
+            color: Theme.sheet
+            JumpBar {
+                id: jumpBar
+                // Named only on a page with sections to jump to, as a
+                // page's scroller is named only while it shows.
+                objectName: page.jumps.length ? "jumpBar" : ""
+                x: column.x
+                y: Theme.space2
+                labels: page.jumps.map(j => j.label)
+                currentIndex: page._inView
+                onPicked: i => page._jumpTo(i)
+            }
+            Rectangle {
+                anchors.bottom: parent.bottom
+                width: parent.width
+                height: 1
+                color: Theme.rule
+                opacity: jumpStrip.pinned ? 1 : 0
+                Behavior on opacity { Ease { duration: Theme.fast } }
+            }
+        }
+    }
+
     // The content goes to whichever scrolls the page.
     function _placeContent() {
         if (!showsList) {

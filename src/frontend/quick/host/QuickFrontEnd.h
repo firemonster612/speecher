@@ -73,6 +73,8 @@ private:
     void setupClosed();
     // Main, on pageId, or on the page it is on when pageId is empty.
     void showPage(const QString &pageId);
+    // Main with the Settings dialog on About's What's new fold.
+    void showWhatsNew();
 
     ApplicationController *m_controller;
     TrayIcon *m_tray;

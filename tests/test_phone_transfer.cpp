@@ -54,9 +54,9 @@ AppSettings sampleSettings()
                            test::learnedEntry(QStringLiteral("cute"), QStringLiteral("Qt"))};
     WritingProfileSettings work;
     work.profile = QStringLiteral("work");
-    work.cleanupStrength = QStringLiteral("strong_polish");
     work.tone = QStringLiteral("formal");
     work.rules = {{QStringLiteral("custom_rule_short"), true}, {QStringLiteral("headings"), false}};
+    settings.refinement.cleanupLevel = QStringLiteral("strong_polish");
     settings.refinement.writingProfiles = {work};
     settings.refinement.rules = {
         {QStringLiteral("custom_rule_british"), QStringLiteral("British"), QStringLiteral("Use British spelling."), true},

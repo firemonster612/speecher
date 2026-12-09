@@ -5,7 +5,7 @@
 #include <QString>
 #include <QStringList>
 
-// The apps installed on this computer, as the Apps page's picker lists them:
+// The apps installed on this computer, as the app picker on Writing lists them:
 // each with its name, an icon, and every id a Target may report for it, which
 // an App's Id matches use. Each platform finds them its own way:
 // LinuxInstalledApps.cpp, mac/MacInstalledApps.mm, win/WinInstalledApps.cpp.

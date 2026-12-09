@@ -1,14 +1,15 @@
 import QtQuick
 import QtQuick.Window
-import QtQuick.Templates as T
 import Speecher.Theme
 import Speecher.Controls
 import Speecher.Backend
 import Speecher.Wording
 
 // The main window: sidebar on the window background, the current page on an
-// inset panel, the search palette above both, and toasts above that. The host
-// opens it, hides it on close and opens the setup assistant itself.
+// inset panel, the Settings dialog over both while it is open, the search
+// palette above that, and toasts above everything. Search's field sits in
+// the title strip. The host opens it, hides it on close and opens the setup
+// assistant itself.
 // Once removing Speecher has deleted the settings, only quitting is left: the
 // window shows only the removal's report, and closing it quits, as the
 // report's button does, whether removal finishes before the close or after.
@@ -23,8 +24,9 @@ ClientWindow {
     title: Words.shell.appName
     readonly property bool settingsDeleted: Removal.report.settingsDeleted === true
     readonly property bool leftToQuit: settingsDeleted && !visible
-    // Search opened while removal ran goes with the rest of the window.
-    onSettingsDeletedChanged: if (settingsDeleted) searchPalette.close()
+    // Search and Settings opened while removal ran go with the rest of the
+    // window.
+    onSettingsDeletedChanged: if (settingsDeleted) { searchPalette.close(); Navigation.closeDialog() }
     onLeftToQuitChanged: if (leftToQuit) System.quit()
 
     // What the search palette blurs. Clear while translucent, so the
@@ -41,46 +43,72 @@ ClientWindow {
             visible: !window.settingsDeleted
             width: Theme.sidebarWidth
             height: parent.height
-            onSearchRequested: searchPalette.open()
         }
 
         Sheet {
             visible: !window.settingsDeleted
             side: sidebar
 
-            T.StackView {
+            // The page showing. Not a StackView, which drops every press
+            // while a page moves (Qt 6.11's QQuickStackView filters its
+            // children's presses while busy), so a press on a page right
+            // after it appears reaches it.
+            Item {
                 id: stack
+                objectName: "mainStack"
                 anchors.fill: parent
                 anchors.margins: 1
                 clip: true
 
+                property Item currentItem: null
                 // Pages move the way the sidebar does: going down the list,
                 // the new page rises from below; going up, it drops in.
                 property int travel: 24
-                replaceEnter: Transition {
-                    ParallelAnimation {
-                        Ease { property: "opacity"; from: 0; to: 1; duration: Theme.slow }
-                        Ease { property: "y"; from: stack.travel; to: 0; duration: Theme.page }
-                    }
-                }
-                replaceExit: Transition {
-                    ParallelAnimation {
-                        Ease { property: "opacity"; to: 0; duration: Theme.fast; curve: Theme.easeIn }
-                        Ease { property: "y"; to: -stack.travel / 2; curve: Theme.easeIn }
-                    }
-                }
-
                 property int _index: 0
-                // A subpage's title leads with the path to it, and a step
-                // in the path opens that page.
                 function show(pageId) {
-                    const index = Schema.pages.findIndex(p => p.id === pageId)
+                    const index = Schema.sidebarPages.findIndex(p => p.id === pageId)
                     travel = (index >= _index ? 24 : -24) * Theme.movement
                     _index = index
-                    const url = Qt.resolvedUrl("pages/" + Schema.page(pageId).file)
-                    const properties = { path: Schema.ancestors(pageId) }
-                    if (depth === 0) push(url, properties)
-                    else replace(null, url, properties)
+                    const old = currentItem
+                    // Made at its size, so its content lays out once.
+                    const page = Qt.createComponent(Qt.resolvedUrl("pages/" + Schema.page(pageId).file))
+                                   .createObject(stack, { width: stack.width, height: stack.height })
+                    page.width = Qt.binding(() => stack.width)
+                    page.height = Qt.binding(() => stack.height)
+                    currentItem = page
+                    if (!old) return
+                    arrive.stop()
+                    // A control on it that has the keys gives them up.
+                    for (let item = window.activeFocusItem; item; item = item.parent)
+                        if (item === old) { stack.forceActiveFocus(); break }
+                    leave.createObject(old, { page: old, travel: travel })
+                    arrive.page = page
+                    arrive.start()
+                }
+                ParallelAnimation {
+                    id: arrive
+                    property Item page
+                    Ease { target: arrive.page; property: "opacity"; from: 0; to: 1; duration: Theme.slow }
+                    Ease { target: arrive.page; property: "y"; from: stack.travel; to: 0; duration: Theme.page }
+                }
+                // Over the page as it goes, so the page stays as it was drawn
+                // while the pointer can't reach it.
+                Component {
+                    id: leave
+                    PointerShield {
+                        id: leaving
+                        required property Item page
+                        required property real travel
+                        anchors.fill: parent
+                        // Over its overlay too.
+                        z: 2
+                        ParallelAnimation {
+                            running: true
+                            Ease { target: leaving.page; property: "opacity"; to: 0; duration: Theme.fast; curve: Theme.easeIn }
+                            Ease { target: leaving.page; property: "y"; to: -leaving.travel / 2; curve: Theme.easeIn }
+                            onFinished: leaving.page.destroy()
+                        }
+                    }
                 }
                 Component.onCompleted: show(Navigation.current)
                 Connections {
@@ -89,7 +117,6 @@ ClientWindow {
                 }
                 Connections {
                     target: stack.currentItem as Page
-                    function onPathPicked(pageId) { Navigation.go(pageId) }
                     function onBackPicked() { Navigation.goBack() }
                 }
                 // The way back from a page a link opened, to the page or the
@@ -103,6 +130,27 @@ ClientWindow {
                 }
             }
         }
+
+        SettingsDialog {
+            id: settingsDialog
+            anchors.fill: parent
+            cornerRadius: window.cornerRadius
+        }
+    }
+
+    // Search's field, centred over the page area between the sidebar and
+    // the window buttons.
+    titleContent: SearchTrigger {
+        visible: !window.settingsDeleted
+        readonly property real _area: content.width - Theme.sidebarWidth
+        width: Math.min(implicitWidth, _area - 2 * 120)
+        x: Theme.sidebarWidth + (_area - width) / 2
+        y: (window.titleBarHeight - height) / 2
+        // The palette's own field takes its place while it is open.
+        opacity: searchPalette.shown ? 0 : 1
+        enabled: !searchPalette.shown
+        Behavior on opacity { Ease { duration: Theme.fast } }
+        onActivated: searchPalette.open()
     }
 
     RemovalReport {
@@ -129,7 +177,7 @@ ClientWindow {
         sequence: "Ctrl+F"
         enabled: !window.settingsDeleted
         onActivated: {
-            const field = (stack.currentItem as Page)?.findField
+            const field = settingsDialog.shown ? null : (stack.currentItem as Page)?.findField
             if (field && !searchPalette.shown) field.forceActiveFocus()
             else searchPalette.open()
         }

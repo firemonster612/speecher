@@ -989,9 +989,9 @@ private slots:
         QCOMPARE(home.value(QStringLiteral("virtualKeyboardHealth")), onLinux);
         // Microphone access is part of the Microphone row.
         QVERIFY(!home.value(QStringLiteral("microphoneAccess")));
-        const QHash<QString, bool> general = rowsShown("GeneralPage");
-        QCOMPARE(general.value(QStringLiteral("removeSpeecher")), onLinux);
-        QCOMPARE(general.value(QStringLiteral("removeSpeecherGuide")), !onLinux);
+        const QHash<QString, bool> about = rowsShown("AboutPage");
+        QCOMPARE(about.value(QStringLiteral("removeSpeecher")), onLinux);
+        QCOMPARE(about.value(QStringLiteral("removeSpeecherGuide")), !onLinux);
         // Every platform has the three delivery steps.
         const QHash<QString, bool> pasting = rowsShown("PastingPage");
         for (const char *step : {"insertThroughAccessibility", "pressPasteKeys", "keepOnClipboard"}) {

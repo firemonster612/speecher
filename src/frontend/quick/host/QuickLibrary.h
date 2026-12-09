@@ -20,15 +20,17 @@ class ApplicationController;
 class QuickLibrary : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(LibraryLists)
-    // { id, name, builtIn, cleanup, tone, language, speech,
+    // { id, name, builtIn, cleanup, cleanupLevel, tone, language, speech,
     // speechModel, speechSkipped, refinement, refinementModel, rules,
-    // changedRules }: the built-ins, then the user's in the order added. An
-    // empty service or model is the one the Speech to text or Refinement
-    // page chose. rules is whether each rule, built-in or the user's, is on
+    // changedRules }: the built-ins, then the user's in the order added.
+    // cleanup is the stored choice, empty when following the default.
+    // cleanupLevel is the level that resolves to.
+    // An empty service or model follows its job's Service Order on Models.
+    // rules is whether each rule, built-in or the user's, is on
     // for the profile, by id (core's ruleOn); changedRules counts the
     // built-in rules it switched away from its cleanup level's defaults.
     // speechSkipped says why core's planDictation passes over the profile's
-    // own speech service for Speech to text's order: "language" where it
+    // own speech service for the Speech to text order: "language" where it
     // can't listen for the Spoken Language, "unavailable" where this build
     // lacks it; empty while the profile's service leads.
     Q_PROPERTY(QVariantList profiles READ profiles NOTIFY listsChanged)
@@ -87,10 +89,14 @@ public:
     // fields its records show; a profile or rule carries its newId. Returns why it was refused,
     // as EditRefusal says: blank, taken, incomplete, missing or builtIn, or
     // invalid for a field the records lack. Empty when saved.
+    // A profile's rules field (rule id to on) switches its rules as
+    // setProfileRule does, after its other fields, in the same save: one
+    // refused saves none of it.
     Q_INVOKABLE QString add(const QString &list, const QVariantMap &item);
     // Changes the fields patch names on the entry `key` names in the list
     // named: its id. What the record does not show
-    // stays. Returns as add does; missing once the entry is gone.
+    // stays. A profile's rules field switches its rules in the same save,
+    // as add's does. Returns as add does; missing once the entry is gone.
     Q_INVOKABLE QString update(const QString &list, const QString &key, const QVariantMap &patch);
     // Removes the entry key names from rules (with every profile's switch
     // for it) or vocabulary. Returns the token undo takes to put it back, or

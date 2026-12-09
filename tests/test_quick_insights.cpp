@@ -7,9 +7,11 @@
 #include "core/SeenApps.h"
 #include "core/SettingsStore.h"
 #include "dictation/DictationSession.h"
+#include "frontend/quick/host/QuickAccounts.h"
 #include "frontend/quick/host/QuickAudio.h"
 #include "frontend/quick/host/QuickHistory.h"
 #include "frontend/quick/host/QuickInsights.h"
+#include "frontend/quick/host/QuickLibrary.h"
 #include "frontend/quick/host/QuickModels.h"
 #include "frontend/quick/host/QuickNavigation.h"
 #include "frontend/quick/host/QuickSettings.h"
@@ -140,11 +142,14 @@ private slots:
         QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
         QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
         qputenv("SPEECHER_INSIGHTS_TODAY", kToday.toString(Qt::ISODate).toUtf8());
+        // Home reads Accounts, whose keyring reads fail at once here.
+        qputenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT", "1");
     }
 
     void cleanupTestCase()
     {
         qunsetenv("SPEECHER_INSIGHTS_TODAY");
+        qunsetenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT");
     }
 
     void init()
@@ -431,8 +436,10 @@ private slots:
         // Home says what stands in the way of dictating: the shortcut, the
         // microphone, the speech service. Here a microphone is plugged in.
         test::SystemSingletons system(&controller);
+        const QuickLibrary::ControllerScope library(&controller);
         QuickAudio audio(&controller, nullptr, oneMicrophone);
         QuickModels models(&controller, &system.settings);
+        QuickAccounts accounts(&controller);
         QGuiApplication::clipboard()->clear();
 
         QQmlEngine engine;
@@ -495,8 +502,10 @@ private slots:
         QuickInsights insights(&controller);
         QuickHistory history(&controller);
         test::SystemSingletons system(&controller);
+        const QuickLibrary::ControllerScope library(&controller);
         QuickAudio audio(&controller, nullptr, [] { return QList<AudioInputDeviceInfo>{}; });
         QuickModels models(&controller, &system.settings);
+        QuickAccounts accounts(&controller);
 
         QQmlEngine engine;
         QQmlComponent component(&engine);
@@ -532,7 +541,7 @@ private slots:
         }
         QVERIFY(row);
         QVERIFY(QMetaObject::invokeMethod(row, "clicked"));
-        QCOMPARE(navigation.current(), QStringLiteral("microphone"));
+        QCOMPARE(navigation.dialogPage(), QStringLiteral("audio"));
     }
 
     // With no service in the speech chain working, Home is not ready and
@@ -548,8 +557,10 @@ private slots:
         QuickInsights insights(&controller);
         QuickHistory history(&controller);
         test::SystemSingletons system(&controller);
+        const QuickLibrary::ControllerScope library(&controller);
         QuickAudio audio(&controller, nullptr, oneMicrophone);
         QuickModels models(&controller, &system.settings);
+        QuickAccounts accounts(&controller);
 
         QQmlEngine engine;
         QQmlComponent component(&engine);
@@ -586,8 +597,10 @@ private slots:
         QuickInsights insights(&controller);
         QuickHistory history(&controller);
         test::SystemSingletons system(&controller);
+        const QuickLibrary::ControllerScope library(&controller);
         QuickAudio audio(&controller, nullptr, oneMicrophone);
         QuickModels models(&controller, &system.settings);
+        QuickAccounts accounts(&controller);
 
         QQmlEngine engine;
         QQmlComponent component(&engine);
@@ -624,8 +637,10 @@ private slots:
         // Home says what stands in the way of dictating: the shortcut, the
         // microphone, the speech service. Here a microphone is plugged in.
         test::SystemSingletons system(&controller);
+        const QuickLibrary::ControllerScope library(&controller);
         QuickAudio audio(&controller, nullptr, oneMicrophone);
         QuickModels models(&controller, &system.settings);
+        QuickAccounts accounts(&controller);
 
         QQmlEngine engine;
         QQmlComponent component(&engine);

@@ -7,10 +7,10 @@ import Speecher.Backend
 import Speecher.Wording
 import "pages/services"
 
-// The Services card that fixes one service, over the page that found it
-// can't run, so the person never leaves that page: ChatGPT's or Claude's
-// sign-in, This computer's part for the job, or the job's server. Open
-// Services (or Open This computer) leads to the whole page.
+// The card that fixes one service, over the page that found it can't run,
+// so the person never leaves that page: ChatGPT's or Claude's sign-in, This
+// computer's part for the job, or the job's server. Open Models (or Open
+// This computer) leads to the service's panel on Models.
 // openFor(role, serviceId) opens it.
 T.Popup {
     id: sheet
@@ -28,7 +28,7 @@ T.Popup {
     function openPage() {
         const fromSetup = sheet.contentItem.Window.window?.objectName === "SetupAssistant"
         sheet.close()
-        Navigation.follow(ModelText.cardPage(sheet.serviceId), "", fromSetup ? "setup" : "")
+        Navigation.follow("models", "service:" + sheet.card, fromSetup ? "setup" : "")
     }
 
     objectName: "fixSheet"
@@ -39,7 +39,10 @@ T.Popup {
     // Templates have no size of their own.
     implicitHeight: implicitContentHeight + topPadding + bottomPadding
     x: parent ? (parent.width - width) / 2 : 0
-    y: parent ? Math.max(Theme.space6, (parent.height - height) / 3) : 0
+    // Below the title strip of the window it opens in, whose frame starts
+    // the window's margin in, so the search field stays clear.
+    readonly property var _window: contentItem.Window.window
+    y: parent ? Math.max((_window ? _window.margin : 0) + Theme.titleBarHeight + Theme.space4, (parent.height - height) / 3) : 0
     padding: Theme.space6
     transformOrigin: Item.Center
 
@@ -53,8 +56,10 @@ T.Popup {
     }
     // The sheet is a small page: page paper, so the card on it reads as one.
     background: Surface { color: Theme.sheet; radius: Theme.radiusPanel }
-    T.Overlay.modal: Rectangle {
+    T.Overlay.modal: PointerShield {
         color: Theme.scrim
+        takesHover: false
+        takesWheel: false
         Behavior on opacity { Ease { duration: Theme.fast } }
     }
 
@@ -87,9 +92,9 @@ T.Popup {
         }
         // Unless the card has its own button there.
         TextLink {
-            objectName: "openServices"
+            objectName: "openModels"
             visible: !(card.item as ComputerSection)?.leadsToPage
-            text: sheet.card === "computer" ? Schema.row("speechLocalModel").actionLabel : Words.openServices
+            text: sheet.card === "computer" ? Schema.row("speechLocalModel").actionLabel : Words.openModels
             onActivated: sheet.openPage()
         }
     }

@@ -63,10 +63,10 @@ public:
     // Until one is saved, the order starts with defaultRefinementProvider
     // (ServiceOrderSettingsCodec).
     ServiceOrder refinementServices() const; void setRefinementServices(const ServiceOrder &value);
-    // The cleanup level an older release saved, which seeds the Writing
-    // Profiles until they are saved. Nothing writes it now.
+    // The cleanup level an older release saved. Nothing writes it now.
     QString refinementStyle() const;
     QList<RefinementRule> refinementRules() const; void setRefinementRules(const QList<RefinementRule> &value);
+    QString cleanupLevel() const; void setCleanupLevel(const QString &value);
     // A profile's switch for a rule that no longer exists reads and saves
     // without it, so save the rules first.
     QList<WritingProfileSettings> writingProfileSettings() const; void setWritingProfileSettings(const QList<WritingProfileSettings> &value);

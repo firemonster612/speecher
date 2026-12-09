@@ -94,10 +94,15 @@ bool ruleOn(const QString &ruleId, const WritingProfileSettings &profile, const 
     return own != profile.rules.cend() ? *own : ruleDefault(ruleId, profile, level, rules);
 }
 
-int changedBuiltInRules(const WritingProfileSettings &profile)
+int changedBuiltInRules(const WritingProfileSettings &profile, const QString &level)
 {
-    const QList<QString> ids = profile.rules.keys();
-    return int(std::count_if(ids.cbegin(), ids.cend(), isBuiltInRule));
+    int changed = 0;
+    for (auto it = profile.rules.cbegin(); it != profile.rules.cend(); ++it) {
+        if (isBuiltInRule(it.key()) && it.value() != ruleDefault(it.key(), profile, level, {})) {
+            ++changed;
+        }
+    }
+    return changed;
 }
 
 void resetBuiltInRules(WritingProfileSettings &profile)

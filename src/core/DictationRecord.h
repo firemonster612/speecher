@@ -24,7 +24,7 @@ struct DictationRecord {
     QStringList speechProviders;
     QStringList refinementProviders;
     // The app's ID as an App's Id match compares it (Target::applicationId),
-    // for the Apps page's Recently dictated into (SeenApps). History keeps it
+    // for the app picker's Recently dictated into (SeenApps). History keeps it
     // only with the text.
     QString applicationId;
 };

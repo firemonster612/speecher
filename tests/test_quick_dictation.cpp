@@ -214,7 +214,7 @@ private slots:
                                           << "Copied" << "Your selection changed" << "copied";
         QTest::newRow("fallback, with its fix")
             << "Used raw transcript • Sent to the app • Your Claude sign-in has expired." << int(PopupOutcome::Fallback)
-            << "services" << "Used raw transcript" << "Sent to the app • Your Claude sign-in has expired." << "fallback";
+            << "models" << "Used raw transcript" << "Sent to the app • Your Claude sign-in has expired." << "fallback";
     }
 
     void receiptsSayWhatHappened()
@@ -273,21 +273,22 @@ private slots:
 
         dictation.showError(QStringLiteral("No speech service is available. OpenAI couldn't be reached."),
                             {ErrorFix::SettingsPage, QStringLiteral("speech")});
+        // The old page's id leads to the page that holds its rows now.
         QCOMPARE(dictation.property("state").toString(), QStringLiteral("error"));
         const QVariantMap error = dictation.property("error").toMap();
         QCOMPARE(error.value(QStringLiteral("title")).toString(),
                  QStringLiteral("No speech service is available. OpenAI couldn't be reached."));
-        QCOMPARE(error.value(QStringLiteral("page")).toString(), QStringLiteral("speech"));
+        QCOMPARE(error.value(QStringLiteral("page")).toString(), QStringLiteral("models"));
 
         emit dictation.errorActionRequested();
         QCOMPARE(pages.count(), 1);
-        QCOMPARE(pages.first().first().toString(), QStringLiteral("speech"));
+        QCOMPARE(pages.first().first().toString(), QStringLiteral("models"));
         QCOMPARE(dictation.property("state").toString(), QStringLiteral("idle"));
     }
 
-    // A refused microphone's fix is the Microphone page, whose first row is
+    // A refused microphone's fix is the Audio page, whose first row is
     // microphone access, on every platform.
-    void aMicrophonePermissionErrorOpensTheMicrophonePage()
+    void aMicrophonePermissionErrorOpensTheAudioPage()
     {
         ApplicationController controller(true);
         QuickDictation dictation(&controller);
@@ -296,10 +297,10 @@ private slots:
 
         dictation.showError(QStringLiteral("Microphone access is off"), {ErrorFix::MicrophonePermission});
         QCOMPARE(dictation.property("error").toMap().value(QStringLiteral("page")).toString(),
-                 QStringLiteral("microphone"));
+                 QStringLiteral("audio"));
         emit dictation.errorActionRequested();
         QCOMPARE(pages.count(), 1);
-        QCOMPARE(pages.first().first().toString(), QStringLiteral("microphone"));
+        QCOMPARE(pages.first().first().toString(), QStringLiteral("audio"));
         QCOMPARE(dictation.property("state").toString(), QStringLiteral("idle"));
     }
 

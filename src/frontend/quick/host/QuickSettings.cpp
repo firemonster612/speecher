@@ -181,6 +181,7 @@ const SettingRow settingRows[] = {
 
     // Clean up my words.
     FIELD_ROW("refinementEnabled", refinement.enabled),
+    FIELD_ROW("cleanupLevel", refinement.cleanupLevel),
     // [{service, model, effort, speed}], the first service first.
     {"refinementServices", [](const AppSettings &s) { return serviceOrderValue(s.refinement.services); },
      [](AppSettings &s, const QVariant &v) { setServiceOrder(s.refinement.services, v); }},
@@ -455,14 +456,19 @@ void QuickSettings::startDraft(const QStringList &ids)
             qWarning().noquote() << "Settings.startDraft:" << id << "is not a row the UI saves";
         }
     }
+    const bool was = drafting();
     m_draftRows = ids;
     m_draft = {};
     refresh();
+    if (drafting() != was) {
+        emit draftingChanged();
+    }
 }
 
 void QuickSettings::saveDraft()
 {
     const SettingsEdit draft = std::exchange(m_draft, {});
+    const bool was = drafting();
     m_draftRows.clear();
     if (draft) {
         m_controller->settings()->edit([&draft](AppSettings &settings) {
@@ -471,13 +477,20 @@ void QuickSettings::saveDraft()
         });
     }
     refresh();
+    if (was) {
+        emit draftingChanged();
+    }
 }
 
 void QuickSettings::dropDraft()
 {
+    const bool was = drafting();
     m_draftRows.clear();
     m_draft = {};
     refresh();
+    if (was) {
+        emit draftingChanged();
+    }
 }
 
 AppSettings QuickSettings::shown() const

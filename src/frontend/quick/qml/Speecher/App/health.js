@@ -26,7 +26,7 @@ var words = {
     globalShortcuts: {
         checking: { status: "Checking…", detail: "" },
         unsupported: { status: "Not available", detail: "Your desktop has no global shortcut service for apps, so Speecher can't take a key of its own. Bind the speecher command to a key instead." },
-        notSet: { status: "Not set", detail: "Choose a dictation shortcut on the Dictation page." },
+        notSet: { status: "Not set", detail: "Choose a dictation shortcut in Settings › Shortcuts." },
         registered: { status: "Registered", detail: "Your desktop delivers the shortcut in every app." }
     },
     screenRecording: {

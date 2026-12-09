@@ -77,16 +77,18 @@ DictationPlan planDictation(const AppSettings &saved,
     plan.profile = writingProfileSettingsFor(saved.refinement.writingProfiles, profileId);
     plan.profile.profile = profileId;
     const QString fromProfile = QStringLiteral("profile:") + profileId;
+    QString cleanupFrom = plan.profile.cleanupStrength.isEmpty() ? kDefault : fromProfile;
     if (run.cleanupLevel) {
-        // As choosing a level in the editor does, the run's level starts its
-        // built-in rules afresh.
         plan.profile.cleanupStrength = *run.cleanupLevel;
+        cleanupFrom = kRun;
         resetBuiltInRules(plan.profile);
+    } else {
+        plan.profile.cleanupStrength = cleanupLevelOf(plan.profile, saved.refinement.cleanupLevel);
     }
     if (run.tone) {
         plan.profile.tone = *run.tone;
     }
-    sources.insert(QStringLiteral("cleanup"), run.cleanupLevel ? kRun : fromProfile);
+    sources.insert(QStringLiteral("cleanup"), cleanupFrom);
     sources.insert(QStringLiteral("tone"), run.tone ? kRun : fromProfile);
     sources.insert(QStringLiteral("outputLanguage"), fromProfile);
     sources.insert(QStringLiteral("rules"), fromProfile);

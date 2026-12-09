@@ -47,7 +47,8 @@ QString writingProfileFromName(const QString &name);
 
 struct WritingProfileSettings {
     QString profile = WritingProfile::Other;
-    QString cleanupStrength = QStringLiteral("balanced");
+    // Empty follows the default Cleanup Level.
+    QString cleanupStrength;
     QString tone = QStringLiteral("none");
     // The rules this profile switched away from their default, by rule id,
     // built-in rules and the user's alike (see ruleOn). Switching never stores
@@ -61,8 +62,8 @@ struct WritingProfileSettings {
     // writes in the language that was spoken.
     QString outputLanguage;
     // The speech and refinement service this profile tries first, ahead of
-    // the Speech to text and Refinement pages' Service Orders, with the
-    // model it asks of it; nullopt is the same as the page. An empty model
+    // its job's Service Order on Models, with the model it asks of it;
+    // nullopt follows the order. An empty model
     // is the order's entry's (see planDictation).
     std::optional<ServiceChoice> speechFirst;
     std::optional<ServiceChoice> refinementFirst;
@@ -91,6 +92,7 @@ inline const QStringList kBuiltInTones{
 inline const QStringList kBuiltInCleanupLevels{
     QStringLiteral("none"), QStringLiteral("light_cleanup"), QStringLiteral("balanced"),
     QStringLiteral("strong_polish")};
+inline const QString kDefaultCleanupLevel = QStringLiteral("balanced");
 
 // A rule the user wrote. Refinement is told `instruction`, or `name` when the
 // instruction is blank.
@@ -104,6 +106,9 @@ struct RefinementRule {
 
     bool operator==(const RefinementRule &other) const = default;
 };
+
+bool isDefaultCleanupLevel(const QString &level);
+QString cleanupLevelOf(const WritingProfileSettings &profile, const QString &defaultLevel);
 
 // The cleanup level refinement runs at. Translating is refinement, so None
 // with an output language refines at Light, the level that stays closest to

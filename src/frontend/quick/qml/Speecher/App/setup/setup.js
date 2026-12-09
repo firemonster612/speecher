@@ -21,7 +21,7 @@ var steps = [
 
 var text = {
     title: "Set up Speecher",
-    runAgain: "You can run setup again any time from Home or General.",
+    runAgain: "You can run setup again any time from Home, or from About in Settings.",
     // Saves what was chosen and closes; setup opens again next time while
     // a step dictation needs is still open.
     skip: "Skip setup",

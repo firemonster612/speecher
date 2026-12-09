@@ -14,7 +14,7 @@ Speecher needs one way to turn speech into text:
 
 - A sign-in: Claude Code for Claude, or the ChatGPT app or Codex CLI for ChatGPT.
 - A Local Model, which the setup assistant downloads and which runs on your computer with no account. Release packages include local speech; a source build needs `-DSPEECHER_WITH_LOCAL_SPEECH=ON` (see [Build](#build)).
-- Your own speech server, set up on the Services page.
+- Your own speech server, set up on the Models page.
 
 Speecher can refresh expired OAuth logins and save rotated tokens back to the selected store. macOS Codex Keychain logins and oversized Claude Keychain entries require the owning CLI to refresh them.
 
@@ -159,7 +159,7 @@ Add `--format html` or `--format plain` to `toggle` or `start` when you want a s
 
 Add `--profile <name>` to `toggle` or `start` to use one Writing Profile for that dictation, whichever app you dictate into. Give the profile's current name in any case, quoted if it has spaces, or with `-` between its words: `--profile email`, `--profile "AI coding"` or `--profile ai-coding`, and `--profile stand-up` for one of your own named "Stand up". `speecher --help` lists the names your settings offer. If one of your profiles shares a name with another, rename one of them.
 
-Add `--language <code>` to `toggle` or `start` to dictate one session in another Spoken Language, such as `--language de` for German or `--language auto` to let the speech service detect it. The code must be one the chosen speech service or Local Model lists under Spoken Language on the Dictation page. The options combine, and none of them changes your settings.
+Add `--language <code>` to `toggle` or `start` to dictate one session in another Spoken Language, such as `--language de` for German or `--language auto` to let the speech service detect it. The code must be one the chosen speech service or Local Model lists under Spoken Language on the Models page. The options combine, and none of them changes your settings.
 
 ## Android
 
@@ -325,7 +325,7 @@ speecher record status                 # path, duration and streams; --json for 
 speecher record stop                   # writes the last utterance, then prints the path
 ```
 
-The folder, the format (Markdown, `.md`, or plain text, `.txt`, with the same lines) and whether system audio is recorded are the Recordings page's settings; the folder is Documents/Speecher unless you chose another, and an install that recorded before keeps `recordings` in Speecher's data folder (`~/.local/share/io.github.firemonster612/speecher` on Linux). `--to` and `--mic-only` win over them. Every recording is also in History, as it runs. A recording stops itself once neither side has spoken for 30 minutes, which Stop after silence on Recordings changes. Recordings can also be started and stopped on the Recordings page, from the tray, and with the optional Record a call shortcut on the Dictation page. An existing file is never overwritten: the recording goes to `call-2.md` and so on instead. Files are kept until you delete them. `--vocab-file <path>` adds the file's terms to the custom vocabulary for this recording only, read the same way as for `transcribe`; an unreadable file is a usage error (exit 2). The tray icon and its tooltip show that a recording is running. The first `record start` prints a reminder that recording other people may need their consent.
+The folder, the format (Markdown, `.md`, or plain text, `.txt`, with the same lines) and whether system audio is recorded are the Recordings page's settings; the folder is Documents/Speecher unless you chose another, and an install that recorded before keeps `recordings` in Speecher's data folder (`~/.local/share/io.github.firemonster612/speecher` on Linux). `--to` and `--mic-only` win over them. Every recording is also in History, as it runs. A recording stops itself once neither side has spoken for 30 minutes, which Stop after silence on Recordings changes. Recordings can also be started and stopped on the Recordings page, from the tray, and with the optional Record a call shortcut in Settings › Shortcuts. An existing file is never overwritten: the recording goes to `call-2.md` and so on instead. Files are kept until you delete them. `--vocab-file <path>` adds the file's terms to the custom vocabulary for this recording only, read the same way as for `transcribe`; an unreadable file is a usage error (exit 2). The tray icon and its tooltip show that a recording is running. The first `record start` prints a reminder that recording other people may need their consent.
 
 A recording uses the speech services of Speech to text's order that send each utterance's text as it ends, first to last; Recordings can put a service of its own first. With none that can, `record start` says so. `record start` prints the path once the provider is connected. When it can't connect, for example when you are signed out or offline, or the provider refuses a second session while you dictate, `record start` says why, leaves no file and exits with 1. If the stream drops later, Speecher reconnects after 1, 2, 5 and 10 seconds, then every 30 seconds, for as long as the recording runs, and `record status` says it is reconnecting. What you say meanwhile is sent once the stream is back, up to the last 10 minutes of it. The words the provider was still working on when the stream dropped are written as a line as they stood, since it will never finish them. Before each new stream Speecher renews the sign-in when it is due, and once more when the provider turns it down. A failure a reconnect can't mend, such as being signed out, stops the stream: the recording stays open and `record status` says why, on stdout and stderr, until you stop it. `record stop` still prints the path when the recording missed something, such as lines it could not write to the file, says what on stderr, and exits with 1. `record status` exits with 1 when nothing is recording.
 
@@ -365,7 +365,7 @@ On Windows, uninstall Speecher from **Settings > Apps > Installed apps**.
 
 ## Transcription
 
-Sign in to Claude or ChatGPT, or set up a Local Model or your own server, on the Services page, then put the services in the order Speecher tries them under Speech to text. The setup assistant reads the same provider registry, so newly registered transcription services appear in both places without separate wizard changes.
+Sign in to Claude or ChatGPT, or set up a Local Model or your own server, in its panel on the Models page, then pick the model to use there; Speecher tries each job's order first to last. The setup assistant reads the same provider registry, so newly registered transcription services appear in both places without separate wizard changes.
 
 ChatGPT dictation uses the same streaming protocol as the Codex CLI and reuses its ChatGPT OAuth session. An OpenAI API key cannot authorize this endpoint. Sign in with `codex login` or the ChatGPT app before using it.
 

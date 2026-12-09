@@ -3,7 +3,7 @@ import Speecher.Theme
 import Speecher.Controls
 import Speecher.Backend
 
-// An App or App Type listed on another page, opening it in Apps: its icon
+// An App or App Type listed on another page, opening it on Writing: its icon
 // and name over ListRow's detail, with a chevron. entry is
 // Schema.apps.typeLink's or appLink's { id, name, typeIcon, icon }; detail
 // wraps, so a long one shows whole. It draws its own words, as ListRow's
@@ -15,7 +15,7 @@ ListRow {
     implicitHeight: Math.max(Theme.rowHeight, words.implicitHeight + 22)
     clickable: true
     Accessible.name: entry.name
-    onClicked: Navigation.follow("apps", entry.id)
+    onClicked: Navigation.follow("writing", entry.id)
     AppIcon {
         id: icon
         anchors.verticalCenter: parent.verticalCenter

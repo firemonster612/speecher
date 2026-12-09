@@ -42,7 +42,7 @@ bool idFree(const QList<T> &list, IdOf idOf, const QString &id)
     return id.startsWith(kCustomIdPrefix) && indexOf(list, idOf, id) < 0;
 }
 
-// An empty service is the one the Speech to text or Refinement page chose.
+// An empty service follows its job's Service Order on Models.
 bool serviceOffered(ProviderRole role, const std::optional<ServiceChoice> &first)
 {
     return !first || isChainProviderId(role, first->service);
@@ -91,7 +91,8 @@ EditRefusal checkProfile(WritingProfileSettings &profile, const WritingProfileSe
         return stored && service(stored->*field) == service(profile.*field);
     };
     const bool offered =
-        kBuiltInCleanupLevels.contains(profile.cleanupStrength) && kBuiltInTones.contains(profile.tone)
+        (profile.cleanupStrength.isEmpty() || kBuiltInCleanupLevels.contains(profile.cleanupStrength))
+        && kBuiltInTones.contains(profile.tone)
         && (keptService(&WritingProfileSettings::speechFirst)
             || serviceOffered(ProviderRole::Speech, profile.speechFirst))
         && (keptService(&WritingProfileSettings::refinementFirst)
@@ -135,15 +136,33 @@ EditRefusal addWritingProfile(AppSettings &settings, WritingProfileSettings prof
 EditRefusal editWritingProfile(AppSettings &settings, const QString &id,
                                const EntryChange<WritingProfileSettings> &change)
 {
+    const RefinementSettings &refinement = settings.refinement;
     QList<WritingProfileSettings> &profiles = settings.refinement.writingProfiles;
     return changeEntry(profiles, indexOf(profiles, profileId, id), change,
-                       [&settings, &profiles](WritingProfileSettings &profile, qsizetype self) {
+                       [&refinement, &profiles](WritingProfileSettings &profile, qsizetype self) {
                            const WritingProfileSettings stored = profiles.at(self);
-                           if (profile.cleanupStrength != stored.cleanupStrength) {
+                           if (cleanupLevelOf(profile, refinement.cleanupLevel)
+                               != cleanupLevelOf(stored, refinement.cleanupLevel)) {
                                resetBuiltInRules(profile);
                            }
-                           return checkProfile(profile, &stored, self, settings.refinement);
+                           return checkProfile(profile, &stored, self, refinement);
                        });
+}
+
+EditRefusal followDefaultCleanupLevel(AppSettings &draft, const AppSettings &previous)
+{
+    const QString &cleanupLevel = draft.refinement.cleanupLevel;
+    if (!isDefaultCleanupLevel(cleanupLevel)) {
+        return EditRefusal::Missing;
+    }
+    if (cleanupLevel != previous.refinement.cleanupLevel) {
+        for (WritingProfileSettings &profile : draft.refinement.writingProfiles) {
+            if (profile.cleanupStrength.isEmpty()) {
+                resetBuiltInRules(profile);
+            }
+        }
+    }
+    return EditRefusal::None;
 }
 
 bool removeWritingProfile(AppSettings &settings, const QString &id)
@@ -211,7 +230,7 @@ EditRefusal setProfileRule(AppSettings &settings, const QString &profile, const 
         return EditRefusal::Missing;
     }
     WritingProfileSettings &switched = profiles[index];
-    if (on == ruleDefault(rule, switched, switched.cleanupStrength, rules)) {
+    if (on == ruleDefault(rule, switched, cleanupLevelOf(switched, settings.refinement.cleanupLevel), rules)) {
         switched.rules.remove(rule);
     } else {
         switched.rules.insert(rule, on);

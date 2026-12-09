@@ -108,7 +108,7 @@ Section {
                     text: recorder.microphoneProblem
                     inset: Theme.rowInset
                     actionText: recorder.t.openMicrophone
-                    onAction: Navigation.follow("microphone", Health.passes(recorder.access) ? "audioDevice" : "microphoneAccess")
+                    onAction: Navigation.follow("audio", Health.passes(recorder.access) ? "audioDevice" : "microphoneAccess")
                 }
             }
             Reveal {
@@ -118,7 +118,7 @@ Section {
                     text: recorder.blocker
                     inset: Theme.rowInset
                     actionText: recorder.t.openSpeech
-                    onAction: Navigation.follow("speech", "speechServices")
+                    onAction: Navigation.follow("models", "speechServices")
                 }
             }
             InlineConfirm {

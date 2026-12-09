@@ -9,11 +9,12 @@ import "apps"
 import "history"
 import "history/HistoryWords.js" as HistoryText
 
-// Privacy & data, under General: every choice about what Speecher keeps or
-// shares, each in one place. It edits What Speecher Keeps, its days and
-// Clear history itself, says how long Recordings stay, lists the Apps and
-// App Types that keep less, and links to what refinement sees and to
-// learning from edits, each saying how it is set where it lives.
+// Privacy & data, in the Settings dialog: every choice about what Speecher
+// keeps or shares, each in one place. It edits What Speecher Keeps, its days
+// and Clear history itself, lists the Apps and App Types that keep less, and
+// says what is kept whatever that choice: how long Recordings stay, the last
+// dictation, and what learning from edits and refinement see, each linking
+// to where it is set.
 Page {
     id: page
     objectName: "privacyPage"
@@ -28,7 +29,6 @@ Page {
         deleteKeptQuestion: "Delete the text you've kept?",
         deleteKeptDetail: n => Words.count(n, "dictation or file holds", "dictations and files hold") + " text. Keep it and it goes when its days are up.",
         keepKept: "Keep it",
-        changeInApps: "Change in Apps",
         // What refinement is sent besides the words, by what is on and usable.
         sees: (text, screenshot) => text && screenshot ? "Text around your cursor and a screenshot"
                                   : text ? "Text around your cursor, no screenshot"
@@ -59,12 +59,11 @@ Page {
         if (_lowerTo === "") Settings.set("historyKeeps", id)
     }
 
-    // What Speecher keeps of each dictation and file, for how long, what
-    // Recordings keep, the apps that keep less, and clearing it.
+    // What Speecher keeps of each dictation and file, for how long, and
+    // clearing it.
     Section {
         id: historySection
         objectName: "privacySection"
-        title: Schema.row("historyKeeps").section
         SchemaRow {
             id: keepsRow
             rowId: "historyKeeps"
@@ -97,31 +96,6 @@ Page {
         SchemaRow { rowId: "historyTextDays" }
         SchemaRow { rowId: "historyAudioDays" }
         SchemaRow {
-            rowId: "historyRecordings"
-            trailingText: Settings.values.recordingKeepAudio ? spec.withAudio : spec.until
-            clickable: true
-            onClicked: Navigation.follow("recordings", "recordingKeepAudio")
-        }
-        SchemaRow {
-            rowId: "historyExcludedApps"
-            note: page._leftOut.length ? spec.help : spec.emptyText
-            Button { text: page.t.changeInApps; size: "small"; onClicked: Navigation.follow("apps", "appHistory") }
-        }
-        RowList {
-            id: leftOutList
-            objectName: "historyExcludedList"
-            values: page._leftOut
-            first: false
-            delegate: AppLinkRow {
-                required property string key
-                required property int index
-                objectName: "leftOut_" + key
-                first: index === 0 && leftOutList.first
-                entry: leftOutList.entry(key)
-                detail: Schema.apps.historyLabel(entry.history)
-            }
-        }
-        SchemaRow {
             rowId: "clearHistory"
             note: Insights.kept > 0 || History.keptText > 0
                   ? (Insights.kept > 0 ? page.t.counted(Insights.kept, Insights.firstDictation) : "") + page.t.holdsText(History.keptText)
@@ -136,22 +110,37 @@ Page {
         ClearConfirm { id: clearConfirm }
     }
 
-    // What it sends or holds besides History. Links, not copies: each
-    // setting has one home, and this says how it is set there.
+    AppsGroup {
+        objectName: "historyExcludedApps"
+        rowId: "historyExcludedApps"
+        prefix: "leftOut_"
+        entries: page._leftOut
+        detailOf: entry => Schema.apps.historyLabel(entry.history)
+        onChangeActivated: Navigation.follow("writing", "appHistory")
+    }
+
+    // What is kept or sent besides History. Links, not copies: each setting
+    // has one home, and this says how it is set there.
     Section {
         title: Schema.row("privacyLastText").section
         SchemaRow {
-            rowId: "privacyRefinementSees"
-            trailingText: page._refinementSees
+            rowId: "historyRecordings"
+            trailingText: Settings.values.recordingKeepAudio ? spec.withAudio : spec.until
             clickable: true
-            onClicked: Navigation.follow("refinement", "targetContextControl")
+            onClicked: Navigation.follow("recordings", "recordingKeepAudio")
         }
+        SchemaRow { rowId: "privacyLastText" }
         SchemaRow {
             rowId: "privacyLearnedCorrections"
             trailingText: page.t.learning(!!Settings.values.correctionLearningControl, Library.vocabulary.filter(e => e.learned).length)
             clickable: true
             onClicked: Navigation.follow("vocabulary", "correctionLearningControl")
         }
-        SchemaRow { rowId: "privacyLastText" }
+        SchemaRow {
+            rowId: "privacyRefinementSees"
+            trailingText: page._refinementSees
+            clickable: true
+            onClicked: Navigation.follow("writing", "targetContextControl")
+        }
     }
 }

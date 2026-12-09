@@ -1,0 +1,137 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import Speecher.Theme
+import Speecher.Controls
+import Speecher.Wording
+import Speecher.App
+
+// One service's models for a job in Models' catalog: a heading that opens
+// the service's panel (its mark, its name, its state in words and a
+// chevron), then a card of its ModelRows. A group with no models says what
+// it is and offers Set up.
+Column {
+    id: group
+
+    required property string role
+    required property string groupId
+    signal panelRequested()
+    signal languagesRequested(Item at, var codes)
+
+    readonly property var t: ModelText.modelsPage
+    readonly property var info: ModelText.group(groupId)
+    readonly property var rows: ModelText.catalogRows(role, groupId)
+    readonly property var groupState: ModelText.groupState(role, groupId)
+    // This build runs no local speech models, which Set up can't change.
+    readonly property bool notInBuild: groupId === "computer" && role === "speech" && !ModelText.localSpeech
+    // Why a group lists nothing, and whether Set up fixes it.
+    readonly property string emptyText: groupId === "cliproxy" ? t.cliproxyLine
+        : groupId === "servers" ? t.serverEmpty
+        : notInBuild ? Schema.row("localModelBrowser").notInBuild + "."
+        : t.noModels
+
+    objectName: "modelGroup_" + groupId
+    width: parent ? parent.width : 0
+    spacing: Theme.space2
+
+    // The heading, a button for the panel.
+    Item {
+        id: heading
+        objectName: "groupHeading_" + group.groupId
+        width: Math.min(parent.width, headRow.width + Theme.space3 * 2)
+        height: Theme.controlHeight + Theme.space1 * 2
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: group.info.label
+        Accessible.description: group.groupState.text
+        Accessible.onPressAction: group.panelRequested()
+        Keys.onReturnPressed: { focusVisible.keyed(); group.panelRequested() }
+        Keys.onSpacePressed: { focusVisible.keyed(); group.panelRequested() }
+        FocusVisible { id: focusVisible }
+
+        Rectangle {
+            id: wash
+            anchors.fill: parent
+            radius: Theme.radius
+            color: tap.pressed ? Theme.fillStrong : hover.hovered ? Theme.fill : "transparent"
+            Behavior on color { EaseColor {} }
+            FocusRing { target: wash; shown: focusVisible.shown }
+        }
+        HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
+        TapHandler { id: tap; onTapped: { focusVisible.pointed(); group.panelRequested() } }
+
+        Row {
+            id: headRow
+            x: Theme.space3
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Theme.space2
+            Icon { name: group.info.icon; size: 18; color: Theme.text; anchors.verticalCenter: parent.verticalCenter }
+            Txt { text: group.info.label; variant: "heading"; strong: true; anchors.verticalCenter: parent.verticalCenter }
+            StatusText {
+                text: group.groupState.text
+                tone: group.groupState.tone
+                busy: group.groupState.busy
+                indicator: "none"
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Icon { name: "chevron-right"; size: 15; color: Theme.textTertiary; anchors.verticalCenter: parent.verticalCenter }
+        }
+    }
+
+    // What This computer's ratings, speeds and fits are measured against.
+    Txt {
+        objectName: "computerRatedFor"
+        visible: group.groupId === "computer" && group.role === "speech" && ModelText.localSpeech
+        x: Theme.space3
+        width: parent.width - x
+        text: ModelText.computer ? ModelText.ratedFor.arg(ModelText.computer) : ModelText.ratedOnceChecked
+        variant: "small"
+        tone: "secondary"
+        wrapMode: Text.WordWrap
+    }
+
+    Card {
+        width: parent.width
+        RowList {
+            id: list
+            values: group.rows
+            keyOf: r => r.key
+            delegate: ModelRow {
+                required property string key
+                required property int index
+                entry: list.entry(key)
+                role: group.role
+                first: index === 0
+                onPanelRequested: group.panelRequested()
+                onLanguagesRequested: (at, codes) => group.languagesRequested(at, codes)
+            }
+        }
+        Reveal {
+            open: group.rows.length === 0
+            Item {
+                width: parent.width
+                implicitHeight: Math.max(empty.implicitHeight, setUp.height) + Theme.space3 * 2
+                Txt {
+                    id: empty
+                    x: Theme.rowInset
+                    width: parent.width - x - (setUp.visible ? setUp.width + Theme.space4 : 0) - Theme.rowInset
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: group.emptyText
+                    variant: "small"
+                    tone: "secondary"
+                    wrapMode: Text.WordWrap
+                }
+                Button {
+                    id: setUp
+                    objectName: "groupSetUp_" + group.groupId
+                    anchors.right: parent.right
+                    anchors.rightMargin: Theme.rowInset
+                    anchors.verticalCenter: parent.verticalCenter
+                    size: "small"
+                    visible: !group.notInBuild
+                    text: group.t.setUp
+                    onClicked: group.panelRequested()
+                }
+            }
+        }
+    }
+}

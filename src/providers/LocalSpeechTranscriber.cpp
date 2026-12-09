@@ -607,11 +607,11 @@ QString LocalSpeechTranscriber::downloadedModelPath(const QString &modelId, QStr
 {
     const LocalModel *model = findLocalModel(modelId);
     if (!model) {
-        *error = QStringLiteral("Choose a local model in Services › This computer.");
+        *error = QStringLiteral("Choose a local model in Models › This computer.");
         return {};
     }
     if (!m_store.isDownloaded(*model)) {
-        *error = QStringLiteral("%1 is not downloaded yet. Download it in Services › This computer.").arg(model->name);
+        *error = QStringLiteral("%1 is not downloaded yet. Download it in Models › This computer.").arg(model->name);
         return {};
     }
     return m_store.modelPath(*model);

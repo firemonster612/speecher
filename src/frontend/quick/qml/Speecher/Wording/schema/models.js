@@ -1,9 +1,9 @@
 .pragma library
 
-// Rows for the local models page. The library, the acceleration, the
+// Rows for This computer's panel on Models. The library, the acceleration, the
 // graphics card and the folder are custom: their state comes from Models.
 var rows = [
-    { id: "localModelBrowser", page: "models", section: "Speech models", kind: "custom",
+    { id: "localModelBrowser", page: "models", view: "speech", panel: "computer", section: "Speech models", kind: "custom",
       label: "Speech models", help: "Models run on this computer, with no account and no network once downloaded.",
       // A build without transcribe.cpp (SPEECHER_WITH_LOCAL_SPEECH off)
       // has no Local Model service to run them.
@@ -12,7 +12,7 @@ var rows = [
       getBuild: "Download Speecher",
       keywords: "download library whisper parakeet moonshine qwen cohere voxtral delete speed test use model offline" },
 
-    { id: "localIdleUnload", page: "models", section: "Performance and storage", kind: "choice", control: "select",
+    { id: "localIdleUnload", page: "models", panel: "computer", section: "Performance and storage", kind: "choice", control: "select",
       label: "Unload the model when idle", help: "Frees memory. The next dictation loads it again while you speak.",
       keywords: "memory ram free unload idle timeout",
       options: [
@@ -21,14 +21,14 @@ var rows = [
           { id: "60", label: "After 1 hour" },
           { id: "0", label: "Never" }
       ] },
-    { id: "localAcceleration", page: "models", section: "Performance and storage", kind: "custom",
+    { id: "localAcceleration", page: "models", panel: "computer", section: "Performance and storage", kind: "custom",
       label: "Acceleration", help: "Automatic picks the fastest graphics card and falls back to the CPU.",
       runningHelp: "The loaded model is running on %1.",
       keywords: "gpu cuda vulkan metal rocm cpu backend hardware speed" },
-    { id: "localGraphicsCard", page: "models", section: "Performance and storage", kind: "custom",
+    { id: "localGraphicsCard", page: "models", panel: "computer", section: "Performance and storage", kind: "custom",
       label: "Graphics card", help: "The card this acceleration runs on.",
       keywords: "gpu device card nvidia amd intel" },
-    { id: "localModelFolder", page: "models", section: "Performance and storage", kind: "custom",
+    { id: "localModelFolder", page: "models", panel: "computer", section: "Performance and storage", kind: "custom",
       label: "Model folder", help: "Where downloaded models are kept.", actionLabel: "Open model folder",
       keywords: "folder directory storage disk path files location" }
 ];

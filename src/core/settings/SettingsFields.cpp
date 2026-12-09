@@ -129,6 +129,8 @@ const std::vector<SettingsCodecs::Field> &SettingsCodecs::fields()
         // Before the profiles, which drop their switches for a rule gone.
         stored("refinement.rules", member(&A::refinement, &RefinementSettings::rules), &C::refinementRules,
                &C::setRefinementRules),
+        stored("refinement.cleanupLevel", member(&A::refinement, &RefinementSettings::cleanupLevel),
+               &C::cleanupLevel, &C::setCleanupLevel),
         stored("refinement.writingProfiles", member(&A::refinement, &RefinementSettings::writingProfiles),
                &C::writingProfileSettings, &C::setWritingProfileSettings),
         stored("apps", member(&A::apps), &C::apps, &C::setApps),
@@ -142,8 +144,7 @@ const std::vector<SettingsCodecs::Field> &SettingsCodecs::fields()
                &C::setCustomSystemPromptEnabled),
         stored("refinement.customSystemPrompt", member(&A::refinement, &RefinementSettings::customSystemPrompt),
                &C::customSystemPrompt, &C::setCustomSystemPrompt),
-        // The cleanup level saved before Writing Profiles, which seeds them
-        // until they are saved. Each run takes its own from its profile.
+        // The cleanup level saved before Writing Profiles. Each run resolves its own.
         readOnly("refinement.style", member(&A::refinement, &RefinementSettings::style), &C::refinementStyle),
         // Tests point their own copy at a server of their own.
         testHook("refinement.anthropicEndpointBase", member(&A::refinement, &RefinementSettings::anthropicEndpointBase)),

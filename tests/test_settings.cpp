@@ -10,6 +10,7 @@
 #include "core/settings/SpokenLanguages.h"
 #include "core/settings/SettingsKeys.h"
 #include "dictation/DictationPlan.h"
+#include <QJsonDocument>
 #include <QProcess>
 #ifdef SPEECHER_WITH_QKEYCHAIN
 #include "core/ShortcutBinding.h"
@@ -519,9 +520,13 @@ private slots:
         QVERIFY(settings.dictationSnapshot().vocabulary.isEmpty());
         QCOMPARE(settings.dictationSnapshot().refinement.services.main(), QStringLiteral("openai"));
         QCOMPARE(settings.dictationSnapshot().refinement.style, QStringLiteral("balanced"));
+        QCOMPARE(settings.dictationSnapshot().refinement.cleanupLevel, QStringLiteral("balanced"));
         QCOMPARE(fallbackWritingProfile(settings.dictationSnapshot().apps), QStringLiteral("other"));
         QCOMPARE(settings.dictationSnapshot().refinement.writingProfiles, defaultWritingProfileSettings());
         QCOMPARE(settings.dictationSnapshot().refinement.writingProfiles.size(), 5);
+        for (const WritingProfileSettings &profile : settings.dictationSnapshot().refinement.writingProfiles) {
+            QVERIFY(profile.cleanupStrength.isEmpty());
+        }
         QCOMPARE(settings.dictationSnapshot().apps, AppsSettings{});
         QCOMPARE(settings.dictationSnapshot().refinement.useTargetContext, true);
         QCOMPARE(settings.dictationSnapshot().refinement.includeScreenshotContext, false);
@@ -1115,8 +1120,35 @@ private slots:
             QByteArray(R"([{"profile":"email","cleanupStrength":"custom_notes","tone":"custom_terse"}])"));
         const WritingProfileSettings email =
             writingProfileSettingsFor(settings.snapshot().refinement.writingProfiles, WritingProfile::Email);
-        QCOMPARE(email.cleanupStrength, QStringLiteral("balanced"));
+        QCOMPARE(email.cleanupStrength, QString());
         QCOMPARE(email.tone, QStringLiteral("none"));
+        settings.raw().clear();
+    }
+
+    void defaultCleanupAndFollowingProfilesRoundTrip()
+    {
+        SettingsStore settings;
+        settings.raw().clear();
+        QVERIFY(settings.edit([](AppSettings &draft) {
+            draft.refinement.cleanupLevel = QStringLiteral("strong_polish");
+            return true;
+        }));
+        const auto loaded = SettingsStore().dictationSnapshot().refinement;
+        QCOMPARE(loaded.cleanupLevel, QStringLiteral("strong_polish"));
+        QCOMPARE(loaded.writingProfiles.first().cleanupStrength, QString());
+        const auto storedProfiles =
+            QJsonDocument::fromJson(settings.raw().value(SettingsKeys::WritingProfiles).toByteArray()).array();
+        QCOMPARE(storedProfiles.first().toObject().value(QStringLiteral("cleanupStrength")), QJsonValue(QString()));
+
+        for (const QString &invalid : {QStringLiteral("none"), QStringLiteral("unknown")}) {
+            QVERIFY(!settings.edit([&](AppSettings &draft) {
+                draft.refinement.cleanupLevel = invalid;
+                return true;
+            }));
+            QCOMPARE(settings.dictationSnapshot().refinement.cleanupLevel, QStringLiteral("strong_polish"));
+        }
+        settings.raw().setValue(SettingsKeys::RefinementCleanupLevel, QStringLiteral("unknown"));
+        QCOMPARE(settings.dictationSnapshot().refinement.cleanupLevel, QStringLiteral("balanced"));
         settings.raw().clear();
     }
 
@@ -1802,7 +1834,7 @@ private slots:
 
     // A profile's switch is stored only while it differs from the default:
     // the level's for a built-in rule, every profile or none for the user's.
-    // Choosing another level drops the built-in ones.
+    // Changing the resolved level drops the built-in ones.
     void profileSwitchesKeepOnlyWhatDiffers()
     {
         AppSettings settings;
@@ -1815,18 +1847,58 @@ private slots:
         QCOMPARE(setProfileRule(settings, WritingProfile::Work, QStringLiteral("markdown"), true), EditRefusal::None);
         QCOMPARE(setProfileRule(settings, WritingProfile::Work, notes, true), EditRefusal::None);
         QCOMPARE(work().rules, (QMap<QString, bool>{{QStringLiteral("fillers"), false}, {notes, true}}));
-        QCOMPARE(changedBuiltInRules(work()), 1);
+        QCOMPARE(changedBuiltInRules(work(), settings.refinement.cleanupLevel), 1);
         QCOMPARE(setProfileRule(settings, WritingProfile::Work, QStringLiteral("gone"), true), EditRefusal::Missing);
         QCOMPARE(setProfileRule(settings, QStringLiteral("custom_profile_gone"), notes, true), EditRefusal::Missing);
 
         QCOMPARE(editWritingProfile(settings, WritingProfile::Work,
                                     [](WritingProfileSettings &profile) { profile.tone = QStringLiteral("formal"); }),
                  EditRefusal::None);
-        QCOMPARE(changedBuiltInRules(work()), 1);
-        QCOMPARE(editWritingProfile(settings, WritingProfile::Work,
-                                    [](WritingProfileSettings &profile) { profile.cleanupStrength = QStringLiteral("light_cleanup"); }),
-                 EditRefusal::None);
+        QCOMPARE(changedBuiltInRules(work(), settings.refinement.cleanupLevel), 1);
+        const auto chooseLevel = [&settings](const QString &level) {
+            return editWritingProfile(settings, WritingProfile::Work,
+                                      [&level](WritingProfileSettings &profile) { profile.cleanupStrength = level; });
+        };
+        QCOMPARE(chooseLevel(QStringLiteral("balanced")), EditRefusal::None);
+        QCOMPARE(work().rules, (QMap<QString, bool>{{QStringLiteral("fillers"), false}, {notes, true}}));
+        QCOMPARE(chooseLevel(QStringLiteral("light_cleanup")), EditRefusal::None);
         QCOMPARE(work().rules, (QMap<QString, bool>{{notes, true}}));
+
+        QCOMPARE(setProfileRule(settings, WritingProfile::Work, QStringLiteral("fillers"), true), EditRefusal::None);
+        QVERIFY(work().rules.value(QStringLiteral("fillers")));
+        QCOMPARE(chooseLevel({}), EditRefusal::None);
+        QCOMPARE(work().cleanupStrength, QString());
+        QCOMPARE(work().rules, (QMap<QString, bool>{{notes, true}}));
+    }
+
+    void defaultCleanupChangeResetsBuiltInRulesForFollowingProfiles()
+    {
+        SettingsStore settings;
+        settings.raw().clear();
+        const QString notes = QStringLiteral("custom_rule_notes");
+        const QString markdown = QStringLiteral("markdown");
+        const QMap<QString, bool> switches{{markdown, false}, {notes, true}};
+        QVERIFY(settings.edit([&](AppSettings &draft) {
+            draft.refinement.rules = {{notes, QStringLiteral("Notes")}};
+            for (WritingProfileSettings &profile : draft.refinement.writingProfiles) {
+                profile.rules = switches;
+                if (profile.profile == WritingProfile::Work) {
+                    profile.cleanupStrength = QStringLiteral("balanced");
+                }
+            }
+            return true;
+        }));
+        QVERIFY(settings.edit([](AppSettings &draft) {
+            draft.refinement.cleanupLevel = QStringLiteral("strong_polish");
+            return true;
+        }));
+        const auto loaded = settings.dictationSnapshot().refinement;
+        for (const WritingProfileSettings &profile : loaded.writingProfiles) {
+            const QMap<QString, bool> expected = profile.profile == WritingProfile::Work
+                ? switches : QMap<QString, bool>{{notes, true}};
+            QCOMPARE(profile.rules, expected);
+        }
+        settings.raw().clear();
     }
 
     // Removing a rule takes every profile's switch for it; undoing puts both

@@ -15,7 +15,7 @@ class ApplicationController;
 
 // The UI's Apps singleton: the person's Apps and App Types as core resolves
 // them, the installed and recently dictated-into apps the picker offers, and
-// the edits the Apps page makes. Data only; the page words it
+// the edits Writing's Your apps makes. Data only; the page words it
 // (schema/apps.js). Ids are core's: App Types by id ("email" or "custom_…"),
 // paste keys by name ("standard", "terminal"), profiles by id; an empty
 // value, or null steps, is unset ("Same as …"). Steps are { insert, press,

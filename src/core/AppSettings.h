@@ -388,6 +388,7 @@ struct RefinementSettings {
     ServerSettings server;
     LocalRunnerSettings localRunner;
     QString anthropicEndpointBase = QStringLiteral("https://api.anthropic.com/v1");
+    QString cleanupLevel = kDefaultCleanupLevel;
     QList<WritingProfileSettings> writingProfiles = defaultWritingProfileSettings();
     bool useTargetContext = true;
     bool includeScreenshotContext = false;
@@ -400,7 +401,7 @@ struct RefinementSettings {
     bool operator==(const RefinementSettings &other) const = default;
 };
 
-// How Speecher signs in to ChatGPT and Claude, on the Services page: the
+// How Speecher signs in to ChatGPT and Claude, in their panels on Models: the
 // Anthropic auth mode covers Claude Voice dictation and Anthropic refinement,
 // the OpenAI auth mode Codex dictation and OpenAI refinement, so a service's
 // speech and refinement share one sign-in. CLI Proxy API is a way to sign in

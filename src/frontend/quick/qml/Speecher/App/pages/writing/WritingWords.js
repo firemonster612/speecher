@@ -1,0 +1,60 @@
+// The Writing page's wording: the jump bar, the cleanup level cards, the
+// profile cards, Your apps and Your rules. Names, levels and tones come in
+// already worded (Library, the apps schema); this only puts them together.
+.pragma library
+.import Speecher.Wording 1.0 as Wording
+
+var text = {
+    jump: { level: "Level", profiles: "Profiles", apps: "Apps", rules: "Rules", context: "What cleanup sees" },
+
+    cleanupLevel: "Cleanup level",
+    levelCaption: "The level every writing profile follows unless it sets its own. Off turns cleanup off in every app.",
+    offCaption: "Cleanup is off in every app, so your words are pasted as spoken. Pick a level to turn it on.",
+    youSay: "You say:",
+    change: "Change",
+
+    profiles: "Writing profiles",
+    newProfile: "New profile",
+    newProfileHelp: "Follows the cleanup level above.",
+    everyOtherApp: "Every other app",
+    cleanupOff: "Cleanup off",
+
+    findApp: "Find an app",
+    noAppFound: query => "No app called “" + query + "” yet. Apps Speecher doesn't recognize write with Other apps' profile.",
+    openOtherApps: "Open Other apps",
+
+    promptCaption: "A custom system prompt. Most people keep the built-in rules.",
+    customPrompt: "Custom prompt",
+    contextCaption: "Context helps it spell names and match what you're writing. Nothing is kept after the dictation."
+};
+
+// "Cleaned up by ChatGPT with GPT-6 Luna.", or why nothing cleans up.
+// provider is ModelText.provider's, status ModelText.status of it.
+function cleanedUpBy(provider, model, status) {
+    if (provider.id === "none") return "No service is set to clean up, so your words are pasted as spoken."
+    if (provider.state !== "ready") return provider.label + ": " + status + "."
+    return "Cleaned up by " + provider.label + (model ? " with " + model : "") + "."
+}
+
+// A profile card's line: "Medium (the default), casual, Spanish", or
+// "Cleanup off" while cleanup is off everywhere.
+function profileLine(profile, levelLabel, toneLabel, cleansUp) {
+    if (!cleansUp) return text.cleanupOff
+    const level = levelLabel + (profile.cleanup ? "" : " (the default)")
+    return [level, toneLabel.toLowerCase(), profile.language].filter(s => s).join(", ")
+}
+
+// "Used in A, B and 3 more": the first `shown` names, the rest counted.
+function usedIn(names, shown) {
+    if (!names.length) return "Used in no app yet"
+    if (shown >= names.length) return "Used in " + Wording.Words.list(names)
+    return "Used in " + names.slice(0, shown).join(", ") + " and " + (names.length - shown) + " more"
+}
+
+// Where one of your rules is on, by profile name: "On in every profile",
+// "On in Work and Email", "On in Work, Email and 2 more" or "Off".
+function ruleWhere(names, every) {
+    if (every) return "On in every profile"
+    if (!names.length) return "Off"
+    return "On in " + (names.length <= 3 ? Wording.Words.list(names) : names.slice(0, 2).join(", ") + " and " + (names.length - 2) + " more")
+}

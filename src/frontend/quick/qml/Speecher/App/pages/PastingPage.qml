@@ -8,10 +8,10 @@ import Speecher.App
 import "apps"
 import "text"
 
-// How words get into apps: the delivery steps in the order core tries
-// them, each with what it relies on here; then the options, and a read-only
-// list of the Apps and App Types with steps or paste keys of their own, each
-// opening in Apps.
+// How words get into apps: where they end up, the delivery steps in the
+// order core tries them, each with what it relies on here; then the options,
+// and a read-only list of the Apps and App Types with steps or paste keys of
+// their own, each opening its row.
 Page {
     id: page
     title: Schema.page("pasting").title
@@ -19,17 +19,11 @@ Page {
 
     readonly property var _steps: System.deliverySteps
     function _runs(id) { return _steps.some(s => s.id === id && s.on && s.ready) }
-    // The steps that are on, in words, each marked where this computer
-    // can't run it yet: [{ icon, label, ready }].
-    readonly property var _route: _steps.filter(s => s.on).map(s => ({
-        id: s.id, ready: s.ready, icon: Schema.row(Schema.pasting.rowOf[s.id]).icon,
-        label: Schema.pasting.stepLabels[s.id] + (s.id === "press" ? " (" + Schema.pasting.pasteKeys + ")" : "")
-    }))
     // Where the words end up (System.pastingOutcome): the words reach the
     // app, or stay on a clipboard Keep can use.
     readonly property bool _reachesApp: System.pastingOutcome === "delivers"
     readonly property bool _keeps: _runs("keep")
-    readonly property string _routeCaption: {
+    readonly property string _outcome: {
         // What the steps that are on but can't run yet wait for, by name.
         const waiting = Schema.pasting.waitingNeeds(_steps).map(n => Schema.pasting.needs[n].label).join(" or ")
         if (!_reachesApp && _keeps)
@@ -61,27 +55,20 @@ Page {
             .filter(s => s).join(" ")
     }
 
+    // Where the words end up, said once above the steps that decide it.
     Section {
         plain: true
-        PasteRoute {
-            steps: page._route
-            caption: page._routeCaption
-            appName: page._reachesApp ? "Slack" : ""
-            appCaption: "For example"
-            clipboardLabel: "Your clipboard"
-            // Words that stay on the clipboard show there instead.
-            sample: page._reachesApp || page._keeps ? "Can you send me last quarter's numbers by Friday?" : ""
-            startLabel: "Your words"
-            firstLabel: "First"
-            fallbackLabel: "If that fails"
-            keptLabel: "Also"
+        MorphText {
+            objectName: "pastingOutcome"
+            width: parent.width
+            text: page._outcome
+            wrap: true
         }
     }
 
     DeliverySteps {}
 
     Section {
-        title: Schema.row("outputFormat").section
         SchemaRow { rowId: "outputFormat" }
         SchemaRow {
             rowId: "reviewSelectionEdits"
@@ -90,41 +77,19 @@ Page {
         }
     }
 
-    Section {
-        id: differently
+    // Those with steps or keys of their own, App Types first, with what
+    // their steps and keys do here; each opens its row, where it is set.
+    AppsGroup {
         objectName: "appsPasteDifferently"
-        // Those with steps or keys of their own, App Types first, with what
-        // they do here.
-        readonly property var entries: Apps.types.filter(o => o.steps || o.keys).map(o => Object.assign(Schema.apps.typeLink(o, id => Library.appType(id)), {
+        rowId: "appsPasteDifferently"
+        prefix: "differently_"
+        entries: Apps.types.filter(o => o.steps || o.keys).map(o => Object.assign(Schema.apps.typeLink(o, id => Library.appType(id)), {
             effective: o.effective,
             terminalWins: Schema.pasting.pastesLikeTerminals(o.id, Apps.types, Apps.entries)
         })).concat(Apps.entries.filter(e => e.steps || e.keys).map(e => Object.assign(Schema.apps.appLink(e), {
             effective: e.effective, terminalWins: false
         })))
-        title: Schema.row("appsPasteDifferently").label
-        caption: Schema.row("appsPasteDifferently").help
-        actions: [ Button { objectName: "changeInApps"; text: "Change in Apps"; size: "small"; onClicked: Navigation.follow("apps", "appTypes") } ]
-        SearchLanding { rowIds: ["appsPasteDifferently"]; target: differently }
-
-        RowList {
-            id: differentList
-            values: differently.entries
-            delegate: AppLinkRow {
-                required property string key
-                required property int index
-                objectName: "differently_" + key
-                first: index === 0 && differentList.first
-                entry: differentList.entry(key)
-                // What its steps and keys do here; Apps lists what it sets.
-                detail: Schema.pasting.pastingResult(System.stepsPlan(entry.effective.steps), entry.effective.keys,
-                                                     entry.terminalWins)
-            }
-        }
-        Reveal {
-            open: differently.entries.length === 0
-            EmptyState { compact: true; title: "Every app follows the steps above"; text: "Give an app or app type its own steps or paste keys in Apps." }
-        }
+        detailOf: entry => Schema.pasting.pastingResult(System.stepsPlan(entry.effective.steps), entry.effective.keys, entry.terminalWins)
+        onChangeActivated: Navigation.follow("writing", "appTypes")
     }
-
-    SubpageRows { pageId: "pasting" }
 }

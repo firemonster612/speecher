@@ -7,11 +7,14 @@ import QtQuick
 // replaces the one showing. Say what happened in a few words; do not toast
 // what the screen already shows.
 //   Toaster.show("Exported 3 files", { icon: "check", actionText: "Show", action: () => … })
+//   Toaster.show("Deleted “Work”", { actions: [{ text: "Undo", action: … }, { text: "Show", action: … }] })
 QtObject {
     signal posted(var toast)
 
-    // options: { icon?, tone? (positive, warning, negative), actionText?, action? }
+    // options: { icon?, tone? (positive, warning, negative), actionText?,
+    // action?, actions? }: actions is up to two buttons, [{ text, action }],
+    // in place of actionText and action.
     function show(text, options) {
-        posted(Object.assign({ text: text, icon: "", tone: "neutral", actionText: "", action: null }, options || {}))
+        posted(Object.assign({ text: text, icon: "", tone: "neutral", actionText: "", action: null, actions: [] }, options || {}))
     }
 }

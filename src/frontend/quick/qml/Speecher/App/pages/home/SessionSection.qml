@@ -16,6 +16,8 @@ Section {
     objectName: "homeSession"
 
     readonly property var t: T.text
+    // Set shortcut was pressed: Home focuses Your setup's recorder.
+    signal setShortcut()
     readonly property bool live: Dictation.state === "listening" || Dictation.state === "paused"
     readonly property var shortcutKeys: Settings.values.globalShortcut || []
     readonly property bool hasShortcut: shortcutKeys.length > 0
@@ -47,7 +49,7 @@ Section {
                 sideways: true
                 open: !readiness.cantStart && !session.hasShortcut && !session.noShortcuts
                 anchors.verticalCenter: parent.verticalCenter
-                Button { text: session.t.setShortcut; size: "small"; onClicked: Navigation.follow("dictation", "globalShortcut") }
+                Button { objectName: "homeSetShortcut"; text: session.t.setShortcut; size: "small"; onClicked: session.setShortcut() }
             }
             Reveal {
                 sideways: true

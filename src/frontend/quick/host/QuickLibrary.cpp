@@ -115,6 +115,21 @@ void setVocabularyFields(VocabularyEntry &entry, const QVariantMap &fields)
     }
 }
 
+// Switches the rules of profile `id` as the `rules` field (rule id to on)
+// says, each as setProfileRule does, so a switch that matches its default is
+// not stored. The first refusal stops it.
+EditRefusal setProfileRules(AppSettings &settings, const QString &id, const QVariantMap &fields)
+{
+    const QVariantMap rules = fields.value(QStringLiteral("rules")).toMap();
+    for (auto it = rules.cbegin(); it != rules.cend(); ++it) {
+        if (const EditRefusal refusal = setProfileRule(settings, id, it.key(), it.value().toBool());
+            refusal != EditRefusal::None) {
+            return refusal;
+        }
+    }
+    return EditRefusal::None;
+}
+
 // One list the UI edits: the fields its records take, adding to it, changing
 // the entry a key names, and removing that entry. A list removed from another
 // way (profiles) has no remove.
@@ -130,15 +145,18 @@ const EditedList editedLists[] = {
     {"profiles",
      {QStringLiteral("name"), QStringLiteral("cleanup"), QStringLiteral("tone"), QStringLiteral("language"),
       QStringLiteral("speech"), QStringLiteral("speechModel"), QStringLiteral("refinement"),
-      QStringLiteral("refinementModel")},
+      QStringLiteral("refinementModel"), QStringLiteral("rules")},
      [](AppSettings &s, const QVariantMap &item) {
          WritingProfileSettings profile;
          profile.profile = item.value(QStringLiteral("id")).toString();
          setProfileFields(profile, item);
-         return addWritingProfile(s, profile);
+         const EditRefusal refusal = addWritingProfile(s, profile);
+         return refusal == EditRefusal::None ? setProfileRules(s, profile.profile, item) : refusal;
      },
      [](AppSettings &s, const QString &id, const QVariantMap &patch) {
-         return editWritingProfile(s, id, [&patch](WritingProfileSettings &profile) { setProfileFields(profile, patch); });
+         const EditRefusal refusal =
+             editWritingProfile(s, id, [&patch](WritingProfileSettings &profile) { setProfileFields(profile, patch); });
+         return refusal == EditRefusal::None ? setProfileRules(s, id, patch) : refusal;
      },
      nullptr},
     {"rules",
@@ -390,18 +408,20 @@ void QuickLibrary::refresh()
 
     QVariantList profiles;
     for (const WritingProfileSettings &profile : refinement.writingProfiles) {
+        const QString cleanupLevel = cleanupLevelOf(profile, refinement.cleanupLevel);
         QVariantMap rulesOn;
         for (const BuiltInRule &rule : speecher::builtInRules()) {
-            rulesOn.insert(rule.id, ruleOn(rule.id, profile, profile.cleanupStrength, refinement.rules));
+            rulesOn.insert(rule.id, ruleOn(rule.id, profile, cleanupLevel, refinement.rules));
         }
         for (const RefinementRule &rule : refinement.rules) {
-            rulesOn.insert(rule.id, ruleOn(rule.id, profile, profile.cleanupStrength, refinement.rules));
+            rulesOn.insert(rule.id, ruleOn(rule.id, profile, cleanupLevel, refinement.rules));
         }
         profiles.append(QVariantMap{
             {QStringLiteral("id"), profile.profile},
             {QStringLiteral("name"), writingProfileLabel(profile.profile, refinement.writingProfiles)},
             {QStringLiteral("builtIn"), isBuiltInWritingProfile(profile.profile)},
             {QStringLiteral("cleanup"), profile.cleanupStrength},
+            {QStringLiteral("cleanupLevel"), cleanupLevel},
             {QStringLiteral("tone"), profile.tone},
             {QStringLiteral("language"), profile.outputLanguage},
             {QStringLiteral("speech"), profile.speechFirst ? profile.speechFirst->service : QString()},
@@ -410,7 +430,7 @@ void QuickLibrary::refresh()
             {QStringLiteral("refinement"), profile.refinementFirst ? profile.refinementFirst->service : QString()},
             {QStringLiteral("refinementModel"), profile.refinementFirst ? profile.refinementFirst->model : QString()},
             {QStringLiteral("rules"), rulesOn},
-            {QStringLiteral("changedRules"), changedBuiltInRules(profile)},
+            {QStringLiteral("changedRules"), changedBuiltInRules(profile, cleanupLevel)},
         });
     }
     QVariantList rules;

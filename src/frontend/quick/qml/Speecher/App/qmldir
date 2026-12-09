@@ -1,16 +1,20 @@
 module Speecher.App
 singleton ModelText 1.0 ModelText.qml
 singleton Microphones 1.0 Microphones.qml
+singleton DictationStatus 1.0 DictationStatus.qml
 singleton ColorSchemes 1.0 ColorSchemes.qml
 Main 1.0 Main.qml
 ThemeSetting 1.0 ThemeSetting.qml
 Sidebar 1.0 Sidebar.qml
+NavEntry 1.0 NavEntry.qml
+NavList 1.0 NavList.qml
+SettingsDialog 1.0 SettingsDialog.qml
+SearchTrigger 1.0 SearchTrigger.qml
 SearchPalette 1.0 SearchPalette.qml
 SchemaRow 1.0 SchemaRow.qml
 LanguageList 1.0 LanguageList.qml
 SetupAssistant 1.0 setup/SetupAssistant.qml
 SearchLanding 1.0 SearchLanding.qml
-SubpageRows 1.0 SubpageRows.qml
 AccessibilityNotice 1.0 AccessibilityNotice.qml
 HealthRow 1.0 HealthRow.qml
 AccessibilityMenu 1.0 AccessibilityMenu.qml
@@ -38,3 +42,5 @@ Setup 1.0 setup/setup.js
 ClientWindow 1.0 ClientWindow.qml
 WindowControls 1.0 WindowControls.qml
 TrafficLights 1.0 TrafficLights.qml
+singleton ModelChoice 1.0 ModelChoice.qml
+singleton CleanupLevel 1.0 CleanupLevel.qml

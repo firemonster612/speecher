@@ -9,6 +9,7 @@
 #include "dictation/DictationSession.h"
 #include "dictation/PopupPresentation.h"
 #include "frontend/quick/host/QuickFrontEnd.h"
+#include "frontend/quick/host/QuickNavigation.h"
 #include "frontend/quick/host/QuickUpdates.h"
 #include "transcribe/FileTranscriptionSession.h"
 #include "transcribe/TranscribeQueue.h"
@@ -16,6 +17,7 @@
 #include <QDesktopServices>
 #include <QGuiApplication>
 #include <QQmlEngine>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QSignalSpy>
@@ -63,14 +65,32 @@ public slots:
     void open(const QUrl &url) { opened.append(url); }
 };
 
-// The page the main window shows.
+// The page the main window shows: the Settings dialog's while it is open.
 QString mainPage()
 {
     QQuickWindow *main = openWindow("Main");
     QuickNavigation *navigation = main ? qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
                                                                                        QStringLiteral("Navigation"))
                                : nullptr;
-    return navigation ? navigation->current() : QString();
+    if (!navigation) {
+        return {};
+    }
+    return navigation->dialogPage().isEmpty() ? navigation->current() : navigation->dialogPage();
+}
+
+// Whether the item named name is in window, by the visual tree, which holds
+// the pages the Settings dialog builds.
+bool hasItem(QQuickWindow *window, const QString &name)
+{
+    QList<QQuickItem *> items{window->contentItem()};
+    while (!items.isEmpty()) {
+        QQuickItem *item = items.takeLast();
+        if (item->objectName() == name) {
+            return true;
+        }
+        items += item->childItems();
+    }
+    return false;
 }
 
 } // namespace
@@ -264,7 +284,7 @@ private slots:
         StagedUpdater updater(controller.settings(), true);
         QuickUpdates updates(&controller, &updater);
         QSignalSpy pending(&updates, &QuickUpdates::whatsNewPendingChanged);
-        QSignalSpy page(&updates, &QuickUpdates::pageRequested);
+        QSignalSpy shown(&updates, &QuickUpdates::whatsNewRequested);
 
         QVERIFY(updates.whatsNewPending());
         const QString current = updater.currentVersion().section(u'-', 0, 0);
@@ -277,8 +297,7 @@ private slots:
         QVERIFY(!newest.value(QStringLiteral("sections")).toList().isEmpty());
 
         updates.showWhatsNew();
-        QCOMPARE(page.count(), 1);
-        QCOMPARE(page.first().first().toString(), QStringLiteral("updates"));
+        QCOMPARE(shown.count(), 1);
 
         updates.acknowledgeWhatsNew();
         QCOMPARE(pending.count(), 1);
@@ -288,8 +307,9 @@ private slots:
         QCOMPARE(updates.whatsNew().value(QStringLiteral("releases")).toList(), releases);
     }
 
-    // Main opened for another page builds only that one, so the news stays
-    // unseen; opened for nothing in particular, it opens on the news.
+    // Main opened for another page builds only that one, and About is not
+    // its news, so the news stays unseen; opened for nothing in particular,
+    // it opens the Settings dialog on About's What's new, which sees it.
     void mainOpensOnTheNewsOnlyWhenNotAskedForAnotherPage()
     {
         SettingsStore().setUpdatesPendingWhatsNewVersion(QStringLiteral("0.0.9"));
@@ -299,13 +319,23 @@ private slots:
             QuickFrontEnd ui(&controller, &tray);
             ui.showTranscribeFiles({});
             QCOMPARE(mainPage(), QStringLiteral("transcribe"));
+            QQuickWindow *main = openWindow("Main");
+            QVERIFY(main);
+            qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"))
+                ->go(QStringLiteral("about"));
+            QTRY_VERIFY(hasItem(main, QStringLiteral("aboutPage")));
+            QTest::qWait(200);
+            QVERIFY(!hasItem(main, QStringLiteral("whatsNewFold")));
             QVERIFY(!controller.whatsNew()->pendingVersion().isEmpty());
         }
         ApplicationController controller(true);
         TrayIcon tray(&controller);
         QuickFrontEnd ui(&controller, &tray);
         ui.showMainWindow();
-        QCOMPARE(mainPage(), QStringLiteral("updates"));
+        QCOMPARE(mainPage(), QStringLiteral("about"));
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QTRY_VERIFY(hasItem(main, QStringLiteral("whatsNewFold")));
         QVERIFY(controller.whatsNew()->pendingVersion().isEmpty());
     }
 
