@@ -372,9 +372,7 @@ void SettingsCodecs::setCloudSpeechAddresses(const QMap<QString, QString> &value
 {
     QJsonObject stored;
     for (auto it = value.cbegin(); it != value.cend(); ++it) {
-        if (const QString origin = cloudAddressOrigin(it.value()); !origin.isEmpty()) {
-            stored.insert(it.key(), origin);
-        }
+        stored.insert(it.key(), it.value());
     }
     if (stored.isEmpty()) {
         m_settings.remove(SettingsKeys::CloudSpeechAddresses);
