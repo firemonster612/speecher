@@ -5467,9 +5467,11 @@ private slots:
             }
             return found;
         };
-        // Opens the page, scrolls it far in steps, and returns a row in the
-        // middle of the view that was built for an entry near the top: a
-        // reused row. Without one, missed says what the page showed.
+        // Opens the page, scrolls it in steps until a row built for an entry
+        // near the top, so reused, shows in the middle of the view, and
+        // returns that row. How many steps that takes depends on how many
+        // rows the view's height holds. Without one before the list ends,
+        // missed says what the page showed.
         QString missed;
         const auto reusedRow = [&](const QString &pageId, const QString &prefix) -> QQuickItem * {
             navigation->go(pageId);
@@ -5488,21 +5490,38 @@ private slots:
             for (QQuickItem *row : rows(prefix)) {
                 first.insert(row, row->objectName());
             }
-            for (int step = 0; step < 12; ++step) {
-                view->setProperty("contentY", view->property("contentY").toReal() + view->height() * 0.8);
+            const auto reusedInMiddle = [&]() -> QQuickItem * {
+                for (QQuickItem *row : rows(prefix)) {
+                    const qreal middle = row->mapToItem(view, QPointF(0, row->height() / 2)).y();
+                    if (first.contains(row) && first.value(row) != row->objectName() && middle > 120
+                        && middle < view->height() - 120) {
+                        return row;
+                    }
+                }
+                return nullptr;
+            };
+            const auto end = [view] {
+                return view->property("originY").toReal() + view->property("contentHeight").toReal() - view->height();
+            };
+            int step = 0;
+            for (; step < 100 && view->property("contentY").toReal() < end(); ++step) {
+                view->setProperty("contentY", std::min(end(), view->property("contentY").toReal() + view->height() * 0.8));
                 QTest::qWait(50);
+                if (reusedInMiddle()) {
+                    letSettle();
+                    if (QQuickItem *row = reusedInMiddle()) {
+                        return row;
+                    }
+                }
             }
-            letSettle();
-            missed = QStringLiteral("view height %1, contentY %2, contentHeight %3; rows, as built > now @ middle:")
+            missed = QStringLiteral("%1 after %2 steps: view height %3, contentY %4, contentHeight %5; rows, as built > now @ middle:")
+                         .arg(step < 100 ? QStringLiteral("the list ended") : QStringLiteral("still scrolling"))
+                         .arg(step)
                          .arg(view->height())
                          .arg(view->property("contentY").toReal())
                          .arg(view->property("contentHeight").toReal());
             for (QQuickItem *row : rows(prefix)) {
                 const qreal middle = row->mapToItem(view, QPointF(0, row->height() / 2)).y();
-                if (first.contains(row) && first.value(row) != row->objectName() && middle > 120
-                    && middle < view->height() - 120) {
-                    return row;
-                }
                 missed += QStringLiteral(" %1 > %2 @ %3").arg(first.value(row, QStringLiteral("new")), row->objectName()).arg(middle);
             }
             return nullptr;
