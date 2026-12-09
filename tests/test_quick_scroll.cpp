@@ -838,10 +838,20 @@ private:
         }
 
         // Typing in Vocabulary's search, which filters every entry again on
-        // each key: each key's time to the next frame.
+        // each key: each key's time to the next frame. The search is clicked
+        // at the top of the page with the list at rest, as each key's time
+        // depends on the rows in view, and frames a moving list draws anyway
+        // come sooner than the key's own.
+        for (int i = 0; i < 4000 && !atScrollEdge(view, -1); ++i) {
+            sendScrollWheel(main, view, 13 * 120);
+            QTest::qWait(25);
+        }
+        QTRY_VERIFY(atScrollEdge(view, -1) && !view->property("moving").toBool());
+        QTest::qWait(kSettleMs);
         QQuickItem *search = findItem(main->contentItem(), QStringLiteral("vocabularySearch"));
         QVERIFY(search);
-        search->forceActiveFocus();
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, search->mapToScene(search->boundingRect().center()).toPoint());
+        QTRY_VERIFY(main->activeFocusItem() == search || search->isAncestorOf(main->activeFocusItem()));
         qint64 swapped = 0;
         QElapsedTimer clock;
         clock.start();
