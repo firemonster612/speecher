@@ -3555,6 +3555,166 @@ private slots:
         QTRY_VERIFY(shown(chat) && findItem(main->contentItem(), chat)->parentItem()->property("open").toBool());
     }
 
+    // A real press on an App's or App Type's Writes with, or on its arrow,
+    // opens the select and leaves the row as it was, also on a row still
+    // easing in after it was added, wherever it shows; a press beside it
+    // opens or closes the row.
+    void writesWithTakesItsOwnPress()
+    {
+        ApplicationController controller(true);
+        controller.settings()->edit([](AppSettings &draft) {
+            AppEntry foo = test::idApp(QStringLiteral("org.example.Foo"));
+            foo.name = QStringLiteral("Foo Editor");
+            draft.apps.apps = {foo};
+            return true;
+        });
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        QQmlEngine *engine = qmlEngine(main);
+        auto *navigation = engine->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        auto *apps = engine->singletonInstance<QuickApps *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Apps"));
+        QVERIFY(navigation && apps);
+        navigation->go(QStringLiteral("writing"));
+        QQuickItem *page = nullptr;
+        QTRY_VERIFY((page = findItem(main->contentItem(), QStringLiteral("writingPage"))));
+        auto *scroll = page->property("flickable").value<QQuickItem *>();
+        QTest::qWait(kSettleMs);
+        const auto click = [main](QQuickItem *item, QPointF at) { QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, item->mapToScene(at).toPoint()); };
+        // Whether at, in item, shows: inside every item that clips it.
+        const auto shows = [](QQuickItem *item, QPointF at) {
+            for (QQuickItem *clip = item; clip; clip = clip->parentItem()) {
+                if (clip->clip() && !clip->contains(item->mapToItem(clip, at))) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        // Presses rowId's select in the middle and on its arrow, then the row
+        // beside it, twice. A row easing in is pressed as soon as its select
+        // shows to the middle, as low as it shows; any other is scrolled to
+        // first.
+        const auto check = [&](const QString &rowId, bool easingIn) {
+            QQuickItem *head = findItem(main->contentItem(), rowId);
+            QVERIFY2(head, qPrintable(rowId));
+            QQuickItem *row = head->parentItem();
+            QQuickItem *select = findItem(row, QStringLiteral("appProfile"));
+            QVERIFY(select);
+            QPointF middle(select->width() / 2, select->height() / 2);
+            if (easingIn) {
+                const qreal by = head->mapToScene(QPointF()).y() - scroll->mapToScene(QPointF(0, scroll->height() / 2)).y();
+                scroll->setProperty("contentY", scroll->property("contentY").toReal() + by);
+                QQuickItem *list = row;
+                while (list && !list->property("values").isValid()) {
+                    list = list->parentItem();
+                }
+                QVERIFY(list);
+                // What follows the list sits under its bottom, as on every
+                // frame a person sees; between frames the list can have grown
+                // before they move down.
+                const auto laidOut = [list] {
+                    const QList<QQuickItem *> siblings = list->parentItem()->childItems();
+                    for (qsizetype i = siblings.indexOf(list) + 1; i < siblings.size(); ++i) {
+                        if (siblings.at(i)->isVisible() && siblings.at(i)->y() < list->y() + list->height() - 0.5) {
+                            return false;
+                        }
+                    }
+                    return true;
+                };
+                // Pressed as soon as a frame draws its select's middle.
+                for (int frame = 0; frame < 60 && (frame == 0 || !shows(select, middle) || !laidOut()); ++frame) {
+                    QVERIFY(QSignalSpy(main, &QQuickWindow::frameSwapped).wait());
+                }
+                QVERIFY(shows(select, middle) && laidOut());
+                qreal shownTo = select->height();
+                for (QQuickItem *clip = select->parentItem(); clip; clip = clip->parentItem()) {
+                    if (clip->clip()) {
+                        shownTo = std::min(shownTo, clip->mapToItem(select, QPointF(0, clip->height())).y());
+                    }
+                }
+                middle.setY(shownTo - 2);
+                QVERIFY2(head->mapToScene(QPointF(0, head->height())).y() > list->mapToScene(QPointF(0, list->height())).y() + 1,
+                         "The row added should still be easing in");
+            } else {
+                QMetaObject::invokeMethod(page, "reveal", Q_ARG(QVariant, QVariant::fromValue(head)));
+                QTest::qWait(kSettleMs * 2);
+            }
+            auto *menu = select->property("popup").value<QObject *>();
+            for (const QPointF at : {middle, QPointF(select->width() - 10, select->height() / 2)}) {
+                click(select, at);
+                QTRY_VERIFY2(menu->property("opened").toBool(), qPrintable(rowId + QStringLiteral(": the select didn't open")));
+                QVERIFY2(!row->property("open").toBool(), qPrintable(rowId + QStringLiteral(": the press on the select opened the row")));
+                QTest::keyClick(main, Qt::Key_Escape);
+                QTRY_VERIFY(!menu->property("visible").toBool());
+            }
+            QTest::qWait(kSettleMs);
+            QVERIFY(!row->property("open").toBool());
+            click(head, QPointF(head->width() / 3, head->height() / 2));
+            QTRY_VERIFY2(row->property("open").toBool(), qPrintable(rowId + QStringLiteral(": a press beside the select didn't open the row")));
+            click(head, QPointF(head->width() / 3, head->height() / 2));
+            QTRY_VERIFY(!row->property("open").toBool());
+        };
+
+        check(QStringLiteral("appentry:app:org.example.Foo"), false);
+        if (QTest::currentTestFailed()) {
+            return;
+        }
+        const QVariantMap added = apps->add({{QStringLiteral("name"), QStringLiteral("Gedit")},
+                                             {QStringLiteral("matches"), QVariantList{QVariantMap{
+                                                  {QStringLiteral("kind"), QStringLiteral("id")},
+                                                  {QStringLiteral("value"), QStringLiteral("org.example.Gedit")}}}}});
+        const QString gedit = QStringLiteral("appentry:") + added.value(QStringLiteral("id")).toString();
+        QTRY_VERIFY(findItem(main->contentItem(), gedit));
+        check(gedit, true);
+        if (QTest::currentTestFailed()) {
+            return;
+        }
+        QVERIFY(QMetaObject::invokeMethod(findItem(main->contentItem(), QStringLiteral("appTypesFold")), "clicked"));
+        QTRY_VERIFY(findItem(main->contentItem(), QStringLiteral("apptype:browser")));
+        check(QStringLiteral("apptype:browser"), false);
+    }
+
+    // A real press on a clickable setting row's own button, Home's Fix for
+    // a speech service that can't run, is the button's alone: the fix sheet
+    // opens and the row doesn't follow its link to Models.
+    void aButtonOnAClickableRowTakesItsOwnPress()
+    {
+        ApplicationController controller(true);
+        QuickSettings(&controller).set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("codex")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QCOMPARE(navigation->current(), QStringLiteral("home"));
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = findItem(main->contentItem(), QStringLiteral("readiness_speech"))));
+        QQuickItem *fix = nullptr;
+        QTRY_VERIFY((fix = [row] {
+            QList<QQuickItem *> items{row};
+            while (!items.isEmpty()) {
+                QQuickItem *item = items.takeLast();
+                items += item->childItems();
+                if (item->isVisible() && item->property("text").toString() == QLatin1String("Fix") && item->property("size").isValid()) {
+                    return item;
+                }
+            }
+            return static_cast<QQuickItem *>(nullptr);
+        }()));
+        QTest::qWait(kSettleMs);
+        QObject *sheet = main->findChild<QObject *>(QStringLiteral("fixSheet"));
+        QVERIFY(sheet);
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, fix->mapToScene(QPointF(fix->width() / 2, fix->height() / 2)).toPoint());
+        QTRY_VERIFY(sheet->property("opened").toBool());
+        QTest::qWait(kSettleMs);
+        QCOMPARE(navigation->current(), QStringLiteral("home"));
+    }
+
     // Writing's jump bar scrolls a section up under it on a press and keeps
     // it lit; scrolling lights the section in view, the last once the page
     // ends. Scrolled past, the bar stays at the top of the page.
