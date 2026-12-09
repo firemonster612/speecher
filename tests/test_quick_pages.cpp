@@ -4015,12 +4015,11 @@ private slots:
         auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
         QVERIFY(navigation);
         QVERIFY(saveCloudKey(main, groq));
-        // Short enough that the page scrolls Use as high as the key field.
+        // Short enough that the page scrolls Use under the panel.
         main->resize(1100, 600);
         QQuickItem *panel = openServicePanel(main, navigation, groq);
         QVERIFY(panel);
-        QQuickItem *use = nullptr;
-        QTRY_VERIFY((use = [&]() -> QQuickItem * {
+        const auto findUse = [&]() -> QQuickItem * {
             for (QList<QQuickItem *> items{main->contentItem()}; !items.isEmpty();) {
                 QQuickItem *item = items.takeLast();
                 items += item->childItems();
@@ -4032,22 +4031,76 @@ private slots:
                 }
             }
             return nullptr;
-        }()) != nullptr);
-        // The page, which lies still under the panel, is scrolled to put Use
-        // under the panel's key field, which would take a press there.
+        };
+        QQuickItem *use = nullptr;
+        QTRY_VERIFY((use = findUse()) != nullptr);
+        // The page, which lies still under the panel, and the panel are
+        // scrolled to put Use under a control of the panel that would take a
+        // press there, the first from the top that they can bring together:
+        // where each lands differs with the fonts.
         QQuickItem *page = findItem(main->contentItem(), QStringLiteral("modelsPage"));
         QQuickItem *pageScroll = findItem(page, QStringLiteral("pageScroll"));
-        QQuickItem *key = findItem(panel, QStringLiteral("cloudKeyField"));
-        QVERIFY(pageScroll && key);
+        QQuickItem *panelView = findItem(panel, QStringLiteral("sidePanelScroll"));
+        QVERIFY(pageScroll && panelView);
         letSettle();
-        pageScroll->setProperty("contentY", pageScroll->property("contentY").toReal() + use->mapToScene(QPointF(0, use->height() / 2)).y()
-                                                - key->mapToScene(QPointF(0, key->height() / 2)).y());
-        letSettle();
-        const QPointF at = use->mapToScene(QPointF(use->width() / 2, use->height() / 2));
-        QVERIFY2(key->contains(key->mapFromScene(at)), qPrintable(QStringLiteral("Use at %1,%2 is not under the key field at %3,%4 %5x%6")
-                                                                      .arg(at.x()).arg(at.y())
-                                                                      .arg(key->mapToScene(QPointF()).x()).arg(key->mapToScene(QPointF()).y())
-                                                                      .arg(key->width()).arg(key->height())));
+        const auto sceneRect = [](QQuickItem *item) { return item->mapRectToScene(item->boundingRect()); };
+        // Where a control of the panel shows, cut to the panel's view.
+        const auto shownAt = [&](QQuickItem *item) {
+            return panelView->isAncestorOf(item) ? sceneRect(item) & sceneRect(panelView) : sceneRect(item);
+        };
+        // Where view's scroll can go, and how much of by it can scroll.
+        const auto range = [](QQuickItem *view) {
+            const qreal top = view->property("originY").toReal();
+            return std::pair{top, std::max(top, top + view->property("contentHeight").toReal() - view->height())};
+        };
+        const auto scrollable = [&](QQuickItem *view, qreal by) {
+            const auto [top, end] = range(view);
+            const qreal from = view->property("contentY").toReal();
+            return std::clamp(from + by, top, end) - from;
+        };
+        const QList<QQuickItem *> controls = shownIn(panelView->parentItem(), [](QQuickItem *item) {
+            return item->isEnabled() && item->activeFocusOnTab() && (item->acceptedMouseButtons() & Qt::LeftButton);
+        });
+        // The page is a list, whose rows above Use can turn out taller or
+        // shorter than it guessed as they are built, so Use lands elsewhere
+        // than it was scrolled to: it is measured again and brought back.
+        QQuickItem *cover = nullptr;
+        const auto pressAt = [&] { return (sceneRect(use) & shownAt(cover)).center().toPoint(); };
+        const auto covered = [&](QPoint at) { return use->contains(use->mapFromScene(at)) && cover->contains(cover->mapFromScene(at)); };
+        for (int round = 0; round < 4; ++round) {
+            QTRY_VERIFY((use = findUse()) != nullptr);
+            if (cover && covered(pressAt())) {
+                break;
+            }
+            const QRectF useFrom = sceneRect(use);
+            cover = nullptr;
+            for (QQuickItem *control : controls) {
+                const QRectF from = sceneRect(control);
+                const qreal pageBy = scrollable(pageScroll, useFrom.center().y() - from.center().y());
+                const bool inView = panelView->isAncestorOf(control);
+                const qreal panelBy = inView ? scrollable(panelView, from.center().y() - (useFrom.center().y() - pageBy)) : 0;
+                const QRectF shown = inView ? from.translated(0, -panelBy) & sceneRect(panelView) : from;
+                const QRectF both = useFrom.translated(0, -pageBy) & shown;
+                if (both.width() >= 4 && both.height() >= 4) {
+                    cover = control;
+                    pageScroll->setProperty("contentY", pageScroll->property("contentY").toReal() + pageBy);
+                    panelView->setProperty("contentY", panelView->property("contentY").toReal() + panelBy);
+                    break;
+                }
+            }
+            QVERIFY2(cover, qPrintable(QStringLiteral("no control of the panel can lie over Use at %1,%2 %3x%4, the page scrolling %5 to %6 and the panel %7 to %8")
+                                           .arg(useFrom.x()).arg(useFrom.y()).arg(useFrom.width()).arg(useFrom.height())
+                                           .arg(range(pageScroll).first).arg(range(pageScroll).second)
+                                           .arg(range(panelView).first).arg(range(panelView).second)));
+            letSettle();
+        }
+        QTRY_VERIFY((use = findUse()) != nullptr);
+        const QPoint at = pressAt();
+        QVERIFY2(covered(at),
+                 qPrintable(QStringLiteral("Use at %1,%2 %3x%4 is not under %5 at %6,%7 %8x%9")
+                                .arg(sceneRect(use).x()).arg(sceneRect(use).y()).arg(sceneRect(use).width()).arg(sceneRect(use).height())
+                                .arg(QString::fromLatin1(cover->metaObject()->className()))
+                                .arg(shownAt(cover).x()).arg(shownAt(cover).y()).arg(shownAt(cover).width()).arg(shownAt(cover).height())));
 
         if (closeBy == QLatin1String("escape")) {
             QTest::keyClick(main, Qt::Key_Escape);
@@ -4059,9 +4112,9 @@ private slots:
         }
         QVERIFY(!panel->property("shown").toBool());
         QVERIFY2(panel->isVisible() && panel->opacity() > 0, "the panel has faded before the press");
-        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, at.toPoint());
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, at);
         QTRY_COMPARE(controller.settings()->snapshot().speech.services.order.value(0), groq);
-        QVERIFY(!key->hasActiveFocus());
+        QVERIFY(!cover->hasActiveFocus());
     }
 
     // Remove service's question comes into the panel's view as it opens, in
