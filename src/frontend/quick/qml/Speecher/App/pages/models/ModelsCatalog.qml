@@ -78,8 +78,9 @@ QtObject {
     }
     // A group's state in words, beside its name: the sign-in's for ChatGPT,
     // Claude and CLI Proxy API, the service's for a group in the job's
-    // order; warning tone only while the order holds the service. { text,
-    // tone, busy }.
+    // order; warning tone only while the order holds the service. A
+    // server whose check failed says so in a few words, as a cloud service
+    // does; its panel's Connection row says why. { text, tone, busy }.
     function groupState(role, groupId) {
         const g = ModelText.group(groupId)
         if (!g) return { text: "", tone: "neutral", busy: false }
@@ -88,7 +89,7 @@ QtObject {
         const account = g.account ? Accounts.services.find(s => s.id === g.account) : null
         if (inOrder && !account) {
             const p = ModelText.serviceOf(role, id)
-            return { text: ModelText.status(p), tone: States.tone(p.state), busy: false }
+            return { text: _stateWords(g, p), tone: States.tone(p.state), busy: false }
         }
         if (account) {
             const proxy = g.panel === "cliproxy"
@@ -98,8 +99,11 @@ QtObject {
         }
         if (g.panel === "computer") return { text: words.noAccount, tone: "neutral", busy: false }
         const p = ModelText.serviceOf(role, id)
-        return { text: p.state === "noServer" && g.panel === "servers" ? words.notSetUp : ModelText.status(p),
+        return { text: p.state === "noServer" && g.panel === "servers" ? words.notSetUp : _stateWords(g, p),
                  tone: "neutral", busy: false }
+    }
+    function _stateWords(g, p) {
+        return g.panel === "servers" && p.state === "checkFailed" ? ModelText.connectionFailed : ModelText.status(p)
     }
     // What a job's order says of a group's service in its panel: "Speech to
     // text: Parakeet 0.6B, in use", or that none of its models is used.

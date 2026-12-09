@@ -9,7 +9,9 @@ import Speecher.Theme
 // dot (a dot for every settled state, for lists read at a glance) or none.
 // Changes of wording roll in place and the indicator fades between kinds.
 // wrap sets the text to the width left beside the indicator, over several
-// lines; maximumLineCount and elide bound it.
+// lines; maximumLineCount and elide bound it. maximumWidth keeps it as wide
+// as its text up to that width, past which it wraps, as a long error beside
+// a button does.
 Row {
     id: root
 
@@ -19,22 +21,25 @@ Row {
     property string indicator: "auto"
     property string variant: "small"
     property bool wrap: false
+    property real maximumWidth: 0
     property alias maximumLineCount: words.maximumLineCount
     property alias elide: words.elide
 
     readonly property bool _attention: tone === "warning" || tone === "negative"
     readonly property bool _live: tone === "live"
+    readonly property bool _wraps: wrap || maximumWidth > 0
     readonly property bool _dot: !busy && indicator !== "none" && (_attention || _live || indicator === "dot")
 
     spacing: mark.width > 0 ? 7 : 0
+    width: maximumWidth > 0 ? Math.min(Math.ceil(words.restingWidth) + mark.width + spacing, maximumWidth) : implicitWidth
 
     Item {
         id: mark
         width: root.busy || root._dot ? 12 : 0
         height: 12
         // Beside the first line when the text wraps, else the middle.
-        anchors.verticalCenter: root.wrap ? undefined : parent.verticalCenter
-        y: root.wrap ? Math.max(0, (words.implicitHeight / Math.max(1, words.lineCount) - height) / 2) : 0
+        anchors.verticalCenter: root._wraps ? undefined : parent.verticalCenter
+        y: root._wraps ? Math.max(0, (words.implicitHeight / Math.max(1, words.lineCount) - height) / 2) : 0
         Behavior on width { Ease {} }
         Spinner {
             anchors.centerIn: parent
@@ -56,11 +61,11 @@ Row {
     }
     MorphText {
         id: words
-        width: root.wrap ? root.width - mark.width - root.spacing : implicitWidth
-        wrap: root.wrap
+        width: root._wraps ? root.width - mark.width - root.spacing : implicitWidth
+        wrap: root._wraps
         text: root.text
         variant: root.variant
         color: root._attention || root.tone === "accent" || root.tone === "tertiary" ? Theme.tone(root.tone) : Theme.textSecondary
-        anchors.verticalCenter: root.wrap ? undefined : parent.verticalCenter
+        anchors.verticalCenter: root._wraps ? undefined : parent.verticalCenter
     }
 }

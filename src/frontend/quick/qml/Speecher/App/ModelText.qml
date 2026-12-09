@@ -154,7 +154,8 @@ QtObject {
     // A cloud service with no key, or Azure with no address.
     readonly property string noKey: "No API key"
     readonly property string noAddress: "No server address"
-    // A cloud service whose last check failed.
+    // A cloud service whose last check failed; connectionFailed also a
+    // server's, in its group's heading.
     readonly property string keyRefused: "Key refused"
     readonly property string connectionFailed: "Connection failed"
     // A sign-in no check has vouched for yet.

@@ -3395,6 +3395,16 @@ private slots:
                  QTRY_VERIFY(speechGroup(QStringLiteral("openrouter")));
              }},
             {QStringLiteral("cloud narrow window"), [main] { main->setProperty("captureWidth", 900); }},
+            // Your server's error beside Test connection, nothing under it.
+            {QStringLiteral("cloud your server unreachable"), [&] {
+                 settings.set(QStringLiteral("speechEndpointUrl"), QStringLiteral("http://127.0.0.1:1"));
+                 QVERIFY((panel = openServicePanel(main, navigation, QStringLiteral("servers"))));
+                 QQuickItem *button = nullptr;
+                 QTRY_VERIFY((button = item(QStringLiteral("speechEndpointTestButton"))) && button->isVisible());
+                 letSettle();
+                 clickInView(main, button);
+                 QTRY_VERIFY(item(QStringLiteral("speechEndpointStatus"))->property("text").toString().startsWith(QStringLiteral("Could not reach")));
+             }},
             {QStringLiteral("cloud panel during setup"), [&] {
                  auto *shown = qmlEngine(main)->singletonInstance<QuickSettings *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Settings"));
                  shown->startDraft({QStringLiteral("speechServices")});
@@ -3796,6 +3806,59 @@ private slots:
                                     .arg(confirm->mapToItem(scroll, QPointF()).y())
                                     .arg(confirm->mapToItem(scroll, QPointF(0, confirm->height())).y())
                                     .arg(scroll->height())));
+    }
+
+    // Your server's error wraps beside Test connection, clear of the row's
+    // title and help, and the group's heading and the panel's say it in a
+    // few words, as a cloud service's do; the Connection row says it whole.
+    void yourServersErrorWrapsBesideItsButton()
+    {
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        // Nothing listens on port 1.
+        settings.set(QStringLiteral("speechEndpointUrl"), QStringLiteral("http://127.0.0.1:1"));
+        settings.set(QStringLiteral("speechEndpointPath"), QStringLiteral("/v1/audio/transcriptions"));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *panel = openServicePanel(main, navigation, QStringLiteral("servers"));
+        QVERIFY(panel);
+        QQuickItem *button = nullptr;
+        QTRY_VERIFY((button = findItem(panel, QStringLiteral("speechEndpointTestButton"))) && button->isVisible());
+        letSettle();
+        clickInView(main, button);
+        QQuickItem *status = findItem(panel, QStringLiteral("speechEndpointStatus"));
+        QTRY_VERIFY(status->property("text").toString().startsWith(QStringLiteral("Could not reach http://127.0.0.1:1")));
+        letSettle();
+
+        // The status's box clears every word of the row's title and help.
+        QQuickItem *row = schemaRow(panel, QStringLiteral("speechEndpointTest"));
+        QVERIFY(row);
+        const QRectF verdict = status->mapRectToScene(status->boundingRect());
+        int words = 0;
+        for (QList<QQuickItem *> items{row}; !items.isEmpty();) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            const QString text = item->property("text").toString();
+            if (!item->inherits("QQuickText") || !item->isVisible() || text.isEmpty() || isInside(item, QStringLiteral("speechEndpointStatus"))
+                || (text != row->property("title").toString() && text != row->property("help").toString())) {
+                continue;
+            }
+            ++words;
+            const QRectF drawn = item->mapRectToScene(QRectF(0, 0, item->property("contentWidth").toReal(), item->property("contentHeight").toReal()));
+            QVERIFY2(!drawn.intersects(verdict), qPrintable(QStringLiteral("\"%1\" at %2,%3 %4x%5 runs under the verdict at %6,%7 %8x%9")
+                                                                .arg(text).arg(drawn.x()).arg(drawn.y()).arg(drawn.width()).arg(drawn.height())
+                                                                .arg(verdict.x()).arg(verdict.y()).arg(verdict.width()).arg(verdict.height())));
+        }
+        QCOMPARE(words, 2);
+
+        const QJSValue heading = findItem(main->contentItem(), QStringLiteral("modelGroup_servers"))->property("groupState").value<QJSValue>();
+        QCOMPARE(heading.property(QStringLiteral("text")).toString(), QStringLiteral("Connection failed"));
+        QCOMPARE(panel->property("status").toString(), QStringLiteral("Connection failed"));
     }
 
     // Your server that answers without a model list reads as plain

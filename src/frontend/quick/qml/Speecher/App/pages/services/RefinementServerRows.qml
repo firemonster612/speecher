@@ -36,6 +36,7 @@ Column {
         Row {
             spacing: Theme.space3
             StatusText {
+                maximumWidth: Theme.selectWidth
                 text: endpointTestRow.check.text
                 busy: endpointTestRow.check.busy
                 tone: endpointTestRow.check.tone

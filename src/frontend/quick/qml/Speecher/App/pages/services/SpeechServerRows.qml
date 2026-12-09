@@ -14,7 +14,8 @@ Column {
     SchemaRow { rowId: "speechEndpointUrl" }
     SchemaRow { rowId: "speechEndpointPath" }
     SchemaRow { rowId: "speechEndpointApiKey" }
-    // The last verdict shows beside the button, where a new one rolls in.
+    // The last verdict shows beside the button, where a new one rolls in;
+    // a long one, such as an error, wraps there.
     SchemaRow {
         id: endpointTest
         readonly property var check: ModelText.endpointCheck(Models.speechEndpoint)
@@ -23,6 +24,7 @@ Column {
             spacing: Theme.space3
             StatusText {
                 objectName: "speechEndpointStatus"
+                maximumWidth: Theme.selectWidth
                 text: endpointTest.check.text
                 busy: endpointTest.check.busy
                 tone: endpointTest.check.tone
@@ -30,6 +32,7 @@ Column {
                 anchors.verticalCenter: parent.verticalCenter
             }
             Button {
+                objectName: "speechEndpointTestButton"
                 text: endpointTest.spec.actionLabel
                 iconName: endpointTest.spec.actionIcon
                 size: "small"

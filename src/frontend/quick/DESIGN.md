@@ -873,7 +873,7 @@ Actions and menus:
 
 Status and feedback:
 
-- `StatusText { text; tone; busy; indicator }`: a state in words, with a dot or spinner. `tone: "live"` is sound being heard (a pulsing red dot, the text stays secondary); `tone: "tertiary"` is a state waiting its turn.
+- `StatusText { text; tone; busy; indicator; maximumWidth }`: a state in words, with a dot or spinner; past `maximumWidth` it wraps, as a check's error beside its button does. `tone: "live"` is sound being heard (a pulsing red dot, the text stays secondary); `tone: "tertiary"` is a state waiting its turn.
 - `Notice { text; tone; indicator: dot|icon|none; inset; actionText }`: why something needs attention, and its fix.
 - `Badge { text; tone; dot }`: a short outlined word, for menu entries and small labels, not for every state.
 - `StatusDot { color; pulse }`, `Spinner`, `ProgressBar { value; indeterminate }`.

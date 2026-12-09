@@ -143,11 +143,9 @@ Column {
             spacing: Theme.space3
             // A long verdict, such as a server's error, wraps beside the
             // button rather than running over the row's title.
-            Txt { id: verdict; visible: false; text: test.check.text; variant: "small" }
             StatusText {
                 objectName: "cloudTestStatus"
-                width: Math.min(verdict.implicitWidth + 19, 240)
-                wrap: true
+                maximumWidth: Theme.selectWidth
                 text: test.check.text
                 busy: test.check.busy
                 tone: test.check.tone
