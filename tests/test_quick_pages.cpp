@@ -6133,7 +6133,8 @@ private slots:
         };
         // Opens the page, scrolls it far in steps, and returns a row in the
         // middle of the view that was built for an entry near the top: a
-        // reused row.
+        // reused row. Without one, missed says what the page showed.
+        QString missed;
         const auto reusedRow = [&](const QString &pageId, const QString &prefix) -> QQuickItem * {
             navigation->go(pageId);
             // Once the page it left, and its scroll view, are gone.
@@ -6143,6 +6144,7 @@ private slots:
                     view = views.size() == 1 ? views.first() : nullptr;
                     return view && !rows(prefix).isEmpty();
                 })) {
+                missed = QStringLiteral("%1 scroll views, %2 rows").arg(rows(QStringLiteral("pageScroll")).size()).arg(rows(prefix).size());
                 return nullptr;
             }
             letSettle();
@@ -6155,18 +6157,23 @@ private slots:
                 QTest::qWait(50);
             }
             letSettle();
+            missed = QStringLiteral("view height %1, contentY %2, contentHeight %3; rows, as built > now @ middle:")
+                         .arg(view->height())
+                         .arg(view->property("contentY").toReal())
+                         .arg(view->property("contentHeight").toReal());
             for (QQuickItem *row : rows(prefix)) {
                 const qreal middle = row->mapToItem(view, QPointF(0, row->height() / 2)).y();
                 if (first.contains(row) && first.value(row) != row->objectName() && middle > 120
                     && middle < view->height() - 120) {
                     return row;
                 }
+                missed += QStringLiteral(" %1 > %2 @ %3").arg(first.value(row, QStringLiteral("new")), row->objectName()).arg(middle);
             }
             return nullptr;
         };
 
         QQuickItem *row = reusedRow(QStringLiteral("history"), QStringLiteral("historyRow_"));
-        QVERIFY(row);
+        QVERIFY2(row, qPrintable(missed));
         const qint64 id = row->objectName().sliced(QStringLiteral("historyRow_").size()).toLongLong();
         const QString text = controller.history()->entry(id)->text.value_or(QString());
         QVERIFY(text.startsWith(u"note "));
@@ -6191,7 +6198,7 @@ private slots:
         QTRY_COMPARE(page->property("openId").toLongLong(), id);
 
         row = reusedRow(QStringLiteral("vocabulary"), QStringLiteral("vocab:"));
-        QVERIFY(row);
+        QVERIFY2(row, qPrintable(missed));
         const QString entryId = row->objectName().sliced(QStringLiteral("vocab:").size());
         // A press on it edits the entry it shows.
         QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier,
@@ -7158,7 +7165,12 @@ private slots:
             return nullptr;
         };
         const QPoint at = more->mapToScene(more->boundingRect().center()).toPoint();
+        // The pointer comes onto the row, then onto More. Qt drops a move to
+        // where the pointer already is, which an earlier test may have left
+        // it at.
+        QTest::mouseMove(main, row->mapToScene(QPointF(row->width() * 0.3, row->height() / 2)).toPoint());
         QTest::mouseMove(main, at);
+        QTRY_VERIFY(more->property("hovered").toBool());
         QObject *tip = nullptr;
         QTRY_VERIFY((tip = shownPopup("delay")) && tip->property("text") == QStringLiteral("More"));
         QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, at);
