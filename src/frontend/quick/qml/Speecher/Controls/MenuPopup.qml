@@ -49,4 +49,12 @@ T.Popup {
         Ease { property: "scale"; to: Theme.motionScale(0.97); duration: Theme.fast; curve: Theme.easeIn }
     }
     background: Surface {}
+
+    // It goes when what it opened from is hidden, as a list's row is when
+    // the list sets it aside to show another entry, which a menu still
+    // open would act on.
+    Connections {
+        target: popup.parent
+        function onVisibleChanged() { if (!popup.parent.visible) popup.close() }
+    }
 }

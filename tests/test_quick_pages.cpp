@@ -4792,6 +4792,68 @@ private slots:
         QCOMPARE(focusBreak(view, QStringLiteral("Vocabulary, replaced")), QString());
     }
 
+    // A History row's More menu acts on the entry it opened on, opened by a
+    // click whose press and release come in one pass or by a screen
+    // reader's press, while the wheel scrolls the row away and the list
+    // reuses it for another entry.
+    void aRowsMenuActsOnTheEntryItOpenedOn()
+    {
+        ApplicationController controller(true);
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *view = openListPage(main, navigation, QStringLiteral("history"));
+        QVERIFY(view);
+
+        for (const bool screenReader : {false, true}) {
+            const QString how = screenReader ? QStringLiteral("screen reader") : QStringLiteral("click");
+            wheelBy(main, view, -view->property("contentY").toReal() - view->height());
+            // The More of the second row in view, and the entry it shows.
+            QList<QQuickItem *> mores;
+            for (QList<QQuickItem *> items{view}; !items.isEmpty();) {
+                QQuickItem *item = items.takeLast();
+                items += item->childItems();
+                if (item->isVisible() && item->property("tooltip") == QStringLiteral("More") && insideView(item, view)) {
+                    mores.append(item);
+                }
+            }
+            std::ranges::sort(mores, {}, [](QQuickItem *item) { return item->mapToScene(QPointF()).y(); });
+            QVERIFY(mores.size() > 2);
+            QQuickItem *more = mores.at(1);
+            QQuickItem *row = more;
+            while (row && !row->objectName().startsWith(u"historyRow_")) {
+                row = row->parentItem();
+            }
+            QVERIFY(row);
+            const qint64 id = row->objectName().sliced(QStringLiteral("historyRow_").size()).toLongLong();
+            const int kept = controller.history()->count({});
+
+            if (screenReader) {
+                QAccessible::queryAccessibleInterface(more)->actionInterface()->doAction(QAccessibleActionInterface::pressAction());
+            } else {
+                const QPoint at = more->mapToScene(more->boundingRect().center()).toPoint();
+                QTest::mouseMove(main, at);
+                QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, at);
+            }
+            QTRY_VERIFY(main->activeFocusItem() && QByteArray(main->activeFocusItem()->metaObject()->className()).startsWith("MenuItem"));
+            QVERIFY(wheelBy(main, view, view->height() * 5) > view->height() * 4);
+            // Delete, if the menu is still there to pick it from.
+            QTest::keyClick(main, Qt::Key_Down);
+            QTest::keyClick(main, Qt::Key_Down);
+            QTest::keyClick(main, Qt::Key_Return);
+            QTest::qWait(kSettleMs);
+            const int now = controller.history()->count({});
+            QVERIFY2(now == kept || (now == kept - 1 && !controller.history()->entry(id)),
+                     qPrintable(QStringLiteral("%1: another entry than %2 went").arg(how).arg(id)));
+        }
+    }
+
     // Tab, Shift+Tab and History's Down bring what they focus in a row
     // into view, in History and Vocabulary, while a row that only keeps
     // focus as the wheel scrolls it away stays where the wheel leaves it.
