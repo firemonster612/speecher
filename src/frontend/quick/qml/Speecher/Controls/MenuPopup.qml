@@ -50,8 +50,8 @@ T.Popup {
     }
     background: Surface {}
 
-    // It goes when what it opened from is hidden, as a list's row is when
-    // the list sets it aside to show another entry, which a menu still
+    // It goes when the item it is declared in is hidden, as a list's row is
+    // when the list sets it aside to show another entry, which a menu still
     // open would act on.
     Connections {
         target: popup.parent

@@ -269,8 +269,6 @@ Item {
     property Item _lastFocused: null
     function _keepFocusedRow() {
         const focused = page.Window.activeFocusItem
-        // Moved within the list, as by a key, rather than handed back to
-        // what last had it there, as by a popup closing.
         const moved = _inList(focused) && focused !== _lastFocused
         if (moved) _lastFocused = focused
         const row = _focusedRow()
@@ -284,7 +282,7 @@ Item {
             }
         }
         // reveal() already scrolls there.
-        if (moved && !scrollTo.running && _inList(focused)) _bringIntoView(focused)
+        if (moved && !scrollTo.running) _bringIntoView(focused)
     }
     function _inList(item) { return _within(item, listView.contentItem) }
     // Scrolls the list the least that shows item whole, or its top when
