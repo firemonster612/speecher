@@ -118,17 +118,17 @@ QtObject {
     }
     // What a search finds on Models: each service by name, opening its
     // panel, a cloud service even before it is added, and each model of the
-    // catalog, landing on its row.
+    // catalog, landing on its row; each shows its service's mark.
     function searchEntries() {
         const services = ModelText.everyGroup.map(g => ({
-            type: "service", id: "service:" + g.id, page: "models", label: g.label,
+            type: "service", id: "service:" + g.id, page: "models", label: g.label, icon: g.icon,
             keywords: "service account sign in " + (g.panel === "cloud" ? "cloud speech API key " + ModelText.cloud(g.id).searchWords
                                                     : g.speech ? ModelText.serviceOf("speech", g.speech).label : "") }))
         const models = []
         for (const v of ModelText.views)
             for (const g of ModelText.groups)
                 for (const r of catalogRows(v.id, g.id))
-                    models.push({ type: "model", id: r.key, page: "models", section: g.label, label: r.name,
+                    models.push({ type: "model", id: r.key, page: "models", section: g.label, label: r.name, icon: g.icon,
                                   keywords: v.label + " model " + r.model + " " + r.note })
         return services.concat(models)
     }

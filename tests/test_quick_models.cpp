@@ -1104,15 +1104,38 @@ Window {
             }
         }
         QCOMPARE(marks.size(), sheet->property("count").toInt());
+        // Each mark's inked pixels and how far its ink reaches on its
+        // longer side.
+        QList<std::tuple<QString, int, int>> drawn;
         for (QQuickItem *mark : marks) {
             const QRect box = mark->mapRectToScene(QRectF(0, 0, mark->width(), mark->height())).toRect();
             int inked = 0;
+            QRect reach;
             for (int y = box.top(); y <= box.bottom(); ++y) {
                 for (int x = box.left(); x <= box.right(); ++x) {
-                    inked += image.pixel(x, y) != paper;
+                    if (image.pixel(x, y) != paper) {
+                        ++inked;
+                        reach |= QRect(x, y, 1, 1);
+                    }
                 }
             }
-            QVERIFY2(inked > 0, qPrintable(mark->objectName()));
+            drawn.append({mark->objectName(), inked, std::max(reach.width(), reach.height())});
+        }
+        // Every mark reads at about one size and weight: its ink reaches as
+        // far as the rest's, and none is a hairline beside them, a third of
+        // the median's ink or less.
+        QList<int> inks;
+        int reach = 0;
+        for (const auto &[name, inked, extent] : drawn) {
+            inks.append(inked);
+            reach = std::max(reach, extent);
+        }
+        std::sort(inks.begin(), inks.end());
+        const int median = inks.at(inks.size() / 2);
+        for (const auto &[name, inked, extent] : drawn) {
+            QVERIFY2(inked > 0, qPrintable(name));
+            QVERIFY2(extent >= reach - 2, qPrintable(QStringLiteral("%1 reaches %2 of %3 px").arg(name).arg(extent).arg(reach)));
+            QVERIFY2(inked * 3 > median, qPrintable(QStringLiteral("%1 inks %2 px beside a median of %3").arg(name).arg(inked).arg(median)));
         }
         if (const QString dir = qEnvironmentVariable("SPEECHER_UI_CAPTURE_DIR"); !dir.isEmpty()) {
             QVERIFY(QDir().mkpath(dir));

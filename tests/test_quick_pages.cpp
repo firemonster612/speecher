@@ -3411,6 +3411,15 @@ private slots:
                  QVERIFY((panel = openServicePanel(main, navigation, groq)));
                  QTRY_VERIFY(findItem(panel, QStringLiteral("cloudRemoveAfterSetup"))->isVisible());
              }},
+            // A search for a service by what else people call it, its
+            // results with the company's mark.
+            {QStringLiteral("cloud search grok"), [&] {
+                 QTest::keyClick(main, Qt::Key_K, Qt::ControlModifier);
+                 auto *search = main->findChild<QObject *>(QStringLiteral("searchPalette"));
+                 QTRY_VERIFY(search->property("shown").toBool());
+                 typeKeys(main, "grok");
+                 QTRY_COMPARE(search->property("query").toString(), QStringLiteral("grok"));
+             }},
         }, main);
     }
 
@@ -3989,8 +3998,31 @@ private slots:
             QVERIFY2(!id.startsWith(QStringLiteral("model:speech/groq")), qPrintable(id));
         }
         QMetaObject::invokeMethod(search, "close");
+        QTRY_VERIFY(!search->property("visible").toBool());
 
-        QQuickItem *panel QStringLiteral("groq"));
+        // A service and its models show its company's mark, typed for as a
+        // person types.
+        QVERIFY(saveCloudKey(main, QStringLiteral("xai")));
+        QTest::keyClick(main, Qt::Key_K, Qt::ControlModifier);
+        QTRY_VERIFY(search->property("shown").toBool());
+        typeKeys(main, "grok");
+        QStringList icons;
+        QTRY_VERIFY([&] {
+            icons.clear();
+            for (const QVariant &result : search->property("results").value<QJSValue>().toVariant().toList()) {
+                const QVariantMap r = result.toMap();
+                if (r.value(QStringLiteral("id")).toString().contains(QStringLiteral("xai"))) {
+                    icons.append(r.value(QStringLiteral("id")).toString() + u'=' + r.value(QStringLiteral("icon")).toString());
+                }
+            }
+            return icons.size() >= 2;
+        }());
+        for (const QString &icon : icons) {
+            QVERIFY2(icon.endsWith(QStringLiteral("=xai")), qPrintable(icons.join(u',')));
+        }
+        QMetaObject::invokeMethod(search, "close");
+
+        QQuickItem *panel = openServicePanel(main, navigation, QStringLiteral("groq"));
         QVERIFY(panel);
         QCOMPARE(panel->property("title").toString(), QStringLiteral("Groq"));
         QTRY_VERIFY(findItem(panel, QStringLiteral("cloudKeyField")));
