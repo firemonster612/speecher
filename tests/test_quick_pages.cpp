@@ -1615,6 +1615,41 @@ private slots:
         QVERIFY(!icons.contains(QStringLiteral("arrow-down")));
     }
 
+    // In a build that runs no local speech models, This computer's speech
+    // group says so and offers no Set up, which couldn't change it (REAL-13).
+    void thisComputerOffersNoSetUpItCantDo()
+    {
+#ifdef SPEECHER_WITH_LOCAL_SPEECH
+        QSKIP("This build runs local speech models.");
+#endif
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("models"));
+        QQuickItem *group = nullptr;
+        QTRY_VERIFY((group = findItem(main->contentItem(), QStringLiteral("modelGroup_computer"))));
+        QCOMPARE(group->property("role").toString(), QStringLiteral("speech"));
+        QTest::qWait(kSettleMs);
+        QStringList shown;
+        QList<QQuickItem *> items{group};
+        while (!items.isEmpty()) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            if (item->isVisible() && item->property("text").isValid()) {
+                shown += item->property("text").toString();
+            }
+        }
+        QVERIFY2(shown.contains(QStringLiteral("This build of Speecher can't run local models.")), qPrintable(shown.join(u'|')));
+        QQuickItem *setUp = findItem(group, QStringLiteral("groupSetUp_computer"));
+        QVERIFY(setUp);
+        QVERIFY(!setUp->isVisible());
+    }
+
     // A toast with a button stays twice as long as a plain one, so there is
     // time to press it.
     void aToastWithAButtonStaysLonger()
