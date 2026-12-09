@@ -698,8 +698,8 @@ Layout:
   Models or a profile on Writing, opens in a `SidePanel` in the page's
   `overlay`: it slides in over the right of the page, a scrim covers the
   rest, Tab stays inside (`FocusTrap`, which the dialog uses too), and
-  Escape, its close button and the scrim close it; while it fades out, a
-  press goes to the page. One is open at a time,
+  Escape, its close button and the scrim close it; while it slides out,
+  presses, hover and the wheel go to the page, even where it still lies. One is open at a time,
   and a search or link for a row in it opens the panel and lands on the
   row.
 - A long page with several sections, such as Writing, names them in

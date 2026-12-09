@@ -92,14 +92,15 @@ FocusScope {
 
     anchors.fill: parent
     visible: _shown || opacity > 0
+    // Once closing, nothing of it, scrim or card, takes a press, hover or
+    // wheel turn as it slides out: they go to the page under it.
+    enabled: _shown
     opacity: _shown ? 1 : 0
     Behavior on opacity { Ease { duration: panel._shown ? Theme.base : Theme.fast } }
     Keys.onEscapePressed: close()
     FocusTrap { id: trap; scope: card }
 
-    // Once closing, the scrim fades without taking presses, so the first
-    // press on the page lands there.
-    PointerShield { anchors.fill: parent; enabled: panel._shown; color: Theme.scrim; around: card; onCloseRequested: panel.close() }
+    PointerShield { anchors.fill: parent; color: Theme.scrim; around: card; onCloseRequested: panel.close() }
 
     Item {
         id: card

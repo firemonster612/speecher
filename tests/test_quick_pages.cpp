@@ -3930,6 +3930,81 @@ private slots:
         QTRY_VERIFY(menuOpened());
     }
 
+    void aPressOnWhatAClosingPanelCoversReachesThePage_data()
+    {
+        QTest::addColumn<QString>("closeBy");
+        QTest::newRow("escape") << QStringLiteral("escape");
+        QTest::newRow("close button") << QStringLiteral("close button");
+        QTest::newRow("press beside") << QStringLiteral("press beside");
+    }
+
+    // A press right after a service's panel closes, on a control of the page
+    // that a control of the sliding panel still covers, reaches the page:
+    // Use on Groq's model puts it first at the first press.
+    void aPressOnWhatAClosingPanelCoversReachesThePage()
+    {
+        QFETCH(QString, closeBy);
+        const QString groq = QStringLiteral("groq");
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("claude")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QVERIFY(saveCloudKey(main, groq));
+        // Short enough that the page scrolls Use as high as the key field.
+        main->resize(1100, 600);
+        QQuickItem *panel = openServicePanel(main, navigation, groq);
+        QVERIFY(panel);
+        QQuickItem *use = nullptr;
+        QTRY_VERIFY((use = [&]() -> QQuickItem * {
+            for (QList<QQuickItem *> items{main->contentItem()}; !items.isEmpty();) {
+                QQuickItem *item = items.takeLast();
+                items += item->childItems();
+                if (item->isVisible() && item->objectName().startsWith(QLatin1String("modelRow_model:speech/groq"))) {
+                    QQuickItem *action = findItem(item, QStringLiteral("modelAction"));
+                    if (action && action->isVisible()) {
+                        return action;
+                    }
+                }
+            }
+            return nullptr;
+        }()) != nullptr);
+        // The page, which lies still under the panel, is scrolled to put Use
+        // under the panel's key field, which would take a press there.
+        QQuickItem *page = findItem(main->contentItem(), QStringLiteral("modelsPage"));
+        QQuickItem *pageScroll = findItem(page, QStringLiteral("pageScroll"));
+        QQuickItem *key = findItem(panel, QStringLiteral("cloudKeyField"));
+        QVERIFY(pageScroll && key);
+        letSettle();
+        pageScroll->setProperty("contentY", pageScroll->property("contentY").toReal() + use->mapToScene(QPointF(0, use->height() / 2)).y()
+                                                - key->mapToScene(QPointF(0, key->height() / 2)).y());
+        letSettle();
+        const QPointF at = use->mapToScene(QPointF(use->width() / 2, use->height() / 2));
+        QVERIFY2(key->contains(key->mapFromScene(at)), qPrintable(QStringLiteral("Use at %1,%2 is not under the key field at %3,%4 %5x%6")
+                                                                      .arg(at.x()).arg(at.y())
+                                                                      .arg(key->mapToScene(QPointF()).x()).arg(key->mapToScene(QPointF()).y())
+                                                                      .arg(key->width()).arg(key->height())));
+
+        if (closeBy == QLatin1String("escape")) {
+            QTest::keyClick(main, Qt::Key_Escape);
+        } else if (closeBy == QLatin1String("close button")) {
+            QQuickItem *close = findItem(panel, QStringLiteral("sidePanelClose"));
+            QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, close->mapToScene(QPointF(close->width() / 2, close->height() / 2)).toPoint());
+        } else {
+            QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, pageScroll->mapToScene(QPointF(40, pageScroll->height() / 2)).toPoint());
+        }
+        QVERIFY(!panel->property("shown").toBool());
+        QVERIFY2(panel->isVisible() && panel->opacity() > 0, "the panel has faded before the press");
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, at.toPoint());
+        QTRY_COMPARE(controller.settings()->snapshot().speech.services.order.value(0), groq);
+        QVERIFY(!key->hasActiveFocus());
+    }
+
     // Remove service's question comes into the panel's view as it opens, in
     // a window too short to show the panel whole.
     void aCloudServicesRemoveQuestionComesIntoView()
