@@ -497,6 +497,18 @@ qreal wheelBy(QQuickWindow *window, QQuickItem *view, qreal distance)
     return view->property("contentY").toReal() - from;
 }
 
+// Turns a mouse wheel notches at the scene point at in window, down for a
+// positive count, then waits for what it moves to settle.
+void wheelAt(QQuickWindow *window, QPointF at, int notches)
+{
+    for (int i = 0; i < std::abs(notches); ++i) {
+        QWheelEvent wheel(at, window->mapToGlobal(at), {}, {0, notches > 0 ? -120 : 120}, Qt::NoButton, Qt::NoModifier,
+                          Qt::NoScrollPhase, false);
+        QGuiApplication::sendEvent(window, &wheel);
+    }
+    letSettle();
+}
+
 // Whether item shows whole in view's height.
 bool insideView(QQuickItem *item, QQuickItem *view)
 {
@@ -5860,6 +5872,104 @@ private slots:
             QVERIFY2(now == kept || (now == kept - 1 && !controller.history()->entry(id)),
                      qPrintable(QStringLiteral("%1: another entry than %2 went").arg(how).arg(id)));
         }
+    }
+
+    // A menu opened from a scrolling page closes when the wheel scrolls the
+    // page under it, rather than ride off with its row and park at the edge
+    // of the window. A wheel turned over a menu stays with the menu: a long
+    // one's list scrolls and the page under it does not, nor does a short
+    // one's.
+    void aMenuClosesWhenThePageScrollsUnderIt()
+    {
+        ApplicationController controller(true);
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        main->resize(1100, 600);
+        QTRY_COMPARE(main->height(), 600);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *view = openListPage(main, navigation, QStringLiteral("history"));
+        QVERIFY(view);
+        QVERIFY(wheelBy(main, view, view->height() * 3) > view->height() * 2);
+        const auto contentY = [](QQuickItem *flickable) { return flickable->property("contentY").toReal(); };
+        const auto centre = [](QQuickItem *item) { return item->mapToScene(item->boundingRect().center()); };
+
+        // The More of a row in the middle of the view.
+        QQuickItem *more = nullptr;
+        for (QList<QQuickItem *> items{view}; !items.isEmpty();) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            const qreal y = item->mapToItem(view, QPointF()).y();
+            if (item->isVisible() && item->property("tooltip") == QStringLiteral("More") && y > view->height() * 0.4
+                && (!more || y < more->mapToItem(view, QPointF()).y())) {
+                more = item;
+            }
+        }
+        QVERIFY(more);
+        const auto openMenu = [&]() -> QObject * {
+            QTest::mouseMove(main, centre(more).toPoint());
+            QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, centre(more).toPoint());
+            QObject *menu = nullptr;
+            const bool opened = QTest::qWaitFor([&] {
+                for (QObject *object : more->findChildren<QObject *>()) {
+                    if (object->inherits("QQuickPopup") && !object->inherits("QQuickToolTip")) {
+                        menu = object;
+                    }
+                }
+                return menu && menu->property("opened").toBool();
+            });
+            return opened ? menu : nullptr;
+        };
+        QObject *menu = openMenu();
+        QVERIFY(menu);
+
+        // Over the menu, which has nothing to scroll.
+        auto *panel = menu->property("background").value<QQuickItem *>();
+        qreal before = contentY(view);
+        wheelAt(main, centre(panel), 2);
+        QCOMPARE(contentY(view), before);
+        QVERIFY(menu->property("opened").toBool());
+
+        // Over the page beside it.
+        wheelAt(main, view->mapToScene(QPointF(view->width() * 0.3, view->height() * 0.5)), 2);
+        QVERIFY(contentY(view) > before);
+        QTRY_VERIFY2(!menu->property("opened").toBool(),
+                     qPrintable(QStringLiteral("the menu is still open, at %1").arg(panel->mapToScene(QPointF()).y())));
+
+        // A long menu, the Spoken language's on Models.
+        navigation->go(QStringLiteral("models"));
+        QQuickItem *select = nullptr;
+        QTRY_VERIFY((select = findItem(main->contentItem(), QStringLiteral("languageSelect_spokenLanguage"))) && select->isVisible());
+        letSettle();
+        QQuickItem *page = select;
+        while (page && page->objectName() != QLatin1String("pageScroll")) {
+            page = page->parentItem();
+        }
+        QVERIFY(page);
+        auto *popover = select->findChild<QObject *>(QStringLiteral("languagePopover"));
+        QVERIFY(popover);
+        auto *rows = popover->findChild<QQuickItem *>(QStringLiteral("languageRows"));
+        QVERIFY(rows);
+        QTest::mouseMove(main, centre(select).toPoint());
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, centre(select).toPoint());
+        QTRY_VERIFY(popover->property("opened").toBool());
+        letSettle();
+        before = contentY(page);
+        const qreal listFrom = contentY(rows);
+        wheelAt(main, centre(rows), 2);
+        QVERIFY(contentY(rows) > listFrom);
+        // Past the list's top.
+        wheelAt(main, centre(rows), -6);
+        QCOMPARE(contentY(page), before);
+        QVERIFY(popover->property("opened").toBool());
+        wheelAt(main, page->mapToScene(QPointF(page->width() * 0.1, page->height() * 0.5)), 1);
+        QVERIFY(contentY(page) != before);
+        QTRY_VERIFY(!popover->property("opened").toBool());
     }
 
     // Tab goes from the control above a long list's rows to the first row

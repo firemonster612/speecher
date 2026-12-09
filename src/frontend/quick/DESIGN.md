@@ -835,7 +835,7 @@ Actions and menus:
 
 - `Button { variant; size; iconName; trailingIcon; trailing; busy; tooltip }`, `IconButton { iconName; tooltip }`, `TextLink { text; iconName; variant; quiet }` for a link in a line of text; `quiet` is secondary ink rather than pencil, for a page's path in its title. `LinkedText { plainText; link; activated() }` is a Txt with one part of it a link (Tab reaches it, and a click goes no further than the link). `trailing` ends the button with an item, such as the `KeyCombo { size: "small" }` of its key.
 - `CopyButton { text; tooltip; copiedText; copied() }`: icon-only without text; the caller copies on `copied`.
-- `Menu { items; currentId; minWidth; picked(id) }`: a menu declared inside what opens it, as wide as its items need and at least `minWidth`. It closes when the item it is declared in is hidden, as a long list's row is when the list sets it aside for another entry. `MenuButton { label; items; confirm(text) }` is a Button with one. `MenuItem` (an icon or a language's `flagCode`) and `MenuPopup` are their parts, shared with Select and LanguagePopover.
+- `Menu { items; currentId; minWidth; picked(id) }`: a menu declared inside what opens it, as wide as its items need and at least `minWidth`. It closes when the item it is declared in is hidden, as a long list's row is when the list sets it aside for another entry, and when the page that item lies in scrolls under it, as desktop menus do. A wheel turned over an open menu scrolls its list, never the page; turned anywhere else it scrolls the page, which closes the menu. A Select's menu and a LanguagePopover do the same. `MenuButton { label; items; confirm(text) }` is a Button with one. `MenuItem` (an icon or a language's `flagCode`) and `MenuPopup` are their parts, shared with Select and LanguagePopover.
 
 Status and feedback:
 
@@ -858,6 +858,7 @@ Pictures of speech:
 Helpers:
 
 - `Grow on implicitHeight {}`: a size that eases once laid out.
+- `ScrollWatch { item; active; scrolled() }`: says when the page item lies in (the nearest Flickable) scrolls while active, which closes a menu opened from item.
 - `ScrollBar { persistent }`: `T.ScrollBar.vertical` on a scrolling view. It shows while scrolling; `persistent` keeps a narrow one in view, as `Select` and `Menu` lists do, and their rows end its `gutter` before it.
 - `Caret { edit }`: the blinking pencil caret after a TextEdit's last character, declared inside the edit.
 - `RichText.escape(s)`: text made safe to put in rich text, before adding markup.
