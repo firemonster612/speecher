@@ -30,9 +30,15 @@ Column {
     readonly property var columns: ({ ratings: rows.some(r => !!r.bars),
                                       languages: rows.some(r => r.languages.length > 0 || !!r.languagesText),
                                       size: rows.some(r => r.sizeBytes > 0) })
-    // Every row takes the narrow layout once any row's name would not fit
-    // beside the columns, at the window's width.
-    readonly property bool narrow: Array.from(list.contentItem.children).some(r => (r as ModelRow)?.cramped === true)
+    // The widest name and tag among the rows, from which every row takes
+    // the narrow layout once it would not fit beside the columns. Measured
+    // from the rows' values, not from the rows the list has built, which
+    // follow the list's height and so the rows' own.
+    readonly property real widestName: {
+        let widest = 0
+        for (let i = 0; i < names.count; ++i) widest = Math.max(widest, names.itemAt(i)?.width ?? 0)
+        return widest
+    }
     // This computer's speech, whose models this build may not run.
     readonly property bool computerSpeech: info.panel === "computer" && role === "speech"
 
@@ -93,6 +99,20 @@ Column {
         }
     }
 
+    // Each row's name and tag, set as ModelRow sets them, never shown.
+    Repeater {
+        id: names
+        model: group.rows
+        Item {
+            id: measure
+            required property var modelData
+            visible: false
+            width: rowName.implicitWidth + (rowTag.text ? rowTag.implicitWidth + Theme.space2 : 0)
+            Txt { id: rowName; text: measure.modelData.name; variant: "label"; strong: true }
+            Txt { id: rowTag; text: ModelsCatalog.rowTag(group.role, measure.modelData); variant: "small" }
+        }
+    }
+
     // What This computer's ratings, speeds and fits are measured against.
     Txt {
         objectName: "computerRatedFor"
@@ -117,7 +137,7 @@ Column {
                 entry: list.entry(key)
                 role: group.role
                 columns: group.columns
-                narrow: group.narrow
+                widestName: group.widestName
                 first: index === 0
                 onPanelRequested: group.panelRequested()
                 onLanguagesRequested: (at, codes) => group.languagesRequested(at, codes)

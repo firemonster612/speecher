@@ -14,8 +14,9 @@ import Speecher.App
 // other reads Use, or Download and use, or Check sign-in and use, a
 // download's progress while one runs. In a narrow row the name takes the
 // whole width, the ratings go on the line under it, and the action under the
-// note. Its group decides which cells it shows and whether it is narrow, so
-// a group's rows line up.
+// note. Its group decides which cells it shows and hands it the widest name
+// among its rows, from which every row goes narrow alike, so a group's rows
+// line up.
 Item {
     id: row
 
@@ -24,8 +25,8 @@ Item {
     // { ratings, languages, size }: the cells the group's rows show, empty
     // where this row has no value.
     required property var columns
-    // Narrow, set by the group for all its rows at once.
-    required property bool narrow
+    // The widest name and tag of the group's rows (ServiceGroup.widestName).
+    required property real widestName
     property bool first: false
     // Fix, and Set up for a server or runner, open the service's panel.
     signal panelRequested()
@@ -56,8 +57,7 @@ Item {
         : waiting && pending.job === "signIn" ? "checking"
         : tooLarge ? "tooLarge" : "button"
     readonly property var _actions: ["button", "inUse", "cantRun", "progress", "checking", "tooLarge"]
-    readonly property string tag: chosen && place > 0 ? t.backup(place)
-        : entry.local && Models.suggestedModel === entry.model || entry.pull ? ModelText.suggested : ""
+    readonly property string tag: ModelsCatalog.rowTag(role, entry)
 
     // The menu: what else can be done with it here.
     readonly property var menuItems: {
@@ -93,10 +93,10 @@ Item {
     // The action column's width in a wide row, a constant so the switch
     // to narrow doesn't move it.
     readonly property int _wideActionWidth: 160 + Theme.space1 + 28
-    readonly property int _nameWidth: name.implicitWidth + (tagText.visible ? tagText.implicitWidth + Theme.space2 : 0)
-    // Whether this row's name and tag would not fit beside the facts and
-    // the action, which makes its group narrow.
-    readonly property bool cramped: width - Theme.rowInset * 2 - _factsWidth - _wideActionWidth - Theme.space4 < Math.max(240, _nameWidth)
+    // Narrow once the group's widest name and tag would not fit beside the
+    // facts and the action. It follows from the width and the names alone,
+    // never from a row's height, which follows from it.
+    readonly property bool narrow: width - Theme.rowInset * 2 - _factsWidth - _wideActionWidth - Theme.space4 < Math.max(240, widestName)
 
     // The name column, or the ratings beside it where they are taller.
     readonly property real _contentHeight: Math.max(body.height, narrow || !hasFacts ? 0 : facts.height)

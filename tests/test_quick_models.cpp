@@ -920,7 +920,7 @@ private slots:
              {QStringLiteral("columns"), QVariantMap{{QStringLiteral("ratings"), false},
                                                      {QStringLiteral("languages"), false},
                                                      {QStringLiteral("size"), false}}},
-             {QStringLiteral("narrow"), false},
+             {QStringLiteral("widestName"), 0},
              {QStringLiteral("entry"), QVariantMap{{QStringLiteral("key"), QStringLiteral("model:speech/local/") + id},
                                                    {QStringLiteral("service"), QStringLiteral("local")},
                                                    {QStringLiteral("model"), id},

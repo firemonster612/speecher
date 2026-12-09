@@ -105,6 +105,13 @@ QtObject {
     function _stateWords(g, p) {
         return g.panel === "servers" && p.state === "checkFailed" ? ModelText.connectionFailed : ModelText.status(p)
     }
+    // The tag beside a catalog row's name: its place as a backup, or
+    // Suggested; ModelRow shows it and ServiceGroup measures it.
+    function rowTag(role, entry) {
+        const place = ModelText.order(role).indexOf(entry.service)
+        if (place > 0 && ModelText.entryModel(role, entry.service) === entry.model) return words.backup(place)
+        return entry.local && Models.suggestedModel === entry.model || entry.pull ? ModelText.suggested : ""
+    }
     // What a job's order says of a group's service in its panel: "Speech to
     // text: Parakeet 0.6B, in use", or that none of its models is used.
     function usedFor(role, groupId) {
