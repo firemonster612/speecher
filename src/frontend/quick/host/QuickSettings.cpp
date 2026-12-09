@@ -470,12 +470,11 @@ void QuickSettings::set(const QString &id, const QVariant &value)
     });
 }
 
-void QuickSettings::setCloudAddress(const QString &id, const QString &address)
+QString QuickSettings::setCloudAddress(const QString &id, const QString &address)
 {
     const QString refusal = address.trimmed().isEmpty() ? QString() : cloudAddressRefusal(address);
-    setError(QStringLiteral("cloudAddresses.") + id, refusal);
     if (!refusal.isEmpty()) {
-        return;
+        return refusal;
     }
     QVariantMap addresses = m_values.value(QStringLiteral("cloudAddresses")).toMap();
     if (address.trimmed().isEmpty()) {
@@ -484,6 +483,7 @@ void QuickSettings::setCloudAddress(const QString &id, const QString &address)
         addresses.insert(id, address);
     }
     set(QStringLiteral("cloudAddresses"), addresses);
+    return {};
 }
 
 void QuickSettings::startDraft(const QStringList &ids)

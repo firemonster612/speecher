@@ -2781,6 +2781,50 @@ private slots:
         QCOMPARE(panel->property("status").toString(), QStringLiteral("No API key"));
     }
 
+    // A refused address's reason belongs to the text it was about: it goes
+    // when the text changes, and when the panel closes.
+    void aRefusedAddressSaysWhyOnlyUntilItsTextGoes()
+    {
+        ApplicationController controller(true);
+        QuickSettings(&controller).set(QStringLiteral("speechServices"),
+                                       test::serviceOrder({QStringLiteral("azure-speech")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *panel = nullptr;
+        QQuickItem *address = nullptr;
+        QQuickItem *addressRow = nullptr;
+        const auto open = [&] {
+            panel = openServicePanel(main, navigation, QStringLiteral("azure-speech"));
+            return panel && (address = findItem(panel, QStringLiteral("cloudAddressField"))) && address->isVisible()
+                && (addressRow = findItem(panel, QStringLiteral("cloudAddress")));
+        };
+        const auto type = [&](const QString &text) {
+            address->setProperty("text", text);
+            QMetaObject::invokeMethod(address, "editingFinished");
+        };
+        const auto refused = [&] { return addressRow->property("help").toString().startsWith(QStringLiteral("Use an https://")); };
+        QTRY_VERIFY(open());
+        const QString help = addressRow->property("help").toString();
+
+        type(QStringLiteral("http://mine.cognitiveservices.azure.com"));
+        QTRY_VERIFY(refused());
+        address->setProperty("text", QStringLiteral("https://mine"));
+        QCOMPARE(addressRow->property("help").toString(), help);
+
+        type(QStringLiteral("http://mine.cognitiveservices.azure.com"));
+        QTRY_VERIFY(refused());
+        QMetaObject::invokeMethod(panel, "close");
+        QTRY_VERIFY(!panel->property("shown").toBool());
+        QTRY_VERIFY(open());
+        QCOMPARE(addressRow->property("help").toString(), help);
+    }
+
     // Remove service asks in place first, then deletes the key and takes
     // the service out of the order, which keeps a service. While setup's
     // draft is open it is not offered, as the draft would keep only the

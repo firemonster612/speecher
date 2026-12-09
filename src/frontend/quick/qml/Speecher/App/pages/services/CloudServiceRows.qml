@@ -92,11 +92,12 @@ Column {
         width: parent.width
         sourceComponent: rows.service.needsAddress ? addressNeeded : addressOptional
     }
-    // Why Settings refused the address typed, in place of the help.
+    // Why Settings refused the address typed, in place of the help, until
+    // the text changes.
     component AddressRow: SettingRow {
         id: addressRow
         property string note
-        readonly property string refusal: Settings.errors["cloudAddresses." + rows.serviceId] || ""
+        property string refusal: ""
         property alias placeholder: address.placeholderText
         objectName: "cloudAddress"
         title: rows.t.address
@@ -105,10 +106,11 @@ Column {
             id: address
             objectName: "cloudAddressField"
             text: rows.service.address
+            onTextChanged: addressRow.refusal = ""
             onEditingFinished: {
                 if (text.trim() === rows.service.address)
                     return
-                Settings.setCloudAddress(rows.serviceId, text.trim())
+                addressRow.refusal = Settings.setCloudAddress(rows.serviceId, text.trim())
                 if (!addressRow.refusal)
                     text = Qt.binding(() => rows.service.address)
             }
