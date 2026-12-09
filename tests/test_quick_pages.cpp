@@ -4063,9 +4063,18 @@ private slots:
             const qreal from = view->property("contentY").toReal();
             return std::clamp(from + by, top, end) - from;
         };
-        const QList<QQuickItem *> controls = shownIn(panelView->parentItem(), [](QQuickItem *item) {
-            return item->isEnabled() && item->activeFocusOnTab() && (item->acceptedMouseButtons() & Qt::LeftButton);
-        });
+        // The panel's controls that take a press, once it has laid them out:
+        // a slow machine shows the panel before its content has a size.
+        const auto pressable = [&] {
+            QList<QQuickItem *> found = shownIn(panelView->parentItem(), [](QQuickItem *item) {
+                return item->isEnabled() && item->activeFocusOnTab() && (item->acceptedMouseButtons() & Qt::LeftButton);
+            });
+            found.removeIf([&](QQuickItem *item) { return sceneRect(item).width() < 4 || sceneRect(item).height() < 4; });
+            return found;
+        };
+        QTRY_VERIFY(panelView->property("contentHeight").toReal() > 0 && pressable().size() >= 2);
+        letSettle();
+        const QList<QQuickItem *> controls = pressable();
         // The page is a list, whose rows above Use can turn out taller or
         // shorter than it guessed as they are built, so Use lands elsewhere
         // than it was scrolled to: it is measured again and brought back.
@@ -4093,10 +4102,10 @@ private slots:
                     break;
                 }
             }
-            QVERIFY2(cover, qPrintable(QStringLiteral("no control of the panel can lie over Use at %1,%2 %3x%4, the page scrolling %5 to %6 and the panel %7 to %8")
+            QVERIFY2(cover, qPrintable(QStringLiteral("none of the panel's %9 controls can lie over Use at %1,%2 %3x%4, the page scrolling %5 to %6 and the panel %7 to %8")
                                            .arg(useFrom.x()).arg(useFrom.y()).arg(useFrom.width()).arg(useFrom.height())
                                            .arg(range(pageScroll).first).arg(range(pageScroll).second)
-                                           .arg(range(panelView).first).arg(range(panelView).second)));
+                                           .arg(range(panelView).first).arg(range(panelView).second).arg(controls.size())));
             letSettle();
         }
         QTRY_VERIFY((use = findUse()) != nullptr);
