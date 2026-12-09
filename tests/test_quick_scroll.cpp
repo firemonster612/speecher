@@ -26,6 +26,8 @@
 #include <QRegularExpression>
 #include <QSGRendererInterface>
 #include <QScopeGuard>
+#include <QSettings>
+#include <QSignalSpy>
 #include <QTest>
 #include <QWheelEvent>
 #ifdef Q_OS_LINUX
@@ -44,6 +46,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <optional>
 
 #ifdef Q_OS_LINUX
 struct sqlite3;
@@ -619,14 +622,52 @@ private slots:
             QTRY_COMPARE(count(QStringLiteral("pageScroll")).first, 1);
             letSettle();
         };
+        // Every stored setting by key, to name what a save changed.
+        const auto stored = [&controller] {
+            QSettings &file = controller.settings()->raw();
+            QMap<QString, QVariant> values;
+            for (const QString &key : file.allKeys()) {
+                values.insert(key, file.value(key));
+            }
+            return values;
+        };
         for (const char *name : {"home", "history", "writing", "models", "vocabulary"}) {
             const QString page = QString::fromLatin1(name);
             open(page == u"home" ? QStringLiteral("writing") : QStringLiteral("home"));
             const quint64 before = controller.settings()->snapshotsRead();
+            const QMap<QString, QVariant> storedBefore = stored();
+            QSignalSpy saves(controller.settings(), &SettingsStore::snapshotApplied);
+            // The reads by the time the first frame with the page in it starts.
+            std::optional<quint64> byFirstFrame;
+            const QMetaObject::Connection firstFrame = connect(main, &QQuickWindow::afterAnimating, this, [&] {
+                if (!byFirstFrame && count(QStringLiteral("pageScroll")).first == 1) {
+                    byFirstFrame = controller.settings()->snapshotsRead() - before;
+                }
+            });
             open(page);
-            // Models measured 9, the others at most 4.
-            QVERIFY2(controller.settings()->snapshotsRead() - before <= 20,
-                     qPrintable(page + QStringLiteral(": ") + QString::number(controller.settings()->snapshotsRead() - before)));
+            disconnect(firstFrame);
+            const quint64 reads = controller.settings()->snapshotsRead() - before;
+            const QMap<QString, QVariant> storedAfter = stored();
+            QStringList changedGroups;
+            QSet<QString> keys(storedBefore.keyBegin(), storedBefore.keyEnd());
+            keys.unite(QSet<QString>(storedAfter.keyBegin(), storedAfter.keyEnd()));
+            for (const QString &key : std::as_const(keys)) {
+                const QString group = key.section(u'/', 0, 0);
+                if (storedBefore.value(key) != storedAfter.value(key) && !changedGroups.contains(group)) {
+                    changedGroups.append(group);
+                }
+            }
+            // On Linux Models measured 7 and the others none. The message
+            // says when the reads came and whether anything saved, for a
+            // count only a macOS or Windows runner reaches.
+            QVERIFY2(reads <= 20,
+                     qPrintable(QStringLiteral("%1: %2 reads, %3 by its first frame and the rest while it settled; "
+                                               "%4 saves, changing [%5]")
+                                    .arg(page)
+                                    .arg(reads)
+                                    .arg(byFirstFrame ? QString::number(*byFirstFrame) : QStringLiteral("no frame"))
+                                    .arg(saves.count())
+                                    .arg(changedGroups.join(u", "))));
         }
         // The benchmark measured 22 rows and 4,800 items in a 640 px view.
         const auto [rows, items] = count(QStringLiteral("vocab:"));
