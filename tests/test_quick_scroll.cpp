@@ -2,6 +2,7 @@
 // on disk and a long Vocabulary: short guards that fail when rows stop being
 // reused or cost more than they did, and a long benchmark that prints its
 // timings (SPEECHER_SCROLL_BENCH).
+#include "common/test_local_setup.h"
 #include "common/test_quick_windows.h"
 #include "common/test_suites.h"
 
@@ -587,6 +588,14 @@ private slots:
             }
             return true;
         }));
+        // Writing and Models probe the hardware once. The answer saves the
+        // suggested model, which every page's backend then reads: about 19
+        // reads, counted against whichever page is open when it lands. Metal
+        // takes about 45 s to answer on a macOS runner, so the answer is known
+        // here and the probe never runs.
+        HardwareProfile hardware;
+        hardware.systemRamBytes = hardware.availableRamBytes = 16ULL << 30;
+        LocalSetupTestAccess::setHardware(*controller.localSetup(), hardware);
         TrayIcon tray(&controller);
         QuickFrontEnd ui(&controller, &tray);
         ui.showMainWindow();
