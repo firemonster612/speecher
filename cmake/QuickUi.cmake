@@ -50,7 +50,14 @@ endfunction()
 speecher_add_qml_module(speecher_quick_theme Speecher.Theme "${SPEECHER_QUICK_DIR}/qml/Speecher/Theme")
 speecher_add_qml_module(speecher_quick_demo Speecher.Demo "${SPEECHER_QUICK_DIR}/qml/Speecher/Demo")
 speecher_add_qml_module(speecher_quick_wording Speecher.Wording "${SPEECHER_QUICK_DIR}/qml/Speecher/Wording")
-speecher_add_qml_module(speecher_quick_controls Speecher.Controls "${SPEECHER_QUICK_DIR}/qml/Speecher/Controls")
+# ShownOrder stacks a list's rows as it shows them, which only C++ can.
+speecher_add_qml_module(speecher_quick_controls Speecher.Controls "${SPEECHER_QUICK_DIR}/qml/Speecher/Controls"
+  SOURCES
+    "${SPEECHER_QUICK_DIR}/host/ShownOrder.cpp"
+    "${SPEECHER_QUICK_DIR}/host/ShownOrder.h"
+  LIBRARIES Qt6::Quick
+)
+target_include_directories(speecher_quick_controls PRIVATE "${SPEECHER_QUICK_DIR}/host")
 speecher_add_qml_module(speecher_quick_app Speecher.App "${SPEECHER_QUICK_DIR}/qml/Speecher/App")
 # The popup's voice animation is C++ and a shader, for its cost per frame,
 # and the base of its window is C++, which the host follows.

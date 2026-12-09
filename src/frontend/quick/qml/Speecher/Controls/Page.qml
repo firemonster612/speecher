@@ -22,7 +22,8 @@ import Speecher.Theme
 // `required property int index`. The list keeps a row that scrolled away to
 // show another later: a row sets itself aside with Reuse.pooled on
 // ListView.onPooled, and resets what it holds with Reuse.reused on
-// ListView.onReused.
+// ListView.onReused. Tab goes through the rows in the order shown, from the
+// content above them to what lies under them.
 // The row with keyboard focus stays as it is: the list makes it current,
 // which focuses it, so a row is a FocusScope, giving focus back to the
 // control in it that had it. Given a KeyedRows, the list keeps its place as
@@ -258,7 +259,7 @@ Item {
     // built ahead, and a menu gives focus back to the row it deleted, whose
     // index is -1. The list makes that index current, and focus goes to the
     // row it holds there, or to the current row, or else to the list. What
-    // focus moves to in a row, as by Tab, comes into view; focus that only
+    // focus moves to in the list, as by Tab, comes into view; focus that only
     // comes back to it, as when the window is active again, leaves the list
     // where the person scrolled it.
     Connections {
@@ -271,16 +272,22 @@ Item {
         const moved = !!focused && focused !== page.Window.contentItem && focused !== _lastFocused
         if (moved) _lastFocused = focused
         const row = _focusedRow()
-        if (!row) return
-        if (row.index >= 0 && row.index < listView.count) listView.currentIndex = row.index
-        const current = listView.currentItem
-        if (current !== row) {
-            if (current) current.forceActiveFocus()
-            else row.focus = false
-        } else if (moved && !scrollTo.running) {
-            // reveal() already scrolls there.
-            _bringIntoView(focused)
+        if (row) {
+            if (row.index >= 0 && row.index < listView.count) listView.currentIndex = row.index
+            const current = listView.currentItem
+            if (current !== row) {
+                if (current) current.forceActiveFocus()
+                else row.focus = false
+                return
+            }
         }
+        // reveal() already scrolls there.
+        if (moved && !scrollTo.running && _inList(focused)) _bringIntoView(focused)
+    }
+    function _inList(item) {
+        for (; item; item = item.parent)
+            if (item === listView.contentItem) return true
+        return false
     }
     // Scrolls the list the least that shows item whole, or its top when
     // it is taller than the view.
@@ -316,6 +323,8 @@ Item {
             if (listView.currentIndex >= first && listView.currentIndex <= last) listView.currentIndex = -1
         }
     }
+    // Tab goes through the list in the order it stacks what it built.
+    ShownOrder { list: page.showsList ? listView : null }
     // Over the page and its scroll bar, so what lies here stays put while
     // the page scrolls under it.
     Item {

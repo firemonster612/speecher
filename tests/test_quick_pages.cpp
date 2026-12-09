@@ -4854,6 +4854,60 @@ private slots:
         }
     }
 
+    // Tab goes from the control above a long list's rows to the first row
+    // in view and on down through the rows, in History and Vocabulary, and
+    // Shift+Tab goes back the same way, never out of the page between.
+    void tabGoesThroughTheRowsInTheOrderShown()
+    {
+        ApplicationController controller(true);
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        for (const auto &[pageId, searchName] : {std::pair{QStringLiteral("history"), QStringLiteral("historySearch")},
+                                                 std::pair{QStringLiteral("vocabulary"), QStringLiteral("vocabularySearch")}}) {
+            QQuickItem *view = openListPage(main, navigation, pageId);
+            QVERIFY(view);
+            // Where focus is: the index of the row it is in, -1 above the
+            // rows, or -2 anywhere else.
+            const auto place = [&] {
+                const auto *rows = view->property("contentItem").value<QQuickItem *>();
+                QQuickItem *item = main->activeFocusItem();
+                while (item && item->parentItem() != rows) {
+                    item = item->parentItem();
+                }
+                if (item && item == view->property("headerItem").value<QQuickItem *>()) {
+                    return -1;
+                }
+                return item && item != view->property("footerItem").value<QQuickItem *>() ? item->property("index").toInt() : -2;
+            };
+            QQuickItem *search = findItem(main->contentItem(), searchName);
+            QVERIFY(search);
+            QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, search->mapToScene(search->boundingRect().center()).toPoint());
+            QList<int> stops{place()};
+            while (stops.size() < 40 && stops.last() < 3) {
+                QTest::keyClick(main, Qt::Key_Tab);
+                stops.append(place());
+            }
+            QString seen;
+            for (int stop : stops) {
+                seen += QString::number(stop) + u' ';
+            }
+            const auto firstRow = std::ranges::find_if(stops, [](int stop) { return stop >= 0; });
+            QVERIFY2(firstRow != stops.end() && *firstRow == 0, qPrintable(pageId + u": " + seen));
+            QVERIFY2(!stops.contains(-2) && std::ranges::is_sorted(stops), qPrintable(pageId + u": " + seen));
+            for (qsizetype i = stops.size() - 2; i >= 0; --i) {
+                QTest::keyClick(main, Qt::Key_Backtab);
+                QVERIFY2(place() == stops.at(i), qPrintable(QStringLiteral("%1, Shift+Tab to stop %2 of %3").arg(pageId).arg(i).arg(seen)));
+            }
+        }
+    }
+
     // Tab, Shift+Tab and History's Down bring what they focus in a row
     // into view, in History and Vocabulary, while a row that only keeps
     // focus as the wheel scrolls it away stays where the wheel leaves it.
@@ -4899,11 +4953,17 @@ private slots:
             QVERIFY(wheelBy(main, view, view->height() * 2) > view->height());
             QCOMPARE(main->activeFocusItem(), focused);
             QVERIFY2(!insideView(focused, view), qPrintable(pageId));
+            // Shift+Tab goes to what shows before it, the row above or the
+            // controls above the rows, and shows that.
             QTest::keyClick(main, Qt::Key_Backtab);
             QVERIFY(main->activeFocusItem() != focused);
             QTRY_VERIFY2(insideView(main->activeFocusItem(), view), qPrintable(pageId));
-            // History's Down moves to the next row, and shows it.
+            // History's Down moves from a row to the next row, and shows it.
             if (pageId == u"history") {
+                if (!inRow(view, main->activeFocusItem())) {
+                    QTest::keyClick(main, Qt::Key_Tab);
+                }
+                QTRY_VERIFY(inRow(view, main->activeFocusItem()));
                 focused = main->activeFocusItem();
                 QVERIFY(wheelBy(main, view, view->height() * 2) > view->height());
                 QTest::keyClick(main, Qt::Key_Down);
