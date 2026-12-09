@@ -485,6 +485,88 @@ void forgetRecordings(ApplicationController &controller)
 
 } // namespace
 
+// From where it starts, a record of the watched properties each time any of
+// them changes, and of each frame window draws if given one, with
+// milliseconds since the start. A test that has failed by the time it goes
+// prints it: for steps that fail only on macOS or Windows CI, where nothing
+// else says why.
+class PropertyTrace : public QObject {
+    Q_OBJECT
+
+public:
+    struct Watched {
+        QString name;
+        QObject *object;
+        const char *property;
+    };
+
+    explicit PropertyTrace(QList<Watched> watched, QQuickWindow *window = nullptr)
+        : m_watched(std::move(watched))
+    {
+        m_clock.start();
+        const QMetaMethod record = metaObject()->method(metaObject()->indexOfSlot("record()"));
+        for (const Watched &w : std::as_const(m_watched)) {
+            if (w.object) {
+                const QMetaObject *meta = w.object->metaObject();
+                connect(w.object, meta->property(meta->indexOfProperty(w.property)).notifySignal(), this, record);
+            }
+        }
+        if (window) {
+            connect(window, &QQuickWindow::frameSwapped, this, [this] {
+                ++m_frames;
+                this->record();
+            });
+        }
+        this->record();
+    }
+    ~PropertyTrace() override
+    {
+        if (QTest::currentTestFailed()) {
+            for (const QString &line : std::as_const(m_lines)) {
+                qInfo().noquote() << "trace:" << line;
+            }
+        }
+    }
+
+private slots:
+    void record()
+    {
+        QStringList state;
+        if (m_frames >= 0) {
+            state << QStringLiteral("frame %1").arg(m_frames);
+        }
+        for (const Watched &w : std::as_const(m_watched)) {
+            state << w.name + QLatin1Char(' ') + (w.object ? w.object->property(w.property).toString() : QStringLiteral("gone"));
+        }
+        const QString line = state.join(QLatin1Char(' '));
+        if (line != m_last) {
+            m_lines << QStringLiteral("%1 ms: %2").arg(m_clock.elapsed()).arg(line);
+            m_last = line;
+        }
+    }
+
+private:
+    QList<Watched> m_watched;
+    int m_frames = -1;
+    QElapsedTimer m_clock;
+    QString m_last;
+    QStringList m_lines;
+};
+
+// What a press on a jump bar link does to its page: the link jumped to,
+// where the page is scrolled, its content's and its own height, whether it
+// is still scrolling to the section, and the link lit.
+QList<PropertyTrace::Watched> jumpWatched(QQuickItem *page, QQuickItem *bar)
+{
+    auto *scroll = page->property("flickable").value<QObject *>();
+    return {{QStringLiteral("jumped"), page, "_jumped"},
+            {QStringLiteral("contentY"), scroll, "contentY"},
+            {QStringLiteral("contentHeight"), scroll, "contentHeight"},
+            {QStringLiteral("height"), scroll, "height"},
+            {QStringLiteral("scrolling"), page->findChild<QObject *>(QStringLiteral("revealScroll")), "running"},
+            {QStringLiteral("lit"), bar, "currentIndex"}};
+}
+
 class QuickPagesTests : public QObject {
     Q_OBJECT
 
@@ -1789,10 +1871,25 @@ private slots:
         QQuickItem *edit = nullptr;
         QTRY_VERIFY((edit = findItem(main->contentItem(), QStringLiteral("speechEditOrder"))));
         QTest::qWait(kSettleMs);
+        // On Windows CI the order's Reveal was still shut and easing after
+        // Edit order: say frame by frame whether it eased at all, and to what.
+        QQuickItem *modelOrder = findItem(main->contentItem(), QStringLiteral("speechModelOrder"));
+        QVERIFY(modelOrder);
+        QQuickItem *reveal = modelOrder->parentItem()->parentItem();
+        QVERIFY(reveal->property("moving").isValid());
+        std::optional<PropertyTrace> trace(std::in_place,
+                                           QList<PropertyTrace::Watched>{{QStringLiteral("open"), reveal, "open"},
+                                                                         {QStringLiteral("moving"), reveal, "moving"},
+                                                                         {QStringLiteral("height"), reveal, "implicitHeight"},
+                                                                         {QStringLiteral("width"), reveal, "implicitWidth"},
+                                                                         {QStringLiteral("content"), modelOrder->parentItem(), "implicitHeight"},
+                                                                         {QStringLiteral("list"), modelOrder, "height"}},
+                                           main);
         QMetaObject::invokeMethod(edit, "clicked");
         QTest::qWait(kSettleMs);
-        dragFirstRowDown(main, findItem(main->contentItem(), QStringLiteral("speechModelOrder")));
+        dragFirstRowDown(main, modelOrder);
         QCOMPARE(controller.settings()->dictationSnapshot().speech.services.order, reordered);
+        trace.reset();
 
         useOrder();
         ui.showSetupAssistant(SetupAssistantPage::All);
@@ -3961,7 +4058,9 @@ private slots:
         const qreal restingTop = barTop();
         const int width = main->width();
         const auto end = [scroll] { return scroll->property("contentHeight").toReal() - scroll->height() + scroll->property("originY").toReal(); };
+        std::optional<PropertyTrace> trace;
         const auto jump = [&](int link) {
+            trace.emplace(jumpWatched(page, bar));
             QVERIFY(QMetaObject::invokeMethod(bar, "picked", Q_ARG(int, link)));
         };
 
@@ -4208,12 +4307,14 @@ private slots:
         scrollCardsTo(0);
         const QPointF onLink = link->mapToScene(QPointF(link->width() / 2, link->height() / 2));
         QVERIFY(unchosenCardAt(onLink));
+        std::optional<PropertyTrace> trace(std::in_place, jumpWatched(page, bar));
         QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, onLink.toPoint());
         QTRY_COMPARE(bar->property("currentIndex").toInt(), 2);
         QCOMPARE(cleanup(), before);
         // Still lit once the page settles.
         QTest::qWait(kSettleMs);
         QCOMPARE(bar->property("currentIndex").toInt(), 2);
+        trace.reset();
 
         // The page still scrolls with the pointer over the pinned bar (up:
         // the jump left it at its end), and the bar leaves the page's scroll
