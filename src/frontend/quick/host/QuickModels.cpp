@@ -201,19 +201,19 @@ QVariantMap cloudServiceEntry(const CloudSpeechService &service, const AppSettin
                               const ProviderReport &report, const QVariant &bars)
 {
     const CloudCheckFacts check = facts.cloudChecks.value(service.id);
+    // The models its check listed, by id, else the row's.
+    QList<CloudModel> offered;
+    for (const QString &id : check.models) {
+        offered.append({id, id});
+    }
+    if (offered.isEmpty()) {
+        offered = service.models;
+    }
     QVariantList models;
-    if (!check.models.isEmpty()) {
-        for (const QString &id : check.models) {
-            models.append(QVariantMap{{QStringLiteral("id"), id},
-                                      {QStringLiteral("label"), id},
-                                      {QStringLiteral("default"), id == service.defaultModel()}});
-        }
-    } else {
-        for (const CloudModel &model : service.models) {
-            models.append(QVariantMap{{QStringLiteral("id"), model.id},
-                                      {QStringLiteral("label"), model.label},
-                                      {QStringLiteral("default"), model.id == service.defaultModel()}});
-        }
+    for (const CloudModel &model : offered) {
+        models.append(QVariantMap{{QStringLiteral("id"), model.id},
+                                  {QStringLiteral("label"), model.label},
+                                  {QStringLiteral("default"), model.id == service.defaultModel()}});
     }
     const QVariantMap entry = providerEntry(report);
     return {
