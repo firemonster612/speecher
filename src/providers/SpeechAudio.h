@@ -7,7 +7,8 @@ namespace speecher {
 // The audio a speech provider takes, 16 kHz mono s16, and how fast a stream
 // sends audio that is already recorded.
 
-constexpr int kSpeechBytesPerSecond = 16000 * 2;
+constexpr int kSpeechSampleRateHz = 16000;
+constexpr int kSpeechBytesPerSecond = kSpeechSampleRateHz * 2;
 // 100 ms, the chunk size live capture sends.
 constexpr qsizetype kSpeechChunkBytes = kSpeechBytesPerSecond / 10;
 // One chunk every 12 ms, about 8.3 times real time, for a file or audio that

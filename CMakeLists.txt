@@ -455,6 +455,7 @@ set(SPEECHER_PROVIDER_HEADERS
   src/providers/PcmWav.h
   src/providers/AudioPieces.h
   src/providers/SpeechAudio.h
+  src/providers/SpeechUploadParts.h
   src/providers/ServerSentEvents.h
   src/providers/AnthropicApiRefiner.h
   src/providers/AnthropicAuthProvider.h

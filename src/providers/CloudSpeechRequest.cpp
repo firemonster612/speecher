@@ -5,6 +5,8 @@
 #include "core/settings/SpokenLanguages.h"
 #include "providers/EndpointRequest.h"
 #include "providers/PcmWav.h"
+#include "providers/SpeechAudio.h"
+#include "providers/SpeechUploadParts.h"
 
 #include <QHttpMultiPart>
 #include <QJsonArray>
@@ -16,8 +18,6 @@
 
 namespace speecher {
 namespace {
-
-constexpr int sampleRateHz = 16000;
 
 // Sets the value at a dotted path, making the objects on the way.
 void setAt(QJsonObject &object, QStringView path, const QJsonValue &value)
@@ -71,37 +71,13 @@ QList<Field> fields(const CloudSpeechService &service, const CloudSpeechInput &i
         }
         fields.append({service.vocabularyField, terms});
     }
-    // As for Your server: the terms, then the text before, which Whisper
-    // reads last.
-    QStringList prompt{service.vocabulary == CloudVocabulary::Prompt ? input.terms.join(QStringLiteral(", "))
-                                                                     : QString(),
-                       input.context};
-    prompt.removeAll(QString());
+    const QString prompt = speechPrompt(
+        service.vocabulary == CloudVocabulary::Prompt ? input.terms.join(QStringLiteral(", ")) : QString(),
+        input.context);
     if (!service.promptField.isEmpty() && !prompt.isEmpty()) {
-        fields.append({service.promptField, prompt.join(QStringLiteral(". "))});
+        fields.append({service.promptField, prompt});
     }
     return fields;
-}
-
-QHttpPart formPart(const QString &name, const QByteArray &value, const QString &contentType = {})
-{
-    QHttpPart part;
-    part.setHeader(QNetworkRequest::ContentDispositionHeader, QStringLiteral("form-data; name=\"%1\"").arg(name));
-    if (!contentType.isEmpty()) {
-        part.setHeader(QNetworkRequest::ContentTypeHeader, contentType);
-    }
-    part.setBody(value);
-    return part;
-}
-
-QHttpPart audioPart(const QString &name, const QByteArray &wav)
-{
-    QHttpPart part;
-    part.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("audio/wav"));
-    part.setHeader(QNetworkRequest::ContentDispositionHeader,
-                   QStringLiteral("form-data; name=\"%1\"; filename=\"dictation.wav\"").arg(name));
-    part.setBody(wav);
-    return part;
 }
 
 QByteArray text(const QJsonValue &value)
@@ -144,26 +120,24 @@ SpeechUpload cloudSpeechUpload(const CloudSpeechService &service, const CloudSpe
         url.setQuery(query.join(QLatin1Char('&')), QUrl::StrictMode);
     }
     SpeechUpload upload{endpointRequest(url), nullptr, {}};
-    if (!input.key.isEmpty()) {
-        upload.request.setRawHeader(service.authHeader.toUtf8(), (service.authPrefix + input.key).toUtf8());
-    }
-    const QByteArray wav = wavFromPcm16Mono(pcm16kMono, sampleRateHz);
+    setKeyHeader(upload.request, input.key, service.authHeader, service.authPrefix);
+    const QByteArray wav = wavFromPcm16Mono(pcm16kMono, kSpeechSampleRateHz);
     switch (service.style) {
     case CloudRequestStyle::Multipart: {
         upload.parts = new QHttpMultiPart(QHttpMultiPart::FormDataType);
-        if (!service.fileLast) upload.parts->append(audioPart(service.fileField, wav));
+        if (!service.fileLast) upload.parts->append(wavPart(service.fileField, wav));
         for (const Field &field : sent) {
             const QJsonArray values = field.value.isArray() ? field.value.toArray() : QJsonArray{field.value};
             for (const QJsonValue &value : values) {
                 upload.parts->append(formPart(field.name, text(value)));
             }
         }
-        if (service.fileLast) upload.parts->append(audioPart(service.fileField, wav));
+        if (service.fileLast) upload.parts->append(wavPart(service.fileField, wav));
         break;
     }
     case CloudRequestStyle::AudioWithConfig:
         upload.parts = new QHttpMultiPart(QHttpMultiPart::FormDataType);
-        upload.parts->append(audioPart(service.fileField, wav));
+        upload.parts->append(wavPart(service.fileField, wav));
         upload.parts->append(
             formPart(service.configPart, compact(jsonWith(service.configTemplate, sent)), service.configContentType));
         break;

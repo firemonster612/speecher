@@ -4,26 +4,14 @@
 #include "core/VocabularyLimit.h"
 #include "core/settings/SpokenLanguages.h"
 #include "providers/PcmWav.h"
+#include "providers/SpeechAudio.h"
+#include "providers/SpeechUploadParts.h"
 
 #include <QHttpMultiPart>
 #include <QJsonDocument>
 #include <QJsonObject>
 
 namespace speecher {
-namespace {
-
-constexpr int sampleRateHz = 16000;
-
-QHttpPart formField(const QString &name, const QByteArray &value)
-{
-    QHttpPart part;
-    part.setHeader(QNetworkRequest::ContentDispositionHeader,
-                   QStringLiteral("form-data; name=\"%1\"").arg(name));
-    part.setBody(value);
-    return part;
-}
-
-} // namespace
 
 SpeechEndpointUpload speechEndpointUpload(const ServerSettings &server,
                                           const QString &model,
@@ -32,28 +20,21 @@ SpeechEndpointUpload speechEndpointUpload(const ServerSettings &server,
                                           const QString &spokenLanguage)
 {
     QNetworkRequest request = endpointRequest(QUrl(server.baseUrl + server.path));
-    if (!server.apiKey.isEmpty()) {
-        request.setRawHeader("Authorization", "Bearer " + server.apiKey.toUtf8());
-    }
+    setKeyHeader(request, server.apiKey);
     auto *parts = new QHttpMultiPart(QHttpMultiPart::FormDataType);
-    QHttpPart file;
-    file.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("audio/wav"));
-    file.setHeader(QNetworkRequest::ContentDispositionHeader,
-                   QStringLiteral("form-data; name=\"file\"; filename=\"dictation.wav\""));
-    file.setBody(wavFromPcm16Mono(pcm16kMono, sampleRateHz));
-    parts->append(file);
+    parts->append(wavPart(QStringLiteral("file"), wavFromPcm16Mono(pcm16kMono, kSpeechSampleRateHz)));
     if (!model.isEmpty()) {
-        parts->append(formField(QStringLiteral("model"), model.toUtf8()));
+        parts->append(formPart(QStringLiteral("model"), model.toUtf8()));
     }
-    parts->append(formField(QStringLiteral("response_format"), "json"));
+    parts->append(formPart(QStringLiteral("response_format"), "json"));
     if (const QString language = requestedSpokenLanguage(spokenLanguage); !language.isEmpty()) {
-        parts->append(formField(QStringLiteral("language"), language.toUtf8()));
+        parts->append(formPart(QStringLiteral("language"), language.toUtf8()));
     }
     if (!prompt.isEmpty()) {
-        parts->append(formField(QStringLiteral("prompt"), prompt.toUtf8()));
+        parts->append(formPart(QStringLiteral("prompt"), prompt.toUtf8()));
     }
     // Servers that stream answer with text/event-stream; the rest ignore it.
-    parts->append(formField(QStringLiteral("stream"), "true"));
+    parts->append(formPart(QStringLiteral("stream"), "true"));
     return {request, parts};
 }
 
@@ -83,11 +64,8 @@ void EndpointSpeechTranscriber::readSettings(const SpeechSettings &settings)
 
 SpeechUpload EndpointSpeechTranscriber::upload(const QByteArray &pcm, const QString &context) const
 {
-    // Whisper reads the end of a prompt, so the text before comes last.
-    QStringList prompt{m_vocabularyPrompt, context};
-    prompt.removeAll(QString());
     const SpeechEndpointUpload upload =
-        speechEndpointUpload(m_server, m_model, pcm, prompt.join(QStringLiteral(". ")), m_spokenLanguage);
+        speechEndpointUpload(m_server, m_model, pcm, speechPrompt(m_vocabularyPrompt, context), m_spokenLanguage);
     return {upload.request, upload.parts, {}};
 }
 
