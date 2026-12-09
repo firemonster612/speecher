@@ -321,6 +321,28 @@ Item {
             if (listView.currentIndex >= first && listView.currentIndex <= last) listView.currentIndex = -1
         }
     }
+    // Rows that go with the one at the top of the view, as when History
+    // clears its newest entries while scrolled far, leave the row after
+    // them at the top: the list alone puts it wherever the rows it had
+    // built happened to reach. The list hears of the removal after the
+    // page does, so the page places the row once the list has it.
+    property int _topGone: -1
+    function _placeTopGone() {
+        const index = _topGone
+        _topGone = -1
+        listView.forceLayout()
+        if (index < listView.count) listView.positionViewAtIndex(index, ListView.Beginning)
+    }
+    Connections {
+        target: page.showsList ? listView.model : null
+        function onRowsAboutToBeRemoved(parent, first, last) {
+            const top = listView.indexAt(listView.width / 2, listView.contentY + 1)
+            if (page._topGone < 0 && top >= first && top <= last) {
+                page._topGone = first
+                Qt.callLater(page._placeTopGone)
+            }
+        }
+    }
     // A list given other entries, as by a new search, takes focus off its
     // rows rather than leave it on whatever entry now sits where it was, and
     // forgets the row that last had focus, which the list may reuse for

@@ -6815,7 +6815,8 @@ private slots:
     // The Settings dialog opened over History or Vocabulary scrolled far
     // down, and a setting changed in it, leave the list where it was with
     // its rows once Escape closes it. A clear in it that takes the rows in
-    // view leaves History at the newest entry left, still scrolling.
+    // view puts the newest entry left at the top of the view, still
+    // scrolling.
     void aSettingChangedOverAListLeavesItWhereItWas()
     {
         ApplicationController controller(true);
@@ -6919,8 +6920,16 @@ private slots:
         const QDateTime from = controller.history()->entry(last)->stats.finishedAt;
         throughSettings(false, [&] { QVERIFY(controller.history()->clear(from, QDateTime::currentDateTime().addDays(1), true)); });
         QVERIFY(!controller.history()->entry(last));
+        QVERIFY(waitForRest(main, view));
         const QStringList after = shownRows(view, QStringLiteral("historyRow_"));
-        QVERIFY2(!after.isEmpty() && after.first().startsWith(QStringLiteral("historyRow_%1@").arg(last - 1)),
+        // Its row in the list, with its day's heading over it, starts at the
+        // top of the view.
+        QQuickItem *newest = findItem(view, QStringLiteral("historyRow_%1").arg(last - 1));
+        while (newest && newest->parentItem() != view->property("contentItem").value<QQuickItem *>()) {
+            newest = newest->parentItem();
+        }
+        QVERIFY2(!after.isEmpty() && after.first().startsWith(QStringLiteral("historyRow_%1@").arg(last - 1)) && newest
+                     && std::abs(newest->mapToItem(view, QPointF()).y()) < 0.5,
                  qPrintable(QStringLiteral("before %1; after %2; %3").arg(before.join(u' '), after.join(u' '), where(view))));
         QVERIFY(wheelBy(main, view, view->height() * 2) > view->height());
     }
