@@ -416,21 +416,82 @@ QQuickItem *openListPage(QQuickWindow *window, QuickNavigation *navigation, cons
     return listed ? view : nullptr;
 }
 
+// What scrolls view on its own, frame by frame: its WheelScroll's glide
+// first, then the ease its page reveals an item with. Empty when view has
+// no WheelScroll.
+QList<QObject *> scrollers(QQuickItem *view)
+{
+    QList<QObject *> found;
+    for (QObject *object : view->findChildren<QObject *>()) {
+        if (object->inherits("QQuickFrameAnimation") && object->parent()
+            && object->parent()->property("flickable").value<QQuickItem *>() == view) {
+            found.append(object);
+        }
+    }
+    for (QQuickItem *item = view->parentItem(); item && !found.isEmpty(); item = item->parentItem()) {
+        if (QObject *reveal = item->findChild<QObject *>(QStringLiteral("revealScroll"), Qt::FindDirectChildrenOnly)) {
+            found.append(reveal);
+            break;
+        }
+    }
+    return found;
+}
+
+// Waits until view is at rest: nothing scrolls it (scrollers) and it held
+// still across a frame. A slow machine scrolls it as far, only later.
+bool waitForRest(QQuickWindow *window, QQuickItem *view)
+{
+    const QList<QObject *> movers = scrollers(view);
+    const auto moving = [&movers] {
+        return std::ranges::any_of(movers, [](QObject *mover) { return mover->property("running").toBool(); });
+    };
+    return !movers.isEmpty() && QTest::qWaitFor([&] {
+        if (moving()) {
+            return false;
+        }
+        const qreal y = view->property("contentY").toReal();
+        QSignalSpy drawn(window, &QQuickWindow::frameSwapped);
+        window->update();
+        return drawn.wait(1000) && !moving() && view->property("contentY").toReal() == y;
+    }, 15000);
+}
+
 // Turns the wheel over view, down for a positive distance, until it has
-// scrolled that far or can scroll no further, and returns how far it went.
+// scrolled that far or can scroll no further, and returns how far it went
+// once view is at rest. Each round turns it the notches the distance left
+// takes, then waits for the glide, which moves with the frames, to end. NaN
+// when view has no WheelScroll or never comes to rest.
 qreal wheelBy(QQuickWindow *window, QQuickItem *view, qreal distance)
 {
+    const QList<QObject *> movers = scrollers(view);
+    if (movers.isEmpty()) {
+        return qQNaN();
+    }
+    // A turn here is three notches, each the lines the system scrolls.
+    const QObject *wheelScroll = movers.first()->parent();
+    const qreal turn = 3 * wheelScroll->property("wheelLines").toReal() * wheelScroll->property("lineHeight").toReal();
     const qreal from = view->property("contentY").toReal();
-    qreal last = from;
-    for (int i = 0, still = 0; i < 400 && still < 20 && std::abs(last - from) < std::abs(distance); ++i) {
-        const QPointF at = view->mapToScene({view->width() * 0.86, view->height() * 0.55});
-        QWheelEvent wheel(at, window->mapToGlobal(at), {}, {0, distance > 0 ? -360 : 360}, Qt::NoButton, Qt::NoModifier,
-                          Qt::NoScrollPhase, false);
-        QGuiApplication::sendEvent(window, &wheel);
-        QTest::qWait(16);
-        const qreal now = view->property("contentY").toReal();
-        still = now == last ? still + 1 : 0;
-        last = now;
+    // A round that moves nothing is at an end, which History may yet move
+    // by loading more rows.
+    for (int still = 0; still < 5;) {
+        const qreal before = view->property("contentY").toReal();
+        const qreal left = std::abs(distance) - std::abs(before - from);
+        if (left <= 0) {
+            break;
+        }
+        for (int i = 0; i < std::ceil(left / turn); ++i) {
+            const QPointF at = view->mapToScene({view->width() * 0.86, view->height() * 0.55});
+            QWheelEvent wheel(at, window->mapToGlobal(at), {}, {0, distance > 0 ? -360 : 360}, Qt::NoButton,
+                              Qt::NoModifier, Qt::NoScrollPhase, false);
+            QGuiApplication::sendEvent(window, &wheel);
+        }
+        if (!waitForRest(window, view)) {
+            return qQNaN();
+        }
+        still = view->property("contentY").toReal() == before ? still + 1 : 0;
+        if (still > 0) {
+            QTest::qWait(100);
+        }
     }
     letSettle();
     return view->property("contentY").toReal() - from;
@@ -5546,9 +5607,9 @@ private slots:
         // Focuses the nth control, in Tab's order, that has tip, with Tab
         // from the page's search field.
         const auto tabTo = [main](QQuickItem *view, const QString &searchName, const QString &tip, int nth) -> QQuickItem * {
-            wheelBy(main, view, -view->property("contentHeight").toReal());
+            const bool wheeled = !qIsNaN(wheelBy(main, view, -view->property("contentHeight").toReal()));
             QQuickItem *search = findItem(main->contentItem(), searchName);
-            if (!search) {
+            if (!wheeled || !search) {
                 return nullptr;
             }
             QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, search->mapToScene(search->boundingRect().center()).toPoint());
@@ -5741,7 +5802,7 @@ private slots:
 
         for (const bool screenReader : {false, true}) {
             const QString how = screenReader ? QStringLiteral("screen reader") : QStringLiteral("click");
-            wheelBy(main, view, -view->property("contentY").toReal() - view->height());
+            QVERIFY(!qIsNaN(wheelBy(main, view, -view->property("contentY").toReal() - view->height())));
             // The More of the second row in view, and the entry it shows.
             QList<QQuickItem *> mores;
             for (QList<QQuickItem *> items{view}; !items.isEmpty();) {
@@ -5941,7 +6002,13 @@ private slots:
         QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, at);
         QTRY_VERIFY(main->activeFocusItem() && (main->activeFocusItem() == copy || copy->isAncestorOf(main->activeFocusItem())));
         QQuickItem *focused = main->activeFocusItem();
-        QVERIFY(wheelBy(main, view, view->height() * 4) > view->height() * 3);
+        const qreal wheeled = wheelBy(main, view, view->height() * 4);
+        QVERIFY2(wheeled > view->height() * 3,
+                 qPrintable(QStringLiteral("the wheel moved History %1 of %2, to contentY %3 of contentHeight %4")
+                                .arg(wheeled)
+                                .arg(view->height() * 4)
+                                .arg(view->property("contentY").toReal())
+                                .arg(view->property("contentHeight").toReal())));
         const qreal scrolled = view->property("contentY").toReal();
         QTest::keyClick(main, Qt::Key_K, Qt::ControlModifier);
         QTRY_VERIFY(main->activeFocusItem() != focused);
