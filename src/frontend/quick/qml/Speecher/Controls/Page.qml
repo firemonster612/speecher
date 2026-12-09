@@ -76,12 +76,12 @@ Item {
         return Math.max(flick.originY, Math.min(p.y - _revealGap, flick.originY + flick.contentHeight - flick.height))
     }
     on_RevealDoneChanged: if (_revealed) flickable.contentY = _revealFrom + (_revealTo() - _revealFrom) * _revealDone
-    Ease { id: scrollTo; target: page; property: "_revealDone"; from: 0; to: 1; duration: Theme.page; curve: Theme.easeInOut }
+    Ease { id: scrollTo; objectName: "revealScroll"; target: page; property: "_revealDone"; from: 0; to: 1; duration: Theme.page; curve: Theme.easeInOut }
 
     // The section in view: the last whose top has reached where reveal()
     // puts it, or the last of all once the page can scroll no further. One
-    // pressed stays lit while the page scrolls to it and until it scrolls
-    // on, as a short section at the end may not reach that far.
+    // pressed stays lit while the page scrolls to it and until the person
+    // scrolls on, as a short section at the end may not reach that far.
     readonly property int _inView: {
         const flick = flickable
         if (_jumped >= 0) return _jumped
@@ -95,15 +95,10 @@ Item {
         reveal(jumps[i].target)
         _jumped = i
     }
-    // A scroll away from where the jump put its section unlights it. The page
-    // keeping to that place as it lays out again, such as its end moving up
-    // once the content gets shorter or the window taller, does not.
-    Connections {
-        target: page.jumps.length ? page.flickable : null
-        function onContentYChanged() {
-            if (page._jumped >= 0 && !scrollTo.running && Math.abs(page.flickable.contentY - page._revealTo()) >= 1) page._jumped = -1
-        }
-    }
+    // The person scrolling on unlights it: the wheel or touchpad, a scroll
+    // bar, or a touch drag, each hooked where the page scrolls. The page
+    // moving as it lays out again, its content above changing height or its
+    // end moving up as the window grows, scrolls nobody anywhere.
 
     // The page's content, which the Flickable holds, or the list's header.
     Item {
@@ -180,9 +175,13 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         // A mouse drags nothing on a desktop; touch still does.
         acceptedButtons: Qt.NoButton
-        WheelScroll {}
+        WheelScroll { onScrolled: page._jumped = -1 }
+        onMovementStarted: page._jumped = -1
         clip: true
-        T.ScrollBar.vertical: ScrollBar { id: plainBar }
+        T.ScrollBar.vertical: ScrollBar {
+            id: plainBar
+            onPressedChanged: if (pressed) page._jumped = -1
+        }
     }
 
     ListView {
@@ -192,9 +191,13 @@ Item {
         objectName: visible ? "pageScroll" : ""
         boundsBehavior: Flickable.StopAtBounds
         acceptedButtons: Qt.NoButton
-        WheelScroll {}
+        WheelScroll { onScrolled: page._jumped = -1 }
+        onMovementStarted: page._jumped = -1
         clip: true
-        T.ScrollBar.vertical: ScrollBar { id: listBar }
+        T.ScrollBar.vertical: ScrollBar {
+            id: listBar
+            onPressedChanged: if (pressed) page._jumped = -1
+        }
         // Up and Down belong to the page's controls, not the list.
         keyNavigationEnabled: false
         currentIndex: -1

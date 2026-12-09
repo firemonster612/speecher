@@ -3938,8 +3938,9 @@ private slots:
     }
 
     // Writing's jump bar scrolls a section up under it on a press and keeps
-    // it lit; scrolling lights the section in view, the last once the page
-    // ends. Scrolled past, the bar stays at the top of the page.
+    // it lit until the person scrolls on; scrolling lights the section in
+    // view, the last once the page ends. Scrolled past, the bar stays at the
+    // top of the page.
     void writingsJumpBarFollowsTheScroll()
     {
         ApplicationController controller(true);
@@ -3965,8 +3966,13 @@ private slots:
         // Under the heading, once the page has laid out.
         QTRY_VERIFY(barTop() > 40);
         const qreal restingTop = barTop();
+        const int width = main->width();
+        const auto end = [scroll] { return scroll->property("contentHeight").toReal() - scroll->height() + scroll->property("originY").toReal(); };
+        const auto jump = [&](int link) {
+            QVERIFY(QMetaObject::invokeMethod(bar, "picked", Q_ARG(int, link)));
+        };
 
-        QVERIFY(QMetaObject::invokeMethod(bar, "picked", Q_ARG(int, 2)));
+        jump(2);
         QCOMPARE(bar->property("currentIndex").toInt(), 2);
         QTRY_VERIFY(scroll->property("contentY").toReal() > 200);
         QTest::qWait(kSettleMs);
@@ -3977,10 +3983,10 @@ private slots:
         // A jump to Rules leaves the page at its end. A taller window moves
         // that end up, and the page with it, and Rules stays lit: the person
         // scrolled nowhere.
-        QVERIFY(QMetaObject::invokeMethod(bar, "picked", Q_ARG(int, 3)));
+        jump(3);
         QTest::qWait(kSettleMs);
         const qreal jumpedTo = scroll->property("contentY").toReal();
-        QCOMPARE(jumpedTo, scroll->property("contentHeight").toReal() - scroll->height() + scroll->property("originY").toReal());
+        QCOMPARE(jumpedTo, end());
         main->resize(main->width(), main->height() + 200);
         QTRY_VERIFY(scroll->property("contentY").toReal() < jumpedTo - 1);
         QTest::qWait(kSettleMs);
@@ -3998,11 +4004,64 @@ private slots:
         QTest::qWait(kSettleMs);
         QCOMPARE(bar->property("currentIndex").toInt(), 3);
 
+        // A jump to Rules in a narrow window leaves the page going on past
+        // it. Made wider, the page above Rules gets shorter by more than the
+        // page went on, so its end comes up past where the jump left it and
+        // the page moves up with it. Rules stays lit: the person scrolled
+        // nowhere.
+        main->resize(900, 600);
+        QTRY_COMPARE(main->contentItem()->size(), QSizeF(900, 600));
+        QTest::qWait(kSettleMs);
+        jump(3);
+        QTest::qWait(kSettleMs);
+        const qreal narrowJump = scroll->property("contentY").toReal();
+        QVERIFY2(narrowJump < end() - 1, qPrintable(QStringLiteral("Rules took the page to %1, its end").arg(narrowJump)));
+        main->resize(1240, 600);
+        QTRY_VERIFY2(scroll->property("contentY").toReal() < narrowJump - 1,
+                     qPrintable(QStringLiteral("the page stayed at %1, its end now %2").arg(scroll->property("contentY").toReal()).arg(end())));
+        QTest::qWait(kSettleMs);
+        QCOMPARE(bar->property("currentIndex").toInt(), 3);
+
+        // A turn of the wheel after a jump to Apps unlights it: the page
+        // goes back up, Profiles in view.
+        jump(2);
+        QTest::qWait(kSettleMs);
+        QCOMPARE(bar->property("currentIndex").toInt(), 2);
+        const QPointF middle = page->mapToScene(QPointF(page->width() / 2, page->height() / 2));
+        QWheelEvent wheel(middle, main->mapToGlobal(middle.toPoint()), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase,
+                          false);
+        QCoreApplication::sendEvent(main, &wheel);
+        QTRY_COMPARE(bar->property("currentIndex").toInt(), 1);
+
+        // So does a real drag of the page's scroll bar.
+        jump(2);
+        QTest::qWait(kSettleMs);
+        QCOMPARE(bar->property("currentIndex").toInt(), 2);
+        QQuickItem *scrollBar = nullptr;
+        for (QQuickItem *child : scroll->childItems()) {
+            if (child->inherits("QQuickScrollBar") && child->isVisible()) {
+                scrollBar = child;
+            }
+        }
+        QVERIFY(scrollBar);
+        auto *handle = scrollBar->property("contentItem").value<QQuickItem *>();
+        QVERIFY(handle);
+        const QPoint grip = handle->mapToScene(QPointF(handle->width() / 2, handle->height() / 2)).toPoint();
+        QTest::mousePress(main, Qt::LeftButton, Qt::NoModifier, grip);
+        for (int dy = 0; dy >= -20; dy -= 4) {
+            QTest::mouseMove(main, grip + QPoint(0, dy));
+            QTest::qWait(10);
+        }
+        QTest::mouseRelease(main, Qt::LeftButton, Qt::NoModifier, grip + QPoint(0, -20));
+        QTRY_COMPARE(bar->property("currentIndex").toInt(), 1);
+
+        // Back to the width the bar's resting place was measured at.
+        main->resize(width, main->height());
+        QTRY_COMPARE(main->contentItem()->width(), qreal(width));
         scroll->setProperty("contentY", 0);
         QTRY_COMPARE(bar->property("currentIndex").toInt(), 0);
         QTRY_COMPARE(barTop(), restingTop);
-        const qreal end = scroll->property("contentHeight").toReal() - scroll->height() + scroll->property("originY").toReal();
-        scroll->setProperty("contentY", end);
+        scroll->setProperty("contentY", end());
         QTRY_COMPARE(bar->property("currentIndex").toInt(), 4);
     }
 
@@ -4078,10 +4137,19 @@ private slots:
         QTest::qWait(1000);
         const qreal jumped = findTop();
 
-        scroll->setProperty("contentY", scroll->property("originY"));
-        QTRY_COMPARE(bar->property("currentIndex").toInt(), 0);
-        QQuickItem *link = findItem(page, QStringLiteral("jumpLink_2"));
-        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, link->mapToScene(QPointF(link->width() / 2, link->height() / 2)).toPoint());
+        // Back to the first section the way a person goes, by its link, and
+        // once the page is there, Apps again.
+        const auto press = [main, page](const QString &name) {
+            QQuickItem *link = findItem(page, name);
+            QVERIFY(link);
+            QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, link->mapToScene(QPointF(link->width() / 2, link->height() / 2)).toPoint());
+        };
+        press(QStringLiteral("jumpLink_0"));
+        QCOMPARE(bar->property("currentIndex").toInt(), 0);
+        QObject *reveal = page->findChild<QObject *>(QStringLiteral("revealScroll"));
+        QVERIFY(reveal);
+        QTRY_VERIFY(!reveal->property("running").toBool());
+        press(QStringLiteral("jumpLink_2"));
         QTest::qWait(1000);
         QVERIFY2(std::abs(findTop() - jumped) < 1, qPrintable(QStringLiteral("The first jump put Apps' find field %1 from the page's top, a later one %2")
                                                                   .arg(jumped).arg(findTop())));
