@@ -313,15 +313,22 @@ void dragFirstRowDown(QQuickWindow *window, QQuickItem *root)
             (item->isVisible() ? grips : hidden).append(item);
         }
     }
-    // Fewer than two showed on Windows CI only: say whether the list was
-    // hidden, folded shut or held fewer rows.
+    // Fewer than two showed on Windows CI only, the list in a Reveal still
+    // folded shut: say whether it was told to open and is still easing, and
+    // whether the window draws the frames that ease it.
     if (grips.size() < 2) {
         QQuickItem *hider = root;
         while (hider->parentItem() && !hider->parentItem()->isVisible()) {
             hider = hider->parentItem();
         }
+        QQuickItem *card = root;
+        while (card && !card->property("editing").isValid()) {
+            card = card->parentItem();
+        }
         qInfo() << "grips shown" << grips.size() << "hidden" << hidden.size() << "list height" << root->height()
-                << "hidden under" << (root->isVisible() ? nullptr : hider) << "window" << window->size();
+                << "hidden under" << (root->isVisible() ? nullptr : hider) << "open" << hider->property("open")
+                << "moving" << hider->property("moving") << "implicit height" << hider->implicitHeight() << "editing"
+                << (card ? card->property("editing") : QVariant()) << "window" << window->size() << "exposed" << window->isExposed();
     }
     QVERIFY(grips.size() >= 2);
     std::sort(grips.begin(), grips.end(), [](QQuickItem *a, QQuickItem *b) { return a->mapToScene(QPointF()).y() < b->mapToScene(QPointF()).y(); });
@@ -1237,13 +1244,19 @@ private slots:
         QTest::keyClick(main, Qt::Key_Return);
         QCOMPARE(navigation->dialogPage(), QStringLiteral("shortcuts"));
 
-        // Escape here left the dialog open on Windows CI only: whatever
-        // took the Escape holds focus, or the dialog showed a fold.
-        qInfo() << "before Escape: focus" << main->activeFocusItem() << "fold"
-                << findItem(main->contentItem(), QStringLiteral("settingsDialog"))->property("_fold") << "pending row"
-                << navigation->pendingRow();
+        // Escape here left the dialog open on Windows CI only, though focus
+        // went back to the Settings entry as closing gives it: say how the
+        // dialog's page changed and what opened it again.
+        QStringList dialogPages;
+        const QMetaObject::Connection onDialogPage = connect(navigation, &QuickNavigation::dialogPageChanged, this, [&] {
+            dialogPages << navigation->dialogPage() + QStringLiteral(" focus ") + QDebug::toString(main->activeFocusItem());
+        });
+        QSignalSpy settingsActivated(settings, SIGNAL(activated()));
+        QSignalSpy listActivated(findItem(main->contentItem(), QStringLiteral("settingsList")), SIGNAL(activated(QString)));
         QTest::keyClick(main, Qt::Key_Escape);
-        qInfo() << "after Escape: focus" << main->activeFocusItem();
+        disconnect(onDialogPage);
+        qInfo() << "after Escape: the dialog's page went" << dialogPages << "Settings entry activated" << settingsActivated.count()
+                << "list activated" << listActivated;
         QCOMPARE(navigation->dialogPage(), QString());
         QTRY_VERIFY(settings->hasActiveFocus());
 
@@ -4080,8 +4093,15 @@ private slots:
         QCOMPARE(cleanup(), before);
         QVERIFY(bar->parentItem()->width() < page->width());
 
+        // On macOS CI the panel once never showed: say whether it opened and
+        // closed again, and whether Writing was still the page.
+        QSignalSpy panelClosed(panel, SIGNAL(closed()));
         QVERIFY(QMetaObject::invokeMethod(findItem(page, QStringLiteral("profileCard_work")), "clicked"));
-        QTRY_VERIFY(panel->property("shown").toBool());
+        if (!QTest::qWaitFor([panel] { return panel->property("shown").toBool(); })) {
+            qInfo() << "the panel never showed: closed" << panelClosed.count() << "times, selected" << page->property("selectedId").toString()
+                    << "found" << !page->property("selected").isNull() << "on" << navigation->current() << "page opacity" << page->opacity();
+        }
+        QVERIFY(panel->property("shown").toBool());
         QTest::qWait(kSettleMs);
         scrollCardsTo(bar->parentItem()->height() + 10);
         const qreal cardsMiddle = cards->mapToScene(QPointF(0, cards->height() / 2)).y();
