@@ -169,7 +169,7 @@ QuickInsights::QuickInsights(ApplicationController *controller, QObject *parent)
     SettingsStore *settings = controller->settings();
     connect(controller->history(), &HistoryStore::changed, this, &QuickInsights::refresh);
     // After a restart the latest is History's newest.
-    connect(controller->history(), &HistoryStore::changed, this, &QuickInsights::latestChanged);
+    connect(controller->history(), &HistoryStore::changed, this, &QuickInsights::refreshLatest);
     // Summarizing every record is too much for every save: only What
     // Speecher Keeps, and the profile names the apps and profiles go by,
     // change what shows, the latest dictation's text and profile name too.
@@ -178,14 +178,14 @@ QuickInsights::QuickInsights(ApplicationController *controller, QObject *parent)
         if (current.refinement.writingProfiles != previous.refinement.writingProfiles
             || current.history.keeps != previous.history.keeps) {
             refresh();
-            emit latestChanged();
+            refreshLatest();
         }
     });
     connect(settings, &SettingsStore::snapshotApplied, this, &QuickInsights::refreshCorrections);
     connect(settings, &SettingsStore::learnedCorrectionsChanged, this, &QuickInsights::refreshCorrections);
     connect(controller->accessibility(), &AccessibilityMonitor::stateChanged, this, &QuickInsights::refreshCorrections);
-    connect(controller, &ApplicationController::lastTranscriptChanged, this, &QuickInsights::latestChanged);
-    connect(controller, &ApplicationController::lastRecordChanged, this, &QuickInsights::latestChanged);
+    connect(controller, &ApplicationController::lastTranscriptChanged, this, &QuickInsights::refreshLatest);
+    connect(controller, &ApplicationController::lastRecordChanged, this, &QuickInsights::refreshLatest);
     connect(this, &QuickInsights::changed, this, &QuickInsights::heatLevelsChanged);
     connect(this, &QuickInsights::heatMeasureChanged, this, &QuickInsights::heatLevelsChanged);
 
@@ -193,6 +193,7 @@ QuickInsights::QuickInsights(ApplicationController *controller, QObject *parent)
     connect(&m_midnight, &QTimer::timeout, this, &QuickInsights::refresh);
     refresh();
     refreshCorrections();
+    refreshLatest();
 }
 
 QString QuickInsights::state() const
@@ -302,12 +303,18 @@ QVariantMap QuickInsights::corrections() const
     return m_corrections;
 }
 
-QVariant QuickInsights::latest() const
+void QuickInsights::refreshLatest()
 {
     const QString text = m_controller->lastTranscript().trimmed();
-    if (text.isEmpty()) {
-        return newestInHistory();
+    const QVariant latest = text.isEmpty() ? newestInHistory() : QVariant(lastTranscript(text));
+    if (latest != m_latest) {
+        m_latest = latest;
+        emit latestChanged();
     }
+}
+
+QVariantMap QuickInsights::lastTranscript(const QString &text) const
+{
     QVariantMap latest{{QStringLiteral("text"), text},
                        {QStringLiteral("words"), countWords(text)},
                        {QStringLiteral("app"), QString()},

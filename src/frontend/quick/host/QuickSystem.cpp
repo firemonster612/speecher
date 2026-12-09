@@ -86,11 +86,13 @@ QVariantMap accessibilityCheck(const ApplicationController *controller)
 }
 
 // Screen capture, where the system asks for it (macOS), while screenshot
-// context is on: nothing else Speecher does captures the screen.
-std::optional<QVariantMap> screenRecordingCheck(const ApplicationController *controller)
+// context is on: nothing else Speecher does captures the screen. Read from
+// the values settings holds, since every binding on System.checks asks and
+// a snapshot decodes all the settings.
+std::optional<QVariantMap> screenRecordingCheck(const ApplicationController *controller, const QuickSettings &settings)
 {
     const std::optional<bool> allowed = controller->platform()->screenRecordingAllowed();
-    if (!allowed || !controller->settings()->dictationSnapshot().refinement.includeScreenshotContext) {
+    if (!allowed || !settings.values().value(QStringLiteral("includeScreenshotContext")).toBool()) {
         return std::nullopt;
     }
     return *allowed ? checkEntry(screenRecordingId, "ok", "allowed")
@@ -276,7 +278,7 @@ QVariantList QuickSystem::checks() const
     if constexpr (PasteKeys::hasVirtualKeyboard) {
         entries.append(virtualKeyboardCheck(*m_virtualKeyboard));
     }
-    if (const std::optional<QVariantMap> screenRecording = screenRecordingCheck(m_controller)) {
+    if (const std::optional<QVariantMap> screenRecording = screenRecordingCheck(m_controller, *m_settings)) {
         entries.append(*screenRecording);
     }
     QVariantList checks;
@@ -311,7 +313,7 @@ QString QuickSystem::virtualKeyboardTest() const
 
 QVariantList QuickSystem::deliverySteps() const
 {
-    return stepEntries(stepStates(m_settings->shown().output.steps));
+    return stepEntries(stepStates(m_settings->shownSteps()));
 }
 
 QList<DeliveryStepState> QuickSystem::stepStates(const DeliverySteps &steps) const
@@ -344,7 +346,7 @@ QList<DeliveryStepState> QuickSystem::stepStates(const DeliverySteps &steps) con
 
 QString QuickSystem::pastingOutcome() const
 {
-    return outcomeOf(stepStates(m_settings->shown().output.steps));
+    return outcomeOf(stepStates(m_settings->shownSteps()));
 }
 
 QVariantList QuickSystem::stepsPlan(const QVariantMap &steps) const

@@ -1678,6 +1678,7 @@ if(SPEECHER_BUILD_TESTS)
     tests/test_quick_audio.cpp
     tests/test_quick_library.cpp
     tests/test_quick_pages.cpp
+    tests/test_quick_scroll.cpp
     tests/test_migration.cpp
     src/frontend/quick/host/QuickFrontEnd.cpp
     src/frontend/quick/host/QuickFrontEnd.h
@@ -1729,6 +1730,7 @@ if(SPEECHER_BUILD_TESTS)
     quick_audio
     quick_library
     quick_pages
+    quick_scroll
     migration
     platform_live
     single_instance_ipc

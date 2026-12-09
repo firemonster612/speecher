@@ -18,7 +18,7 @@ data.
 | `qml/Speecher/Wording/` | The UI's wording: `Schema` (pages and settings rows, from `schema/*.js`) and `Words` (shared words and the shell's) |
 | `qml/Speecher/Demo/` | `DemoVoice`: a made-up voice level for illustrations |
 | `qml/Speecher/Backend/` | `Library.qml`, the one QML type of `Speecher.Backend`, which words the C++ `LibraryLists` |
-| `host/` | The app's side (C++): `QuickFrontEnd`, which loads the windows in the daemon, `QuickPopupWindow`, which carries the popup in `PopupWindowBase`, and the real `Settings`, `Dictation`, `DictationState`, `Navigation`, `Updates`, `Transcription`, `System`, `Phone`, `Removal`, `Models`, `Insights`, `History`, `Recording`, `Accounts`, `Apps`, `Audio`, `Appearance` and `LibraryLists` |
+| `host/` | The app's side (C++): `QuickFrontEnd`, which loads the windows in the daemon, `QuickPopupWindow`, which carries the popup in `PopupWindowBase`, and the real `Settings`, `Dictation`, `DictationState`, `Navigation`, `Updates`, `Transcription`, `System`, `Phone`, `Removal`, `Models`, `Insights`, `History`, `Recording`, `Accounts`, `Apps`, `Audio`, `Appearance` and `LibraryLists`; also Controls' two C++ types: `ShownOrder`, which stacks a long list's rows in the order it shows them, and `Reuse`, which sets aside and shows again a row the list reuses |
 | `assets/` | Atkinson Hyperlegible Next, the Lucide icon font (company marks are path data in `qml/Speecher/Controls/brands.js`), and the circle-flags language flags `Flag` draws |
 
 `cmake/QuickUi.cmake` builds each directory under `qml/` (the Backend with
@@ -756,8 +756,9 @@ Every animation is an `Ease` (numbers) or `EaseColor` (colours), never a
 bare `NumberAnimation` or `ColorAnimation`, which fall back to Qt's linear
 curve: `Behavior on opacity { Ease {} }`, `Ease { duration: Theme.slow;
 curve: Theme.springy }`. A height or width that opens, closes or follows
-its content uses `Grow on implicitHeight {}`, which skips the first
-layout. Durations come from `Theme.fast`, `Theme.base`,
+its content uses `Grow on implicitHeight {}`, which takes the values its
+item loads with at once; `Reveal` and `Switcher` snap until their window's
+first frame. Durations come from `Theme.fast`, `Theme.base`,
 `Theme.slow`, `Theme.page` or `Theme.ms(n)`, except a countdown's, which is
 the real time it counts (the popup error's `error.dismissMs`); curves from
 `Theme.easeOut` (the default), `Theme.easeInOut`, `Theme.springy`,
@@ -773,7 +774,7 @@ The shared controls already move; use them rather than animating by hand:
 | A block that appears on demand | `Reveal { open }` (and `Disclosure`, `InlineForm`, `InlineConfirm`, which open through it) |
 | A control that folds away in a row | `Reveal { sideways; open }` |
 | A settings row that comes and goes | `SettingRow { shown }` (SchemaRow's `hiddenWhen` does it for you) |
-| Rows added, removed, reordered | `RowList { values; keyOf }`: replacing the array moves rows instead of rebuilding them |
+| Rows added, removed, reordered | `RowList { values; keyOf }`: replacing the array moves rows instead of rebuilding them. A page's long list takes a `KeyedRows` as its `listModel` |
 | A number, word or note that changes in place | `MorphText` (`wrap` for text over several lines); `Section` titles and captions, `StatusText` and `Button` labels already use it |
 | A mode of a proof sample | `DiffText { mode }` cross-fades and eases its height |
 | Something finished out of sight | `Toaster.show(text, { icon, tone, actionText, action })`, or `actions: [{ text, action }, …]` for two buttons |
@@ -792,7 +793,7 @@ control fades to `Theme.disabledOpacity`.
 
 Layout and rows:
 
-- `Page { title; subtitle; headerActions; overlay; jumps; inDialog; backText; backPicked() }`: a scrolling page. With no title the page brings its own heading. `backText` is the way back above the title, which Main sets from `Navigation.returnTo`. `inDialog` leaves out the title and the way back, for a page whose dialog names it. `overlay` holds what lies over the page without scrolling with it, such as a `SidePanel`; what lies there takes the presses, hover and wheel over it with a `PointerShield`, as SidePanel's scrim and the jump bar do, because Qt 6 still shows a press an item accepted to the pointer handlers under it. `jumps` (`[{ label, target }]`) names a long page's sections for its `JumpBar`. A page with more rows than it should build at once sets `listModel`, `listDelegate` and `listSection`: it then scrolls as a ListView (`list`), its content the list's header, and builds only the rows near the view. A row spans the list and centres its content `columnWidth` wide. A list's positions start at its `originY`, not 0, so scroll through `flickable` and `reveal(item)` rather than setting `contentY` to 0.
+- `Page { title; subtitle; headerActions; overlay; jumps; afterList; inDialog; backText; backPicked() }`: a scrolling page. With no title the page brings its own heading. `backText` is the way back above the title, which Main sets from `Navigation.returnTo`. `inDialog` leaves out the title and the way back, for a page whose dialog names it. `overlay` holds what lies over the page without scrolling with it, such as a `SidePanel`; what lies there takes the presses, hover and wheel over it with a `PointerShield`, as SidePanel's scrim and the jump bar do, because Qt 6 still shows a press an item accepted to the pointer handlers under it. `jumps` (`[{ label, target }]`) names a long page's sections for its `JumpBar`. A page with more rows than it should build at once sets `listModel`, `listDelegate` and `listSection`: it then scrolls as a ListView (`list`), its content the list's header, and builds only the rows near the view. A row spans the list and centres its content `columnWidth` wide. The list keeps a row that scrolled away to reuse for another, and stacks what it has built in the order it shows it (`ShownOrder { list }`, in `host/`), so Tab goes from the content down through the rows to `afterList`. A row calls `Reuse.pooled(row)` on `ListView.onPooled`, which hides it so Tab passes it by, and `Reuse.reused(row)` on `ListView.onReused`, which shows it again and puts each `Reveal` in it, and each eased value, such as an app badge's colour, straight to its state, with no animation; a row resets the rest of its own state there. The row holding keyboard focus is the list's current row, which stays built while it scrolls away, so a row is a `FocusScope`. What a key moves focus to in the list, such as Tab, comes into view, and something in the content above the rows or in `afterList` comes into view with the rows next to it: far from them the list only estimates where its ends are, so the page first places the list at that end; a row that keeps focus while the person scrolls stays where they scroll it, and focus that comes back to the list from a popup, the Settings dialog or another window, to a row or to the content above the rows, leaves the list where it is. Tab out of a row goes to the row after it by index, and Shift+Tab to the row before, wherever the wheel has left the view: `rowAt(index)` builds a row the list has not and scrolls to it, as History's Down also uses. A list given other entries, as by a new search, takes focus off its rows. Rows that go with the one at the top of the view, as when History clears its newest entries while scrolled far, leave the row after them at the top. With a `KeyedRows` as `listModel`, the list keeps its place as entries change, and the rows it has built move as RowList's do; a new scope (`scopeOf`), such as a filter or a search, lists the rows afresh without motion, as animating most rows away would cost a keystroke more than it shows. Another model changes its rows without motion: History's rows come from its C++ model and simply appear; they move only with the content above them, as History's header eases shut once a cleared search takes away its count of matches. What goes under the rows, such as a section after a long list, goes in `afterList`, right under the last row; a card the rows sit on goes on through `CardSlice`s, as Vocabulary's does. A list's positions start at its `originY`, not 0, so scroll through `flickable` and `reveal(item)` rather than setting `contentY` to 0.
 - `CardSlice { first; last }`: one row's stretch of a card, for a list row; stacked, slices read as one card.
 - `Section { title; caption; actions; plain; cardPadding }`: a heading over a raised card. Two side by side line up with `minimumHeaderHeight`/`minimumCardHeight` set from each other's `naturalHeaderHeight`/`naturalCardHeight`. Sections stacked outside a Page (in a Reveal or a Switcher view) go in a `Column { spacing: Theme.sectionGap }`.
 - `Card`: the raised card on its own. `Surface`: a floating panel (menus, palettes). `Plate`: the recessed panel a page's or setup step's picture sits on.
@@ -800,9 +801,10 @@ Layout and rows:
 - `SchemaRow { rowId }` (in Speecher.App): a SettingRow built from the schema.
 - `ListRow { title; detail; iconName; titleVariant; titleTone; wrapTitle; detailLines; first; clickable; selected; trailing; actions }`: a data row, not a setting. `trailing` always shows (a value, a status); `actions` are buttons that show on hover or focus. Rows that need more lay out their own content in the default slot. Return and Space with Ctrl, Alt or Meta held are left to the row's user, as History's rows use Ctrl+Return to paste again.
 - `RowList { values; keyOf; entry(key); first }`: a non-scrolling list of rows that animates adds, removes and moves. Delegates take `required property string key`, read `list.entry(key)` (still there while a row fades out) and set `first: index === 0 && list.first`.
+- `KeyedRows { values; keyOf; scopeOf; entry(key) }`: the model under a RowList, and under a page's long list: a new `values` array inserts, removes and moves rows by key instead of resetting them, and a new scope lists them afresh. `RowMotion` holds the motion both lists give their rows.
 - `Disclosure { title; help; trailingText; open; highlight() }`: a row that opens to more rows.
-- `Reveal { open; sideways }`: content that opens and closes in place. Rows inside draw their divider unless the Reveal starts its card, so no `first: false` is needed.
-- `Switcher { currentIndex }`: one of several views, sliding between them. `width: implicitWidth` sizes it to the current view, for buttons that swap in a row.
+- `Reveal { open; sideways }`: content that opens and closes in place. It takes its state at once until its window has laid it out once, so one built open, as a long list's row for an open entry, shows whole. Rows inside draw their divider unless the Reveal starts its card, so no `first: false` is needed.
+- `Switcher { currentIndex }`: one of several views, sliding between them. Its size and its view are simply there until its window has laid it out once, as a Reveal's are. `width: implicitWidth` sizes it to the current view, for buttons that swap in a row.
 - `FormField { label; help }`: a label and help around one input in a form.
 - `SidePanel { title; status; statusTone; iconName; closeText; headerActions; open(); close(); reveal(item); closed() }`: a panel over the right of a page, in `Page.overlay`, with its own scrolling content. `open()` moves focus into it; closing gives focus back.
 - `JumpBar { labels; currentIndex; picked(index) }`: links to a long page's sections, the one in view lit; the page scrolls and follows the scroll. Tab reaches it once; Left and Right move within.
@@ -834,7 +836,7 @@ Actions and menus:
 
 - `Button { variant; size; iconName; trailingIcon; trailing; busy; tooltip }`, `IconButton { iconName; tooltip }`, `TextLink { text; iconName; variant; quiet }` for a link in a line of text; `quiet` is secondary ink rather than pencil, for a page's path in its title. `LinkedText { plainText; link; activated() }` is a Txt with one part of it a link (Tab reaches it, and a click goes no further than the link). `trailing` ends the button with an item, such as the `KeyCombo { size: "small" }` of its key.
 - `CopyButton { text; tooltip; copiedText; copied() }`: icon-only without text; the caller copies on `copied`.
-- `Menu { items; currentId; minWidth; picked(id) }`: a menu declared inside what opens it, as wide as its items need and at least `minWidth`. `MenuButton { label; items; confirm(text) }` is a Button with one. `MenuItem` (an icon or a language's `flagCode`) and `MenuPopup` are their parts, shared with Select and LanguagePopover.
+- `Menu { items; currentId; minWidth; picked(id) }`: a menu declared inside what opens it, as wide as its items need and at least `minWidth`. It closes when the item it is declared in is hidden, as a long list's row is when the list sets it aside for another entry, and when the person scrolls the page or panel that item lies in, as desktop menus do; the page moving by itself, as a list's header changes height or the page brings a row into view, leaves it open. A wheel turned over an open menu scrolls its list, never the page; turned anywhere else it scrolls the page, which closes the menu. A Select's menu and a LanguagePopover do the same. `MenuButton { label; items; confirm(text) }` is a Button with one. `MenuItem` (an icon or a language's `flagCode`) and `MenuPopup` are their parts, shared with Select and LanguagePopover.
 
 Status and feedback:
 
@@ -842,7 +844,7 @@ Status and feedback:
 - `Notice { text; tone; indicator: dot|icon|none; inset; actionText }`: why something needs attention, and its fix.
 - `Badge { text; tone; dot }`: a short outlined word, for menu entries and small labels, not for every state.
 - `StatusDot { color; pulse }`, `Spinner`, `ProgressBar { value; indeterminate }`.
-- `Tip { text; detail }` for a control's tooltip, `PointTip { text; detail; shown; pointX; pointY }` for a chart's, both drawing `TipBody`.
+- `Tip { text; detail }` for a control's tooltip, which goes when the person scrolls the page under the control, as a menu does, or `HoverTip { text; detail; shown; delay }`, which builds it the first time it shows, in a control a long list may hold many of, `PointTip { text; detail; shown; pointX; pointY }` for a chart's, both drawing `TipBody`.
 - `Toast` (one in the window) shows what `Toaster.show(...)` posts.
 - `MorphText { text; wrap; maximumLineCount; elide }`: text that animates only its changed characters, or fades when it runs over several lines.
 
@@ -856,7 +858,9 @@ Pictures of speech:
 
 Helpers:
 
-- `Grow on implicitHeight {}`: a size that eases once laid out.
+- `Grow on implicitHeight {}`: a size that eases after its item loads; `snapping` takes values at once.
+- `ScrollWatch { item; active; scrolled() }`: says when the person scrolls a view item lies in while active, as that view's `WheelScroll` says: the page, a side panel, any Flickable holding item with a WheelScroll, but not a list that only lays out rows, such as a `RowList`. It closes a menu or tip opened from item.
+- `WheelScroll { scrolled() }`: wheel and touchpad scrolling for the Flickable it is declared in, with a glide per wheel notch and a coast after a touchpad flick, which go on as far as the turn takes them while what lies above the view changes height, as a list's header easing open or shut moves the view with it. A press anywhere in the view stops either where it is and goes on to what it pressed, and while it is held the wheel leaves the view there. `scrolled()` says the person scrolled the view: the wheel, a touchpad, its scroll bar or a touch drag, and each frame of the glide or coast after, never code placing it.
 - `ScrollBar { persistent }`: `T.ScrollBar.vertical` on a scrolling view. It shows while scrolling; `persistent` keeps a narrow one in view, as `Select` and `Menu` lists do, and their rows end its `gutter` before it.
 - `Caret { edit }`: the blinking pencil caret after a TextEdit's last character, declared inside the edit.
 - `RichText.escape(s)`: text made safe to put in rich text, before adding markup.
@@ -897,7 +901,7 @@ In Speecher.App, besides SchemaRow:
   its own surface. Custom rows inside a card keep the `Theme.rowInset`
   inset SettingRow and ListRow use.
 - Lists that change: give the data to a `RowList` as `values`, with
-  `ListRow` delegates. Don't clear and refill a ListModel, and don't toggle
+  `ListRow` delegates, or, for a page's long list, to a `KeyedRows`. Don't clear and refill a ListModel, and don't toggle
   `visible` on rows or empty states; use `Reveal` or `SettingRow.shown`.
 - A custom row that stands for a schema row gets a `SearchLanding`, so a
   search for it lands somewhere.

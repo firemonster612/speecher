@@ -95,13 +95,11 @@ Page {
     function undo() {
         if (lastUndo >= 0 && History.undo(lastUndo)) lastUndo = -1
     }
-    // Focuses the row step from index, scrolling to it first if it's out of
-    // the rows built.
+    // Focuses the row step from index.
     function stepFocus(index, step) {
         const to = index + step
         if (to < 0 || to >= History.results.count) return
-        if (!page.list.itemAtIndex(to)) page.list.positionViewAtIndex(to, ListView.Contain)
-        const next = page.list.itemAtIndex(to) as HistoryListRow
+        const next = page.rowAt(to) as HistoryListRow
         if (next) {
             next.row.rowItem.forceActiveFocus()
             page.reveal(next.row)
@@ -168,8 +166,6 @@ Page {
         onReadRequested: atMs => page.read(entry.id, atMs, entry)
         onDeleteRequested: page.remove(entry.id, entry)
         onStepFocus: step => page.stepFocus(index, step)
-        // The row with focus stays built while it scrolls away.
-        onFocused: page.list.currentIndex = index
     }
 
     headerActions: MenuButton {
@@ -215,6 +211,16 @@ Page {
                             else page.forceActiveFocus()
                         }
                         Keys.onDownPressed: page.stepFocus(-1, 1)
+                        // The search keeps the focus History opened with
+                        // while the wheel takes it out of view, where a /
+                        // the person presses for it would only be typed.
+                        Keys.onPressed: event => {
+                            const at = search.mapToItem(page, 0, 0).y
+                            if (event.text === "/" && (at < 0 || at + search.height > page.height)) {
+                                page.reveal(search)
+                                event.accepted = true
+                            }
+                        }
                     }
                     HistoryFilters { id: filters; width: parent.width }
                     Txt {

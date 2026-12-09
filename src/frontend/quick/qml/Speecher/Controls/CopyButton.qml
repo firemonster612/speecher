@@ -5,7 +5,8 @@ import Speecher.Theme
 // A copy button that shows a tick for a moment after it is pressed. With
 // no text it is an icon button (give it a tooltip); with text it is a
 // Button whose label rolls to copiedText. copied fires on the press: the
-// caller puts the text on the clipboard.
+// caller puts the text on the clipboard. In a list's row, give it what it
+// copies as subject, so the row reused for another entry shows no tick.
 Item {
     id: root
 
@@ -14,10 +15,12 @@ Item {
     property string copiedText
     property string size: "medium"       // small or medium, as Button's
     property string variant: "secondary" // a labelled button's variant
+    property var subject
     signal copied()
 
-    property bool _done: false
-    function _press() { copied(); _done = true; reset.restart() }
+    property var _copied
+    readonly property bool _done: tick.running && _copied === subject
+    function _press() { copied(); _copied = subject; tick.restart() }
 
     implicitWidth: loader.implicitWidth
     implicitHeight: loader.implicitHeight
@@ -34,7 +37,7 @@ Item {
             iconColor: root._done ? Theme.accent : hovered ? Theme.text : Theme.textSecondary
             tooltip: root._done ? "" : root.tooltip
             onClicked: root._press()
-            Tip { text: root.copiedText; shown: root._done; delay: 0 }
+            HoverTip { text: root.copiedText; shown: root._done; delay: 0 }
         }
     }
     Component {
@@ -47,5 +50,5 @@ Item {
             onClicked: root._press()
         }
     }
-    Timer { id: reset; interval: Theme.ms(1600); onTriggered: root._done = false }
+    Timer { id: tick; interval: Theme.ms(1600) }
 }

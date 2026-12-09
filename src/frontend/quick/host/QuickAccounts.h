@@ -62,7 +62,7 @@ public:
     // opens never reads the keyring for them.
     static QuickAccounts *create(QQmlEngine *, QJSEngine *);
 
-    QVariantList services() const;
+    QVariantList services() const { return m_services; }
     QVariantList cliproxyAccounts() const;
     QVariantMap savedSecrets() const;
     QVariantMap pendingClears() const;
@@ -83,12 +83,14 @@ signals:
     void draftSettled(const QString &rowId);
 
 private:
-    // One of services by id, or an empty map.
-    QVariantMap service(const QString &id) const;
-    void settingsSaved(const AppSettings &previous);
+    // Reads services again, as a check, a save or Local setup changed them,
+    // and says servicesChanged when they did. QML reads services many
+    // times a page, and each read of the settings decodes all of them.
+    void readServices();
 
     ApplicationController *m_controller;
     Accounts *m_accounts;
+    QVariantList m_services;
 };
 
 } // namespace speecher

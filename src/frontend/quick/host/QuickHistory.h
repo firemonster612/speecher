@@ -109,10 +109,10 @@ public:
     // Whether the query finds more than results holds yet.
     bool hasMore() const { return m_results.count() < m_matches; }
     bool searching() const { return m_searchDelay.isActive(); }
-    int kept() const;
-    int keptText() const;
-    QStringList apps() const;
-    QVariantList profiles() const;
+    int kept() const { return m_kept; }
+    int keptText() const { return m_keptText; }
+    QStringList apps() const { return m_apps; }
+    QVariantList profiles() const { return m_profiles; }
     QVariantMap playing() const;
 
     // The next page of the query's entries.
@@ -188,16 +188,26 @@ private:
     HistoryQuery currentQuery() const;
     // The query's first limit results, as rows; sets matches.
     QVariantList search(int limit);
+    // The entries query finds, as rows.
+    QVariantList resultPage(const HistoryQuery &query) const;
     // The stored entry, as entry reads it: a Recording's lines first taken
     // from its file where it changed.
     std::optional<HistoryEntry> syncedEntry(qint64 id) const;
     // terms: the search's, which pick a Recording's matching lines.
-    QVariantMap resultOf(const HistoryHit &hit, const QStringList &terms = {}) const;
+    QVariantMap resultOf(const HistoryHit &hit, const QList<WritingProfileSettings> &profiles,
+                         const QStringList &terms = {}) const;
+    // Reads what kept, keptText, apps and profiles say, once a change
+    // rather than once for each binding that reads them.
+    void readKept();
 
     ApplicationController *m_controller;
     QVariantMap m_query;
     HistoryResults m_results;
     int m_matches = 0;
+    int m_kept = 0;
+    int m_keptText = 0;
+    QStringList m_apps;
+    QVariantList m_profiles;
     QTimer m_searchDelay;
     QTimer m_purge;
     QMediaPlayer *m_player = nullptr;

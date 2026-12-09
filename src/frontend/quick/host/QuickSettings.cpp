@@ -616,6 +616,7 @@ void QuickSettings::setError(const QString &id, const QString &error)
 void QuickSettings::refresh()
 {
     const AppSettings settings = shown();
+    m_shownSteps = settings.output.steps;
     QVariantMap values;
     for (const SettingRow &row : settingRows) {
         values.insert(QLatin1String(row.id), row.read(settings));

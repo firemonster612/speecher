@@ -349,13 +349,20 @@ private slots:
             draft.history.keeps = HistoryKeep::Text;
             return true;
         });
+        HistoryEntry dictation;
+        dictation.stats.finishedAt = QDateTime::currentDateTime();
+        dictation.kept = HistoryKeep::Text;
+        dictation.text = QStringLiteral("Kept words");
+        QVERIFY(controller.history()->add(dictation) > 0);
         QuickInsights insights(&controller);
+        QCOMPARE(insights.latest().toMap().value(QStringLiteral("text")).toString(), QStringLiteral("Kept words"));
         QSignalSpy latestChanged(&insights, &QuickInsights::latestChanged);
         controller.settings()->edit([](AppSettings &draft) {
             draft.history.keeps = HistoryKeep::Stats;
             return true;
         });
         QCOMPARE(latestChanged.count(), 1);
+        QVERIFY(insights.latest().isNull());
     }
 
     // A save that changes nothing Insights shows leaves it as it was.
