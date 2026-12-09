@@ -3782,6 +3782,52 @@ private slots:
         QCOMPARE(controller.settings()->snapshot().speech.services.order, QStringList{QStringLiteral("groq")});
     }
 
+    // A press on the page right after a panel closes, while the panel still
+    // fades, reaches the page: Add a service opens at the first press.
+    void aPressAfterAPanelClosesReachesThePage()
+    {
+        ApplicationController controller(true);
+        QuickSettings(&controller).set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("claude")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("models"));
+        QQuickItem *add = nullptr;
+        QTRY_VERIFY((add = findItem(main->contentItem(), QStringLiteral("addService"))) && add->isVisible());
+        letSettle();
+        const auto click = [main](QQuickItem *item) {
+            QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+        };
+        const auto menuOpened = [add] {
+            const auto *menu = add->findChild<QObject *>(QStringLiteral("addServiceMenu"));
+            return menu && menu->property("opened").toBool();
+        };
+        clickInView(main, add);
+        QTRY_VERIFY(menuOpened());
+        letSettle();
+        auto *menu = add->findChild<QObject *>(QStringLiteral("addServiceMenu"));
+        auto *list = menu->property("contentItem").value<QQuickItem *>();
+        const int groq = int(menuIds(menu).indexOf(QStringLiteral("groq")));
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, groq), Q_ARG(int, 1)));
+        letSettle();
+        QQuickItem *entry = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, groq)));
+        click(entry);
+        QQuickItem *panel = findItem(main->contentItem(), QStringLiteral("servicePanel"));
+        QTRY_VERIFY(panel->property("shown").toBool());
+        letSettle();
+
+        click(findItem(panel, QStringLiteral("sidePanelClose")));
+        QVERIFY(!panel->property("shown").toBool());
+        QVERIFY2(panel->isVisible(), "the panel has faded before the press");
+        click(add);
+        QTRY_VERIFY(menuOpened());
+    }
+
     // Remove service's question comes into the panel's view as it opens, in
     // a window too short to show the panel whole.
     void aCloudServicesRemoveQuestionComesIntoView()

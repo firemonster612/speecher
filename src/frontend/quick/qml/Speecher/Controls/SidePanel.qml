@@ -81,7 +81,9 @@ FocusScope {
     Keys.onEscapePressed: close()
     FocusTrap { id: trap; scope: card }
 
-    PointerShield { anchors.fill: parent; color: Theme.scrim; around: card; onCloseRequested: panel.close() }
+    // Once closing, the scrim fades without taking presses, so the first
+    // press on the page lands there.
+    PointerShield { anchors.fill: parent; enabled: panel._shown; color: Theme.scrim; around: card; onCloseRequested: panel.close() }
 
     Item {
         id: card
