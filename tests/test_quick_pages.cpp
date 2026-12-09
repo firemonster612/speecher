@@ -1328,6 +1328,9 @@ private slots:
         for (const auto &[page, fold] : views) {
             const QString view = fold.isEmpty() ? page : page + QStringLiteral(" › ") + fold;
             open(page, fold);
+            // The view's heading names the page or the fold showing.
+            const auto heading = [dialog] { return findItem(dialog, QStringLiteral("settingsTitle"))->property("text").toString(); };
+            const QString shown = heading();
             QList<QPointer<QQuickItem>> controls = controlsIn(dialog);
             QVERIFY2(controls.size() > 3, qPrintable(view));
             for (int i = 0; i < controls.size(); ++i) {
@@ -1353,7 +1356,7 @@ private slots:
                     }
                 }
                 QCOMPARE(navigation->current() == QLatin1String("home"), !navigation->dialogPage().isEmpty() || closes);
-                if (navigation->dialogPage() != page || dialog->property("_fold").toString() != fold) {
+                if (navigation->dialogPage() != page || heading() != shown) {
                     // It closed the dialog, left it by a link or moved it on:
                     // the rest of the view's controls, from a fresh view.
                     QVERIFY2(navigation->dialogPage().isEmpty() || navigation->dialogPage() == page || isInside(control, QStringLiteral("settingsList")),

@@ -95,7 +95,8 @@ public:
     Q_INVOKABLE QString add(const QString &list, const QVariantMap &item);
     // Changes the fields patch names on the entry `key` names in the list
     // named: its id. What the record does not show
-    // stays. Returns as add does; missing once the entry is gone.
+    // stays. A profile's rules field switches its rules in the same save,
+    // as add's does. Returns as add does; missing once the entry is gone.
     Q_INVOKABLE QString update(const QString &list, const QString &key, const QVariantMap &patch);
     // Removes the entry key names from rules (with every profile's switch
     // for it) or vocabulary. Returns the token undo takes to put it back, or
