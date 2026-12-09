@@ -181,10 +181,10 @@ QtObject {
         const entries = ids.map(id => before.entries.find(e => e.service === id) || { service: id })
         const newFirst = ids[0] !== (before.entries[0] || {}).service
         _save(role, entries, "")
-        // A first that can't run is first while another takes over, as the
-        // Order row says.
-        const name = ModelText.entryName(role, ids[0])
-        const first = ModelText.firstCantRun(role) ? t.isFirst(name) + " " + ModelsCatalog.orderSummary(role) : t.nowInUse(name)
+        // A first that can't run says so, and what takes over, as the Order
+        // row does.
+        const first = ModelText.firstCantRun(role) ? ModelsCatalog.orderSummary(role)
+                                                   : t.nowInUse(ModelText.entryName(role, ids[0]))
         const text = gone && newFirst ? t.leftOrder(first, ModelText.entryName(role, gone.service))
                    : gone ? t.leftBackups(ModelText.entryName(role, gone.service))
                    : newFirst ? first : t.reordered

@@ -681,7 +681,7 @@ private slots:
 
         choosing.call("reorder", role, QStringList{endpoint, openai});
         QCOMPARE(choosing.order(rows), (QStringList{endpoint, openai}));
-        QCOMPARE(choosing.toast(), QStringLiteral("qwen3:8b is first. qwen3:8b can't run: no server URL is set."));
+        QCOMPARE(choosing.toast(), QStringLiteral("qwen3:8b can't run: no server URL is set."));
         choosing.press(QStringLiteral("Undo"));
         QCOMPARE(choosing.order(rows), (QStringList{openai, endpoint}));
         QCOMPARE(choosing.model(rows, openai), otherGpt);
@@ -689,13 +689,13 @@ private slots:
         // Removing the first says what is first now.
         choosing.call("reorder", role, QStringList{endpoint});
         QCOMPARE(choosing.order(rows), QStringList{endpoint});
-        QVERIFY2(choosing.toast().startsWith(QStringLiteral("qwen3:8b is first. ")) && choosing.toast().endsWith(QStringLiteral(" left the order.")),
+        QVERIFY2(choosing.toast().startsWith(QStringLiteral("qwen3:8b can't run: ")) && choosing.toast().endsWith(QStringLiteral(" left the order.")),
                  qPrintable(choosing.toast()));
     }
 
-    // Moving an entry that can't run first in Edit order says it is first
-    // and which entry takes over, as the Order row does, and one that can
-    // run says it is in use.
+    // Moving an entry that can't run first in Edit order says, once, what
+    // stops it and which entry takes over, as the Order row does; one that
+    // can run says it is in use.
     void aNewFirstThatCantRunSaysWhatTakesOver()
     {
         Choosing choosing;
@@ -706,7 +706,7 @@ private slots:
         choosing.controller.providerAvailability()->noteSignIn(QStringLiteral("claude"), true);
 
         choosing.call("reorder", role, QStringList{QStringLiteral("codex"), QStringLiteral("claude")});
-        QCOMPARE(choosing.toast(), QStringLiteral("GPT Live Transcribe is first. GPT Live Transcribe: not signed in to ChatGPT. Deepgram Nova 3 takes over."));
+        QCOMPARE(choosing.toast(), QStringLiteral("GPT Live Transcribe: not signed in to ChatGPT. Deepgram Nova 3 takes over."));
         choosing.call("reorder", role, QStringList{QStringLiteral("claude"), QStringLiteral("codex")});
         QCOMPARE(choosing.toast(), QStringLiteral("Deepgram Nova 3 is in use."));
     }
