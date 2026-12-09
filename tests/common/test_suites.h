@@ -83,6 +83,7 @@ int runQuickAccountsTests(int argc, char **argv);
 int runQuickAudioTests(int argc, char **argv);
 int runQuickLibraryTests(int argc, char **argv);
 int runQuickPagesTests(int argc, char **argv);
+int runQuickScrollTests(int argc, char **argv);
 int runMigrationTests(int argc, char **argv);
 #ifdef Q_OS_LINUX
 int runKeywatchTests(int argc, char **argv);

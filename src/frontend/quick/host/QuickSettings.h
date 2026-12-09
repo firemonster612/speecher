@@ -42,6 +42,9 @@ public:
     // The settings values shows: the saved ones with the draft's edits
     // applied, so System's and Models' outcomes agree with the rows.
     AppSettings shown() const;
+    // shown's delivery steps, kept as values changes, so a binding that
+    // reads them doesn't decode the settings.
+    DeliverySteps shownSteps() const { return m_shownSteps; }
     // Why a row's last save was refused, by row id, such as a shortcut another
     // app owns; a row with nothing refused is absent.
     QVariantMap errors() const;
@@ -110,6 +113,7 @@ private:
 
     ApplicationController *m_controller;
     QVariantMap m_values;
+    DeliverySteps m_shownSteps;
     QVariantMap m_errors;
     // The rows the draft holds, and their edits; empty while none is open.
     QStringList m_draftRows;

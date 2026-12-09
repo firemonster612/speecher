@@ -22,6 +22,9 @@ Column {
     property bool open: false
     // The Spoken version shows in place of the Refined one.
     property bool spoken: false
+    // Keep an opened detail while this row shows its entry, including a
+    // refinement that may finish after the person closes it.
+    property real _openedId: 0
     // The whole entry, read once it opens.
     readonly property var whole: open ? History.entry(entry.id) : ({})
     readonly property bool playing: History.playing.id === entry.id
@@ -44,7 +47,10 @@ Column {
     }
 
     width: parent ? parent.width : implicitWidth
-    onOpenChanged: if (!open) spoken = false
+    onOpenChanged: {
+        if (open) _openedId = entry.id
+        else spoken = false
+    }
 
     ListRow {
         id: row
@@ -151,6 +157,7 @@ Column {
         }
         actions: [
             CopyButton {
+                subject: root.entry.id
                 tooltip: T.text.copy
                 copiedText: T.text.copied
                 onCopied: History.copy(root.entry.id, root.spoken)
@@ -163,16 +170,27 @@ Column {
                 onClicked: root.togglePlay()
             },
             IconButton {
+                id: moreButton
                 iconName: "ellipsis"
                 size: 28
                 tooltip: T.text.more
-                onClicked: more.open()
-                Menu {
+                onClicked: {
+                    more.active = true
+                    const menu = more.item as Menu
+                    menu.open()
+                }
+                // Built on first use, as a menu in every row would cost
+                // each row the list builds while it scrolls.
+                Loader {
                     id: more
-                    items: [root.opensReader ? { id: "open", label: T.text.open, icon: "file-text" }
-                                             : { id: "paste", label: T.text.pasteAgain, icon: "clipboard-paste" },
-                            { id: "delete", label: T.text.delete_, icon: "trash-2" }]
-                    onPicked: id => id === "paste" ? root.pasteAgain() : id === "open" ? root.readRequested(-1) : root.deleteRequested()
+                    active: false
+                    sourceComponent: Menu {
+                        parent: moreButton
+                        items: [root.opensReader ? { id: "open", label: T.text.open, icon: "file-text" }
+                                                 : { id: "paste", label: T.text.pasteAgain, icon: "clipboard-paste" },
+                                { id: "delete", label: T.text.delete_, icon: "trash-2" }]
+                        onPicked: id => id === "paste" ? root.pasteAgain() : id === "open" ? root.readRequested(-1) : root.deleteRequested()
+                    }
                 }
             }
         ]
@@ -180,16 +198,20 @@ Column {
 
     Reveal {
         open: root.open && !root.opensReader
-        EntryDetail {
-            entry: root.entry
-            raw: root.open ? root.whole.raw || "" : ""
-            spoken: root.spoken
-            playing: root.playing
-            onSpokenPicked: spoken => root.spoken = spoken
-            onCopyRequested: root.copy()
-            onPasteRequested: root.pasteAgain()
-            onPlayRequested: root.togglePlay()
-            onDeleteRequested: root.deleteRequested()
+        Loader {
+            active: root.open || root._openedId === root.entry.id
+            width: parent.width
+            sourceComponent: EntryDetail {
+                entry: root.entry
+                raw: root.open ? root.whole.raw || "" : ""
+                spoken: root.spoken
+                playing: root.playing
+                onSpokenPicked: spoken => root.spoken = spoken
+                onCopyRequested: root.copy()
+                onPasteRequested: root.pasteAgain()
+                onPlayRequested: root.togglePlay()
+                onDeleteRequested: root.deleteRequested()
+            }
         }
     }
 }

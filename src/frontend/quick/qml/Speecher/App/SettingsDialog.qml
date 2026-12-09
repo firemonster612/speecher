@@ -17,7 +17,8 @@ import Speecher.Wording
 // A page's fold (Schema.folds) shows in the page's place, under its title
 // and a way back to the page, as a page change moves. Its row on the page
 // opens it, and so does landing on a row in it; Escape and the way back
-// return to the page, and Settings opens the dialog on the fold it showed
+// return to the page, scrolled to the fold's row, and Settings opens the
+// dialog on the fold it showed
 // last. What's new is About's fold, and marks the news seen when it builds.
 // A page the setup assistant's link opened offers the way back to setup.
 // Focus moves to the panel when it opens and back where it was when it
@@ -85,7 +86,12 @@ FocusScope {
         // Where the computer lacks what a fold needs, its rows are the page's.
         stack.show(page, fold && Schema.available(fold, need => System[need]) ? fold.id : "")
     }
-    function _closeFold() { stack.show(_page, "") }
+    // Back on the page, which lands on the fold's row once it has laid out.
+    function _closeFold() {
+        if (!_fold) return
+        Navigation.pendingRow = "fold_" + _fold
+        stack.show(_page, "")
+    }
     function _find(item, name) {
         if (item.objectName === name) return item
         for (const child of item.children) {
@@ -113,12 +119,15 @@ FocusScope {
 
     Item {
         id: panel
+        objectName: "settingsPanel"
         // Never larger than the window less a margin, nor smaller than the
-        // list needs.
+        // list needs. Centred, but below the title strip, whose search
+        // field stays clear.
+        readonly property real _top: Theme.titleBarHeight + Theme.space4
         width: Math.max(list.width + 320, Math.min(880, dialog.width - Theme.space8 * 2))
-        height: Math.max(side.needs, Math.min(640, dialog.height - Theme.space8 * 2))
+        height: Math.max(side.needs, Math.min(640, dialog.height - _top - Theme.space4))
         x: (dialog.width - width) / 2
-        y: (dialog.height - height) / 2 + (dialog.shown ? 0 : 12 * Theme.movement)
+        y: Math.max(_top, (dialog.height - height) / 2) + (dialog.shown ? 0 : 12 * Theme.movement)
         scale: dialog.shown ? 1 : Theme.motionScale(0.97)
         Behavior on y { Ease { duration: Theme.slow } }
         Behavior on scale { Ease { duration: Theme.slow } }

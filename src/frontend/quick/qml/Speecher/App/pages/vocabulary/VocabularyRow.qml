@@ -56,7 +56,7 @@ ListRow {
                     name: "mic"
                     size: 13
                     color: Theme.textTertiary
-                    Tip { text: row.t.keyTermTip; shown: tipHover.hovered }
+                    HoverTip { text: row.t.keyTermTip; shown: tipHover.hovered }
                     HoverHandler { id: tipHover }
                 }
             }

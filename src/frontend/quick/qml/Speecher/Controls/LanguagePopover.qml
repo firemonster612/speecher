@@ -25,22 +25,14 @@ MenuPopup {
     property string emptyText
     signal chosen(string id)
 
-    // Opens under item, lined up with its edge as align says. It stays a
+    // Opens from item, lined up with its edge as align says. It stays a
     // child of where it was declared and is only placed at item, so it
     // stays open when item goes, as a row's link does when its list
     // changes and the rows are made again.
     function openFrom(item) {
-        const under = item.mapToItem(parent, 0, item.height + 6)
-        const itemWidth = item.width
-        _openerWidth = itemWidth
-        // Bound, so a width the rows measure wider still lines it up.
-        x = Qt.binding(() => align === "right" ? under.x + itemWidth - width : under.x)
-        y = under.y
+        openerRect = item.mapToItem(parent, 0, 0, item.width, item.height)
         open()
     }
-    // What it opens from sets its least width: where it's declared, or
-    // the item openFrom placed it at.
-    property real _openerWidth: parent ? parent.width : 0
     onLanguagesChanged: measured = 0
 
     // Lower case without accents, so "francais" finds "français".
@@ -70,11 +62,13 @@ MenuPopup {
         close()
     }
 
-    width: fitWidth(languages, Math.max(_openerWidth, 280), true)
-    implicitHeight: implicitContentHeight + topPadding + bottomPadding
-    // Kept inside the window, over what opened it where there is no room
-    // below.
-    margins: Theme.space2
+    width: fitWidth(languages, Math.max(openerRect.width, 280), true)
+    // Ten rows under the search field, which a short window shrinks.
+    maxHeight: Infinity
+    // The whole list's first ten rows; a row with help, such as Automatic,
+    // is taller.
+    readonly property real _tenRows: languages.slice(0, 10)
+        .reduce((sum, l) => sum + (l.help ? helpRow.implicitHeight : plainRow.implicitHeight) + list.spacing, 0)
     // Choosing, it is declared in its button, and a press on the button is
     // the button's to answer, so it toggles rather than closing and opening
     // again. Showing only languages, it is declared in a page or card, so
@@ -90,8 +84,8 @@ MenuPopup {
     }
     onOpened: search.forceActiveFocus()
 
-    contentItem: Column {
-        spacing: Theme.menuInset
+    contentItem: Item {
+        implicitHeight: rowsBox.y + popover._tenRows
         SearchField {
             id: search
             objectName: "languageSearch"
@@ -105,13 +99,14 @@ MenuPopup {
             Keys.onEnterPressed: popover._take(popover._highlighted)
             Keys.onEscapePressed: popover.close()
         }
-        // As tall as the whole list's first ten rows, however few match, so
-        // the panel holds still while the search narrows it; a row with
-        // help, such as Automatic, is taller.
+        // The rest of the panel: as tall as the whole list's first ten
+        // rows, however few match, so the panel holds still while the
+        // search narrows it, unless the window has less room.
         Item {
+            id: rowsBox
+            y: search.height + Theme.menuInset
             width: parent.width
-            height: popover.languages.slice(0, 10)
-                    .reduce((sum, l) => sum + (l.help ? helpRow.implicitHeight : plainRow.implicitHeight) + list.spacing, 0)
+            height: Math.max(0, parent.height - y)
             MenuItem { id: plainRow; visible: false; text: "x" }
             MenuItem { id: helpRow; visible: false; text: "x"; help: "x" }
             // Only the pointer's own moves light a row: a list scrolled by

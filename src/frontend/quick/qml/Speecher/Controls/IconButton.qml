@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 import Speecher.Theme
@@ -37,5 +38,5 @@ T.Button {
         Behavior on color { EaseColor {} }
     }
 
-    Tip { text: control.tooltip; shown: control.hovered && control.tooltip.length > 0 }
+    HoverTip { text: control.tooltip; shown: control.hovered }
 }

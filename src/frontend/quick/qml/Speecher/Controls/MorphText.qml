@@ -23,6 +23,10 @@ Item {
     property alias elide: whole.elide
     readonly property alias truncated: whole.truncated
     readonly property alias lineCount: whole.lineCount
+    // The width the line settles at once a change has rolled in, for
+    // something that eases its own size around the text rather than
+    // following implicitWidth as it eases.
+    readonly property real restingWidth: whole.implicitWidth
 
     // While a change rolls, the line is split into a still head and tail
     // and the changing middle.

@@ -9,7 +9,6 @@
 
 #include <QDebug>
 
-#include <algorithm>
 
 namespace speecher {
 
@@ -86,7 +85,7 @@ QuickAccounts::QuickAccounts(ApplicationController *controller, QObject *parent)
     , m_controller(controller)
     , m_accounts(controller->accounts())
 {
-    connect(m_accounts, &Accounts::signInsChanged, this, &QuickAccounts::servicesChanged);
+    connect(m_accounts, &Accounts::signInsChanged, this, &QuickAccounts::readServices);
     connect(m_accounts, &Accounts::cliproxyAccountsChanged, this, &QuickAccounts::cliproxyAccountsChanged);
     connect(m_accounts, &Accounts::secretsChanged, this, &QuickAccounts::secretsChanged);
     connect(m_accounts, &Accounts::draftSettled, this, [this](SecretStore::Secret secret) {
@@ -101,10 +100,11 @@ QuickAccounts::QuickAccounts(ApplicationController *controller, QObject *parent)
             }
         }
     });
-    connect(controller->settings(), &SettingsStore::snapshotApplied, this, &QuickAccounts::settingsSaved);
+    connect(controller->settings(), &SettingsStore::snapshotApplied, this, &QuickAccounts::readServices);
     // Setup's fallback offer saves providers without a snapshot, so which
     // sign-ins are in use may change with it.
-    connect(controller->localSetup(), &LocalSetup::changed, this, &QuickAccounts::servicesChanged);
+    connect(controller->localSetup(), &LocalSetup::changed, this, &QuickAccounts::readServices);
+    readServices();
 }
 
 QuickAccounts *QuickAccounts::create(QQmlEngine *engine, QJSEngine *jsEngine)
@@ -116,36 +116,30 @@ QuickAccounts *QuickAccounts::create(QQmlEngine *engine, QJSEngine *jsEngine)
     return accounts;
 }
 
-QVariantList QuickAccounts::services() const
+void QuickAccounts::readServices()
 {
+    const AppSettings settings = m_controller->settings()->dictationSnapshot();
     QVariantList services;
     for (const ServiceRow &row : serviceRows) {
-        services.append(service(QLatin1String(row.id)));
+        const std::optional<SignInCheck> found = m_accounts->signIn(row.service);
+        const bool checking = m_accounts->checking(row.service) || !found;
+        const SignInCheck check = found.value_or(SignInCheck{});
+        services.append(QVariantMap{
+            {QStringLiteral("id"), QLatin1String(row.id)},
+            {QStringLiteral("name"), QLatin1String(row.name)},
+            {QStringLiteral("state"), checking ? QStringLiteral("checking") : stateName(check.state)},
+            {QStringLiteral("found"), found ? stateName(check.state) : QString()},
+            {QStringLiteral("detail"), check.detail},
+            {QStringLiteral("server"), check.server},
+            {QStringLiteral("directory"), check.directory},
+            {QStringLiteral("source"), check.source},
+            {QStringLiteral("inUse"), signInInUse(row.service, settings)},
+        });
     }
-    return services;
-}
-
-QVariantMap QuickAccounts::service(const QString &id) const
-{
-    const ServiceRow *row = findRow(serviceRows, id);
-    if (!row) {
-        return {};
+    if (services != m_services) {
+        m_services = services;
+        emit servicesChanged();
     }
-    const std::optional<SignInCheck> found = m_accounts->signIn(row->service);
-    const bool checking = m_accounts->checking(row->service) || !found;
-    const SignInCheck check = found.value_or(SignInCheck{});
-    const bool inUse = signInInUse(row->service, m_controller->settings()->dictationSnapshot());
-    return {
-        {QStringLiteral("id"), id},
-        {QStringLiteral("name"), QLatin1String(row->name)},
-        {QStringLiteral("state"), checking ? QStringLiteral("checking") : stateName(check.state)},
-        {QStringLiteral("found"), found ? stateName(check.state) : QString()},
-        {QStringLiteral("detail"), check.detail},
-        {QStringLiteral("server"), check.server},
-        {QStringLiteral("directory"), check.directory},
-        {QStringLiteral("source"), check.source},
-        {QStringLiteral("inUse"), inUse},
-    };
 }
 
 QVariantList QuickAccounts::cliproxyAccounts() const
@@ -271,16 +265,6 @@ void QuickAccounts::clearSecret(const QString &rowId)
         m_accounts->clearSecret(row->secret);
     } else {
         qWarning().noquote() << "Accounts.clearSecret:" << rowId << "is not a secret";
-    }
-}
-
-void QuickAccounts::settingsSaved(const AppSettings &previous)
-{
-    const AppSettings current = m_controller->settings()->dictationSnapshot();
-    if (std::ranges::any_of(serviceRows, [&](const ServiceRow &row) {
-            return signInInUse(row.service, previous) != signInInUse(row.service, current);
-        })) {
-        emit servicesChanged();
     }
 }
 

@@ -124,6 +124,7 @@ FocusScope {
 
     Item {
         id: card
+        objectName: "searchCard"
         width: Math.min(620, parent.width - 80)
         height: field.height + listBox.height + footer.height
         x: (parent.width - width) / 2

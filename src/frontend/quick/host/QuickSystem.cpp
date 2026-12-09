@@ -311,7 +311,7 @@ QString QuickSystem::virtualKeyboardTest() const
 
 QVariantList QuickSystem::deliverySteps() const
 {
-    return stepEntries(stepStates(m_settings->shown().output.steps));
+    return stepEntries(stepStates(m_settings->shownSteps()));
 }
 
 QList<DeliveryStepState> QuickSystem::stepStates(const DeliverySteps &steps) const
@@ -344,7 +344,7 @@ QList<DeliveryStepState> QuickSystem::stepStates(const DeliverySteps &steps) con
 
 QString QuickSystem::pastingOutcome() const
 {
-    return outcomeOf(stepStates(m_settings->shown().output.steps));
+    return outcomeOf(stepStates(m_settings->shownSteps()));
 }
 
 QVariantList QuickSystem::stepsPlan(const QVariantMap &steps) const

@@ -387,6 +387,7 @@ QString SettingsStore::resolveProviderSecrets(AppSettings &settings, ProviderRol
 // Preserve unread state in the draft even if prefetch completes before save.
 AppSettings SettingsStore::snapshotReading(bool waitForKeyring) const
 {
+    ++m_snapshotsRead;
     AppSettings settings = SettingsCodecs::snapshot();
     const auto read = [this, &settings, waitForKeyring](SecretStore::Secret secret) {
         const QString value = waitForKeyring ? m_secrets->secret(secret) : m_secrets->cachedSecret(secret);

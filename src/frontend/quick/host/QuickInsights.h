@@ -77,7 +77,7 @@ public:
     QVariantList heatLevels() const;
     QVariantList monthLabels() const;
     QVariantMap corrections() const;
-    QVariant latest() const;
+    QVariant latest() const { return m_latest; }
 
     // Puts Home's share text, which the page words, on the clipboard.
     Q_INVOKABLE void copyText(const QString &text);
@@ -100,6 +100,11 @@ signals:
 
 private:
     void refresh();
+    // Reads latest again and says latestChanged when it changed: QML reads
+    // it from several bindings, and each read would decode the settings.
+    void refreshLatest();
+    // The latest transcript, text, as latest has it.
+    QVariantMap lastTranscript(const QString &text) const;
     QVariant newestInHistory() const;
     void refreshCorrections();
     void scheduleMidnight();
@@ -114,6 +119,7 @@ private:
     QVariant m_summaryMap;
     QVariantList m_heatmap;
     QVariantMap m_corrections;
+    QVariant m_latest;
     QTimer m_midnight;
 };
 
