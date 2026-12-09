@@ -2860,6 +2860,126 @@ private slots:
         QCOMPARE(addressRow->property("help").toString(), help);
     }
 
+    // A real press on a cloud service's panel (its key field, Test
+    // connection, the address disclosure, Remove and its Cancel) reaches only
+    // what was pressed: Models under the panel sees none of it. A press on an
+    // entry of Add a service opens that service's panel and nothing else.
+    void pressesOnACloudPanelReachNothingUnderIt()
+    {
+        const QString groq = QStringLiteral("groq");
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("speechServices"), test::serviceOrder({groq}));
+        // Nothing listens on port 1, so Test connection fails here.
+        QCOMPARE(settings.setCloudAddress(groq, QStringLiteral("http://127.0.0.1:1")), QString());
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QVERIFY(saveCloudKey(main, groq));
+        QQuickItem *panel = openServicePanel(main, navigation, groq);
+        QVERIFY(panel);
+        QQuickItem *page = findItem(main->contentItem(), QStringLiteral("modelsPage"));
+        QVERIFY(page);
+        const std::unique_ptr<QQuickItem> probe = tapProbe(panel);
+        QVERIFY(probe);
+        const auto order = [&controller] { return controller.settings()->snapshot().speech.services.order; };
+        const QStringList before = order();
+        QTest::qWait(kSettleMs);
+        // Presses item at its middle, scrolled into the panel's view, and
+        // checks the page under the panel saw none of it.
+        const auto press = [&](QQuickItem *item) {
+            QVERIFY(item && item->isVisible());
+            for (QQuickItem *p = item->parentItem(); p; p = p->parentItem()) {
+                if (p->inherits("QQuickFlickable")) {
+                    const auto *content = p->property("contentItem").value<QQuickItem *>();
+                    const qreal origin = p->property("originY").toReal();
+                    const qreal end = std::max(origin, origin + p->property("contentHeight").toReal() - p->height());
+                    const qreal y = item->mapToItem(content, QPointF(0, item->height() / 2)).y();
+                    p->setProperty("contentY", std::clamp(y - p->height() / 2, origin, end));
+                    break;
+                }
+            }
+            QTest::qWait(kSettleMs);
+            QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+            QTest::qWait(150);
+            QCOMPARE(probe->property("taps").toInt(), 0);
+            QVERIFY(panel->property("shown").toBool());
+            QCOMPARE(page->property("view").toString(), QStringLiteral("speech"));
+        };
+
+        QQuickItem *key = findItem(panel, QStringLiteral("cloudKeyField"));
+        press(key);
+        QTRY_VERIFY(key->hasActiveFocus());
+
+        QQuickItem *status = findItem(panel, QStringLiteral("cloudTestStatus"));
+        press(findItem(panel, QStringLiteral("cloudTestButton")));
+        QTRY_COMPARE(status->property("tone").toString(), QStringLiteral("negative"));
+
+        auto *disclosure = findItem(panel, QStringLiteral("cloudOtherAddress"));
+        QVERIFY(disclosure && disclosure->property("open").toBool());
+        press(disclosure->childItems().first());
+        QTRY_VERIFY(!disclosure->property("open").toBool());
+
+        press(findItem(panel, QStringLiteral("cloudRemove")));
+        QQuickItem *confirm = findItem(panel, QStringLiteral("cloudRemoveConfirm"));
+        QTRY_VERIFY(confirm->property("open").toBool());
+        QTest::qWait(kSettleMs);
+        QQuickItem *cancel = nullptr;
+        const std::function<void(QQuickItem *)> findCancel = [&](QQuickItem *item) {
+            for (QQuickItem *child : item->childItems()) {
+                if (!cancel && child->isVisible() && child->property("text").toString() == QLatin1String("Cancel")) {
+                    cancel = child;
+                }
+                findCancel(child);
+            }
+        };
+        findCancel(confirm);
+        press(cancel);
+        QTRY_VERIFY(!confirm->property("open").toBool());
+        QVERIFY(cloudService(main, groq).value(QStringLiteral("keySaved")).toBool());
+        QCOMPARE(order(), before);
+
+        QMetaObject::invokeMethod(panel, "close");
+        QTRY_VERIFY(!panel->property("shown").toBool());
+        QQuickItem *add = findItem(main->contentItem(), QStringLiteral("addService"));
+        QVERIFY(add);
+        QMetaObject::invokeMethod(add, "clicked");
+        QObject *menu = nullptr;
+        QTRY_VERIFY((menu = add->findChild<QObject *>(QStringLiteral("addServiceMenu"))) && menu->property("opened").toBool());
+        QQuickItem *overlay = nullptr;
+        for (QQuickItem *child : main->contentItem()->childItems()) {
+            if (child->inherits("QQuickOverlay")) {
+                overlay = child;
+            }
+        }
+        QVERIFY(overlay);
+        const std::unique_ptr<QQuickItem> underMenu = tapProbe(overlay);
+        QVERIFY(underMenu);
+        auto *list = menu->property("contentItem").value<QQuickItem *>();
+        QVERIFY(list);
+        const int deepgram = int(menuIds(menu).indexOf(QStringLiteral("deepgram")));
+        QVERIFY(deepgram >= 0);
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, deepgram), Q_ARG(int, 1)));
+        QTest::qWait(kSettleMs);
+        QQuickItem *entry = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, deepgram)));
+        QVERIFY(entry && entry->isVisible());
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, entry->mapToScene(QPointF(entry->width() / 2, entry->height() / 2)).toPoint());
+        QTRY_VERIFY(panel->property("shown").toBool());
+        QCOMPARE(panel->property("title").toString(), QStringLiteral("Deepgram"));
+        QVERIFY(!menu->property("opened").toBool());
+        QCOMPARE(underMenu->property("taps").toInt(), 0);
+        QCOMPARE(probe->property("taps").toInt(), 0);
+        QCOMPARE(navigation->current(), QStringLiteral("models"));
+        QCOMPARE(page->property("view").toString(), QStringLiteral("speech"));
+        QVERIFY(!cloudService(main, QStringLiteral("deepgram")).value(QStringLiteral("added")).toBool());
+        QCOMPARE(order(), before);
+    }
+
     // Remove service asks in place first, then deletes the key and takes
     // the service out of the order, which keeps a service. While setup's
     // draft is open it is not offered, as the draft would keep only the
