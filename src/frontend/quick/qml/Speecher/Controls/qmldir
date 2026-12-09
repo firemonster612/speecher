@@ -57,6 +57,7 @@ RichText 1.0 richtext.js
 RowList 1.0 RowList.qml
 RowMotion 1.0 RowMotion.qml
 ScrollBar 1.0 ScrollBar.qml
+ScrollWatch 1.0 ScrollWatch.qml
 SearchField 1.0 SearchField.qml
 Section 1.0 Section.qml
 SidePanel 1.0 SidePanel.qml

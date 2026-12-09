@@ -161,11 +161,13 @@ Item {
             }
             if (!isNaN(scroll._glideTo)) {
                 const left = scroll._glideTo - scroll.flickable.contentY
-                if (Math.abs(left) < 0.5) {
+                // An end the list has moved since the step, as a ListView's
+                // does while it builds rows, also ends the glide: the step
+                // can never reach its target there.
+                if (Math.abs(left) < 0.5
+                        || !scroll._place(scroll.flickable.contentY + left * (1 - Math.exp(-dt / 0.06)))) {
                     scroll._place(scroll._glideTo)
                     scroll._glideTo = NaN
-                } else {
-                    scroll._place(scroll.flickable.contentY + left * (1 - Math.exp(-dt / 0.06)))
                 }
                 return
             }

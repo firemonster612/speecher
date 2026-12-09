@@ -77,9 +77,13 @@ T.Popup {
 
     // It goes when the item it is declared in is hidden, as a list's row is
     // when the list sets it aside to show another entry, which a menu still
-    // open would act on.
+    // open would act on, and when the page that item lies in scrolls under
+    // it, as desktop menus do, rather than ride off with what opened it. A
+    // wheel turned over the menu stays with it: its list scrolls, and the
+    // page doesn't.
     Connections {
         target: popup.parent
         function onVisibleChanged() { if (!popup.parent.visible) popup.close() }
     }
+    ScrollWatch { item: popup.parent; active: popup.visible; onScrolled: popup.close() }
 }

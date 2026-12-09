@@ -304,8 +304,11 @@ Item {
     }
     // The row holding focus, or null, and the index of the entry it shows
     // while the list holds it for that entry, or -1.
-    function _focusedRow() {
-        for (let item = page.Window.activeFocusItem; item; item = item.parent)
+    function _focusedRow() { return _rowOf(page.Window.activeFocusItem) }
+    // The row item is in, or null outside the rows, as in the page's content
+    // above them.
+    function _rowOf(item) {
+        for (; item; item = item.parent)
             if (item.parent === listView.contentItem)
                 return item === listView.headerItem || item === listView.footerItem ? null : item
         return null
@@ -329,12 +332,14 @@ Item {
     }
     // A list given other entries, as by a new search, takes focus off its
     // rows rather than leave it on whatever entry now sits where it was, and
-    // forgets what last had focus in it, which the list may reuse for
-    // another entry.
+    // forgets the row that last had focus, which the list may reuse for
+    // another entry. It remembers a control above the rows, such as
+    // History's search, so focus coming back there, as when a dialog
+    // closes, leaves the list where it is.
     Connections {
         target: page.showsList ? listView.model : null
         function onModelAboutToBeReset() {
-            page._lastFocused = null
+            if (page._rowOf(page._lastFocused)) page._lastFocused = null
             const row = page._focusedRow()
             if (!row) return
             row.focus = false
