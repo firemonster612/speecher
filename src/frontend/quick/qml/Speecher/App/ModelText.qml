@@ -40,7 +40,7 @@ QtObject {
     // Where a link to that panel lands, for a role's service: the row in
     // it that fixes the service, or a cloud service's panel itself.
     function panelRow(role, id) {
-        if ((groupOf(id) || {}).panel === "cloud") return "service:" + id
+        if (isCloud(id)) return "service:" + id
         return ({ chatgpt: "openAiAuthMode", claude: "anthropicAuthMode",
                   computer: role === "speech" ? "speechLocalModel" : "localRunner",
                   servers: role === "speech" ? "speechEndpointUrl" : "refinementEndpointUrl" })[cardOf(id)] || ""
@@ -346,7 +346,6 @@ QtObject {
     function modelSource(role, id) {
         if (role === "refinement") return "entry"
         const g = groupOf(id)
-        if (g && g.panel === "cloud") return cloud(id).models.length ? "entry" : "fixed"
         return g ? g.speechModel : "fixed"
     }
     // Whether a job's service runs a model one can choose: all but those
@@ -419,7 +418,7 @@ QtObject {
     // is in no catalog but still has its panel.
     function _cloudGroup(s) {
         return { id: s.id, label: s.label, icon: cloudIcon(s.id), speech: s.id, refinement: "", account: "",
-                 panel: "cloud", speechModel: "entry", empty: "noModels" }
+                 panel: "cloud", speechModel: s.models.length ? "entry" : "fixed", empty: "noModels" }
     }
     // Every group, a cloud service's added or not, in one binding of
     // Models' list, so a service being added or removed is never in neither.
