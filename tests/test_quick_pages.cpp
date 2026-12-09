@@ -1270,19 +1270,7 @@ private slots:
         QTest::keyClick(main, Qt::Key_Return);
         QCOMPARE(navigation->dialogPage(), QStringLiteral("shortcuts"));
 
-        // Escape here left the dialog open on Windows CI only, though focus
-        // went back to the Settings entry as closing gives it: say how the
-        // dialog's page changed and what opened it again.
-        QStringList dialogPages;
-        const QMetaObject::Connection onDialogPage = connect(navigation, &QuickNavigation::dialogPageChanged, this, [&] {
-            dialogPages << navigation->dialogPage() + QStringLiteral(" focus ") + QDebug::toString(main->activeFocusItem());
-        });
-        QSignalSpy settingsActivated(settings, SIGNAL(activated()));
-        QSignalSpy listActivated(findItem(main->contentItem(), QStringLiteral("settingsList")), SIGNAL(activated(QString)));
         QTest::keyClick(main, Qt::Key_Escape);
-        disconnect(onDialogPage);
-        qInfo() << "after Escape: the dialog's page went" << dialogPages << "Settings entry activated" << settingsActivated.count()
-                << "list activated" << listActivated;
         QCOMPARE(navigation->dialogPage(), QString());
         QTRY_VERIFY(settings->hasActiveFocus());
 
@@ -1293,7 +1281,12 @@ private slots:
         QVERIFY(list);
         QTest::mouseClick(main, Qt::LeftButton, {}, list->mapToScene(QPointF(list->width() / 2, list->height() + 40)).toPoint());
         QCOMPARE(navigation->dialogPage(), QStringLiteral("shortcuts"));
-        QTest::mouseClick(main, Qt::LeftButton, {}, QPoint(40, main->height() / 2));
+        // On the scrim, halfway from the window's edge to the panel. Where
+        // the window draws no shadow margin, as on Windows, an 800 pixel
+        // window's panel starts 32 pixels in.
+        QQuickItem *panel = findItem(main->contentItem(), QStringLiteral("settingsPanel"));
+        QVERIFY(panel);
+        QTest::mouseClick(main, Qt::LeftButton, {}, QPoint(int(panel->mapToScene(QPointF()).x() / 2), main->height() / 2));
         QCOMPARE(navigation->dialogPage(), QString());
 
         navigation->goToRow(QStringLiteral("privacy"), QStringLiteral("historyKeeps"));
