@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Window
-import QtQuick.Templates as T
 import Speecher.Theme
 import Speecher.Controls
 import Speecher.Backend
@@ -50,37 +49,58 @@ ClientWindow {
             visible: !window.settingsDeleted
             side: sidebar
 
-            T.StackView {
+            // The page showing. Not a StackView, which drops every press
+            // while a page moves (Qt 6.11's QQuickStackView filters its
+            // children's presses while busy), so a press on a page right
+            // after it appears reaches it.
+            Item {
                 id: stack
                 objectName: "mainStack"
                 anchors.fill: parent
                 anchors.margins: 1
                 clip: true
 
+                property Item currentItem: null
                 // Pages move the way the sidebar does: going down the list,
                 // the new page rises from below; going up, it drops in.
                 property int travel: 24
-                replaceEnter: Transition {
-                    ParallelAnimation {
-                        Ease { property: "opacity"; from: 0; to: 1; duration: Theme.slow }
-                        Ease { property: "y"; from: stack.travel; to: 0; duration: Theme.page }
-                    }
-                }
-                replaceExit: Transition {
-                    ParallelAnimation {
-                        Ease { property: "opacity"; to: 0; duration: Theme.fast; curve: Theme.easeIn }
-                        Ease { property: "y"; to: -stack.travel / 2; curve: Theme.easeIn }
-                    }
-                }
-
                 property int _index: 0
                 function show(pageId) {
                     const index = Schema.sidebarPages.findIndex(p => p.id === pageId)
                     travel = (index >= _index ? 24 : -24) * Theme.movement
                     _index = index
-                    const url = Qt.resolvedUrl("pages/" + Schema.page(pageId).file)
-                    if (depth === 0) push(url)
-                    else replace(null, url)
+                    const old = currentItem
+                    // Made at its size, so its content lays out once.
+                    const page = Qt.createComponent(Qt.resolvedUrl("pages/" + Schema.page(pageId).file))
+                                   .createObject(stack, { width: stack.width, height: stack.height })
+                    page.width = Qt.binding(() => stack.width)
+                    page.height = Qt.binding(() => stack.height)
+                    currentItem = page
+                    if (!old) return
+                    arrive.stop()
+                    // Out of reach of presses as it goes.
+                    old.enabled = false
+                    leave.createObject(stack, { page: old, travel: travel })
+                    arrive.page = page
+                    arrive.start()
+                }
+                ParallelAnimation {
+                    id: arrive
+                    property Item page
+                    Ease { target: arrive.page; property: "opacity"; from: 0; to: 1; duration: Theme.slow }
+                    Ease { target: arrive.page; property: "y"; from: stack.travel; to: 0; duration: Theme.page }
+                }
+                Component {
+                    id: leave
+                    ParallelAnimation {
+                        id: leaving
+                        required property Item page
+                        required property real travel
+                        running: true
+                        Ease { target: leaving.page; property: "opacity"; to: 0; duration: Theme.fast; curve: Theme.easeIn }
+                        Ease { target: leaving.page; property: "y"; to: -leaving.travel / 2; curve: Theme.easeIn }
+                        onFinished: { leaving.page.destroy(); leaving.destroy() }
+                    }
                 }
                 Component.onCompleted: show(Navigation.current)
                 Connections {

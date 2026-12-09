@@ -54,20 +54,27 @@ Item {
     // the jump bar's sections light.
     readonly property int _revealGap: 90
 
-    // Scrolls so item sits near the top of the view, for search jumps, and
-    // returns where it scrolls to.
+    // Scrolls so item sits near the top of the view, for search jumps and
+    // the jump bar. On the way it follows the item as the page still places
+    // its content, as one just opened does.
     function reveal(item) {
-        const flick = flickable
-        const p = item.mapToItem(flick.contentItem, 0, 0)
-        const to = Math.max(flick.originY, Math.min(p.y - _revealGap, flick.originY + flick.contentHeight - flick.height))
+        _revealed = item
+        _revealFrom = flickable.contentY
         // Under reduced motion the page jumps there.
-        if (Theme.movement === 0) flick.contentY = to
-        else {
-            scrollTo.to = to
-            scrollTo.restart()
-        }
-        return to
+        if (Theme.movement === 0) flickable.contentY = _revealTo()
+        else scrollTo.restart()
     }
+    property Item _revealed: null
+    property real _revealFrom
+    // How far the scroll has come from _revealFrom to the item, 0 to 1.
+    property real _revealDone
+    function _revealTo() {
+        const flick = flickable
+        const p = _revealed.mapToItem(flick.contentItem, 0, 0)
+        return Math.max(flick.originY, Math.min(p.y - _revealGap, flick.originY + flick.contentHeight - flick.height))
+    }
+    on_RevealDoneChanged: if (_revealed) flickable.contentY = _revealFrom + (_revealTo() - _revealFrom) * _revealDone
+    Ease { id: scrollTo; target: page; property: "_revealDone"; from: 0; to: 1; duration: Theme.page; curve: Theme.easeInOut }
 
     // The section in view: the last whose top has reached where reveal()
     // puts it, or the last of all once the page can scroll no further. One
@@ -82,23 +89,21 @@ Item {
         return lit
     }
     property int _jumped: -1
+    // Where the jump ended, which a scroll away from unlights it.
     property real _jumpedTo
-    property bool _arrived
     function _jumpTo(i) {
-        _jumpedTo = reveal(jumps[i].target)
-        _arrived = Math.abs(flickable.contentY - _jumpedTo) < 1
+        reveal(jumps[i].target)
         _jumped = i
+        _jumpedTo = flickable.contentY
     }
     Connections {
         target: page.jumps.length ? page.flickable : null
         function onContentYChanged() {
             if (page._jumped < 0) return
-            if (Math.abs(page.flickable.contentY - page._jumpedTo) < 1) page._arrived = true
-            else if (page._arrived) page._jumped = -1
+            if (scrollTo.running) page._jumpedTo = page.flickable.contentY
+            else if (Math.abs(page.flickable.contentY - page._jumpedTo) >= 1) page._jumped = -1
         }
     }
-
-    Ease { id: scrollTo; target: page.flickable; property: "contentY"; duration: Theme.page; curve: Theme.easeInOut }
 
     // The page's content, which the Flickable holds, or the list's header.
     Item {

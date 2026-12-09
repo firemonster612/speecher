@@ -3319,14 +3319,8 @@ private slots:
         navigation->go(QStringLiteral("writing"));
         QQuickItem *work = nullptr;
         QTRY_VERIFY((work = findItem(main->contentItem(), QStringLiteral("profileCard_work"))));
-        // The page stack drops presses while the page is still coming in,
-        // which takes longer than any fixed wait on a slow runner.
-        QQuickItem *stack = work;
-        while (stack && !stack->inherits("QQuickStackView")) {
-            stack = stack->parentItem();
-        }
-        QVERIFY(stack);
-        QTRY_VERIFY(!stack->property("busy").toBool());
+        // Drawn, as a person sees it before pressing.
+        QVERIFY(QSignalSpy(main, &QQuickWindow::frameSwapped).wait());
         QQuickItem *panel = findItem(main->contentItem(), QStringLiteral("profilePanel"));
         QQuickItem *language = findItem(main->contentItem(), QStringLiteral("profileLanguage"));
         QVERIFY(panel && language);
@@ -3815,6 +3809,53 @@ private slots:
         QTRY_COMPARE(bar->property("currentIndex").toInt(), 4);
     }
 
+    // A real press on a jump bar link on the first frame that shows Writing
+    // scrolls its section up under the bar, as a later press does.
+    void aJumpRightAfterThePageOpensScrolls()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QTest::qWait(kSettleMs);
+        QQuickItem *page = nullptr;
+        bool pressed = false;
+        const QMetaObject::Connection onFrame = connect(main, &QQuickWindow::frameSwapped, this, [&] {
+            QQuickItem *link = nullptr;
+            if (pressed || !(page = findItem(main->contentItem(), QStringLiteral("writingPage")))
+                || !(link = findItem(page, QStringLiteral("jumpLink_2")))) {
+                return;
+            }
+            pressed = true;
+            QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, link->mapToScene(QPointF(link->width() / 2, link->height() / 2)).toPoint());
+        });
+        const auto disconnect = qScopeGuard([&onFrame] { QObject::disconnect(onFrame); });
+        navigation->go(QStringLiteral("writing"));
+        QTRY_VERIFY(pressed);
+        QQuickItem *bar = findItem(page, QStringLiteral("jumpBar"));
+        QVERIFY(bar);
+        QCOMPARE(bar->property("labels").value<QJSValue>().property(2).toString(), QStringLiteral("Apps"));
+        QCOMPARE(bar->property("currentIndex").toInt(), 2);
+        QQuickItem *find = findItem(page, QStringLiteral("appFind"));
+        auto *scroll = page->property("flickable").value<QQuickItem *>();
+        QVERIFY(find && scroll);
+        const auto findTop = [find, page] { return find->mapToScene(QPointF()).y() - page->mapToScene(QPointF()).y(); };
+        QTest::qWait(1000);
+        const qreal jumped = findTop();
+
+        scroll->setProperty("contentY", scroll->property("originY"));
+        QTRY_COMPARE(bar->property("currentIndex").toInt(), 0);
+        QQuickItem *link = findItem(page, QStringLiteral("jumpLink_2"));
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, link->mapToScene(QPointF(link->width() / 2, link->height() / 2)).toPoint());
+        QTest::qWait(1000);
+        QVERIFY2(std::abs(findTop() - jumped) < 1, qPrintable(QStringLiteral("The first jump put Apps' find field %1 from the page's top, a later one %2")
+                                                                  .arg(jumped).arg(findTop())));
+    }
+
     // A real press on a link in the pinned jump bar, on a side panel or on
     // its scrim reaches only what was pressed: a level card scrolled under
     // it stays as it was.
@@ -3844,13 +3885,6 @@ private slots:
         QQuickItem *page = nullptr;
         QQuickItem *bar = nullptr;
         QTRY_VERIFY((page = findItem(main->contentItem(), QStringLiteral("writingPage"))) && (bar = findItem(page, QStringLiteral("jumpBar"))));
-        // The page stack drops presses while the page is still coming in.
-        QQuickItem *stack = page;
-        while (stack && !stack->inherits("QQuickStackView")) {
-            stack = stack->parentItem();
-        }
-        QVERIFY(stack);
-        QTRY_VERIFY(!stack->property("busy").toBool());
         auto *scroll = page->property("flickable").value<QQuickItem *>();
         QQuickItem *cards = findItem(page, QStringLiteral("levelCards"));
         QQuickItem *link = findItem(bar, QStringLiteral("jumpLink_2"));
