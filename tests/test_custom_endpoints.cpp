@@ -302,6 +302,53 @@ private slots:
         QCOMPARE(destination.requests.size(), 0);
     }
 
+    // Your server lists its models beside the transcriptions path it is set
+    // to. One that answers without a list, as a server serving only the
+    // transcription route does, works and asks for a model's name; a 5xx
+    // fails.
+    void theServerCheckFollowsItsPath_data()
+    {
+        QTest::addColumn<QString>("path");
+        QTest::addColumn<QByteArray>("route");
+        QTest::addColumn<QByteArray>("status");
+        QTest::addColumn<bool>("ok");
+        QTest::addColumn<QString>("message");
+        QTest::newRow("listed") << QStringLiteral("/v1/audio/transcriptions") << QByteArray("GET /v1/models")
+                                << QByteArray("200 OK") << true << QStringLiteral("Connected. Models available: 1.");
+        QTest::newRow("under a prefix") << QStringLiteral("/api/v1/audio/transcriptions")
+                                        << QByteArray("GET /api/v1/models") << QByteArray("200 OK") << true
+                                        << QStringLiteral("Connected. Models available: 1.");
+        QTest::newRow("refused") << QStringLiteral("/v1/audio/transcriptions") << QByteArray("GET /v1/models")
+                                 << QByteArray("401 Unauthorized") << false
+                                 << QStringLiteral("The server refused the API key (HTTP 401).");
+        const QString noList = QStringLiteral("The server answered, but it lists no models. Type the model's name.");
+        QTest::newRow("not found") << QStringLiteral("/v1/audio/transcriptions") << QByteArray("GET /nothing")
+                                   << QByteArray("200 OK") << true << noList;
+        QTest::newRow("server error") << QStringLiteral("/v1/audio/transcriptions") << QByteArray("GET /v1/models")
+                                      << QByteArray("503 Service Unavailable") << false
+                                      << QStringLiteral("The server answered HTTP 503.");
+        QTest::newRow("whisper.cpp") << QStringLiteral("/inference") << QByteArray("GET /") << QByteArray("200 OK")
+                                     << true << noList;
+    }
+
+    void theServerCheckFollowsItsPath()
+    {
+        QFETCH(QString, path);
+        QFETCH(QByteArray, route);
+        QFETCH(QByteArray, status);
+        QFETCH(bool, ok);
+        QFETCH(QString, message);
+        FakeServer server;
+        server.route(route, httpResponse(status, route == "GET /" ? "text/html" : "application/json",
+                                         route == "GET /" ? "<html></html>" : "{\"data\":[{\"id\":\"whisper-1\"}]}"));
+        ServerSettings endpoint;
+        endpoint.baseUrl = server.origin();
+        endpoint.path = path;
+        const EndpointCheck check = checkSpeechEndpoint(endpoint);
+        QCOMPARE(check.ok, ok);
+        QCOMPARE(check.message, message);
+    }
+
     void speechEndpointReadsAJsonTranscriptOnce()
     {
         FakeServer server;
