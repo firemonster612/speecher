@@ -5632,14 +5632,20 @@ private slots:
         const QPoint at = button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
         const QPointer<QQuickItem> leaving = button;
 
+        // How dim the button got on any frame drawn while the page fades. A
+        // slow machine may draw none before the page is gone.
+        qreal dimmest = 1.0;
+        const QMetaObject::Connection onFrame = connect(main, &QQuickWindow::frameSwapped, this, [&] {
+            if (leaving) dimmest = qMin(dimmest, leaving->opacity());
+        });
+        const auto disconnect = qScopeGuard([&onFrame] { QObject::disconnect(onFrame); });
+
         // Recordings has nothing where Models' header button was.
         navigation->go(QStringLiteral("recordings"));
         QVERIFY(!button->hasActiveFocus());
         QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, at);
-        // Part way through the fade.
-        QTest::qWait(80);
-        QVERIFY(leaving);
-        QCOMPARE(button->opacity(), 1.0);
+        QTRY_VERIFY(!leaving);
+        QCOMPARE(dimmest, 1.0);
         QCOMPARE(clicked.count(), 0);
     }
 
