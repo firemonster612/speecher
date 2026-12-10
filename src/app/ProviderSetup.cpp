@@ -18,6 +18,10 @@
 #endif
 #include "providers/OpenAiTranscriptRefiner.h"
 #include "providers/ProviderRegistry.h"
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+#include "providers/LocalModelStore.h"
+#include "providers/QuickCleanupEngine.h"
+#endif
 
 namespace speecher {
 
@@ -74,6 +78,17 @@ void registerProviders(ProviderRegistry &registry, SecretStore *secrets, const L
     registry.registerRefinementProvider(endpointRefiner, [label = endpointRefiner.label](QObject *parent) {
         return new EndpointTranscriptRefiner(label, parent);
     });
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+    registry.registerRefinementProvider(
+        {providerKey(ProviderId::QuickCleanup), QStringLiteral("Quick cleanup")},
+        [directory = localModels ? quickCleanupModelDirectory(localModels->directory()) : QString(),
+         worker = std::shared_ptr<QuickCleanupEngine>()](QObject *parent) mutable {
+            if (!worker) {
+                worker = std::make_shared<QuickCleanupEngine>(directory);
+            }
+            return new QuickCleanupRefiner(worker, parent);
+        });
+#endif
     const ProviderDescriptor localRunner{providerKey(ProviderId::Local), QStringLiteral("This computer")};
     registry.registerRefinementProvider(localRunner, [label = localRunner.label](QObject *parent) {
         return new LocalRunnerRefiner(label, parent);

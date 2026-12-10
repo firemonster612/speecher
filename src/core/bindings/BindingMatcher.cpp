@@ -173,6 +173,16 @@ QString BindingMatcher::normalizedPhrase(const QString &text)
     return normalizedTokens(text).join(QStringLiteral(" "));
 }
 
+QStringList BindingMatcher::placeholdersIn(const QString &text)
+{
+    QStringList placeholders;
+    auto matches = exactPlaceholderRegex().globalMatch(text);
+    while (matches.hasNext()) {
+        placeholders.append(matches.next().captured());
+    }
+    return placeholders;
+}
+
 QList<BindingMatch> BindingMatcher::findMatches(const QString &transcript, const QList<BindingRule> &rules)
 {
     const QList<Token> transcriptTokens = tokenizeWithSpans(transcript);

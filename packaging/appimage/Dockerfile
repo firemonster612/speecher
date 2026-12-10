@@ -92,4 +92,10 @@ ENV APPIMAGE_EXTRACT_AND_RUN=1 \
     CMAKE_CXX_COMPILER_LAUNCHER=ccache \
     LANG=C.UTF-8
 USER builder
+ARG RUST_TOOLCHAIN
+ENV PATH="/home/builder/.cargo/bin:${PATH}"
+RUN test -n "$RUST_TOOLCHAIN" \
+    && curl --fail --location --retry 3 https://sh.rustup.rs --output /tmp/rustup-init.sh \
+    && sh /tmp/rustup-init.sh -y --profile minimal --default-toolchain "$RUST_TOOLCHAIN" --no-modify-path \
+    && rm /tmp/rustup-init.sh
 WORKDIR /workspace

@@ -195,6 +195,9 @@ int main(int argc, char **argv)
     if (selected("dictation_session_refinement")) result |= runDictationSessionRefinementTests(argc, argv);
     if (selected("dictation_session_fallbacks")) result |= runDictationSessionFallbacksTests(argc, argv);
     if (selected("refiners")) result |= runRefinersTests(argc, argv);
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+    if (selected("quick_cleanup")) result |= runQuickCleanupTests(argc, argv);
+#endif
     if (selected("vocabulary")) result |= runVocabularyTests(argc, argv);
     if (selected("phone_transfer")) result |= runPhoneTransferTests(argc, argv);
     if (selected("insights")) result |= runInsightsTests(argc, argv);

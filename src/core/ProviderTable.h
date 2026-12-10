@@ -26,6 +26,7 @@ enum class ProviderId {
     OpenAi,
     Anthropic,
     Local,
+    QuickCleanup,
     Endpoint,
     Cloud,
 };

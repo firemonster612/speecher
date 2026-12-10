@@ -95,6 +95,7 @@ struct LiveFacts {
     QString modelFolder;
     // Local Model ids with a finished download, in catalog order.
     QStringList downloadedModels;
+    bool quickCleanupInstalled = false;
     // The graphics cards a Local Model can run on, once per backend that
     // reaches them.
     QList<LocalGpu> localGpus;
@@ -117,6 +118,7 @@ enum class FallbackProblem {
     CheckFailed,
     // A speech fallback that can't listen for its Spoken Language is skipped.
     SpokenLanguage,
+    NotDownloaded,
 };
 
 FallbackProblem fallbackProblem(ProviderRole role, const QString &providerId, const AppSettings &settings,

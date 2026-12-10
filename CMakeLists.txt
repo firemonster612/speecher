@@ -830,6 +830,36 @@ elseif(WIN32)
   target_link_libraries(speecher_providers PRIVATE Advapi32)
 endif()
 
+option(SPEECHER_WITH_QUICK_CLEANUP "Build Quick cleanup (needs a Rust toolchain)" ${SPEECHER_RELEASE_BUILD})
+if(SPEECHER_WITH_QUICK_CLEANUP)
+  function(speecher_add_quick_cleanup)
+    set(CMAKE_AUTOMOC OFF)
+    set(CMAKE_AUTORCC OFF)
+    set(CMAKE_AUTOUIC OFF)
+    set(hex_cleanup_dir "${CMAKE_CURRENT_SOURCE_DIR}/third_party/hex-cleanup")
+    file(STRINGS "${hex_cleanup_dir}/rust-toolchain.toml" rust_channel REGEX "^channel = ")
+    string(REGEX REPLACE "^channel = \"([^\"]+)\"$" "\\1" Rust_TOOLCHAIN "${rust_channel}")
+    include(FetchContent)
+    FetchContent_Declare(corrosion
+      URL https://codeload.github.com/corrosion-rs/corrosion/tar.gz/refs/tags/v0.6.1
+      URL_HASH SHA256=e9e95b1ee2bad52681f347993fb1a5af5cce458c5ce8a2636c9e476e4babf8e3
+      DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+      SOURCE_SUBDIR speecher-adds-this-itself
+    )
+    FetchContent_MakeAvailable(corrosion)
+    add_subdirectory("${corrosion_SOURCE_DIR}" "${corrosion_BINARY_DIR}" EXCLUDE_FROM_ALL)
+    corrosion_import_crate(MANIFEST_PATH "${hex_cleanup_dir}/Cargo.toml" LOCKED PROFILE release)
+    target_include_directories(speecher_providers PRIVATE "${hex_cleanup_dir}/include")
+  endfunction()
+  speecher_add_quick_cleanup()
+  target_sources(speecher_providers PRIVATE
+    src/providers/QuickCleanupEngine.cpp
+    src/providers/QuickCleanupEngine.h
+  )
+  target_link_libraries(speecher_providers PRIVATE hex_cleanup)
+  target_compile_definitions(speecher_providers PUBLIC SPEECHER_WITH_QUICK_CLEANUP=1)
+endif()
+
 # Local speech runs in-process on transcribe.cpp; see
 # docs/adr/0006-local-models-and-custom-endpoints.md. Linux and Windows x64
 # build the ggml backends as modules shipped beside libtranscribe (one module
@@ -1522,6 +1552,7 @@ endif()
 
 message(STATUS "Speecher feature summary:")
 message(STATUS "  release profile: ${SPEECHER_RELEASE_BUILD}")
+message(STATUS "  Quick cleanup: ${SPEECHER_WITH_QUICK_CLEANUP}")
 message(STATUS "  KDE GlobalAccel: ${KF6GlobalAccel_FOUND}")
 message(STATUS "  LayerShellQt: ${LayerShellQt_FOUND}")
 message(STATUS "  Qt WebSockets: ${Qt6WebSockets_FOUND}")
@@ -1639,6 +1670,9 @@ if(SPEECHER_BUILD_TESTS)
     tests/test_file_transcription.cpp
     tests/test_gpt_live.cpp
   )
+  if(SPEECHER_WITH_QUICK_CLEANUP)
+    target_sources(speecher_tests PRIVATE tests/test_quick_cleanup.cpp)
+  endif()
   if(UNIX)
     target_sources(speecher_tests PRIVATE tests/test_update_controller.cpp)
   endif()
@@ -1765,6 +1799,9 @@ if(SPEECHER_BUILD_TESTS)
     file_transcription
     gpt_live
   )
+  if(SPEECHER_WITH_QUICK_CLEANUP)
+    list(APPEND SPEECHER_TEST_SUITES quick_cleanup)
+  endif()
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     list(APPEND SPEECHER_TEST_SUITES keywatch helper_install)
   endif()

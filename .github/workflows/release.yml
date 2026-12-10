@@ -75,6 +75,7 @@ jobs:
               - 'packaging/**'
               - 'CMakeLists.txt'
               - 'cmake/**'
+              - 'third_party/hex-cleanup/**'
               - 'THIRD_PARTY_NOTICES.md'
               - '.github/workflows/release.yml'
 
@@ -128,10 +129,14 @@ jobs:
       - name: Restore Linux compiler outputs
         uses: actions/cache/restore@v4
         with:
-          path: .ccache
-          key: linux-ccache-v1-${{ hashFiles('packaging/appimage/Dockerfile') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .ccache
+            ~/.cargo/registry
+            build/cargo
+            build-appimage/cargo
+          key: linux-compiler-v2-${{ hashFiles('packaging/appimage/Dockerfile', 'third_party/hex-cleanup/rust-toolchain.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            linux-ccache-v1-${{ hashFiles('packaging/appimage/Dockerfile') }}-
+            linux-compiler-v2-${{ hashFiles('packaging/appimage/Dockerfile', 'third_party/hex-cleanup/rust-toolchain.toml') }}-
 
       # Master and tags build the image fresh and publish it to GHCR for pull requests,
       # which pull it rather than build it. A pull request runs its own copy of this
@@ -139,7 +144,7 @@ jobs:
       - name: Get Debian forky image
         env:
           GH_TOKEN: ${{ github.token }}
-          IMAGE: ghcr.io/${{ github.repository }}/appimage-builder:${{ hashFiles('packaging/appimage/Dockerfile') }}
+          IMAGE: ghcr.io/${{ github.repository }}/appimage-builder:${{ hashFiles('packaging/appimage/Dockerfile', 'third_party/hex-cleanup/rust-toolchain.toml') }}
         run: |
           image="${IMAGE,,}-uid$(id -u)"
           # A pull request whose login or pull fails builds the image itself.
@@ -147,7 +152,9 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = pull_request ] && docker pull --quiet "$image"; then
             docker tag "$image" speecher-appimage:forky
           else
-            docker build --build-arg USER_ID="$(id -u)" --tag speecher-appimage:forky packaging/appimage
+            rust_toolchain="$(sed -n 's/^channel = "\([^"]*\)"$/\1/p' third_party/hex-cleanup/rust-toolchain.toml)"
+            docker build --build-arg USER_ID="$(id -u)" --build-arg RUST_TOOLCHAIN="$rust_toolchain" \
+              --tag speecher-appimage:forky packaging/appimage
           fi
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             docker tag speecher-appimage:forky "$image"
@@ -157,16 +164,19 @@ jobs:
 
       - name: Configure
         run: |
+          mkdir -p "$HOME/.cargo/registry"
           docker run --rm \
             --volume "$GITHUB_WORKSPACE:/workspace" \
+            --volume "$HOME/.cargo/registry:/home/builder/.cargo/registry" \
             --workdir /workspace \
             speecher-appimage:forky \
-            bash -lc 'git config --global --add safe.directory "*" && cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEECHER_BUILD_TESTS=ON -DSPEECHER_WITH_KDE=ON -DSPEECHER_WITH_LOCAL_SPEECH=ON'
+            bash -c 'git config --global --add safe.directory "*" && cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEECHER_BUILD_TESTS=ON -DSPEECHER_WITH_KDE=ON -DSPEECHER_WITH_LOCAL_SPEECH=ON -DSPEECHER_WITH_QUICK_CLEANUP=ON'
 
       - name: Build
         run: |
           docker run --rm \
             --volume "$GITHUB_WORKSPACE:/workspace" \
+            --volume "$HOME/.cargo/registry:/home/builder/.cargo/registry" \
             --workdir /workspace \
             speecher-appimage:forky \
             cmake --build build --parallel
@@ -225,12 +235,13 @@ jobs:
           fi
           docker run --rm \
             --volume "$GITHUB_WORKSPACE:/workspace" \
+            --volume "$HOME/.cargo/registry:/home/builder/.cargo/registry" \
             --workdir /workspace \
             --env SPEECHER_BUILD_TYPE=Release \
             --env SPEECHER_UPDINFO="$updinfo" \
             --env SPARKLE_ED_PUBLIC_KEY \
             speecher-appimage:forky \
-            bash -lc 'git config --global --add safe.directory "*" && packaging/build-appimage.sh'
+            bash -c 'git config --global --add safe.directory "*" && packaging/build-appimage.sh'
 
       - name: Verify packaged AppImage
         if: env.PACKAGE == 'true'
@@ -287,8 +298,12 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: actions/cache/save@v4
         with:
-          path: .ccache
-          key: linux-ccache-v1-${{ hashFiles('packaging/appimage/Dockerfile') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .ccache
+            ~/.cargo/registry
+            build/cargo
+            build-appimage/cargo
+          key: linux-compiler-v2-${{ hashFiles('packaging/appimage/Dockerfile', 'third_party/hex-cleanup/rust-toolchain.toml') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Upload Linux release artifacts
         if: env.PACKAGE == 'true'
@@ -334,6 +349,20 @@ jobs:
         with:
           key: macos-26-release
           save: ${{ github.event_name != 'pull_request' }}
+
+      - name: Install pinned Rust toolchain
+        working-directory: third_party/hex-cleanup
+        run: rustup show
+
+      - name: Restore Rust compiler outputs
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            build/cargo
+          key: rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('third_party/hex-cleanup/rust-toolchain.toml', 'third_party/hex-cleanup/Cargo.lock', 'CMakeLists.txt') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('third_party/hex-cleanup/rust-toolchain.toml', 'third_party/hex-cleanup/Cargo.lock', 'CMakeLists.txt') }}-
 
       - name: Remove obsolete AGL references
         run: |
@@ -383,6 +412,7 @@ jobs:
             -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOS_DEPLOYMENT_TARGET" \
             -DSPEECHER_REQUIRE_WEBRTC_AEC=ON \
             -DSPEECHER_WITH_LOCAL_SPEECH=ON \
+            -DSPEECHER_WITH_QUICK_CLEANUP=ON \
             -DSPEECHER_SPARKLE_ED_PUBLIC_KEY="${SPARKLE_ED_PUBLIC_KEY:-}"
 
       - name: Build
@@ -465,6 +495,15 @@ jobs:
           test -n "$signed_length"
           printf 'sparkle:edSignature=%s\nlength=%s\n' "$signature" "$signed_length" > build/sparkle-signature.txt
 
+      - name: Save Rust compiler outputs
+        if: github.event_name != 'pull_request'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            build/cargo
+          key: rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('third_party/hex-cleanup/rust-toolchain.toml', 'third_party/hex-cleanup/Cargo.lock', 'CMakeLists.txt') }}-${{ github.run_id }}-${{ github.run_attempt }}
+
       - name: Upload macOS release artifacts
         if: env.PACKAGE == 'true'
         uses: actions/upload-artifact@v7
@@ -510,6 +549,20 @@ jobs:
           key: windows-2025-release
           save: ${{ github.event_name != 'pull_request' }}
 
+      - name: Install pinned Rust toolchain
+        working-directory: third_party/hex-cleanup
+        run: rustup show
+
+      - name: Restore Rust compiler outputs
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            build/cargo
+          key: rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('third_party/hex-cleanup/rust-toolchain.toml', 'third_party/hex-cleanup/Cargo.lock', 'CMakeLists.txt') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('third_party/hex-cleanup/rust-toolchain.toml', 'third_party/hex-cleanup/Cargo.lock', 'CMakeLists.txt') }}-
+
       # glslc for transcribe.cpp's Vulkan backend; the installer ships it.
       - name: Install Vulkan SDK
         uses: humbletim/install-vulkan-sdk@30ba978f977e81b72d091fc8888feb1fb26f9aff # v1.2
@@ -548,7 +601,7 @@ jobs:
           if ($env:GITHUB_EVENT_NAME -ne 'pull_request' -and -not $env:SPARKLE_ED_PUBLIC_KEY) {
             throw "SPARKLE_ED_PUBLIC_KEY is required for publishing."
           }
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEECHER_BUILD_TESTS=ON -DSPEECHER_WITH_LOCAL_SPEECH=ON -DSPEECHER_LOCAL_SPEECH_ALL_CPUS=ON -DSPEECHER_LOCAL_SPEECH_VULKAN=ON "-DSPEECHER_SPARKLE_ED_PUBLIC_KEY=$env:SPARKLE_ED_PUBLIC_KEY"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEECHER_BUILD_TESTS=ON -DSPEECHER_WITH_LOCAL_SPEECH=ON -DSPEECHER_WITH_QUICK_CLEANUP=ON -DSPEECHER_LOCAL_SPEECH_ALL_CPUS=ON -DSPEECHER_LOCAL_SPEECH_VULKAN=ON "-DSPEECHER_SPARKLE_ED_PUBLIC_KEY=$env:SPARKLE_ED_PUBLIC_KEY"
 
       - name: Build
         shell: pwsh
@@ -569,6 +622,15 @@ jobs:
         if: env.PACKAGE == 'true'
         shell: pwsh
         run: packaging/windows/verify-installer.ps1 -InstallerPath dist/Speecher-Setup-x64.exe
+
+      - name: Save Rust compiler outputs
+        if: github.event_name != 'pull_request'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            build/cargo
+          key: rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('third_party/hex-cleanup/rust-toolchain.toml', 'third_party/hex-cleanup/Cargo.lock', 'CMakeLists.txt') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Upload Windows release artifacts
         if: env.PACKAGE == 'true'

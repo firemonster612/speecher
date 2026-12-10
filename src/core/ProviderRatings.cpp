@@ -143,6 +143,10 @@ std::optional<QString> refinementServiceModel(const QString &providerId, const R
 std::optional<ProviderRating> refinementRating(const QString &providerId, const HardwareProfile &hardware,
                                                const RefinementSettings &refinement)
 {
+    if (parseProviderId(providerId) == ProviderId::QuickCleanup) {
+        // tools/refinement-benchmark, 2026-12-10: 81 of 123 on the 15 shared samples, 3 runs, Parakeet policy.
+        return ProviderRating{refinementBars(81, 0.01), {}};
+    }
     if (const std::optional<QString> model = refinementServiceModel(providerId, refinement)) {
         const auto measured = std::find_if(std::cbegin(measuredRefinementModels), std::cend(measuredRefinementModels),
                                            [&model](const MeasuredRefinementModel &entry) {

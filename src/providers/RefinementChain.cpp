@@ -51,18 +51,20 @@ void RefinementChain::setReachability(Reachability reachability)
     m_reachability = reachability;
 }
 
-void RefinementChain::prepare(const AppSettings &settings, const RefinementSettings &refinement)
+void RefinementChain::prepare(const AppSettings &settings, const RefinementSettings &refinement,
+                              const RefinementContext &context)
 {
     ++m_walkGeneration;
     m_settings = settings;
     m_refinement = refinement;
+    m_context = context;
     walk();
 }
 
 void RefinementChain::prepareNext(const AppSettings &settings, const RefinementSettings &refinement)
 {
     ++m_index;
-    prepare(settings, refinement);
+    prepare(settings, refinement, m_context);
 }
 
 void RefinementChain::cancel()
@@ -118,7 +120,7 @@ void RefinementChain::walk()
 // sign-in are in.
 void RefinementChain::prepareCurrent()
 {
-    const std::optional<ProviderFailure> failure = m_refiner->prepare(currentSettings(), m_settings.accounts);
+    const std::optional<ProviderFailure> failure = m_refiner->prepareForContext(m_settings, currentSettings(), m_context);
     if (failure) {
         passOver(*failure);
         return;

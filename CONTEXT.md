@@ -21,7 +21,7 @@ The speech provider's final text before optional cleanup.
 _Avoid_: Unformatted result
 
 **Refined Transcript**:
-The final text after optional language-model cleanup.
+The final text after optional cleanup.
 _Avoid_: AI transcript, formatted transcript
 
 **Target**:
@@ -141,7 +141,7 @@ One OAuth login (claude or codex) stored as a JSON file in CLI Proxy API's auth 
 _Avoid_: Proxy token, cliproxy key
 
 **Service**:
-Something that turns speech into text or cleans text up: ChatGPT, Claude, This computer (a Local Model for speech, a Local Runner for refinement), a Cloud Speech Service, or one of Your servers. Each is signed in to or connected once, in its panel on the Models page.
+Something that turns speech into text or cleans text up: ChatGPT, Claude, Quick Cleanup, This computer (a Local Model for speech, a Local Runner for refinement), a Cloud Speech Service, or one of Your servers. Services that need an account or connection are set up in their panel on the Models page.
 _Avoid_: Provider (in the UI), backend, engine
 
 **Service Order**:
@@ -165,8 +165,12 @@ A speech-to-text model file Speecher downloads and runs on the user's own machin
 _Avoid_: Offline model, on-device model, embedded model
 
 **Local Runner**:
-A separately installed program that serves cleanup models over HTTP on the user's machine: Ollama, LM Studio or llama-server. Speecher detects it and uses it for refinement but does not run the model itself.
+A separately installed program that serves cleanup language models over HTTP on the user's machine: Ollama, LM Studio or llama-server. Speecher detects it and sends text to it for refinement.
 _Avoid_: Local LLM, inference server, backend
+
+**Quick Cleanup**:
+An English refinement Service that runs a downloaded tagger inside Speecher. It punctuates and capitalizes, follows the fillers and digits Rules, and protects Vocabulary spellings and replacement placeholders. Translation and selection editing pass to the next service in the Service Order.
+_Avoid_: Local Runner, local LLM
 
 **Cloud Speech Service**:
 A named speech-to-text service the user reaches with their own API key, such as Groq, Deepgram or the OpenAI API: one of fifteen, each with its own key, model and, for Azure, server address. It is added once it has a key or is in the speech Service Order, and only then shows on Models and in setup. Speech only; it sends text after you stop.

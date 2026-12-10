@@ -48,6 +48,8 @@ bool ruleDefault(const QString &ruleId, const WritingProfileSettings &profile,
 // else the rule's default.
 bool ruleOn(const QString &ruleId, const WritingProfileSettings &profile,
             const QString &level, const QList<RefinementRule> &rules);
+// Reads a built-in rule with a prompt sentence from the resolved refinement context.
+bool resolvedBuiltInRuleOn(const QString &ruleId, const QString &level, const QStringList &changedSteps);
 // How many built-in rules the profile changed from its level's defaults.
 int changedBuiltInRules(const WritingProfileSettings &profile, const QString &level);
 // Drops the profile's switches for built-in rules so each starts as the
