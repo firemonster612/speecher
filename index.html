@@ -1,0 +1,789 @@
+<!doctype html>
+<!--
+  PROTOTYPE, throwaway. Question: how should Quick cleanup (Cleanup Tagger 3.1,
+  on-device, 25 MB, English) appear in Speecher's desktop UI?
+  Three variants, switchable with ?variant=A|B|C and the bottom bar:
+  A another cleanup service on Models, B a mode on Writing, C an automatic backup.
+  Pages are mocked from src/frontend/quick (Theme.qml tokens, real wording).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quick cleanup prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700&family=Atkinson+Hyperlegible+Mono&display=swap">
+<style>
+:root {
+  --paper:#E4E8DF; --sheet:#EEF1EA; --raised:#FBFCF9; --text:#1D2320; --text2:#575D59; --text3:#7E847F;
+  --rule:rgba(64,97,128,.16); --accent:#2B54C9; --accentHover:#24479F; --accentText:#FFFFFF; --accentSoft:rgba(43,84,201,.10);
+  --negative:#D23F34; --warning:#9A6A12; --positive:#2E7D4F;
+  --border:rgba(29,35,32,.16); --borderStrong:rgba(29,35,32,.28); --sheetBorder:rgba(29,35,32,.12);
+  --fill:rgba(29,35,32,.05); --fillStrong:rgba(29,35,32,.09); --surface:#EBEEE7; --surfaceHover:#E4E8DF;
+  --scrim:rgba(31,41,36,.22); --shadow:rgba(26,38,31,.16); --cardShadow:rgba(26,41,31,.07);
+  --desk:#BCC4BC;
+  --r-small:4px; --r:6px; --r-large:8px; --r-panel:12px;
+  font-family:"Atkinson Hyperlegible Next","Atkinson Hyperlegible",system-ui,sans-serif;
+}
+:root[data-theme="dark"] {
+  --paper:#1A1F1D; --sheet:#202624; --raised:#29302D; --text:#E3E8E2; --text2:#A4AAA5; --text3:#7F8581;
+  --rule:rgba(199,217,230,.10); --accent:#93AEF5; --accentHover:#A9BFF7; --accentText:#161A24; --accentSoft:rgba(147,174,245,.16);
+  --negative:#F0695C; --warning:#E3B65C; --positive:#6CCB8F;
+  --border:rgba(227,232,226,.10); --borderStrong:rgba(227,232,226,.18); --sheetBorder:rgba(227,232,226,.07);
+  --fill:rgba(227,232,226,.05); --fillStrong:rgba(227,232,226,.09); --surface:#1E2422; --surfaceHover:#2C3330;
+  --scrim:rgba(13,18,15,.55); --shadow:rgba(0,0,0,.45); --cardShadow:rgba(0,0,0,.25);
+  --desk:#0C0F0E;
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--desk); color:var(--text); font-size:14px; line-height:1.4; padding:16px 360px 80px 16px; min-height:100vh; }
+button { font:inherit; color:inherit; }
+svg.i { width:var(--s,16px); height:var(--s,16px); fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none; vertical-align:middle; }
+
+/* Prototype chrome: visually separate from the design */
+.proto { font-family:ui-monospace,"Atkinson Hyperlegible Mono",monospace; font-size:12px; }
+.stage-tabs { display:flex; gap:4px; margin:0 0 10px; flex-wrap:wrap; }
+.stage-tabs button { background:#111; color:#ddd; border:1px dashed #666; border-radius:999px; padding:4px 12px; cursor:pointer; }
+.stage-tabs button.on { background:#FFD54A; color:#111; border-color:#FFD54A; }
+.dev { position:fixed; top:16px; right:16px; width:328px; max-height:calc(100vh - 32px); overflow:auto; background:#111; color:#E8E8E8;
+  border:2px solid #FFD54A; border-radius:10px; padding:12px; z-index:100; box-shadow:0 8px 30px rgba(0,0,0,.4); }
+.dev h3 { margin:0 0 8px; font-size:12px; color:#FFD54A; font-weight:700; }
+.dev .ctl { margin:0 0 8px; }
+.dev .ctl > div:first-child { color:#AAA; margin-bottom:3px; }
+.dev .opts { display:flex; flex-wrap:wrap; gap:3px; }
+.dev .opts button { background:#222; color:#DDD; border:1px solid #444; border-radius:4px; padding:3px 7px; cursor:pointer; font:inherit; }
+.dev .opts button.on { background:#FFD54A; color:#111; border-color:#FFD54A; }
+.dev .sample { border-top:1px solid #333; margin-top:10px; padding-top:8px; }
+.dev .sample div { margin-bottom:6px; }
+.dev .sample b { color:#AAA; font-weight:400; display:block; }
+.dev .reset { background:none; border:1px solid #555; color:#BBB; border-radius:4px; padding:3px 8px; cursor:pointer; font:inherit; margin-top:4px; }
+.vbar { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); display:flex; align-items:center; gap:6px; background:#111; color:#fff;
+  border:2px solid #FFD54A; border-radius:999px; padding:5px; z-index:100; box-shadow:0 8px 24px rgba(0,0,0,.35); }
+.vbar button { background:#2A2A2A; border:0; color:#fff; width:30px; height:30px; border-radius:999px; cursor:pointer; font-size:15px; }
+.vbar span { padding:0 10px; white-space:nowrap; }
+.anno { font-family:ui-monospace,monospace; font-size:11px; color:#8A6D00; background:rgba(255,213,74,.18); border:1px dashed #C9A400; border-radius:4px; padding:3px 6px; margin:0 0 8px; }
+:root[data-theme="dark"] .anno { color:#FFD54A; }
+
+/* Window */
+.win { width:100%; min-width:900px; height:820px; background:var(--paper); border-radius:14px; box-shadow:0 0 0 1px var(--sheetBorder), 0 14px 40px var(--shadow);
+  position:relative; overflow:hidden; display:grid; grid-template-columns:232px 1fr; grid-template-rows:52px 1fr; }
+.titlebar { grid-column:1 / 3; display:flex; align-items:center; padding:0 12px; gap:10px; }
+.brand { display:flex; align-items:center; gap:8px; width:220px; }
+.mark { width:28px; height:28px; border-radius:7px; background:var(--text); color:var(--sheet); display:grid; place-items:center; font-weight:700; font-size:15px; }
+.brand b { font-size:14px; } .brand small { color:var(--text3); font-size:11px; }
+.searchtrig { margin:0 auto; width:340px; height:30px; border:1px solid var(--border); border-radius:var(--r); background:var(--fill); color:var(--text3);
+  display:flex; align-items:center; gap:8px; padding:0 10px; font-size:12px; }
+.searchtrig kbd { margin-left:auto; font:inherit; font-size:11px; }
+.winbtns { display:flex; gap:6px; }
+.winbtns span { width:28px; height:28px; border-radius:999px; display:grid; place-items:center; color:var(--text2); }
+.side { display:flex; flex-direction:column; padding:8px 12px 12px; min-height:0; }
+.nav a { display:flex; align-items:center; gap:10px; height:34px; padding:0 10px; border-radius:var(--r); color:var(--text); text-decoration:none; font-size:14px; cursor:pointer; }
+.nav a:hover { background:var(--fill); }
+.nav a.on { background:var(--raised); box-shadow:0 0 0 1px var(--border); font-weight:700; }
+.nav a svg { color:var(--text2); }
+.nav .gap { height:12px; }
+.foot { margin-top:auto; display:flex; flex-direction:column; gap:8px; }
+.status-card { border:1px solid var(--border); border-radius:var(--r-large); padding:12px; }
+.status-card b { display:block; font-size:13px; }
+.status-card span { font-size:12px; color:var(--text2); }
+.sheet { background:var(--sheet); margin:0 8px 8px 0; border-radius:var(--r-panel); box-shadow:0 0 0 1px var(--sheetBorder); position:relative; overflow:hidden; min-height:0; }
+.scroll { position:absolute; inset:0; overflow:auto; }
+.page { max-width:860px; margin:0 auto; padding:28px 32px 48px; }
+.ptitle { font-size:26px; font-weight:700; margin:0 0 4px; }
+.psub { color:var(--text2); margin:0 0 18px; max-width:640px; }
+.phead { display:flex; align-items:flex-start; gap:16px; }
+.phead > div { flex:1; }
+.jumps { display:flex; gap:16px; margin:-6px 0 18px; font-size:13px; }
+.jumps a { color:var(--text2); } .jumps a.on { color:var(--accent); font-weight:700; }
+
+/* Controls */
+.btn { height:32px; padding:0 14px; border-radius:var(--r); border:1px solid var(--border); background:var(--raised); cursor:pointer; display:inline-flex; align-items:center; gap:6px; font-size:13px; white-space:nowrap; }
+.btn:hover { background:var(--surfaceHover); border-color:var(--borderStrong); }
+.btn:active { transform:scale(.965); }
+.btn.small { height:28px; padding:0 10px; font-size:12px; }
+.btn.primary { background:var(--text); color:var(--sheet); border-color:var(--text); }
+.btn.danger { color:var(--negative); }
+.ibtn { width:28px; height:28px; border:0; background:none; border-radius:var(--r); display:grid; place-items:center; cursor:pointer; color:var(--text2); }
+.ibtn:hover { background:var(--fill); }
+.link { color:var(--accent); cursor:pointer; text-decoration:none; }
+.link:hover { text-decoration:underline; }
+.seg { display:inline-flex; background:var(--fill); border:1px solid var(--border); border-radius:var(--r); padding:2px; gap:2px; margin-bottom:22px; }
+.seg button { border:0; background:none; height:26px; padding:0 14px; border-radius:3px; cursor:pointer; font-size:13px; color:var(--text2); }
+.seg button.on { background:var(--raised); color:var(--text); box-shadow:0 0 0 1px var(--border); font-weight:700; }
+.switch { width:36px; height:20px; border-radius:999px; background:var(--fillStrong); border:1px solid var(--border); position:relative; flex:none; cursor:pointer; padding:0; }
+.switch::after { content:""; position:absolute; top:2px; left:2px; width:14px; height:14px; border-radius:999px; background:#fff; box-shadow:0 0 0 1px rgba(0,0,0,.16); transition:left .2s cubic-bezier(.34,1.45,.64,1); }
+.switch.on { background:var(--accent); border-color:var(--accent); }
+.switch.on::after { left:18px; }
+.switch.dim { opacity:.45; }
+.small { font-size:12px; } .caption { font-size:11px; }
+.t2 { color:var(--text2); } .t3 { color:var(--text3); } .ta { color:var(--accent); } .tw { color:var(--warning); } .tp { color:var(--positive); } .tn { color:var(--negative); }
+.mono { font-family:ui-monospace,"Atkinson Hyperlegible Mono",monospace; font-size:11px; }
+.progress { width:160px; height:4px; background:var(--fillStrong); border-radius:2px; overflow:hidden; }
+.progress i { display:block; height:100%; background:var(--accent); }
+.dot { display:inline-block; width:7px; height:7px; border-radius:999px; background:currentColor; margin-right:6px; vertical-align:1px; }
+
+/* Sections, cards, rows */
+.section { margin-bottom:22px; }
+.sec-h { display:flex; align-items:flex-end; gap:12px; margin-bottom:8px; }
+.sec-h > div { flex:1; }
+.sec-t { font-size:16px; font-weight:700; margin:0; }
+.sec-c { font-size:12px; color:var(--text2); margin:2px 0 0; }
+.card { background:var(--raised); border:1px solid var(--border); border-radius:var(--r-large); box-shadow:0 1px 2px var(--cardShadow); position:relative; }
+.row { display:flex; align-items:center; gap:16px; padding:12px 16px; min-height:52px; position:relative; }
+.row + .row::before, .row + .notice::before, .notice + .row::before, .ordlist::before, .row + .confirm::before { content:""; position:absolute; top:0; left:16px; right:16px; height:1px; background:var(--rule); }
+.row > .body { flex:1; min-width:0; }
+.row .title { font-size:14px; }
+.row .help { font-size:12px; color:var(--text2); margin-top:2px; }
+.row .trail { display:flex; align-items:center; gap:8px; }
+.notice { display:flex; align-items:center; gap:12px; padding:10px 16px; position:relative; font-size:13px; }
+.notice.info { font-size:12px; color:var(--text2); }
+.notice > span { flex:1; }
+
+/* Model catalog */
+.groups { display:flex; flex-direction:column; gap:20px; }
+.ghead { display:inline-flex; align-items:center; gap:8px; height:40px; padding:0 12px; border-radius:var(--r); cursor:pointer; margin-bottom:8px; }
+.ghead:hover { background:var(--fill); }
+.ghead b { font-size:16px; }
+.ghead .st { font-size:12px; }
+.ghead > svg:last-child { color:var(--text3); }
+.gline { font-size:12px; color:var(--text2); padding:0 12px 8px; margin-top:-4px; }
+.mrow { display:flex; gap:16px; padding:12px 16px; position:relative; }
+.mrow + .mrow::before { content:""; position:absolute; top:0; left:16px; right:16px; height:1px; background:var(--rule); }
+.mrow .body { flex:1; min-width:0; }
+.mrow .name { font-weight:700; font-size:13px; }
+.mrow .tag { font-size:12px; color:var(--text2); margin-left:8px; font-weight:400; }
+.mrow .note { font-size:12px; color:var(--text2); margin-top:2px; }
+.facts { display:flex; gap:12px; font-size:12px; color:var(--text2); }
+.facts .ratings { width:164px; } .facts .lang { width:84px; } .facts .size { width:64px; }
+.bars { display:flex; flex-direction:column; gap:5px; }
+.bar { display:flex; align-items:center; gap:8px; }
+.bar .lb { width:58px; font-size:11px; color:var(--text2); }
+.pips { display:flex; gap:2px; }
+.pip { width:6px; height:4px; border-radius:1px; background:var(--rule); overflow:hidden; }
+.pip i { display:block; height:100%; background:var(--bc, var(--text2)); }
+.bar .sc { width:22px; font-family:ui-monospace,monospace; font-size:11px; }
+.act { width:192px; display:flex; justify-content:flex-end; align-items:flex-start; gap:4px; }
+.act .slot { width:160px; display:flex; justify-content:flex-end; align-items:center; min-height:28px; gap:6px; }
+.inuse { display:flex; align-items:center; gap:4px; color:var(--accent); font-size:13px; }
+.menuwrap { position:relative; width:28px; }
+.menu { position:absolute; right:0; top:30px; z-index:20; background:var(--raised); border:1px solid var(--borderStrong); border-radius:var(--r-large); box-shadow:0 8px 24px var(--shadow); padding:4px; min-width:200px; }
+.menu button { display:flex; width:100%; align-items:center; gap:8px; border:0; background:none; padding:7px 8px; border-radius:var(--r-small); cursor:pointer; font-size:13px; text-align:left; }
+.menu button:hover { background:var(--fill); }
+.empty { display:flex; align-items:center; gap:16px; padding:12px 16px; font-size:12px; color:var(--text2); }
+.empty span { flex:1; }
+.ordlist { position:relative; padding:4px 0; }
+.ordrow { display:flex; align-items:center; gap:10px; padding:8px 16px; }
+.ordrow .n { width:18px; color:var(--text3); font-size:12px; }
+.ordrow .body { flex:1; }
+.ordrow .body div:last-child { font-size:12px; }
+
+/* Choice cards */
+.choices { display:grid; gap:12px; }
+.choice { background:var(--raised); border:1px solid var(--border); border-radius:var(--r-large); padding:14px 16px; cursor:pointer; position:relative; display:flex; flex-direction:column; }
+.choice:hover { border-color:var(--borderStrong); }
+.choice:active { transform:scale(.98); }
+.choice.on { border-color:var(--accent); }
+.choice .lbl { font-weight:700; font-size:14px; padding-right:22px; }
+.choice .hlp { font-size:12px; color:var(--text2); margin-top:4px; flex:1; }
+.choice .smp { border-top:1px solid var(--rule); margin-top:12px; padding-top:10px; font-size:13px; }
+.choice .chk { position:absolute; top:12px; right:12px; width:18px; height:18px; border-radius:999px; background:var(--accent); color:var(--accentText); display:grid; place-items:center; }
+.choice .chk svg { --s:12px; stroke-width:3; }
+.choice .ex { font-size:12px; margin-top:8px; }
+.cleanedby { font-size:12px; margin-top:10px; }
+.levelnote { font-size:12px; color:var(--text2); margin-top:4px; }
+
+/* Profiles */
+.profiles { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+.pcard { background:var(--raised); border:1px solid var(--border); border-radius:var(--r-large); padding:12px 14px; }
+.pcard .top { display:flex; align-items:center; gap:8px; font-weight:700; }
+.pcard .top small { font-weight:400; color:var(--text2); font-size:12px; }
+.pcard .ln { font-size:12px; color:var(--text2); margin-top:4px; }
+.pcard.add { background:none; border-style:dashed; }
+.rgroup { font-size:12px; font-weight:700; color:var(--text2); padding:12px 16px 0; }
+
+/* Side panel */
+.scrim { position:absolute; inset:0; background:var(--scrim); }
+.spanel { position:absolute; top:0; right:0; bottom:0; width:420px; background:var(--sheet); border-left:1px solid var(--borderStrong); box-shadow:-12px 0 32px var(--shadow); display:flex; flex-direction:column; }
+.sp-head { display:flex; align-items:flex-start; gap:10px; padding:20px 20px 12px; }
+.sp-head > div { flex:1; }
+.sp-head b { font-size:21px; display:block; }
+.sp-body { overflow:auto; padding:4px 20px 24px; }
+.credit { font-size:11px; color:var(--text3); margin-top:6px; }
+
+/* Setup */
+.setup { width:100%; min-width:900px; height:820px; background:var(--paper); border-radius:14px; box-shadow:0 0 0 1px var(--sheetBorder), 0 14px 40px var(--shadow); display:grid; grid-template-columns:232px 1fr; grid-template-rows:52px 1fr 64px; overflow:hidden; }
+.setup .titlebar { grid-column:1/3; }
+.steps { padding:8px 12px; display:flex; flex-direction:column; gap:2px; }
+.steps div { display:flex; align-items:center; gap:10px; height:34px; padding:0 10px; border-radius:var(--r); font-size:14px; color:var(--text2); }
+.steps div.done { color:var(--text); }
+.steps div.done svg { color:var(--positive); }
+.steps div.on { background:var(--raised); box-shadow:0 0 0 1px var(--border); color:var(--text); font-weight:700; }
+.steps .num { width:16px; text-align:center; font-size:12px; }
+.setup .sheet { margin-bottom:0; }
+.setup-foot { grid-column:1/3; display:flex; align-items:center; gap:8px; padding:0 32px 0 22px; }
+.setup-foot .sp { flex:1; }
+.plate { background:var(--surface); border:1px solid var(--sheetBorder); border-radius:var(--r-large); padding:16px 24px; }
+.lead { font-size:18px; line-height:1.5; }
+.lead del { color:var(--negative); text-decoration-thickness:2px; }
+.lead ins { color:var(--accent); text-decoration:none; border-bottom:2px solid var(--accent); }
+
+/* Popup scene */
+.desk { width:100%; min-width:900px; height:820px; border-radius:14px; background:var(--desk); position:relative; overflow:hidden;
+  background-image:radial-gradient(circle at 20% 30%, rgba(255,255,255,.08), transparent 50%); box-shadow:inset 0 0 0 1px var(--sheetBorder); }
+.mail { position:absolute; left:80px; top:60px; right:80px; height:520px; background:var(--raised); border-radius:10px; box-shadow:0 14px 40px var(--shadow); border:1px solid var(--border); overflow:hidden; }
+.mail .mt { height:40px; display:flex; align-items:center; padding:0 16px; font-size:13px; color:var(--text2); border-bottom:1px solid var(--rule); background:var(--paper); }
+.mail .mf { padding:10px 20px; border-bottom:1px solid var(--rule); font-size:13px; color:var(--text2); }
+.mail .mb { padding:20px; font-size:15px; line-height:1.6; }
+.caret { display:inline-block; width:2px; height:1.1em; background:var(--text); vertical-align:-2px; margin-left:1px; animation:blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity:0; } }
+.pill { position:absolute; left:50%; bottom:110px; transform:translateX(-50%); background:var(--raised); border:1px solid var(--borderStrong); border-radius:999px;
+  box-shadow:0 10px 30px var(--shadow); display:flex; align-items:center; gap:12px; padding:9px 22px 9px 10px; max-width:560px; }
+.pill.tall { border-radius:28px; }
+.orb { width:30px; height:30px; border-radius:999px; display:grid; place-items:center; flex:none; color:#fff; }
+.orb svg { --s:16px; stroke-width:3; }
+.pill b { font-size:13px; display:block; }
+.pill span { font-size:12px; color:var(--text2); }
+.scene-note { position:absolute; left:80px; bottom:40px; }
+</style>
+</head>
+<body>
+<div class="stage-tabs proto" id="tabs"></div>
+<div id="stage"></div>
+<div class="dev proto" id="dev"></div>
+<div class="vbar proto" id="vbar"></div>
+
+<script>
+// ---------- Data ----------
+const SPOKEN = "so um can you send me the the numbers from last quarter before thursday no wait friday thanks";
+const OUT = {
+  tLight: "So, um, can you send me the numbers from last quarter before Friday? Thanks.",
+  tMedium: "Can you send me the numbers from last quarter before Friday? Thanks.",
+  cLight: "So, um, can you send me the numbers from last quarter before Friday? Thanks.",
+  cMedium: "Can you send me the numbers from last quarter before Friday? Thanks.",
+  cHigh: "Could you send me last quarter's numbers by Friday? Thank you."
+};
+const VARIANTS = { A: "Another cleanup service", B: "A mode on Writing", C: "Automatic backup" };
+const TABS = [
+  { id: "models", label: "Models > Cleanup" }, { id: "panel", label: "Quick cleanup panel", only: "A" },
+  { id: "writing", label: "Writing" }, { id: "setup", label: "Setup: Refinement" }, { id: "popup", label: "Popup, finished" }
+];
+const CLOUD = {
+  chatgpt: { label: "ChatGPT", icon: "openai", models: [["GPT-6 Luna", 10, 7.5], ["GPT-6.1 Sol", 9.5, 7], ["GPT-6 Astra", 10, 6.5], ["GPT-5.5", 10, 7]] },
+  claude: { label: "Claude", icon: "claude", models: [["Claude Opus 5.5", 10, 7], ["Claude Sonnet 5.5", 10, 7.5], ["Claude Haiku 5.5", 9, 8]] }
+};
+const QC = { label: "Quick cleanup", model: "Cleanup Tagger 3.1", icon: "eraser",
+  note: "Removes filler words and fixes punctuation. Can't rewrite or follow your own rules." };
+const LEVELS = [
+  { id: "off", label: "Off", help: "Pastes your words as spoken in every app, with no cleanup or translation." },
+  { id: "light", label: "Light", help: "Fixes punctuation, capitals and clear mistakes, and keeps your wording." },
+  { id: "medium", label: "Medium", help: "Also removes filler words and false starts, and adds paragraphs." },
+  { id: "high", label: "High", help: "Also rewrites for clarity, flow and organization, keeping the facts." }
+];
+const QUICK_LEVEL_HELP = { light: "Fixes punctuation and capitals, and writes numbers as digits. Keeps your wording.",
+                           medium: "Also removes filler words, false starts and corrections." };
+const LEVEL_N = { off: 0, light: 1, medium: 2, high: 3 };
+const RULES = [
+  ["cleanup", "fillers", 2, "Remove filler words and false starts", "Um, uh, you know, repeated words and restarts."],
+  ["cleanup", "smoothing", 2, "Smooth clumsy phrasing", "Rewords a clumsy phrase where the meaning is clear."],
+  ["cleanup", "structure", 2, "Add paragraphs and lists", "A new paragraph where the topic changes, a list where you list."],
+  ["cleanup", "rewrite", 3, "Rewrite for clarity and flow", "Merges points that overlap and reorders sentences."],
+  ["cleanup", "headings", 3, "Add short headings", "Where they help the reader of a long text."],
+  ["formatting", "digits", 1, "Write numbers, times and dates as digits", "4:30, $2,345, March 3."],
+  ["formatting", "markdown", 1, "Use light Markdown", "Bullets and backticks where they fit. Off writes plain text."],
+  ["formatting", "noEmDashes", 1, "Avoid em dashes", "A comma, colon or full stop in their place."],
+  ["more", "britishSpelling", 9, "Use British spelling", "Colour, organise, travelled."],
+  ["more", "lowercase", 9, "Write in lowercase", "Everything but code, paths and other literals."]
+];
+const RULE_GROUPS = { cleanup: "Cleanup", formatting: "Formatting", more: "More", yours: "Yours" };
+
+// ---------- State ----------
+const params = new URLSearchParams(location.search);
+const fresh = () => ({ order: ["chatgpt", "claude"], model: { chatgpt: "GPT-6 Luna", claude: "Claude Sonnet 5.5" },
+                       pending: false, modeB: "llm", fallbackC: true, editing: false, menu: null });
+const S = Object.assign({
+  variant: VARIANTS[params.get("variant")] ? params.get("variant") : "A",
+  tab: params.get("tab") || "models",
+  signedIn: true, online: true, qc: "no", level: "medium", speed: "fast",
+  theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
+}, fresh());
+
+// ---------- Logic ----------
+const isA = () => S.variant === "A", isB = () => S.variant === "B", isC = () => S.variant === "C";
+const lower1 = s => s.charAt(0).toLowerCase() + s.slice(1);
+const list = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
+function canRun(id) { return id === "quick" ? S.qc === "yes" : S.signedIn && S.online; }
+function status(id) {
+  if (id === "quick") return S.qc === "yes" ? "Ready" : S.qc === "downloading" ? "Downloading, 40%" : "25 MB download";
+  const label = CLOUD[id].label;
+  if (!S.signedIn) return "Not signed in to " + label;
+  if (!S.online) return "Can't reach " + label + " right now";
+  return "Ready";
+}
+function tone(id) { return canRun(id) ? "tp" : id === "quick" ? "t2" : "tw"; }
+function name(id) { return id === "quick" ? QC.label : S.model[id]; }
+// The order this variant shows: Quick cleanup only joins it in A.
+function order() {
+  if (isA()) return S.order;
+  const o = S.order.filter(id => id !== "quick");
+  return o.length ? o : ["chatgpt", "claude"];
+}
+// Who would clean up, ignoring the level.
+function runnerAny() {
+  if (isB() && S.modeB === "quick") return canRun("quick") ? "quick" : null;
+  const r = order().find(canRun) || null;
+  if (!r && isC() && S.fallbackC && canRun("quick")) return "quick";
+  return r;
+}
+function runner() { return S.level === "off" ? null : runnerAny(); }
+// First in the order, or Quick cleanup in B's quick mode.
+function mainRefiner() { return isB() && S.modeB === "quick" ? "quick" : order()[0]; }
+function pasted() {
+  const r = runner();
+  if (!r) return SPOKEN;
+  if (r === "quick") return S.level === "light" ? OUT.tLight : OUT.tMedium;
+  return S.level === "light" ? OUT.cLight : S.level === "high" ? OUT.cHigh : OUT.cMedium;
+}
+function orderSummary() {
+  const ids = order(), names = ids.map(name), first = ids[0];
+  if (canRun(first)) return names[0] + " in use. " + (names.length > 1 ? "Then " + list(names.slice(1)) + "." : "No backups.");
+  const r = runnerAny(), problem = status(first);
+  return r ? names[0] + ": " + lower1(problem) + ". " + name(r) + " takes over." : names[0] + " can't run: " + lower1(problem) + ".";
+}
+function cleanedUpBy() {
+  const first = mainRefiner(), r = runnerAny();
+  if (first === "quick") return canRun("quick") ? { text: "Cleaned up by Quick cleanup.", warn: false }
+                                                : { text: "Quick cleanup: " + status("quick") + ".", warn: true };
+  if (canRun(first)) return { text: "Cleaned up by " + CLOUD[first].label + " with " + S.model[first] + ".", warn: false };
+  // A names a stand-in; C and B keep today's line.
+  if (isA() && r) return { text: name(first) + ": " + lower1(status(first)) + ". " + name(r) + " takes over.", warn: true };
+  return { text: CLOUD[first].label + ": " + status(first) + ".", warn: true };
+}
+function receipt() {
+  if (S.level === "off") return { title: "Pasted", detail: "", mark: "ok" };
+  const r = runner(), first = mainRefiner();
+  if (r === first) return { title: "Pasted", detail: "", mark: "ok" };
+  const offlineOnly = S.signedIn && !S.online;
+  if (r) return { title: "Pasted", mark: "fallback",
+                  detail: offlineOnly ? "No internet, so " + name(r) + " did this one." : "Cleaned up with " + name(r) + ". Not signed in to ChatGPT or Claude." };
+  let why = first === "quick" ? "Quick cleanup isn't downloaded yet."
+          : offlineOnly ? "No internet connection." : "Not signed in to ChatGPT or Claude.";
+  return { title: "Used raw transcript", detail: "Pasted • " + why, mark: "fallback" };
+}
+
+// ---------- Actions ----------
+let dlTimer = 0;
+function startDownload() {
+  S.qc = "downloading";
+  clearTimeout(dlTimer);
+  dlTimer = setTimeout(() => { if (S.qc === "downloading") { S.qc = "yes"; finishPending(); render(); } }, 2500);
+}
+function finishPending() {
+  if (S.qc === "yes" && S.pending) { S.order = ["quick"].concat(S.order.filter(x => x !== "quick")); S.pending = false; }
+}
+function use(svc, model) {
+  if (svc === "quick" && S.qc !== "yes") { S.pending = true; if (S.qc === "no") startDownload(); return; }
+  if (model) S.model[svc] = model;
+  S.order = [svc].concat(S.order.filter(x => x !== svc));
+}
+const ACT = {
+  variant: v => { S.variant = v; if (S.tab === "panel" && v !== "A") S.tab = "models"; },
+  tab: t => { S.tab = t; },
+  set: kv => { const [k, v] = kv.split("="); S[k] = v === "true" ? true : v === "false" ? false : v;
+               if (k === "qc") { clearTimeout(dlTimer); if (v === "yes") finishPending(); if (v === "no") S.pending = false; } },
+  reset: () => Object.assign(S, fresh()),
+  use: v => { const [svc, model] = v.split("|"); use(svc, model); },
+  backup: svc => { if (!S.order.includes(svc)) S.order.push(svc); if (svc === "quick" && S.qc === "no") startDownload(); },
+  remove: svc => { if (S.order.length > 1) S.order = S.order.filter(x => x !== svc); },
+  up: svc => { const i = S.order.indexOf(svc); if (i > 0) S.order.splice(i - 1, 0, S.order.splice(i, 1)[0]); },
+  down: svc => { const i = S.order.indexOf(svc); if (i < S.order.length - 1) S.order.splice(i + 1, 0, S.order.splice(i, 1)[0]); },
+  download: () => startDownload(),
+  cancelDl: () => { clearTimeout(dlTimer); S.qc = "no"; S.pending = false; },
+  deleteDl: () => { S.qc = "no"; S.order = S.order.filter(x => x !== "quick"); if (!S.order.length) S.order = ["chatgpt", "claude"]; },
+  dontSwitch: () => { S.pending = false; },
+  editing: () => { S.editing = !S.editing; },
+  menu: k => { S.menu = S.menu === k ? null : k; },
+  panel: () => { S.tab = "panel"; },
+  closePanel: () => { S.tab = "models"; },
+  modeB: m => { S.modeB = m; if (m === "quick" && S.qc === "no") startDownload(); },
+  fallbackC: () => { S.fallbackC = !S.fallbackC; if (S.fallbackC && S.qc === "no") startDownload(); },
+  levelPick: l => { S.level = l; },
+  nav: p => { if (p === "writing" || p === "models") S.tab = p; },
+  noop: () => {}
+};
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-a]");
+  if (!el) { if (S.menu) { S.menu = null; render(); } return; }
+  const a = el.dataset.a;
+  if (a !== "menu") S.menu = null;
+  ACT[a](el.dataset.v || "");
+  render();
+});
+document.addEventListener("keydown", e => {
+  const t = e.target;
+  if (t.closest && t.closest("input, textarea, [contenteditable]")) return;
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  const keys = Object.keys(VARIANTS), i = keys.indexOf(S.variant);
+  ACT.variant(keys[(i + (e.key === "ArrowRight" ? 1 : keys.length - 1)) % keys.length]);
+  render();
+});
+
+// ---------- Icons ----------
+const ICONS = {
+  house: '<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .7-1.5l7-6a2 2 0 0 1 2.6 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  "file-audio": '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13v4M12 12v6M15 14v2"/>',
+  "circle-dot": '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="1"/>',
+  "pen-line": '<path d="M12 20h9"/><path d="M16.4 3.6a2.1 2.1 0 0 1 3 3L7.4 18.6a2 2 0 0 1-.9.5l-2.9.8.8-2.9a2 2 0 0 1 .5-.8z"/>',
+  "book-a": '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><path d="m8 13 4-7 4 7"/><path d="M9.1 11h5.7"/>',
+  cpu: '<rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/>',
+  "settings-2": '<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  "chevron-right": '<path d="m9 18 6-6-6-6"/>', "chevron-down": '<path d="m6 9 6 6 6-6"/>',
+  ellipsis: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>', x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  minus: '<path d="M5 12h14"/>', square: '<rect width="14" height="14" x="5" y="5" rx="1"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  server: '<rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/>',
+  waypoints: '<circle cx="12" cy="4.5" r="2.5"/><circle cx="4.5" cy="19.5" r="2.5"/><circle cx="19.5" cy="19.5" r="2.5"/><path d="m10.2 6.3-3.9 10.9M13.8 6.3l3.9 10.9M7 19.5h10"/>',
+  eraser: '<path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  "trash-2": '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+  "arrow-up": '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>', "arrow-down": '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
+  "circle-x": '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>',
+  "refresh-cw": '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  briefcase: '<rect width="20" height="14" x="2" y="7" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+  "message-circle": '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+  shapes: '<path d="m8.3 3 4.2 7H4z"/><rect x="13" y="13" width="8" height="8" rx="1"/><circle cx="7" cy="17" r="4"/>',
+  "alert": '<path d="M12 5v9"/><path d="M12 19h.01"/>',
+  openai: '<path d="M12 3.5a4 4 0 0 1 6.9 2.4 4 4 0 0 1 1.9 6.6 4 4 0 0 1-4.5 5.3A4 4 0 0 1 9.4 20a4 4 0 0 1-6.3-4.3 4 4 0 0 1 .8-7.3A4 4 0 0 1 12 3.5z"/><path d="M9 8.5v6l3 1.8 3-1.8v-6L12 6.7z"/>',
+  claude: '<path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4M8 3.6l8 16.8M16 3.6l-8 16.8"/>'
+};
+const icon = (n, s) => `<svg class="i" viewBox="0 0 24 24" style="--s:${s || 16}px">${ICONS[n] || ""}</svg>`;
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+const act = (a, v) => `data-a="${a}"` + (v !== undefined ? ` data-v="${esc(v)}"` : "");
+
+// ---------- Shared pieces ----------
+function sw(on, a, v, dim) { return `<button class="switch${on ? " on" : ""}${dim ? " dim" : ""}" ${a ? act(a, v) : ""} aria-pressed="${on}"></button>`; }
+function section(title, caption, body, actions) {
+  return `<div class="section"><div class="sec-h"><div>${title ? `<h3 class="sec-t">${title}</h3>` : ""}${caption ? `<p class="sec-c">${caption}</p>` : ""}</div>${actions || ""}</div>${body}</div>`;
+}
+function row(title, help, trail, extra) {
+  return `<div class="row"${extra || ""}><div class="body"><div class="title">${title}</div>${help ? `<div class="help">${help}</div>` : ""}</div>${trail ? `<div class="trail">${trail}</div>` : ""}</div>`;
+}
+function bars(q, s, inUse) {
+  const one = (lb, v) => `<div class="bar"><span class="lb">${lb}</span><span class="pips">${Array.from({ length: 10 }, (_, i) =>
+    `<span class="pip"><i style="width:${Math.max(0, Math.min(1, v - i)) * 100}%"></i></span>`).join("")}</span><span class="sc">${v}</span></div>`;
+  return `<div class="bars" style="--bc:var(${inUse ? "--accent" : "--text2"})">${one("Quality", q)}${s === null ? "" : one("Speed", s)}</div>`;
+}
+function menu(key, items) {
+  if (!items.length) return `<div class="menuwrap"></div>`;
+  return `<div class="menuwrap"><button class="ibtn" ${act("menu", key)} title="More">${icon("ellipsis")}</button>${S.menu === key ?
+    `<div class="menu">${items.map(([label, ic, a, v]) => `<button ${act(a, v)}>${icon(ic, 15)}${label}</button>`).join("")}</div>` : ""}</div>`;
+}
+
+// ---------- Window chrome ----------
+function titlebar(center) {
+  return `<div class="titlebar"><div class="brand"><div class="mark">S</div><b>Speecher</b><small>0.9.4</small></div>
+    ${center || `<div class="searchtrig">${icon("search", 14)}Search settings and pages<kbd>Ctrl K</kbd></div>`}
+    <div class="winbtns"><span>${icon("minus", 14)}</span><span>${icon("square", 12)}</span><span>${icon("x", 14)}</span></div></div>`;
+}
+function sidebar(current) {
+  const pages = [["home", "Home", "house"], ["history", "History", "history"], ["transcribe", "Transcribe files", "file-audio"],
+                 ["recordings", "Recordings", "circle-dot"], null, ["writing", "Writing", "pen-line"], ["vocabulary", "Vocabulary", "book-a"], ["models", "Models", "cpu"]];
+  return `<div class="side"><nav class="nav">${pages.map(p => p ? `<a class="${p[0] === current ? "on" : ""}" ${act("nav", p[0])}>${icon(p[2])}${p[1]}</a>` : `<div class="gap"></div>`).join("")}</nav>
+    <div class="foot"><div class="status-card"><b>Parakeet 0.6B</b><span>Ready</span></div>
+    <div class="nav"><a>${icon("settings-2")}Settings</a></div></div></div>`;
+}
+function mainWindow(current, pageHtml, overlay) {
+  return `<div class="win">${titlebar()}${sidebar(current)}<div class="sheet"><div class="scroll"><div class="page">${pageHtml}</div></div>${overlay || ""}</div></div>`;
+}
+function pageHead(title, sub, actions) {
+  return `<div class="phead"><div><h1 class="ptitle">${title}</h1><p class="psub">${sub}</p></div>${actions || ""}</div>`;
+}
+
+// ---------- Models > Cleanup ----------
+function modelRow(svc, model, opts) {
+  const ids = order(), place = ids.indexOf(svc);
+  const chosen = place >= 0 && (svc === "quick" || S.model[svc] === model);
+  const r = runnerAny(), runs = chosen && r === svc;
+  const first = ids[0], off = S.level === "off";
+  const key = svc + "|" + (model || "");
+  const downloading = svc === "quick" && S.qc === "downloading";
+  let slot;
+  const inUse = off ? `<span class="t3" style="font-size:13px">First in order</span>` : `<span class="inuse">${icon("check", 15)}In use</span>`;
+  if (downloading) slot = `<div style="display:flex;flex-direction:column;gap:4px;padding-top:2px"><span class="mono t2">40%</span><div class="progress"><i style="width:40%"></i></div></div>`;
+  else if (chosen && place === 0) slot = runs || canRun(first) ? inUse : `<span class="small tw"><span class="dot"></span>Can't run</span><button class="btn small" ${act("noop")}>Fix</button>`;
+  else if (runs) slot = inUse;
+  else slot = `<button class="btn small" ${act("use", key)}>${svc === "quick" && S.qc !== "yes" ? "Download and use" : "Use"}</button>`;
+  const items = [];
+  if (chosen && place > 0) items.push(["Remove from backups", "x", "remove", svc]);
+  if (!chosen && place > 0) items.push([`Use as ${CLOUD[svc].label}'s model`, "refresh-cw", "use", key]);
+  if (place < 0) items.push(["Add as backup", "plus", "backup", svc]);
+  if (svc === "quick" && S.qc === "no") items.push(["Download", "download", "download"]);
+  if (downloading) items.push(["Cancel download", "circle-x", "cancelDl"]);
+  if (svc === "quick" && S.qc === "yes" && !(chosen && place === 0)) items.push(["Delete download", "trash-2", "deleteDl"]);
+  const tag = chosen && place > 0 ? "Backup " + place : opts.tag || "";
+  const showBars = opts.bars && (chosen || opts.alwaysBars);
+  return `<div class="mrow"><div class="body"><div class="name">${opts.name || model}${tag ? `<span class="tag">${tag}</span>` : ""}</div>
+      ${opts.note ? `<div class="note">${opts.note}</div>` : ""}</div>
+    ${opts.cols ? `<div class="facts">${opts.cols.ratings ? `<div class="ratings">${showBars ? bars(opts.bars[0], opts.bars[1], slot === inUse && !off) : ""}</div>` : ""}
+      ${opts.cols.lang ? `<div class="lang">${opts.lang || ""}</div>` : ""}${opts.cols.size ? `<div class="size">${opts.size || ""}</div>` : ""}</div>` : ""}
+    <div class="act"><div class="slot">${slot}</div>${menu(key, items)}</div></div>`;
+}
+function groupHead(label, ic, state, stTone, a) {
+  return `<div class="ghead" ${act(a || "noop")}>${icon(ic, 18)}<b>${label}</b><span class="st ${stTone}">${state}</span>${icon("chevron-right", 15)}</div>`;
+}
+function cloudGroup(id) {
+  const c = CLOUD[id], inOrder = order().includes(id);
+  const state = S.signedIn ? "Signed in" : "Not signed in";
+  const t = !inOrder ? "t2" : S.signedIn ? "tp" : "tw";
+  const rows = c.models.map(([m, q, s]) => modelRow(id, m, { bars: [q, s], cols: { ratings: true } })).join("");
+  return `<div>${groupHead(c.label, c.icon, state, t)}<div class="card">${rows}</div></div>`;
+}
+function quickGroup() {
+  const inOrder = order().includes("quick");
+  const state = inOrder ? status("quick") : "No account needed";
+  return `<div>${groupHead(QC.label, QC.icon, state, inOrder && canRun("quick") ? "tp" : "t2", "panel")}<div class="card">
+    ${modelRow("quick", QC.model, { note: QC.note, bars: [6.5, 10], alwaysBars: true, lang: "English", size: "25 MB", cols: { ratings: true, lang: true, size: true } })}</div></div>`;
+}
+function computerGroup() {
+  const slow = S.speed === "slow";
+  const line = slow ? (isA() ? "Cleanup would be slow on this computer. A cloud service or Quick cleanup will feel faster."
+                             : "Cleanup would be slow on this computer. A cloud service or skipping cleanup will feel faster.")
+                    : "";
+  const body = slow ? `<div class="empty"><span>No models listed for this job yet.</span><button class="btn small" ${act("noop")}>Set up</button></div>`
+    : `<div class="mrow"><div class="body"><div class="name">Gemma 4 E4B<span class="tag">Suggested for this computer</span></div></div>
+       <div class="facts"><div class="ratings">${bars(6.5, 7, false)}</div><div class="size">5.3 GB</div></div>
+       <div class="act"><div class="slot"><button class="btn small" ${act("noop")}>Download and use</button></div>${menu("gemma", [["Add as backup", "plus", "noop"]])}</div></div>`;
+  return `<div>${groupHead("This computer", "cpu", "No account needed", "t2")}${line ? `<div class="gline">${line}</div>` : ""}<div class="card">${body}</div></div>`;
+}
+function plainGroup(label, ic, state, text) {
+  return `<div>${groupHead(label, ic, state, "t2")}<div class="card"><div class="empty"><span>${text}</span>${label === "Your server" ? `<button class="btn small" ${act("noop")}>Set up</button>` : ""}</div></div></div>`;
+}
+function orderCard() {
+  const ids = order(), firstCantRun = !canRun(ids[0]) && !S.signedIn;
+  let h = row("Order", orderSummary(), `${firstCantRun ? `<button class="btn small" ${act("noop")}>Fix</button>` : ""}<button class="btn small" ${act("editing")}>${S.editing ? "Done" : "Edit order"}</button>`);
+  if (isA() && S.pending) h += `<div class="notice info"><span>Next: Quick cleanup, downloading, 40%</span><a class="link small" ${act("dontSwitch")}>Don't switch</a></div>`;
+  if (S.editing) h += `<div class="ordlist">${ids.map((id, i) => {
+      const label = id === "quick" ? QC.label : CLOUD[id].label, st = status(id);
+      const text = i > 0 && st === "Ready" ? "Ready, used when the ones above are unavailable" : st;
+      return `<div class="ordrow"><span class="n">${i + 1}</span>${icon(id === "quick" ? QC.icon : CLOUD[id].icon)}<div class="body"><div>${name(id)}</div><div class="${tone(id)}">${text.includes(label) ? text : label + ": " + text}</div></div>
+        <button class="ibtn" ${act("up", id)} title="Move up">${icon("arrow-up", 15)}</button><button class="ibtn" ${act("down", id)} title="Move down">${icon("arrow-down", 15)}</button>
+        ${ids.length > 1 ? `<button class="ibtn" ${act("remove", id)} title="Remove">${icon("x", 15)}</button>` : ""}</div>`; }).join("")}</div>`;
+  if (isC()) h += fallbackRow();
+  return `<div class="card section">${h}</div>`;
+}
+function fallbackRow() {
+  const state = S.qc === "yes" ? "Downloaded." : S.qc === "downloading" ? "Downloading, 40%." : S.fallbackC ? "Downloads when needed." : "Not downloaded.";
+  return row("When no service can run, use Quick cleanup (25 MB, English)",
+             "It removes filler words and fixes punctuation on this computer, and can't rewrite. " + state,
+             sw(S.fallbackC, "fallbackC"));
+}
+function modelsPage() {
+  let h = pageHead("Models", "Every model Speecher can use, and the accounts behind them. Pick one to use it; Speecher tries each job's order first to last.",
+                   `<button class="btn">${icon("refresh-cw", 14)}Check all</button>`);
+  h += `<div class="seg"><button>Speech to text</button><button class="on">Cleanup</button></div>`;
+  if (S.level === "off") h += `<div class="card section"><div class="notice"><span>Clean up my words is off, so cleanup uses none of these.</span><a class="link" ${act("levelPick", "medium")}>Turn it on</a></div></div>`;
+  else if (isB() && S.modeB === "quick") h += `<div class="card section"><div class="notice"><span>Writing cleans up with Quick cleanup, so cleanup uses none of these.</span><a class="link" ${act("tab", "writing")}>Change</a></div></div>`;
+  h += orderCard();
+  const groups = [cloudGroup("chatgpt"), cloudGroup("claude")];
+  if (isA()) groups.push(quickGroup());
+  groups.push(computerGroup(),
+    plainGroup("Your server", "server", "Not set up", "Add your server's address and test it, and Speecher lists its models here."),
+    plainGroup("CLI Proxy API", "waypoints", "Not in use", "Signs in to ChatGPT and Claude through a CLI Proxy API server. Their models stay listed under them."));
+  h += section("All cleanup models", "Press a service's name for its account and options.", `<div class="groups">${groups.join("")}</div>`);
+  return h;
+}
+
+// ---------- Quick cleanup side panel (A) ----------
+function quickPanel() {
+  const ids = order(), place = ids.indexOf("quick"), r = runnerAny();
+  const used = place < 0 ? "None of its models is used for cleanup."
+    : "Cleanup: Quick cleanup, " + (r === "quick" ? "in use" : place === 0 ? "can't run" : "backup " + place);
+  const dl = S.qc === "yes" ? row("Cleanup Tagger 3.1", "25 MB, on this computer.", place === 0 ? "" : `<button class="btn small danger" ${act("deleteDl")}>${icon("trash-2", 14)}Delete download</button>`)
+    : S.qc === "downloading" ? row("Cleanup Tagger 3.1", "Downloading, 40%", `<div class="progress" style="width:120px"><i style="width:40%"></i></div><button class="ibtn" ${act("cancelDl")} title="Cancel">${icon("x", 14)}</button>`)
+    : row("Cleanup Tagger 3.1", "25 MB download.", `<button class="btn small" ${act("download")}>${icon("download", 14)}Download</button>`);
+  const st = place >= 0 ? status("quick") : "No account needed";
+  return `<div class="scrim" ${act("closePanel")}></div><div class="spanel">
+    <div class="sp-head">${icon(QC.icon, 22)}<div><b>Quick cleanup</b><span class="small ${place >= 0 && canRun("quick") ? "tp" : "t2"}">${st}</span></div><button class="ibtn" ${act("closePanel")} title="Close">${icon("x")}</button></div>
+    <div class="sp-body">
+      <p class="small t2" style="margin:0 0 18px">${used}</p>
+      ${section("What it does", "", `<div class="card">
+        ${row("Cleans up", "Removes filler words, stutters, false starts and corrections such as “Thursday, no wait, Friday”. Fixes punctuation and capitals, and writes numbers, times and email addresses as digits.")}
+        ${row("Leaves alone", "It can't rewrite, change your tone, translate, add paragraphs or lists, or follow your own rules. At High it cleans up as at Medium.")}
+        ${row("Language", "English")}
+        ${row("Where it runs", "On this computer, in about 10 ms. No account, and nothing leaves this computer.")}</div>`)}
+      ${section("Download", "", `<div class="card">${dl}</div><p class="credit">Cleanup Tagger 3.1 by Hex, MIT licence.</p>`)}
+    </div></div>`;
+}
+
+// ---------- Writing ----------
+function writingPage() {
+  const quickMode = isB() && S.modeB === "quick";
+  const r = runnerAny();
+  let h = pageHead("Writing", "How Speecher cleans up your words before pasting them, and which apps write which way.");
+  const jumps = ["Level", "Profiles", "Apps", "Rules"].concat(quickMode ? [] : ["What cleanup sees"]);
+  h += `<div class="jumps">${jumps.map((j, i) => `<a class="${i === 0 ? "on" : ""}">${j}</a>`).join("")}</div>`;
+
+  if (isB()) {
+    const dl = S.qc === "yes" ? "" : S.qc === "downloading" ? "Downloading, 40%" : "25 MB download";
+    const ch = (id, label, help, extra) => `<div class="choice${S.modeB === id ? " on" : ""}" ${act("modeB", id)}>${S.modeB === id ? `<span class="chk">${icon("check")}</span>` : ""}
+      <div class="lbl">${label}</div><div class="hlp">${help}</div>${extra ? `<div class="ex t2">${extra}</div>` : ""}</div>`;
+    h += section("Clean up with", "", `<div class="choices" style="grid-template-columns:1fr 1fr">
+      ${ch("quick", "Quick cleanup on this computer", "Removes filler words and fixes punctuation, in English. Nothing leaves this computer.", dl)}
+      ${ch("llm", "A language model", "Can rewrite, change your tone and follow your rules. The order on Models picks which.", "")}</div>`);
+  }
+
+  const levels = quickMode ? LEVELS.filter(l => l.id !== "high") : LEVELS;
+  const current = quickMode && S.level === "high" ? "medium" : S.level;
+  const sampleOf = id => id === "off" ? SPOKEN : quickMode ? (id === "light" ? OUT.tLight : OUT.tMedium)
+                                                           : ({ light: OUT.cLight, medium: OUT.cMedium, high: OUT.cHigh })[id];
+  const cards = levels.map(l => `<div class="choice${current === l.id ? " on" : ""}" ${act("levelPick", l.id)}>${current === l.id ? `<span class="chk">${icon("check")}</span>` : ""}
+    <div class="lbl">${l.label}</div><div class="hlp">${quickMode && QUICK_LEVEL_HELP[l.id] || l.help}</div><div class="smp ${l.id === "off" ? "t2" : ""}">${sampleOf(l.id)}</div></div>`).join("");
+  let after = "";
+  if (S.level !== "off") {
+    const c = cleanedUpBy();
+    after += `<div class="cleanedby ${c.warn ? "tw" : "t2"}">${c.text} <a class="link" ${act(quickMode ? "noop" : "tab", "models")}>Change</a></div>`;
+    if (isA() && S.level === "high" && r === "quick") after += `<div class="levelnote">Quick cleanup can't rewrite, so High cleans up like Medium.</div>`;
+    if (quickMode && S.level === "high") after += `<div class="levelnote">High needs a language model, so Quick cleanup cleans up at Medium.</div>`;
+  }
+  h += section("Cleanup level", S.level === "off" ? "Cleanup is off in every app, so your words are pasted as spoken. Pick a level to turn it on."
+                                                  : "The level every writing profile follows unless it sets its own. Off turns cleanup off in every app.",
+    `<p class="small t2" style="margin:0 0 12px">You say: ${SPOKEN}</p><div class="choices" style="grid-template-columns:repeat(${levels.length},1fr)">${cards}</div>${after}`);
+
+  const levelLabel = (LEVELS.find(l => l.id === (S.level === "off" ? "medium" : current)) || {}).label;
+  const pline = S.level === "off" ? "Cleanup off" : levelLabel + " (the default), no tone";
+  h += section("Writing profiles", "Each app writes with a profile: its cleanup level, tone, language and rules.", `<div class="profiles">
+    ${[["Work", "briefcase", ""], ["Personal", "message-circle", ""], ["Other apps", "shapes", "Every other app"]].map(([n, ic, tag]) =>
+      `<div class="pcard"><div class="top">${icon(ic)}${n}${tag ? `<small>${tag}</small>` : ""}</div><div class="ln">${pline}</div></div>`).join("")}
+    <div class="pcard add"><div class="top">${icon("plus")}New profile</div><div class="ln">Follows the cleanup level above.</div></div></div>`);
+
+  // Rules, as Other apps' profile editor lists them.
+  const n = LEVEL_N[S.level === "off" ? "medium" : current];
+  const shown = quickMode ? RULES.filter(x => x[1] === "fillers" || x[1] === "digits") : RULES;
+  let groups = "";
+  for (const g of quickMode ? ["cleanup", "formatting"] : ["cleanup", "formatting", "more", "yours"]) {
+    const rs = g === "yours" ? [["yours", "signoff", 0, "Sign off with my name", "End every email with Thanks and my first name, on a line of its own."]] : shown.filter(x => x[0] === g);
+    groups += `<div class="rgroup">${RULE_GROUPS[g]}</div>` + rs.map(x => row(x[3], x[4], sw(g === "yours" ? true : n >= x[2]))).join("");
+  }
+  const quickInOrder = isA() && order().includes("quick");
+  const caption = quickMode ? "Quick cleanup follows these two rules. The others need a language model."
+                            : "What refinement does for this profile. The cleanup level decides which built-in rules start on.";
+  h += section("Rules", caption,
+    `<div class="anno">Prototype: in the app these switches sit in each profile's panel. Shown here for Other apps.</div>
+     ${quickInOrder ? `<p class="small t2" style="margin:0 0 8px">Quick cleanup follows two of these rules, filler words and digits, and skips the rest.</p>` : ""}
+     <div class="card" style="padding-bottom:4px">${groups}</div>`);
+  if (!quickMode) h += section("What cleanup sees", "Context helps it spell names and match what you're writing. Nothing is kept after the dictation.",
+    `<div class="card">${row("App and text field", "The app's name and the text around the cursor.", sw(true))}${row("Screenshot", "A picture of the window you're dictating into.", sw(false))}</div>`);
+  return h;
+}
+
+// ---------- Setup: Refinement ----------
+function setupWindow() {
+  const steps = ["Welcome", "Speech to text", "Microphone", "Pasting", "Refinement", "Shortcut", "Ready to dictate"];
+  const quickMode = isB() && S.modeB === "quick";
+  const first = mainRefiner(), on = S.level !== "off";
+  const caption = !on ? "An example, pasted as spoken. Turn on Clean up my words to clean it up."
+    : first === "quick" ? "An example of cleanup by Quick cleanup."
+    : "An example of cleanup by " + CLOUD[first].label + " with " + S.model[first] + ".";
+  const seg = [["d", "um so"], ["s", " I think we should "], ["d", "uh"], ["s", " move the "], ["d", "the"], ["s", " standup to "],
+               ["d", "like ten thirty"], ["s", " "], ["i", "10:30,"], ["s", " because half the team is in Lisbon this week"], ["i", "."]];
+  const lead = seg.map(([k, t]) => !on ? (k === "i" ? "" : t) : k === "d" ? `<del>${t}</del>` : k === "i" ? `<ins>${t}</ins>` : t).join("");
+  let c = `<h1 class="ptitle">Refinement</h1><p class="psub">Refinement cleans up what you said: punctuation, filler words and the formatting each app expects. Turn it off to paste your words as spoken.</p>`;
+  c += `<div class="section"><div class="plate"><div class="lead">${lead}</div><div class="small t2" style="margin-top:12px">${caption}</div></div></div>`;
+  c += `<div class="card section">${row("Clean up my words", "A service tidies what you said before it's pasted. Off, your words are pasted as spoken.", sw(on, "levelPick", on ? "off" : "medium"))}</div>`;
+  if (on && isB()) {
+    const dl = S.qc === "yes" ? "" : S.qc === "downloading" ? "Downloading, 40%" : "25 MB download";
+    const ch = (id, label, help, extra) => `<div class="choice${S.modeB === id ? " on" : ""}" ${act("modeB", id)}>${S.modeB === id ? `<span class="chk">${icon("check")}</span>` : ""}
+      <div class="lbl">${label}</div><div class="hlp">${help}</div>${extra ? `<div class="ex t2">${extra}</div>` : ""}</div>`;
+    c += section("Clean up with", "", `<div class="choices" style="grid-template-columns:1fr 1fr">
+      ${ch("quick", "Quick cleanup on this computer", "Removes filler words and fixes punctuation, in English. Nothing leaves this computer.", dl)}
+      ${ch("llm", "A language model", "Can rewrite, change your tone and follow your rules. Sign in below.", "")}</div>`);
+  }
+  if (on && !quickMode) {
+    const ids = order();
+    let rows = ids.map(id => {
+      const st = status(id), i = ids.indexOf(id);
+      const text = i > 0 && st === "Ready" ? "Ready, used when the ones above are unavailable" : st;
+      const fix = id !== "quick" && !S.signedIn ? `<button class="btn small" ${act("noop")}>Fix</button>` : "";
+      return `<div class="row"><span class="t3 small" style="width:12px">${i + 1}</span>${icon(id === "quick" ? QC.icon : CLOUD[id].icon, 18)}
+        <div class="body"><div class="title">${id === "quick" ? QC.label : CLOUD[id].label}</div><div class="help ${tone(id)}">${text}</div></div>
+        <div class="trail">${fix}${ids.length > 1 ? `<button class="ibtn" title="Remove" ${act("remove", id)}>${icon("x", 15)}</button>` : ""}</div></div>`;
+    }).join("");
+    if (isA() && !S.signedIn && !ids.includes("quick")) {
+      const a = S.qc === "downloading" ? `<div class="progress" style="width:120px"><i style="width:40%"></i></div>`
+                                       : `<button class="btn small" ${act("use", "quick|")}>${S.qc === "yes" ? "Use Quick cleanup" : "Download and use"}</button>`;
+      rows += `<div class="notice"><span>Nothing above is signed in. Quick cleanup works now, on this computer: English only, 25 MB, and it can't rewrite.</span>${a}</div>`;
+    }
+    rows += `<div class="row"><div class="body"><a class="link">${icon("plus", 14)} Add a service</a></div></div>`;
+    if (isC()) rows += fallbackRow();
+    rows += `<div class="row" style="cursor:pointer"><div class="body"><div class="title">Each service's model, thinking and speed</div></div>${icon("chevron-down")}</div>`;
+    c += section("Services, in order", "Speecher uses the first one that works. If none does, your words are pasted as spoken.", `<div class="card">${rows}</div>`);
+  }
+  return `<div class="setup">${titlebar(`<div style="margin:0 auto;font-weight:700">Set up Speecher</div>`)}
+    <div class="steps">${steps.map((s, i) => `<div class="${i < 4 ? "done" : i === 4 ? "on" : ""}">${i < 4 ? icon("check", 15) : `<span class="num">${i + 1}</span>`}${s}</div>`).join("")}</div>
+    <div class="sheet"><div class="scroll"><div class="page">${c}</div></div></div>
+    <div class="setup-foot"><button class="btn" style="border:0;background:none">Skip setup</button><span class="sp"></span><button class="btn">Back</button><button class="btn primary">Continue</button></div></div>`;
+}
+
+// ---------- Popup, finished ----------
+function popupScene() {
+  const rc = receipt();
+  const orb = rc.mark === "ok" ? `<span class="orb" style="background:var(--positive)">${icon("check")}</span>`
+                               : `<span class="orb" style="background:var(--warning)">${icon("alert")}</span>`;
+  return `<div class="desk"><div class="mail"><div class="mt">New message</div><div class="mf">To: dana@example.com</div><div class="mf">Subject: Q3 numbers</div>
+    <div class="mb">Hi Dana,<br><br>${pasted()}<span class="caret"></span></div></div>
+    <div class="pill${rc.detail.length > 40 ? " tall" : ""}">${orb}<div><b>${rc.title}</b>${rc.detail ? `<span>${rc.detail}</span>` : ""}</div></div>
+    <div class="anno scene-note">Prototype: the dictation popup after a dictation into another app. The popup's own words come from core's receipt.</div></div>`;
+}
+
+// ---------- Dev panel and variant bar ----------
+function ctl(label, key, opts) {
+  return `<div class="ctl"><div>${label}</div><div class="opts">${opts.map(([v, l]) => `<button class="${String(S[key]) === String(v) ? "on" : ""}" ${act("set", key + "=" + v)}>${l}</button>`).join("")}</div></div>`;
+}
+function devPanel() {
+  const r = runner();
+  const who = S.level === "off" ? "nothing (cleanup is off)" : r ? (r === "quick" ? "Quick cleanup (Cleanup Tagger 3.1)" : name(r) + " (" + CLOUD[r].label + ")") : "nothing can run";
+  return `<h3>PROTOTYPE STATE</h3>
+    ${ctl("Signed in to ChatGPT and Claude", "signedIn", [[true, "on"], [false, "off"]])}
+    ${ctl("Network", "online", [[true, "online"], [false, "offline"]])}
+    ${ctl("Quick cleanup downloaded", "qc", [["no", "no"], ["downloading", "downloading 40%"], ["yes", "yes"]])}
+    ${ctl("Cleanup level", "level", [["off", "Off"], ["light", "Light"], ["medium", "Medium"], ["high", "High"]])}
+    ${ctl("Computer", "speed", [["fast", "fast GPU"], ["slow", "slow laptop"]])}
+    ${ctl("Theme", "theme", [["light", "light"], ["dark", "dark"]])}
+    <button class="reset" ${act("reset")}>Reset order and choices</button>
+    <div class="sample"><div><b>You say</b>${SPOKEN}</div><div><b>Cleans up</b>${who}</div><div><b>Pasted</b>${pasted()}</div></div>`;
+}
+function vbar() {
+  const keys = Object.keys(VARIANTS), i = keys.indexOf(S.variant);
+  const prev = keys[(i + keys.length - 1) % keys.length], next = keys[(i + 1) % keys.length];
+  return `<button ${act("variant", prev)} title="Previous variant">&larr;</button><span>${S.variant}: ${VARIANTS[S.variant]}</span><button ${act("variant", next)} title="Next variant">&rarr;</button>`;
+}
+
+// ---------- Render ----------
+function render() {
+  document.documentElement.dataset.theme = S.theme;
+  const url = new URL(location.href);
+  url.searchParams.set("variant", S.variant);
+  url.searchParams.set("tab", S.tab);
+  history.replaceState(null, "", url);
+  document.getElementById("tabs").innerHTML = TABS.filter(t => !t.only || t.only === S.variant)
+    .map(t => `<button class="${S.tab === t.id ? "on" : ""}" ${act("tab", t.id)}>${t.label}</button>`).join("");
+  const kept = [...document.querySelectorAll("#stage .scroll, #stage .sp-body")].map(el => el.scrollTop);
+  const keptFor = render.lastTab === S.tab;
+  render.lastTab = S.tab;
+  let stage;
+  if (S.tab === "writing") stage = mainWindow("writing", writingPage());
+  else if (S.tab === "setup") stage = setupWindow();
+  else if (S.tab === "popup") stage = popupScene();
+  else stage = mainWindow("models", modelsPage(), S.tab === "panel" && isA() ? quickPanel() : "");
+  document.getElementById("stage").innerHTML = stage;
+  if (keptFor) document.querySelectorAll("#stage .scroll, #stage .sp-body").forEach((el, i) => { el.scrollTop = kept[i] || 0; });
+  document.getElementById("dev").innerHTML = devPanel();
+  document.getElementById("vbar").innerHTML = vbar();
+}
+if (S.tab === "panel" && !isA()) S.tab = "models";
+if (!TABS.some(t => t.id === S.tab)) S.tab = "models";
+render();
+</script>
+</body>
+</html>
