@@ -677,6 +677,10 @@ Layout:
   line (`DictationStatus`), which opens what fixes it (`fixPage`, `fixRow`,
   a service's panel on Models when a service is the problem), and Settings,
   marked while a setting there stops dictation.
+- Main builds each sidebar page once and keeps it. The page that goes fades
+  out behind a `PointerShield` and is then put away, out of the window, so
+  nothing reaches it and it draws nothing; it comes back as the person left
+  it, scrolled where they left it, its folds and fields as they were.
 - Settings opens a dialog over the window (`SettingsDialog`), an item in
   the window rather than a popup, so search and toasts draw over it. Its
   list holds General, Shortcuts, Popup, Audio, Pasting, Privacy & data and
