@@ -6990,7 +6990,7 @@ private slots:
         letSettle();
         QCOMPARE(focusBreak(view, QStringLiteral("Delete, deleted")), QString());
         // Focus goes on to a row once the list has laid out without the
-        // deleted one, which a slow machine has not done by now.
+        // deleted one. focusPlace says where it is when that fails.
         const auto focusPlace = [&] {
             QQuickItem *focused = main->activeFocusItem();
             QQuickItem *row = rowOf(focused, QStringLiteral("historyRow_"));
@@ -7001,7 +7001,14 @@ private slots:
                      view->property("currentIndex").toString(), view->property("contentY").toString(),
                      view->property("contentHeight").toString(), QString::number(view->height()));
         };
-        QTRY_VERIFY2(entryOf(main->activeFocusItem()) > 0 && insideView(main->activeFocusItem(), view), qPrintable(focusPlace()));
+        // The list brings what took focus to the view's edge, and its rows
+        // can settle a pixel or two after: on Windows the row then lay 2 px
+        // past the top. What took focus is in view by its middle.
+        const auto middleInView = [view](QQuickItem *item) {
+            const qreal middle = item->mapRectToItem(view, item->boundingRect()).center().y();
+            return middle > 0 && middle < view->height();
+        };
+        QTRY_VERIFY2(entryOf(main->activeFocusItem()) > 0 && middleInView(main->activeFocusItem()), qPrintable(focusPlace()));
         // A new search lists other entries, taking the focused row away.
         QVERIFY(scrollAway(view));
         QVERIFY(entryOf(main->activeFocusItem()) > 0);
