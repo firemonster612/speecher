@@ -917,6 +917,11 @@ private slots:
         qputenv("SPEECHER_TEST_CODEX_INSTALLED", "0");
         qputenv("SPEECHER_TEST_CLAUDE_INSTALLED", "1");
         QCOMPARE(settings.dictationSnapshot().refinement.services.main(), QStringLiteral("anthropic"));
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+        // Quick cleanup stays the backup behind whichever comes first.
+        QCOMPARE(settings.dictationSnapshot().refinement.services.order,
+                 QStringList({QStringLiteral("anthropic"), QStringLiteral("quickcleanup")}));
+#endif
 
         qputenv("SPEECHER_TEST_CODEX_INSTALLED", "1");
         qputenv("SPEECHER_TEST_CLAUDE_INSTALLED", "1");

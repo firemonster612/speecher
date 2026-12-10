@@ -866,6 +866,8 @@ if(SPEECHER_WITH_QUICK_CLEANUP)
   )
   target_link_libraries(speecher_providers PRIVATE hex_cleanup)
   target_compile_definitions(speecher_providers PUBLIC SPEECHER_WITH_QUICK_CLEANUP=1)
+  # The default refinement order names Quick cleanup only where it is built.
+  target_compile_definitions(speecher_domain PUBLIC SPEECHER_WITH_QUICK_CLEANUP=1)
 endif()
 
 # Local speech runs in-process on transcribe.cpp; see

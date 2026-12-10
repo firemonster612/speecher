@@ -623,6 +623,11 @@ private slots:
     {
         SettingsStore settings;
         settings.raw().clear();
+        // No Quick cleanup in the order, whose download would start too.
+        settings.edit([](AppSettings &draft) {
+            draft.refinement.services.order = {QStringLiteral("openai")};
+            return true;
+        });
         ProviderRegistry providers;
         QTemporaryDir directory;
         LocalModelStore models(directory.path(), QUrl("http://127.0.0.1:1"));

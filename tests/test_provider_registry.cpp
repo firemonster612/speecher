@@ -94,13 +94,13 @@ private slots:
         QVERIFY(!providerServes(ProviderId::QuickCleanup, ProviderRole::Speech));
         QVERIFY(!providerSignsIn(id));
         QVERIFY(!servicePicksModel(ProviderRole::Refinement, id));
-        QVERIFY(!defaultRefinementServices().order.contains(id));
         QCOMPARE(ratingValues(ProviderRole::Refinement, id), QList<double>({6.5, 10.0}));
 
         ProviderRegistry registry;
         registerProviders(registry, nullptr, nullptr);
         QVERIFY(!providerIds(registry.speechProviders()).contains(id));
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
+        QCOMPARE(defaultRefinementServices().order, QStringList({QStringLiteral("openai"), id}));
         QVERIFY(providerIds(registry.refinementProviders()).contains(id));
         QCOMPARE(registry.refinementProviderLabel(id), QStringLiteral("Quick cleanup"));
         QVERIFY(registry.refinementProvider(id));

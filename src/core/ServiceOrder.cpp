@@ -39,12 +39,17 @@ ServiceOrder defaultSpeechServices()
 
 ServiceOrder defaultRefinementServices()
 {
-    return {{QStringLiteral("openai")},
-            {{QStringLiteral("openai"),
-              {QStringLiteral("openai"), QStringLiteral("gpt-6-luna"), {}, QStringLiteral("none"), QStringLiteral("fast")}},
-             {QStringLiteral("anthropic"),
-              {QStringLiteral("anthropic"), QStringLiteral("claude-opus-5-5"), {}, QStringLiteral("low"),
-               QStringLiteral("fast")}}}};
+    ServiceOrder services{{QStringLiteral("openai")},
+                          {{QStringLiteral("openai"),
+                            {QStringLiteral("openai"), QStringLiteral("gpt-6-luna"), {}, QStringLiteral("none"),
+                             QStringLiteral("fast")}},
+                           {QStringLiteral("anthropic"),
+                            {QStringLiteral("anthropic"), QStringLiteral("claude-opus-5-5"), {}, QStringLiteral("low"),
+                             QStringLiteral("fast")}}}};
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+    services.order.append(QStringLiteral("quickcleanup"));
+#endif
+    return services;
 }
 
 } // namespace speecher

@@ -19,7 +19,8 @@ ServiceOrder speech(const QSettings &settings);
 // as the default one.
 void storeSpeech(QSettings &settings, const ServiceOrder &services);
 
-// Until one is saved, the order starts with defaultRefinementProvider.
+// Until one is saved, the order is the default one with
+// defaultRefinementProvider first.
 ServiceOrder refinement(const QSettings &settings);
 // Saving the order read while none is saved leaves it a default, which the
 // setup assistant may replace; only a different order is a choice.
