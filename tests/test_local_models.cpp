@@ -1,4 +1,6 @@
 #include "app/LocalSetup.h"
+#include "app/ProvidersCommand.h"
+#include "app/ProviderSetup.h"
 #include "core/SettingsStore.h"
 #include "core/SecretStore.h"
 #include "core/settings/SettingsKeys.h"
@@ -825,6 +827,7 @@ private slots:
         blockedDirectory.close();
         LocalModelStore models(blockedDirectory.fileName(), QUrl());
         ProviderRegistry providers;
+        registerProviders(providers, nullptr, &models);
         const QString id = quickCleanupModel().id;
         QSignalSpy failed(&models, &LocalModelStore::downloadFailed);
         {
@@ -837,7 +840,15 @@ private slots:
             }));
             QVERIFY(models.isDownloading(id));
             QTRY_COMPARE(failed.size(), 1);
-            QVERIFY(!setup.quickCleanupDownloadError().isEmpty());
+            const QString error = failed.first().at(1).toString();
+            QVERIFY(!error.isEmpty());
+            const auto reports = providerReports(settings, setup, providers);
+            const auto report = std::find_if(reports.cbegin(), reports.cend(), [&service](const ProviderReport &r) {
+                return r.id == service;
+            });
+            QVERIFY(report != reports.cend());
+            QCOMPARE(report->usable, std::optional(false));
+            QCOMPARE(report->problem, error);
             QVERIFY(settings.edit([](AppSettings &draft) {
                 draft.refinement.cleanupLevel = QStringLiteral("strong_polish");
                 return true;

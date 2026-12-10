@@ -781,6 +781,7 @@ LiveFacts LocalSetup::liveFacts(const AppSettings &draft) const
     }
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
     facts.quickCleanupInstalled = quickCleanupInstalled(quickCleanupModelDirectory(m_models.directory()));
+    facts.quickCleanupDownloadError = quickCleanupDownloadError();
 #endif
     facts.modelFolder = QStringLiteral("%1 · %2 used")
                             .arg(QDir::toNativeSeparators(m_models.directory()), downloadSizeText(used));

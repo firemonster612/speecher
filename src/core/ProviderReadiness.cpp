@@ -82,7 +82,8 @@ QString problemText(FallbackProblem problem, ProviderRole role, const AppSetting
     case FallbackProblem::NoModel:
         return noModel(role) + QLatin1Char('.');
     case FallbackProblem::NotDownloaded:
-        return QStringLiteral("Quick cleanup isn't downloaded yet.");
+        return facts.quickCleanupDownloadError.isEmpty() ? QStringLiteral("Quick cleanup isn't downloaded yet.")
+                                                        : facts.quickCleanupDownloadError;
     case FallbackProblem::NoRunner:
         return runnerNotRunning(settings) + QLatin1Char('.');
     case FallbackProblem::NoServer:

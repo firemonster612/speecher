@@ -341,7 +341,7 @@ pub(super) fn render(
         m += consumed;
     }
     if decode.use_itn {
-        super::super::edit_unprotected(&out, protected, super::super::clock::format_text)
+        super::super::preserve_protected(&out, protected, super::super::clock::format_text)
     } else {
         out
     }

@@ -832,11 +832,19 @@ endif()
 
 option(SPEECHER_WITH_QUICK_CLEANUP "Build Quick cleanup (needs a Rust toolchain)" ${SPEECHER_RELEASE_BUILD})
 if(SPEECHER_WITH_QUICK_CLEANUP)
+  set(hex_cleanup_dir "${CMAKE_CURRENT_SOURCE_DIR}/third_party/hex-cleanup")
+  set(SPEECHER_QUICK_CLEANUP_NOTICES "${CMAKE_CURRENT_BINARY_DIR}/quick-cleanup-licenses.md")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${hex_cleanup_dir}/LICENSE" "${hex_cleanup_dir}/RUST-LICENSES.md")
+  file(READ "${hex_cleanup_dir}/LICENSE" _hex_cleanup_license)
+  file(READ "${hex_cleanup_dir}/RUST-LICENSES.md" _hex_cleanup_rust_licenses)
+  file(WRITE "${SPEECHER_QUICK_CLEANUP_NOTICES}"
+    "# Hex cleanup\n\n${_hex_cleanup_license}\n\n${_hex_cleanup_rust_licenses}")
+
   function(speecher_add_quick_cleanup)
     set(CMAKE_AUTOMOC OFF)
     set(CMAKE_AUTORCC OFF)
     set(CMAKE_AUTOUIC OFF)
-    set(hex_cleanup_dir "${CMAKE_CURRENT_SOURCE_DIR}/third_party/hex-cleanup")
     file(STRINGS "${hex_cleanup_dir}/rust-toolchain.toml" rust_channel REGEX "^channel = ")
     string(REGEX REPLACE "^channel = \"([^\"]+)\"$" "\\1" Rust_TOOLCHAIN "${rust_channel}")
     include(FetchContent)
@@ -1294,6 +1302,9 @@ if(APPLE)
   if(SPEECHER_WITH_LOCAL_SPEECH)
     list(APPEND SPEECHER_MACOS_RESOURCES "${SPEECHER_LOCAL_SPEECH_NOTICES}")
   endif()
+  if(SPEECHER_WITH_QUICK_CLEANUP)
+    list(APPEND SPEECHER_MACOS_RESOURCES "${SPEECHER_QUICK_CLEANUP_NOTICES}")
+  endif()
   # build-webrtc-audio-processing.sh compiles Abseil into the library.
   if(WEBRTC_APM_FOUND)
     list(APPEND SPEECHER_MACOS_RESOURCES
@@ -1624,6 +1635,9 @@ if(UNIX AND NOT APPLE)
   install(FILES packaging/io.github.firemonster612.speecher.svg DESTINATION ${SPEECHER_INSTALL_HICOLOR_DIR}/scalable/apps)
   if(SPEECHER_WITH_LOCAL_SPEECH)
     install(FILES "${SPEECHER_LOCAL_SPEECH_NOTICES}" DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/speecher")
+  endif()
+  if(SPEECHER_WITH_QUICK_CLEANUP)
+    install(FILES "${SPEECHER_QUICK_CLEANUP_NOTICES}" DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/speecher")
   endif()
   # webrtc-audio-processing is BSD-3-Clause with permissive third-party
   # parts; its Debian copyright file ships beside the binaries it links into.

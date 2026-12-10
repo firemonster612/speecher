@@ -61,7 +61,7 @@ impl Model {
             }))
         })?;
         let rendered = if write_digits {
-            edit_unprotected(&rendered, &protected, pipeline::finish)
+            preserve_protected(&rendered, &protected, pipeline::finish)
         } else {
             rendered
         };
@@ -104,4 +104,39 @@ fn edit_unprotected(text: &str, terms: &ProtectedTerms, edit: impl Fn(&str) -> S
     }
     result.push_str(&edit(&text[from..]));
     result
+}
+
+fn preserve_protected(
+    text: &str,
+    terms: &ProtectedTerms,
+    edit: impl FnOnce(&str) -> String,
+) -> String {
+    let edited = edit(text);
+    if edited == text || protected_atoms(text, terms).eq(protected_atoms(&edited, terms)) {
+        edited
+    } else {
+        text.to_owned()
+    }
+}
+
+fn protected_atoms<'a>(text: &'a str, terms: &ProtectedTerms) -> impl Iterator<Item = &'a str> {
+    Atoms::new(text)
+        .items
+        .into_iter()
+        .map(|atom| atom.core)
+        .filter(|core| terms.must_keep(core))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clock_formatting_keeps_protected_atoms_byte_identical() {
+        let text = "Meet at 2.30 today.";
+        let format =
+            |terms| preserve_protected(text, &ProtectedTerms::strict(terms), clock::format_text);
+        assert_eq!(format(&["at"]), "Meet at 2:30 today.");
+        assert_eq!(format(&["2.30"]), text);
+    }
 }

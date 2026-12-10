@@ -99,4 +99,12 @@ fn real_model_applies_rules_and_protects_terms() {
         protected.contains("thursday") && protected.contains("SPEECHER_BINDING_0"),
         "{protected}"
     );
+
+    let price = c"the stock is trading at 2.30 today";
+    let baseline = run(model.0, price.as_ptr(), true, true, &[]).unwrap();
+    assert!(baseline.contains("at 2.30 today"), "{baseline}");
+    assert_eq!(
+        run(model.0, price.as_ptr(), true, true, &[c"trading".as_ptr()]).unwrap(),
+        baseline
+    );
 }
