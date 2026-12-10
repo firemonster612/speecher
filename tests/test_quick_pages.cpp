@@ -2059,6 +2059,45 @@ private slots:
         }, main);
     }
 
+    // A menu builds its rows, and measures them, when it first opens, since
+    // a page holds many that nobody opens: Colors' closed menu has no rows,
+    // and once open it lists every option, as wide as the widest from its
+    // first frame on.
+    void aMenuBuildsItsRowsWhenItFirstOpens()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"))
+            ->go(QStringLiteral("general"));
+        QQuickItem *select = nullptr;
+        QTRY_VERIFY((select = findItem(main->contentItem(), QStringLiteral("colorScheme"))));
+        letSettle();
+        auto *menu = select->property("popup").value<QObject *>();
+        auto *list = menu->property("contentItem").value<QQuickItem *>();
+        QVERIFY(menu && list);
+        QCOMPARE(list->property("count").toInt(), 0);
+        qreal firstWidth = -1;
+        connect(main, &QQuickWindow::frameSwapped, menu, [&] {
+            if (firstWidth < 0 && menu->property("visible").toBool()) {
+                firstWidth = menu->property("width").toReal();
+            }
+        });
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        letSettle();
+        QCOMPARE(list->property("count").toInt(), select->property("options").toList().size());
+        QCOMPARE(menu->property("width").toReal(), firstWidth);
+        const QList<QQuickItem *> rows = list->property("contentItem").value<QQuickItem *>()->childItems();
+        QVERIFY(!rows.isEmpty());
+        for (QQuickItem *row : rows) {
+            QVERIFY2(row->implicitWidth() <= row->width() + 0.5, qPrintable(row->property("text").toString()));
+        }
+    }
+
     // The Spoken language select's popover opens as a select's menu does,
     // on Models and on Home's setup card: in a short window it opens toward
     // the more room, inside the window's frame and without covering the

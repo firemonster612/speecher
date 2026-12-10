@@ -111,7 +111,7 @@ T.ComboBox {
             id: list
             clip: true
             implicitHeight: control.options.length ? contentHeight : emptyLine.implicitHeight
-            model: control.delegateModel
+            model: menu.shownOnce ? control.delegateModel : null
             currentIndex: control.highlightedIndex
             spacing: 1
             boundsBehavior: Flickable.StopAtBounds
