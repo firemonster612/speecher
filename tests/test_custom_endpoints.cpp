@@ -995,12 +995,9 @@ private slots:
     {
         QCOMPARE(suggestedCleanupModel(CleanupHardware::DedicatedGpu)->ollamaTag, QStringLiteral("gemma4:e4b"));
         QCOMPARE(suggestedCleanupModel(CleanupHardware::AppleMax)->ollamaTag, QStringLiteral("gemma4:e4b"));
-        QCOMPARE(suggestedCleanupModel(CleanupHardware::IntegratedGpu)->ollamaTag,
-                 QStringLiteral("LiquidAI/lfm2.5-1.2b-instruct"));
-        QCOMPARE(suggestedCleanupModel(CleanupHardware::Cpu)->ollamaTag,
-                 QStringLiteral("LiquidAI/lfm2.5-1.2b-instruct"));
-        QCOMPARE(suggestedCleanupModel(CleanupHardware::ApplePro)->ollamaTag,
-                 QStringLiteral("LiquidAI/lfm2.5-1.2b-instruct"));
+        QVERIFY(!suggestedCleanupModel(CleanupHardware::IntegratedGpu));
+        QVERIFY(!suggestedCleanupModel(CleanupHardware::Cpu));
+        QVERIFY(!suggestedCleanupModel(CleanupHardware::ApplePro));
     }
 
     void hardwareMapsToTheLatencyTableRow()

@@ -74,6 +74,17 @@ HardwareSummary laptop()
     return hardware;
 }
 
+// A desktop whose graphics card runs the suggested cleanup model.
+HardwareSummary desktop()
+{
+    HardwareSummary hardware = laptop();
+    hardware.profile.accelerator = HardwareProfile::Accelerator::DedicatedGpu;
+    hardware.profile.gpuMemoryBytes = 12 * gb;
+    hardware.gpus.first().description = QStringLiteral("NVIDIA GeForce RTX 3060");
+    hardware.gpus.first().type = LocalSpeechEngine::Device::Type::Gpu;
+    return hardware;
+}
+
 // Answers one request on server with a JSON body.
 void serveJson(QTcpServer &server, const QByteArray &body)
 {
@@ -589,7 +600,7 @@ private slots:
         QuickSettings settings(&controller);
         QuickModels models(&controller, &settings);
         LocalSetup &local = *controller.localSetup();
-        LocalSetupTestAccess::setHardware(local, laptop());
+        LocalSetupTestAccess::setHardware(local, desktop());
         LocalSetupTestAccess::setRunners(local, {{QStringLiteral("ollama"), QStringLiteral("Ollama"),
                                                  QStringLiteral("0.34.4"), QStringLiteral("http://127.0.0.1:11434/v1"),
                                                  {QStringLiteral("qwen3:8b")}}});
@@ -826,7 +837,7 @@ private slots:
         const QString role = QStringLiteral("refinement");
         const QString rows = QStringLiteral("refinementServices");
         const QString ollama = QStringLiteral("ollama");
-        LocalSetupTestAccess::setHardware(local, laptop());
+        LocalSetupTestAccess::setHardware(local, desktop());
         LocalSetupTestAccess::setRunners(local, {{ollama, QStringLiteral("Ollama"), QStringLiteral("0.34.4"),
                                                  QStringLiteral("http://127.0.0.1:11434/v1"), {QStringLiteral("qwen3:8b")}}});
         choosing.settings.set(QStringLiteral("localRunner"), ollama);
@@ -864,7 +875,7 @@ private slots:
         const QString ollama = QStringLiteral("ollama");
         const QString openai = QStringLiteral("openai");
         const QString qwen = QStringLiteral("qwen3:8b");
-        LocalSetupTestAccess::setHardware(local, laptop());
+        LocalSetupTestAccess::setHardware(local, desktop());
         LocalSetupTestAccess::setRunners(local, {{ollama, QStringLiteral("Ollama"), QStringLiteral("0.34.4"),
                                                  QStringLiteral("http://127.0.0.1:11434/v1"), {qwen}}});
         choosing.settings.set(QStringLiteral("localRunner"), ollama);

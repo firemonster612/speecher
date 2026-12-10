@@ -22,7 +22,11 @@ struct CleanupModel {
 
 inline constexpr int kRefinementBenchmarkChecks = 123;
 
-// LFM2.5 1.2B, then Gemma 4 E4B.
+// Gemma 4 E4B. LFM2.5 1.2B left on 2026-12-10: it scored 24.9 of 100 on
+// github.com/ChrisMcKee1/scribe's dictation-cleanup benchmark (2026-10-23),
+// copying its instructions into the text, and Quick cleanup beats it on
+// Speecher's own (81 to 66 of 123) in milliseconds. No newer small model has
+// cleanup results yet.
 const QList<CleanupModel> &cleanupModelCatalog();
 
 // The machine classes notes-llm.md's latency table has rows for.
@@ -36,17 +40,16 @@ enum class CleanupHardware {
 };
 
 // The latency table's row for this machine. Apple chips are told apart by
-// name, and a graphics card too small for the larger model counts as the
-// processor, which is where that model would end up running.
+// name, and a graphics card too small for the model counts as the
+// processor, which is where the model would end up running.
 CleanupHardware cleanupHardwareFor(const HardwareProfile &hardware);
 
 // Seconds a catalog model takes to clean a 150-word dictation on this class
 // of machine, with the model loaded.
 double cleanupSeconds(const CleanupModel &model, CleanupHardware hardware);
 
-// The larger model when it cleans a dictation in 2 s or less, the smaller
-// when it takes 3 s or less, else nothing: cloud refinement or none will
-// feel faster.
+// The model when it cleans a dictation in 2 s or less, else nothing: a
+// cloud service, Quick cleanup or none will feel faster.
 std::optional<CleanupModel> suggestedCleanupModel(CleanupHardware hardware);
 
 } // namespace speecher

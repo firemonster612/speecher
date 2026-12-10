@@ -240,16 +240,15 @@ private slots:
     {
         for (const ProviderRole role : {ProviderRole::Speech, ProviderRole::Refinement}) {
             QVERIFY(!providerRating(role, QStringLiteral("local"), HardwareProfile{}, {}));
-            QVERIFY(providerRating(role, QStringLiteral("local"), referencePc(), {}));
+            QVERIFY(providerRating(role, QStringLiteral("local"), graphicsCard(12), {}));
         }
     }
 
     // Local Runner rates the cleanup model suggested here, at this
-    // hardware's latency for it.
+    // hardware's latency for it, and nothing where none is suggested.
     void localRunnerRatesTheSuggestedCleanupModel()
     {
-        QCOMPARE(ratedModel(ProviderRole::Refinement, QStringLiteral("local"), processorOnly()), QStringLiteral("LFM2.5 1.2B"));
-        QCOMPARE(ratingValues(ProviderRole::Refinement, QStringLiteral("local"), processorOnly()), QList<double>({5.5, 5}));
+        QVERIFY(!providerRating(ProviderRole::Refinement, QStringLiteral("local"), processorOnly(), {}));
         QCOMPARE(ratedModel(ProviderRole::Refinement, QStringLiteral("local"), graphicsCard(12)), QStringLiteral("Gemma 4 E4B"));
         QCOMPARE(ratingValues(ProviderRole::Refinement, QStringLiteral("local"), graphicsCard(12)), QList<double>({6.5, 7}));
     }
