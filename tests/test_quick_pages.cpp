@@ -5679,6 +5679,49 @@ private slots:
         QCOMPARE(scroll->property("contentY").toReal(), 400.0);
     }
 
+    // A fix sheet or a menu open on a page goes when Main puts the page away,
+    // as when the tray takes Main elsewhere, and stays shut when the page
+    // comes back.
+    void whatIsOpenOverAPageGoesWithIt()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        letSettle();
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QObject *sheet = main->findChild<QObject *>(QStringLiteral("fixSheet"));
+        QVERIFY(navigation && sheet);
+        QMetaObject::invokeMethod(sheet, "openFor", Q_ARG(QVariant, QStringLiteral("speech")), Q_ARG(QVariant, QStringLiteral("codex")));
+        QTRY_VERIFY(sheet->property("opened").toBool());
+
+        navigation->go(QStringLiteral("history"));
+        QTRY_VERIFY(!sheet->property("visible").toBool());
+
+        QQuickItem *clear = nullptr;
+        QTRY_VERIFY((clear = findItem(main->contentItem(), QStringLiteral("historyClear"))));
+        letSettle();
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, clear->mapToScene(clear->boundingRect().center()).toPoint());
+        QObject *menu = nullptr;
+        QTRY_VERIFY([&] {
+            for (QObject *object : clear->findChildren<QObject *>()) {
+                if (object->inherits("QQuickPopup") && !object->inherits("QQuickToolTip") && object->property("opened").toBool()) menu = object;
+            }
+            return menu != nullptr;
+        }());
+
+        navigation->go(QStringLiteral("home"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTRY_VERIFY(!clear->window());
+        navigation->go(QStringLiteral("history"));
+        QTRY_VERIFY(clear->window());
+        letSettle();
+        QVERIFY(!menu->property("visible").toBool());
+        QVERIFY(!sheet->property("visible").toBool());
+    }
+
     // A page put away is out of the window: tests and Tab find nothing of
     // it, a real press where its button was reaches nothing, and the control
     // that had the keys on it has them no more.

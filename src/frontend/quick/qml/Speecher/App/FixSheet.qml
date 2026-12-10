@@ -23,6 +23,11 @@ T.Popup {
     readonly property string card: group ? group.id : ""
     readonly property string panel: group ? group.panel : ""
 
+    // The item it is declared in, whose page it lies over: the sheet goes
+    // with that page when Main puts it away.
+    required property Item over
+    PageWatch { item: sheet.over; active: sheet.visible; onPutAway: sheet.close() }
+
     function openFor(role, serviceId) {
         sheet.role = role
         sheet.serviceId = serviceId
