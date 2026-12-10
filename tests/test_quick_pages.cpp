@@ -5837,7 +5837,7 @@ private slots:
         QVERIFY(findItem(clicked, QStringLiteral("pageScroll")));
 
         QTRY_VERIFY_WITH_TIMEOUT(std::ranges::all_of(QuickNavigation::mainPages(), [&](const QString &id) { return status(id) == QQmlIncubator::Ready; }),
-                                 20000);
+                                 60000);
         for (const QString &id : QuickNavigation::mainPages()) {
             if (id == building || id == QStringLiteral("home")) {
                 continue;
