@@ -834,6 +834,50 @@ private slots:
         QVERIFY(!detail->property("truncated").toBool());
     }
 
+    // A spinner turns only while it shows. The recording pill keeps one at
+    // opacity 0 while nothing starts or stops, and left turning it kept its
+    // window drawing, and the app's main thread waking, for as long as the
+    // app ran.
+    void aSpinnerOutOfSightDoesNotTurn()
+    {
+        QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import Speecher.Controls
+            Window {
+                property alias shown: shown
+                property alias faded: faded
+                property alias hidden: hidden
+                property alias frames: counter.frames
+                width: 200; height: 100; visible: true
+                Spinner { id: shown }
+                Spinner { id: faded; x: 40; opacity: 0 }
+                Item { x: 80; visible: false; Spinner { id: hidden } }
+                QtObject { id: counter; property int frames: 0 }
+                onFrameSwapped: counter.frames++
+            })",
+                          QUrl());
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QVERIFY(QTest::qWaitForWindowExposed(qobject_cast<QQuickWindow *>(root.get())));
+        const auto turning = [&root](const char *name) { return root->property(name).value<QObject *>()->property("turning").toBool(); };
+        QVERIFY(turning("shown"));
+        QVERIFY(!turning("faded"));
+        QVERIFY(!turning("hidden"));
+
+        // With only the faded one left, the window stops drawing.
+        root->property("shown").value<QObject *>()->setProperty("visible", false);
+        QTest::qWait(200);
+        const int before = root->property("frames").toInt();
+        QTest::qWait(300);
+        QCOMPARE(root->property("frames").toInt(), before);
+        root->property("faded").value<QObject *>()->setProperty("opacity", 1.0);
+        QVERIFY(turning("faded"));
+        QTRY_VERIFY(root->property("frames").toInt() > before + 3);
+    }
+
     // A dropdown's list that scrolls keeps a narrow scroll bar in view, its
     // rows ending before it, in Select and Menu alike.
     void scrollingDropdownsKeepTheirScrollBar()
