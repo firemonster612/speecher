@@ -939,6 +939,7 @@ private slots:
                                                    {QStringLiteral("note"), QString()},
                                                    {QStringLiteral("languages"), QVariantList()},
                                                    {QStringLiteral("sizeBytes"), 0},
+                                                   {QStringLiteral("download"), id},
                                                    {QStringLiteral("local"), QVariantMap{{QStringLiteral("fit"), QStringLiteral("tooLarge")}}}}}}));
         QVERIFY2(row, qPrintable(component.errorString()));
         QCOMPARE(row->property("action").toString(), QStringLiteral("tooLarge"));

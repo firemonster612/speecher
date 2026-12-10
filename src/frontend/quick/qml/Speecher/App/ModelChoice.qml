@@ -9,8 +9,8 @@ import Speecher.Wording
 // Use puts the chosen model first, and the old first leaves the order; every
 // change toasts with Undo, which puts back the exact order it replaced.
 //
-// A choice that can't run yet (a Local Model to download, a cleanup model
-// for Ollama to pull, a sign-in to check) waits in pending, one per job: the
+// A choice that can't run yet (a Local Model or Quick cleanup to download,
+// a cleanup model for Ollama to pull, a sign-in to check) waits in pending, one per job: the
 // order is not written and the model in use stays until the job ends ready,
 // then the choice applies as Use does. Choosing again replaces it; a
 // download it started keeps going and ends as downloaded. A job that ends
@@ -20,9 +20,9 @@ import Speecher.Wording
 QtObject {
     id: choice
 
-    // By job: { service, model, name, job, change } where job is download,
-    // pull or signIn and change is the one it applies (use, addBackup or
-    // setModel), or null.
+    // By job: { service, model, file, name, job, change } where job is
+    // download, pull or signIn, file the download's id, and change the one
+    // it applies (use, addBackup or setModel), or null.
     property var pending: ({ speech: null, refinement: null })
     // Whether pending's job has been seen running, so its end can be told
     // from the moment before it starts.
@@ -63,7 +63,8 @@ QtObject {
     // What a choice needs before it can run: download, pull, signIn, setUp
     // (a server or runner the panel sets up), or "".
     function needs(role, service, model) {
-        if (ModelText.modelSource(role, service) === "localModel") return Models.downloaded.includes(model) ? "" : "download"
+        const file = ModelText.downloadOf(role, service, model)
+        if (file || ModelText.modelSource(role, service) === "localModel") return ModelText.isDownloaded(file) ? "" : "download"
         // The cleanup model suggested here, which Ollama pulls for the runner.
         const runner = (ModelText.groupOf(service) || {}).panel === "computer"
         if (runner && model && model === Models.cleanupSuggestion.tag && !_listed(model)) return "pull"
@@ -104,7 +105,8 @@ QtObject {
     }
     // Starts job and holds the change for it.
     function _start(role, service, model, job, change) {
-        if (job === "download" && Models.downloads[model] === undefined) Models.download(model)
+        const file = ModelText.downloadOf(role, service, model)
+        if (job === "download" && Models.downloads[file] === undefined) Models.download(file)
         if (job === "pull" && !Models.pull.running) Models.pullCleanupModel()
         if (job === "signIn") ModelText.checkSignIn(role, service)
         hold(role, service, model, job, change)
@@ -112,7 +114,8 @@ QtObject {
     // Waits for job (download, pull, signIn) to make the choice ready, in
     // place of any choice waiting, then applies change.
     function hold(role, service, model, job, change) {
-        _set(role, { service: service, model: model, name: _name(role, service, model), job: job, change: change }, false)
+        _set(role, { service: service, model: model, file: ModelText.downloadOf(role, service, model),
+                     name: _name(role, service, model), job: job, change: change }, false)
         _resolve(role)
     }
     function _apply(role, change, service, model) {
@@ -166,6 +169,12 @@ QtObject {
               _localModel(role, service, model))
         _toast(role, t.isModelOf(_name(role, service, model), ModelText.groupLabel(role, service)), before)
     }
+    // Deletes a model's download. Quick cleanup leaves the backups too, as
+    // a backup it is downloaded again.
+    function deleteDownload(role, service, file) {
+        Models.remove(file)
+        if (ModelText.isQuickCleanup(service) && ModelText.order(role).indexOf(service) > 0) removeBackup(role, service)
+    }
     function removeBackup(role, service) {
         const before = _snapshot(role)
         if (before.entries.length < 2) return
@@ -213,23 +222,23 @@ QtObject {
         if (!p) return ""
         const worded = p.change === "addBackup" ? t.nextBackup : p.change === "setModel" ? t.nextModel : t.next
         if (p.job === "signIn") return worded(p.name, t.checkingSignIn)
-        const fraction = p.job === "download" ? Models.downloads[p.model] : ModelText.pullFraction
+        const fraction = p.job === "download" ? Models.downloads[p.file] : ModelText.pullFraction
         return worded(p.name, Words.percent(fraction || 0))
     }
     function _ready(role, p) {
-        if (p.job === "download") return Models.downloaded.includes(p.model)
+        if (p.job === "download") return ModelText.isDownloaded(p.file)
         if (p.job === "pull") return _listed(p.model)
         if (role === "speech") return ModelText.service(p.service).state === "ready"
         return (Accounts.services.find(s => s.id === p.service) || {}).state === "signedIn"
     }
     function _busy(role, p) {
-        if (p.job === "download") return Models.downloads[p.model] !== undefined
+        if (p.job === "download") return Models.downloads[p.file] !== undefined
         // A pull that ends asks Ollama again for its models.
         if (p.job === "pull") return Models.pull.running || Models.detectingRunners
         return ModelText.checkingSignIn(role, ModelText.serviceOf(role, p.service))
     }
     function _failure(role, p) {
-        if (p.job === "download") return (ModelText.catalogModel(p.model) || {}).problem ? t.notDownloaded(p.name, ModelText.catalogModel(p.model).problem) : ""
+        if (p.job === "download") return ModelText.downloadProblem(p.file) ? t.notDownloaded(p.name, ModelText.downloadProblem(p.file)) : ""
         if (p.job === "pull") return Models.pull.error ? t.notDownloaded(p.name, Models.pull.error) : ""
         const s = ModelText.serviceOf(role, p.service)
         return t.notReady(ModelText.groupLabel(role, p.service), ModelText.status(s))

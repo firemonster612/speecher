@@ -9,8 +9,8 @@ import "pages/services"
 
 // The card that fixes one service, over the page that found it can't run,
 // so the person never leaves that page: ChatGPT's or Claude's sign-in, This
-// computer's part for the job, the job's server, or a cloud service's key,
-// address and check. Open Models (or Open
+// computer's part for the job, the job's server, a cloud service's key,
+// address and check, or Quick cleanup's download. Open Models (or Open
 // This computer) leads to the service's panel on Models.
 // openFor(role, serviceId) opens it.
 T.Popup {
@@ -96,7 +96,8 @@ T.Popup {
             id: card
             width: parent.width
             active: sheet.opened || sheet.visible
-            sourceComponent: ({ account: signIn, computer: computer, servers: server, cloud: cloud })[sheet.panel] || null
+            sourceComponent: ({ account: signIn, computer: computer, servers: server, cloud: cloud,
+                                quickcleanup: quickCleanup })[sheet.panel] || null
         }
         // Unless the card has its own button there.
         TextLink {
@@ -135,5 +136,9 @@ T.Popup {
         Section {
             CloudServiceRows { serviceId: sheet.card }
         }
+    }
+    Component {
+        id: quickCleanup
+        QuickCleanupDownload {}
     }
 }

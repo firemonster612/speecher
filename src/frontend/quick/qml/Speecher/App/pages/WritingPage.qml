@@ -104,19 +104,34 @@ Page {
                 onActivated: id => CleanupLevel.choose(id)
             }
             // Who cleans up, or what stands in the way, with the way to the
-            // services' order.
+            // services' order, and at High, that Quick cleanup can't rewrite.
             Reveal {
                 open: page.cleansUp
-                LinkedText {
-                    objectName: "cleanedUpBy"
-                    readonly property var provider: ModelText.provider(ModelText.mainRefiner)
+                Column {
                     width: parent.width
-                    plainText: T.cleanedUpBy(provider, ModelText.refinementModel(provider.id), ModelText.status(provider)) + " " + T.text.change
-                    link: T.text.change
-                    variant: "small"
-                    tone: provider.id !== "none" && provider.state === "ready" ? "secondary" : "warning"
-                    wrapMode: Text.WordWrap
-                    onActivated: Navigation.follow(Schema.row("refinementServices").page, "refinementServices")
+                    spacing: Theme.space1
+                    LinkedText {
+                        objectName: "cleanedUpBy"
+                        readonly property var provider: ModelText.provider(ModelText.mainRefiner)
+                        width: parent.width
+                        plainText: T.cleanedUpBy(provider, ModelText.refinementModel(provider.id), ModelText.status(provider)) + " " + T.text.change
+                        link: T.text.change
+                        variant: "small"
+                        tone: provider.id !== "none" && provider.state === "ready" ? "secondary" : "warning"
+                        wrapMode: Text.WordWrap
+                        onActivated: Navigation.follow(Schema.row("refinementServices").page, "refinementServices")
+                    }
+                    Reveal {
+                        open: CleanupLevel.current === "strong_polish" && ModelText.isQuickCleanup(ModelText.mainRefiner)
+                        Txt {
+                            objectName: "quickCleanupHigh"
+                            width: parent.width
+                            text: T.text.quickCleanupHigh
+                            variant: "small"
+                            tone: "secondary"
+                            wrapMode: Text.WordWrap
+                        }
+                    }
                 }
             }
         }

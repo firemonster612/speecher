@@ -13,9 +13,11 @@ QtObject {
     function viewGroups(role) { return ModelText.groups.filter(g => !!g[role] || !!g.account) }
 
     // A group's models for a job, as its catalog lists them: [{ key,
-    // service, model, name, note, bars, languages, sizeBytes, local }],
-    // local being a Local Model's catalog entry and pull the cleanup model
-    // Ollama would download. key is where a search for the model lands.
+    // service, model, name, note, bars, languages, sizeBytes, local,
+    // download }], local being a Local Model's catalog entry, download the
+    // id of the file it downloads (a Local Model's or Quick cleanup's) and
+    // pull the cleanup model Ollama would download. key is where a search
+    // for the model lands.
     // Ratings, languages and sizes are at the grain the Backend has them:
     // per Local Model, per service for ChatGPT's and Claude's speech, and
     // for a cleanup model only where it is the one rated.
@@ -26,7 +28,7 @@ QtObject {
         const source = ModelText.modelSource(role, id)
         const row = (model, name, more) => Object.assign({
             key: "model:" + role + "/" + id + (model ? "/" + model : ""), service: id, model: model, name: name,
-            note: "", bars: null, languages: [], languagesText: "", sizeBytes: 0, local: null, pull: false }, more || {})
+            note: "", bars: null, languages: [], languagesText: "", sizeBytes: 0, local: null, download: "", pull: false }, more || {})
         // A model typed for the entry that no list has stays listed, so the
         // entry has its row; a server's even with none typed, which runs
         // the server's default.
@@ -38,7 +40,7 @@ QtObject {
         if (source === "localModel")
             return ModelText.localSpeech ? Models.catalog.map(m => row(m.id, m.name, { note: m.bestFor, bars: ModelText.bars(m),
                                                                                          languages: m.languages,
-                                                                                         sizeBytes: m.sizeBytes, local: m })) : []
+                                                                                         sizeBytes: m.sizeBytes, local: m, download: m.id })) : []
         if (g.panel === "cloud") {
             // The service's rating is its default model's, a bar for each
             // measure it has a value for; other models have none.
@@ -48,6 +50,12 @@ QtObject {
                 bars: m.default && rated.length ? ModelText.bars({ bars: rated }) : null, languages: s.languages,
                 languagesText: s.languages.length ? "" : cloudText.anyLanguage })))
         }
+        // Quick cleanup's one model, which listens for English only. Orders
+        // name the service, not its model.
+        if (g.panel === "quickcleanup")
+            return [row("", quickCleanupText.model, { note: quickCleanupText.note, bars: ModelText.bars(Models.refinementRatings[id]),
+                                                      languages: ["en"], sizeBytes: Models.quickCleanup.sizeBytes,
+                                                      download: Models.quickCleanup.id })]
         if (source === "fixed") {
             const s = ModelText.service(id)
             return (s.models || []).slice(0, 1).map(m => row("", m.name, { note: m.note, bars: ModelText.bars(Models.speechRatings[id]),
@@ -97,7 +105,7 @@ QtObject {
             return { text: proxy && !account.inUse ? words.notInUse : Words.signInStates[account.state] || "",
                      tone: unused ? "neutral" : States.tone(account.state), busy: States.busy(account.state) }
         }
-        if (g.panel === "computer") return { text: words.noAccount, tone: "neutral", busy: false }
+        if (g.panel === "computer" || g.panel === "quickcleanup") return { text: words.noAccount, tone: "neutral", busy: false }
         const p = ModelText.serviceOf(role, id)
         return { text: p.state === "noServer" && g.panel === "servers" ? words.notSetUp : _stateWords(g, p),
                  tone: "neutral", busy: false }
@@ -130,7 +138,8 @@ QtObject {
         const services = ModelText.everyGroup.map(g => ({
             type: "service", id: "service:" + g.id, page: "models", label: g.label, icon: g.icon,
             keywords: "service account sign in " + (g.panel === "cloud" ? "cloud speech API key " + ModelText.cloud(g.id).searchWords
-                                                    : g.speech ? ModelText.serviceOf("speech", g.speech).label : "") }))
+                                                    : g.speech ? ModelText.serviceOf("speech", g.speech).label
+                                                    : g.panel === "quickcleanup" ? quickCleanupText.searchWords : "") }))
         const models = []
         for (const v of ModelText.views)
             for (const g of ModelText.groups)
@@ -166,6 +175,28 @@ QtObject {
         removeBody: "Its saved API key is deleted and it leaves the speech order.",
         removeAfterSetup: "You can remove this service once setup is closed.",
         anyLanguage: "Any language"
+    })
+
+    // Quick cleanup's panel: what it cleans up and leaves alone, where it
+    // runs, its download and its credit; searchWords is what else search
+    // finds it by.
+    readonly property var quickCleanupText: ({
+        model: "Cleanup Tagger 3.1",
+        note: "Removes filler words and fixes punctuation. Can't rewrite or follow your own rules.",
+        whatItDoes: "What it does",
+        cleansUp: "Cleans up",
+        cleansUpHelp: "Removes filler words, stutters, false starts and corrections such as “Thursday, no wait, Friday”. Fixes punctuation and capitals, and writes numbers, times and email addresses as digits.",
+        leavesAlone: "Leaves alone",
+        leavesAloneHelp: "It can't rewrite, change your tone, translate, add paragraphs or lists, or follow your own rules. At High it cleans up as at Medium.",
+        language: "Language",
+        whereItRuns: "Where it runs",
+        whereItRunsHelp: "On this computer, in about 10 ms. No account, and nothing leaves this computer.",
+        downloadTitle: "Download",
+        downloadSize: bytes => ModelText.size(bytes) + " download.",
+        downloaded: bytes => ModelText.size(bytes) + ", on this computer.",
+        downloading: fraction => "Downloading, " + Words.percent(fraction),
+        credit: "Cleanup Tagger 3.1 by Hex, MIT licence.",
+        searchWords: "cleanup filler words punctuation offline on this computer English Hex Cleanup Tagger"
     })
 
     // The page's words, and ModelChoice's toasts. A group's empty names

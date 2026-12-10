@@ -147,6 +147,7 @@ LibraryLists {
         rulesEmpty: "Write down something refinement should always do, such as how you sign off, then turn it on in the profiles that need it.",
         skipped: "Cleanup None skips refinement, so rules have no effect.",
         customPrompt: "Your custom system prompt on Writing replaces the built-in rules. Tone and your rules still apply.",
+        quickCleanup: "Quick cleanup follows two of these rules, filler words and digits, and skips the rest.",
         reset: "Reset"
     })
     // The cleanup line of a profile that changed built-in rules, ending in
