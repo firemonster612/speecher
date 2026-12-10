@@ -1,5 +1,4 @@
 //! Schema-2 Pure comparison path and shared deterministic post-processing.
-#[cfg(test)]
 use super::super::guard::ProtectedTerms;
 use super::post;
 #[cfg(test)]
@@ -38,10 +37,10 @@ pub(super) fn line(
     ))
 }
 
-pub(super) fn finish(text: &str) -> String {
-    post::normalize_developer_tokens(&post::align_email_handles(
-        &post::normalize_mixed_dot_emails(text),
-    ))
+pub(super) fn finish(text: &str, protected: &ProtectedTerms) -> String {
+    let text = post::normalize_mixed_dot_emails(text, protected);
+    let text = post::align_email_handles(&text, protected);
+    post::normalize_developer_tokens(&text, protected)
 }
 
 #[cfg(test)]

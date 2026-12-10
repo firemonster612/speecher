@@ -3,7 +3,7 @@
 //! extensions across a tight code/config allowlist (`"main dot rs"` ->
 //! `"main.rs"`), never touching frozen `render::render` or normal prose.
 
-use super::EMAIL_TLDS;
+use super::{EMAIL_TLDS, ProtectedTerms};
 
 /// Tight allowlist of source-code and config file extensions for spoken
 /// `<stem> dot <ext>` joins (excludes ambiguous 2-letter English words such as
@@ -84,12 +84,15 @@ const CLOSE_DEV_PUNCT: &[char] = &[
     ',', '.', '?', '!', ';', ':', ')', ']', '}', '"', '\'', '\u{201d}', '\u{2019}', '`',
 ];
 
-pub(in crate::dictation::cleanup::v2) fn normalize_developer_tokens(text: &str) -> String {
+pub(in crate::dictation::cleanup::v2) fn normalize_developer_tokens(
+    text: &str,
+    protected: &ProtectedTerms,
+) -> String {
     if !contains_spoken_dot(text) {
         return text.to_owned();
     }
     text.split('\n')
-        .map(normalize_developer_line)
+        .map(|line| normalize_developer_line(line, protected))
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -100,7 +103,7 @@ fn contains_spoken_dot(text: &str) -> bool {
         .any(|window| window.eq_ignore_ascii_case(b"dot"))
 }
 
-fn normalize_developer_line(line: &str) -> String {
+fn normalize_developer_line(line: &str, protected: &ProtectedTerms) -> String {
     let pieces = split_preserving_spaces(line);
     if pieces.len() < 3 {
         return line.to_owned();
@@ -109,19 +112,21 @@ fn normalize_developer_line(line: &str) -> String {
     let mut index = 0;
     while index < pieces.len() {
         let (gap, token) = pieces[index];
-        if let Some((joined, consumed)) = try_spoken_version(&pieces[index..]) {
-            out.push_str(gap);
-            out.push_str(&joined);
-            index += consumed;
-            continue;
-        }
-        if let Some((joined, consumed)) = try_spoken_extension(&pieces[index..]) {
-            out.push_str(gap);
-            out.push_str(&joined);
-            index += consumed;
-            continue;
-        }
         out.push_str(gap);
+        if let Some((joined, consumed)) =
+            try_spoken_version(&pieces[index..]).or_else(|| try_spoken_extension(&pieces[index..]))
+        {
+            let start = token.as_ptr() as usize - line.as_ptr() as usize;
+            let last = pieces[index + consumed - 1].1;
+            let end = last.as_ptr() as usize - line.as_ptr() as usize + last.len();
+            if protected.allows_edit(line, start..end, &joined) {
+                out.push_str(&joined);
+            } else {
+                out.push_str(&line[start..end]);
+            }
+            index += consumed;
+            continue;
+        }
         out.push_str(token);
         index += 1;
     }
@@ -427,6 +432,8 @@ mod tests {
 
     #[test]
     fn developer_itn_joins_spoken_versions_and_allowlisted_extensions_without_touching_prose() {
+        let normalize_developer_tokens =
+            |text| super::normalize_developer_tokens(text, &ProtectedTerms::default());
         for index in 1..DEV_FILE_EXTENSIONS.len() {
             assert!(
                 DEV_FILE_EXTENSIONS[index - 1] < DEV_FILE_EXTENSIONS[index],

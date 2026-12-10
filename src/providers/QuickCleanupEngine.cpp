@@ -127,6 +127,7 @@ private:
         for (const QByteArray &term : std::as_const(terms)) {
             pointers.append(term.constData());
         }
+        // The 1000 ms inference deadline excludes the model load, which happens once per idle period.
         const HexCleanupOptions input{
             options.punctuated, options.removeFillers, options.writeDigits,
             pointers.constData(), static_cast<size_t>(pointers.size()), 1000,

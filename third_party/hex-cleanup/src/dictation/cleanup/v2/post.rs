@@ -9,6 +9,7 @@
 
 mod dev_itn;
 
+use super::ProtectedTerms;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -362,7 +363,7 @@ fn match_case(template: &str, lower_value: &str) -> String {
 ///
 /// Guarded strictly so normal prose ("meet at noon", "look at example.com",
 /// "check billing.ts at github.com", "v2.1 at example.com") stays untouched.
-pub(super) fn normalize_mixed_dot_emails(text: &str) -> String {
+pub(super) fn normalize_mixed_dot_emails(text: &str, protected: &ProtectedTerms) -> String {
     if !text.contains('.') {
         return text.to_owned();
     }
@@ -401,10 +402,12 @@ pub(super) fn normalize_mixed_dot_emails(text: &str) -> String {
         if !EMAIL_TLDS.contains(&tld) {
             continue;
         }
+        let written = format!("{local_lower}@{domain_lower}");
+        if !protected.allows_edit(text, full.range(), &written) {
+            continue;
+        }
         out.push_str(&text[last..full.start()]);
-        out.push_str(&local_lower);
-        out.push('@');
-        out.push_str(&domain_lower);
+        out.push_str(&written);
         last = full.end();
     }
     if last == 0 {
@@ -417,7 +420,7 @@ pub(super) fn normalize_mixed_dot_emails(text: &str) -> String {
 /// Aligns "first.<near_last>@domain" email handles to an explicit "First Last"
 /// name spoken elsewhere in the same utterance when "near_last" is within one
 /// edit of "Last" and unambiguous.
-pub(super) fn align_email_handles(text: &str) -> String {
+pub(super) fn align_email_handles(text: &str, protected: &ProtectedTerms) -> String {
     if !text.contains('@') {
         return text.to_owned();
     }
@@ -469,7 +472,13 @@ pub(super) fn align_email_handles(text: &str) -> String {
             match candidate {
                 Some(target_last) => {
                     let aligned_last = match_case(raw_last, target_last);
-                    format!("{raw_first}.{aligned_last}@{domain}")
+                    let written = format!("{raw_first}.{aligned_last}@{domain}");
+                    let full = caps.get(0).unwrap();
+                    if protected.allows_edit(text, full.range(), &written) {
+                        written
+                    } else {
+                        full.as_str().to_owned()
+                    }
                 }
                 None => caps[0].to_owned(),
             }
@@ -557,6 +566,8 @@ mod tests {
 
     #[test]
     fn intra_utterance_name_aligns_one_edit_email_surname() {
+        let align_email_handles =
+            |text| super::align_email_handles(text, &ProtectedTerms::default());
         assert_eq!(
             align_email_handles(
                 "Hi Elena Morales, I sent the summary to elena.morals@example.com today."
@@ -588,6 +599,8 @@ mod tests {
 
     #[test]
     fn mixed_dot_spoken_emails_normalize_to_lowercase_without_touching_prose() {
+        let normalize_mixed_dot_emails =
+            |text| super::normalize_mixed_dot_emails(text, &ProtectedTerms::default());
         assert_eq!(
             normalize_mixed_dot_emails("Alex.smith at example.com"),
             "alex.smith@example.com"

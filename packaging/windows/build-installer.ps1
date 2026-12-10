@@ -43,6 +43,10 @@ Copy-Item $Transcribe $AppDir
 Get-ChildItem $BuildDir -Filter "ggml*.dll" | Copy-Item -Destination $AppDir
 Copy-Item (Join-Path $BuildDir "transcribe.cpp-licenses.md") $AppDir
 Copy-Item (Join-Path $RootDir "THIRD_PARTY_NOTICES.md") $AppDir
+$QuickCleanupNotices = Join-Path $BuildDir "quick-cleanup-licenses.md"
+if (Test-Path $QuickCleanupNotices) {
+    Copy-Item $QuickCleanupNotices $AppDir
+}
 # The licenses of the fonts the UI carries in speecher.exe, as
 # SPEECHER_QUICK_FONT_LICENSES in CMakeLists.txt names them.
 Copy-Item (Join-Path $RootDir "src\frontend\quick\assets\fonts\LICENSE-AtkinsonHyperlegibleNext.txt") $AppDir

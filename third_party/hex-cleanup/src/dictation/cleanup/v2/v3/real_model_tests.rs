@@ -70,7 +70,10 @@ fn real_v3_bundle_renders_through_the_decoder() {
                 let render = |logits: &[Logits]| {
                     let (text, actions, _) =
                         super::decode(&atoms, logits, &native.config, asr, &terms).unwrap();
-                    (pipeline::finish(&compounds.join(&text)), actions)
+                    (
+                        pipeline::finish(&compounds.join(&text), &ProtectedTerms::default()),
+                        actions,
+                    )
                 };
                 let expected = render(&native_logits);
                 assert_eq!(

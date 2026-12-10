@@ -2,13 +2,13 @@
 //! and full-width punctuation are individual atoms. Dashes belong to the
 //! preceding atom's separator. URLs, emails and leading CLI flags are opaque.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Atom<'a> {
+pub(in crate::dictation::cleanup) struct Atom<'a> {
     pub core: &'a str,
     pub trailing_sep: &'a str,
 }
 
 #[derive(Debug)]
-pub(super) struct Atoms<'a> {
+pub(in crate::dictation::cleanup) struct Atoms<'a> {
     pub leading: &'a str,
     pub items: Vec<Atom<'a>>,
 }

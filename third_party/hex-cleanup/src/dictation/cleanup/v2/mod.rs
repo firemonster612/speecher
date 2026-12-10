@@ -1,4 +1,4 @@
-mod atoms;
+pub(super) mod atoms;
 mod bpe;
 mod clock;
 mod crf;
@@ -61,7 +61,7 @@ impl Model {
             }))
         })?;
         let rendered = if write_digits {
-            preserve_protected(&rendered, &protected, pipeline::finish)
+            pipeline::finish(&rendered, &protected)
         } else {
             rendered
         };
@@ -106,27 +106,6 @@ fn edit_unprotected(text: &str, terms: &ProtectedTerms, edit: impl Fn(&str) -> S
     result
 }
 
-fn preserve_protected(
-    text: &str,
-    terms: &ProtectedTerms,
-    edit: impl FnOnce(&str) -> String,
-) -> String {
-    let edited = edit(text);
-    if edited == text || protected_atoms(text, terms).eq(protected_atoms(&edited, terms)) {
-        edited
-    } else {
-        text.to_owned()
-    }
-}
-
-fn protected_atoms<'a>(text: &'a str, terms: &ProtectedTerms) -> impl Iterator<Item = &'a str> {
-    Atoms::new(text)
-        .items
-        .into_iter()
-        .map(|atom| atom.core)
-        .filter(|core| terms.must_keep(core))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -134,9 +113,34 @@ mod tests {
     #[test]
     fn clock_formatting_keeps_protected_atoms_byte_identical() {
         let text = "Meet at 2.30 today.";
-        let format =
-            |terms| preserve_protected(text, &ProtectedTerms::strict(terms), clock::format_text);
+        let format = |terms| clock::format_text(text, &ProtectedTerms::strict(terms));
         assert_eq!(format(&["at"]), "Meet at 2:30 today.");
         assert_eq!(format(&["2.30"]), text);
+
+        assert_eq!(
+            clock::format_text(
+                "Meet at 4.45 today and call at 2.30 tomorrow.",
+                &ProtectedTerms::strict(&["2.30"]),
+            ),
+            "Meet at 4:45 today and call at 2.30 tomorrow."
+        );
+        assert_eq!(
+            clock::format_text(
+                "From 09 to 08, 30 and back at 4.45.",
+                &ProtectedTerms::strict(&["30"]),
+            ),
+            "From 09 to 08, 30 and back at 4:45."
+        );
+    }
+
+    #[test]
+    fn post_processing_vetoes_only_edits_that_change_protected_atoms() {
+        assert_eq!(
+            pipeline::finish(
+                "Alex.smith at example.com, J.Doe at acme.org, main dot rs, app dot py.",
+                &ProtectedTerms::strict(&["Alex.smith", "main"]),
+            ),
+            "Alex.smith at example.com, j.doe@acme.org, main dot rs, app.py."
+        );
     }
 }

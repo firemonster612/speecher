@@ -107,4 +107,16 @@ fn real_model_applies_rules_and_protects_terms() {
         run(model.0, price.as_ptr(), true, true, &[c"trading".as_ptr()]).unwrap(),
         baseline
     );
+
+    assert_eq!(
+        run(
+            model.0,
+            c"Meet at 4.45 today and call at 2.30 tomorrow.".as_ptr(),
+            true,
+            true,
+            &[c"2.30".as_ptr()],
+        )
+        .unwrap(),
+        "Meet at 4:45 today and call at 2.30 tomorrow."
+    );
 }

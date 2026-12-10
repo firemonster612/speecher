@@ -99,5 +99,5 @@ pub(super) fn render_pure(raw: &str, tags: &[Tag], decode: &Decode) -> String {
             out.push_str(&raw[offsets[tail].end..offsets[tail + 1].start]);
         }
     }
-    super::clock::format_text(&out)
+    super::clock::format_text(&out, &super::ProtectedTerms::default())
 }

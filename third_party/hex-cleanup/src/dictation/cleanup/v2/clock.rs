@@ -9,6 +9,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use super::ProtectedTerms;
 use super::itn::{is_amount_word, norm};
 fn ends_sentence(word: &str) -> bool {
     word.trim_end_matches(['"', '\'', '(', ')', '[', ']', '}', '”', '’'])
@@ -180,21 +181,23 @@ fn military_time(word: &str, anchored: bool) -> Option<String> {
 }
 
 /// The written words with every dotted clock time given its colon.
-pub(super) fn clock_times(words: &mut [String]) {
-    let read: Vec<String> = words.to_vec();
+fn clock_times(text: &str, raw: &[&str], words: &mut [String], protected: &ProtectedTerms) {
     for (at, word) in words.iter_mut().enumerate() {
-        let mut lead = at.checked_sub(1).map_or("", |before| read[before].as_str());
-        let mut before_lead = at.checked_sub(2).map_or("", |before| read[before].as_str());
+        let mut lead = at.checked_sub(1).map_or("", |before| raw[before]);
+        let mut before_lead = at.checked_sub(2).map_or("", |before| raw[before]);
         if !lead.is_empty() && ends_sentence(lead) {
             lead = "";
             before_lead = "";
         }
-        let next = read.get(at + 1).map_or("", String::as_str);
-        let following = read.get(at + 2).map_or("", String::as_str);
+        let next = raw.get(at + 1).copied().unwrap_or("");
+        let following = raw.get(at + 2).copied().unwrap_or("");
         let military = time_context(before_lead, lead, next, following)
-            .then(|| military_time(&read[at], time_anchor(next, following)))
+            .then(|| military_time(raw[at], time_anchor(next, following)))
             .flatten();
-        if let Some(written) = military.or_else(|| clock_time(before_lead, lead, &read[at], next)) {
+        let start = raw[at].as_ptr() as usize - text.as_ptr() as usize;
+        if let Some(written) = military.or_else(|| clock_time(before_lead, lead, raw[at], next))
+            && protected.allows_edit(text, start..start + raw[at].len(), &written)
+        {
             *word = written;
         }
     }
@@ -202,10 +205,10 @@ pub(super) fn clock_times(words: &mut [String]) {
 
 /// Formats clocks while preserving untouched whitespace, including v3 atoms.
 /// A split range consumes only its explicit comma-separated minute token.
-pub(super) fn format_text(text: &str) -> String {
+pub(super) fn format_text(text: &str, protected: &ProtectedTerms) -> String {
     let raw: Vec<&str> = text.split_whitespace().collect();
     let mut words: Vec<String> = raw.iter().map(|w| (*w).to_owned()).collect();
-    clock_times(&mut words);
+    clock_times(text, &raw, &mut words, protected);
     let mut i = 0;
     while i + 3 < raw.len() {
         let h1 = raw[i].parse::<u8>().ok();
@@ -228,13 +231,21 @@ pub(super) fn format_text(text: &str) -> String {
             && !ends_sentence(lead)
             && time_context(before, lead, next, following)
         {
-            words[i] = format!("{}:00", raw[i]);
-            words[i + 2] = format!(
+            let first = format!("{}:00", raw[i]);
+            let second = format!(
                 "{}:{minute}{}",
                 raw[i + 2].trim_end_matches(','),
                 &raw[i + 3][minute.len()..]
             );
-            words[i + 3].clear();
+            let start = raw[i].as_ptr() as usize - text.as_ptr() as usize;
+            let second_start = raw[i + 2].as_ptr() as usize - text.as_ptr() as usize;
+            let end = raw[i + 3].as_ptr() as usize - text.as_ptr() as usize + raw[i + 3].len();
+            let gap = &text[start + raw[i].len()..second_start];
+            if protected.allows_edit(text, start..end, &format!("{first}{gap}{second}")) {
+                words[i] = first;
+                words[i + 2] = second;
+                words[i + 3].clear();
+            }
             i += 4;
             continue;
         }
@@ -259,7 +270,7 @@ mod tests {
     use super::*;
 
     fn written(line: &str) -> String {
-        format_text(line)
+        format_text(line, &ProtectedTerms::default())
     }
 
     #[test]
