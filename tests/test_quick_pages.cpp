@@ -524,18 +524,29 @@ qreal wheelBy(QQuickWindow *window, QQuickItem *view, qreal distance)
 void clickInView(QQuickWindow *window, QQuickItem *item)
 {
     QVERIFY(item && item->isVisible());
-    for (QQuickItem *p = item->parentItem(); p; p = p->parentItem()) {
-        if (p->inherits("QQuickFlickable")) {
-            const auto *content = p->property("contentItem").value<QQuickItem *>();
-            const qreal origin = p->property("originY").toReal();
-            const qreal end = std::max(origin, origin + p->property("contentHeight").toReal() - p->height());
-            const qreal y = item->mapToItem(content, QPointF(0, item->height() / 2)).y();
-            p->setProperty("contentY", std::clamp(y - p->height() / 2, origin, end));
+    const auto middle = [item] { return item->mapToScene(QPointF(item->width() / 2, item->height() / 2)); };
+    // A page still laying out, as one whose sign-in checks have just come
+    // back, can grow above the item after the scroll and carry it out of
+    // the window again; the scroll is then made again.
+    for (int attempt = 0; attempt < 5; ++attempt) {
+        for (QQuickItem *p = item->parentItem(); p; p = p->parentItem()) {
+            if (p->inherits("QQuickFlickable")) {
+                const auto *content = p->property("contentItem").value<QQuickItem *>();
+                const qreal origin = p->property("originY").toReal();
+                const qreal end = std::max(origin, origin + p->property("contentHeight").toReal() - p->height());
+                const qreal y = item->mapToItem(content, QPointF(0, item->height() / 2)).y();
+                p->setProperty("contentY", std::clamp(y - p->height() / 2, origin, end));
+                break;
+            }
+        }
+        letSettle();
+        if (QRectF(QPointF(), QSizeF(window->size())).contains(middle())) {
             break;
         }
     }
-    letSettle();
-    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+    QVERIFY2(QRectF(QPointF(), QSizeF(window->size())).contains(middle()),
+             qPrintable(QStringLiteral("%1 is at %2, %3, outside its window").arg(item->objectName()).arg(middle().x()).arg(middle().y())));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, middle().toPoint());
 }
 
 // Types text into window a key at a time, as a person does.
@@ -7053,6 +7064,14 @@ private slots:
             return nullptr;
         };
         const auto scrollAway = [main](QQuickItem *view) { return wheelBy(main, view, view->height() * 4) >= view->height() * 4; };
+        // The list brings what took focus to the view's edge, and its rows
+        // can settle a pixel or two after: on Windows and macOS runners the
+        // row then lay 2 px past the top. What took focus is in view by its
+        // middle.
+        const auto middleInView = [](QQuickItem *item, QQuickItem *view) {
+            const qreal middle = item->mapRectToItem(view, item->boundingRect()).center().y();
+            return middle > 0 && middle < view->height();
+        };
 
         // History. The entry a control's row shows, by its id.
         QQuickItem *view = openListPage(main, navigation, QStringLiteral("history"));
@@ -7129,7 +7148,7 @@ private slots:
         QCOMPARE(focusBreak(view, QStringLiteral("More, deleted")), QString());
         const qint64 next = entryOf(main->activeFocusItem());
         QVERIFY(next > 0 && next != id);
-        QVERIFY(insideView(main->activeFocusItem(), view));
+        QTRY_VERIFY(middleInView(main->activeFocusItem(), view));
         QVERIFY(scrollAway(view));
         QCOMPARE(focusBreak(view, QStringLiteral("Delete, scrolled")), QString());
         QCOMPARE(entryOf(main->activeFocusItem()), next);
@@ -7150,14 +7169,7 @@ private slots:
                      view->property("currentIndex").toString(), view->property("contentY").toString(),
                      view->property("contentHeight").toString(), QString::number(view->height()));
         };
-        // The list brings what took focus to the view's edge, and its rows
-        // can settle a pixel or two after: on Windows the row then lay 2 px
-        // past the top. What took focus is in view by its middle.
-        const auto middleInView = [view](QQuickItem *item) {
-            const qreal middle = item->mapRectToItem(view, item->boundingRect()).center().y();
-            return middle > 0 && middle < view->height();
-        };
-        QTRY_VERIFY2(entryOf(main->activeFocusItem()) > 0 && middleInView(main->activeFocusItem()), qPrintable(focusPlace()));
+        QTRY_VERIFY2(entryOf(main->activeFocusItem()) > 0 && middleInView(main->activeFocusItem(), view), qPrintable(focusPlace()));
         // A new search lists other entries, taking the focused row away.
         QVERIFY(scrollAway(view));
         QVERIFY(entryOf(main->activeFocusItem()) > 0);
