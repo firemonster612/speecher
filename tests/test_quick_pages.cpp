@@ -3593,9 +3593,13 @@ private slots:
                  // More speech services sits directly before Your server.
                  QVERIFY(y(speechGroup(groq)) < y(item(QStringLiteral("addServiceCard"))));
                  QVERIFY(y(item(QStringLiteral("addServiceCard"))) < y(speechGroup(QStringLiteral("servers"))));
-                 // Cleanup lists none of them: they are speech only.
+                 // Cleanup lists none of them: they are speech only. Its
+                 // view is built once chosen.
+                 item(QStringLiteral("modelsPage"))->setProperty("view", QStringLiteral("refinement"));
                  QVERIFY(!findItem(item(QStringLiteral("refinementView")), QStringLiteral("modelGroup_groq")));
                  QVERIFY(findItem(item(QStringLiteral("refinementView")), QStringLiteral("modelGroup_cliproxy")));
+                 item(QStringLiteral("modelsPage"))->setProperty("view", QStringLiteral("speech"));
+                 letSettle();
                  // The new group made the card again, and its menu.
                  QMetaObject::invokeMethod(item(QStringLiteral("addService")), "clicked");
                  QTRY_VERIFY((menu = item(QStringLiteral("addService"))->findChild<QObject *>(QStringLiteral("addServiceMenu"))) && menu->property("opened").toBool());
@@ -5082,8 +5086,7 @@ private slots:
         // Drawn, as a person sees it before pressing.
         QVERIFY(QSignalSpy(main, &QQuickWindow::frameSwapped).wait());
         QQuickItem *panel = findItem(main->contentItem(), QStringLiteral("profilePanel"));
-        QQuickItem *language = findItem(main->contentItem(), QStringLiteral("profileLanguage"));
-        QVERIFY(panel && language);
+        QVERIFY(panel);
         // No profile is open when the page loads.
         QVERIFY(!panel->property("shown").toBool());
         const auto languageOf = [&controller](const QString &id) {
@@ -5099,6 +5102,9 @@ private slots:
         QTRY_VERIFY(panel->property("shown").toBool());
         QCOMPARE(panel->property("title").toString(), QStringLiteral("Work"));
         QVERIFY(work->property("selected").toBool());
+        // The editor is built once the panel opens.
+        QQuickItem *language = findItem(panel, QStringLiteral("profileLanguage"));
+        QVERIFY(language);
         language->forceActiveFocus(Qt::MouseFocusReason);
         for (const char *key = "Klingon"; *key; ++key) {
             QTest::keyClick(main, *key);
@@ -6737,7 +6743,8 @@ private slots:
     }
 
     // A batch's services, where it keeps the settings' own, name the view
-    // of Models whose order they come from.
+    // of Models whose order they come from. The run's editor sits in a fold
+    // and is built only once the fold opens.
     void aBatchNamesWhereItsServicesComeFrom()
     {
         ApplicationController controller(true);
@@ -6748,6 +6755,17 @@ private slots:
         QVERIFY(main && QTest::qWaitForWindowExposed(main));
         qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"))
             ->go(QStringLiteral("transcribe"));
+        QTRY_VERIFY(findItem(main->contentItem(), QStringLiteral("runProfile")));
+        QQuickItem *runWith = nullptr;
+        for (QList<QQuickItem *> items{main->contentItem()}; !items.isEmpty();) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            runWith = item->property("changesOpen").isValid() ? item : runWith;
+        }
+        QVERIFY(runWith);
+        QVERIFY(!runWith->property("changesOpen").toBool());
+        QVERIFY(!findItem(main->contentItem(), QStringLiteral("runEditor")));
+        QVERIFY(QMetaObject::invokeMethod(runWith, "openChanges"));
         QQuickItem *editor = nullptr;
         QTRY_VERIFY((editor = findItem(main->contentItem(), QStringLiteral("runEditor"))));
         QCOMPARE(editor->property("speechPlace").toString(), QStringLiteral("Speech to text"));

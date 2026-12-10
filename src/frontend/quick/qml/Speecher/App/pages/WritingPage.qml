@@ -252,33 +252,37 @@ Page {
             status: page.shownProfile.id ? page.profileLine(page.shownProfile) : ""
             closeText: Words.shell.close
 
-            ProfileEditor {
-                id: editor
-                objectName: "profileEditor"
-                width: parent.width
-                searchLands: false
-                showsName: false
-                profile: page.shownProfile
-                apps: Library.profileUsers(page.shownProfile.id || "")
-                onEdited: patch => refusal = Library.refusalText("profiles", Library.update("profiles", page.selectedId, patch))
-                onDeleteRequested: {
-                    Library.removeProfile(page.selectedId)
-                    panel.close()
-                }
-                onDuplicateRequested: {
-                    const id = Library.duplicateProfile(page.shownProfile)
-                    if (id) page.openProfile(id)
-                }
-                onRuleSwitched: (rule, on) => refusal = Library.refusalText("rules", Library.setProfileRule(page.selectedId, rule, on))
-                onRulesReset: refusal = Library.refusalText("profiles", Library.resetRules(page.selectedId))
-                onNewRuleRequested: {
-                    rulesSection.startAdd(page.selectedId)
-                    panel.close()
-                    page.reveal(rulesSection)
-                }
-                onAppPicked: id => {
-                    panel.close()
-                    Navigation.goToRow("writing", id)
+            // Built the first time the panel opens.
+            Deferred {
+                when: panel.shown
+                sourceComponent: ProfileEditor {
+                    id: editor
+                    objectName: "profileEditor"
+                    width: parent.width
+                    searchLands: false
+                    showsName: false
+                    profile: page.shownProfile
+                    apps: Library.profileUsers(page.shownProfile.id || "")
+                    onEdited: patch => refusal = Library.refusalText("profiles", Library.update("profiles", page.selectedId, patch))
+                    onDeleteRequested: {
+                        Library.removeProfile(page.selectedId)
+                        panel.close()
+                    }
+                    onDuplicateRequested: {
+                        const id = Library.duplicateProfile(page.shownProfile)
+                        if (id) page.openProfile(id)
+                    }
+                    onRuleSwitched: (rule, on) => refusal = Library.refusalText("rules", Library.setProfileRule(page.selectedId, rule, on))
+                    onRulesReset: refusal = Library.refusalText("profiles", Library.resetRules(page.selectedId))
+                    onNewRuleRequested: {
+                        rulesSection.startAdd(page.selectedId)
+                        panel.close()
+                        page.reveal(rulesSection)
+                    }
+                    onAppPicked: id => {
+                        panel.close()
+                        Navigation.goToRow("writing", id)
+                    }
                 }
             }
         }

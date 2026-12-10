@@ -11,6 +11,7 @@ CheckBox 1.0 CheckBox.qml
 Chip 1.0 Chip.qml
 ChoiceCard 1.0 ChoiceCard.qml
 CopyButton 1.0 CopyButton.qml
+Deferred 1.0 Deferred.qml
 DiffText 1.0 DiffText.qml
 Disclosure 1.0 Disclosure.qml
 Ease 1.0 Ease.qml

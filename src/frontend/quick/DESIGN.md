@@ -900,6 +900,7 @@ Pictures of speech:
 Helpers:
 
 - `Grow on implicitHeight {}`: a size that eases after its item loads; `snapping` takes values at once.
+- `Deferred { when; sourceComponent }`: content hidden at rest, such as a folded editor, what a closed side panel holds or a view not chosen, built the first time `when` holds and kept from then on, so a page builds only what shows.
 - `ScrollWatch { item; active; scrolled() }`: says when the person scrolls a view item lies in while active, as that view's `WheelScroll` says: the page, a side panel, any Flickable holding item with a WheelScroll, but not a list that only lays out rows, such as a `RowList`. It closes a menu or tip opened from item.
 - `PageWatch { item; active; putAway() }`: says when Main starts to put away the page item lies on while active. A `MenuPopup` and a fix sheet close on it, so nothing stays open over the next page or opens again when the page comes back.
 - `WheelScroll { scrolled() }`: wheel and touchpad scrolling for the Flickable it is declared in, with a glide per wheel notch and a coast after a touchpad flick, which go on as far as the turn takes them while what lies above the view changes height, as a list's header easing open or shut moves the view with it. A press anywhere in the view stops either where it is and goes on to what it pressed, and while it is held the wheel leaves the view there. `scrolled()` says the person scrolled the view: the wheel, a touchpad, its scroll bar or a touch drag, and each frame of the glide or coast after, never code placing it.

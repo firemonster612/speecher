@@ -86,6 +86,7 @@ Column {
     // editor in run mode, each control starting "Same as …", and the
     // Spoken language and vocabulary, which only a run changes here.
     RunWith {
+        id: runWith
         profileId: view.options.profile
         inheritedProfile: view.inherited.profile
         profileHelp: TranscribeWords.profileHelp
@@ -98,28 +99,32 @@ Column {
         refinementService: view.planned.refiner === "none" ? "" : view.planned.refiner
         onProfileChosen: id => Transcription.setOption("profile", id)
 
-        Item {
-            width: parent.width
-            height: runEditor.implicitHeight + Theme.space4 * 2
-            ProfileEditor {
-                id: runEditor
-                objectName: "runEditor"
-                x: Theme.rowInset
-                y: Theme.space4
-                width: parent.width - 2 * Theme.rowInset
-                runMode: true
-                servicesTitle: TranscribeWords.services
-                profile: ({ cleanup: view.options.cleanup, tone: view.options.tone,
-                            speech: view.options.service, speechModel: view.options.speechModel,
-                            refinement: view.options.refiner, refinementModel: view.options.refinerModel })
-                inherited: ({ profileName: view.profileName,
-                              cleanupLevel: view.inherited.cleanup, tone: view.inherited.tone,
-                              outputLanguage: view.inherited.outputLanguage,
-                              speech: view.inherited.service, speechModel: view.inherited.speechModel,
-                              speechPlace: view.place(view.inherited.sources.speech, "speech"),
-                              refinement: view.inherited.refiner, refinementModel: view.inherited.refinerModel,
-                              refinementPlace: view.place(view.inherited.sources.refinement, "refinement") })
-                onEdited: patch => view.edit(patch)
+        // Built the first time the fold opens.
+        Deferred {
+            when: runWith.changesOpen
+            sourceComponent: Item {
+                width: parent.width
+                height: runEditor.implicitHeight + Theme.space4 * 2
+                ProfileEditor {
+                    id: runEditor
+                    objectName: "runEditor"
+                    x: Theme.rowInset
+                    y: Theme.space4
+                    width: parent.width - 2 * Theme.rowInset
+                    runMode: true
+                    servicesTitle: TranscribeWords.services
+                    profile: ({ cleanup: view.options.cleanup, tone: view.options.tone,
+                                speech: view.options.service, speechModel: view.options.speechModel,
+                                refinement: view.options.refiner, refinementModel: view.options.refinerModel })
+                    inherited: ({ profileName: view.profileName,
+                                  cleanupLevel: view.inherited.cleanup, tone: view.inherited.tone,
+                                  outputLanguage: view.inherited.outputLanguage,
+                                  speech: view.inherited.service, speechModel: view.inherited.speechModel,
+                                  speechPlace: view.place(view.inherited.sources.speech, "speech"),
+                                  refinement: view.inherited.refiner, refinementModel: view.inherited.refinerModel,
+                                  refinementPlace: view.place(view.inherited.sources.refinement, "refinement") })
+                    onEdited: patch => view.edit(patch)
+                }
             }
         }
         SettingRow {
