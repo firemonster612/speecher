@@ -814,6 +814,8 @@ private slots:
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
     void quickCleanupDownloadsWhenAProfileSelectsItAndCleanupIsOn()
     {
+        qunsetenv("SPEECHER_TEST_NO_QUICK_CLEANUP_DOWNLOAD");
+        const auto blockDownloads = qScopeGuard([] { qputenv("SPEECHER_TEST_NO_QUICK_CLEANUP_DOWNLOAD", "1"); });
         SettingsStore settings;
         settings.raw().clear();
         const auto clearSettings = qScopeGuard([&] { settings.raw().clear(); });

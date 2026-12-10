@@ -41,8 +41,14 @@ QStringList quickCleanupProfiles(const RefinementSettings &refinement)
     return profiles;
 }
 
+// Whether Speecher should download Quick cleanup on its own. The test suite
+// sets SPEECHER_TEST_NO_QUICK_CLEANUP_DOWNLOAD so default settings, which list
+// Quick cleanup as a backup, don't fetch the model from GitHub.
 bool usesQuickCleanup(const RefinementSettings &refinement)
 {
+    if (qEnvironmentVariableIsSet("SPEECHER_TEST_NO_QUICK_CLEANUP_DOWNLOAD")) {
+        return false;
+    }
     return refinement.enabled
         && (refinement.services.order.contains(providerKey(ProviderId::QuickCleanup))
             || !quickCleanupProfiles(refinement).isEmpty());
