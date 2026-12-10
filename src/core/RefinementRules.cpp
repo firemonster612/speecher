@@ -94,18 +94,6 @@ bool ruleOn(const QString &ruleId, const WritingProfileSettings &profile, const 
     return own != profile.rules.cend() ? *own : ruleDefault(ruleId, profile, level, rules);
 }
 
-bool resolvedBuiltInRuleOn(const QString &ruleId, const QString &level, const QStringList &changedSteps)
-{
-    for (const BuiltInRule &rule : builtInRules()) {
-        if (rule.id == ruleId) {
-            const bool startsOn = ruleDefault(ruleId, {}, level, {});
-            const QString &switched = startsOn ? rule.offSentence : rule.onSentence;
-            return startsOn != (!switched.isEmpty() && changedSteps.contains(switched));
-        }
-    }
-    return false;
-}
-
 int changedBuiltInRules(const WritingProfileSettings &profile, const QString &level)
 {
     int changed = 0;

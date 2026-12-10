@@ -88,6 +88,7 @@ fn clean_lines(
         .map(|lines| lines.join("\n"))
 }
 
+// Compound joining still splits around protected words: a per-edit veto would mean changing upstream CompoundVocabulary.
 fn edit_unprotected(text: &str, terms: &ProtectedTerms, edit: impl Fn(&str) -> String) -> String {
     let atoms = Atoms::new(text);
     let mut position = atoms.leading.len();

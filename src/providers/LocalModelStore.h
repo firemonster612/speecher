@@ -35,7 +35,7 @@ public:
     // An installer gets the verified download on the worker thread and returns
     // an error or an empty string on success. A successful install deletes the archive.
     using Installer = std::function<QString(const QString &downloadPath)>;
-    void download(const LocalModel &model, const QUrl &url = {}, Installer installer = {});
+    void download(const LocalModel &model, Installer installer = {});
     // Keeps the partial file for the next download to resume. Returns once
     // nothing holds the file open.
     void cancel(const QString &modelId);

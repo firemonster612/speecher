@@ -843,6 +843,37 @@ fi
         QCOMPARE(changedStepsFor(level, rule, on), QStringList());
     }
 
+    // The built-in rules on for the profile at its level reach refinement by
+    // id, the profile's switches included.
+    void builtInRulesOnFollowTheLevelAndTheProfile_data()
+    {
+        QTest::addColumn<QString>("level");
+        QTest::addColumn<bool>("fillersSwitchedOff");
+        QTest::addColumn<bool>("fillers");
+        QTest::addColumn<bool>("digits");
+        QTest::newRow("Light") << QStringLiteral("light_cleanup") << false << false << true;
+        QTest::newRow("Medium") << QStringLiteral("balanced") << false << true << true;
+        QTest::newRow("Medium without fillers") << QStringLiteral("balanced") << true << false << true;
+    }
+
+    void builtInRulesOnFollowTheLevelAndTheProfile()
+    {
+        QFETCH(QString, level);
+        QFETCH(bool, fillersSwitchedOff);
+        QFETCH(bool, fillers);
+        QFETCH(bool, digits);
+        AppSettings settings;
+        WritingProfileSettings profile{WritingProfile::Other, level};
+        if (fillersSwitchedOff) {
+            profile.rules.insert(QStringLiteral("fillers"), false);
+        }
+        settings.refinement.writingProfiles = {profile};
+        const QStringList on = prepared(QStringLiteral("hello"), settings, {}, Target{}, settings.speech.language)
+                                   .refinementContext.builtInRulesOn;
+        QCOMPARE(on.contains(QStringLiteral("fillers")), fillers);
+        QCOMPARE(on.contains(QStringLiteral("digits")), digits);
+    }
+
     // codingAgent starts on in the AI coding profile alone, and either way
     // a profile can switch it.
     void theCodingAgentRuleFollowsTheProfile()

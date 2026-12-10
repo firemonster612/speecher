@@ -4,7 +4,6 @@
 #include "providers/TranscriptRefiner.h"
 
 #include <QThread>
-#include <QUrl>
 
 #include <functional>
 #include <memory>
@@ -15,7 +14,6 @@ namespace speecher {
 struct LocalModel;
 
 const LocalModel &quickCleanupModel();
-QUrl quickCleanupDownloadUrl();
 QString quickCleanupModelDirectory(const QString &modelsDirectory);
 bool quickCleanupInstalled(const QString &modelDirectory);
 QString installQuickCleanup(const QString &zipPath, const QString &modelDirectory);

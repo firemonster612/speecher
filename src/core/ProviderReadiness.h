@@ -174,5 +174,7 @@ bool providerSignsIn(const QString &providerId);
 // The account a provider signs in to, as a person knows it: "ChatGPT" for
 // ChatGPT Codex. label is the provider's registry label.
 QString signInName(const QString &providerId, const QString &label);
+// The problem for a provider whose model isn't downloaded, by its label.
+QString notDownloadedText(const QString &label);
 
 } // namespace speecher

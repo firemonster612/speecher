@@ -2,7 +2,7 @@
 #include "providers/QuickCleanupEngine.h"
 
 #include "core/LocalModelCatalog.h"
-#include "core/RefinementRules.h"
+#include "core/ProviderReadiness.h"
 #include "core/bindings/BindingMatcher.h"
 
 #include <hex_cleanup.h>
@@ -11,10 +11,8 @@
 #include <QFileInfo>
 #include <QPointer>
 #include <QTimer>
-#include <QUrl>
 
 #include <algorithm>
-#include <chrono>
 #include <utility>
 
 namespace speecher {
@@ -28,7 +26,7 @@ QString takeRustString(char *text)
 
 ProviderFailure notDownloaded()
 {
-    return {ProviderFailureKind::Unavailable, QStringLiteral("Quick cleanup isn't downloaded yet.")};
+    return {ProviderFailureKind::Unavailable, notDownloadedText(quickCleanupModel().name)};
 }
 
 } // namespace
@@ -42,15 +40,11 @@ const LocalModel &quickCleanupModel()
         entry.fileName = entry.id + QStringLiteral(".zip");
         entry.sizeBytes = 26975342;
         entry.sha256 = QStringLiteral("e8e468e3e36b45a0c62f6aab136a49ecb0de451e43690f02bffe5303140c42ce");
+        entry.downloadUrl = QStringLiteral("https://github.com/anomalyco/hex/releases/download/"
+                                           "model-cleanup-tagger-3/HexCleanupTagger-3-onnx.zip");
         return entry;
     }();
     return model;
-}
-
-QUrl quickCleanupDownloadUrl()
-{
-    return QUrl(QStringLiteral("https://github.com/anomalyco/hex/releases/download/"
-                               "model-cleanup-tagger-3/HexCleanupTagger-3-onnx.zip"));
 }
 
 QString quickCleanupModelDirectory(const QString &modelsDirectory)
@@ -99,11 +93,11 @@ public:
             }
         }
 
-        const auto idle = std::chrono::minutes(std::clamp(options.idleUnloadMinutes, 0, 24 * 60));
+        const int idleMs = idleUnloadMs(options.idleUnloadMinutes);
         m_idleTimer->stop();
         const Result result = clean(text, options);
-        if (idle.count() > 0) {
-            m_idleTimer->start(idle);
+        if (idleMs > 0) {
+            m_idleTimer->start(idleMs);
         }
         return result;
     }
@@ -214,14 +208,14 @@ std::optional<ProviderFailure> QuickCleanupRefiner::prepareForContext(const AppS
 void QuickCleanupRefiner::refine(const QString &rawTranscript,
                                  const QStringList &vocabulary,
                                  const RefinementContext &context,
-                                 const RefinementSettings &settings,
+                                 const RefinementSettings &,
                                  const AccountSettings &)
 {
     const auto isPunctuation = [](QChar ch) { return QStringView(u".,?!").contains(ch); };
     const QuickCleanupRunner::Options options{
         .punctuated = std::any_of(rawTranscript.cbegin(), rawTranscript.cend(), isPunctuation),
-        .removeFillers = resolvedBuiltInRuleOn(QStringLiteral("fillers"), settings.style, context.changedSteps),
-        .writeDigits = resolvedBuiltInRuleOn(QStringLiteral("digits"), settings.style, context.changedSteps),
+        .removeFillers = context.builtInRulesOn.contains(QStringLiteral("fillers")),
+        .writeDigits = context.builtInRulesOn.contains(QStringLiteral("digits")),
         .protectedTerms = vocabulary + BindingMatcher::placeholdersIn(rawTranscript),
         .idleUnloadMinutes = m_idleUnloadMinutes,
     };

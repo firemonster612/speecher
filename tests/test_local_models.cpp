@@ -869,14 +869,14 @@ private slots:
         LocalModel model = fakeModel(archive);
         model.fileName = QStringLiteral("bundle.zip");
         const QUrl serverUrl = listenLocally(server);
+        model.downloadUrl = serverUrl.resolved(QUrl(QStringLiteral("/downloads/bundle.zip"))).toString();
         LocalModelStore store(directory.path(), QUrl(QStringLiteral("http://unused.invalid")));
         const QString destination = quickCleanupModelDirectory(store.directory());
         writePart(store, model, archive.left(25));
         QSignalSpy finished(&store, &LocalModelStore::downloadFinished);
         QSignalSpy failed(&store, &LocalModelStore::downloadFailed);
 
-        store.download(model, serverUrl.resolved(QUrl(QStringLiteral("/downloads/bundle.zip"))),
-                       [destination](const QString &path) { return installQuickCleanup(path, destination); });
+        store.download(model, [destination](const QString &path) { return installQuickCleanup(path, destination); });
         const QByteArray request = serveOnce(server, "206 Partial Content", archive.mid(25));
         QVERIFY(request.startsWith("GET /downloads/bundle.zip "));
         QVERIFY(asksForRange(request, "bytes=25-"));

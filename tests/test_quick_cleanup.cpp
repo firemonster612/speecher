@@ -1,6 +1,5 @@
 // Exercises Quick cleanup's rule mapping, preparation, and model-backed refinement.
 #include "common/test_suites.h"
-#include "core/RefinementRules.h"
 #include "providers/QuickCleanupEngine.h"
 
 #include <QRegularExpression>
@@ -31,34 +30,26 @@ class QuickCleanupTests : public QObject {
 private slots:
     void mapsTheResolvedRules_data()
     {
-        QTest::addColumn<QString>("level");
-        QTest::addColumn<QString>("disabledRule");
+        QTest::addColumn<QStringList>("builtInRulesOn");
         QTest::addColumn<bool>("removeFillers");
         QTest::addColumn<bool>("writeDigits");
-        QTest::newRow("Light") << QString("light_cleanup") << QString() << false << true;
-        QTest::newRow("Medium") << QString("balanced") << QString() << true << true;
-        QTest::newRow("Medium without fillers") << QString("balanced") << QString("fillers") << false << true;
-        QTest::newRow("Medium without digits") << QString("balanced") << QString("digits") << true << false;
+        QTest::newRow("digits") << QStringList{"digits", "markdown"} << false << true;
+        QTest::newRow("fillers and digits") << QStringList{"fillers", "digits"} << true << true;
+        QTest::newRow("fillers") << QStringList{"fillers", "smoothing"} << true << false;
     }
 
     void mapsTheResolvedRules()
     {
-        QFETCH(QString, level);
-        QFETCH(QString, disabledRule);
+        QFETCH(QStringList, builtInRulesOn);
         QFETCH(bool, removeFillers);
         QFETCH(bool, writeDigits);
         auto engine = std::make_shared<FakeCleanupRunner>();
         QuickCleanupRefiner refiner(engine);
         AppSettings settings;
-        settings.refinement.style = level;
         settings.speech.local.idleUnloadMinutes = 7;
         RefinementContext context;
         context.spokenLanguage = QStringLiteral("en-GB");
-        WritingProfileSettings profile;
-        if (!disabledRule.isEmpty()) {
-            profile.rules.insert(disabledRule, false);
-        }
-        context.changedSteps = changedSteps(profile, level, {});
+        context.builtInRulesOn = builtInRulesOn;
         QVERIFY(!refiner.prepareForContext(settings, settings.refinement, context));
         refiner.refine(QStringLiteral("Use SPEECHER_BINDING_0 and SPEECHER_BINDING_42."),
                        {QStringLiteral("CloudSync")}, context, settings.refinement, {});
@@ -130,14 +121,15 @@ private slots:
             QSKIP("Set SPEECHER_QUICK_CLEANUP_MODEL_DIR to the unpacked schema-3 model");
         }
         QuickCleanupRefiner refiner(std::make_shared<QuickCleanupEngine>(path));
-        AppSettings settings;
-        settings.refinement.style = QStringLiteral("balanced");
+        const AppSettings settings;
+        RefinementContext context;
+        context.builtInRulesOn = {QStringLiteral("fillers"), QStringLiteral("digits")};
         QSignalSpy completed(&refiner, &TranscriptRefiner::completed);
         QSignalSpy failed(&refiner, &TranscriptRefiner::failed);
-        QVERIFY(!refiner.prepareForContext(settings, settings.refinement, {}));
+        QVERIFY(!refiner.prepareForContext(settings, settings.refinement, context));
         refiner.refine(QStringLiteral("so um can you send me the the numbers from last quarter "
                                        "before thursday no wait friday thanks\nSPEECHER_BINDING_0"),
-                       {}, {}, settings.refinement, {});
+                       {}, context, settings.refinement, {});
         QTRY_VERIFY_WITH_TIMEOUT(!completed.isEmpty() || !failed.isEmpty(), 10000);
         const QString error = failed.isEmpty() ? QString() : failed.first().first().value<ProviderFailure>().message;
         QVERIFY2(failed.isEmpty(), qPrintable(error));

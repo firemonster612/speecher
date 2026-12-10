@@ -82,8 +82,7 @@ QString problemText(FallbackProblem problem, ProviderRole role, const AppSetting
     case FallbackProblem::NoModel:
         return noModel(role) + QLatin1Char('.');
     case FallbackProblem::NotDownloaded:
-        return facts.quickCleanupDownloadError.isEmpty() ? QStringLiteral("Quick cleanup isn't downloaded yet.")
-                                                        : facts.quickCleanupDownloadError;
+        return facts.quickCleanupDownloadError.isEmpty() ? notDownloadedText(label) : facts.quickCleanupDownloadError;
     case FallbackProblem::NoRunner:
         return runnerNotRunning(settings) + QLatin1Char('.');
     case FallbackProblem::NoServer:
@@ -257,6 +256,11 @@ QString signInName(const QString &providerId, const QString &label)
         return providerAccountName(*provider);
     }
     return label;
+}
+
+QString notDownloadedText(const QString &label)
+{
+    return QStringLiteral("%1 isn't downloaded yet.").arg(label);
 }
 
 } // namespace speecher

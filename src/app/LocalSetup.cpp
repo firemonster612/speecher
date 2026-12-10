@@ -413,7 +413,7 @@ void LocalSetup::downloadQuickCleanup()
         return;
     }
     trackDownloadStart(model);
-    m_models.download(model, quickCleanupDownloadUrl(), [folder](const QString &archive) {
+    m_models.download(model, [folder](const QString &archive) {
         return installQuickCleanup(archive, folder);
     });
     emit changed();

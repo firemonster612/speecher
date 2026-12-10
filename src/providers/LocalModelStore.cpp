@@ -41,13 +41,12 @@ public:
     {
     }
 
-    void start(const LocalModel &model, const QUrl &url, Installer installer, quint64 serial);
+    void start(const LocalModel &model, Installer installer, quint64 serial);
     void stop(const QString &modelId);
 
 private:
     struct Download {
         LocalModel model;
-        QUrl url;
         Installer installer;
         quint64 serial = 0;
         QFile file;
@@ -76,12 +75,11 @@ private:
     std::map<QString, std::unique_ptr<Download>> m_downloads;
 };
 
-void LocalModelStore::Worker::start(const LocalModel &model, const QUrl &url, Installer installer, quint64 serial)
+void LocalModelStore::Worker::start(const LocalModel &model, Installer installer, quint64 serial)
 {
     auto owned = std::make_unique<Download>();
     Download *download = owned.get();
     download->model = model;
-    download->url = url;
     download->installer = std::move(installer);
     download->serial = serial;
     download->file.setFileName(partPath(modelPath(model)));
@@ -106,7 +104,7 @@ void LocalModelStore::Worker::start(const LocalModel &model, const QUrl &url, In
 void LocalModelStore::Worker::request(Download *download)
 {
     const LocalModel &model = download->model;
-    QUrl url = download->url;
+    QUrl url(model.downloadUrl);
     if (url.isEmpty()) {
         url = m_server;
         url.setPath(QStringLiteral("/%1/resolve/%2/%3")
@@ -305,15 +303,15 @@ bool LocalModelStore::isDownloading(const QString &modelId) const
     return m_downloads.contains(modelId);
 }
 
-void LocalModelStore::download(const LocalModel &model, const QUrl &url, Installer installer)
+void LocalModelStore::download(const LocalModel &model, Installer installer)
 {
     if (m_downloads.contains(model.id)) {
         return;
     }
     const quint64 serial = ++m_lastSerial;
     m_downloads.insert(model.id, serial);
-    QMetaObject::invokeMethod(m_worker, [worker = m_worker, model, url, installer = std::move(installer), serial]() mutable {
-        worker->start(model, url, std::move(installer), serial);
+    QMetaObject::invokeMethod(m_worker, [worker = m_worker, model, installer = std::move(installer), serial]() mutable {
+        worker->start(model, std::move(installer), serial);
     }, Qt::QueuedConnection);
 }
 

@@ -179,6 +179,8 @@ struct RefinementContext {
     // The prompt sentence of each built-in rule the profile switched away from
     // its level's default (RefinementRules), in the rules' order.
     QStringList changedSteps;
+    // The id of each built-in rule on for the profile at its level.
+    QStringList builtInRulesOn;
     // The text is a prompt for a coding agent: the codingAgent rule.
     bool codingAgent = false;
     // The writing profile's output language; empty keeps the spoken one.

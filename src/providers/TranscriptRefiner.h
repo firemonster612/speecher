@@ -30,6 +30,7 @@ public:
     }
     virtual std::optional<ProviderFailure> prepare(const RefinementSettings &settings,
                                                    const AccountSettings &accounts) = 0;
+    // RefinementChain calls this instead of prepare(); refiners whose readiness depends on the dictation override it.
     virtual std::optional<ProviderFailure> prepareForContext(const AppSettings &settings,
                                                             const RefinementSettings &refinement,
                                                             const RefinementContext &)

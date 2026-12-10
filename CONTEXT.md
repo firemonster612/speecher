@@ -141,7 +141,7 @@ One OAuth login (claude or codex) stored as a JSON file in CLI Proxy API's auth 
 _Avoid_: Proxy token, cliproxy key
 
 **Service**:
-Something that turns speech into text or cleans text up: ChatGPT, Claude, Quick Cleanup, This computer (a Local Model for speech, a Local Runner for refinement), a Cloud Speech Service, or one of Your servers. Services that need an account or connection are set up in their panel on the Models page.
+Something that turns speech into text or cleans text up: ChatGPT, Claude, Quick cleanup, This computer (a Local Model for speech, a Local Runner for refinement), a Cloud Speech Service, or one of Your servers. Services that need an account or connection are set up in their panel on the Models page.
 _Avoid_: Provider (in the UI), backend, engine
 
 **Service Order**:
