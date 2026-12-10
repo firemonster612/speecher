@@ -89,7 +89,7 @@ ClientWindow {
                             if (item === old) { stack.forceActiveFocus(); break }
                         old.z = 0
                         old.showing = false
-                        leave.createObject(old, { page: old, travel: travel })
+                        leave.createObject(old, { page: old, travel: travel, faded: () => stack._putAway(old) })
                         if (!leaving) { page.opacity = 0; page.y = travel }
                         arrive.page = page
                         arrive.start()
@@ -111,6 +111,9 @@ ClientWindow {
                         id: leaving
                         required property Page page
                         required property real travel
+                        // Called once the page has faded out, unless it showed again
+                        // first.
+                        required property var faded
                         anchors.fill: parent
                         // Over its overlay too.
                         z: 2
@@ -119,7 +122,7 @@ ClientWindow {
                             running: true
                             Ease { target: leaving.page; property: "opacity"; to: 0; duration: Theme.fast; curve: Theme.easeIn }
                             Ease { target: leaving.page; property: "y"; to: -leaving.travel / 2; curve: Theme.easeIn }
-                            onFinished: { stack._putAway(leaving.page); leaving.destroy() }
+                            onFinished: { leaving.faded(); leaving.destroy() }
                         }
                         Connections {
                             target: leaving.page
