@@ -182,6 +182,10 @@ private:
         // its turn.
         std::optional<Request> writing;
         std::optional<Request> waiting;
+        // Counts the writes the keyring was asked for, so an answer that
+        // comes after its timeout can tell whether a newer write follows it
+        // (keyringTookLate).
+        quint64 keyringWrites = 0;
         // The count of settings file saves (SettingsFile::saves) at which the
         // file holds its last change of what it says about the secret:
         // nothing of that change counts as stored before.
@@ -250,7 +254,7 @@ private:
     void queue(Secret secret, Request request);
     void saveUnreadCloudKeys();
     void writeNext(Secret secret);
-    void keyringTookLate(Secret secret, const QString &value);
+    void keyringTookLate(Secret secret, quint64 write, const QString &value);
     FileSays fileSays(Secret secret) const;
     bool say(Secret secret, const FileSays &says);
     void hide(Secret secret);

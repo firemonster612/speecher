@@ -405,8 +405,8 @@ void SecretStore::writeNext(Secret secret)
         deleteKeyringEntry(secret, finish);
     } else {
         askKeyring(this, KeyringRequest::Write, secret, request.value, finish,
-                   [this, secret, value = request.value](const KeyringAnswer &answer) {
-                       if (answer.ok) keyringTookLate(secret, value);
+                   [this, secret, write = ++entry.keyringWrites, value = request.value](const KeyringAnswer &answer) {
+                       if (answer.ok) keyringTookLate(secret, write, value);
                    });
     }
 }
@@ -415,10 +415,12 @@ void SecretStore::writeNext(Secret secret)
 // wallet does that first asks the person to create or unlock it. The copy the
 // settings file kept meanwhile (keep) goes, now the keyring holds the key. An
 // entry the store no longer looks up, a key cleared meanwhile, goes from the
-// keyring. A newer request under way decides both for itself.
-void SecretStore::keyringTookLate(Secret secret, const QString &value)
+// keyring. Only the secret's last write to the keyring counts, the keyring
+// taking them in the order asked: after an older one it holds a value a
+// newer one is about to replace. A request under way decides for itself.
+void SecretStore::keyringTookLate(Secret secret, quint64 write, const QString &value)
 {
-    if (state(secret).newest() || !writeRefusal().isEmpty()) {
+    if (write != state(secret).keyringWrites || state(secret).newest() || !writeRefusal().isEmpty()) {
         return;
     }
     if (settingsFallback(secret) == value) {
@@ -733,17 +735,14 @@ void SecretStore::askKeyring(const QObject *context, KeyringRequest request, Sec
             tell({false, {}, job->errorString()});
         }
     });
-    QTimer::singleShot(keyringTimeoutMs, context, [answered, done] {
+    // Tests that a write the keyring takes after the timeout still counts:
+    // the timeout answers at once, before the keyring can.
+    const bool timesOutFirst = request == KeyringRequest::Write && QStandardPaths::isTestModeEnabled()
+        && qEnvironmentVariableIntValue("SPEECHER_TEST_KEYRING_WRITE_ANSWERS_LATE") == 1;
+    QTimer::singleShot(timesOutFirst ? 0 : keyringTimeoutMs, context, [answered, done] {
         if (!std::exchange(*answered, true)) done({false, {}, QStringLiteral("Desktop keyring request timed out")});
     });
-    // Tests that a write the keyring takes after the timeout still counts.
-    const int delay = request == KeyringRequest::Write && QStandardPaths::isTestModeEnabled()
-        ? qEnvironmentVariableIntValue("SPEECHER_TEST_KEYRING_WRITE_DELAY_MS") : 0;
-    if (delay > 0) {
-        QTimer::singleShot(delay, job, [job] { job->start(); });
-    } else {
-        job->start();
-    }
+    job->start();
 #else
     Q_UNUSED(secret);
     Q_UNUSED(value);
