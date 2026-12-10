@@ -6991,7 +6991,17 @@ private slots:
         QCOMPARE(focusBreak(view, QStringLiteral("Delete, deleted")), QString());
         // Focus goes on to a row once the list has laid out without the
         // deleted one, which a slow machine has not done by now.
-        QTRY_VERIFY(entryOf(main->activeFocusItem()) > 0 && insideView(main->activeFocusItem(), view));
+        const auto focusPlace = [&] {
+            QQuickItem *focused = main->activeFocusItem();
+            QQuickItem *row = rowOf(focused, QStringLiteral("historyRow_"));
+            const auto top = [view](QQuickItem *item) { return item ? QString::number(item->mapToItem(view, QPointF()).y()) : QStringLiteral("none"); };
+            return QStringLiteral("focus on %1 at %2 (height %3), in row %4 at %5, current index %6, list at %7 of %8, view height %9")
+                .arg(focused ? QString::fromLatin1(focused->metaObject()->className()) + QLatin1Char(' ') + focused->objectName() : QStringLiteral("nothing"),
+                     top(focused), QString::number(focused ? focused->height() : 0), row ? row->objectName() : QStringLiteral("none"), top(row),
+                     view->property("currentIndex").toString(), view->property("contentY").toString(),
+                     view->property("contentHeight").toString(), QString::number(view->height()));
+        };
+        QTRY_VERIFY2(entryOf(main->activeFocusItem()) > 0 && insideView(main->activeFocusItem(), view), qPrintable(focusPlace()));
         // A new search lists other entries, taking the focused row away.
         QVERIFY(scrollAway(view));
         QVERIFY(entryOf(main->activeFocusItem()) > 0);
