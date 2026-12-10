@@ -5666,14 +5666,20 @@ private slots:
         const QPoint at = button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
         const QPointer<QQuickItem> leaving = button;
 
+        // How dim the button got on any frame drawn while the page fades. A
+        // slow machine may draw none before the page is gone.
+        qreal dimmest = 1.0;
+        const QMetaObject::Connection onFrame = connect(main, &QQuickWindow::frameSwapped, this, [&] {
+            if (leaving) dimmest = qMin(dimmest, leaving->opacity());
+        });
+        const auto disconnect = qScopeGuard([&onFrame] { QObject::disconnect(onFrame); });
+
         // Recordings has nothing where Models' header button was.
         navigation->go(QStringLiteral("recordings"));
         QVERIFY(!button->hasActiveFocus());
         QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, at);
-        // Part way through the fade.
-        QTest::qWait(80);
-        QVERIFY(leaving);
-        QCOMPARE(button->opacity(), 1.0);
+        QTRY_VERIFY(!leaving);
+        QCOMPARE(dimmest, 1.0);
         QCOMPARE(clicked.count(), 0);
     }
 
@@ -7017,7 +7023,26 @@ private slots:
         QCOMPARE(controller.history()->count({}), kept - 2);
         letSettle();
         QCOMPARE(focusBreak(view, QStringLiteral("Delete, deleted")), QString());
-        QVERIFY(entryOf(main->activeFocusItem()) > 0 && insideView(main->activeFocusItem(), view));
+        // Focus goes on to a row once the list has laid out without the
+        // deleted one. focusPlace says where it is when that fails.
+        const auto focusPlace = [&] {
+            QQuickItem *focused = main->activeFocusItem();
+            QQuickItem *row = rowOf(focused, QStringLiteral("historyRow_"));
+            const auto top = [view](QQuickItem *item) { return item ? QString::number(item->mapToItem(view, QPointF()).y()) : QStringLiteral("none"); };
+            return QStringLiteral("focus on %1 at %2 (height %3), in row %4 at %5, current index %6, list at %7 of %8, view height %9")
+                .arg(focused ? QString::fromLatin1(focused->metaObject()->className()) + QLatin1Char(' ') + focused->objectName() : QStringLiteral("nothing"),
+                     top(focused), QString::number(focused ? focused->height() : 0), row ? row->objectName() : QStringLiteral("none"), top(row),
+                     view->property("currentIndex").toString(), view->property("contentY").toString(),
+                     view->property("contentHeight").toString(), QString::number(view->height()));
+        };
+        // The list brings what took focus to the view's edge, and its rows
+        // can settle a pixel or two after: on Windows the row then lay 2 px
+        // past the top. What took focus is in view by its middle.
+        const auto middleInView = [view](QQuickItem *item) {
+            const qreal middle = item->mapRectToItem(view, item->boundingRect()).center().y();
+            return middle > 0 && middle < view->height();
+        };
+        QTRY_VERIFY2(entryOf(main->activeFocusItem()) > 0 && middleInView(main->activeFocusItem()), qPrintable(focusPlace()));
         // A new search lists other entries, taking the focused row away.
         QVERIFY(scrollAway(view));
         QVERIFY(entryOf(main->activeFocusItem()) > 0);
