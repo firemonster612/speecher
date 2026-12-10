@@ -60,7 +60,7 @@ FocusScope {
     })))
     // Models' services, opening their panels, and every model of its
     // catalog, landing on its row (service:<group>, model:<job>/<service>/<model>).
-    readonly property var _models: shown ? ModelText.searchEntries() : []
+    readonly property var _models: shown ? ModelsCatalog.searchEntries() : []
     // How many results are pages and settings: Search History is an offer
     // to look elsewhere, not a match, so it is never counted.
     readonly property int _matches: results.filter(r => r.type !== "history").length

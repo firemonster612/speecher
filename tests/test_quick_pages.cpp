@@ -4,6 +4,7 @@
 // animation stays inside its bar.
 #include "common/service_order_rows.h"
 #include "common/test_doubles.h"
+#include "common/test_http.h"
 #include "common/test_quick_windows.h"
 #include "common/test_suites.h"
 #include "common/apps_fixtures.h"
@@ -15,17 +16,21 @@
 #include "platform/GlobalShortcutBinder.h"
 #include "app/TrayIcon.h"
 #include "platform/GlobalShortcutBinder.h"
+#include "core/SecretStore.h"
 #include "core/SettingsStore.h"
 #include "core/SeenApps.h"
 #include "core/Target.h"
+#include "core/settings/SettingsKeys.h"
 #include "core/settings/SpokenLanguages.h"
 #include "core/history/HistoryStore.h"
 #include "dictation/DictationSession.h"
 #include "dictation/PopupPresentation.h"
 #include "dictation/SelectionEditPresentation.h"
+#include "frontend/quick/host/QuickAccounts.h"
 #include "frontend/quick/host/QuickApps.h"
 #include "frontend/quick/host/QuickFrontEnd.h"
 #include "frontend/quick/host/QuickHistory.h"
+#include "frontend/quick/host/QuickModels.h"
 #include "frontend/quick/host/QuickRecording.h"
 #include "frontend/quick/host/QuickSettings.h"
 #include "frontend/quick/host/QuickSystem.h"
@@ -514,6 +519,33 @@ qreal wheelBy(QQuickWindow *window, QQuickItem *view, qreal distance)
     return view->property("contentY").toReal() - from;
 }
 
+// Scrolls the view item is in so its middle is in the middle of the view,
+// as far as the view goes, then clicks there in window as a person does.
+void clickInView(QQuickWindow *window, QQuickItem *item)
+{
+    QVERIFY(item && item->isVisible());
+    for (QQuickItem *p = item->parentItem(); p; p = p->parentItem()) {
+        if (p->inherits("QQuickFlickable")) {
+            const auto *content = p->property("contentItem").value<QQuickItem *>();
+            const qreal origin = p->property("originY").toReal();
+            const qreal end = std::max(origin, origin + p->property("contentHeight").toReal() - p->height());
+            const qreal y = item->mapToItem(content, QPointF(0, item->height() / 2)).y();
+            p->setProperty("contentY", std::clamp(y - p->height() / 2, origin, end));
+            break;
+        }
+    }
+    letSettle();
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+}
+
+// Types text into window a key at a time, as a person does.
+void typeKeys(QWindow *window, const char *text)
+{
+    for (const char *key = text; *key; ++key) {
+        QTest::keyClick(window, *key);
+    }
+}
+
 // Turns a mouse wheel notches at the scene point at in window, down for a
 // positive count, then waits for what it moves to settle.
 void wheelAt(QQuickWindow *window, QPointF at, int notches)
@@ -586,6 +618,37 @@ QQuickItem *openServicePanel(QQuickWindow *main, QuickNavigation *navigation, co
         return panel && panel->property("shown").toBool();
     });
     return shown ? panel : nullptr;
+}
+
+// The cloud speech service id as window's Models lists it.
+QVariantMap cloudService(QQuickWindow *window, const QString &id)
+{
+    auto *models = qmlEngine(window)->singletonInstance<QuickModels *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Models"));
+    for (const QVariant &service : models->cloudServices()) {
+        if (service.toMap().value(QStringLiteral("id")).toString() == id) {
+            return service.toMap();
+        }
+    }
+    return {};
+}
+
+// Saves a key for a cloud service through window's Accounts, as its key
+// field does, and says whether Models came to have it.
+bool saveCloudKey(QQuickWindow *window, const QString &id)
+{
+    auto *accounts = qmlEngine(window)->singletonInstance<QuickAccounts *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Accounts"));
+    accounts->saveCloudKey(id, QStringLiteral("key-") + id);
+    return QTest::qWaitFor([&] { return cloudService(window, id).value(QStringLiteral("keySaved")).toBool(); });
+}
+
+// The ids of a Menu's items.
+QStringList menuIds(QObject *menu)
+{
+    QStringList ids;
+    for (const QVariant &item : menu->property("items").value<QJSValue>().toVariant().toList()) {
+        ids.append(item.toMap().value(QStringLiteral("id")).toString());
+    }
+    return ids;
 }
 
 // This platform, but a Recording's microphone and system audio are fakes
@@ -2152,6 +2215,41 @@ private slots:
         QVERIFY(!icons.contains(QStringLiteral("arrow-down")));
     }
 
+    // In a build that runs no local speech models, This computer's speech
+    // group says so and offers no Set up, which couldn't change it (REAL-13).
+    void thisComputerOffersNoSetUpItCantDo()
+    {
+#ifdef SPEECHER_WITH_LOCAL_SPEECH
+        QSKIP("This build runs local speech models.");
+#endif
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("models"));
+        QQuickItem *group = nullptr;
+        QTRY_VERIFY((group = findItem(main->contentItem(), QStringLiteral("modelGroup_computer"))));
+        QCOMPARE(group->property("role").toString(), QStringLiteral("speech"));
+        letSettle();
+        QStringList shown;
+        QList<QQuickItem *> items{group};
+        while (!items.isEmpty()) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            if (item->isVisible() && item->property("text").isValid()) {
+                shown += item->property("text").toString();
+            }
+        }
+        QVERIFY2(shown.contains(QStringLiteral("This build of Speecher can't run local models.")), qPrintable(shown.join(u'|')));
+        QQuickItem *setUp = findItem(group, QStringLiteral("groupSetUp_computer"));
+        QVERIFY(setUp);
+        QVERIFY(!setUp->isVisible());
+    }
+
     // A toast with a button stays twice as long as a plain one, so there is
     // time to press it.
     void aToastWithAButtonStaysLonger()
@@ -3314,6 +3412,1076 @@ private slots:
         QCOMPARE(panel->property("title").toString(), QStringLiteral("Your server"));
         QTRY_VERIFY(schemaRow(panel, QStringLiteral("speechEndpointUrl")));
         QCOMPARE(navigation->current(), QStringLiteral("models"));
+    }
+
+    // Speech to text offers the cloud services through Add a service: those
+    // not added, by name, then Your own server. Choosing one opens its
+    // panel, which says a key adds it and waits in the key field; saving a
+    // key adds its group among the others, and Test connection says what it
+    // found. During setup's draft its panel offers no Remove.
+    void cloudServicesAreAddedOnModels_data() { themes(); }
+    void cloudServicesAreAddedOnModels()
+    {
+        QFETCH(QString, theme);
+        test::FakeServer server;
+        server.route("GET /openai/v1/models", test::httpResponse("200 OK", "application/json",
+                                                                 "{\"data\":[{\"id\":\"whisper-large-v3\"}]}"));
+        server.route("GET /openai/v1/models", test::httpResponse("401 Unauthorized", "application/json", "{}"));
+        server.route("GET /openai/v1/models", test::httpResponse("404 Not Found", "application/json", "{}"));
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("themeControl"), theme);
+        settings.set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("claude")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        const QString groq = QStringLiteral("groq");
+        const auto item = [main](const QString &name) { return findItem(main->contentItem(), name); };
+        // A group in Speech to text's catalog.
+        const auto speechGroup = [&item](const QString &id) { return findItem(item(QStringLiteral("speechView")), QStringLiteral("modelGroup_") + id); };
+        const auto y = [](QQuickItem *at) { return at->mapToScene(QPointF()).y(); };
+        QObject *menu = nullptr;
+        QQuickItem *panel = nullptr;
+        // Presses Test connection and waits for its verdict, its words and
+        // tone.
+        const auto check = [&item] {
+            QMetaObject::invokeMethod(item(QStringLiteral("cloudTestButton")), "clicked");
+            QQuickItem *status = item(QStringLiteral("cloudTestStatus"));
+            // It may answer before the busy state is seen.
+            std::ignore = QTest::qWaitFor([status] { return status->property("busy").toBool(); }, 1000);
+            std::ignore = QTest::qWaitFor([status] { return !status->property("busy").toBool(); });
+            return std::pair{status->property("text").toString(), status->property("tone").toString()};
+        };
+
+        runSteps({
+            {QStringLiteral("cloud none added"), [&] {
+                 navigation->go(QStringLiteral("models"));
+                 QTRY_VERIFY(item(QStringLiteral("addServiceCard")));
+                 QVERIFY(!item(QStringLiteral("modelGroup_groq")));
+             }},
+            {QStringLiteral("cloud add a service"), [&] {
+                 QMetaObject::invokeMethod(item(QStringLiteral("addService")), "clicked");
+                 QTRY_VERIFY((menu = item(QStringLiteral("addService"))->findChild<QObject *>(QStringLiteral("addServiceMenu"))) && menu->property("opened").toBool());
+                 QCOMPARE(menuIds(menu), (QStringList{"assemblyai", "azure-openai", "azure-speech", "cohere", "deepgram", "deepinfra",
+                                                      "elevenlabs", "gemini", "groq", "mistral", "openai-api", "openrouter",
+                                                      "speechmatics", "together", "xai", "servers"}));
+             }},
+            // The menu scrolls, so the rest of the services show too.
+            {QStringLiteral("cloud add a service scrolled"), [&] {
+                 auto *list = menu->property("contentItem").value<QQuickItem *>();
+                 QVERIFY(list);
+                 list->setProperty("contentY", (list->property("contentHeight").toReal() - list->height()) / 2);
+             }},
+            {QStringLiteral("cloud add a service at its end"), [&] {
+                 QVERIFY(QMetaObject::invokeMethod(menu->property("contentItem").value<QQuickItem *>(), "positionViewAtEnd"));
+             }},
+            {QStringLiteral("cloud panel not added"), [&] {
+                 QVERIFY(QMetaObject::invokeMethod(menu, "_pick", Q_ARG(QVariant, QVariant(int(menuIds(menu).indexOf(groq))))));
+                 QTRY_VERIFY((panel = item(QStringLiteral("servicePanel"))) && panel->property("shown").toBool());
+                 QCOMPARE(panel->property("title").toString(), QStringLiteral("Groq"));
+                 QTRY_VERIFY(findItem(panel, QStringLiteral("cloudKeyAdds"))->isVisible());
+                 QTRY_VERIFY(findItem(panel, QStringLiteral("cloudKeyField"))->hasActiveFocus());
+                 QVERIFY(!cloudService(main, groq).value(QStringLiteral("added")).toBool());
+             }},
+            {QStringLiteral("cloud a key adds it"), [&] {
+                 QQuickItem *field = findItem(panel, QStringLiteral("cloudKeyField"));
+                 field->setProperty("text", QStringLiteral("gsk_test"));
+                 QMetaObject::invokeMethod(field, "editingFinished");
+                 QTRY_VERIFY(cloudService(main, groq).value(QStringLiteral("keySaved")).toBool());
+                 QTRY_COMPARE(field->property("text").toString(), QString());
+                 QTRY_VERIFY(!findItem(panel, QStringLiteral("cloudKeyAdds"))->isVisible());
+                 QTRY_VERIFY(item(QStringLiteral("modelGroup_groq")));
+             }},
+            {QStringLiteral("cloud checked"), [&] {
+                 settings.setCloudAddress(groq, server.origin());
+                 QTRY_VERIFY(item(QStringLiteral("cloudTestButton"))->property("enabled").toBool());
+                 QCOMPARE(check(), (std::pair{QStringLiteral("Connected. Models available: 1."), QStringLiteral("positive")}));
+                 // A failure reads in words: one sentence in the Connection
+                 // row, a few words in the group's heading and the panel's.
+                 const auto heading = [&] {
+                     return std::pair{speechGroup(groq)->property("groupState").value<QJSValue>().property(QStringLiteral("text")).toString(),
+                                      panel->property("status").toString()};
+                 };
+                 QCOMPARE(check(), (std::pair{QStringLiteral("Groq refused the API key. Check the key, or make a new one."),
+                                              QStringLiteral("negative")}));
+                 QCOMPARE(heading(), (std::pair{QStringLiteral("Key refused"), QStringLiteral("Key refused")}));
+                 QCOMPARE(check(), (std::pair{QStringLiteral("Groq has nothing at this address (HTTP 404). Check the server address."),
+                                              QStringLiteral("negative")}));
+                 QCOMPARE(heading(), (std::pair{QStringLiteral("Connection failed"), QStringLiteral("Connection failed")}));
+                 // Nothing listens on port 1.
+                 settings.setCloudAddress(groq, QStringLiteral("http://127.0.0.1:1"));
+                 QTRY_VERIFY(item(QStringLiteral("cloudTestButton"))->property("enabled").toBool());
+                 QCOMPARE(check(), (std::pair{QStringLiteral("Speecher couldn't reach Groq. Check your internet connection and the server address."),
+                                              QStringLiteral("negative")}));
+                 QCOMPARE(heading(), (std::pair{QStringLiteral("Connection failed"), QStringLiteral("Connection failed")}));
+             }},
+            // Remove's question comes into view in the short window.
+            {QStringLiteral("cloud remove asks"), [&] {
+                 main->setProperty("captureHeight", 640);
+                 main->resize(1100, 640);
+                 letSettle();
+                 clickInView(main, item(QStringLiteral("cloudRemove")));
+                 QTRY_VERIFY(item(QStringLiteral("cloudRemoveConfirm"))->property("open").toBool());
+             }},
+            {QStringLiteral("cloud three added"), [&] {
+                 QMetaObject::invokeMethod(panel, "close");
+                 QVERIFY(saveCloudKey(main, QStringLiteral("deepgram")));
+                 QVERIFY(saveCloudKey(main, QStringLiteral("elevenlabs")));
+                 QQuickItem *deepgram = nullptr;
+                 QTRY_VERIFY((deepgram = speechGroup(QStringLiteral("deepgram"))) && speechGroup(QStringLiteral("elevenlabs")));
+                 // By name, after This computer and before Your server, once
+                 // the catalog has laid the new groups out.
+                 QTRY_VERIFY(y(speechGroup(QStringLiteral("computer"))) < y(deepgram));
+                 QTRY_VERIFY(y(deepgram) < y(speechGroup(QStringLiteral("elevenlabs"))));
+                 QTRY_VERIFY(y(speechGroup(QStringLiteral("elevenlabs"))) < y(speechGroup(groq)));
+                 QTRY_VERIFY(y(speechGroup(groq)) < y(speechGroup(QStringLiteral("servers"))));
+                 // More speech services sits directly before Your server.
+                 QVERIFY(y(speechGroup(groq)) < y(item(QStringLiteral("addServiceCard"))));
+                 QVERIFY(y(item(QStringLiteral("addServiceCard"))) < y(speechGroup(QStringLiteral("servers"))));
+                 // Cleanup lists none of them: they are speech only.
+                 QVERIFY(!findItem(item(QStringLiteral("refinementView")), QStringLiteral("modelGroup_groq")));
+                 QVERIFY(findItem(item(QStringLiteral("refinementView")), QStringLiteral("modelGroup_cliproxy")));
+                 // The new group made the card again, and its menu.
+                 QMetaObject::invokeMethod(item(QStringLiteral("addService")), "clicked");
+                 QTRY_VERIFY((menu = item(QStringLiteral("addService"))->findChild<QObject *>(QStringLiteral("addServiceMenu"))) && menu->property("opened").toBool());
+                 QVERIFY(!menuIds(menu).contains(groq) && !menuIds(menu).contains(QStringLiteral("deepgram")));
+                 QMetaObject::invokeMethod(menu, "close");
+             }},
+            // Each group's rows share one layout at a narrow width too.
+            {QStringLiteral("cloud three added narrow"), [main] { main->setProperty("captureWidth", 900); }},
+            {QStringLiteral("cloud several added"), [&] {
+                 for (const char *id : {"xai", "speechmatics", "azure-speech", "openrouter"}) {
+                     QVERIFY(saveCloudKey(main, QLatin1String(id)));
+                 }
+                 QTRY_VERIFY(speechGroup(QStringLiteral("openrouter")));
+             }},
+            {QStringLiteral("cloud narrow window"), [main] { main->setProperty("captureWidth", 900); }},
+            // Your server's error beside Test connection, nothing under it.
+            {QStringLiteral("cloud your server unreachable"), [&] {
+                 settings.set(QStringLiteral("speechEndpointUrl"), QStringLiteral("http://127.0.0.1:1"));
+                 QVERIFY((panel = openServicePanel(main, navigation, QStringLiteral("servers"))));
+                 QQuickItem *button = nullptr;
+                 QTRY_VERIFY((button = item(QStringLiteral("speechEndpointTestButton"))) && button->isVisible());
+                 letSettle();
+                 clickInView(main, button);
+                 QTRY_VERIFY(item(QStringLiteral("speechEndpointStatus"))->property("text").toString().startsWith(QStringLiteral("Could not reach")));
+             }},
+            {QStringLiteral("cloud panel during setup"), [&] {
+                 auto *shown = qmlEngine(main)->singletonInstance<QuickSettings *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Settings"));
+                 shown->startDraft({QStringLiteral("speechServices")});
+                 QVERIFY((panel = openServicePanel(main, navigation, groq)));
+                 QTRY_VERIFY(findItem(panel, QStringLiteral("cloudRemoveAfterSetup"))->isVisible());
+             }},
+            // A search for a service by what else people call it, its
+            // results with the company's mark.
+            {QStringLiteral("cloud search grok"), [&] {
+                 QTest::keyClick(main, Qt::Key_K, Qt::ControlModifier);
+                 auto *search = main->findChild<QObject *>(QStringLiteral("searchPalette"));
+                 QTRY_VERIFY(search->property("shown").toBool());
+                 typeKeys(main, "grok");
+                 QTRY_COMPARE(search->property("query").toString(), QStringLiteral("grok"));
+             }},
+        }, main);
+    }
+
+    // Add a service's list cuts a company's mark at its edge as it cuts the
+    // row's words: once the wheel takes a mark wholly out of view, nothing
+    // around the menu shows it.
+    void aMarkScrolledOutOfAddAServiceIsCutAtItsEdge()
+    {
+        ApplicationController controller(true);
+        QuickSettings(&controller).set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("claude")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("models"));
+        QQuickItem *add = nullptr;
+        QTRY_VERIFY((add = findItem(main->contentItem(), QStringLiteral("addService"))));
+        QMetaObject::invokeMethod(add, "clicked");
+        QObject *menu = nullptr;
+        QTRY_VERIFY((menu = add->findChild<QObject *>(QStringLiteral("addServiceMenu"))) && menu->property("opened").toBool());
+        letSettle();
+        auto *list = menu->property("contentItem").value<QQuickItem *>();
+        auto *surface = menu->property("background").value<QQuickItem *>();
+        QVERIFY(list && surface);
+        const QRect box = surface->mapRectToScene(surface->boundingRect()).toAlignedRect();
+        // Whether a mark lies wholly above the list's top, as none can
+        // before it scrolls.
+        const auto markAbove = [list] {
+            QList<QQuickItem *> items{list->property("contentItem").value<QQuickItem *>()};
+            for (int i = 0; i < items.size(); ++i) {
+                items += items[i]->childItems();
+                if (items[i]->isVisible() && !items[i]->property("_brand").toList().isEmpty()
+                    && items[i]->mapRectToItem(list, items[i]->boundingRect()).bottom() < 0) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        QVERIFY(!markAbove());
+        const QImage before = main->grabWindow();
+        const QPointF over = list->mapToScene({list->width() / 2, list->height() / 2});
+        for (int notch = 0; notch < 20 && !markAbove(); ++notch) {
+            QWheelEvent wheel(over, main->mapToGlobal(over), {}, {0, -120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QGuiApplication::sendEvent(main, &wheel);
+            letSettle();
+        }
+        QVERIFY(markAbove());
+        // Around the menu, as far as a row's mark could reach past it, the
+        // window shows what it did before the list scrolled.
+        const QImage after = main->grabWindow();
+        QCOMPARE(after.size(), before.size());
+        const qreal ratio = after.devicePixelRatio();
+        const QRect around = box.adjusted(0, -80, 0, 80);
+        int stray = 0;
+        for (int y = std::max(0, int(around.top() * ratio)); y < std::min(after.height(), int(around.bottom() * ratio)); ++y) {
+            for (int x = std::max(0, int(around.left() * ratio)); x < std::min(after.width(), int(around.right() * ratio)); ++x) {
+                const QPoint at(qRound(x / ratio), qRound(y / ratio));
+                stray += !box.contains(at) && after.pixel(x, y) != before.pixel(x, y);
+            }
+        }
+        QCOMPARE(stray, 0);
+    }
+
+    // A cloud service in the order with no key reads No API key, warning
+    // while it is first, and its Fix opens its panel on the key field; an
+    // Azure service with no address says that instead, and why an address
+    // typed is refused. Its panel says so from Cleanup too.
+    void aCloudServiceWithNoKeyIsFixedInItsPanel()
+    {
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("groq"), QStringLiteral("azure-speech")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("models"));
+        // A group's state in words, and its tone.
+        const auto state = [main](const QString &group) {
+            const QJSValue value = findItem(main->contentItem(), QStringLiteral("modelGroup_") + group)
+                                       ->property("groupState").value<QJSValue>();
+            return std::pair{value.property(QStringLiteral("text")).toString(), value.property(QStringLiteral("tone")).toString()};
+        };
+        QTRY_VERIFY(findItem(main->contentItem(), QStringLiteral("modelGroup_azure-speech")));
+        QCOMPARE(state(QStringLiteral("groq")), (std::pair{QStringLiteral("No API key"), QStringLiteral("warning")}));
+        QCOMPARE(state(QStringLiteral("azure-speech")).first, QStringLiteral("No server address"));
+
+        QQuickItem *fix = nullptr;
+        QTRY_VERIFY((fix = findItem(main->contentItem(), QStringLiteral("speechOrderFix"))) && fix->isVisible());
+        QMetaObject::invokeMethod(fix, "clicked");
+        QQuickItem *panel = findItem(main->contentItem(), QStringLiteral("servicePanel"));
+        QTRY_VERIFY(panel->property("shown").toBool());
+        QCOMPARE(panel->property("title").toString(), QStringLiteral("Groq"));
+        QCOMPARE(panel->property("status").toString(), QStringLiteral("No API key"));
+        QTRY_VERIFY(findItem(panel, QStringLiteral("cloudKeyField"))->hasActiveFocus());
+        // Not a cloud service of its own, Groq has its address folded away.
+        QVERIFY(findItem(panel, QStringLiteral("cloudOtherAddress")));
+
+        QVERIFY(openServicePanel(main, navigation, QStringLiteral("azure-speech")));
+        QQuickItem *address = nullptr;
+        QTRY_VERIFY((address = findItem(panel, QStringLiteral("cloudAddressField"))) && address->isVisible());
+        QCOMPARE(address->property("placeholderText").toString(), QStringLiteral("https://your-resource.cognitiveservices.azure.com"));
+        QVERIFY(!findItem(panel, QStringLiteral("cloudOtherAddress")));
+        // A refused address says why in place of the help and saves
+        // nothing; a bare host is saved with https and shows so.
+        QQuickItem *addressRow = findItem(panel, QStringLiteral("cloudAddress"));
+        const QString help = addressRow->property("help").toString();
+        const auto type = [address](const QString &text) {
+            address->setProperty("text", text);
+            QMetaObject::invokeMethod(address, "editingFinished");
+        };
+        type(QStringLiteral("http://mine.cognitiveservices.azure.com"));
+        QTRY_VERIFY(addressRow->property("help").toString().startsWith(QStringLiteral("Use an https:// address.")));
+        QCOMPARE(cloudService(main, QStringLiteral("azure-speech")).value(QStringLiteral("address")).toString(), QString());
+        type(QStringLiteral("mine.cognitiveservices.azure.com"));
+        QTRY_COMPARE(address->property("text").toString(), QStringLiteral("https://mine.cognitiveservices.azure.com"));
+        QCOMPARE(addressRow->property("help").toString(), help);
+
+        // Reached from Cleanup, a speech-only service's panel opens in
+        // Speech to text, with its own state.
+        QMetaObject::invokeMethod(panel, "close");
+        QQuickItem *page = findItem(main->contentItem(), QStringLiteral("modelsPage"));
+        page->setProperty("view", QStringLiteral("refinement"));
+        QVERIFY(openServicePanel(main, navigation, QStringLiteral("groq")));
+        QCOMPARE(page->property("view").toString(), QStringLiteral("speech"));
+        QCOMPARE(panel->property("status").toString(), QStringLiteral("No API key"));
+    }
+
+    // A refused address's reason belongs to the text it was about: it goes
+    // when the text changes, and when the panel closes.
+    void aRefusedAddressSaysWhyOnlyUntilItsTextGoes()
+    {
+        ApplicationController controller(true);
+        QuickSettings(&controller).set(QStringLiteral("speechServices"),
+                                       test::serviceOrder({QStringLiteral("azure-speech")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *panel = nullptr;
+        QQuickItem *address = nullptr;
+        QQuickItem *addressRow = nullptr;
+        const auto open = [&] {
+            panel = openServicePanel(main, navigation, QStringLiteral("azure-speech"));
+            return panel && (address = findItem(panel, QStringLiteral("cloudAddressField"))) && address->isVisible()
+                && (addressRow = findItem(panel, QStringLiteral("cloudAddress")));
+        };
+        const auto type = [&](const QString &text) {
+            address->setProperty("text", text);
+            QMetaObject::invokeMethod(address, "editingFinished");
+        };
+        const auto refused = [&] { return addressRow->property("help").toString().startsWith(QStringLiteral("Use an https://")); };
+        QTRY_VERIFY(open());
+        const QString help = addressRow->property("help").toString();
+
+        type(QStringLiteral("http://mine.cognitiveservices.azure.com"));
+        QTRY_VERIFY(refused());
+        address->setProperty("text", QStringLiteral("https://mine"));
+        QCOMPARE(addressRow->property("help").toString(), help);
+
+        type(QStringLiteral("http://mine.cognitiveservices.azure.com"));
+        QTRY_VERIFY(refused());
+        QMetaObject::invokeMethod(panel, "close");
+        QTRY_VERIFY(!panel->property("shown").toBool());
+        QTRY_VERIFY(open());
+        QCOMPARE(addressRow->property("help").toString(), help);
+    }
+
+    // A real press on a cloud service's panel (its key field, Test
+    // connection, the address disclosure, Remove and its Cancel) reaches only
+    // what was pressed: Models under the panel sees none of it. A press on an
+    // entry of Add a service opens that service's panel and nothing else.
+    void pressesOnACloudPanelReachNothingUnderIt()
+    {
+        const QString groq = QStringLiteral("groq");
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("speechServices"), test::serviceOrder({groq}));
+        // Nothing listens on port 1, so Test connection fails here.
+        QCOMPARE(settings.setCloudAddress(groq, QStringLiteral("http://127.0.0.1:1")), QString());
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QVERIFY(saveCloudKey(main, groq));
+        QQuickItem *panel = openServicePanel(main, navigation, groq);
+        QVERIFY(panel);
+        QQuickItem *page = findItem(main->contentItem(), QStringLiteral("modelsPage"));
+        QVERIFY(page);
+        const std::unique_ptr<QQuickItem> probe = tapProbe(panel);
+        QVERIFY(probe);
+        const auto order = [&controller] { return controller.settings()->snapshot().speech.services.order; };
+        const QStringList before = order();
+        letSettle();
+        // Presses item at its middle, scrolled into the panel's view, and
+        // checks the page under the panel saw none of it.
+        const auto press = [&](QQuickItem *item) {
+            clickInView(main, item);
+            QTest::qWait(150);
+            QCOMPARE(probe->property("taps").toInt(), 0);
+            QVERIFY(panel->property("shown").toBool());
+            QCOMPARE(page->property("view").toString(), QStringLiteral("speech"));
+        };
+
+        QQuickItem *key = findItem(panel, QStringLiteral("cloudKeyField"));
+        press(key);
+        QTRY_VERIFY(key->hasActiveFocus());
+
+        QQuickItem *status = findItem(panel, QStringLiteral("cloudTestStatus"));
+        press(findItem(panel, QStringLiteral("cloudTestButton")));
+        QTRY_COMPARE(status->property("tone").toString(), QStringLiteral("negative"));
+
+        auto *disclosure = findItem(panel, QStringLiteral("cloudOtherAddress"));
+        QVERIFY(disclosure && disclosure->property("open").toBool());
+        press(disclosure->childItems().first());
+        QTRY_VERIFY(!disclosure->property("open").toBool());
+
+        press(findItem(panel, QStringLiteral("cloudRemove")));
+        QQuickItem *confirm = findItem(panel, QStringLiteral("cloudRemoveConfirm"));
+        QTRY_VERIFY(confirm->property("open").toBool());
+        letSettle();
+        QQuickItem *cancel = nullptr;
+        const std::function<void(QQuickItem *)> findCancel = [&](QQuickItem *item) {
+            for (QQuickItem *child : item->childItems()) {
+                if (!cancel && child->isVisible() && child->property("text").toString() == QLatin1String("Cancel")) {
+                    cancel = child;
+                }
+                findCancel(child);
+            }
+        };
+        findCancel(confirm);
+        press(cancel);
+        QTRY_VERIFY(!confirm->property("open").toBool());
+        QVERIFY(cloudService(main, groq).value(QStringLiteral("keySaved")).toBool());
+        QCOMPARE(order(), before);
+
+        QMetaObject::invokeMethod(panel, "close");
+        QTRY_VERIFY(!panel->property("shown").toBool());
+        QQuickItem *add = findItem(main->contentItem(), QStringLiteral("addService"));
+        QVERIFY(add);
+        QMetaObject::invokeMethod(add, "clicked");
+        QObject *menu = nullptr;
+        QTRY_VERIFY((menu = add->findChild<QObject *>(QStringLiteral("addServiceMenu"))) && menu->property("opened").toBool());
+        QQuickItem *overlay = nullptr;
+        for (QQuickItem *child : main->contentItem()->childItems()) {
+            if (child->inherits("QQuickOverlay")) {
+                overlay = child;
+            }
+        }
+        QVERIFY(overlay);
+        const std::unique_ptr<QQuickItem> underMenu = tapProbe(overlay);
+        QVERIFY(underMenu);
+        auto *list = menu->property("contentItem").value<QQuickItem *>();
+        QVERIFY(list);
+        const int deepgram = int(menuIds(menu).indexOf(QStringLiteral("deepgram")));
+        QVERIFY(deepgram >= 0);
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, deepgram), Q_ARG(int, 1)));
+        letSettle();
+        QQuickItem *entry = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, deepgram)));
+        QVERIFY(entry && entry->isVisible());
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, entry->mapToScene(QPointF(entry->width() / 2, entry->height() / 2)).toPoint());
+        QTRY_VERIFY(panel->property("shown").toBool());
+        QCOMPARE(panel->property("title").toString(), QStringLiteral("Deepgram"));
+        QVERIFY(!menu->property("opened").toBool());
+        QCOMPARE(underMenu->property("taps").toInt(), 0);
+        QCOMPARE(probe->property("taps").toInt(), 0);
+        QCOMPARE(navigation->current(), QStringLiteral("models"));
+        QCOMPARE(page->property("view").toString(), QStringLiteral("speech"));
+        QVERIFY(!cloudService(main, QStringLiteral("deepgram")).value(QStringLiteral("added")).toBool());
+        QCOMPARE(order(), before);
+    }
+
+    // Remove service asks in place first, then deletes the key and takes
+    // the service out of the order, which keeps a service. While setup's
+    // draft is open it is not offered, as the draft would keep only the
+    // order's half.
+    void removingACloudServiceAsksFirst()
+    {
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("groq")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        auto *shown = qmlEngine(main)->singletonInstance<QuickSettings *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Settings"));
+        QVERIFY(navigation && shown);
+        QVERIFY(saveCloudKey(main, QStringLiteral("groq")));
+        shown->startDraft({QStringLiteral("speechServices")});
+        QQuickItem *panel = openServicePanel(main, navigation, QStringLiteral("groq"));
+        QVERIFY(panel);
+        QQuickItem *afterSetup = nullptr;
+        QTRY_VERIFY((afterSetup = findItem(panel, QStringLiteral("cloudRemoveAfterSetup"))) && afterSetup->isVisible());
+        QVERIFY(!findItem(panel, QStringLiteral("cloudRemove"))->isVisible());
+        shown->dropDraft();
+        QQuickItem *remove = nullptr;
+        QTRY_VERIFY((remove = findItem(panel, QStringLiteral("cloudRemove"))) && remove->isVisible());
+        QVERIFY(!afterSetup->isVisible());
+        QMetaObject::invokeMethod(remove, "clicked");
+        QQuickItem *confirm = findItem(panel, QStringLiteral("cloudRemoveConfirm"));
+        QTRY_VERIFY(confirm->property("open").toBool());
+        QVERIFY(cloudService(main, QStringLiteral("groq")).value(QStringLiteral("keySaved")).toBool());
+        QMetaObject::invokeMethod(confirm, "confirmed");
+        QTRY_VERIFY(!cloudService(main, QStringLiteral("groq")).value(QStringLiteral("added")).toBool());
+        QVERIFY(!cloudService(main, QStringLiteral("groq")).value(QStringLiteral("keySaved")).toBool());
+        const QStringList order = controller.settings()->snapshot().speech.services.order;
+        QVERIFY(!order.isEmpty() && !order.contains(QStringLiteral("groq")));
+        QTRY_VERIFY(!findItem(main->contentItem(), QStringLiteral("modelGroup_groq")));
+    }
+
+    // Remove before the keyring has answered for the keys changes nothing,
+    // and its confirmation stays open and says why.
+    void removingACloudServiceWaitsForItsKeys()
+    {
+        {
+            SettingsStore saved;
+            saved.raw().setValue(SettingsKeys::SecretsInKeyring, QStringList{QStringLiteral("cloud-speech-keys")});
+            saved.raw().sync();
+        }
+        ApplicationController controller(true);
+        QuickSettings(&controller).set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("groq")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *panel = openServicePanel(main, navigation, QStringLiteral("groq"));
+        QVERIFY(panel);
+        QQuickItem *remove = nullptr;
+        QTRY_VERIFY((remove = findItem(panel, QStringLiteral("cloudRemove"))) && remove->isVisible());
+        QVERIFY(!controller.settings()->secrets()->isSecretKnown(SecretStore::Secret::CloudSpeechKeys));
+        QMetaObject::invokeMethod(remove, "clicked");
+        QQuickItem *confirm = findItem(panel, QStringLiteral("cloudRemoveConfirm"));
+        QTRY_VERIFY(confirm->property("open").toBool());
+        QMetaObject::invokeMethod(confirm, "confirmed");
+        QVERIFY(confirm->property("open").toBool());
+        QVERIFY2(confirm->property("detail").toString().startsWith(QStringLiteral("Not cleared")),
+                 qPrintable(confirm->property("detail").toString()));
+        QCOMPARE(controller.settings()->snapshot().speech.services.order, QStringList{QStringLiteral("groq")});
+    }
+
+    // A press on the page right after a panel closes, while the panel still
+    // fades, reaches the page: Add a service opens at the first press.
+    void aPressAfterAPanelClosesReachesThePage()
+    {
+        ApplicationController controller(true);
+        QuickSettings(&controller).set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("claude")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("models"));
+        QQuickItem *add = nullptr;
+        QTRY_VERIFY((add = findItem(main->contentItem(), QStringLiteral("addService"))) && add->isVisible());
+        letSettle();
+        const auto click = [main](QQuickItem *item) {
+            QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+        };
+        const auto menuOpened = [add] {
+            const auto *menu = add->findChild<QObject *>(QStringLiteral("addServiceMenu"));
+            return menu && menu->property("opened").toBool();
+        };
+        clickInView(main, add);
+        QTRY_VERIFY(menuOpened());
+        letSettle();
+        auto *menu = add->findChild<QObject *>(QStringLiteral("addServiceMenu"));
+        auto *list = menu->property("contentItem").value<QQuickItem *>();
+        const int groq = int(menuIds(menu).indexOf(QStringLiteral("groq")));
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, groq), Q_ARG(int, 1)));
+        letSettle();
+        QQuickItem *entry = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, groq)));
+        click(entry);
+        QQuickItem *panel = findItem(main->contentItem(), QStringLiteral("servicePanel"));
+        QTRY_VERIFY(panel->property("shown").toBool());
+        letSettle();
+
+        click(findItem(panel, QStringLiteral("sidePanelClose")));
+        QVERIFY(!panel->property("shown").toBool());
+        QVERIFY2(panel->isVisible(), "the panel has faded before the press");
+        click(add);
+        QTRY_VERIFY(menuOpened());
+    }
+
+    void aPressOnWhatAClosingPanelCoversReachesThePage_data()
+    {
+        QTest::addColumn<QString>("closeBy");
+        QTest::newRow("escape") << QStringLiteral("escape");
+        QTest::newRow("close button") << QStringLiteral("close button");
+        QTest::newRow("press beside") << QStringLiteral("press beside");
+    }
+
+    // A press right after a service's panel closes, on a control of the page
+    // that a control of the sliding panel still covers, reaches the page:
+    // Use on Groq's model puts it first at the first press.
+    void aPressOnWhatAClosingPanelCoversReachesThePage()
+    {
+        QFETCH(QString, closeBy);
+        const QString groq = QStringLiteral("groq");
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("claude")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QVERIFY(saveCloudKey(main, groq));
+        // Short enough that the page scrolls Use under the panel.
+        main->resize(1100, 600);
+        QQuickItem *panel = openServicePanel(main, navigation, groq);
+        QVERIFY(panel);
+        const auto findUse = [&]() -> QQuickItem * {
+            for (QList<QQuickItem *> items{main->contentItem()}; !items.isEmpty();) {
+                QQuickItem *item = items.takeLast();
+                items += item->childItems();
+                if (item->isVisible() && item->objectName().startsWith(QLatin1String("modelRow_model:speech/groq"))) {
+                    QQuickItem *action = findItem(item, QStringLiteral("modelAction"));
+                    if (action && action->isVisible()) {
+                        return action;
+                    }
+                }
+            }
+            return nullptr;
+        };
+        QQuickItem *use = nullptr;
+        QTRY_VERIFY((use = findUse()) != nullptr);
+        // The page, which lies still under the panel, and the panel are
+        // scrolled to put Use under a control of the panel that would take a
+        // press there, the first from the top that they can bring together:
+        // where each lands differs with the fonts.
+        QQuickItem *page = findItem(main->contentItem(), QStringLiteral("modelsPage"));
+        QQuickItem *pageScroll = findItem(page, QStringLiteral("pageScroll"));
+        QQuickItem *panelView = findItem(panel, QStringLiteral("sidePanelScroll"));
+        QVERIFY(pageScroll && panelView);
+        letSettle();
+        const auto sceneRect = [](QQuickItem *item) { return item->mapRectToScene(item->boundingRect()); };
+        // Where a control of the panel shows, cut to the panel's view.
+        const auto shownAt = [&](QQuickItem *item) {
+            return panelView->isAncestorOf(item) ? sceneRect(item) & sceneRect(panelView) : sceneRect(item);
+        };
+        // Where view's scroll can go, and how much of by it can scroll.
+        const auto range = [](QQuickItem *view) {
+            const qreal top = view->property("originY").toReal();
+            return std::pair{top, std::max(top, top + view->property("contentHeight").toReal() - view->height())};
+        };
+        const auto scrollable = [&](QQuickItem *view, qreal by) {
+            const auto [top, end] = range(view);
+            const qreal from = view->property("contentY").toReal();
+            return std::clamp(from + by, top, end) - from;
+        };
+        // The panel's controls that take a press, once it has laid them out:
+        // a slow machine shows the panel before its content has a size.
+        const auto pressable = [&] {
+            QList<QQuickItem *> found = shownIn(panelView->parentItem(), [](QQuickItem *item) {
+                return item->isEnabled() && item->activeFocusOnTab() && (item->acceptedMouseButtons() & Qt::LeftButton);
+            });
+            found.removeIf([&](QQuickItem *item) { return sceneRect(item).width() < 4 || sceneRect(item).height() < 4; });
+            return found;
+        };
+        QTRY_VERIFY(panelView->property("contentHeight").toReal() > 0 && pressable().size() >= 2);
+        letSettle();
+        const QList<QQuickItem *> controls = pressable();
+        // The page is a list, whose rows above Use can turn out taller or
+        // shorter than it guessed as they are built, so Use lands elsewhere
+        // than it was scrolled to: it is measured again and brought back.
+        QQuickItem *cover = nullptr;
+        const auto pressAt = [&] { return (sceneRect(use) & shownAt(cover)).center().toPoint(); };
+        const auto covered = [&](QPoint at) { return use->contains(use->mapFromScene(at)) && cover->contains(cover->mapFromScene(at)); };
+        for (int round = 0; round < 4; ++round) {
+            QTRY_VERIFY((use = findUse()) != nullptr);
+            if (cover && covered(pressAt())) {
+                break;
+            }
+            const QRectF useFrom = sceneRect(use);
+            cover = nullptr;
+            for (QQuickItem *control : controls) {
+                const QRectF from = sceneRect(control);
+                const qreal pageBy = scrollable(pageScroll, useFrom.center().y() - from.center().y());
+                const bool inView = panelView->isAncestorOf(control);
+                const qreal panelBy = inView ? scrollable(panelView, from.center().y() - (useFrom.center().y() - pageBy)) : 0;
+                const QRectF shown = inView ? from.translated(0, -panelBy) & sceneRect(panelView) : from;
+                const QRectF both = useFrom.translated(0, -pageBy) & shown;
+                if (both.width() >= 4 && both.height() >= 4) {
+                    cover = control;
+                    pageScroll->setProperty("contentY", pageScroll->property("contentY").toReal() + pageBy);
+                    panelView->setProperty("contentY", panelView->property("contentY").toReal() + panelBy);
+                    break;
+                }
+            }
+            QVERIFY2(cover, qPrintable(QStringLiteral("none of the panel's %9 controls can lie over Use at %1,%2 %3x%4, the page scrolling %5 to %6 and the panel %7 to %8")
+                                           .arg(useFrom.x()).arg(useFrom.y()).arg(useFrom.width()).arg(useFrom.height())
+                                           .arg(range(pageScroll).first).arg(range(pageScroll).second)
+                                           .arg(range(panelView).first).arg(range(panelView).second).arg(controls.size())));
+            letSettle();
+        }
+        QTRY_VERIFY((use = findUse()) != nullptr);
+        const QPoint at = pressAt();
+        QVERIFY2(covered(at),
+                 qPrintable(QStringLiteral("Use at %1,%2 %3x%4 is not under %5 at %6,%7 %8x%9")
+                                .arg(sceneRect(use).x()).arg(sceneRect(use).y()).arg(sceneRect(use).width()).arg(sceneRect(use).height())
+                                .arg(QString::fromLatin1(cover->metaObject()->className()))
+                                .arg(shownAt(cover).x()).arg(shownAt(cover).y()).arg(shownAt(cover).width()).arg(shownAt(cover).height())));
+
+        if (closeBy == QLatin1String("escape")) {
+            QTest::keyClick(main, Qt::Key_Escape);
+        } else if (closeBy == QLatin1String("close button")) {
+            QQuickItem *close = findItem(panel, QStringLiteral("sidePanelClose"));
+            QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, close->mapToScene(QPointF(close->width() / 2, close->height() / 2)).toPoint());
+        } else {
+            QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, pageScroll->mapToScene(QPointF(40, pageScroll->height() / 2)).toPoint());
+        }
+        QVERIFY(!panel->property("shown").toBool());
+        QVERIFY2(panel->isVisible() && panel->opacity() > 0, "the panel has faded before the press");
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, at);
+        QTRY_COMPARE(controller.settings()->snapshot().speech.services.order.value(0), groq);
+        QVERIFY(!cover->hasActiveFocus());
+    }
+
+    // Remove service's question comes into the panel's view as it opens, in
+    // a window too short to show the panel whole.
+    void aCloudServicesRemoveQuestionComesIntoView()
+    {
+        const QString groq = QStringLiteral("groq");
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("speechServices"), test::serviceOrder({groq}));
+        // An address of its own opens the address rows, as the tester's did.
+        QCOMPARE(settings.setCloudAddress(groq, QStringLiteral("http://127.0.0.1:1")), QString());
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        main->resize(1100, 640);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QVERIFY(saveCloudKey(main, groq));
+        QQuickItem *panel = openServicePanel(main, navigation, groq);
+        QVERIFY(panel);
+        QQuickItem *scroll = findItem(panel, QStringLiteral("sidePanelScroll"));
+        QQuickItem *remove = nullptr;
+        QTRY_VERIFY((remove = findItem(panel, QStringLiteral("cloudRemove"))) && remove->isVisible());
+        letSettle();
+        // Scrolled to its end, as the tester's was, Remove sits at the
+        // bottom of the view and the question opens below it.
+        const qreal end = scroll->property("contentHeight").toReal() - scroll->height();
+        QVERIFY(end > 0);
+        scroll->setProperty("contentY", end);
+        letSettle();
+        QVERIFY(insideView(remove, scroll));
+        // On a desktop the question, and the Reveals around it that chase
+        // it, went on growing after the scroll had ended; here they end
+        // first. A scroll quicker than their growing stands in for that.
+        QObject *scrollTo = panel->findChild<QObject *>(QStringLiteral("sidePanelRevealScroll"));
+        QVERIFY(scrollTo);
+        scrollTo->setProperty("duration", 30);
+        // On a slow machine the Reveal around the question can go frames
+        // without moving while it still grows. One that starts its growing
+        // slowly, at each step the question takes, stands in for that.
+        QQuickItem *around = remove->parentItem();
+        while (around && !QByteArray(around->metaObject()->className()).startsWith("Reveal_QMLTYPE")) {
+            around = around->parentItem();
+        }
+        QVERIFY(around);
+        for (QObject *grow : around->findChildren<QObject *>(Qt::FindDirectChildrenOnly)) {
+            if (QByteArray(grow->metaObject()->className()).startsWith("Grow_QMLTYPE")) {
+                grow->setProperty("duration", 600);
+                grow->property("animation").value<QObject *>()->setProperty("curve", QVariantList{1, 0, 1, 0, 1, 1});
+            }
+        }
+        QTest::mouseClick(main, Qt::LeftButton, Qt::NoModifier, remove->mapToScene(QPointF(remove->width() / 2, remove->height() / 2)).toPoint());
+        QQuickItem *confirm = findItem(panel, QStringLiteral("cloudRemoveConfirm"));
+        QTRY_VERIFY(confirm->property("open").toBool());
+        // The end is judged once nothing moves any more, not at a moment
+        // the question passes through the view.
+        QVERIFY(QTest::qWaitFor([&] {
+            const auto at = [&] { return std::pair{scroll->property("contentY").toReal(), scroll->property("contentHeight").toReal()}; };
+            const auto before = at();
+            letSettle();
+            return at() == before;
+        }));
+        QVERIFY2(confirm->height() == confirm->implicitHeight() && insideView(confirm, scroll),
+                 qPrintable(QStringLiteral("the question at %1 to %2 in a view %3 tall, scrolled to %4 of %5")
+                                .arg(confirm->mapToItem(scroll, QPointF()).y())
+                                .arg(confirm->mapToItem(scroll, QPointF(0, confirm->height())).y())
+                                .arg(scroll->height())
+                                .arg(scroll->property("contentY").toReal())
+                                .arg(scroll->property("contentHeight").toReal() - scroll->height())));
+    }
+
+    // Your server's error wraps beside Test connection, clear of the row's
+    // title and help and with room enough that neither is squeezed to a
+    // word or two a line, and the group's heading and the panel's say it in a
+    // few words, as a cloud service's do; the Connection row says it whole.
+    void yourServersErrorWrapsBesideItsButton()
+    {
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        // Nothing listens on port 1.
+        settings.set(QStringLiteral("speechEndpointUrl"), QStringLiteral("http://127.0.0.1:1"));
+        settings.set(QStringLiteral("speechEndpointPath"), QStringLiteral("/v1/audio/transcriptions"));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *panel = openServicePanel(main, navigation, QStringLiteral("servers"));
+        QVERIFY(panel);
+        QQuickItem *button = nullptr;
+        QTRY_VERIFY((button = findItem(panel, QStringLiteral("speechEndpointTestButton"))) && button->isVisible());
+        letSettle();
+        clickInView(main, button);
+        QQuickItem *status = findItem(panel, QStringLiteral("speechEndpointStatus"));
+        QTRY_VERIFY(status->property("text").toString().startsWith(QStringLiteral("Could not reach http://127.0.0.1:1")));
+        letSettle();
+
+        // The status's box clears every word of the row's title and help.
+        QQuickItem *row = schemaRow(panel, QStringLiteral("speechEndpointTest"));
+        QVERIFY(row);
+        const QRectF verdict = status->mapRectToScene(status->boundingRect());
+        int words = 0;
+        for (QList<QQuickItem *> items{row}; !items.isEmpty();) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            const QString text = item->property("text").toString();
+            if (!item->inherits("QQuickText") || !item->isVisible() || text.isEmpty() || isInside(item, QStringLiteral("speechEndpointStatus"))
+                || (text != row->property("title").toString() && text != row->property("help").toString())) {
+                continue;
+            }
+            ++words;
+            // Nor is either squeezed to a word or two a line beside it.
+            QVERIFY2(item->property("lineCount").toInt() <= 2, qPrintable(QStringLiteral("\"%1\" takes %2 lines").arg(text).arg(item->property("lineCount").toInt())));
+            const QRectF drawn = item->mapRectToScene(QRectF(0, 0, item->property("contentWidth").toReal(), item->property("contentHeight").toReal()));
+            QVERIFY2(!drawn.intersects(verdict), qPrintable(QStringLiteral("\"%1\" at %2,%3 %4x%5 runs under the verdict at %6,%7 %8x%9")
+                                                                .arg(text).arg(drawn.x()).arg(drawn.y()).arg(drawn.width()).arg(drawn.height())
+                                                                .arg(verdict.x()).arg(verdict.y()).arg(verdict.width()).arg(verdict.height())));
+        }
+        QCOMPARE(words, 2);
+        // The error has a fair share of the row too.
+        QVERIFY2(status->width() >= row->width() / 2, qPrintable(QStringLiteral("the verdict is %1 wide in a row %2 wide").arg(status->width()).arg(row->width())));
+        if (!captureDir().isEmpty()) {
+            QVERIFY(QDir().mkpath(captureDir()));
+            QVERIFY(main->grabWindow().save(QDir(captureDir()).filePath(QStringLiteral("your-server-error.png"))));
+        }
+
+        const QJSValue heading = findItem(main->contentItem(), QStringLiteral("modelGroup_servers"))->property("groupState").value<QJSValue>();
+        QCOMPARE(heading.property(QStringLiteral("text")).toString(), QStringLiteral("Connection failed"));
+        QCOMPARE(panel->property("status").toString(), QStringLiteral("Connection failed"));
+    }
+
+    // Your server that answers without a model list reads as plain
+    // information, not Connected, beside the model field to type in.
+    void yourServerWithNoModelListAsksForTheModel()
+    {
+        test::FakeServer server;
+        server.route("GET /v1/models", test::httpResponse("200 OK", "application/json", "{}"));
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("speechEndpointUrl"), server.origin());
+        settings.set(QStringLiteral("speechEndpointPath"), QStringLiteral("/v1/audio/transcriptions"));
+        settings.set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("endpoint")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        auto *models = qmlEngine(main)->singletonInstance<QuickModels *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Models"));
+        QVERIFY(navigation && models);
+        QQuickItem *panel = openServicePanel(main, navigation, QStringLiteral("servers"));
+        QVERIFY(panel);
+        models->testSpeechEndpoint();
+        QQuickItem *status = nullptr;
+        QTRY_VERIFY((status = findItem(panel, QStringLiteral("speechEndpointStatus")))
+                    && status->property("text").toString().startsWith(QStringLiteral("The server answered, but it lists no models.")));
+        QCOMPARE(status->property("tone").toString(), QStringLiteral("neutral"));
+        QVERIFY(findItem(panel, QStringLiteral("jobChoices_speech"))->property("open").toBool());
+    }
+
+    // A cloud service's rows draw a bar only for a measure it is rated
+    // on, and only on its default model's row. Its rows share one layout
+    // and one set of columns at every width: a row with no bars leaves the
+    // ratings cell empty, so its languages line up with the rated row's.
+    void aCloudServiceShowsOnlyTheRatingsItHas()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QVERIFY(saveCloudKey(main, QStringLiteral("elevenlabs")));
+        QVERIFY(saveCloudKey(main, QStringLiteral("groq")));
+        navigation->go(QStringLiteral("models"));
+        // A row's bars, as labels, or nothing for a row with none.
+        const auto bars = [main](const QString &key) {
+            QQuickItem *row = findItem(main->contentItem(), QStringLiteral("modelRow_model:speech/") + key);
+            if (!row) return QStringList{QStringLiteral("no row")};
+            QStringList labels;
+            for (const QVariant &bar : row->property("entry").value<QJSValue>().property(QStringLiteral("bars")).toVariant().toList()) {
+                labels.append(bar.toMap().value(QStringLiteral("label")).toString());
+            }
+            return labels;
+        };
+        QTRY_COMPARE(bars(QStringLiteral("elevenlabs/scribe_v3")), QStringList{QStringLiteral("Accuracy")});
+        QCOMPARE(bars(QStringLiteral("elevenlabs/scribe_v2")), QStringList{});
+        QCOMPARE(bars(QStringLiteral("groq/whisper-large-v3-turbo")), QStringList{});
+        QQuickItem *rated = findItem(main->contentItem(), QStringLiteral("modelRow_model:speech/elevenlabs/scribe_v3"));
+        QQuickItem *unrated = findItem(main->contentItem(), QStringLiteral("modelRow_model:speech/elevenlabs/scribe_v2"));
+        QVERIFY(rated && unrated);
+        const auto languagesX = [](QQuickItem *row) {
+            return findItem(row, QStringLiteral("modelLanguages"))->mapToItem(row, QPointF()).x();
+        };
+        // At each width, once the rows have taken it.
+        for (const int width : {1440, 1100, 900}) {
+            const qreal before = rated->width();
+            main->resize(width, main->height());
+            QTRY_VERIFY(rated->width() != before && unrated->width() == rated->width());
+            QCOMPARE(unrated->property("narrow").toBool(), rated->property("narrow").toBool());
+            QCOMPARE(languagesX(unrated), languagesX(rated));
+        }
+    }
+
+    // A cloud service sends its text after you stop, AssemblyAI's one
+    // unnamed model too, so Popup says live text waits for it.
+    void aCloudServiceShowsItsTextAfterYouStop()
+    {
+        ApplicationController controller(true);
+        QuickSettings(&controller).set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("assemblyai")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("popup"));
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = schemaRow(main, QStringLiteral("showLiveText"))));
+        QCOMPARE(row->property("note").toString(), QStringLiteral("AssemblyAI sends its text after you stop, so the popup shows it then."));
+    }
+
+    // Search finds every cloud service by name or what else people call
+    // it, added or not, and opens its panel; an added one's models are
+    // found under it.
+    void searchFindsEachCloudService()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        auto *search = main->findChild<QObject *>(QStringLiteral("searchPalette"));
+        QVERIFY(navigation && search);
+        QVERIFY(saveCloudKey(main, QStringLiteral("deepgram")));
+        QMetaObject::invokeMethod(search, "open");
+        QVERIFY(searchResults(search, QStringLiteral("groq")).contains(std::pair{QStringLiteral("service:groq"), QStringLiteral("Models")}));
+        QVERIFY(searchResults(search, QStringLiteral("speechmatics"))
+                    .contains(std::pair{QStringLiteral("service:speechmatics"), QStringLiteral("Models")}));
+        // By what else people call it, before it is added.
+        QVERIFY(searchResults(search, QStringLiteral("grok")).contains(std::pair{QStringLiteral("service:xai"), QStringLiteral("Models")}));
+        QVERIFY(searchResults(search, QStringLiteral("microsoft"))
+                    .contains(std::pair{QStringLiteral("service:azure-speech"), QStringLiteral("Models")}));
+        QVERIFY(searchResults(search, QStringLiteral("nova-3-medical"))
+                    .contains(std::pair{QStringLiteral("model:speech/deepgram/nova-3-medical"), QStringLiteral("Models, Deepgram")}));
+        // Groq isn't added, so its models are not among Models' yet.
+        for (const auto &[id, trail] : searchResults(search, QStringLiteral("whisper"))) {
+            QVERIFY2(!id.startsWith(QStringLiteral("model:speech/groq")), qPrintable(id));
+        }
+        QMetaObject::invokeMethod(search, "close");
+        QTRY_VERIFY(!search->property("visible").toBool());
+
+        // A service and its models show its company's mark, typed for as a
+        // person types.
+        QVERIFY(saveCloudKey(main, QStringLiteral("xai")));
+        QTest::keyClick(main, Qt::Key_K, Qt::ControlModifier);
+        QTRY_VERIFY(search->property("shown").toBool());
+        typeKeys(main, "grok");
+        QStringList icons;
+        QTRY_VERIFY([&] {
+            icons.clear();
+            for (const QVariant &result : search->property("results").value<QJSValue>().toVariant().toList()) {
+                const QVariantMap r = result.toMap();
+                if (r.value(QStringLiteral("id")).toString().contains(QStringLiteral("xai"))) {
+                    icons.append(r.value(QStringLiteral("id")).toString() + u'=' + r.value(QStringLiteral("icon")).toString());
+                }
+            }
+            return icons.size() >= 2;
+        }());
+        for (const QString &icon : icons) {
+            QVERIFY2(icon.endsWith(QStringLiteral("=xai")), qPrintable(icons.join(u',')));
+        }
+        QMetaObject::invokeMethod(search, "close");
+
+        QQuickItem *panel = openServicePanel(main, navigation, QStringLiteral("groq"));
+        QVERIFY(panel);
+        QCOMPARE(panel->property("title").toString(), QStringLiteral("Groq"));
+        QTRY_VERIFY(findItem(panel, QStringLiteral("cloudKeyField")));
+    }
+
+    // The setup assistant's Add a service offers every cloud service, as
+    // Models' does. Choosing one with no key puts it in setup's order and
+    // opens its Fix sheet on the key field, where the key typed saves.
+    // Welcome counts a cloud service with a saved key as a sign-in found.
+    void setupAddsAnyCloudServiceWithItsKey()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showSetupAssistant(SetupAssistantPage::All);
+        QQuickWindow *setup = openWindow("SetupAssistant");
+        QVERIFY(setup);
+        QVERIFY(QTest::qWaitForWindowExposed(setup));
+        QVERIFY(saveCloudKey(setup, QStringLiteral("deepgram")));
+        QTRY_VERIFY(findItem(setup->contentItem(), QStringLiteral("signInFound_deepgram")));
+
+        const QJSValue steps = setup->property("steps").value<QJSValue>();
+        for (int step = 0; step < steps.property(QStringLiteral("length")).toInt(); ++step) {
+            if (steps.property(step).property(QStringLiteral("id")).toString() == QStringLiteral("transcription")) {
+                setup->setProperty("step", step);
+            }
+        }
+        QQuickItem *order = nullptr;
+        QQuickItem *add = nullptr;
+        QTRY_VERIFY((order = findItem(setup->contentItem(), QStringLiteral("speechServiceOrder")))
+                    && (add = findItem(order, QStringLiteral("speechServiceOrderAdd"))) && add->isVisible());
+        QStringList offered;
+        for (const QVariant &option : add->property("options").value<QJSValue>().toVariant().toList()) {
+            offered.append(option.toMap().value(QStringLiteral("id")).toString());
+        }
+        for (const char *id : {"assemblyai", "azure-openai", "azure-speech", "cohere", "deepgram", "deepinfra", "elevenlabs", "gemini",
+                               "groq", "mistral", "openai-api", "openrouter", "speechmatics", "together", "xai"}) {
+            QVERIFY2(offered.contains(QLatin1String(id)), qPrintable(offered.join(u',')));
+        }
+
+        letSettle();
+        clickInView(setup, add);
+        auto *menu = add->property("popup").value<QObject *>();
+        QTRY_VERIFY(menu->property("opened").toBool());
+        auto *list = menu->property("contentItem").value<QQuickItem *>();
+        const int groq = int(offered.indexOf(QStringLiteral("groq")));
+        QVERIFY(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, groq), Q_ARG(int, 1)));
+        letSettle();
+        QQuickItem *entry = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, groq)));
+        QVERIFY(entry && entry->isVisible());
+        QTest::mouseClick(setup, Qt::LeftButton, Qt::NoModifier, entry->mapToScene(QPointF(entry->width() / 2, entry->height() / 2)).toPoint());
+
+        QTRY_VERIFY(order->property("ids").toStringList().contains(QStringLiteral("groq")));
+        QObject *sheet = nullptr;
+        // The sheet is the order list's, beside it in ServiceOrderList.
+        QTRY_VERIFY((sheet = order->parentItem()->findChild<QObject *>(QStringLiteral("fixSheet"))) && sheet->property("opened").toBool());
+        QQuickItem *key = nullptr;
+        QTRY_VERIFY((key = findItem(sheet->property("contentItem").value<QQuickItem *>(), QStringLiteral("cloudKeyField")))
+                    && key->hasActiveFocus());
+        typeKeys(setup, "gsk_test");
+        QTest::keyClick(setup, Qt::Key_Return);
+        QTRY_VERIFY(cloudService(setup, QStringLiteral("groq")).value(QStringLiteral("keySaved")).toBool());
+        QVERIFY(order->property("ids").toStringList().contains(QStringLiteral("groq")));
     }
 
     void setupsServicesLinkReturnsToSetup_data()
@@ -8013,6 +9181,14 @@ private slots:
         for (int step = 0; step < count; ++step) {
             const QString id = info.property(step).property(QStringLiteral("id")).toString();
             steps.append({QStringLiteral("setup step %1 %2").arg(step).arg(id), [setup, step] { setup->setProperty("step", step); }});
+            // Add a service open, every cloud service among its choices.
+            if (id == QLatin1String("transcription")) {
+                steps.append({QStringLiteral("setup step %1 add a service").arg(step), [setup] {
+                                  QQuickItem *add = findItem(setup->contentItem(), QStringLiteral("speechServiceOrderAdd"));
+                                  clickInView(setup, add);
+                                  QTRY_VERIFY(add->property("popup").value<QObject *>()->property("opened").toBool());
+                              }});
+            }
         }
         runSteps(steps, setup);
     }

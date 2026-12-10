@@ -1,5 +1,6 @@
 #include "app/ProvidersCommand.h"
 
+
 #include "app/LocalSetup.h"
 #include "app/NetworkReachability.h"
 #include "app/ProviderAvailability.h"
@@ -96,7 +97,8 @@ QList<ProviderReport> localProviderReports()
 QList<ProviderReport> providerReports(const SettingsStore &settings, const LocalSetup &local,
                                       const ProviderRegistry &providers)
 {
-    return providerReports(settings.dictationSnapshot(), local.liveFacts(), providerIds(providers.speechProviders()),
+    const AppSettings snapshot = settings.dictationSnapshot();
+    return providerReports(snapshot, local.liveFacts(), providers.offeredSpeechProviders(snapshot.speech),
                            providerIds(providers.refinementProviders()), providers.labels());
 }
 

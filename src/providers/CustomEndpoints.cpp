@@ -12,6 +12,14 @@
 namespace speecher {
 namespace {
 
+bool isSuccess(int status)
+{
+    return status >= 200 && status < 300;
+}
+
+// A server that answers but lists no models, such as one serving only the
+// transcription route (a 404 at its listing), still works: the check is ok
+// with no models, and says to type one. A refused key or a 5xx is not.
 EndpointCheck checkFromListing(const HttpResult &result, const QString &url)
 {
     if (result.status == 0 || (result.status < 400 && !result.error.isEmpty())) {
@@ -20,9 +28,12 @@ EndpointCheck checkFromListing(const HttpResult &result, const QString &url)
     if (result.status == 401 || result.status == 403) {
         return {false, QStringLiteral("The server refused the API key (HTTP %1).").arg(result.status), {}};
     }
-    const QStringList models = result.status == 200 ? modelIdsFromListing(result.body) : QStringList{};
+    if (result.status >= 500) {
+        return {false, QStringLiteral("The server answered HTTP %1.").arg(result.status), {}};
+    }
+    const QStringList models = isSuccess(result.status) ? modelIdsFromListing(result.body) : QStringList{};
     if (models.isEmpty()) {
-        return {true, QStringLiteral("Connected. The server does not list its models; type one."), {}};
+        return {true, QStringLiteral("The server answered, but it lists no models. Type the model's name."), {}};
     }
     return {true, QStringLiteral("Connected. Models available: %1.").arg(models.size()), models};
 }
@@ -48,8 +59,14 @@ EndpointCheck checkSpeechEndpoint(const ServerSettings &endpoint, int timeoutMs)
     if (endpoint.baseUrl.isEmpty()) {
         return {false, QStringLiteral("Enter the server URL."), {}};
     }
-    const QString url = endpoint.baseUrl + QStringLiteral("/v1/models");
-    QNetworkRequest request = endpointRequest(QUrl(url));
+    // OpenAI's listing sits beside its audio routes: /v1/audio/transcriptions
+    // lists at /v1/models. A server on another path, such as whisper.cpp's
+    // /inference, lists nothing, so its origin answering is the check.
+    const QString transcriptions = QStringLiteral("/audio/transcriptions");
+    const QString path = endpoint.path.endsWith(transcriptions)
+        ? endpoint.path.chopped(transcriptions.size()) + QStringLiteral("/models")
+        : QStringLiteral("/");
+    QNetworkRequest request = endpointRequest(QUrl(endpoint.baseUrl + path));
     if (!endpoint.apiKey.isEmpty()) {
         request.setRawHeader("Authorization", "Bearer " + endpoint.apiKey.toUtf8());
     }

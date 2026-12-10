@@ -9,7 +9,7 @@
 var tones = {
     signedIn: "positive", ok: "positive", ready: "positive",
     expired: "warning", attention: "warning", signedOut: "warning",
-    offline: "warning", noModel: "warning", noRunner: "warning", noServer: "warning", language: "warning",
+    offline: "warning", noModel: "warning", noRunner: "warning", noServer: "warning", noKey: "warning", language: "warning",
     unknown: "warning", notChecked: "tertiary", missing: "warning", off: "warning",
     checkFailed: "negative", disabled: "negative", unusable: "negative"
 };

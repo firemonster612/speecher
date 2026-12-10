@@ -36,6 +36,9 @@ public:
     void registerRefinementProvider(const ProviderDescriptor &descriptor, RefinementFactory factory);
 
     QList<ProviderDescriptor> speechProviders() const;
+    // The ids of the speech providers the person can use: every one but the
+    // cloud services they have not added (cloudServiceAdded).
+    QStringList offeredSpeechProviders(const SpeechSettings &speech) const;
     // The id itself for one this registry does not offer.
     QString speechProviderLabel(const QString &id) const;
     QList<ProviderDescriptor> refinementProviders() const;

@@ -3,6 +3,7 @@ import QtQuick
 import Speecher.Theme
 import Speecher.Controls
 import Speecher.Backend
+import Speecher.Wording
 import Speecher.App
 import "../services"
 
@@ -13,37 +14,32 @@ import "../services"
 // accuracy); This computer's library, runner and performance, and its
 // language as a later speech service; Your server's two servers, the view's
 // first, each with its job's choices and the model typed for it, which
-// adds the server to the order; CLI Proxy API's shared rows.
+// adds the server to the order; a cloud service's key, address and check,
+// its speech choices and Remove service; CLI Proxy API's shared rows.
 Column {
     id: panel
 
     required property string groupId
     // The page's view, whose server comes first.
     required property string view
+    // Asks the side panel to scroll to an item that opens in it.
+    signal revealRequested(Item item)
 
     // Read through groupId where the content is made, so content made for a
     // new group never sees the last group's.
-    readonly property var jobs: ModelText.views.filter(v => !!ModelText.group(groupId)[v.id])
+    // An id no group has (a stale link) shows an empty panel.
+    readonly property var info: ModelText.group(groupId) || ({ panel: "" })
+    readonly property var jobs: ModelText.views.filter(v => !!info[v.id])
+    // The cloud service the panel is for, or null.
+    readonly property var cloud: ModelText.cloud(groupId)
+    readonly property bool notAdded: !!cloud && !cloud.added
 
     width: parent ? parent.width : 0
     spacing: Theme.sectionGap
 
-    // Saves one field of one service's entry in a job's order, the rest as
-    // they are. A model typed for a service the order lacks adds the
-    // service as a backup.
-    function setField(role, id, field, value) {
-        if (field === "model" && !ModelText.order(role).includes(id)) return ModelChoice.addBackup(role, id, value)
-        Settings.set(role === "speech" ? "speechServices" : "refinementServices", ModelText.entries(role).map(e => {
-            if (e.service !== id) return e
-            const changed = Object.assign({}, e)
-            changed[field] = value
-            return changed
-        }))
-    }
-
     Column {
         objectName: "panelUsedFor"
-        visible: panel.jobs.length > 0
+        visible: panel.jobs.length > 0 && !panel.notAdded
         width: parent.width
         spacing: 2
         Repeater {
@@ -51,7 +47,7 @@ Column {
             Txt {
                 required property var modelData
                 width: parent ? parent.width : 0
-                text: ModelText.usedFor(modelData.id, panel.groupId)
+                text: ModelsCatalog.usedFor(modelData.id, panel.groupId)
                 variant: "small"
                 tone: "secondary"
                 wrapMode: Text.WordWrap
@@ -59,11 +55,20 @@ Column {
         }
     }
 
+    Txt {
+        objectName: "cloudKeyAdds"
+        visible: panel.notAdded
+        width: parent.width
+        text: ModelsCatalog.cloudText.keyAdds
+        variant: "small"
+        tone: "secondary"
+        wrapMode: Text.WordWrap
+    }
+
     Loader {
         width: parent.width
-        sourceComponent: panel.groupId === "chatgpt" || panel.groupId === "claude" ? account
-                       : panel.groupId === "computer" ? computer
-                       : panel.groupId === "servers" ? servers : cliproxy
+        sourceComponent: ({ account: account, computer: computer, servers: servers, cloud: cloudService,
+                            cliproxy: cliproxy })[panel.info.panel] || null
     }
 
     LanguageList { id: languages; objectName: "panelLanguages" }
@@ -89,7 +94,7 @@ Column {
                     role: job.role
                     modelData: job.serviceId
                     place: Math.max(0, job.place)
-                    onEdited: (field, value) => panel.setField(job.role, job.serviceId, field, value)
+                    onEdited: (field, value) => ModelChoice.setField(job.role, job.serviceId, field, value)
                     onLanguagesRequested: (at, codes) => languages.show(at, codes)
                 }
             }
@@ -110,7 +115,7 @@ Column {
                 id: signIn
                 objectName: panel.groupId + "SignIn"
                 width: parent.width
-                serviceId: ModelText.group(panel.groupId).account
+                serviceId: panel.info.account
             }
             Reveal {
                 open: signIn.cliproxy
@@ -123,7 +128,7 @@ Column {
                 JobChoices {
                     required property string modelData
                     role: modelData
-                    serviceId: ModelText.group(panel.groupId)[modelData]
+                    serviceId: panel.info[modelData]
                     open: place >= 0
                 }
             }
@@ -153,6 +158,69 @@ Column {
                     spacing: Theme.sectionGap
                     ServerSection { role: server.modelData }
                     JobChoices { role: server.modelData; serviceId: "endpoint"; open: true }
+                }
+            }
+        }
+    }
+    Component {
+        id: cloudService
+        Column {
+            id: cloudPanel
+            property bool confirmingRemove: false
+            property string removeRefusal: ""
+            spacing: Theme.sectionGap
+            Section {
+                CloudServiceRows { serviceId: panel.groupId }
+            }
+            JobChoices { role: "speech"; serviceId: panel.groupId; open: place >= 0 }
+            Reveal {
+                open: panel.cloud.added
+                Column {
+                    width: parent.width
+                    spacing: Theme.space2
+                    Txt {
+                        objectName: "cloudRemoveAfterSetup"
+                        visible: Settings.drafting
+                        width: parent.width
+                        text: ModelsCatalog.cloudText.removeAfterSetup
+                        variant: "small"
+                        tone: "secondary"
+                        wrapMode: Text.WordWrap
+                    }
+                    Button {
+                        objectName: "cloudRemove"
+                        visible: !Settings.drafting
+                        text: ModelsCatalog.cloudText.remove
+                        iconName: "trash-2"
+                        variant: "danger"
+                        size: "small"
+                        enabled: !cloudPanel.confirmingRemove
+                        onClicked: {
+                            cloudPanel.removeRefusal = ""
+                            cloudPanel.confirmingRemove = true
+                            panel.revealRequested(removeConfirm)
+                        }
+                    }
+                    InlineConfirm {
+                        id: removeConfirm
+                        objectName: "cloudRemoveConfirm"
+                        open: cloudPanel.confirmingRemove && !Settings.drafting
+                        inset: 0
+                        ruled: false
+                        text: ModelsCatalog.cloudText.removeQuestion(panel.cloud.label)
+                        detail: cloudPanel.removeRefusal || ModelsCatalog.cloudText.removeBody
+                        confirmText: ModelsCatalog.cloudText.remove
+                        cancelText: Words.cancel
+                        onCancelled: cloudPanel.confirmingRemove = false
+                        onConfirmed: {
+                            if (Models.removeCloudService(panel.groupId)) {
+                                cloudPanel.confirmingRemove = false
+                                return
+                            }
+                            const error = Accounts.cloudKeyErrors[panel.groupId]
+                            cloudPanel.removeRefusal = error ? Words.secretError(error) : ""
+                        }
+                    }
                 }
             }
         }

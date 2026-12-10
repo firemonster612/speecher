@@ -1,5 +1,6 @@
 #include "core/SecretStore.h"
 
+#include "core/CloudSpeechServices.h"
 #include "core/SettingsStore.h"
 #include "core/settings/SettingsKeys.h"
 
@@ -42,8 +43,9 @@ const SecretEntry secretEntries[] = {
     {SecretStore::Secret::CliproxyApiKey, "cliproxy-api-key", SettingsKeys::CliproxyApiKey},
     {SecretStore::Secret::SpeechEndpointKey, "speech-endpoint-key", SettingsKeys::SpeechEndpointApiKey},
     {SecretStore::Secret::RefinementEndpointKey, "refinement-endpoint-key", SettingsKeys::RefinementEndpointApiKey},
+    {SecretStore::Secret::CloudSpeechKeys, "cloud-speech-keys", SettingsKeys::CloudSpeechKeys},
 };
-static_assert(std::size(secretEntries) == size_t(SecretStore::Secret::RefinementEndpointKey) + 1);
+static_assert(std::size(secretEntries) == size_t(SecretStore::Secret::CloudSpeechKeys) + 1);
 
 const SecretEntry &entryFor(SecretStore::Secret secret)
 {
@@ -149,8 +151,17 @@ void SecretStore::startRead(Secret secret)
         });
         return;
     }
-    askKeyring(this, KeyringRequest::Read, secret, {},
-               [this, secret](const KeyringAnswer &answer) { finishRead(secret, answer); });
+    const auto ask = [this, secret] {
+        askKeyring(this, KeyringRequest::Read, secret, {},
+                   [this, secret](const KeyringAnswer &answer) { finishRead(secret, answer); });
+    };
+    // Tests that something waits for the keyring's answer.
+    const int delay = QStandardPaths::isTestModeEnabled() ? qEnvironmentVariableIntValue("SPEECHER_TEST_KEYRING_READ_DELAY_MS") : 0;
+    if (delay > 0) {
+        QTimer::singleShot(delay, this, ask);
+        return;
+    }
+    ask();
 }
 
 void SecretStore::finishRead(Secret secret, const KeyringAnswer &answer)
@@ -158,15 +169,17 @@ void SecretStore::finishRead(Secret secret, const KeyringAnswer &answer)
     SecretState &entry = state(secret);
     entry.reading = false;
     // A value saved or asked for meanwhile is newer than this answer.
-    if (isSecretKnown(secret)) {
-        return;
+    if (!isSecretKnown(secret)) {
+        if (answer.ok) {
+            cacheValue(secret, answer.value);
+        } else {
+            m_lastError = answer.error;
+            entry.retryTimer.start();
+        }
     }
-    if (!answer.ok) {
-        m_lastError = answer.error;
-        entry.retryTimer.start();
-        return;
+    if (secret == Secret::CloudSpeechKeys) {
+        saveUnreadCloudKeys();
     }
-    cacheValue(secret, answer.value);
 }
 
 QString SecretStore::settingsFallback(Secret secret) const
@@ -295,6 +308,13 @@ QString SecretStore::writeRefusal() const
 quint64 SecretStore::save(Secret secret, Request request)
 {
     request.number = ++m_requests;
+    queue(secret, request);
+    return request.number;
+}
+
+// Writes the numbered request once the secret's writes before it are done.
+void SecretStore::queue(Secret secret, Request request)
+{
     SecretState &entry = state(secret);
     // A marker a request still under way put in hid nothing it didn't.
     const Request *asked = entry.newest();
@@ -304,7 +324,7 @@ quint64 SecretStore::save(Secret secret, Request request)
         entry.drop();
         QTimer::singleShot(0, this, [this, secret, request, refusal] { settle(secret, request, false, refusal); });
         notifyIfWritesSettled();
-        return request.number;
+        return;
     }
     // A clear hides a key a reader could find at once, so no later save of
     // the settings file, with a new server for the key say, goes to disk
@@ -319,7 +339,6 @@ quint64 SecretStore::save(Secret secret, Request request)
     if (entry.phase == Phase::Idle) {
         writeNext(secret);
     }
-    return request.number;
 }
 
 SecretStore::FileSays SecretStore::fileSays(Secret secret) const
@@ -412,7 +431,7 @@ void SecretStore::finishWrite(Secret secret, const std::optional<KeyringAnswer> 
 
 bool SecretStore::writesSettled() const
 {
-    return m_removals.isEmpty()
+    return m_removals.isEmpty() && !m_unreadCloudKeys
         && std::ranges::none_of(m_cache, [](const SecretState &entry) { return entry.newest() != nullptr; });
 }
 
@@ -556,6 +575,53 @@ bool SecretStore::commit(Secret secret)
     }
     m_lastError = QStringLiteral("Could not save the settings file %1").arg(m_settings->raw().fileName());
     return false;
+}
+
+std::optional<quint64> SecretStore::saveCloudSpeechKey(const QString &serviceId, const QString &key)
+{
+    const auto keysSecret = Secret::CloudSpeechKeys;
+    const QString cleaned = key.trimmed();
+    // The value asked for last, so a save waiting its turn keeps another
+    // service's key saved just before. Reading it first settles what the
+    // settings file alone can tell.
+    const QString stored = cachedSecret(keysSecret);
+    if (isSecretKnown(keysSecret)) {
+        QMap<QString, QString> keys = parseCloudSpeechKeys(stored);
+        keys.insert(serviceId, cleaned);
+        return saveSecret(keysSecret, storedCloudSpeechKeys(keys));
+    }
+    if (cleaned.isEmpty()) {
+        return std::nullopt;
+    }
+    secret(keysSecret);
+    if (!state(keysSecret).reading) {
+        return std::nullopt;
+    }
+    UnreadCloudKeys &unread = m_unreadCloudKeys ? *m_unreadCloudKeys : m_unreadCloudKeys.emplace();
+    unread.keys.insert(serviceId, cleaned);
+    unread.number = ++m_requests;
+    return unread.number;
+}
+
+// Writes the cloud keys asked for before the keyring's read answered over
+// the keys it found, or refuses them for the read's failure.
+void SecretStore::saveUnreadCloudKeys()
+{
+    const auto keysSecret = Secret::CloudSpeechKeys;
+    const std::optional<UnreadCloudKeys> unread = std::exchange(m_unreadCloudKeys, std::nullopt);
+    if (!unread) {
+        return;
+    }
+    if (!isSecretKnown(keysSecret)) {
+        emit saveFinished(keysSecret, unread->number, false, false, readFailure(keysSecret));
+        notifyIfWritesSettled();
+        return;
+    }
+    QMap<QString, QString> keys = parseCloudSpeechKeys(cachedSecret(keysSecret));
+    keys.insert(unread->keys);
+    Request request{storedCloudSpeechKeys(keys)};
+    request.number = unread->number;
+    queue(keysSecret, request);
 }
 
 QString SecretStore::apiKey()
@@ -723,6 +789,10 @@ void SecretStore::deleteKeyringSecrets(std::function<void(bool deleted, const QS
         if (const std::optional<Request> dropped = state(row.secret).drop()) {
             settle(row.secret, *dropped, false, writeRefusal());
         }
+    }
+    if (const std::optional<UnreadCloudKeys> unread = std::exchange(m_unreadCloudKeys, std::nullopt)) {
+        settle(Secret::CloudSpeechKeys, {storedCloudSpeechKeys(unread->keys), true, false, false, unread->number}, false,
+               writeRefusal());
     }
     removeNext(0);
 }

@@ -16,7 +16,7 @@ Column {
     width: parent ? parent.width : implicitWidth
 
     readonly property var running: Models.runners.filter(r => r.running)
-    readonly property var chosen: Models.runners.find(r => r.id === Settings.values.localRunner)
+    readonly property var chosen: ModelText.chosenRunner
 
     // The rows' fixed wording.
     readonly property var t: ({

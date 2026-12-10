@@ -197,7 +197,7 @@ void Accounts::readSavedSecrets()
             SettingsStore store;
             SecretPresence presence;
             // Every secret SecretStore keeps; the last one sizes the enum.
-            for (int i = 0; i <= int(SecretStore::Secret::RefinementEndpointKey); ++i) {
+            for (int i = 0; i <= int(SecretStore::Secret::CloudSpeechKeys); ++i) {
                 const auto secret = SecretStore::Secret(i);
                 const bool present = !store.secrets()->secret(secret).isEmpty();
                 if (store.secrets()->isSecretKnown(secret)) {
@@ -234,6 +234,39 @@ void Accounts::clearSecret(SecretStore::Secret secret)
     write(secret, {});
 }
 
+void Accounts::saveCloudKey(const QString &serviceId, const QString &key)
+{
+    if (const QString cleaned = key.trimmed(); !cleaned.isEmpty()) {
+        writeCloudKey(serviceId, cleaned);
+    }
+}
+
+bool Accounts::clearCloudKey(const QString &serviceId)
+{
+    return writeCloudKey(serviceId, {});
+}
+
+bool Accounts::writeCloudKey(const QString &serviceId, const QString &key)
+{
+    const auto secret = SecretStore::Secret::CloudSpeechKeys;
+    const std::optional<quint64> request = m_settings.secrets()->saveCloudSpeechKey(serviceId, key);
+    // A save asked for while another waits carries that one's keys too.
+    if (!m_saving.contains(secret)) {
+        m_cloudKeyServices.clear();
+    }
+    m_cloudKeyServices.removeAll(serviceId);
+    m_cloudKeyServices.append(serviceId);
+    if (request) {
+        m_saving.insert(secret, *request);
+        emit secretsChanged();
+        return true;
+    }
+    const QString failure = m_settings.secrets()->readFailure(secret);
+    finishWrite(secret, false, !key.isEmpty(),
+                failure.isEmpty() ? QStringLiteral("Speecher has not read your other keys from the keyring yet") : failure);
+    return false;
+}
+
 void Accounts::write(SecretStore::Secret secret, const QString &value)
 {
     m_saving.insert(secret, storeSecret(m_settings.secrets(), secret, value));
@@ -263,6 +296,9 @@ void Accounts::secretSaveFinished(SecretStore::Secret secret, quint64 request, b
     noteOtherWrite(secret, cleared, stored, error);
     if (fieldWaited && cleared) {
         emit draftSettled(secret);
+    }
+    if (fieldWaited) {
+        emit secretsChanged();
     }
 }
 

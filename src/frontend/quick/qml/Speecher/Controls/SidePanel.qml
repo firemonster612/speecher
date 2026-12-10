@@ -15,7 +15,8 @@ import Speecher.Theme
 // shows while open (its title, content) leaves it where it is. Tab stays
 // inside; Escape (after an open menu), the close button and a press on the
 // scrim close it, giving focus back to what had it, and say closed().
-// reveal(item) scrolls the content to an item in it, as Page.reveal does.
+// reveal(item) scrolls the content to an item in it, as Page.reveal does,
+// following it until it and what holds it have stopped growing.
 // The page hands it every word it shows, closeText (the close button's
 // tooltip) included.
 //   Page { overlay: SidePanel { id: panel; title: …; closeText: Words.shell.close; SettingRow { … } } }
@@ -50,11 +51,37 @@ FocusScope {
         closed()
     }
     function reveal(item) {
-        const to = Math.max(0, Math.min(item.mapToItem(scroll.contentItem, 0, 0).y - Theme.space6,
-                                        scroll.contentHeight - scroll.height))
-        if (Theme.movement === 0) { scroll.contentY = to; return }
-        scrollTo.to = to
-        scrollTo.restart()
+        _revealed = item
+        _revealFrom = scroll.contentY
+        if (Theme.movement > 0) scrollTo.restart()
+        else { scrollTo.stop(); _revealDone = 1 }
+        // A frame comes even with nothing to animate.
+        panel.Window.window?.update()
+    }
+    // Where reveal() is going is read again each frame, once the frame has
+    // laid out, until the scroll has ended and no Reveal that holds the item
+    // is still growing, so an item still opening, such as a question, and the
+    // Reveals around it that grow after it, end whole in view however slowly
+    // their growing starts or the frames come. The person's own scroll ends it.
+    property Item _revealed: null
+    property real _revealFrom
+    // How far the scroll has come, 0 to 1.
+    property real _revealDone
+    function _revealTo() {
+        return Math.max(0, Math.min(_revealed.mapToItem(scroll.contentItem, 0, 0).y - Theme.space6,
+                                    scroll.contentHeight - scroll.height))
+    }
+    function _revealGrowing() {
+        for (let item = _revealed; item && item !== scroll.contentItem; item = item.parent)
+            if ((item as Reveal)?.moving) return true
+        return false
+    }
+    Connections {
+        target: panel._revealed ? panel.Window.window : null
+        function onAfterAnimating() {
+            scroll.contentY = panel._revealFrom + (panel._revealTo() - panel._revealFrom) * panel._revealDone
+            if (!scrollTo.running && !panel._revealGrowing()) panel._revealed = null
+        }
     }
     // The first control in the content, else the close button.
     function _focusFirst() {
@@ -65,6 +92,9 @@ FocusScope {
 
     anchors.fill: parent
     visible: _shown || opacity > 0
+    // Once closing, nothing of it, scrim or card, takes a press, hover or
+    // wheel turn as it slides out: they go to the page under it.
+    enabled: _shown
     opacity: _shown ? 1 : 0
     Behavior on opacity { Ease { duration: panel._shown ? Theme.base : Theme.fast } }
     Keys.onEscapePressed: close()
@@ -133,7 +163,7 @@ FocusScope {
             Rectangle { anchors.bottom: parent.bottom; x: 1; width: parent.width - 2; height: 1; color: Theme.rule }
         }
 
-        Ease { id: scrollTo; target: scroll; property: "contentY"; duration: Theme.page; curve: Theme.easeInOut }
+        Ease { id: scrollTo; objectName: "sidePanelRevealScroll"; target: panel; property: "_revealDone"; from: 0; to: 1; duration: Theme.page; curve: Theme.easeInOut }
         Flickable {
             id: scroll
             objectName: "sidePanelScroll"
@@ -146,7 +176,12 @@ FocusScope {
             boundsBehavior: Flickable.StopAtBounds
             // A mouse drags nothing on a desktop; touch still does.
             acceptedButtons: Qt.NoButton
-            WheelScroll {}
+            WheelScroll {
+                onScrolled: {
+                    scrollTo.stop()
+                    panel._revealed = null
+                }
+            }
             clip: true
             T.ScrollBar.vertical: ScrollBar {}
 

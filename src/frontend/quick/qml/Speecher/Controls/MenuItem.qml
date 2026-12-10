@@ -4,7 +4,8 @@ import Speecher.Theme
 
 // One entry in a menu, a Select or a LanguagePopover: an optional icon, or a
 // language's flag (flagCode), the label with an optional badge, a line of
-// help, and a check when it is the current one.
+// help, and a check when it is the current one. ruled draws a rule above it,
+// parting it from the entries before.
 T.ItemDelegate {
     id: item
 
@@ -13,10 +14,14 @@ T.ItemDelegate {
     property string help
     property string badge
     property bool current: false
+    property bool ruled: false
+    readonly property int _ruleGap: ruled ? 9 : 0
 
     readonly property bool _leads: iconName.length > 0 || flagCode.length > 0
     implicitWidth: leftPadding + rightPadding + (_leads ? 24 : 0) + labelText.implicitWidth + (badgeTag.visible ? badgeTag.implicitWidth + 6 : 0) + 24
-    implicitHeight: Math.max(34, textColumn.implicitHeight + 14)
+    implicitHeight: Math.max(34, textColumn.implicitHeight + 14) + _ruleGap
+    topInset: _ruleGap
+    topPadding: _ruleGap
     leftPadding: 10
     rightPadding: 10
     hoverEnabled: true
@@ -29,6 +34,14 @@ T.ItemDelegate {
         radius: Theme.radiusLarge - Theme.menuInset
         color: item.down ? Theme.fillStrong : item.highlighted || item.hovered ? Theme.fill : "transparent"
         Behavior on color { EaseColor {} }
+    }
+    Rectangle {
+        visible: item.ruled
+        y: 4
+        x: 6
+        width: item.width - 12
+        height: 1
+        color: Theme.rule
     }
     contentItem: Item {
         Icon {

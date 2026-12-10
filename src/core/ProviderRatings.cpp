@@ -1,6 +1,7 @@
 #include "core/ProviderRatings.h"
 
 #include "core/CleanupModelCatalog.h"
+#include "core/CloudSpeechServices.h"
 
 #include <algorithm>
 
@@ -111,6 +112,15 @@ std::optional<ProviderRating> speechRating(const QString &providerId, const Hard
     }
     if (provider == ProviderId::Claude) {
         return ProviderRating{speechServiceBars(claudeWordErrorRate, claudeWaitSeconds), {}};
+    }
+    if (provider == ProviderId::Cloud) {
+        // Accuracy only: no wait figure compares with the others'. The rates
+        // and their source are in CloudSpeechServices.cpp.
+        const CloudSpeechService &service = *findCloudSpeechService(providerId);
+        if (!service.wordErrorRate) {
+            return std::nullopt;
+        }
+        return ProviderRating{{{RatingMeasure::Accuracy, accuracyRating(*service.wordErrorRate)}}, {}};
     }
     if (provider == ProviderId::Local && hardwareKnown(hardware)) {
         const LocalModel &model = ratedLocalModel(hardware, speech);

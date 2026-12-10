@@ -2,6 +2,7 @@
 
 #include "app/ApplicationController.h"
 #include "app/LocalSetup.h"
+#include "core/CloudSpeechServices.h"
 #include "core/EndpointSettings.h"
 #include "core/EndpointUrl.h"
 #include "core/SettingsStore.h"
@@ -170,6 +171,26 @@ const SettingRow settingRows[] = {
     // entry's in the order.
     FIELD_ROW("speechEndpointUrl", speech.server.baseUrl),
     FIELD_ROW("speechEndpointPath", speech.server.path),
+    // {<cloud service id>: address}, only the services given one, each an
+    // origin (cloudAddressOrigin); one it refuses goes.
+    {"cloudAddresses",
+     [](const AppSettings &s) {
+         QVariantMap addresses;
+         for (auto it = s.speech.cloudAddresses.cbegin(); it != s.speech.cloudAddresses.cend(); ++it) {
+             addresses.insert(it.key(), it.value());
+         }
+         return QVariant(addresses);
+     },
+     [](AppSettings &s, const QVariant &v) {
+         s.speech.cloudAddresses.clear();
+         const QVariantMap addresses = v.toMap();
+         for (auto it = addresses.cbegin(); it != addresses.cend(); ++it) {
+             const QString origin = cloudAddressOrigin(it.value().toString());
+             if (findCloudSpeechService(it.key()) && !origin.isEmpty()) {
+                 s.speech.cloudAddresses.insert(it.key(), origin);
+             }
+         }
+     }},
 
     FIELD_ROW("showLiveText", ui.transcriptionPreviewEnabled),
     FIELD_ROW("showRefinementText", ui.refinementPreviewEnabled),
@@ -447,6 +468,22 @@ void QuickSettings::set(const QString &id, const QVariant &value)
         write(draft);
         return true;
     });
+}
+
+QString QuickSettings::setCloudAddress(const QString &id, const QString &address)
+{
+    const QString refusal = address.trimmed().isEmpty() ? QString() : cloudAddressRefusal(address);
+    if (!refusal.isEmpty()) {
+        return refusal;
+    }
+    QVariantMap addresses = m_values.value(QStringLiteral("cloudAddresses")).toMap();
+    if (address.trimmed().isEmpty()) {
+        addresses.remove(id);
+    } else {
+        addresses.insert(id, address);
+    }
+    set(QStringLiteral("cloudAddresses"), addresses);
+    return {};
 }
 
 void QuickSettings::startDraft(const QStringList &ids)

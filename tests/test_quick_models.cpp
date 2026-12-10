@@ -22,9 +22,12 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQmlProperty>
+#include <QQuickItem>
+#include <QQuickWindow>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTcpServer>
@@ -141,7 +144,11 @@ QtObject {
         target: Toaster
         function onPosted(posted) { harness.toast = posted }
     }
-    function press(text) { harness.toast.actions.find(a => a.text === text).action() }
+    // A toast's buttons, as Toast shows them: actions, or the one actionText names.
+    function press(text) {
+        const buttons = toast.actions.length ? toast.actions : [{ text: toast.actionText, action: toast.action }]
+        buttons.find(a => a.text === text).action()
+    }
 }
 )",
                           QUrl());
@@ -237,6 +244,73 @@ private slots:
         QCOMPARE(bars.size(), 2);
         QCOMPARE(bars.at(0).toMap().value(QStringLiteral("measure")).toString(), QStringLiteral("accuracy"));
         QCOMPARE(bars.at(0).toMap().value(QStringLiteral("value")).toDouble(), 8.5);
+    }
+
+    // A cloud service's life: listed but not added, added once a key is
+    // saved, checked against its address, its listed models replacing its
+    // own, and gone again once removed.
+    void aCloudServiceIsAddedCheckedAndRemoved()
+    {
+        test::FakeServer server;
+        server.route("GET /openai/v1/models",
+                     test::httpResponse("200 OK", "application/json",
+                                  "{\"data\":[{\"id\":\"whisper-large-v3\"},{\"id\":\"llama-4\"}]}"));
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        QuickModels models(&controller, &settings);
+        QuickAccounts accounts(&controller);
+        const QString groq = QStringLiteral("groq");
+        const auto cloud = [&models, &groq] { return entry(models.cloudServices(), groq); };
+
+        QCOMPARE(models.cloudServices().size(), 15);
+        QCOMPARE(cloud().value(QStringLiteral("label")).toString(), QStringLiteral("Groq"));
+        QVERIFY(!cloud().value(QStringLiteral("added")).toBool());
+        QVERIFY(!cloud().value(QStringLiteral("keySaved")).toBool());
+        QCOMPARE(cloud().value(QStringLiteral("state")).toString(), QStringLiteral("noKey"));
+        QCOMPARE(cloud().value(QStringLiteral("problem")).toString(), QStringLiteral("Add your Groq API key."));
+        QCOMPARE(cloud().value(QStringLiteral("model")).toString(), QStringLiteral("whisper-large-v3-turbo"));
+        QCOMPARE(cloud().value(QStringLiteral("models")).toList().size(), 2);
+        QCOMPARE(cloud().value(QStringLiteral("keyUrl")).toString(), QStringLiteral("https://console.groq.com/keys"));
+        QVERIFY(!cloud().value(QStringLiteral("needsAddress")).toBool());
+        QVERIFY(cloud().value(QStringLiteral("takesVocabulary")).toBool());
+        QVERIFY(!cloud().value(QStringLiteral("check")).toMap().value(QStringLiteral("checked")).toBool());
+        QVERIFY(entry(models.cloudServices(), QStringLiteral("azure-openai")).value(QStringLiteral("needsAddress")).toBool());
+        // Only a service with no key check of its own is sent silence.
+        QVERIFY(!cloud().value(QStringLiteral("checkSendsAudio")).toBool());
+        QVERIFY(entry(models.cloudServices(), QStringLiteral("assemblyai")).value(QStringLiteral("checkSendsAudio")).toBool());
+        QVERIFY(entry(models.speechServices(), groq).isEmpty());
+
+        // Test runs without a private keyring keep keys in the settings file.
+        if (qEnvironmentVariableIntValue("SPEECHER_TEST_PRIVATE_KEYRING") != 1) {
+            QTest::ignoreMessage(QtWarningMsg,
+                                 "keyring unavailable, keeping cloud-speech-keys in the settings file: Keyring write denied");
+        }
+        accounts.saveCloudKey(groq, QStringLiteral("gsk_1"));
+        QTRY_VERIFY(cloud().value(QStringLiteral("keySaved")).toBool());
+        QVERIFY(cloud().value(QStringLiteral("added")).toBool());
+        QCOMPARE(cloud().value(QStringLiteral("state")).toString(), QStringLiteral("ready"));
+        QCOMPARE(entry(models.speechServices(), groq).value(QStringLiteral("label")).toString(), QStringLiteral("Groq"));
+
+        // Plain http to a public host would send the key unencrypted.
+        QVERIFY(!settings.setCloudAddress(groq, QStringLiteral("http://api.groq.com")).isEmpty());
+        QCOMPARE(cloud().value(QStringLiteral("address")).toString(), QString());
+        QCOMPARE(settings.setCloudAddress(groq, server.origin() + QStringLiteral("/openai/v1/")), QString());
+        QCOMPARE(cloud().value(QStringLiteral("address")).toString(), server.origin());
+        models.testCloudService(groq);
+        QTRY_VERIFY_WITH_TIMEOUT(cloud().value(QStringLiteral("check")).toMap().value(QStringLiteral("ok")).toBool(), 5000);
+        const QVariantList listed = cloud().value(QStringLiteral("models")).toList();
+        QCOMPARE(listed.size(), 1);
+        QCOMPARE(listed.first().toMap().value(QStringLiteral("id")).toString(), QStringLiteral("whisper-large-v3"));
+        QVERIFY(server.requests.first().toLower().contains("authorization: bearer gsk_1\r\n"));
+
+        settings.set(QStringLiteral("speechServices"), QVariantList{QVariantMap{{QStringLiteral("service"), groq}},
+                                                                    QVariantMap{{QStringLiteral("service"), QStringLiteral("claude")}}});
+        models.removeCloudService(groq);
+        QTRY_VERIFY(!cloud().value(QStringLiteral("added")).toBool());
+        QVERIFY(!cloud().value(QStringLiteral("keySaved")).toBool());
+        QCOMPARE(cloud().value(QStringLiteral("address")).toString(), QString());
+        QCOMPARE(test::servicesOf(settings.values().value(QStringLiteral("speechServices"))), QStringList{"claude"});
+        QVERIFY(entry(models.speechServices(), groq).isEmpty());
     }
 
     // Each speech service lists the languages core says it listens for, so
@@ -373,6 +447,16 @@ private slots:
         QVERIFY(check.value(QStringLiteral("ok")).toBool());
         QCOMPARE(check.value(QStringLiteral("models")).toStringList(), QStringList({"whisper-1", "distil"}));
         QVERIFY(!check.value(QStringLiteral("status")).toString().isEmpty());
+        QVERIFY(!check.value(QStringLiteral("noModelList")).toBool());
+
+        // A server that answers with no list works, and the person types a
+        // model.
+        models.testSpeechEndpoint();
+        serveJson(server, "{}");
+        QTRY_VERIFY(!models.speechEndpoint().value(QStringLiteral("checking")).toBool());
+        check = models.speechEndpoint();
+        QVERIFY(check.value(QStringLiteral("ok")).toBool());
+        QVERIFY(check.value(QStringLiteral("noModelList")).toBool());
 
         // Port 1, where nothing listens: a port let go could be taken by a
         // server in another test process.
@@ -597,7 +681,7 @@ private slots:
 
         choosing.call("reorder", role, QStringList{endpoint, openai});
         QCOMPARE(choosing.order(rows), (QStringList{endpoint, openai}));
-        QCOMPARE(choosing.toast(), QStringLiteral("qwen3:8b is first. qwen3:8b can't run: no server URL is set."));
+        QCOMPARE(choosing.toast(), QStringLiteral("qwen3:8b can't run: no server URL is set."));
         choosing.press(QStringLiteral("Undo"));
         QCOMPARE(choosing.order(rows), (QStringList{openai, endpoint}));
         QCOMPARE(choosing.model(rows, openai), otherGpt);
@@ -605,13 +689,13 @@ private slots:
         // Removing the first says what is first now.
         choosing.call("reorder", role, QStringList{endpoint});
         QCOMPARE(choosing.order(rows), QStringList{endpoint});
-        QVERIFY2(choosing.toast().startsWith(QStringLiteral("qwen3:8b is first. ")) && choosing.toast().endsWith(QStringLiteral(" left the order.")),
+        QVERIFY2(choosing.toast().startsWith(QStringLiteral("qwen3:8b can't run: ")) && choosing.toast().endsWith(QStringLiteral(" left the order.")),
                  qPrintable(choosing.toast()));
     }
 
-    // Moving an entry that can't run first in Edit order says it is first
-    // and which entry takes over, as the Order row does, and one that can
-    // run says it is in use.
+    // Moving an entry that can't run first in Edit order says, once, what
+    // stops it and which entry takes over, as the Order row does; one that
+    // can run says it is in use.
     void aNewFirstThatCantRunSaysWhatTakesOver()
     {
         Choosing choosing;
@@ -622,9 +706,58 @@ private slots:
         choosing.controller.providerAvailability()->noteSignIn(QStringLiteral("claude"), true);
 
         choosing.call("reorder", role, QStringList{QStringLiteral("codex"), QStringLiteral("claude")});
-        QCOMPARE(choosing.toast(), QStringLiteral("GPT Live Transcribe is first. GPT Live Transcribe: not signed in to ChatGPT. Deepgram Nova 3 takes over."));
+        QCOMPARE(choosing.toast(), QStringLiteral("GPT Live Transcribe: not signed in to ChatGPT. Deepgram Nova 3 takes over."));
         choosing.call("reorder", role, QStringList{QStringLiteral("claude"), QStringLiteral("codex")});
         QCOMPARE(choosing.toast(), QStringLiteral("Deepgram Nova 3 is in use."));
+    }
+
+    // A cloud service's models are chosen as any service's, with two of
+    // them in one order: each entry keeps its own model through Use, Add as
+    // backup, Use as the service's model, Keep as backup and Remove from
+    // backups. A model another service also offers is named with its
+    // service.
+    void eachChoiceOfACloudModelWritesItsOrder()
+    {
+        Choosing choosing;
+        QVERIFY(choosing.choice);
+        const QString groq = QStringLiteral("groq");
+        const QString deepgram = QStringLiteral("deepgram");
+        const QString rows = QStringLiteral("speechServices");
+        const QString speech = QStringLiteral("speech");
+        choosing.settings.set(rows, test::serviceOrder({QStringLiteral("claude")}));
+
+        choosing.call("use", speech, groq, QStringLiteral("whisper-large-v3"));
+        QCOMPARE(choosing.order(rows), QStringList{groq});
+        QCOMPARE(choosing.model(rows, groq), QStringLiteral("whisper-large-v3"));
+        QCOMPARE(choosing.toast(), QStringLiteral("Whisper Large v3 on Groq is in use. Deepgram Nova 3 left the order."));
+        choosing.call("addBackup", speech, deepgram, QStringLiteral("nova-3-medical"));
+        QCOMPARE(choosing.order(rows), (QStringList{groq, deepgram}));
+        QCOMPARE(choosing.model(rows, deepgram), QStringLiteral("nova-3-medical"));
+        QCOMPARE(choosing.toast(), QStringLiteral("Nova-3 Medical is a backup."));
+        choosing.call("setModel", speech, deepgram, QStringLiteral("nova-3"));
+        QCOMPARE(choosing.order(rows), (QStringList{groq, deepgram}));
+        QCOMPARE(choosing.model(rows, deepgram), QStringLiteral("nova-3"));
+        QCOMPARE(choosing.model(rows, groq), QStringLiteral("whisper-large-v3"));
+        QCOMPARE(choosing.toast(), QStringLiteral("Nova-3 is Deepgram's model."));
+
+        choosing.call("use", speech, deepgram, QStringLiteral("nova-3"));
+        QCOMPARE(choosing.order(rows), QStringList{deepgram});
+        QCOMPARE(choosing.toast(), QStringLiteral("Nova-3 is in use. Whisper Large v3 on Groq left the order."));
+        choosing.press(QStringLiteral("Keep as backup"));
+        QCOMPARE(choosing.order(rows), (QStringList{deepgram, groq}));
+        QCOMPARE(choosing.model(rows, groq), QStringLiteral("whisper-large-v3"));
+        choosing.call("removeBackup", speech, groq);
+        QCOMPARE(choosing.order(rows), QStringList{deepgram});
+        QCOMPARE(choosing.toast(), QStringLiteral("Whisper Large v3 on Groq left the backups."));
+        choosing.press(QStringLiteral("Undo"));
+        QCOMPARE(choosing.order(rows), (QStringList{deepgram, groq}));
+        QCOMPARE(choosing.model(rows, deepgram), QStringLiteral("nova-3"));
+
+        // Two services running models of one name are told apart.
+        choosing.call("use", speech, groq, QStringLiteral("whisper-large-v3-turbo"));
+        QCOMPARE(choosing.toast(), QStringLiteral("Whisper Large v3 Turbo on Groq is in use. Nova-3 left the order."));
+        choosing.call("addBackup", speech, QStringLiteral("deepinfra"), QStringLiteral("openai/whisper-large-v3-turbo"));
+        QCOMPARE(choosing.toast(), QStringLiteral("Whisper Large v3 Turbo on DeepInfra is a backup."));
     }
 
     // A Local Model chosen before it has downloaded waits: the order stays
@@ -784,6 +917,10 @@ private slots:
         QQmlComponent component(&choosing.engine, QUrl(QStringLiteral("qrc:/qt/qml/Speecher/App/pages/models/ModelRow.qml")));
         const std::unique_ptr<QObject> row(component.createWithInitialProperties(
             {{QStringLiteral("role"), QStringLiteral("speech")},
+             {QStringLiteral("columns"), QVariantMap{{QStringLiteral("ratings"), false},
+                                                     {QStringLiteral("languages"), false},
+                                                     {QStringLiteral("size"), false}}},
+             {QStringLiteral("widestName"), 0},
              {QStringLiteral("entry"), QVariantMap{{QStringLiteral("key"), QStringLiteral("model:speech/local/") + id},
                                                    {QStringLiteral("service"), QStringLiteral("local")},
                                                    {QStringLiteral("model"), id},
@@ -870,6 +1007,140 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(list, "edited", Q_ARG(QVariant, QVariant(moved))));
         QCOMPARE(saved.count(), 1);
         QCOMPARE(test::servicesOf(settings.values().value(orderRow)), moved);
+    }
+
+    // Each cloud service the host lists shows its company's mark, so a
+    // service added there without one fails here until it has one.
+    void everyCloudServiceHasItsCompanysMark()
+    {
+        ApplicationController controller(true);
+        test::SystemSingletons system(&controller);
+        QuickModels models(&controller, &system.settings);
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+import QtQuick
+import Speecher.App
+import Speecher.Backend
+import "qrc:/qt/qml/Speecher/Controls/brands.js" as Brands
+QtObject {
+    readonly property var ids: Models.cloudServices.map(s => s.id)
+    readonly property var unmarked: ids.filter(id => !Brands.paths[ModelText.cloudIcon(id)])
+}
+)",
+                          QUrl());
+        const std::unique_ptr<QObject> marks(component.create());
+        QVERIFY2(marks, qPrintable(component.errorString()));
+        QVERIFY(!marks->property("ids").toStringList().isEmpty());
+        // Services that have no mark yet, and show the cloud glyph.
+        const QStringList withoutMark;
+        QCOMPARE(marks->property("unmarked").toStringList(), withoutMark);
+    }
+
+    // Every company mark draws, in light and dark, at the sizes the pages
+    // use. With SPEECHER_UI_CAPTURE_DIR set, the sheet is saved there to
+    // look at.
+    void everyMarkDraws_data()
+    {
+        QTest::addColumn<bool>("dark");
+        QTest::newRow("light") << false;
+        QTest::newRow("dark") << true;
+    }
+    void everyMarkDraws()
+    {
+        QFETCH(bool, dark);
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+import QtQuick
+import Speecher.Controls
+import Speecher.Theme
+import "qrc:/qt/qml/Speecher/Controls/brands.js" as Brands
+Window {
+    id: sheet
+    property bool dark
+    readonly property int count: Object.keys(Brands.paths).length
+    width: 300; height: rows.height + 16; visible: true; color: Theme.sheet
+    Component.onCompleted: Theme.dark = dark
+    Column {
+        id: rows
+        x: 8; y: 8; spacing: 8
+        Repeater {
+            model: Object.keys(Brands.paths)
+            Row {
+                id: row
+                required property string modelData
+                spacing: 12
+                Txt { width: 110; text: row.modelData; anchors.verticalCenter: parent.verticalCenter }
+                Repeater {
+                    model: [16, 24, 48]
+                    Icon {
+                        required property int modelData
+                        objectName: "mark_" + row.modelData + "_" + modelData
+                        name: row.modelData; size: modelData; color: Theme.text
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+            }
+        }
+    }
+}
+)",
+                          QUrl());
+        const std::unique_ptr<QObject> created(component.createWithInitialProperties({{QStringLiteral("dark"), dark}}));
+        auto *sheet = qobject_cast<QQuickWindow *>(created.get());
+        QVERIFY2(sheet, qPrintable(component.errorString()));
+        QVERIFY(QTest::qWaitForWindowExposed(sheet));
+        QTest::qWait(300);
+        const QImage image = sheet->grabWindow();
+        const QRgb paper = image.pixel(2, 2);
+        // The largest of each mark, which a Repeater parents only as an item.
+        QList<QQuickItem *> marks;
+        for (QList<QQuickItem *> items{sheet->contentItem()}; !items.isEmpty();) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            if (item->objectName().startsWith(QLatin1String("mark_")) && item->objectName().endsWith(QLatin1String("_48"))) {
+                marks += item;
+            }
+        }
+        QCOMPARE(marks.size(), sheet->property("count").toInt());
+        // Each mark's inked pixels and how far its ink reaches on its
+        // longer side.
+        QList<std::tuple<QString, int, int>> drawn;
+        for (QQuickItem *mark : marks) {
+            const QRect box = mark->mapRectToScene(QRectF(0, 0, mark->width(), mark->height())).toRect();
+            int inked = 0;
+            QRect reach;
+            for (int y = box.top(); y <= box.bottom(); ++y) {
+                for (int x = box.left(); x <= box.right(); ++x) {
+                    if (image.pixel(x, y) != paper) {
+                        ++inked;
+                        reach |= QRect(x, y, 1, 1);
+                    }
+                }
+            }
+            drawn.append({mark->objectName(), inked, std::max(reach.width(), reach.height())});
+        }
+        // Every mark reads at about one size and weight: its ink reaches as
+        // far as the rest's, and none is a hairline beside them, a third of
+        // the median's ink or less.
+        QList<int> inks;
+        int reach = 0;
+        for (const auto &[name, inked, extent] : drawn) {
+            inks.append(inked);
+            reach = std::max(reach, extent);
+        }
+        std::sort(inks.begin(), inks.end());
+        const int median = inks.at(inks.size() / 2);
+        for (const auto &[name, inked, extent] : drawn) {
+            QVERIFY2(inked > 0, qPrintable(name));
+            QVERIFY2(extent >= reach - 2, qPrintable(QStringLiteral("%1 reaches %2 of %3 px").arg(name).arg(extent).arg(reach)));
+            QVERIFY2(inked * 3 > median, qPrintable(QStringLiteral("%1 inks %2 px beside a median of %3").arg(name).arg(inked).arg(median)));
+        }
+        if (const QString dir = qEnvironmentVariable("SPEECHER_UI_CAPTURE_DIR"); !dir.isEmpty()) {
+            QVERIFY(QDir().mkpath(dir));
+            QVERIFY(image.save(QDir(dir).filePath(QStringLiteral("%1-marks.png").arg(QLatin1String(QTest::currentDataTag())))));
+        }
     }
 
 private:

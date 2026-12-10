@@ -257,6 +257,7 @@ set(SPEECHER_DOMAIN_SOURCES
   src/core/ProviderChain.cpp
   src/core/ServiceOrder.cpp
   src/core/ProviderTable.cpp
+  src/core/CloudSpeechServices.cpp
   src/core/OutputFormat.cpp
   src/core/DeliverySteps.cpp
   src/core/ProviderAttemptIssueText.cpp
@@ -323,6 +324,7 @@ set(SPEECHER_DOMAIN_HEADERS
   src/core/ProviderAttemptIssueText.h
   src/core/ProviderReadiness.h
   src/core/ProviderRatings.h
+  src/core/CloudSpeechServices.h
   src/core/ServiceOrder.h
   src/core/RefinementRules.h
   src/core/ReleaseNotes.h
@@ -404,6 +406,8 @@ set(SPEECHER_PROVIDER_SOURCES
   src/providers/ChatCompletionsRefiner.cpp
   src/providers/CustomEndpoints.cpp
   src/providers/EndpointSpeechTranscriber.cpp
+  src/providers/UploadSpeechTranscriber.cpp
+  src/providers/CloudSpeechRequest.cpp
   src/providers/GptLiveProtocol.cpp
   src/providers/EndpointTranscriptRefiner.cpp
   src/providers/LocalRunner.cpp
@@ -442,6 +446,8 @@ set(SPEECHER_PROVIDER_HEADERS
   src/providers/ChatCompletionsRefiner.h
   src/providers/CustomEndpoints.h
   src/providers/EndpointSpeechTranscriber.h
+  src/providers/UploadSpeechTranscriber.h
+  src/providers/CloudSpeechRequest.h
   src/providers/GptLiveProtocol.h
   src/providers/GptLiveSession.h
   src/providers/EndpointTranscriptRefiner.h
@@ -449,6 +455,7 @@ set(SPEECHER_PROVIDER_HEADERS
   src/providers/PcmWav.h
   src/providers/AudioPieces.h
   src/providers/SpeechAudio.h
+  src/providers/SpeechUploadParts.h
   src/providers/ServerSentEvents.h
   src/providers/AnthropicApiRefiner.h
   src/providers/AnthropicAuthProvider.h
@@ -1628,6 +1635,7 @@ if(SPEECHER_BUILD_TESTS)
     tests/test_echo_canceller.cpp
     tests/test_local_models.cpp
     tests/test_custom_endpoints.cpp
+    tests/test_cloud_speech.cpp
     tests/test_file_transcription.cpp
     tests/test_gpt_live.cpp
   )
@@ -1753,6 +1761,7 @@ if(SPEECHER_BUILD_TESTS)
     echo_canceller
     local_models
     custom_endpoints
+    cloud_speech
     file_transcription
     gpt_live
   )

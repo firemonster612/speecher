@@ -231,6 +231,7 @@ Column {
         help: !root.available.length ? root.allAddedText : root.ids.length ? root.addHelp : ""
         iconName: "plus"
         Select {
+            objectName: root.objectName + "Add"
             visible: root.available.length > 0
             options: root.available
             currentId: ""

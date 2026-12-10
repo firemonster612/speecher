@@ -3,6 +3,7 @@
 #include "app/Accounts.h"
 #include "app/ApplicationController.h"
 #include "app/LocalSetup.h"
+#include "core/CloudSpeechServices.h"
 #include "core/SettingsStore.h"
 #include "frontend/quick/host/QmlValues.h"
 
@@ -88,6 +89,11 @@ QuickAccounts::QuickAccounts(ApplicationController *controller, QObject *parent)
     connect(m_accounts, &Accounts::cliproxyAccountsChanged, this, &QuickAccounts::cliproxyAccountsChanged);
     connect(m_accounts, &Accounts::secretsChanged, this, &QuickAccounts::secretsChanged);
     connect(m_accounts, &Accounts::draftSettled, this, [this](SecretStore::Secret secret) {
+        if (secret == SecretStore::Secret::CloudSpeechKeys) {
+            for (const QString &id : m_accounts->cloudKeyServices()) {
+                emit cloudKeySettled(id);
+            }
+        }
         for (const SecretRow &row : secretRows) {
             if (row.secret == secret) {
                 emit draftSettled(QLatin1String(row.id));
@@ -184,6 +190,46 @@ QVariantMap QuickAccounts::authModes() const
          QVariantMap{{QStringLiteral("oauth"), anthropicAuthModeName(AnthropicAuthMode::Oauth)},
                      {QStringLiteral("cliproxy"), anthropicAuthModeName(AnthropicAuthMode::Cliproxy)}}},
     };
+}
+
+QVariantMap QuickAccounts::cloudKeyErrors() const
+{
+    const auto failure = m_accounts->writeFailures().constFind(SecretStore::Secret::CloudSpeechKeys);
+    if (failure == m_accounts->writeFailures().cend()) {
+        return {};
+    }
+    const QVariantMap error{
+        {QStringLiteral("action"), failure->clearing ? QStringLiteral("clear") : QStringLiteral("save")},
+        {QStringLiteral("reason"), failure->reason},
+    };
+    QVariantMap errors;
+    for (const QString &id : m_accounts->cloudKeyServices()) {
+        errors.insert(id, error);
+    }
+    return errors;
+}
+
+QStringList QuickAccounts::cloudKeysSaving() const
+{
+    return m_accounts->saving(SecretStore::Secret::CloudSpeechKeys) ? m_accounts->cloudKeyServices() : QStringList();
+}
+
+void QuickAccounts::saveCloudKey(const QString &id, const QString &key)
+{
+    if (findCloudSpeechService(id)) {
+        m_accounts->saveCloudKey(id, key);
+    } else {
+        qWarning().noquote() << "Accounts.saveCloudKey:" << id << "is not a cloud speech service";
+    }
+}
+
+void QuickAccounts::clearCloudKey(const QString &id)
+{
+    if (findCloudSpeechService(id)) {
+        m_accounts->clearCloudKey(id);
+    } else {
+        qWarning().noquote() << "Accounts.clearCloudKey:" << id << "is not a cloud speech service";
+    }
 }
 
 void QuickAccounts::recheck(const QString &id)

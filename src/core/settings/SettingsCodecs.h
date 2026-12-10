@@ -45,6 +45,7 @@ public:
     LocalSpeechSettings localSpeechSettings() const; void setLocalSpeechSettings(const LocalSpeechSettings &value);
     // Without apiKey: SettingsStore keeps the key in the keyring.
     ServerSettings speechServer() const; void setSpeechServer(const ServerSettings &value);
+    QMap<QString, QString> cloudSpeechAddresses() const; void setCloudSpeechAddresses(const QMap<QString, QString> &value);
     ServerSettings refinementServer() const; void setRefinementServer(const ServerSettings &value);
     LocalRunnerSettings localRunnerSettings() const; void setLocalRunnerSettings(const LocalRunnerSettings &value);
     QList<VocabularyEntry> vocabularyEntries() const; void setVocabularyEntries(const QList<VocabularyEntry> &entries);

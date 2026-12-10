@@ -9,7 +9,7 @@ import "../speech"
 
 // One job's view on Models, speech or cleanup: its order, the Spoken
 // Language for speech, then every model that can do the job, grouped by
-// service. While Clean up my words is off the cleanup view says so, and
+// service, and for speech a way to add a cloud service. While Clean up my words is off the cleanup view says so, and
 // still shows the order and the models.
 Column {
     id: view
@@ -19,7 +19,7 @@ Column {
     // A group's heading, a Fix or a Set up asks for the service's panel.
     signal panelRequested(string groupId)
 
-    readonly property var t: ModelText.modelsPage
+    readonly property var t: ModelsCatalog.words
 
     objectName: role + "View"
     width: parent ? parent.width : 0
@@ -71,13 +71,26 @@ Column {
             width: parent.width
             spacing: Theme.space5
             Repeater {
-                model: ModelText.groups
-                ServiceGroup {
+                model: ModelsCatalog.viewGroups(view.role)
+                Column {
+                    id: slot
                     required property var modelData
-                    role: view.role
-                    groupId: modelData.id
-                    onPanelRequested: view.panelRequested(modelData.id)
-                    onLanguagesRequested: (at, codes) => languages.show(at, codes)
+                    width: parent.width
+                    spacing: Theme.space5
+                    // More cloud services, for speech, directly before Your
+                    // server, the other way to add one.
+                    Loader {
+                        width: parent.width
+                        active: view.role === "speech" && slot.modelData.panel === "servers"
+                        visible: active
+                        sourceComponent: AddServiceCard { onPanelRequested: groupId => view.panelRequested(groupId) }
+                    }
+                    ServiceGroup {
+                        role: view.role
+                        groupId: slot.modelData.id
+                        onPanelRequested: view.panelRequested(slot.modelData.id)
+                        onLanguagesRequested: (at, codes) => languages.show(at, codes)
+                    }
                 }
             }
         }

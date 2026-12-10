@@ -10,7 +10,8 @@ import Speecher.Wording
 // while it can't run, Check again while no check has vouched for its
 // sign-in, and under it its own choices (ServiceChoiceRow).
 // Reordering, adding and removing save the order at once; a service always
-// stays.
+// stays. Speech offers every cloud service, as Models' Add a service does,
+// and one added without its key opens its Fix sheet on the key field.
 Column {
     id: list
 
@@ -19,19 +20,9 @@ Column {
     // Each service's own choices under it; folded away, only the services
     // and their states show.
     property bool choicesShown: true
-    readonly property var spec: Schema.row(role === "speech" ? "speechServices" : "refinementServices")
-    readonly property var services: role === "speech" ? Models.speechServices : Models.refinementProviders
-
-    function save(entries) { Settings.set(spec.id, entries) }
-    // Saves one field of one service's entry, the rest as they are.
-    function setField(id, field, value) {
-        save(ModelText.entries(role).map(e => {
-            if (e.service !== id) return e
-            const changed = Object.assign({}, e)
-            changed[field] = value
-            return changed
-        }))
-    }
+    readonly property var spec: Schema.row(ModelText.orderRow(role))
+    readonly property var services: role === "speech" ? Models.speechServices.concat(ModelText.otherClouds)
+                                                      : Models.refinementProviders
 
     width: parent ? parent.width : implicitWidth
 
@@ -53,7 +44,11 @@ Column {
         moveUpText: Words.moveUp
         moveDownText: Words.moveDown
         removeText: Words.remove
-        onEdited: ids => list.save(ids.map(id => ModelText.entry(list.role, id)))
+        onEdited: ids => {
+            const added = ModelText.cloud(ids.find(id => !ModelText.order(list.role).includes(id)))
+            Settings.set(list.spec.id, ids.map(id => ModelText.entry(list.role, id)))
+            if (added && !added.keySaved) sheet.openFor(list.role, added.id)
+        }
         rowControl: Component {
             Row {
                 id: actions
@@ -88,7 +83,7 @@ Column {
                     role: list.role
                     modelData: detail.modelData
                     place: detail.place
-                    onEdited: (field, value) => list.setField(detail.modelData, field, value)
+                    onEdited: (field, value) => ModelChoice.setField(list.role, detail.modelData, field, value)
                     onLanguagesRequested: (at, codes) => languages.show(at, codes)
                 }
             }

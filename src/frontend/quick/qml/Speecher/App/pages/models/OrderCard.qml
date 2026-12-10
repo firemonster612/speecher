@@ -18,8 +18,8 @@ Card {
     // Fix: the first service's panel.
     signal panelRequested(string service)
 
-    readonly property var t: ModelText.modelsPage
-    readonly property var spec: Schema.row(role === "speech" ? "speechServices" : "refinementServices")
+    readonly property var t: ModelsCatalog.words
+    readonly property var spec: Schema.row(ModelText.orderRow(role))
     readonly property var ids: ModelText.order(role)
     readonly property string next: ModelChoice.nextLine(role)
 
@@ -32,7 +32,7 @@ Card {
         objectName: card.role + "OrderRow"
         first: true
         title: card.t.orderLabel
-        help: ModelText.orderSummary(card.role)
+        help: ModelsCatalog.orderSummary(card.role)
         Row {
             spacing: Theme.space2
             Reveal {
@@ -77,7 +77,7 @@ Card {
             // its place.
             statusOf: (id, index) => {
                 const s = ModelText.orderStatus(ModelText.serviceOf(card.role, id), index)
-                const label = ModelText.group(ModelText.cardOf(id)).label
+                const label = ModelText.groupLabel(card.role, id)
                 return { text: s.text.includes(label) ? s.text : label + ": " + s.text, tone: States.tone(s.state) }
             }
             minCount: 1

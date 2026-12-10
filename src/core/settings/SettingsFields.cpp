@@ -117,6 +117,8 @@ const std::vector<SettingsCodecs::Field> &SettingsCodecs::fields()
         stored("speech.local", member(&A::speech, &SpeechSettings::local), &C::localSpeechSettings,
                &C::setLocalSpeechSettings),
         stored("speech.server", member(&A::speech, &SpeechSettings::server), &C::speechServer, &C::setSpeechServer),
+        stored("speech.cloudAddresses", member(&A::speech, &SpeechSettings::cloudAddresses), &C::cloudSpeechAddresses,
+               &C::setCloudSpeechAddresses),
         readOnly("speech.claudeEndpointBase", member(&A::speech, &SpeechSettings::claudeEndpointBase),
                  &C::claudeEndpointBase),
         readOnly("speech.claudeVoicePath", member(&A::speech, &SpeechSettings::claudeVoicePath), &C::claudeVoicePath),

@@ -1,10 +1,11 @@
 #include "core/ProviderReadiness.h"
 
+#include "core/CloudSpeechServices.h"
 #include "core/EndpointSettings.h"
+#include "core/EndpointUrl.h"
 #include "core/LocalModelCatalog.h"
+#include "core/settings/SettingsKeys.h"
 #include "core/settings/SpokenLanguages.h"
-
-#include <QUrl>
 
 #include <algorithm>
 
@@ -12,38 +13,19 @@ namespace speecher {
 
 namespace {
 
-// A server on this computer or its network, which keeps answering without
-// internet: localhost, a bare or .local name, or a private address.
-bool isLocalNetworkServer(const QString &url)
+QString serverUrl(ProviderRole role, const QString &providerId, const AppSettings &settings)
 {
-    const QString host = QUrl(url).host().toLower();
-    if (host.contains(QLatin1Char(':'))) {
-        return host == QStringLiteral("::1") || host.startsWith(QStringLiteral("fc"))
-            || host.startsWith(QStringLiteral("fd")) || host.startsWith(QStringLiteral("fe80"));
+    if (const CloudSpeechService *service = findCloudSpeechService(providerId)) {
+        return cloudServiceAddress(*service, settings.speech);
     }
-    if (!host.contains(QLatin1Char('.')) || host.endsWith(QStringLiteral(".local"))
-        || host.endsWith(QStringLiteral(".lan")) || host.endsWith(QStringLiteral(".home.arpa"))) {
-        return true;
-    }
-    const QStringList parts = host.split(QLatin1Char('.'));
-    QList<int> octets;
-    for (const QString &part : parts) {
-        bool number = false;
-        octets.append(part.toInt(&number));
-        if (!number) {
-            return false;
-        }
-    }
-    if (octets.size() != 4) {
-        return false;
-    }
-    return octets[0] == 127 || octets[0] == 10 || (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31)
-        || (octets[0] == 192 && octets[1] == 168) || (octets[0] == 169 && octets[1] == 254);
+    return role == ProviderRole::Speech ? settings.speech.server.baseUrl : settings.refinement.server.baseUrl;
 }
 
-QString serverUrl(ProviderRole role, const AppSettings &settings)
+// The snapshot has not read the secret holding the cloud keys yet, so
+// whether a service has one is unknown.
+bool cloudKeysUnread(const AppSettings &settings)
 {
-    return role == ProviderRole::Speech ? settings.speech.server.baseUrl : settings.refinement.server.baseUrl;
+    return settings.unreadSecretKeys.contains(SettingsKeys::CloudSpeechKeys);
 }
 
 // A role's server connection check, as LiveFacts holds it.
@@ -56,8 +38,12 @@ struct EndpointCheckFacts {
     bool answered() const { return !status.isEmpty() && !checking; }
 };
 
-EndpointCheckFacts endpointCheck(ProviderRole role, const LiveFacts &facts)
+EndpointCheckFacts endpointCheck(ProviderRole role, const QString &providerId, const LiveFacts &facts)
 {
+    if (findCloudSpeechService(providerId)) {
+        const CloudCheckFacts check = facts.cloudChecks.value(providerId);
+        return {check.checking ? QStringLiteral("Checking…") : check.status, check.checking, check.ok};
+    }
     return role == ProviderRole::Speech
         ? EndpointCheckFacts{facts.speechEndpointStatus, facts.speechEndpointChecking, facts.speechEndpointOk}
         : EndpointCheckFacts{facts.refinementEndpointStatus, facts.refinementEndpointChecking,
@@ -98,9 +84,14 @@ QString problemText(FallbackProblem problem, ProviderRole role, const AppSetting
     case FallbackProblem::NoRunner:
         return runnerNotRunning(settings) + QLatin1Char('.');
     case FallbackProblem::NoServer:
+    case FallbackProblem::NoKey:
+        if (const CloudSpeechService *service = findCloudSpeechService(providerId)) {
+            return cloudServiceProblem(*service, cloudServiceAddress(*service, settings.speech),
+                                       cloudServiceKey(settings.speech, service->id));
+        }
         return QStringLiteral("No server URL is set.");
     case FallbackProblem::CheckFailed:
-        return endpointCheck(role, facts).status;
+        return endpointCheck(role, providerId, facts).status;
     }
     return {};
 }
@@ -123,7 +114,7 @@ ProviderReport providerReport(ProviderRole role, const QString &id, const QStrin
     ProviderReport report{id, role, label, providerSignsIn(id)};
     report.problemKind = problem;
     report.configured = problem != FallbackProblem::NoModel && problem != FallbackProblem::NoServer
-        && !(localRunner && settings.refinement.localRunner.runner.isEmpty());
+        && problem != FallbackProblem::NoKey && !(localRunner && settings.refinement.localRunner.runner.isEmpty());
     if (facts.signedIn.contains(id)) {
         report.signedIn = facts.signedIn.value(id);
     }
@@ -134,10 +125,12 @@ ProviderReport providerReport(ProviderRole role, const QString &id, const QStrin
     }
     const bool signInUnseen = report.signsIn && !report.signedIn;
     const bool runnerUnchecked = localRunner && (!facts.runnersChecked || facts.detectingRunners);
-    const bool serverUnchecked = provider == ProviderId::Endpoint && !endpointCheck(role, facts).answered();
+    const bool serverUnchecked = provider == ProviderId::Endpoint && !endpointCheck(role, id, facts).answered();
+    // A cloud service with a key works until a check says otherwise.
+    const bool keyUnread = provider == ProviderId::Cloud && cloudKeysUnread(settings);
     if (problem != FallbackProblem::None) {
         report.usable = false;
-    } else if (!signInUnseen && !runnerUnchecked && !serverUnchecked) {
+    } else if (!signInUnseen && !runnerUnchecked && !serverUnchecked && !keyUnread) {
         report.usable = true;
     }
     return report;
@@ -171,11 +164,16 @@ FallbackProblem fallbackProblem(ProviderRole role, const QString &providerId, co
     if (role == ProviderRole::Speech && fallbackSkipsSpokenLanguage(settings.speech, providerId)) {
         return FallbackProblem::SpokenLanguage;
     }
-    if (provider == ProviderId::Endpoint && serverUrl(role, settings).isEmpty()) {
+    if ((provider == ProviderId::Endpoint || provider == ProviderId::Cloud)
+        && serverUrl(role, providerId, settings).isEmpty()) {
         return FallbackProblem::NoServer;
     }
-    if (provider == ProviderId::Endpoint) {
-        const EndpointCheckFacts check = endpointCheck(role, facts);
+    if (provider == ProviderId::Cloud && !cloudKeysUnread(settings)
+        && cloudServiceKey(settings.speech, providerId).isEmpty()) {
+        return FallbackProblem::NoKey;
+    }
+    if (provider == ProviderId::Endpoint || provider == ProviderId::Cloud) {
+        const EndpointCheckFacts check = endpointCheck(role, providerId, facts);
         if (check.answered() && !check.ok) {
             return FallbackProblem::CheckFailed;
         }
@@ -190,8 +188,9 @@ FallbackProblem fallbackProblem(ProviderRole role, const QString &providerId, co
 
 bool needsInternet(ProviderRole role, const QString &providerId, const AppSettings &settings)
 {
-    if (parseProviderId(providerId) == ProviderId::Endpoint) {
-        return !isLocalNetworkServer(serverUrl(role, settings));
+    const std::optional<ProviderId> provider = parseProviderId(providerId);
+    if (provider == ProviderId::Endpoint || provider == ProviderId::Cloud) {
+        return !isLocalNetworkServer(serverUrl(role, providerId, settings));
     }
     return providerSignsIn(providerId);
 }

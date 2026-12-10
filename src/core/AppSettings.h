@@ -315,6 +315,13 @@ struct SpeechSettings {
     QString claudeVoicePath;
     LocalSpeechSettings local;
     ServerSettings server;
+    // By cloud speech service id (CloudSpeechServices.h): the origin the
+    // person set for it, in place of the service's own. Only where set.
+    QMap<QString, QString> cloudAddresses;
+    // By cloud speech service id, its key, as the snapshot read the secret
+    // that holds them all (SecretStore::Secret::CloudSpeechKeys). Never in
+    // the settings file; Accounts saves them.
+    QMap<QString, QString> cloudKeys;
 
     bool operator==(const SpeechSettings &other) const = default;
 };

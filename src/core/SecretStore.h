@@ -2,6 +2,7 @@
 
 #include <QElapsedTimer>
 #include <QList>
+#include <QMap>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -33,7 +34,11 @@ public:
         OpenAiApiKey,
         CliproxyApiKey,
         SpeechEndpointKey,
-        RefinementEndpointKey, // Last: sizes the cache.
+        RefinementEndpointKey,
+        // Every cloud speech service's key in one JSON object by service id
+        // (parseCloudSpeechKeys), changed one service at a time through
+        // saveCloudSpeechKey.
+        CloudSpeechKeys, // Last: sizes the cache.
     };
     Q_ENUM(Secret)
 
@@ -97,6 +102,16 @@ public:
     // The settings keys of the deletion markers (deletionPending) in the
     // settings file, each hiding a key the keyring kept.
     QStringList deletionMarkers() const;
+
+    // Asks for the service's key to be key, trimmed, and every other
+    // service's to stay; an empty key clears it, and clears the secret once
+    // no service has one. Answers as saveSecret. While the store doesn't know
+    // the keys it would keep (isSecretKnown), writing could drop them: a save
+    // then waits for the keyring read it starts, and is written over what
+    // that read finds, or refused for the read's failure (readFailure). A
+    // save asked for meanwhile joins it, replacing its number. Nothing, for a
+    // clear then, or a save when no read can start.
+    std::optional<quint64> saveCloudSpeechKey(const QString &serviceId, const QString &key);
 
     QString apiKey();
     // Unlike saveSecret, refuses to fall back to the settings file.
@@ -212,6 +227,13 @@ private:
     static KeyringAnswer waitForKeyring(Secret secret);
     void deleteKeyringEntry(Secret secret, KeyringDone done);
 
+    // Cloud keys asked to be saved before the keyring answered for the
+    // others' (saveCloudSpeechKey), by service, and the request's number.
+    struct UnreadCloudKeys {
+        QMap<QString, QString> keys;
+        quint64 number = 0;
+    };
+
     SecretState &state(Secret secret) const;
     void cacheValue(Secret secret, const QString &value) const;
     std::optional<QString> readWithoutKeyring(Secret secret) const;
@@ -222,6 +244,8 @@ private:
     void recordKeyringEntry(Secret secret, bool present) const;
     QString writeRefusal() const;
     quint64 save(Secret secret, Request request);
+    void queue(Secret secret, Request request);
+    void saveUnreadCloudKeys();
     void writeNext(Secret secret);
     FileSays fileSays(Secret secret) const;
     bool say(Secret secret, const FileSays &says);
@@ -248,9 +272,10 @@ private:
     QList<std::function<void(bool, const QString &)>> m_removals;
     // The first refusal the removal under way met.
     std::optional<QString> m_removalError;
+    std::optional<UnreadCloudKeys> m_unreadCloudKeys;
     // What afterWrites calls once the writes settle.
     std::function<void()> m_afterWrites;
-    mutable std::array<SecretState, size_t(Secret::RefinementEndpointKey) + 1> m_cache;
+    mutable std::array<SecretState, size_t(Secret::CloudSpeechKeys) + 1> m_cache;
 };
 
 } // namespace speecher

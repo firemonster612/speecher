@@ -136,15 +136,20 @@ inline const QString AnthropicCliproxyAccount = QStringLiteral("anthropic/clipro
 inline const QString CliproxyOauthDir = QStringLiteral("cliproxy/oauthDir");
 inline const QString CliproxyBaseUrl = QStringLiteral("cliproxy/baseUrl");
 // The settings-file copy of a secret is only a fallback for machines without
-// a keyring; SecretStore owns these four keys.
+// a keyring; SecretStore owns these keys.
 inline const QString CliproxyApiKey = QStringLiteral("cliproxy/apiKey");
 inline const QString SpeechEndpointApiKey = QStringLiteral("endpoint/speech/apiKey");
 inline const QString RefinementEndpointApiKey = QStringLiteral("endpoint/refinement/apiKey");
+// Every cloud speech service's key, as one JSON object by service id.
+inline const QString CloudSpeechKeys = QStringLiteral("cloud/speech/apiKeys");
 // The keyring entries SecretStore has written besides the OpenAI key.
 inline const QString SecretsInKeyring = QStringLiteral("secrets/inKeyring");
 inline const QString SpeechEndpointBaseUrl = QStringLiteral("endpoint/speech/baseUrl");
 inline const QString SpeechEndpointPath = QStringLiteral("endpoint/speech/path");
 inline const QString SpeechEndpointModel = QStringLiteral("endpoint/speech/model");
+// The addresses a person set for cloud speech services: a JSON object from
+// service id to origin.
+inline const QString CloudSpeechAddresses = QStringLiteral("cloud/speech/addresses");
 // Retired; removed on save.
 inline const QString RefinementEndpointUseCliproxyKey = QStringLiteral("endpoint/refinement/useCliproxyKey");
 inline const QString RefinementEndpointPreset = QStringLiteral("endpoint/refinement/preset");

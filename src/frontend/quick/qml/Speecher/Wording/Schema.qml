@@ -141,7 +141,8 @@ QtObject {
     // and its rows carry the path to it as their trail, and so does a fold
     // this computer has, found by its title.
     // extra are rows that aren't in the schema, such as saved exceptions,
-    // searched the same way; each carries its own type.
+    // searched the same way; each carries its own type, and may carry its
+    // own icon in place of its page's.
     function search(query, limit, has, extra) {
         const words = query.toLowerCase().split(/\s+/).filter(w => w.length > 0)
         if (!words.length) return []
@@ -182,7 +183,7 @@ QtObject {
         for (const r of rows.concat(extra || [])) {
             const optionText = options(r, has).map(o => o.label).join(" ")
             const s = score([[r.label, 10], [r.keywords, 6], [r.section, 4], [optionText, 3], [r.help, 2]])
-            if (s > 0 && !r.opens && available(r, has)) results.push({ type: r.type || "row", id: r.id, page: r.page, label: r.label, icon: page(r.page).icon,
+            if (s > 0 && !r.opens && available(r, has)) results.push({ type: r.type || "row", id: r.id, page: r.page, label: r.label, icon: r.icon || page(r.page).icon,
                                       trail: rowTrail(r, has), score: s })
         }
         results.forEach((r, i) => r.order = i)

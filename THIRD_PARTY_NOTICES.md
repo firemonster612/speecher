@@ -295,13 +295,63 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ## Simple Icons
 
-The Qt Quick UI draws the OpenAI and Claude marks from Simple Icons 16.35.0
-(https://simpleicons.org, `icons/openai.svg` and `icons/claude.svg`), as path
-data in `src/frontend/quick/qml/Speecher/Controls/brands.js`. Simple Icons
-releases them under CC0 1.0
-(https://creativecommons.org/publicdomain/zero/1.0/). The marks are
-trademarks of OpenAI and Anthropic; Speecher shows them only to name the
-services it connects to, and is not affiliated with or endorsed by either.
+The Qt Quick UI draws company marks from Simple Icons
+(https://simpleicons.org), as path data in
+`src/frontend/quick/qml/Speecher/Controls/brands.js`: the OpenAI and Claude
+marks from Simple Icons 16.35.0 (`icons/openai.svg`, `icons/claude.svg`), and
+the ElevenLabs, Google Gemini and Mistral AI marks from Simple Icons 16.40.0
+(`icons/elevenlabs.svg`, `icons/googlegemini.svg`, `icons/mistralai.svg`).
+Simple Icons releases them under CC0 1.0
+(https://creativecommons.org/publicdomain/zero/1.0/).
+
+## Lobe Icons
+
+The Qt Quick UI draws the AssemblyAI, Microsoft Azure, Cohere, DeepInfra,
+OpenRouter and Together AI marks from Lobe Icons 1.107.0
+(https://github.com/lobehub/lobe-icons, the single-colour SVGs of
+`@lobehub/icons-static-svg`), as path data in `brands.js`, scaled to its box.
+
+```
+MIT License
+
+Copyright (c) 2023 LobeHub
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Company marks from their own sites
+
+Four marks in `brands.js` come from the SVG each company's website served on
+2026-12-08, filled in one colour and scaled to its box:
+
+- Deepgram: https://deepgram.com/icon.svg
+- Groq: the logo on https://groq.com
+- Speechmatics: https://www.speechmatics.com/_next/static/media/SM-Logo-main.b945b6cd.svg
+- xAI: the logo on https://x.ai
+
+## Company marks
+
+The marks in `brands.js` are trademarks of their companies: OpenAI,
+Anthropic, AssemblyAI, Microsoft, Cohere, Deepgram, DeepInfra, ElevenLabs,
+Google, Groq, Mistral AI, OpenRouter, Speechmatics, Together AI and xAI.
+Speecher shows them only to name the services it connects to, and is not
+affiliated with or endorsed by any of them.
 
 ## circle-flags
 

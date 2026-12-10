@@ -9,7 +9,8 @@ import "pages/services"
 
 // The card that fixes one service, over the page that found it can't run,
 // so the person never leaves that page: ChatGPT's or Claude's sign-in, This
-// computer's part for the job, or the job's server. Open Models (or Open
+// computer's part for the job, the job's server, or a cloud service's key,
+// address and check. Open Models (or Open
 // This computer) leads to the service's panel on Models.
 // openFor(role, serviceId) opens it.
 T.Popup {
@@ -17,7 +18,10 @@ T.Popup {
 
     property string role
     property string serviceId
-    readonly property string card: ModelText.cardOf(serviceId)
+    // The service's group on Models, whose panel the sheet holds part of.
+    readonly property var group: ModelText.groupOf(serviceId)
+    readonly property string card: group ? group.id : ""
+    readonly property string panel: group ? group.panel : ""
 
     function openFor(role, serviceId) {
         sheet.role = role
@@ -87,14 +91,13 @@ T.Popup {
             id: card
             width: parent.width
             active: sheet.opened || sheet.visible
-            sourceComponent: sheet.card === "chatgpt" || sheet.card === "claude" ? signIn
-                           : sheet.card === "computer" ? computer : sheet.card === "servers" ? server : null
+            sourceComponent: ({ account: signIn, computer: computer, servers: server, cloud: cloud })[sheet.panel] || null
         }
         // Unless the card has its own button there.
         TextLink {
             objectName: "openModels"
             visible: !(card.item as ComputerSection)?.leadsToPage
-            text: sheet.card === "computer" ? Schema.row("speechLocalModel").actionLabel : Words.openModels
+            text: sheet.panel === "computer" ? Schema.row("speechLocalModel").actionLabel : Words.openModels
             onActivated: sheet.openPage()
         }
     }
@@ -104,7 +107,7 @@ T.Popup {
         id: signIn
         Column {
             spacing: Theme.sectionGap
-            SignInCard { id: signInCard; width: parent.width; serviceId: sheet.card === "chatgpt" ? "openai" : "anthropic" }
+            SignInCard { id: signInCard; width: parent.width; serviceId: sheet.group.account }
             Reveal {
                 open: signInCard.cliproxy
                 CliproxySection {}
@@ -121,5 +124,11 @@ T.Popup {
     Component {
         id: server
         ServerSection { role: sheet.role }
+    }
+    Component {
+        id: cloud
+        Section {
+            CloudServiceRows { serviceId: sheet.card }
+        }
     }
 }

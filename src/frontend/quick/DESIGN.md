@@ -12,14 +12,14 @@ data.
 |---|---|
 | `qml/Speecher/Theme/Theme.qml` | Every colour, size, font and motion value |
 | `qml/Speecher/Controls/` | The design system: buttons, switches, rows, cards, pages |
-| `qml/Speecher/App/` | The window, sidebar, Settings dialog, search palette and pages; `ThemeSetting`, which makes Theme follow General's Look settings, `ColorSchemes`, the colour schemes the Colors setting offers, and the singletons pages share (`ModelText`, `ModelChoice`, `DictationStatus`, `CleanupLevel`, `Microphones`) |
+| `qml/Speecher/App/` | The window, sidebar, Settings dialog, search palette and pages; `ThemeSetting`, which makes Theme follow General's Look settings, `ColorSchemes`, the colour schemes the Colors setting offers, and the singletons pages share (`ModelText`, `ModelChoice`, `DictationStatus`, `CleanupLevel`, `Microphones`), and `ModelsCatalog`, the Models page's own view model |
 | `qml/Speecher/App/pages/` | One file per page, local parts in `pages/<area>/` |
 | `qml/Speecher/Popup/` | The dictation popup |
 | `qml/Speecher/Wording/` | The UI's wording: `Schema` (pages and settings rows, from `schema/*.js`) and `Words` (shared words and the shell's) |
 | `qml/Speecher/Demo/` | `DemoVoice`: a made-up voice level for illustrations |
 | `qml/Speecher/Backend/` | `Library.qml`, the one QML type of `Speecher.Backend`, which words the C++ `LibraryLists` |
 | `host/` | The app's side (C++): `QuickFrontEnd`, which loads the windows in the daemon, `QuickPopupWindow`, which carries the popup in `PopupWindowBase`, and the real `Settings`, `Dictation`, `DictationState`, `Navigation`, `Updates`, `Transcription`, `System`, `Phone`, `Removal`, `Models`, `Insights`, `History`, `Recording`, `Accounts`, `Apps`, `Audio`, `Appearance` and `LibraryLists`; also Controls' two C++ types: `ShownOrder`, which stacks a long list's rows in the order it shows them, and `Reuse`, which sets aside and shows again a row the list reuses |
-| `assets/` | Atkinson Hyperlegible Next, the Lucide icon font (company marks are path data in `qml/Speecher/Controls/brands.js`), and the circle-flags language flags `Flag` draws |
+| `assets/` | Atkinson Hyperlegible Next, the Lucide icon font (company marks, ChatGPT's, Claude's and each cloud speech service's company's, are path data in `qml/Speecher/Controls/brands.js`), and the circle-flags language flags `Flag` draws |
 
 `cmake/QuickUi.cmake` builds each directory under `qml/` (the Backend with
 `host/`'s C++) into a QML module compiled into the binary; each directory's
@@ -85,15 +85,40 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   core's `problem` sentence, their ratings as `{ measure, value }` bars, the
   Local Model catalog with fits, speeds, downloads and Speed Tests, the
   hardware, the Local Runners and the Ollama pull, and both servers'
-  checks. It reads the settings as `Settings` shows them
+  checks. `cloudServices` lists every named cloud speech service (Groq,
+  Deepgram and the rest), added or not: a service is added once it has a
+  key (`Accounts.saveCloudKey`, write-only) or is in the speech order, and
+  only then joins `speechServices`; `keySaved` says whether a key is saved,
+  `state` is `noKey` without one, and `check` is its last Test connection
+  (`testCloudService`), blank again once the key or address changes.
+  `removeCloudService` deletes the key and address and takes it out of the
+  order. ModelText asks this list (`ModelText.cloud(id)`) and never names
+  a cloud service's id: its company's mark (`mark`), what its address looks
+  like (`addressExample`), what its check sends (`checkSendsAudio`) and what
+  else search finds it by (`searchWords`) come from core's table too, so a
+  service added there needs no QML beyond its mark in `brands.js`. It reads the settings as `Settings` shows them
   (`QuickSettings::shown`), as System does, so setup's draft shows in the
   services' states and the Spoken Language warning. Each speech service and Local Model
   carries the language codes it listens for, from core's lists
   (`SpokenLanguages`, the catalog). `QuickModels.h` documents each field.
   `ModelText` (in Speecher.App) words all of it and looks entries up by id,
   so pages read `ModelText.service(id)` or `ModelText.catalogModel(id)`
-  rather than Models' lists; `ModelText.catalogRows(role, group)` is the
-  Models page's catalog and `groupState` a service's state beside its name.
+  rather than Models' lists. The Models page's own view model is
+  `ModelsCatalog` (Speecher.App, `pages/models/`): `catalogRows(role, group)`
+  is the page's catalog, `groupState` a service's state beside its name,
+  `usedFor` what a panel says each job uses, `orderSummary` the Order row's
+  help, `searchEntries` what search finds on the page, the cloud panel's
+  lookups and words, and the page's words, which ModelChoice's toasts share.
+  `ModelText.groups` is the one table of the page's services: each group's
+  service in each job, its sign-in, its `panel` (which panel and Fix sheet
+  part it has) and where its speech model is kept. `groupOf(id)` and
+  `cardOf(id)` read it, an id no group holds has none (never another
+  group's name), and `modelSource(role, id)` (`fixed`, `localModel` or
+  `entry`) answers every question of what a service's model is, so
+  ModelChoice, ServicePanel's loader, FixSheet and ServiceGroup read a
+  service's kind from its group, never its id. Only a row that belongs to
+  one built-in service names it, such as This computer's Local Model or
+  ChatGPT's second pass.
   `ModelChoice` (Speecher.App) is what choosing on Models does to a job's
   Service Order: Use puts the model first and the old first leaves the
   order, and every change toasts with Undo. A choice that can't run yet (a
@@ -482,9 +507,15 @@ Choosing:
   order, which opens the entries in place to drag and remove. Its catalog
   lists every model that can do the job, grouped by service, each with one
   action (`ModelRow`), and choosing writes the order through `ModelChoice`.
+  Each added cloud service is a group of its own, by name, between This
+  computer and Your server; directly before Your server, More speech
+  services (`AddServiceCard`) offers those not added, by name, then Your
+  own server, and choosing one opens its panel, where saving a key adds it.
   Setup's steps put services in order with `ServiceOrderList`: each service
   first to last with its status, its own choices under it
-  (`ServiceChoiceRow`) and a Fix while it can't run.
+  (`ServiceChoiceRow`) and a Fix while it can't run. Its Add a service
+  offers every cloud service too, by name after the rest, and one added
+  without a key opens its Fix sheet on the key field.
 - A value a narrower place may change (an App's or App Type's, a Writing
   Profile's first services, one Transcribe batch's) is an `InheritSelect`
   whose first option is the wider place's value, "Same as <place>
@@ -494,14 +525,17 @@ Choosing:
   where each value came from, so the "Same as …" text and the run agree. A
   run changes its profile through the profile editor in run mode
   (`ProfileEditor { runMode }`), the same rows worded the same way.
-- A service is signed in to or set up once, in its panel on Models.
+- A service is signed in to or set up once, in its panel on Models, a
+  cloud service's API key and address too (`CloudServiceRows`).
   Elsewhere a service that can't run shows its status and a Fix
   (`ServiceStatus`, or a row's Fix in the order), which opens the part of
   that panel that fixes it in a `FixSheet` over the page; nothing else
   copies a sign-in control.
 - A provider company has one name everywhere, "ChatGPT" or "Claude", with
   its mark (`Icon { name: "openai" }`, `"claude"`); how it signs in is help
-  or its panel's business, never part of the name.
+  or its panel's business, never part of the name. A cloud speech service
+  shows its company's mark the same way, one size and colour for all,
+  through `ModelText.cloudIcon(id)`, which reads the service's `mark`.
 - A check means a committed choice. The editor that is open (a profile's
   card on Writing, whose panel is open) is marked `selected`, with no
   check.
@@ -664,7 +698,8 @@ Layout:
   Models or a profile on Writing, opens in a `SidePanel` in the page's
   `overlay`: it slides in over the right of the page, a scrim covers the
   rest, Tab stays inside (`FocusTrap`, which the dialog uses too), and
-  Escape, its close button and the scrim close it. One is open at a time,
+  Escape, its close button and the scrim close it; while it slides out,
+  presses, hover and the wheel go to the page, even where it still lies. One is open at a time,
   and a search or link for a row in it opens the panel and lands on the
   row.
 - A long page with several sections, such as Writing, names them in
@@ -806,7 +841,7 @@ Layout and rows:
 - `Reveal { open; sideways }`: content that opens and closes in place. It takes its state at once until its window has laid it out once, so one built open, as a long list's row for an open entry, shows whole. Rows inside draw their divider unless the Reveal starts its card, so no `first: false` is needed.
 - `Switcher { currentIndex }`: one of several views, sliding between them. Its size and its view are simply there until its window has laid it out once, as a Reveal's are. `width: implicitWidth` sizes it to the current view, for buttons that swap in a row.
 - `FormField { label; help }`: a label and help around one input in a form.
-- `SidePanel { title; status; statusTone; iconName; closeText; headerActions; open(); close(); reveal(item); closed() }`: a panel over the right of a page, in `Page.overlay`, with its own scrolling content. `open()` moves focus into it; closing gives focus back.
+- `SidePanel { title; status; statusTone; iconName; closeText; headerActions; open(); close(); reveal(item); closed() }`: a panel over the right of a page, in `Page.overlay`, with its own scrolling content. `open()` moves focus into it; closing gives focus back. `reveal(item)` scrolls to an item in it and follows it until it, and what holds it, have stopped growing, as a question does.
 - `JumpBar { labels; currentIndex; picked(index) }`: links to a long page's sections, the one in view lit; the page scrolls and follows the scroll. Tab reaches it once; Left and Right move within.
 - `FocusTrap`: keeps Tab inside something modal that is an item in the window (the Settings dialog, a SidePanel).
 - `PointerShield { color; around; takesHover; takesWheel; closeRequested() }`: a rectangle that takes every press, hover and wheel turn over it, leaving a press to the control on it that grabbed it: the scrim under the Settings dialog, the search palette, a fix sheet and a SidePanel, the pinned jump bar's strip, and a page leaving Main as it fades, which stays enabled so its controls don't dim. A left tap on it beside `around`, the card it lies around, says `closeRequested()`. The pinned jump bar's strip sets `takesWheel: false` and stops short of the scroll bar, so the page still scrolls under the pointer. A fix sheet, a `T.Popup` whose own modal handling already keeps hover and the wheel from the page, sets both `takesHover` and `takesWheel` to false.
@@ -840,7 +875,7 @@ Actions and menus:
 
 Status and feedback:
 
-- `StatusText { text; tone; busy; indicator }`: a state in words, with a dot or spinner. `tone: "live"` is sound being heard (a pulsing red dot, the text stays secondary); `tone: "tertiary"` is a state waiting its turn.
+- `StatusText { text; tone; busy; indicator; maximumWidth }`: a state in words, with a dot or spinner; past `maximumWidth` it wraps, as a check's error beside its button does. `tone: "live"` is sound being heard (a pulsing red dot, the text stays secondary); `tone: "tertiary"` is a state waiting its turn.
 - `Notice { text; tone; indicator: dot|icon|none; inset; actionText }`: why something needs attention, and its fix.
 - `Badge { text; tone; dot }`: a short outlined word, for menu entries and small labels, not for every state.
 - `StatusDot { color; pulse }`, `Spinner`, `ProgressBar { value; indeterminate }`.
@@ -854,7 +889,7 @@ Pictures of speech:
 - `RatingBars { bars; appearance: compact|wide }`: ratings out of ten.
 - `StepNode { number; title; detail; stage }`: one stop in a run of steps; wrappers lay them out and draw the lines.
 - `DiffText { segments; mode: marked|spoken|result }`: an edit marked like a proof; also `html(segments, mode)` for the same marks elsewhere.
-- `AppIcon { name; iconName; source }` (an installed app's icon from `image://appicon`, the initial until it loads or where there is none), `Icon { name }` (a Lucide name, or a company's mark from `brands.js`), `BrandMark` (Speecher's own mark), `Flag { code; size }` (a language's round flag, one per code, from the bundled circle-flags SVGs, the same on every platform).
+- `AppIcon { name; iconName; source }` (an installed app's icon from `image://appicon`, the initial until it loads or where there is none), `Icon { name }` (a Lucide name, or a company's mark from `brands.js`: ChatGPT's, Claude's and the cloud speech services' companies'), `BrandMark` (Speecher's own mark), `Flag { code; size }` (a language's round flag, one per code, from the bundled circle-flags SVGs, the same on every platform).
 
 Helpers:
 

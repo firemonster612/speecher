@@ -34,7 +34,11 @@ Page {
     // The group whose panel shows, or the last one shown while it closes.
     property string panelGroup: ""
 
+    // A group with no job in the view (a cloud service, from Cleanup) opens
+    // in the view of the job it has.
     function openPanel(groupId) {
+        const g = ModelText.group(groupId)
+        if (g && !g[view] && !g.account) view = ModelText.views.find(v => !!g[v.id]).id
         panelGroup = groupId
         panel.open()
     }
@@ -87,8 +91,9 @@ Page {
     overlay: SidePanel {
         id: panel
         objectName: "servicePanel"
-        readonly property var info: ModelText.group(page.panelGroup)
-        readonly property var groupState: ModelText.groupState(page.view, page.panelGroup)
+        // Before any panel opens, there is no group.
+        readonly property var info: ModelText.group(page.panelGroup) || ({ label: "", icon: "" })
+        readonly property var groupState: ModelsCatalog.groupState(page.view, page.panelGroup)
         title: info.label
         iconName: info.icon
         status: groupState.text
@@ -103,6 +108,7 @@ Page {
                 required property string modelData
                 groupId: modelData
                 view: page.view
+                onRevealRequested: item => panel.reveal(item)
             }
         }
     }

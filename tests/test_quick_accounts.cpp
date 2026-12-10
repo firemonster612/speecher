@@ -461,6 +461,52 @@ private slots:
         QCOMPARE(readSecret(SettingsStore().secrets(), SecretStore::Secret::CliproxyApiKey), QString());
     }
 
+    // Two cloud keys saved before the keyring answers the first go in one
+    // request, so both fields hear its answer.
+    void twoCloudKeysSavedTogetherBothSettle()
+    {
+        ApplicationController controller(true);
+        QuickAccounts accounts(&controller);
+        QSignalSpy settled(&accounts, &QuickAccounts::cloudKeySettled);
+        QTest::ignoreMessage(QtWarningMsg,
+                             "keyring unavailable, keeping cloud-speech-keys in the settings file: Keyring write denied");
+
+        accounts.saveCloudKey(QStringLiteral("groq"), QStringLiteral("gsk_1"));
+        accounts.saveCloudKey(QStringLiteral("deepgram"), QStringLiteral("dg_1"));
+
+        QTRY_COMPARE(settled.size(), 2);
+        QCOMPARE((QStringList{settled.at(0).first().toString(), settled.at(1).first().toString()}),
+                 (QStringList{"groq", "deepgram"}));
+        QCOMPARE(SettingsStore().snapshot().speech.cloudKeys.keys(), (QStringList{"deepgram", "groq"}));
+    }
+
+    // Removing a cloud service before the keyring has answered for the keys
+    // changes nothing, as its key would stay and bring it back, and says why.
+    void aCloudServiceIsNotRemovedBeforeItsKeysAreRead()
+    {
+        {
+            SettingsStore saved;
+            saved.raw().setValue(SettingsKeys::SecretsInKeyring, QStringList{QStringLiteral("cloud-speech-keys")});
+            saved.raw().sync();
+        }
+        ApplicationController controller(true);
+        QuickAccounts accounts(&controller);
+        QuickSettings settings(&controller);
+        QuickModels models(&controller, &settings);
+        const QString azure = QStringLiteral("azure-openai");
+        settings.setCloudAddress(azure, QStringLiteral("https://mine.openai.azure.com"));
+        settings.set(QStringLiteral("speechServices"), QVariantList{QVariantMap{{QStringLiteral("service"), azure}}});
+        QVERIFY(!controller.settings()->secrets()->isSecretKnown(SecretStore::Secret::CloudSpeechKeys));
+
+        QVERIFY(!models.removeCloudService(azure));
+
+        const AppSettings kept = controller.settings()->dictationSnapshot();
+        QCOMPARE(kept.speech.cloudAddresses.value(azure), QStringLiteral("https://mine.openai.azure.com"));
+        QCOMPARE(kept.speech.services.order, QStringList{azure});
+        QCOMPARE(accounts.cloudKeyErrors().value(azure).toMap().value(QStringLiteral("action")).toString(),
+                 QStringLiteral("clear"));
+    }
+
     // What the refinement server sends, as the saved settings have it.
     static RefinementEndpoint sentEndpoint()
     {

@@ -31,11 +31,11 @@ public:
     using LaunchAtLoginReconciler = std::function<bool(bool, QString *)>;
 
     explicit SettingsStore(QObject *parent = nullptr);
-    // Carries the saved endpoint and CLI Proxy API keys, reading each one
-    // the store hasn't as SecretStore::secret does: off the main thread the
-    // read waits for the keyring (1.5 s at most), so the snapshot has them
-    // all; on it, the read only starts, and the key stays in
-    // unreadSecretKeys until it answers.
+    // Carries the saved endpoint, CLI Proxy API and cloud speech keys,
+    // reading each one the store hasn't as SecretStore::secret does: off the
+    // main thread the read waits for the keyring (1.5 s at most), so the
+    // snapshot has them all; on it, the read only starts, and the key stays
+    // in unreadSecretKeys until it answers.
     AppSettings snapshot() const;
     // Never waits for the keyring on the GUI thread. Startup preparation
     // resolves unread keys for each provider it tries on its worker.

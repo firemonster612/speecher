@@ -29,25 +29,32 @@ Column {
     }
     SchemaRow { rowId: "refinementEndpointFormat" }
     SchemaRow { rowId: "refinementEndpointApiKey" }
+    // Stacked, as the speech server's is, so a long verdict wraps with the
+    // row's width to itself.
     SchemaRow {
         id: endpointTestRow
         readonly property var check: ModelText.endpointCheck(Models.refinementEndpoint)
         rowId: "refinementEndpointTest"
+        stacked: true
         Row {
+            width: parent.width
             spacing: Theme.space3
+            Button {
+                id: testButton
+                text: endpointTestRow.spec.actionLabel
+                iconName: "plug-zap"
+                size: "small"
+                enabled: !endpointTestRow.check.busy
+                anchors.verticalCenter: parent.verticalCenter
+                onClicked: Models.testRefinementEndpoint()
+            }
             StatusText {
+                maximumWidth: parent.width - testButton.width - parent.spacing
                 text: endpointTestRow.check.text
                 busy: endpointTestRow.check.busy
                 tone: endpointTestRow.check.tone
                 indicator: endpointTestRow.check.dot ? "dot" : "none"
                 anchors.verticalCenter: parent.verticalCenter
-            }
-            Button {
-                text: endpointTestRow.spec.actionLabel
-                iconName: "plug-zap"
-                size: "small"
-                enabled: !endpointTestRow.check.busy
-                onClicked: Models.testRefinementEndpoint()
             }
         }
     }

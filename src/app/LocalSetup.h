@@ -148,6 +148,10 @@ public:
     // models while no model is saved saves the first.
     void checkSpeechEndpoint(const ServerSettings &server);
     void checkRefinementEndpoint(const RefinementEndpoint &endpoint);
+    // Checks the cloud speech service with the address and key speech holds
+    // (checkCloudSpeechService). Its verdict and models show in liveFacts()
+    // while the settings hold that address and key.
+    void checkCloudService(const QString &id, const SpeechSettings &speech);
 
     // Adds reachability and the sign-ins last seen to liveFacts(), and
     // announces their changes as changed().
@@ -171,6 +175,12 @@ private:
         quint64 generation = 0;
         bool checking = false;
         EndpointCheck result;
+    };
+    // A cloud service's check, and the address and key it checked.
+    struct CloudCheckState {
+        EndpointState state;
+        QString address;
+        QString key;
     };
     void setDownloadPending(const QString &id, bool pending);
     static QString endpointStatus(const EndpointState &state);
@@ -201,6 +211,7 @@ private:
     std::optional<RefinementEndpoint> m_checkedRefinement;
     EndpointState m_speechEndpoint;
     EndpointState m_refinementEndpoint;
+    QHash<QString, CloudCheckState> m_cloudChecks;
     QTimer m_speechCheckDelay;
     QTimer m_refinementCheckDelay;
 };

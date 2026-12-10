@@ -14,18 +14,25 @@ import Speecher.App
 // other reads Use, or Download and use, or Check sign-in and use, a
 // download's progress while one runs. In a narrow row the name takes the
 // whole width, the ratings go on the line under it, and the action under the
-// note.
+// note. Its group decides which cells it shows and hands it the widest name
+// among its rows, from which every row goes narrow alike, so a group's rows
+// line up.
 Item {
     id: row
 
-    required property var entry          // a ModelText.catalogRows row
+    required property var entry          // a ModelsCatalog.catalogRows row
     required property string role
+    // { ratings, languages, size }: the cells the group's rows show, empty
+    // where this row has no value.
+    required property var columns
+    // The widest name and tag of the group's rows (ServiceGroup.widestName).
+    required property real widestName
     property bool first: false
     // Fix, and Set up for a server or runner, open the service's panel.
     signal panelRequested()
     signal languagesRequested(Item at, var codes)
 
-    readonly property var t: ModelText.modelsPage
+    readonly property var t: ModelsCatalog.words
     readonly property string service: entry.service
     readonly property int place: ModelText.order(role).indexOf(service)
     readonly property bool chosen: place >= 0 && ModelText.entryModel(role, service) === entry.model
@@ -36,13 +43,12 @@ Item {
     readonly property bool waiting: !!pending && pending.service === service && pending.model === entry.model
     readonly property bool downloaded: !entry.local || Models.downloaded.includes(entry.model)
     readonly property var progress: entry.local ? Models.downloads[entry.model]
-        : entry.pull && Models.pull.running && Models.pull.tag === entry.model
-          ? (Models.pull.totalBytes ? Models.pull.completedBytes / Models.pull.totalBytes : 0) : undefined
+        : entry.pull && Models.pull.running && Models.pull.tag === entry.model ? ModelText.pullFraction : undefined
     readonly property bool downloading: progress !== undefined
     readonly property bool tooLarge: !!entry.local && entry.local.fit === "tooLarge" && !downloaded
     readonly property string need: ModelChoice.needs(role, service, entry.model)
     readonly property bool cleanupOff: role === "refinement" && Settings.values.refinementEnabled === false
-    readonly property string groupLabel: ModelText.group(ModelText.cardOf(service)).label
+    readonly property string groupLabel: ModelText.groupLabel(role, service)
 
     // The one action, in the order a model moves through them.
     readonly property string action: chosen && place === 0 ? (runs || !ModelText.firstCantRun(role) ? "inUse" : "cantRun")
@@ -51,8 +57,7 @@ Item {
         : waiting && pending.job === "signIn" ? "checking"
         : tooLarge ? "tooLarge" : "button"
     readonly property var _actions: ["button", "inUse", "cantRun", "progress", "checking", "tooLarge"]
-    readonly property string tag: chosen && place > 0 ? t.backup(place)
-        : entry.local && Models.suggestedModel === entry.model || entry.pull ? ModelText.suggested : ""
+    readonly property string tag: ModelsCatalog.rowTag(role, entry)
 
     // The menu: what else can be done with it here.
     readonly property var menuItems: {
@@ -81,15 +86,17 @@ Item {
 
     // Wide: the facts, the action and the menu on the right. Narrow: the
     // facts go under the name, which is never cut, and the action and menu
-    // under the note. A row with none of them (most cleanup models) keeps
+    // under the note. A group with none of them (most cleanup models) keeps
     // its action on the right.
-    readonly property bool hasFacts: !!entry.bars || entry.languages.length > 0 || entry.sizeBytes > 0
-    readonly property int _factsWidth: hasFacts ? ratings.width + languages.width + size.width + facts.spacing * 2 : 0
+    readonly property bool hasFacts: columns.ratings || columns.languages || columns.size
+    readonly property int _factsWidth: hasFacts ? facts.implicitWidth : 0
     // The action column's width in a wide row, a constant so the switch
     // to narrow doesn't move it.
     readonly property int _wideActionWidth: 160 + Theme.space1 + 28
-    readonly property int _nameWidth: name.implicitWidth + (tagText.visible ? tagText.implicitWidth + Theme.space2 : 0)
-    readonly property bool narrow: width - Theme.rowInset * 2 - _factsWidth - _wideActionWidth - Theme.space4 < Math.max(240, _nameWidth)
+    // Narrow once the group's widest name and tag would not fit beside the
+    // facts and the action. It follows from the width and the names alone,
+    // never from a row's height, which follows from it.
+    readonly property bool narrow: width - Theme.rowInset * 2 - _factsWidth - _wideActionWidth - Theme.space4 < Math.max(240, widestName)
 
     // The name column, or the ratings beside it where they are taller.
     readonly property real _contentHeight: Math.max(body.height, narrow || !hasFacts ? 0 : facts.height)
@@ -162,16 +169,18 @@ Item {
         spacing: Theme.space3
         Item {
             id: ratings
+            visible: row.columns.ratings
             width: 164
             height: Math.max(bars.height, 20)
-            RatingBars { id: bars; bars: row.entry.bars || []; visible: !!row.entry.bars; pipWidth: 6
+            RatingBars { id: bars; visible: !!row.entry.bars; bars: row.entry.bars || []; pipWidth: 6
                          color: row.action === "inUse" ? Theme.accent : Theme.textSecondary }
         }
         LinkedText {
             id: languages
             objectName: "modelLanguages"
+            visible: row.columns.languages
             width: 84
-            plainText: row.entry.languages.length ? ModelText.languageCount(row.entry.languages) : ""
+            plainText: row.entry.languages.length ? ModelText.languageCount(row.entry.languages) : row.entry.languagesText || ""
             link: ModelText.languageLink(row.entry.languages)
             variant: "small"
             tone: "secondary"
@@ -180,6 +189,7 @@ Item {
         }
         Txt {
             id: size
+            visible: row.columns.size
             width: 64
             text: row.entry.sizeBytes ? ModelText.size(row.entry.sizeBytes) : ""
             variant: "small"
@@ -221,7 +231,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: Theme.space1
                     Icon { visible: !row.cleanupOff; name: "check"; size: 15; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
-                    Txt { text: row.cleanupOff ? row.t.firstInOrder : row.t.inUse; variant: "label"
+                    Txt { text: row.cleanupOff ? row.t.firstInOrder : ModelText.inUse; variant: "label"
                           tone: row.cleanupOff ? "tertiary" : "accent"; anchors.verticalCenter: parent.verticalCenter }
                 }
             }
@@ -292,7 +302,7 @@ Item {
         onCancelled: row.confirmingDelete = false
         onConfirmed: {
             row.confirmingDelete = false
-            ModelChoice.deleteDownload(row.entry.model)
+            Models.remove(row.entry.model)
         }
     }
 }

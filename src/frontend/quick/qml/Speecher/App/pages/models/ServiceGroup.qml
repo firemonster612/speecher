@@ -17,17 +17,30 @@ Column {
     signal panelRequested()
     signal languagesRequested(Item at, var codes)
 
-    readonly property var t: ModelText.modelsPage
+    readonly property var t: ModelsCatalog.words
     readonly property var info: ModelText.group(groupId)
-    readonly property var rows: ModelText.catalogRows(role, groupId)
-    readonly property var groupState: ModelText.groupState(role, groupId)
+    readonly property var rows: ModelsCatalog.catalogRows(role, groupId)
+    readonly property var groupState: ModelsCatalog.groupState(role, groupId)
     // This build runs no local speech models, which Set up can't change.
-    readonly property bool notInBuild: groupId === "computer" && role === "speech" && !ModelText.localSpeech
+    readonly property bool notInBuild: computerSpeech && !ModelText.localSpeech
     // Why a group lists nothing, and whether Set up fixes it.
-    readonly property string emptyText: groupId === "cliproxy" ? t.cliproxyLine
-        : groupId === "servers" ? t.serverEmpty
-        : notInBuild ? Schema.row("localModelBrowser").notInBuild + "."
-        : t.noModels
+    readonly property string emptyText: notInBuild ? Schema.row("localModelBrowser").notInBuild + "." : t[info.empty]
+    // The cells every row shows, any row having a value for it, so the
+    // group's columns line up; a row leaves a cell empty where it has none.
+    readonly property var columns: ({ ratings: rows.some(r => !!r.bars),
+                                      languages: rows.some(r => r.languages.length > 0 || !!r.languagesText),
+                                      size: rows.some(r => r.sizeBytes > 0) })
+    // The widest name and tag among the rows, from which every row takes
+    // the narrow layout once it would not fit beside the columns. Measured
+    // from the rows' values, set as ModelRow sets them, not from the rows
+    // the list has built, which follow the list's height and so the rows'
+    // own.
+    readonly property real widestName: rows.reduce((widest, r) => {
+        const tag = ModelsCatalog.rowTag(role, r)
+        return Math.max(widest, nameFont.advanceWidth(r.name) + (tag ? Theme.space2 + tagFont.advanceWidth(tag) : 0))
+    }, 0)
+    // This computer's speech, whose models this build may not run.
+    readonly property bool computerSpeech: info.panel === "computer" && role === "speech"
 
     objectName: "modelGroup_" + groupId
     width: parent ? parent.width : 0
@@ -65,8 +78,17 @@ Column {
             anchors.verticalCenter: parent.verticalCenter
             spacing: Theme.space2
             Icon { name: group.info.icon; size: 18; color: Theme.text; anchors.verticalCenter: parent.verticalCenter }
-            Txt { text: group.info.label; variant: "heading"; strong: true; anchors.verticalCenter: parent.verticalCenter }
+            Txt { id: name; text: group.info.label; variant: "heading"; strong: true; anchors.verticalCenter: parent.verticalCenter }
+            // A long state, such as a server's error, ends in an ellipsis
+            // before the chevron; the panel says it whole.
+            Txt { id: stateWords; visible: false; text: group.groupState.text; variant: "small" }
             StatusText {
+                // Room for the spinner while busy; the heading draws no dot.
+                width: Math.min(Math.ceil(stateWords.implicitWidth) + (group.groupState.busy ? 19 : 0),
+                                group.width - Theme.space3 * 2 - 18 - name.width - 15 - headRow.spacing * 3)
+                wrap: true
+                maximumLineCount: 1
+                elide: Text.ElideRight
                 text: group.groupState.text
                 tone: group.groupState.tone
                 busy: group.groupState.busy
@@ -77,13 +99,19 @@ Column {
         }
     }
 
+    // The fonts of a row's name and tag, as ModelRow sets them, never shown.
+    Txt { id: nameStyle; visible: false; variant: "label"; strong: true }
+    Txt { id: tagStyle; visible: false; variant: "small" }
+    FontMetrics { id: nameFont; font: nameStyle.font }
+    FontMetrics { id: tagFont; font: tagStyle.font }
+
     // What This computer's ratings, speeds and fits are measured against.
     Txt {
         objectName: "computerRatedFor"
-        visible: group.groupId === "computer" && group.role === "speech" && ModelText.localSpeech
+        visible: group.computerSpeech && ModelText.localSpeech
         x: Theme.space3
         width: parent.width - x
-        text: ModelText.computer ? ModelText.ratedFor.arg(ModelText.computer) : ModelText.ratedOnceChecked
+        text: ModelText.ratedForLine
         variant: "small"
         tone: "secondary"
         wrapMode: Text.WordWrap
@@ -100,6 +128,8 @@ Column {
                 required property int index
                 entry: list.entry(key)
                 role: group.role
+                columns: group.columns
+                widestName: group.widestName
                 first: index === 0
                 onPanelRequested: group.panelRequested()
                 onLanguagesRequested: (at, codes) => group.languagesRequested(at, codes)

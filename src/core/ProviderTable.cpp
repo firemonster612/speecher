@@ -1,5 +1,7 @@
 #include "core/ProviderTable.h"
 
+#include "core/CloudSpeechServices.h"
+
 #include <algorithm>
 #include <iterator>
 
@@ -9,6 +11,7 @@ namespace {
 
 const struct ProviderInfo {
     ProviderId id;
+    // Null for Cloud, whose keys are its rows'.
     const char *key;
     bool speech;
     bool refinement;
@@ -21,6 +24,7 @@ const struct ProviderInfo {
     {ProviderId::Anthropic, "anthropic", false, true, "Claude"},
     {ProviderId::Local, "local", true, true, nullptr},
     {ProviderId::Endpoint, "endpoint", true, true, nullptr},
+    {ProviderId::Cloud, nullptr, true, false, nullptr},
 };
 
 const ProviderInfo &info(ProviderId id)
@@ -34,12 +38,12 @@ const ProviderInfo &info(ProviderId id)
 std::optional<ProviderId> parseProviderId(const QString &key)
 {
     const auto found = std::find_if(std::cbegin(kProviders), std::cend(kProviders), [&key](const ProviderInfo &provider) {
-        return key == QLatin1String(provider.key);
+        return provider.key && key == QLatin1String(provider.key);
     });
-    if (found == std::cend(kProviders)) {
-        return std::nullopt;
+    if (found != std::cend(kProviders)) {
+        return found->id;
     }
-    return found->id;
+    return findCloudSpeechService(key) ? std::optional(ProviderId::Cloud) : std::nullopt;
 }
 
 QString providerKey(ProviderId id)
@@ -62,6 +66,9 @@ bool servicePicksModel(ProviderRole role, const QString &providerKey)
     const std::optional<ProviderId> id = parseProviderId(providerKey);
     if (!id || !providerServes(*id, role)) {
         return false;
+    }
+    if (id == ProviderId::Cloud) {
+        return !findCloudSpeechService(providerKey)->models.isEmpty();
     }
     return role == ProviderRole::Refinement || id == ProviderId::Local || id == ProviderId::Endpoint;
 }

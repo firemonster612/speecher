@@ -22,7 +22,7 @@ Loader {
 
     readonly property var choices: ModelText.modelChoices(role, service)
 
-    sourceComponent: role === "speech" && service === "local" ? downloaded : typed
+    sourceComponent: ModelText.modelSource(role, service) === "localModel" ? downloaded : typed
 
     Component {
         id: downloaded

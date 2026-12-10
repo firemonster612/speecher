@@ -39,6 +39,26 @@ struct LocalGpu {
     QString description;
 };
 
+// Why a cloud service's connection check failed, for the UI to word: no
+// answer came, the key was refused (HTTP 401 or 403), or the service
+// answered with another error. None for a check that passed or sent no
+// request (no key or address yet).
+enum class CloudCheckFailure { None, Unreachable, KeyRefused, ServiceError };
+
+// A cloud speech service's last connection check, for the address and key
+// the settings hold now.
+struct CloudCheckFacts {
+    // Core's verdict; empty while the check runs.
+    QString status;
+    bool checking = false;
+    bool ok = false;
+    CloudCheckFailure failure = CloudCheckFailure::None;
+    // The HTTP status the service answered with, 0 for none.
+    int httpStatus = 0;
+    // The speech models it listed, which replace the row's own.
+    QStringList models;
+};
+
 // What the app layer last learned about this computer and the servers a
 // person named. LocalSetup builds it, and ProviderAvailability adds
 // reachability and the sign-ins last seen. fallbackProblem() and
@@ -58,6 +78,8 @@ struct LiveFacts {
     QStringList refinementEndpointModels;
     bool refinementEndpointChecking = false;
     bool refinementEndpointOk = false;
+    // By cloud speech service id, for those checked since the start.
+    QHash<QString, CloudCheckFacts> cloudChecks;
     QList<FoundRunner> runners;
     // What each found runner can serve, by runner id.
     QHash<QString, QStringList> runnerModels;
@@ -89,7 +111,9 @@ enum class FallbackProblem {
     NoModel,
     NoRunner,
     NoServer,
-    // A server whose last connection check failed.
+    // A cloud speech service with no key saved.
+    NoKey,
+    // A server or cloud service whose last connection check failed.
     CheckFailed,
     // A speech fallback that can't listen for its Spoken Language is skipped.
     SpokenLanguage,
@@ -107,7 +131,8 @@ struct ProviderReport {
     // Whether it takes a sign-in: Claude, ChatGPT, OpenAI and Anthropic do.
     bool signsIn = false;
     // Holds what it needs from settings: a downloaded model, a server URL, a
-    // chosen Local Runner and its cleanup model.
+    // chosen Local Runner and its cleanup model, a cloud service's key and
+    // address.
     bool configured = false;
     // Empty for a provider that doesn't sign in, and for one whose sign-in
     // nothing has seen; signsIn tells them apart.
@@ -135,7 +160,7 @@ QList<ProviderReport> providerReports(const AppSettings &settings, const LiveFac
 QList<QStringList> providerReportTable(const QList<ProviderReport> &reports);
 
 // Whether a provider needs the internet to work: one that signs in, or a
-// server that isn't on this computer or its network.
+// server or cloud service that isn't on this computer or its network.
 bool needsInternet(ProviderRole role, const QString &providerId, const AppSettings &settings);
 // Why a provider that needs the internet is passed over while offline.
 ProviderFailure noInternetFailure();

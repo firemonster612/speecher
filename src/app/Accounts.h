@@ -82,6 +82,22 @@ public:
     // keychain works, then checks the sign-ins again.
     void saveSecret(SecretStore::Secret secret, const QString &value);
     void clearSecret(SecretStore::Secret secret);
+    // Saves or clears one cloud speech service's key in the secret that holds
+    // them all (SecretStore::saveCloudSpeechKey), as saveSecret and
+    // clearSecret do. A clear is refused, as a write failure of
+    // CloudSpeechKeys, while the keyring has not answered for the keys it
+    // would keep; clearCloudKey then returns false. A save waits for that
+    // answer instead, saving meanwhile, and fails as the read did.
+    void saveCloudKey(const QString &serviceId, const QString &key);
+    bool clearCloudKey(const QString &serviceId);
+    // Whether a save or clear a field asked for of the secret waits for the
+    // store's answer.
+    bool saving(SecretStore::Secret secret) const { return m_saving.contains(secret); }
+    // The services whose keys the last save or clear of CloudSpeechKeys
+    // carried, the last asked for last: those a failure or draftSettled of
+    // CloudSpeechKeys is about. A save asked for while another waits carries
+    // the waiting one's keys, so its services join the list.
+    QStringList cloudKeyServices() const { return m_cloudKeyServices; }
 
 signals:
     // A service's check started or answered.
@@ -103,6 +119,7 @@ private:
     // Saves value, or clears the secret when it is empty. The answer comes
     // with SecretStore::saveFinished.
     void write(SecretStore::Secret secret, const QString &value);
+    bool writeCloudKey(const QString &serviceId, const QString &key);
     void secretSaveFinished(SecretStore::Secret secret, quint64 request, bool cleared, bool stored,
                             const QString &error);
     void finishWrite(SecretStore::Secret secret, bool done, bool saved, const QString &error);
@@ -132,6 +149,7 @@ private:
     // Secrets whose save or clear waits for the store's answer, with the
     // number of the request each asked for last (SecretStore::saveSecret).
     QMap<SecretStore::Secret, quint64> m_saving;
+    QStringList m_cloudKeyServices;
     // The settings the sign-ins depend on, as last checked.
     QStringList m_signInSettings;
 };

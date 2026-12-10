@@ -1,11 +1,13 @@
 #include "app/LocalSetup.h"
 
 #include "app/ProviderAvailability.h"
+#include "core/CloudSpeechServices.h"
 #include "core/ProviderChain.h"
 #include "core/ProviderTable.h"
 #include "core/SettingsStore.h"
 #include "core/ProviderReadiness.h"
 #include "core/settings/SettingsKeys.h"
+#include "providers/CloudSpeechRequest.h"
 #include "providers/LocalModelStore.h"
 #include "providers/ProviderProbe.h"
 #include "providers/ProviderRegistry.h"
@@ -610,6 +612,33 @@ void LocalSetup::checkRefinementEndpoint(const RefinementEndpoint &endpoint)
                                     });
 }
 
+void LocalSetup::checkCloudService(const QString &id, const SpeechSettings &speech)
+{
+    const CloudSpeechService *service = findCloudSpeechService(id);
+    if (!service) {
+        return;
+    }
+    CloudCheckState &check = m_cloudChecks[id];
+    const auto generation = ++check.state.generation;
+    check.address = cloudServiceAddress(*service, speech);
+    check.key = cloudServiceKey(speech, id);
+    check.state.result = {};
+    check.state.checking = true;
+    emit changed();
+    runProviderProbe<EndpointCheck>(
+        &m_providers, this,
+        [service, address = check.address, key = check.key] {
+            return speecher::checkCloudSpeechService(*service, address, key);
+        },
+        [this, id, generation](const EndpointCheck &result) {
+            CloudCheckState &check = m_cloudChecks[id];
+            if (generation != check.state.generation) return;
+            check.state.checking = false;
+            check.state.result = result;
+            emit changed();
+        });
+}
+
 QString LocalSetup::endpointStatus(const EndpointState &state)
 {
     return state.checking ? QStringLiteral("Checking…") : state.result.message;
@@ -640,6 +669,16 @@ LiveFacts LocalSetup::liveFacts(const AppSettings &draft) const
         facts.refinementEndpointModels = m_refinementEndpoint.result.models;
         facts.refinementEndpointChecking = m_refinementEndpoint.checking;
         facts.refinementEndpointOk = m_refinementEndpoint.result.ok;
+    }
+    for (auto it = m_cloudChecks.cbegin(); it != m_cloudChecks.cend(); ++it) {
+        const CloudSpeechService *service = findCloudSpeechService(it.key());
+        if (it->address == cloudServiceAddress(*service, draft.speech)
+            && it->key == cloudServiceKey(draft.speech, it.key())) {
+            facts.cloudChecks.insert(it.key(), {it->state.checking ? QString() : it->state.result.message,
+                                                it->state.checking, it->state.result.ok,
+                                                it->state.result.failure, it->state.result.httpStatus,
+                                                it->state.result.models});
+        }
     }
     for (const DetectedRunner &runner : m_runners) {
         facts.runners.append({runner.id,
