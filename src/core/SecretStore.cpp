@@ -404,7 +404,27 @@ void SecretStore::writeNext(Secret secret)
     if (request.value.isEmpty()) {
         deleteKeyringEntry(secret, finish);
     } else {
-        askKeyring(this, KeyringRequest::Write, secret, request.value, finish);
+        askKeyring(this, KeyringRequest::Write, secret, request.value, finish,
+                   [this, secret, value = request.value](const KeyringAnswer &answer) {
+                       if (answer.ok) keyringTookLate(secret, value);
+                   });
+    }
+}
+
+// The keyring took a key only after its timeout had answered for it, as a
+// wallet does that first asks the person to create or unlock it. The copy the
+// settings file kept meanwhile (keep) goes, now the keyring holds the key. An
+// entry the store no longer looks up, a key cleared meanwhile, goes from the
+// keyring. A newer request under way decides both for itself.
+void SecretStore::keyringTookLate(Secret secret, const QString &value)
+{
+    if (state(secret).newest() || !writeRefusal().isEmpty()) {
+        return;
+    }
+    if (settingsFallback(secret) == value) {
+        store(secret, {value}, KeyringAnswer{true, {}, {}});
+    } else if (!mayBeInKeyring(secret)) {
+        deleteKeyringEntry(secret, [](const KeyringAnswer &) {});
     }
 }
 
@@ -670,7 +690,7 @@ bool SecretStore::usesInsecureSettingsFallback() const
 }
 
 void SecretStore::askKeyring(const QObject *context, KeyringRequest request, Secret secret, const QString &value,
-                             KeyringDone done)
+                             KeyringDone done, KeyringDone late)
 {
     const char *failureVariable = request == KeyringRequest::Read ? "SPEECHER_TEST_KEYRING_READ_TIMEOUT"
         : request == KeyringRequest::Write                        ? "SPEECHER_TEST_KEYRING_WRITE_FAILURE"
@@ -695,29 +715,39 @@ void SecretStore::askKeyring(const QObject *context, KeyringRequest request, Sec
     }
     job->setKey(keyringEntry(secret));
     // Whichever comes first, the answer or the timeout, is the one done
-    // gets. The job deletes itself once it finishes: the backend holds it
-    // until then, libsecret past D-Bus's own timeout, and would crash calling
-    // back a job deleted sooner.
+    // gets; an answer that comes after the timeout goes to late. The job
+    // deletes itself once it finishes: the backend holds it until then,
+    // libsecret past D-Bus's own timeout, and would crash calling back a job
+    // deleted sooner.
     const auto answered = std::make_shared<bool>(false);
-    QObject::connect(job, &QKeychain::Job::finished, context, [answered, done, job, request] {
-        if (std::exchange(*answered, true)) return;
+    QObject::connect(job, &QKeychain::Job::finished, context, [answered, done, late, job, request] {
+        const KeyringDone &tell = std::exchange(*answered, true) ? late : done;
+        if (!tell) return;
         const QKeychain::Error error = job->error();
         if (error == QKeychain::NoError) {
-            done({true, request == KeyringRequest::Read ? static_cast<QKeychain::ReadPasswordJob *>(job)->textData().trimmed()
+            tell({true, request == KeyringRequest::Read ? static_cast<QKeychain::ReadPasswordJob *>(job)->textData().trimmed()
                                                         : QString(), {}});
         } else if (error == QKeychain::EntryNotFound && request != KeyringRequest::Write) {
-            done({true, {}, {}});
+            tell({true, {}, {}});
         } else {
-            done({false, {}, job->errorString()});
+            tell({false, {}, job->errorString()});
         }
     });
     QTimer::singleShot(keyringTimeoutMs, context, [answered, done] {
         if (!std::exchange(*answered, true)) done({false, {}, QStringLiteral("Desktop keyring request timed out")});
     });
-    job->start();
+    // Tests that a write the keyring takes after the timeout still counts.
+    const int delay = request == KeyringRequest::Write && QStandardPaths::isTestModeEnabled()
+        ? qEnvironmentVariableIntValue("SPEECHER_TEST_KEYRING_WRITE_DELAY_MS") : 0;
+    if (delay > 0) {
+        QTimer::singleShot(delay, job, [job] { job->start(); });
+    } else {
+        job->start();
+    }
 #else
     Q_UNUSED(secret);
     Q_UNUSED(value);
+    Q_UNUSED(late);
     const KeyringAnswer answer = request == KeyringRequest::Write
         ? KeyringAnswer{false, {}, QStringLiteral("QtKeychain support was not compiled in")}
         : KeyringAnswer{true, {}, {}};

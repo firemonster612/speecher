@@ -2673,6 +2673,50 @@ private slots:
         QVERIFY(savedSecret(saved.secrets(), SecretStore::Secret::CliproxyApiKey, {}));
     }
 
+    // A wallet that first asks the person to create or unlock it takes the
+    // key long after the store stopped waiting for it.
+    void aKeyTheKeyringTakesAfterItsTimeoutLeavesTheSettingsFile_data()
+    {
+        QTest::addColumn<bool>("clearedMeanwhile");
+        QTest::newRow("kept") << false;
+        QTest::newRow("cleared meanwhile") << true;
+    }
+
+    void aKeyTheKeyringTakesAfterItsTimeoutLeavesTheSettingsFile()
+    {
+        if (!privateKeyring())
+            QSKIP("Requires the private keyring suite");
+        QFETCH(bool, clearedMeanwhile);
+        const auto secret = SecretStore::Secret::CliproxyApiKey;
+        const QString fileKey = SecretStore::settingsKey(secret);
+        const QStringList lookedUp{QStringLiteral("cliproxy-api-key")};
+        SettingsStore settings;
+        settings.raw().clear();
+        const auto restore = qScopeGuard([&settings, secret] {
+            qunsetenv("SPEECHER_TEST_KEYRING_WRITE_DELAY_MS");
+            savedSecret(settings.secrets(), secret, {});
+        });
+        // The keyring takes the key 300 ms after the store's 1.5 s timeout.
+        qputenv("SPEECHER_TEST_KEYRING_WRITE_DELAY_MS", "1800");
+
+        QVERIFY(savedSecret(settings.secrets(), secret, QStringLiteral("late-key")));
+        QCOMPARE(settings.raw().value(fileKey).toString(), QStringLiteral("late-key"));
+
+        if (!clearedMeanwhile) {
+            QTRY_VERIFY(!settings.raw().contains(fileKey));
+            QCOMPARE(settings.raw().value(SettingsKeys::SecretsInKeyring).toStringList(), lookedUp);
+            QCOMPARE(readSecret(SettingsStore().secrets(), secret), QStringLiteral("late-key"));
+            return;
+        }
+        QVERIFY(savedSecret(settings.secrets(), secret, {}));
+        // Past the keyring taking the key, and the store taking it out again.
+        QTest::qWait(1000);
+        QVERIFY(!settings.raw().contains(fileKey));
+        // Lets a new store look the entry up, as nothing else would.
+        settings.raw().setValue(SettingsKeys::SecretsInKeyring, lookedUp);
+        QCOMPARE(readSecret(SettingsStore().secrets(), secret), QString());
+    }
+
     void failedDeletionStaysClearedAfterRestart()
     {
         if (qEnvironmentVariableIntValue("SPEECHER_TEST_PRIVATE_KEYRING") != 1)
