@@ -4,7 +4,8 @@ import Speecher.Theme
 
 // Live input level as rounded bars in the signal red, mirrored about the
 // middle. Feed level (0 to 1) as audio arrives; the bars scroll left, louder
-// ones stronger. It stops ticking once inactive bars have drained to silence.
+// ones stronger. It stops ticking once inactive bars have drained to silence,
+// and while it can't be seen in a window, as on a page put away.
 //   fitWidth: size the bars to fill the width instead of setting barWidth.
 //   compress: show the square root of the level, so soft speech still shows
 //             and a shout doesn't clip, and let silence drop to a dot.
@@ -41,7 +42,7 @@ Item {
     Timer {
         interval: wave.interval
         repeat: true
-        running: wave.visible && (wave.active || wave._levels.some(v => v > 0.001))
+        running: wave.visible && wave.Window.window !== null && (wave.active || wave._levels.some(v => v > 0.001))
         onTriggered: {
             // Keeps exactly one value per bar, oldest first, even after the
             // bar count changes with the width.

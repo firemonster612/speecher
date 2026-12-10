@@ -35,8 +35,10 @@ Item {
     }
     // It also takes its state at once until the window has laid it out
     // once: one made outside a frame, as a list's row built as the list
-    // scrolls, may be laid out only after its Grows have settled.
+    // scrolls, may be laid out only after its Grows have settled. Out of the
+    // window, as on a page put away, it takes its state at once again.
     property bool _snapping: true
+    Window.onWindowChanged: _snapping = true
     Connections {
         target: reveal._snapping ? reveal.Window.window : null
         function onAfterAnimating() { reveal._snapping = false }

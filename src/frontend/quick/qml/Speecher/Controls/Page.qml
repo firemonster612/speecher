@@ -8,6 +8,14 @@ import Speecher.Theme
 // opened has the way back above its title while backText says where to
 // (backPicked). A page in a dialog whose header names it (inDialog) leaves
 // out its title and the way back, and starts with its line of explanation.
+// Main builds each sidebar page once and keeps it: while another page shows,
+// it puts the page away, out of the window, as the person left it. showing
+// says whether the person has the page open; a page nothing puts away, as in
+// the Settings dialog, shows from when it is built. Component.onCompleted
+// only sets a page up: what a page, or a part inside it, does because the
+// person opened it, such as landing on Navigation.pendingRow, goes in
+// onOpened, which comes each time the page shows, and the reverse in
+// onPutAway, which comes as it starts to go.
 // What lies over the page rather than scrolling with it, such as a
 // SidePanel, goes in overlay. A long page names its sections in jumps
 // ([{ label, target }]): a JumpBar under its heading links to each, lights
@@ -41,6 +49,10 @@ Item {
     property bool inDialog: false
     property string backText
     signal backPicked()
+    property bool showing: true
+    signal opened()
+    signal putAway()
+    onShowingChanged: showing ? opened() : putAway()
     // The page's own search field while it shows one, or null: Ctrl+F puts
     // the cursor there, and opens the search palette without one.
     property Item findField: null
@@ -473,7 +485,10 @@ Item {
         lead.parent = listView.headerItem
         tail.parent = listView.footerItem
     }
-    Component.onCompleted: _placeContent()
+    Component.onCompleted: {
+        _placeContent()
+        if (showing) opened()
+    }
     onShowsListChanged: _placeContent()
     // A list's header grows upward, moving what's above instead of the rows
     // below. Kept at the same distance from the top, the page grows as a
