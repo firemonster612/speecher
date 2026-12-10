@@ -264,6 +264,19 @@ QtObject {
     readonly property int fontBody: 14
     readonly property int fontSmall: 12
     readonly property int fontCaption: 11
+    // Each of Txt's variants' size and weight, one table for every Txt.
+    readonly property var variantSizes: ({
+        display: fontDisplay, title: fontTitle, heading: fontHeading,
+        body: fontBody, label: fontBody, labelSmall: fontSmall, small: fontSmall,
+        caption: fontCaption, overline: fontCaption, mono: fontSmall,
+        code: fontSmall, transcript: fontTranscript, lead: fontTitle
+    })
+    readonly property var variantWeights: ({
+        display: Font.Bold, title: Font.Bold, heading: Font.Bold,
+        body: Font.Normal, label: Font.Medium, labelSmall: Font.Medium, small: Font.Normal,
+        caption: Font.Medium, overline: Font.Bold, mono: Font.Medium,
+        code: Font.Normal, transcript: Font.Normal, lead: Font.Normal
+    })
 
     // Size ---------------------------------------------------------------
     // Radius follows hierarchy: the window's page is softest, controls are
