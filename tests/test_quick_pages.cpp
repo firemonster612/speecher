@@ -6989,7 +6989,9 @@ private slots:
         QCOMPARE(controller.history()->count({}), kept - 2);
         letSettle();
         QCOMPARE(focusBreak(view, QStringLiteral("Delete, deleted")), QString());
-        QVERIFY(entryOf(main->activeFocusItem()) > 0 && insideView(main->activeFocusItem(), view));
+        // Focus goes on to a row once the list has laid out without the
+        // deleted one, which a slow machine has not done by now.
+        QTRY_VERIFY(entryOf(main->activeFocusItem()) > 0 && insideView(main->activeFocusItem(), view));
         // A new search lists other entries, taking the focused row away.
         QVERIFY(scrollAway(view));
         QVERIFY(entryOf(main->activeFocusItem()) > 0);
