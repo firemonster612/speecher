@@ -3,12 +3,15 @@ import QtQuick.Shapes
 import Speecher.Theme
 
 // An indeterminate busy indicator: a spinning arc over a faint ring. It
-// turns only while it can be seen in a window, not on a page put away.
+// turns only while it shows in a window (turning): one left turning at
+// opacity 0, or on a page put away, keeps a window drawing sixty frames a
+// second for nothing.
 Item {
     id: root
     property int size: 16
     property color color: Theme.textSecondary
     property real lineWidth: Math.max(1.5, size / 9)
+    readonly property bool turning: visible && opacity > 0 && Window.window !== null
 
     implicitWidth: size
     implicitHeight: size
@@ -34,6 +37,6 @@ Item {
             fillColor: "transparent"
             PathAngleArc { centerX: root.size / 2; centerY: root.size / 2; radiusX: (root.size - root.lineWidth) / 2; radiusY: radiusX; startAngle: -90; sweepAngle: 100 }
         }
-        RotationAnimator on rotation { from: 0; to: 360; duration: Theme.ms(800); loops: Animation.Infinite; running: root.visible && root.Window.window !== null }
+        RotationAnimator on rotation { from: 0; to: 360; duration: Theme.ms(800); loops: Animation.Infinite; running: root.turning }
     }
 }
