@@ -680,7 +680,10 @@ Layout:
 - Main builds each sidebar page once and keeps it. The page that goes fades
   out behind a `PointerShield` and is then put away, out of the window, so
   nothing reaches it and it draws nothing; it comes back as the person left
-  it, scrolled where they left it, its folds and fields as they were.
+  it, scrolled where they left it, its folds and fields as they were. Once
+  the window has drawn its first page, Main builds the other sidebar pages
+  ahead, one after another between frames, so a click shows its page at
+  once (`buildsAhead`, which the host turns off under tests).
 - Settings opens a dialog over the window (`SettingsDialog`), an item in
   the window rather than a popup, so search and toasts draw over it. Its
   list holds General, Shortcuts, Popup, Audio, Pasting, Privacy & data and
