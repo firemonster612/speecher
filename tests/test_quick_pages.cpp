@@ -52,7 +52,6 @@
 #include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
-#include <QQmlIncubator>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QRegularExpression>
@@ -5797,54 +5796,6 @@ private slots:
         QVERIFY(form);
         QTRY_VERIFY(form->property("open").toBool());
         QTRY_VERIFY(findItem(form, QStringLiteral("newAppTypeName"))->hasActiveFocus());
-    }
-
-    // Asked to, Main builds the sidebar's other pages once the window has
-    // drawn, each put away and none shown. A click on one still being built
-    // finishes it at once and shows it whole.
-    void theOtherPagesAreBuiltAhead()
-    {
-        ApplicationController controller(true);
-        TrayIcon tray(&controller);
-        QuickFrontEnd ui(&controller, &tray);
-        ui.showMainWindow();
-        QQuickWindow *main = openWindow("Main");
-        QVERIFY(main);
-        main->setProperty("buildsAhead", true);
-        QVERIFY(QTest::qWaitForWindowExposed(main));
-        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
-        QQuickItem *stack = findItem(main->contentItem(), QStringLiteral("mainStack"));
-        QVERIFY(navigation && stack);
-        // Read through the engine: the builds are script objects.
-        const QJSValue builds = qmlEngine(main)->toScriptValue(stack).property(QStringLiteral("_builds"));
-        const auto build = [&builds](const QString &pageId) { return builds.property(pageId); };
-        const auto status = [&build](const QString &pageId) { return build(pageId).property("status").toInt(); };
-        const auto page = [&build](const QString &pageId) { return qobject_cast<QQuickItem *>(build(pageId).property("object").toQObject()); };
-
-        QString building;
-        QTRY_VERIFY_WITH_TIMEOUT(std::ranges::any_of(QuickNavigation::mainPages(), [&](const QString &id) {
-                                     building = id;
-                                     return status(id) == QQmlIncubator::Loading;
-                                 }),
-                                 10000);
-        navigation->go(building);
-        QCOMPARE(status(building), int(QQmlIncubator::Ready));
-        QQuickItem *clicked = page(building);
-        QVERIFY(clicked);
-        QCOMPARE(clicked->parentItem(), stack);
-        QVERIFY(clicked->property("showing").toBool());
-        letSettle();
-        QVERIFY(findItem(clicked, QStringLiteral("pageScroll")));
-
-        QTRY_VERIFY_WITH_TIMEOUT(std::ranges::all_of(QuickNavigation::mainPages(), [&](const QString &id) { return status(id) == QQmlIncubator::Ready; }),
-                                 60000);
-        for (const QString &id : QuickNavigation::mainPages()) {
-            if (id == building || id == QStringLiteral("home")) {
-                continue;
-            }
-            QQuickItem *built = page(id);
-            QVERIFY2(built && !built->parentItem() && !built->property("showing").toBool(), qPrintable(id));
-        }
     }
 
     // A real press on a jump bar link on the first frame that shows Writing

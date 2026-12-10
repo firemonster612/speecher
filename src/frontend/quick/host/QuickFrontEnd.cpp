@@ -21,7 +21,6 @@
 #include <QQuickImageProvider>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QStandardPaths>
 #include <QTimer>
 
 #include <utility>
@@ -266,12 +265,6 @@ void QuickFrontEnd::showPage(const QString &pageId)
         m_main = createWindow(QStringLiteral("Main"));
         if (!m_main) {
             return;
-        }
-        // Main builds its other pages ahead between its frames. A test
-        // builds only the pages it opens, unless it asks.
-        m_engine.setIncubationController(m_main->incubationController());
-        if (QStandardPaths::isTestModeEnabled()) {
-            m_main->setProperty("buildsAhead", false);
         }
         // Startup work that would compete with the first paint waits for it.
         connect(m_main, &QQuickWindow::frameSwapped, m_controller, &ApplicationController::frontEndReady,

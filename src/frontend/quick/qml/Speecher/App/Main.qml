@@ -22,10 +22,6 @@ ClientWindow {
     minimumHeight: 600
     visible: true
     title: Words.shell.appName
-    // Whether the sidebar's pages are built ahead, in the background, once
-    // the window has drawn its first. The host turns it off under tests, so
-    // a test builds only the pages it opens.
-    property bool buildsAhead: true
     readonly property bool settingsDeleted: Removal.report.settingsDeleted === true
     readonly property bool leftToQuit: settingsDeleted && !visible
     // Search and Settings opened while removal ran go with the rest of the
@@ -131,23 +127,17 @@ ClientWindow {
                     }
                 }
 
-                // Each sidebar page's build, by page id, from when Main
-                // starts it. A page is built once and kept.
-                property var _builds: ({})
-                // The page pageId names, built now, or finished now if it is
-                // still being built ahead.
+                // Each sidebar page Main has built, by page id. A page is
+                // built when the person first opens it, and kept.
+                property var _pages: ({})
+                // The page pageId names, built now if it has not been: put
+                // away, out of the window, at the size it shows at, so its
+                // content lays out once.
                 function _page(pageId) {
-                    const build = _builds[pageId] || _build(pageId, Qt.Synchronous)
-                    if (build.status !== Component.Ready) build.forceCompletion()
-                    return build.object
-                }
-                // Builds pageId's page put away, out of the window, at the
-                // size it shows at, so its content lays out once.
-                function _build(pageId, mode) {
-                    const build = Qt.createComponent(Qt.resolvedUrl("pages/" + Schema.page(pageId).file))
-                                    .incubateObject(stack, { parent: null, showing: false, width: stack.width, height: stack.height }, mode)
-                    _builds[pageId] = build
-                    return build
+                    if (!_pages[pageId])
+                        _pages[pageId] = Qt.createComponent(Qt.resolvedUrl("pages/" + Schema.page(pageId).file))
+                                           .createObject(stack, { parent: null, showing: false, width: stack.width, height: stack.height })
+                    return _pages[pageId]
                 }
                 // Out of the window, a page takes no press, hover, wheel,
                 // key or focus, Tab and assistive tech pass it by, and it
@@ -156,24 +146,6 @@ ClientWindow {
                     page.parent = null
                     page.width = stack.width
                     page.height = stack.height
-                }
-
-                // Once the window has drawn its first page, the other
-                // sidebar pages are built ahead, one after another between
-                // frames, so a click on one shows it at once.
-                property bool _drawn: false
-                Connections {
-                    target: stack._drawn ? null : window
-                    function onFrameSwapped() { stack._drawn = true }
-                }
-                readonly property bool _buildsAhead: window.buildsAhead && _drawn
-                on_BuildsAheadChanged: _buildNext()
-                function _buildNext() {
-                    const next = Schema.sidebarPages.find(p => !_builds[p.id])
-                    if (!_buildsAhead || !next) return
-                    _build(next.id, Qt.Asynchronous).onStatusChanged = status => {
-                        if (status === Component.Ready) stack._buildNext()
-                    }
                 }
 
                 Component.onCompleted: show(Navigation.current)
