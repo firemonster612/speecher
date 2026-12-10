@@ -834,8 +834,8 @@ private slots:
         QVERIFY(!detail->property("truncated").toBool());
     }
 
-    // A dropdown's list that scrolls keeps a narrow scroll bar in view, its
-    // rows ending before it, in Select and Menu alike.
+    // A dropdown's list that scrolls keeps its scroll bar in view, its rows
+    // ending before it, in Select and Menu alike.
     void scrollingDropdownsKeepTheirScrollBar()
     {
         QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
@@ -877,7 +877,7 @@ private slots:
             QVERIFY(list);
             QQuickItem *bar = nullptr;
             QTRY_VERIFY((bar = find(list, "ScrollBar_")) && bar->isVisible());
-            // The thumb, which fades out at rest unless persistent.
+            // The thumb, there at rest.
             const auto *thumb = bar->property("contentItem").value<QQuickItem *>();
             QVERIFY(!bar->property("active").toBool());
             QCOMPARE(thumb->opacity(), 1.0);

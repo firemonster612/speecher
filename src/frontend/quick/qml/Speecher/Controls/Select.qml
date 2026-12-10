@@ -118,7 +118,7 @@ T.ComboBox {
             // A mouse drags nothing on a desktop; touch still does.
             acceptedButtons: Qt.NoButton
             WheelScroll {}
-            T.ScrollBar.vertical: ScrollBar { id: bar; persistent: true }
+            T.ScrollBar.vertical: ScrollBar { id: bar }
             Txt {
                 id: emptyLine
                 visible: !control.options.length
