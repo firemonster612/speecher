@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 import Speecher.Theme
@@ -56,7 +57,8 @@ T.Button {
     contentItem: Row {
         spacing: 6
         // The icon and the spinner share one place and cross-fade; it opens
-        // and closes when only one of them is there.
+        // and closes when only one of them is there. The spinner is built
+        // only while it shows or fades.
         Item {
             id: mark
             readonly property int size: control.size === "small" ? 14 : 16
@@ -64,13 +66,15 @@ T.Button {
             height: size
             anchors.verticalCenter: parent.verticalCenter
             Behavior on width { Ease {} }
-            Spinner {
+            Loader {
                 anchors.centerIn: parent
-                size: 14
-                color: control._primary ? Theme.sheet : Theme.textSecondary
+                active: opacity > 0
                 opacity: control.busy ? 1 : 0
-                visible: opacity > 0
                 Behavior on opacity { Ease {} }
+                sourceComponent: Spinner {
+                    size: 14
+                    color: control._primary ? Theme.sheet : Theme.textSecondary
+                }
             }
             Icon {
                 anchors.centerIn: parent

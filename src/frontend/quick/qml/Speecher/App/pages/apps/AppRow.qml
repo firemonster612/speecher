@@ -116,14 +116,17 @@ Column {
     }
     Reveal {
         open: root.open
-        AppEditor {
-            entry: root.entry
-            isType: root.isType
-            isOther: root.isOther
-            appType: root.appType
-            detected: root.detected
-            onSaveRequested: patch => root.save(patch)
-            onAdopted: app => root.adopted(app)
+        Deferred {
+            when: root.open
+            sourceComponent: AppEditor {
+                entry: root.entry
+                isType: root.isType
+                isOther: root.isOther
+                appType: root.appType
+                detected: root.detected
+                onSaveRequested: patch => root.save(patch)
+                onAdopted: app => root.adopted(app)
+            }
         }
     }
 }

@@ -2059,6 +2059,45 @@ private slots:
         }, main);
     }
 
+    // A menu builds its rows, and measures them, when it first opens, since
+    // a page holds many that nobody opens: Colors' closed menu has no rows,
+    // and once open it lists every option, as wide as the widest from its
+    // first frame on.
+    void aMenuBuildsItsRowsWhenItFirstOpens()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"))
+            ->go(QStringLiteral("general"));
+        QQuickItem *select = nullptr;
+        QTRY_VERIFY((select = findItem(main->contentItem(), QStringLiteral("colorScheme"))));
+        letSettle();
+        auto *menu = select->property("popup").value<QObject *>();
+        auto *list = menu->property("contentItem").value<QQuickItem *>();
+        QVERIFY(menu && list);
+        QCOMPARE(list->property("count").toInt(), 0);
+        qreal firstWidth = -1;
+        connect(main, &QQuickWindow::frameSwapped, menu, [&] {
+            if (firstWidth < 0 && menu->property("visible").toBool()) {
+                firstWidth = menu->property("width").toReal();
+            }
+        });
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        letSettle();
+        QCOMPARE(list->property("count").toInt(), select->property("options").toList().size());
+        QCOMPARE(menu->property("width").toReal(), firstWidth);
+        const QList<QQuickItem *> rows = list->property("contentItem").value<QQuickItem *>()->childItems();
+        QVERIFY(!rows.isEmpty());
+        for (QQuickItem *row : rows) {
+            QVERIFY2(row->implicitWidth() <= row->width() + 0.5, qPrintable(row->property("text").toString()));
+        }
+    }
+
     // The Spoken language select's popover opens as a select's menu does,
     // on Models and on Home's setup card: in a short window it opens toward
     // the more room, inside the window's frame and without covering the
@@ -3554,9 +3593,13 @@ private slots:
                  // More speech services sits directly before Your server.
                  QVERIFY(y(speechGroup(groq)) < y(item(QStringLiteral("addServiceCard"))));
                  QVERIFY(y(item(QStringLiteral("addServiceCard"))) < y(speechGroup(QStringLiteral("servers"))));
-                 // Cleanup lists none of them: they are speech only.
+                 // Cleanup lists none of them: they are speech only. Its
+                 // view is built once chosen.
+                 item(QStringLiteral("modelsPage"))->setProperty("view", QStringLiteral("refinement"));
                  QVERIFY(!findItem(item(QStringLiteral("refinementView")), QStringLiteral("modelGroup_groq")));
                  QVERIFY(findItem(item(QStringLiteral("refinementView")), QStringLiteral("modelGroup_cliproxy")));
+                 item(QStringLiteral("modelsPage"))->setProperty("view", QStringLiteral("speech"));
+                 letSettle();
                  // The new group made the card again, and its menu.
                  QMetaObject::invokeMethod(item(QStringLiteral("addService")), "clicked");
                  QTRY_VERIFY((menu = item(QStringLiteral("addService"))->findChild<QObject *>(QStringLiteral("addServiceMenu"))) && menu->property("opened").toBool());
@@ -5043,8 +5086,7 @@ private slots:
         // Drawn, as a person sees it before pressing.
         QVERIFY(QSignalSpy(main, &QQuickWindow::frameSwapped).wait());
         QQuickItem *panel = findItem(main->contentItem(), QStringLiteral("profilePanel"));
-        QQuickItem *language = findItem(main->contentItem(), QStringLiteral("profileLanguage"));
-        QVERIFY(panel && language);
+        QVERIFY(panel);
         // No profile is open when the page loads.
         QVERIFY(!panel->property("shown").toBool());
         const auto languageOf = [&controller](const QString &id) {
@@ -5060,6 +5102,9 @@ private slots:
         QTRY_VERIFY(panel->property("shown").toBool());
         QCOMPARE(panel->property("title").toString(), QStringLiteral("Work"));
         QVERIFY(work->property("selected").toBool());
+        // The editor is built once the panel opens.
+        QQuickItem *language = findItem(panel, QStringLiteral("profileLanguage"));
+        QVERIFY(language);
         language->forceActiveFocus(Qt::MouseFocusReason);
         for (const char *key = "Klingon"; *key; ++key) {
             QTest::keyClick(main, *key);
@@ -6732,7 +6777,8 @@ private slots:
     }
 
     // A batch's services, where it keeps the settings' own, name the view
-    // of Models whose order they come from.
+    // of Models whose order they come from. The run's editor sits in a fold
+    // and is built only once the fold opens.
     void aBatchNamesWhereItsServicesComeFrom()
     {
         ApplicationController controller(true);
@@ -6743,6 +6789,17 @@ private slots:
         QVERIFY(main && QTest::qWaitForWindowExposed(main));
         qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"))
             ->go(QStringLiteral("transcribe"));
+        QTRY_VERIFY(findItem(main->contentItem(), QStringLiteral("runProfile")));
+        QQuickItem *runWith = nullptr;
+        for (QList<QQuickItem *> items{main->contentItem()}; !items.isEmpty();) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            runWith = item->property("changesOpen").isValid() ? item : runWith;
+        }
+        QVERIFY(runWith);
+        QVERIFY(!runWith->property("changesOpen").toBool());
+        QVERIFY(!findItem(main->contentItem(), QStringLiteral("runEditor")));
+        QVERIFY(QMetaObject::invokeMethod(runWith, "openChanges"));
         QQuickItem *editor = nullptr;
         QTRY_VERIFY((editor = findItem(main->contentItem(), QStringLiteral("runEditor"))));
         QCOMPARE(editor->property("speechPlace").toString(), QStringLiteral("Speech to text"));
@@ -8197,6 +8254,58 @@ private slots:
         QCOMPARE(focusedEntry(), 0);
     }
 
+    // History builds, inside the click that opens it, only the rows that
+    // fill the view and the buffer past it: each row is laid out as the list
+    // builds it, so the list places it at the height it keeps. Placed as a
+    // short row, before its Columns had placed what they hold, a row had the
+    // list build five times as many.
+    void historyRowsHaveTheirOwnHeightAsTheListBuildsThem()
+    {
+        ApplicationController controller(true);
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        letSettle();
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("history"));
+        // As the page opens, before the window lays anything out.
+        QQuickItem *view = nullptr;
+        for (QList<QQuickItem *> items{main->contentItem()}; !items.isEmpty();) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            if (item->objectName() == u"pageScroll" && item->inherits("QQuickListView") && item->isVisible()) {
+                view = item;
+            }
+        }
+        QVERIFY(view);
+        QHash<int, qreal> built;
+        for (QQuickItem *row : view->property("contentItem").value<QQuickItem *>()->childItems()) {
+            if (row->property("entry").isValid()) {
+                built.insert(row->property("index").toInt(), row->height());
+            }
+        }
+        QVERIFY(built.size() > 2);
+        letSettle();
+        // A day's first row takes its heading once the list has placed it.
+        int compared = 0;
+        for (auto at = built.cbegin(); at != built.cend(); ++at) {
+            QQuickItem *row = nullptr;
+            QMetaObject::invokeMethod(view, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, at.key()));
+            if (!row || row->property("firstOfDay").toBool()) {
+                continue;
+            }
+            QVERIFY2(qFuzzyCompare(row->height(), at.value()),
+                     qPrintable(QStringLiteral("row %1 was built %2 px tall and is %3").arg(at.key()).arg(at.value()).arg(row->height())));
+            ++compared;
+        }
+        QVERIFY(compared > 2);
+    }
+
     // A History row the list reuses shows nothing of the entry it showed
     // before: no Copy tick from a copy a moment ago, no hover look where the
     // pointer no longer is, and no colour of its app's badge, which eases
@@ -9370,6 +9479,68 @@ private slots:
         QCOMPARE(findItem(findItem(main->contentItem(), QStringLiteral("vocab:learned-kate")), QStringLiteral("vocabularyLimits"))
                      ->property("text").toString(),
                  QStringLiteral("Only in org.kde.kate"));
+    }
+
+    // A Vocabulary row builds the proof marks of a Learned Correction only
+    // for one: a spelling's row has none, and a correction's row shows the
+    // words heard struck through and the words written.
+    void aVocabularyRowBuildsProofMarksOnlyForACorrection()
+    {
+        ApplicationController controller(true);
+        QVERIFY(controller.settings()->edit([](AppSettings &draft) {
+            VocabularyEntry spelling{QStringLiteral("Kubernetes")};
+            spelling.id = QStringLiteral("spelling");
+            draft.vocabulary = {spelling, test::learnedEntry(QStringLiteral("cute"), QStringLiteral("Qt"), {},
+                                                             QStringLiteral("learned"))};
+            return true;
+        }));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("vocabulary"));
+        QQuickItem *spelling = nullptr;
+        QQuickItem *learned = nullptr;
+        QTRY_VERIFY((spelling = findItem(main->contentItem(), QStringLiteral("vocab:spelling")))
+                    && (learned = findItem(main->contentItem(), QStringLiteral("vocab:learned"))));
+        QVERIFY(!findItem(spelling, QStringLiteral("vocabularyProof")));
+        QQuickItem *proof = findItem(learned, QStringLiteral("vocabularyProof"));
+        QVERIFY(proof && proof->isVisible() && proof->height() > 0);
+        QTextDocument document;
+        document.setHtml(proof->property("_html").toString());
+        QCOMPARE(document.toPlainText(), QStringLiteral("cute Qt"));
+    }
+
+    // Add app's picker is built the first time it opens: Vocabulary holds
+    // none until then. Each time it opens, its search starts empty and has
+    // focus.
+    void theAppPickerIsBuiltWhenItFirstOpens()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("vocabulary"));
+        QQuickItem *editor = nullptr;
+        QTRY_VERIFY((editor = findItem(main->contentItem(), QStringLiteral("vocabularyEditor"))));
+        QVERIFY(!findItem(main->contentItem(), QStringLiteral("appPickerSearch")));
+        QVERIFY(QMetaObject::invokeMethod(editor, "pickApp"));
+        QQuickItem *search = findItem(main->contentItem(), QStringLiteral("appPickerSearch"));
+        QVERIFY(search);
+        QTRY_VERIFY(search->hasActiveFocus());
+        QCOMPARE(search->property("text").toString(), QString());
+        search->setProperty("text", QStringLiteral("kate"));
+        QVERIFY(QMetaObject::invokeMethod(editor, "pickApp"));
+        QCOMPARE(search->property("text").toString(), QString());
     }
 
     // One editor takes every kind: an entry a link opens shows in it, and

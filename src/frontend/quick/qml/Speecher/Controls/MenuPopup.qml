@@ -16,8 +16,10 @@ T.Popup {
     // least atLeast, 280 where an entry has help to wrap, and at most
     // Theme.menuMaxWidth, past which a label elides. The labels are measured
     // ahead, and once laid out the entries say how wide they really are
-    // (measure), which a platform's text can make wider.
+    // (measure), which a platform's text can make wider. Until it first
+    // opens it measures nothing.
     function fitWidth(entries, atLeast, flags) {
+        if (!shownOnce) return atLeast
         const label = entries.reduce((w, e) => Math.max(w, labelFont.advanceWidth(e.label || "") + (e.icon || flags ? 24 : 0)), 0)
         const item = Math.max(10 + Math.ceil(label) + 24 + 10, measured)
         const least = Math.max(atLeast, entries.some(e => e.help) ? 280 : 0)
@@ -52,7 +54,12 @@ T.Popup {
     // The window's frame, which a window that draws its own shadow starts
     // margin in.
     readonly property var _window: parent ? parent.Window.window : null
+    // Whether it has opened once. A page holds many menus nobody opens, so
+    // a menu builds its entries' rows, and measures them, from when it first
+    // opens: its list's model is empty until then.
+    property bool shownOnce: false
     onAboutToShow: {
+        shownOnce = true
         const top = parent.mapToItem(null, 0, openerRect.y).y
         _roomBelow = _window.height - bottomMargin - top - openerRect.height - _gap
         _roomAbove = top - _gap - topMargin

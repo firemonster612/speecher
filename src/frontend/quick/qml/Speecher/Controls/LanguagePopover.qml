@@ -130,7 +130,7 @@ MenuPopup {
                 objectName: "languageRows"
                 anchors.fill: parent
                 clip: true
-                model: popover._shown
+                model: popover.shownOnce ? popover._shown : []
                 spacing: 1
                 boundsBehavior: Flickable.StopAtBounds
                 // A mouse drags nothing on a desktop; touch still does.

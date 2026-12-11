@@ -30,6 +30,8 @@ Section {
     property string speechService
     property string refinementService
     default property alias changesContent: fold.content
+    // Whether the fold is open, for content it need not build until then.
+    readonly property bool changesOpen: fold.open
     signal profileChosen(string id)
 
     function openChanges() { fold.open = true }

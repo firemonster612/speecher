@@ -34,7 +34,7 @@ MenuPopup {
         id: list
         clip: true
         implicitHeight: contentHeight
-        model: menu.items
+        model: menu.shownOnce ? menu.items : []
         spacing: 1
         boundsBehavior: Flickable.StopAtBounds
         // A mouse drags nothing on a desktop; touch still does.

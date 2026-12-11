@@ -85,7 +85,11 @@ Page {
         width: parent.width
         currentIndex: page.view === "speech" ? 0 : 1
         JobView { role: "speech"; onPanelRequested: groupId => page.openPanel(groupId) }
-        JobView { role: "refinement"; onPanelRequested: groupId => page.openPanel(groupId) }
+        // Built the first time it is chosen.
+        Deferred {
+            when: page.view === "refinement"
+            sourceComponent: JobView { role: "refinement"; onPanelRequested: groupId => page.openPanel(groupId) }
+        }
     }
 
     overlay: SidePanel {
