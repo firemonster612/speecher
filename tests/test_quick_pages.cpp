@@ -9464,6 +9464,34 @@ private slots:
         QCOMPARE(document.toPlainText(), QStringLiteral("cute Qt"));
     }
 
+    // Add app's picker is built the first time it opens: Vocabulary holds
+    // none until then. Each time it opens, its search starts empty and has
+    // focus.
+    void theAppPickerIsBuiltWhenItFirstOpens()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("vocabulary"));
+        QQuickItem *editor = nullptr;
+        QTRY_VERIFY((editor = findItem(main->contentItem(), QStringLiteral("vocabularyEditor"))));
+        QVERIFY(!findItem(main->contentItem(), QStringLiteral("appPickerSearch")));
+        QVERIFY(QMetaObject::invokeMethod(editor, "pickApp"));
+        QQuickItem *search = findItem(main->contentItem(), QStringLiteral("appPickerSearch"));
+        QVERIFY(search);
+        QTRY_VERIFY(search->hasActiveFocus());
+        QCOMPARE(search->property("text").toString(), QString());
+        search->setProperty("text", QStringLiteral("kate"));
+        QVERIFY(QMetaObject::invokeMethod(editor, "pickApp"));
+        QCOMPARE(search->property("text").toString(), QString());
+    }
+
     // One editor takes every kind: an entry a link opens shows in it, and
     // giving a spelling something to write turns it into a replacement.
     void theEditorTurnsASpellingIntoAReplacement()
