@@ -71,7 +71,9 @@ public:
     // whether or not this store read it. The keychain takes it, or the
     // settings file when no keychain works, so a custom endpoint keeps
     // working without one. A key kept in the settings file is what every
-    // reader finds until a keyring takes it. A deletion the keyring refuses
+    // reader finds until a keyring takes it, which a keyring slow to answer
+    // does once it has (a wallet asking to be created or unlocked), and the
+    // next start tries otherwise. A deletion the keyring refuses
     // leaves a marker in the settings file that hides the key until a
     // deletion goes through. Returns the request's number, which
     // saveFinished carries once storage answers, never during this call. One
@@ -180,6 +182,10 @@ private:
         // its turn.
         std::optional<Request> writing;
         std::optional<Request> waiting;
+        // Counts the writes the keyring was asked for, so an answer that
+        // comes after its timeout can tell whether a newer write follows it
+        // (keyringTookLate).
+        quint64 keyringWrites = 0;
         // The count of settings file saves (SettingsFile::saves) at which the
         // file holds its last change of what it says about the secret:
         // nothing of that change counts as stored before.
@@ -221,9 +227,10 @@ private:
 
     // Starts the request on the secret's keyring entry; call it on the main
     // thread. done runs on context's thread with the keyring's answer, or a
-    // timeout after 1.5 s, and never during this call.
+    // timeout after 1.5 s, and never during this call. late, when given, runs
+    // there with an answer the keyring gives after that timeout.
     static void askKeyring(const QObject *context, KeyringRequest request, Secret secret, const QString &value,
-                           KeyringDone done);
+                           KeyringDone done, KeyringDone late = {});
     static KeyringAnswer waitForKeyring(Secret secret);
     void deleteKeyringEntry(Secret secret, KeyringDone done);
 
@@ -247,6 +254,7 @@ private:
     void queue(Secret secret, Request request);
     void saveUnreadCloudKeys();
     void writeNext(Secret secret);
+    void keyringTookLate(Secret secret, quint64 write, const QString &value);
     FileSays fileSays(Secret secret) const;
     bool say(Secret secret, const FileSays &says);
     void hide(Secret secret);
