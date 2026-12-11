@@ -305,7 +305,11 @@ Item {
             }
         }
         // reveal() already scrolls there.
-        if (moved && !scrollTo.running) _bringIntoView(focused)
+        if (moved && !scrollTo.running) {
+            // ListView only estimates a current row's position outside the cache.
+            if (row) rowAt(row.index)
+            _bringIntoView(focused)
+        }
     }
     function _inList(item) { return _within(item, listView.contentItem) }
     // Scrolls the list the least that shows item whole, or its top when
@@ -361,6 +365,9 @@ Item {
     Connections {
         target: page.showsList ? listView.model : null
         function onRowsAboutToBeRemoved(parent, first, last) {
+            // The replacement can reuse the same control that opened a menu.
+            const remembered = page._rowOf(page._lastFocused)
+            if (remembered && remembered.index >= first && remembered.index <= last) page._lastFocused = null
             const top = listView.indexAt(listView.width / 2, listView.contentY + 1)
             if (page._topGone < 0 && top >= first && top <= last) {
                 page._topGone = first

@@ -7089,6 +7089,15 @@ private slots:
         QVERIFY(audio.isValid());
         ApplicationController controller(true);
         QVERIFY(seedLongLists(controller, QDateTime::currentDateTime(), audio.path()));
+        // Returning from far down the list crosses rows of different heights.
+        HistoryQuery nearby;
+        nearby.limit = 11;
+        const auto entries = controller.history()->search(nearby);
+        QCOMPARE(entries.size(), nearby.limit);
+        for (const HistoryHit &hit : entries.sliced(2)) {
+            const QString longerText = hit.entry.text.value() + QStringLiteral(" a few more words to wrap").repeated(15);
+            QVERIFY(controller.history()->setText(hit.entry.id, longerText));
+        }
         TrayIcon tray(&controller);
         QuickFrontEnd ui(&controller, &tray);
         ui.showMainWindow();
@@ -7160,6 +7169,9 @@ private slots:
         // row then lay 2 px past the top. What took focus is in view by its
         // middle.
         const auto middleInView = [](QQuickItem *item, QQuickItem *view) {
+            if (!item) {
+                return false;
+            }
             const qreal middle = item->mapRectToItem(view, item->boundingRect()).center().y();
             return middle > 0 && middle < view->height();
         };
@@ -7170,6 +7182,18 @@ private slots:
         const auto entryOf = [&](QQuickItem *item) {
             QQuickItem *row = rowOf(item, QStringLiteral("historyRow_"));
             return row ? row->objectName().sliced(QStringLiteral("historyRow_").size()).toLongLong() : 0;
+        };
+        // Focus goes on to a row once the list has laid out without the
+        // deleted one. focusPlace says where it is when that fails.
+        const auto focusPlace = [&] {
+            QQuickItem *focused = main->activeFocusItem();
+            QQuickItem *row = rowOf(focused, QStringLiteral("historyRow_"));
+            const auto top = [view](QQuickItem *item) { return item ? QString::number(item->mapToItem(view, QPointF()).y()) : QStringLiteral("none"); };
+            return QStringLiteral("focus on %1 at %2 (height %3), in row %4 at %5, current index %6, list at %7 of %8, view height %9")
+                .arg(focused ? QString::fromLatin1(focused->metaObject()->className()) + QLatin1Char(' ') + focused->objectName() : QStringLiteral("nothing"),
+                     top(focused), QString::number(focused ? focused->height() : 0), row ? row->objectName() : QStringLiteral("none"), top(row),
+                     view->property("currentIndex").toString(), view->property("contentY").toString(),
+                     view->property("contentHeight").toString(), QString::number(view->height()));
         };
         // Copy copies the focused entry's words.
         QQuickItem *focused = tabTo(view, QStringLiteral("historySearch"), QStringLiteral("Copy"), 3);
@@ -7232,6 +7256,11 @@ private slots:
         QTRY_VERIFY(main->activeFocusItem() && QByteArray(main->activeFocusItem()->metaObject()->className()).startsWith("MenuItem"));
         QTest::keyClick(main, Qt::Key_Down);
         QTest::keyClick(main, Qt::Key_Down);
+        // Resizing empties the reuse pool. The next entry can then get the
+        // same More button that opened the menu.
+        const qreal height = view->height();
+        main->setHeight(main->height() + 1);
+        QTRY_VERIFY(view->height() > height);
         QTest::keyClick(main, Qt::Key_Return);
         QTRY_VERIFY(!controller.history()->entry(id));
         QCOMPARE(controller.history()->count({}), kept - 1);
@@ -7239,7 +7268,7 @@ private slots:
         QCOMPARE(focusBreak(view, QStringLiteral("More, deleted")), QString());
         const qint64 next = entryOf(main->activeFocusItem());
         QVERIFY(next > 0 && next != id);
-        QTRY_VERIFY(middleInView(main->activeFocusItem(), view));
+        QTRY_VERIFY2(middleInView(main->activeFocusItem(), view), qPrintable(focusPlace()));
         QVERIFY(scrollAway(view));
         QCOMPARE(focusBreak(view, QStringLiteral("Delete, scrolled")), QString());
         QCOMPARE(entryOf(main->activeFocusItem()), next);
@@ -7248,18 +7277,6 @@ private slots:
         QCOMPARE(controller.history()->count({}), kept - 2);
         letSettle();
         QCOMPARE(focusBreak(view, QStringLiteral("Delete, deleted")), QString());
-        // Focus goes on to a row once the list has laid out without the
-        // deleted one. focusPlace says where it is when that fails.
-        const auto focusPlace = [&] {
-            QQuickItem *focused = main->activeFocusItem();
-            QQuickItem *row = rowOf(focused, QStringLiteral("historyRow_"));
-            const auto top = [view](QQuickItem *item) { return item ? QString::number(item->mapToItem(view, QPointF()).y()) : QStringLiteral("none"); };
-            return QStringLiteral("focus on %1 at %2 (height %3), in row %4 at %5, current index %6, list at %7 of %8, view height %9")
-                .arg(focused ? QString::fromLatin1(focused->metaObject()->className()) + QLatin1Char(' ') + focused->objectName() : QStringLiteral("nothing"),
-                     top(focused), QString::number(focused ? focused->height() : 0), row ? row->objectName() : QStringLiteral("none"), top(row),
-                     view->property("currentIndex").toString(), view->property("contentY").toString(),
-                     view->property("contentHeight").toString(), QString::number(view->height()));
-        };
         QTRY_VERIFY2(entryOf(main->activeFocusItem()) > 0 && middleInView(main->activeFocusItem(), view), qPrintable(focusPlace()));
         // A new search lists other entries, taking the focused row away.
         QVERIFY(scrollAway(view));
