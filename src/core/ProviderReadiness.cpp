@@ -140,13 +140,27 @@ ProviderReport providerReport(ProviderRole role, const QString &id, const QStrin
 
 } // namespace
 
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+// The language a dictation hands cleanup: the one the first speech service
+// that can run listens for, else the Spoken Language.
+static QString heardLanguage(const AppSettings &settings, const LiveFacts &facts)
+{
+    for (const QString &id : settings.speech.services.order) {
+        if (fallbackProblem(ProviderRole::Speech, id, settings, facts) == FallbackProblem::None) {
+            return chainSpeechSettings(settings.speech, id).language;
+        }
+    }
+    return settings.speech.language;
+}
+#endif
+
 FallbackProblem fallbackProblem(ProviderRole role, const QString &providerId, const AppSettings &settings,
                                 const LiveFacts &facts)
 {
     const std::optional<ProviderId> provider = parseProviderId(providerId);
     if (role == ProviderRole::Refinement && provider == ProviderId::QuickCleanup) {
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
-        if (!quickCleanupSupportsSpokenLanguage(settings.speech.language)) {
+        if (!quickCleanupSupportsSpokenLanguage(heardLanguage(settings, facts))) {
             return FallbackProblem::SpokenLanguage;
         }
 #endif

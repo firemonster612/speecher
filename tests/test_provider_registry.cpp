@@ -127,6 +127,17 @@ private slots:
         });
         QCOMPARE(reports.first().usable, std::optional(false));
         QCOMPARE(reports.first().problem, QStringLiteral("Quick cleanup only cleans up English."));
+        // English is chosen, but the only speech service that can run
+        // listens for German, so that's what cleanup is handed.
+        facts.reachability = Reachability::Online;
+        settings.speech.language = QStringLiteral("en");
+        settings.speech.services.order = {QStringLiteral("endpoint"), QStringLiteral("claude")};
+        settings.speech.services.choice(QStringLiteral("claude")).language = QStringLiteral("de");
+        QCOMPARE(fallbackProblem(ProviderRole::Speech, QStringLiteral("endpoint"), settings, facts),
+                 FallbackProblem::NoServer);
+        QCOMPARE(fallbackProblem(ProviderRole::Refinement, id, settings, facts), FallbackProblem::SpokenLanguage);
+        settings.speech.services.choice(QStringLiteral("claude")).language.clear();
+        QCOMPARE(fallbackProblem(ProviderRole::Refinement, id, settings, facts), FallbackProblem::None);
 #else
         QCOMPARE(fallbackProblem(ProviderRole::Refinement, id, settings, facts), FallbackProblem::None);
 #endif

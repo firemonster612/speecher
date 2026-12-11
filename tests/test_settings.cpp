@@ -7,6 +7,7 @@
 #include "core/RefinementRules.h"
 #include "core/WritingProfileEdits.h"
 #include "core/settings/ServiceOrderMigration.h"
+#include "core/settings/ServiceOrderSettingsCodec.h"
 #include "core/settings/SpokenLanguages.h"
 #include "core/settings/SettingsKeys.h"
 #include "dictation/DictationPlan.h"
@@ -247,7 +248,9 @@ private slots:
         settings.raw().setValue(SettingsKeys::OpenAiModel, QStringLiteral("gpt-6-astra"));
         migrateServiceOrder(settings.raw());
         const RefinementSettings refinement = SettingsStore().snapshot().refinement;
-        QCOMPARE(refinement.services.order, defaultRefinementServices().order);
+        QStringList order = defaultRefinementServices().order;
+        order.first() = ServiceOrderSettingsCodec::defaultRefinementProvider();
+        QCOMPARE(refinement.services.order, order);
         QCOMPARE(refinement.services.choice(QStringLiteral("openai")).model, QStringLiteral("gpt-6-astra"));
         settings.raw().clear();
     }
