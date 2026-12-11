@@ -40,7 +40,7 @@ MenuPopup {
         // A mouse drags nothing on a desktop; touch still does.
         acceptedButtons: Qt.NoButton
         WheelScroll {}
-        T.ScrollBar.vertical: ScrollBar { id: bar; persistent: true }
+        T.ScrollBar.vertical: ScrollBar { id: bar }
         keyNavigationEnabled: true
         Keys.onReturnPressed: menu._pick(currentIndex)
         Keys.onEnterPressed: menu._pick(currentIndex)
