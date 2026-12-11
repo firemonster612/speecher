@@ -102,7 +102,7 @@ Reveal {
                     anchors.fill: parent
                     contentHeight: lists.implicitHeight
                     boundsBehavior: Flickable.StopAtBounds
-                    T.ScrollBar.vertical: ScrollBar { persistent: true }
+                    T.ScrollBar.vertical: ScrollBar {}
                     Column {
                         id: lists
                         width: listsView.width

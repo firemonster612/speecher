@@ -203,7 +203,7 @@ FocusScope {
                 // A mouse drags nothing on a desktop; touch still does.
                 acceptedButtons: Qt.NoButton
                 WheelScroll {}
-                T.ScrollBar.vertical: ScrollBar { persistent: list.contentHeight > list.height }
+                T.ScrollBar.vertical: ScrollBar {}
                 highlightMoveDuration: Theme.fast
                 highlightMoveVelocity: -1
                 highlight: Rectangle {
