@@ -234,8 +234,15 @@ void QuickHistory::setQuery(const QVariantMap &query)
     if (query == m_query) {
         return;
     }
+    const HistoryQuery listed = currentQuery();
     m_query = query;
     emit queryChanged();
+    // A query that picks the entries listed, as the page's first does with
+    // every filter at "any", keeps the rows: listing them afresh would put
+    // the list back at its first row while the page shows.
+    if (!searching() && currentQuery() == listed) {
+        return;
+    }
     // Each keystroke restarts the wait, so only the last query runs.
     const bool wasSearching = searching();
     m_searchDelay.start();

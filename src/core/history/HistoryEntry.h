@@ -104,6 +104,8 @@ struct HistoryQuery {
     int limit = 100;
     // The last entry of the previous page, for the next one; 0: the first page.
     qint64 beforeId = 0;
+
+    bool operator==(const HistoryQuery &) const = default;
 };
 
 // One line of a Recording: when its text was finalised, from the start, who
