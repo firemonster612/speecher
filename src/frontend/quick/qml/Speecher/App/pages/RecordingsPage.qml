@@ -39,10 +39,8 @@ Page {
     subtitle: micOnly ? page.t.subtitleMicOnly : Schema.page("recordings").subtitle
 
     // The service's status under Run with says whether it is signed in.
-    Component.onCompleted: {
-        ModelText.checkUnknownSignIns()
-        Recording.lines.forEach(line => lines.append(line))
-    }
+    onOpened: ModelText.checkUnknownSignIns()
+    Component.onCompleted: Recording.lines.forEach(line => lines.append(line))
     Connections {
         target: Recording
         function onLineAdded(line) { lines.append(line) }

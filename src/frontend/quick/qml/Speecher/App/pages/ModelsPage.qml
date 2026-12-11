@@ -64,14 +64,14 @@ Page {
         else panel.close()
     }
 
-    Component.onCompleted: {
+    onOpened: {
         Models.checkComputer()
         Models.detectRunners()
         ModelText.checkUnknownSignIns()
         land(Navigation.pendingRow)
     }
     Connections {
-        target: Navigation
+        target: page.showing ? Navigation : null
         function onPendingRowChanged() { page.land(Navigation.pendingRow) }
     }
 

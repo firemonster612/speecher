@@ -131,11 +131,11 @@ Page {
             search.forceActiveFocus()
         }
     }
-    Component.onCompleted: {
+    onOpened: {
         _land(Navigation.pendingRow)
         if (listing && !readingId && !search.activeFocus) search.forceActiveFocus()
     }
-    Connections { target: Navigation; function onPendingRowChanged() { page._land(Navigation.pendingRow) } }
+    Connections { target: page.showing ? Navigation : null; function onPendingRowChanged() { page._land(Navigation.pendingRow) } }
     // Fetches the next page as the end comes into view.
     Connections {
         target: page.flickable
