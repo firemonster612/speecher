@@ -623,6 +623,11 @@ private slots:
     {
         SettingsStore settings;
         settings.raw().clear();
+        // No Quick cleanup in the order, whose download would start too.
+        settings.edit([](AppSettings &draft) {
+            draft.refinement.services.order = {QStringLiteral("openai")};
+            return true;
+        });
         ProviderRegistry providers;
         QTemporaryDir directory;
         LocalModelStore models(directory.path(), QUrl("http://127.0.0.1:1"));
@@ -807,8 +812,26 @@ private slots:
     }
 
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
+    void quickCleanupDownloadHonorsTheTestSwitch()
+    {
+        QTemporaryDir directory;
+        QFile blockedDirectory(directory.filePath(QStringLiteral("not-a-directory")));
+        QVERIFY(blockedDirectory.open(QIODevice::WriteOnly));
+        blockedDirectory.close();
+        SettingsStore settings;
+        LocalModelStore models(blockedDirectory.fileName(), QUrl());
+        ProviderRegistry providers;
+        LocalSetup setup(settings, providers, models);
+
+        QVERIFY(qEnvironmentVariableIsSet("SPEECHER_TEST_NO_QUICK_CLEANUP_DOWNLOAD"));
+        setup.downloadQuickCleanup();
+        QVERIFY(!models.isDownloading(quickCleanupModel().id));
+    }
+
     void quickCleanupDownloadsWhenAProfileSelectsItAndCleanupIsOn()
     {
+        qunsetenv("SPEECHER_TEST_NO_QUICK_CLEANUP_DOWNLOAD");
+        const auto blockDownloads = qScopeGuard([] { qputenv("SPEECHER_TEST_NO_QUICK_CLEANUP_DOWNLOAD", "1"); });
         SettingsStore settings;
         settings.raw().clear();
         const auto clearSettings = qScopeGuard([&] { settings.raw().clear(); });

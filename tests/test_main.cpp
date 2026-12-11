@@ -39,6 +39,9 @@ int main(int argc, char **argv)
         return runDeliveryTests(argc - 1, argv + 1);
     }
 #endif
+    // Default settings list Quick cleanup as a backup; no suite downloads it
+    // from GitHub unless it asks to.
+    qputenv("SPEECHER_TEST_NO_QUICK_CLEANUP_DOWNLOAD", "1");
     // Online, whatever the machine's network, unless the run asks otherwise.
     if (qEnvironmentVariableIsEmpty("SPEECHER_TEST_REACHABILITY")) {
         qputenv("SPEECHER_TEST_REACHABILITY", "online");

@@ -7,6 +7,7 @@
 #include "core/RefinementRules.h"
 #include "core/WritingProfileEdits.h"
 #include "core/settings/ServiceOrderMigration.h"
+#include "core/settings/ServiceOrderSettingsCodec.h"
 #include "core/settings/SpokenLanguages.h"
 #include "core/settings/SettingsKeys.h"
 #include "dictation/DictationPlan.h"
@@ -235,6 +236,22 @@ private slots:
         migrateServiceOrder(settings.raw());
         QVERIFY(!settings.raw().contains(SettingsKeys::SpeechServices));
         QVERIFY(!settings.raw().contains(SettingsKeys::RefinementServices));
+        settings.raw().clear();
+    }
+
+    // A release that saved only a model kept no order, so the migrated one
+    // is today's default, with the model kept.
+    void aSavedModelAloneMigratesToTheDefaultOrder()
+    {
+        SettingsStore settings;
+        settings.raw().clear();
+        settings.raw().setValue(SettingsKeys::OpenAiModel, QStringLiteral("gpt-6-astra"));
+        migrateServiceOrder(settings.raw());
+        const RefinementSettings refinement = SettingsStore().snapshot().refinement;
+        QStringList order = defaultRefinementServices().order;
+        order.first() = ServiceOrderSettingsCodec::defaultRefinementProvider();
+        QCOMPARE(refinement.services.order, order);
+        QCOMPARE(refinement.services.choice(QStringLiteral("openai")).model, QStringLiteral("gpt-6-astra"));
         settings.raw().clear();
     }
 
@@ -917,6 +934,11 @@ private slots:
         qputenv("SPEECHER_TEST_CODEX_INSTALLED", "0");
         qputenv("SPEECHER_TEST_CLAUDE_INSTALLED", "1");
         QCOMPARE(settings.dictationSnapshot().refinement.services.main(), QStringLiteral("anthropic"));
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+        // Quick cleanup stays the backup behind whichever comes first.
+        QCOMPARE(settings.dictationSnapshot().refinement.services.order,
+                 QStringList({QStringLiteral("anthropic"), QStringLiteral("quickcleanup")}));
+#endif
 
         qputenv("SPEECHER_TEST_CODEX_INSTALLED", "1");
         qputenv("SPEECHER_TEST_CLAUDE_INSTALLED", "1");

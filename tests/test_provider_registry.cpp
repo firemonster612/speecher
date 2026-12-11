@@ -94,13 +94,13 @@ private slots:
         QVERIFY(!providerServes(ProviderId::QuickCleanup, ProviderRole::Speech));
         QVERIFY(!providerSignsIn(id));
         QVERIFY(!servicePicksModel(ProviderRole::Refinement, id));
-        QVERIFY(!defaultRefinementServices().order.contains(id));
         QCOMPARE(ratingValues(ProviderRole::Refinement, id), QList<double>({6.5, 10.0}));
 
         ProviderRegistry registry;
         registerProviders(registry, nullptr, nullptr);
         QVERIFY(!providerIds(registry.speechProviders()).contains(id));
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
+        QCOMPARE(defaultRefinementServices().order, QStringList({QStringLiteral("openai"), id}));
         QVERIFY(providerIds(registry.refinementProviders()).contains(id));
         QCOMPARE(registry.refinementProviderLabel(id), QStringLiteral("Quick cleanup"));
         QVERIFY(registry.refinementProvider(id));
@@ -109,13 +109,38 @@ private slots:
         QVERIFY(!providerIds(registry.refinementProviders()).contains(id));
         QVERIFY(!registry.refinementProvider(id));
 #endif
-        const AppSettings settings;
+        AppSettings settings;
         LiveFacts facts;
         facts.reachability = Reachability::Offline;
         QVERIFY(!needsInternet(ProviderRole::Refinement, id, settings));
         QCOMPARE(fallbackProblem(ProviderRole::Refinement, id, settings, facts), FallbackProblem::NotDownloaded);
         facts.quickCleanupInstalled = true;
+        for (const QString &language : {QString(), QStringLiteral("en"), QStringLiteral("en-GB")}) {
+            settings.speech.language = language;
+            QCOMPARE(fallbackProblem(ProviderRole::Refinement, id, settings, facts), FallbackProblem::None);
+        }
+        settings.speech.language = QStringLiteral("pt");
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+        QCOMPARE(fallbackProblem(ProviderRole::Refinement, id, settings, facts), FallbackProblem::SpokenLanguage);
+        const auto reports = providerReports(settings, facts, {}, {id}, [](ProviderRole, const QString &) {
+            return QStringLiteral("Quick cleanup");
+        });
+        QCOMPARE(reports.first().usable, std::optional(false));
+        QCOMPARE(reports.first().problem, QStringLiteral("Quick cleanup only cleans up English."));
+        // English is chosen, but the only speech service that can run
+        // listens for German, so that's what cleanup is handed.
+        facts.reachability = Reachability::Online;
+        settings.speech.language = QStringLiteral("en");
+        settings.speech.services.order = {QStringLiteral("endpoint"), QStringLiteral("claude")};
+        settings.speech.services.choice(QStringLiteral("claude")).language = QStringLiteral("de");
+        QCOMPARE(fallbackProblem(ProviderRole::Speech, QStringLiteral("endpoint"), settings, facts),
+                 FallbackProblem::NoServer);
+        QCOMPARE(fallbackProblem(ProviderRole::Refinement, id, settings, facts), FallbackProblem::SpokenLanguage);
+        settings.speech.services.choice(QStringLiteral("claude")).language.clear();
         QCOMPARE(fallbackProblem(ProviderRole::Refinement, id, settings, facts), FallbackProblem::None);
+#else
+        QCOMPARE(fallbackProblem(ProviderRole::Refinement, id, settings, facts), FallbackProblem::None);
+#endif
     }
 
     // Each measure's rule rounds to the nearest half and stays within 0..10.
@@ -240,16 +265,15 @@ private slots:
     {
         for (const ProviderRole role : {ProviderRole::Speech, ProviderRole::Refinement}) {
             QVERIFY(!providerRating(role, QStringLiteral("local"), HardwareProfile{}, {}));
-            QVERIFY(providerRating(role, QStringLiteral("local"), referencePc(), {}));
+            QVERIFY(providerRating(role, QStringLiteral("local"), graphicsCard(12), {}));
         }
     }
 
     // Local Runner rates the cleanup model suggested here, at this
-    // hardware's latency for it.
+    // hardware's latency for it, and nothing where none is suggested.
     void localRunnerRatesTheSuggestedCleanupModel()
     {
-        QCOMPARE(ratedModel(ProviderRole::Refinement, QStringLiteral("local"), processorOnly()), QStringLiteral("LFM2.5 1.2B"));
-        QCOMPARE(ratingValues(ProviderRole::Refinement, QStringLiteral("local"), processorOnly()), QList<double>({5.5, 5}));
+        QVERIFY(!providerRating(ProviderRole::Refinement, QStringLiteral("local"), processorOnly(), {}));
         QCOMPARE(ratedModel(ProviderRole::Refinement, QStringLiteral("local"), graphicsCard(12)), QStringLiteral("Gemma 4 E4B"));
         QCOMPARE(ratingValues(ProviderRole::Refinement, QStringLiteral("local"), graphicsCard(12)), QList<double>({6.5, 7}));
     }

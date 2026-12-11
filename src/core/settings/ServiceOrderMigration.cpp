@@ -43,11 +43,14 @@ ServiceOrder legacyRefinementServices(const QSettings &settings, bool *enabled)
     const QString provider = settings.contains(key) ? settings.value(key).toString() : defaultRefinementProvider();
     *enabled = provider != kNoRefinementProvider;
     ServiceOrder services = defaultRefinementServices();
-    // None kept no order; Clean up my words turned on again starts from the
-    // default.
-    services.order = *enabled
-        ? QStringList{provider} + settings.value(SettingsKeys::RefinementFallbackProviders).toStringList()
-        : QStringList{defaultRefinementProvider()};
+    // None kept no order, nor did a release that saved only a model or
+    // effort: both start from the default, first the provider the coding
+    // apps installed suggest.
+    if (*enabled && (settings.contains(key) || settings.contains(SettingsKeys::RefinementFallbackProviders))) {
+        services.order = QStringList{provider} + settings.value(SettingsKeys::RefinementFallbackProviders).toStringList();
+    } else {
+        services.order.first() = defaultRefinementProvider();
+    }
     const auto speedOf = [&settings](const QString &fastModeKey) {
         return settings.value(fastModeKey, true).toBool() ? QStringLiteral("fast") : QStringLiteral("standard");
     };

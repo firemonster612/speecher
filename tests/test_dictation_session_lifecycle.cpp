@@ -2652,6 +2652,12 @@ private slots:
     {
         SettingsStore settings;
         settings.raw().clear();
+        // One refinement service, which this registry lacks, as before
+        // Quick cleanup joined the default order.
+        settings.edit([](AppSettings &draft) {
+            draft.refinement.services.order = {QStringLiteral("openai")};
+            return true;
+        });
         auto audio = std::make_unique<FakeAudioInput>();
         auto media = std::make_unique<FakeMediaController>();
         auto delivery = std::make_unique<FakeDelivery>();

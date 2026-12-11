@@ -2,7 +2,6 @@
 
 #include "core/LocalModelCatalog.h"
 
-#include <QList>
 #include <QString>
 
 #include <optional>
@@ -22,9 +21,6 @@ struct CleanupModel {
 
 inline constexpr int kRefinementBenchmarkChecks = 123;
 
-// LFM2.5 1.2B, then Gemma 4 E4B.
-const QList<CleanupModel> &cleanupModelCatalog();
-
 // The machine classes notes-llm.md's latency table has rows for.
 enum class CleanupHardware {
     Cpu,
@@ -36,17 +32,16 @@ enum class CleanupHardware {
 };
 
 // The latency table's row for this machine. Apple chips are told apart by
-// name, and a graphics card too small for the larger model counts as the
-// processor, which is where that model would end up running.
+// name, and a graphics card too small for the model counts as the
+// processor, which is where the model would end up running.
 CleanupHardware cleanupHardwareFor(const HardwareProfile &hardware);
 
-// Seconds a catalog model takes to clean a 150-word dictation on this class
-// of machine, with the model loaded.
-double cleanupSeconds(const CleanupModel &model, CleanupHardware hardware);
+// Seconds Gemma 4 E4B takes to clean a 150-word dictation on this class of
+// machine, with the model loaded.
+double cleanupSeconds(CleanupHardware hardware);
 
-// The larger model when it cleans a dictation in 2 s or less, the smaller
-// when it takes 3 s or less, else nothing: cloud refinement or none will
-// feel faster.
+// Gemma 4 E4B when it cleans a dictation in 2 s or less, else nothing: a
+// cloud service, Quick cleanup or none will feel faster.
 std::optional<CleanupModel> suggestedCleanupModel(CleanupHardware hardware);
 
 } // namespace speecher

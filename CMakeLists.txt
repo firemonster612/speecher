@@ -263,6 +263,7 @@ set(SPEECHER_DOMAIN_SOURCES
   src/core/ProviderAttemptIssueText.cpp
   src/core/ProviderReadiness.cpp
   src/core/ProviderRatings.cpp
+  src/core/QuickCleanupUse.cpp
   src/core/RefinementRules.cpp
   src/core/ReleaseNotes.cpp
   src/core/SeenApps.cpp
@@ -324,6 +325,7 @@ set(SPEECHER_DOMAIN_HEADERS
   src/core/ProviderAttemptIssueText.h
   src/core/ProviderReadiness.h
   src/core/ProviderRatings.h
+  src/core/QuickCleanupUse.h
   src/core/CloudSpeechServices.h
   src/core/ServiceOrder.h
   src/core/RefinementRules.h
@@ -866,6 +868,8 @@ if(SPEECHER_WITH_QUICK_CLEANUP)
   )
   target_link_libraries(speecher_providers PRIVATE hex_cleanup)
   target_compile_definitions(speecher_providers PUBLIC SPEECHER_WITH_QUICK_CLEANUP=1)
+  # The default refinement order names Quick cleanup only where it is built.
+  target_compile_definitions(speecher_domain PUBLIC SPEECHER_WITH_QUICK_CLEANUP=1)
 endif()
 
 # Local speech runs in-process on transcribe.cpp; see

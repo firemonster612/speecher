@@ -136,12 +136,16 @@ QtObject {
         if (provider.state === "unknown")
             return (provider.signInCheckFailure || (provider.signsIn ? signInUnknown : notChecked)).replace(/\.$/, "")
         if (provider.id === "local" && provider.state === "noModel" && !provider.refines) {
-            const fraction = Models.downloads[Models.localModelChoice]
-            if (fraction !== undefined) return "Downloading, " + Words.percent(fraction)
             const m = catalogModel(Models.localModelChoice)
-            if (m) return size(m.sizeBytes) + " download"
+            if (m) return downloadStatus(m.id, m.sizeBytes)
         }
+        if (provider.state === "notDownloaded") return downloadStatus(Models.quickCleanup.id, Models.quickCleanup.sizeBytes)
         return provider.problem.replace(/\.$/, "")
+    }
+    // "Downloading, 40%" while a download runs, else "25 MB download".
+    function downloadStatus(file, bytes) {
+        const fraction = Models.downloads[file]
+        return fraction !== undefined ? "Downloading, " + Words.percent(fraction) : size(bytes) + " download"
     }
     // What setup says of a service while its sign-in is checked.
     readonly property string checking: "Checking…"
@@ -259,6 +263,18 @@ QtObject {
     }
     // Why a model can't run here, or the last download's or test's failure.
     function problem(m) { return m.problem || (m.fit === "tooLarge" ? tooLarge + "." : "") }
+    // The file a job's service downloads to run a model: the Local Model
+    // speech runs, or Quick cleanup's; "" for a service that downloads
+    // nothing.
+    function downloadOf(role, id, model) {
+        if (modelSource(role, id) === "localModel") return model
+        return isQuickCleanup(id) ? Models.quickCleanup.id : ""
+    }
+    function isDownloaded(file) { return Models.downloaded.includes(file) || file === Models.quickCleanup.id && Models.quickCleanup.downloaded }
+    // Why the last download of a file failed, or "".
+    function downloadProblem(file) {
+        return file === Models.quickCleanup.id ? Models.quickCleanup.problem : (catalogModel(file) || { problem: "" }).problem
+    }
     // "AMD Ryzen 9 7950X, 32 threads, NVIDIA GeForce RTX 4070 (CUDA), 64 GB of
     // memory, 12 GB on the graphics card"
     readonly property string computer: {
@@ -327,6 +343,7 @@ QtObject {
                      signIn: "Sign in to Claude Code in its desktop app or with /login in the claude CLI." },
         local: { icon: "cpu", help: "A model server running on this computer." },
         endpoint: { icon: "server", help: "Your own OpenAI- or Anthropic-compatible server." },
+        quickcleanup: { icon: "eraser", help: "Removes filler words and fixes punctuation, in English, on this computer." },
         none: { icon: "circle-off", help: "Keeps your words as spoken." }
     })
     // Every refinement service a dictation may use: the order's, in the
@@ -348,14 +365,15 @@ QtObject {
     // another service, whose model is typed or the runner's or server's.
     function suggestedModels(id) { return id === "openai" ? Models.openAiModels : id === "anthropic" ? Models.anthropicModels : [] }
     // Where a job's service keeps the model it runs: "entry", its entry in
-    // the order (every refinement service, a server, a cloud service);
-    // "localModel", the Local Model setting (This computer's speech);
-    // "fixed", none, as it runs its own (ChatGPT, Claude, a cloud service
-    // with one unnamed model, a service no group holds). Every question of
-    // what a service's model is asks this.
+    // the order (every refinement service but Quick cleanup, a server, a
+    // cloud service); "localModel", the Local Model setting (This
+    // computer's speech); "fixed", none, as it runs its own (ChatGPT,
+    // Claude, Quick cleanup, a cloud service with one unnamed model, a
+    // speech service no group holds). Every question of what a service's
+    // model is asks this.
     function modelSource(role, id) {
-        if (role === "refinement") return "entry"
         const g = groupOf(id)
+        if (role === "refinement") return g && g.refinementModel || "entry"
         return g ? g.speechModel : "fixed"
     }
     // Whether a job's service runs a model one can choose: all but those
@@ -398,7 +416,7 @@ QtObject {
         const s = Models.cleanupSuggestion
         const pull = Models.pull
         if (pull.running) return "Downloading " + (s.name || pull.tag) + " through Ollama: " + size(pull.completedBytes) + " of " + size(pull.totalBytes)
-        if (!s.name) return "Cleanup would be slow on this computer. A cloud service or skipping cleanup will feel faster."
+        if (!s.name) return "Cleanup would be slow on this computer. A cloud service or " + (hasQuickCleanup ? "Quick cleanup" : "skipping cleanup") + " will feel faster."
         return "Suggested for this computer: " + s.name + ", " + size(s.sizeBytes) + "." + (pull.error ? " " + pull.error : "")
     }
 
@@ -406,18 +424,28 @@ QtObject {
 
     // The services Models groups its catalog under, in its order, each with
     // its provider id in each job ("" for a job it doesn't do), the Accounts
-    // id of the sign-in behind it, its panel (account, computer, servers,
-    // cloud or cliproxy), where its speech model is kept (modelSource) and
-    // what it says while it lists no models (ModelsCatalog's words).
+    // id of the sign-in behind it, its panel (account, quickcleanup,
+    // computer, servers, cloud or cliproxy), where its speech model is kept
+    // and, where it isn't its entry, its cleanup model (modelSource), and
+    // what it says while it lists no models (ModelsCatalog's words). Quick
+    // cleanup's only in a build with it.
     readonly property var groups: _firstGroups.concat(addedClouds.map(_cloudGroup), _lastGroups)
     readonly property var _firstGroups: [
         { id: "chatgpt", label: "ChatGPT", icon: "openai", speech: "codex", refinement: "openai", account: "openai",
           panel: "account", speechModel: "fixed", empty: "noModels" },
         { id: "claude", label: "Claude", icon: "claude", speech: "claude", refinement: "anthropic", account: "anthropic",
-          panel: "account", speechModel: "fixed", empty: "noModels" },
+          panel: "account", speechModel: "fixed", empty: "noModels" }
+    ].concat(hasQuickCleanup ? [
+        { id: "quickcleanup", label: "Quick cleanup", icon: "eraser", speech: "", refinement: "quickcleanup", account: "",
+          panel: "quickcleanup", speechModel: "fixed", refinementModel: "fixed", empty: "noModels" }
+    ] : [], [
         { id: "computer", label: "This computer", icon: "cpu", speech: "local", refinement: "local", account: "",
           panel: "computer", speechModel: "localModel", empty: "noModels" }
-    ]
+    ])
+    // Whether this build has Quick cleanup, which Models lists only then.
+    readonly property bool hasQuickCleanup: !!Models.quickCleanup.id
+    // Quick cleanup's service: a row that is about it alone asks this.
+    function isQuickCleanup(id) { return !!id && (groupOf(id) || {}).panel === "quickcleanup" }
     readonly property var _lastGroups: [
         { id: "servers", label: "Your server", icon: "server", speech: "endpoint", refinement: "endpoint", account: "",
           panel: "servers", speechModel: "entry", empty: "serverEmpty" },

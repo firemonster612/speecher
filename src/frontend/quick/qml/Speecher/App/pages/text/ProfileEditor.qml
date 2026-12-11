@@ -341,6 +341,18 @@ Column {
             help: editor.skipsRefinement ? Library.rulesText.skipped
                 : editor.customPrompt ? Library.rulesText.customPrompt : Schema.row("profileRules").help
         }
+        // Quick cleanup, first for this profile, follows only two rules.
+        Reveal {
+            open: !editor.skipsRefinement && !editor.translatesOnly && ModelText.isQuickCleanup(editor.refiner.id)
+            Txt {
+                objectName: "quickCleanupRules"
+                width: parent.width
+                text: Library.rulesText.quickCleanup
+                variant: "small"
+                tone: "secondary"
+                wrapMode: Text.WordWrap
+            }
+        }
         Repeater {
             model: Library.ruleGroups
             Column {
@@ -473,7 +485,7 @@ Column {
         }
         SettingRow {
             title: Library.profilesText.refinementModel
-            shown: !!editor.modelRefiner && editor.modelRefiner !== "none"
+            shown: !!editor.modelRefiner && editor.modelRefiner !== "none" && ModelText.choosesModel("refinement", editor.modelRefiner)
             enabled: !editor.skipsRefinement && !editor.refinementOff
             ServiceModelField {
                 role: "refinement"

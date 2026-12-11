@@ -105,7 +105,12 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
     Q_PROPERTY(QVariantList catalog READ catalog NOTIFY changed)
     // Model ids with a finished download, in catalog order.
     Q_PROPERTY(QStringList downloaded READ downloaded NOTIFY changed)
-    // Model id to the fraction downloaded, for each download running.
+    // Quick cleanup's download, empty in a build without it. The id is used
+    // in downloads, download(), cancel() and remove(). deleteBlock says
+    // why the download must stay, or is empty when it can be deleted.
+    Q_PROPERTY(QVariantMap quickCleanup READ quickCleanup NOTIFY changed)
+    // Model id to the fraction downloaded, for each download running,
+    // Quick cleanup's included.
     Q_PROPERTY(QVariantMap downloads READ downloads NOTIFY downloadsChanged)
     // Model ids whose Speed Test runs or waits its turn.
     Q_PROPERTY(QStringList speedTests READ speedTests NOTIFY changed)
@@ -168,6 +173,7 @@ public:
     double modelFolderBytes() const { return m_modelFolderBytes; }
     QVariantList catalog() const { return m_catalog; }
     QStringList downloaded() const { return m_downloaded; }
+    QVariantMap quickCleanup() const { return m_quickCleanup; }
     QVariantMap downloads() const { return m_downloads; }
     QStringList speedTests() const { return m_speedTests; }
     QString localModelChoice() const { return m_localModelChoice; }
@@ -200,12 +206,13 @@ public:
     // Whether an OpenAI model has an Ultrafast tier.
     Q_INVOKABLE bool supportsUltrafast(const QString &model) const;
 
-    // The Local Model catalog's operations, by model id. A download keeps
-    // going with the window closed and resumes at the next start; deleting
-    // the model dictation uses moves it to another downloaded one.
+    // The Local Model catalog's operations, by model id, and Quick
+    // cleanup's download by its id. A download keeps going with the window
+    // closed and resumes at the next start; deleting the model dictation
+    // uses moves it to another downloaded one.
     Q_INVOKABLE void download(const QString &id);
     Q_INVOKABLE void cancel(const QString &id);
-    Q_INVOKABLE void remove(const QString &id);
+    Q_INVOKABLE bool remove(const QString &id);
     Q_INVOKABLE void testSpeed(const QString &id);
     Q_INVOKABLE void openModelFolder();
 
@@ -255,6 +262,7 @@ private:
     double m_modelFolderBytes = 0;
     QVariantList m_catalog;
     QStringList m_downloaded;
+    QVariantMap m_quickCleanup;
     QVariantMap m_downloads;
     QStringList m_speedTests;
     QString m_localModelChoice;

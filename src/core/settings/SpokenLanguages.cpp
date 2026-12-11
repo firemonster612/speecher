@@ -82,6 +82,11 @@ QString requestedSpokenLanguage(const QString &language)
     return language == QLatin1String(kAutomaticSpokenLanguage) ? QString() : language;
 }
 
+bool quickCleanupSupportsSpokenLanguage(QStringView language)
+{
+    return language.isEmpty() || language == u"en" || language.startsWith(u"en-");
+}
+
 bool listensForSpokenLanguage(const SpeechSettings &speech)
 {
     const LocalModel *model =

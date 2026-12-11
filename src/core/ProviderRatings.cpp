@@ -165,7 +165,7 @@ std::optional<ProviderRating> refinementRating(const QString &providerId, const 
     if (!suggested) {
         return std::nullopt;
     }
-    return ProviderRating{refinementBars(suggested->benchmarkChecksPassed, cleanupSeconds(*suggested, cleanupHardware)),
+    return ProviderRating{refinementBars(suggested->benchmarkChecksPassed, cleanupSeconds(cleanupHardware)),
                           suggested->name};
 }
 

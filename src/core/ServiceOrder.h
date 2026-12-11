@@ -61,8 +61,9 @@ struct ServiceOrder {
 ServiceChoice mergedServiceChoice(const ServiceChoice &base, const ServiceChoice &over);
 
 // What a new install runs: Claude Voice for speech, with Parakeet as the
-// Local Model once one is chosen; ChatGPT for refinement, each of ChatGPT and
-// Claude with its model, effort and speed.
+// Local Model once one is chosen; ChatGPT for refinement, then Quick cleanup
+// as its backup in a build with it, each of ChatGPT and Claude with its
+// model, effort and speed.
 ServiceOrder defaultSpeechServices();
 ServiceOrder defaultRefinementServices();
 

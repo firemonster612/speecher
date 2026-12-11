@@ -49,6 +49,9 @@ var text = {
     // steps on; otherwise Schema.pasting.outcomes says where they end up.
     stepNames: { insert: "Insert", press: "Paste keys", keep: "Clipboard" },
     commandOnly: "The speecher command",
+    // Refinement, while nothing in its order is signed in.
+    quickCleanupOffer: size => "Nothing above is signed in. Quick cleanup works now, on this computer: English only, " + size + ", and it can't rewrite.",
+    useQuickCleanup: "Use Quick cleanup",
     // Ready, where the desktop gives no shortcut.
     startWithCommand: "Bind these to keys or run them from a terminal: the first starts a dictation, toggle starts or finishes it, stop finishes and pastes it, and cancel throws it away."
 };

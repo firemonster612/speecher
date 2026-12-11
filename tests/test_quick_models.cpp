@@ -18,6 +18,9 @@
 #include "frontend/quick/host/QuickNavigation.h"
 #include "frontend/quick/host/QuickSettings.h"
 #include "providers/LocalModelStore.h"
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+#include "providers/QuickCleanupEngine.h"
+#endif
 
 #include <QDir>
 #include <QFile>
@@ -71,6 +74,17 @@ HardwareSummary laptop()
     card.description = QStringLiteral("AMD Radeon Graphics");
     card.type = LocalSpeechEngine::Device::Type::IntegratedGpu;
     hardware.gpus = {card};
+    return hardware;
+}
+
+// A desktop whose graphics card runs the suggested cleanup model.
+HardwareSummary desktop()
+{
+    HardwareSummary hardware = laptop();
+    hardware.profile.accelerator = HardwareProfile::Accelerator::DedicatedGpu;
+    hardware.profile.gpuMemoryBytes = 12 * gb;
+    hardware.gpus.first().description = QStringLiteral("NVIDIA GeForce RTX 3060");
+    hardware.gpus.first().type = LocalSpeechEngine::Device::Type::Gpu;
     return hardware;
 }
 
@@ -589,7 +603,7 @@ private slots:
         QuickSettings settings(&controller);
         QuickModels models(&controller, &settings);
         LocalSetup &local = *controller.localSetup();
-        LocalSetupTestAccess::setHardware(local, laptop());
+        LocalSetupTestAccess::setHardware(local, desktop());
         LocalSetupTestAccess::setRunners(local, {{QStringLiteral("ollama"), QStringLiteral("Ollama"),
                                                  QStringLiteral("0.34.4"), QStringLiteral("http://127.0.0.1:11434/v1"),
                                                  {QStringLiteral("qwen3:8b")}}});
@@ -816,6 +830,29 @@ private slots:
         QCOMPARE(choosing.settings.values().value(QStringLiteral("speechLocalModel")).toString(), medium);
     }
 
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+    void failedQuickCleanupDeletionKeepsTheBackup()
+    {
+        Choosing choosing;
+        QVERIFY(choosing.choice);
+        const QString service = QStringLiteral("quickcleanup");
+        const QString rows = QStringLiteral("refinementServices");
+        const QStringList order{QStringLiteral("openai"), service};
+        choosing.settings.set(rows, test::serviceOrder(order));
+        const LocalModel &model = quickCleanupModel();
+        const QString archive = choosing.controller.localModelStore()->modelPath(model);
+        QVERIFY(QDir().mkpath(archive));
+        const auto unblock = qScopeGuard([&] { QDir().rmdir(archive); });
+        QTest::ignoreMessage(QtWarningMsg, qPrintable(QStringLiteral("Models.remove: a file of Quick cleanup stayed in %1")
+                         .arg(QDir::toNativeSeparators(choosing.controller.localModelStore()->directory()))));
+
+        choosing.call("deleteDownload", QStringLiteral("refinement"), service, model.id);
+
+        QCOMPARE(choosing.order(rows), order);
+        QCOMPARE(choosing.toast(), QStringLiteral("Couldn't delete the download for Cleanup Tagger 3.1."));
+    }
+#endif
+
     // A cleanup model chosen while Ollama pulls it waits for the pull and
     // for Ollama to list it after, then is first.
     void aChoiceWaitsForItsPull()
@@ -826,7 +863,7 @@ private slots:
         const QString role = QStringLiteral("refinement");
         const QString rows = QStringLiteral("refinementServices");
         const QString ollama = QStringLiteral("ollama");
-        LocalSetupTestAccess::setHardware(local, laptop());
+        LocalSetupTestAccess::setHardware(local, desktop());
         LocalSetupTestAccess::setRunners(local, {{ollama, QStringLiteral("Ollama"), QStringLiteral("0.34.4"),
                                                  QStringLiteral("http://127.0.0.1:11434/v1"), {QStringLiteral("qwen3:8b")}}});
         choosing.settings.set(QStringLiteral("localRunner"), ollama);
@@ -864,7 +901,7 @@ private slots:
         const QString ollama = QStringLiteral("ollama");
         const QString openai = QStringLiteral("openai");
         const QString qwen = QStringLiteral("qwen3:8b");
-        LocalSetupTestAccess::setHardware(local, laptop());
+        LocalSetupTestAccess::setHardware(local, desktop());
         LocalSetupTestAccess::setRunners(local, {{ollama, QStringLiteral("Ollama"), QStringLiteral("0.34.4"),
                                                  QStringLiteral("http://127.0.0.1:11434/v1"), {qwen}}});
         choosing.settings.set(QStringLiteral("localRunner"), ollama);
@@ -928,6 +965,7 @@ private slots:
                                                    {QStringLiteral("note"), QString()},
                                                    {QStringLiteral("languages"), QVariantList()},
                                                    {QStringLiteral("sizeBytes"), 0},
+                                                   {QStringLiteral("download"), id},
                                                    {QStringLiteral("local"), QVariantMap{{QStringLiteral("fit"), QStringLiteral("tooLarge")}}}}}}));
         QVERIFY2(row, qPrintable(component.errorString()));
         QCOMPARE(row->property("action").toString(), QStringLiteral("tooLarge"));

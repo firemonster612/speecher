@@ -41,8 +41,8 @@ Item {
     readonly property bool runs: chosen && !!running && running.id === service
     readonly property var pending: ModelChoice.pending[role]
     readonly property bool waiting: !!pending && pending.service === service && pending.model === entry.model
-    readonly property bool downloaded: !entry.local || Models.downloaded.includes(entry.model)
-    readonly property var progress: entry.local ? Models.downloads[entry.model]
+    readonly property bool downloaded: !entry.download || ModelText.isDownloaded(entry.download)
+    readonly property var progress: entry.download ? Models.downloads[entry.download]
         : entry.pull && Models.pull.running && Models.pull.tag === entry.model ? ModelText.pullFraction : undefined
     readonly property bool downloading: progress !== undefined
     readonly property bool tooLarge: !!entry.local && entry.local.fit === "tooLarge" && !downloaded
@@ -51,9 +51,9 @@ Item {
     readonly property string groupLabel: ModelText.groupLabel(role, service)
 
     // The one action, in the order a model moves through them.
-    readonly property string action: chosen && place === 0 ? (runs || !ModelText.firstCantRun(role) ? "inUse" : "cantRun")
+    readonly property string action: downloading ? "progress"
+        : chosen && place === 0 ? (runs || !ModelText.firstCantRun(role) ? "inUse" : "cantRun")
         : runs ? "inUse"
-        : downloading ? "progress"
         : waiting && pending.job === "signIn" ? "checking"
         : tooLarge ? "tooLarge" : "button"
     readonly property var _actions: ["button", "inUse", "cantRun", "progress", "checking", "tooLarge"]
@@ -65,17 +65,22 @@ Item {
         if (chosen && place > 0) items.push({ id: "remove", label: t.removeBackup, icon: "x" })
         if (!chosen && place > 0 && !tooLarge) items.push({ id: "setModel", label: t.useAsModel(groupLabel), icon: "replace" })
         if (place < 0 && need !== "setUp" && !tooLarge) items.push({ id: "backup", label: t.addBackup, icon: "plus" })
-        if (entry.local && !downloaded && !downloading && !tooLarge) items.push({ id: "download", label: t.download, icon: "download" })
+        if (entry.download && !downloaded && !downloading && !tooLarge) items.push({ id: "download", label: t.download, icon: "download" })
         if (downloading) items.push({ id: "cancel", label: t.cancelDownload, icon: "circle-x" })
-        if (entry.local && downloaded && !(chosen && place === 0)) items.push({ id: "delete", label: t.deleteDownload, icon: "trash-2" })
+        if (entry.download && downloaded) {
+            const quickCleanup = ModelText.isQuickCleanup(service)
+            const help = quickCleanup ? ModelChoice.quickCleanupDeleteHelp : ""
+            if (quickCleanup || !(chosen && place === 0))
+                items.push({ id: "delete", label: t.deleteDownload, icon: "trash-2", enabled: !help, help: help })
+        }
         return items
     }
     function picked(id) {
         if (id === "remove") ModelChoice.removeBackup(role, service)
         else if (id === "setModel") ModelChoice.setModel(role, service, entry.model)
         else if (id === "backup") ModelChoice.addBackup(role, service, entry.model)
-        else if (id === "download") Models.download(entry.model)
-        else if (id === "cancel") entry.pull ? Models.cancelPull() : Models.cancel(entry.model)
+        else if (id === "download") Models.download(entry.download)
+        else if (id === "cancel") entry.pull ? Models.cancelPull() : ModelChoice.cancelDownload(role, entry.download)
         else if (id === "delete") confirmingDelete = true
     }
     function act() {
@@ -302,7 +307,7 @@ Item {
         onCancelled: row.confirmingDelete = false
         onConfirmed: {
             row.confirmingDelete = false
-            Models.remove(row.entry.model)
+            ModelChoice.deleteDownload(row.role, row.service, row.entry.download)
         }
     }
 }

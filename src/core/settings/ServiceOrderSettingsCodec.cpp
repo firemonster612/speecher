@@ -93,7 +93,7 @@ ServiceOrder refinement(const QSettings &settings)
 {
     ServiceOrder defaults = defaultRefinementServices();
     if (!settings.contains(SettingsKeys::RefinementServices)) {
-        defaults.order = {defaultRefinementProvider()};
+        defaults.order.first() = defaultRefinementProvider();
     }
     return withValidRefinementChoices(normalizedServiceOrder(
         ProviderRole::Refinement, fromJson(settings, SettingsKeys::RefinementServices, defaults)));

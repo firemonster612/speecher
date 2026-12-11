@@ -12,6 +12,7 @@ var text = {
     offCaption: "Cleanup is off in every app, so your words are pasted as spoken. Pick a level to turn it on.",
     youSay: "You say:",
     change: "Change",
+    quickCleanupHigh: "Quick cleanup can't rewrite, so High cleans up like Medium.",
 
     profiles: "Writing profiles",
     newProfile: "New profile",

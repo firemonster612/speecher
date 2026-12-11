@@ -15,7 +15,8 @@ import "../services"
 // language as a later speech service; Your server's two servers, the view's
 // first, each with its job's choices and the model typed for it, which
 // adds the server to the order; a cloud service's key, address and check,
-// its speech choices and Remove service; CLI Proxy API's shared rows.
+// its speech choices and Remove service; Quick cleanup's limits and its
+// download; CLI Proxy API's shared rows.
 Column {
     id: panel
 
@@ -68,7 +69,7 @@ Column {
     Loader {
         width: parent.width
         sourceComponent: ({ account: account, computer: computer, servers: servers, cloud: cloudService,
-                            cliproxy: cliproxy })[panel.info.panel] || null
+                            quickcleanup: quickCleanup, cliproxy: cliproxy })[panel.info.panel] || null
     }
 
     LanguageList { id: languages; objectName: "panelLanguages" }
@@ -221,6 +222,36 @@ Column {
                             cloudPanel.removeRefusal = error ? Words.secretError(error) : ""
                         }
                     }
+                }
+            }
+        }
+    }
+    // What it cleans up and leaves alone, where it runs, its download and
+    // whose model it is.
+    Component {
+        id: quickCleanup
+        Column {
+            id: quick
+            readonly property var t: ModelsCatalog.quickCleanupText
+            objectName: "quickCleanupPanel"
+            spacing: Theme.sectionGap
+            Section {
+                title: quick.t.whatItDoes
+                SettingRow { title: quick.t.cleansUp; help: quick.t.cleansUpHelp }
+                SettingRow { title: quick.t.leavesAlone; help: quick.t.leavesAloneHelp }
+                SettingRow { title: quick.t.language; help: ModelText.languageCount(["en"]) }
+                SettingRow { title: quick.t.whereItRuns; help: quick.t.whereItRunsHelp }
+            }
+            Column {
+                width: parent.width
+                spacing: Theme.space2
+                QuickCleanupDownload {}
+                Txt {
+                    width: parent.width
+                    text: quick.t.credit
+                    variant: "small"
+                    tone: "tertiary"
+                    wrapMode: Text.WordWrap
                 }
             }
         }
