@@ -137,7 +137,7 @@ MenuPopup {
                 acceptedButtons: Qt.NoButton
                 Accessible.role: Accessible.List
                 WheelScroll {}
-                ScrollBar.vertical: ScrollBar { id: bar; persistent: true }
+                ScrollBar.vertical: ScrollBar { id: bar }
                 // The pointer moves the highlight as the arrows do, so one row
                 // is lit and Return takes it.
                 delegate: MenuItem {

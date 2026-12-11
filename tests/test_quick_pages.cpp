@@ -5620,6 +5620,40 @@ private slots:
         QTRY_COMPARE(bar->property("currentIndex").toInt(), 4);
     }
 
+    // A page longer than the window shows its scroll bar before anything
+    // scrolls it: the wheel moves the page without flicking it, which is
+    // all that would bring a bar that hides at rest into view.
+    void aLongPageShowsItsScrollBarAtRest()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("writing"));
+        QQuickItem *page = nullptr;
+        QTRY_VERIFY((page = findItem(main->contentItem(), QStringLiteral("writingPage"))));
+        auto *scroll = page->property("flickable").value<QQuickItem *>();
+        QVERIFY(scroll);
+        letSettle();
+        QVERIFY(scroll->property("contentHeight").toReal() > scroll->height());
+
+        QQuickItem *scrollBar = nullptr;
+        for (QQuickItem *child : scroll->childItems()) {
+            if (child->inherits("QQuickScrollBar")) scrollBar = child;
+        }
+        QVERIFY(scrollBar && scrollBar->isVisible());
+        QVERIFY(!scrollBar->property("active").toBool());
+        const auto *thumb = scrollBar->property("contentItem").value<QQuickItem *>();
+        QVERIFY(thumb && thumb->isVisible());
+        QCOMPARE(thumb->opacity(), 1.0);
+        QVERIFY(thumb->property("color").value<QColor>().alpha() > 0);
+        if (qEnvironmentVariableIsSet("SPEECHER_TMP_SHOT")) main->grabWindow().save(qEnvironmentVariable("SPEECHER_TMP_SHOT"));
+    }
+
     // The page leaving Main fades as it was drawn, its controls not dimmed
     // as disabled ones are, while a real press on one of its buttons does
     // nothing and a control focused on it gives up the keys.
