@@ -77,12 +77,16 @@ ListRow {
                 elide: Text.ElideRight
             }
         }
-        DiffText {
+        // Built for the first Learned Correction the row shows.
+        Deferred {
+            when: !!row.entry.learned
             visible: !!row.entry.learned
-            width: parent.width
-            segments: [{ kind: "removed", text: row.entry.term || "" }, { kind: "same", text: " " },
-                       { kind: "added", text: row.entry.replacement || "" }]
-            variant: "transcript"
+            sourceComponent: DiffText {
+                objectName: "vocabularyProof"
+                segments: [{ kind: "removed", text: row.entry.term || "" }, { kind: "same", text: " " },
+                           { kind: "added", text: row.entry.replacement || "" }]
+                variant: "transcript"
+            }
         }
         Reveal {
             open: detailText.text.length > 0

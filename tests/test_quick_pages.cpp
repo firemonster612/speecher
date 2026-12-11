@@ -9430,6 +9430,40 @@ private slots:
                  QStringLiteral("Only in org.kde.kate"));
     }
 
+    // A Vocabulary row builds the proof marks of a Learned Correction only
+    // for one: a spelling's row has none, and a correction's row shows the
+    // words heard struck through and the words written.
+    void aVocabularyRowBuildsProofMarksOnlyForACorrection()
+    {
+        ApplicationController controller(true);
+        QVERIFY(controller.settings()->edit([](AppSettings &draft) {
+            VocabularyEntry spelling{QStringLiteral("Kubernetes")};
+            spelling.id = QStringLiteral("spelling");
+            draft.vocabulary = {spelling, test::learnedEntry(QStringLiteral("cute"), QStringLiteral("Qt"), {},
+                                                             QStringLiteral("learned"))};
+            return true;
+        }));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("vocabulary"));
+        QQuickItem *spelling = nullptr;
+        QQuickItem *learned = nullptr;
+        QTRY_VERIFY((spelling = findItem(main->contentItem(), QStringLiteral("vocab:spelling")))
+                    && (learned = findItem(main->contentItem(), QStringLiteral("vocab:learned"))));
+        QVERIFY(!findItem(spelling, QStringLiteral("vocabularyProof")));
+        QQuickItem *proof = findItem(learned, QStringLiteral("vocabularyProof"));
+        QVERIFY(proof && proof->isVisible() && proof->height() > 0);
+        QTextDocument document;
+        document.setHtml(proof->property("_html").toString());
+        QCOMPARE(document.toPlainText(), QStringLiteral("cute Qt"));
+    }
+
     // One editor takes every kind: an entry a link opens shows in it, and
     // giving a spelling something to write turns it into a replacement.
     void theEditorTurnsASpellingIntoAReplacement()
