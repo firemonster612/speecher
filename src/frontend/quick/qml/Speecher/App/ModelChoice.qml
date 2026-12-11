@@ -125,6 +125,11 @@ QtObject {
     }
     // Drops the waiting choice; a download it started keeps going.
     function cancel(role) { if (pending[role]) _set(role, null, false) }
+    function cancelDownload(role, file) {
+        const p = pending[role]
+        if (p && p.job === "download" && p.file === file) cancel(role)
+        Models.cancel(file)
+    }
     function _set(role, value, started) {
         const p = Object.assign({}, pending)
         p[role] = value
@@ -169,11 +174,20 @@ QtObject {
               _localModel(role, service, model))
         _toast(role, t.isModelOf(_name(role, service, model), ModelText.groupLabel(role, service)), before)
     }
-    // Deletes a model's download. Quick cleanup leaves the backups too, as
-    // a backup it is downloaded again.
+    readonly property string quickCleanupDeleteHelp: ModelsCatalog.quickCleanupText.deleteBlocked[Models.quickCleanup.deleteBlock] || ""
+
     function deleteDownload(role, service, file) {
-        Models.remove(file)
-        if (ModelText.isQuickCleanup(service) && ModelText.order(role).indexOf(service) > 0) removeBackup(role, service)
+        const quickCleanup = ModelText.isQuickCleanup(service)
+        if (quickCleanup && quickCleanupDeleteHelp) {
+            Toaster.show(quickCleanupDeleteHelp, { tone: "warning" })
+            return
+        }
+        if (!Models.remove(file)) {
+            const name = quickCleanup ? ModelsCatalog.quickCleanupText.model : _name(role, service, file)
+            Toaster.show(t.notDeleted(name), { tone: "warning" })
+            return
+        }
+        if (quickCleanup && ModelText.order(role).indexOf(service) > 0) removeBackup(role, service)
     }
     function removeBackup(role, service) {
         const before = _snapshot(role)

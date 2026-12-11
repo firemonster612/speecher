@@ -7,7 +7,7 @@ import Speecher.App
 
 // Quick cleanup's download, in its panel on Models and in a Fix sheet: its
 // size and Download, how far it has come with Cancel, or once it is here,
-// Delete download, which asks first. Cleanup's first service keeps it.
+// Delete download, which asks first.
 Section {
     id: section
 
@@ -16,7 +16,7 @@ Section {
     readonly property string service: ModelText.group("quickcleanup").refinement
     readonly property var progress: Models.downloads[download.id]
     readonly property bool downloading: progress !== undefined
-    readonly property bool first: ModelText.order("refinement")[0] === service
+    readonly property string deleteHelp: ModelChoice.quickCleanupDeleteHelp
     property bool confirmingDelete: false
 
     title: t.downloadTitle
@@ -24,7 +24,7 @@ Section {
     SettingRow {
         objectName: "quickCleanupDownload"
         title: section.t.model
-        help: section.download.downloaded ? section.t.downloaded(section.download.sizeBytes)
+        help: section.download.downloaded ? section.deleteHelp || section.t.downloaded(section.download.sizeBytes)
             : section.downloading ? section.t.downloading(section.progress)
             : [section.t.downloadSize(section.download.sizeBytes), section.download.problem].filter(s => !!s).join(" ")
         Row {
@@ -44,17 +44,18 @@ Section {
                 anchors.verticalCenter: parent.verticalCenter
             }
             IconButton {
+                objectName: "quickCleanupCancel"
                 visible: section.downloading
                 size: 22
                 iconName: "x"
                 tooltip: ModelsCatalog.words.cancelDownload
                 anchors.verticalCenter: parent.verticalCenter
-                onClicked: Models.cancel(section.download.id)
+                onClicked: ModelChoice.cancelDownload("refinement", section.download.id)
             }
             Button {
                 objectName: "quickCleanupDelete"
-                visible: section.download.downloaded && !section.first
-                enabled: !section.confirmingDelete
+                visible: section.download.downloaded
+                enabled: !section.confirmingDelete && !section.deleteHelp
                 text: ModelsCatalog.words.deleteDownload
                 iconName: "trash-2"
                 variant: "danger"
@@ -64,6 +65,7 @@ Section {
         }
     }
     InlineConfirm {
+        objectName: "quickCleanupDeleteConfirm"
         open: section.confirmingDelete && section.download.downloaded
         text: ModelText.deleteQuestion(section.t.model)
         detail: ModelText.deleteBody

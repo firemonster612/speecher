@@ -4,6 +4,7 @@
 #include "core/LocalModelCatalog.h"
 #include "core/ProviderReadiness.h"
 #include "core/bindings/BindingMatcher.h"
+#include "core/settings/SpokenLanguages.h"
 
 #include <hex_cleanup.h>
 
@@ -191,8 +192,7 @@ std::optional<ProviderFailure> QuickCleanupRefiner::prepareForContext(const AppS
     if (const auto failure = prepare(refinement, settings.accounts)) {
         return failure;
     }
-    const QString &language = context.spokenLanguage;
-    if (!language.isEmpty() && language != QStringLiteral("en") && !language.startsWith(QStringLiteral("en-"))) {
+    if (!quickCleanupSupportsSpokenLanguage(context.spokenLanguage)) {
         return ProviderFailure{ProviderFailureKind::Unavailable, QStringLiteral("Quick cleanup only cleans up English.")};
     }
     if (!context.outputLanguage.isEmpty()) {

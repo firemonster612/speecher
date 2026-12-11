@@ -195,6 +195,10 @@ QtObject {
         downloadSize: bytes => ModelText.size(bytes) + " download.",
         downloaded: bytes => ModelText.size(bytes) + ", on this computer.",
         downloading: fraction => "Downloading, " + Words.percent(fraction),
+        deleteBlocked: {
+            firstInOrder: "Quick cleanup is first in the Cleanup order.",
+            firstInProfile: "Quick cleanup is first in a Writing Profile."
+        },
         credit: "Cleanup Tagger 3.1 by Hex, MIT licence.",
         searchWords: "cleanup filler words punctuation offline on this computer English Hex Cleanup Tagger"
     })
@@ -252,6 +256,7 @@ QtObject {
         reordered: "The backups are in a new order.",
         restored: "The order is back as it was.",
         notDownloaded: (name, why) => name + " didn't download" + (why ? ": " + why.replace(/\.$/, "") : "") + ".",
+        notDeleted: name => "Couldn't delete the download for " + name + ".",
         notReady: (service, why) => service + " can't run yet: " + why.charAt(0).toLowerCase() + why.slice(1) + "."
     })
 }

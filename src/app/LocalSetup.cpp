@@ -41,14 +41,9 @@ QStringList quickCleanupProfiles(const RefinementSettings &refinement)
     return profiles;
 }
 
-// Whether Speecher should download Quick cleanup on its own. The test suite
-// sets SPEECHER_TEST_NO_QUICK_CLEANUP_DOWNLOAD so default settings, which list
-// Quick cleanup as a backup, don't fetch the model from GitHub.
+// Whether Speecher should download Quick cleanup on its own.
 bool usesQuickCleanup(const RefinementSettings &refinement)
 {
-    if (qEnvironmentVariableIsSet("SPEECHER_TEST_NO_QUICK_CLEANUP_DOWNLOAD")) {
-        return false;
-    }
     return refinement.enabled
         && (refinement.services.order.contains(providerKey(ProviderId::QuickCleanup))
             || !quickCleanupProfiles(refinement).isEmpty());
@@ -411,8 +406,19 @@ void LocalSetup::trackDownloadStart(const LocalModel &model)
 }
 
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
+QString LocalSetup::quickCleanupDeleteBlock(const RefinementSettings &refinement)
+{
+    if (refinement.services.main() == providerKey(ProviderId::QuickCleanup)) {
+        return QStringLiteral("firstInOrder");
+    }
+    return quickCleanupProfiles(refinement).isEmpty() ? QString() : QStringLiteral("firstInProfile");
+}
+
 void LocalSetup::downloadQuickCleanup()
 {
+    if (qEnvironmentVariableIsSet("SPEECHER_TEST_NO_QUICK_CLEANUP_DOWNLOAD")) {
+        return;
+    }
     const LocalModel &model = quickCleanupModel();
     const QString folder = quickCleanupModelDirectory(m_models.directory());
     if (quickCleanupInstalled(folder) || m_models.isDownloading(model.id)) {
@@ -427,6 +433,9 @@ void LocalSetup::downloadQuickCleanup()
 
 bool LocalSetup::removeQuickCleanup()
 {
+    if (!quickCleanupDeleteBlock(m_settings.dictationSnapshot().refinement).isEmpty()) {
+        return false;
+    }
     const LocalModel &model = quickCleanupModel();
     setDownloadPending(model.id, false);
     const bool removedArchive = m_models.remove(model);

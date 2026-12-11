@@ -343,7 +343,7 @@ Column {
         }
         // Quick cleanup, first for this profile, follows only two rules.
         Reveal {
-            open: !editor.skipsRefinement && ModelText.isQuickCleanup(editor.refiner.id)
+            open: !editor.skipsRefinement && !editor.translatesOnly && ModelText.isQuickCleanup(editor.refiner.id)
             Txt {
                 objectName: "quickCleanupRules"
                 width: parent.width

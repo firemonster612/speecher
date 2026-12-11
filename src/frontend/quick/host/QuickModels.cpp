@@ -273,7 +273,8 @@ QVariantMap computerEntry(const LocalSetup &local)
     };
 }
 
-QVariantMap quickCleanupEntry([[maybe_unused]] const LocalSetup &local, [[maybe_unused]] const LiveFacts &facts)
+QVariantMap quickCleanupEntry([[maybe_unused]] const LocalSetup &local, [[maybe_unused]] const LiveFacts &facts,
+                               [[maybe_unused]] const RefinementSettings &refinement)
 {
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
     const LocalModel &model = quickCleanupModel();
@@ -282,6 +283,7 @@ QVariantMap quickCleanupEntry([[maybe_unused]] const LocalSetup &local, [[maybe_
         {QStringLiteral("sizeBytes"), double(model.sizeBytes)},
         {QStringLiteral("downloaded"), facts.quickCleanupInstalled},
         {QStringLiteral("problem"), local.quickCleanupDownloadError()},
+        {QStringLiteral("deleteBlock"), LocalSetup::quickCleanupDeleteBlock(refinement)},
     };
 #else
     return {};
@@ -453,7 +455,7 @@ void QuickModels::refresh()
     assign(m_modelFolderBytes, folderBytes);
     assign(m_catalog, catalog);
     assign(m_downloaded, facts.downloadedModels);
-    assign(m_quickCleanup, quickCleanupEntry(local, facts));
+    assign(m_quickCleanup, quickCleanupEntry(local, facts, settings.refinement));
     assign(m_speedTests, speedTests);
     assign(m_localModelChoice, local.speechModelChoice(settings).id);
     assign(m_suggestedModel, local.hardwareKnown() ? local.suggestedModel(settings).id : QString());
@@ -555,20 +557,27 @@ void QuickModels::cancel(const QString &id)
     m_controller->localSetup()->cancelDownload(id);
 }
 
-void QuickModels::remove(const QString &id)
+bool QuickModels::remove(const QString &id)
 {
+    LocalSetup &local = *m_controller->localSetup();
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
     if (id == quickCleanupModel().id) {
-        if (!m_controller->localSetup()->removeQuickCleanup()) {
+        const bool removed = local.removeQuickCleanup();
+        if (!removed) {
             qWarning().noquote() << "Models.remove: a file of Quick cleanup stayed in" << m_modelFolder;
         }
-        return;
+        return removed;
     }
 #endif
     const LocalModel *model = findLocalModel(id);
-    if (model && !m_controller->localSetup()->removeModel(*model)) {
+    if (!model) {
+        return false;
+    }
+    const bool removed = local.removeModel(*model);
+    if (!removed) {
         qWarning().noquote() << "Models.remove: a file of" << id << "stayed in" << m_modelFolder;
     }
+    return removed;
 }
 
 void QuickModels::testSpeed(const QString &id)

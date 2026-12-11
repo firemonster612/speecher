@@ -812,6 +812,22 @@ private slots:
     }
 
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
+    void quickCleanupDownloadHonorsTheTestSwitch()
+    {
+        QTemporaryDir directory;
+        QFile blockedDirectory(directory.filePath(QStringLiteral("not-a-directory")));
+        QVERIFY(blockedDirectory.open(QIODevice::WriteOnly));
+        blockedDirectory.close();
+        SettingsStore settings;
+        LocalModelStore models(blockedDirectory.fileName(), QUrl());
+        ProviderRegistry providers;
+        LocalSetup setup(settings, providers, models);
+
+        QVERIFY(qEnvironmentVariableIsSet("SPEECHER_TEST_NO_QUICK_CLEANUP_DOWNLOAD"));
+        setup.downloadQuickCleanup();
+        QVERIFY(!models.isDownloading(quickCleanupModel().id));
+    }
+
     void quickCleanupDownloadsWhenAProfileSelectsItAndCleanupIsOn()
     {
         qunsetenv("SPEECHER_TEST_NO_QUICK_CLEANUP_DOWNLOAD");

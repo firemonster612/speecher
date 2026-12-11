@@ -105,9 +105,9 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
     Q_PROPERTY(QVariantList catalog READ catalog NOTIFY changed)
     // Model ids with a finished download, in catalog order.
     Q_PROPERTY(QStringList downloaded READ downloaded NOTIFY changed)
-    // Quick cleanup's download, {id, sizeBytes, downloaded, problem}, empty
-    // in a build without it. id is its download's in downloads, download(),
-    // cancel() and remove(); problem the last download's failure.
+    // Quick cleanup's download, empty in a build without it. The id is used
+    // in downloads, download(), cancel() and remove(). deleteBlock says
+    // why the download must stay, or is empty when it can be deleted.
     Q_PROPERTY(QVariantMap quickCleanup READ quickCleanup NOTIFY changed)
     // Model id to the fraction downloaded, for each download running,
     // Quick cleanup's included.
@@ -212,7 +212,7 @@ public:
     // uses moves it to another downloaded one.
     Q_INVOKABLE void download(const QString &id);
     Q_INVOKABLE void cancel(const QString &id);
-    Q_INVOKABLE void remove(const QString &id);
+    Q_INVOKABLE bool remove(const QString &id);
     Q_INVOKABLE void testSpeed(const QString &id);
     Q_INVOKABLE void openModelFolder();
 

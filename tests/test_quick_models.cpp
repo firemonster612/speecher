@@ -18,6 +18,9 @@
 #include "frontend/quick/host/QuickNavigation.h"
 #include "frontend/quick/host/QuickSettings.h"
 #include "providers/LocalModelStore.h"
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+#include "providers/QuickCleanupEngine.h"
+#endif
 
 #include <QDir>
 #include <QFile>
@@ -826,6 +829,29 @@ private slots:
         placeDownloaded(choosing.controller, nano);
         QCOMPARE(choosing.settings.values().value(QStringLiteral("speechLocalModel")).toString(), medium);
     }
+
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+    void failedQuickCleanupDeletionKeepsTheBackup()
+    {
+        Choosing choosing;
+        QVERIFY(choosing.choice);
+        const QString service = QStringLiteral("quickcleanup");
+        const QString rows = QStringLiteral("refinementServices");
+        const QStringList order{QStringLiteral("openai"), service};
+        choosing.settings.set(rows, test::serviceOrder(order));
+        const LocalModel &model = quickCleanupModel();
+        const QString archive = choosing.controller.localModelStore()->modelPath(model);
+        QVERIFY(QDir().mkpath(archive));
+        const auto unblock = qScopeGuard([&] { QDir().rmdir(archive); });
+        QTest::ignoreMessage(QtWarningMsg, qPrintable(QStringLiteral("Models.remove: a file of Quick cleanup stayed in %1")
+                         .arg(QDir::toNativeSeparators(choosing.controller.localModelStore()->directory()))));
+
+        choosing.call("deleteDownload", QStringLiteral("refinement"), service, model.id);
+
+        QCOMPARE(choosing.order(rows), order);
+        QCOMPARE(choosing.toast(), QStringLiteral("Couldn't delete the download for Cleanup Tagger 3.1."));
+    }
+#endif
 
     // A cleanup model chosen while Ollama pulls it waits for the pull and
     // for Ollama to list it after, then is first.

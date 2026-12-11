@@ -39,8 +39,8 @@ StepPage {
                         indicator: "none"
                         text: Setup.text.quickCleanupOffer(ModelText.size(Models.quickCleanup.sizeBytes))
                         actionText: Setup.text.useQuickCleanup
-                        // First in the drafted order; the download starts now,
-                        // as a draft saves nothing until Finish.
+                        // Finish and Skip save the draft. Back keeps it.
+                        // Closing discards it while the download continues.
                         onAction: {
                             Settings.set("refinementServices", [{ service: step.quickCleanup }].concat(ModelText.entries("refinement")))
                             Models.download(Models.quickCleanup.id)

@@ -51,9 +51,9 @@ Item {
     readonly property string groupLabel: ModelText.groupLabel(role, service)
 
     // The one action, in the order a model moves through them.
-    readonly property string action: chosen && place === 0 ? (runs || !ModelText.firstCantRun(role) ? "inUse" : "cantRun")
+    readonly property string action: downloading ? "progress"
+        : chosen && place === 0 ? (runs || !ModelText.firstCantRun(role) ? "inUse" : "cantRun")
         : runs ? "inUse"
-        : downloading ? "progress"
         : waiting && pending.job === "signIn" ? "checking"
         : tooLarge ? "tooLarge" : "button"
     readonly property var _actions: ["button", "inUse", "cantRun", "progress", "checking", "tooLarge"]
@@ -67,7 +67,12 @@ Item {
         if (place < 0 && need !== "setUp" && !tooLarge) items.push({ id: "backup", label: t.addBackup, icon: "plus" })
         if (entry.download && !downloaded && !downloading && !tooLarge) items.push({ id: "download", label: t.download, icon: "download" })
         if (downloading) items.push({ id: "cancel", label: t.cancelDownload, icon: "circle-x" })
-        if (entry.download && downloaded && !(chosen && place === 0)) items.push({ id: "delete", label: t.deleteDownload, icon: "trash-2" })
+        if (entry.download && downloaded) {
+            const quickCleanup = ModelText.isQuickCleanup(service)
+            const help = quickCleanup ? ModelChoice.quickCleanupDeleteHelp : ""
+            if (quickCleanup || !(chosen && place === 0))
+                items.push({ id: "delete", label: t.deleteDownload, icon: "trash-2", enabled: !help, help: help })
+        }
         return items
     }
     function picked(id) {
@@ -75,7 +80,7 @@ Item {
         else if (id === "setModel") ModelChoice.setModel(role, service, entry.model)
         else if (id === "backup") ModelChoice.addBackup(role, service, entry.model)
         else if (id === "download") Models.download(entry.download)
-        else if (id === "cancel") entry.pull ? Models.cancelPull() : Models.cancel(entry.download)
+        else if (id === "cancel") entry.pull ? Models.cancelPull() : ModelChoice.cancelDownload(role, entry.download)
         else if (id === "delete") confirmingDelete = true
     }
     function act() {

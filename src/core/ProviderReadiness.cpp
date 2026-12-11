@@ -72,9 +72,12 @@ QString problemText(FallbackProblem problem, ProviderRole role, const AppSetting
 {
     switch (problem) {
     case FallbackProblem::None:
-    // spokenLanguageProblem() words this one.
-    case FallbackProblem::SpokenLanguage:
         break;
+    case FallbackProblem::SpokenLanguage:
+        if (role == ProviderRole::Refinement && parseProviderId(providerId) == ProviderId::QuickCleanup) {
+            return QStringLiteral("Quick cleanup only cleans up English.");
+        }
+        return spokenLanguageProblem(chainSpeechSettings(settings.speech, providerId), label);
     case FallbackProblem::Offline:
         return QStringLiteral("Can't reach %1 right now.").arg(signInName(providerId, label));
     case FallbackProblem::SignedOut:
@@ -121,11 +124,7 @@ ProviderReport providerReport(ProviderRole role, const QString &id, const QStrin
     if (facts.signedIn.contains(id)) {
         report.signedIn = facts.signedIn.value(id);
     }
-    if (problem == FallbackProblem::SpokenLanguage) {
-        report.problem = spokenLanguageProblem(chainSpeechSettings(settings.speech, id), label);
-    } else {
-        report.problem = problemText(problem, role, settings, facts, id, label);
-    }
+    report.problem = problemText(problem, role, settings, facts, id, label);
     const bool signInUnseen = report.signsIn && !report.signedIn;
     const bool runnerUnchecked = localRunner && (!facts.runnersChecked || facts.detectingRunners);
     const bool serverUnchecked = provider == ProviderId::Endpoint && !endpointCheck(role, id, facts).answered();
@@ -146,6 +145,11 @@ FallbackProblem fallbackProblem(ProviderRole role, const QString &providerId, co
 {
     const std::optional<ProviderId> provider = parseProviderId(providerId);
     if (role == ProviderRole::Refinement && provider == ProviderId::QuickCleanup) {
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+        if (!quickCleanupSupportsSpokenLanguage(settings.speech.language)) {
+            return FallbackProblem::SpokenLanguage;
+        }
+#endif
         return facts.quickCleanupInstalled ? FallbackProblem::None : FallbackProblem::NotDownloaded;
     }
     if (provider == ProviderId::Local && role == ProviderRole::Speech) {

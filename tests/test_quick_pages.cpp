@@ -37,6 +37,7 @@
 #include "frontend/quick/host/ReflectedRange.h"
 #include "providers/ProviderRegistry.h"
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
+#include "app/LocalSetup.h"
 #include "providers/LocalModelStore.h"
 #include "providers/QuickCleanupEngine.h"
 #endif
@@ -635,6 +636,18 @@ QQuickItem *openServicePanel(QQuickWindow *main, QuickNavigation *navigation, co
     return shown ? panel : nullptr;
 }
 
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+void placeQuickCleanupDownload(const ApplicationController &controller)
+{
+    const QDir folder(quickCleanupModelDirectory(controller.localModelStore()->directory()));
+    QVERIFY(folder.mkpath(QStringLiteral(".")));
+    for (const char *name : {"cleanup_tagger_v3.int8.onnx", "runtime.json", "tokenizer.json"}) {
+        QFile file(folder.filePath(QLatin1String(name)));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+    }
+}
+#endif
+
 // The cloud speech service id as window's Models lists it.
 QVariantMap cloudService(QQuickWindow *window, const QString &id)
 {
@@ -1176,13 +1189,7 @@ private slots:
                           }});
             steps.append({QStringLiteral("models quick cleanup in use"), [main, navigation, &controller, &settings] {
                               QMetaObject::invokeMethod(findItem(main->contentItem(), QStringLiteral("servicePanel")), "close");
-                              // The files Quick cleanup checks for, so it counts as downloaded.
-                              const QDir folder(quickCleanupModelDirectory(controller.localModelStore()->directory()));
-                              QVERIFY(folder.mkpath(QStringLiteral(".")));
-                              for (const char *name : {"cleanup_tagger_v3.int8.onnx", "runtime.json", "tokenizer.json"}) {
-                                  QFile file(folder.filePath(QLatin1String(name)));
-                                  QVERIFY(file.open(QIODevice::WriteOnly));
-                              }
+                              placeQuickCleanupDownload(controller);
                               settings.set(QStringLiteral("refinementServices"),
                                            test::serviceOrder({QStringLiteral("quickcleanup"), QStringLiteral("openai")}));
                               settings.set(QStringLiteral("cleanupLevel"), QStringLiteral("strong_polish"));
@@ -4952,6 +4959,155 @@ private slots:
         QTRY_COMPARE(next->property("text").toString(), QString());
         QCOMPARE(controller.settings()->snapshot().speech.services.order, QStringList{QStringLiteral("claude")});
     }
+
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+    void quickCleanupDeletionChecksTheOrderAndProfiles()
+    {
+        ApplicationController controller(true);
+        const QString service = QStringLiteral("quickcleanup");
+        const QString openai = QStringLiteral("openai");
+        const QString orderRow = QStringLiteral("refinementServices");
+        QuickSettings settings(&controller);
+        settings.set(orderRow, test::serviceOrder({openai, service}));
+        const QString folder = quickCleanupModelDirectory(controller.localModelStore()->directory());
+        const auto cleanUp = qScopeGuard([&] { QDir(folder).removeRecursively(); });
+        placeQuickCleanupDownload(controller);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *panel = openServicePanel(main, navigation, service);
+        QVERIFY(panel);
+        QQuickItem *download = findItem(panel, QStringLiteral("quickCleanupDownload"));
+        QQuickItem *remove = findItem(panel, QStringLiteral("quickCleanupDelete"));
+        QVERIFY(download && remove);
+        QVERIFY(remove->isVisible() && remove->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(remove, "clicked"));
+        QQuickItem *confirm = findItem(panel, QStringLiteral("quickCleanupDeleteConfirm"));
+        QVERIFY(confirm && confirm->property("open").toBool());
+
+        settings.set(orderRow, test::serviceOrder({service, openai}));
+        QVERIFY(QMetaObject::invokeMethod(confirm, "confirmed"));
+        QVERIFY(quickCleanupInstalled(folder));
+        QVERIFY(remove->isVisible() && !remove->isEnabled());
+        QVERIFY(download->property("help").toString().contains(QStringLiteral("first in the Cleanup order")));
+
+        settings.set(orderRow, test::serviceOrder({openai, service}));
+        QVERIFY(controller.settings()->edit([&](AppSettings &draft) {
+            draft.refinement.writingProfiles.first().refinementFirst = ServiceChoice{service};
+            return true;
+        }));
+        QVERIFY(!remove->isEnabled());
+        QVERIFY(download->property("help").toString().contains(QStringLiteral("first in a Writing Profile")));
+        QQuickItem *row = findItem(main->contentItem(), QStringLiteral("modelRow_model:refinement/quickcleanup"));
+        QVERIFY(row);
+        const QVariantList menu = row->property("menuItems").value<QJSValue>().toVariant().toList();
+        const auto deletion = std::find_if(menu.cbegin(), menu.cend(), [](const QVariant &entry) {
+            return entry.toMap().value(QStringLiteral("id")) == QStringLiteral("delete");
+        });
+        QVERIFY(deletion != menu.cend());
+        QVERIFY(!deletion->toMap().value(QStringLiteral("enabled"), true).toBool());
+        QVERIFY(deletion->toMap().value(QStringLiteral("help")).toString().contains(QStringLiteral("first in a Writing Profile")));
+        QVERIFY(!controller.localSetup()->removeQuickCleanup());
+        QVERIFY(quickCleanupInstalled(folder));
+
+        QVERIFY(controller.settings()->edit([](AppSettings &draft) {
+            draft.refinement.writingProfiles.first().refinementFirst.reset();
+            return true;
+        }));
+        QVERIFY(remove->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(remove, "clicked"));
+        QVERIFY(confirm->property("open").toBool());
+        QVERIFY(QMetaObject::invokeMethod(confirm, "confirmed"));
+        QVERIFY(!quickCleanupInstalled(folder));
+        QCOMPARE(controller.settings()->dictationSnapshot().refinement.services.order, QStringList{openai});
+    }
+
+    void quickCleanupShowsProgressAndCancelDropsItsChoice()
+    {
+        ApplicationController controller(true);
+        const QString service = QStringLiteral("quickcleanup");
+        const QString openai = QStringLiteral("openai");
+        const QString orderRow = QStringLiteral("refinementServices");
+        const QString folder = quickCleanupModelDirectory(controller.localModelStore()->directory());
+        const auto cleanUp = qScopeGuard([&] { QDir(folder).removeRecursively(); });
+        QVERIFY(QDir(folder).removeRecursively());
+        QuickSettings settings(&controller);
+        settings.set(orderRow, test::serviceOrder({service, openai}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->goToRow(QStringLiteral("models"), QStringLiteral("model:refinement/quickcleanup"));
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = findItem(main->contentItem(), QStringLiteral("modelRow_model:refinement/quickcleanup"))));
+        QCOMPARE(row->property("action").toString(), QStringLiteral("cantRun"));
+
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        LocalModel model = quickCleanupModel();
+        model.downloadUrl = QStringLiteral("http://127.0.0.1:%1/cleanup.zip").arg(server.serverPort());
+        controller.localSetup()->download(model);
+        QCOMPARE(row->property("action").toString(), QStringLiteral("progress"));
+
+        settings.set(orderRow, test::serviceOrder({openai}));
+        for (const bool fromPanel : {false, true}) {
+            controller.localSetup()->download(model);
+            QVERIFY(QMetaObject::invokeMethod(row, "act"));
+            QVERIFY(row->property("waiting").toBool());
+            QQuickItem *cancel = nullptr;
+            if (fromPanel) {
+                QQuickItem *panel = openServicePanel(main, navigation, service);
+                QVERIFY(panel);
+                cancel = findItem(panel, QStringLiteral("quickCleanupCancel"));
+                QVERIFY(cancel && cancel->isVisible());
+            }
+            // The install reaches disk before the main thread handles completion.
+            placeQuickCleanupDownload(controller);
+            if (cancel) {
+                QVERIFY(QMetaObject::invokeMethod(cancel, "clicked"));
+            } else {
+                QVERIFY(QMetaObject::invokeMethod(row, "picked", Q_ARG(QVariant, QStringLiteral("cancel"))));
+            }
+            QVERIFY(!row->property("waiting").toBool());
+            QVERIFY(!controller.localModelStore()->isDownloading(model.id));
+            QCOMPARE(controller.settings()->dictationSnapshot().refinement.services.order, QStringList{openai});
+            QVERIFY(QDir(folder).removeRecursively());
+        }
+    }
+
+    void quickCleanupRulesAreHiddenForATranslationOnlyProfile()
+    {
+        ApplicationController controller(true);
+        QuickSettings(&controller).set(QStringLiteral("refinementServices"), test::serviceOrder({QStringLiteral("quickcleanup")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->goToRow(QStringLiteral("writing"), QStringLiteral("profile:personal"));
+        QQuickItem *note = nullptr;
+        QTRY_VERIFY((note = findItem(main->contentItem(), QStringLiteral("quickCleanupRules"))) && note->isVisible());
+        QVERIFY(controller.settings()->edit([](AppSettings &draft) {
+            for (WritingProfileSettings &profile : draft.refinement.writingProfiles) {
+                if (profile.profile == WritingProfile::Personal) {
+                    profile.cleanupStrength = QStringLiteral("none");
+                    profile.outputLanguage = QStringLiteral("Portuguese");
+                }
+            }
+            return true;
+        }));
+        QTRY_VERIFY(!note->isVisible());
+    }
+#endif
 
     // A search for a refinement service's thinking lands on the cleanup
     // order on Models, which opens the Cleanup view for it.

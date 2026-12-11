@@ -109,13 +109,27 @@ private slots:
         QVERIFY(!providerIds(registry.refinementProviders()).contains(id));
         QVERIFY(!registry.refinementProvider(id));
 #endif
-        const AppSettings settings;
+        AppSettings settings;
         LiveFacts facts;
         facts.reachability = Reachability::Offline;
         QVERIFY(!needsInternet(ProviderRole::Refinement, id, settings));
         QCOMPARE(fallbackProblem(ProviderRole::Refinement, id, settings, facts), FallbackProblem::NotDownloaded);
         facts.quickCleanupInstalled = true;
+        for (const QString &language : {QString(), QStringLiteral("en"), QStringLiteral("en-GB")}) {
+            settings.speech.language = language;
+            QCOMPARE(fallbackProblem(ProviderRole::Refinement, id, settings, facts), FallbackProblem::None);
+        }
+        settings.speech.language = QStringLiteral("pt");
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+        QCOMPARE(fallbackProblem(ProviderRole::Refinement, id, settings, facts), FallbackProblem::SpokenLanguage);
+        const auto reports = providerReports(settings, facts, {}, {id}, [](ProviderRole, const QString &) {
+            return QStringLiteral("Quick cleanup");
+        });
+        QCOMPARE(reports.first().usable, std::optional(false));
+        QCOMPARE(reports.first().problem, QStringLiteral("Quick cleanup only cleans up English."));
+#else
         QCOMPARE(fallbackProblem(ProviderRole::Refinement, id, settings, facts), FallbackProblem::None);
+#endif
     }
 
     // Each measure's rule rounds to the nearest half and stays within 0..10.

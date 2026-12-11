@@ -18,6 +18,8 @@ QStringList spokenLanguages(const SpeechSettings &speech);
 // names none.
 QString requestedSpokenLanguage(const QString &language);
 
+bool quickCleanupSupportsSpokenLanguage(QStringView language);
+
 // Whether the first service, or its Local Model, listens for the
 // stored Spoken Language, by its own list. A service with no list, or a
 // Local Model not in the catalog, takes any.
