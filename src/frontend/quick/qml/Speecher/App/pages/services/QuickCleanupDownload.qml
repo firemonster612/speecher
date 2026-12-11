@@ -29,7 +29,7 @@ Section {
             : [section.t.downloadSize(section.download.sizeBytes), section.download.problem].filter(s => !!s).join(" ")
         Switcher {
             width: implicitWidth
-            currentIndex: section.download.downloaded ? 2 : section.downloading ? 1 : 0
+            currentIndex: section.downloading ? 1 : section.download.downloaded ? 2 : 0
             Item {
                 implicitWidth: get.width
                 implicitHeight: get.height
@@ -73,7 +73,7 @@ Section {
                     id: remove
                     objectName: "quickCleanupDelete"
                     x: parent.width - width
-                    enabled: !section.confirmingDelete && !section.deleteHelp
+                    enabled: section.download.downloaded && !section.confirmingDelete && !section.deleteHelp
                     text: ModelsCatalog.words.deleteDownload
                     iconName: "trash-2"
                     variant: "danger"
