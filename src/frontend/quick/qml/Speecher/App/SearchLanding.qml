@@ -4,7 +4,7 @@ import Speecher.Controls
 import Speecher.Backend
 
 // Where a search jump to schema rows lands, for rows a page builds itself.
-// Once the page has loaded it scrolls target into view and emits landed with
+// Once its page shows it scrolls target into view and emits landed with
 // the row it landed for, so the target can flash or open. SchemaRow has one
 // already; give one to a custom row, Disclosure, card or section that stands
 // for schema rows:
@@ -48,12 +48,35 @@ QtObject {
         }
     }
     readonly property Connections _search: Connections {
-        target: Navigation
+        target: landing._showing ? Navigation : null
         function onPendingRowChanged() {
             if (!landing.rowIds.includes(Navigation.pendingRow)) return
             landing._log("waits again")
             landing._wait.restart()
         }
     }
-    Component.onCompleted: if (rowIds.includes(Navigation.pendingRow)) { _log("waits"); _wait.start() }
+    // The page the target is on, or null off a page, as in a fix sheet. A
+    // landing waits only while its page shows: one made as its page is
+    // built waits as Main shows it, and one made on a page showing, as in a
+    // panel opened for its row, waits at once.
+    property Page _page: null
+    readonly property bool _showing: !_page || _page.showing
+    // Reads the page itself: as it says opened, _showing may not have caught
+    // up.
+    function _waitIfPending() {
+        if (_wait.running || (_page && !_page.showing) || !rowIds.includes(Navigation.pendingRow)) return
+        _log("waits")
+        _wait.restart()
+    }
+    readonly property Connections _visits: Connections {
+        target: landing._page
+        function onOpened() { landing._waitIfPending() }
+        function onPutAway() { landing._wait.stop() }
+    }
+    Component.onCompleted: {
+        let p = target
+        while (p && !(p as Page)) p = p.parent
+        _page = p as Page
+        _waitIfPending()
+    }
 }

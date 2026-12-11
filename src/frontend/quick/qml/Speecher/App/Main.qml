@@ -70,46 +70,84 @@ ClientWindow {
                     travel = (index >= _index ? 24 : -24) * Theme.movement
                     _index = index
                     const old = currentItem
-                    // Made at its size, so its content lays out once.
-                    const page = Qt.createComponent(Qt.resolvedUrl("pages/" + Schema.page(pageId).file))
-                                   .createObject(stack, { width: stack.width, height: stack.height })
+                    const page = _page(pageId)
+                    // One still fading out turns back from where it is.
+                    const leaving = page.parent === stack
+                    page.parent = stack
+                    page.z = 1
                     page.width = Qt.binding(() => stack.width)
                     page.height = Qt.binding(() => stack.height)
                     currentItem = page
-                    if (!old) return
-                    arrive.stop()
-                    // A control on it that has the keys gives them up.
-                    for (let item = window.activeFocusItem; item; item = item.parent)
-                        if (item === old) { stack.forceActiveFocus(); break }
-                    leave.createObject(old, { page: old, travel: travel })
-                    arrive.page = page
-                    arrive.start()
+                    if (old) {
+                        arrive.stop()
+                        // A control on it that has the keys gives them up.
+                        for (let item = window.activeFocusItem; item; item = item.parent)
+                            if (item === old) { stack.forceActiveFocus(); break }
+                        old.z = 0
+                        old.showing = false
+                        leave.createObject(old, { page: old, travel: travel, faded: () => stack._putAway(old) })
+                        if (!leaving) { page.opacity = 0; page.y = travel }
+                        arrive.page = page
+                        arrive.start()
+                    }
+                    page.showing = true
                 }
                 ParallelAnimation {
                     id: arrive
                     property Item page
-                    Ease { target: arrive.page; property: "opacity"; from: 0; to: 1; duration: Theme.slow }
-                    Ease { target: arrive.page; property: "y"; from: stack.travel; to: 0; duration: Theme.page }
+                    Ease { target: arrive.page; property: "opacity"; to: 1; duration: Theme.slow }
+                    Ease { target: arrive.page; property: "y"; to: 0; duration: Theme.page }
                 }
                 // Over the page as it goes, so the page stays as it was drawn
-                // while the pointer can't reach it.
+                // while the pointer can't reach it. Then the page is put away,
+                // unless it shows again first.
                 Component {
                     id: leave
                     PointerShield {
                         id: leaving
-                        required property Item page
+                        required property Page page
                         required property real travel
+                        // Called once the page has faded out, unless it showed again
+                        // first.
+                        required property var faded
                         anchors.fill: parent
                         // Over its overlay too.
                         z: 2
                         ParallelAnimation {
+                            id: fade
                             running: true
                             Ease { target: leaving.page; property: "opacity"; to: 0; duration: Theme.fast; curve: Theme.easeIn }
                             Ease { target: leaving.page; property: "y"; to: -leaving.travel / 2; curve: Theme.easeIn }
-                            onFinished: leaving.page.destroy()
+                            onFinished: { leaving.faded(); leaving.destroy() }
+                        }
+                        Connections {
+                            target: leaving.page
+                            function onOpened() { fade.stop(); leaving.destroy() }
                         }
                     }
                 }
+
+                // Each sidebar page Main has built, by page id. A page is
+                // built when the person first opens it, and kept.
+                property var _pages: ({})
+                // The page pageId names, built now if it has not been: put
+                // away, out of the window, at the size it shows at, so its
+                // content lays out once.
+                function _page(pageId) {
+                    if (!_pages[pageId])
+                        _pages[pageId] = Qt.createComponent(Qt.resolvedUrl("pages/" + Schema.page(pageId).file))
+                                           .createObject(stack, { parent: null, showing: false, width: stack.width, height: stack.height })
+                    return _pages[pageId]
+                }
+                // Out of the window, a page takes no press, hover, wheel,
+                // key or focus, Tab and assistive tech pass it by, and it
+                // draws nothing. Its size stays as it is until it shows.
+                function _putAway(page) {
+                    page.parent = null
+                    page.width = stack.width
+                    page.height = stack.height
+                }
+
                 Component.onCompleted: show(Navigation.current)
                 Connections {
                     target: Navigation

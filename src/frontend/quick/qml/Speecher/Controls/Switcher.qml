@@ -29,8 +29,10 @@ Item {
     Grow on height { snapping: switcher._snapping }
     // Its size and its view are simply there until the window has laid it
     // out once, as a Reveal's are: one made outside a frame, as a page just
-    // opened, may be laid out only after its Grows have settled.
+    // opened, may be laid out only after its Grows have settled. Out of the
+    // window, as on a page put away, it swaps at once again.
     property bool _snapping: true
+    Window.onWindowChanged: _snapping = true
     Connections {
         target: switcher._snapping ? switcher.Window.window : null
         function onAfterAnimating() { switcher._snapping = false }

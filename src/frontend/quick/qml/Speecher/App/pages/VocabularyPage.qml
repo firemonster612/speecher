@@ -57,8 +57,8 @@ Page {
     property bool _opened: false
     // An empty state shows in the card's place of rows.
     readonly property bool _emptyShown: Library.vocabulary.length === 0 ? !editor.open : shown.length === 0
-    Component.onCompleted: { _land(Navigation.pendingRow); _opened = true }
-    Connections { target: Navigation; function onPendingRowChanged() { page._land(Navigation.pendingRow) } }
+    onOpened: { _land(Navigation.pendingRow); _opened = true }
+    Connections { target: page.showing ? Navigation : null; function onPendingRowChanged() { page._land(Navigation.pendingRow) } }
 
     VocabularyImport { id: importChooser }
 

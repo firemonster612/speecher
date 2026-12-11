@@ -200,5 +200,5 @@ Column {
         }
     }
 
-    FixSheet { id: sheet }
+    FixSheet { id: sheet; over: root }
 }
