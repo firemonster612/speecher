@@ -46,6 +46,7 @@ MorphText 1.0 MorphText.qml
 Notice 1.0 Notice.qml
 OptionCards 1.0 OptionCards.qml
 Page 1.0 Page.qml
+PageWatch 1.0 PageWatch.qml
 Plate 1.0 Plate.qml
 PointerShield 1.0 PointerShield.qml
 PointTip 1.0 PointTip.qml

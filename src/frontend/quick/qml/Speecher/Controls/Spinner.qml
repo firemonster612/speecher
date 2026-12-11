@@ -3,14 +3,15 @@ import QtQuick.Shapes
 import Speecher.Theme
 
 // An indeterminate busy indicator: a spinning arc over a faint ring. It
-// turns only while it shows (turning): one left turning at opacity 0 keeps
-// its window drawing sixty frames a second for nothing.
+// turns only while it shows in a window (turning): one left turning at
+// opacity 0, or on a page put away, keeps a window drawing sixty frames a
+// second for nothing.
 Item {
     id: root
     property int size: 16
     property color color: Theme.textSecondary
     property real lineWidth: Math.max(1.5, size / 9)
-    readonly property bool turning: visible && opacity > 0
+    readonly property bool turning: visible && opacity > 0 && Window.window !== null
 
     implicitWidth: size
     implicitHeight: size

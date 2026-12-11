@@ -56,15 +56,18 @@ Page {
                                        speech: "", speechModel: "", refinement: "", refinementModel: "" }))
             openProfile(id)
     }
-    Connections {
-        target: Navigation
-        function onPendingRowChanged() {
-            if (page.promptRows.includes(Navigation.pendingRow)) advanced.open = true
-        }
+    // A search for the system prompt opens its fold.
+    function _land() {
+        if (promptRows.includes(Navigation.pendingRow)) advanced.open = true
     }
-    Component.onCompleted: {
+    Connections {
+        target: page.showing ? Navigation : null
+        function onPendingRowChanged() { page._land() }
+    }
+    onOpened: {
         Models.checkComputer()
         ModelText.checkUnknownSignIns()
+        _land()
     }
 
     jumps: [
@@ -177,7 +180,7 @@ Page {
         }
     }
 
-    YourApps { id: appsSection }
+    YourApps { id: appsSection; page: page }
 
     YourRules { id: rulesSection }
 
@@ -191,7 +194,6 @@ Page {
                 title: Schema.row("customSystemPromptEnabled").section
                 help: T.text.promptCaption
                 trailingText: Settings.values.customSystemPromptEnabled ? T.text.customPrompt : ""
-                Component.onCompleted: open = page.promptRows.includes(Navigation.pendingRow)
                 SchemaRow { rowId: "customSystemPromptEnabled" }
                 Reveal {
                     open: !!Settings.values.customSystemPromptEnabled

@@ -47,5 +47,5 @@ Reveal {
             }
         }
     }
-    FixSheet { id: sheet }
+    FixSheet { id: sheet; over: status }
 }

@@ -18,6 +18,8 @@ import "WritingWords.js" as T
 Section {
     id: section
 
+    // The page it is on, which says when the person opens it.
+    required property Page page
     readonly property var t: Schema.apps.t
     // The App or App Type whose editor is open, by its landing id
     // ("appentry:<id>" or "apptype:<id>"); one at a time.
@@ -73,10 +75,13 @@ Section {
         if (rowId.startsWith("apptype:") || rowId.startsWith("appentry:")) find.text = ""
     }
     Connections {
-        target: Navigation
+        target: section.page.showing ? Navigation : null
         function onPendingRowChanged() { section._prepare(Navigation.pendingRow) }
     }
-    Component.onCompleted: { _prepare(Navigation.pendingRow); Apps.refresh() }
+    Connections {
+        target: section.page
+        function onOpened() { section._prepare(Navigation.pendingRow); Apps.refresh() }
+    }
 
     title: t.yourApps
     caption: Schema.row("apps").help

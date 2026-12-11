@@ -1,7 +1,8 @@
 import QtQuick
 import Speecher.Theme
 
-// A status dot. pulse sends a soft ring outward from it on a loop.
+// A status dot. pulse sends a soft ring outward from it on a loop, while it
+// can be seen in a window, not on a page put away.
 Item {
     id: root
     property color color: Theme.positive
@@ -20,13 +21,13 @@ Item {
         color: root.color
         opacity: 0
         SequentialAnimation on scale {
-            running: root.pulse && root.visible
+            running: root.pulse && root.visible && root.Window.window !== null
             loops: Animation.Infinite
             Ease { from: 1; to: Theme.motionScale(2.6); duration: Theme.ms(1600) }
             PauseAnimation { duration: Theme.ms(400) }
         }
         SequentialAnimation on opacity {
-            running: root.pulse && root.visible
+            running: root.pulse && root.visible && root.Window.window !== null
             loops: Animation.Infinite
             Ease { from: 0.45; to: 0; duration: Theme.ms(1600) }
             PauseAnimation { duration: Theme.ms(400) }

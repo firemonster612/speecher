@@ -90,6 +90,6 @@ Column {
         }
     }
 
-    FixSheet { id: sheet }
+    FixSheet { id: sheet; over: list }
     LanguageList { id: languages; objectName: "serviceLanguages" }
 }
