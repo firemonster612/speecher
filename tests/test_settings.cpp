@@ -238,6 +238,20 @@ private slots:
         settings.raw().clear();
     }
 
+    // A release that saved only a model kept no order, so the migrated one
+    // is today's default, with the model kept.
+    void aSavedModelAloneMigratesToTheDefaultOrder()
+    {
+        SettingsStore settings;
+        settings.raw().clear();
+        settings.raw().setValue(SettingsKeys::OpenAiModel, QStringLiteral("gpt-6-astra"));
+        migrateServiceOrder(settings.raw());
+        const RefinementSettings refinement = SettingsStore().snapshot().refinement;
+        QCOMPARE(refinement.services.order, defaultRefinementServices().order);
+        QCOMPARE(refinement.services.choice(QStringLiteral("openai")).model, QStringLiteral("gpt-6-astra"));
+        settings.raw().clear();
+    }
+
     // Each entry is judged by its own choice: the Local Model it names, the
     // cleanup model it asks the Local Runner for.
     void aServiceIsJudgedByItsOwnEntry()
