@@ -6,6 +6,7 @@
 #include "core/ProviderTable.h"
 #include "core/SettingsStore.h"
 #include "core/ProviderReadiness.h"
+#include "core/QuickCleanupUse.h"
 #include "core/settings/SettingsKeys.h"
 #include "providers/CloudSpeechRequest.h"
 #include "providers/LocalModelStore.h"
@@ -27,28 +28,6 @@
 
 namespace speecher {
 namespace {
-
-#ifdef SPEECHER_WITH_QUICK_CLEANUP
-QStringList quickCleanupProfiles(const RefinementSettings &refinement)
-{
-    const QString service = providerKey(ProviderId::QuickCleanup);
-    QStringList profiles;
-    for (const WritingProfileSettings &profile : refinement.writingProfiles) {
-        if (profile.refinementFirst && profile.refinementFirst->service == service) {
-            profiles.append(profile.profile);
-        }
-    }
-    return profiles;
-}
-
-// Whether Speecher should download Quick cleanup on its own.
-bool usesQuickCleanup(const RefinementSettings &refinement)
-{
-    return refinement.enabled
-        && (refinement.services.order.contains(providerKey(ProviderId::QuickCleanup))
-            || !quickCleanupProfiles(refinement).isEmpty());
-}
-#endif
 
 // What a refinement server's connection check depends on. The model is
 // picked from its answer, so choosing one keeps the verdict and the list.
@@ -406,14 +385,6 @@ void LocalSetup::trackDownloadStart(const LocalModel &model)
 }
 
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
-QString LocalSetup::quickCleanupDeleteBlock(const RefinementSettings &refinement)
-{
-    if (refinement.services.main() == providerKey(ProviderId::QuickCleanup)) {
-        return QStringLiteral("firstInOrder");
-    }
-    return quickCleanupProfiles(refinement).isEmpty() ? QString() : QStringLiteral("firstInProfile");
-}
-
 void LocalSetup::downloadQuickCleanup()
 {
     if (qEnvironmentVariableIsSet("SPEECHER_TEST_NO_QUICK_CLEANUP_DOWNLOAD")) {
@@ -433,7 +404,7 @@ void LocalSetup::downloadQuickCleanup()
 
 bool LocalSetup::removeQuickCleanup()
 {
-    if (!quickCleanupDeleteBlock(m_settings.dictationSnapshot().refinement).isEmpty()) {
+    if (quickCleanupDeleteBlock(m_settings.dictationSnapshot().refinement) != QuickCleanupDeleteBlock::None) {
         return false;
     }
     const LocalModel &model = quickCleanupModel();

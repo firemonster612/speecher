@@ -263,6 +263,7 @@ set(SPEECHER_DOMAIN_SOURCES
   src/core/ProviderAttemptIssueText.cpp
   src/core/ProviderReadiness.cpp
   src/core/ProviderRatings.cpp
+  src/core/QuickCleanupUse.cpp
   src/core/RefinementRules.cpp
   src/core/ReleaseNotes.cpp
   src/core/SeenApps.cpp
@@ -324,6 +325,7 @@ set(SPEECHER_DOMAIN_HEADERS
   src/core/ProviderAttemptIssueText.h
   src/core/ProviderReadiness.h
   src/core/ProviderRatings.h
+  src/core/QuickCleanupUse.h
   src/core/CloudSpeechServices.h
   src/core/ServiceOrder.h
   src/core/RefinementRules.h

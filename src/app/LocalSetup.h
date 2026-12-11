@@ -101,8 +101,6 @@ public:
     // Bytes received and total for a running download.
     std::optional<std::pair<qint64, qint64>> downloadProgress(const QString &modelId) const;
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
-    // Empty when a download can be deleted, or the reason id for the UI.
-    static QString quickCleanupDeleteBlock(const RefinementSettings &refinement);
     void downloadQuickCleanup();
     bool removeQuickCleanup();
     QString quickCleanupDownloadError() const;

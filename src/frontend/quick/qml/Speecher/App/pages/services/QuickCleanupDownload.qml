@@ -27,40 +27,59 @@ Section {
         help: section.download.downloaded ? section.deleteHelp || section.t.downloaded(section.download.sizeBytes)
             : section.downloading ? section.t.downloading(section.progress)
             : [section.t.downloadSize(section.download.sizeBytes), section.download.problem].filter(s => !!s).join(" ")
-        Row {
-            spacing: Theme.space2
-            Button {
-                objectName: "quickCleanupGet"
-                visible: !section.download.downloaded && !section.downloading
-                text: ModelsCatalog.words.download
-                iconName: "download"
-                size: "small"
-                onClicked: Models.download(section.download.id)
+        Switcher {
+            width: implicitWidth
+            currentIndex: section.download.downloaded ? 2 : section.downloading ? 1 : 0
+            Item {
+                implicitWidth: get.width
+                implicitHeight: get.height
+                Button {
+                    id: get
+                    objectName: "quickCleanupGet"
+                    x: parent.width - width
+                    text: ModelsCatalog.words.download
+                    iconName: "download"
+                    size: "small"
+                    onClicked: Models.download(section.download.id)
+                }
             }
-            ProgressBar {
-                visible: section.downloading
-                width: 120
-                value: section.progress || 0
-                anchors.verticalCenter: parent.verticalCenter
+            Item {
+                implicitWidth: progressRow.width
+                implicitHeight: get.height
+                Row {
+                    id: progressRow
+                    x: parent.width - width
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Theme.space2
+                    ProgressBar {
+                        width: 120
+                        value: section.progress || 0
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    IconButton {
+                        objectName: "quickCleanupCancel"
+                        size: 22
+                        iconName: "x"
+                        tooltip: ModelsCatalog.words.cancelDownload
+                        anchors.verticalCenter: parent.verticalCenter
+                        onClicked: ModelChoice.cancelDownload("refinement", section.download.id)
+                    }
+                }
             }
-            IconButton {
-                objectName: "quickCleanupCancel"
-                visible: section.downloading
-                size: 22
-                iconName: "x"
-                tooltip: ModelsCatalog.words.cancelDownload
-                anchors.verticalCenter: parent.verticalCenter
-                onClicked: ModelChoice.cancelDownload("refinement", section.download.id)
-            }
-            Button {
-                objectName: "quickCleanupDelete"
-                visible: section.download.downloaded
-                enabled: !section.confirmingDelete && !section.deleteHelp
-                text: ModelsCatalog.words.deleteDownload
-                iconName: "trash-2"
-                variant: "danger"
-                size: "small"
-                onClicked: section.confirmingDelete = true
+            Item {
+                implicitWidth: remove.width
+                implicitHeight: remove.height
+                Button {
+                    id: remove
+                    objectName: "quickCleanupDelete"
+                    x: parent.width - width
+                    enabled: !section.confirmingDelete && !section.deleteHelp
+                    text: ModelsCatalog.words.deleteDownload
+                    iconName: "trash-2"
+                    variant: "danger"
+                    size: "small"
+                    onClicked: section.confirmingDelete = true
+                }
             }
         }
     }

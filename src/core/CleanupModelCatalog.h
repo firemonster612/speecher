@@ -2,7 +2,6 @@
 
 #include "core/LocalModelCatalog.h"
 
-#include <QList>
 #include <QString>
 
 #include <optional>
@@ -22,13 +21,6 @@ struct CleanupModel {
 
 inline constexpr int kRefinementBenchmarkChecks = 123;
 
-// Gemma 4 E4B. LFM2.5 1.2B left on 2026-12-10: it scored 24.9 of 100 on
-// github.com/ChrisMcKee1/scribe's dictation-cleanup benchmark (2026-10-23),
-// copying its instructions into the text, and Quick cleanup beats it on
-// Speecher's own (81 to 66 of 123) in milliseconds. No newer small model has
-// cleanup results yet.
-const QList<CleanupModel> &cleanupModelCatalog();
-
 // The machine classes notes-llm.md's latency table has rows for.
 enum class CleanupHardware {
     Cpu,
@@ -44,11 +36,11 @@ enum class CleanupHardware {
 // processor, which is where the model would end up running.
 CleanupHardware cleanupHardwareFor(const HardwareProfile &hardware);
 
-// Seconds a catalog model takes to clean a 150-word dictation on this class
-// of machine, with the model loaded.
-double cleanupSeconds(const CleanupModel &model, CleanupHardware hardware);
+// Seconds Gemma 4 E4B takes to clean a 150-word dictation on this class of
+// machine, with the model loaded.
+double cleanupSeconds(CleanupHardware hardware);
 
-// The model when it cleans a dictation in 2 s or less, else nothing: a
+// Gemma 4 E4B when it cleans a dictation in 2 s or less, else nothing: a
 // cloud service, Quick cleanup or none will feel faster.
 std::optional<CleanupModel> suggestedCleanupModel(CleanupHardware hardware);
 

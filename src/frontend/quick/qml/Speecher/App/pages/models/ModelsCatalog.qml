@@ -121,12 +121,14 @@ QtObject {
         return entry.local && Models.suggestedModel === entry.model || entry.pull ? ModelText.suggested : ""
     }
     // What a job's order says of a group's service in its panel: "Speech to
-    // text: Parakeet 0.6B, in use", or that none of its models is used.
+    // text: Parakeet 0.6B, in use", or that none of its models is used
+    // (Quick cleanup, one model, that it is not in the order).
     function usedFor(role, groupId) {
-        const id = ModelText.group(groupId)[role]
+        const group = ModelText.group(groupId)
+        const id = group[role]
         const place = ModelText.order(role).indexOf(id)
         const job = ModelText.viewLabel(role)
-        if (place < 0) return words.unused(job)
+        if (place < 0) return group.panel === "quickcleanup" ? quickCleanupText.notInOrder : words.unused(job)
         const run = ModelText.running(role)
         const where = run && run.id === id ? ModelText.inUse : place === 0 ? words.cantRunShort : words.backup(place)
         return job + ": " + ModelText.entryName(role, id) + ", " + where.toLowerCase()
@@ -196,9 +198,10 @@ QtObject {
         downloaded: bytes => ModelText.size(bytes) + ", on this computer.",
         downloading: fraction => "Downloading, " + Words.percent(fraction),
         deleteBlocked: {
-            firstInOrder: "Quick cleanup is first in the Cleanup order.",
-            firstInProfile: "Quick cleanup is first in a Writing Profile."
+            firstInOrder: "Quick cleanup is first in the cleanup order.",
+            firstInProfile: "Quick cleanup is first in a writing profile."
         },
+        notInOrder: "Not in the cleanup order.",
         credit: "Cleanup Tagger 3.1 by Hex, MIT licence.",
         searchWords: "cleanup filler words punctuation offline on this computer English Hex Cleanup Tagger"
     })

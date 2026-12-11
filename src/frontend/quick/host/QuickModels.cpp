@@ -8,6 +8,7 @@
 #include "core/EndpointSettings.h"
 #include "core/ProviderRatings.h"
 #include "core/ProviderTable.h"
+#include "core/QuickCleanupUse.h"
 #include "core/SettingsStore.h"
 #include "core/settings/SpokenLanguages.h"
 #include "frontend/quick/host/QmlValues.h"
@@ -278,12 +279,18 @@ QVariantMap quickCleanupEntry([[maybe_unused]] const LocalSetup &local, [[maybe_
 {
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
     const LocalModel &model = quickCleanupModel();
+    QString deleteBlock;
+    switch (quickCleanupDeleteBlock(refinement)) {
+    case QuickCleanupDeleteBlock::None: break;
+    case QuickCleanupDeleteBlock::FirstInOrder: deleteBlock = QStringLiteral("firstInOrder"); break;
+    case QuickCleanupDeleteBlock::FirstInProfile: deleteBlock = QStringLiteral("firstInProfile"); break;
+    }
     return {
         {QStringLiteral("id"), model.id},
         {QStringLiteral("sizeBytes"), double(model.sizeBytes)},
         {QStringLiteral("downloaded"), facts.quickCleanupInstalled},
         {QStringLiteral("problem"), local.quickCleanupDownloadError()},
-        {QStringLiteral("deleteBlock"), LocalSetup::quickCleanupDeleteBlock(refinement)},
+        {QStringLiteral("deleteBlock"), deleteBlock},
     };
 #else
     return {};

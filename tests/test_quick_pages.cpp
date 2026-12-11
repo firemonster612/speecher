@@ -4993,7 +4993,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(confirm, "confirmed"));
         QVERIFY(quickCleanupInstalled(folder));
         QVERIFY(remove->isVisible() && !remove->isEnabled());
-        QVERIFY(download->property("help").toString().contains(QStringLiteral("first in the Cleanup order")));
+        QVERIFY(download->property("help").toString().contains(QStringLiteral("first in the cleanup order")));
 
         settings.set(orderRow, test::serviceOrder({openai, service}));
         QVERIFY(controller.settings()->edit([&](AppSettings &draft) {
@@ -5001,7 +5001,7 @@ private slots:
             return true;
         }));
         QVERIFY(!remove->isEnabled());
-        QVERIFY(download->property("help").toString().contains(QStringLiteral("first in a Writing Profile")));
+        QVERIFY(download->property("help").toString().contains(QStringLiteral("first in a writing profile")));
         QQuickItem *row = findItem(main->contentItem(), QStringLiteral("modelRow_model:refinement/quickcleanup"));
         QVERIFY(row);
         const QVariantList menu = row->property("menuItems").value<QJSValue>().toVariant().toList();
@@ -5010,7 +5010,7 @@ private slots:
         });
         QVERIFY(deletion != menu.cend());
         QVERIFY(!deletion->toMap().value(QStringLiteral("enabled"), true).toBool());
-        QVERIFY(deletion->toMap().value(QStringLiteral("help")).toString().contains(QStringLiteral("first in a Writing Profile")));
+        QVERIFY(deletion->toMap().value(QStringLiteral("help")).toString().contains(QStringLiteral("first in a writing profile")));
         QVERIFY(!controller.localSetup()->removeQuickCleanup());
         QVERIFY(quickCleanupInstalled(folder));
 
