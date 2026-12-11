@@ -1,4 +1,6 @@
 #include "app/LocalSetup.h"
+#include "app/ProvidersCommand.h"
+#include "app/ProviderSetup.h"
 #include "core/SettingsStore.h"
 #include "core/SecretStore.h"
 #include "core/settings/SettingsKeys.h"
@@ -9,6 +11,9 @@
 #include "core/LocalModelCatalog.h"
 #include "core/TranscriptState.h"
 #include "providers/LocalModelStore.h"
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+#include "providers/QuickCleanupEngine.h"
+#endif
 #ifdef SPEECHER_WITH_LOCAL_SPEECH
 #include "providers/LocalSpeechTranscriber.h"
 #include "providers/LocalSpeechWorker.h"
@@ -800,6 +805,89 @@ private slots:
         QVERIFY(store.remove(model));
         QVERIFY(!QFile::exists(store.modelPath(model)));
     }
+
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+    void quickCleanupDownloadsWhenAProfileSelectsItAndCleanupIsOn()
+    {
+        SettingsStore settings;
+        settings.raw().clear();
+        const auto clearSettings = qScopeGuard([&] { settings.raw().clear(); });
+        const QString service = QStringLiteral("quickcleanup");
+        QVERIFY(settings.edit([&](AppSettings &draft) {
+            draft.refinement.enabled = false;
+            ServiceChoice choice;
+            choice.service = service;
+            draft.refinement.writingProfiles.first().refinementFirst = choice;
+            return true;
+        }));
+
+        QTemporaryDir directory;
+        QFile blockedDirectory(directory.filePath(QStringLiteral("not-a-directory")));
+        QVERIFY(blockedDirectory.open(QIODevice::WriteOnly));
+        blockedDirectory.close();
+        LocalModelStore models(blockedDirectory.fileName(), QUrl());
+        ProviderRegistry providers;
+        registerProviders(providers, nullptr, &models);
+        const QString id = quickCleanupModel().id;
+        QSignalSpy failed(&models, &LocalModelStore::downloadFailed);
+        {
+            LocalSetup setup(settings, providers, models);
+            QCoreApplication::processEvents();
+            QVERIFY(!models.isDownloading(id));
+            QVERIFY(settings.edit([](AppSettings &draft) {
+                draft.refinement.enabled = true;
+                return true;
+            }));
+            QVERIFY(models.isDownloading(id));
+            QTRY_COMPARE(failed.size(), 1);
+            const QString error = failed.first().at(1).toString();
+            QVERIFY(!error.isEmpty());
+            const auto reports = providerReports(settings, setup, providers);
+            const auto report = std::find_if(reports.cbegin(), reports.cend(), [&service](const ProviderReport &r) {
+                return r.id == service;
+            });
+            QVERIFY(report != reports.cend());
+            QCOMPARE(report->usable, std::optional(false));
+            QCOMPARE(report->problem, error);
+            QVERIFY(settings.edit([](AppSettings &draft) {
+                draft.refinement.cleanupLevel = QStringLiteral("strong_polish");
+                return true;
+            }));
+            QVERIFY(!models.isDownloading(id));
+        }
+        LocalSetup restarted(settings, providers, models);
+        QTRY_COMPARE(failed.size(), 2);
+    }
+
+    void fullUrlDownloadResumesAndInstallsOnlyTheCleanupBundle()
+    {
+        QTemporaryDir directory;
+        QTcpServer server;
+        QFile fixture(QStringLiteral(SPEECHER_SOURCE_DIR "/tests/data/quick-cleanup-bundle.zip"));
+        QVERIFY(fixture.open(QIODevice::ReadOnly));
+        const QByteArray archive = fixture.readAll();
+        LocalModel model = fakeModel(archive);
+        model.fileName = QStringLiteral("bundle.zip");
+        const QUrl serverUrl = listenLocally(server);
+        model.downloadUrl = serverUrl.resolved(QUrl(QStringLiteral("/downloads/bundle.zip"))).toString();
+        LocalModelStore store(directory.path(), QUrl(QStringLiteral("http://unused.invalid")));
+        const QString destination = quickCleanupModelDirectory(store.directory());
+        writePart(store, model, archive.left(25));
+        QSignalSpy finished(&store, &LocalModelStore::downloadFinished);
+        QSignalSpy failed(&store, &LocalModelStore::downloadFailed);
+
+        store.download(model, [destination](const QString &path) { return installQuickCleanup(path, destination); });
+        const QByteArray request = serveOnce(server, "206 Partial Content", archive.mid(25));
+        QVERIFY(request.startsWith("GET /downloads/bundle.zip "));
+        QVERIFY(asksForRange(request, "bytes=25-"));
+        QTRY_VERIFY(!finished.isEmpty() || !failed.isEmpty());
+        QVERIFY2(failed.isEmpty(), qPrintable(failed.isEmpty() ? QString() : failed.first().at(1).toString()));
+        QVERIFY(quickCleanupInstalled(destination));
+        QVERIFY(!QFile::exists(QDir(destination).filePath(QStringLiteral("ignored.txt"))));
+        QVERIFY(!QFile::exists(store.modelPath(model) + QStringLiteral(".part")));
+        QVERIFY(!QFile::exists(store.modelPath(model)));
+    }
+#endif
 
     void downloadWithTheWrongHashIsDeleted()
     {

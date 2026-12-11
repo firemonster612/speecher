@@ -13,6 +13,7 @@
 #include <QList>
 #include <QMap>
 
+#include <algorithm>
 #include <array>
 #include <optional>
 
@@ -271,6 +272,15 @@ struct LocalSpeechSettings {
 
     bool operator==(const LocalSpeechSettings &other) const = default;
 };
+
+// idleUnloadMinutes as a timer interval in milliseconds, capped at a day so it
+// stays well inside an int.
+inline int idleUnloadMs(int minutes)
+{
+    constexpr int maxMinutes = 24 * 60;
+    constexpr int msPerMinute = 60 * 1000;
+    return std::clamp(minutes, 0, maxMinutes) * msPerMinute;
+}
 
 // The Speed Test's seconds for a model where Runs on places models now, if it
 // has run there.

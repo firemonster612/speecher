@@ -11,17 +11,43 @@
 #include "providers/LocalModelStore.h"
 #include "providers/ProviderProbe.h"
 #include "providers/ProviderRegistry.h"
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+#include "providers/QuickCleanupEngine.h"
+#endif
 #ifdef SPEECHER_WITH_LOCAL_SPEECH
 #include "providers/LocalSpeechTranscriber.h"
 #endif
 
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QTimer>
 
 #include <algorithm>
 
 namespace speecher {
 namespace {
+
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+QStringList quickCleanupProfiles(const RefinementSettings &refinement)
+{
+    const QString service = providerKey(ProviderId::QuickCleanup);
+    QStringList profiles;
+    for (const WritingProfileSettings &profile : refinement.writingProfiles) {
+        if (profile.refinementFirst && profile.refinementFirst->service == service) {
+            profiles.append(profile.profile);
+        }
+    }
+    return profiles;
+}
+
+bool usesQuickCleanup(const RefinementSettings &refinement)
+{
+    return refinement.enabled
+        && (refinement.services.order.contains(providerKey(ProviderId::QuickCleanup))
+            || !quickCleanupProfiles(refinement).isEmpty());
+}
+#endif
 
 // What a refinement server's connection check depends on. The model is
 // picked from its answer, so choosing one keeps the verdict and the list.
@@ -280,6 +306,14 @@ LocalSetup::LocalSetup(SettingsStore &settings,
         };
         reschedule(m_speechCheckDelay, speechEndpointInUse(current), speechEndpointInUse(previous));
         reschedule(m_refinementCheckDelay, refinementEndpointInUse(current), refinementEndpointInUse(previous));
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+        if (usesQuickCleanup(current.refinement)
+            && (current.refinement.enabled != previous.refinement.enabled
+                || current.refinement.services.order != previous.refinement.services.order
+                || quickCleanupProfiles(current.refinement) != quickCleanupProfiles(previous.refinement))) {
+            downloadQuickCleanup();
+        }
+#endif
     });
     QTimer::singleShot(0, this, [this] {
         const auto pending = m_settings.raw().value(SettingsKeys::LocalPendingDownloads).toStringList();
@@ -288,6 +322,11 @@ LocalSetup::LocalSetup(SettingsStore &settings,
             if (model && !m_models.isDownloaded(*model)) download(*model);
             else setDownloadPending(id, false);
         }
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+        if (usesQuickCleanup(m_settings.dictationSnapshot().refinement)) {
+            downloadQuickCleanup();
+        }
+#endif
     });
 }
 
@@ -354,11 +393,52 @@ void LocalSetup::download(const LocalModel &model)
 {
     if (m_models.isDownloaded(model) || m_models.isDownloading(model.id)) return;
     setDownloadPending(model.id, true);
-    m_downloadErrors.remove(model.id);
-    m_progress.insert(model.id, {0, model.sizeBytes});
+    trackDownloadStart(model);
     m_models.download(model);
     emit changed();
 }
+
+void LocalSetup::trackDownloadStart(const LocalModel &model)
+{
+    m_downloadErrors.remove(model.id);
+    m_progress.insert(model.id, {0, model.sizeBytes});
+}
+
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+void LocalSetup::downloadQuickCleanup()
+{
+    const LocalModel &model = quickCleanupModel();
+    const QString folder = quickCleanupModelDirectory(m_models.directory());
+    if (quickCleanupInstalled(folder) || m_models.isDownloading(model.id)) {
+        return;
+    }
+    trackDownloadStart(model);
+    m_models.download(model, [folder](const QString &archive) {
+        return installQuickCleanup(archive, folder);
+    });
+    emit changed();
+}
+
+bool LocalSetup::removeQuickCleanup()
+{
+    const LocalModel &model = quickCleanupModel();
+    setDownloadPending(model.id, false);
+    const bool removedArchive = m_models.remove(model);
+    const QString folder = quickCleanupModelDirectory(m_models.directory());
+    const QFileInfo entry(folder);
+    const bool removedFolder = entry.isSymLink() || entry.isFile()
+        ? QFile::remove(folder)
+        : !entry.exists() || QDir(folder).removeRecursively();
+    m_progress.remove(model.id);
+    emit changed();
+    return removedArchive && removedFolder;
+}
+
+QString LocalSetup::quickCleanupDownloadError() const
+{
+    return m_downloadErrors.value(quickCleanupModel().id);
+}
+#endif
 
 void LocalSetup::cancelDownload(const QString &modelId)
 {
@@ -699,6 +779,10 @@ LiveFacts LocalSetup::liveFacts(const AppSettings &draft) const
             facts.downloadedModels.append(model.id);
         }
     }
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+    facts.quickCleanupInstalled = quickCleanupInstalled(quickCleanupModelDirectory(m_models.directory()));
+    facts.quickCleanupDownloadError = quickCleanupDownloadError();
+#endif
     facts.modelFolder = QStringLiteral("%1 · %2 used")
                             .arg(QDir::toNativeSeparators(m_models.directory()), downloadSizeText(used));
     for (const LocalSpeechEngine::Device &gpu : m_hardware.gpus) {

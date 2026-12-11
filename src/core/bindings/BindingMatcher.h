@@ -16,6 +16,7 @@ class BindingMatcher {
 public:
     static QStringList normalizedTokens(const QString &text);
     static QString normalizedPhrase(const QString &text);
+    static QStringList placeholdersIn(const QString &text);
     static QList<BindingMatch> findMatches(const QString &transcript, const QList<BindingRule> &rules);
     static BindingProcessingResult process(const QString &transcript, const QList<BindingRule> &rules);
     static QString applyOutsidePlaceholders(const QString &text, const QList<BindingRule> &rules);

@@ -948,7 +948,7 @@ void DictationSession::beginRefinement(quint64 generation)
         return;
     }
 
-    m_refinementChain->prepare(settings, refinement);
+    m_refinementChain->prepare(settings, refinement, pipeline.refinementContext);
 }
 
 void DictationSession::startRefiner()

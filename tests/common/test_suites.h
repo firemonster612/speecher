@@ -98,6 +98,9 @@ int runDictationSessionLifecycleTests(int argc, char **argv);
 int runDictationSessionRefinementTests(int argc, char **argv);
 int runDictationSessionFallbacksTests(int argc, char **argv);
 int runRefinersTests(int argc, char **argv);
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+int runQuickCleanupTests(int argc, char **argv);
+#endif
 int runVocabularyTests(int argc, char **argv);
 int runPhoneTransferTests(int argc, char **argv);
 int runInsightsTests(int argc, char **argv);

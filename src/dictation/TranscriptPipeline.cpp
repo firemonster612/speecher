@@ -37,6 +37,13 @@ void fillRules(RefinementContext &context, const RefinementSettings &refinement,
 {
     context.userRules = userRuleTexts(profile, refinement.style, refinement.rules);
     context.changedSteps = changedSteps(profile, refinement.style, refinement.rules);
+    QStringList builtInRulesOn;
+    for (const BuiltInRule &rule : builtInRules()) {
+        if (ruleOn(rule.id, profile, refinement.style, refinement.rules)) {
+            builtInRulesOn.append(rule.id);
+        }
+    }
+    context.builtInRulesOn = builtInRulesOn;
     context.codingAgent = ruleOn(kCodingAgentRule, profile, refinement.style, refinement.rules);
     context.outputLanguage = profile.outputLanguage;
     context.customSystemPrompt =

@@ -23,6 +23,7 @@ const struct ProviderInfo {
     {ProviderId::OpenAi, "openai", false, true, "ChatGPT"},
     {ProviderId::Anthropic, "anthropic", false, true, "Claude"},
     {ProviderId::Local, "local", true, true, nullptr},
+    {ProviderId::QuickCleanup, "quickcleanup", false, true, nullptr},
     {ProviderId::Endpoint, "endpoint", true, true, nullptr},
     {ProviderId::Cloud, nullptr, true, false, nullptr},
 };
@@ -69,6 +70,9 @@ bool servicePicksModel(ProviderRole role, const QString &providerKey)
     }
     if (id == ProviderId::Cloud) {
         return !findCloudSpeechService(providerKey)->models.isEmpty();
+    }
+    if (id == ProviderId::QuickCleanup) {
+        return false;
     }
     return role == ProviderRole::Refinement || id == ProviderId::Local || id == ProviderId::Endpoint;
 }

@@ -1,20 +1,6 @@
 #include "providers/LocalSpeechWorker.h"
 
-#include <algorithm>
-
 namespace speecher {
-namespace {
-
-constexpr int msPerMinute = 60 * 1000;
-// Keeps the timer's millisecond interval well inside an int.
-constexpr int maxIdleUnloadMinutes = 24 * 60;
-
-int idleUnloadMs(int minutes)
-{
-    return std::clamp(minutes, 0, maxIdleUnloadMinutes) * msPerMinute;
-}
-
-} // namespace
 
 LocalSpeechWorker::LocalSpeechWorker(std::unique_ptr<LocalSpeechEngine> engine, QObject *parent)
     : QObject(parent)

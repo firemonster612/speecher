@@ -95,6 +95,8 @@ struct LiveFacts {
     QString modelFolder;
     // Local Model ids with a finished download, in catalog order.
     QStringList downloadedModels;
+    bool quickCleanupInstalled = false;
+    QString quickCleanupDownloadError;
     // The graphics cards a Local Model can run on, once per backend that
     // reaches them.
     QList<LocalGpu> localGpus;
@@ -117,6 +119,7 @@ enum class FallbackProblem {
     CheckFailed,
     // A speech fallback that can't listen for its Spoken Language is skipped.
     SpokenLanguage,
+    NotDownloaded,
 };
 
 FallbackProblem fallbackProblem(ProviderRole role, const QString &providerId, const AppSettings &settings,
@@ -171,5 +174,7 @@ bool providerSignsIn(const QString &providerId);
 // The account a provider signs in to, as a person knows it: "ChatGPT" for
 // ChatGPT Codex. label is the provider's registry label.
 QString signInName(const QString &providerId, const QString &label);
+// The problem for a provider whose model isn't downloaded, by its label.
+QString notDownloadedText(const QString &label);
 
 } // namespace speecher

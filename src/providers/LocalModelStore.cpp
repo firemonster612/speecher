@@ -41,12 +41,13 @@ public:
     {
     }
 
-    void start(const LocalModel &model, quint64 serial);
+    void start(const LocalModel &model, Installer installer, quint64 serial);
     void stop(const QString &modelId);
 
 private:
     struct Download {
         LocalModel model;
+        Installer installer;
         quint64 serial = 0;
         QFile file;
         QNetworkReply *reply = nullptr;
@@ -74,11 +75,12 @@ private:
     std::map<QString, std::unique_ptr<Download>> m_downloads;
 };
 
-void LocalModelStore::Worker::start(const LocalModel &model, quint64 serial)
+void LocalModelStore::Worker::start(const LocalModel &model, Installer installer, quint64 serial)
 {
     auto owned = std::make_unique<Download>();
     Download *download = owned.get();
     download->model = model;
+    download->installer = std::move(installer);
     download->serial = serial;
     download->file.setFileName(partPath(modelPath(model)));
     m_downloads[model.id] = std::move(owned);
@@ -102,9 +104,12 @@ void LocalModelStore::Worker::start(const LocalModel &model, quint64 serial)
 void LocalModelStore::Worker::request(Download *download)
 {
     const LocalModel &model = download->model;
-    QUrl url = m_server;
-    url.setPath(QStringLiteral("/%1/resolve/%2/%3")
-                    .arg(model.huggingFaceRepo, model.revision, model.fileName));
+    QUrl url(model.downloadUrl);
+    if (url.isEmpty()) {
+        url = m_server;
+        url.setPath(QStringLiteral("/%1/resolve/%2/%3")
+                        .arg(model.huggingFaceRepo, model.revision, model.fileName));
+    }
     QNetworkRequest request(url);
     request.setTransferTimeout(transferTimeoutMs);
     if (download->resumedFrom > 0) {
@@ -211,6 +216,14 @@ void LocalModelStore::Worker::install(Download *download)
         end(download, QStringLiteral("The downloaded file was damaged, so Speecher deleted it. Download it again."));
         return;
     }
+    if (download->installer) {
+        QString error = download->installer(path);
+        if (error.isEmpty() && !QFile::remove(path)) {
+            error = QStringLiteral("Speecher installed the model but could not delete %1.").arg(path);
+        }
+        end(download, error);
+        return;
+    }
     const QString finalPath = modelPath(download->model);
     QFile::remove(finalPath);
     if (!QFile::rename(path, finalPath)) {
@@ -290,15 +303,15 @@ bool LocalModelStore::isDownloading(const QString &modelId) const
     return m_downloads.contains(modelId);
 }
 
-void LocalModelStore::download(const LocalModel &model)
+void LocalModelStore::download(const LocalModel &model, Installer installer)
 {
     if (m_downloads.contains(model.id)) {
         return;
     }
     const quint64 serial = ++m_lastSerial;
     m_downloads.insert(model.id, serial);
-    QMetaObject::invokeMethod(m_worker, [worker = m_worker, model, serial] {
-        worker->start(model, serial);
+    QMetaObject::invokeMethod(m_worker, [worker = m_worker, model, installer = std::move(installer), serial]() mutable {
+        worker->start(model, std::move(installer), serial);
     }, Qt::QueuedConnection);
 }
 

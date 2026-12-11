@@ -7,6 +7,8 @@
 #include <QThread>
 #include <QUrl>
 
+#include <functional>
+
 namespace speecher {
 
 // Local Model files on disk: downloads that resume, are checked against the
@@ -30,7 +32,10 @@ public:
 
     // Picks up a partial file where it stopped. Does nothing while the model
     // is already downloading.
-    void download(const LocalModel &model);
+    // An installer gets the verified download on the worker thread and returns
+    // an error or an empty string on success. A successful install deletes the archive.
+    using Installer = std::function<QString(const QString &downloadPath)>;
+    void download(const LocalModel &model, Installer installer = {});
     // Keeps the partial file for the next download to resume. Returns once
     // nothing holds the file open.
     void cancel(const QString &modelId);

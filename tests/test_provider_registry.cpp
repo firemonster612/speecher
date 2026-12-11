@@ -2,6 +2,7 @@
 #include "app/ProviderSetup.h"
 #include "core/CleanupModelCatalog.h"
 #include "core/ProviderRatings.h"
+#include "core/ProviderReadiness.h"
 #include "providers/ProviderRegistry.h"
 #include "common/test_doubles.h"
 
@@ -83,6 +84,38 @@ private slots:
         QCOMPARE(registry.refinementProvider(QStringLiteral("openai")), refinementProvider);
         QCOMPARE(speechProvider, speech);
         QCOMPARE(refinementProvider, refiner);
+    }
+
+    void quickCleanupIsAnOptionalOfflineRefinementService()
+    {
+        const QString id = QStringLiteral("quickcleanup");
+        QCOMPARE(parseProviderId(id), std::optional(ProviderId::QuickCleanup));
+        QVERIFY(providerServes(ProviderId::QuickCleanup, ProviderRole::Refinement));
+        QVERIFY(!providerServes(ProviderId::QuickCleanup, ProviderRole::Speech));
+        QVERIFY(!providerSignsIn(id));
+        QVERIFY(!servicePicksModel(ProviderRole::Refinement, id));
+        QVERIFY(!defaultRefinementServices().order.contains(id));
+        QCOMPARE(ratingValues(ProviderRole::Refinement, id), QList<double>({6.5, 10.0}));
+
+        ProviderRegistry registry;
+        registerProviders(registry, nullptr, nullptr);
+        QVERIFY(!providerIds(registry.speechProviders()).contains(id));
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+        QVERIFY(providerIds(registry.refinementProviders()).contains(id));
+        QCOMPARE(registry.refinementProviderLabel(id), QStringLiteral("Quick cleanup"));
+        QVERIFY(registry.refinementProvider(id));
+        QVERIFY(!registry.refinementProviderReadsScreenshots(id));
+#else
+        QVERIFY(!providerIds(registry.refinementProviders()).contains(id));
+        QVERIFY(!registry.refinementProvider(id));
+#endif
+        const AppSettings settings;
+        LiveFacts facts;
+        facts.reachability = Reachability::Offline;
+        QVERIFY(!needsInternet(ProviderRole::Refinement, id, settings));
+        QCOMPARE(fallbackProblem(ProviderRole::Refinement, id, settings, facts), FallbackProblem::NotDownloaded);
+        facts.quickCleanupInstalled = true;
+        QCOMPARE(fallbackProblem(ProviderRole::Refinement, id, settings, facts), FallbackProblem::None);
     }
 
     // Each measure's rule rounds to the nearest half and stays within 0..10.

@@ -81,6 +81,8 @@ QString problemText(FallbackProblem problem, ProviderRole role, const AppSetting
         return QStringLiteral("Not signed in to %1.").arg(signInName(providerId, label));
     case FallbackProblem::NoModel:
         return noModel(role) + QLatin1Char('.');
+    case FallbackProblem::NotDownloaded:
+        return facts.quickCleanupDownloadError.isEmpty() ? notDownloadedText(label) : facts.quickCleanupDownloadError;
     case FallbackProblem::NoRunner:
         return runnerNotRunning(settings) + QLatin1Char('.');
     case FallbackProblem::NoServer:
@@ -114,7 +116,8 @@ ProviderReport providerReport(ProviderRole role, const QString &id, const QStrin
     ProviderReport report{id, role, label, providerSignsIn(id)};
     report.problemKind = problem;
     report.configured = problem != FallbackProblem::NoModel && problem != FallbackProblem::NoServer
-        && problem != FallbackProblem::NoKey && !(localRunner && settings.refinement.localRunner.runner.isEmpty());
+        && problem != FallbackProblem::NoKey && problem != FallbackProblem::NotDownloaded
+        && !(localRunner && settings.refinement.localRunner.runner.isEmpty());
     if (facts.signedIn.contains(id)) {
         report.signedIn = facts.signedIn.value(id);
     }
@@ -142,6 +145,9 @@ FallbackProblem fallbackProblem(ProviderRole role, const QString &providerId, co
                                 const LiveFacts &facts)
 {
     const std::optional<ProviderId> provider = parseProviderId(providerId);
+    if (role == ProviderRole::Refinement && provider == ProviderId::QuickCleanup) {
+        return facts.quickCleanupInstalled ? FallbackProblem::None : FallbackProblem::NotDownloaded;
+    }
     if (provider == ProviderId::Local && role == ProviderRole::Speech) {
         if (!facts.downloadedModels.contains(localModelId(settings.speech))) {
             return FallbackProblem::NoModel;
@@ -250,6 +256,11 @@ QString signInName(const QString &providerId, const QString &label)
         return providerAccountName(*provider);
     }
     return label;
+}
+
+QString notDownloadedText(const QString &label)
+{
+    return QStringLiteral("%1 isn't downloaded yet.").arg(label);
 }
 
 } // namespace speecher

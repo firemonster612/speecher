@@ -29,6 +29,7 @@ struct LocalModel {
     QString revision;
     QString fileName;
     QString sha256;
+    QString downloadUrl; // empty: the Hugging Face file from the fields above
     qint64 sizeBytes = 0;
     double librispeechCleanWer = 0;
     double fleursEnglishWer = 0;

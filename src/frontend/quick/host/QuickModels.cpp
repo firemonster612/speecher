@@ -42,6 +42,8 @@ QString problemState(FallbackProblem problem)
         return QStringLiteral("signedOut");
     case FallbackProblem::NoModel:
         return QStringLiteral("noModel");
+    case FallbackProblem::NotDownloaded:
+        return QStringLiteral("notDownloaded");
     case FallbackProblem::NoRunner:
         return QStringLiteral("noRunner");
     case FallbackProblem::NoServer:

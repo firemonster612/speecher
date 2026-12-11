@@ -538,7 +538,7 @@ void FileTranscriptionSession::refine(const QString &raw)
         return;
     }
     m_refinementChain->begin(serviceChain(m_plan.settings.refinement));
-    m_refinementChain->prepare(m_plan.settings, refinement);
+    m_refinementChain->prepare(m_plan.settings, refinement, m_pipeline.refinementContext);
 }
 
 // A fresh refiner for each one the file tries, never live dictation's.

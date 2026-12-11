@@ -58,7 +58,7 @@ void RefineAgain::refine(qint64 entryId, const QString &raw, const QString &writ
         return;
     }
     m_chain->begin(chain);
-    m_chain->prepare(m_plan.settings, m_pipeline.refinementSettings);
+    m_chain->prepare(m_plan.settings, m_pipeline.refinementSettings, m_pipeline.refinementContext);
 }
 
 TranscriptRefiner *RefineAgain::acquireRefiner(const QString &providerId)

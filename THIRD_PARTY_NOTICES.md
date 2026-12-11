@@ -382,3 +382,157 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Hex cleanup code and Cleanup Tagger
+
+Quick cleanup vendors the MIT-licensed decoder from
+https://github.com/anomalyco/hex at revision
+`96a7298b5739e6c8a2c1f38ee235d333c00f0aba`.
+
+```
+MIT License
+
+Copyright (c) 2026 Christopher Langton
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+Speecher downloads the Apache-2.0 Cleanup Tagger 3.1 model separately from
+the Hex release. The model was fine-tuned from
+[jhu-clsp/ettin-encoder-32m](https://huggingface.co/jhu-clsp/ettin-encoder-32m).
+[Hex model release](https://github.com/anomalyco/hex/releases/tag/model-cleanup-tagger-3)
+
+### Rust libraries
+
+The static library's runtime dependencies across supported targets are
+listed with the license expressions declared by each crate.
+
+<!-- cd third_party/hex-cleanup && cargo metadata --locked --format-version 1 | jq -r '. as $m | INDEX(.resolve.nodes[]; .id) as $nodes | INDEX(.packages[]; .id) as $packages | [$m.resolve.root | recurse($nodes[.].deps[] | select(any(.dep_kinds[]; .kind == null)) | .pkg | select(all($packages[.].targets[]; .kind != ["proc-macro"])))] | unique as $ids | $m.packages[] | select(.id as $id | $id != $m.resolve.root and ($ids | index($id)) != null) | "| \(.name) | \(.version) | \(.license) |"' | LC_ALL=C sort -->
+
+| Crate | Version | License |
+|---|---|---|
+| aho-corasick | 1.1.5 | Unlicense OR MIT |
+| anyhow | 1.0.104 | MIT OR Apache-2.0 |
+| anymap3 | 1.1.0 | BlueOak-1.0.0 OR MIT OR Apache-2.0 |
+| bit-set | 0.11.1 | Apache-2.0 OR MIT |
+| bit-vec | 0.10.2 | Apache-2.0 OR MIT |
+| bitflags | 2.13.2 | MIT OR Apache-2.0 |
+| borsh | 1.8.1 | MIT OR Apache-2.0 |
+| byteorder | 1.5.0 | Unlicense OR MIT |
+| bytes | 1.12.1 | MIT |
+| cfg-if | 1.0.5 | MIT OR Apache-2.0 |
+| chacha20 | 0.10.2 | MIT OR Apache-2.0 |
+| cpufeatures | 0.3.1 | MIT OR Apache-2.0 |
+| crc32fast | 1.5.3 | MIT OR Apache-2.0 |
+| crossbeam-deque | 0.8.8 | MIT OR Apache-2.0 |
+| crossbeam-epoch | 0.9.21 | MIT OR Apache-2.0 |
+| crossbeam-utils | 0.8.23 | MIT OR Apache-2.0 |
+| crunchy | 0.2.4 | MIT |
+| downcast-rs | 2.0.2 | MIT OR Apache-2.0 |
+| dyn-clone | 1.0.20 | MIT OR Apache-2.0 |
+| dyn-hash | 1.0.0 | MIT OR Apache-2.0 |
+| either | 1.18.0 | MIT OR Apache-2.0 |
+| equivalent | 1.0.2 | Apache-2.0 OR MIT |
+| erased-serde | 0.4.11 | MIT OR Apache-2.0 |
+| errno | 0.3.14 | MIT OR Apache-2.0 |
+| fastrand | 2.5.0 | Apache-2.0 OR MIT |
+| filetime | 0.2.30 | MIT/Apache-2.0 |
+| flate2 | 1.1.10 | MIT OR Apache-2.0 |
+| foldhash | 0.2.0 | Zlib |
+| getrandom | 0.4.3 | MIT OR Apache-2.0 |
+| half | 2.7.1 | MIT OR Apache-2.0 |
+| hashbrown | 0.16.1 | MIT OR Apache-2.0 |
+| hashbrown | 0.17.1 | MIT OR Apache-2.0 |
+| indexmap | 2.14.2 | Apache-2.0 OR MIT |
+| inventory | 0.3.25 | MIT OR Apache-2.0 |
+| itertools | 0.15.0 | MIT OR Apache-2.0 |
+| itoa | 1.0.18 | MIT OR Apache-2.0 |
+| lazy_static | 1.5.1 | MIT OR Apache-2.0 |
+| libc | 0.2.189 | MIT OR Apache-2.0 |
+| libm | 0.2.16 | MIT |
+| linux-raw-sys | 0.12.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
+| lock_api | 0.4.14 | MIT OR Apache-2.0 |
+| log | 0.4.34 | MIT OR Apache-2.0 |
+| maplit | 1.0.2 | MIT/Apache-2.0 |
+| matrixmultiply | 0.3.11 | MIT/Apache-2.0 |
+| memchr | 2.8.3 | Unlicense OR MIT |
+| memmap2 | 0.9.11 | MIT OR Apache-2.0 |
+| metrics | 0.24.6 | MIT |
+| ndarray | 0.17.2 | MIT OR Apache-2.0 |
+| nom | 8.0.0 | MIT |
+| nom-language | 0.1.0 | MIT |
+| num-bigint | 0.4.8 | MIT OR Apache-2.0 |
+| num-complex | 0.4.6 | MIT OR Apache-2.0 |
+| num-integer | 0.1.47 | MIT OR Apache-2.0 |
+| num-rational | 0.4.2 | MIT OR Apache-2.0 |
+| num-traits | 0.2.19 | MIT OR Apache-2.0 |
+| once_cell | 1.21.4 | MIT OR Apache-2.0 |
+| parking_lot | 0.12.5 | MIT OR Apache-2.0 |
+| parking_lot_core | 0.9.12 | MIT OR Apache-2.0 |
+| portable-atomic | 1.15.0 | Apache-2.0 OR MIT |
+| portable-atomic-util | 0.2.8 | Apache-2.0 OR MIT |
+| primal-check | 0.3.4 | MIT OR Apache-2.0 |
+| prost | 0.14.6 | Apache-2.0 |
+| r-efi | 6.0.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later |
+| rand | 0.10.4 | MIT OR Apache-2.0 |
+| rand_core | 0.10.1 | MIT OR Apache-2.0 |
+| rand_distr | 0.6.0 | MIT OR Apache-2.0 |
+| rapidhash | 4.5.1 | MIT OR Apache-2.0 |
+| rawpointer | 0.2.1 | MIT/Apache-2.0 |
+| rayon | 1.12.0 | MIT OR Apache-2.0 |
+| rayon-core | 1.13.0 | MIT OR Apache-2.0 |
+| redox_syscall | 0.5.18 | MIT |
+| regex | 1.13.1 | MIT OR Apache-2.0 |
+| regex-automata | 0.4.18 | MIT OR Apache-2.0 |
+| regex-syntax | 0.8.11 | MIT OR Apache-2.0 |
+| rustfft | 6.4.1 | MIT OR Apache-2.0 |
+| rustix | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
+| same-file | 1.0.6 | Unlicense/MIT |
+| scopeguard | 1.2.0 | MIT OR Apache-2.0 |
+| serde | 1.0.229 | MIT OR Apache-2.0 |
+| serde_core | 1.0.229 | MIT OR Apache-2.0 |
+| serde_json | 1.0.151 | MIT OR Apache-2.0 |
+| simd-adler32 | 0.3.10 | MIT |
+| smallvec | 1.16.2 | MIT OR Apache-2.0 |
+| strength_reduce | 0.2.4 | MIT OR Apache-2.0 |
+| string-interner | 0.20.0 | MIT/Apache-2.0 |
+| tar | 0.4.46 | MIT OR Apache-2.0 |
+| tempfile | 3.27.0 | MIT OR Apache-2.0 |
+| tinyvec | 1.13.3 | Zlib OR Apache-2.0 OR MIT |
+| tract-core | 0.23.11 | MIT OR Apache-2.0 |
+| tract-data | 0.23.11 | MIT OR Apache-2.0 |
+| tract-extra | 0.23.11 | MIT OR Apache-2.0 |
+| tract-hir | 0.23.11 | MIT OR Apache-2.0 |
+| tract-linalg | 0.23.11 | MIT OR Apache-2.0 |
+| tract-nnef | 0.23.11 | MIT OR Apache-2.0 |
+| tract-onnx | 0.23.11 | MIT OR Apache-2.0 |
+| tract-onnx-opl | 0.23.11 | MIT OR Apache-2.0 |
+| transpose | 0.2.3 | MIT OR Apache-2.0 |
+| typed-path | 0.12.3 | MIT OR Apache-2.0 |
+| typeid | 1.0.3 | MIT OR Apache-2.0 |
+| unicode-normalization | 0.1.25 | MIT OR Apache-2.0 |
+| walkdir | 2.5.0 | Unlicense/MIT |
+| winapi-util | 0.1.11 | Unlicense OR MIT |
+| windows-link | 0.2.1 | MIT OR Apache-2.0 |
+| windows-sys | 0.61.2 | MIT OR Apache-2.0 |
+| xattr | 1.6.1 | MIT OR Apache-2.0 |
+| zerocopy | 0.8.59 | BSD-2-Clause OR Apache-2.0 OR MIT |
+| zip | 8.6.0 | MIT |
+| zlib-rs | 0.6.8 | Zlib |
+| zmij | 1.0.23 | MIT |

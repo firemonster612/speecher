@@ -46,7 +46,7 @@ public:
     // Prepares the current refiner, or the first after it that prepares, to
     // refine with refinement under settings: ends in ready() or exhausted(),
     // at once or later.
-    void prepare(const AppSettings &settings, const RefinementSettings &refinement);
+    void prepare(const AppSettings &settings, const RefinementSettings &refinement, const RefinementContext &context);
     // Passes the current refiner over and prepares from the next.
     void prepareNext(const AppSettings &settings, const RefinementSettings &refinement);
     // Nothing running reports back.
@@ -81,6 +81,7 @@ private:
     // What the walk under way prepares with.
     AppSettings m_settings;
     RefinementSettings m_refinement;
+    RefinementContext m_context;
     QPointer<TranscriptRefiner> m_refiner;
     // Moves on as a walk is cancelled or another starts. A handler of any
     // signal may do either, so the walk checks it after each one it emits and
