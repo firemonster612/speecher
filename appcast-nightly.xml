@@ -1,11 +1,11 @@
 <?xml version='1.0' encoding='utf-8'?>
-<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>Speecher nightly updates</title><link>https://github.com/firemonster612/speecher/releases</link><description>Speecher nightly updates</description><item><title>0.3.1-nightly.20261211+ge3491dd9</title><pubDate>Fri, 11 Dec 2026 01:19:45 +0000</pubDate><sparkle:version>901</sparkle:version><sparkle:shortVersionString>0.3.1-nightly.20261211+ge3491dd9</sparkle:shortVersionString><description><![CDATA[<pre>Version: 0.3.1-nightly.20261211+ge3491dd9
-Build number: 901
-Commit: e3491dd941210d822a9f5b839c2fb524f779f5af
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>Speecher nightly updates</title><link>https://github.com/firemonster612/speecher/releases</link><description>Speecher nightly updates</description><item><title>0.3.1-nightly.20261211+g8eadf7e9</title><pubDate>Fri, 11 Dec 2026 02:03:13 +0000</pubDate><sparkle:version>902</sparkle:version><sparkle:shortVersionString>0.3.1-nightly.20261211+g8eadf7e9</sparkle:shortVersionString><description><![CDATA[<pre>Version: 0.3.1-nightly.20261211+g8eadf7e9
+Build number: 902
+Commit: 8eadf7e94d889fa36f5a83d3e50bb7f27207c38e
 
 This Nightly Build is untested. Use the Stable Release unless you want the latest master build.
 
 Windows installer: Speecher-Setup-x64.exe
 
 Update channels: https://github.com/firemonster612/speecher#installation--updates
-</pre>]]></description><enclosure url="https://github.com/firemonster612/speecher/releases/download/nightly/speecher-build901.dmg" length="67727489" type="application/x-apple-diskimage" sparkle:edSignature="pCj1wXpSbv8cftaNZiyHzn0wShCCUkjiatGUuYG8uEsll2T0qFrYwJ88v4NHYesmeijTL0o9sI6Dw4Vqs6VaDA==" /></item></channel></rss>
+</pre>]]></description><enclosure url="https://github.com/firemonster612/speecher/releases/download/nightly/speecher-build902.dmg" length="67719388" type="application/x-apple-diskimage" sparkle:edSignature="fRZ3ga8W2I/nZl6cWWPeJ0a23serAV6MxWDGok1w2l6EdZ87EpvdL/UeaU1wi0HLYJVcOcPSyEpxeGno9WfXCw==" /></item></channel></rss>
