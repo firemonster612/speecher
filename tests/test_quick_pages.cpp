@@ -8203,6 +8203,58 @@ private slots:
         QCOMPARE(focusedEntry(), 0);
     }
 
+    // History builds, inside the click that opens it, only the rows that
+    // fill the view and the buffer past it: each row is laid out as the list
+    // builds it, so the list places it at the height it keeps. Placed as a
+    // short row, before its Columns had placed what they hold, a row had the
+    // list build five times as many.
+    void historyRowsHaveTheirOwnHeightAsTheListBuildsThem()
+    {
+        ApplicationController controller(true);
+        QVERIFY(seedLongLists(controller, QDateTime::currentDateTime()));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        letSettle();
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->go(QStringLiteral("history"));
+        // As the page opens, before the window lays anything out.
+        QQuickItem *view = nullptr;
+        for (QList<QQuickItem *> items{main->contentItem()}; !items.isEmpty();) {
+            QQuickItem *item = items.takeLast();
+            items += item->childItems();
+            if (item->objectName() == u"pageScroll" && item->inherits("QQuickListView") && item->isVisible()) {
+                view = item;
+            }
+        }
+        QVERIFY(view);
+        QHash<int, qreal> built;
+        for (QQuickItem *row : view->property("contentItem").value<QQuickItem *>()->childItems()) {
+            if (row->property("entry").isValid()) {
+                built.insert(row->property("index").toInt(), row->height());
+            }
+        }
+        QVERIFY(built.size() > 2);
+        letSettle();
+        // A day's first row takes its heading once the list has placed it.
+        int compared = 0;
+        for (auto at = built.cbegin(); at != built.cend(); ++at) {
+            QQuickItem *row = nullptr;
+            QMetaObject::invokeMethod(view, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, at.key()));
+            if (!row || row->property("firstOfDay").toBool()) {
+                continue;
+            }
+            QVERIFY2(qFuzzyCompare(row->height(), at.value()),
+                     qPrintable(QStringLiteral("row %1 was built %2 px tall and is %3").arg(at.key()).arg(at.value()).arg(row->height())));
+            ++compared;
+        }
+        QVERIFY(compared > 2);
+    }
+
     // A History row the list reuses shows nothing of the entry it showed
     // before: no Copy tick from a copy a moment ago, no hover look where the
     // pointer no longer is, and no colour of its app's badge, which eases

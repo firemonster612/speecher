@@ -43,6 +43,16 @@ void snapWithin(QQuickItem *item)
 
 } // namespace
 
+void Reuse::layOut(QQuickItem *row)
+{
+    for (QQuickItem *child : row->childItems()) {
+        layOut(child);
+    }
+    if (row->inherits("QQuickBasePositioner")) {
+        row->ensurePolished();
+    }
+}
+
 void Reuse::pooled(QQuickItem *row)
 {
     row->setVisible(false);
