@@ -86,6 +86,7 @@ inline const QString PauseShortcut = QStringLiteral("shortcuts/pauseDictation");
 inline const QString PasteAgainShortcut = QStringLiteral("shortcuts/pasteAgain");
 inline const QString RecordingShortcut = QStringLiteral("shortcuts/recording");
 inline const QString ShortcutActivationMode = QStringLiteral("shortcuts/activationMode");
+inline const QString ScreenLearning = QStringLiteral("vocabulary/screenLearning");
 inline const QString CorrectionLearningEnabled = QStringLiteral("vocabulary/correctionLearningEnabled");
 // Retired, as VocabularyEntries.
 inline const QString LearnedCorrections = QStringLiteral("vocabulary/learnedCorrections");

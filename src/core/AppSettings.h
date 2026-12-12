@@ -160,10 +160,10 @@ inline AnthropicAuthMode anthropicAuthModeFromName(const QString &name)
 // One Vocabulary Entry. A spelling (no replacement) is a term Speecher keeps
 // spelled its way: the speech service may hear it as a hint, and refinement
 // reads it. A replacement is a spoken phrase and the exact text written in
-// its place, snippets included. A Learned Correction is a replacement
-// Speecher added itself from the person's edits, source "learned", and keeps
-// what it was learned from. Any entry may be limited to some Writing
-// Profiles and some Apps; vocabularyEntryApplies is the one test.
+// its place, snippets included. A Learned Correction is a spelling or
+// replacement Speecher added from the person's edits. It keeps its evidence
+// and has source "learned". Any entry may be limited to some Writing Profiles
+// and Apps.
 struct VocabularyEntry {
     // A spelling's term, or a replacement's spoken phrase.
     QString term;
@@ -199,9 +199,7 @@ struct VocabularyEntry {
     qint64 lastObservedAtMs = 0;
 
     bool isReplacement() const { return !replacement.isEmpty(); }
-    // A Learned Correction. A spelling an older release learned keeps its
-    // source and is a spelling like any other.
-    bool isLearned() const { return isReplacement() && source == QStringLiteral("learned"); }
+    bool isLearned() const { return source == QStringLiteral("learned"); }
 
     bool operator==(const VocabularyEntry &other) const = default;
 };
@@ -536,6 +534,17 @@ struct RecordingSettings {
     bool operator==(const RecordingSettings &other) const = default;
 };
 
+struct ScreenLearningSettings {
+    bool enabled = false;
+    int seconds = 30;
+    QString provider = QStringLiteral("openai");
+    QString model = QStringLiteral("gpt-6-luna");
+    QString effort = QStringLiteral("none");
+    QStringList excludedApps;
+
+    bool operator==(const ScreenLearningSettings &) const = default;
+};
+
 // SettingsCodecs::fields() says which of these are stored. SettingsStore::edit
 // refuses a change to any other: a snapshot derives or detects those, or
 // their owner writes them. What one run chooses for itself travels apart
@@ -560,6 +569,7 @@ struct AppSettings {
     ShortcutActivationMode shortcutActivationMode = ShortcutActivationMode::Hybrid;
     QList<VocabularyEntry> vocabulary;
     bool correctionLearningEnabled = true;
+    ScreenLearningSettings screenLearning;
     HistorySettings history;
     RecordingSettings recording;
 };

@@ -197,6 +197,8 @@ struct RefinementContext {
     bool editSelection = false;
     QByteArray screenshotData;
     QString screenshotMediaType;
+    // JPEGs from the same observation, earliest first.
+    QList<QByteArray> learningFrames;
 
     bool hasScreenshot() const
     {

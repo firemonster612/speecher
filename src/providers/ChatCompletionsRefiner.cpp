@@ -4,6 +4,7 @@
 
 #include "core/EndpointUrl.h"
 #include "core/VocabularyLimit.h"
+#include "providers/ScreenCorrections.h"
 #include "providers/TranscriptRefinementPrompt.h"
 
 #include <QDebug>
@@ -108,19 +109,24 @@ void ChatCompletionsRefiner::refine(const QString &rawTranscript,
                                     const QString &refinementStyle,
                                     const RefinementContext &context)
 {
-    m_serverModel = endpointBase + QLatin1Char('\n') + model;
-    const bool smallModel = m_audience == Audience::SmallLocalModel;
-    const QString systemPrompt = smallModel ? compactRefinementSystemPrompt(refinementStyle, context)
-                                            : refinementSystemPrompt(refinementStyle, context);
+    const bool screenLearning = !context.learningFrames.isEmpty();
+    const bool smallModel = !screenLearning && m_audience == Audience::SmallLocalModel;
+    const QString systemPrompt = screenLearning ? screenCorrectionSystemPrompt()
+        : smallModel ? compactRefinementSystemPrompt(refinementStyle, context)
+                     : refinementSystemPrompt(refinementStyle, context);
     // A long list swamps a small model the way the full prompt does, so it
     // gets no more terms than the speech service.
     const QStringList sentVocabulary = smallModel ? VocabularyLimit::limited(vocabulary) : vocabulary;
-    m_buildRequest = [=](bool withReasoningFields) -> StreamingRefinement::Request {
+    const auto buildRequest = [=](bool withReasoningFields) -> StreamingRefinement::Request {
         QNetworkRequest request = endpointRequest(QUrl(withoutTrailingSlashes(endpointBase) + QStringLiteral("/chat/completions")));
         request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
         if (!apiKey.isEmpty()) {
             request.setRawHeader("Authorization", "Bearer " + apiKey.toUtf8());
         }
+        const QJsonValue content = screenLearning
+            ? QJsonValue(screenCorrectionContent(rawTranscript, vocabulary, context.learningFrames,
+                                                 ScreenImageFormat::ChatCompletions))
+            : QJsonValue(transcriptRefinementUserMessage(rawTranscript, sentVocabulary, context));
         QJsonObject body{
             {QStringLiteral("model"), model},
             {QStringLiteral("stream"), true},
@@ -128,8 +134,7 @@ void ChatCompletionsRefiner::refine(const QString &rawTranscript,
                 QJsonObject{{QStringLiteral("role"), QStringLiteral("system")},
                             {QStringLiteral("content"), systemPrompt}},
                 QJsonObject{{QStringLiteral("role"), QStringLiteral("user")},
-                            {QStringLiteral("content"), transcriptRefinementUserMessage(
-                                 rawTranscript, sentVocabulary, context)}},
+                            {QStringLiteral("content"), content}},
             }},
         };
         if (smallModel) {
@@ -145,6 +150,14 @@ void ChatCompletionsRefiner::refine(const QString &rawTranscript,
         }
         return {request, QJsonDocument(body).toJson(QJsonDocument::Compact)};
     };
+    if (screenLearning) {
+        m_buildRequest = {};
+        m_sentReasoningFields = false;
+        m_stream.start(buildRequest, {}, StreamingRefinement::Input::ScreenLearning);
+        return;
+    }
+    m_serverModel = endpointBase + QLatin1Char('\n') + model;
+    m_buildRequest = buildRequest;
     post(!m_rejectsReasoningFields.contains(m_serverModel));
 }
 

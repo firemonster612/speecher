@@ -1,18 +1,20 @@
 #include "app/TrayIcon.h"
 
 #include "app/ApplicationController.h"
+#include "app/ScreenLearning.h"
 #include "dictation/DictationTypes.h"
 #include "recording/RecordingPresentation.h"
 #include "recording/RecordingSession.h"
 
 #include <QAction>
 #include <QIcon>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPixmap>
 #include <QSystemTrayIcon>
 #ifdef Q_OS_WIN
 #include "platform/win/WinBroadcasts.h"
 
-#include <QPainter>
-#include <QPixmap>
 #include <QSettings>
 #endif
 
@@ -77,6 +79,26 @@ QIcon trayIcon(bool listening, bool recording)
 }
 #endif
 
+QIcon withWatchingEye(const QIcon &icon)
+{
+    QPixmap pixmap(48, 48);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    icon.paint(&painter, pixmap.rect());
+    painter.setRenderHint(QPainter::Antialiasing);
+    QPainterPath eye;
+    eye.moveTo(20, 37);
+    eye.cubicTo(27, 24, 39, 24, 46, 37);
+    eye.cubicTo(39, 50, 27, 50, 20, 37);
+    painter.setPen(QPen(Qt::black, 2.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter.setBrush(Qt::white);
+    painter.drawPath(eye);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(Qt::black);
+    painter.drawEllipse(QPoint(33, 37), 5, 5);
+    return QIcon(pixmap);
+}
+
 } // namespace
 
 TrayIcon::TrayIcon(ApplicationController *controller, QObject *parent)
@@ -96,6 +118,12 @@ TrayIcon::TrayIcon(ApplicationController *controller, QObject *parent)
     pasteAgain->setObjectName(QStringLiteral("trayPasteAgain"));
     m_recordingAction = m_menu.addAction(QString(), controller, &ApplicationController::toggleRecording);
     m_recordingAction->setObjectName(QStringLiteral("trayToggleRecording"));
+    m_cancelLearning = m_menu.addAction(QStringLiteral("Cancel learning from this paste"),
+                                       controller->screenLearning(), &ScreenLearning::cancel);
+    m_cancelLearning->setObjectName(QStringLiteral("trayCancelLearning"));
+    connect(controller->screenLearning(), &ScreenLearning::changed, this, [this, controller] {
+        applyState(controller->dictationState());
+    });
     // Offered while there is something to paste again.
     connect(&m_menu, &QMenu::aboutToShow, pasteAgain,
             [pasteAgain, controller] { pasteAgain->setEnabled(!controller->pasteAgainText().isEmpty()); });
@@ -159,7 +187,10 @@ void TrayIcon::applyState(DictationState state)
         recording ? m_recordingClock.start() : m_recordingClock.stop();
     }
     m_tray->setToolTip(trayToolTip(listening, recording ? recordingElapsedText(elapsedMs) : QString()));
-    m_tray->setIcon(trayIcon(listening, recording));
+    const bool watching = m_controller->screenLearning()->watching();
+    m_cancelLearning->setVisible(watching);
+    const QIcon icon = trayIcon(listening, recording);
+    m_tray->setIcon(watching ? withWatchingEye(icon) : icon);
 }
 
 void TrayIcon::showMessage(const QString &title, const QString &message, std::function<void()> clicked)

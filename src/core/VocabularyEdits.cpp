@@ -69,10 +69,13 @@ EditRefusal check(VocabularyEntry &entry, qsizetype self, const AppSettings &set
     if (entry.term.isEmpty()) {
         return EditRefusal::Blank;
     }
-    // A Learned Correction keeps text to write; emptied, it would turn into
+    // A learned replacement with no text to write would turn into
     // a spelling of what was misheard.
-    if (self >= 0 && settings.vocabulary.at(self).isLearned() && !entry.isReplacement()) {
-        return EditRefusal::Incomplete;
+    if (self >= 0 && !entry.isReplacement()) {
+        const VocabularyEntry &previous = settings.vocabulary.at(self);
+        if (previous.isLearned() && previous.isReplacement()) {
+            return EditRefusal::Incomplete;
+        }
     }
     if (entry.isReplacement() && !BindingProcessor::validateRules({{entry.term, entry.replacement}}).ok()) {
         return EditRefusal::Blank;
@@ -150,6 +153,14 @@ SettingsEdit keepVocabularyLimitsOf(AppSettings &settings, const AppEntry &remov
             ids.append(match.value);
         }
     }
+    // Keep an excluded app excluded by its desktop IDs after its custom
+    // settings are removed. Undo must leave later exclusion edits alone.
+    auto &excluded = settings.screenLearning.excludedApps;
+    const QStringList previous = excluded;
+    if (!ids.isEmpty() && excluded.removeAll(removed.id)) {
+        excluded += ids;
+        excluded.removeDuplicates();
+    }
     // Each rewritten entry's limits before and after, by its id.
     QHash<QString, std::pair<QStringList, QStringList>> rewritten;
     for (VocabularyEntry &entry : settings.vocabulary) {
@@ -167,7 +178,10 @@ SettingsEdit keepVocabularyLimitsOf(AppSettings &settings, const AppEntry &remov
             rewritten.insert(entry.id, {before, entry.apps});
         }
     }
-    return [rewritten](AppSettings &draft) {
+    return [rewritten, previous, excluded](AppSettings &draft) {
+        if (draft.screenLearning.excludedApps == excluded) {
+            draft.screenLearning.excludedApps = previous;
+        }
         for (VocabularyEntry &entry : draft.vocabulary) {
             const auto limits = rewritten.constFind(entry.id);
             // Limits changed since are the person's, and stay.

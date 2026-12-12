@@ -48,7 +48,7 @@ public:
     // "ultrafast", or is empty for standard speed. A tier the provider refused
     // this session is skipped; the other tiers are still asked for.
     // Silence is a valid audio result. Only retry audio on explicit tier rejection.
-    enum class Input { Text, Audio };
+    enum class Input { Text, Audio, ScreenLearning };
     void start(BuildRequest buildRequest, const QString &fastTier, Input input = Input::Text);
     void cancel();
 

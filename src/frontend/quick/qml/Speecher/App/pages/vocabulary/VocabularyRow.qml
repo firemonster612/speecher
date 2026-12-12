@@ -4,11 +4,10 @@ import Speecher.Theme
 import Speecher.Controls
 import Speecher.Backend
 import Speecher.Wording
-import Speecher.App
 
 // One Vocabulary Entry in the list. A spelling shows its term, with a small
 // mic when it is a key term; a replacement its phrase and the text it
-// becomes; a Learned Correction is marked like a proof, the words heard
+// becomes; a learned replacement is marked like a proof, the words heard
 // struck through and the words written in blue pencil. Under it, a
 // spelling's context or a correction's evidence; at its end, where it is
 // limited to, whether it is off, and a spelling's uses. A search or a link
@@ -22,6 +21,7 @@ ListRow {
 
     readonly property var t: Schema.vocabulary.t
     readonly property bool replacement: entry.kind === "replacement"
+    readonly property bool proof: replacement && !!entry.learned
 
     objectName: "vocab:" + (entry.id || "")
     clickable: true
@@ -38,7 +38,7 @@ ListRow {
         Row {
             width: parent.width
             spacing: 7
-            visible: !row.entry.learned
+            visible: !row.proof
             Txt {
                 id: said
                 anchors.verticalCenter: parent.verticalCenter
@@ -77,10 +77,9 @@ ListRow {
                 elide: Text.ElideRight
             }
         }
-        // Built for the first Learned Correction the row shows.
         Deferred {
-            when: !!row.entry.learned
-            visible: !!row.entry.learned
+            when: row.proof
+            visible: row.proof
             sourceComponent: DiffText {
                 objectName: "vocabularyProof"
                 segments: [{ kind: "removed", text: row.entry.term || "" }, { kind: "same", text: " " },

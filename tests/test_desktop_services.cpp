@@ -86,7 +86,7 @@ private:
             target.captured(1), target.captured(2), target.captured(3), QStringLiteral("reportWindow"));
         report << QStringLiteral("konsole") << QStringLiteral("konsole") << QStringLiteral("Shell")
                << QStringLiteral("4242") << QStringLiteral("{window-%1}").arg(m_runs)
-               << QStringLiteral("org.kde.konsole");
+               << QStringLiteral("org.kde.konsole") << QStringLiteral("-24,8,900,450");
         if (target.hasCaptured(4)) {
             report << target.captured(4);
         }
@@ -196,6 +196,7 @@ private slots:
         QCOMPARE(window->resourceClass, QStringLiteral("konsole"));
         QCOMPARE(window->desktopFileName, QStringLiteral("org.kde.konsole"));
         QCOMPARE(window->internalId, QStringLiteral("{window-1}"));
+        QCOMPARE(window->geometry, QRect(-24, 8, 900, 450));
         QVERIFY(QFile::exists(runtime.filePath(QStringLiteral("speecher-kwin-active-window.js"))));
     }
 

@@ -36,8 +36,8 @@ struct InsertionBaseline {
                 QObject *context,
                 std::function<void(bool shown)> done) const;
 
-    // The inserted span pinned by the text around it, or nothing when either
-    // side has too little context to find the span again once edited.
+    // The inserted span anchored by nearby text or field edges. Selection
+    // edits are not observations of a new dictation.
     std::optional<CorrectionWindow> correctionWindow(const Target &target,
                                                      const QString &plainText) const;
 };

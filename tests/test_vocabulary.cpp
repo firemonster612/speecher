@@ -6,6 +6,7 @@
 #include "core/SettingsStore.h"
 #include "core/VocabularyEdits.h"
 #include "core/VocabularyScope.h"
+#include "core/settings/CorrectionSettingsCodec.h"
 #include "core/settings/SettingsKeys.h"
 #include "core/settings/VocabularyMigration.h"
 #include "core/settings/VocabularySettingsCodec.h"
@@ -44,6 +45,152 @@ class VocabularyTests : public QObject {
     Q_OBJECT
 
 private slots:
+    void strongEvidenceLearnsAnEditableGlobalSpelling()
+    {
+        QTemporaryDir directory;
+        QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+        const CorrectionEvidence evidence{QStringLiteral("speaker"), QStringLiteral("Speecher"), 0.9};
+        QVERIFY(CorrectionSettingsCodec::recordEvidence(settings, evidence, QStringLiteral("slack")));
+
+        AppSettings draft;
+        draft.vocabulary = VocabularySettingsCodec::load(settings);
+        QCOMPARE(draft.vocabulary.size(), 1);
+        const VocabularyEntry spelling = draft.vocabulary.first();
+        QCOMPARE(spelling.term, QStringLiteral("Speecher"));
+        QVERIFY(spelling.isLearned());
+        QVERIFY(!spelling.isReplacement());
+        QVERIFY(spelling.enabled);
+        QVERIFY(spelling.apps.isEmpty());
+        QCOMPARE(spelling.evidenceCount, 1);
+
+        VocabularyScope otherApp;
+        otherApp.writingProfile = WritingProfile::Personal;
+        otherApp.target.applicationId = QStringLiteral("browser");
+        QCOMPARE(speechVocabulary(draft.vocabulary, otherApp), QStringList{QStringLiteral("Speecher")});
+        QHash<QString, QString> contexts;
+        QCOMPARE(refinementVocabulary(draft.vocabulary, otherApp, {}, contexts),
+                 QStringList{QStringLiteral("Speecher")});
+        QVERIFY(replacementRules(draft.vocabulary, otherApp, {}).isEmpty());
+
+        QCOMPARE(editVocabularyEntry(draft, spelling.id, [](VocabularyEntry &entry) {
+            entry.term = QStringLiteral("Speecher CLI");
+            entry.enabled = false;
+        }), EditRefusal::None);
+        VocabularySettingsCodec::store(settings, draft.vocabulary);
+        const auto edited = VocabularySettingsCodec::load(settings);
+        QCOMPARE(edited.first().id, spelling.id);
+        QCOMPARE(edited.first().term, QStringLiteral("Speecher CLI"));
+        QCOMPARE(edited.first().evidenceCount, 1);
+        QVERIFY(edited.first().isLearned());
+        QVERIFY(speechVocabulary(edited, otherApp).isEmpty());
+        QVERIFY(refinementVocabulary(edited, otherApp, {}, contexts).isEmpty());
+    }
+
+    void automaticEvidenceNeedsThreeMatchingEditsInOneAppToReplace()
+    {
+        QTemporaryDir directory;
+        QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+        const QString editor = QStringLiteral("editor");
+        const QString browser = QStringLiteral("browser");
+        const CorrectionEvidence evidence{QStringLiteral("githab"), QStringLiteral("GitHub"), 0.65, true};
+        const VocabularyScope inEditor{WritingProfile::Personal, {.applicationId = editor}, {}};
+        const VocabularyScope inBrowser{WritingProfile::Personal, {.applicationId = browser}, {}};
+        QVERIFY(!CorrectionSettingsCodec::recordEvidence(settings, evidence, editor));
+        QVERIFY(CorrectionSettingsCodec::recordEvidence(settings, evidence, browser));
+        QVERIFY(CorrectionSettingsCodec::recordEvidence(settings, evidence, editor));
+        auto entries = VocabularySettingsCodec::load(settings);
+        QCOMPARE(entries.size(), 1);
+        QCOMPARE(entries.first().term, QStringLiteral("GitHub"));
+        QVERIFY(replacementRules(entries, inEditor, {}).isEmpty());
+
+        QVERIFY(CorrectionSettingsCodec::recordEvidence(settings, evidence, editor));
+        entries = VocabularySettingsCodec::load(settings);
+        QCOMPARE(entries.size(), 2);
+        const auto rules = replacementRules(entries, inEditor, {});
+        QCOMPARE(rules, (QList<BindingRule>{{QStringLiteral("githab"), QStringLiteral("GitHub")}}));
+        QCOMPARE(BindingProcessor::process(QStringLiteral("open githab and githab2"), rules).boundText,
+                 QStringLiteral("open GitHub and githab2"));
+        QVERIFY(replacementRules(entries, inBrowser, {}).isEmpty());
+        QVERIFY(replacementRules(entries, {}, {}).isEmpty());
+        QVERIFY(CorrectionSettingsCodec::recordEvidence(settings, evidence, browser));
+        QVERIFY(replacementRules(VocabularySettingsCodec::load(settings), inBrowser, {}).isEmpty());
+        QVERIFY(CorrectionSettingsCodec::recordEvidence(settings, evidence, browser));
+        QCOMPARE(replacementRules(VocabularySettingsCodec::load(settings), inBrowser, {}), rules);
+    }
+
+    void repeatedLettersInShortNamesDoNotCreateDuplicates()
+    {
+        QTemporaryDir directory;
+        QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+        const auto learn = [&](const QString &term) {
+            return CorrectionSettingsCodec::recordEvidence(settings, {QStringLiteral("fox"), term, 0.97}, QStringLiteral("editor"));
+        };
+        QVERIFY(learn(QStringLiteral("Foxx")));
+        QVERIFY(!learn(QStringLiteral("Foxxx")));
+        QVERIFY(learn(QStringLiteral("FoxPro")));
+        QCOMPARE(VocabularySettingsCodec::load(settings).size(), 2);
+    }
+
+    void automaticEvidenceLeavesExistingSpellingsAlone()
+    {
+        QTemporaryDir directory;
+        QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+        auto manual = manualTerms({QStringLiteral("Speecher"), QStringLiteral("Git"),
+                                   QStringLiteral("React"), QStringLiteral("C")});
+        manual.first().enabled = false;
+        manual.first().context = QStringLiteral("the dictation app");
+        VocabularySettingsCodec::store(settings, manual);
+        const auto before = VocabularySettingsCodec::load(settings);
+        const QString app = QStringLiteral("editor");
+
+        for (const QString &variant : {QStringLiteral("SPEECHER"), QStringLiteral("Speech er"),
+                                       QString::fromUtf8("Speecher’s"), QStringLiteral("Speecherr")}) {
+            QVERIFY(!CorrectionSettingsCodec::recordEvidence(settings, {QStringLiteral("speaker"), variant, 0.99}, app));
+        }
+        QCOMPARE(VocabularySettingsCodec::load(settings), before);
+        QVERIFY(CorrectionSettingsCodec::recordEvidence(settings, {QStringLiteral("get hub"), QStringLiteral("GitHub"), 0.99}, app));
+        QVERIFY(CorrectionSettingsCodec::recordEvidence(settings, {QStringLiteral("react native"), QStringLiteral("React Native"), 0.99}, app));
+        QVERIFY(CorrectionSettingsCodec::recordEvidence(settings, {QStringLiteral("cee plus plus"), QStringLiteral("C++"), 0.99}, app));
+        QCOMPARE(VocabularySettingsCodec::load(settings).size(), 7);
+    }
+
+    void automaticEvidenceAvoidsAmbiguousAndCompetingReplacements()
+    {
+        QTemporaryDir directory;
+        QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+        const QString app = QStringLiteral("editor");
+        auto manual = test::replacementEntry(QStringLiteral("GITHAB"), QStringLiteral("Custom text"));
+        manual.enabled = false;
+        VocabularySettingsCodec::store(settings, {manual});
+        const auto existing = VocabularySettingsCodec::load(settings).first();
+
+        for (int i = 0; i < 3; ++i) {
+            QVERIFY(CorrectionSettingsCodec::recordEvidence(settings,
+                {QStringLiteral("speaker"), QStringLiteral("Speecher"), 0.99, true}, app));
+            QVERIFY(CorrectionSettingsCodec::recordEvidence(settings,
+                {QStringLiteral("githab"), QStringLiteral("GitHub"), 0.99, true}, app));
+        }
+        const auto entries = VocabularySettingsCodec::load(settings);
+        QCOMPARE(entries.size(), 3);
+        QCOMPARE(entries.last(), existing);
+        QVERIFY(replacementRules(entries, {WritingProfile::Personal, {.applicationId = app}, {}}, {}).isEmpty());
+    }
+
+    void automaticEvidenceKeepsRecentPendingEdits()
+    {
+        QTemporaryDir directory;
+        QSettings settings(directory.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+        const auto evidence = [](int index) {
+            return CorrectionEvidence{QStringLiteral("spoken %1").arg(index), QStringLiteral("Project%1").arg(index), 0.65};
+        };
+        for (int i = 0; i < 150; ++i) {
+            QVERIFY(!CorrectionSettingsCodec::recordEvidence(settings, evidence(i), {}));
+        }
+        QVERIFY(!CorrectionSettingsCodec::recordEvidence(settings, evidence(0), {}));
+        QVERIFY(CorrectionSettingsCodec::recordEvidence(settings, evidence(149), {}));
+        QCOMPARE(VocabularySettingsCodec::load(settings).first().term, QStringLiteral("Project149"));
+    }
+
     void vocabularyLimits()
     {
         QCOMPARE(VocabularyLimit::tokenCount(QStringLiteral("Deepgram Nova 3")), 3);
@@ -601,9 +748,12 @@ private slots:
                                      [](VocabularyEntry &entry) { entry.replacement = QStringLiteral("12345"); }),
                  EditRefusal::None);
 
+        settings.screenLearning.excludedApps = {QStringLiteral("app:slack")};
         const SettingsEdit undoSlack = removeApp(settings, QStringLiteral("app:slack"));
         QCOMPARE(settings.vocabulary.at(1).apps, QStringList{QStringLiteral("com.slack.Slack")});
+        QCOMPARE(settings.screenLearning.excludedApps, QStringList{QStringLiteral("com.slack.Slack")});
         undoSlack(settings);
+        QCOMPARE(settings.screenLearning.excludedApps, QStringList{QStringLiteral("app:slack")});
         undoBank(settings);
         QCOMPARE(settings.apps.apps.size(), 2);
         QCOMPARE(settings.vocabulary, before);

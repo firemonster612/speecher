@@ -9,6 +9,7 @@
 #include "app/NetworkReachability.h"
 #include "app/PasteAgain.h"
 #include "app/ProviderAvailability.h"
+#include "app/ScreenLearning.h"
 #include "app/ProviderSetup.h"
 #include "app/ShortcutGesture.h"
 #include "app/ShortcutSuspendingDelivery.h"
@@ -184,13 +185,7 @@ ApplicationController::ApplicationController(bool popupOnly,
     connect(m_localModels, &LocalModelStore::downloadFinished,
             this, &ApplicationController::notifyModelReady);
     TargetProvider *targetProvider = m_targetProvider = m_platform->createTargetProvider(this);
-    targetProvider->setCorrectionObservationEnabled(m_settings->dictationSnapshot().correctionLearningEnabled);
-    connect(m_settings,
-            &SettingsStore::correctionLearningEnabledChanged,
-            targetProvider,
-            [targetProvider](bool enabled) {
-                targetProvider->setCorrectionObservationEnabled(enabled);
-            });
+    m_screenLearning = new ScreenLearning(*m_settings, *m_providers, *targetProvider, this);
     connect(targetProvider,
             &TargetProvider::correctionObserved,
             this,
@@ -213,6 +208,7 @@ ApplicationController::ApplicationController(bool popupOnly,
                                          this),
                                      m_providers,
                                      this);
+    connect(m_session, &DictationSession::pasted, m_screenLearning, &ScreenLearning::observe);
     // Paste Again delivers through its own adapter, since the session counts
     // the answers of its own.
     m_pasteAgain = new PasteAgain(*m_settings, targetProvider,
@@ -311,6 +307,7 @@ ApplicationController::ApplicationController(bool popupOnly,
     // delivery first, then (while History keeps it) its entry.
     connect(m_session, &DictationSession::stateChanged, this, [this] {
         if (m_session->state() == DictationState::Starting) {
+            m_screenLearning->finish();
             forgetLastRecord();
         }
     });

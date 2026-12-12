@@ -472,20 +472,25 @@ private slots:
                                                                 QStringLiteral("slack")));
         QCOMPARE(changed.count(), 1);
         const QVariantMap learned = library.vocabulary().first().toMap();
-        QCOMPARE(learned.value(QStringLiteral("replacement")).toString(), QStringLiteral("Speecher"));
+        QCOMPARE(learned.value(QStringLiteral("kind")).toString(), QStringLiteral("spelling"));
+        QCOMPARE(learned.value(QStringLiteral("term")).toString(), QStringLiteral("Speecher"));
+        QVERIFY(learned.value(QStringLiteral("replacement")).toString().isEmpty());
         QVERIFY(learned.value(QStringLiteral("learned")).toBool());
-        QCOMPARE(learned.value(QStringLiteral("apps")).toStringList(), QStringList{QStringLiteral("slack")});
+        QVERIFY(learned.value(QStringLiteral("apps")).toStringList().isEmpty());
         QCOMPARE(learned.value(QStringLiteral("evidence")).toInt(), 1);
 
         const QString id = learned.value(QStringLiteral("id")).toString();
-        QCOMPARE(library.update(QStringLiteral("vocabulary"), id, {{QStringLiteral("enabled"), false}}), saved);
+        QCOMPARE(library.update(QStringLiteral("vocabulary"), id,
+                                {{QStringLiteral("term"), QStringLiteral("Speecher CLI")},
+                                 {QStringLiteral("replacement"), QString()}, {QStringLiteral("enabled"), false}}),
+                 saved);
         QVERIFY(!SettingsStore().dictationSnapshot().vocabulary.first().enabled);
 
         const int undo = library.undoLastCorrection();
         QVERIFY(SettingsStore().dictationSnapshot().vocabulary.isEmpty());
         QCOMPARE(library.undoLastCorrection(), -1);
         library.undo(undo);
-        QCOMPARE(SettingsStore().dictationSnapshot().vocabulary.first().term, QStringLiteral("speaker"));
+        QCOMPARE(SettingsStore().dictationSnapshot().vocabulary.first().term, QStringLiteral("Speecher CLI"));
     }
 
     // A correction's words, and how widely it applies, can be changed by

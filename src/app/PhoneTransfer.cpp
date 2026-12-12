@@ -107,7 +107,7 @@ QList<VocabularyEntry> phoneTerms(const AppSettings &settings)
     QList<VocabularyEntry> terms;
     std::copy_if(settings.vocabulary.cbegin(), settings.vocabulary.cend(), std::back_inserter(terms),
                  [](const VocabularyEntry &entry) {
-                     return !entry.isReplacement() && entry.enabled && entry.apps.isEmpty();
+                     return !entry.isReplacement() && !entry.isLearned() && entry.enabled && entry.apps.isEmpty();
                  });
     return terms;
 }

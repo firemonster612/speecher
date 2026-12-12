@@ -2,6 +2,7 @@
 
 #include <QList>
 #include <QObject>
+#include <QRect>
 #include <QString>
 #include <QTimer>
 
@@ -22,6 +23,7 @@ struct KWinWindowInfo {
     // compositor does not expose it, which is what the caller falls back from.
     QString internalId;
     qint64 processId = 0;
+    QRect geometry;
 };
 
 // Asks KWin which window is active. Accessibility is the primary way Speecher
@@ -56,6 +58,7 @@ public slots:
                                    const QString &processId,
                                    const QString &internalId,
                                    const QString &desktopFileName,
+                                   const QString &geometry,
                                    const QString &probe);
 
 private:

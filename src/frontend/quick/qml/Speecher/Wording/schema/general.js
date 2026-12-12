@@ -126,7 +126,7 @@ var rows = [
       keywords: "privacy context nearby text cursor screenshot screen share send cloud refinement" },
     { id: "privacyLearnedCorrections", page: "privacy", section: "Also kept, whatever the choice above", kind: "custom",
       label: "Learning from your edits",
-      help: "Corrections keep the words you fixed and the app you fixed them in.",
+      help: "Speecher keeps learned spellings in Vocabulary, even when History is off.",
       keywords: "privacy learned corrections edits watch learn vocabulary" },
     // Held by the daemon, not saved, so there is nothing to set.
     { id: "privacyLastText", page: "privacy", section: "Also kept, whatever the choice above", kind: "custom",

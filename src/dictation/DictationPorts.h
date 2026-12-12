@@ -10,6 +10,7 @@
 
 #include <QList>
 #include <QObject>
+#include <QRect>
 #include <QStringList>
 #include <QTimer>
 
@@ -156,6 +157,13 @@ public:
     {
         Q_UNUSED(context);
         done(stillFocused(target) ? FocusMatch::Same : FocusMatch::Different);
+    }
+    // After delivery, edits have changed the text and caret. A missing
+    // rectangle means focus is known but the window bounds are not.
+    virtual void observationFocus(const Target &target, QObject *context,
+                                  std::function<void(bool, QRect)> done)
+    {
+        focusMatch(target, context, [done](FocusMatch match) { done(match == FocusMatch::Same, {}); });
     }
     virtual bool canInsertText(const Target &target)
     {

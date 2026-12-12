@@ -176,6 +176,7 @@ if(SPEECHER_RELEASE_BUILD)
   pkg_check_modules(XEXT REQUIRED IMPORTED_TARGET xext)
   # System audio capture reads the default output's monitor source.
   pkg_check_modules(PULSE REQUIRED IMPORTED_TARGET libpulse)
+  pkg_check_modules(PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)
   # Echo cancellation takes system audio out of a Recording's microphone.
   pkg_check_modules(WEBRTC_APM REQUIRED IMPORTED_TARGET webrtc-audio-processing-1)
   pkg_get_variable(WAYLAND_PROTOCOLS_DATA_DIR wayland-protocols pkgdatadir)
@@ -191,6 +192,7 @@ if(PkgConfig_FOUND AND NOT SPEECHER_RELEASE_BUILD)
   pkg_check_modules(XI QUIET IMPORTED_TARGET xi)
   pkg_check_modules(XEXT QUIET IMPORTED_TARGET xext)
   pkg_check_modules(PULSE QUIET IMPORTED_TARGET libpulse)
+  pkg_check_modules(PIPEWIRE QUIET IMPORTED_TARGET libpipewire-0.3)
   pkg_check_modules(WEBRTC_APM QUIET IMPORTED_TARGET webrtc-audio-processing-1)
   pkg_get_variable(WAYLAND_PROTOCOLS_DATA_DIR wayland-protocols pkgdatadir)
 endif()
@@ -438,6 +440,7 @@ set(SPEECHER_PROVIDER_SOURCES
   src/providers/LocalModelStore.cpp
   src/providers/OpenAiAuthProvider.cpp
   src/providers/OpenAiRefiner.cpp
+  src/providers/ScreenCorrections.cpp
   src/providers/OpenAiTranscriptRefiner.cpp
   src/providers/TranscriptRefinementPrompt.cpp
 )
@@ -489,6 +492,7 @@ set(SPEECHER_PROVIDER_HEADERS
   src/providers/LocalModelStore.h
   src/providers/OpenAiAuthProvider.h
   src/providers/OpenAiRefiner.h
+  src/providers/ScreenCorrections.h
   src/providers/OpenAiTranscriptRefiner.h
   src/providers/TranscriptRefinementPrompt.h
   src/providers/WebSocketClose.h
@@ -500,6 +504,7 @@ set(SPEECHER_PLATFORM_SOURCES
   src/output/QtClipboardDelivery.cpp
   src/output/TextDelivery.cpp
   src/platform/CorrectionDiff.cpp
+  src/platform/LearningCapture.cpp
   src/platform/InsertionBaseline.cpp
   src/platform/HotKeyShortcutBinder.cpp
   src/platform/RoutingShortcutBinder.cpp
@@ -527,6 +532,7 @@ set(SPEECHER_PLATFORM_HEADERS
   src/platform/MicrophoneAccess.h
   src/platform/SessionKeyGrab.h
   src/platform/CorrectionDiff.h
+  src/platform/LearningCapture.h
   src/platform/InsertionBaseline.h
   src/platform/FallbackPopupPositioner.h
   src/platform/GlobalShortcutBinder.h
@@ -696,6 +702,8 @@ set(SPEECHER_APP_SOURCES
   src/app/HistoryKeeper.cpp
   src/app/PasteAgain.cpp
   src/app/RefineAgain.cpp
+  src/app/LearningFrames.cpp
+  src/app/ScreenLearning.cpp
   src/app/ProviderAvailability.cpp
   src/app/CliClient.cpp
   src/app/CommandLine.cpp
@@ -739,6 +747,8 @@ set(SPEECHER_APP_HEADERS
   src/app/HistoryKeeper.h
   src/app/PasteAgain.h
   src/app/RefineAgain.h
+  src/app/LearningFrames.h
+  src/app/ScreenLearning.h
   src/app/ProviderAvailability.h
   src/app/MicrophoneTest.h
   src/app/CliClient.h
@@ -1077,6 +1087,10 @@ if(UNIX AND NOT APPLE)
   if(X11_FOUND AND XI_FOUND AND XEXT_FOUND)
     target_compile_definitions(speecher_platform PUBLIC SPEECHER_WITH_X11=1)
     target_link_libraries(speecher_platform PUBLIC PkgConfig::X11 PkgConfig::XI PkgConfig::XEXT)
+  endif()
+  if(PIPEWIRE_FOUND)
+    target_compile_definitions(speecher_platform PUBLIC SPEECHER_WITH_PIPEWIRE=1)
+    target_link_libraries(speecher_platform PRIVATE PkgConfig::PIPEWIRE)
   endif()
   # libpulse: system audio capture, only where the dev files exist.
   if(PULSE_FOUND)
@@ -1585,6 +1599,7 @@ message(STATUS "  Qt WebSockets: ${Qt6WebSockets_FOUND}")
 message(STATUS "  GPT-Live (speecher live): ${SPEECHER_WITH_GPT_LIVE}")
 message(STATUS "  QtKeychain: ${Qt6Keychain_FOUND}")
 message(STATUS "  AT-SPI: ${ATSPI_FOUND}")
+message(STATUS "  PipeWire (screen learning): ${PIPEWIRE_FOUND}")
 message(STATUS "  libpulse (system audio): ${PULSE_FOUND}")
 message(STATUS "  webrtc-audio-processing-1 (echo cancellation): ${WEBRTC_APM_FOUND}")
 message(STATUS "  Wayland helper: ${WAYLAND_CLIENT_FOUND}/${WAYLAND_SCANNER_EXECUTABLE}")

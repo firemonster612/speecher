@@ -419,14 +419,15 @@ void QuickInsights::refreshCorrections()
     });
     QVariantList recent;
     for (const VocabularyEntry &correction : learned.mid(0, 3)) {
-        recent.append(QVariantMap{{QStringLiteral("heard"), correction.term},
-                                  {QStringLiteral("fixed"), correction.replacement}});
+        const bool replacement = correction.isReplacement();
+        recent.append(QVariantMap{{QStringLiteral("heard"), replacement ? correction.term : QString()},
+                                  {QStringLiteral("fixed"), replacement ? correction.replacement : correction.term}});
     }
     const QVariantMap corrections = {
         {QStringLiteral("count"), int(learned.size())},
         {QStringLiteral("learning"), settings.correctionLearningEnabled},
         {QStringLiteral("accessible"),
-         !m_controller->accessibility()->supported() || m_controller->accessibility()->enabled()},
+         settings.screenLearning.enabled || !m_controller->accessibility()->supported() || m_controller->accessibility()->enabled()},
         {QStringLiteral("recent"), recent},
     };
     // Every settings save comes here.

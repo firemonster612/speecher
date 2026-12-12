@@ -24,6 +24,8 @@ public:
     // compositor-fallback one.
     void capture(QObject *context, std::function<void(const Target &)> done) override;
     void focusMatch(const Target &target, QObject *context, std::function<void(FocusMatch)> done) override;
+    void observationFocus(const Target &target, QObject *context,
+                          std::function<void(bool, QRect)> done) override;
     bool canInsertText(const Target &target) override;
     bool insertText(const Target &target, const QString &plainText, QString *error = nullptr) override;
     void verifyInsertion(const Target &target,

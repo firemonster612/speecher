@@ -14,7 +14,7 @@ var rows = [
       keywords: "replacement snippet text expansion shortcut phrase template date time import json" },
     { id: "learnedCorrections", page: "vocabulary", section: "Your vocabulary", kind: "custom",
       label: "Learned corrections",
-      help: "Replacements Speecher added after you fixed the same words the same way, in the app you fixed them in.",
+      help: "Spellings and replacements Speecher learned from your edits.",
       keywords: "corrections fixes heard corrected learned undo confidence edits" },
     { id: "vocabularyKeyTerm", page: "vocabulary", section: "Your vocabulary", kind: "custom",
       label: "Key term", help: "Sent to the speech service as a hint, so it hears the term. Refinement uses every spelling either way.",
@@ -31,11 +31,30 @@ var rows = [
       label: "Key term limit", help: "Claude takes up to 100 key terms; refinement uses the first 1000 spellings.",
       keywords: "limit maximum count how many" },
 
-    { id: "correctionLearningControl", page: "vocabulary", section: "Learning from your edits", kind: "toggle",
+    { id: "correctionLearningControl", page: "vocabulary", section: "Learning from your edits", kind: "choice",
       label: "Learn from my edits",
-      help: "After pasting, Speecher briefly watches for your edits and learns corrections you repeat.",
-      usableWhen: "accessibility", keywords: "learn automatic fix edits watch corrections" }
+      options: [
+          { id: "off", label: "Off", help: "Keep existing entries and stop learning new ones." },
+          { id: "accessibility", label: "Accessibility", help: "After pasting, Speecher reads your edits through desktop accessibility." },
+          { id: "screen", label: "Screen + AI", needs: "hasScreenLearning",
+            help: "After pasting, Speecher looks for spelling changes in the window or monitor you share." }
+      ],
+      keywords: "learn automatic fix edits watch corrections" },
+    screenRow("screenLearningProvider", "Vision provider",
+              "Changing providers disconnects sharing. Your cleanup settings stay the same.",
+              "cloud local server ChatGPT Claude"),
+    screenRow("screenLearningModel", "Vision model", "Choose a model that can read images or enter its ID.", "AI screenshots"),
+    screenRow("screenLearningEffort", "Thinking", "", "reasoning effort"),
+    screenRow("screenLearningSeconds", "Watch after pasting", "How long to watch for edits after each paste.", "time duration",
+              { kind: "slider", min: 5, max: 120, unit: "s" }),
+    screenRow("screenLearningExcludedApps", "Excluded apps", "Skip screen learning when you dictate into these apps.", "exclude ignore private"),
+    screenRow("screenLearningSource", "Screen sharing", "", "share window monitor privacy disconnect")
 ];
+
+function screenRow(id, label, help, keywords, extra) {
+    return Object.assign({ id, label, help, keywords, page: "vocabulary", section: "Learning from your edits",
+                           kind: "custom", needs: "hasScreenLearning", hiddenWhen: { id: "correctionLearningControl", notEquals: "screen" } }, extra)
+}
 
 // What each filter shows, and the row a search for it lands on.
 var filters = [
@@ -86,8 +105,20 @@ var t = {
     noLimited: "Nothing is limited to it yet",
     noLimitedHelp: "Add an entry and limit it here, or widen the filter.",
     undoCorrection: "Undo last correction",
-    learning: "Learning from your edits",
-    learningHelp: "Learned corrections appear in the list, limited to the app you fixed them in.",
+    learningHelp: "New spellings apply in every app. Find them under Learned to edit or remove them.",
+    screenUnavailable: "Screen learning is unavailable on this desktop.",
+    shareWindow: "Share window",
+    shareMonitor: "Share monitor",
+    disconnect: "Disconnect",
+    connected: "Speecher pauses capture between dictations. Sharing ends when you disconnect or quit.",
+    chooseSource: "For a shared window, Speecher checks for your pasted text on this computer first.",
+    installReader: "Install Tesseract with English data to share a single window.",
+    monitorPrivacy: "Sharing a monitor includes anything over the active window, even notifications from excluded apps.",
+    consent: destination => "By sharing, you let Speecher send your transcript, vocabulary hints and images of the shared area to " + destination + " after each paste.",
+    cloud: name => name + " in the cloud",
+    local: "the local runner on this computer",
+    endpoint: url => url || "your configured server",
+    proxy: (name, url) => name + " through " + url,
     aRemovedApp: "a removed app"
 };
 
@@ -98,6 +129,7 @@ function importedText(added) {
 function importFailedText(error) { return "Nothing imported. " + error }
 // "Learned from 4 edits, 92% sure."
 function evidenceText(entry) {
+    if (!entry.evidence) return "Learned from your edits."
     return "Learned from " + (entry.evidence === 1 ? "1 edit" : entry.evidence + " edits") + ", "
         + Math.round(entry.confidence * 100) + "% sure."
 }

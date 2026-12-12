@@ -57,6 +57,8 @@ public:
     AudioCaptureSettings audioCaptureSettings() const; void setAudioCaptureSettings(const AudioCaptureSettings &value);
     // An app or type naming a deleted profile reads and saves without it.
     AppsSettings apps() const; void setApps(const AppsSettings &value);
+    ScreenLearningSettings screenLearning() const;
+    void setScreenLearning(const ScreenLearningSettings &value);
     bool correctionLearningEnabled() const; void setCorrectionLearningEnabled(bool value);
     HistorySettings historySettings() const; void setHistorySettings(const HistorySettings &value);
     RecordingSettings recordingSettings() const; void setRecordingSettings(const RecordingSettings &value);

@@ -3,6 +3,7 @@
 #include "app/AccessibilityMonitor.h"
 #include "app/ApplicationController.h"
 #include "app/PlatformComposition.h"
+#include "app/ScreenLearning.h"
 #include "core/DeliverySteps.h"
 #include "core/PasteKeys.h"
 #include "core/SettingsStore.h"
@@ -15,6 +16,7 @@
 #include <QDesktopServices>
 #include <QGuiApplication>
 #include <QProcess>
+#include <QStandardPaths>
 #include <QSysInfo>
 #include <QUrl>
 
@@ -85,10 +87,7 @@ QVariantMap accessibilityCheck(const ApplicationController *controller)
 #endif
 }
 
-// Screen capture, where the system asks for it (macOS), while screenshot
-// context is on: nothing else Speecher does captures the screen. Read from
-// the values settings holds, since every binding on System.checks asks and
-// a snapshot decodes all the settings.
+// On macOS, screenshot context needs a Screen Recording grant.
 std::optional<QVariantMap> screenRecordingCheck(const ApplicationController *controller, const QuickSettings &settings)
 {
     const std::optional<bool> allowed = controller->platform()->screenRecordingAllowed();
@@ -245,6 +244,7 @@ QuickSystem::QuickSystem(ApplicationController *controller, const QuickSettings 
     , m_removal(removal)
 {
     connect(controller->accessibility(), &AccessibilityMonitor::stateChanged, this, &QuickSystem::changed);
+    connect(controller->screenLearning(), &ScreenLearning::changed, this, &QuickSystem::screenLearningChanged);
     connect(controller, &ApplicationController::globalShortcutChanged, this, &QuickSystem::changed);
     connect(controller, &ApplicationController::globalShortcutSupportChanged, this, &QuickSystem::changed);
     // Saved settings and the setup assistant's draft alike.
@@ -269,6 +269,31 @@ QuickSystem::QuickSystem(ApplicationController *controller, const QuickSettings 
 bool QuickSystem::accessibility() const
 {
     return m_controller->accessibility()->enabled();
+}
+
+bool QuickSystem::hasScreenLearning() const
+{
+    return m_controller->screenLearning()->available();
+}
+
+bool QuickSystem::hasWindowReader() const
+{
+    return !QStandardPaths::findExecutable(QStringLiteral("tesseract")).isEmpty();
+}
+
+bool QuickSystem::screenConnected() const
+{
+    return m_controller->screenLearning()->connected();
+}
+
+void QuickSystem::shareScreen(bool monitor)
+{
+    m_controller->screenLearning()->connectSource(monitor);
+}
+
+void QuickSystem::disconnectScreen()
+{
+    m_controller->screenLearning()->disconnectSource();
 }
 
 QVariantList QuickSystem::checks() const

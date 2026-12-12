@@ -171,6 +171,15 @@ if [[ "$BUNDLE_WL_CLIPBOARD" == "1" ]] && command -v wl-copy >/dev/null 2>&1; th
   install -Dm755 "$(command -v wl-copy)" "$APPDIR_PATH/usr/bin/wl-copy"
 fi
 
+# Match the paste in a shared window before any images leave the computer.
+if command -v tesseract >/dev/null 2>&1; then
+  tessdata="$(tesseract --list-langs 2>/dev/null | sed -n 's/^List of available languages in "\(.*\)".*/\1/p')"
+  if [[ -f "$tessdata/eng.traineddata" ]]; then
+    install -Dm755 "$(command -v tesseract)" "$APPDIR_PATH/usr/bin/tesseract"
+    install -Dm644 "$tessdata/eng.traineddata" "$APPDIR_PATH/usr/share/tessdata/eng.traineddata"
+  fi
+fi
+
 mkdir -p "$APPDIR_PATH/usr/lib" "$APPDIR_PATH/usr/plugins"
 
 # The Vulkan loader belongs to the system beside its GPU drivers. Without one,
@@ -235,6 +244,7 @@ verify_elf_dependencies() {
 copy_deps_closure() {
   local before after
   copy_deps_for_elf "$APPDIR_PATH/usr/bin/speecher"
+  [[ -x "$APPDIR_PATH/usr/bin/tesseract" ]] && copy_deps_for_elf "$APPDIR_PATH/usr/bin/tesseract"
   [[ -x "$APPDIR_PATH/usr/bin/wl-copy" ]] && copy_deps_for_elf "$APPDIR_PATH/usr/bin/wl-copy"
   while true; do
     before="$(find "$APPDIR_PATH/usr/lib" -type f | wc -l)"
@@ -379,6 +389,9 @@ SOURCE_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$SOURCE_DIR" == "${BASH_SOURCE[0]}" ]] && SOURCE_DIR=.
 HERE="$(cd "$SOURCE_DIR" && pwd -P)" || exit 1
 export PATH="$HERE/usr/bin:$PATH"
+if [[ -x "$HERE/usr/bin/tesseract" ]]; then
+  export TESSDATA_PREFIX="$HERE/usr/share/tessdata"
+fi
 GLIBC_VERSION="$(getconf GNU_LIBC_VERSION 2>/dev/null || true)"
 GLIBC_VERSION="${GLIBC_VERSION##* }"
 if [[ "$GLIBC_VERSION" =~ ^([0-9]+)\.([0-9]+) ]] \

@@ -2,6 +2,7 @@
 #include "providers/EndpointRequest.h"
 #include "providers/ProviderFailureClassification.h"
 
+#include "providers/ScreenCorrections.h"
 #include "providers/TranscriptRefinementPrompt.h"
 
 #include <QDebug>
@@ -99,16 +100,15 @@ QJsonArray userMessages(const QString &rawTranscript,
                         const QStringList &vocabulary,
                         const RefinementContext &context)
 {
-    const QString userMessage = transcriptRefinementUserMessage(
-        rawTranscript,
-        vocabulary,
-        context);
-    QJsonValue content = userMessage;
-    if (context.hasScreenshot() && !context.editSelection) {
+    QJsonValue content;
+    if (!context.learningFrames.isEmpty()) {
+        content = screenCorrectionContent(rawTranscript, vocabulary, context.learningFrames,
+                                          ScreenImageFormat::AnthropicMessages);
+    } else if (context.hasScreenshot() && !context.editSelection) {
         content = QJsonArray{
             QJsonObject{
                 {QStringLiteral("type"), QStringLiteral("text")},
-                {QStringLiteral("text"), userMessage},
+                {QStringLiteral("text"), transcriptRefinementUserMessage(rawTranscript, vocabulary, context)},
             },
             QJsonObject{
                 {QStringLiteral("type"), QStringLiteral("image")},
@@ -120,6 +120,8 @@ QJsonArray userMessages(const QString &rawTranscript,
                  }},
             },
         };
+    } else {
+        content = transcriptRefinementUserMessage(rawTranscript, vocabulary, context);
     }
     return QJsonArray{QJsonObject{
         {QStringLiteral("role"), QStringLiteral("user")},
@@ -179,7 +181,8 @@ void AnthropicApiRefiner::refine(const QString &rawTranscript,
                                  const QString &refinementStyle,
                                  const RefinementContext &context)
 {
-    m_stream.start([=](bool fast) -> StreamingRefinement::Request {
+    const bool screenLearning = !context.learningFrames.isEmpty();
+    const auto buildRequest = [=](bool fast) -> StreamingRefinement::Request {
         const QUrl endpoint = messagesEndpoint(endpointBase);
         QNetworkRequest request = endpointRequest(endpoint);
         request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
@@ -205,14 +208,21 @@ void AnthropicApiRefiner::refine(const QString &rawTranscript,
                 {QStringLiteral("effort"), apiEffortForModel(model, effort)},
             });
         }
-        qInfo().noquote() << "anthropic refinement request model=" + model
-                          << "effort=" + (body.value(QStringLiteral("output_config")).toObject().value(QStringLiteral("effort")).toString(QStringLiteral("default")))
-                          << "endpoint=" + endpoint.toString(QUrl::RemoveUserInfo);
-        body.insert(QStringLiteral("system"), refinementSystemPrompt(refinementStyle, context));
+        if (!screenLearning) {
+            qInfo().noquote() << "anthropic refinement request model=" + model
+                              << "effort=" + (body.value(QStringLiteral("output_config")).toObject().value(QStringLiteral("effort")).toString(QStringLiteral("default")))
+                              << "endpoint=" + endpoint.toString(QUrl::RemoveUserInfo);
+        }
+        body.insert(QStringLiteral("system"), screenLearning ? screenCorrectionSystemPrompt() : refinementSystemPrompt(refinementStyle, context));
         body.insert(QStringLiteral("messages"),
                     userMessages(rawTranscript, vocabulary, context));
         return {request, QJsonDocument(body).toJson(QJsonDocument::Compact)};
-    }, fastMode && modelSupportsFastMode(model) ? QStringLiteral("fast") : QString());
+    };
+    if (screenLearning) {
+        m_stream.start(buildRequest, {}, StreamingRefinement::Input::ScreenLearning);
+    } else {
+        m_stream.start(buildRequest, fastMode && modelSupportsFastMode(model) ? QStringLiteral("fast") : QString());
+    }
 }
 
 void AnthropicApiRefiner::refineWithApiKey(const QString &rawTranscript,
@@ -223,7 +233,8 @@ void AnthropicApiRefiner::refineWithApiKey(const QString &rawTranscript,
                                            const QString &refinementStyle,
                                            const RefinementContext &context)
 {
-    m_stream.start([=](bool) -> StreamingRefinement::Request {
+    const bool screenLearning = !context.learningFrames.isEmpty();
+    const auto buildRequest = [=](bool) -> StreamingRefinement::Request {
         QNetworkRequest request = endpointRequest(messagesEndpoint(endpointBase));
         request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
         request.setRawHeader("anthropic-version", "2023-06-01");
@@ -234,11 +245,17 @@ void AnthropicApiRefiner::refineWithApiKey(const QString &rawTranscript,
             {QStringLiteral("model"), model},
             {QStringLiteral("max_tokens"), kMaxOutputTokens},
             {QStringLiteral("stream"), true},
-            {QStringLiteral("system"), refinementSystemPrompt(refinementStyle, context)},
+            {QStringLiteral("system"), screenLearning ? screenCorrectionSystemPrompt()
+                                                       : refinementSystemPrompt(refinementStyle, context)},
             {QStringLiteral("messages"), userMessages(rawTranscript, vocabulary, context)},
         };
         return {request, QJsonDocument(body).toJson(QJsonDocument::Compact)};
-    }, QString());
+    };
+    if (screenLearning) {
+        m_stream.start(buildRequest, {}, StreamingRefinement::Input::ScreenLearning);
+    } else {
+        m_stream.start(buildRequest, QString());
+    }
 }
 
 void AnthropicApiRefiner::cancel()

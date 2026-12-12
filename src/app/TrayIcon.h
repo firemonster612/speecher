@@ -39,6 +39,7 @@ private:
     QSystemTrayIcon *m_tray;
     QAction *m_toggleAction;
     QAction *m_recordingAction;
+    QAction *m_cancelLearning;
     // Ticks each second while a recording runs, for its time in the
     // tooltip and the recording item.
     QTimer m_recordingClock;

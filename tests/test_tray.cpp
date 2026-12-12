@@ -67,7 +67,9 @@ private slots:
         QCOMPARE(actions.first()->objectName(), QStringLiteral("trayOpen"));
         QCOMPARE(actions.takeFirst()->text(), QStringLiteral("Open Speecher"));
 #endif
-        QCOMPARE(actions.size(), 6);
+        QCOMPARE(actions.size(), 7);
+        QCOMPARE(actions.at(3)->objectName(), QStringLiteral("trayCancelLearning"));
+        QVERIFY(!actions.takeAt(3)->isVisible());
         QCOMPARE(actions.at(0)->objectName(), QStringLiteral("trayToggleDictation"));
         QCOMPARE(actions.at(0)->text(), QStringLiteral("Start dictation"));
         QCOMPARE(actions.at(1)->objectName(), QStringLiteral("trayPasteAgain"));

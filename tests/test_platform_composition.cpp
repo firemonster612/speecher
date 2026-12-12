@@ -14,6 +14,8 @@
 #include "app/CompositionSockets.h"
 #include "app/IpcCommandHandler.h"
 #include "app/LogFile.h"
+#include "app/LearningFrames.h"
+#include <QPainter>
 #include "app/NetworkReachability.h"
 #include "app/PlatformComposition.h"
 #include "app/ProviderAvailability.h"
@@ -3110,6 +3112,54 @@ private slots:
         complete();
         QVERIFY(playing);
         QVERIFY(pending.isEmpty());
+    }
+
+    void screenLearningChecksThePasteInTheSharedWindow()
+    {
+        const QString text = QStringLiteral("The quick brown fox jumps over the lazy dog and keeps going.");
+        QVERIFY(LearningFrames::showsPaste(QStringLiteral("Editor\nThe quick brown fox\njumps over the lazy dog and keeps going"), text));
+        QVERIFY(LearningFrames::showsPaste(QStringLiteral("jumps over the lazy dog and keeps going."), text));
+        QVERIFY(LearningFrames::showsPaste(QStringLiteral("Open Speecher."), QStringLiteral("speecher")));
+        QVERIFY(!LearningFrames::showsPaste(QStringLiteral("Speecher"), QStringLiteral("speech")));
+        QVERIFY(!LearningFrames::showsPaste(QStringLiteral("The quick brown fox"), text));
+        QVERIFY(!LearningFrames::showsPaste(QStringLiteral("Other app"), QStringLiteral("...")));
+    }
+
+    void screenLearningRetainsOnlyChangedWindowFrames()
+    {
+        LearningFrames frames;
+        QImage image(400, 200, QImage::Format_RGB32);
+        image.fill(Qt::white);
+        const QRect monitor(-200, 0, 200, 100);
+        const QRect window(-150, 0, 100, 100);
+        for (const auto &color : {Qt::white, Qt::black}) {
+            image.fill(color);
+            frames.sampleMonitor(image, {}, window);
+            frames.sampleMonitor(image, monitor, {});
+            frames.sampleMonitor(image, monitor, QRect(200, 0, 100, 100));
+        }
+        QVERIFY(frames.take().isEmpty());
+        image.fill(Qt::white);
+        frames.sampleMonitor(image, monitor, window);
+        QPainter paint(&image);
+        paint.fillRect(0, 0, 50, 50, Qt::red);
+        paint.fillRect(120, 10, 2, 20, Qt::black);
+        paint.end();
+        frames.sampleMonitor(image, monitor, window);
+        QVERIFY(frames.take().isEmpty());
+
+        for (int i = 0; i <= 10; ++i) {
+            image.fill(i == 0 || i % 2 == 1 ? Qt::black : Qt::white);
+            frames.sampleMonitor(image, monitor, window);
+            frames.sampleMonitor(image, monitor, window);
+        }
+        const auto images = frames.take();
+        QCOMPARE(images.size(), 8);
+        const auto first = QImage::fromData(images.first());
+        QCOMPARE(first.size(), QSize(200, 200));
+        QCOMPARE(first.pixelColor(0, 0), QColor(Qt::black));
+        QVERIFY(QImage::fromData(images.last()).pixelColor(0, 0).red() > 230);
+        QVERIFY(frames.take().isEmpty());
     }
 
     void correctionTrackerSettlesSamplesWithoutRealTimeWaits()

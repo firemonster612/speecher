@@ -189,6 +189,9 @@ std::optional<ProviderFailure> QuickCleanupRefiner::prepareForContext(const AppS
                                                                       const RefinementSettings &refinement,
                                                                       const RefinementContext &context)
 {
+    if (!context.learningFrames.isEmpty()) {
+        return ProviderFailure{ProviderFailureKind::Unavailable, QStringLiteral("Quick cleanup cannot read screen learning images.")};
+    }
     if (const auto failure = prepare(refinement, settings.accounts)) {
         return failure;
     }
@@ -211,6 +214,11 @@ void QuickCleanupRefiner::refine(const QString &rawTranscript,
                                  const RefinementSettings &,
                                  const AccountSettings &)
 {
+    if (!context.learningFrames.isEmpty()) {
+        cancel();
+        emit failed({ProviderFailureKind::Unavailable, QStringLiteral("Quick cleanup cannot read screen learning images.")});
+        return;
+    }
     const auto isPunctuation = [](QChar ch) { return QStringView(u".,?!").contains(ch); };
     const QuickCleanupRunner::Options options{
         .punctuated = std::any_of(rawTranscript.cbegin(), rawTranscript.cend(), isPunctuation),

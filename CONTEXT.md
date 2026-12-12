@@ -69,7 +69,7 @@ One entry of the Vocabulary, Speecher's one list of what it should spell or repl
 _Avoid_: Word, dictionary word, term (for the entry), binding, snippet (as a kind of its own)
 
 **Learned Correction**:
-A replacement Speecher added to the Vocabulary itself, after the person fixed the same words the same way shortly after pasting. It is limited to the app it was learned in until the same fix is seen in another, keeps how many edits showed it and how sure Speecher is, and can be turned off, edited or widened like any other entry.
+A Vocabulary Entry Speecher adds when the person corrects a dictation after pasting. A clear edit teaches a spelling across apps. An uncertain spelling needs a second matching edit. Three unambiguous corrections of the same mishearing in one app can also teach a replacement limited to that app. The person can edit, disable or undo a Learned Correction in Vocabulary.
 _Avoid_: Training sample, correction history
 
 **Insights**:

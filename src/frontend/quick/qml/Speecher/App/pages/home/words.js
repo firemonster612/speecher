@@ -287,13 +287,13 @@ function readiness(needs) {
 function correctionsCaption(c) {
     if (!c.learning) return "Learning is off."
     if (!c.accessible) return ""
-    if (!c.count) return "Fix a dictated word the same way twice and it appears here."
+    if (!c.count) return "Spellings Speecher learns after you dictate will appear here."
     return _count(c.count, "correction", "corrections") + " learned from edits you made after dictating."
 }
 // The card's button and the Vocabulary row it opens; no label, no button.
 function correctionsAction(c) {
     if (!c.learning) return { label: "Turn on learning", row: "correctionLearningControl" }
-    if (c.count) return { label: "Review learned corrections", row: "learnedCorrections" }
+    if (c.count) return { label: Wording.Schema.vocabulary.showThem, row: "learnedCorrections" }
     return { label: "", row: "" }
 }
 

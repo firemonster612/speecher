@@ -112,6 +112,7 @@ signals:
     void stateChanged(DictationState state);
     void statusChanged(const QString &status);
     void previewChanged(const QString &transcript);
+    void pasted(const speecher::Target &target, const QString &text, const QString &profile);
     void transcriptDelivered(const QString &text);
     // A finished Dictation Session, delivered or not, with what History may
     // keep of it: the least of What Speecher Keeps (as the session started

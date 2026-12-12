@@ -95,7 +95,8 @@ QStringList speechVocabulary(const QList<VocabularyEntry> &entries,
         append(term);
     }
     for (const VocabularyEntry &entry : normalized) {
-        if (!entry.isReplacement() && entry.keyTerm && vocabularyEntryApplies(entry, scope)) {
+        if (!entry.isLearned() && !entry.isReplacement() && entry.keyTerm
+            && vocabularyEntryApplies(entry, scope)) {
             append(entry.term);
         }
     }
@@ -103,7 +104,12 @@ QStringList speechVocabulary(const QList<VocabularyEntry> &entries,
     // the person typed. One whose text is a listed spelling adds nothing:
     // that entry's own limits and Key term decide whether it goes.
     for (const VocabularyEntry &entry : normalized) {
-        if (entry.isLearned() && vocabularyEntryApplies(entry, scope) && !listsSpelling(normalized, entry.replacement)) {
+        if (!entry.isLearned() || !vocabularyEntryApplies(entry, scope)) {
+            continue;
+        }
+        if (!entry.isReplacement() && entry.keyTerm) {
+            append(entry.term);
+        } else if (entry.isReplacement() && !listsSpelling(normalized, entry.replacement)) {
             append(entry.replacement);
         }
     }
@@ -134,7 +140,7 @@ QStringList refinementVocabulary(const QList<VocabularyEntry> &entries,
     };
     const QList<VocabularyEntry> normalized = normalizeVocabularyEntries(entries);
     for (const VocabularyEntry &entry : normalized) {
-        if (entry.isLearned() && vocabularyEntryApplies(entry, scope)
+        if (entry.isLearned() && entry.isReplacement() && vocabularyEntryApplies(entry, scope)
             && !spellingExcluded(normalized, entry.replacement, scope)) {
             append(entry.replacement);
         }
@@ -160,8 +166,14 @@ QList<BindingRule> replacementRules(const QList<VocabularyEntry> &entries,
     const QList<VocabularyEntry> normalized = normalizeVocabularyEntries(entries);
     QList<VocabularyEntry> applying;
     std::copy_if(normalized.cbegin(), normalized.cend(), std::back_inserter(applying), [&](const VocabularyEntry &entry) {
-        return entry.isReplacement() && vocabularyEntryApplies(entry, scope)
-            && !(entry.isLearned() && spellingExcluded(normalized, entry.replacement, scope));
+        if (!entry.isReplacement() || !vocabularyEntryApplies(entry, scope)) {
+            return false;
+        }
+        if (!entry.isLearned()) {
+            return true;
+        }
+        return (!scope.writingProfile.isEmpty() || (entry.apps.isEmpty() && entry.profiles.isEmpty()))
+            && !spellingExcluded(normalized, entry.replacement, scope);
     });
     std::stable_sort(applying.begin(), applying.end(), [](const VocabularyEntry &left, const VocabularyEntry &right) {
         if (left.isLearned() != right.isLearned()) {

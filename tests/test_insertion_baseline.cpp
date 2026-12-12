@@ -24,6 +24,23 @@ class InsertionBaselineTests : public QObject {
     Q_OBJECT
 
 private slots:
+    void learnsAtFieldBoundaries()
+    {
+        for (const QString &before : {QString(), QStringLiteral("Hi "), QStringLiteral("I always use ")}) {
+            const auto baseline = InsertionBaseline::forSelection(before, before.size(), before.size());
+            const auto window = baseline->correctionWindow(Target{}, QStringLiteral("cute"));
+            QVERIFY(window);
+            CorrectionTracker tracker;
+            QString correction;
+            tracker.begin(*window, [&](const QString &, const QString &fixed, const QString &, double) {
+                correction = fixed;
+            });
+            tracker.sample(before + QStringLiteral("Qt"));
+            tracker.sample(before + QStringLiteral("Qt"));
+            QCOMPARE(correction, QStringLiteral("Qt"));
+        }
+    }
+
     void verifiesOnlyTheReplacedSelection()
     {
         const QString before = QStringLiteral("before text cute after text");
@@ -59,7 +76,8 @@ private slots:
         }));
         QCOMPARE(readCount, 1);
 
-        const auto window = baseline->correctionWindow(Target{}, QStringLiteral("Qt"));
+        const auto window = InsertionBaseline::forSelection(QStringLiteral("before text  after text"), 12, 12)
+                                ->correctionWindow(Target{}, QStringLiteral("Qt"));
         QVERIFY(window);
         QCOMPARE(window->original, QStringLiteral("Qt"));
         QCOMPARE(window->prefix, QStringLiteral("before text "));

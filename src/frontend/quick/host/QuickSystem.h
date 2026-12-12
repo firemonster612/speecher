@@ -31,6 +31,9 @@ class QuickSystem final : public QObject, public HostSingleton<QuickSystem> {
     QML_NAMED_ELEMENT(System)
     QML_SINGLETON
     Q_PROPERTY(bool accessibility READ accessibility NOTIFY changed)
+    Q_PROPERTY(bool hasScreenLearning READ hasScreenLearning NOTIFY screenLearningChanged)
+    Q_PROPERTY(bool hasWindowReader READ hasWindowReader CONSTANT)
+    Q_PROPERTY(bool screenConnected READ screenConnected NOTIFY screenLearningChanged)
     Q_PROPERTY(QVariantList checks READ checks NOTIFY changed)
     Q_PROPERTY(bool canDisablePermanentAccessibility READ canDisablePermanentAccessibility NOTIFY changed)
     Q_PROPERTY(QStringList virtualKeyboardActions READ virtualKeyboardActions NOTIFY changed)
@@ -56,6 +59,11 @@ public:
 
     // Desktop accessibility is on, so Speecher can tell which app it pastes into.
     bool accessibility() const;
+    bool hasScreenLearning() const;
+    bool hasWindowReader() const;
+    bool screenConnected() const;
+    Q_INVOKABLE void shareScreen(bool monitor);
+    Q_INVOKABLE void disconnectScreen();
     // One entry per health row, {id, state, reason, fix, needed, failures}:
     // id is the row's (microphoneAccess, desktopAccessibility,
     // globalShortcuts, virtualKeyboardHealth, and screenRecording on macOS
@@ -148,6 +156,7 @@ public:
 
 signals:
     void changed();
+    void screenLearningChanged();
 
 private:
     // The check with this id, as in checks, or an empty map.

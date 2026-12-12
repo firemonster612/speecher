@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import Speecher.Theme
 import Speecher.Controls
 import Speecher.Backend
 import Speecher.Wording
@@ -35,7 +34,8 @@ Page {
                                   : screenshot ? "A screenshot, not the text around your cursor"
                                   : "Only your words",
         cleanupOff: "Nothing: Clean up my words is off",
-        learning: (on, count) => (on ? "On, " : "Off, ") + Words.count(count, "correction", "corrections") + " kept",
+        learning: (mode, count) => Schema.valueLabel(Schema.row("correctionLearningControl"), mode)
+                                   + ", " + Words.count(count, "correction", "corrections") + " kept",
         // Home's count and History's are of different entries, so each
         // says what it counts.
         counted: (count, since) => "Home counts " + Words.count(count, "dictation", "dictations") + " since " + Qt.formatDate(since, "MMMM yyyy") + ". ",
@@ -132,7 +132,7 @@ Page {
         SchemaRow { rowId: "privacyLastText" }
         SchemaRow {
             rowId: "privacyLearnedCorrections"
-            trailingText: page.t.learning(!!Settings.values.correctionLearningControl, Library.vocabulary.filter(e => e.learned).length)
+            trailingText: page.t.learning(Settings.values.correctionLearningControl, Library.vocabulary.filter(e => e.learned).length)
             clickable: true
             onClicked: Navigation.follow("vocabulary", "correctionLearningControl")
         }

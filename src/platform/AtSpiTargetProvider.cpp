@@ -129,6 +129,28 @@ void AtSpiTargetProvider::focusMatch(const Target &target, QObject *context, std
     });
 }
 
+void AtSpiTargetProvider::observationFocus(const Target &target, QObject *context,
+                                            std::function<void(bool, QRect)> done)
+{
+    if (!target.compositorActive && (!m_snapshot || target.fingerprint != m_snapshot->target().fingerprint
+                                      || !m_snapshot->isFocusedText())) {
+        done(false, {});
+        return;
+    }
+    if (!m_activeWindow) m_activeWindow = std::make_unique<KWinActiveWindow>();
+    m_activeWindow->activeWindow([context = QPointer<QObject>(context), target, done](const auto &window) {
+        if (!context) return;
+        if (!window) {
+            done(!target.compositorActive, {});
+            return;
+        }
+        const bool same = !target.compositorWindowId.isEmpty()
+            ? target.compositorWindowId == window->internalId
+            : target.processId == window->processId;
+        done(same, window->geometry);
+    });
+}
+
 bool AtSpiTargetProvider::canInsertText(const Target &target)
 {
     return m_snapshot && m_snapshot->canInsert(target);
@@ -180,11 +202,10 @@ void AtSpiTargetProvider::verifyInsertion(const Target &target,
 }
 
 // Watches the inserted span for the person's own edits, which become
-// corrections, when there is enough text around it to find it again.
+// corrections, including in an initially empty field.
 void AtSpiTargetProvider::observeCorrections(const CorrectionWindow &window)
 {
-    if (!m_correctionObservationEnabled || window.prefix.size() < correctionMinContextChars
-        || window.suffix.size() < correctionMinContextChars) {
+    if (!m_correctionObservationEnabled) {
         return;
     }
     if (!m_correctionObserver) {

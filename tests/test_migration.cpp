@@ -719,10 +719,11 @@ private:
         QCOMPARE(settings.shortcutActivationMode, ShortcutActivationMode::Toggle);
         QVERIFY(!settings.correctionLearningEnabled);
         const QList<VocabularyEntry> learned = test::learnedEntries(settings.vocabulary);
-        QCOMPARE(learned.size(), 1);
-        QCOMPARE(learned[0].replacement, QStringLiteral("Speecher"));
-        QCOMPARE(learned[0].evidenceCount, 3);
-        QCOMPARE(learned[0].lastObservedAtMs, 1757100000000);
+        QCOMPARE(learned.size(), 2);
+        QCOMPARE(learned[0], settings.vocabulary[1]);
+        QCOMPARE(learned[1].replacement, QStringLiteral("Speecher"));
+        QCOMPARE(learned[1].evidenceCount, 3);
+        QCOMPARE(learned[1].lastObservedAtMs, 1757100000000);
 
         QCOMPARE(settings.refinement.services.main(), QStringLiteral("anthropic"));
         QCOMPARE(profile(settings, QStringLiteral("work")).cleanupStrength, QStringLiteral("light_cleanup"));

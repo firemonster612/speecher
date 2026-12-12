@@ -79,11 +79,15 @@ public:
     // to be seen, then the completed sentence.
     void refine(const QString &,
                 const QStringList &,
-                const RefinementContext &,
+                const RefinementContext &context,
                 const RefinementSettings &,
                 const AccountSettings &) override
     {
         const quint64 generation = ++m_generation;
+        if (!context.learningFrames.isEmpty()) {
+            emit failed({ProviderFailureKind::Unavailable, QStringLiteral("The test refiner cannot read screen learning images.")});
+            return;
+        }
         const QStringList words = kRefinedSentence.split(QLatin1Char(' '));
         for (int i = 0; i < words.size(); ++i) {
             const QString chunk = (i ? QStringLiteral(" ") : QString()) + words.at(i);

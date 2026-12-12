@@ -547,6 +547,32 @@ void SettingsCodecs::setApps(const AppsSettings &value)
     AppsSettingsCodec::store(m_settings, withoutDeletedProfiles(value, writingProfileSettings()));
 }
 
+ScreenLearningSettings SettingsCodecs::screenLearning() const
+{
+    const auto saved = QJsonDocument::fromJson(value(SettingsKeys::ScreenLearning, {}).toByteArray()).object();
+    ScreenLearningSettings options;
+    options.enabled = saved.value(QStringLiteral("enabled")).toBool();
+    options.seconds = std::clamp(saved.value(QStringLiteral("seconds")).toInt(options.seconds), 5, 120);
+    options.provider = saved.value(QStringLiteral("provider")).toString(options.provider);
+    options.model = saved.value(QStringLiteral("model")).toString(options.model);
+    options.effort = saved.value(QStringLiteral("effort")).toString(options.effort);
+    for (const auto &app : saved.value(QStringLiteral("excludedApps")).toArray()) {
+        if (!app.toString().isEmpty()) options.excludedApps.append(app.toString());
+    }
+    return options;
+}
+
+void SettingsCodecs::setScreenLearning(const ScreenLearningSettings &options)
+{
+    const QJsonObject saved{{QStringLiteral("enabled"), options.enabled},
+                            {QStringLiteral("seconds"), options.seconds},
+                            {QStringLiteral("provider"), options.provider},
+                            {QStringLiteral("model"), options.model},
+                            {QStringLiteral("effort"), options.effort},
+                            {QStringLiteral("excludedApps"), QJsonArray::fromStringList(options.excludedApps)}};
+    m_settings.setValue(SettingsKeys::ScreenLearning, QJsonDocument(saved).toJson(QJsonDocument::Compact));
+}
+
 bool SettingsCodecs::correctionLearningEnabled() const
 {
     return CorrectionSettingsCodec::learningEnabled(m_settings);

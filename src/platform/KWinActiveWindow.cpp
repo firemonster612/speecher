@@ -40,7 +40,9 @@ QString scriptSource(const QString &service, const QString &path, quint64 probe)
                "  id = w.internalId ? '' + w.internalId : '';\n"
                "  desktop = w.desktopFileName ? '' + w.desktopFileName : '';\n"
                "}\n"
-               "callDBus('%1', '%2', '%3', 'reportWindow', cls, name, cap, pid, id, desktop, '%4');\n")
+               "var g = w && w.frameGeometry;"
+               "var bounds = g ? [g.x, g.y, g.width, g.height].join(',') : '';"
+               "callDBus('%1', '%2', '%3', 'reportWindow', cls, name, cap, pid, id, desktop, bounds, '%4');\n")
         .arg(service, path, QString::fromLatin1(kProbeInterface), QString::number(probe));
 }
 
@@ -141,14 +143,18 @@ void KWinActiveWindow::reportWindow(const QString &resourceClass,
                                     const QString &processId,
                                     const QString &internalId,
                                     const QString &desktopFileName,
+                                    const QString &geometry,
                                     const QString &probe)
 {
     // A probe that timed out can still report, while the next one waits.
     if (m_waiting.isEmpty() || probe != QString::number(m_probes)) {
         return;
     }
+    const QStringList bounds = geometry.split(QLatin1Char(','));
+    const QRect frame(qRound(bounds.value(0).toDouble()), qRound(bounds.value(1).toDouble()),
+                      qRound(bounds.value(2).toDouble()), qRound(bounds.value(3).toDouble()));
     const KWinWindowInfo window{resourceClass.trimmed(), resourceName.trimmed(), caption.trimmed(),
-                                desktopFileName.trimmed(), internalId.trimmed(), processId.toLongLong()};
+                                desktopFileName.trimmed(), internalId.trimmed(), processId.toLongLong(), frame};
     // Never report Speecher's own surface: pasting into ourselves is never the
     // intent, and the popup can momentarily read as active on some setups.
     if (window.resourceClass.isEmpty() || window.processId == QCoreApplication::applicationPid()) {
