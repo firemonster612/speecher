@@ -61,10 +61,17 @@ bool LearningFrames::showsPaste(const QString &visible, const QString &pasted)
     return false;
 }
 
-void LearningFrames::sampleMonitor(const QImage &image, const QRect &source, const QRect &window)
+bool LearningFrames::confirmWindow(const QRect &window)
 {
-    if (image.isNull() || !source.isValid() || !window.isValid()) return;
-    const QRect visible = source.intersected(window).translated(-source.topLeft());
+    if (!window.isValid()) return false;
+    if (m_window.isNull()) m_window = window;
+    return window == m_window;
+}
+
+void LearningFrames::sampleMonitor(const QImage &image, const QRect &source)
+{
+    if (image.isNull() || !source.isValid() || !m_window.isValid()) return;
+    const QRect visible = source.intersected(m_window).translated(-source.topLeft());
     if (visible.isEmpty()) return;
     const auto scale = QTransform::fromScale(double(image.width()) / source.width(),
                                              double(image.height()) / source.height());
@@ -93,6 +100,7 @@ void LearningFrames::sample(QImage image)
 
 QList<QByteArray> LearningFrames::take()
 {
+    m_window = {};
     m_previous = {};
     auto images = std::exchange(m_images, {});
     if (images.size() < 2) return {};

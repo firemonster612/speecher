@@ -3132,26 +3132,33 @@ private slots:
         image.fill(Qt::white);
         const QRect monitor(-200, 0, 200, 100);
         const QRect window(-150, 0, 100, 100);
-        for (const auto &color : {Qt::white, Qt::black}) {
-            image.fill(color);
-            frames.sampleMonitor(image, {}, window);
-            frames.sampleMonitor(image, monitor, {});
-            frames.sampleMonitor(image, monitor, QRect(200, 0, 100, 100));
-        }
+        QVERIFY(!frames.confirmWindow({}));
+        frames.sampleMonitor(image, monitor);
+        QVERIFY(frames.confirmWindow(window));
+        QVERIFY(!frames.confirmWindow(window.translated(5, 0)));
+        QVERIFY(!frames.confirmWindow(window.adjusted(0, 0, 10, 0)));
+        QVERIFY(!frames.confirmWindow({}));
+        image.fill(Qt::black);
+        frames.sampleMonitor(image, {});
+        frames.sampleMonitor(image, QRect(200, 0, 100, 100));
+        frames.sampleMonitor(image, monitor);
         QVERIFY(frames.take().isEmpty());
+
+        QVERIFY(frames.confirmWindow(window));
         image.fill(Qt::white);
-        frames.sampleMonitor(image, monitor, window);
+        frames.sampleMonitor(image, monitor);
         QPainter paint(&image);
         paint.fillRect(0, 0, 50, 50, Qt::red);
         paint.fillRect(120, 10, 2, 20, Qt::black);
         paint.end();
-        frames.sampleMonitor(image, monitor, window);
+        frames.sampleMonitor(image, monitor);
         QVERIFY(frames.take().isEmpty());
 
         for (int i = 0; i <= 10; ++i) {
             image.fill(i == 0 || i % 2 == 1 ? Qt::black : Qt::white);
-            frames.sampleMonitor(image, monitor, window);
-            frames.sampleMonitor(image, monitor, window);
+            QVERIFY(frames.confirmWindow(window));
+            frames.sampleMonitor(image, monitor);
+            frames.sampleMonitor(image, monitor);
         }
         const auto images = frames.take();
         QCOMPARE(images.size(), 8);

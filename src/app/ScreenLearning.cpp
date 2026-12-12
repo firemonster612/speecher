@@ -191,7 +191,8 @@ void ScreenLearning::observe(const Target &target, const QString &text, const QS
     m_profile = profile;
     m_deadline.start(saved.screenLearning.seconds * 1000);
     m_focus.start();
-    m_capture->setWatching(true);
+    if (m_monitor) checkFocus();
+    else m_capture->setWatching(true);
     emit changed();
 }
 
@@ -203,13 +204,18 @@ void ScreenLearning::checkFocus()
     m_targets.observationFocus(m_target, this, [this, generation = m_generation, frame](bool same, QRect bounds) {
         if (generation != m_generation) return;
         m_checking = false;
-        if (!same) {
+        if (!same || (m_monitor && !m_frames.confirmWindow(bounds))) {
             finish();
             return;
         }
-        if (!frame.isNull()) {
-            if (m_monitor) m_frames.sampleMonitor(frame, m_capture->sourceGeometry(), bounds);
-            else m_frames.sample(frame);
+        if (m_monitor && frame.isNull()) {
+            // The first probe starts the paused stream. Later idle probes
+            // only check focus and geometry (setWatching is idempotent).
+            m_capture->setWatching(true);
+        } else if (m_monitor) {
+            m_frames.sampleMonitor(frame, m_capture->sourceGeometry());
+        } else if (!frame.isNull()) {
+            m_frames.sample(frame);
         }
         if (!m_pending.isNull()) checkFocus();
     });

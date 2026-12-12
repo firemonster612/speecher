@@ -407,7 +407,7 @@ In **Vocabulary → Learning from your edits**, choose **Off**, **Accessibility*
 On Linux, **Screen + AI** uses the XDG ScreenCast portal and PipeWire. Choose an image-capable model independently of cleanup, exclude any apps you want to skip, then choose a source in the desktop picker. Share again after restarting Speecher or changing providers.
 
 - **Share window** uses Tesseract locally to check for the pasted text in the first image. If it cannot find the passage, Speecher skips the request. The check can miss small text or non-English scripts, and the same passage in two windows can match both.
-- **Share monitor** on Plasma crops each image to the focused window. It skips frames without monitor and window bounds. Notifications and other windows overlapping that area can appear in the images.
+- **Share monitor** on Plasma crops each image to the focused window. It needs both monitor and window bounds. Moving or resizing the window ends observation. Notifications and other windows overlapping that area can appear in the images.
 
 Speecher watches for 30 seconds after pasting by default. Change this to 5–120 seconds or cancel an observation from the tray while its eye is visible. Changing focus or starting another dictation ends observation early. Speecher skips known secure fields and excluded apps. It keeps images in memory and pauses capture between dictations.
 
