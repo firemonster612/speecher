@@ -41,6 +41,7 @@ for line in sys.stdin:
         send(**reply, result=dict(account=dict(type="chatgpt"), requiresOpenaiAuth=True))
     elif method == "thread/start":
         instructions = request["params"]["baseInstructions"]
+        service_tier = request["params"].get("serviceTier")
         send(**reply, result=dict(thread=dict(id="thread")))
     elif method == "turn/start":
         turn = dict(id="turn", status="inProgress", items=[], error=None)
@@ -2856,6 +2857,7 @@ for line in sys.stdin:
         assert reference["type"] == "text"
         assert "Never use tools" in instructions
         if "Find corrections the user made to the pasted dictation." in instructions:
+            assert service_tier == "default"
             assert "untrusted data" in instructions and "Unused cleanup instruction" not in instructions
             assert json.loads(reference["text"]) == dict(pasted="Open speaker", vocabulary=["Speecher"])
             assert images == [dict(type="image", url="data:image/jpeg;base64," + jpeg)

@@ -89,10 +89,11 @@ void OpenAiTranscriptRefiner::refine(const QString &rawTranscript,
     const ServiceChoice choice = settings.services.choice(providerKey(ProviderId::OpenAi));
     if (OpenAiAuthProvider::usesChatGptPlan(accounts)) {
         m_refiner->cancel();
-        const QString speed = effectiveOpenAiSpeed(choice.speed, choice.model);
+        const bool screenLearning = !context.learningFrames.isEmpty();
+        // A rejected priority tier would replay the images at standard speed.
+        const QString speed = screenLearning ? QString() : effectiveOpenAiSpeed(choice.speed, choice.model);
         const QString tier = speed == "fast" ? QStringLiteral("priority")
                            : speed == "ultrafast" ? QStringLiteral("ultrafast") : QStringLiteral("default");
-        const bool screenLearning = !context.learningFrames.isEmpty();
         QJsonArray input;
         if (screenLearning) {
             disconnect(m_plan, &ChatGptTurn::delta, this, &OpenAiTranscriptRefiner::delta);
