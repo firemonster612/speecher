@@ -10,7 +10,7 @@
 
 namespace speecher {
 
-enum class ScreenImageFormat { OpenAiResponses, AnthropicMessages, ChatCompletions };
+enum class ScreenImageFormat { OpenAiResponses, AnthropicMessages, ChatCompletions, CodexAppServer };
 
 inline constexpr qsizetype maxScreenCorrectionResponseChars = 8192;
 

@@ -213,16 +213,14 @@ void AnthropicApiRefiner::refine(const QString &rawTranscript,
                               << "effort=" + (body.value(QStringLiteral("output_config")).toObject().value(QStringLiteral("effort")).toString(QStringLiteral("default")))
                               << "endpoint=" + endpoint.toString(QUrl::RemoveUserInfo);
         }
-        body.insert(QStringLiteral("system"), screenLearning ? screenCorrectionSystemPrompt() : refinementSystemPrompt(refinementStyle, context));
+        body.insert(QStringLiteral("system"), screenLearning ? screenCorrectionSystemPrompt()
+                                                              : refinementSystemPrompt(refinementStyle, context));
         body.insert(QStringLiteral("messages"),
                     userMessages(rawTranscript, vocabulary, context));
         return {request, QJsonDocument(body).toJson(QJsonDocument::Compact)};
     };
-    if (screenLearning) {
-        m_stream.start(buildRequest, {}, StreamingRefinement::Input::ScreenLearning);
-    } else {
-        m_stream.start(buildRequest, fastMode && modelSupportsFastMode(model) ? QStringLiteral("fast") : QString());
-    }
+    m_stream.start(buildRequest, fastMode && modelSupportsFastMode(model) ? QStringLiteral("fast") : QString(),
+                   screenLearning ? StreamingRefinement::Input::ScreenLearning : StreamingRefinement::Input::Text);
 }
 
 void AnthropicApiRefiner::refineWithApiKey(const QString &rawTranscript,
@@ -251,11 +249,8 @@ void AnthropicApiRefiner::refineWithApiKey(const QString &rawTranscript,
         };
         return {request, QJsonDocument(body).toJson(QJsonDocument::Compact)};
     };
-    if (screenLearning) {
-        m_stream.start(buildRequest, {}, StreamingRefinement::Input::ScreenLearning);
-    } else {
-        m_stream.start(buildRequest, QString());
-    }
+    m_stream.start(buildRequest, {},
+                   screenLearning ? StreamingRefinement::Input::ScreenLearning : StreamingRefinement::Input::Text);
 }
 
 void AnthropicApiRefiner::cancel()

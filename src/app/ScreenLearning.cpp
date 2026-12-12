@@ -89,6 +89,12 @@ void analyze(QObject *owner, SettingsStore &store, ProviderRegistry &providers, 
             refiner->deleteLater();
             return;
         }
+        // A CLI can still be starting when refine() queues the images.
+        QObject::connect(&store, &SettingsStore::snapshotApplied, refiner, [&store, target, refiner] {
+            if (allowed(store.dictationSnapshot(), target)) return;
+            refiner->cancel();
+            refiner->deleteLater();
+        });
         refiner->refine(text, vocabulary, context, chain->currentSettings(), *accounts);
     });
     const auto failed = [refiner] {

@@ -406,6 +406,8 @@ In **Vocabulary → Learning from your edits**, choose **Off**, **Accessibility*
 
 On Linux, **Screen + AI** uses the XDG ScreenCast portal and PipeWire. Choose an image-capable model independently of cleanup, exclude any apps you want to skip, then choose a source in the desktop picker. Share again after restarting Speecher or changing providers.
 
+Screen learning uses the selected provider's cleanup connection. For a ChatGPT plan, sign in under **Models → ChatGPT**. For Claude Code, sign in to the Claude CLI. A configured proxy or custom server must accept image input.
+
 - **Share window** uses Tesseract locally to check for the pasted text in the first image. If it cannot find the passage, Speecher skips the request. The check can miss small text or non-English scripts, and the same passage in two windows can match both.
 - **Share monitor** on Plasma crops each image to the focused window. It needs both monitor and window bounds. Moving or resizing the window ends observation. Notifications and other windows overlapping that area can appear in the images.
 

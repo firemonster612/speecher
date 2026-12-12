@@ -98,6 +98,11 @@ QJsonArray screenCorrectionContent(const QString &pasted, const QStringList &voc
                 {QStringLiteral("image_url"), url},
                 {QStringLiteral("detail"), QStringLiteral("high")},
             });
+        } else if (format == ScreenImageFormat::CodexAppServer) {
+            content.append(QJsonObject{
+                {QStringLiteral("type"), QStringLiteral("image")},
+                {QStringLiteral("url"), url},
+            });
         } else {
             content.append(QJsonObject{
                 {QStringLiteral("type"), QStringLiteral("image_url")},
