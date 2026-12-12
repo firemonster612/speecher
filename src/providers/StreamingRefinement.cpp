@@ -158,7 +158,10 @@ void StreamingRefinement::parseChunk(const QByteArray &chunk)
             complete();
             return;
         case Event::Rejected:
-            fail({event.failureKind, event.text}, Retry::AfterRejection);
+            fail({event.failureKind, event.text},
+                 m_input == Input::Audio && (event.failureKind == ProviderFailureKind::RateLimited
+                                            || event.failureKind == ProviderFailureKind::Authentication)
+                     ? Retry::Never : Retry::AfterRejection);
             return;
         case Event::Failed:
             fail({event.failureKind, event.text}, Retry::Never);
@@ -190,8 +193,8 @@ bool StreamingRefinement::retryAtStandardSpeed(const QString &reason, bool latch
     if (!fallback || !m_accumulated.isEmpty()) return false;
     if (m_input == Input::Audio) {
         // Only resend a recording when the server explicitly rejects Fast.
-        const bool tierError = reason.contains(QStringLiteral("tier"), Qt::CaseInsensitive)
-            || reason.contains(QStringLiteral("priority"), Qt::CaseInsensitive);
+        const bool tierError = reason.contains(QStringLiteral("service_tier"), Qt::CaseInsensitive)
+            || reason.contains(QStringLiteral("priority tier"), Qt::CaseInsensitive);
         if (!latchOnSuccess || !tierError) return false;
     }
     qWarning().noquote() << m_provider.toLower()

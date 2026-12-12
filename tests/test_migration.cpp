@@ -479,10 +479,15 @@ private slots:
         QTest::addColumn<CodexSpeechAuthMode>("speech");
         const auto codex = CodexSpeechAuthMode::Codex;
         QTest::newRow("new install") << QString() << true << false << OpenAiAuthMode::Auto << codex;
-        QTest::newRow("implicit Automatic") << QStringLiteral("") << true << false << OpenAiAuthMode::ChatGpt << codex;
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+        const auto noLoginFile = OpenAiAuthMode::ChatGpt; // A native sign-in can outlive the CLI.
+#else
+        const auto noLoginFile = OpenAiAuthMode::Auto;
+#endif
+        QTest::newRow("installed but signed out") << QStringLiteral("") << true << false << noLoginFile << codex;
         QTest::newRow("legacy Codex data") << QStringLiteral("codex_then_api_key") << false << true
                                           << OpenAiAuthMode::ChatGpt << codex;
-        QTest::newRow("no Codex") << QStringLiteral("auto") << false << false << OpenAiAuthMode::Auto << codex;
+        QTest::newRow("no Codex") << QStringLiteral("auto") << false << false << noLoginFile << codex;
         QTest::newRow("explicit key") << QStringLiteral("api_key_env") << true << false << OpenAiAuthMode::Env << codex;
         QTest::newRow("explicit proxy") << QStringLiteral("cliproxy") << true << false << OpenAiAuthMode::Cliproxy
                                         << CodexSpeechAuthMode::Cliproxy;
@@ -498,8 +503,11 @@ private slots:
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QString codexHome = directory.filePath(QStringLiteral("codex"));
-        if (codexData) {
+        if (codexInstalled || codexData) {
             QVERIFY(QDir().mkpath(codexHome));
+        }
+        if (codexData) {
+            QVERIFY(writeFile(QDir(codexHome).filePath(QStringLiteral("auth.json")), "unread"));
         }
         const QByteArray oldInstalled = qgetenv("SPEECHER_TEST_CODEX_INSTALLED");
         const QByteArray oldHome = qgetenv("CODEX_HOME");

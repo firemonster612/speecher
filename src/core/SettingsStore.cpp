@@ -1,6 +1,5 @@
 #include "core/SettingsStore.h"
 
-#include "core/CliToolDiscovery.h"
 #include "core/CloudSpeechServices.h"
 #include "core/EndpointSettings.h"
 #include "core/EndpointUrl.h"
@@ -81,11 +80,17 @@ QString failedFiles(const QString &olderFile, const QString &file)
                                                  : olderFile + QStringLiteral(" or the one at ") + file;
 }
 
-bool legacyCodexAvailable()
+bool couldHaveUsedCodexPlan()
 {
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+    // Native sign-ins can outlive both the CLI and its files. Automatic never
+    // saved the resolved source. Don't read another app's secrets to decide.
+    return true;
+#else
     const QString home = qEnvironmentVariable("CODEX_HOME");
     const QDir codexHome(home.isEmpty() ? QDir::homePath() + QStringLiteral("/.codex") : home);
-    return CliToolDiscovery::isCodexInstalled() || codexHome.exists();
+    return codexHome.exists(QStringLiteral("auth.json"));
+#endif
 }
 
 void migrateOpenAiAuth(QSettings &settings, bool existingInstall)
@@ -94,7 +99,7 @@ void migrateOpenAiAuth(QSettings &settings, bool existingInstall)
         return;
     }
     const auto previous = openAiAuthModeFromName(settings.value(SettingsKeys::OpenAiAuthMode).toString());
-    if (existingInstall && previous == OpenAiAuthMode::Auto && legacyCodexAvailable()) {
+    if (existingInstall && previous == OpenAiAuthMode::Auto && couldHaveUsedCodexPlan()) {
         settings.setValue(SettingsKeys::OpenAiAuthMode, openAiAuthModeName(OpenAiAuthMode::ChatGpt));
     }
     const auto speech = previous == OpenAiAuthMode::Cliproxy ? CodexSpeechAuthMode::Cliproxy : CodexSpeechAuthMode::Codex;

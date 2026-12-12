@@ -1675,6 +1675,8 @@ private slots:
             "event: response.completed\ndata: {}\n\n"));
         server.route("POST /v1/responses", httpResponse("200 OK", "text/event-stream",
             "event: response.created\ndata: {}\n\n"));
+        server.route("POST /v1/responses", httpResponse("200 OK", "text/event-stream",
+            "event: error\ndata: " R"({"type":"error","code":"rate_limit_exceeded","message":"Rate limit reached for your usage tier"})" "\n\n"));
         const OpenAiAuth auth{.ok = true, .bearerToken = QStringLiteral("fake-key"),
                               .endpointBase = server.origin() + QStringLiteral("/v1")};
         const ServiceChoice choice{.model = QStringLiteral("gpt-6.3-astra"), .speed = QStringLiteral("fast")};
@@ -1689,6 +1691,10 @@ private slots:
         transcribe();
         QTRY_COMPARE(failed.size(), 1);
         QCOMPARE(server.requests.size(), 2);
+        transcribe();
+        QTRY_COMPARE(failed.size(), 2);
+        QCOMPARE(server.requests.size(), 3);
+        QCOMPARE(failed.last().first().value<ProviderFailure>().kind, ProviderFailureKind::RateLimited);
     }
 
     void openAiAstraRejectsAudioOverTwentyMinutes()
