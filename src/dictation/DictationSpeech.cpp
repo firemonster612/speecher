@@ -60,10 +60,14 @@ bool DictationSpeech::selectProviders(const SpeechSettings &speech)
     return true;
 }
 
-void DictationSpeech::start(const AppSettings &settings, TranscriptRefiner *refiner)
+void DictationSpeech::start(const AppSettings &settings, TranscriptRefiner *refiner,
+                            std::optional<SpeechCleanup> cleanup)
 {
     m_settings = settings;
-    m_refiner = refiner;
+    // Don't wait on an unrelated account before starting one-pass dictation.
+    const auto &speech = settings.speech.services;
+    m_refiner = cleanup && usesAstraSpeech(speech, speech.main()) ? nullptr : refiner;
+    m_attempts->setCleanup(std::move(cleanup));
     m_attempts->chain()->prepare(settings, refinerToRenew());
 }
 

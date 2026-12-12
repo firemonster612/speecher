@@ -70,22 +70,23 @@ QtObject {
         disabled: "Disabled", unusable: "Unusable", checking: "Checking"
     })
     // A service's line in its panel on Models: what to do when the keyring didn't
-    // answer or, signing in through the Codex app or Claude Code (oauth),
+    // answer or, signing in through ChatGPT or Claude Code (oauth),
     // a sign-in is missing or expired; else core's own words, else where
     // its last check found the sign-in (Accounts.services).
     function signInDetail(service, oauth) {
+        if (service.id === "anthropic" && oauth && service.detail) return service.detail
         if (service.state === "unknown") return keychainUnreadable(service)
         const fix = oauth && ({
-            openai: { missing: "No ChatGPT sign-in found. Sign in with the Codex app, or choose another sign-in below.",
-                      expired: "Your ChatGPT sign-in has expired. Sign in again in the Codex app." },
-            anthropic: { missing: "Claude Code isn't signed in. Use its desktop app or /login in the claude CLI.",
+            openai: { missing: "Sign in with ChatGPT or choose an API key for text cleanup.",
+                      expired: "Your ChatGPT sign-in has expired. Continue with ChatGPT to sign in again." },
+            anthropic: { missing: "Install Claude Code and use /login in the CLI.",
                          expired: "Claude Code's sign-in has expired. Sign in again, or use /login in the claude CLI." }
         }[service.id] || {})[service.state]
         if (fix) return fix
         if (service.detail) return service.detail
         if (service.server) return "Using CLI Proxy API at " + service.server
         if (service.id === "anthropic" && service.found === "signedIn")
-            return service.directory ? "CLI Proxy API Claude token found" : "Signed in with Claude Code"
+            return "Signed in with Claude Code"
         if (service.id !== "cliproxy" || !service.directory) return ""
         const found = { signedIn: "CLI Proxy API accounts found in %1", expired: "Every CLI Proxy API account in %1 is expired",
                         missing: "No CLI Proxy API accounts found in %1" }[service.found]

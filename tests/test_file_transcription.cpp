@@ -73,6 +73,7 @@ struct Script {
     QStringList vocabulary;
     QString language;
     bool timedSegments = false;
+    std::optional<SpeechCleanup> cleanup;
     // Sent with each finished input, timed from the start of its attempt.
     QList<TranscriptSegment> segments;
     // Called with each chunk of audio sent.
@@ -116,6 +117,7 @@ public:
         m_script->vocabulary = settings.vocabulary;
         m_script->language = settings.language;
         m_script->timedSegments = options.timedSegments;
+        m_script->cleanup = options.cleanup;
         m_bytes = 0;
         if (m_script->connects) {
             emit attemptConnected(attemptId);
@@ -471,6 +473,50 @@ private slots:
                                                    refiner->autoCompleteText = QStringLiteral("Heard it.");
                                                    return refiner;
                                                });
+    }
+
+    void onlyAstraAppliesTheWritingProfileDuringSpeech_data()
+    {
+        QTest::addColumn<QString>("model");
+        QTest::addColumn<bool>("cleanup");
+        QTest::addColumn<bool>("onePass");
+        QTest::newRow("astra") << QStringLiteral("gpt-6.3-astra") << true << true;
+        QTest::newRow("verbatim") << QStringLiteral("gpt-6.3-astra") << false << false;
+        QTest::newRow("conventional") << QStringLiteral("gpt-transcribe") << true << false;
+    }
+
+    void onlyAstraAppliesTheWritingProfileDuringSpeech()
+    {
+        QFETCH(QString, model);
+        QFETCH(bool, cleanup);
+        QFETCH(bool, onePass);
+        const QString service = QStringLiteral("openai-api");
+        m_registry->registerSpeechProvider({service, QStringLiteral("OpenAI API")}, [this](QObject *parent) {
+            return new ScriptedTranscriber(&m_script, parent);
+        });
+        const QString audio = m_dir.filePath(QStringLiteral("astra.wav"));
+        writeWav(audio);
+        SettingsStore settings;
+        FileTranscriptionSession session(&settings, m_registry.get());
+        QSignalSpy finished(&session, &FileTranscriptionSession::batchFinished);
+        RunOverrides options = speechOnly(service);
+        options.speech->model = model;
+        if (cleanup) options.refinement = ServiceChoice{QStringLiteral("openai")};
+        options.cleanupLevel = QStringLiteral("strong_polish");
+        options.tone = QStringLiteral("formal");
+
+        QVERIFY(session.start({audio}, options));
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 10000);
+        const auto results = finished.first().first().value<QList<TranscribeFileResult>>();
+        QCOMPARE(results.size(), 1);
+        QVERIFY2(!results.first().failed(), qPrintable(results.first().error));
+        QCOMPARE(m_script.cleanup.has_value(), onePass);
+        QCOMPARE(refinesTranscripts(session.plan()), cleanup && !onePass);
+        if (onePass) {
+            QCOMPARE(m_script.cleanup->style, QStringLiteral("strong_polish"));
+            QCOMPARE(m_script.cleanup->context.tone, QStringLiteral("formal"));
+        }
+        QCOMPARE(!m_refinedWith.isEmpty(), cleanup && !onePass);
     }
 
     void decodesStreamsRefinesAndSavesBesideTheInput()
@@ -3686,6 +3732,7 @@ private slots:
         QVERIFY(QString::fromStdString(err.str()).contains(QStringLiteral("saved ")));
 
         // Raw text to stdout, saved nowhere; the unreadable file fails alone.
+        m_refinedWith.clear();
         options.json = false;
         options.printTranscripts = true;
         options.raw = true;
@@ -3695,6 +3742,7 @@ private slots:
         const QString printed = QString::fromStdString(out.str());
         QVERIFY2(printed.startsWith(QStringLiteral("# memo.wav\n\nheard ")), qPrintable(printed));
         QVERIFY(!printed.contains(QStringLiteral("broken.wav")));
+        QVERIFY(m_refinedWith.isEmpty());
         QVERIFY(QString::fromStdString(err.str()).contains(QStringLiteral("broken.wav: failed: ")));
         QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("memo-transcribed (2).txt"))));
     }

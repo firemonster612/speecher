@@ -187,6 +187,15 @@ private slots:
         QCOMPARE(ratedModel(ProviderRole::Speech, QStringLiteral("codex"), referencePc()), QString());
     }
 
+    void astraDoesNotInheritGptTranscribesAccuracy()
+    {
+        const QString service = QStringLiteral("openai-api");
+        AppSettings settings;
+        QVERIFY(providerRating(ProviderRole::Speech, service, {}, settings));
+        settings.speech.services.choice(service).model = QStringLiteral("gpt-6.3-astra");
+        QVERIFY(!providerRating(ProviderRole::Speech, service, {}, settings));
+    }
+
     // A refinement service is rated by the model the settings hold, and not
     // at all by one the benchmark never ran.
     void refinementServicesRateTheChosenModel()

@@ -205,6 +205,13 @@ if [[ "$LOADS_OUTSIDE_BUNDLE" -ne 0 ]]; then
 fi
 
 step "Signing the bundle"
+run_logged "Installing the Codex app server" cmake --install "$BUILD_DIR" \
+  --prefix "$STAGING_DIR" --component codex-app-server
+CODEX_APP_SERVER="$STAGING_DIR/speecher.app/Contents/MacOS/codex-app-server"
+if [[ -f "$CODEX_APP_SERVER" ]]; then
+  # Keep OpenAI's signature and entitlements when sealing the outer bundle.
+  run_logged "Verifying the Codex app server signature" codesign --verify --strict "$CODEX_APP_SERVER"
+fi
 SPARKLE="$STAGING_DIR/speecher.app/Contents/Frameworks/Sparkle.framework"
 # Sign Sparkle's XPC services first because they are its innermost code.
 run_logged "Signing Sparkle Downloader" codesign --force --sign "$SIGN_IDENTITY" \

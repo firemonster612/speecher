@@ -61,7 +61,7 @@ QtObject {
     readonly property var _refiners: ModelText.refiners.filter(id => id !== "none").map(id => ModelText.provider(id))
     readonly property var problems: ({
         speech: speechState === "attention",
-        cleanup: _refiners.length > 0 && !_refiners.some(p => p.state === "ready" || p.state === "unknown"),
+        cleanup: !ModelText.astraCleans && _refiners.length > 0 && !_refiners.some(p => p.state === "ready" || p.state === "unknown"),
         pasting: System.pastingOutcome === "nothing",
         noShortcut: (Settings.values.globalShortcut || []).length === 0 && !Health.noShortcuts(System.checks)
     })

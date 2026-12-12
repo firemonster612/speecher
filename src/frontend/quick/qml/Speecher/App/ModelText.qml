@@ -40,10 +40,12 @@ QtObject {
     // Where a link to that panel lands, for a role's service: the row in
     // it that fixes the service, or a cloud service's panel itself.
     function panelRow(role, id) {
-        if (isCloud(id)) return "service:" + id
-        return ({ chatgpt: "openAiAuthMode", claude: "anthropicAuthMode",
+        const group = groupOf(id)
+        if (!group) return ""
+        if (group.panel === "cloud" || group.id === "codex" || group.id === "chatgpt") return "service:" + group.id
+        return ({ claude: "anthropicAuthMode",
                   computer: role === "speech" ? "speechLocalModel" : "localRunner",
-                  servers: role === "speech" ? "speechEndpointUrl" : "refinementEndpointUrl" })[cardOf(id)] || ""
+                  servers: role === "speech" ? "speechEndpointUrl" : "refinementEndpointUrl" })[group.id] || ""
     }
 
     // Cloud speech services -------------------------------------------------------
@@ -73,15 +75,21 @@ QtObject {
 
     // Speech services ----------------------------------------------------------
 
+    readonly property bool openAiProxy: Settings.values.openAiAuthMode === "cliproxy"
+    readonly property string codexSource: openAiProxy ? "Uses your local CLI Proxy API account." : "Uses your existing Codex app sign-in."
+    readonly property string codexSignIn: openAiProxy ? "Check your local CLI Proxy API account." : "Open the Codex app to sign in, then check again."
+
     // What each service is good at, how to sign in to one that signs in,
     // and how its text arrives; %1 in help is how many languages it listens
     // for. A service this table lacks, such as the test stub, shows its
     // label alone.
     readonly property var _services: ({
-        codex: { icon: "openai", help: "Very accurate, %1.",
-                 signIn: "Sign in to ChatGPT in the Codex app, then check again.", textShows: "A phrase at a time",
-                 models: [{ name: "GPT Live Transcribe", note: "Writes each phrase as you pause." },
-                          { name: "GPT Transcribe", note: "Goes over the whole dictation when you stop, while Transcribe again for accuracy is on." }] },
+        codex: { icon: "terminal", help: "Streams a phrase at a time, %1.",
+                 signIn: codexSignIn, textShows: "A phrase at a time",
+                 models: [{ name: "GPT Live Transcribe", note: "Streams each phrase as you pause. " + codexSource }] },
+        "chatgpt-astra": { icon: "openai", help: astraPlanBilling, textShows: "Text after you stop",
+                           signIn: "Continue with ChatGPT in Speecher.",
+                           models: [{ name: astraName, note: "Transcribes and applies optional cleanup in one pass after you stop. " + Schema.row("openAiAuthMode").shared }] },
         claude: { icon: "claude", help: "%1, automatic punctuation and numerals.",
                   signIn: "Sign in to Claude Code in its desktop app or with /login in the claude CLI, then check again.", textShows: "Words as you speak",
                   models: [{ name: "Deepgram Nova 3", note: "Writes your words as you speak." }] },
@@ -114,11 +122,11 @@ QtObject {
         return streams(id) ? "Words as you speak" : "Text after you stop"
     }
     // Whether a service sends text while you speak, so the popup can show it.
-    // ChatGPT's and Claude's do; a server's and a cloud service's don't.
+    // Astra returns text only after the dictation ends.
     function streams(id) {
         const source = modelSource("speech", id)
         if (source === "localModel") return !!(catalogModel(Models.localModelChoice) || {}).streams
-        return source === "fixed" && !isCloud(id)
+        return source === "fixed" && !isCloud(id) && !isAstraPlan(id)
     }
 
     // A provider's status beside it: its problem, as core says it, or Ready
@@ -189,13 +197,20 @@ QtObject {
     // A sign-in no check has vouched for: Check again asks, and Fix opens
     // the sign-in in case it is the problem.
     function unchecked(provider) { return provider.state === "unknown" && !!provider.signsIn }
-    // Checks a service's sign-in again: speech's through Models, a
-    // refinement service's through its Accounts card.
+    // A key or a proxy server can handle cleanup independently of the plan.
+    function usesChatGpt(id) {
+        return isAstraPlan(id) || (id === "openai" && !openAiKey() && !(openAiProxy && Settings.values.cliproxyBaseUrl))
+    }
+    function needsChatGpt(id) {
+        return usesChatGpt(id) && (!Accounts.chatGpt.available || !Accounts.chatGpt.signedIn)
+    }
     function checkSignIn(role, id) {
-        if (role === "speech") Models.checkSignIns()
+        if (usesChatGpt(id)) Accounts.checkChatGptSignIn()
+        else if (role === "speech") Models.checkSignIns()
         else Accounts.recheck(id)
     }
     function checkingSignIn(role, provider) {
+        if (usesChatGpt(provider.id)) return Accounts.chatGpt.busy || !!provider.signInChecking
         if (role === "speech") return !!provider.signInChecking
         return (Accounts.services.find(s => s.id === provider.id) || {}).state === "checking"
     }
@@ -253,7 +268,8 @@ QtObject {
     // for, and Automatic where it detects the language.
     // A cloud service that takes any language lists none.
     function spokenLanguageOptions(s) {
-        if (!s.languages.length && isCloud(s.id)) return Schema.row("spokenLanguage").options.filter(o => o.id !== "auto" || s.detects)
+        if (!s.languages.length && (isCloud(s.id) || isAstraPlan(s.id)))
+            return Schema.row("spokenLanguage").options.filter(o => o.id !== "auto" || s.detects)
         return languageOptions(s.detects ? s.languages.concat(["auto"]) : s.languages)
     }
     // The line under a model's name: languages and how its text arrives.
@@ -337,10 +353,10 @@ QtObject {
     ]
 
     readonly property var _refiners: ({
-        openai: { icon: "openai", help: "Uses your ChatGPT or Codex sign-in.",
-                  signIn: "Sign in with the Codex app, or add an OpenAI API key on Models." },
-        anthropic: { icon: "claude", help: "Uses your Claude Code sign-in.",
-                     signIn: "Sign in to Claude Code in its desktop app or with /login in the claude CLI." },
+        openai: { icon: "openai", help: "Uses your ChatGPT plan or an OpenAI API key.",
+                  signIn: "Continue with ChatGPT or add an OpenAI API key on Models." },
+        anthropic: { icon: "claude", help: "Runs Claude Code locally for each transcript.",
+                     signIn: "Install Claude Code and use /login in the CLI." },
         local: { icon: "cpu", help: "A model server running on this computer." },
         endpoint: { icon: "server", help: "Your own OpenAI- or Anthropic-compatible server." },
         quickcleanup: { icon: "eraser", help: "Removes filler words and fixes punctuation, in English, on this computer." },
@@ -361,6 +377,40 @@ QtObject {
         const known = Models.refinementProviders.find(p => p.id === id) || { id: id, label: id, state: "unknown", problem: "" }
         return Object.assign({ icon: "circle", help: "" }, _refiners[id], known, { refines: true })
     }
+    // Automatic can use a public API key before a plan is set up.
+    function openAiSource() {
+        return Settings.values.openAiAuthMode === Accounts.authModes.openAi.auto
+            ? Accounts.services.find(s => s.id === "openai")?.source || ""
+            : Settings.values.openAiAuthMode || ""
+    }
+    function openAiKey() {
+        return [Accounts.authModes.openAi.codexApiKey, Accounts.authModes.openAi.env,
+                Accounts.authModes.openAi.settings].includes(openAiSource())
+    }
+    // GPT-6.3 Astra or one of its snapshots, as isAstraSpeechModel matches.
+    readonly property string astraId: "gpt-6.3-astra"
+    readonly property string astraName: "GPT-6.3 Astra"
+    function isAstra(model) {
+        const m = (model || "").trim().toLowerCase()
+        return m === astraId || m.startsWith(astraId + "-")
+    }
+    function isAstraPlan(id) { return id === "chatgpt-astra" }
+    function astraSpeech(id, model) { return isAstraPlan(id) || id === "openai-api" && isAstra(model) }
+    readonly property string astraService: {
+        const speech = running("speech")
+        return speech && astraSpeech(speech.id, entryModel("speech", speech.id)) ? speech.id : ""
+    }
+    // Astra speech cleans up in its own request: only while Clean up my
+    // words is on with a service in the order, which it then skips.
+    readonly property bool astraCleans: !!astraService && mainRefiner !== "none"
+    readonly property string astraPlanBilling: "Standard and Fast use your ChatGPT plan allowance."
+    function astraNote(id) {
+        return "Text appears after you stop. " + (isAstraPlan(id) ? astraPlanBilling
+            : "OpenAI bills the API separately from ChatGPT. Fast costs 2× the Standard rate.")
+    }
+    readonly property string astraCleanup: astraName + " applies your Writing settings in one pass and skips the cleanup service."
+    function astraSpeechHelp(id) { return astraNote(id) + " When cleanup is on, " + astraCleanup }
+
     // The models ChatGPT and Claude suggest, [{ id, label }]; none for
     // another service, whose model is typed or the runner's or server's.
     function suggestedModels(id) { return id === "openai" ? Models.openAiModels : id === "anthropic" ? Models.anthropicModels : [] }
@@ -424,14 +474,14 @@ QtObject {
 
     // The services Models groups its catalog under, in its order, each with
     // its provider id in each job ("" for a job it doesn't do), the Accounts
-    // id of the sign-in behind it, its panel (account, quickcleanup,
+    // id of the sign-in behind it, its panel (account, codex, quickcleanup,
     // computer, servers, cloud or cliproxy), where its speech model is kept
     // and, where it isn't its entry, its cleanup model (modelSource), and
     // what it says while it lists no models (ModelsCatalog's words). Quick
     // cleanup's only in a build with it.
     readonly property var groups: _firstGroups.concat(addedClouds.map(_cloudGroup), _lastGroups)
     readonly property var _firstGroups: [
-        { id: "chatgpt", label: "ChatGPT", icon: "openai", speech: "codex", refinement: "openai", account: "openai",
+        { id: "chatgpt", label: "ChatGPT", icon: "openai", speech: "chatgpt-astra", refinement: "openai", account: "openai",
           panel: "account", speechModel: "fixed", empty: "noModels" },
         { id: "claude", label: "Claude", icon: "claude", speech: "claude", refinement: "anthropic", account: "anthropic",
           panel: "account", speechModel: "fixed", empty: "noModels" }
@@ -447,6 +497,8 @@ QtObject {
     // Quick cleanup's service: a row that is about it alone asks this.
     function isQuickCleanup(id) { return !!id && (groupOf(id) || {}).panel === "quickcleanup" }
     readonly property var _lastGroups: [
+        { id: "codex", label: "Codex dictation", icon: "terminal", speech: "codex", refinement: "", account: "",
+          panel: "codex", speechModel: "fixed", empty: "noModels" },
         { id: "servers", label: "Your server", icon: "server", speech: "endpoint", refinement: "endpoint", account: "",
           panel: "servers", speechModel: "entry", empty: "serverEmpty" },
         { id: "cliproxy", label: "CLI Proxy API", icon: "waypoints", speech: "", refinement: "", account: "cliproxy",
@@ -488,7 +540,8 @@ QtObject {
     // service offers a model by that name: "Whisper Large v3 on Groq".
     function distinctName(id, name) {
         if (!isCloud(id)) return name
-        const shared = Models.cloudServices.some(s => s.id !== id && cloudModels(s).some(m => m.label === name))
+        const shared = name === astraName
+                       || Models.cloudServices.some(s => s.id !== id && cloudModels(s).some(m => m.label === name))
                        || Models.catalog.some(m => m.name === name)
         return shared ? name + " on " + cloud(id).label : name
     }

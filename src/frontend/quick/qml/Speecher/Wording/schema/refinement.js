@@ -38,6 +38,7 @@ var rows = [
           openai: [ { id: "standard", label: "Standard" }, { id: "fast", label: "Fast" }, { id: "ultrafast", label: "Ultrafast" } ],
           anthropic: [ { id: "standard", label: "Standard" }, { id: "fast", label: "Fast" } ]
       },
+      apiSpeed: "An OpenAI API key cleans up at Standard speed, billed at the API's regular rate. Your speed choice applies again with a ChatGPT sign-in.",
       ultrafastPlans: "Ultrafast only works on ChatGPT Pro $500 and eligible Enterprise and Edu plans. Other plans run it at Standard.",
       ultrafastModels: "Ultrafast needs GPT-6 Astra or GPT-6.1 Sol. This model refines at Fast.",
       keywords: "provider service llm ai openai anthropic claude chatgpt local runner server model thinking effort reasoning speed fast ultrafast fallback backup order cleanup model server model runner model ollama qwen" },

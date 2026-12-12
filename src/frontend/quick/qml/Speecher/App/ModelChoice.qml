@@ -21,7 +21,7 @@ QtObject {
     id: choice
 
     // By job: { service, model, file, name, job, change } where job is
-    // download, pull or signIn, file the download's id, and change the one
+    // download, pull, signIn or chatGpt, file the download's id, and change the one
     // it applies (use, addBackup or setModel), or null.
     property var pending: ({ speech: null, refinement: null })
     // Whether pending's job has been seen running, so its end can be told
@@ -68,6 +68,8 @@ QtObject {
         // The cleanup model suggested here, which Ollama pulls for the runner.
         const runner = (ModelText.groupOf(service) || {}).panel === "computer"
         if (runner && model && model === Models.cleanupSuggestion.tag && !_listed(model)) return "pull"
+        // A browser sign-in starts in the panel. Rechecking alone can't start it.
+        if (ModelText.usesChatGpt(service)) return ModelText.needsChatGpt(service) ? "setUp" : ""
         // A runner, a server, a key or an address, which its panel sets up.
         const p = ModelText.serviceOf(role, service)
         if (["noRunner", "noServer", "noKey"].includes(p.state)) return "setUp"
@@ -93,6 +95,12 @@ QtObject {
         if (need) return _start(role, service, model, need, "use")
         cancel(role)
         use(role, service, model)
+    }
+    // A login started from the account panel alone leaves the order alone.
+    function signInAndUse(role, service, model) {
+        if (Accounts.chatGpt.busy) return
+        Accounts.startChatGpt()
+        if (Accounts.chatGpt.signingIn) hold(role, service, model, "chatGpt", "use")
     }
     // Add as backup and Use as <service>'s model, which wait only for the
     // model to download or pull.
@@ -235,23 +243,26 @@ QtObject {
         const p = pending[role]
         if (!p) return ""
         const worded = p.change === "addBackup" ? t.nextBackup : p.change === "setModel" ? t.nextModel : t.next
-        if (p.job === "signIn") return worded(p.name, t.checkingSignIn)
+        if (p.job === "signIn" || p.job === "chatGpt") return worded(p.name, t.checkingSignIn)
         const fraction = p.job === "download" ? Models.downloads[p.file] : ModelText.pullFraction
         return worded(p.name, Words.percent(fraction || 0))
     }
     function _ready(role, p) {
+        if (p.job === "chatGpt") return Accounts.chatGpt.signedIn && ModelText.usesChatGpt(p.service)
         if (p.job === "download") return ModelText.isDownloaded(p.file)
         if (p.job === "pull") return _listed(p.model)
         if (role === "speech") return ModelText.service(p.service).state === "ready"
         return (Accounts.services.find(s => s.id === p.service) || {}).state === "signedIn"
     }
     function _busy(role, p) {
+        if (p.job === "chatGpt") return Accounts.chatGpt.signingIn
         if (p.job === "download") return Models.downloads[p.file] !== undefined
         // A pull that ends asks Ollama again for its models.
         if (p.job === "pull") return Models.pull.running || Models.detectingRunners
         return ModelText.checkingSignIn(role, ModelText.serviceOf(role, p.service))
     }
     function _failure(role, p) {
+        if (p.job === "chatGpt") return Accounts.chatGpt.error
         if (p.job === "download") return ModelText.downloadProblem(p.file) ? t.notDownloaded(p.name, ModelText.downloadProblem(p.file)) : ""
         if (p.job === "pull") return Models.pull.error ? t.notDownloaded(p.name, Models.pull.error) : ""
         const s = ModelText.serviceOf(role, p.service)
@@ -283,6 +294,7 @@ QtObject {
     readonly property Connections _accounts: Connections {
         target: Accounts
         function onServicesChanged() { choice._resolveAll() }
+        function onChatGptChanged() { choice._resolveAll() }
     }
     // Setup's draft opening drops what waits.
     readonly property bool _drafting: Settings.drafting

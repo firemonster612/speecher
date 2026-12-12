@@ -60,6 +60,7 @@ class QuickAccounts final : public QObject, public HostSingleton<QuickAccounts> 
     // against: { openAi: { auto, codexOauth, codexApiKey, env, settings,
     // cliproxy }, anthropic: { oauth, cliproxy } }.
     Q_PROPERTY(QVariantMap authModes READ authModes CONSTANT)
+    Q_PROPERTY(QVariantMap chatGpt READ chatGpt NOTIFY chatGptChanged)
 
 public:
     explicit QuickAccounts(ApplicationController *controller, QObject *parent = nullptr);
@@ -75,6 +76,11 @@ public:
     QVariantMap pendingClears() const;
     QVariantMap secretErrors() const;
     QVariantMap authModes() const;
+    QVariantMap chatGpt() const;
+    Q_INVOKABLE void checkChatGptSignIn();
+    Q_INVOKABLE void startChatGpt();
+    Q_INVOKABLE void cancelChatGpt();
+    Q_INVOKABLE void signOutChatGpt();
     QVariantMap cloudKeyErrors() const;
     QStringList cloudKeysSaving() const;
 
@@ -91,6 +97,7 @@ public:
     Q_INVOKABLE void clearCloudKey(const QString &id);
 
 signals:
+    void chatGptChanged();
     void servicesChanged();
     void cliproxyAccountsChanged();
     void secretsChanged();

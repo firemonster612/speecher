@@ -854,7 +854,7 @@ OpenAiAuthMode SettingsCodecs::openAiAuthMode() const
     if (mode == QStringLiteral("api_key_settings")) {
         return OpenAiAuthMode::Settings;
     }
-    return openAiAuthModeFromName(mode);
+    return mode == QStringLiteral("codex_oauth") ? OpenAiAuthMode::ChatGpt : openAiAuthModeFromName(mode);
 }
 
 void SettingsCodecs::setOpenAiAuthMode(OpenAiAuthMode value)

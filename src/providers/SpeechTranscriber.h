@@ -7,6 +7,7 @@
 #include <QList>
 #include <QObject>
 
+#include <functional>
 #include <optional>
 
 namespace speecher {
@@ -35,6 +36,14 @@ struct TranscriptSegment {
 
 // What the run starting an attempt asks of it beyond the speech settings.
 // Never stored.
+struct SpeechCleanup {
+    QString style;
+    RefinementContext context;
+    QStringList vocabulary;
+    // Dictation may get its screenshot after the speech attempt starts.
+    std::function<void(RefinementContext &)> addScreenshotContext = {};
+};
+
 struct SpeechAttemptOptions {
     // Transcribe sets it so a provider that can time its transcript does;
     // dictation leaves it off, because asking a model for timings slows it
@@ -43,6 +52,8 @@ struct SpeechAttemptOptions {
     // A recording sets it: it marks where each utterance begins and ends
     // (see beginUtterance), and the audio outside them is quiet.
     bool cutIntoUtterances = false;
+    // Only for speech models that can apply the writing profile themselves.
+    std::optional<SpeechCleanup> cleanup;
 };
 
 class SpeechTranscriber : public QObject {

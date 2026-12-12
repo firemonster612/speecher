@@ -68,7 +68,7 @@ function summary(plan, serviceLabel, home) {
 }
 
 // Which services can record calls and which can't, from their labels:
-// "ChatGPT, Claude and This computer can record calls."
+// "Codex dictation, Claude and This computer can record calls."
 function serviceHelp(can, cannot) {
     const list = names => names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0]
     const yes = can.length ? list(can) + " can record calls." : "No speech service you use can record calls."
@@ -76,7 +76,7 @@ function serviceHelp(can, cannot) {
 }
 
 // The line under a running recording's status: what it started with, which
-// changes below leave alone. "Heard by ChatGPT. Stops after 30 minutes of
+// changes below leave alone. "Heard by Codex dictation. Stops after 30 minutes of
 // silence."
 function runningSummary(running, serviceLabel) {
     const stop = running.autoStopMinutes > 0

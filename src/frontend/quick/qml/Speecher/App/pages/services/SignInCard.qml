@@ -1,54 +1,108 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Speecher.Backend
+import Speecher.Controls
+import Speecher.Wording
 import Speecher.App
 
-// ChatGPT or Claude on Services, and in a Fix sheet: its sign-in state, and
-// Sign in with, the one choice of where the sign-in comes from for both its
-// speech and its refinement. CLI Proxy API is one of those choices; picked,
-// the card shows which of its accounts to use. The directory and server
-// both services share are CliproxySection's.
-ServiceCard {
+// Models and Fix share each service's account controls. A speech Fix for
+// ChatGPT needs only the plan, regardless of how text cleanup is billed.
+Loader {
     id: card
 
-    // "openai" or "anthropic", Accounts' ids for ChatGPT and Claude.
-    serviceId: "openai"
+    required property string serviceId
+    property string fixRole
     readonly property bool openAi: serviceId === "openai"
-    readonly property string modeRow: openAi ? "openAiAuthMode" : "anthropicAuthMode"
-    readonly property bool cliproxy: Settings.values[modeRow] === (openAi ? Accounts.authModes.openAi.cliproxy
-                                                                          : Accounts.authModes.anthropic.cliproxy)
-    readonly property bool keyHidden: openAi && Settings.values.openAiAuthMode !== Accounts.authModes.openAi.settings
-    // A search for the API key while another sign-in hides its row: it
-    // lands on the sign-in it would be chosen in.
-    property bool keySearched: false
+    readonly property bool cliproxy: openAi ? fixRole !== "speech" && ModelText.openAiProxy
+                                            : Settings.values.anthropicAuthMode === Accounts.authModes.anthropic.cliproxy
+    sourceComponent: openAi ? chatGpt : claude
 
-    // Automatic names what it found, once it found something.
-    SchemaRow {
-        id: mode
-        readonly property var found: spec.options.find(o => o.id === card.service.source)
-        rowId: card.modeRow
-        stacked: true
-        note: (card.keySearched && card.keyHidden ? spec.keyHint + " " : "")
-              + (card.openAi && Settings.values.openAiAuthMode === Accounts.authModes.openAi.auto && found
-                 ? spec.autoFound.arg(found.label) + " " + spec.help : spec.help)
-        // Never switches the sign-in for the search.
-        SearchLanding {
-            rowIds: card.keyHidden ? ["openAiApiKey"] : []
-            target: mode
-            onLanded: { card.keySearched = true; mode.highlight() }
+    Component {
+        id: chatGpt
+        Card {
+            ChatGptAccount {}
+            Disclosure {
+                id: billing
+                objectName: "cleanupBilling"
+                visible: card.fixRole !== "speech"
+                readonly property var service: Accounts.services.find(s => s.id === card.serviceId)
+                readonly property bool keyHidden: Settings.values.openAiAuthMode !== Accounts.authModes.openAi.settings
+                readonly property bool automatic: Settings.values.openAiAuthMode === Accounts.authModes.openAi.auto
+                readonly property var source: mode.spec.options.find(o => o.id === ModelText.openAiSource())
+                readonly property bool searching: [mode.rowId, key.rowId, account.rowId].includes(Navigation.pendingRow)
+                onSearchingChanged: if (searching) open = true
+                Component.onCompleted: open = searching || card.cliproxy || ModelText.openAiKey()
+                title: mode.spec.billing
+                help: source ? source.label : mode.spec.autoHelp
+
+                SchemaRow {
+                    id: mode
+                    rowId: "openAiAuthMode"
+                    stacked: true
+                    property bool keySearched: false
+                    note: (keySearched && billing.keyHidden ? spec.keyHint + " " : "")
+                        + (billing.automatic ? (billing.source ? spec.autoFound.arg(billing.source.label) + " " : "") + spec.autoHelp
+                           : card.cliproxy && !Settings.values.cliproxyBaseUrl ? spec.proxyNoUrl : spec.help)
+                    SearchLanding {
+                        rowIds: billing.keyHidden ? ["openAiApiKey"] : []
+                        target: mode
+                        onLanded: { mode.keySearched = true; mode.highlight() }
+                    }
+                }
+                SchemaRow {
+                    id: key
+                    objectName: "openAiApiKeyRow"
+                    rowId: "openAiApiKey"
+                    stacked: true
+                    shown: !billing.keyHidden
+                }
+                SchemaRow {
+                    id: account
+                    rowId: "openAiCliproxyAccount"
+                    stacked: true
+                    shown: card.cliproxy
+                    AccountSelect { rowId: account.rowId; type: "codex"; width: parent.width }
+                }
+                SettingRow {
+                    shown: !ModelText.usesChatGpt(card.serviceId) || billing.service.state === "unknown"
+                    title: Words.signInDetail(billing.service) || Words.signInStates[billing.service.state]
+                    Button {
+                        text: Words.checkAgain
+                        size: "small"
+                        busy: States.busy(billing.service.state)
+                        onClicked: Accounts.recheck(card.serviceId)
+                    }
+                }
+            }
         }
     }
-    SchemaRow {
-        objectName: "openAiApiKeyRow"
-        rowId: "openAiApiKey"
-        stacked: true
-        shown: card.openAi && !card.keyHidden
-    }
-    SchemaRow {
-        id: account
-        rowId: card.openAi ? "openAiCliproxyAccount" : "anthropicCliproxyAccount"
-        stacked: true
-        shown: card.cliproxy
-        AccountSelect { rowId: account.rowId; type: card.openAi ? "codex" : "claude"; width: parent.width }
+
+    Component {
+        id: claude
+        ServiceCard {
+            serviceId: card.serviceId
+            SettingRow {
+                id: speechRow
+                objectName: "claudeSpeech"
+                shown: card.fixRole !== "refinement"
+                readonly property var speech: ModelText.service("claude")
+                title: "Claude Voice, " + ModelText.status(speech)
+                help: card.cliproxy ? "Speech uses your local CLI Proxy API account." : "Speech uses your Claude Voice sign-in."
+                Button {
+                    text: Words.checkAgain
+                    size: "small"
+                    busy: !!speechRow.speech.signInChecking
+                    onClicked: Models.checkSignIns()
+                }
+            }
+            SchemaRow { rowId: "anthropicAuthMode"; stacked: true }
+            SchemaRow {
+                id: claudeAccount
+                rowId: "anthropicCliproxyAccount"
+                stacked: true
+                shown: card.cliproxy
+                AccountSelect { rowId: claudeAccount.rowId; type: "claude"; width: parent.width }
+            }
+        }
     }
 }

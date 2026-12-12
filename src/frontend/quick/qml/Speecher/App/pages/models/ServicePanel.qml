@@ -10,7 +10,7 @@ import "../services"
 // What a service's panel on Models holds, under which of its models each job
 // uses: ChatGPT's and Claude's sign-in card, then each job's own choices for
 // it while that job's order holds it (a later speech service's language,
-// cleanup's model, thinking and speed, and ChatGPT's second pass for
+// cleanup's model, thinking and speed, and Codex's second pass for
 // accuracy); This computer's library, runner and performance, and its
 // language as a later speech service; Your server's two servers, the view's
 // first, each with its job's choices and the model typed for it, which
@@ -30,7 +30,8 @@ Column {
     // new group never sees the last group's.
     // An id no group has (a stale link) shows an empty panel.
     readonly property var info: ModelText.group(groupId) || ({ panel: "" })
-    readonly property var jobs: ModelText.views.filter(v => !!info[v.id])
+    readonly property var jobs: ModelText.views.filter(v => !!info[v.id]
+        && (groupId !== "chatgpt" || ModelText.order(v.id).includes(info[v.id])))
     // The cloud service the panel is for, or null.
     readonly property var cloud: ModelText.cloud(groupId)
     readonly property bool notAdded: !!cloud && !cloud.added
@@ -68,7 +69,7 @@ Column {
 
     Loader {
         width: parent.width
-        sourceComponent: ({ account: account, computer: computer, servers: servers, cloud: cloudService,
+        sourceComponent: ({ account: account, codex: codex, computer: computer, servers: servers, cloud: cloudService,
                             quickcleanup: quickCleanup, cliproxy: cliproxy })[panel.info.panel] || null
     }
 
@@ -83,7 +84,8 @@ Column {
         readonly property int place: ModelText.order(role).indexOf(serviceId)
         objectName: "jobChoices_" + role
         Section {
-            title: ModelText.viewLabel(job.role)
+            title: job.role === "refinement" && ModelText.astraCleans
+                ? ModelsCatalog.words.otherSpeechCleanup : ModelText.viewLabel(job.role)
             Item {
                 width: parent.width
                 implicitHeight: choices.implicitHeight + Theme.space4 * 2
@@ -98,12 +100,6 @@ Column {
                     onEdited: (field, value) => ModelChoice.setField(job.role, job.serviceId, field, value)
                     onLanguagesRequested: (at, codes) => languages.show(at, codes)
                 }
-            }
-            // ChatGPT's second pass, among its speech choices.
-            Loader {
-                width: parent.width
-                active: job.role === "speech" && job.serviceId === "codex"
-                sourceComponent: SchemaRow { rowId: "codexFinalRetranscribe" }
             }
         }
     }
@@ -133,6 +129,15 @@ Column {
                     open: place >= 0
                 }
             }
+        }
+    }
+    Component {
+        id: codex
+        Column {
+            spacing: Theme.sectionGap
+            CodexStatus {}
+            Section { SchemaRow { rowId: "codexFinalRetranscribe" } }
+            JobChoices { role: "speech"; serviceId: panel.info.speech; open: place >= 0 }
         }
     }
     // The Local Model's own speech choices show while it is a later

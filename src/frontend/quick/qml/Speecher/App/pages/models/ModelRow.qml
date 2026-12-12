@@ -47,11 +47,14 @@ Item {
     readonly property bool downloading: progress !== undefined
     readonly property bool tooLarge: !!entry.local && entry.local.fit === "tooLarge" && !downloaded
     readonly property string need: ModelChoice.needs(role, service, entry.model)
+    readonly property bool browserLogin: need === "setUp" && ModelText.usesChatGpt(service) && Accounts.chatGpt.available
     readonly property bool cleanupOff: role === "refinement" && Settings.values.refinementEnabled === false
     readonly property string groupLabel: ModelText.groupLabel(role, service)
 
     // The one action, in the order a model moves through them.
     readonly property string action: downloading ? "progress"
+        : waiting && pending.job === "chatGpt" ? "checking"
+        : browserLogin ? "button"
         : chosen && place === 0 ? (runs || !ModelText.firstCantRun(role) ? "inUse" : "cantRun")
         : runs ? "inUse"
         : waiting && pending.job === "signIn" ? "checking"
@@ -84,8 +87,11 @@ Item {
         else if (id === "delete") confirmingDelete = true
     }
     function act() {
-        if (need === "setUp") panelRequested()
-        else ModelChoice.choose(role, service, entry.model)
+        if (need !== "setUp") return ModelChoice.choose(role, service, entry.model)
+        panelRequested()
+        if (!browserLogin) return
+        if (chosen && place === 0) Accounts.startChatGpt()
+        else ModelChoice.signInAndUse(role, service, entry.model)
     }
     property bool confirmingDelete: false
 
@@ -221,7 +227,9 @@ Item {
                     objectName: "modelAction"
                     x: row.narrow ? 0 : parent.width - width
                     size: "small"
-                    text: row.need === "download" || row.need === "pull" ? row.t.downloadAndUse
+                    enabled: !row.browserLogin || !Accounts.chatGpt.busy
+                    text: row.browserLogin ? row.t.signInAndUse
+                        : row.need === "download" || row.need === "pull" ? row.t.downloadAndUse
                         : row.need === "signIn" ? row.t.checkAndUse
                         : row.need === "setUp" ? row.t.setUp : row.t.use
                     onClicked: row.act()

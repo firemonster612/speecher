@@ -5,6 +5,7 @@
 
 namespace speecher {
 
+class ChatGptTurn;
 class OpenAiRefiner;
 class SecretStore;
 
@@ -28,6 +29,8 @@ public:
 private:
     SecretStore *m_secretStore = nullptr;
     OpenAiRefiner *m_refiner = nullptr;
+    ChatGptTurn *m_plan;
+    bool m_planRequest = false;
     OpenAiAuth m_auth;
     // The refresh job resolved m_auth on the worker, renewing what had
     // expired; the next prepare() uses it rather than read the sign-in on

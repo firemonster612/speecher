@@ -96,7 +96,7 @@ T.Popup {
             id: card
             width: parent.width
             active: sheet.opened || sheet.visible
-            sourceComponent: ({ account: signIn, computer: computer, servers: server, cloud: cloud,
+            sourceComponent: ({ account: signIn, codex: codex, computer: computer, servers: server, cloud: cloud,
                                 quickcleanup: quickCleanup })[sheet.panel] || null
         }
         // Unless the card has its own button there.
@@ -108,12 +108,21 @@ T.Popup {
         }
     }
 
+    Component {
+        id: codex
+        CodexStatus {}
+    }
     // A sign-in through CLI Proxy API brings the rows both services share.
     Component {
         id: signIn
         Column {
             spacing: Theme.sectionGap
-            SignInCard { id: signInCard; width: parent.width; serviceId: sheet.group.account }
+            SignInCard {
+                id: signInCard
+                width: parent.width
+                serviceId: sheet.group.account
+                fixRole: sheet.role
+            }
             Reveal {
                 open: signInCard.cliproxy
                 CliproxySection {}

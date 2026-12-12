@@ -3,6 +3,8 @@
 #include "app/ProviderAvailability.h"
 #include "core/ProviderTable.h"
 #include "core/SettingsStore.h"
+#include "providers/CodexAppServer.h"
+#include "providers/OpenAiAuthProvider.h"
 #include "providers/ProviderProbe.h"
 #include "providers/ProviderSignIn.h"
 
@@ -97,6 +99,12 @@ Accounts::Accounts(SettingsStore &settings, ProviderAvailability &availability, 
     , m_availability(availability)
     , m_registry(registry)
 {
+    auto *plan = CodexAppServer::account();
+    connect(plan, &CodexAppServer::accountChanged, this, [this, plan] {
+        if (m_started && !plan->busy() && OpenAiAuthProvider::usesChatGptPlan(m_settings.dictationSnapshot().accounts)) {
+            run(SignInService::OpenAi, checkSignIn);
+        }
+    });
     connect(&settings, &SettingsStore::snapshotApplied, this, &Accounts::settingsSaved);
     connect(settings.secrets(), &SecretStore::saveFinished, this, &Accounts::secretSaveFinished);
 }
@@ -107,6 +115,7 @@ void Accounts::start()
         return;
     }
     m_signInSettings = signInSettings(m_settings.dictationSnapshot());
+    CodexAppServer::account()->check();
     readSavedSecrets();
     recheckAll();
 }
@@ -133,6 +142,18 @@ void Accounts::renew(SignInService service)
 
 void Accounts::run(SignInService service, SignInRun signIn)
 {
+    if (service == SignInService::OpenAi && OpenAiAuthProvider::usesChatGptPlan(m_settings.dictationSnapshot().accounts)) {
+        // The helper already checked this account for speech. Discard any
+        // earlier keyring result when switching from API billing to the plan.
+        auto *plan = CodexAppServer::account();
+        m_pending.remove(service);
+        const SignInCheck check{plan->signedIn() ? SignInState::SignedIn : SignInState::Missing,
+                                plan->signedIn() ? plan->label() : plan->error(), {}, {}, QStringLiteral("chatgpt")};
+        m_checks.insert(service, check);
+        noteSignIn(m_availability, ProviderId::OpenAi, check);
+        emit signInsChanged();
+        return;
+    }
     const quint64 number = ++m_lastCheck;
     m_pending.insert(service, number);
     emit signInsChanged();

@@ -1,11 +1,14 @@
 #include "dictation/TranscriptPipeline.h"
 
 #include "core/RefinementRules.h"
+#include "core/ProviderChain.h"
 #include "core/VocabularyScope.h"
 
 #include <QDateTime>
 #include <QRegularExpression>
 #include <QSet>
+
+#include <algorithm>
 
 namespace speecher {
 namespace {
@@ -64,7 +67,8 @@ QString trimmedKeepingIndentation(const QString &text)
 TranscriptPipelineResult TranscriptPipeline::prepare(const QString &rawTranscript,
                                                      const DictationPlan &plan,
                                                      const Target &target,
-                                                     const QString &spokenLanguage)
+                                                     const QString &spokenLanguage,
+                                                     bool cleanedUp)
 {
     TranscriptPipelineResult result;
     const AppSettings &settings = plan.settings;
@@ -77,7 +81,15 @@ TranscriptPipelineResult TranscriptPipeline::prepare(const QString &rawTranscrip
     result.noBindPhrases = BindingProcessor::explicitNoBindPhrases(rawTranscript, bindings);
     result.allowPostRefinementBindings = !hasNoBindDirective || !result.noBindPhrases.isEmpty();
     result.activeBindingRules = withoutNoBindPhrases(bindings, result.noBindPhrases);
-    result.bindingResult = BindingProcessor::process(rawTranscript, result.activeBindingRules);
+    // One-pass audio preserves a no-bind instruction until we've identified
+    // the literal aliases. Strip the instruction before expanding other rules.
+    QString text = rawTranscript;
+    if (cleanedUp && !result.noBindPhrases.isEmpty()) {
+        static const QRegularExpression directive(QStringLiteral(R"(,?[ \t]+don['’]t bind that\b)"),
+                                                  QRegularExpression::CaseInsensitiveOption);
+        text.remove(directive);
+    }
+    result.bindingResult = BindingProcessor::process(text, result.activeBindingRules);
     result.editsSelection = target.hasSelection();
     result.deliveryFallback = result.editsSelection
         ? target.selectedText
@@ -109,6 +121,23 @@ TranscriptPipelineResult TranscriptPipeline::prepare(const QString &rawTranscrip
         result.refinementContext.target.nearbyTextAfter.clear();
     }
     return result;
+}
+
+std::optional<SpeechCleanup> TranscriptPipeline::speechCleanup(const DictationPlan &plan, const Target &target)
+{
+    const ServiceOrder &speech = plan.settings.speech.services;
+    const bool hasAstra = std::any_of(speech.order.cbegin(), speech.order.cend(),
+                                      [&speech](const QString &id) { return usesAstraSpeech(speech, id); });
+    // Editing a selection needs a separate spoken instruction for review.
+    if (target.hasSelection() || serviceChain(plan.settings.refinement).isEmpty()
+        || !hasAstra) {
+        return std::nullopt;
+    }
+    const auto pipeline = prepare({}, plan, target, plan.settings.speech.language);
+    if (pipeline.refinementSettings.style == QStringLiteral("none")) {
+        return std::nullopt;
+    }
+    return SpeechCleanup{pipeline.refinementSettings.style, pipeline.refinementContext, pipeline.refinementVocabulary};
 }
 
 void TranscriptPipeline::includeScreenshotContext(TranscriptPipelineResult &pipeline,

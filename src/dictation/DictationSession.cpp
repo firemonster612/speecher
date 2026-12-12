@@ -396,6 +396,7 @@ void DictationSession::continueStartupWithTarget(quint64 generation, const Targe
     }
     const AppSettings settings = *m_sessionSettings;
     const RefinementSettings &effectiveRefinement = settings.refinement;
+    auto cleanup = m_review.followingUp() ? std::nullopt : TranscriptPipeline::speechCleanup(m_plan, m_target);
     // Once, for whichever refiner in the chain reads it.
     const QStringList &refiners = m_refinementChain->providerIds();
     const bool chainReadsScreenshots = std::any_of(refiners.cbegin(), refiners.cend(), [this](const QString &id) {
@@ -410,6 +411,16 @@ void DictationSession::continueStartupWithTarget(quint64 generation, const Targe
         && !m_review.followingUp()) {
         m_screenshotCaptureGeneration = generation;
         m_screenshotProvider->capture();
+        if (cleanup) {
+            cleanup->addScreenshotContext =
+                [session = QPointer<DictationSession>(this), generation](RefinementContext &context) {
+                    if (session && session->m_generation == generation
+                        && session->m_screenshotCaptureGeneration == generation) {
+                        context.screenshotData = session->m_screenshotData;
+                        context.screenshotMediaType = session->m_screenshotMediaType;
+                    }
+                };
+        }
     }
     if (settings.ui.pauseMediaDuringTranscription) {
         m_mediaController->pausePlaying();
@@ -418,7 +429,7 @@ void DictationSession::continueStartupWithTarget(quint64 generation, const Targe
     // Walks the speech chain on from the provider it is on, never back: the
     // first provider that prepares takes the next attempt.
     const bool refines = !serviceChain(settings.refinement).isEmpty();
-    m_speech->start(*m_sessionSettings, refines ? m_refiner.data() : nullptr);
+    m_speech->start(*m_sessionSettings, refines ? m_refiner.data() : nullptr, std::move(cleanup));
 }
 
 // The chains as the plan leads them. A fallback that is missing or can't
@@ -894,6 +905,9 @@ void DictationSession::failStartup(const QString &message, const PopupErrorActio
 void DictationSession::failSession(const QString &message, const PopupErrorAction &fix)
 {
     abortMicrophone();
+    if (m_refiner && m_state != DictationState::Refining) {
+        m_refiner->cancel();
+    }
     clearScreenshotContext();
     m_sessionSettings.reset();
     resumePausedMedia();
@@ -928,22 +942,19 @@ void DictationSession::beginRefinement(quint64 generation)
     DictationPlan plan = m_plan;
     plan.settings = settings;
     m_transcriptPipeline = TranscriptPipeline::prepare(m_transcript->text(), plan, target,
-                                                        m_transcript->heardLanguage());
+                                                       m_transcript->heardLanguage(), m_speech->cleanedUp());
     TranscriptPipelineResult &pipeline = m_transcriptPipeline;
     const RefinementSettings &refinement = pipeline.refinementSettings;
-    if (serviceChain(settings.refinement).isEmpty() || refinement.style == QStringLiteral("none")) {
+    const bool disabled = serviceChain(settings.refinement).isEmpty() || refinement.style == QStringLiteral("none");
+    const bool bindingsOnly = !pipeline.editsSelection && pipeline.bindingResult.canSkipRefinement;
+    if (disabled || m_speech->cleanedUp() || bindingsOnly) {
+        // A prestarted refiner never receives a prompt on these paths.
+        if (m_refiner) m_refiner->cancel();
         if (pipeline.editsSelection) {
             failSelectionEdit(QStringLiteral("Selection editing requires refinement to be enabled"));
             return;
         }
-        qInfo() << "refinement disabled delivering bound length=" << pipeline.deliveryFallback.size()
-                << "bindingCount=" << pipeline.bindingResult.placeholders.size();
-        deliverFinal(pipeline.deliveryFallback);
-        return;
-    }
-
-    if (!pipeline.editsSelection && pipeline.bindingResult.canSkipRefinement) {
-        qInfo() << "bindings covered transcript; skipping refinement bindingCount=" << pipeline.bindingResult.placeholders.size();
+        // Apply local replacements even when speech already cleaned up the text.
         deliverFinal(pipeline.deliveryFallback);
         return;
     }

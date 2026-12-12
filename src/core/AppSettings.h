@@ -69,11 +69,11 @@ inline ShortcutActivationMode shortcutActivationModeFromName(const QString &name
     return ShortcutActivationMode::Hybrid;
 }
 
-// Where OpenAI sign-ins come from. Auto takes the first one found: the Codex
-// app's ChatGPT sign-in or API key, then OPENAI_API_KEY, then the key saved
-// in Speecher.
+// Auto tries Speecher's ChatGPT plan, OPENAI_API_KEY, then the saved key.
+// CodexOauth is the legacy dictation login, never used for text refinement.
 enum class OpenAiAuthMode {
     Auto,
+    ChatGpt,
     CodexOauth,
     CodexApiKey,
     Env,
@@ -84,6 +84,8 @@ enum class OpenAiAuthMode {
 inline QString openAiAuthModeName(OpenAiAuthMode mode)
 {
     switch (mode) {
+    case OpenAiAuthMode::ChatGpt:
+        return QStringLiteral("chatgpt");
     case OpenAiAuthMode::CodexOauth:
         return QStringLiteral("codex_oauth");
     case OpenAiAuthMode::CodexApiKey:
@@ -103,7 +105,7 @@ inline QString openAiAuthModeName(OpenAiAuthMode mode)
 // Anything unrecognised reads as Auto.
 inline OpenAiAuthMode openAiAuthModeFromName(const QString &name)
 {
-    for (const OpenAiAuthMode mode : {OpenAiAuthMode::CodexOauth, OpenAiAuthMode::CodexApiKey, OpenAiAuthMode::Env,
+    for (const OpenAiAuthMode mode : {OpenAiAuthMode::ChatGpt, OpenAiAuthMode::CodexOauth, OpenAiAuthMode::CodexApiKey, OpenAiAuthMode::Env,
                                       OpenAiAuthMode::Settings, OpenAiAuthMode::Cliproxy}) {
         if (name == openAiAuthModeName(mode)) {
             return mode;
@@ -358,6 +360,19 @@ struct AudioCaptureSettings {
     bool operator==(const AudioCaptureSettings &other) const = default;
 };
 
+inline bool isAstraSpeechModel(const QString &model)
+{
+    const QString normalized = model.trimmed().toCaseFolded();
+    return normalized == QStringLiteral("gpt-6.3-astra")
+        || normalized.startsWith(QStringLiteral("gpt-6.3-astra-"));
+}
+
+inline bool usesAstraSpeech(const ServiceOrder &speech, const QString &id)
+{
+    return id == QStringLiteral("chatgpt-astra")
+        || (id == QStringLiteral("openai-api") && isAstraSpeechModel(speech.choice(id).model));
+}
+
 // Ultrafast serves only GPT-6 Astra and GPT-6.1 Sol.
 inline bool openAiModelSupportsUltrafast(const QString &model)
 {
@@ -418,11 +433,8 @@ struct RefinementSettings {
     bool operator==(const RefinementSettings &other) const = default;
 };
 
-// How Speecher signs in to ChatGPT and Claude, in their panels on Models: the
-// Anthropic auth mode covers Claude Voice dictation and Anthropic refinement,
-// the OpenAI auth mode Codex dictation and OpenAI refinement, so a service's
-// speech and refinement share one sign-in. CLI Proxy API is a way to sign in
-// to either.
+// Speech and text cleanup have distinct sign-ins. Choosing CLI Proxy API
+// selects local account files for speech and a configured server for cleanup.
 struct AccountSettings {
     OpenAiAuthMode openAiAuthMode = OpenAiAuthMode::Auto;
     AnthropicAuthMode anthropicAuthMode = AnthropicAuthMode::Oauth;
@@ -438,7 +450,7 @@ struct AccountSettings {
     // settings surface edits this one.
     QString cliproxyOauthDirConfigured;
     // The CLI Proxy API server ChatGPT and Claude refinement go through in
-    // the cliproxy sign-in, instead of the account files; empty for none.
+    // the cliproxy sign-in. Account files are only used for speech.
     QString cliproxyBaseUrl;
     QString cliproxyApiKey;
     QString claudeCredentialsPath;

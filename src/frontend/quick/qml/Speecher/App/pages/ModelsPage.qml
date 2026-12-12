@@ -24,6 +24,7 @@ Page {
             iconName: "refresh-cw"
             onClicked: {
                 Accounts.services.forEach(s => Accounts.recheck(s.id))
+                // Speech checks include the shared ChatGPT account.
                 Models.checkSignIns()
             }
         }

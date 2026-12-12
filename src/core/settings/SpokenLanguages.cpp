@@ -57,6 +57,9 @@ QStringList spokenLanguages(const SpeechSettings &speech)
     if (provider == ProviderId::Codex) {
         return withAutomatic(codexLanguages);
     }
+    if (provider == ProviderId::AstraPlan) {
+        return withAutomatic(findCloudSpeechService(QStringLiteral("openai-api"))->languages);
+    }
     if (provider == ProviderId::Endpoint) {
         return withAutomatic(endpointLanguages());
     }

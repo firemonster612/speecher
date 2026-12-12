@@ -29,5 +29,8 @@ QString compactRefinementSystemPrompt(const QString &style, const RefinementCont
 QString transcriptRefinementUserMessage(const QString &rawTranscript,
                                         const QStringList &vocabulary,
                                         const RefinementContext &context = {});
+QString audioTranscriptionSystemPrompt(const QString &style, const RefinementContext &context, bool cleanUp);
+QString audioTranscriptionUserMessage(const QString &language, const QStringList &vocabulary,
+                                      const RefinementContext &context);
 
 } // namespace speecher

@@ -117,7 +117,9 @@ std::optional<ProviderRating> speechRating(const QString &providerId, const Hard
         // Accuracy only: no wait figure compares with the others'. The rates
         // and their source are in CloudSpeechServices.cpp.
         const CloudSpeechService &service = *findCloudSpeechService(providerId);
-        if (!service.wordErrorRate) {
+        // OpenAI's measured score belongs to GPT Transcribe.
+        if (!service.wordErrorRate || (providerId == QStringLiteral("openai-api")
+            && isAstraSpeechModel(speech.services.choice(providerId).model))) {
             return std::nullopt;
         }
         return ProviderRating{{{RatingMeasure::Accuracy, accuracyRating(*service.wordErrorRate)}}, {}};
@@ -214,15 +216,18 @@ QList<Rating> localModelRating(const LocalModel &model, const HardwareProfile &h
 
 const QList<RefinementModel> &refinementServiceModels(const QString &providerId)
 {
-    // The ids are the names OpenAI uses for its models.
-    static const QList<RefinementModel> openAi = [] {
-        QList<RefinementModel> models;
-        for (const char *id : {"gpt-6-luna", "gpt-6.1-sol", "gpt-6-astra", "gpt-5.6-luna", "gpt-5.6-terra", "gpt-5.5",
-                               "gpt-5.4-nano", "gpt-5.4-mini", "gpt-5.4"}) {
-            models.append({QLatin1String(id), QLatin1String(id)});
-        }
-        return models;
-    }();
+    static const QList<RefinementModel> openAi{
+        {QStringLiteral("gpt-6-luna"), QStringLiteral("GPT-6 Luna")},
+        {QStringLiteral("gpt-6.3-astra"), QStringLiteral("GPT-6.3 Astra")},
+        {QStringLiteral("gpt-6.1-sol"), QStringLiteral("GPT-6.1 Sol")},
+        {QStringLiteral("gpt-6-astra"), QStringLiteral("GPT-6 Astra")},
+        {QStringLiteral("gpt-5.6-luna"), QStringLiteral("GPT-5.6 Luna")},
+        {QStringLiteral("gpt-5.6-terra"), QStringLiteral("GPT-5.6 Terra")},
+        {QStringLiteral("gpt-5.5"), QStringLiteral("GPT-5.5")},
+        {QStringLiteral("gpt-5.4-nano"), QStringLiteral("GPT-5.4 nano")},
+        {QStringLiteral("gpt-5.4-mini"), QStringLiteral("GPT-5.4 mini")},
+        {QStringLiteral("gpt-5.4"), QStringLiteral("GPT-5.4")},
+    };
     static const QList<RefinementModel> anthropic{
         {QStringLiteral("claude-opus-5-5"), QStringLiteral("Claude Opus 5.5")},
         {QStringLiteral("claude-opus-5"), QStringLiteral("Claude Opus 5")},

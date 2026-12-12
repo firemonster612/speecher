@@ -5,6 +5,8 @@
 #include "core/settings/SpokenLanguages.h"
 #include "providers/BlockingHttp.h"
 #include "providers/EndpointRequest.h"
+#include "providers/OpenAiAuthProvider.h"
+#include "providers/OpenAiRefiner.h"
 #include "providers/PcmWav.h"
 #include "providers/SpeechAudio.h"
 #include "providers/SpeechUploadParts.h"
@@ -303,6 +305,58 @@ std::optional<ProviderFailure> CloudSpeechTranscriber::prepare(const SpeechSetti
         return ProviderFailure{ProviderFailureKind::Unavailable, problem};
     }
     return std::nullopt;
+}
+
+void CloudSpeechTranscriber::startAttempt(quint64 id, const SpeechSettings &settings,
+                                          const SpeechAttemptOptions &options)
+{
+    m_choice = settings.services.choice(m_service.id);
+    m_cleanup = options.cleanup;
+    UploadSpeechTranscriber::startAttempt(id, settings, options);
+}
+
+void CloudSpeechTranscriber::cancelAttempt(quint64 id)
+{
+    if (id == attemptId() && m_responding) {
+        m_responding = false;
+        m_astra->cancel();
+    }
+    UploadSpeechTranscriber::cancelAttempt(id);
+}
+
+bool CloudSpeechTranscriber::uploading() const
+{
+    return m_responding || UploadSpeechTranscriber::uploading();
+}
+
+void CloudSpeechTranscriber::postAudio(const QByteArray &pcm, const QString &context)
+{
+    if (m_service.id != QStringLiteral("openai-api") || !isAstraSpeechModel(m_choice.model)) {
+        UploadSpeechTranscriber::postAudio(pcm, context);
+        return;
+    }
+    if (!m_astra) {
+        m_astra = new OpenAiRefiner(this, 60000, 300000);
+        connect(m_astra, &OpenAiRefiner::completed, this, [this](const QString &text) {
+            m_responding = false;
+            acceptTranscript(text);
+        });
+        connect(m_astra, &OpenAiRefiner::failed, this, [this](const ProviderFailure &failure) {
+            m_responding = false;
+            rejectUpload(failure);
+        });
+    }
+    const OpenAiAuth auth{.ok = true, .bearerToken = m_input.key,
+                          .endpointBase = m_input.address + QStringLiteral("/v1")};
+    RefinementContext cleanupContext = m_cleanup ? m_cleanup->context : RefinementContext{};
+    if (m_cleanup && m_cleanup->addScreenshotContext) {
+        m_cleanup->addScreenshotContext(cleanupContext);
+    }
+    m_responding = true;
+    m_astra->transcribe(pcm, requestedSpokenLanguage(m_input.spokenLanguage),
+                        m_cleanup ? m_cleanup->vocabulary : m_input.terms, auth, m_choice,
+                        m_cleanup ? m_cleanup->style : QString(),
+                        cleanupContext, m_cleanup.has_value());
 }
 
 void CloudSpeechTranscriber::readSettings(const SpeechSettings &settings)

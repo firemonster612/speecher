@@ -120,7 +120,8 @@ fi
 if [[ -n "${SPARKLE_ED_PUBLIC_KEY:-}" ]]; then
   CMAKE_CONFIGURE_ARGS+=("-DSPEECHER_SPARKLE_ED_PUBLIC_KEY=$SPARKLE_ED_PUBLIC_KEY")
 fi
-# The update end-to-end run builds AppImages with the E2E hooks compiled in.
+# Release CI enables the Codex app server here. The update end-to-end run
+# uses this to compile its test hooks.
 if [[ -n "${SPEECHER_APPIMAGE_CMAKE_EXTRA:-}" ]]; then
   # shellcheck disable=SC2206
   CMAKE_CONFIGURE_ARGS+=($SPEECHER_APPIMAGE_CMAKE_EXTRA)
@@ -336,11 +337,12 @@ set_runpath_for_tree() {
   local tree="$1"
   local runpath="$2"
   [[ -d "$tree" ]] || return 0
+  # The standalone Codex app server is statically linked.
   while IFS= read -r -d '' elf; do
     if [[ "$(file -b "$elf")" == ELF* ]]; then
       patchelf --set-rpath "$runpath" "$elf"
     fi
-  done < <(find "$tree" -type f -print0)
+  done < <(find "$tree" -type f ! -path "$APPDIR_PATH/usr/bin/codex-app-server" -print0)
 }
 
 echo "Writing relative RUNPATHs"

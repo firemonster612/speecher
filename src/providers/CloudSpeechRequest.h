@@ -6,6 +6,8 @@
 
 namespace speecher {
 
+class OpenAiRefiner;
+
 // What one upload to a cloud speech service carries besides the audio.
 struct CloudSpeechInput {
     // The origin requests go to (cloudServiceAddress).
@@ -53,7 +55,12 @@ public:
 
     std::optional<ProviderFailure> prepare(const SpeechSettings &settings, const AccountSettings &accounts) override;
 
+    void startAttempt(quint64 id, const SpeechSettings &settings, const SpeechAttemptOptions &options) override;
+    void cancelAttempt(quint64 id) override;
+
 protected:
+    void postAudio(const QByteArray &pcm, const QString &context) override;
+    bool uploading() const override;
     void readSettings(const SpeechSettings &settings) override;
     SpeechUpload upload(const QByteArray &pcm, const QString &context) const override;
     std::optional<QString> transcript(const QByteArray &body) const override;
@@ -61,6 +68,10 @@ protected:
 private:
     const CloudSpeechService &m_service;
     CloudSpeechInput m_input;
+    ServiceChoice m_choice;
+    std::optional<SpeechCleanup> m_cleanup;
+    OpenAiRefiner *m_astra = nullptr;
+    bool m_responding = false;
 };
 
 } // namespace speecher

@@ -2,6 +2,8 @@
 
 #include "providers/TranscriptRefiner.h"
 
+class QJsonObject;
+
 namespace speecher {
 
 class AnthropicApiRefiner;
@@ -11,6 +13,7 @@ class AnthropicTranscriptRefiner final : public TranscriptRefiner {
 
 public:
     explicit AnthropicTranscriptRefiner(QObject *parent = nullptr);
+    ~AnthropicTranscriptRefiner() override;
 
     std::optional<PreparationJob> createRefreshJob(const RefinementSettings &settings,
                                                    const AccountSettings &accounts) override;
@@ -24,11 +27,19 @@ public:
     void cancel() override;
 
 private:
-    AnthropicApiRefiner *m_apiRefiner = nullptr;
-    QString m_accessToken;
-    // The refresh job resolved m_accessToken on the worker, renewing what had
-    // expired; the next prepare() uses it rather than renew on this thread.
-    bool m_authResolvedByJob = false;
+    class ClaudeCodeProcess;
+
+    void warmClaudeCode(const ServiceChoice &choice);
+    void sendClaudeCodePrompt();
+    void readClaudeCodeOutput(ClaudeCodeProcess *process, bool atExit = false);
+    void handleClaudeCodeMessage(const QJsonObject &message);
+    void failClaudeCode(ProviderFailure failure);
+    void stopClaudeCode();
+
+    AnthropicApiRefiner *m_apiRefiner;
+    ClaudeCodeProcess *m_claudeCode = nullptr;
+    QStringList m_claudeCodeArguments;
+    std::optional<ProviderFailure> m_startupFailure;
 };
 
 } // namespace speecher

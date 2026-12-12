@@ -10,6 +10,7 @@
 #include <QTimer>
 
 #include <functional>
+#include <optional>
 
 namespace speecher {
 
@@ -34,7 +35,8 @@ public:
     };
     using DecodeEvent = std::function<Event(const QByteArray &name, const QByteArray &data)>;
     using DecodeError = QString (*)(const QByteArray &body, const QString &fallback);
-    using BuildRequest = std::function<Request(bool fast)>;
+    // A provider can withdraw authorization before the initial post or a retry.
+    using BuildRequest = std::function<std::optional<Request>(bool fast)>;
 
     // connectMs bounds the time until the request is sent, so an offline
     // provider fails in seconds; a slow first token is the inactivity
@@ -45,7 +47,9 @@ public:
     // fastTier names the faster tier asked for, such as "priority" or
     // "ultrafast", or is empty for standard speed. A tier the provider refused
     // this session is skipped; the other tiers are still asked for.
-    void start(BuildRequest buildRequest, const QString &fastTier);
+    // Silence is a valid audio result. Only retry audio on explicit tier rejection.
+    enum class Input { Text, Audio };
+    void start(BuildRequest buildRequest, const QString &fastTier, Input input = Input::Text);
     void cancel();
 
 signals:
@@ -55,7 +59,7 @@ signals:
 
 private:
     enum class Retry { Never, AfterStall, AfterRejection };
-    void post(const Request &request);
+    void post(const std::optional<Request> &request);
     void parseChunk(const QByteArray &chunk);
     QNetworkReply *takeReply();
     void fail(ProviderFailure failure, Retry retry);
@@ -75,10 +79,11 @@ private:
     QTimer m_deadlineTimer;
     QDeadlineTimer m_operationDeadline;
     QNetworkReply *m_reply = nullptr;
-    std::function<Request()> m_standardFallback;
+    std::function<std::optional<Request>()> m_standardFallback;
     QByteArray m_buffer;
     QString m_accumulated;
     quint64 m_generation = 0;
+    Input m_input = Input::Text;
     bool m_parsing = false;
     bool m_latchOnSuccess = false;
     bool m_networkChanged = false;

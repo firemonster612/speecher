@@ -326,6 +326,7 @@ void FileTranscriptionSession::startFile()
     // Clearing the transcript reports it as the file's partial text.
     const quint64 batch = m_batch;
     m_stream->reset();
+    m_stream->attempts()->setCleanup(TranscriptPipeline::speechCleanup(m_plan, Target{}));
     if (batch != m_batch) {
         return;
     }
@@ -521,10 +522,11 @@ void FileTranscriptionSession::finishTranscription()
 
 void FileTranscriptionSession::refine(const QString &raw)
 {
-    m_pipeline = TranscriptPipeline::prepare(raw, m_plan, Target{}, m_stream->speechSettings().language);
+    m_pipeline = TranscriptPipeline::prepare(raw, m_plan, Target{}, m_stream->speechSettings().language,
+                                             m_stream->attempts()->cleanedUp());
     const RefinementSettings &refinement = m_pipeline.refinementSettings;
     if (serviceChain(m_plan.settings.refinement).isEmpty() || refinement.style == QStringLiteral("none")
-        || m_pipeline.bindingResult.canSkipRefinement) {
+        || m_stream->attempts()->cleanedUp() || m_pipeline.bindingResult.canSkipRefinement) {
         completeFile(m_pipeline.deliveryFallback);
         return;
     }

@@ -86,6 +86,8 @@ QtObject {
             // Clean up my words off is a valid answer; a service counts once
             // it works, so one that can't yet is fixed or skipped, not passed.
             const cleanup = ModelText.mainRefiner
+            if (ModelText.astraCleans)
+                return { done: true, verdict: ModelText.entryName("speech", ModelText.astraService) }
             const provider = ModelText.provider(cleanup)
             const done = cleanup === "none" || provider.state === "ready"
             return { done: done, verdict: done ? provider.label : ModelText.status(provider) }

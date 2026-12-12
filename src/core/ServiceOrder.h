@@ -28,7 +28,7 @@ struct ServiceChoice {
     QString language;
     // Refinement on ChatGPT ("none" to "xhigh") and Claude ("low" to "max").
     QString effort;
-    // Refinement on ChatGPT ("standard", "fast" or "ultrafast", see
+    // Astra speech ("standard" or "fast"), refinement on ChatGPT ("standard", "fast" or "ultrafast", see
     // effectiveOpenAiSpeed) and Claude ("standard" or "fast").
     QString speed;
 

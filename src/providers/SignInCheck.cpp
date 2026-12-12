@@ -1,14 +1,18 @@
 #include "providers/SignInCheck.h"
 
-#include "core/ProviderChain.h"
-
 #include "core/AppSettings.h"
+#include "core/CliToolDiscovery.h"
+#include "core/ProviderChain.h"
 #include "core/ProviderTable.h"
 #include "core/SecretStore.h"
 #include "core/SettingsStore.h"
-#include "providers/AnthropicAuthProvider.h"
+#include "providers/ClaudeCodeEnvironment.h"
 #include "providers/CliProxyCredentials.h"
 #include "providers/OpenAiAuthProvider.h"
+
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcess>
 
 namespace speecher {
 
@@ -72,16 +76,37 @@ SignInCheck checkOpenAi(const AppSettings &settings, SecretStore *secrets)
 
 SignInCheck checkAnthropic(const AppSettings &settings)
 {
-    const bool proxy = settings.accounts.anthropicAuthMode == AnthropicAuthMode::Cliproxy;
-    const QString server = proxy ? settings.accounts.cliproxyBaseUrl : QString();
-    const QString directory = proxy && server.isEmpty() ? settings.accounts.cliproxyOauthDir : QString();
-    const AnthropicAuthProvider signIn = AnthropicAuthProvider::forRefinement(settings.accounts);
-    const AnthropicAuth token = signIn.resolve(false);
-    if (token.ok) {
-        return {SignInState::SignedIn, {}, server, directory};
+    if (settings.accounts.anthropicAuthMode == AnthropicAuthMode::Cliproxy) {
+        const QString &server = settings.accounts.cliproxyBaseUrl;
+        if (server.isEmpty()) {
+            return {SignInState::Missing, QStringLiteral("Local accounts are for speech only. Set a CLI Proxy API server or choose Claude Code for cleanup.")};
+        }
+        if (settings.accounts.cliproxyApiKey.isEmpty()) {
+            return {SignInState::Missing, QStringLiteral("CLI Proxy API key is not set (cliproxy/apiKey)"), server};
+        }
+        return {SignInState::SignedIn, {}, server};
     }
-    const SignInState state = signIn.requiresRefresh() ? SignInState::Expired : SignInState::Missing;
-    return {state, token.error, server, directory};
+    const QString executable = CliToolDiscovery::claudeCodeExecutable();
+    if (executable.isEmpty()) {
+        return {SignInState::Missing, QStringLiteral("Install Claude Code to use Claude for text cleanup.")};
+    }
+    QProcess status;
+    status.setProcessEnvironment(claudeCodeEnvironment());
+    status.setStandardErrorFile(QProcess::nullDevice());
+    status.setStandardInputFile(QProcess::nullDevice());
+    status.start(executable, {QStringLiteral("--safe-mode"), QStringLiteral("auth"), QStringLiteral("status"),
+                              QStringLiteral("--json")});
+    if (!status.waitForFinished(5000)) {
+        status.kill();
+        status.waitForFinished(1000);
+        return {SignInState::Unknown, QStringLiteral("Could not check Claude Code sign-in.")};
+    }
+    const auto loggedIn = QJsonDocument::fromJson(status.readAllStandardOutput()).object().value(QStringLiteral("loggedIn"));
+    if (!loggedIn.isBool()) {
+        return {SignInState::Unknown, QStringLiteral("Could not read Claude Code sign-in status.")};
+    }
+    return loggedIn.toBool() ? SignInCheck{SignInState::SignedIn}
+                             : SignInCheck{SignInState::Missing, QStringLiteral("Sign in with /login in Claude Code.")};
 }
 
 // Signed in while the server has its key, or any enabled account file loads;
@@ -166,11 +191,8 @@ QString renew(SignInService service, const AppSettings &settings, SecretStore *s
             OpenAiAuthProvider::forRefinement(secrets, settings.accounts).resolve(true);
         return renewed.ok ? QString() : renewed.status;
     }
-    case SignInService::Anthropic: {
-        const AnthropicAuth renewed =
-            AnthropicAuthProvider::forRefinement(settings.accounts).resolve(true);
-        return renewed.ok ? QString() : renewed.error;
-    }
+    case SignInService::Anthropic:
+        return {}; // Claude Code and remote servers manage their own sign-ins.
     case SignInService::CliProxy:
         return renewCliproxyAccounts(settings);
     }
@@ -218,7 +240,7 @@ bool signInInUse(SignInService service, const AppSettings &settings)
         }
     }
     if (service == SignInService::OpenAi) {
-        return speech.contains(providerKey(ProviderId::Codex)) || refiners.contains(providerKey(ProviderId::OpenAi));
+        return speech.contains(providerKey(ProviderId::AstraPlan)) || refiners.contains(providerKey(ProviderId::OpenAi));
     }
     return speech.contains(providerKey(ProviderId::Claude)) || refiners.contains(providerKey(ProviderId::Anthropic));
 }

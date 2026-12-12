@@ -27,6 +27,14 @@ New-Item $AppDir -ItemType Directory -Force | Out-Null
 New-Item $DistDir -ItemType Directory -Force | Out-Null
 
 Copy-Item $Exe $AppDir
+$CodexStage = Join-Path $StageDir "codex-app-server"
+& cmake --install $BuildDir --prefix $CodexStage --component codex-app-server
+if ($LASTEXITCODE -ne 0) {
+    throw "Installing the Codex app server failed with exit code $LASTEXITCODE"
+}
+if (Test-Path $CodexStage) {
+    Get-ChildItem $CodexStage -Recurse -File | Move-Item -Destination $AppDir
+}
 # cmd and PowerShell try speecher.com before speecher.exe, and wait for it.
 $Launcher = Join-Path $BuildDir "speecher-console.exe"
 if (-not (Test-Path $Launcher)) {

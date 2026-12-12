@@ -60,6 +60,8 @@ public:
     // websocket connects to OpenAI itself, so a CLI Proxy API server plays
     // no part.
     static OpenAiAuthProvider forSpeech(const AccountSettings &accounts);
+    // Managed plan requests go through the helper, never through an HTTP credential.
+    static bool usesChatGptPlan(const AccountSettings &accounts);
     // The sign-in OpenAI refinement uses with these settings; secretStore
     // reads the saved API key.
     static OpenAiAuthProvider forRefinement(SecretStore *secretStore, const AccountSettings &accounts);
@@ -75,7 +77,6 @@ public:
     // Whether the ChatGPT sign-in last read for the mode has expired
     // by now, without reading anything: what the GUI thread asks.
     bool codexOauthExpiredAsLastRead() const;
-    OpenAiAuth refreshCodexOauth() const;
 
 private:
     SecretStore *m_secretStore = nullptr;

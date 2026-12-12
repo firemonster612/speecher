@@ -2,9 +2,11 @@
 #include "common/test_doubles.h"
 #include "common/apps_fixtures.h"
 #include "common/audio_input_waits.h"
+#include "common/test_http.h"
 #include "core/ProviderAttemptIssueText.h"
 #include "core/ProviderReadiness.h"
 #include "core/settings/SettingsKeys.h"
+#include "providers/CloudSpeechRequest.h"
 
 #include <QScopeGuard>
 #include <QSemaphore>
@@ -40,6 +42,14 @@ ProviderAttemptIssue refinementIssue(const QString &id, ProviderFailureKind kind
 }
 
 const ProviderFailureKind Network = ProviderFailureKind::Network;
+const QString kOpenAiSpeech = QStringLiteral("openai-api");
+
+void answerAstra(FakeServer &server)
+{
+    server.route("POST /v1/responses", httpResponse("200 OK", "text/event-stream",
+        "event: response.output_text.delta\ndata: {\"delta\":\"Astra words\"}\n\n"
+        "event: response.completed\ndata: {}\n\n"));
+}
 
 // A session over fakes registered under the real ids and labels, with a
 // chain per role. Every fake exists before the session starts, so a test can
@@ -47,11 +57,15 @@ const ProviderFailureKind Network = ProviderFailureKind::Network;
 // marked before anything reads them.
 struct ChainRig {
     explicit ChainRig(const QStringList &speechChain, const QStringList &refinementChain = {QStringLiteral("none")},
-                      const QStringList &keyringSecrets = {})
+                      const QStringList &keyringSecrets = {}, const QString &astraOrigin = {})
     {
         settings.raw().clear();
         if (!keyringSecrets.isEmpty()) {
             settings.raw().setValue(SettingsKeys::SecretsInKeyring, keyringSecrets);
+        }
+        if (!astraOrigin.isEmpty()) {
+            settings.raw().setValue(SettingsKeys::CloudSpeechKeys,
+                                    storedCloudSpeechKeys({{kOpenAiSpeech, QStringLiteral("test-key")}}));
         }
         settings.edit([&](AppSettings &draft) {
             draft.speech.language = QStringLiteral("en");
@@ -60,9 +74,19 @@ struct ChainRig {
             if (draft.refinement.enabled) {
                 draft.refinement.services.order = refinementChain;
             }
+            if (!astraOrigin.isEmpty()) {
+                draft.speech.cloudAddresses.insert(kOpenAiSpeech, astraOrigin);
+                draft.speech.services.choice(kOpenAiSpeech).model = QStringLiteral("gpt-6.3-astra");
+            }
             return true;
         });
         for (const QString &id : speechChain) {
+            if (!astraOrigin.isEmpty() && id == kOpenAiSpeech) {
+                registry.registerSpeechProvider({id, QStringLiteral("OpenAI API")}, [](QObject *parent) {
+                    return new CloudSpeechTranscriber(*findCloudSpeechService(kOpenAiSpeech), parent);
+                });
+                continue;
+            }
             registerFakeSpeechProvider(registry, &speech[id], id, testLabel(ProviderRole::Speech, id));
             registry.speechProvider(id);
         }
@@ -151,7 +175,7 @@ private slots:
             << ProviderHistory{{QStringLiteral("local")}, {},
                                {speechIssue(QStringLiteral("codex"), Stage::Prepare,
                                             ProviderFailureKind::Authentication)}}
-            << false << QString() << QStringLiteral("Pasted • Used Local Model. Your ChatGPT sign-in has expired.")
+            << false << QString() << QStringLiteral("Pasted • Used Local Model. Your Codex sign-in has expired.")
             << fallback << QStringLiteral("models");
         QTest::newRow("refinement fallback")
             << ProviderHistory{{QStringLiteral("codex")}, {QStringLiteral("openai"), QStringLiteral("local")},
@@ -413,6 +437,27 @@ private slots:
         FakeRefiner *openai = rig.refiners[QStringLiteral("openai")];
         QTRY_COMPARE(openai->refineCalls, 1);
         QCOMPARE(openai->lastContext.spokenLanguage, QStringLiteral("fr"));
+    }
+
+    void astraFallbackLeavesCombinedTranscriptForRefinement()
+    {
+        FakeServer server;
+        answerAstra(server);
+        ChainRig rig({QStringLiteral("codex"), kOpenAiSpeech}, {QStringLiteral("openai")}, {}, server.origin());
+        rig.listen();
+        FakeSpeechTranscriber *codex = rig.speech[QStringLiteral("codex")];
+        codex->emitFinalText(QStringLiteral("first words"));
+        codex->emitPartialText(QStringLiteral("last partial"));
+        codex->emitFailure(QStringLiteral("refused"), false, SpeechPhase::Streaming, Network);
+        rig.audio.pushAudio(QByteArray(640, '\0'));
+        rig.session->stopListening();
+
+        FakeRefiner *openai = rig.refiners[QStringLiteral("openai")];
+        QTRY_COMPARE(openai->refineCalls, 1);
+        QCOMPARE(openai->lastRawTranscript, QStringLiteral("first words last partial Astra words"));
+        QCOMPARE(server.requests.size(), 1);
+        QVERIFY(server.jsonBody(0).value(QStringLiteral("instructions")).toString()
+                    .contains(QStringLiteral("Transcribe faithfully")));
     }
 
     // A primary that fails inside its first attempt hands over to a fallback
@@ -1215,6 +1260,42 @@ private slots:
         QCOMPARE(local->lastContext.hasScreenshot(), !primaryReads);
     }
 
+    void astraUploadsOnlyTheCurrentDictationsScreenshot()
+    {
+        FakeServer server;
+        answerAstra(server);
+        ChainRig rig({kOpenAiSpeech}, {QStringLiteral("openai")}, {}, server.origin());
+        rig.settings.edit([](AppSettings &draft) {
+            draft.refinement.includeScreenshotContext = true;
+            draft.output.completionStatusDurationMs = 0;
+            return true;
+        });
+        rig.screenshots.autoComplete = false;
+
+        for (int run = 0; run < 2; ++run) {
+            rig.listen();
+            QCOMPARE(rig.screenshots.captureCalls, run + 1);
+            const bool captured = run == 0;
+            if (captured) {
+                emit rig.screenshots.captured(rig.screenshots.data, rig.screenshots.mediaType);
+            }
+            rig.audio.pushAudio(QByteArray(640, '\0'));
+            rig.session->stopListening();
+            QTRY_COMPARE(rig.session->state(), DictationState::Idle);
+            QCOMPARE(rig.delivery.lastText, QStringLiteral("Astra words"));
+            QCOMPARE(rig.refiners[QStringLiteral("openai")]->refineCalls, 0);
+            QCOMPARE(server.requests.size(), run + 1);
+            const QJsonArray input = server.jsonBody(run).value(QStringLiteral("input")).toArray();
+            QCOMPARE(input.size(), 1);
+            const QJsonArray content = input.first().toObject().value(QStringLiteral("content")).toArray();
+            QCOMPARE(content.size(), captured ? 3 : 2);
+            if (captured) {
+                QCOMPARE(content.last().toObject().value(QStringLiteral("image_url")).toString(),
+                         QStringLiteral("data:image/png;base64,") + QString::fromLatin1(rig.screenshots.data.toBase64()));
+            }
+        }
+    }
+
     // A fallback refiner whose sign-in expired renews it on the worker
     // before it runs; stopped meanwhile, the raw transcript is pasted once
     // and the renewal's result is dropped.
@@ -1481,7 +1562,7 @@ private slots:
         rig.session->stopListening();
         QTRY_COMPARE(outcome.size(), 1);
         QCOMPARE(outcome.first().at(0).toString(),
-                 QStringLiteral("Sent to the app • Used Local Model. Your ChatGPT sign-in has expired."));
+                 QStringLiteral("Sent to the app • Used Local Model. Your Codex sign-in has expired."));
         const PopupErrorAction fix = outcome.first().at(2).value<PopupErrorAction>();
         QCOMPARE(fix.fix, ErrorFix::SettingsPage);
         QCOMPARE(fix.pageId, QStringLiteral("models"));

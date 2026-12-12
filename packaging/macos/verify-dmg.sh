@@ -32,6 +32,19 @@ trap cleanup EXIT
 mkdir "$MOUNT_POINT"
 hdiutil attach "$DMG_PATH" -readonly -nobrowse -noautoopen -mountpoint "$MOUNT_POINT" -quiet
 
+CONTENTS="$MOUNT_POINT/speecher.app/Contents"
+CODEX_APP_SERVER="$CONTENTS/MacOS/codex-app-server"
+if [[ "${SPEECHER_REQUIRE_CODEX_APP_SERVER:-0}" == 1 || -e "$CODEX_APP_SERVER" ]]; then
+  for notice in LICENSE-codex-app-server.txt NOTICE-codex-app-server.txt; do
+    if [[ ! -s "$CONTENTS/Resources/$notice" ]]; then
+      echo "The app bundle is missing $notice." >&2
+      exit 1
+    fi
+  done
+  codesign --verify --strict "$CODEX_APP_SERVER"
+  "$CODEX_APP_SERVER" --help >/dev/null
+fi
+
 # The licenses of the fonts the UI carries.
 for license in LICENSE-AtkinsonHyperlegibleNext.txt LICENSE-Lucide.txt; do
   if [[ ! -f "$MOUNT_POINT/speecher.app/Contents/Resources/$license" ]]; then

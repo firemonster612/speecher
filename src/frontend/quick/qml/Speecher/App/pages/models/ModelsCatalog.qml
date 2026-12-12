@@ -47,6 +47,7 @@ QtObject {
             const s = ModelText.cloud(id)
             const rated = (s.bars || []).filter(b => b.value !== null && b.value !== undefined)
             return withEntry(ModelText.cloudModels(s).map(m => row(m.id, m.label, {
+                note: ModelText.astraSpeech(id, m.id) ? ModelText.astraSpeechHelp(id) : "",
                 bars: m.default && rated.length ? ModelText.bars({ bars: rated }) : null, languages: s.languages,
                 languagesText: s.languages.length ? "" : cloudText.anyLanguage })))
         }
@@ -94,6 +95,19 @@ QtObject {
         if (!g) return { text: "", tone: "neutral", busy: false }
         const id = g[role]
         const inOrder = !!id && ModelText.order(role).includes(id)
+        if (ModelText.usesChatGpt(id)) {
+            const chat = Accounts.chatGpt
+            const state = chat.busy ? "checking" : chat.signedIn ? "signedIn" : "missing"
+            return { text: Words.signInStates[state], tone: inOrder ? States.tone(state) : "neutral", busy: chat.busy }
+        }
+        // A cleanup key or proxy can be ready without a plan sign-in.
+        if (g.id === "chatgpt" || role === "speech" && (g.panel === "account" || g.panel === "codex")) {
+            const service = ModelText.serviceOf(role, id)
+            if (id === "codex" && ModelText.mainSpeech !== id && service.state === "signedOut")
+                return { text: words.optionalStreaming, tone: "neutral", busy: false }
+            return { text: ModelText.status(service), tone: inOrder ? States.tone(service.state) : "neutral",
+                     busy: ModelText.checkingSignIn(role, service) }
+        }
         const account = g.account ? Accounts.services.find(s => s.id === g.account) : null
         if (inOrder && !account) {
             const p = ModelText.serviceOf(role, id)
@@ -128,9 +142,12 @@ QtObject {
         const id = group[role]
         const place = ModelText.order(role).indexOf(id)
         const job = ModelText.viewLabel(role)
+        if (role === "refinement" && ModelText.astraCleans && group.speech === ModelText.astraService)
+            return ModelText.astraCleanup
         if (place < 0) return group.panel === "quickcleanup" ? quickCleanupText.notInOrder : words.unused(job)
         const run = ModelText.running(role)
-        const where = run && run.id === id ? ModelText.inUse : place === 0 ? words.cantRunShort : words.backup(place)
+        const where = ModelText.needsChatGpt(id) ? words.signInNeeded
+                    : run && run.id === id ? ModelText.inUse : place === 0 ? words.cantRunShort : words.backup(place)
         return job + ": " + ModelText.entryName(role, id) + ", " + where.toLowerCase()
     }
     // What a search finds on Models: each service by name, opening its
@@ -140,6 +157,8 @@ QtObject {
         const services = ModelText.everyGroup.map(g => ({
             type: "service", id: "service:" + g.id, page: "models", label: g.label, icon: g.icon,
             keywords: "service account sign in " + (g.panel === "cloud" ? "cloud speech API key " + ModelText.cloud(g.id).searchWords
+                                                    : g.id === "chatgpt" ? "login browser OpenAI plan speech cleanup " + ModelText.astraName
+                                                    : g.id === "codex" ? "streaming dictation"
                                                     : g.speech ? ModelText.serviceOf("speech", g.speech).label
                                                     : g.panel === "quickcleanup" ? quickCleanupText.searchWords : "") }))
         const models = []
@@ -158,7 +177,7 @@ QtObject {
     // Words for a cloud service, on its panel, its group and Add a service.
     readonly property var cloudText: ({
         moreTitle: "More speech services",
-        moreLine: "Cloud services you use with your own API key.",
+        moreLine: "Use GPT-6.3 Astra or other models with a separately billed API key.",
         add: "Add a service",
         ownServer: "Your own server",
         apiKey: "API key",
@@ -232,12 +251,16 @@ QtObject {
         unused: job => "None of its models is used for " + job.toLowerCase() + ".",
         noModels: "No models listed for this job yet.",
         serverEmpty: "Add your server's address and test it, and Speecher lists its models here.",
-        cliproxyLine: "Signs in to ChatGPT and Claude through a CLI Proxy API server. Their models stay listed under them.",
+        cliproxyLine: "Optional server for text cleanup and local accounts for Codex dictation and Claude Voice.",
         setUp: "Set up",
         // A row's action and its state.
         use: "Use",
         downloadAndUse: "Download and use",
         checkAndUse: "Check sign-in and use",
+        signInAndUse: "Sign in and use",
+        signInNeeded: "Sign-in required",
+        otherSpeechCleanup: "Cleanup for other speech models",
+        optionalStreaming: "Optional streaming",
         firstInOrder: "First in order",
         cantRunShort: "Can't run",
         backup: n => "Backup " + n,

@@ -27,8 +27,8 @@ public:
                 bool fastMode,
                 const QString &refinementStyle,
                 const RefinementContext &context);
-    // An Anthropic-compatible server reached with an API key: no Claude Code
-    // identity, OAuth headers, thinking or fast mode.
+    // A user-configured Anthropic-compatible server uses its API key and
+    // controls its own thinking and speed.
     void refineWithApiKey(const QString &rawTranscript,
                           const QStringList &vocabulary,
                           const QString &apiKey,

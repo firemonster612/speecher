@@ -73,6 +73,8 @@ Column {
     readonly property string speechSkipped: runMode ? "" : profile.speechSkipped || ""
     readonly property var speech: ModelText.service((speechSkipped ? "" : profile.speech)
                                                     || (runMode ? inherited.speech : ModelText.mainSpeech))
+    readonly property bool astra: !runMode && ModelText.astraSpeech(speech.id,
+        (!speechSkipped && profile.speechModel) || ModelText.entryModel("speech", speech.id))
     readonly property bool refinementOff: !runMode && ModelText.mainRefiner === "none"
     readonly property var refiner: ModelText.provider(refinementOff ? "none"
         : profile.refinement || (runMode ? inherited.refinement : ModelText.mainRefiner))
@@ -104,10 +106,13 @@ Column {
     // way of either, so a profile that seems to ignore a change says why.
     readonly property string pipeline: {
         const model = profile.refinementModel || ModelText.refinementModel(refiner.id)
-        const used = [speech].concat(skipsRefinement || refinerOff ? [] : [refiner])
+        const separate = !skipsRefinement && !refinerOff && !astra
+        const used = separate ? [speech, refiner] : [speech]
         const said = p => { const status = ModelText.status(p); return (status.includes(p.label) ? status : p.label + ": " + status) + "." }
         const problems = used.filter(p => p.state !== "ready").map(said)
-        return [Library.pipelineCaption(speech.id, skipsRefinement ? "none" : refiner.id, model) + "."]
+        const caption = astra && !skipsRefinement && !refinerOff ? ModelText.astraCleanup
+            : Library.pipelineCaption(speech.id, separate ? refiner.id : "none", model) + "."
+        return [caption]
             .concat(runMode || profile.speech || profile.refinement ? [] : [Library.profilesText.everyProfile]).concat(problems).join(" ")
     }
     property bool confirmingDelete: false
@@ -458,6 +463,7 @@ Column {
         // chooses it.
         SettingRow {
             title: Library.profilesText.speechModel
+            help: editor.astra ? ModelText.astraNote(editor.speech.id) : ""
             shown: !!editor.modelSpeech && ModelText.choosesModel("speech", editor.modelSpeech)
             ServiceModelField {
                 role: "speech"

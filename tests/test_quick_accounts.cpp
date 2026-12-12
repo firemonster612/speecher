@@ -217,8 +217,8 @@ private slots:
         QCOMPARE(openAi.value(QStringLiteral("state")).toString(), QStringLiteral("missing"));
         QCOMPARE(openAi.value(QStringLiteral("detail")).toString(), QStringLiteral("OPENAI_API_KEY not found"));
         const QVariantMap anthropic = service(accounts, QStringLiteral("anthropic"));
-        QCOMPARE(anthropic.value(QStringLiteral("state")).toString(), QStringLiteral("expired"));
-        QCOMPARE(anthropic.value(QStringLiteral("directory")).toString(), dir.path());
+        QCOMPARE(anthropic.value(QStringLiteral("state")).toString(), QStringLiteral("missing"));
+        QCOMPARE(anthropic.value(QStringLiteral("directory")).toString(), QString());
         const QVariantMap cliproxy = service(accounts, QStringLiteral("cliproxy"));
         QCOMPARE(cliproxy.value(QStringLiteral("state")).toString(), QStringLiteral("signedIn"));
         QCOMPARE(cliproxy.value(QStringLiteral("found")).toString(), QStringLiteral("signedIn"));
@@ -231,7 +231,7 @@ private slots:
         // setup, a renewal or a dictation.
         const QHash<QString, bool> noted = notedSignIns(controller);
         QCOMPARE(noted.value(QStringLiteral("openai"), true), false);
-        QVERIFY(!noted.contains(QStringLiteral("anthropic")));
+        QCOMPARE(noted.value(QStringLiteral("anthropic"), true), false);
         QVERIFY(!noted.contains(QStringLiteral("codex")));
         QVERIFY(!noted.contains(QStringLiteral("claude")));
 
@@ -291,7 +291,7 @@ private slots:
         QTRY_COMPARE(shown(), QVariant(QStringLiteral("missing")));
     }
 
-    // A missing sign-in through the Codex app gets the card's own fix; an
+    // A missing ChatGPT plan sign-in gets the card's own fix; an
     // API key from the environment keeps core's line, which names the key.
     void aServiceCardWordsItsSignInSource()
     {
@@ -308,16 +308,16 @@ private slots:
             component.createWithInitialProperties({{QStringLiteral("serviceId"), QStringLiteral("openai")}}));
         QVERIFY2(card, qPrintable(component.errorString()));
         const auto state = [&card] { return card->property("service").toMap().value(QStringLiteral("state")).toString(); };
-        const QString codexFix = QStringLiteral("No ChatGPT sign-in found. Sign in with the Codex app, or choose another sign-in below.");
+        const QString chatGptFix = QStringLiteral("Sign in with ChatGPT or choose an API key for text cleanup.");
 
         QTRY_COMPARE(state(), QStringLiteral("missing"));
         QCOMPARE(card->property("detail").toString(),
                  card->property("service").toMap().value(QStringLiteral("detail")).toString());
-        QVERIFY(card->property("detail").toString() != codexFix);
+        QVERIFY(card->property("detail").toString() != chatGptFix);
 
-        settings.set(QStringLiteral("openAiAuthMode"), QStringLiteral("codex_oauth"));
+        settings.set(QStringLiteral("openAiAuthMode"), QStringLiteral("chatgpt"));
         QTRY_COMPARE(state(), QStringLiteral("missing"));
-        QCOMPARE(card->property("detail").toString(), codexFix);
+        QCOMPARE(card->property("detail").toString(), chatGptFix);
     }
 
     // A service is in use while the settings sign in through it, a writing
@@ -371,9 +371,8 @@ private slots:
         QTRY_VERIFY(row->property("open").toBool());
     }
 
-    // An expired sign-in, which core leaves unknown, still gets the status, and
-    // Check again keeps it up while Accounts checks.
-    void aRefinementStatusShowsAnExpiredSignIn()
+    // Speech's local proxy sign-in is independent of text cleanup.
+    void aRefinementStatusShowsAMissingPlanEvenWithSpeechCredentials()
     {
         ApplicationController controller(true);
         QTemporaryDir dir;
@@ -389,9 +388,9 @@ private slots:
         QVERIFY2(row, qPrintable(component.errorString()));
 
         QTRY_VERIFY(row->property("open").toBool());
-        QCOMPARE(serviceState(accounts, QStringLiteral("openai")), QStringLiteral("expired"));
+        QCOMPARE(serviceState(accounts, QStringLiteral("openai")), QStringLiteral("missing"));
         accounts.recheck(QStringLiteral("openai"));
-        QCOMPARE(serviceState(accounts, QStringLiteral("openai")), QStringLiteral("checking"));
+        QCOMPARE(serviceState(accounts, QStringLiteral("openai")), QStringLiteral("missing"));
         QVERIFY(row->property("open").toBool());
     }
 
@@ -420,11 +419,12 @@ private slots:
 
         settings.set(QStringLiteral("openAiAuthMode"), QStringLiteral("cliproxy"));
         settings.set(QStringLiteral("openAiCliproxyAccount"), QStringLiteral("codex-a@example.com.json"));
-        QCOMPARE(serviceState(accounts, QStringLiteral("openai")), QStringLiteral("checking"));
+        QCOMPARE(service(accounts, QStringLiteral("openai")).value(QStringLiteral("source")).toString(),
+                 QStringLiteral("chatgpt"));
         QTRY_VERIFY(checked(accounts));
         const QVariantMap openAi = service(accounts, QStringLiteral("openai"));
-        QCOMPARE(openAi.value(QStringLiteral("state")).toString(), QStringLiteral("signedIn"));
-        QCOMPARE(openAi.value(QStringLiteral("detail")).toString(), QStringLiteral("CLI Proxy API Codex token found"));
+        QCOMPARE(openAi.value(QStringLiteral("state")).toString(), QStringLiteral("missing"));
+        QCOMPARE(serviceState(accounts, QStringLiteral("cliproxy")), QStringLiteral("signedIn"));
     }
 
     void secretsAreSavedButNeverShown()
@@ -1094,15 +1094,15 @@ private slots:
         QuickAccounts accounts(&controller);
         QuickAccounts::create(nullptr, nullptr);
         QTRY_VERIFY(checked(accounts));
-        QCOMPARE(serviceState(accounts, QStringLiteral("openai")), QStringLiteral("expired"));
+        QCOMPARE(serviceState(accounts, QStringLiteral("cliproxy")), QStringLiteral("expired"));
         QCOMPARE(accountState(accounts, fileName), QStringLiteral("expired"));
 
-        accounts.renew(QStringLiteral("openai"));
+        accounts.renew(QStringLiteral("cliproxy"));
         QTRY_VERIFY(checked(accounts));
-        QCOMPARE(serviceState(accounts, QStringLiteral("openai")), QStringLiteral("signedIn"));
         QCOMPARE(serviceState(accounts, QStringLiteral("cliproxy")), QStringLiteral("signedIn"));
+        QCOMPARE(serviceState(accounts, QStringLiteral("openai")), QStringLiteral("missing"));
         QCOMPARE(accountState(accounts, fileName), QStringLiteral("signedIn"));
-        QCOMPARE(notedSignIns(controller).value(QStringLiteral("openai")), true);
+        QCOMPARE(notedSignIns(controller).value(QStringLiteral("openai"), true), false);
         // Codex dictates with the account renewed, and is checked again.
         QTRY_COMPARE(notedSignIns(controller).value(QStringLiteral("codex")), true);
     }
@@ -1127,17 +1127,17 @@ private slots:
         QuickAccounts::create(nullptr, nullptr);
         QTRY_VERIFY(checked(accounts));
 
-        accounts.renew(QStringLiteral("openai"));
+        accounts.renew(QStringLiteral("cliproxy"));
         QTRY_VERIFY(request && hasWholeRequest(request));
         for (const QVariant &service : accounts.services()) {
             accounts.recheck(service.toMap().value(QStringLiteral("id")).toString());
         }
         QTRY_VERIFY(checked(accounts));
-        QCOMPARE(serviceState(accounts, QStringLiteral("openai")), QStringLiteral("expired"));
+        QCOMPARE(serviceState(accounts, QStringLiteral("cliproxy")), QStringLiteral("expired"));
 
         request->write(httpResponse("200 OK", "application/json", R"({"access_token": "rotated", "expires_in": 3600})"));
         request->disconnectFromHost();
-        QTRY_COMPARE(serviceState(accounts, QStringLiteral("openai")), QStringLiteral("signedIn"));
+        QTRY_COMPARE(serviceState(accounts, QStringLiteral("cliproxy")), QStringLiteral("signedIn"));
         QTRY_COMPARE(accountState(accounts, fileName), QStringLiteral("signedIn"));
     }
 
