@@ -8346,7 +8346,7 @@ private slots:
             page = page->parentItem();
         }
         QVERIFY(page);
-        // The row up from the foot, so the page can scroll down under it.
+        // Bring the Codex menu into view. It can be near the end of the catalog.
         if (centre(more).y() > main->height() * 0.6) {
             page->setProperty("contentY", contentY(page) + centre(more).y() - main->height() * 0.4);
             letSettle();
@@ -8357,8 +8357,9 @@ private slots:
         QVERIFY(menu);
         QTRY_VERIFY(menu->property("opened").toBool());
         const qreal before = contentY(page);
-        wheelAt(main, page->mapToScene(QPointF(page->width() * 0.1, page->height() * 0.5)), 2);
-        QVERIFY(contentY(page) != before);
+        const bool scrollUp = before > page->property("originY").toReal() + 1;
+        wheelAt(main, page->mapToScene(QPointF(page->width() * 0.1, page->height() * 0.5)), scrollUp ? -2 : 2);
+        QVERIFY(scrollUp ? contentY(page) < before : contentY(page) > before);
         QTRY_VERIFY2(!menu->property("opened").toBool(), "the model's menu rode on with its row");
 
         // A choice in This computer's panel, in a window short enough that
