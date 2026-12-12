@@ -159,9 +159,8 @@ SignInCheck check(SignInService service, const AppSettings &settings, SecretStor
     return {};
 }
 
-// Renews the expired account Codex dictation and Claude Voice each use, leaving the
-// others alone: their tokens rotate, and nobody chose them. Why renewing
-// failed, or nothing.
+// Renews the expired accounts chosen for Codex dictation and Claude Voice.
+// Returns the first renewal error, if any.
 QString renewCliproxyAccounts(const AppSettings &settings)
 {
     if (!settings.accounts.cliproxyBaseUrl.isEmpty()) {

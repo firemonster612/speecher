@@ -83,15 +83,9 @@ QString failedFiles(const QString &olderFile, const QString &file)
 
 bool legacyCodexAvailable()
 {
-    if (CliToolDiscovery::isCodexInstalled()) {
-        return true;
-    }
-    if (qEnvironmentVariableIsSet("SPEECHER_TEST_CODEX_AUTH_PATH")) {
-        return QFileInfo(qEnvironmentVariable("SPEECHER_TEST_CODEX_AUTH_PATH")).isFile();
-    }
     const QString home = qEnvironmentVariable("CODEX_HOME");
     const QDir codexHome(home.isEmpty() ? QDir::homePath() + QStringLiteral("/.codex") : home);
-    return QFileInfo(codexHome.filePath(QStringLiteral("auth.json"))).isFile();
+    return CliToolDiscovery::isCodexInstalled() || codexHome.exists();
 }
 
 void migrateOpenAiAuth(QSettings &settings, bool existingInstall)

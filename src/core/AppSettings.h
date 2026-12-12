@@ -456,8 +456,7 @@ struct RefinementSettings {
     bool operator==(const RefinementSettings &other) const = default;
 };
 
-// Speech and text cleanup have distinct sign-ins. Choosing CLI Proxy API
-// selects local account files for speech and a configured server for cleanup.
+// CLI Proxy API uses local account files for speech and a server for cleanup.
 struct AccountSettings {
     OpenAiAuthMode openAiAuthMode = OpenAiAuthMode::Auto;
     CodexSpeechAuthMode codexSpeechAuthMode = CodexSpeechAuthMode::Codex;
