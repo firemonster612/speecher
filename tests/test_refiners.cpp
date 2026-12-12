@@ -1586,7 +1586,7 @@ private slots:
                 "event: error\ndata: " R"({"type":"error","message":"Unsupported value","param":"service_tier"})" "\n\n"));
         } else if (fast) {
             server.route("POST /v1/responses", httpResponse("400 Bad Request", "application/json",
-                R"({"error":{"message":"priority tier unavailable"}})"));
+                R"({"error":{"message":"The requested service tier is unsupported"}})"));
         }
         server.route("POST /v1/responses", httpResponse("200 OK", "text/event-stream",
             "event: response.output_text.delta\ndata: {\"delta\":\"Speecher.\"}\n\n"

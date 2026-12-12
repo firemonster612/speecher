@@ -302,6 +302,27 @@ private slots:
         QCOMPARE(signIns.first(), (QVariantList{QStringLiteral("claude"), false}));
     }
 
+    void codexReadinessBelongsToTheAccountThatPrepared()
+    {
+        QSemaphore preparing;
+        ChainRig rig({QStringLiteral("codex")});
+        auto unblock = qScopeGuard([&] { preparing.release(); });
+        auto *codex = rig.speech[QStringLiteral("codex")];
+        codex->backgroundPrepare = true;
+        codex->duringBackgroundPrepare = [&] { preparing.acquire(); };
+        QSignalSpy signIns(rig.session.get(), &DictationSession::providerSignInObserved);
+        rig.session->startListening();
+        QTRY_COMPARE(codex->backgroundPrepareCalls(), 1);
+        QVERIFY(rig.settings.edit([](AppSettings &draft) {
+            draft.accounts.codexSpeechAuthMode = CodexSpeechAuthMode::Cliproxy;
+            return true;
+        }));
+        preparing.release();
+        unblock.dismiss();
+        QTRY_COMPARE(rig.session->state(), DictationState::Listening);
+        QVERIFY(signIns.isEmpty());
+    }
+
     // A preparation that fails without saying the sign-in was turned down,
     // such as a keyring that can't be read, says nothing about the sign-in.
     void anUnavailableProviderIsNotTakenForSignedOut()

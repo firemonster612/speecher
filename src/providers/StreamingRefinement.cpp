@@ -194,6 +194,7 @@ bool StreamingRefinement::retryAtStandardSpeed(const QString &reason, bool latch
     if (m_input == Input::Audio) {
         // Only resend a recording when the server explicitly rejects Fast.
         const bool tierError = reason.contains(QStringLiteral("service_tier"), Qt::CaseInsensitive)
+            || reason.contains(QStringLiteral("service tier"), Qt::CaseInsensitive)
             || reason.contains(QStringLiteral("priority tier"), Qt::CaseInsensitive);
         if (!latchOnSuccess || !tierError) return false;
     }

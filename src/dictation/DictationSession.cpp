@@ -510,6 +510,10 @@ bool DictationSession::offlineFor(ProviderRole role, const QString &providerId) 
 
 void DictationSession::noteSignIn(const QString &providerId, bool signedIn)
 {
+    if (providerId == providerKey(ProviderId::Codex) && m_sessionSettings
+        && !sameCodexSpeechAccount(m_sessionSettings->accounts, m_settings->dictationSnapshot().accounts)) {
+        return;
+    }
     if (providerSignsIn(providerId)) {
         emit providerSignInObserved(providerId, signedIn);
     }

@@ -18,6 +18,14 @@
 
 namespace speecher {
 
+// A sign-in observed during preparation only describes that streaming account.
+inline bool sameCodexSpeechAccount(const AccountSettings &a, const AccountSettings &b)
+{
+    return a.codexSpeechAuthMode == b.codexSpeechAuthMode
+        && (a.codexSpeechAuthMode != CodexSpeechAuthMode::Cliproxy
+            || (a.cliproxyOauthDir == b.cliproxyOauthDir && a.openAiCliproxyAccount == b.openAiCliproxyAccount));
+}
+
 // Whether this computer can reach the internet, as the operating system says.
 // Unknown, where it cannot say, never counts as offline.
 enum class Reachability { Unknown, Offline, Online };

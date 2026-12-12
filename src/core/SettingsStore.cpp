@@ -89,7 +89,7 @@ bool couldHaveUsedCodexPlan()
 #else
     const QString home = qEnvironmentVariable("CODEX_HOME");
     const QDir codexHome(home.isEmpty() ? QDir::homePath() + QStringLiteral("/.codex") : home);
-    return codexHome.exists(QStringLiteral("auth.json"));
+    return QFileInfo(codexHome.filePath(QStringLiteral("auth.json"))).isFile();
 #endif
 }
 

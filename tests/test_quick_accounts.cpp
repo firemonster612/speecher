@@ -432,6 +432,24 @@ private slots:
         QCOMPARE(serviceState(accounts, QStringLiteral("cliproxy")), QStringLiteral("signedIn"));
     }
 
+    void switchingToProxyListsNewStreamingAccounts()
+    {
+        QTemporaryDir directory;
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("cliproxyOauthDir"), directory.path());
+        QuickAccounts accounts(&controller);
+        QuickAccounts::create(nullptr, nullptr);
+        QTRY_VERIFY(checked(accounts));
+        QVERIFY(accounts.cliproxyAccounts().isEmpty());
+        for (const QString &file : {QStringLiteral("codex-a.json"), QStringLiteral("codex-b.json")}) {
+            QVERIFY(writeCliProxyAccount(directory.path(), file, QStringLiteral("codex"), QStringLiteral("token"),
+                                         QDateTime::currentDateTimeUtc().addSecs(3600)));
+        }
+        settings.set(QStringLiteral("codexSpeechAuthMode"), QStringLiteral("cliproxy"));
+        QTRY_COMPARE(accounts.cliproxyAccounts().size(), 2);
+    }
+
     void changingCodexSpeechCredentialsRefreshesReadiness()
     {
         ApplicationController controller(true);

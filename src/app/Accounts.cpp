@@ -368,10 +368,7 @@ void Accounts::settingsSaved(const AppSettings &previous)
     const AppSettings settings = m_settings.dictationSnapshot();
     const AccountSettings &accounts = settings.accounts;
     const AccountSettings &before = previous.accounts;
-    const bool directoryChanged = accounts.cliproxyOauthDir != before.cliproxyOauthDir;
-    if (accounts.codexSpeechAuthMode != before.codexSpeechAuthMode
-        || (accounts.codexSpeechAuthMode == CodexSpeechAuthMode::Cliproxy
-            && (directoryChanged || accounts.openAiCliproxyAccount != before.openAiCliproxyAccount))) {
+    if (!sameCodexSpeechAccount(accounts, before)) {
         m_availability.recheckCodexSpeechSignIn(m_registry, settings);
     }
 
@@ -382,7 +379,9 @@ void Accounts::settingsSaved(const AppSettings &previous)
     if (signIns != m_signInSettings) {
         m_signInSettings = signIns;
         recheckAll();
-    } else if (directoryChanged) {
+    } else if (accounts.cliproxyOauthDir != before.cliproxyOauthDir
+               || (accounts.codexSpeechAuthMode == CodexSpeechAuthMode::Cliproxy
+                   && before.codexSpeechAuthMode != CodexSpeechAuthMode::Cliproxy)) {
         run(SignInService::CliProxy, checkSignIn);
     }
 }
