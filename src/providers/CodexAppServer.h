@@ -51,7 +51,7 @@ signals:
     void sessionEnding();
 
 private:
-    enum class Action { Speech, Check, Login, Logout };
+    enum class Action { Speech, Check, Login, CancelLogin, Logout };
     void invalidate();
     void launch(Action action);
     void send(const QJsonObject &message);

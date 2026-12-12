@@ -3363,7 +3363,7 @@ private slots:
         QCOMPARE(entry.property(QStringLiteral("name")).toString(), QStringLiteral("GPT-6.3 Astra"));
         QCOMPARE(entry.property(QStringLiteral("model")).toString(), QString());
         const QString note = entry.property(QStringLiteral("note")).toString();
-        QVERIFY(note.contains(QStringLiteral("One sign-in for speech and text cleanup")));
+        QVERIFY(note.contains(QStringLiteral("One sign-in for Astra speech and text cleanup")));
         QVERIFY(note.contains(QStringLiteral("one pass")));
         QVERIFY(!note.contains(QStringLiteral("2×")));
         QVERIFY(note.contains(QStringLiteral("after you stop")));
@@ -3588,11 +3588,7 @@ private slots:
         QTRY_VERIFY(!row->property("shown").toBool());
     }
 
-    // CLI Proxy API is a way to sign in to ChatGPT or Claude: the card that
-    // signs in through it chooses its account, and the directory and server
-    // both share show under it, never in the card; CLI Proxy API's own panel
-    // holds them too.
-    void cliProxyRowsShowOnceForBothServices()
+    void codexStreamingSourceHasItsOwnPanel()
     {
         ApplicationController controller(true);
         TrayIcon tray(&controller);
@@ -3608,19 +3604,29 @@ private slots:
         QTRY_VERIFY((card = findItem(panel, QStringLiteral("chatgptSignIn"))));
         QQuickItem *shared = findItem(panel, QStringLiteral("signInCliproxy"));
         QVERIFY(shared);
-        QQuickItem *account = schemaRow(card, QStringLiteral("openAiCliproxyAccount"));
-        QVERIFY(account);
-        QVERIFY(!account->property("shown").toBool());
+        QVERIFY(!schemaRow(card, QStringLiteral("openAiCliproxyAccount")));
+        QVERIFY(!schemaRow(card, QStringLiteral("codexSpeechAuthMode")));
         QVERIFY(!shared->parentItem()->parentItem()->property("open").toBool());
 
-        QuickSettings(&controller).set(QStringLiteral("openAiAuthMode"), QStringLiteral("cliproxy"));
-        QTRY_VERIFY(account->property("shown").toBool());
-        QVERIFY(shared->parentItem()->parentItem()->property("open").toBool());
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("openAiAuthMode"), QStringLiteral("cliproxy"));
+        QTRY_VERIFY(shared->parentItem()->parentItem()->property("open").toBool());
         QVERIFY(schemaRow(shared, QStringLiteral("cliproxyOauthDir")));
         QVERIFY(schemaRow(shared, QStringLiteral("cliproxyBaseUrl")));
-        // The card has no copy of them.
         QVERIFY(!schemaRow(card, QStringLiteral("cliproxyOauthDir")));
         QVERIFY(!schemaRow(card, QStringLiteral("cliproxyBaseUrl")));
+
+        panel = openServicePanel(main, navigation, QStringLiteral("codex"));
+        QVERIFY(panel);
+        QQuickItem *account = nullptr;
+        QTRY_VERIFY((account = schemaRow(panel, QStringLiteral("openAiCliproxyAccount"))));
+        QVERIFY(schemaRow(panel, QStringLiteral("codexSpeechAuthMode")));
+        QVERIFY(!account->property("shown").toBool());
+        settings.set(QStringLiteral("codexSpeechAuthMode"), QStringLiteral("cliproxy"));
+        QTRY_VERIFY(account->property("shown").toBool());
+        QCOMPARE(settings.values().value(QStringLiteral("openAiAuthMode")).toString(), QStringLiteral("cliproxy"));
+        settings.set(QStringLiteral("openAiAuthMode"), QStringLiteral("chatgpt"));
+        QVERIFY(account->property("shown").toBool());
 
         panel = openServicePanel(main, navigation, QStringLiteral("cliproxy"));
         QVERIFY(panel);

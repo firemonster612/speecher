@@ -29,7 +29,7 @@ Loader {
                 readonly property bool keyHidden: Settings.values.openAiAuthMode !== Accounts.authModes.openAi.settings
                 readonly property bool automatic: Settings.values.openAiAuthMode === Accounts.authModes.openAi.auto
                 readonly property var source: mode.spec.options.find(o => o.id === ModelText.openAiSource())
-                readonly property bool searching: [mode.rowId, key.rowId, account.rowId].includes(Navigation.pendingRow)
+                readonly property bool searching: [mode.rowId, key.rowId].includes(Navigation.pendingRow)
                 onSearchingChanged: if (searching) open = true
                 Component.onCompleted: open = searching || card.cliproxy || ModelText.openAiKey()
                 title: mode.spec.billing
@@ -55,13 +55,6 @@ Loader {
                     rowId: "openAiApiKey"
                     stacked: true
                     shown: !billing.keyHidden
-                }
-                SchemaRow {
-                    id: account
-                    rowId: "openAiCliproxyAccount"
-                    stacked: true
-                    shown: card.cliproxy
-                    AccountSelect { rowId: account.rowId; type: "codex"; width: parent.width }
                 }
                 SettingRow {
                     shown: !ModelText.usesChatGpt(card.serviceId) || billing.service.state === "unknown"

@@ -373,7 +373,7 @@ Sign in to Claude or ChatGPT, add a cloud speech service's API key, or set up a 
 
 For [GPT-6.3 Astra](#gpt-63-astra-for-speech) and plan text cleanup, sign in once under **Models → ChatGPT**. The following instructions apply only to **Codex dictation**, an optional streaming service.
 
-Codex dictation streams phrases as you pause. Speecher labels this **GPT Live Transcribe**. With **Transcribe again for accuracy** enabled, it also sends the complete dictation to **GPT Transcribe** when you stop. This older integration uses the Codex dictation endpoints and an existing Codex sign-in or local CLI Proxy API account. The bundled app server does not expose that streaming protocol.
+Codex dictation streams phrases as you pause. Speecher labels this **GPT Live Transcribe**. With **Transcribe again for accuracy** enabled, it also sends the complete dictation to **GPT Transcribe** when you stop. Under **Models → Speech to text → Codex dictation**, choose **Codex** for your existing Codex sign-in or **CLI Proxy API** for a local account. This choice also applies to `speecher live`. ChatGPT text cleanup has its own billing setting.
 
 Speecher reads `auth.json` inside `CODEX_HOME`, or `~/.codex` when unset. If the
 file is absent, it reads Codex's native login from macOS Keychain or Windows
@@ -452,7 +452,7 @@ speecher transcribe --model chatgpt-astra --refine openai --cleanup medium --std
 ### Text cleanup
 
 - **ChatGPT plan** — Under **Models → Cleanup → ChatGPT**, choose a model to clean up text from other speech services. The same account covers Astra speech. To sign in without changing models, open **ChatGPT** and choose **Continue with ChatGPT**.
-- **OpenAI API key** — Before you set up ChatGPT, **Automatic** looks for `OPENAI_API_KEY` and then the key saved in Speecher. Once you sign in, Automatic stays on your plan, even if you sign out. To switch to a separately billed key, open **Text cleanup billing** and select its source.
+- **OpenAI API key** — Before you set up ChatGPT, **Automatic** looks for `OPENAI_API_KEY` and then the key saved in Speecher. Once you sign in, Automatic stays on your plan, even if you sign out. On upgrade, existing Automatic profiles with a Codex installation or auth file switch to **ChatGPT plan** and ask you to sign in through Speecher. To switch to a separately billed key, open **Text cleanup billing** and select its source.
 - **Claude Code** — Install Claude Code and sign in there. Speecher starts the CLI while you speak and passes one transcript over standard input. Tools, slash commands and session persistence are disabled. The CLI handles its own authentication. See [Anthropic's terms for using Claude Code](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use). Claude Voice continues to use its existing speech credentials.
 - **CLI Proxy API** — Cleanup through a configured server uses its URL and server key. Local account files are for speech only. Without a server, ChatGPT cleanup uses Speecher's own sign-in and Claude cleanup requires switching to Claude Code or configuring a server.
 

@@ -42,11 +42,9 @@ OpenAiAuthProvider::OpenAiAuthProvider(SecretStore *secretStore,
 
 OpenAiAuthProvider OpenAiAuthProvider::forSpeech(const AccountSettings &accounts)
 {
-    return OpenAiAuthProvider(nullptr,
-                              accounts.openAiAuthMode == OpenAiAuthMode::Cliproxy ? OpenAiAuthMode::Cliproxy
-                                                                                  : OpenAiAuthMode::CodexOauth,
-                              accounts.openAiCliproxyAccount,
-                              accounts.cliproxyOauthDir);
+    const auto mode = accounts.codexSpeechAuthMode == CodexSpeechAuthMode::Cliproxy
+        ? OpenAiAuthMode::Cliproxy : OpenAiAuthMode::CodexOauth;
+    return OpenAiAuthProvider(nullptr, mode, accounts.openAiCliproxyAccount, accounts.cliproxyOauthDir);
 }
 
 bool OpenAiAuthProvider::usesChatGptPlan(const AccountSettings &accounts)
@@ -64,8 +62,8 @@ OpenAiAuthProvider OpenAiAuthProvider::forRefinement(SecretStore *secretStore, c
     const auto mode = usesChatGptPlan(accounts) ? OpenAiAuthMode::ChatGpt : accounts.openAiAuthMode;
     return OpenAiAuthProvider(secretStore,
                               mode,
-                              accounts.openAiCliproxyAccount,
-                              accounts.cliproxyOauthDir,
+                              {},
+                              {},
                               {},
                               {},
                               accounts.cliproxyBaseUrl,
@@ -363,8 +361,6 @@ OpenAiAuth OpenAiAuthProvider::resolve(bool refreshExpired) const
                     {},
                     false};
         }
-        // Honor refreshExpired as the Anthropic path does: an account that
-        // expires mid-dictation must refresh at refinement time, not fail it.
         const CliProxyCredentialResult credentials = refreshExpired
             ? CliProxyCredentials::loadWithRefresh(m_cliproxyDir, QStringLiteral("codex"),
                                                    m_cliproxyAccount)
@@ -425,33 +421,13 @@ OpenAiAuth OpenAiAuthProvider::resolve(bool refreshExpired) const
     return signIn;
 }
 
-bool OpenAiAuthProvider::requiresCodexOauthRefresh() const
-{
-    if (m_mode == OpenAiAuthMode::CodexOauth) {
-        return readCodexOauth(CodexCredentialStorage{}, false).status == QStringLiteral("Codex OAuth token expired");
-    }
-    if (m_mode == OpenAiAuthMode::Cliproxy) {
-        if (!m_cliproxyBaseUrl.isEmpty()) {
-            return false; // the server owns and refreshes its accounts
-        }
-        return CliProxyCredentials::accountNeedsRefresh(m_cliproxyDir, QStringLiteral("codex"), m_cliproxyAccount);
-    }
-    return false;
-}
-
-bool OpenAiAuthProvider::mayUseCodexOauth() const
-{
-    return m_mode == OpenAiAuthMode::CodexOauth
-        || (m_mode == OpenAiAuthMode::Cliproxy && m_cliproxyBaseUrl.isEmpty());
-}
-
 bool OpenAiAuthProvider::codexOauthExpiredAsLastRead() const
 {
-    if (!mayUseCodexOauth()) {
-        return false;
+    if (m_mode == OpenAiAuthMode::CodexOauth) {
+        return SignInExpiry::lapsed(codexSignIn);
     }
-    return SignInExpiry::lapsed(m_mode == OpenAiAuthMode::Cliproxy ? cliproxySignIn(m_cliproxyDir, m_cliproxyAccount)
-                                                                   : codexSignIn);
+    return m_mode == OpenAiAuthMode::Cliproxy && m_cliproxyBaseUrl.isEmpty()
+        && SignInExpiry::lapsed(cliproxySignIn(m_cliproxyDir, m_cliproxyAccount));
 }
 
 OpenAiAuthStatus OpenAiAuthProvider::status() const

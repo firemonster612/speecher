@@ -122,6 +122,8 @@ DictationSession::DictationSession(SettingsStore *settings,
     connect(m_speech, &DictationSpeech::failed, this, &DictationSession::endSpeechAfterFailure);
     connect(m_speech, &DictationSpeech::exhausted, this, &DictationSession::speechChainExhausted);
     connect(m_transcript, &TranscriptState::changed, this, [this](const QString &text) {
+        m_transcriptIncludesCleanedSpeech =
+            !text.isEmpty() && (m_transcriptIncludesCleanedSpeech || m_speech->cleanedUp());
         const int words = m_ui.previewWords;
         emit previewDisplayChanged(m_ui.transcriptionPreviewEnabled ? WordPreview::lastWords(text, words) : QString());
         qInfo() << "transcript changed length=" << text.size() << "previewWords=" << words;
@@ -1253,8 +1255,10 @@ void DictationSession::finishDelivery(const DeliveryResult &result)
     }
     const HistoryKeep keep = historyKeepNow();
     const bool intoPasswordField = m_target.secure;
+    const std::optional<QString> raw =
+        m_transcriptIncludesCleanedSpeech ? std::nullopt : std::optional{m_transcript->text()};
     const auto record = [&](HistoryOutcome outcome) {
-        recordHistory(delivery, keep, outcome, m_transcript->text(), intoPasswordField);
+        recordHistory(delivery, keep, outcome, raw, intoPasswordField);
     };
     clearScreenshotContext();
     m_sessionSettings.reset();
@@ -1326,7 +1330,7 @@ void DictationSession::discardHistoryAudio()
 }
 
 void DictationSession::recordHistory(const AwaitedDelivery &delivery, HistoryKeep keep, HistoryOutcome outcome,
-                                     const QString &raw, bool intoPasswordField)
+                                     const std::optional<QString> &raw, bool intoPasswordField)
 {
     HistoryEntry entry;
     if (keep == HistoryKeep::Audio && m_historyAudio) {

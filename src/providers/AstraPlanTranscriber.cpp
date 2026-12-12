@@ -21,6 +21,7 @@ constexpr int answerTimeoutMs = 60000;
 constexpr qsizetype maxPcmBytes = 20 * 60 * kSpeechBytesPerSecond;
 constexpr qsizetype maxInlineBytes = 50 * 1024 * 1024;
 constexpr qsizetype wavHeaderBytes = 44;
+const auto astraModel = QStringLiteral("gpt-6.3-astra");
 const auto silenceMarker = QStringLiteral("[SPEECHER_NO_SPEECH]");
 
 } // namespace
@@ -51,7 +52,7 @@ std::optional<PreparationJob> AstraPlanTranscriber::createPrepareJob(const Speec
     auto &pending = m_preparation.emplace();
     pending.start();
     auto result = pending.future();
-    m_turn->warm();
+    m_turn->warm(astraModel);
     return PreparationJob{.run = [result]() mutable -> std::optional<ProviderFailure> {
         result.waitForFinished();
         if (result.isCanceled()) return ProviderFailure{ProviderFailureKind::Cancelled, {}};
@@ -75,7 +76,7 @@ std::optional<ProviderFailure> AstraPlanTranscriber::prepare(const SpeechSetting
         return ProviderFailure{ProviderFailureKind::Unavailable, QStringLiteral("ChatGPT needs the Codex app-server helper.")};
     }
     m_prepareFailure.reset();
-    m_turn->warm();
+    m_turn->warm(astraModel);
     return std::exchange(m_prepareFailure, std::nullopt);
 }
 
@@ -154,7 +155,7 @@ void AstraPlanTranscriber::postAudio(const QByteArray &pcm, const QString &)
         + QStringLiteral("\n\nReply with one final message. For audio with no speech, return exactly "
                          "%1 as the entire final message instead of returning an empty reply.").arg(silenceMarker);
     m_uploading = true;
-    m_turn->start(QStringLiteral("gpt-6.3-astra"), QStringLiteral("low"), m_tier, instructions, input);
+    m_turn->start(astraModel, QStringLiteral("low"), m_tier, instructions, input);
 }
 
 } // namespace speecher

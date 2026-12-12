@@ -50,14 +50,9 @@ ChatGptTurn::ChatGptTurn(QObject *parent)
         fail({ProviderFailureKind::Timeout, timeoutMessage});
     });
     connect(m_server, &CodexAppServer::ready, this, [this] {
-        if (m_state == State::WaitingForServer) {
-            const QPointer<ChatGptTurn> self(this);
-            startThread();
-            if (!self || m_state != State::StartingThread) return;
-        } else {
-            m_state = State::Ready;
-        }
-        emit ready();
+        if (m_audioModel.isEmpty()) return serverReady();
+        if (!m_timeout.isActive()) m_timeout.start(10000);
+        checkAudioModel();
     });
     connect(m_server, &CodexAppServer::requestRejected, this, [this](const QJsonObject &error) {
         if (!retryStandard(error)) fail(turnFailure(error, QStringLiteral("ChatGPT rejected the request.")));
@@ -72,10 +67,31 @@ ChatGptTurn::ChatGptTurn(QObject *parent)
     });
 }
 
-void ChatGptTurn::warm()
+void ChatGptTurn::serverReady()
+{
+    if (m_state == State::WaitingForServer) {
+        const QPointer<ChatGptTurn> self(this);
+        startThread();
+        if (!self || m_state != State::StartingThread) return;
+    } else {
+        m_timeout.stop();
+        m_state = State::Ready;
+    }
+    emit ready();
+}
+
+void ChatGptTurn::checkAudioModel(const QString &cursor)
+{
+    QJsonObject params{{"includeHidden", true}};
+    if (!cursor.isEmpty()) params.insert("cursor", cursor);
+    m_server->request("model/list", params);
+}
+
+void ChatGptTurn::warm(const QString &audioModel)
 {
     switch (m_state) {
     case State::Idle:
+        m_audioModel = audioModel;
         m_state = State::Warming;
         m_server->start();
         return;
@@ -170,6 +186,18 @@ bool ChatGptTurn::releaseThread()
 
 void ChatGptTurn::handleReply(const QString &method, const QJsonObject &result)
 {
+    if (method == QStringLiteral("model/list")) {
+        const auto models = result.value("data").toArray();
+        for (const auto &entry : models) {
+            const auto model = entry.toObject();
+            if (model.value("model").toString() == m_audioModel && model.value("inputModalities").toArray().contains("audio"))
+                return serverReady();
+        }
+        const QString cursor = result.value("nextCursor").toString();
+        if (!cursor.isEmpty()) return checkAudioModel(cursor);
+        fail({ProviderFailureKind::Unavailable, QStringLiteral("This ChatGPT account doesn't offer Astra speech.")});
+        return;
+    }
     if (method == QStringLiteral("thread/start") && m_state == State::StartingThread) {
         m_threadId = result.value(QStringLiteral("thread")).toObject().value(QStringLiteral("id")).toString();
         if (m_threadId.isEmpty()) {
@@ -265,6 +293,7 @@ void ChatGptTurn::clearRequest(State next)
 {
     m_state = next;
     m_timeout.stop();
+    m_audioModel.clear();
     m_threadParams = {};
     m_turnParams = {};
     m_threadId.clear();

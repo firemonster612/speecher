@@ -76,6 +76,7 @@ public:
     bool customSystemPromptEnabled() const; void setCustomSystemPromptEnabled(bool value);
     QString customSystemPrompt() const; void setCustomSystemPrompt(const QString &value);
     OpenAiAuthMode openAiAuthMode() const; void setOpenAiAuthMode(OpenAiAuthMode value);
+    CodexSpeechAuthMode codexSpeechAuthMode() const; void setCodexSpeechAuthMode(CodexSpeechAuthMode value);
     QString openAiCliproxyAccount() const; void setOpenAiCliproxyAccount(const QString &value);
     AnthropicAuthMode anthropicAuthMode() const; void setAnthropicAuthMode(AnthropicAuthMode value);
     QString anthropicCliproxyAccount() const; void setAnthropicCliproxyAccount(const QString &value);

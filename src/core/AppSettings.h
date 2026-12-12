@@ -69,7 +69,8 @@ inline ShortcutActivationMode shortcutActivationModeFromName(const QString &name
     return ShortcutActivationMode::Hybrid;
 }
 
-// Auto tries Speecher's ChatGPT plan, OPENAI_API_KEY, then the saved key.
+// Auto keeps Speecher's ChatGPT plan once used. Before then it looks for
+// OPENAI_API_KEY, then the saved key.
 // CodexOauth is the legacy dictation login, never used for text refinement.
 enum class OpenAiAuthMode {
     Auto,
@@ -105,6 +106,12 @@ inline QString openAiAuthModeName(OpenAiAuthMode mode)
 // Anything unrecognised reads as Auto.
 inline OpenAiAuthMode openAiAuthModeFromName(const QString &name)
 {
+    if (name == QStringLiteral("api_key_env")) {
+        return OpenAiAuthMode::Env;
+    }
+    if (name == QStringLiteral("api_key_settings")) {
+        return OpenAiAuthMode::Settings;
+    }
     for (const OpenAiAuthMode mode : {OpenAiAuthMode::ChatGpt, OpenAiAuthMode::CodexOauth, OpenAiAuthMode::CodexApiKey, OpenAiAuthMode::Env,
                                       OpenAiAuthMode::Settings, OpenAiAuthMode::Cliproxy}) {
         if (name == openAiAuthModeName(mode)) {
@@ -112,6 +119,22 @@ inline OpenAiAuthMode openAiAuthModeFromName(const QString &name)
         }
     }
     return OpenAiAuthMode::Auto;
+}
+
+enum class CodexSpeechAuthMode {
+    Codex,
+    Cliproxy,
+};
+
+inline QString codexSpeechAuthModeName(CodexSpeechAuthMode mode)
+{
+    return mode == CodexSpeechAuthMode::Cliproxy ? QStringLiteral("cliproxy") : QStringLiteral("codex");
+}
+
+inline CodexSpeechAuthMode codexSpeechAuthModeFromName(const QString &name)
+{
+    return name == codexSpeechAuthModeName(CodexSpeechAuthMode::Cliproxy)
+        ? CodexSpeechAuthMode::Cliproxy : CodexSpeechAuthMode::Codex;
 }
 
 // Where Anthropic sign-ins come from: Claude Code's credentials, or a CLI
@@ -437,6 +460,7 @@ struct RefinementSettings {
 // selects local account files for speech and a configured server for cleanup.
 struct AccountSettings {
     OpenAiAuthMode openAiAuthMode = OpenAiAuthMode::Auto;
+    CodexSpeechAuthMode codexSpeechAuthMode = CodexSpeechAuthMode::Codex;
     AnthropicAuthMode anthropicAuthMode = AnthropicAuthMode::Oauth;
     // The chosen CLI Proxy API Account file of each type, or empty while the
     // directory holds only one.

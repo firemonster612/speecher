@@ -20,4 +20,11 @@ Card {
             onClicked: Models.checkSignIns()
         }
     }
+    SchemaRow { rowId: "codexSpeechAuthMode"; stacked: true }
+    SchemaRow {
+        id: account
+        rowId: "openAiCliproxyAccount"
+        stacked: true
+        AccountSelect { rowId: account.rowId; type: "codex"; width: parent.width }
+    }
 }

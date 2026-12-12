@@ -232,6 +232,8 @@ const SettingRow settingRows[] = {
 
     {"openAiAuthMode", [](const AppSettings &s) { return QVariant(openAiAuthModeName(s.accounts.openAiAuthMode)); },
      [](AppSettings &s, const QVariant &v) { s.accounts.openAiAuthMode = openAiAuthModeFromName(v.toString()); }},
+    {"codexSpeechAuthMode", [](const AppSettings &s) { return QVariant(codexSpeechAuthModeName(s.accounts.codexSpeechAuthMode)); },
+     [](AppSettings &s, const QVariant &v) { s.accounts.codexSpeechAuthMode = codexSpeechAuthModeFromName(v.toString()); }},
     {"anthropicAuthMode",
      [](const AppSettings &s) { return QVariant(anthropicAuthModeName(s.accounts.anthropicAuthMode)); },
      [](AppSettings &s, const QVariant &v) { s.accounts.anthropicAuthMode = anthropicAuthModeFromName(v.toString()); }},

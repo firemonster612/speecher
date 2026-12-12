@@ -52,7 +52,8 @@ QString speechModel(const SpeechSettings &speech);
 // results offer the raw text beside the refined one. A profile that
 // translates refines even at None.
 bool refinesTranscripts(const DictationPlan &plan);
-// The raw transcript when asked for or when no refined one came back.
+// Shows the Raw Transcript when available and requested, or partial text
+// when transcription failed. Otherwise shows the finished transcript.
 QString shownTranscript(const TranscribeFileResult &result, bool raw);
 // Whether a finished transcript exports in that format: text always,
 // subtitles only when the speech provider returned timings.

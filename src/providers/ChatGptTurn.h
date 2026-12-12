@@ -19,7 +19,8 @@ class ChatGptTurn final : public QObject {
 public:
     explicit ChatGptTurn(QObject *parent = nullptr);
 
-    void warm();
+    // Audio preparation also checks that the signed-in account offers this model.
+    void warm(const QString &audioModel = {});
     // The effort and tier use the app-server values. Empty values use its defaults.
     void start(const QString &model, const QString &effort, const QString &tier,
                const QString &instructions, const QJsonArray &input);
@@ -36,6 +37,8 @@ signals:
 private:
     enum class State { Idle, Warming, Ready, WaitingForServer, StartingThread, RunningTurn };
 
+    void serverReady();
+    void checkAudioModel(const QString &cursor = {});
     void startThread();
     bool releaseThread();
     bool retryStandard(const QJsonObject &error);
@@ -52,6 +55,7 @@ private:
     bool m_hasAudio = false;
     QJsonObject m_threadParams;
     QJsonObject m_turnParams;
+    QString m_audioModel;
     QString m_threadId;
     QString m_turnId;
     QHash<QString, QString> m_itemPhases;

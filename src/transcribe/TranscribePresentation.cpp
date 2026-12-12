@@ -112,7 +112,7 @@ bool refinesTranscripts(const DictationPlan &plan)
 
 QString shownTranscript(const TranscribeFileResult &result, bool raw)
 {
-    return raw || result.refined.isEmpty() ? result.raw : result.refined;
+    return result.refined.isEmpty() || (raw && !result.raw.isEmpty()) ? result.raw : result.refined;
 }
 
 bool canExportAs(const TranscribeFileResult &result, TranscriptFormat format)

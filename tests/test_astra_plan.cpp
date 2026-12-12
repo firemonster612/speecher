@@ -28,6 +28,13 @@ int serve()
     const auto send = [](const QJsonObject &object) {
         std::cout << QJsonDocument(object).toJson(QJsonDocument::Compact).constData() << std::endl;
     };
+    const auto loginMode = qgetenv("SPEECHER_TEST_LOGIN_MODE");
+    const auto loginCompleted = [&](bool success) {
+        send({{"method", "account/login/completed"}, {"params", QJsonObject{{"loginId", "test-id"}, {"success", success}}}});
+    };
+    const QJsonObject accountUpdated{{"method", "account/updated"}, {"params", QJsonObject{{"authMode", "chatgpt"}}}};
+    QJsonObject delayedRead;
+    bool startedLogin = false;
     bool textTurn = false;
     bool retry = false;
     for (std::string line; std::getline(std::cin, line);) {
@@ -38,10 +45,23 @@ int serve()
         QJsonObject result;
         if (method == "account/read") {
             if (marker.exists()) result.insert("account", QJsonObject{{"type", "chatgpt"}, {"email", "test@example.invalid"}});
+            if (startedLogin && loginMode == "delay-read") {
+                delayedRead = {{"id", request.value("id")}, {"result", result}};
+                send(accountUpdated);
+                continue;
+            }
         } else if (method == "account/login/start") {
+            startedLogin = true;
             result = {{"loginId", "test-id"}, {"authUrl", "https://auth.openai.com/test"}};
+        } else if (method == "account/login/cancel") {
+            if (!startedLogin || params.value("loginId").toString() != "test-id") return 8;
+            result = {{"status", marker.exists() ? "notFound" : "canceled"}};
         } else if (method == "account/logout") {
             if (!marker.remove()) return 2;
+            if (!delayedRead.isEmpty()) send(delayedRead);
+        } else if (method == "model/list") {
+            const QJsonObject astra{{"model", "gpt-6.3-astra"}, {"inputModalities", QJsonArray{"text", "audio"}}};
+            result = {{"data", QJsonArray{astra}}};
         } else if (method == "thread/start") {
             if (!params.value("ephemeral").toBool()) return 5;
             textTurn = params.value("model").toString() == "gpt-6-luna";
@@ -68,10 +88,14 @@ int serve()
             const QJsonObject turn{{"id", "turn"}, {"status", "completed"}};
             send({{"method", "turn/completed"}, {"params", QJsonObject{{"threadId", "sample"}, {"turn", turn}}}});
         }
-        if (method == "account/login/start" && !qEnvironmentVariableIsSet("SPEECHER_TEST_PENDING_LOGIN")) {
+        if (method == "account/login/start" && loginMode != "pending") {
             if (!marker.open(QIODevice::WriteOnly)) return 4;
             marker.close();
-            send({{"method", "account/login/completed"}, {"params", QJsonObject{{"loginId", "test-id"}, {"success", true}}}});
+            if (loginMode == "delay-completion") send(accountUpdated);
+            else loginCompleted(true);
+        }
+        if (method == "account/login/cancel" && loginMode != "delay-read") {
+            loginCompleted(marker.exists());
         }
     }
     return 0;
@@ -95,19 +119,53 @@ private slots:
 
     void browser(const QUrl &url) { opened = url; }
 
-    void cancelLogin()
+    void cancelLoginBeforeBrowserCompletes()
     {
         auto *account = CodexAppServer::account();
-        qputenv("SPEECHER_TEST_PENDING_LOGIN", "1");
+        opened.clear();
+        qputenv("SPEECHER_TEST_LOGIN_MODE", "pending");
         account->signIn();
+        qunsetenv("SPEECHER_TEST_LOGIN_MODE");
         QTRY_COMPARE(opened, QUrl("https://auth.openai.com/test"));
         QVERIFY(account->signingIn());
         account->cancelSignIn();
-        qunsetenv("SPEECHER_TEST_PENDING_LOGIN");
-        QVERIFY(!account->busy());
+        QVERIFY(!account->signingIn());
+        QVERIFY(account->busy());
+        QTRY_VERIFY(!account->busy());
+        QVERIFY(account->error().isEmpty());
         QVERIFY(!account->signedIn());
         QVERIFY(!OpenAiAuthProvider::usesChatGptPlan({}));
         QCOMPARE(OpenAiAuthProvider::forRefinement(nullptr, {}).resolve().source, OpenAiAuthMode::Env);
+    }
+
+    void cancelLoginAfterAccountIsSaved_data()
+    {
+        QTest::addColumn<QByteArray>("loginMode");
+        QTest::newRow("before-completion") << QByteArray("delay-completion");
+        QTest::newRow("while-reading-account") << QByteArray("delay-read");
+    }
+
+    void cancelLoginAfterAccountIsSaved()
+    {
+        QFETCH(QByteArray, loginMode);
+        auto *account = CodexAppServer::account();
+        QSignalSpy notifications(account, &CodexAppServer::notification);
+        qputenv("SPEECHER_TEST_LOGIN_MODE", loginMode);
+        account->signIn();
+        qunsetenv("SPEECHER_TEST_LOGIN_MODE");
+        QTRY_VERIFY(!notifications.isEmpty());
+        QCOMPARE(notifications.first().first().toString(), QStringLiteral("account/updated"));
+        account->cancelSignIn();
+        QVERIFY(!account->signingIn());
+        QTRY_VERIFY(!account->busy());
+        QVERIFY2(account->error().isEmpty(), qPrintable(account->error()));
+        QVERIFY(!account->signedIn());
+        QVERIFY(!OpenAiAuthProvider::usesChatGptPlan({}));
+
+        account->check();
+        QTRY_VERIFY(!account->busy());
+        QVERIFY(!account->signedIn());
+        QVERIFY(!OpenAiAuthProvider::usesChatGptPlan({}));
     }
 
     void signedOutFailsBeforeCapture()
@@ -130,6 +188,13 @@ private slots:
         QTRY_VERIFY(!account->busy());
         QVERIFY2(account->signedIn(), qPrintable(account->error()));
         QCOMPARE(account->label(), QStringLiteral("test@example.invalid"));
+
+        CodexAppServer existingAccount;
+        opened.clear();
+        existingAccount.signIn();
+        QTRY_VERIFY(!existingAccount.busy());
+        QVERIFY(existingAccount.signedIn());
+        QVERIFY(opened.isEmpty());
 
         AstraPlanTranscriber speech;
         PreparationRunner runner;

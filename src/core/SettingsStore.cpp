@@ -1,5 +1,6 @@
 #include "core/SettingsStore.h"
 
+#include "core/CliToolDiscovery.h"
 #include "core/CloudSpeechServices.h"
 #include "core/EndpointSettings.h"
 #include "core/EndpointUrl.h"
@@ -78,6 +79,32 @@ QString failedFiles(const QString &olderFile, const QString &file)
 {
     return olderFile.isEmpty() || file.isEmpty() ? olderFile + file
                                                  : olderFile + QStringLiteral(" or the one at ") + file;
+}
+
+bool legacyCodexAvailable()
+{
+    if (CliToolDiscovery::isCodexInstalled()) {
+        return true;
+    }
+    if (qEnvironmentVariableIsSet("SPEECHER_TEST_CODEX_AUTH_PATH")) {
+        return QFileInfo(qEnvironmentVariable("SPEECHER_TEST_CODEX_AUTH_PATH")).isFile();
+    }
+    const QString home = qEnvironmentVariable("CODEX_HOME");
+    const QDir codexHome(home.isEmpty() ? QDir::homePath() + QStringLiteral("/.codex") : home);
+    return QFileInfo(codexHome.filePath(QStringLiteral("auth.json"))).isFile();
+}
+
+void migrateOpenAiAuth(QSettings &settings, bool existingInstall)
+{
+    if (settings.contains(SettingsKeys::CodexSpeechAuthMode)) {
+        return;
+    }
+    const auto previous = openAiAuthModeFromName(settings.value(SettingsKeys::OpenAiAuthMode).toString());
+    if (existingInstall && previous == OpenAiAuthMode::Auto && legacyCodexAvailable()) {
+        settings.setValue(SettingsKeys::OpenAiAuthMode, openAiAuthModeName(OpenAiAuthMode::ChatGpt));
+    }
+    const auto speech = previous == OpenAiAuthMode::Cliproxy ? CodexSpeechAuthMode::Cliproxy : CodexSpeechAuthMode::Codex;
+    settings.setValue(SettingsKeys::CodexSpeechAuthMode, codexSpeechAuthModeName(speech));
 }
 
 } // namespace
@@ -205,6 +232,7 @@ void migrateSavedSettings()
     if (!migrateSettingsIdentity(newSettings, *older, &error)) {
         qWarning().noquote() << error;
     }
+    migrateOpenAiAuth(newSettings, existingInstall);
     migrateRefinementModels(newSettings);
     // Apps first: their paste rules deliver as they did under the output
     // settings migrateDeliverySteps removes.

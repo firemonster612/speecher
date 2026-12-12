@@ -20,8 +20,12 @@ namespace {
 QString openAiErrorMessage(const QByteArray &payload, const QString &fallback)
 {
     const QJsonObject object = QJsonDocument::fromJson(payload).object();
-    const QJsonObject error = object.value(QStringLiteral("error")).toObject();
-    const QString message = error.value(QStringLiteral("message")).toString();
+    const auto nested = object.value(QStringLiteral("error"));
+    const QJsonObject error = nested.isObject() ? nested.toObject() : object;
+    QString message = error.value(QStringLiteral("message")).toString();
+    if (error.value(QStringLiteral("param")).toString() == QStringLiteral("service_tier")) {
+        message.prepend(QStringLiteral("service_tier: "));
+    }
     const QString code = error.value(QStringLiteral("code")).toString();
     if (message.isEmpty()) {
         return fallback;

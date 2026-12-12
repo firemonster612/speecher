@@ -460,6 +460,57 @@ private slots:
                     .contains(QStringLiteral("Transcribe faithfully")));
     }
 
+    void astraDictationHistoryKeepsOnlyAvailableRawTranscript_data()
+    {
+        QTest::addColumn<bool>("cleanup");
+        QTest::addColumn<bool>("fallback");
+        QTest::newRow("one pass") << true << false;
+        QTest::newRow("verbatim") << false << false;
+        QTest::newRow("fallback after cleanup") << true << true;
+    }
+
+    void astraDictationHistoryKeepsOnlyAvailableRawTranscript()
+    {
+        QFETCH(bool, cleanup);
+        QFETCH(bool, fallback);
+        const QString astraId = QStringLiteral("chatgpt-astra");
+        const QString codexId = QStringLiteral("codex");
+        const QString refinerId = QStringLiteral("openai");
+        ChainRig rig({astraId, codexId}, {cleanup ? refinerId : kNoRefinementProvider});
+        rig.settings.edit([](AppSettings &draft) { draft.history.keeps = HistoryKeep::Text; return true; });
+        auto *astra = rig.speech[astraId];
+        const QString speechText = cleanup ? QStringLiteral("Cleaned words.") : QStringLiteral("spoken words");
+        astra->onFinishInput = [astra, speechText] { astra->emitAttemptText(speechText); };
+        QSignalSpy recorded(rig.session.get(), &DictationSession::dictationFinished);
+        rig.listen();
+        if (fallback) {
+            auto *refiner = rig.refiners[refinerId];
+            refiner->autoComplete = true;
+            refiner->autoCompleteText = QStringLiteral("Finished words.");
+            rig.session->pause();
+            QTRY_COMPARE(astra->stopCalls, 1);
+            rig.session->resume();
+            QCOMPARE(astra->startCalls, 2);
+            astra->autoCompleteOnFinish = false;
+            astra->onFinishInput = [astra] {
+                astra->emitFailure(QStringLiteral("refused"), false, SpeechPhase::Finalize, Network);
+            };
+            rig.session->pause();
+            QTRY_COMPARE(astra->stopCalls, 2);
+            rig.session->resume();
+            QTRY_COMPARE(rig.speech[codexId]->startCalls, 1);
+            rig.speech[codexId]->emitFinalText(QStringLiteral("more words"));
+        }
+        rig.session->stopListening();
+
+        QTRY_COMPARE(recorded.size(), 1);
+        const HistoryEntry entry = recorded.first().first().value<HistoryEntry>();
+        const QString finished = fallback ? QStringLiteral("Finished words.") : speechText;
+        QCOMPARE(rig.delivery.lastText, finished);
+        QCOMPARE(entry.text, std::optional<QString>(finished));
+        QCOMPARE(entry.rawText, cleanup ? std::nullopt : std::optional<QString>(speechText));
+    }
+
     // A primary that fails inside its first attempt hands over to a fallback
     // that opens its own at once: the transcript keeps the fallback's
     // language.

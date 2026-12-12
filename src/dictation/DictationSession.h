@@ -291,6 +291,7 @@ private:
     // The raw transcript is delivered in place of a refinement that was
     // asked for.
     bool m_usedRawTranscript = false;
+    bool m_transcriptIncludesCleanedSpeech = false;
     ProviderHistory m_providerHistory;
     // What the last deliverFinal knew that its delivery's result needs.
     struct AwaitedDelivery {
@@ -306,8 +307,8 @@ private:
     };
     AwaitedDelivery m_awaitedDelivery;
     // Offers History the delivery as an entry; raw is the Raw Transcript.
-    void recordHistory(const AwaitedDelivery &delivery, HistoryKeep keep, HistoryOutcome outcome, const QString &raw,
-                       bool intoPasswordField);
+    void recordHistory(const AwaitedDelivery &delivery, HistoryKeep keep, HistoryOutcome outcome,
+                       const std::optional<QString> &raw, bool intoPasswordField);
     // The audio this session tees to History, from when its Target settles
     // while it keeps audio; the writer deletes itself once done.
     QPointer<HistoryAudioWriter> m_historyAudio;

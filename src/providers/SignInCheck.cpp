@@ -59,19 +59,20 @@ QString readSecrets(SignInService service, AppSettings &settings, SecretStore *s
 
 SignInCheck checkOpenAi(const AppSettings &settings, SecretStore *secrets)
 {
-    const OpenAiAuthProvider provider = OpenAiAuthProvider::forRefinement(secrets, settings.accounts);
-    const OpenAiAuthStatus status = provider.status();
+    const OpenAiAuthStatus status = OpenAiAuthProvider::forRefinement(secrets, settings.accounts).status();
     if (status.ready) {
         const bool automatic = settings.accounts.openAiAuthMode == OpenAiAuthMode::Auto;
         return {SignInState::SignedIn, status.text, {}, {}, automatic ? openAiAuthModeName(status.source) : QString()};
     }
     // The saved API key is read as the mode needs it, so only now is it known
     // whether the keyring answered.
-    if (const QString failure = secrets ? secrets->readFailure(SecretStore::Secret::OpenAiApiKey) : QString();
-        !failure.isEmpty()) {
-        return {SignInState::Unknown, failure};
+    const auto mode = settings.accounts.openAiAuthMode;
+    if (secrets && (mode == OpenAiAuthMode::Auto || mode == OpenAiAuthMode::Settings)) {
+        if (const QString failure = secrets->readFailure(SecretStore::Secret::OpenAiApiKey); !failure.isEmpty()) {
+            return {SignInState::Unknown, failure};
+        }
     }
-    return {provider.requiresCodexOauthRefresh() ? SignInState::Expired : SignInState::Missing, status.text};
+    return {SignInState::Missing, status.text};
 }
 
 SignInCheck checkAnthropic(const AppSettings &settings)
@@ -158,7 +159,7 @@ SignInCheck check(SignInService service, const AppSettings &settings, SecretStor
     return {};
 }
 
-// Renews the expired account OpenAI and Anthropic each use, leaving the
+// Renews the expired account Codex dictation and Claude Voice each use, leaving the
 // others alone: their tokens rotate, and nobody chose them. Why renewing
 // failed, or nothing.
 QString renewCliproxyAccounts(const AppSettings &settings)
@@ -169,6 +170,9 @@ QString renewCliproxyAccounts(const AppSettings &settings)
     const AccountSettings &accounts = settings.accounts;
     QString failure;
     for (const CliproxyAccountType &type : cliproxyAccountTypes) {
+        if (type.type == QStringLiteral("codex") && accounts.codexSpeechAuthMode != CodexSpeechAuthMode::Cliproxy) {
+            continue;
+        }
         const QString &chosen = accounts.*type.chosen;
         if (!CliProxyCredentials::accountNeedsRefresh(accounts.cliproxyOauthDir, type.type, chosen)) {
             continue;
@@ -227,7 +231,7 @@ bool signInInUse(SignInService service, const AppSettings &settings)
 {
     const RefinementSettings &refinement = settings.refinement;
     if (service == SignInService::CliProxy) {
-        return settings.accounts.openAiAuthMode == OpenAiAuthMode::Cliproxy
+        return settings.accounts.codexSpeechAuthMode == CodexSpeechAuthMode::Cliproxy
             || settings.accounts.anthropicAuthMode == AnthropicAuthMode::Cliproxy
             || !settings.accounts.cliproxyBaseUrl.isEmpty();
     }

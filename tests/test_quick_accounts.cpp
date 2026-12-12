@@ -135,6 +135,7 @@ QString useExpiredCodexAccount(SettingsStore &store, const QString &directory)
     store.edit([&](AppSettings &draft) {
         draft.accounts.cliproxyOauthDirConfigured = directory;
         draft.accounts.openAiAuthMode = OpenAiAuthMode::Cliproxy;
+        draft.accounts.codexSpeechAuthMode = CodexSpeechAuthMode::Cliproxy;
         draft.accounts.openAiCliproxyAccount = fileName;
         return true;
     });

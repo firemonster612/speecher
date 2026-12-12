@@ -153,6 +153,8 @@ const std::vector<SettingsCodecs::Field> &SettingsCodecs::fields()
 
         stored("accounts.openAiAuthMode", member(&A::accounts, &AccountSettings::openAiAuthMode), &C::openAiAuthMode,
                &C::setOpenAiAuthMode),
+        stored("accounts.codexSpeechAuthMode", member(&A::accounts, &AccountSettings::codexSpeechAuthMode),
+               &C::codexSpeechAuthMode, &C::setCodexSpeechAuthMode),
         stored("accounts.openAiCliproxyAccount", member(&A::accounts, &AccountSettings::openAiCliproxyAccount),
                &C::openAiCliproxyAccount, &C::setOpenAiCliproxyAccount),
         stored("accounts.anthropicAuthMode", member(&A::accounts, &AccountSettings::anthropicAuthMode),

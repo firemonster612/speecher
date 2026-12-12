@@ -42,6 +42,8 @@ QString helper()
 
 const auto signInMessage = QStringLiteral("Sign in to ChatGPT on Models to use your plan.");
 const auto unavailable = QStringLiteral("Install a Speecher release with ChatGPT support, then check again.");
+const auto cancellationUnconfirmed = QStringLiteral("Could not confirm ChatGPT sign-in was canceled. Check your account.");
+constexpr int requestTimeoutMs = 20000;
 
 } // namespace
 
@@ -122,7 +124,19 @@ void CodexAppServer::signIn()
 
 void CodexAppServer::cancelSignIn()
 {
-    if (m_action == Action::Login) finishAccount();
+    if (!signingIn()) return;
+    if (m_loginId.isEmpty() && m_requests.key("account/login/start") == 0) {
+        finishAccount();
+        return;
+    }
+
+    m_action = Action::CancelLogin;
+    m_timeout.start(requestTimeoutMs);
+    if (!m_loginId.isEmpty()) {
+        if (m_requests.key("account/read") != 0) request("account/logout", {});
+        else request("account/login/cancel", {{"loginId", m_loginId}});
+    }
+    if (m_action == Action::CancelLogin) emit accountChanged();
 }
 
 void CodexAppServer::signOut()
@@ -139,6 +153,7 @@ void CodexAppServer::launch(Action action)
     if (busy()) {
         m_error.clear();
         emit accountChanged();
+        if (m_action != action) return;
     }
     const QString path = profile();
     if ((action == Action::Check || action == Action::Speech) && !QFileInfo::exists(path)) {
@@ -206,7 +221,7 @@ void CodexAppServer::launch(Action action)
             receive(message);
         }
     });
-    m_timeout.start(20000);
+    m_timeout.start(requestTimeoutMs);
     process->start(program, args);
 }
 
@@ -250,10 +265,17 @@ void CodexAppServer::receive(const QJsonObject &message)
         const auto params = message.value("params").toObject();
         if (message.contains("id")) {
             fail(ProviderFailureKind::Unavailable, QStringLiteral("ChatGPT requested an unsupported action."));
-        } else if (method == "account/login/completed" && m_action == Action::Login
+        } else if (method == "account/login/completed" && (signingIn() || m_action == Action::CancelLogin)
                    && !m_loginId.isEmpty() && params.value("loginId").toString() == m_loginId) {
-            if (params.value("success").toBool()) request("account/read", {{"refreshToken", false}});
-            else finishAccount(QStringLiteral("ChatGPT sign-in did not finish. Please try again."));
+            const bool success = params.value("success").toBool();
+            if (m_action == Action::CancelLogin) {
+                if (success) request("account/logout", {});
+                else finishAccount();
+            } else if (success) {
+                request("account/read", {{"refreshToken", false}});
+            } else {
+                finishAccount(QStringLiteral("ChatGPT sign-in did not finish. Please try again."));
+            }
         } else if (method == "account/updated" && m_ready && params.value("authMode").toString() != "chatgpt") {
             fail(ProviderFailureKind::Authentication, signInMessage);
         } else {
@@ -262,7 +284,9 @@ void CodexAppServer::receive(const QJsonObject &message)
         return;
     }
     const QString method = m_requests.take(message.value("id").toInt(-1));
-    if (method.isEmpty()) return;
+    // The v2 cancel reply can race with account/login/completed, which reports the login outcome.
+    if (method.isEmpty() || (m_action == Action::CancelLogin
+                            && (method == "account/login/cancel" || method == "account/read"))) return;
     if (message.contains("error")) {
         if (method == "thread/start" || method == "turn/start") {
             emit requestRejected(message.value("error").toObject());
@@ -275,22 +299,32 @@ void CodexAppServer::receive(const QJsonObject &message)
     if (method == "initialize") {
         send({{"method", "initialized"}});
         if (!m_process) return;
-        if (m_action == Action::Login) request("account/login/start", {{"type", "chatgpt"}});
-        else if (m_action == Action::Logout) request("account/logout", {});
+        if (m_action == Action::Logout) request("account/logout", {});
         else request("account/read", {{"refreshToken", false}});
     } else if (method == "account/read") {
-        readAccount(result.value("account").toObject());
+        const auto info = result.value("account");
+        if (signingIn() && m_loginId.isEmpty() && (info.isNull() || info.isUndefined())) {
+            m_signedIn = false;
+            m_label.clear();
+            request("account/login/start", {{"type", "chatgpt"}});
+        } else {
+            readAccount(info.toObject());
+        }
     } else if (method == "account/logout") {
         readAccount({});
     } else if (method == "account/login/start") {
         m_loginId = result.value("loginId").toString();
+        if (m_action == Action::CancelLogin) {
+            if (m_loginId.isEmpty()) finishAccount(cancellationUnconfirmed);
+            else request("account/login/cancel", {{"loginId", m_loginId}});
+            return;
+        }
         const QUrl url(result.value("authUrl").toString(), QUrl::StrictMode);
+        m_timeout.start(300000);
         if (m_loginId.isEmpty() || url.scheme() != "https" || url.host() != "auth.openai.com"
             || url.port(443) != 443 || !url.userInfo().isEmpty() || !QDesktopServices::openUrl(url)) {
             finishAccount(QStringLiteral("Could not open the ChatGPT sign-in page."));
-            return;
         }
-        m_timeout.start(300000);
     } else {
         emit reply(method, result);
     }
@@ -329,7 +363,9 @@ void CodexAppServer::finishAccount(const QString &error)
 
 void CodexAppServer::fail(ProviderFailureKind kind, const QString &message)
 {
-    if (busy()) {
+    if (m_action == Action::CancelLogin) {
+        finishAccount(cancellationUnconfirmed);
+    } else if (busy()) {
         finishAccount(message);
     } else {
         stop();

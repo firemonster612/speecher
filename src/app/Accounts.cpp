@@ -85,7 +85,8 @@ void noteSignIn(ProviderAvailability &availability, std::optional<ProviderId> pr
 QStringList signInSettings(const AppSettings &settings)
 {
     const AccountSettings &accounts = settings.accounts;
-    return {openAiAuthModeName(accounts.openAiAuthMode), accounts.openAiCliproxyAccount,
+    return {openAiAuthModeName(accounts.openAiAuthMode), codexSpeechAuthModeName(accounts.codexSpeechAuthMode),
+            accounts.openAiCliproxyAccount,
             anthropicAuthModeName(accounts.anthropicAuthMode),
             accounts.anthropicCliproxyAccount, accounts.cliproxyOauthDir, accounts.cliproxyBaseUrl,
             accounts.claudeCredentialsPath};

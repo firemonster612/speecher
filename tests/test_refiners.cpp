@@ -5,6 +5,7 @@
 #include "core/RefinementRules.h"
 #include "dictation/TranscriptPipeline.h"
 #include "providers/AstraPlanTranscriber.h"
+#include "providers/PreparationRunner.h"
 #include "providers/OpenAiTranscriptRefiner.h"
 #include "providers/SpeechAudio.h"
 #include "providers/StreamingRefinement.h"
@@ -1567,6 +1568,7 @@ private slots:
         QTest::addColumn<QString>("sentEffort");
         QTest::addColumn<bool>("cleanUp");
         QTest::newRow("raw Standard") << "standard" << "none" << "low" << false;
+        QTest::newRow("raw Fast rejected in stream") << "fast" << "low" << "low" << false;
         QTest::newRow("cleanup Fast with Standard retry") << "fast" << "medium" << "medium" << true;
         QTest::newRow("raw Ultrafast setting uses Standard") << "ultrafast" << "minimal" << "low" << false;
     }
@@ -1579,7 +1581,10 @@ private slots:
         QFETCH(bool, cleanUp);
         const bool fast = speed == QStringLiteral("fast");
         FakeServer server;
-        if (fast) {
+        if (fast && !cleanUp) {
+            server.route("POST /v1/responses", httpResponse("200 OK", "text/event-stream",
+                "event: error\ndata: " R"({"type":"error","message":"Unsupported value","param":"service_tier"})" "\n\n"));
+        } else if (fast) {
             server.route("POST /v1/responses", httpResponse("400 Bad Request", "application/json",
                 R"({"error":{"message":"priority tier unavailable"}})"));
         }
@@ -2493,6 +2498,7 @@ echo '{"type":"result","is_error":true,"error":"authentication_failed","result":
 import base64
 import json
 import sys
+import os
 
 assert sys.argv[1] == "app-server" and "--stdio" in sys.argv
 thread = 0
@@ -2519,6 +2525,13 @@ for line in sys.stdin:
         send(id=request_id, result=dict(account=dict(type="chatgpt", email="test@example.invalid", planType="plus"),
                                         requiresOpenaiAuth=True))
         authenticated = True
+    elif method == "model/list":
+        if not params.get("cursor"):
+            send(id=request_id, result=dict(data=[], nextCursor="next-page"))
+        else:
+            assert params["cursor"] == "next-page"
+            modes = ["text"] if os.path.isfile(__file__ + ".text-only") else ["text", "audio"]
+            send(id=request_id, result=dict(data=[dict(model="gpt-6.3-astra", inputModalities=modes)]))
     elif method == "thread/start":
         assert authenticated and subscribed is None
         thread += 1
@@ -2614,7 +2627,21 @@ for line in sys.stdin:
             return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
         };
         const QByteArray turnRequests("thread/start\nturn/start\nthread/unsubscribe\n");
-        QTRY_COMPARE(log(), "initialize\ninitialized\naccount/read\n" + turnRequests.repeated(3));
+        const QByteArray startup("initialize\ninitialized\naccount/read\nmodel/list\nmodel/list\n");
+        QTRY_COMPARE(log(), startup + turnRequests.repeated(3));
+
+        QFile textOnly(cli.fileName() + QStringLiteral(".text-only"));
+        QVERIFY(textOnly.open(QIODevice::WriteOnly));
+        textOnly.close();
+        AstraPlanTranscriber unavailable;
+        PreparationRunner runner;
+        QSignalSpy prepared(&runner, &PreparationRunner::speechPrepared);
+        runner.prepareSpeech(unavailable.createPrepareJob(settings, {}), {});
+        QTRY_COMPARE(prepared.size(), 1);
+        const auto failure = prepared.first().first().value<std::optional<ProviderFailure>>();
+        QVERIFY(failure);
+        QCOMPARE(failure->kind, ProviderFailureKind::Unavailable);
+        QCOMPARE(log(), startup + turnRequests.repeated(3) + startup);
     }
 
     void astraClassifiesTurnFailures_data()
