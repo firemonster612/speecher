@@ -114,15 +114,16 @@ Page {
                         objectName: "cleanedUpBy"
                         readonly property var provider: ModelText.provider(ModelText.mainRefiner)
                         width: parent.width
-                        plainText: T.cleanedUpBy(provider, ModelText.refinementModel(provider.id), ModelText.status(provider)) + " " + T.text.change
+                        plainText: (ModelText.astraCleans ? ModelText.astraCleanup
+                                    : T.cleanedUpBy(provider, ModelText.refinementModel(provider.id), ModelText.status(provider))) + " " + T.text.change
                         link: T.text.change
                         variant: "small"
-                        tone: provider.id !== "none" && provider.state === "ready" ? "secondary" : "warning"
+                        tone: ModelText.astraCleans || provider.id !== "none" && provider.state === "ready" ? "secondary" : "warning"
                         wrapMode: Text.WordWrap
-                        onActivated: Navigation.follow(Schema.row("refinementServices").page, "refinementServices")
+                        onActivated: Navigation.follow("models", ModelText.astraCleans ? "speechServices" : "refinementServices")
                     }
                     Reveal {
-                        open: CleanupLevel.current === "strong_polish" && ModelText.isQuickCleanup(ModelText.mainRefiner)
+                        open: !ModelText.astraCleans && CleanupLevel.current === "strong_polish" && ModelText.isQuickCleanup(ModelText.mainRefiner)
                         Txt {
                             objectName: "quickCleanupHigh"
                             width: parent.width

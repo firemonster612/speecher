@@ -1,14 +1,18 @@
 #include "providers/SignInCheck.h"
 
-#include "core/ProviderChain.h"
-
 #include "core/AppSettings.h"
+#include "core/CliToolDiscovery.h"
+#include "core/ProviderChain.h"
 #include "core/ProviderTable.h"
 #include "core/SecretStore.h"
 #include "core/SettingsStore.h"
-#include "providers/AnthropicAuthProvider.h"
+#include "providers/ClaudeCodeEnvironment.h"
 #include "providers/CliProxyCredentials.h"
 #include "providers/OpenAiAuthProvider.h"
+
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcess>
 
 namespace speecher {
 
@@ -55,33 +59,55 @@ QString readSecrets(SignInService service, AppSettings &settings, SecretStore *s
 
 SignInCheck checkOpenAi(const AppSettings &settings, SecretStore *secrets)
 {
-    const OpenAiAuthProvider provider = OpenAiAuthProvider::forRefinement(secrets, settings.accounts);
-    const OpenAiAuthStatus status = provider.status();
+    const OpenAiAuthStatus status = OpenAiAuthProvider::forRefinement(secrets, settings.accounts).status();
     if (status.ready) {
         const bool automatic = settings.accounts.openAiAuthMode == OpenAiAuthMode::Auto;
         return {SignInState::SignedIn, status.text, {}, {}, automatic ? openAiAuthModeName(status.source) : QString()};
     }
     // The saved API key is read as the mode needs it, so only now is it known
     // whether the keyring answered.
-    if (const QString failure = secrets ? secrets->readFailure(SecretStore::Secret::OpenAiApiKey) : QString();
-        !failure.isEmpty()) {
-        return {SignInState::Unknown, failure};
+    const auto mode = settings.accounts.openAiAuthMode;
+    if (secrets && (mode == OpenAiAuthMode::Auto || mode == OpenAiAuthMode::Settings)) {
+        if (const QString failure = secrets->readFailure(SecretStore::Secret::OpenAiApiKey); !failure.isEmpty()) {
+            return {SignInState::Unknown, failure};
+        }
     }
-    return {provider.requiresCodexOauthRefresh() ? SignInState::Expired : SignInState::Missing, status.text};
+    return {SignInState::Missing, status.text};
 }
 
 SignInCheck checkAnthropic(const AppSettings &settings)
 {
-    const bool proxy = settings.accounts.anthropicAuthMode == AnthropicAuthMode::Cliproxy;
-    const QString server = proxy ? settings.accounts.cliproxyBaseUrl : QString();
-    const QString directory = proxy && server.isEmpty() ? settings.accounts.cliproxyOauthDir : QString();
-    const AnthropicAuthProvider signIn = AnthropicAuthProvider::forRefinement(settings.accounts);
-    const AnthropicAuth token = signIn.resolve(false);
-    if (token.ok) {
-        return {SignInState::SignedIn, {}, server, directory};
+    if (settings.accounts.anthropicAuthMode == AnthropicAuthMode::Cliproxy) {
+        const QString &server = settings.accounts.cliproxyBaseUrl;
+        if (server.isEmpty()) {
+            return {SignInState::Missing, QStringLiteral("Local accounts are for speech only. Set a CLI Proxy API server or choose Claude Code for cleanup.")};
+        }
+        if (settings.accounts.cliproxyApiKey.isEmpty()) {
+            return {SignInState::Missing, QStringLiteral("CLI Proxy API key is not set (cliproxy/apiKey)"), server};
+        }
+        return {SignInState::SignedIn, {}, server};
     }
-    const SignInState state = signIn.requiresRefresh() ? SignInState::Expired : SignInState::Missing;
-    return {state, token.error, server, directory};
+    const QString executable = CliToolDiscovery::claudeCodeExecutable();
+    if (executable.isEmpty()) {
+        return {SignInState::Missing, QStringLiteral("Install Claude Code to use Claude for text cleanup.")};
+    }
+    QProcess status;
+    status.setProcessEnvironment(claudeCodeEnvironment());
+    status.setStandardErrorFile(QProcess::nullDevice());
+    status.setStandardInputFile(QProcess::nullDevice());
+    status.start(executable, {QStringLiteral("--safe-mode"), QStringLiteral("auth"), QStringLiteral("status"),
+                              QStringLiteral("--json")});
+    if (!status.waitForFinished(5000)) {
+        status.kill();
+        status.waitForFinished(1000);
+        return {SignInState::Unknown, QStringLiteral("Could not check Claude Code sign-in.")};
+    }
+    const auto loggedIn = QJsonDocument::fromJson(status.readAllStandardOutput()).object().value(QStringLiteral("loggedIn"));
+    if (!loggedIn.isBool()) {
+        return {SignInState::Unknown, QStringLiteral("Could not read Claude Code sign-in status.")};
+    }
+    return loggedIn.toBool() ? SignInCheck{SignInState::SignedIn}
+                             : SignInCheck{SignInState::Missing, QStringLiteral("Sign in with /login in Claude Code.")};
 }
 
 // Signed in while the server has its key, or any enabled account file loads;
@@ -133,9 +159,8 @@ SignInCheck check(SignInService service, const AppSettings &settings, SecretStor
     return {};
 }
 
-// Renews the expired account OpenAI and Anthropic each use, leaving the
-// others alone: their tokens rotate, and nobody chose them. Why renewing
-// failed, or nothing.
+// Renews the expired accounts chosen for Codex dictation and Claude Voice.
+// Returns the first renewal error, if any.
 QString renewCliproxyAccounts(const AppSettings &settings)
 {
     if (!settings.accounts.cliproxyBaseUrl.isEmpty()) {
@@ -144,6 +169,9 @@ QString renewCliproxyAccounts(const AppSettings &settings)
     const AccountSettings &accounts = settings.accounts;
     QString failure;
     for (const CliproxyAccountType &type : cliproxyAccountTypes) {
+        if (type.type == QStringLiteral("codex") && accounts.codexSpeechAuthMode != CodexSpeechAuthMode::Cliproxy) {
+            continue;
+        }
         const QString &chosen = accounts.*type.chosen;
         if (!CliProxyCredentials::accountNeedsRefresh(accounts.cliproxyOauthDir, type.type, chosen)) {
             continue;
@@ -166,11 +194,8 @@ QString renew(SignInService service, const AppSettings &settings, SecretStore *s
             OpenAiAuthProvider::forRefinement(secrets, settings.accounts).resolve(true);
         return renewed.ok ? QString() : renewed.status;
     }
-    case SignInService::Anthropic: {
-        const AnthropicAuth renewed =
-            AnthropicAuthProvider::forRefinement(settings.accounts).resolve(true);
-        return renewed.ok ? QString() : renewed.error;
-    }
+    case SignInService::Anthropic:
+        return {}; // Claude Code and remote servers manage their own sign-ins.
     case SignInService::CliProxy:
         return renewCliproxyAccounts(settings);
     }
@@ -205,7 +230,7 @@ bool signInInUse(SignInService service, const AppSettings &settings)
 {
     const RefinementSettings &refinement = settings.refinement;
     if (service == SignInService::CliProxy) {
-        return settings.accounts.openAiAuthMode == OpenAiAuthMode::Cliproxy
+        return settings.accounts.codexSpeechAuthMode == CodexSpeechAuthMode::Cliproxy
             || settings.accounts.anthropicAuthMode == AnthropicAuthMode::Cliproxy
             || !settings.accounts.cliproxyBaseUrl.isEmpty();
     }
@@ -218,7 +243,7 @@ bool signInInUse(SignInService service, const AppSettings &settings)
         }
     }
     if (service == SignInService::OpenAi) {
-        return speech.contains(providerKey(ProviderId::Codex)) || refiners.contains(providerKey(ProviderId::OpenAi));
+        return speech.contains(providerKey(ProviderId::AstraPlan)) || refiners.contains(providerKey(ProviderId::OpenAi));
     }
     return speech.contains(providerKey(ProviderId::Claude)) || refiners.contains(providerKey(ProviderId::Anthropic));
 }

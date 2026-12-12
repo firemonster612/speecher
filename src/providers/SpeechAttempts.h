@@ -61,6 +61,11 @@ public:
     // always, unless set.
     void setAcceptsText(std::function<bool()> acceptsText);
 
+    // A one-pass speech model can apply this profile. A fallback that
+    // returns raw words leaves the usual refinement chain in charge.
+    void setCleanup(std::optional<SpeechCleanup> cleanup);
+    bool cleanedUp() const { return m_cleanedUp; }
+
     quint64 currentId() const;
     // Opens the next attempt on the transcriber, with speech for the provider
     // the chain is on. The partial the last attempt left is committed once the
@@ -140,6 +145,8 @@ private:
     std::function<bool()> m_acceptsText;
     QPointer<SpeechTranscriber> m_transcriber;
     QList<QMetaObject::Connection> m_connections;
+    std::optional<SpeechCleanup> m_cleanup;
+    bool m_cleanedUp = false;
     quint64 m_id = 0;
     // Attempts opened on the provider since it was ready.
     int m_providerAttempts = 0;

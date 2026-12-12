@@ -51,6 +51,7 @@ inline const QString SpeechFallbackProviders = QStringLiteral("stt/fallbackProvi
 // A group: one key per speech fallback's provider id, holding its Spoken Language.
 inline const QString SpeechFallbackLanguages = QStringLiteral("stt/fallbackLanguages");
 inline const QString CodexFinalRetranscribe = QStringLiteral("stt/codexFinalRetranscribe");
+inline const QString CodexSpeechAuthMode = QStringLiteral("stt/codexAuthMode");
 inline const QString SpokenLanguage = QStringLiteral("stt/language");
 inline const QString LocalModelChosen = QStringLiteral("local/modelChosen");
 inline const QString LocalPendingDownloads = QStringLiteral("local/pendingDownloads");

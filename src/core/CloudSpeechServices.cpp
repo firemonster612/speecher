@@ -45,7 +45,8 @@ QList<CloudSpeechService> buildServices()
         .searchWords = QStringLiteral("ChatGPT GPT"),
         .baseUrl = QStringLiteral("https://api.openai.com"),
         .path = QStringLiteral("/v1/audio/transcriptions"),
-        .models = {{QStringLiteral("gpt-transcribe"), QStringLiteral("GPT Transcribe")}},
+        .models = {{QStringLiteral("gpt-transcribe"), QStringLiteral("GPT Transcribe")},
+                   {QStringLiteral("gpt-6.3-astra"), QStringLiteral("GPT-6.3 Astra")}},
         .modelField = QStringLiteral("model"),
         // gpt-transcribe replaces `language` with `languages[]`.
         .languageField = QStringLiteral("languages[]"),
@@ -59,9 +60,8 @@ QList<CloudSpeechService> buildServices()
         .maxRequestBytes = 25'000'000,
         .checkPath = QStringLiteral("/v1/models"),
         .modelsPath = QStringLiteral("/v1/models"),
-        // Only gpt-transcribe reads the fields above; whisper-1 and the
-        // gpt-4o models read `language` and shut down on 2027-02-26.
-        .modelsFilter = {QStringLiteral("gpt-transcribe")},
+        // Astra takes audio on /responses instead of /audio/transcriptions.
+        .modelsFilter = {QStringLiteral("gpt-transcribe"), QStringLiteral("gpt-6.3-astra")},
         .keyUrl = QStringLiteral("https://platform.openai.com/api-keys"),
         .wordErrorRate = 3.31,
     });

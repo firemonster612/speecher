@@ -17,11 +17,13 @@
 #include "frontend/quick/host/QuickModels.h"
 #include "frontend/quick/host/QuickNavigation.h"
 #include "frontend/quick/host/QuickSettings.h"
+#include "providers/ChatGptAccount.h"
 #include "providers/LocalModelStore.h"
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
 #include "providers/QuickCleanupEngine.h"
 #endif
 
+#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -233,7 +235,7 @@ private slots:
         QSignalSpy changed(&models, &QuickModels::changed);
 
         QVariantMap codex = entry(models.speechServices(), QStringLiteral("codex"));
-        QCOMPARE(codex.value(QStringLiteral("label")).toString(), QStringLiteral("ChatGPT"));
+        QCOMPARE(codex.value(QStringLiteral("label")).toString(), QStringLiteral("Codex dictation"));
         QCOMPARE(codex.value(QStringLiteral("state")).toString(), QStringLiteral("unknown"));
         QVERIFY(codex.value(QStringLiteral("problem")).toString().isEmpty());
         const QVariantMap endpoint = entry(models.speechServices(), QStringLiteral("endpoint"));
@@ -245,7 +247,7 @@ private slots:
         QVERIFY(changed.count() >= 1);
         codex = entry(models.speechServices(), QStringLiteral("codex"));
         QCOMPARE(codex.value(QStringLiteral("state")).toString(), QStringLiteral("signedOut"));
-        QCOMPARE(codex.value(QStringLiteral("problem")).toString(), QStringLiteral("Not signed in to ChatGPT."));
+        QCOMPARE(codex.value(QStringLiteral("problem")).toString(), QStringLiteral("Not signed in to Codex."));
         QCOMPARE(entry(models.speechServices(), QStringLiteral("claude")).value(QStringLiteral("state")).toString(),
                  QStringLiteral("ready"));
 
@@ -631,6 +633,40 @@ private slots:
         QVERIFY(pulled.count() >= 2);
     }
 
+    void browser(const QUrl &url) { QCOMPARE(url, QUrl("https://auth.openai.com/test")); }
+
+    void signInAndUseWaitsForBrowserSuccess()
+    {
+        const auto previous = qgetenv("SPEECHER_TEST_CODEX_EXECUTABLE");
+        qputenv("SPEECHER_TEST_CODEX_EXECUTABLE", SPEECHER_TEST_PLAN_HELPER);
+        QDesktopServices::setUrlHandler("https", this, "browser");
+        const auto restore = qScopeGuard([&] {
+            QDesktopServices::unsetUrlHandler("https");
+            previous.isNull() ? qunsetenv("SPEECHER_TEST_CODEX_EXECUTABLE") : qputenv("SPEECHER_TEST_CODEX_EXECUTABLE", previous);
+            ChatGptAccount::deleteLocalData(nullptr);
+        });
+        Choosing choosing;
+        QVERIFY(choosing.choice);
+        const QString role = QStringLiteral("speech");
+        const QString rows = QStringLiteral("speechServices");
+        const QString astra = QStringLiteral("chatgpt-astra");
+        const QString claude = QStringLiteral("claude");
+        choosing.settings.set(rows, test::serviceOrder({claude}));
+        choosing.call("signInAndUse", role, astra, QString());
+        QCOMPARE(choosing.pending(role).value("service").toString(), astra);
+        choosing.accounts.cancelChatGpt();
+        QVERIFY(choosing.pending(role).isEmpty());
+        QCOMPARE(choosing.order(rows), QStringList{claude});
+
+        choosing.call("signInAndUse", role, astra, QString());
+        QCOMPARE(choosing.order(rows), QStringList{claude});
+        QTRY_COMPARE(choosing.order(rows), QStringList{astra});
+        QVERIFY(choosing.pending(role).isEmpty());
+        choosing.accounts.signOutChatGpt();
+        QTRY_VERIFY(!ChatGptAccount::instance()->busy());
+        QVERIFY(!ChatGptAccount::instance()->signedIn());
+    }
+
     // Use on Models puts the model first and the old first leaves the
     // order. Keep as backup puts it back as the first backup, and Undo puts
     // back the exact order Use replaced, models and all.
@@ -720,7 +756,7 @@ private slots:
         choosing.controller.providerAvailability()->noteSignIn(QStringLiteral("claude"), true);
 
         choosing.call("reorder", role, QStringList{QStringLiteral("codex"), QStringLiteral("claude")});
-        QCOMPARE(choosing.toast(), QStringLiteral("GPT Live Transcribe: not signed in to ChatGPT. Deepgram Nova 3 takes over."));
+        QCOMPARE(choosing.toast(), QStringLiteral("GPT Live Transcribe: not signed in to Codex. Deepgram Nova 3 takes over."));
         choosing.call("reorder", role, QStringList{QStringLiteral("claude"), QStringLiteral("codex")});
         QCOMPARE(choosing.toast(), QStringLiteral("Deepgram Nova 3 is in use."));
     }

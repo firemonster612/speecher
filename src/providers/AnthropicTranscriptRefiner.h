@@ -5,6 +5,7 @@
 namespace speecher {
 
 class AnthropicApiRefiner;
+class ClaudeCodeRefiner;
 
 class AnthropicTranscriptRefiner final : public TranscriptRefiner {
     Q_OBJECT
@@ -24,11 +25,8 @@ public:
     void cancel() override;
 
 private:
-    AnthropicApiRefiner *m_apiRefiner = nullptr;
-    QString m_accessToken;
-    // The refresh job resolved m_accessToken on the worker, renewing what had
-    // expired; the next prepare() uses it rather than renew on this thread.
-    bool m_authResolvedByJob = false;
+    AnthropicApiRefiner *m_apiRefiner;
+    ClaudeCodeRefiner *m_claudeCode;
 };
 
 } // namespace speecher

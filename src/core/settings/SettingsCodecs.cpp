@@ -845,21 +845,23 @@ void SettingsCodecs::setRefinementRules(const QList<RefinementRule> &value)
 
 OpenAiAuthMode SettingsCodecs::openAiAuthMode() const
 {
-    const QString mode = value(SettingsKeys::OpenAiAuthMode, QString()).toString();
-    // Names earlier releases stored; their codex_then_api_key reads as Auto
-    // with any other unknown name.
-    if (mode == QStringLiteral("api_key_env")) {
-        return OpenAiAuthMode::Env;
-    }
-    if (mode == QStringLiteral("api_key_settings")) {
-        return OpenAiAuthMode::Settings;
-    }
-    return openAiAuthModeFromName(mode);
+    const auto mode = openAiAuthModeFromName(value(SettingsKeys::OpenAiAuthMode, QString()).toString());
+    return mode == OpenAiAuthMode::CodexOauth ? OpenAiAuthMode::ChatGpt : mode;
 }
 
 void SettingsCodecs::setOpenAiAuthMode(OpenAiAuthMode value)
 {
     m_settings.setValue(SettingsKeys::OpenAiAuthMode, openAiAuthModeName(value));
+}
+
+CodexSpeechAuthMode SettingsCodecs::codexSpeechAuthMode() const
+{
+    return codexSpeechAuthModeFromName(value(SettingsKeys::CodexSpeechAuthMode, QString()).toString());
+}
+
+void SettingsCodecs::setCodexSpeechAuthMode(CodexSpeechAuthMode value)
+{
+    m_settings.setValue(SettingsKeys::CodexSpeechAuthMode, codexSpeechAuthModeName(value));
 }
 
 AnthropicAuthMode SettingsCodecs::anthropicAuthMode() const

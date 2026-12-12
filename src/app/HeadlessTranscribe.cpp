@@ -238,10 +238,10 @@ int runHeadlessTranscribe(const QStringList &files,
         !error.isEmpty()) {
         return finish(2, error);
     }
-    // Subtitles come from the timed Raw Transcript, so refining would be a
-    // call whose text nobody sees.
+    // Raw output and subtitles need the original words, including when a
+    // speech model can apply the writing profile in the same request.
     RunOverrides run = overrides;
-    if (options.format != TranscriptFormat::Text) {
+    if (options.raw || options.format != TranscriptFormat::Text) {
         run.refinement = ServiceChoice{kNoRefinementProvider};
     }
     const DictationPlan plan = planDictation(saved, Target{}, run, providers->offersSpeech());
@@ -499,7 +499,9 @@ int runHeadlessListen(const RunOverrides &overrides,
             << std::flush;
         poll.start();
     }, Qt::SingleShotConnection);
-    session.startListening(microphone, overrides);
+    RunOverrides run = overrides;
+    if (options.raw) run.refinement = ServiceChoice{kNoRefinementProvider};
+    session.startListening(microphone, run);
     if (session.isRunning()) {
         loop.exec();
     }

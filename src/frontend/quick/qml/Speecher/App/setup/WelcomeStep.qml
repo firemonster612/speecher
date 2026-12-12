@@ -13,7 +13,11 @@ StepPage {
     id: page
     title: Setup.text.welcomeTitle
 
-    readonly property var _found: Accounts.services.filter(s => s.state === "signedIn")
+    readonly property var _found: Accounts.services.filter(s => s.state === "signedIn" && (s.id !== "openai" || ModelText.openAiKey()))
+        .map(s => s.id === "openai" ? { id: "openAiApiKey", name: Schema.row("openAiApiKey").label,
+                                        state: "signedIn", detail: s.detail } : s)
+        .concat(Accounts.chatGpt.signedIn ? [{ id: "openai", name: ModelText.group("chatgpt").label,
+                                              state: "signedIn", detail: Accounts.chatGpt.account }] : [])
         .concat(Models.cloudServices.filter(s => s.keySaved).sort(ModelText.byLabel)
                 .map(s => ({ id: s.id, name: s.label, state: "signedIn", stateText: Setup.text.keySaved })))
 

@@ -416,11 +416,11 @@ set(SPEECHER_PROVIDER_SOURCES
   src/providers/AnthropicApiRefiner.cpp
   src/providers/AnthropicAuthProvider.cpp
   src/providers/AnthropicTranscriptRefiner.cpp
+  src/providers/ClaudeCodeRefiner.cpp
   src/providers/CodexCredentialStorage.cpp
   src/providers/NativeCredentialStorage.cpp
   src/providers/ClaudeCredentialStorage.cpp
   src/providers/ClaudeCredentials.cpp
-  src/providers/SignInExpiry.cpp
   src/providers/ClaudeSpeechTranscriber.cpp
   src/providers/ClaudeVoiceClient.cpp
   src/providers/ClaudeVoiceProtocol.cpp
@@ -429,6 +429,11 @@ set(SPEECHER_PROVIDER_SOURCES
   src/providers/SignInCheck.cpp
   src/providers/AudioPieces.cpp
   src/providers/CodexDictationClient.cpp
+  src/providers/AstraPlanTranscriber.cpp
+  src/providers/CodexAppServer.cpp
+  src/providers/ChatGptAccount.cpp
+  src/providers/ChatGptTurn.cpp
+  src/providers/SignInExpiry.cpp
   src/providers/CodexSpeechTranscriber.cpp
   src/providers/LocalModelStore.cpp
   src/providers/OpenAiAuthProvider.cpp
@@ -462,6 +467,7 @@ set(SPEECHER_PROVIDER_HEADERS
   src/providers/AnthropicApiRefiner.h
   src/providers/AnthropicAuthProvider.h
   src/providers/AnthropicTranscriptRefiner.h
+  src/providers/ClaudeCodeRefiner.h
   src/providers/CodexCredentialStorage.h
   src/providers/NativeCredentialStorage.h
   src/providers/ClaudeCredentialStorage.h
@@ -474,6 +480,11 @@ set(SPEECHER_PROVIDER_HEADERS
   src/providers/ProviderSignIn.h
   src/providers/SignInCheck.h
   src/providers/CodexDictationClient.h
+  src/providers/AstraPlanTranscriber.h
+  src/providers/AstraInlineAudio.h
+  src/providers/CodexAppServer.h
+  src/providers/ChatGptAccount.h
+  src/providers/ChatGptTurn.h
   src/providers/CodexSpeechTranscriber.h
   src/providers/LocalModelStore.h
   src/providers/OpenAiAuthProvider.h
@@ -1613,6 +1624,30 @@ install(TARGETS speecher
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
   BUNDLE DESTINATION .
 )
+option(SPEECHER_BUNDLE_CODEX_APP_SERVER "Bundle the standalone Codex app server" OFF)
+if(SPEECHER_BUNDLE_CODEX_APP_SERVER)
+  include(cmake/CodexAppServer.cmake)
+  speecher_fetch_codex_app_server(SPEECHER_CODEX_APP_SERVER)
+
+  set(codex_program_dir "${CMAKE_INSTALL_BINDIR}")
+  if(APPLE)
+    set(codex_program_dir "$<TARGET_BUNDLE_DIR_NAME:speecher>/Contents/MacOS")
+    set(codex_notice_dir "$<TARGET_BUNDLE_DIR_NAME:speecher>/Contents/Resources")
+  elseif(WIN32)
+    set(codex_notice_dir "${codex_program_dir}")
+  else()
+    set(codex_notice_dir "${CMAKE_INSTALL_DATADIR}/doc/speecher")
+  endif()
+  install(PROGRAMS "${SPEECHER_CODEX_APP_SERVER}"
+    DESTINATION "${codex_program_dir}"
+    RENAME "codex-app-server${CMAKE_EXECUTABLE_SUFFIX}"
+    COMPONENT codex-app-server)
+  install(FILES
+    packaging/LICENSE-codex-app-server.txt
+    packaging/NOTICE-codex-app-server.txt
+    DESTINATION "${codex_notice_dir}"
+    COMPONENT codex-app-server)
+endif()
 if(TARGET speecher-ydotool-setup)
   install(TARGETS speecher-ydotool-setup RUNTIME DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/speecher)
 endif()
@@ -1654,6 +1689,10 @@ endif()
 
 if(SPEECHER_BUILD_TESTS)
   enable_testing()
+  add_executable(speecher_astra_plan_tests tests/test_astra_plan.cpp)
+  target_link_libraries(speecher_astra_plan_tests PRIVATE speecher_providers Qt6::Gui Qt6::Test)
+  add_test(NAME speecher_astra_plan COMMAND speecher_astra_plan_tests)
+
   qt_add_executable(speecher_tests
     tests/test_main.cpp
     tests/test_transcript_state.cpp
@@ -1745,6 +1784,10 @@ if(SPEECHER_BUILD_TESTS)
     src/frontend/quick/host/QuickPopupWindow.cpp
     src/frontend/quick/host/QuickPopupWindow.h
   )
+  if(MSVC)
+    # Unoptimized page tests exceed the standard COFF section limit.
+    set_source_files_properties(tests/test_quick_pages.cpp PROPERTIES COMPILE_OPTIONS /bigobj)
+  endif()
   # The Quick suites load the UI's QML over the C++ Backend; Qt's own
   # QML modules load from the shared Qt, as in the app.
   target_link_libraries(speecher_tests PRIVATE Qt6::Quick ${SPEECHER_QUICK_PLUGINS})
@@ -1767,6 +1810,10 @@ if(SPEECHER_BUILD_TESTS)
       target_link_libraries(speecher_tests PRIVATE PkgConfig::WAYLAND_SERVER PkgConfig::WAYLAND_CLIENT)
     endif()
   endif()
+  # The Models test drives the same offline browser and stdio login as the provider test.
+  add_dependencies(speecher_tests speecher_astra_plan_tests)
+  set_property(SOURCE tests/test_quick_models.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    SPEECHER_TEST_PLAN_HELPER="$<TARGET_FILE:speecher_astra_plan_tests>")
   set(SPEECHER_TEST_SUITES
     transcript_state
     bindings

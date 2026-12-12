@@ -30,13 +30,17 @@ Column {
     readonly property var refineSpec: Schema.row("refinementServices")
     // ChatGPT and Claude refinement, which think and run at a speed.
     readonly property bool tuned: !speech && (modelData === "openai" || modelData === "anthropic")
+    readonly property bool astraSpeech: speech && ModelText.astraSpeech(modelData, entry.model)
+    readonly property bool astraText: modelData === "openai" && Models.isAstraModel(entry.model || "")
+    readonly property bool keyBilling: modelData === "openai" && ModelText.openAiKey()
     // The Local Model speech runs, which choosing marks chosen.
     readonly property bool localSpeech: ModelText.modelSource(role, modelData) === "localModel"
     readonly property bool choosesModel: ModelText.choosesModel(role, modelData)
     // A later speech service listens for its own Spoken Language.
     readonly property bool choosesLanguage: speech && place > 0
-    // Claude Voice and ChatGPT dictation name their model; nothing chooses it.
-    readonly property string namedModels: speech && !choosesModel ? (service.models || []).map(m => m.name).join(", ") : ""
+    // The Codex panel describes when each phrase appears.
+    readonly property string namedModels: modelData === "codex" ? service.textShows
+        : speech && !choosesModel ? (service.models || []).map(m => m.name).join(", ") : ""
     readonly property var languages: speech ? service.languages || [] : []
 
     width: parent ? parent.width : implicitWidth
@@ -72,7 +76,7 @@ Column {
         onActivated: choice.languagesRequested(this, choice.languages)
     }
     Flow {
-        visible: choice.choosesModel || choice.tuned || choice.choosesLanguage
+        visible: choice.choosesModel || choice.tuned || choice.astraSpeech || choice.choosesLanguage
         width: parent.width
         topPadding: facts.visible ? Theme.space2 : 0
         spacing: Theme.space3
@@ -94,23 +98,42 @@ Column {
         // Thinking and speed wrap as one, so every service's row breaks
         // the same way.
         Row {
-            visible: choice.tuned
+            visible: choice.tuned || choice.astraSpeech
             spacing: Theme.space3
             Labelled {
+                visible: choice.tuned
                 label: choice.refineSpec.effortLabel
                 Select {
                     width: 130
-                    options: choice.tuned ? choice.refineSpec.effortOptions[choice.modelData] : []
-                    currentId: choice.entry.effort || ""
+                    objectName: "serviceEffort_" + choice.modelData
+                    options: choice.astraText ? choice.refineSpec.effortOptions.openai.filter(o => o.id !== "none")
+                             : choice.tuned ? choice.refineSpec.effortOptions[choice.modelData] : []
+                    currentId: choice.astraText && (!choice.entry.effort || choice.entry.effort === "none")
+                               ? "low" : choice.entry.effort || ""
                     onChosen: id => choice.edited("effort", id)
                 }
             }
+            // An API key has only Standard, which the note under the row says.
             Labelled {
+                visible: !choice.keyBilling && (choice.modelData !== "anthropic"
+                         || Settings.values.anthropicAuthMode === Accounts.authModes.anthropic.cliproxy)
                 label: choice.refineSpec.speedLabel
                 Select {
                     width: 130
-                    options: choice.tuned ? choice.refineSpec.speedOptions[choice.modelData] : []
-                    currentId: choice.entry.speed || ""
+                    objectName: "serviceSpeed_" + choice.modelData
+                    options: {
+                        const speeds = choice.refineSpec.speedOptions
+                        if (choice.astraSpeech || choice.astraText) return speeds.openai.filter(o => o.id !== "ultrafast")
+                        return choice.tuned ? speeds[choice.modelData] : []
+                    }
+                    // Show the tier this route actually uses. Keep the saved
+                    // preference for when the model or sign-in changes back.
+                    currentId: {
+                        const speed = choice.entry.speed
+                        if (choice.astraSpeech) return speed === "fast" ? "fast" : "standard"
+                        if (choice.astraText && speed === "ultrafast") return "fast"
+                        return speed || "standard"
+                    }
                     onChosen: id => choice.edited("speed", id)
                 }
             }
@@ -134,7 +157,19 @@ Column {
     }
     Reveal {
         width: parent.width
-        open: choice.modelData === "openai" && choice.entry.speed === "ultrafast"
+        open: choice.astraSpeech || choice.keyBilling
+        Txt {
+            width: parent.width
+            topPadding: Theme.space2
+            variant: "small"
+            tone: "secondary"
+            wrapMode: Text.WordWrap
+            text: choice.speech ? ModelText.astraSpeechHelp(choice.modelData) : choice.refineSpec.apiSpeed
+        }
+    }
+    Reveal {
+        width: parent.width
+        open: choice.modelData === "openai" && !choice.astraText && !choice.keyBilling && choice.entry.speed === "ultrafast"
         Notice {
             indicator: "icon"
             variant: "small"

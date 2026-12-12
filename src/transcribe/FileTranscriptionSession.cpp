@@ -326,6 +326,7 @@ void FileTranscriptionSession::startFile()
     // Clearing the transcript reports it as the file's partial text.
     const quint64 batch = m_batch;
     m_stream->reset();
+    m_stream->attempts()->setCleanup(TranscriptPipeline::speechCleanup(m_plan, Target{}));
     if (batch != m_batch) {
         return;
     }
@@ -510,21 +511,24 @@ void FileTranscriptionSession::startMicrophone()
 
 void FileTranscriptionSession::finishTranscription()
 {
-    const QString raw = m_transcript->text();
-    if (raw.isEmpty()) {
+    const QString text = m_transcript->text();
+    if (text.isEmpty()) {
         failFile(QStringLiteral("No speech was recognized"));
         return;
     }
-    m_current.raw = raw;
-    refine(raw);
+    refine(text);
 }
 
-void FileTranscriptionSession::refine(const QString &raw)
+void FileTranscriptionSession::refine(const QString &text)
 {
-    m_pipeline = TranscriptPipeline::prepare(raw, m_plan, Target{}, m_stream->speechSettings().language);
+    const bool cleanedUp = m_stream->attempts()->cleanedUp();
+    if (!cleanedUp) {
+        m_current.raw = text;
+    }
+    m_pipeline = TranscriptPipeline::prepare(text, m_plan, Target{}, m_stream->speechSettings().language, cleanedUp);
     const RefinementSettings &refinement = m_pipeline.refinementSettings;
     if (serviceChain(m_plan.settings.refinement).isEmpty() || refinement.style == QStringLiteral("none")
-        || m_pipeline.bindingResult.canSkipRefinement) {
+        || cleanedUp || m_pipeline.bindingResult.canSkipRefinement) {
         completeFile(m_pipeline.deliveryFallback);
         return;
     }

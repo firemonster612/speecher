@@ -3,6 +3,7 @@
 #include "core/ProviderTable.h"
 
 #include "providers/AnthropicTranscriptRefiner.h"
+#include "providers/AstraPlanTranscriber.h"
 #include "providers/ClaudeSpeechTranscriber.h"
 #include "providers/CodexSpeechTranscriber.h"
 #ifdef SPEECHER_E2E_HOOKS
@@ -45,10 +46,13 @@ void registerProviders(ProviderRegistry &registry, SecretStore *secrets, const L
             return new ClaudeSpeechTranscriber(parent);
         });
     registry.registerSpeechProvider(
-        {providerKey(ProviderId::Codex), QStringLiteral("ChatGPT")},
+        {providerKey(ProviderId::Codex), QStringLiteral("Codex dictation")},
         [](QObject *parent) {
             return new CodexSpeechTranscriber(parent);
         });
+    registry.registerSpeechProvider(
+        {providerKey(ProviderId::AstraPlan), QStringLiteral("ChatGPT")},
+        [](QObject *parent) { return new AstraPlanTranscriber(parent); });
 #ifdef SPEECHER_WITH_LOCAL_SPEECH
     // Dictation's transcriber and every recording's share one worker, and
     // with it one loaded model.

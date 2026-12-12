@@ -44,7 +44,9 @@ public:
     // opens the first attempt and readyToListen() follows. refiner's sign-in
     // renews alongside. settings are the session's, which the speech runs
     // with from here on.
-    void start(const AppSettings &settings, TranscriptRefiner *refiner);
+    void start(const AppSettings &settings, TranscriptRefiner *refiner,
+               std::optional<SpeechCleanup> cleanup = std::nullopt);
+    bool cleanedUp() const { return m_attempts->cleanedUp(); }
     // The microphone has started for the first attempt; nothing is owed to
     // the provider.
     void listen();

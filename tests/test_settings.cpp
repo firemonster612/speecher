@@ -633,7 +633,7 @@ private slots:
         // the names they stored before these read as the mode they meant.
         const std::pair<const char *, OpenAiAuthMode> openAiModes[] = {
             {"auto", OpenAiAuthMode::Auto},
-            {"codex_oauth", OpenAiAuthMode::CodexOauth},
+            {"chatgpt", OpenAiAuthMode::ChatGpt},
             {"codex_api_key", OpenAiAuthMode::CodexApiKey},
             {"env", OpenAiAuthMode::Env},
             {"settings", OpenAiAuthMode::Settings},
@@ -645,6 +645,7 @@ private slots:
             QCOMPARE(settings.dictationSnapshot().accounts.openAiAuthMode, mode);
         }
         const std::pair<const char *, OpenAiAuthMode> legacyOpenAiModes[] = {
+            {"codex_oauth", OpenAiAuthMode::ChatGpt},
             {"api_key_env", OpenAiAuthMode::Env},
             {"api_key_settings", OpenAiAuthMode::Settings},
             {"codex_then_api_key", OpenAiAuthMode::Auto},

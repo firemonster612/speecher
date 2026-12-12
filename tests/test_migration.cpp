@@ -28,6 +28,7 @@
 #include "core/settings/SettingsKeys.h"
 #include "frontend/quick/host/QuickSettings.h"
 #include "providers/LocalModelStore.h"
+#include "providers/OpenAiAuthProvider.h"
 #include "providers/TranscriptRefinementPrompt.h"
 
 #include <QDir>
@@ -35,6 +36,7 @@
 #include <QSettings>
 #include <QScopeGuard>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 
 #include <functional>
 #include <map>
@@ -466,6 +468,90 @@ private slots:
         }
         migrateSavedSettings();
         QCOMPARE(SettingsStore().snapshot().history.keeps, keeps);
+    }
+
+    void openAiAuthUpgrade_data()
+    {
+        QTest::addColumn<QString>("savedMode");
+        QTest::addColumn<bool>("codexInstalled");
+        QTest::addColumn<bool>("codexData");
+        QTest::addColumn<OpenAiAuthMode>("cleanup");
+        QTest::addColumn<CodexSpeechAuthMode>("speech");
+        const auto codex = CodexSpeechAuthMode::Codex;
+        QTest::newRow("new install") << QString() << true << false << OpenAiAuthMode::Auto << codex;
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+        const auto noLoginFile = OpenAiAuthMode::ChatGpt; // A native sign-in can outlive the CLI.
+#else
+        const auto noLoginFile = OpenAiAuthMode::Auto;
+#endif
+        QTest::newRow("installed but signed out") << QStringLiteral("") << true << false << noLoginFile << codex;
+        QTest::newRow("legacy Codex data") << QStringLiteral("codex_then_api_key") << false << true
+                                          << OpenAiAuthMode::ChatGpt << codex;
+        QTest::newRow("no Codex") << QStringLiteral("auto") << false << false << noLoginFile << codex;
+        QTest::newRow("explicit key") << QStringLiteral("api_key_env") << true << false << OpenAiAuthMode::Env << codex;
+        QTest::newRow("explicit proxy") << QStringLiteral("cliproxy") << true << false << OpenAiAuthMode::Cliproxy
+                                        << CodexSpeechAuthMode::Cliproxy;
+    }
+
+    void openAiAuthUpgrade()
+    {
+        QFETCH(QString, savedMode);
+        QFETCH(bool, codexInstalled);
+        QFETCH(bool, codexData);
+        QFETCH(OpenAiAuthMode, cleanup);
+        QFETCH(CodexSpeechAuthMode, speech);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString codexHome = directory.filePath(QStringLiteral("codex"));
+        if (codexInstalled || codexData) {
+            QVERIFY(QDir().mkpath(codexHome));
+        }
+        if (codexData) {
+            QVERIFY(writeFile(QDir(codexHome).filePath(QStringLiteral("auth.json")), "unread"));
+        }
+        const QByteArray oldInstalled = qgetenv("SPEECHER_TEST_CODEX_INSTALLED");
+        const QByteArray oldHome = qgetenv("CODEX_HOME");
+        const QByteArray oldKey = qgetenv("OPENAI_API_KEY");
+        const auto restore = qScopeGuard([&] {
+            oldInstalled.isNull() ? qunsetenv("SPEECHER_TEST_CODEX_INSTALLED") : qputenv("SPEECHER_TEST_CODEX_INSTALLED", oldInstalled);
+            oldHome.isNull() ? qunsetenv("CODEX_HOME") : qputenv("CODEX_HOME", oldHome);
+            oldKey.isNull() ? qunsetenv("OPENAI_API_KEY") : qputenv("OPENAI_API_KEY", oldKey);
+        });
+        qputenv("SPEECHER_TEST_CODEX_INSTALLED", codexInstalled ? "1" : "0");
+        qputenv("CODEX_HOME", codexHome.toUtf8());
+        qputenv("OPENAI_API_KEY", "sk-fake");
+        {
+            SettingsStore store;
+            store.raw().clear();
+            if (!savedMode.isNull()) {
+                store.raw().setValue(SettingsKeys::OpenAiCliproxyAccount, QStringLiteral("codex-a.json"));
+                if (!savedMode.isEmpty()) {
+                    store.raw().setValue(SettingsKeys::OpenAiAuthMode, savedMode);
+                }
+            }
+            store.raw().sync();
+        }
+        migrateSavedSettings();
+        const auto accounts = SettingsStore().dictationSnapshot().accounts;
+        QCOMPARE(accounts.openAiAuthMode, cleanup);
+        QCOMPARE(accounts.codexSpeechAuthMode, speech);
+        if (cleanup == OpenAiAuthMode::ChatGpt) {
+            const auto auth = OpenAiAuthProvider::forRefinement(nullptr, accounts).resolve();
+            QVERIFY(!auth.ok);
+            QVERIFY(auth.bearerToken.isEmpty());
+            QCOMPARE(auth.status, QStringLiteral("Sign in to ChatGPT on Models."));
+        }
+        if (speech == CodexSpeechAuthMode::Cliproxy) {
+            QCOMPARE(accounts.openAiCliproxyAccount, QStringLiteral("codex-a.json"));
+        }
+
+        SettingsStore().edit([](AppSettings &draft) {
+            draft.accounts.openAiAuthMode = OpenAiAuthMode::Auto;
+            return true;
+        });
+        migrateSavedSettings();
+        QCOMPARE(SettingsStore().dictationSnapshot().accounts.openAiAuthMode, OpenAiAuthMode::Auto);
+        QCOMPARE(SettingsStore().dictationSnapshot().accounts.codexSpeechAuthMode, speech);
     }
 
     // A new install saves recordings in the default, Documents/Speecher; one

@@ -13,6 +13,7 @@
 #include "frontend/quick/host/QuickInsights.h"
 #include "frontend/quick/host/QuickLibrary.h"
 #include "frontend/quick/host/QuickModels.h"
+#include "frontend/quick/host/QuickAccounts.h"
 #include "frontend/quick/host/QuickNavigation.h"
 #include "frontend/quick/host/QuickSettings.h"
 #include "frontend/quick/host/QuickUpdates.h"
@@ -574,6 +575,7 @@ private slots:
         QuickDictation dictation(&controller);
         QuickUpdates updates(&controller, controller.updates());
         QuickModels models(&controller, &settings);
+        QuickAccounts accounts(&controller);
         QuickInsights insights(&controller);
         QuickHistory history(&controller);
         QuickApps apps(&controller);
@@ -644,6 +646,8 @@ private slots:
         QuickPhone &phone = standIn.phone;
         // General's rows read Library, which reads the services' models.
         QuickModels models(&controller, &standIn.settings);
+        QuickAppearance appearance(&controller);
+        QuickAccounts accounts(&controller);
         // General clears Insights' history, as the host always has it.
         QuickInsights insights(&controller);
         QuickHistory history(&controller);
@@ -846,6 +850,8 @@ private slots:
         QuickHistory history(&controller);
         QuickApps apps(&controller);
         QuickModels models(&controller, &standIn.settings);
+        QuickAccounts accounts(&controller);
+        QuickAppearance appearance(&controller);
         QuickAudio audio(&controller, nullptr, [] { return QList<AudioInputDeviceInfo>{}; });
         QuickNavigation navigation(nullptr);
         QQmlEngine engine;
@@ -952,10 +958,13 @@ private slots:
         // The pages and setup read Dictation, Insights, Models and Audio, as
         // the host always has them.
         QuickDictation dictation(&controller);
+        QuickUpdates updates(&controller, controller.updates());
         QuickInsights insights(&controller);
         QuickHistory history(&controller);
         QuickApps apps(&controller);
         QuickModels models(&controller, &standIn.settings);
+        QuickAccounts accounts(&controller);
+        QuickAppearance appearance(&controller);
         QuickAudio audio(&controller, nullptr, [] { return QList<AudioInputDeviceInfo>{}; });
         QuickNavigation navigation(nullptr);
         QQmlEngine engine;

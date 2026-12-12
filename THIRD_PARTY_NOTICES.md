@@ -1,5 +1,13 @@
 # Third-party notices
 
+## OpenAI Codex app server
+
+Speecher's desktop releases include the standalone OpenAI Codex app server
+from `rust-v0.177.3`. Copyright 2025 OpenAI. The app server is licensed under
+Apache-2.0. The package includes the upstream `LICENSE` and `NOTICE` as
+`LICENSE-codex-app-server.txt` and `NOTICE-codex-app-server.txt`.
+[Codex release](https://github.com/openai/codex/releases/tag/rust-v0.177.3)
+
 ## Fluent UI System Icons
 
 The Windows Home draws the streak tile's fire icon (`ic_fluent_fire_16_regular`)

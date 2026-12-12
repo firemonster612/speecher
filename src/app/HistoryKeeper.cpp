@@ -124,7 +124,9 @@ void HistoryKeeper::keepFile(const TranscribeFileResult &result)
     entry.sourcePath = result.path;
     entry.transcriptPath = result.savedPath;
     entry.text = result.refined;
-    entry.rawText = result.raw;
+    if (!result.raw.isEmpty()) {
+        entry.rawText = result.raw;
+    }
     entry.stats.finishedAt = QDateTime::currentDateTime();
     entry.stats.words = countWords(result.refined);
     entry.stats.profile = m_files.plan().profile.profile;

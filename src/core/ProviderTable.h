@@ -23,6 +23,7 @@ enum class ProviderRole {
 enum class ProviderId {
     Claude,
     Codex,
+    AstraPlan,
     OpenAi,
     Anthropic,
     Local,

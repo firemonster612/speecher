@@ -2,7 +2,6 @@
 #include "providers/EndpointRequest.h"
 #include "providers/ProviderFailureClassification.h"
 
-#include "providers/ClaudeCredentials.h"
 #include "providers/TranscriptRefinementPrompt.h"
 
 #include <QDebug>
@@ -11,7 +10,6 @@
 #include <QJsonObject>
 #include <QNetworkRequest>
 #include <QRegularExpression>
-#include <QUuid>
 
 namespace speecher {
 namespace {
@@ -31,13 +29,6 @@ QString anthropicErrorMessage(const QByteArray &payload, const QString &fallback
         return fallback;
     }
     return type.isEmpty() ? message : QStringLiteral("%1: %2").arg(type, message);
-}
-
-QByteArray claudeCodeUserAgent()
-{
-    const QString version = ClaudeCredentials::installedVersion();
-    const QString normalizedVersion = version.isEmpty() ? QStringLiteral("unknown") : version;
-    return QStringLiteral("claude-cli/%1 (external, cli)").arg(normalizedVersion).toUtf8();
 }
 
 // Adaptive thinking starts with the 4.6 models.
@@ -95,28 +86,6 @@ QString apiEffortForModel(const QString &model, const QString &effort)
         return effort;
     }
     return QStringLiteral("high");
-}
-
-// api.anthropic.com accepts Claude Code OAuth tokens only when the first
-// system block is exactly the Claude Code identity line. Appending the
-// refinement instructions to that block (or sending them as one string) makes
-// every request fail with a 429 rate_limit_error, so the instructions go in a
-// second block.
-QJsonArray claudeCodeSystemBlocks(const QString &refinementStyle,
-    const RefinementContext &context)
-{
-    const QString instructions = refinementSystemPrompt(refinementStyle, context);
-    return {
-        QJsonObject{
-            {QStringLiteral("type"), QStringLiteral("text")},
-            {QStringLiteral("text"),
-             QStringLiteral("You are Claude Code, Anthropic's official CLI for Claude.")},
-        },
-        QJsonObject{
-            {QStringLiteral("type"), QStringLiteral("text")},
-            {QStringLiteral("text"), instructions},
-        },
-    };
 }
 
 QUrl messagesEndpoint(const QString &endpointBase)
@@ -216,14 +185,7 @@ void AnthropicApiRefiner::refine(const QString &rawTranscript,
         request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
         request.setRawHeader("Authorization", "Bearer " + bearerToken.toUtf8());
         request.setRawHeader("anthropic-version", "2023-06-01");
-        request.setRawHeader("anthropic-beta",
-                             fast ? "claude-code-20250219,oauth-2025-04-20,fast-mode-2026-02-01"
-                                  : "claude-code-20250219,oauth-2025-04-20");
-        request.setRawHeader("User-Agent", claudeCodeUserAgent());
-        request.setRawHeader("x-app", "cli");
-        const QByteArray requestId = QUuid::createUuid().toString(QUuid::WithoutBraces).toUtf8();
-        request.setRawHeader("x-claude-code-session-id", requestId);
-        request.setRawHeader("x-client-request-id", requestId);
+        if (fast) request.setRawHeader("anthropic-beta", "fast-mode-2026-02-01");
 
         QJsonObject body;
         body.insert(QStringLiteral("model"), model);
@@ -243,10 +205,10 @@ void AnthropicApiRefiner::refine(const QString &rawTranscript,
                 {QStringLiteral("effort"), apiEffortForModel(model, effort)},
             });
         }
-        qInfo().noquote() << "anthropic oauth refinement request model=" + model
+        qInfo().noquote() << "anthropic refinement request model=" + model
                           << "effort=" + (body.value(QStringLiteral("output_config")).toObject().value(QStringLiteral("effort")).toString(QStringLiteral("default")))
                           << "endpoint=" + endpoint.toString(QUrl::RemoveUserInfo);
-        body.insert(QStringLiteral("system"), claudeCodeSystemBlocks(refinementStyle, context));
+        body.insert(QStringLiteral("system"), refinementSystemPrompt(refinementStyle, context));
         body.insert(QStringLiteral("messages"),
                     userMessages(rawTranscript, vocabulary, context));
         return {request, QJsonDocument(body).toJson(QJsonDocument::Compact)};

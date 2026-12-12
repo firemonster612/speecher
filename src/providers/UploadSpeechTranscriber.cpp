@@ -178,7 +178,7 @@ void UploadSpeechTranscriber::finishInput(quint64 attemptId)
         // as a batch model writes words into silence.
         closeUtterance();
         m_pcm.clear();
-        if (!m_reply) {
+        if (!uploading()) {
             uploadNextUtterance();
         }
         return;
@@ -203,7 +203,7 @@ void UploadSpeechTranscriber::endUtterance(quint64 attemptId)
         return;
     }
     closeUtterance();
-    if (!m_reply) {
+    if (!uploading()) {
         uploadNextUtterance();
     }
 }
@@ -372,6 +372,22 @@ void UploadSpeechTranscriber::finishReply(QNetworkReply *reply, quint64 attemptI
         }
         text = *answered;
     }
+    acceptTranscript(text);
+}
+
+void UploadSpeechTranscriber::rejectUpload(const ProviderFailure &failure)
+{
+    if (m_cutIntoUtterances && isTransientFailure(failure.kind)) {
+        emit utteranceFailed(finalizeFailure(m_attemptId, failure));
+        uploadNextUtterance();
+        return;
+    }
+    emit failed(finalizeFailure(m_attemptId, failure));
+}
+
+void UploadSpeechTranscriber::acceptTranscript(const QString &text)
+{
+    const quint64 attemptId = m_attemptId;
     const QString trimmed = text.trimmed();
     if (m_cutIntoUtterances) {
         finishUtterance(trimmed);

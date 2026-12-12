@@ -28,7 +28,10 @@ StreamingRefinement::StreamingRefinement(QString provider, DecodeEvent decodeEve
     m_inactivityTimer.setSingleShot(true);
     m_deadlineTimer.setSingleShot(true);
     const auto timeout = [this](const QString &message, Retry retry) {
-        if (m_reply) fail({ProviderFailureKind::Timeout, m_provider + message}, retry);
+        if (!m_reply) return;
+        const QString detail = m_input == Input::Audio ? QStringLiteral("Astra transcription timed out.")
+                                                       : m_provider + message;
+        fail({ProviderFailureKind::Timeout, detail}, retry);
     };
     connect(&m_connectTimer, &QTimer::timeout, this, [this, timeout] {
         timeout(QStringLiteral(" refinement could not connect within %1 s").arg(m_connectMs / 1000.0), Retry::Never);
@@ -43,9 +46,10 @@ StreamingRefinement::StreamingRefinement(QString provider, DecodeEvent decodeEve
     }
 }
 
-void StreamingRefinement::start(BuildRequest buildRequest, const QString &fastTier)
+void StreamingRefinement::start(BuildRequest buildRequest, const QString &fastTier, Input input)
 {
     cancel();
+    m_input = input;
     m_operationDeadline = QDeadlineTimer(m_deadlineMs);
     m_latchOnSuccess = false;
     m_fastTier = fastTier;
@@ -56,8 +60,13 @@ void StreamingRefinement::start(BuildRequest buildRequest, const QString &fastTi
     post(buildRequest(fast));
 }
 
-void StreamingRefinement::post(const Request &request)
+void StreamingRefinement::post(const std::optional<Request> &request)
 {
+    if (!request) {
+        m_standardFallback = nullptr;
+        emit failed({ProviderFailureKind::Authentication, m_provider + QStringLiteral(" sign-in changed. Please try again.")});
+        return;
+    }
     m_buffer.clear();
     m_accumulated.clear();
     // A connection kept open from before the network's reachability or
@@ -65,7 +74,7 @@ void StreamingRefinement::post(const Request &request)
     // on it counts as connected and would wait out the inactivity timeout,
     // where a new connection fails at once.
     if (std::exchange(m_networkChanged, false)) m_network.clearConnectionCache();
-    QNetworkReply *reply = m_network.post(request.headers, request.body);
+    QNetworkReply *reply = m_network.post(request->headers, request->body);
     m_reply = reply;
     m_connectTimer.start(m_connectMs);
     m_inactivityTimer.start(m_inactivityMs);
@@ -95,7 +104,11 @@ void StreamingRefinement::post(const Request &request)
                               failureMessage(m_accumulated.isEmpty() ? QStringLiteral("empty response")
                                                                      : QStringLiteral("stream ended before completion")),
                               reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()};
-        if (!retryAtStandardSpeed(failure.message, true)) emit failed(failure);
+        const bool rejected = failure.httpStatus == 400 || failure.httpStatus == 422;
+        if ((m_input == Input::Audio && !rejected) || !retryAtStandardSpeed(failure.message, true)) {
+            m_standardFallback = nullptr;
+            emit failed(failure);
+        }
     });
 }
 
@@ -145,7 +158,10 @@ void StreamingRefinement::parseChunk(const QByteArray &chunk)
             complete();
             return;
         case Event::Rejected:
-            fail({event.failureKind, event.text}, Retry::AfterRejection);
+            fail({event.failureKind, event.text},
+                 m_input == Input::Audio && (event.failureKind == ProviderFailureKind::RateLimited
+                                            || event.failureKind == ProviderFailureKind::Authentication)
+                     ? Retry::Never : Retry::AfterRejection);
             return;
         case Event::Failed:
             fail({event.failureKind, event.text}, Retry::Never);
@@ -175,8 +191,15 @@ bool StreamingRefinement::retryAtStandardSpeed(const QString &reason, bool latch
     const auto fallback = std::exchange(m_standardFallback, nullptr);
     // Output already delivered to listeners must never be replayed.
     if (!fallback || !m_accumulated.isEmpty()) return false;
+    if (m_input == Input::Audio) {
+        // Only resend a recording when the server explicitly rejects Fast.
+        const bool tierError = reason.contains(QStringLiteral("service_tier"), Qt::CaseInsensitive)
+            || reason.contains(QStringLiteral("service tier"), Qt::CaseInsensitive)
+            || reason.contains(QStringLiteral("priority tier"), Qt::CaseInsensitive);
+        if (!latchOnSuccess || !tierError) return false;
+    }
     qWarning().noquote() << m_provider.toLower()
-                        << "fast mode refinement failed, retrying at standard speed:" << reason;
+                        << "fast mode failed, retrying at standard speed:" << reason;
     m_latchOnSuccess = latchOnSuccess;
     post(fallback());
     return true;
@@ -184,15 +207,13 @@ bool StreamingRefinement::retryAtStandardSpeed(const QString &reason, bool latch
 
 QString StreamingRefinement::failureMessage(const QString &detail) const
 {
-    return m_provider + QStringLiteral(" refinement failed: ") + detail;
+    return (m_input == Input::Audio ? QStringLiteral("Astra transcription failed: ")
+                                   : m_provider + QStringLiteral(" refinement failed: ")) + detail;
 }
 
 void StreamingRefinement::complete()
 {
-    // A completed answer with no text is unusable; waiting on the open
-    // stream would only turn it into a timeout. It retries at standard speed
-    // the way an empty answer that closes the stream does.
-    if (m_accumulated.isEmpty()) {
+    if (m_input == Input::Text && m_accumulated.isEmpty()) {
         fail({ProviderFailureKind::InvalidResult, failureMessage(QStringLiteral("empty response"))},
              Retry::AfterRejection);
         return;

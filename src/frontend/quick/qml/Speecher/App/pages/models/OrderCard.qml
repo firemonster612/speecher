@@ -21,6 +21,7 @@ Card {
     readonly property var t: ModelsCatalog.words
     readonly property var spec: Schema.row(ModelText.orderRow(role))
     readonly property var ids: ModelText.order(role)
+    readonly property bool integratedCleanup: role === "refinement" && ModelText.astraCleans
     readonly property string next: ModelChoice.nextLine(role)
 
     objectName: role + "OrderCard"
@@ -32,12 +33,12 @@ Card {
         objectName: card.role + "OrderRow"
         first: true
         title: card.t.orderLabel
-        help: ModelsCatalog.orderSummary(card.role)
+        help: card.integratedCleanup ? ModelText.astraCleanup : ModelsCatalog.orderSummary(card.role)
         Row {
             spacing: Theme.space2
             Reveal {
                 sideways: true
-                open: ModelText.firstCantRun(card.role)
+                open: !card.integratedCleanup && ModelText.firstCantRun(card.role)
                 Button {
                     objectName: card.role + "OrderFix"
                     text: Words.fix

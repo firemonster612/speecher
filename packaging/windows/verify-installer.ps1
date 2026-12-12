@@ -57,6 +57,22 @@ try {
     }
 
     $Exe = Join-Path $InstallDir "speecher.exe"
+    $CodexAppServer = Join-Path $InstallDir "codex-app-server.exe"
+    if ($env:SPEECHER_REQUIRE_CODEX_APP_SERVER -eq "1" -or (Test-Path $CodexAppServer)) {
+        foreach ($Notice in "LICENSE-codex-app-server.txt", "NOTICE-codex-app-server.txt") {
+            if (-not (Test-Path (Join-Path $InstallDir $Notice) -PathType Leaf)) {
+                throw "Installed application is missing $Notice"
+            }
+        }
+        $Signature = Get-AuthenticodeSignature -LiteralPath $CodexAppServer
+        if ($Signature.Status -ne "Valid") {
+            throw "Installed Codex app server signature is $($Signature.Status)"
+        }
+        & $CodexAppServer --help | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            throw "Installed Codex app server exited with $LASTEXITCODE"
+        }
+    }
     foreach ($Required in "LICENSE-AtkinsonHyperlegibleNext.txt", "LICENSE-Lucide.txt", "speecher.com", "Qt6WebSockets.dll", "Qt6Multimedia.dll", "platforms\qoffscreen.dll", "transcribe.dll", "ggml-cpu-x64.dll", "ggml-vulkan.dll", "multimedia\ffmpegmediaplugin.dll", "networkinformation\qnetworklistmanager.dll", "imageformats\qsvg.dll", "sqldrivers\qsqlite.dll") {
         if (-not (Test-Path (Join-Path $InstallDir $Required))) {
             throw "Installed application is missing $Required"

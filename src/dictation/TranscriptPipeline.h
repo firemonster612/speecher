@@ -4,6 +4,7 @@
 #include "core/BindingProcessor.h"
 #include "core/Target.h"
 #include "dictation/DictationPlan.h"
+#include "providers/SpeechTranscriber.h"
 
 #include <QByteArray>
 #include <QString>
@@ -35,7 +36,9 @@ public:
     static TranscriptPipelineResult prepare(const QString &rawTranscript,
                                             const DictationPlan &plan,
                                             const Target &target,
-                                            const QString &spokenLanguage);
+                                            const QString &spokenLanguage,
+                                            bool cleanedUp = false);
+    static std::optional<SpeechCleanup> speechCleanup(const DictationPlan &plan, const Target &target);
     static void includeScreenshotContext(TranscriptPipelineResult &pipeline,
                                          bool supportsScreenshotContext,
                                          const QByteArray &screenshotData,

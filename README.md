@@ -12,24 +12,26 @@
 
 Speecher needs one way to turn speech into text:
 
-- A sign-in: Claude Code for Claude, or the ChatGPT app or Codex CLI for ChatGPT.
+- A ChatGPT plan with Astra access. [Sign in once in Speecher](#gpt-63-astra-for-speech) for speech and text cleanup. Desktop releases include everything you need.
+- For live text as you speak, a Claude Voice or Codex sign-in, or a local CLI Proxy API account.
+- An OpenAI API key for GPT Transcribe or GPT-6.3 Astra, or a key for another cloud speech service.
 - A Local Model, which the setup assistant downloads and which runs on your computer with no account. Release packages include local speech; a source build needs `-DSPEECHER_WITH_LOCAL_SPEECH=ON` (see [Build](#build)).
 - Your own speech server, set up on the Models page.
 
-Speecher can refresh expired OAuth logins and save rotated tokens back to the selected store. macOS Codex Keychain logins and oversized Claude Keychain entries require the owning CLI to refresh them.
+For live speech, Speecher can refresh expired OAuth logins and save rotated tokens back to the selected store. macOS Codex Keychain logins and oversized Claude Keychain entries require the owning CLI to refresh them.
 
 ```sh
 # Arch
-sudo pacman -S cmake ninja gcc qt6-base qt6-multimedia qt6-shadertools qt6-websockets qt6-svg qt6-wayland layer-shell-qt qtkeychain-qt6 wl-clipboard at-spi2-core kglobalaccel libpulse
+sudo pacman -S cmake ninja gcc openssl qt6-base qt6-multimedia qt6-shadertools qt6-websockets qt6-svg qt6-wayland layer-shell-qt qtkeychain-qt6 wl-clipboard at-spi2-core kglobalaccel libpulse
 
 # Debian
-sudo apt install cmake ninja-build g++ qt6-base-dev qt6-base-private-dev libqt6sql6-sqlite qt6-multimedia-dev qt6-shadertools-dev qt6-websockets-dev qt6-svg-plugins qt6-wayland liblayershellqtinterface-dev qtkeychain-qt6-dev wl-clipboard libatspi2.0-dev libkf6globalaccel-dev libpulse-dev libwebrtc-audio-processing-dev
+sudo apt install cmake ninja-build g++ libssl-dev qt6-base-dev qt6-base-private-dev libqt6sql6-sqlite qt6-multimedia-dev qt6-shadertools-dev qt6-websockets-dev qt6-svg-plugins qt6-wayland liblayershellqtinterface-dev qtkeychain-qt6-dev wl-clipboard libatspi2.0-dev libkf6globalaccel-dev libpulse-dev libwebrtc-audio-processing-dev
 
 # Fedora
-sudo dnf install cmake ninja-build gcc-c++ qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtmultimedia-devel qt6-qtshadertools-devel qt6-qtwebsockets-devel qt6-qtsvg qt6-qtwayland layer-shell-qt-devel qtkeychain-qt6-devel wl-clipboard at-spi2-core-devel kf6-kglobalaccel-devel pulseaudio-libs-devel
+sudo dnf install cmake ninja-build gcc-c++ openssl-devel qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtmultimedia-devel qt6-qtshadertools-devel qt6-qtwebsockets-devel qt6-qtsvg qt6-qtwayland layer-shell-qt-devel qtkeychain-qt6-devel wl-clipboard at-spi2-core-devel kf6-kglobalaccel-devel pulseaudio-libs-devel
 
 # macOS
-brew install cmake ninja pkgconf qt qtkeychain
+brew install cmake ninja pkgconf openssl@3 qt qtkeychain
 ```
 
 On Linux the libpulse development package enables system audio capture; a
@@ -186,6 +188,8 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
+For ChatGPT speech and text cleanup, desktop releases include OpenAI’s standalone Codex app server. To bundle it in a source build, configure with `-DSPEECHER_BUNDLE_CODEX_APP_SERVER=ON` and run `cmake --install build` after building. Speecher looks for the helper beside its executable and can also use an installed Codex CLI.
+
 On macOS the Makefile adds the Homebrew Qt paths for you; the raw CMake equivalent is in `docs/macos.md`.
 Windows prerequisites, build commands, and installer details are in
 [`docs/windows.md`](docs/windows.md).
@@ -254,7 +258,7 @@ speecher transcribe --model local --srt talk.mp3         # talk-transcribed.srt 
 ffmpeg -i talk.mp4 -f wav - | speecher transcribe --stdout -   # audio from stdin
 ```
 
-`--model` picks the speech provider, `--refine` the refinement provider (or `none`), `--cleanup` the cleanup level (`none`, `light`, `medium`, `high`), `--profile` a writing profile whose saved cleanup and tone seed the run, `--tone` a tone, and `--language` the Spoken Language (a code such as `de`, or `auto`). `--no-vocabulary` skips custom vocabulary, and `--vocab-file <path>` adds the file's terms to it for this run only, one per line, skipping blank lines and lines starting with `#`, so a coding agent can pass identifiers from the repo it works in. They go to the speech service and to refinement ahead of your saved terms, in the file's order, as many as each takes, even with `--no-vocabulary`. Your settings are not changed. `--raw` prints and saves the unrefined transcript. `--srt` or `--vtt` saves and prints SRT or WebVTT subtitles instead of text, the same file the Transcribe window's Export writes, and with `--json` each object's `text` holds the subtitles. Subtitles come from the raw transcript and need timings, which only Local models that time their segments, such as Whisper, return; with any other model or speech provider each file fails. A Local Model or Codex hears long audio 20 to 40 seconds at a time, each piece ending at a pause, and their text is joined in order, since some models abort or leave out words on a long run and Codex drops all the text of one it cannot keep up with. `--output none` needs `--stdout` or `--json`. Unset choices come from your settings. `-` as the only file reads the audio from stdin, so `ffmpeg` or `sox` can pipe it in; the audio is spooled to a temporary file that is removed when the run ends, even when a signal interrupts it; on Windows, removal when the run is interrupted is best effort and can leave the file in the temporary folder. Stdin must be a pipe or file, not a terminal. It always runs without a window, needs `--stdout`, `--json` or `--output <folder>`, and is named `stdin` in progress and saved as `stdin-transcribed.txt`; with `--json` its `file` is `-`. Empty stdin fails the run with status 1. The exit status is 0 when every file was transcribed and saved, 1 when any failed or could not be saved or stdout did not take the output (a full disk, or a reader that quit), and 2 for a usage error. `speecher --help` lists every option. The run reads the same settings and sign-in stores as a running Speecher, the way the Codex and Claude CLIs share theirs, so a token it refreshes is the one the app uses next.
+`--model` picks the speech provider, `--refine` the refinement provider (or `none`), `--cleanup` the cleanup level (`none`, `light`, `medium`, `high`), `--profile` a writing profile whose saved cleanup and tone seed the run, `--tone` a tone, and `--language` the Spoken Language (a code such as `de`, or `auto`). `--no-vocabulary` skips custom vocabulary, and `--vocab-file <path>` adds the file's terms to it for this run only, one per line, skipping blank lines and lines starting with `#`, so a coding agent can pass identifiers from the repo it works in. They go to the speech service and to refinement ahead of your saved terms, in the file's order, as many as each takes, even with `--no-vocabulary`. Your settings are not changed. `--raw` prints and saves the unrefined transcript. `--srt` or `--vtt` saves and prints SRT or WebVTT subtitles instead of text, the same file the Transcribe window's Export writes, and with `--json` each object's `text` holds the subtitles. Subtitles come from the raw transcript and need timings, which only Local models that time their segments, such as Whisper, return; with any other model or speech provider each file fails. A Local Model or Codex hears long audio 20 to 40 seconds at a time, each piece ending at a pause, and their text is joined in order, since some models abort or leave out words on a long run and Codex drops all the text of one it cannot keep up with. `--output none` needs `--stdout` or `--json`. Unset choices come from your settings. `-` as the only file reads the audio from stdin, so `ffmpeg` or `sox` can pipe it in; the audio is spooled to a temporary file that is removed when the run ends, even when a signal interrupts it; on Windows, removal when the run is interrupted is best effort and can leave the file in the temporary folder. Stdin must be a pipe or file, not a terminal. It always runs without a window, needs `--stdout`, `--json` or `--output <folder>`, and is named `stdin` in progress and saved as `stdin-transcribed.txt`; with `--json` its `file` is `-`. Empty stdin fails the run with status 1. The exit status is 0 when every file was transcribed and saved, 1 when any failed or could not be saved or stdout did not take the output (a full disk, or a reader that quit), and 2 for a usage error. `speecher --help` lists every option. The command uses the same settings and accounts as the desktop app.
 
 The desktop UI is one Qt Quick UI on every platform, which the running app
 shows in its own process (see
@@ -367,7 +371,9 @@ On Windows, uninstall Speecher from **Settings > Apps > Installed apps**.
 
 Sign in to Claude or ChatGPT, add a cloud speech service's API key, or set up a Local Model or your own server, in its panel on the Models page, then pick the model to use there. The cloud speech services are AssemblyAI, Azure OpenAI, Azure Speech, Cohere, Deepgram, DeepInfra, ElevenLabs, Google Gemini, Groq, Mistral, OpenAI API, OpenRouter, Speechmatics, Together AI and xAI; Speecher tries each job's order first to last. The setup assistant reads the same provider registry, so newly registered transcription services appear in both places without separate wizard changes.
 
-ChatGPT dictation uses the same streaming protocol as the Codex CLI and reuses its ChatGPT OAuth session. An OpenAI API key cannot authorize this endpoint. Sign in with `codex login` or the ChatGPT app before using it.
+For [GPT-6.3 Astra](#gpt-63-astra-for-speech) and plan text cleanup, sign in once under **Models → ChatGPT**. The following instructions apply only to **Codex dictation**, an optional streaming service.
+
+Codex dictation streams phrases as you pause. Speecher labels this **GPT Live Transcribe**. With **Transcribe again for accuracy** enabled, it also sends the complete dictation to **GPT Transcribe** when you stop. Under **Models → Speech to text → Codex dictation**, choose **Codex** for your existing Codex sign-in or **CLI Proxy API** for a local account. This choice also applies to `speecher live`. ChatGPT text cleanup has its own billing setting.
 
 Speecher reads `auth.json` inside `CODEX_HOME`, or `~/.codex` when unset. If the
 file is absent, it reads Codex's native login from macOS Keychain or Windows
@@ -400,11 +406,11 @@ OpenAI and Anthropic refinement can be tuned in Settings. On first run, Speecher
 
 Anthropic refinement defaults to Claude Opus 5.5. The Settings model picker shows one simple display name per built-in Claude model, such as Claude Opus 5.5, Claude Opus 5, Claude Sonnet 5.5, and Claude Haiku 5.5. It intentionally excludes Fable 5 and Mythos 5 after their June 13, 2026 access suspension. The field is editable for newer or account-specific model IDs.
 
-Refinement effort is configurable per provider. OpenAI effort maps to `reasoning.effort` on the Responses API and defaults to `none` with GPT-6 Luna. Anthropic effort maps to Claude Code's interactive `--effort` flag in Claude Code session mode, and to Anthropic adaptive thinking plus `output_config.effort` in OAuth extra usage mode when the selected model supports it. Anthropic effort defaults to `low`.
+Refinement effort is configurable per provider. OpenAI effort maps to `reasoning.effort` on the Responses API and defaults to `none` with GPT-6 Luna. Claude Code takes the selected effort through `--effort`. For a configured CLI Proxy API server, Speecher sends the effort supported by the selected Claude model. Anthropic effort defaults to `low`.
 
 Settings also includes output controls for choosing how Speecher delivers text, including setup for typing directly into focused text fields. When virtual-keyboard paste is enabled, Speecher can optionally restore the previous clipboard contents after delivery.
 
-Target context uses the focused application's accessibility data when it is available: app identity, control role, caret, selection, and a small amount of nearby text — AT-SPI on Linux, the Accessibility API on macOS. Screenshot context is a separate setting and is off by default. It keeps the image in memory only for the active dictation and sends it only through OpenAI or Anthropic's direct OAuth API path; on Plasma it uses the desktop screenshot portal, on macOS `screencapture` behind the Screen & System Audio Recording grant. Claude Code session refinement stays text-only.
+Target context uses the focused application's accessibility data when available, including the caret, selection and nearby text. Screenshot context is off by default. When enabled for supported providers, it can send a screenshot with the cleanup request. Speecher omits screenshots for selection edits and secure fields.
 
 Refinement styles:
 
@@ -426,24 +432,31 @@ Technical text is preserved more literally. Commands, paths, URLs, environment v
 
 ## Credentials
 
-Claude credentials are read from `~/.claude/.credentials.json`, or `.credentials.json` in `$CLAUDE_CONFIG_DIR` when that is set, as Claude Code does. If the token is expired, Speecher tries to refresh it through Claude Code before starting capture.
+### GPT-6.3 Astra for speech
 
-Anthropic refinement has two auth modes:
+In **Models → Speech to text**, find **GPT-6.3 Astra** under **ChatGPT**.
 
-- Claude Code session: Speecher starts and keeps an interactive Claude Code `stream-json` session in the background app process, sends refinement turns to it, then sends `/clear` after each result. This uses Claude Code subscription usage and does not use `claude -p`.
-- OAuth extra usage: Speecher reads the Claude Code OAuth token from `~/.claude/.credentials.json` and calls the Anthropic Messages API directly with Claude Code OAuth identity headers. Anthropic can route this as usage credits at API rates.
+- **ChatGPT plan** — Choose **Sign in and use** and finish in the browser. Astra becomes your first speech model. If you already signed in for text cleanup, choose **Use**. Desktop releases include OpenAI’s [Codex app server](https://developers.openai.com/codex/app-server/#auth), so you can use both features without installing Codex. Both Standard and Fast count against your plan allowance.
+- **OpenAI API** — For separate API billing, choose **More speech services → Add a service → OpenAI API**. Enter your key and choose **GPT-6.3 Astra**. Fast costs twice the Standard rate.
 
-OpenAI refinement defaults to `gpt-6-luna` with effort set to `none`, through the Responses API shape. The Settings picker also includes GPT-6.1 Sol, GPT-6 Astra, GPT-5.6 Luna, and GPT-5.6 Terra. GPT-6.1 Sol has no `none` effort, so pick Low or higher with it.
+Astra returns text after you stop speaking. With cleanup enabled, it applies the writing profile in the transcription request. With cleanup off, it transcribes the original speech. Selection edits keep a separate step for reviewing changes. For files, choose `--raw` for the original words. One-pass cleanup produces only the finished text.
 
-OpenAI Speed is Standard, Fast (`service_tier=priority`) or Ultrafast (`service_tier=ultrafast`), sent only through a ChatGPT sign-in or CLI Proxy API. Ultrafast uses a lot more usage, only serves GPT-6 Astra and GPT-6.1 Sol (other models ask for Fast instead), and only works on ChatGPT Pro $500 and eligible Enterprise and Edu plans. Other plans accept an Ultrafast request but run it at Standard, so Settings warns while Ultrafast is chosen. A rejected fast or ultrafast request is retried at standard speed.
+Standard is the default. Astra has no Ultrafast tier. Each request can contain up to 20 minutes of speech and 50 MiB of inline audio.
 
-Authentication is resolved in this order:
+After signing in, you can also transcribe a file with Balanced cleanup. Astra handles the cleanup itself and skips the separate text service.
 
-1. If the selected Codex credential store says `auth_mode` is `chatgpt`, use its Codex OAuth token against the ChatGPT Codex backend.
-2. The selected store's `OPENAI_API_KEY`, when it starts with `sk-`.
-3. The selected store's Codex OAuth token against the ChatGPT Codex backend. Speecher refreshes expired access tokens and reloads that store when it supports writes. macOS Codex Keychain entries require `codex login`.
-4. The `OPENAI_API_KEY` environment variable, when it starts with `sk-`.
-5. The API key saved in the app settings.
+```sh
+speecher transcribe --model chatgpt-astra --refine openai --cleanup medium --stdout --output none recording.wav
+```
+
+### Text cleanup
+
+- **ChatGPT plan** — Under **Models → Cleanup → ChatGPT**, choose a model to clean up text from other speech services. The same account covers Astra speech. To sign in without changing models, open **ChatGPT** and choose **Continue with ChatGPT**.
+- **OpenAI API key** — Before you set up ChatGPT, **Automatic** looks for `OPENAI_API_KEY` and then the key saved in Speecher. Once you sign in, Automatic stays on your plan, even if you sign out. On upgrade, Speecher asks you to sign in again if Automatic could have used a Codex login. This applies to macOS and Windows, where logins can survive in the system credential store, and to Linux when a Codex login file exists. If you used a key with Automatic, choose its source under **Text cleanup billing**. Explicit key and proxy choices stay in place.
+- **Claude Code** — Install Claude Code and sign in there. Speecher starts the CLI while you speak and passes one transcript over standard input. Tools, slash commands and session persistence are disabled. The CLI handles its own authentication. See [Anthropic's terms for using Claude Code](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use). Claude Voice continues to use its existing speech credentials.
+- **CLI Proxy API** — Cleanup through a configured server uses its URL and server key. Local account files are for speech only. Without a server, ChatGPT cleanup uses Speecher's own sign-in and Claude cleanup requires switching to Claude Code or configuring a server.
+
+GPT-6.3 Astra text cleanup starts at Low effort. A saved Ultrafast preference uses Fast on Astra. Text cleanup through a public API key runs at Standard speed. The default text model remains GPT-6 Luna.
 
 For API-key requests, `OPENAI_ORG_ID` or `OPENAI_ORGANIZATION` is sent as the optional `OpenAI-Organization` header, and `OPENAI_PROJECT_ID` or `OPENAI_PROJECT` is sent as the optional `OpenAI-Project` header. The same values can be provided in the selected Codex credential store alongside `OPENAI_API_KEY`.
 

@@ -55,27 +55,20 @@ public:
                                 const QString &cliproxyBaseUrl = {},
                                 const QString &cliproxyApiKey = {});
 
-    // The sign-in Codex dictation uses: a ChatGPT sign-in, never an API key,
-    // so the Codex app's own unless the OpenAI auth mode is cliproxy. Its
-    // websocket connects to OpenAI itself, so a CLI Proxy API server plays
-    // no part.
+    // Codex dictation connects directly to ChatGPT using its own selected
+    // Codex login or local CLI Proxy API account.
     static OpenAiAuthProvider forSpeech(const AccountSettings &accounts);
+    // Managed plan requests go through the helper, never through an HTTP credential.
+    static bool usesChatGptPlan(const AccountSettings &accounts);
     // The sign-in OpenAI refinement uses with these settings; secretStore
     // reads the saved API key.
     static OpenAiAuthProvider forRefinement(SecretStore *secretStore, const AccountSettings &accounts);
 
     OpenAiAuth resolve(bool refreshExpired = true) const;
     OpenAiAuthStatus status() const;
-    // Whether the mode's ChatGPT sign-in has expired and a refresh could
-    // renew it. Reads the credentials, so worker threads only.
-    bool requiresCodexOauthRefresh() const;
-    // Whether the mode may use a ChatGPT sign-in, which can expire and renew;
-    // decided from the settings alone.
-    bool mayUseCodexOauth() const;
     // Whether the ChatGPT sign-in last read for the mode has expired
     // by now, without reading anything: what the GUI thread asks.
     bool codexOauthExpiredAsLastRead() const;
-    OpenAiAuth refreshCodexOauth() const;
 
 private:
     SecretStore *m_secretStore = nullptr;

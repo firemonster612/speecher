@@ -12,7 +12,7 @@ var rows = [
       allAddedText: "Every service is in the list. Removing one keeps its sign-in and its choices here.",
       // A later entry's language picker: its first entry drops its own choice.
       sameAsMain: "Same as Spoken language", listensFor: "Listens for",
-      keywords: "provider service transcription engine claude voice chatgpt codex local model server fallback backup order chain rating accuracy local model parakeet whisper server model" },
+      keywords: "provider service transcription engine claude voice chatgpt astra codex streaming local model server fallback backup order chain rating accuracy local model parakeet whisper server model" },
 
     // Every language core knows (knownSpokenLanguages), named in English
     // with the language's own name, which the language picker searches too.
@@ -122,9 +122,9 @@ var rows = [
           { id: "yi", label: "Yiddish (ייִדיש)" },
           { id: "yo", label: "Yoruba (Èdè Yorùbá)" }
       ] },
-    { id: "codexFinalRetranscribe", page: "models", view: "speech", panel: "chatgpt", section: "Language and accuracy", kind: "toggle",
+    { id: "codexFinalRetranscribe", page: "models", view: "speech", panel: "codex", section: "Codex dictation", kind: "toggle",
       label: "Transcribe again for accuracy",
-      help: "ChatGPT goes over the whole dictation once more when you stop, fixing words the live pass misheard. Adds one to five seconds and one ChatGPT request; dictations over about a minute and a half keep the live text.",
-      keywords: "retranscribe second pass accuracy chatgpt codex final" },
+      help: "GPT Transcribe checks the whole dictation when you stop. This adds one request and one to five seconds. Dictations over about 90 seconds keep the streamed text.",
+      keywords: "retranscribe second pass accuracy streaming codex final" },
 
 ];

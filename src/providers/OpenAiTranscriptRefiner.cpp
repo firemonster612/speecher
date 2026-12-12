@@ -2,9 +2,11 @@
 
 #include "core/SecretStore.h"
 #include "core/SettingsStore.h"
+#include "providers/ChatGptTurn.h"
 #include "providers/OpenAiRefiner.h"
+#include "providers/TranscriptRefinementPrompt.h"
 
-#include <QDebug>
+#include <QJsonObject>
 
 #include <memory>
 #include <utility>
@@ -15,41 +17,41 @@ OpenAiTranscriptRefiner::OpenAiTranscriptRefiner(SecretStore *secretStore, QObje
     : TranscriptRefiner(parent)
     , m_secretStore(secretStore)
     , m_refiner(new OpenAiRefiner(this))
+    , m_plan(new ChatGptTurn(this))
 {
+    connect(m_plan, &ChatGptTurn::delta, this, &OpenAiTranscriptRefiner::delta);
+    connect(m_plan, &ChatGptTurn::completed, this, [this](const QString &text) {
+        if (std::exchange(m_planRequest, false)) emit completed(text);
+    });
+    connect(m_plan, &ChatGptTurn::failed, this, [this](const ProviderFailure &failure) {
+        // A warm-up failure must not end a dictation still in progress.
+        if (std::exchange(m_planRequest, false)) emit failed(failure);
+    });
     connect(m_refiner, &OpenAiRefiner::delta, this, &OpenAiTranscriptRefiner::delta);
     connect(m_refiner, &OpenAiRefiner::completed, this, &OpenAiTranscriptRefiner::completed);
     connect(m_refiner, &OpenAiRefiner::failed, this, &OpenAiTranscriptRefiner::failed);
 }
 
-std::optional<PreparationJob> OpenAiTranscriptRefiner::createRefreshJob(const RefinementSettings &settings,
+std::optional<PreparationJob> OpenAiTranscriptRefiner::createRefreshJob(const RefinementSettings &,
                                                                         const AccountSettings &accounts)
 {
     // A sign-in an earlier job handed over belongs to the preparation it was
     // made for, which may never have come: settings can have changed since.
     m_authResolvedByJob = false;
-    const OpenAiAuthProvider signIn = OpenAiAuthProvider::forRefinement(m_secretStore, accounts);
-    // This thread's store only starts a keyring read, so a settings API key
-    // it hasn't read is read on the worker too; that read keeps the key in
-    // memory for the dictations after.
-    const bool unreadApiKey = accounts.openAiAuthMode == OpenAiAuthMode::Settings && m_secretStore
-        && !m_secretStore->isSecretKnown(SecretStore::Secret::OpenAiApiKey);
-    if (unreadApiKey) {
-        m_secretStore->apiKey();
-    }
-    if (!signIn.mayUseCodexOauth() && !unreadApiKey) {
+    if (OpenAiAuthProvider::usesChatGptPlan(accounts)) {
+        m_auth = {};
+        m_plan->warm();
         return std::nullopt;
     }
-
-    // Whether the sign-in is due is read on the worker, which renews it; this
-    // thread only guesses, for the indicator. The worker resolves the whole
-    // sign-in even when it isn't due, so prepare() reads no credentials here.
+    const bool automatic = accounts.openAiAuthMode == OpenAiAuthMode::Auto;
+    const bool unreadKey = m_secretStore && !m_secretStore->isSecretKnown(SecretStore::Secret::OpenAiApiKey);
+    if (!automatic && !(accounts.openAiAuthMode == OpenAiAuthMode::Settings && unreadKey)) {
+        return std::nullopt;
+    }
+    if (unreadKey) m_secretStore->apiKey();
     auto resolved = std::make_shared<OpenAiAuth>();
     PreparationJob job;
-    job.showRefreshIndicator = signIn.codexOauthExpiredAsLastRead();
-    // Every source the mode allows, as prepare() resolves them, so a sign-in
-    // that can't renew still leaves an API key to use. The worker reads the
-    // keyring through a SecretStore of its own, never the GUI thread's.
-    job.run = [settings, accounts, resolved]() -> std::optional<ProviderFailure> {
+    job.run = [accounts, resolved]() -> std::optional<ProviderFailure> {
         SettingsStore source;
         *resolved = OpenAiAuthProvider::forRefinement(source.secrets(), accounts).resolve();
         return resolved->failure();
@@ -63,15 +65,17 @@ std::optional<PreparationJob> OpenAiTranscriptRefiner::createRefreshJob(const Re
     return job;
 }
 
-std::optional<ProviderFailure> OpenAiTranscriptRefiner::prepare(const RefinementSettings &settings,
+std::optional<ProviderFailure> OpenAiTranscriptRefiner::prepare(const RefinementSettings &,
                                                                const AccountSettings &accounts)
 {
+    if (OpenAiAuthProvider::usesChatGptPlan(accounts)) {
+        m_auth = {};
+        m_authResolvedByJob = false;
+        return std::nullopt;
+    }
     if (std::exchange(m_authResolvedByJob, false)) {
         return std::nullopt;
     }
-    // Renewing an expired sign-in is the refresh job's, on the worker: a
-    // renewal here would block this thread on the network and the credential
-    // lock. Without a job's answer, prepare() reads the sign-in as it stands.
     m_auth = OpenAiAuthProvider::forRefinement(m_secretStore, accounts).resolve(false);
     return m_auth.failure();
 }
@@ -82,8 +86,25 @@ void OpenAiTranscriptRefiner::refine(const QString &rawTranscript,
                                      const RefinementSettings &settings,
                                      const AccountSettings &accounts)
 {
-    // CLI Proxy API rewrites its token files as it refreshes them, so a cached
-    // token can go stale while the file stays valid; reload on every request.
+    const ServiceChoice choice = settings.services.choice(providerKey(ProviderId::OpenAi));
+    if (OpenAiAuthProvider::usesChatGptPlan(accounts)) {
+        m_refiner->cancel();
+        const QString speed = effectiveOpenAiSpeed(choice.speed, choice.model);
+        const QString tier = speed == "fast" ? QStringLiteral("priority")
+                           : speed == "ultrafast" ? QStringLiteral("ultrafast") : QStringLiteral("default");
+        const QString message = transcriptRefinementUserMessage(rawTranscript, vocabulary, context);
+        QJsonArray input{QJsonObject{{"type", "text"}, {"text", message}}};
+        if (context.hasScreenshot() && !context.editSelection && !context.target.secure && !context.target.hasSelection()) {
+            const QString url = QStringLiteral("data:%1;base64,%2")
+                .arg(context.screenshotMediaType, QString::fromLatin1(context.screenshotData.toBase64()));
+            input.append(QJsonObject{{"type", "image"}, {"url", url}});
+        }
+        m_planRequest = true;
+        m_plan->start(choice.model, openAiReasoningEffort(choice.effort, choice.model), tier,
+                      refinementSystemPrompt(settings.style, context), input);
+        return;
+    }
+    // Proxy settings can change between requests.
     if (!m_auth.ok || accounts.openAiAuthMode == OpenAiAuthMode::Cliproxy) {
         if (const std::optional<ProviderFailure> failure = prepare(settings, accounts)) {
             emit failed(*failure);
@@ -91,7 +112,6 @@ void OpenAiTranscriptRefiner::refine(const QString &rawTranscript,
         }
     }
 
-    const ServiceChoice choice = settings.services.choice(providerKey(ProviderId::OpenAi));
     m_refiner->refine(rawTranscript,
                       vocabulary,
                       m_auth.bearerToken,
@@ -108,6 +128,8 @@ void OpenAiTranscriptRefiner::refine(const QString &rawTranscript,
 
 void OpenAiTranscriptRefiner::cancel()
 {
+    m_planRequest = false;
+    m_plan->cancel();
     m_refiner->cancel();
 }
 

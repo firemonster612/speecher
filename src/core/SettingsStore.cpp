@@ -80,6 +80,32 @@ QString failedFiles(const QString &olderFile, const QString &file)
                                                  : olderFile + QStringLiteral(" or the one at ") + file;
 }
 
+bool couldHaveUsedCodexPlan()
+{
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+    // Native sign-ins can outlive both the CLI and its files. Automatic never
+    // saved the resolved source. Don't read another app's secrets to decide.
+    return true;
+#else
+    const QString home = qEnvironmentVariable("CODEX_HOME");
+    const QDir codexHome(home.isEmpty() ? QDir::homePath() + QStringLiteral("/.codex") : home);
+    return QFileInfo(codexHome.filePath(QStringLiteral("auth.json"))).isFile();
+#endif
+}
+
+void migrateOpenAiAuth(QSettings &settings, bool existingInstall)
+{
+    if (settings.contains(SettingsKeys::CodexSpeechAuthMode)) {
+        return;
+    }
+    const auto previous = openAiAuthModeFromName(settings.value(SettingsKeys::OpenAiAuthMode).toString());
+    if (existingInstall && previous == OpenAiAuthMode::Auto && couldHaveUsedCodexPlan()) {
+        settings.setValue(SettingsKeys::OpenAiAuthMode, openAiAuthModeName(OpenAiAuthMode::ChatGpt));
+    }
+    const auto speech = previous == OpenAiAuthMode::Cliproxy ? CodexSpeechAuthMode::Cliproxy : CodexSpeechAuthMode::Codex;
+    settings.setValue(SettingsKeys::CodexSpeechAuthMode, codexSpeechAuthModeName(speech));
+}
+
 } // namespace
 
 bool migrateSettingsIdentity(QSettings &newSettings, QSettings &oldSettings, QString *error)
@@ -205,6 +231,7 @@ void migrateSavedSettings()
     if (!migrateSettingsIdentity(newSettings, *older, &error)) {
         qWarning().noquote() << error;
     }
+    migrateOpenAiAuth(newSettings, existingInstall);
     migrateRefinementModels(newSettings);
     // Apps first: their paste rules deliver as they did under the output
     // settings migrateDeliverySteps removes.

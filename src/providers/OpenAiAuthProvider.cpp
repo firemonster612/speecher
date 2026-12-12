@@ -5,6 +5,7 @@
 
 #include "core/SecretStore.h"
 #include "providers/CliProxyCredentials.h"
+#include "providers/ChatGptAccount.h"
 #include "providers/CodexCredentialStorage.h"
 #include "providers/OauthTokenRequest.h"
 #include "providers/SignInExpiry.h"
@@ -41,19 +42,28 @@ OpenAiAuthProvider::OpenAiAuthProvider(SecretStore *secretStore,
 
 OpenAiAuthProvider OpenAiAuthProvider::forSpeech(const AccountSettings &accounts)
 {
-    return OpenAiAuthProvider(nullptr,
-                              accounts.openAiAuthMode == OpenAiAuthMode::Cliproxy ? OpenAiAuthMode::Cliproxy
-                                                                                  : OpenAiAuthMode::CodexOauth,
-                              accounts.openAiCliproxyAccount,
-                              accounts.cliproxyOauthDir);
+    const auto mode = accounts.codexSpeechAuthMode == CodexSpeechAuthMode::Cliproxy
+        ? OpenAiAuthMode::Cliproxy : OpenAiAuthMode::CodexOauth;
+    return OpenAiAuthProvider(nullptr, mode, accounts.openAiCliproxyAccount, accounts.cliproxyOauthDir);
+}
+
+bool OpenAiAuthProvider::usesChatGptPlan(const AccountSettings &accounts)
+{
+    // Keep an existing plan profile on the plan even after sign-out. Losing
+    // access must never turn a dictation into an API charge.
+    const auto mode = accounts.openAiAuthMode;
+    return mode == OpenAiAuthMode::ChatGpt || mode == OpenAiAuthMode::CodexOauth
+        || (mode == OpenAiAuthMode::Cliproxy && accounts.cliproxyBaseUrl.isEmpty())
+        || (mode == OpenAiAuthMode::Auto && ChatGptAccount::hasUsedPlan());
 }
 
 OpenAiAuthProvider OpenAiAuthProvider::forRefinement(SecretStore *secretStore, const AccountSettings &accounts)
 {
+    const auto mode = usesChatGptPlan(accounts) ? OpenAiAuthMode::ChatGpt : accounts.openAiAuthMode;
     return OpenAiAuthProvider(secretStore,
-                              accounts.openAiAuthMode,
-                              accounts.openAiCliproxyAccount,
-                              accounts.cliproxyOauthDir,
+                              mode,
+                              {},
+                              {},
                               {},
                               {},
                               accounts.cliproxyBaseUrl,
@@ -276,12 +286,6 @@ static ApiKeyCandidate readEnvApiKey()
     return candidate;
 }
 
-static QString codexAuthMode(const CodexCredentialStorage &storage)
-{
-    QString error;
-    return QJsonDocument::fromJson(storage.read(&error)).object().value(QStringLiteral("auth_mode")).toString();
-}
-
 static OpenAiAuth readCodexOauth(const CodexCredentialStorage &storage, bool refreshExpired)
 {
     QString error;
@@ -357,8 +361,6 @@ OpenAiAuth OpenAiAuthProvider::resolve(bool refreshExpired) const
                     {},
                     false};
         }
-        // Honor refreshExpired as the Anthropic path does: an account that
-        // expires mid-dictation must refresh at refinement time, not fail it.
         const CliProxyCredentialResult credentials = refreshExpired
             ? CliProxyCredentials::loadWithRefresh(m_cliproxyDir, QStringLiteral("codex"),
                                                    m_cliproxyAccount)
@@ -392,40 +394,9 @@ OpenAiAuth OpenAiAuthProvider::resolve(bool refreshExpired) const
         return {false, {}, QStringLiteral("Settings API key not found"), {}, {}, {}, {}, false};
     }
 
-    // A refresh that failed says more than a missing credential, so it is
-    // the answer when no other source has one.
-    OpenAiAuth unresolved{false, {}, QStringLiteral("No ChatGPT credential found"), {}, {}, {}, {}, false};
-    const auto keepRefreshFailure = [&unresolved](const OpenAiAuth &oauth) {
-        if (oauth.kind == ProviderFailureKind::Unavailable) return;
-        unresolved.status = oauth.status;
-        unresolved.kind = oauth.kind;
-        unresolved.httpStatus = oauth.httpStatus;
-    };
-    const CodexCredentialStorage storage;
-    const bool codexUsesChatGpt = codexAuthMode(storage) == QStringLiteral("chatgpt");
-    if (codexUsesChatGpt) {
-        OpenAiAuth oauth = readCodexOauth(storage, refreshExpired);
-        if (oauth.ok) {
-            oauth.source = OpenAiAuthMode::CodexOauth;
-            return oauth;
-        }
-        keepRefreshFailure(oauth);
-    }
-
-    const ApiKeyCandidate codexKey = readCodexApiKeyCandidate(storage, &status);
-    if (!codexKey.key.isEmpty()) {
-        OpenAiAuth auth = authFromCandidate(codexKey, status);
-        auth.endpointBase = QStringLiteral("https://api.openai.com/v1");
-        auth.source = OpenAiAuthMode::CodexApiKey;
-        return auth;
-    }
-    if (!codexUsesChatGpt) {
-        OpenAiAuth oauth = readCodexOauth(storage, refreshExpired);
-        if (oauth.ok) {
-            oauth.source = OpenAiAuthMode::CodexOauth;
-            return oauth;
-        }
-        keepRefreshFailure(oauth);
+    const OpenAiAuth signIn{.status = QStringLiteral("Sign in to ChatGPT on Models.")};
+    if (m_mode == OpenAiAuthMode::ChatGpt) {
+        return signIn;
     }
     const ApiKeyCandidate envKey = readEnvApiKey();
     if (envKey.key.startsWith(QStringLiteral("sk-"))) {
@@ -447,72 +418,16 @@ OpenAiAuth OpenAiAuthProvider::resolve(bool refreshExpired) const
         auth.source = OpenAiAuthMode::Settings;
         return auth;
     }
-    return unresolved;
-}
-
-bool OpenAiAuthProvider::requiresCodexOauthRefresh() const
-{
-    QString status;
-    if (m_mode == OpenAiAuthMode::CodexOauth) {
-        return readCodexOauth(CodexCredentialStorage{}, false).status == QStringLiteral("Codex OAuth token expired");
-    }
-    if (m_mode == OpenAiAuthMode::Cliproxy) {
-        if (!m_cliproxyBaseUrl.isEmpty()) {
-            return false; // the server owns and refreshes its accounts
-        }
-        return CliProxyCredentials::accountNeedsRefresh(m_cliproxyDir, QStringLiteral("codex"), m_cliproxyAccount);
-    }
-    if (m_mode == OpenAiAuthMode::CodexApiKey || m_mode == OpenAiAuthMode::Env || m_mode == OpenAiAuthMode::Settings) {
-        return false;
-    }
-
-    const CodexCredentialStorage storage;
-    if (codexAuthMode(storage) == QStringLiteral("chatgpt")) {
-        return readCodexOauth(storage, false).status == QStringLiteral("Codex OAuth token expired");
-    }
-
-    if (!readCodexApiKeyCandidate(storage, &status).key.isEmpty()) {
-        return false;
-    }
-    return readCodexOauth(storage, false).status == QStringLiteral("Codex OAuth token expired");
-}
-
-bool OpenAiAuthProvider::mayUseCodexOauth() const
-{
-    return m_mode == OpenAiAuthMode::Auto || m_mode == OpenAiAuthMode::CodexOauth
-        || (m_mode == OpenAiAuthMode::Cliproxy && m_cliproxyBaseUrl.isEmpty());
+    return signIn;
 }
 
 bool OpenAiAuthProvider::codexOauthExpiredAsLastRead() const
 {
-    if (!mayUseCodexOauth()) {
-        return false;
+    if (m_mode == OpenAiAuthMode::CodexOauth) {
+        return SignInExpiry::lapsed(codexSignIn);
     }
-    return SignInExpiry::lapsed(m_mode == OpenAiAuthMode::Cliproxy ? cliproxySignIn(m_cliproxyDir, m_cliproxyAccount)
-                                                                   : codexSignIn);
-}
-
-OpenAiAuth OpenAiAuthProvider::refreshCodexOauth() const
-{
-    Q_UNUSED(m_secretStore)
-    if (m_mode == OpenAiAuthMode::Cliproxy && m_cliproxyBaseUrl.isEmpty()) {
-        const CliProxyCredentialResult credentials =
-            CliProxyCredentials::loadWithRefresh(m_cliproxyDir, QStringLiteral("codex"), m_cliproxyAccount);
-        SignInExpiry::record(cliproxySignIn(m_cliproxyDir, m_cliproxyAccount), credentials.expiresAt);
-        if (!credentials.ok) {
-            return {false, {}, credentials.error, {}, {}, {}, {}, true,
-                    credentials.kind, credentials.httpStatus};
-        }
-        return {true,
-                credentials.accessToken,
-                QStringLiteral("Signed in through CLI Proxy API"),
-                {},
-                {},
-                QStringLiteral("https://chatgpt.com/backend-api/codex"),
-                credentials.accountId,
-                true};
-    }
-    return readCodexOauth(CodexCredentialStorage{}, true);
+    return m_mode == OpenAiAuthMode::Cliproxy && m_cliproxyBaseUrl.isEmpty()
+        && SignInExpiry::lapsed(cliproxySignIn(m_cliproxyDir, m_cliproxyAccount));
 }
 
 OpenAiAuthStatus OpenAiAuthProvider::status() const

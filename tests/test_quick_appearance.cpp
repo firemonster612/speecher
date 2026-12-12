@@ -9,6 +9,8 @@
 #include "frontend/quick/host/QuickHistory.h"
 #include "frontend/quick/host/QuickLibrary.h"
 #include "frontend/quick/host/QuickModels.h"
+#include "frontend/quick/host/QuickAccounts.h"
+#include "frontend/quick/host/QuickNavigation.h"
 #include "frontend/quick/host/QuickSettings.h"
 
 #include <QDir>
@@ -723,6 +725,7 @@ private slots:
         QuickApps apps(&controller);
         const QuickLibrary::ControllerScope library(&controller);
         QuickModels models(&controller, &settings);
+        QuickNavigation navigation(nullptr);
         test::SystemSingletons system(&controller);
         QuickHistory history(&controller);
         QQmlEngine engine;
@@ -945,6 +948,8 @@ private slots:
         const QuickLibrary::ControllerScope library(&controller);
         // Library words its key terms by Models' speech service.
         QuickModels models(&controller, &settings);
+        QuickNavigation navigation(nullptr);
+        QuickAccounts accounts(&controller);
         // Search asks System what the computer has, as the host always can,
         // and History whether it has anything to search.
         test::SystemSingletons system(&controller);

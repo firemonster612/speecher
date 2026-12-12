@@ -76,8 +76,14 @@ protected:
     // nothing when it holds no transcript.
     virtual std::optional<QString> transcript(const QByteArray &body) const = 0;
 
+    // A provider with its own streaming transport still uses this queue.
+    virtual void postAudio(const QByteArray &pcm, const QString &context);
+    virtual bool uploading() const { return !m_reply.isNull(); }
+    void acceptTranscript(const QString &text);
+    void rejectUpload(const ProviderFailure &failure);
+    quint64 attemptId() const { return m_attemptId; }
+
 private:
-    void postAudio(const QByteArray &pcm, const QString &context);
     void closeUtterance();
     void uploadNextUtterance();
     void readStream();

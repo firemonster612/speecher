@@ -17,6 +17,17 @@ trap 'rm -rf "$EXTRACT_DIR"' EXIT
 )
 APPDIR="$EXTRACT_DIR/squashfs-root"
 
+CODEX_APP_SERVER="$APPDIR/usr/bin/codex-app-server"
+if [[ "${SPEECHER_REQUIRE_CODEX_APP_SERVER:-0}" == 1 || -e "$CODEX_APP_SERVER" ]]; then
+  for notice in LICENSE-codex-app-server.txt NOTICE-codex-app-server.txt; do
+    if [[ ! -s "$APPDIR/usr/share/doc/speecher/$notice" ]]; then
+      echo "The AppImage is missing $notice." >&2
+      exit 1
+    fi
+  done
+  "$CODEX_APP_SERVER" --help >/dev/null
+fi
+
 VERSION_OUTPUT="$(QT_QPA_PLATFORM=offscreen "$APPDIR/AppRun" --version)"
 echo "$VERSION_OUTPUT"
 VERSION="$(printf '%s\n' "$VERSION_OUTPUT" | sed -n 's/^speecher \(.*\) (build [0-9][0-9]*)$/\1/p')"

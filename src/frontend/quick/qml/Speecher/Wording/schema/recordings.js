@@ -26,7 +26,7 @@ var rows = [
     { id: "recordingService", page: "recordings", section: "Run with", kind: "custom",
       label: "Speech service",
       help: "Calls need a service that sends each sentence's text as it ends.",
-      keywords: "provider transcription model realtime chatgpt claude service order" },
+      keywords: "provider transcription model realtime codex streaming claude service order" },
     { id: "recordingFolder", page: "recordings", section: "Save transcripts", kind: "custom",
       label: "Folder",
       help: "Each recording gets its own file, named by its name and when it started.",

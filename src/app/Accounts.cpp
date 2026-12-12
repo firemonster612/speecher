@@ -3,6 +3,8 @@
 #include "app/ProviderAvailability.h"
 #include "core/ProviderTable.h"
 #include "core/SettingsStore.h"
+#include "providers/ChatGptAccount.h"
+#include "providers/OpenAiAuthProvider.h"
 #include "providers/ProviderProbe.h"
 #include "providers/ProviderSignIn.h"
 
@@ -79,14 +81,12 @@ void noteSignIn(ProviderAvailability &availability, std::optional<ProviderId> pr
     availability.noteSignIn(providerKey(*provider), check.state == SignInState::SignedIn);
 }
 
-// The settings a sign-in check reads, other than secrets.
+// The settings that trigger a check of all account services.
 QStringList signInSettings(const AppSettings &settings)
 {
     const AccountSettings &accounts = settings.accounts;
-    return {openAiAuthModeName(accounts.openAiAuthMode), accounts.openAiCliproxyAccount,
-            anthropicAuthModeName(accounts.anthropicAuthMode),
-            accounts.anthropicCliproxyAccount, accounts.cliproxyOauthDir, accounts.cliproxyBaseUrl,
-            accounts.claudeCredentialsPath};
+    return {openAiAuthModeName(accounts.openAiAuthMode), anthropicAuthModeName(accounts.anthropicAuthMode),
+            accounts.anthropicCliproxyAccount, accounts.cliproxyBaseUrl, accounts.claudeCredentialsPath};
 }
 
 } // namespace
@@ -97,6 +97,12 @@ Accounts::Accounts(SettingsStore &settings, ProviderAvailability &availability, 
     , m_availability(availability)
     , m_registry(registry)
 {
+    auto *plan = ChatGptAccount::instance();
+    connect(plan, &ChatGptAccount::accountChanged, this, [this, plan] {
+        if (m_started && !plan->busy() && OpenAiAuthProvider::usesChatGptPlan(m_settings.dictationSnapshot().accounts)) {
+            run(SignInService::OpenAi, checkSignIn);
+        }
+    });
     connect(&settings, &SettingsStore::snapshotApplied, this, &Accounts::settingsSaved);
     connect(settings.secrets(), &SecretStore::saveFinished, this, &Accounts::secretSaveFinished);
 }
@@ -107,6 +113,7 @@ void Accounts::start()
         return;
     }
     m_signInSettings = signInSettings(m_settings.dictationSnapshot());
+    ChatGptAccount::instance()->check();
     readSavedSecrets();
     recheckAll();
 }
@@ -133,6 +140,18 @@ void Accounts::renew(SignInService service)
 
 void Accounts::run(SignInService service, SignInRun signIn)
 {
+    if (service == SignInService::OpenAi && OpenAiAuthProvider::usesChatGptPlan(m_settings.dictationSnapshot().accounts)) {
+        // The helper already checked this account for speech. Discard any
+        // earlier keyring result when switching from API billing to the plan.
+        auto *plan = ChatGptAccount::instance();
+        m_pending.remove(service);
+        const SignInCheck check{plan->signedIn() ? SignInState::SignedIn : SignInState::Missing,
+                                plan->signedIn() ? plan->label() : plan->error(), {}, {}, QStringLiteral("chatgpt")};
+        m_checks.insert(service, check);
+        noteSignIn(m_availability, ProviderId::OpenAi, check);
+        emit signInsChanged();
+        return;
+    }
     const quint64 number = ++m_lastCheck;
     m_pending.insert(service, number);
     emit signInsChanged();
@@ -344,17 +363,27 @@ void Accounts::finishWrite(SecretStore::Secret secret, bool done, bool saved, co
     }
 }
 
-void Accounts::settingsSaved()
+void Accounts::settingsSaved(const AppSettings &previous)
 {
+    const AppSettings settings = m_settings.dictationSnapshot();
+    const AccountSettings &accounts = settings.accounts;
+    const AccountSettings &before = previous.accounts;
+    if (!sameCodexSpeechAccount(accounts, before)) {
+        m_availability.recheckCodexSpeechSignIn(m_registry, settings);
+    }
+
     if (!m_started) {
         return;
     }
-    const QStringList settings = signInSettings(m_settings.dictationSnapshot());
-    if (settings == m_signInSettings) {
-        return;
+    const QStringList signIns = signInSettings(settings);
+    if (signIns != m_signInSettings) {
+        m_signInSettings = signIns;
+        recheckAll();
+    } else if (accounts.cliproxyOauthDir != before.cliproxyOauthDir
+               || (accounts.codexSpeechAuthMode == CodexSpeechAuthMode::Cliproxy
+                   && before.codexSpeechAuthMode != CodexSpeechAuthMode::Cliproxy)) {
+        run(SignInService::CliProxy, checkSignIn);
     }
-    m_signInSettings = settings;
-    recheckAll();
 }
 
 } // namespace speecher

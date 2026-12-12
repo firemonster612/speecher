@@ -7,9 +7,9 @@ import Speecher.Wording
 import Speecher.App
 
 // The language you speak, as Models and the setup step show it: the Spoken
-// Language, why the first service can't hear it, and while ChatGPT is in the
+// Language, why the first service can't hear it, and while Codex dictation is in the
 // order, its second pass for accuracy, unless accuracyShown leaves that to
-// ChatGPT's panel, as Models does.
+// the Codex dictation panel, as Models does.
 Section {
     id: section
     property bool accuracyShown: true

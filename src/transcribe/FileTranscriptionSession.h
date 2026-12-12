@@ -45,13 +45,14 @@ struct TranscribeOptions {
 
 struct TranscribeFileResult {
     QString path;
-    // What the speech provider heard.
+    // The Raw Transcript, when the provider returned one. On failure this
+    // holds any text received before the error.
     QString raw;
     // When each part of raw was spoken, in milliseconds from the start of the
     // file; empty when the speech provider returned no timings.
     QList<TranscriptSegment> segments;
-    // The finished transcript: the model's refinement when it ran, otherwise
-    // the raw text after vocabulary corrections. This is what gets saved.
+    // The finished transcript, including cleanup and vocabulary corrections.
+    // This is what gets saved.
     // Empty means the file failed.
     QString refined;
     QString savedPath;
@@ -145,7 +146,7 @@ private:
     void releaseDecoder();
     void startMicrophone();
     void finishTranscription();
-    void refine(const QString &raw);
+    void refine(const QString &text);
     TranscriptRefiner *acquireRefiner(const QString &providerId);
     void releaseRefiner();
     void startRefiner();

@@ -239,6 +239,7 @@ jobs:
             --workdir /workspace \
             --env SPEECHER_BUILD_TYPE=Release \
             --env SPEECHER_UPDINFO="$updinfo" \
+            --env SPEECHER_APPIMAGE_CMAKE_EXTRA="-DSPEECHER_BUNDLE_CODEX_APP_SERVER=ON" \
             --env SPARKLE_ED_PUBLIC_KEY \
             speecher-appimage:forky \
             bash -c 'git config --global --add safe.directory "*" && packaging/build-appimage.sh'
@@ -254,6 +255,7 @@ jobs:
             --volume "$GITHUB_WORKSPACE:/workspace" \
             --workdir /workspace \
             --env EXPECTED_VERSION="$expected_version" \
+            --env SPEECHER_REQUIRE_CODEX_APP_SERVER=1 \
             speecher-appimage:forky \
             bash -lc 'packaging/verify-appimage.sh dist/Speecher-x86_64.AppImage "$EXPECTED_VERSION"'
 
@@ -413,6 +415,7 @@ jobs:
             -DSPEECHER_REQUIRE_WEBRTC_AEC=ON \
             -DSPEECHER_WITH_LOCAL_SPEECH=ON \
             -DSPEECHER_WITH_QUICK_CLEANUP=ON \
+            -DSPEECHER_BUNDLE_CODEX_APP_SERVER="$PACKAGE" \
             -DSPEECHER_SPARKLE_ED_PUBLIC_KEY="${SPARKLE_ED_PUBLIC_KEY:-}"
 
       - name: Build
@@ -473,6 +476,8 @@ jobs:
 
       - name: Verify DMG
         if: env.PACKAGE == 'true'
+        env:
+          SPEECHER_REQUIRE_CODEX_APP_SERVER: "1"
         run: bash packaging/macos/verify-dmg.sh build/speecher.dmg
 
       - name: Sign DMG for Sparkle
@@ -601,7 +606,7 @@ jobs:
           if ($env:GITHUB_EVENT_NAME -ne 'pull_request' -and -not $env:SPARKLE_ED_PUBLIC_KEY) {
             throw "SPARKLE_ED_PUBLIC_KEY is required for publishing."
           }
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEECHER_BUILD_TESTS=ON -DSPEECHER_WITH_LOCAL_SPEECH=ON -DSPEECHER_WITH_QUICK_CLEANUP=ON -DSPEECHER_LOCAL_SPEECH_ALL_CPUS=ON -DSPEECHER_LOCAL_SPEECH_VULKAN=ON "-DSPEECHER_SPARKLE_ED_PUBLIC_KEY=$env:SPARKLE_ED_PUBLIC_KEY"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPEECHER_BUILD_TESTS=ON -DSPEECHER_WITH_LOCAL_SPEECH=ON -DSPEECHER_WITH_QUICK_CLEANUP=ON -DSPEECHER_LOCAL_SPEECH_ALL_CPUS=ON -DSPEECHER_LOCAL_SPEECH_VULKAN=ON "-DSPEECHER_BUNDLE_CODEX_APP_SERVER=$env:PACKAGE" "-DSPEECHER_SPARKLE_ED_PUBLIC_KEY=$env:SPARKLE_ED_PUBLIC_KEY"
 
       - name: Build
         shell: pwsh
@@ -621,6 +626,8 @@ jobs:
       - name: Verify installer
         if: env.PACKAGE == 'true'
         shell: pwsh
+        env:
+          SPEECHER_REQUIRE_CODEX_APP_SERVER: "1"
         run: packaging/windows/verify-installer.ps1 -InstallerPath dist/Speecher-Setup-x64.exe
 
       - name: Save Rust compiler outputs

@@ -31,7 +31,7 @@ struct SignInCheck {
     // The CLI Proxy API account directory it reads, when no server is set.
     QString directory;
     // Where a signed-in OpenAI Automatic found its sign-in, as the auth
-    // mode's setting names it (codex_oauth); empty otherwise.
+    // mode's setting names it (chatgpt); empty otherwise.
     QString source;
 };
 
@@ -47,7 +47,7 @@ SignInCheck checkSignIn(SignInService service, AppSettings settings, SecretStore
 // only.
 SignInCheck renewSignIn(SignInService service, AppSettings settings, SecretStore *secrets);
 // Whether Speecher signs in through the service with these settings, so its
-// state can stand in the way: ChatGPT for Codex dictation or OpenAI
+// state can stand in the way: ChatGPT for Astra dictation or OpenAI
 // refinement, Claude for Claude Voice or Anthropic refinement, each as the
 // choice, a fallback or a Writing Profile's own; CLI Proxy API for a sign-in
 // or server that goes through it.

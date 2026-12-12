@@ -21,10 +21,11 @@ Card {
     property bool headShown: true
     // Looked up in services, so the card follows every check.
     readonly property var service: Accounts.services.find(s => s.id === serviceId)
-    // Signing in through the Codex app or Claude Code, whose fixes the
+    // Signing in through ChatGPT or Claude Code, whose fixes the
     // card can name; an API key or CLI Proxy API keeps core's words.
     readonly property bool oauth: serviceId === "openai"
-        ? [Accounts.authModes.openAi.auto, Accounts.authModes.openAi.codexOauth].includes(Settings.values.openAiAuthMode)
+        ? [Accounts.authModes.openAi.auto, Accounts.authModes.openAi.chatgpt].includes(Settings.values.openAiAuthMode)
+          || (Settings.values.openAiAuthMode === Accounts.authModes.openAi.cliproxy && !Settings.values.cliproxyBaseUrl)
         : serviceId === "anthropic" && Settings.values.anthropicAuthMode === Accounts.authModes.anthropic.oauth
     // The line under the name: what Speecher found, or what to do. CLI
     // Proxy API nothing signs in through has nothing to say: where it looked
@@ -74,7 +75,7 @@ Card {
                 ErrorDetails { text: root.service.state === "unknown" ? root.service.detail || "" : "" }
                 Txt { width: parent.width; text: Words.serviceUses[root.service.id] || ""; variant: "small"; tone: "tertiary"; wrapMode: Text.WordWrap }
                 Reveal {
-                    open: root.service.state === "expired"
+                    open: root.service.state === "expired" && !(root.serviceId === "openai" && root.oauth)
                     Item {
                         width: parent.width
                         implicitHeight: signIn.height + Theme.space2

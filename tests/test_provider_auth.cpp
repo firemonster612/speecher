@@ -756,7 +756,7 @@ private slots:
         DummyCodexNative native;
         const QByteArray root = R"({"auth_mode":"chatgpt","OPENAI_API_KEY":"sk-native-key","tokens":{"access_token":"native-é-🎙","account_id":"native-account"}})";
         QVERIFY(native.write(root));
-        OpenAiAuthProvider oauth(nullptr, OpenAiAuthMode::Auto);
+        OpenAiAuthProvider oauth(nullptr, OpenAiAuthMode::CodexOauth);
         QVERIFY(oauth.resolve(false).bearerToken == QStringLiteral("native-é-🎙"));
         OpenAiAuthProvider key(nullptr, OpenAiAuthMode::CodexApiKey);
         QVERIFY(key.resolve(false).bearerToken == QStringLiteral("sk-native-key"));
@@ -956,11 +956,11 @@ private slots:
         });
 
         OpenAiAuthProvider provider(nullptr, OpenAiAuthMode::CodexOauth);
-        QVERIFY(provider.requiresCodexOauthRefresh());
+        QCOMPARE(provider.status().text, QStringLiteral("Codex OAuth token expired"));
         const OpenAiAuth auth = provider.resolve();
         QVERIFY2(auth.ok, qPrintable(auth.status));
         QCOMPARE(auth.bearerToken, QStringLiteral("REFRESHED_TOKEN"));
-        QVERIFY(!provider.requiresCodexOauthRefresh());
+        QVERIFY(provider.status().ready);
 
         const QJsonObject body = QJsonDocument::fromJson(requestBody).object();
         QCOMPARE(body.value(QStringLiteral("grant_type")).toString(), QStringLiteral("refresh_token"));
@@ -1008,7 +1008,7 @@ private slots:
         QVERIFY2(auth.status.contains(QStringLiteral("invalid_grant")), qPrintable(auth.status));
     }
 
-    void codexOauthAutoModeDoesNotRetryFailedChatGptRefresh()
+    void automaticRefinementNeverRefreshesCodexCredentials()
     {
         QTemporaryDir dir;
         QVERIFY(writeCodexAuth(dir.path(), jwtWithExpiry(QDateTime::currentDateTimeUtc().addSecs(-60))));
@@ -1046,11 +1046,11 @@ private slots:
         OpenAiAuthProvider provider(nullptr, OpenAiAuthMode::Auto);
         const OpenAiAuth auth = provider.resolve();
         QVERIFY(!auth.ok);
-        QCOMPARE(refreshRequests, 1);
-        // With no other credential, the rejected refresh is the answer.
-        QCOMPARE(auth.kind, ProviderFailureKind::Authentication);
-        QCOMPARE(auth.httpStatus, 400);
-        QVERIFY2(auth.status.contains(QStringLiteral("invalid_grant")), qPrintable(auth.status));
+        QCOMPARE(refreshRequests, 0);
+        AccountSettings legacy;
+        legacy.openAiAuthMode = OpenAiAuthMode::CodexOauth;
+        QVERIFY(!OpenAiAuthProvider::forRefinement(nullptr, legacy).resolve().ok);
+        QCOMPARE(refreshRequests, 0);
     }
 
     void refreshFailureSaysWhy_data()
@@ -1106,12 +1106,12 @@ private slots:
         }}}).toJson());
         credentials.close();
         const std::optional<ProviderFailure> claude =
-            AnthropicTranscriptRefiner().createRefreshJob({}, accounts)->run();
+            ClaudeSpeechTranscriber().createPrepareJob({}, accounts)->run();
         QVERIFY(claude);
         QCOMPARE(claude->kind, kind);
         QCOMPARE(claude->httpStatus, httpStatus);
 
-        accounts.openAiAuthMode = OpenAiAuthMode::Cliproxy;
+        accounts.codexSpeechAuthMode = CodexSpeechAuthMode::Cliproxy;
         accounts.cliproxyOauthDir = dir.path();
         QVERIFY(writeCliProxyAccount(dir.path(), QStringLiteral("codex-a@example.com.json"),
                                      QStringLiteral("codex"), QStringLiteral("stale-token"), expired));
@@ -1136,7 +1136,7 @@ private slots:
     {
         QTemporaryDir dir;
         AccountSettings accounts;
-        accounts.openAiAuthMode = OpenAiAuthMode::Cliproxy;
+        accounts.codexSpeechAuthMode = CodexSpeechAuthMode::Cliproxy;
         accounts.cliproxyOauthDir = dir.path();
         const std::optional<ProviderFailure> codex = CodexSpeechTranscriber().prepare({}, accounts);
         QVERIFY(codex);
@@ -1350,13 +1350,43 @@ private slots:
                                      QStringLiteral("codex-token-c"), QDateTime::currentDateTimeUtc().addSecs(3600)));
 
         OpenAiAuthProvider provider(nullptr, OpenAiAuthMode::Cliproxy, QString(), dir.path());
-        QVERIFY(!provider.requiresCodexOauthRefresh());
         const OpenAiAuth auth = provider.resolve();
         QVERIFY2(auth.ok, qPrintable(auth.status));
         QCOMPARE(auth.bearerToken, QStringLiteral("codex-token-c"));
         QVERIFY(auth.chatgptBackend);
         QCOMPARE(auth.endpointBase, QStringLiteral("https://chatgpt.com/backend-api/codex"));
         QCOMPARE(auth.accountId, QStringLiteral("acct"));
+    }
+
+    void codexSpeechAndCleanupHaveIndependentSignIns()
+    {
+        QTemporaryDir dir;
+        const QString file = QStringLiteral("codex-a@example.com.json");
+        QVERIFY(writeCliProxyAccount(dir.path(), file, QStringLiteral("codex"),
+                                     QStringLiteral("speech-token"), QDateTime::currentDateTimeUtc().addSecs(3600)));
+        const QByteArray oldPath = qgetenv("SPEECHER_TEST_CODEX_AUTH_PATH");
+        const auto restore = qScopeGuard([&] {
+            oldPath.isNull() ? qunsetenv("SPEECHER_TEST_CODEX_AUTH_PATH") : qputenv("SPEECHER_TEST_CODEX_AUTH_PATH", oldPath);
+        });
+        qputenv("SPEECHER_TEST_CODEX_AUTH_PATH", QFile::encodeName(dir.filePath(QStringLiteral("missing.json"))));
+
+        AccountSettings accounts;
+        accounts.openAiAuthMode = OpenAiAuthMode::Cliproxy;
+        accounts.openAiCliproxyAccount = file;
+        accounts.cliproxyOauthDir = dir.path();
+        accounts.cliproxyBaseUrl = QStringLiteral("https://proxy.example");
+        accounts.cliproxyApiKey = QStringLiteral("server-key");
+
+        QVERIFY(!OpenAiAuthProvider::forSpeech(accounts).resolve().ok);
+        QCOMPARE(OpenAiAuthProvider::forRefinement(nullptr, accounts).resolve().bearerToken,
+                 QStringLiteral("server-key"));
+        accounts.codexSpeechAuthMode = CodexSpeechAuthMode::Cliproxy;
+        QCOMPARE(OpenAiAuthProvider::forSpeech(accounts).resolve().bearerToken, QStringLiteral("speech-token"));
+        QCOMPARE(OpenAiAuthProvider::forRefinement(nullptr, accounts).resolve().bearerToken,
+                 QStringLiteral("server-key"));
+        accounts.openAiAuthMode = OpenAiAuthMode::ChatGpt;
+        QVERIFY(!OpenAiAuthProvider::forRefinement(nullptr, accounts).resolve().ok);
+        QCOMPARE(OpenAiAuthProvider::forSpeech(accounts).resolve().bearerToken, QStringLiteral("speech-token"));
     }
 
     // Whether a sign-in is due to renew is read where it is prepared, on the
@@ -1393,7 +1423,6 @@ private slots:
         const SpeechSettings speech;
         ClaudeSpeechTranscriber claude;
         CodexSpeechTranscriber codex;
-        AnthropicTranscriptRefiner anthropic;
         OpenAiTranscriptRefiner openAi(nullptr);
         const auto prepareOnTheWorker = [&] {
             claude.createPrepareJob(speech, accounts)->run();
@@ -1401,17 +1430,16 @@ private slots:
         };
         const auto dueAsTheGuiThreadSees = [&] {
             return QList<bool>{claude.requiresRefresh(speech, accounts), codex.requiresRefresh(speech, accounts),
-                               anthropic.createRefreshJob({}, accounts)->showRefreshIndicator,
                                openAi.createRefreshJob({}, accounts)->showRefreshIndicator};
         };
 
         writeSignIns(QDateTime::currentDateTimeUtc().addSecs(3600));
         prepareOnTheWorker();
         writeSignIns(QDateTime::currentDateTimeUtc().addSecs(-60));
-        QCOMPARE(dueAsTheGuiThreadSees(), QList<bool>(4, false));
+        QCOMPARE(dueAsTheGuiThreadSees(), QList<bool>(3, false));
 
         prepareOnTheWorker();
-        QCOMPARE(dueAsTheGuiThreadSees(), QList<bool>(4, true));
+        QCOMPARE(dueAsTheGuiThreadSees(), (QList<bool>{true, true, false}));
     }
 
     void anthropicRefinerCliproxyPrepare()
@@ -1425,9 +1453,8 @@ private slots:
         AccountSettings accounts;
         accounts.anthropicAuthMode = AnthropicAuthMode::Cliproxy;
         accounts.cliproxyOauthDir = dir.path();
-        QVERIFY(!refiner.createRefreshJob(settings, accounts)->showRefreshIndicator);
-        const std::optional<ProviderFailure> failure = refiner.prepare(settings, accounts);
-        QVERIFY2(!failure, qPrintable(failure ? failure->message : QString()));
+        QVERIFY(refiner.prepare(settings, accounts));
+        QVERIFY(!ClaudeSpeechTranscriber().prepare({}, accounts));
     }
 
     // A renewal that fails leaves the sign-in due as last read, so the next
@@ -1440,12 +1467,12 @@ private slots:
         QVERIFY(writeCliProxyAccount(dir.path(), QStringLiteral("claude-a@example.com.json"), QStringLiteral("claude"),
                                      QStringLiteral("stale-token"), QDateTime::currentDateTimeUtc().addSecs(-60)));
 
-        AnthropicTranscriptRefiner refiner;
+        ClaudeSpeechTranscriber speech;
         AccountSettings accounts;
         accounts.anthropicAuthMode = AnthropicAuthMode::Cliproxy;
         accounts.cliproxyOauthDir = dir.path();
-        QVERIFY(refiner.createRefreshJob({}, accounts)->run());
-        QVERIFY(refiner.createRefreshJob({}, accounts)->showRefreshIndicator);
+        QVERIFY(speech.createPrepareJob({}, accounts)->run());
+        QVERIFY(speech.requiresRefresh({}, accounts));
     }
 
     // So does an account turned away before any renewal, here a disabled one.
@@ -1455,12 +1482,12 @@ private slots:
         QVERIFY(writeCliProxyAccount(dir.path(), QStringLiteral("claude-a@example.com.json"), QStringLiteral("claude"),
                                      QStringLiteral("stale-token"), QDateTime::currentDateTimeUtc().addSecs(-60), true));
 
-        AnthropicTranscriptRefiner refiner;
+        ClaudeSpeechTranscriber speech;
         AccountSettings accounts;
         accounts.anthropicAuthMode = AnthropicAuthMode::Cliproxy;
         accounts.cliproxyOauthDir = dir.path();
-        QVERIFY(refiner.createRefreshJob({}, accounts)->run());
-        QVERIFY(refiner.createRefreshJob({}, accounts)->showRefreshIndicator);
+        QVERIFY(speech.createPrepareJob({}, accounts)->run());
+        QVERIFY(speech.requiresRefresh({}, accounts));
     }
 
     // A picker keeps showing the account chosen even after its file is gone,
@@ -1529,14 +1556,14 @@ private slots:
                                      QDateTime::currentDateTimeUtc().addSecs(-60)));
         QCOMPARE(checkSignIn(SignInService::CliProxy, settings, nullptr).state, SignInState::Expired);
         const SignInCheck anthropic = checkSignIn(SignInService::Anthropic, settings, nullptr);
-        QCOMPARE(anthropic.state, SignInState::Expired);
-        QVERIFY2(anthropic.detail.contains(QStringLiteral("expired")), qPrintable(anthropic.detail));
+        QCOMPARE(anthropic.state, SignInState::Missing);
+        QVERIFY2(anthropic.detail.contains(QStringLiteral("speech only")), qPrintable(anthropic.detail));
 
         QVERIFY(writeCliProxyAccount(dir.path(), QStringLiteral("claude-a@example.com.json"),
                                      QStringLiteral("claude"), QStringLiteral("token"),
                                      QDateTime::currentDateTimeUtc().addSecs(3600)));
         QCOMPARE(checkSignIn(SignInService::CliProxy, settings, nullptr).state, SignInState::SignedIn);
-        QCOMPARE(checkSignIn(SignInService::Anthropic, settings, nullptr).state, SignInState::SignedIn);
+        QCOMPARE(checkSignIn(SignInService::Anthropic, settings, nullptr).state, SignInState::Missing);
 
         // Through a server, its key is the whole sign-in.
         accounts.cliproxyBaseUrl = QStringLiteral("http://127.0.0.1:8317");
@@ -1547,14 +1574,34 @@ private slots:
         QCOMPARE(cliproxy.server, accounts.cliproxyBaseUrl);
         QVERIFY(!cliproxy.detail.contains(QStringLiteral("server-key")));
 
-        // Claude Code's own sign-in.
-        accounts.anthropicAuthMode = AnthropicAuthMode::Oauth;
-        accounts.claudeCredentialsPath = dir.filePath(QStringLiteral("credentials.json"));
-        QCOMPARE(checkSignIn(SignInService::Anthropic, settings, nullptr).state, SignInState::Missing);
-        QVERIFY(writeJsonCredentials(accounts.claudeCredentialsPath, QStringLiteral("secret-token"),
-                                     QDateTime::currentDateTimeUtc().addSecs(-60)));
-        QCOMPARE(checkSignIn(SignInService::Anthropic, settings, nullptr).state, SignInState::Expired);
+        QCOMPARE(checkSignIn(SignInService::Anthropic, settings, nullptr).state, SignInState::SignedIn);
     }
+
+#ifdef Q_OS_UNIX
+    void claudeCodeReportsItsOwnSignIn()
+    {
+        QTemporaryDir dir;
+        const QString cli = dir.filePath(QStringLiteral("claude"));
+        const QByteArray previous = qgetenv("SPEECHER_TEST_CLAUDE_EXECUTABLE");
+        const auto restore = qScopeGuard([&] {
+            previous.isNull() ? qunsetenv("SPEECHER_TEST_CLAUDE_EXECUTABLE")
+                              : qputenv("SPEECHER_TEST_CLAUDE_EXECUTABLE", previous);
+        });
+        qputenv("SPEECHER_TEST_CLAUDE_EXECUTABLE", QFile::encodeName(cli));
+        AppSettings settings;
+        settings.accounts.claudeCredentialsPath = dir.filePath(QStringLiteral("credentials.json"));
+        QVERIFY(writeJsonCredentials(settings.accounts.claudeCredentialsPath, QStringLiteral("voice-only"),
+                                     QDateTime::currentDateTimeUtc().addSecs(3600)));
+        QVERIFY(!writeFakeClaudeScript(cli, QStringLiteral(R"(echo '{"loggedIn":false}'
+exit 1
+)")).isEmpty());
+        QCOMPARE(checkSignIn(SignInService::Anthropic, settings, nullptr).state, SignInState::Missing);
+        QVERIFY(!writeFakeClaudeScript(cli, QStringLiteral(R"([ "$*" = "--safe-mode auth status --json" ] || exit 1
+echo '{"loggedIn":true}'
+)")).isEmpty());
+        QCOMPARE(renewSignIn(SignInService::Anthropic, settings, nullptr).state, SignInState::SignedIn);
+    }
+#endif
 
     // Automatic says which sign-in it found, so Accounts can name it; a mode
     // that names its own source says none.
@@ -1586,8 +1633,8 @@ private slots:
         QVERIFY(check.source.isEmpty());
     }
 
-    // "Sign in again" on CLI Proxy API renews the account OpenAI and
-    // Anthropic each chose and no other, since each renewal rotates tokens.
+    // "Sign in again" on CLI Proxy API renews the account Codex dictation
+    // and Claude Voice each chose, since each renewal rotates tokens.
     // An account with no refresh token stays expired and says why.
     void renewingRenewsOnlyTheChosenAccounts()
     {
@@ -1606,6 +1653,7 @@ private slots:
         AppSettings settings;
         settings.accounts.cliproxyOauthDir = dir.path();
         settings.accounts.openAiCliproxyAccount = chosen;
+        settings.accounts.codexSpeechAuthMode = CodexSpeechAuthMode::Cliproxy;
 
         QCOMPARE(renewSignIn(SignInService::CliProxy, settings, nullptr).state, SignInState::SignedIn);
         QCOMPARE(server.requests.size(), 1);
@@ -1623,9 +1671,8 @@ private slots:
         settings.accounts.anthropicAuthMode = AnthropicAuthMode::Cliproxy;
         settings.accounts.anthropicCliproxyAccount = claude;
         const SignInCheck anthropic = renewSignIn(SignInService::Anthropic, settings, nullptr);
-        QCOMPARE(anthropic.state, SignInState::Expired);
-        QCOMPARE(anthropic.detail, QStringLiteral("CLI Proxy API account claude-a@example.com.json has no refresh "
-                                                  "token; sign in again through CLI Proxy API"));
+        QCOMPARE(anthropic.state, SignInState::Missing);
+        QVERIFY(anthropic.detail.contains(QStringLiteral("speech only")));
     }
 
 };

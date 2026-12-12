@@ -298,6 +298,34 @@ private slots:
 
     // Automatic leaves the language to the service: no field, or the value
     // the service needs to detect it.
+    void astraPostsEachRecordingUtteranceOnceAndInOrder()
+    {
+        const QString service = QStringLiteral("openai-api");
+        FakeServer server;
+        for (const QByteArray &word : {QByteArray("Hello"), QByteArray("world")}) {
+            server.route("POST /v1/responses", httpResponse("200 OK", "text/event-stream",
+                "event: response.output_text.delta\ndata: {\"delta\":\"" + word
+                + "\"}\n\nevent: response.completed\ndata: {}\n\n"));
+        }
+        SpeechSettings speech = cloudSettings(service, server.origin());
+        speech.services.choice(service).model = QStringLiteral("gpt-6.3-astra");
+        CloudSpeechTranscriber transcriber(*findCloudSpeechService(service));
+        QSignalSpy words(&transcriber, &SpeechTranscriber::finalTranscript);
+        QSignalSpy done(&transcriber, &SpeechTranscriber::attemptCompleted);
+        transcriber.startAttempt(1, speech, {.cutIntoUtterances = true});
+        for (int i = 0; i < 2; ++i) {
+            transcriber.beginUtterance(1);
+            transcriber.sendAudio(1, QByteArray(640, char(i)));
+            transcriber.endUtterance(1);
+        }
+        transcriber.finishInput(1);
+        QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 3000);
+        QCOMPARE(server.requests.size(), 2);
+        QCOMPARE(words.size(), 2);
+        QCOMPARE(words.first().last().toString(), QStringLiteral("Hello"));
+        QCOMPARE(words.last().last().toString(), QStringLiteral("world"));
+    }
+
     void automaticLeavesTheLanguageToTheService_data()
     {
         QTest::addColumn<QString>("id");

@@ -79,6 +79,12 @@ quint64 SpeechAttempts::currentId() const
     return m_id;
 }
 
+void SpeechAttempts::setCleanup(std::optional<SpeechCleanup> cleanup)
+{
+    m_cleanup = std::move(cleanup);
+    m_cleanedUp = false;
+}
+
 bool SpeechAttempts::startAttempt(const SpeechSettings &speech, const SpeechAttemptOptions &options)
 {
     m_attemptConnected = false;
@@ -86,7 +92,15 @@ bool SpeechAttempts::startAttempt(const SpeechSettings &speech, const SpeechAtte
     ++m_providerAttempts;
     m_policy.attemptStarted();
     const quint64 attemptId = ++m_id;
-    m_transcriber->startAttempt(attemptId, speech, options);
+    SpeechAttemptOptions request = options;
+    // One-pass cleanup can only cover the words this attempt hears.
+    if (m_cleanup && (m_cleanedUp || m_transcript->isEmpty())
+        && usesAstraSpeech(speech.services, speech.services.main())) {
+        request.cleanup = m_cleanup;
+        request.cleanup->context.spokenLanguage = speech.language;
+    }
+    m_cleanedUp = request.cleanup.has_value();
+    m_transcriber->startAttempt(attemptId, speech, request);
     // A provider that failed inside the call may have handed over to one
     // that opened its own attempt, partial, language and all.
     if (attemptId != m_id) {

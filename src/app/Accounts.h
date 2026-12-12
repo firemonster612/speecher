@@ -22,7 +22,8 @@ class SettingsStore;
 // CLI Proxy API's account files, and which secrets are saved. Checks and
 // secret reads run on workers, so the keyring and credential files never
 // block the GUI thread; what a check definitely finds of a provider's sign-in
-// is noted in ProviderAvailability. Nothing is read until start().
+// is noted in ProviderAvailability. Account checks begin at start().
+// Codex speech readiness follows saved changes to its credentials.
 class Accounts final : public QObject {
     Q_OBJECT
 
@@ -126,7 +127,7 @@ private:
     // Shows on the secret's row what a write no field asked for, or one that
     // replaced a field's, left in storage, checking no sign-in again.
     void noteOtherWrite(SecretStore::Secret secret, bool cleared, bool stored, const QString &error);
-    void settingsSaved();
+    void settingsSaved(const AppSettings &previous);
 
     SettingsStore &m_settings;
     ProviderAvailability &m_availability;

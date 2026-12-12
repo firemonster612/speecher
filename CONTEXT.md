@@ -137,11 +137,11 @@ The first Stable Release in which a setting appears, used to include that settin
 _Avoid_: Added version, introduced version
 
 **CLI Proxy API Account**:
-One OAuth login (claude or codex) stored as a JSON file in CLI Proxy API's auth directory: CLI Proxy API is one way to sign in to ChatGPT or to Claude (Sign in with, in that service's panel on Models). Claude's sign-in covers Claude Voice dictation and Claude refinement, ChatGPT's covers Codex dictation and ChatGPT refinement. CLI Proxy API owns and refreshes these files; Speecher may also refresh an expired account and writes rotated tokens back while holding the account's adjacent lock file. The directory is auto-detected (`~/.cli-proxy-api`, then `~/.local/share/cliproxy-api/oauth`; override with `cliproxy/oauthDir`). On machines that don't host CLI Proxy API, set its server URL and API key in CLI Proxy API's panel on Models instead: refinement then goes through the proxy's own `/v1/messages` and `/v1/responses` endpoints and the server routes accounts itself (speech still needs the local files, since its websockets connect to the vendors directly).
+One OAuth login (claude or codex) stored as a JSON file in CLI Proxy API's auth directory. Codex dictation and Claude Voice use the selected local account file. Cleanup through a CLI Proxy API server uses the server URL and API key. Without a server, ChatGPT cleanup shares the browser sign-in used for GPT-6.3 Astra speech. Claude Code handles its own sign-in for local cleanup.
 _Avoid_: Proxy token, cliproxy key
 
 **Service**:
-Something that turns speech into text or cleans text up: ChatGPT, Claude, Quick cleanup, This computer (a Local Model for speech, a Local Runner for refinement), a Cloud Speech Service, or one of Your servers. Services that need an account or connection are set up in their panel on the Models page.
+Something that turns speech into text or cleans text up: ChatGPT, Codex dictation, Claude, Quick cleanup, This computer (a Local Model for speech, a Local Runner for refinement), a Cloud Speech Service, or one of Your servers. Services that need an account or connection are set up in their panel on the Models page.
 _Avoid_: Provider (in the UI), backend, engine
 
 **Service Order**:

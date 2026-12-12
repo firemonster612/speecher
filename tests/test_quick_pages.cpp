@@ -1129,7 +1129,7 @@ private slots:
                               main->setProperty("captureWidth", 1440);
                           }});
             steps.append({QStringLiteral("models narrow window"), [main] { main->setProperty("captureWidth", 900); }});
-            for (const char *group : {"chatgpt", "claude", "computer", "servers", "cliproxy"}) {
+            for (const char *group : {"chatgpt", "claude", "computer", "codex", "servers", "cliproxy"}) {
                 steps.append({QStringLiteral("models panel ") + QLatin1String(group), [main, navigation, group] {
                                   QVERIFY(openServicePanel(main, navigation, QLatin1String(group)));
                               }});
@@ -1292,7 +1292,7 @@ private slots:
     }
 
     // A later speech service on This computer or Your server shows the
-    // language it listens for in its panel, as ChatGPT and Claude do.
+    // language it listens for in its panel, as Codex dictation and Claude do.
     void eachLaterServiceListensForItsLanguageInItsPanel_data()
     {
         QTest::addColumn<QString>("service");
@@ -1447,7 +1447,7 @@ private slots:
                  QTest::keyClick(main, Qt::Key_Down);
                  QTest::keyClick(main, Qt::Key_Return);
              }},
-            {QStringLiteral("follow ChatGPT's count of languages"), [&] {
+            {QStringLiteral("follow Codex's count of languages"), [&] {
                  QTRY_VERIFY(!popover->property("opened").toBool());
                  QCOMPARE(language(), QStringLiteral("fo"));
                  QCOMPARE(picker->property("currentId").toString(), QStringLiteral("fo"));
@@ -1460,7 +1460,7 @@ private slots:
                  QCOMPARE(codexLanguages->property("link").toString(), QStringLiteral("67 languages"));
                  QVERIFY(QMetaObject::invokeMethod(codexLanguages, "activated"));
              }},
-            {QStringLiteral("only ChatGPT's languages"), [&] {
+            {QStringLiteral("only Codex's languages"), [&] {
                  QTRY_VERIFY(serviceLanguages->property("opened").toBool());
                  auto *codexRows = serviceLanguages->findChild<QObject *>(QStringLiteral("languageRows"));
                  QVERIFY(codexRows);
@@ -2035,7 +2035,8 @@ private slots:
         navigation->closeDialog();
         letSettle();
 
-        for (const QString &service : {QStringLiteral("codex"), QStringLiteral("claude"), QStringLiteral("local"), QStringLiteral("endpoint")}) {
+        for (const QString &service : {QStringLiteral("codex"), QStringLiteral("chatgpt-astra"), QStringLiteral("claude"),
+                                       QStringLiteral("local"), QStringLiteral("endpoint")}) {
             QMetaObject::invokeMethod(sheet, "openFor", Q_ARG(QVariant, QStringLiteral("speech")), Q_ARG(QVariant, service));
             letSettle();
             const QRectF box(sheet->property("x").toReal(), sheet->property("y").toReal(), sheet->property("width").toReal(),
@@ -3321,6 +3322,243 @@ private slots:
         QTRY_VERIFY(opener->hasActiveFocus());
     }
 
+    void astraSpeedDependsOnTheJobAndSignIn()
+    {
+        const QString astra = QStringLiteral("gpt-6.3-astra");
+        const QString plan = QStringLiteral("chatgpt-astra");
+        const QString speech = QStringLiteral("openai-api");
+        const QString cleanup = QStringLiteral("openai");
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("speechServices"),
+                     QVariantList{QVariantMap{{QStringLiteral("service"), plan}},
+                                  QVariantMap{{QStringLiteral("service"), speech}, {QStringLiteral("model"), astra}}});
+        settings.set(QStringLiteral("refinementServices"),
+                     QVariantList{QVariantMap{{QStringLiteral("service"), cleanup}, {QStringLiteral("model"), astra},
+                                              {QStringLiteral("effort"), QStringLiteral("none")}, {QStringLiteral("speed"), QStringLiteral("fast")}}});
+        settings.set(QStringLiteral("openAiAuthMode"), QStringLiteral("env"));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        const auto options = [](QQuickItem *select) {
+            QStringList ids;
+            for (const QVariant &option : select->property("options").value<QJSValue>().toVariant().toList()) {
+                ids << option.toMap().value(QStringLiteral("id")).toString();
+            }
+            return ids;
+        };
+        const QStringList speeds{QStringLiteral("standard"), QStringLiteral("fast")};
+
+        QQuickItem *panel = openServicePanel(main, navigation, QStringLiteral("chatgpt"));
+        QVERIFY(panel);
+        QCOMPARE(panel->property("title").toString(), QStringLiteral("ChatGPT"));
+        QVERIFY(!findItem(main->contentItem(), QStringLiteral("groupHeading_chatgpt-astra")));
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = findItem(main->contentItem(), QStringLiteral("modelRow_model:speech/chatgpt-astra"))));
+        const QJSValue entry = row->property("entry").value<QJSValue>();
+        QCOMPARE(entry.property(QStringLiteral("name")).toString(), QStringLiteral("GPT-6.3 Astra"));
+        QCOMPARE(entry.property(QStringLiteral("model")).toString(), QString());
+        const QString note = entry.property(QStringLiteral("note")).toString();
+        QVERIFY(note.contains(QStringLiteral("One sign-in for Astra speech and text cleanup")));
+        QVERIFY(note.contains(QStringLiteral("one pass")));
+        QVERIFY(!note.contains(QStringLiteral("2×")));
+        QVERIFY(note.contains(QStringLiteral("after you stop")));
+        QCOMPARE(row->property("groupLabel").toString(), QStringLiteral("ChatGPT"));
+        QQuickItem *api = nullptr;
+        QTRY_VERIFY((api = findItem(main->contentItem(), QStringLiteral("modelRow_model:speech/openai-api/") + astra)));
+        QVERIFY(api->property("entry").value<QJSValue>().property(QStringLiteral("note")).toString().contains(QStringLiteral("2×")));
+        QTRY_VERIFY(findItem(panel, QStringLiteral("chatGptContinue")));
+        QVERIFY(!findItem(panel, QStringLiteral("astraContinue")));
+        QVERIFY(!schemaRow(panel, QStringLiteral("codexFinalRetranscribe")));
+        QVERIFY(findItem(panel, QStringLiteral("serviceEffort_openai")));
+        QCOMPARE(settings.values().value(QStringLiteral("openAiAuthMode")).toString(), QStringLiteral("env"));
+        QVERIFY(!findItem(panel, QStringLiteral("cloudKeyField")));
+        QQuickItem *speed = nullptr;
+        QTRY_VERIFY((speed = findItem(panel, QStringLiteral("serviceSpeed_chatgpt-astra"))) && speed->isVisible());
+        QQuickItem *speechChoices = findItem(panel, QStringLiteral("jobChoices_speech"));
+        QVERIFY(speechChoices);
+        QQuickItem *model = findItem(speechChoices, QStringLiteral("serviceModel"));
+        QVERIFY(!model || !model->isVisible());
+        QCOMPARE(options(speed), speeds);
+        QCOMPARE(speed->property("currentId").toString(), QStringLiteral("standard"));
+        QVERIFY(QMetaObject::invokeMethod(speed, "chosen", Q_ARG(QString, QStringLiteral("fast"))));
+        QTRY_COMPARE(controller.settings()->snapshot().speech.services.choice(plan).speed, QStringLiteral("fast"));
+        QVERIFY(controller.settings()->snapshot().speech.services.choice(plan).model.isEmpty());
+
+        panel = openServicePanel(main, navigation, speech);
+        QVERIFY(panel);
+        QTRY_VERIFY((speed = findItem(panel, QStringLiteral("serviceSpeed_openai-api"))) && speed->isVisible());
+        QCOMPARE(options(speed), speeds);
+        QCOMPARE(speed->property("currentId").toString(), QStringLiteral("standard"));
+        QVERIFY(QMetaObject::invokeMethod(speed, "chosen", Q_ARG(QString, QStringLiteral("fast"))));
+        QTRY_COMPARE(controller.settings()->snapshot().speech.services.choice(speech).speed, QStringLiteral("fast"));
+
+        panel = openServicePanel(main, navigation, QStringLiteral("chatgpt"));
+        QVERIFY(panel);
+        // A public API key runs only Standard, so no speed is offered.
+        QTRY_VERIFY((speed = findItem(panel, QStringLiteral("serviceSpeed_openai"))) && !speed->isVisible());
+        QQuickItem *effort = findItem(panel, QStringLiteral("serviceEffort_openai"));
+        QVERIFY(effort);
+        QCOMPARE(effort->property("currentId").toString(), QStringLiteral("low"));
+        QVERIFY(!options(effort).contains(QStringLiteral("none")));
+        // What is shown is never saved over the stored choice.
+        const auto stored = controller.settings()->snapshot().refinement.services.choice(cleanup);
+        QCOMPARE(stored.speed, QStringLiteral("fast"));
+        QCOMPARE(stored.effort, QStringLiteral("none"));
+
+        // Switching away from a public API key restores the plan's speed.
+        settings.set(QStringLiteral("openAiAuthMode"), QStringLiteral("chatgpt"));
+        QTRY_VERIFY(speed->isVisible());
+        QCOMPARE(options(speed), speeds);
+        QCOMPARE(speed->property("currentId").toString(), QStringLiteral("fast"));
+        QQuickItem *signIn = findItem(panel, QStringLiteral("chatGptContinue"));
+        QVERIFY(signIn);
+        QTRY_VERIFY(signIn->isVisible());
+        QCOMPARE(signIn->property("text").toString(), QStringLiteral("Continue with ChatGPT"));
+    }
+
+    void setupAddsChatGptWithTheSharedSignIn()
+    {
+        const QString plan = QStringLiteral("chatgpt-astra");
+        ApplicationController controller(true);
+        QuickSettings(&controller).set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("codex")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showSetupAssistant(SetupAssistantPage::All);
+        QQuickWindow *setup = openWindow("SetupAssistant");
+        QVERIFY(setup && QTest::qWaitForWindowExposed(setup));
+        QObject *choices = setup->findChild<QObject *>(QStringLiteral("setupChoices"));
+        QVERIFY(choices);
+        QVERIFY(QMetaObject::invokeMethod(choices, "goTo", Q_ARG(QString, QStringLiteral("transcription"))));
+        QQuickItem *add = nullptr;
+        QTRY_VERIFY((add = findItem(setup->contentItem(), QStringLiteral("speechServiceOrderAdd"))) && add->isVisible());
+        const QVariantList offered = add->property("options").value<QJSValue>().toVariant().toList();
+        QVERIFY(std::any_of(offered.cbegin(), offered.cend(), [&plan](const QVariant &entry) {
+            const QVariantMap option = entry.toMap();
+            return option.value(QStringLiteral("id")).toString() == plan
+                && option.value(QStringLiteral("label")).toString() == QStringLiteral("ChatGPT")
+                && option.value(QStringLiteral("help")).toString().contains(QStringLiteral("GPT-6.3 Astra"));
+        }));
+        QVERIFY(QMetaObject::invokeMethod(add, "chosen", Q_ARG(QString, plan)));
+        QQuickItem *order = findItem(setup->contentItem(), QStringLiteral("speechServiceOrder"));
+        QVERIFY(order);
+        auto *settings = qmlEngine(setup)->singletonInstance<QuickSettings *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Settings"));
+        QVERIFY(settings);
+        QTRY_COMPARE(test::servicesOf(settings->values().value(QStringLiteral("speechServices"))), (QStringList{QStringLiteral("codex"), plan}));
+        QObject *sheet = order->parentItem()->findChild<QObject *>(QStringLiteral("fixSheet"));
+        QVERIFY(sheet);
+        QTRY_VERIFY(sheet->property("opened").toBool());
+        QCOMPARE(sheet->property("serviceId").toString(), plan);
+        auto *content = sheet->property("contentItem").value<QQuickItem *>();
+        QVERIFY(content);
+        QCOMPARE(sheet->property("card").toString(), QStringLiteral("chatgpt"));
+        QQuickItem *signIn = findItem(content, QStringLiteral("chatGptContinue"));
+        QVERIFY(signIn && signIn->isVisible());
+        QTRY_COMPARE(signIn->property("text").toString(), QStringLiteral("Continue with ChatGPT"));
+        QVERIFY(!findItem(content, QStringLiteral("astraContinue")));
+        QVERIFY(!findItem(content, QStringLiteral("cloudKeyField")));
+    }
+
+    void chatGptAstraAppliesWritingInOnePass()
+    {
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("chatgpt-astra")}));
+        settings.set(QStringLiteral("refinementServices"), test::serviceOrder({QStringLiteral("openai")}));
+        settings.set(QStringLiteral("refinementEnabled"), true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        navigation->goToRow(QStringLiteral("writing"), QStringLiteral("profile:work"));
+        QQuickItem *editor = nullptr;
+        QTRY_VERIFY((editor = findItem(main->contentItem(), QStringLiteral("profileEditor"))));
+        const auto onePass = [editor] { return editor->property("pipeline").toString().contains(QStringLiteral("skips the cleanup service")); };
+        QTRY_VERIFY(onePass());
+        settings.set(QStringLiteral("refinementEnabled"), false);
+        QTRY_VERIFY(!onePass());
+        settings.set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("codex")}));
+        settings.set(QStringLiteral("refinementEnabled"), true);
+        QTRY_VERIFY(!editor->property("astra").toBool());
+        QVERIFY(!onePass());
+    }
+
+    void chatGptSpeechAndCleanupShareOneSignIn()
+    {
+        ApplicationController controller(true);
+        QuickSettings(&controller).set(QStringLiteral("openAiAuthMode"), QStringLiteral("chatgpt"));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        QObject *sheet = main->findChild<QObject *>(QStringLiteral("fixSheet"));
+        QVERIFY(sheet);
+        for (const auto &[job, service] : {std::pair{QStringLiteral("speech"), QStringLiteral("chatgpt-astra")},
+                                           std::pair{QStringLiteral("refinement"), QStringLiteral("openai")}}) {
+            QVERIFY(QMetaObject::invokeMethod(sheet, "openFor", Q_ARG(QVariant, job), Q_ARG(QVariant, service)));
+            QTRY_VERIFY(sheet->property("opened").toBool());
+            QCOMPARE(sheet->property("card").toString(), QStringLiteral("chatgpt"));
+            auto *content = sheet->property("contentItem").value<QQuickItem *>();
+            QVERIFY(content);
+            QQuickItem *signIn = findItem(content, QStringLiteral("chatGptContinue"));
+            QVERIFY(signIn && signIn->isVisible());
+            QCOMPARE(signIn->property("text").toString(), QStringLiteral("Continue with ChatGPT"));
+            QVERIFY(!findItem(content, QStringLiteral("astraContinue")));
+            QVERIFY(!findItem(content, QStringLiteral("codexStatus")));
+            QVERIFY(QMetaObject::invokeMethod(sheet, "close"));
+            QTRY_VERIFY(!sheet->property("visible").toBool());
+        }
+
+        auto *search = main->findChild<QObject *>(QStringLiteral("searchPalette"));
+        QVERIFY(search && QMetaObject::invokeMethod(search, "open"));
+        const auto results = searchResults(search, QStringLiteral("chatgpt"));
+        QVERIFY(results.contains(std::pair{QStringLiteral("service:chatgpt"), QStringLiteral("Models")}));
+        QVERIFY(!results.contains(std::pair{QStringLiteral("service:chatgpt-astra"), QStringLiteral("Models")}));
+        QVERIFY(!results.contains(std::pair{QStringLiteral("service:codex"), QStringLiteral("Models")}));
+        QVERIFY(searchResults(search, QStringLiteral("astra"))
+                    .contains(std::pair{QStringLiteral("model:speech/chatgpt-astra"), QStringLiteral("Models, ChatGPT")}));
+    }
+
+    void codexDictationStreamsWithoutASpeecherLogin()
+    {
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("codex")}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        QVERIFY(navigation);
+        QQuickItem *panel = openServicePanel(main, navigation, QStringLiteral("codex"));
+        QVERIFY(panel);
+        QCOMPARE(panel->property("title").toString(), QStringLiteral("Codex dictation"));
+        QTRY_VERIFY(findItem(panel, QStringLiteral("codexStatus")));
+        QVERIFY(schemaRow(panel, QStringLiteral("codexFinalRetranscribe")));
+        QVERIFY(!findItem(panel, QStringLiteral("chatGptContinue")));
+        QQuickItem *row = findItem(main->contentItem(), QStringLiteral("modelRow_model:speech/codex"));
+        QVERIFY(row);
+        const QJSValue entry = row->property("entry").value<QJSValue>();
+        QCOMPARE(entry.property(QStringLiteral("name")).toString(), QStringLiteral("GPT Live Transcribe"));
+        QVERIFY(entry.property(QStringLiteral("note")).toString().contains(QStringLiteral("Streams")));
+
+        navigation->go(QStringLiteral("popup"));
+        QQuickItem *live = nullptr;
+        QTRY_VERIFY((live = schemaRow(main, QStringLiteral("showLiveText"))));
+        QVERIFY(live->property("note").toString().contains(QStringLiteral("as they are heard")));
+        settings.set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("chatgpt-astra")}));
+        QTRY_VERIFY(live->property("note").toString().contains(QStringLiteral("ChatGPT sends its text after you stop")));
+    }
+
     // ChatGPT's panel shows the API key row only while the OpenAI auth mode is the
     // key saved in Speecher.
     void accountsShowsTheApiKeyRowForItsAuthMode()
@@ -3338,17 +3576,19 @@ private slots:
         QQuickItem *row = nullptr;
         QTRY_VERIFY((row = findItem(panel, QStringLiteral("openAiApiKeyRow"))));
         QVERIFY(!row->property("shown").toBool());
+        navigation->goToRow(QStringLiteral("models"), QStringLiteral("openAiApiKey"));
+        QQuickItem *mode = nullptr;
+        QTRY_VERIFY((mode = schemaRow(panel, QStringLiteral("openAiAuthMode"))) && mode->isVisible());
+        QTRY_COMPARE(navigation->pendingRow(), QString());
+        row = findItem(panel, QStringLiteral("openAiApiKeyRow"));
+        QVERIFY(row && !row->property("shown").toBool());
         QuickSettings(&controller).set(QStringLiteral("openAiAuthMode"), QStringLiteral("settings"));
         QTRY_VERIFY(row->property("shown").toBool());
         QuickSettings(&controller).set(QStringLiteral("openAiAuthMode"), QStringLiteral("cliproxy"));
         QTRY_VERIFY(!row->property("shown").toBool());
     }
 
-    // CLI Proxy API is a way to sign in to ChatGPT or Claude: the card that
-    // signs in through it chooses its account, and the directory and server
-    // both share show under it, never in the card; CLI Proxy API's own panel
-    // holds them too.
-    void cliProxyRowsShowOnceForBothServices()
+    void codexStreamingSourceHasItsOwnPanel()
     {
         ApplicationController controller(true);
         TrayIcon tray(&controller);
@@ -3364,19 +3604,29 @@ private slots:
         QTRY_VERIFY((card = findItem(panel, QStringLiteral("chatgptSignIn"))));
         QQuickItem *shared = findItem(panel, QStringLiteral("signInCliproxy"));
         QVERIFY(shared);
-        QQuickItem *account = schemaRow(card, QStringLiteral("openAiCliproxyAccount"));
-        QVERIFY(account);
-        QVERIFY(!account->property("shown").toBool());
+        QVERIFY(!schemaRow(card, QStringLiteral("openAiCliproxyAccount")));
+        QVERIFY(!schemaRow(card, QStringLiteral("codexSpeechAuthMode")));
         QVERIFY(!shared->parentItem()->parentItem()->property("open").toBool());
 
-        QuickSettings(&controller).set(QStringLiteral("openAiAuthMode"), QStringLiteral("cliproxy"));
-        QTRY_VERIFY(account->property("shown").toBool());
-        QVERIFY(shared->parentItem()->parentItem()->property("open").toBool());
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("openAiAuthMode"), QStringLiteral("cliproxy"));
+        QTRY_VERIFY(shared->parentItem()->parentItem()->property("open").toBool());
         QVERIFY(schemaRow(shared, QStringLiteral("cliproxyOauthDir")));
         QVERIFY(schemaRow(shared, QStringLiteral("cliproxyBaseUrl")));
-        // The card has no copy of them.
         QVERIFY(!schemaRow(card, QStringLiteral("cliproxyOauthDir")));
         QVERIFY(!schemaRow(card, QStringLiteral("cliproxyBaseUrl")));
+
+        panel = openServicePanel(main, navigation, QStringLiteral("codex"));
+        QVERIFY(panel);
+        QQuickItem *account = nullptr;
+        QTRY_VERIFY((account = schemaRow(panel, QStringLiteral("openAiCliproxyAccount"))));
+        QVERIFY(schemaRow(panel, QStringLiteral("codexSpeechAuthMode")));
+        QVERIFY(!account->property("shown").toBool());
+        settings.set(QStringLiteral("codexSpeechAuthMode"), QStringLiteral("cliproxy"));
+        QTRY_VERIFY(account->property("shown").toBool());
+        QCOMPARE(settings.values().value(QStringLiteral("openAiAuthMode")).toString(), QStringLiteral("cliproxy"));
+        settings.set(QStringLiteral("openAiAuthMode"), QStringLiteral("chatgpt"));
+        QVERIFY(account->property("shown").toBool());
 
         panel = openServicePanel(main, navigation, QStringLiteral("cliproxy"));
         QVERIFY(panel);
@@ -4667,20 +4917,15 @@ private slots:
         QTRY_COMPARE(navigation->returnTo(), QString());
     }
 
-    // While ChatGPT's Sign in with stays on Automatic, its row says which
+    // While text cleanup stays on Automatic, its row says which
     // source Automatic's check found.
     void signInNamesWhatAutomaticFound()
     {
-        // No Codex sign-in, so Automatic finds the environment's key.
-        QTemporaryDir codexHome;
-        QVERIFY(codexHome.isValid());
-        const QByteArray oldCodexPath = qgetenv("SPEECHER_TEST_CODEX_AUTH_PATH");
+        // Without a ChatGPT profile, Automatic finds the environment's key.
         const QByteArray oldKey = qgetenv("OPENAI_API_KEY");
         const auto restore = qScopeGuard([&] {
-            oldCodexPath.isNull() ? qunsetenv("SPEECHER_TEST_CODEX_AUTH_PATH") : qputenv("SPEECHER_TEST_CODEX_AUTH_PATH", oldCodexPath);
             oldKey.isNull() ? qunsetenv("OPENAI_API_KEY") : qputenv("OPENAI_API_KEY", oldKey);
         });
-        qputenv("SPEECHER_TEST_CODEX_AUTH_PATH", QFile::encodeName(codexHome.filePath(QStringLiteral("auth.json"))));
         qputenv("OPENAI_API_KEY", "sk-test");
 
         ApplicationController controller(true);
@@ -7026,6 +7271,7 @@ private slots:
             ->go(QStringLiteral("recordings"));
         QString help;
         QTRY_VERIFY(!(help = rowHelp(main->contentItem(), QStringLiteral(" can record calls."))).isEmpty());
+        QVERIFY2(help.count(QLatin1String("Codex dictation")) == 1, qPrintable(help));
         QVERIFY2(help.count(QLatin1String("ChatGPT")) == 1, qPrintable(help));
     }
 
@@ -7126,6 +7372,8 @@ private slots:
     void searchOffersHistoryWhileItKeepsText()
     {
         ApplicationController controller(true);
+        // Existing text stays searchable even after switching to stats.
+        controller.history()->clear({}, {}, true);
         TrayIcon tray(&controller);
         QuickFrontEnd ui(&controller, &tray);
         ui.showMainWindow();
@@ -8098,7 +8346,7 @@ private slots:
             page = page->parentItem();
         }
         QVERIFY(page);
-        // The row up from the foot, so the page can scroll down under it.
+        // Bring the Codex menu into view. It can be near the end of the catalog.
         if (centre(more).y() > main->height() * 0.6) {
             page->setProperty("contentY", contentY(page) + centre(more).y() - main->height() * 0.4);
             letSettle();
@@ -8109,8 +8357,9 @@ private slots:
         QVERIFY(menu);
         QTRY_VERIFY(menu->property("opened").toBool());
         const qreal before = contentY(page);
-        wheelAt(main, page->mapToScene(QPointF(page->width() * 0.1, page->height() * 0.5)), 2);
-        QVERIFY(contentY(page) != before);
+        const bool scrollUp = before > page->property("originY").toReal() + 1;
+        wheelAt(main, page->mapToScene(QPointF(page->width() * 0.1, page->height() * 0.5)), scrollUp ? -2 : 2);
+        QVERIFY(scrollUp ? contentY(page) < before : contentY(page) > before);
         QTRY_VERIFY2(!menu->property("opened").toBool(), "the model's menu rode on with its row");
 
         // A choice in This computer's panel, in a window short enough that
@@ -9394,7 +9643,7 @@ private slots:
         QList<QPointer<test::FakeSpeechTranscriber>> streams;
         bool connects = false;
         controller.providerRegistry()->registerSpeechProvider(
-            {QStringLiteral("codex"), QStringLiteral("ChatGPT")}, [&streams, &connects](QObject *parent) {
+            {QStringLiteral("codex"), QStringLiteral("Codex dictation")}, [&streams, &connects](QObject *parent) {
                 auto *codex = new test::FakeSpeechTranscriber(parent);
                 codex->providerId = QStringLiteral("codex");
                 codex->streamsFinals = true;
@@ -9567,7 +9816,7 @@ private slots:
         const auto forget = qScopeGuard([&controller] { forgetRecordings(controller); });
         QPointer<test::FakeSpeechTranscriber> stream;
         controller.providerRegistry()->registerSpeechProvider(
-            {QStringLiteral("codex"), QStringLiteral("ChatGPT")}, [&stream](QObject *parent) {
+            {QStringLiteral("codex"), QStringLiteral("Codex dictation")}, [&stream](QObject *parent) {
                 stream = new test::FakeSpeechTranscriber(parent);
                 stream->providerId = QStringLiteral("codex");
                 stream->streamsFinals = true;

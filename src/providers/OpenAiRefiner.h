@@ -1,18 +1,20 @@
 #pragma once
 
+#include <QJsonValue>
+#include <QStringList>
 #include <QUrl>
 
 #include "providers/StreamingRefinement.h"
-
-#include <QStringList>
 
 namespace speecher {
 
 // api.openai.com bills the priority tier at a higher per-token rate.
 bool isPublicOpenAiApi(const QUrl &endpoint);
+QString openAiReasoningEffort(const QString &effort, const QString &model);
 
-
+struct OpenAiAuth;
 struct RefinementContext;
+struct ServiceChoice;
 
 class OpenAiRefiner : public QObject {
     Q_OBJECT
@@ -35,6 +37,14 @@ public:
                 const QString &speed,
                 const QString &refinementStyle,
                 const RefinementContext &context);
+    void transcribe(const QByteArray &pcm,
+                    const QString &language,
+                    const QStringList &vocabulary,
+                    const OpenAiAuth &auth,
+                    const ServiceChoice &choice,
+                    const QString &refinementStyle,
+                    const RefinementContext &context,
+                    bool cleanUp);
     void cancel();
 
 signals:
@@ -43,6 +53,14 @@ signals:
     void failed(const speecher::ProviderFailure &failure);
 
 private:
+    void startResponses(const OpenAiAuth &auth,
+                        const QString &model,
+                        const QString &effort,
+                        const QString &instructions,
+                        const QJsonValue &content,
+                        const QString &serviceTier,
+                        StreamingRefinement::Input input = StreamingRefinement::Input::Text);
+
     StreamingRefinement m_stream;
 };
 
