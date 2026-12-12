@@ -399,7 +399,7 @@ private slots:
         const QVariantMap corrections = insights.corrections();
         QCOMPARE(corrections.value(QStringLiteral("count")).toInt(), 1);
         const QVariantMap recent = corrections.value(QStringLiteral("recent")).toList().value(0).toMap();
-        QCOMPARE(recent.value(QStringLiteral("heard")).toString(), QStringLiteral("cute"));
+        QVERIFY(recent.value(QStringLiteral("heard")).toString().isEmpty());
         QCOMPARE(recent.value(QStringLiteral("fixed")).toString(), QStringLiteral("Qt"));
     }
 
@@ -661,7 +661,7 @@ private slots:
         auto *action = home->findChild<QObject *>(QStringLiteral("learnedCorrectionsAction"));
         QVERIFY(action);
 
-        QCOMPARE(action->property("text").toString(), QStringLiteral("Review learned corrections"));
+        QCOMPARE(action->property("text").toString(), QStringLiteral("Show in Vocabulary"));
         QVERIFY(QMetaObject::invokeMethod(action, "clicked"));
         QCOMPARE(navigation.current(), QStringLiteral("vocabulary"));
         QCOMPARE(navigation.pendingRow(), QStringLiteral("learnedCorrections"));

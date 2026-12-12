@@ -129,6 +129,47 @@ void AtSpiTargetProvider::focusMatch(const Target &target, QObject *context, std
     });
 }
 
+void AtSpiTargetProvider::observationFocus(const Target &target, QObject *context,
+                                            std::function<void(bool, QRect)> done)
+{
+    if (!target.compositorActive && (!m_snapshot || target.fingerprint != m_snapshot->target().fingerprint
+                                      || !m_snapshot->isFocusedText())) {
+        done(false, {});
+        return;
+    }
+    if (!m_activeWindow) m_activeWindow = std::make_unique<KWinActiveWindow>();
+    m_activeWindow->activeWindowAfterPending([context = QPointer<QObject>(context), target, done](const auto &window) {
+        if (!context) return;
+        if (!window) {
+            done(!target.compositorActive, {});
+            return;
+        }
+        const bool same = !target.compositorWindowId.isEmpty()
+            ? target.compositorWindowId == window->internalId
+            : target.processId == window->processId;
+        done(same, window->geometry);
+    });
+}
+
+void AtSpiTargetProvider::guardObservation(const Target &target, QObject *context,
+                                           std::function<void(QRect)> armed, std::function<void()> invalidated)
+{
+    stopObservationGuard();
+    if (!m_observationGuard) m_observationGuard = std::make_unique<KWinWindowGuard>();
+    auto *guard = m_observationGuard.get();
+    connect(guard, &KWinWindowGuard::armed, context, std::move(armed));
+    connect(guard, &KWinWindowGuard::invalidated, context, std::move(invalidated));
+    guard->start(target.compositorWindowId, target.processId);
+}
+
+void AtSpiTargetProvider::stopObservationGuard()
+{
+    if (!m_observationGuard) return;
+    disconnect(m_observationGuard.get(), &KWinWindowGuard::armed, nullptr, nullptr);
+    disconnect(m_observationGuard.get(), &KWinWindowGuard::invalidated, nullptr, nullptr);
+    m_observationGuard->stop();
+}
+
 bool AtSpiTargetProvider::canInsertText(const Target &target)
 {
     return m_snapshot && m_snapshot->canInsert(target);
@@ -180,11 +221,10 @@ void AtSpiTargetProvider::verifyInsertion(const Target &target,
 }
 
 // Watches the inserted span for the person's own edits, which become
-// corrections, when there is enough text around it to find it again.
+// corrections, including in an initially empty field.
 void AtSpiTargetProvider::observeCorrections(const CorrectionWindow &window)
 {
-    if (!m_correctionObservationEnabled || window.prefix.size() < correctionMinContextChars
-        || window.suffix.size() < correctionMinContextChars) {
+    if (!m_correctionObservationEnabled) {
         return;
     }
     if (!m_correctionObserver) {

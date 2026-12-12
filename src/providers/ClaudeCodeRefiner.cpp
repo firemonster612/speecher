@@ -3,6 +3,7 @@
 #include "core/CliToolDiscovery.h"
 #include "providers/ClaudeCodeEnvironment.h"
 #include "providers/ProviderFailureClassification.h"
+#include "providers/ScreenCorrections.h"
 #include "providers/TranscriptRefinementPrompt.h"
 
 #include <QCoreApplication>
@@ -56,17 +57,19 @@ QStringList claudeCodeArguments(const ServiceChoice &choice)
 QByteArray claudeCodePrompt(const QString &rawTranscript, const QStringList &vocabulary,
                            const RefinementSettings &settings, const RefinementContext &context)
 {
-    QJsonArray content{
-        QJsonObject{
-            {QStringLiteral("type"), QStringLiteral("text")},
-            {QStringLiteral("text"), refinementSystemPrompt(settings.style, context)},
-        },
-        QJsonObject{
+    const bool screenLearning = !context.learningFrames.isEmpty();
+    QJsonArray content = screenLearning
+        ? screenCorrectionContent(rawTranscript, vocabulary, context.learningFrames, ScreenImageFormat::AnthropicMessages)
+        : QJsonArray{QJsonObject{
             {QStringLiteral("type"), QStringLiteral("text")},
             {QStringLiteral("text"), transcriptRefinementUserMessage(rawTranscript, vocabulary, context)},
-        },
-    };
-    if (context.hasScreenshot() && !context.editSelection) {
+        }};
+    content.prepend(QJsonObject{
+        {QStringLiteral("type"), QStringLiteral("text")},
+        {QStringLiteral("text"), screenLearning ? screenCorrectionSystemPrompt()
+                                                : refinementSystemPrompt(settings.style, context)},
+    });
+    if (!screenLearning && context.hasScreenshot() && !context.editSelection) {
         content.append(QJsonObject{
             {QStringLiteral("type"), QStringLiteral("image")},
             {QStringLiteral("source"),
@@ -147,6 +150,7 @@ public:
     QByteArray pendingPrompt;
     QByteArray output;
     bool hasPrompt = false;
+    bool screenLearning = false;
 };
 
 ClaudeCodeRefiner::~ClaudeCodeRefiner()
@@ -181,6 +185,7 @@ void ClaudeCodeRefiner::refine(const QString &rawTranscript,
         return;
     }
     m_process->hasPrompt = true;
+    m_process->screenLearning = !context.learningFrames.isEmpty();
     m_process->pendingPrompt = claudeCodePrompt(rawTranscript, vocabulary, settings, context);
     if (m_process->state() == QProcess::Running) {
         sendPrompt();
@@ -375,7 +380,7 @@ void ClaudeCodeRefiner::handleMessage(const QJsonObject &message)
     const QString eventType = event.value(QStringLiteral("type")).toString();
     if (eventType == QStringLiteral("error")) {
         fail(claudeCodeError(event.value(QStringLiteral("error"))));
-    } else if (eventType == QStringLiteral("content_block_delta")
+    } else if (!m_process->screenLearning && eventType == QStringLiteral("content_block_delta")
                && eventDelta.value(QStringLiteral("type")).toString() == QStringLiteral("text_delta")) {
         const QString text = eventDelta.value(QStringLiteral("text")).toString();
         if (!text.isEmpty()) {

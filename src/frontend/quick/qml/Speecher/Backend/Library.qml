@@ -281,9 +281,9 @@ LibraryLists {
     // A spelling's context, then where it came from: "Our dashboards.
     // Imported.", with nothing said for one you added.
     function entryDetail(entry) {
-        if (entry.learned) return Schema.vocabulary.evidenceText(entry)
         const context = entry.context && !/[.!?]$/.test(entry.context) ? entry.context + "." : entry.context
-        const source = entry.source === "csv" || entry.source === "import" ? "Imported." : entry.source === "learned" ? "Learned from your edits." : ""
+        const source = entry.learned ? Schema.vocabulary.evidenceText(entry)
+                     : entry.source === "csv" || entry.source === "import" ? "Imported." : ""
         return [context, source].filter(s => s).join(" ")
     }
 
@@ -296,7 +296,7 @@ LibraryLists {
         rules: { blank: "Give the rule a name.", taken: "Another of your rules has that name." },
         vocabulary: { blank: "Type the words. A phrase to replace needs a letter or a number.",
                       taken: "That's in the list already, with the same limits.",
-                      incomplete: "A learned correction needs something to write.",
+                      incomplete: "A learned replacement needs something to write.",
                       missing: "It, or an app it's limited to, was removed meanwhile." },
         any: { missing: "It, or something it uses, was deleted meanwhile.", builtIn: "Built-in profiles keep their names.",
                invalid: "Speecher couldn't save this." }

@@ -252,8 +252,11 @@ Page {
                     Behavior on opacity { Ease {} }
                     onClicked: Navigation.goToRow(Schema.row(learned.action.row).page, learned.action.row)
                 }
-                // Learning needs accessibility.
-                AccessibilityNotice { what: Schema.pasting.accessibilityUses.learning; linkText: Schema.pasting.accessibilityLinkAbove }
+                AccessibilityNotice {
+                    shown: Settings.values.correctionLearningControl === "accessibility"
+                    what: Schema.pasting.accessibilityUses.learning
+                    linkText: Schema.pasting.accessibilityLinkAbove
+                }
                 Reveal {
                     width: parent.width
                     open: Insights.corrections.recent.length > 0
@@ -276,7 +279,7 @@ Page {
                                     y: Theme.space3
                                     width: parent.width - x - Theme.space4
                                     spacing: 2
-                                    Txt { width: parent.width; text: correction.modelData.heard; tone: "tertiary"; font.strikeout: true; elide: Text.ElideRight }
+                                    Txt { visible: text.length > 0; width: parent.width; text: correction.modelData.heard; tone: "tertiary"; font.strikeout: true; elide: Text.ElideRight }
                                     Txt { width: parent.width; text: correction.modelData.fixed; tone: "accent"; variant: "label"; elide: Text.ElideRight }
                                 }
                             }

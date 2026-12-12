@@ -118,6 +118,35 @@ private slots:
         QCOMPARE(entry.value(QStringLiteral("speed")).toString(), QStringLiteral("standard"));
     }
 
+    void screenLearningKeepsItsOwnModelAndSwitchesBothLearningFlags()
+    {
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        const QString mode = QStringLiteral("correctionLearningControl");
+        QCOMPARE(settings.values().value(mode).toString(), QStringLiteral("accessibility"));
+        const auto cleanup = settings.shown().refinement.services;
+
+        settings.set(mode, QStringLiteral("screen"));
+        settings.set(QStringLiteral("screenLearningProvider"), QStringLiteral("anthropic"));
+        settings.set(QStringLiteral("screenLearningModel"), QStringLiteral("claude-sonnet-5-5"));
+        settings.set(QStringLiteral("screenLearningEffort"), QStringLiteral("medium"));
+        settings.set(QStringLiteral("screenLearningSeconds"), 45);
+        settings.set(QStringLiteral("screenLearningExcludedApps"), QVariantList{QStringLiteral("org.kde.kate")});
+        const AppSettings saved = SettingsStore().dictationSnapshot();
+        QVERIFY(saved.correctionLearningEnabled && saved.screenLearning.enabled);
+        QCOMPARE(saved.screenLearning.provider, QStringLiteral("anthropic"));
+        QCOMPARE(saved.screenLearning.model, QStringLiteral("claude-sonnet-5-5"));
+        QCOMPARE(saved.screenLearning.effort, QStringLiteral("medium"));
+        QCOMPARE(saved.screenLearning.seconds, 45);
+        QCOMPARE(saved.screenLearning.excludedApps, QStringList{QStringLiteral("org.kde.kate")});
+        QCOMPARE(saved.refinement.services, cleanup);
+
+        settings.set(mode, QStringLiteral("off"));
+        QVERIFY(!settings.shown().correctionLearningEnabled && !settings.shown().screenLearning.enabled);
+        settings.set(mode, QStringLiteral("accessibility"));
+        QVERIFY(settings.shown().correctionLearningEnabled && !settings.shown().screenLearning.enabled);
+    }
+
     void cleanupLevelReadsAndSetsOnlyDefaultLevels()
     {
         ApplicationController controller(true);

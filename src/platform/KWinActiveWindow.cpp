@@ -6,8 +6,10 @@
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDBusServiceWatcher>
 #include <QFile>
 #include <QStandardPaths>
+#include <QUuid>
 
 #include <utility>
 
@@ -15,10 +17,14 @@ namespace speecher {
 
 namespace {
 
-constexpr auto kKWinService = "org.kde.KWin";
+const auto kKWinService = QStringLiteral("org.kde.KWin");
 constexpr auto kScriptingPath = "/Scripting";
 constexpr auto kScriptingInterface = "org.kde.kwin.Scripting";
 constexpr auto kProbeInterface = "org.speecher.WindowProbe";
+constexpr int kScriptLoadTimeoutMs = 500;
+constexpr int kGuardArmTimeoutMs = kScriptLoadTimeoutMs + 250;
+const auto kProbeName = QStringLiteral("speecher-active-window");
+const auto kGuardPath = QStringLiteral("/org/speecher/MonitorGuard");
 
 // One script, both KWin generations: Plasma 6 exposes workspace.activeWindow,
 // Plasma 5 workspace.activeClient. Everything is stringified so D-Bus never has
@@ -40,66 +46,103 @@ QString scriptSource(const QString &service, const QString &path, quint64 probe)
                "  id = w.internalId ? '' + w.internalId : '';\n"
                "  desktop = w.desktopFileName ? '' + w.desktopFileName : '';\n"
                "}\n"
-               "callDBus('%1', '%2', '%3', 'reportWindow', cls, name, cap, pid, id, desktop, '%4');\n")
+               "var g = w && w.frameGeometry;"
+               "var bounds = g ? [g.x, g.y, g.width, g.height].join(',') : '';"
+               "callDBus('%1', '%2', '%3', 'reportWindow', cls, name, cap, pid, id, desktop, bounds, '%4');\n")
         .arg(service, path, QString::fromLatin1(kProbeInterface), QString::number(probe));
+}
+
+QString guardSource(const QString &service, const QString &token)
+{
+    return QStringLiteral(R"JS(
+var w = workspace.activeWindow || workspace.activeClient;
+var activation = workspace.windowActivated || workspace.clientActivated;
+if (w && w.frameGeometry && w.frameGeometryChanged && activation) {
+    var valid = true;
+    function invalidate() {
+        if (!valid) return;
+        valid = false;
+        callDBus('%1', '%2', 'org.speecher.MonitorGuard', 'invalidateGuard', '%3');
+    }
+    w.frameGeometryChanged.connect(invalidate);
+    activation.connect(function (active) {
+        if (active !== w) invalidate();
+    });
+    var g = w.frameGeometry;
+    var id = w.internalId ? '' + w.internalId : '';
+    callDBus('%1', '%2', 'org.speecher.MonitorGuard', 'reportGuard', '%3',
+             [g.x, g.y, g.width, g.height].join(','), id, '' + w.pid);
+}
+)JS").arg(service, kGuardPath, token);
+}
+
+QRect windowGeometry(const QString &geometry)
+{
+    const QStringList bounds = geometry.split(QLatin1Char(','));
+    return QRect(qRound(bounds.value(0).toDouble()), qRound(bounds.value(1).toDouble()),
+                 qRound(bounds.value(2).toDouble()), qRound(bounds.value(3).toDouble()));
 }
 
 bool kwinAvailable()
 {
     QDBusConnectionInterface *iface = QDBusConnection::sessionBus().interface();
-    return iface && iface->isServiceRegistered(QString::fromLatin1(kKWinService));
+    return iface && iface->isServiceRegistered(kKWinService);
 }
 
 // KWin only loads scripts from a file path (there is no loadScriptFromText on
 // the shipping interface), so the templated source is written to a runtime file
 // KWin reads back. Only the private runtime directory will do: a fixed name in
 // a shared one such as /tmp lets another account plant the script KWin runs.
-QString writeScriptFile(const QString &source)
+QString writeScriptFile(const QString &source, const QString &fileName)
 {
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
     if (dir.isEmpty()) {
         return {};
     }
-    const QString path = dir + QStringLiteral("/speecher-kwin-active-window.js");
+    const QString path = dir + u'/' + fileName;
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         return {};
     }
-    file.write(source.toUtf8());
-    file.close();
+    const QByteArray bytes = source.toUtf8();
+    if (file.write(bytes) != bytes.size() || !file.flush()) {
+        file.remove();
+        return {};
+    }
     return path;
 }
 
 // KWin's answer is the script's id, or a negative one when it turned the
 // script down.
-QDBusPendingCall loadKWinScript(const QString &scriptPath)
+QDBusPendingCall loadKWinScript(const QString &scriptPath, const QString &name = kProbeName,
+                                const QString &owner = kKWinService)
 {
     QDBusMessage load = QDBusMessage::createMethodCall(
-        QString::fromLatin1(kKWinService),
+        owner,
         QString::fromLatin1(kScriptingPath),
         QString::fromLatin1(kScriptingInterface),
         QStringLiteral("loadScript"));
-    load.setArguments({scriptPath, QStringLiteral("speecher-active-window")});
-    return QDBusConnection::sessionBus().asyncCall(load, 500);
+    load.setArguments({scriptPath, name});
+    return QDBusConnection::sessionBus().asyncCall(load, kScriptLoadTimeoutMs);
 }
 
-void runKWinScript(int scriptId)
+void runKWinScript(int scriptId, const QString &owner = kKWinService)
 {
     const QString path = QStringLiteral("/Scripting/Script%1").arg(scriptId);
     QDBusMessage run = QDBusMessage::createMethodCall(
-        QString::fromLatin1(kKWinService), path,
+        owner, path,
         QStringLiteral("org.kde.kwin.Script"), QStringLiteral("run"));
     QDBusConnection::sessionBus().call(run, QDBus::NoBlock);
 }
 
-void unloadKWinScript()
+void unloadKWinScript(const QString &name = kProbeName, const QString &owner = kKWinService)
 {
     QDBusMessage unload = QDBusMessage::createMethodCall(
-        QString::fromLatin1(kKWinService),
+        owner,
         QString::fromLatin1(kScriptingPath),
         QString::fromLatin1(kScriptingInterface),
         QStringLiteral("unloadScript"));
-    unload.setArguments({QStringLiteral("speecher-active-window")});
+    unload.setArguments({name});
     QDBusConnection::sessionBus().call(unload, QDBus::NoBlock, 500);
 }
 
@@ -141,6 +184,7 @@ void KWinActiveWindow::reportWindow(const QString &resourceClass,
                                     const QString &processId,
                                     const QString &internalId,
                                     const QString &desktopFileName,
+                                    const QString &geometry,
                                     const QString &probe)
 {
     // A probe that timed out can still report, while the next one waits.
@@ -148,7 +192,8 @@ void KWinActiveWindow::reportWindow(const QString &resourceClass,
         return;
     }
     const KWinWindowInfo window{resourceClass.trimmed(), resourceName.trimmed(), caption.trimmed(),
-                                desktopFileName.trimmed(), internalId.trimmed(), processId.toLongLong()};
+                                desktopFileName.trimmed(), internalId.trimmed(), processId.toLongLong(),
+                                windowGeometry(geometry)};
     // Never report Speecher's own surface: pasting into ourselves is never the
     // intent, and the popup can momentarily read as active on some setups.
     if (window.resourceClass.isEmpty() || window.processId == QCoreApplication::applicationPid()) {
@@ -171,7 +216,8 @@ void KWinActiveWindow::activeWindow(std::function<void(const std::optional<KWinW
 
     const quint64 probe = ++m_probes;
     const QString scriptPath = writeScriptFile(
-        scriptSource(QDBusConnection::sessionBus().baseService(), m_objectPath, probe));
+        scriptSource(QDBusConnection::sessionBus().baseService(), m_objectPath, probe),
+        QStringLiteral("speecher-kwin-active-window.js"));
     if (scriptPath.isEmpty()) {
         answer(std::nullopt);
         return;
@@ -208,6 +254,110 @@ void KWinActiveWindow::answer(const std::optional<KWinWindowInfo> &window)
     for (const auto &done : waiting) {
         done(window);
     }
+}
+
+void KWinActiveWindow::activeWindowAfterPending(std::function<void(const std::optional<KWinWindowInfo> &)> done)
+{
+    if (m_waiting.isEmpty()) {
+        activeWindow(std::move(done));
+        return;
+    }
+    m_waiting << [this, done = std::move(done)](const auto &) { activeWindow(done); };
+}
+
+KWinWindowGuard::KWinWindowGuard(QObject *parent)
+    : QObject(parent)
+{
+    auto *serviceWatcher = new QDBusServiceWatcher(kKWinService, QDBusConnection::sessionBus(),
+                                                   QDBusServiceWatcher::WatchForOwnerChange, this);
+    m_armTimeout.setSingleShot(true);
+    connect(&m_armTimeout, &QTimer::timeout, this, &KWinWindowGuard::invalidate);
+    connect(serviceWatcher, &QDBusServiceWatcher::serviceOwnerChanged, this,
+            [this](const QString &, const QString &oldOwner, const QString &) {
+        if (!m_scriptName.isEmpty() && oldOwner == m_kwinOwner) invalidate();
+    });
+}
+
+KWinWindowGuard::~KWinWindowGuard()
+{
+    stop();
+}
+
+void KWinWindowGuard::start(const QString &windowId, qint64 processId)
+{
+    stop();
+    auto bus = QDBusConnection::sessionBus();
+    m_registered = bus.registerObject(kGuardPath, this, QDBusConnection::ExportScriptableSlots);
+    const auto *iface = bus.interface();
+    m_kwinOwner = iface ? iface->serviceOwner(kKWinService).value() : QString{};
+    if (!m_registered || m_kwinOwner.isEmpty() || (windowId.isEmpty() && processId <= 0)) {
+        invalidate();
+        return;
+    }
+
+    const QString name = QStringLiteral("speecher-monitor-") + QUuid::createUuid().toString(QUuid::Id128);
+    m_scriptPath = writeScriptFile(guardSource(bus.baseService(), name), name + QStringLiteral(".js"));
+    if (m_scriptPath.isEmpty()) {
+        invalidate();
+        return;
+    }
+    m_scriptName = name;
+    m_windowId = windowId;
+    m_processId = processId;
+    m_armTimeout.start(kGuardArmTimeoutMs);
+    auto *loading = new QDBusPendingCallWatcher(loadKWinScript(m_scriptPath, name, m_kwinOwner), this);
+    connect(loading, &QDBusPendingCallWatcher::finished, this, [this, name](QDBusPendingCallWatcher *watcher) {
+        watcher->deleteLater();
+        if (name != m_scriptName) return;
+        const QDBusPendingReply<int> id = *watcher;
+        if (id.isError() || id.value() < 0) {
+            invalidate();
+            return;
+        }
+        runKWinScript(id.value(), m_kwinOwner);
+    });
+}
+
+void KWinWindowGuard::stop()
+{
+    m_armTimeout.stop();
+    if (!m_scriptName.isEmpty()) {
+        unloadKWinScript(std::exchange(m_scriptName, {}), m_kwinOwner);
+        QFile::remove(std::exchange(m_scriptPath, {}));
+    }
+    if (std::exchange(m_registered, false)) QDBusConnection::sessionBus().unregisterObject(kGuardPath);
+}
+
+bool KWinWindowGuard::isCurrentReport(const QString &token) const
+{
+    return !m_scriptName.isEmpty() && token == m_scriptName
+        && calledFromDBus() && message().service() == m_kwinOwner;
+}
+
+void KWinWindowGuard::reportGuard(const QString &token, const QString &geometry,
+                                   const QString &windowId, const QString &processId)
+{
+    if (!isCurrentReport(token) || !m_armTimeout.isActive()) return;
+    const QRect bounds = windowGeometry(geometry);
+    const bool sameWindow = m_windowId.isEmpty() ? m_processId == processId.toLongLong()
+                                                : m_windowId == windowId;
+    if (!sameWindow || !bounds.isValid()) {
+        invalidate();
+        return;
+    }
+    m_armTimeout.stop();
+    emit armed(bounds);
+}
+
+void KWinWindowGuard::invalidateGuard(const QString &token)
+{
+    if (isCurrentReport(token)) invalidate();
+}
+
+void KWinWindowGuard::invalidate()
+{
+    stop();
+    emit invalidated();
 }
 
 } // namespace speecher

@@ -11,7 +11,7 @@ import "vocabulary"
 // The Vocabulary as one list: spellings, replacements and Learned
 // Corrections, with filters by kind and by what an entry is limited to, a
 // search, and the one editor for every kind at the top of the card. Below
-// it, the switch that learns corrections. A search for a kind's row lands
+// it, how Speecher learns corrections. A search for a kind's row lands
 // on the list filtered to that kind; "vocab:<id>" opens an entry, and
 // "vocabularyFor:profile/<id>" or "vocabularyFor:app/<id>" (from Writing
 // profiles and Apps) shows the entries limited to it.
@@ -83,7 +83,7 @@ Page {
             VocabularyEditor {
                 id: editor
                 objectName: "vocabularyEditor"
-                onPickApp: picker.start()
+                onPickApp: { screen.closePicker(); picker.start() }
                 onOpenChanged: if (!open) picker.close()
             }
             AppPicker {
@@ -191,8 +191,7 @@ Page {
             width: parent.width
             topPadding: Theme.sectionGap
             Section {
-                id: learning
-                title: page.t.learning
+                title: Schema.row("correctionLearningControl").section
                 caption: page.t.learningHelp
                 actions: [
                     Button {
@@ -203,12 +202,24 @@ Page {
                         onClicked: {
                             const newest = Library.vocabulary.filter(e => e.learned).sort((a, b) => b.learnedAtMs - a.learnedAtMs)[0]
                             const undo = Library.undoLastCorrection()
-                            if (undo >= 0) Toaster.show(Words.deleted(newest.replacement), { icon: "undo-2", actionText: Words.undo, action: () => Library.undo(undo) })
+                            if (undo >= 0) Toaster.show(Words.deleted(newest.replacement || newest.term), { icon: "undo-2", actionText: Words.undo, action: () => Library.undo(undo) })
                         }
                     }
                 ]
-                AccessibilityNotice { what: Schema.pasting.accessibilityUses.learning }
-                SchemaRow { rowId: "correctionLearningControl" }
+                AccessibilityNotice {
+                    shown: Settings.values.correctionLearningControl === "accessibility"
+                    what: Schema.pasting.accessibilityUses.learning
+                }
+                SchemaRow {
+                    rowId: "correctionLearningControl"
+                    readonly property bool unavailable: !System.hasScreenLearning && Settings.values.correctionLearningControl === "screen"
+                    value: unavailable ? "off" : Settings.values.correctionLearningControl
+                    note: unavailable ? page.t.screenUnavailable : Schema.valueHelp(spec, value)
+                }
+                ScreenLearningRows {
+                    id: screen
+                    onPickingApp: picker.close()
+                }
             }
         }
     ]

@@ -46,6 +46,11 @@ void EndpointTranscriptRefiner::refine(const QString &rawTranscript,
         return;
     }
     const RefinementEndpoint endpoint = resolvedRefinementEndpoint(settings, accounts);
+    if (!context.learningFrames.isEmpty() && endpoint.format != QStringLiteral("openai")
+        && endpoint.format != QStringLiteral("anthropic")) {
+        emit failed({ProviderFailureKind::Unavailable, QStringLiteral("The server format cannot read screen learning images.")});
+        return;
+    }
     if (endpoint.format == QStringLiteral("anthropic")) {
         m_messages->refineWithApiKey(rawTranscript, vocabulary,
                                      endpoint.apiKey, endpoint.apiBase, endpoint.model,

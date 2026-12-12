@@ -18,9 +18,7 @@ struct CorrectionWindow {
     QString suffix;
 };
 
-// How much surrounding text pins the window, and the least that still
-// identifies it. Both target providers cut the same context, so an edit is
-// learned under the same conditions whichever platform observed it.
+// A shorter anchor than the minimum must touch the corresponding field edge.
 inline constexpr int correctionContextChars = 24;
 inline constexpr int correctionMinContextChars = 8;
 // An edited span longer than this is a paragraph the user rewrote, not a

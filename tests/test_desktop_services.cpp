@@ -11,8 +11,8 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusVariant>
 #include <QFile>
+#include <QJSEngine>
 #include <QRegularExpression>
-#include <QSet>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -26,9 +26,7 @@ using namespace speecher;
 
 namespace {
 
-// KWin's scripting interface. Running a loaded script calls back the probe it
-// names with a fixed window. The probe blocks on its calls, so this answers
-// from a thread of its own.
+// KWin's scripting interface with a fixed active window and controllable signals.
 class FakeKWin final : public FakeDBusService {
 public:
     FakeKWin()
@@ -39,6 +37,7 @@ public:
     }
     ~FakeKWin() override
     {
+        QMetaObject::invokeMethod(this, [this] { m_guard.reset(); }, Qt::BlockingQueuedConnection);
         QDBusConnection::disconnectFromBus(m_bus.name());
         m_thread.quit();
         m_thread.wait();
@@ -46,30 +45,103 @@ public:
 
     // A script already loaded under `plugin`, as a probe that never got to
     // unload leaves it.
-    void leaveLoaded(const QString &plugin) { m_loaded.insert(plugin); }
+    void leaveLoaded(const QString &plugin) { m_loaded.insert(plugin, 0); }
     // How long after each run the script reports, as a busy KWin is slow to.
     void delayReports(int ms) { m_reportDelayMs = ms; }
+
+    void changeWindow(const QString &source)
+    {
+        QMetaObject::invokeMethod(this, [this, source] {
+            if (!m_guard) return;
+            m_guard->evaluate(source);
+            sendGuardReports();
+        });
+    }
+
+    void replayGuardInvalidation()
+    {
+        QMetaObject::invokeMethod(this, [this] {
+            if (m_lastInvalidation) m_bus.send(*m_lastInvalidation);
+        });
+    }
 
     bool handleMessage(const QDBusMessage &message, const QDBusConnection &) override
     {
         const QVariantList arguments = message.arguments();
         if (message.member() == QLatin1String("loadScript")) {
             // KWin turns down a plugin name it already has.
-            const bool fresh = !m_loaded.contains(arguments.at(1).toString());
-            m_loaded.insert(arguments.at(1).toString());
-            m_scriptPath = arguments.at(0).toString();
-            m_bus.send(message.createReply(fresh ? 1 : -1));
+            const QString plugin = arguments.at(1).toString();
+            if (m_loaded.contains(plugin)) {
+                m_bus.send(message.createReply(-1));
+                return true;
+            }
+            const int id = ++m_scriptId;
+            m_loaded.insert(plugin, id);
+            m_scripts.insert(id, arguments.at(0).toString());
+            m_bus.send(message.createReply(id));
         } else if (message.member() == QLatin1String("unloadScript")) {
-            m_bus.send(message.createReply(m_loaded.remove(arguments.at(0).toString())));
+            const int id = m_loaded.take(arguments.at(0).toString());
+            m_scripts.remove(id);
+            if (id == m_guardId) {
+                m_guard.reset();
+                m_guardId = -1;
+            }
+            m_bus.send(message.createReply(true));
         } else if (message.member() == QLatin1String("run")) {
             m_bus.send(message.createReply());
-            ++m_runs;
-            reportWindowTo(m_scriptPath);
+            const int id = message.path().sliced(QStringLiteral("/Scripting/Script").size()).toInt();
+            const QString path = m_scripts.value(id);
+            if (path.endsWith(QStringLiteral("speecher-kwin-active-window.js"))) {
+                ++m_runs;
+                reportWindowTo(path);
+            } else {
+                runGuard(id, path);
+            }
         }
         return true;
     }
 
 private:
+    void runGuard(int id, const QString &path)
+    {
+        QFile script(path);
+        if (!script.open(QIODevice::ReadOnly)) return;
+        m_guardId = id;
+        m_guard = std::make_unique<QJSEngine>();
+        m_guard->evaluate(QStringLiteral(R"JS(
+            var reports = [];
+            function callDBus() { reports.push(Array.prototype.slice.call(arguments)); }
+            function signal() {
+                var handler;
+                return {
+                    connect: function (slot) { handler = slot; },
+                    emit: function (value) { if (handler) handler(value); }
+                };
+            }
+            var target = {
+                internalId: '{window-1}', pid: 4242,
+                frameGeometry: {x: -24, y: 8, width: 900, height: 450},
+                frameGeometryChanged: signal()
+            };
+            var workspace = {activeWindow: target, windowActivated: signal()};
+        )JS"));
+        m_guard->evaluate(QString::fromUtf8(script.readAll()));
+        sendGuardReports();
+    }
+
+    void sendGuardReports()
+    {
+        const auto reports = m_guard->evaluate(QStringLiteral("reports.splice(0, reports.length)")).toVariant().toList();
+        for (const auto &report : reports) {
+            const auto args = report.toList();
+            auto message = QDBusMessage::createMethodCall(args.at(0).toString(), args.at(1).toString(),
+                                                          args.at(2).toString(), args.at(3).toString());
+            message.setArguments(args.mid(4));
+            if (message.member() == u"invalidateGuard") m_lastInvalidation = message;
+            m_bus.send(message);
+        }
+    }
+
     // Reports a different window on each run, {window-1} first, and hands
     // back the probe number the script carries.
     void reportWindowTo(const QString &scriptPath)
@@ -86,7 +158,7 @@ private:
             target.captured(1), target.captured(2), target.captured(3), QStringLiteral("reportWindow"));
         report << QStringLiteral("konsole") << QStringLiteral("konsole") << QStringLiteral("Shell")
                << QStringLiteral("4242") << QStringLiteral("{window-%1}").arg(m_runs)
-               << QStringLiteral("org.kde.konsole");
+               << QStringLiteral("org.kde.konsole") << QStringLiteral("-24,8,900,450");
         if (target.hasCaptured(4)) {
             report << target.captured(4);
         }
@@ -94,8 +166,12 @@ private:
     }
 
     QThread m_thread;
-    QSet<QString> m_loaded;
-    QString m_scriptPath;
+    QHash<QString, int> m_loaded;
+    QHash<int, QString> m_scripts;
+    int m_scriptId = 0;
+    int m_guardId = -1;
+    std::unique_ptr<QJSEngine> m_guard;
+    std::optional<QDBusMessage> m_lastInvalidation;
     int m_runs = 0;
     int m_reportDelayMs = 0;
 };
@@ -164,6 +240,58 @@ class DesktopServicesTests : public QObject {
     Q_OBJECT
 
 private slots:
+    void kwinMonitorGuardInvalidatesTransientChanges()
+    {
+        QTemporaryDir runtime;
+        QVERIFY(runtime.isValid());
+        const QByteArray previousRuntime = qgetenv("XDG_RUNTIME_DIR");
+        qputenv("XDG_RUNTIME_DIR", QFile::encodeName(runtime.path()));
+        const auto restoreRuntime = qScopeGuard([&] {
+            previousRuntime.isNull() ? qunsetenv("XDG_RUNTIME_DIR")
+                                     : qputenv("XDG_RUNTIME_DIR", previousRuntime);
+        });
+        FakeKWin kwin;
+        QVERIFY(kwin.start(QStringLiteral("org.kde.KWin"), QStringLiteral("/Scripting")));
+
+        KWinWindowGuard guard;
+        QSignalSpy armed(&guard, &KWinWindowGuard::armed);
+        QSignalSpy invalidated(&guard, &KWinWindowGuard::invalidated);
+        guard.start(QStringLiteral("{window-1}"), 4242);
+        QTRY_COMPARE(armed.size(), 1);
+        QCOMPARE(armed.first().first().toRect(), QRect(-24, 8, 900, 450));
+
+        KWinActiveWindow probe;
+        kwin.changeWindow(QStringLiteral(R"JS(
+            target.frameGeometry.x = 60;
+            target.frameGeometryChanged.emit();
+            target.frameGeometry.x = -24;
+            target.frameGeometryChanged.emit();
+        )JS"));
+        QTRY_COMPARE(invalidated.size(), 1);
+
+        guard.start({}, 4242);
+        QTRY_COMPARE(armed.size(), 2);
+        kwin.replayGuardInvalidation();
+        bool answered = false;
+        probe.activeWindow([&](const auto &window) {
+            answered = window && window->geometry == QRect(-24, 8, 900, 450);
+        }, 2000);
+        QTRY_VERIFY(answered);
+        QCOMPARE(invalidated.size(), 1);
+
+        kwin.changeWindow(QStringLiteral(R"JS(
+            workspace.activeWindow = null;
+            workspace.windowActivated.emit(null);
+            workspace.activeWindow = target;
+            workspace.windowActivated.emit(target);
+        )JS"));
+        QTRY_COMPARE(invalidated.size(), 2);
+
+        guard.start(QStringLiteral("{other-window}"), 4242);
+        QTRY_COMPARE(invalidated.size(), 3);
+        QCOMPARE(armed.size(), 2);
+    }
+
     // A probe killed before it unloaded leaves its script loaded for the rest
     // of the KWin session; the next probe must still get its answer.
     void kwinProbeReplacesAScriptLeftLoaded()
@@ -196,6 +324,7 @@ private slots:
         QCOMPARE(window->resourceClass, QStringLiteral("konsole"));
         QCOMPARE(window->desktopFileName, QStringLiteral("org.kde.konsole"));
         QCOMPARE(window->internalId, QStringLiteral("{window-1}"));
+        QCOMPARE(window->geometry, QRect(-24, 8, 900, 450));
         QVERIFY(QFile::exists(runtime.filePath(QStringLiteral("speecher-kwin-active-window.js"))));
     }
 
@@ -222,8 +351,13 @@ private slots:
         };
         probe.activeWindow(record, 2000);
         probe.activeWindow(record, 2000);
+        QString freshWindow;
+        probe.activeWindowAfterPending([&](const auto &window) {
+            if (window) freshWindow = window->internalId;
+        });
         QVERIFY(answers.isEmpty());
         QTRY_COMPARE(answers, (QStringList{QStringLiteral("konsole"), QStringLiteral("konsole")}));
+        QTRY_COMPARE(freshWindow, QStringLiteral("{window-2}"));
     }
 
     // A probe that timed out can still report while the next one waits: that

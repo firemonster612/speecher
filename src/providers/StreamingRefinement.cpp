@@ -1,6 +1,7 @@
 #include "providers/StreamingRefinement.h"
 
 #include "providers/ProviderFailureClassification.h"
+#include "providers/ScreenCorrections.h"
 #include "providers/ServerSentEvents.h"
 
 #include <QDebug>
@@ -12,6 +13,13 @@
 #include <utility>
 
 namespace speecher {
+
+namespace {
+
+constexpr qsizetype maxScreenLearningChunkBytes = 256 * 1024;
+const QString screenLearningFailure = QStringLiteral("Screen learning request failed.");
+
+} // namespace
 
 StreamingRefinement::StreamingRefinement(QString provider, DecodeEvent decodeEvent,
                                          DecodeError decodeError, int inactivityMs,
@@ -51,7 +59,12 @@ void StreamingRefinement::start(BuildRequest buildRequest, const QString &fastTi
     cancel();
     m_input = input;
     m_operationDeadline = QDeadlineTimer(m_deadlineMs);
-    m_latchOnSuccess = false;
+    if (input == Input::ScreenLearning) {
+        auto request = buildRequest(false);
+        if (request) request->headers.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+        post(request);
+        return;
+    }
     m_fastTier = fastTier;
     const bool fast = !fastTier.isEmpty() && !m_unavailableFastTiers.contains(fastTier);
     if (fast) {
@@ -87,7 +100,10 @@ void StreamingRefinement::post(const std::optional<Request> &request)
     connect(reply, &QNetworkReply::requestSent, this, connected);
     connect(reply, &QNetworkReply::encrypted, this, connected);
     connect(reply, &QNetworkReply::readyRead, this, [this, reply] {
-        if (reply == m_reply) parseChunk(reply->readAll());
+        if (reply != m_reply) return;
+        const QByteArray chunk = reply->readAll();
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (m_input != Input::ScreenLearning || (status >= 200 && status < 300)) parseChunk(chunk);
     });
     connect(reply, &QNetworkReply::finished, this, [this, reply] {
         if (reply != m_reply) {
@@ -96,6 +112,15 @@ void StreamingRefinement::post(const std::optional<Request> &request)
         }
         takeReply();
         reply->deleteLater();
+        if (m_input == Input::ScreenLearning) {
+            m_buffer.clear();
+            m_accumulated.clear();
+            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            emit failed(reply->error() != QNetworkReply::NoError
+                            ? replyFailure(*reply, screenLearningFailure)
+                            : ProviderFailure{ProviderFailureKind::InvalidResult, screenLearningFailure, status});
+            return;
+        }
         // An answer that ends without its completion marker is unusable, not
         // a sign the provider is unreachable.
         const ProviderFailure failure = reply->error() != QNetworkReply::NoError
@@ -126,6 +151,9 @@ QNetworkReply *StreamingRefinement::takeReply()
 void StreamingRefinement::cancel()
 {
     m_standardFallback = nullptr;
+    m_latchOnSuccess = false;
+    m_buffer.clear();
+    m_accumulated.clear();
     if (QNetworkReply *reply = takeReply()) {
         if (m_parsing) {
             QMetaObject::invokeMethod(reply, &QNetworkReply::abort, Qt::QueuedConnection);
@@ -139,6 +167,10 @@ void StreamingRefinement::parseChunk(const QByteArray &chunk)
 {
     const QScopedValueRollback parsing(m_parsing, true);
     const quint64 generation = m_generation;
+    if (m_input == Input::ScreenLearning && m_buffer.size() + chunk.size() > maxScreenLearningChunkBytes) {
+        fail({ProviderFailureKind::InvalidResult, screenLearningFailure}, Retry::Never);
+        return;
+    }
     m_buffer += chunk;
     while (const std::optional<SseFrame> frame = takeSseFrame(m_buffer)) {
         const Event event = m_decodeEvent(frame->name, frame->data);
@@ -150,8 +182,12 @@ void StreamingRefinement::parseChunk(const QByteArray &chunk)
             break;
         case Event::Delta:
             m_inactivityTimer.start(m_inactivityMs);
+            if (m_input == Input::ScreenLearning && m_accumulated.size() + event.text.size() > maxScreenCorrectionResponseChars) {
+                fail({ProviderFailureKind::InvalidResult, screenLearningFailure}, Retry::Never);
+                return;
+            }
             m_accumulated += event.text;
-            emit delta(event.text);
+            if (m_input != Input::ScreenLearning) emit delta(event.text);
             if (generation != m_generation) return;
             break;
         case Event::Complete:
@@ -172,6 +208,12 @@ void StreamingRefinement::parseChunk(const QByteArray &chunk)
 
 void StreamingRefinement::fail(ProviderFailure failure, Retry retry)
 {
+    if (m_input == Input::ScreenLearning) {
+        failure.message = screenLearningFailure;
+        m_buffer.clear();
+        m_accumulated.clear();
+        retry = Retry::Never;
+    }
     QPointer<QNetworkReply> reply = takeReply();
     const bool queuedAbort = m_parsing;
     if (reply && !queuedAbort) reply->abort();
@@ -213,7 +255,7 @@ QString StreamingRefinement::failureMessage(const QString &detail) const
 
 void StreamingRefinement::complete()
 {
-    if (m_input == Input::Text && m_accumulated.isEmpty()) {
+    if (m_input != Input::Audio && m_accumulated.isEmpty()) {
         fail({ProviderFailureKind::InvalidResult, failureMessage(QStringLiteral("empty response"))},
              Retry::AfterRejection);
         return;
@@ -226,7 +268,8 @@ void StreamingRefinement::complete()
         qInfo().noquote() << m_provider.toLower()
                          << m_fastTier << "tier rejected but standard succeeded; skipping that tier until restart";
     }
-    const QString result = m_accumulated;
+    const QString result = std::exchange(m_accumulated, {});
+    m_buffer.clear();
     const quint64 generation = m_generation;
     QMetaObject::invokeMethod(this, [this, reply, result, generation] {
         if (reply) reply->abort();

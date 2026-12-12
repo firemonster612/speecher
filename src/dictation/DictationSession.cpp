@@ -1258,6 +1258,11 @@ void DictationSession::finishDelivery(const DeliveryResult &result)
         return;
     }
     const HistoryKeep keep = historyKeepNow();
+    if (result.ok && result.receipt != DeliveryReceipt::Copied && result.receipt != DeliveryReceipt::None
+        && !m_target.secure && !m_target.hasSelection() && m_sessionSettings->screenLearning.enabled
+        && m_sessionSettings->correctionLearningEnabled) {
+        emit pasted(m_target, delivery.text, delivery.profile);
+    }
     const bool intoPasswordField = m_target.secure;
     const std::optional<QString> raw =
         m_transcriptIncludesCleanedSpeech ? std::nullopt : std::optional{m_transcript->text()};

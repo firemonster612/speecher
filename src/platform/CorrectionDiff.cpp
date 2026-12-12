@@ -10,18 +10,18 @@ namespace {
 
 std::optional<QString> editedSpan(const QString &text, const CorrectionWindow &window)
 {
-    if (text.isEmpty() || window.prefix.size() < correctionMinContextChars
-        || window.suffix.size() < correctionMinContextChars) {
+    if (text.isEmpty()) {
         return std::nullopt;
     }
-    // Context that repeats cannot say which occurrence Speecher wrote into.
+    const bool atStart = window.prefix.size() < correctionMinContextChars;
+    const bool atEnd = window.suffix.size() < correctionMinContextChars;
     const int prefixAt = text.indexOf(window.prefix);
-    if (prefixAt < 0 || text.indexOf(window.prefix, prefixAt + 1) >= 0) {
+    if (prefixAt < 0 || (atStart ? prefixAt != 0 : text.indexOf(window.prefix, prefixAt + 1) >= 0)) {
         return std::nullopt;
     }
     const int start = prefixAt + window.prefix.size();
-    const int suffixAt = text.indexOf(window.suffix, start);
-    if (suffixAt < start || text.indexOf(window.suffix, suffixAt + 1) >= 0) {
+    const int suffixAt = atEnd ? text.size() - window.suffix.size() : text.indexOf(window.suffix, start);
+    if (suffixAt < start || (atEnd ? !text.endsWith(window.suffix) : text.indexOf(window.suffix, suffixAt + 1) >= 0)) {
         return std::nullopt;
     }
     const QString span = text.mid(start, suffixAt - start);

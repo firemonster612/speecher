@@ -76,8 +76,7 @@ std::optional<CorrectionWindow> InsertionBaseline::correctionWindow(const Target
 {
     const QString prefix = before.left(start).right(correctionContextChars);
     const QString suffix = before.mid(end).left(correctionContextChars);
-    // Learning from the wrong span is worse than not learning at all.
-    if (prefix.size() < correctionMinContextChars || suffix.size() < correctionMinContextChars) {
+    if (start != end || plainText.isEmpty()) {
         return std::nullopt;
     }
     return CorrectionWindow{target, plainText, prefix, suffix};

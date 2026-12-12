@@ -201,6 +201,7 @@ const std::vector<SettingsCodecs::Field> &SettingsCodecs::fields()
                  [](const C &, const A &settings) {
                      return speechVocabulary(settings.vocabulary, VocabularyScope{});
                  }),
+        stored("screenLearning", member(&A::screenLearning), &C::screenLearning, &C::setScreenLearning),
         stored("correctionLearningEnabled", member(&A::correctionLearningEnabled), &C::correctionLearningEnabled,
                &C::setCorrectionLearningEnabled),
         stored("history", member(&A::history), &C::historySettings, &C::setHistorySettings),

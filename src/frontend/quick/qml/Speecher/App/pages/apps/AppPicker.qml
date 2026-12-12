@@ -51,8 +51,9 @@ Reveal {
         return [[type, profile].filter(s => s).join(", "), also].filter(s => s).join(". ")
     }
 
+    PageWatch { item: picker; active: picker.open; onPutAway: picker.close() }
     Connections {
-        target: Apps
+        target: picker.open ? Apps : null
         function onCaptured(id) { picker.close(); picker.picked(id) }
     }
 

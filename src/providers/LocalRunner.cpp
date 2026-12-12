@@ -181,7 +181,11 @@ void LocalRunnerRefiner::refine(const QString &rawTranscript,
     }
     const LocalRunnerSettings &runner = settings.localRunner;
     const QString model = settings.services.choice(providerKey(ProviderId::Local)).model;
-    if (runner.runner == QStringLiteral("ollama")) {
+    if (!context.learningFrames.isEmpty() && runner.runner != QLatin1String(runnerFor(runner.runner).id)) {
+        emit failed({ProviderFailureKind::Unavailable, QStringLiteral("Choose a local runner for screen learning.")});
+        return;
+    }
+    if (context.learningFrames.isEmpty() && runner.runner == QStringLiteral("ollama")) {
         keepOllamaModelLoaded(model);
     }
     m_chat->refine(rawTranscript, vocabulary, {},

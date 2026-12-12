@@ -1,0 +1,50 @@
+// Watches one delivered dictation and sends changed frames to the chosen vision model.
+#pragma once
+
+#include <QObject>
+#include <QTimer>
+
+#include "core/Target.h"
+#include "app/FocusedFrames.h"
+
+namespace speecher {
+
+class LearningCapture;
+class ProviderRegistry;
+class SettingsStore;
+class TargetProvider;
+
+class ScreenLearning final : public QObject {
+    Q_OBJECT
+
+public:
+    ScreenLearning(SettingsStore &settings, ProviderRegistry &providers, TargetProvider &targets, QObject *parent);
+    bool available() const;
+    bool connected() const;
+    bool watching() const;
+    void connectSource(bool monitor);
+    void disconnectSource();
+    void observe(const Target &target, const QString &text, const QString &profile);
+    void finish();
+    void cancel();
+
+signals:
+    void changed();
+
+private:
+    void reset();
+    SettingsStore &m_settings;
+    ProviderRegistry &m_providers;
+    TargetProvider &m_targets;
+    LearningCapture *m_capture;
+    FocusedFrames m_observation;
+    QObject *m_requests = nullptr;
+    bool m_monitor = false;
+    QTimer m_deadline;
+    QTimer m_focus;
+    Target m_target;
+    QString m_pasted;
+    QString m_profile;
+};
+
+} // namespace speecher

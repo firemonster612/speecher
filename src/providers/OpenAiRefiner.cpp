@@ -5,6 +5,7 @@
 #include "core/AppSettings.h"
 #include "providers/AstraInlineAudio.h"
 #include "providers/OpenAiAuthProvider.h"
+#include "providers/ScreenCorrections.h"
 #include "providers/TranscriptRefinementPrompt.h"
 
 #include <QJsonArray>
@@ -126,6 +127,13 @@ void OpenAiRefiner::refine(const QString &rawTranscript,
                                                                               : QString();
     const OpenAiAuth auth{.ok = true, .bearerToken = bearerToken, .organization = organization, .project = project,
                           .endpointBase = endpointBase, .accountId = accountId};
+    if (!context.learningFrames.isEmpty()) {
+        startResponses(auth, model, effort, screenCorrectionSystemPrompt(),
+                       screenCorrectionContent(rawTranscript, vocabulary, context.learningFrames,
+                                               ScreenImageFormat::OpenAiResponses),
+                       {}, StreamingRefinement::Input::ScreenLearning);
+        return;
+    }
     const QString userMessage = transcriptRefinementUserMessage(rawTranscript, vocabulary, context);
     QJsonValue content = userMessage;
     if (context.hasScreenshot() && !context.editSelection) {

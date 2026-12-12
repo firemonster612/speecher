@@ -1389,9 +1389,9 @@ private slots:
 
         QList<VocabularyEntry> corrections = test::learnedEntries(settings.dictationSnapshot().vocabulary);
         QCOMPARE(corrections.size(), 1);
-        QCOMPARE(corrections.first().term, QStringLiteral("cute"));
-        QCOMPARE(corrections.first().replacement, QStringLiteral("Qt"));
-        QCOMPARE(corrections.first().apps, QStringList{QStringLiteral("org.kde.kate")});
+        QCOMPARE(corrections.first().term, QStringLiteral("Qt"));
+        QVERIFY(!corrections.first().isReplacement());
+        QVERIFY(corrections.first().apps.isEmpty());
         QCOMPARE(corrections.first().confidence, 0.75);
         QCOMPARE(corrections.first().evidenceCount, 2);
         QVERIFY(corrections.first().enabled);
@@ -1408,7 +1408,7 @@ private slots:
         QVERIFY(settings.recordCorrectionEvidence(medium, QStringLiteral("org.kde.kate")));
         corrections = test::learnedEntries(settings.dictationSnapshot().vocabulary);
         QCOMPARE(corrections.size(), 1);
-        QCOMPARE(corrections.first().replacement, QStringLiteral("Qt"));
+        QCOMPARE(corrections.first().term, QStringLiteral("Qt"));
         QCOMPARE(corrections.first().evidenceCount, 3);
 
         settings.edit([](AppSettings &draft) { draft.vocabulary.clear(); return true; });
@@ -1464,7 +1464,7 @@ private slots:
         QCOMPARE(changed.takeFirst().first().toBool(), true);
     }
 
-    void highConfidenceEvidenceActivatesImmediatelyAndContradictionsDoNotOverwrite()
+    void highConfidenceEvidenceLearnsOneSpellingForNearDuplicates()
     {
         SettingsStore settings;
         settings.raw().clear();
@@ -1478,11 +1478,11 @@ private slots:
 
         const QList<VocabularyEntry> corrections = test::learnedEntries(settings.dictationSnapshot().vocabulary);
         QCOMPARE(corrections.size(), 1);
-        QCOMPARE(corrections.first().replacement, QStringLiteral("OpenAI"));
+        QCOMPARE(corrections.first().term, QStringLiteral("OpenAI"));
         QCOMPARE(corrections.first().evidenceCount, 1);
     }
 
-    void correctionEvidenceHonorsDisableAndPromotesMatchingCrossApplicationEvidence()
+    void correctionEvidenceHonorsDisableAndLearnsSpellingsAcrossApps()
     {
         SettingsStore settings;
         settings.raw().clear();
@@ -1522,8 +1522,9 @@ private slots:
             QStringLiteral("org.kde.kate")));
         QVERIFY(settings.dictationSnapshot().vocabulary.isEmpty());
         QVERIFY(!settings.raw().contains(QStringLiteral("vocabulary/correctionEvidence")));
-        QVERIFY(!settings.recordCorrectionEvidence(
+        QVERIFY(settings.recordCorrectionEvidence(
             {QStringLiteral("open ai"), QStringLiteral("OpenAI"), 0.98}, {}));
+        QCOMPARE(settings.dictationSnapshot().vocabulary.first().term, QStringLiteral("OpenAI"));
     }
 
     void correctionAnalysisExtractsLocalizedEvidence()
@@ -1536,6 +1537,7 @@ private slots:
         QCOMPARE(evidence->original, QStringLiteral("cute"));
         QCOMPARE(evidence->corrected, QStringLiteral("Qt"));
         QVERIFY(evidence->confidence >= 0.65);
+        QVERIFY(!evidence->allowReplacement);
     }
 
     void correctionAnalysisRejectsUnsafeOrAmbiguousEdits()

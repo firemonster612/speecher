@@ -22,13 +22,13 @@ For live speech, Speecher can refresh expired OAuth logins and save rotated toke
 
 ```sh
 # Arch
-sudo pacman -S cmake ninja gcc openssl qt6-base qt6-multimedia qt6-shadertools qt6-websockets qt6-svg qt6-wayland layer-shell-qt qtkeychain-qt6 wl-clipboard at-spi2-core kglobalaccel libpulse
+sudo pacman -S cmake ninja gcc openssl qt6-base qt6-multimedia qt6-shadertools qt6-websockets qt6-svg qt6-wayland layer-shell-qt qtkeychain-qt6 wl-clipboard at-spi2-core kglobalaccel libpulse libpipewire tesseract tesseract-data-eng
 
 # Debian
-sudo apt install cmake ninja-build g++ libssl-dev qt6-base-dev qt6-base-private-dev libqt6sql6-sqlite qt6-multimedia-dev qt6-shadertools-dev qt6-websockets-dev qt6-svg-plugins qt6-wayland liblayershellqtinterface-dev qtkeychain-qt6-dev wl-clipboard libatspi2.0-dev libkf6globalaccel-dev libpulse-dev libwebrtc-audio-processing-dev
+sudo apt install cmake ninja-build g++ libssl-dev qt6-base-dev qt6-base-private-dev libqt6sql6-sqlite qt6-multimedia-dev qt6-shadertools-dev qt6-websockets-dev qt6-svg-plugins qt6-wayland liblayershellqtinterface-dev qtkeychain-qt6-dev wl-clipboard libatspi2.0-dev libkf6globalaccel-dev libpulse-dev libpipewire-0.3-dev tesseract-ocr tesseract-ocr-eng libwebrtc-audio-processing-dev
 
 # Fedora
-sudo dnf install cmake ninja-build gcc-c++ openssl-devel qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtmultimedia-devel qt6-qtshadertools-devel qt6-qtwebsockets-devel qt6-qtsvg qt6-qtwayland layer-shell-qt-devel qtkeychain-qt6-devel wl-clipboard at-spi2-core-devel kf6-kglobalaccel-devel pulseaudio-libs-devel
+sudo dnf install cmake ninja-build gcc-c++ openssl-devel qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtmultimedia-devel qt6-qtshadertools-devel qt6-qtwebsockets-devel qt6-qtsvg qt6-qtwayland layer-shell-qt-devel qtkeychain-qt6-devel wl-clipboard at-spi2-core-devel kf6-kglobalaccel-devel pulseaudio-libs-devel pipewire-devel tesseract tesseract-langpack-eng
 
 # macOS
 brew install cmake ninja pkgconf openssl@3 qt qtkeychain
@@ -196,7 +196,7 @@ Windows prerequisites, build commands, and installer details are in
 
 Required Qt modules are Core, Widgets, Network, and Multimedia. Linux builds require the KDE GlobalAccel and LayerShellQt development packages by default. Pass `-DSPEECHER_WITH_KDE=OFF` only for a reduced development build without the complete Plasma integration.
 
-CMake prints a `Speecher feature summary` for KDE, LayerShellQt, Qt WebSockets, QtKeychain, AT-SPI, and the Wayland helper. A missing optional dependency appears as `0` there and omits that integration. Release AppImages use `SPEECHER_RELEASE_BUILD=ON`, which rejects every missing release integration. AT-SPI supplies target discovery, context, and paste verification on Linux; macOS uses the Accessibility API instead.
+CMake prints a `Speecher feature summary` for KDE, LayerShellQt, Qt WebSockets, QtKeychain, AT-SPI, PipeWire, and the Wayland helper. A missing optional dependency appears as `0` there and omits that integration. Release AppImages use `SPEECHER_RELEASE_BUILD=ON`, which rejects every missing release integration. AT-SPI supplies target discovery, context, and paste verification on Linux; macOS uses the Accessibility API instead.
 
 Local speech (transcribe.cpp) is off in a default build because it more than
 doubles a clean build. Turn it on with `-DSPEECHER_WITH_LOCAL_SPEECH=ON`; that
@@ -399,6 +399,21 @@ store limits. A provider can still return larger tokens. If the final document
 no longer fits after token rotation, sign in again with the owning CLI.
 
 Native binaries use one stable user socket, so the desktop app and CLI shortcut talk to the same instance after `make install`. AppImages have their own stable socket because their internal mounted path changes on each launch.
+
+## Learning from your edits
+
+In **Vocabulary → Learning from your edits**, choose **Off**, **Accessibility** (the default), or **Screen + AI**. New spellings appear automatically under **Learned**, where you can edit, disable or undo them. A spelling applies across apps. Three matching, unambiguous fixes in the same app can also teach a replacement for that app.
+
+On Linux, **Screen + AI** uses the XDG ScreenCast portal and PipeWire. Choose an image-capable model independently of cleanup, exclude any apps you want to skip, then choose a source in the desktop picker. Share again after restarting Speecher or changing providers.
+
+Screen learning uses the selected provider's cleanup connection. For a ChatGPT plan, sign in under **Models → ChatGPT**. For Claude Code, sign in to the Claude CLI. A configured proxy or custom server must accept image input.
+
+- **Share window** uses Tesseract locally to check for the pasted text in the first image. If it cannot find the passage, Speecher skips the request. The check can miss small text or non-English scripts, and the same passage in two windows can match both.
+- **Share monitor** on Plasma crops each image to the focused window. It needs both monitor and window bounds. Moving or resizing the window ends observation. Notifications and other windows overlapping that area can appear in the images.
+
+Speecher watches for 30 seconds after pasting by default. Change this to 5–120 seconds or cancel an observation from the tray while its eye is visible. Changing focus or starting another dictation ends observation early. Speecher skips known secure fields and excluded apps. It keeps images in memory and pauses capture between dictations.
+
+When the view changes, Speecher sends the pasted text, applicable vocabulary hints and up to eight images in order to the chosen provider in one request. Anything visible in those images goes to that provider. Select a local vision model to keep analysis on this computer. Screen learning works independently of the screenshot context setting for refinement.
 
 ## Refinement
 

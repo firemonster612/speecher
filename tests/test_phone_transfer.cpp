@@ -47,6 +47,7 @@ AppSettings sampleSettings()
     VocabularyEntry off = test::replacementEntry(QStringLiteral("old address"), QStringLiteral("Flat 2"));
     off.enabled = false;
     settings.vocabulary = {kubernetes,
+                           VocabularyEntry{QStringLiteral("Speecher"), QStringLiteral("learned")},
                            inSlack,
                            test::replacementEntry(QStringLiteral("my address"), QStringLiteral("Flat 3")),
                            signature,

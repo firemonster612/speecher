@@ -27,6 +27,7 @@ RUN apt-get update \
         libkf6config-dev \
         libkf6globalaccel-dev \
         liblayershellqtinterface-dev \
+        libpipewire-0.3-dev \
         libpulse-dev \
         libsecret-1-dev \
         libvulkan-dev \
@@ -53,6 +54,7 @@ RUN apt-get update \
         qt6-websockets-dev \
         qt6-xdgdesktopportal-platformtheme \
         spirv-headers \
+        tesseract-ocr tesseract-ocr-eng \
         wayland-protocols \
         wl-clipboard \
         xauth \

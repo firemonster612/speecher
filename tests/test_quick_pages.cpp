@@ -1097,6 +1097,23 @@ private slots:
                           QTRY_VERIFY((ending = findItem(main->contentItem(), QStringLiteral("recordingEnding"))));
                           QTRY_VERIFY(ending->isVisible());
                       }});
+        auto *system = engine->singletonInstance<QuickSystem *>(QStringLiteral("Speecher.Backend"), QStringLiteral("System"));
+        QVERIFY(system);
+        steps.append({QStringLiteral("vocabulary screen sharing"), [navigation, main, system, &settings] {
+                          settings.set(QStringLiteral("correctionLearningControl"), QStringLiteral("screen"));
+                          navigation->goToRow(QStringLiteral("vocabulary"), QStringLiteral("correctionLearningControl"));
+                          QTRY_COMPARE(navigation->pendingRow(), QString());
+                          QQuickItem *source = schemaRow(main, QStringLiteral("screenLearningSource"));
+                          QVERIFY(source);
+                          QCOMPARE(source->isVisible(), system->hasScreenLearning());
+                          QVERIFY(!system->screenConnected());
+                          if (source->isVisible()) {
+                              const QString help = source->property("help").toString();
+                              QVERIFY(help.contains(QStringLiteral("cloud")));
+                              QVERIFY(help.contains(QStringLiteral("transcript")));
+                              QVERIFY(help.contains(QStringLiteral("images")));
+                          }
+                      }});
         // For review, a speech service's Fix sheet over Speech to text, then
         // Apps with an app's editor open, then with Add app's picker open.
         if (!captureDir().isEmpty()) {
@@ -9936,15 +9953,13 @@ private slots:
                  QStringLiteral("Only in org.kde.kate"));
     }
 
-    // A Vocabulary row builds the proof marks of a Learned Correction only
-    // for one: a spelling's row has none, and a correction's row shows the
-    // words heard struck through and the words written.
-    void aVocabularyRowBuildsProofMarksOnlyForACorrection()
+    void learnedSpellingsShowWithoutProofMarksAlongsideLearnedReplacements()
     {
         ApplicationController controller(true);
         QVERIFY(controller.settings()->edit([](AppSettings &draft) {
-            VocabularyEntry spelling{QStringLiteral("Kubernetes")};
+            VocabularyEntry spelling{QStringLiteral("Kubernetes"), QStringLiteral("learned")};
             spelling.id = QStringLiteral("spelling");
+            spelling.evidenceCount = 1;
             draft.vocabulary = {spelling, test::learnedEntry(QStringLiteral("cute"), QStringLiteral("Qt"), {},
                                                              QStringLiteral("learned"))};
             return true;
@@ -9957,7 +9972,7 @@ private slots:
         auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
                                                                                 QStringLiteral("Navigation"));
         QVERIFY(navigation);
-        navigation->go(QStringLiteral("vocabulary"));
+        navigation->goToRow(QStringLiteral("vocabulary"), QStringLiteral("learnedCorrections"));
         QQuickItem *spelling = nullptr;
         QQuickItem *learned = nullptr;
         QTRY_VERIFY((spelling = findItem(main->contentItem(), QStringLiteral("vocab:spelling")))

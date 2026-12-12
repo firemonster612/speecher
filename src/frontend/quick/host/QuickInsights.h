@@ -52,7 +52,7 @@ class QuickInsights final : public QObject, public HostSingleton<QuickInsights> 
     Q_PROPERTY(QVariantList monthLabels READ monthLabels NOTIFY changed)
     // { count, learning (correction learning is on), accessible (the
     // desktop lets Speecher see edits), recent: the newest three as
-    // [{ heard, fixed }] }.
+    // [{ heard, fixed }] with heard empty for a spelling }.
     Q_PROPERTY(QVariantMap corrections READ corrections NOTIFY correctionsChanged)
     // The latest transcript: { text, words, app, appId, profile, date },
     // where app, appId (the ID an App's Id match compares), profile and date

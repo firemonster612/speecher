@@ -41,6 +41,7 @@ class ProviderRegistry;
 class RecordingSession;
 struct RecordingRequest;
 class SecretStore;
+class ScreenLearning;
 class SettingsStore;
 class TargetProvider;
 class UpdateController;
@@ -108,6 +109,7 @@ public:
     // True when the process runs without a main window of its own, so the
     // front end shows only the dictation popup.
     bool popupOnly() const;
+    ScreenLearning *screenLearning() const { return m_screenLearning; }
     SettingsStore *settings() const;
     UpdateController *updates() const;
     // Everything kept of dictations and transcribed files, which Home
@@ -285,6 +287,7 @@ private:
     ProviderAvailability *m_availability = nullptr;
     Accounts *m_accounts = nullptr;
     AudioInput *m_audio = nullptr;
+    ScreenLearning *m_screenLearning = nullptr;
     TargetProvider *m_targetProvider = nullptr;
     DictationSession *m_session = nullptr;
     FileTranscriptionSession *m_fileTranscription = nullptr;

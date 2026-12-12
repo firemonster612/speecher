@@ -6,8 +6,10 @@
 #include "dictation/TranscriptPipeline.h"
 #include "providers/AstraPlanTranscriber.h"
 #include "providers/PreparationRunner.h"
+#include "providers/EndpointTranscriptRefiner.h"
 #include "providers/OpenAiTranscriptRefiner.h"
 #include "providers/SpeechAudio.h"
+#include "providers/ScreenCorrections.h"
 #include "providers/StreamingRefinement.h"
 
 #include <QNetworkInformation>
@@ -15,6 +17,47 @@
 #include <QSslSocket>
 
 using namespace speecher::test;
+
+#ifdef Q_OS_UNIX
+static bool writeFakeCodexTurnScript(QFile &cli, const QByteArray &turnHandling)
+{
+    const QByteArray script = R"py(#!/usr/bin/env python3
+import json
+import sys
+
+def send(**message):
+    print(json.dumps(message), flush=True)
+
+for line in sys.stdin:
+    request = json.loads(line)
+    method = request["method"]
+    if method == "initialized":
+        continue
+    reply = dict(id=request["id"])
+    if method == "initialize":
+        send(**reply, result=dict(userAgent="fake-codex", codexHome="/tmp",
+                                  platformFamily="unix", platformOs="linux"))
+    elif method == "account/read":
+        send(**reply, result=dict(account=dict(type="chatgpt"), requiresOpenaiAuth=True))
+    elif method == "thread/start":
+        instructions = request["params"]["baseInstructions"]
+        service_tier = request["params"].get("serviceTier")
+        send(**reply, result=dict(thread=dict(id="thread")))
+    elif method == "turn/start":
+        turn = dict(id="turn", status="inProgress", items=[], error=None)
+        send(**reply, result=dict(turn=turn))
+)py" + turnHandling + R"py(    elif method == "thread/unsubscribe":
+        send(**reply, result=dict(status="unsubscribed"))
+    else:
+        raise AssertionError(method)
+)py";
+    if (!cli.open(QIODevice::WriteOnly)) return false;
+    const auto written = cli.write(script);
+    cli.close();
+    return written == script.size()
+        && cli.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+}
+#endif
 
 // Live refinement checks require an explicitly configured proxy server.
 static const char kLiveCliproxyUrl[] = "SPEECHER_TEST_LIVE_CLIPROXY_URL";
@@ -180,6 +223,133 @@ class RefinersTests : public QObject {
     Q_OBJECT
 
 private slots:
+    void screenCorrectionsKeepOnlyDistinctEvidenceFromThePaste()
+    {
+        const QString pasted = QStringLiteral(
+            "Open speaker with Spxecher and get hub. Restart foobar.\n"
+            "password: hunter-two");
+        const auto evidence = screenCorrections(QStringLiteral(R"json([
+            {"original":"speaker","corrected":"Speecher","confidence":0.95,"allowReplacement":false},
+            {"original":"Spxecher","corrected":"Speecher","confidence":0.95,"allowReplacement":true},
+            {"original":"get hub","corrected":"GitHub","confidence":0.75,"allowReplacement":false},
+            {"original":"get hub","corrected":"GitHub","confidence":0.75,"allowReplacement":false},
+            {"original":"other app","corrected":"Unrelated","confidence":0.95,"allowReplacement":false},
+            {"original":"foo","corrected":"Foo","confidence":0.95,"allowReplacement":false},
+            {"original":"hunter-two","corrected":"HunterTwo","confidence":0.95,"allowReplacement":true},
+            {"original":"foobar","corrected":"sk-live-hPmlq98j2Lr62qIJVoGd","confidence":0.95,"allowReplacement":true},
+            {"original":"foobar","corrected":"Foobar","confidence":0.95,"allowReplacement":"true"}
+        ])json"), pasted);
+        QCOMPARE(evidence.size(), 3);
+        QCOMPARE(evidence.at(0).original, QStringLiteral("speaker"));
+        QCOMPARE(evidence.at(0).corrected, QStringLiteral("Speecher"));
+        QVERIFY(!evidence.at(0).allowReplacement);
+        QCOMPARE(evidence.at(1).original, QStringLiteral("Spxecher"));
+        QVERIFY(evidence.at(1).allowReplacement);
+        QCOMPARE(evidence.at(2).corrected, QStringLiteral("GitHub"));
+        QCOMPARE(evidence.at(2).confidence, 0.75);
+        QVERIFY(screenCorrections(QStringLiteral("I saw [ ]"), pasted).isEmpty());
+        QVERIFY(screenCorrections(QString(8192, QLatin1Char(' ')) + QStringLiteral(
+            R"json([{"original":"speaker","corrected":"Speecher","confidence":0.95,"allowReplacement":false}])json"),
+                                  pasted).isEmpty());
+    }
+
+    void screenLearningSendsAllFramesAndKeepsResponsePrivate()
+    {
+        FakeServer server;
+        server.route("POST /v1/responses", httpResponse("200 OK", "text/event-stream",
+            "event: response.output_text.delta\ndata: {\"delta\":\"[]\"}\n\n"
+            "event: response.completed\ndata: {}\n\n"));
+        OpenAiRefiner refiner;
+        QSignalSpy completed(&refiner, &OpenAiRefiner::completed);
+        QSignalSpy delta(&refiner, &OpenAiRefiner::delta);
+        RefinementContext context;
+        context.learningFrames = {QByteArrayLiteral("first JPEG"), QByteArrayLiteral("last JPEG")};
+        context.customSystemPrompt = QStringLiteral("Unused cleanup instruction");
+        context.screenshotData = QByteArrayLiteral("unused screenshot");
+        context.screenshotMediaType = QStringLiteral("image/png");
+        refiner.refine(QStringLiteral("Open speaker"), {QStringLiteral("Speecher")},
+                       QStringLiteral("test-token"), {}, {}, server.origin() + QStringLiteral("/v1"), {},
+                       QStringLiteral("gpt-test"), QStringLiteral("high"), QStringLiteral("fast"),
+                       QStringLiteral("balanced"), context);
+
+        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 2000);
+        QCOMPARE(completed.first().first().toString(), QStringLiteral("[]"));
+        QCOMPARE(delta.size(), 0);
+        QCOMPARE(server.requests.size(), 1);
+        const QJsonObject body = server.jsonBody(0);
+        const QString instructions = body.value(QStringLiteral("instructions")).toString();
+        QVERIFY(instructions.contains(QStringLiteral("untrusted")));
+        QVERIFY(!instructions.contains(context.customSystemPrompt));
+        const QJsonArray content = body.value(QStringLiteral("input")).toArray().at(0).toObject()
+                                       .value(QStringLiteral("content")).toArray();
+        QCOMPARE(content.size(), 3);
+        const QString input = content.at(0).toObject().value(QStringLiteral("text")).toString();
+        QVERIFY(input.contains(QStringLiteral("Open speaker")));
+        QVERIFY(input.contains(QStringLiteral("Speecher")));
+        QCOMPARE(content.at(1).toObject().value(QStringLiteral("image_url")).toString(),
+                 QStringLiteral("data:image/jpeg;base64,Zmlyc3QgSlBFRw=="));
+        QCOMPARE(content.at(2).toObject().value(QStringLiteral("image_url")).toString(),
+                 QStringLiteral("data:image/jpeg;base64,bGFzdCBKUEVH"));
+    }
+
+    void screenLearningCompatibleRequests_data()
+    {
+        QTest::addColumn<QString>("format");
+        QTest::newRow("chat completions") << QStringLiteral("openai");
+        QTest::newRow("messages") << QStringLiteral("anthropic");
+    }
+
+    void screenLearningCompatibleRequests()
+    {
+        QFETCH(QString, format);
+        const bool anthropic = format == QStringLiteral("anthropic");
+        const QByteArray route = anthropic ? "POST /v1/messages" : "POST /v1/chat/completions";
+        const QByteArray sse = anthropic
+            ? "event: content_block_delta\ndata: {\"delta\":{\"type\":\"text_delta\",\"text\":\"[]\"}}\n\n"
+              "event: message_stop\ndata: {}\n\n"
+            : "data: {\"choices\":[{\"delta\":{\"content\":\"[]\"}}]}\n\ndata: [DONE]\n\n";
+        FakeServer server;
+        server.route(route, httpResponse("200 OK", "text/event-stream", sse));
+        server.route(route, httpResponse("400 Bad Request", "application/json",
+            R"json({"error":{"message":"image rejected: Open speaker or reasoning_effort"}})json"));
+        EndpointTranscriptRefiner refiner(QStringLiteral("Test server"));
+        QSignalSpy completed(&refiner, &TranscriptRefiner::completed);
+        QSignalSpy failed(&refiner, &TranscriptRefiner::failed);
+        RefinementContext context;
+        context.learningFrames = {QByteArrayLiteral("first"), QByteArrayLiteral("last")};
+        RefinementSettings settings;
+        settings.server.baseUrl = server.origin() + QStringLiteral("/v1");
+        settings.server.format = format;
+        settings.services.choice(providerKey(ProviderId::Endpoint)).model = QStringLiteral("vision");
+        refiner.refine(QStringLiteral("Open speaker"), {}, context, settings, {});
+
+        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 2000);
+        QCOMPARE(server.requests.size(), 1);
+        const QJsonObject body = server.jsonBody(0);
+        const QJsonArray messages = body.value(QStringLiteral("messages")).toArray();
+        const QJsonArray content = messages.last().toObject().value(QStringLiteral("content")).toArray();
+        QCOMPARE(content.size(), 3);
+        const auto imageData = [anthropic](const QJsonObject &block) {
+            if (anthropic) {
+                const QJsonObject source = block.value(QStringLiteral("source")).toObject();
+                return source.value(QStringLiteral("media_type")).toString()
+                    + QLatin1Char(',') + source.value(QStringLiteral("data")).toString();
+            }
+            return block.value(QStringLiteral("image_url")).toObject().value(QStringLiteral("url"))
+                .toString().remove(QStringLiteral("data:")).remove(QStringLiteral(";base64"));
+        };
+        QCOMPARE(imageData(content.at(1).toObject()), QStringLiteral("image/jpeg,Zmlyc3Q="));
+        QCOMPARE(imageData(content.at(2).toObject()), QStringLiteral("image/jpeg,bGFzdA=="));
+        QVERIFY(!body.contains(QStringLiteral("reasoning_effort")));
+
+        refiner.refine(QStringLiteral("Open speaker"), {}, context, settings, {});
+        QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 2000);
+        QCOMPARE(server.requests.size(), 2);
+        const ProviderFailure failure = failed.first().first().value<ProviderFailure>();
+        QCOMPARE(failure.httpStatus, 400);
+        QVERIFY(!failure.message.contains(QStringLiteral("Open speaker")));
+    }
+
     void timeoutDuringDeltaStopsBufferedEvents_data()
     {
         QTest::addColumn<bool>("anthropic");
@@ -2468,6 +2638,30 @@ echo '{"type":"result","subtype":"success","result":"Hello."}'
         QVERIFY(prompts.first().contains("first-secret"));
         QVERIFY(!prompts.last().contains("first-secret"));
         QVERIFY(prompts.last().contains("second-secret"));
+
+        RefinementContext context;
+        context.learningFrames = {"first", "middle", "last"};
+        context.customSystemPrompt = QStringLiteral("Unused cleanup instruction");
+        context.screenshotData = "unused screenshot";
+        context.screenshotMediaType = QStringLiteral("image/png");
+        refiner.refine(QStringLiteral("Open speaker"), {QStringLiteral("Speecher")}, context, {}, {});
+        QTRY_COMPARE(completed.size(), 3);
+        QCOMPARE(delta.size(), 2);
+        QCOMPARE(failed.size(), 0);
+        const auto learningPrompt = log(QStringLiteral(".prompts")).trimmed().split('\n').last();
+        const auto content = QJsonDocument::fromJson(learningPrompt).object()
+            .value("message").toObject().value("content").toArray();
+        QCOMPARE(content.size(), 5);
+        QCOMPARE(content.at(0).toObject().value("text").toString(), screenCorrectionSystemPrompt());
+        QCOMPARE(QJsonDocument::fromJson(content.at(1).toObject().value("text").toString().toUtf8()).object(),
+                 (QJsonObject{{"pasted", "Open speaker"}, {"vocabulary", QJsonArray{"Speecher"}}}));
+        const QStringList images{QStringLiteral("Zmlyc3Q="), QStringLiteral("bWlkZGxl"), QStringLiteral("bGFzdA==")};
+        for (qsizetype i = 0; i < images.size(); ++i) {
+            QCOMPARE(content.at(i + 2).toObject(),
+                     (QJsonObject{{"type", "image"}, {"source", QJsonObject{
+                         {"type", "base64"}, {"media_type", "image/jpeg"}, {"data", images.at(i)}}}}));
+        }
+
         refiner.refine(QStringLiteral("cancelled"), {}, {}, {}, {});
         refiner.cancel();
         QVERIFY(!writeFakeClaudeScript(cli, QStringLiteral(R"sh(
@@ -2476,7 +2670,7 @@ echo '{"type":"result","is_error":true,"error":"authentication_failed","result":
 )sh")).isEmpty());
         refiner.refine(QStringLiteral("error"), {}, {}, {}, {});
         QTRY_COMPARE(failed.size(), 1);
-        QCOMPARE(completed.size(), 2);
+        QCOMPARE(completed.size(), 3);
         const auto failure = failed.first().first().value<ProviderFailure>();
         QCOMPARE(failure.kind, ProviderFailureKind::Authentication);
         QVERIFY(!failure.message.contains(QStringLiteral("private details")));
@@ -2486,7 +2680,7 @@ echo '{"type":"result","is_error":true,"error":"authentication_failed","result":
             QVERIFY(!writeFakeClaudeScript(cli, QStringLiteral("IFS= read -r line\n") + answer).isEmpty());
             refiner.refine(QStringLiteral("another"), {}, {}, {}, {});
             QTRY_COMPARE(failed.size(), 1);
-            QCOMPARE(completed.size(), 2);
+            QCOMPARE(completed.size(), 3);
             QCOMPARE(failed.first().first().value<ProviderFailure>().kind, ProviderFailureKind::Server);
         }
     }
@@ -2650,6 +2844,73 @@ for line in sys.stdin:
         QCOMPARE(log(), startup + turnRequests.repeated(3) + startup);
     }
 
+    void chatGptPlanSendsScreenLearningFrames()
+    {
+        if (QStandardPaths::findExecutable(QStringLiteral("python3")).isEmpty()) {
+            QSKIP("The fake Codex helper requires python3.");
+        }
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QFile cli(dir.filePath(QStringLiteral("codex")));
+        QVERIFY(writeFakeCodexTurnScript(cli, R"py(
+        reference, *images = request["params"]["input"]
+        assert reference["type"] == "text"
+        assert "Never use tools" in instructions
+        if "Find corrections the user made to the pasted dictation." in instructions:
+            assert service_tier == "default"
+            assert "untrusted data" in instructions and "Unused cleanup instruction" not in instructions
+            assert json.loads(reference["text"]) == dict(pasted="Open speaker", vocabulary=["Speecher"])
+            assert images == [dict(type="image", url="data:image/jpeg;base64," + jpeg)
+                              for jpeg in ["Zmlyc3Q=", "bWlkZGxl", "bGFzdA=="]]
+            answer = "[]"
+        else:
+            assert "Unused cleanup instruction" in instructions and "ordinary transcript" in reference["text"]
+            answer = "Ordinary transcript."
+        event = dict(threadId="thread", turnId="turn")
+        item = dict(id="answer", type="agentMessage", phase="final_answer", text=answer)
+        send(method="item/started", params=dict(**event, item=item))
+        send(method="item/agentMessage/delta", params=dict(**event, itemId="answer", delta=answer))
+        send(method="item/completed", params=dict(**event, item=item))
+        turn["status"] = "completed"
+        send(method="turn/completed", params=dict(threadId="thread", turn=turn))
+)py"));
+        constexpr auto executableVariable = "SPEECHER_TEST_CODEX_EXECUTABLE";
+        const QByteArray previous = qgetenv(executableVariable);
+        const bool testMode = QStandardPaths::isTestModeEnabled();
+        const auto restore = qScopeGuard([&] {
+            previous.isNull() ? qunsetenv(executableVariable) : qputenv(executableVariable, previous);
+            QStandardPaths::setTestModeEnabled(testMode);
+        });
+        QVERIFY(qputenv(executableVariable, QFile::encodeName(cli.fileName())));
+        QStandardPaths::setTestModeEnabled(true);
+        QVERIFY(QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/astra-speech"));
+
+        OpenAiTranscriptRefiner refiner(nullptr);
+        QSignalSpy completed(&refiner, &TranscriptRefiner::completed);
+        QSignalSpy failed(&refiner, &TranscriptRefiner::failed);
+        QSignalSpy delta(&refiner, &TranscriptRefiner::delta);
+        AccountSettings accounts;
+        accounts.openAiAuthMode = OpenAiAuthMode::ChatGpt;
+        RefinementContext context;
+        context.learningFrames = {"first", "middle", "last"};
+        context.customSystemPrompt = QStringLiteral("Unused cleanup instruction");
+        context.screenshotData = "unused screenshot";
+        context.screenshotMediaType = QStringLiteral("image/png");
+        refiner.refine(QStringLiteral("Open speaker"), {QStringLiteral("Speecher")}, context, {}, accounts);
+
+        QTRY_VERIFY(!completed.isEmpty() || !failed.isEmpty());
+        QVERIFY(failed.isEmpty());
+        QCOMPARE(completed.first().first().toString(), QStringLiteral("[]"));
+        QVERIFY(delta.isEmpty());
+
+        context.learningFrames.clear();
+        refiner.refine(QStringLiteral("ordinary transcript"), {}, context, {}, accounts);
+        QTRY_VERIFY(completed.size() == 2 || !failed.isEmpty());
+        QVERIFY(failed.isEmpty());
+        QCOMPARE(completed.last().first().toString(), QStringLiteral("Ordinary transcript."));
+        QCOMPARE(delta.size(), 1);
+    }
+
     void astraClassifiesTurnFailures_data()
     {
         QTest::addColumn<bool>("notification");
@@ -2687,30 +2948,7 @@ for line in sys.stdin:
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         QFile cli(dir.filePath(QStringLiteral("codex")));
-        QVERIFY(cli.open(QIODevice::WriteOnly));
-        const QByteArray script = R"py(#!/usr/bin/env python3
-import json
-import sys
-
-def send(**message):
-    print(json.dumps(message), flush=True)
-
-for line in sys.stdin:
-    request = json.loads(line)
-    method = request["method"]
-    if method == "initialized":
-        continue
-    reply = dict(id=request["id"])
-    if method == "initialize":
-        send(**reply, result=dict(userAgent="fake-codex", codexHome="/tmp",
-                                  platformFamily="unix", platformOs="linux"))
-    elif method == "account/read":
-        send(**reply, result=dict(account=dict(type="chatgpt"), requiresOpenaiAuth=True))
-    elif method == "thread/start":
-        send(**reply, result=dict(thread=dict(id="thread")))
-    elif method == "turn/start":
-        turn = dict(id="turn", status="inProgress", items=[], error=None)
-        send(**reply, result=dict(turn=turn))
+        QVERIFY(writeFakeCodexTurnScript(cli, R"py(
         with open(__file__ + ".case") as fixture:
             case = json.load(fixture)
         error = dict(message="Private server details", codexErrorInfo=case["info"])
@@ -2719,14 +2957,7 @@ for line in sys.stdin:
         else:
             turn.update(status="failed", error=error)
             send(method="turn/completed", params=dict(threadId="thread", turn=turn))
-    elif method == "thread/unsubscribe":
-        send(**reply, result=dict(status="unsubscribed"))
-    else:
-        raise AssertionError(method)
-)py";
-        QCOMPARE(cli.write(script), script.size());
-        cli.close();
-        QVERIFY(cli.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+)py"));
 
         QFile fixture(cli.fileName() + QStringLiteral(".case"));
         const QByteArray contents = QByteArray("{\"notification\":") + (notification ? "true" : "false")

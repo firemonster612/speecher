@@ -220,7 +220,40 @@ const SettingRow settingRows[] = {
     FIELD_ROW("customSystemPromptEnabled", refinement.customSystemPromptEnabled),
     FIELD_ROW("customSystemPrompt", refinement.customSystemPrompt),
 
-    FIELD_ROW("correctionLearningControl", correctionLearningEnabled),
+    {"correctionLearningControl",
+     [](const AppSettings &s) {
+         return QVariant(!s.correctionLearningEnabled ? QStringLiteral("off")
+                         : s.screenLearning.enabled   ? QStringLiteral("screen")
+                                                      : QStringLiteral("accessibility"));
+     },
+     [](AppSettings &s, const QVariant &v) {
+         const QString mode = v.toString();
+         s.screenLearning.enabled = mode == u"screen";
+         s.correctionLearningEnabled = s.screenLearning.enabled || mode == u"accessibility";
+     }},
+    {"screenLearningProvider", [](const AppSettings &s) { return QVariant(s.screenLearning.provider); },
+     [](AppSettings &s, const QVariant &v) {
+         auto &learning = s.screenLearning;
+         if (learning.provider == v.toString()) {
+             return;
+         }
+         learning.provider = v.toString();
+         const ServiceChoice choice = defaultRefinementServices().choice(learning.provider);
+         learning.model = choice.model;
+         learning.effort = choice.effort.isEmpty() ? QStringLiteral("none") : choice.effort;
+     }},
+    {"screenLearningModel", [](const AppSettings &s) { return QVariant(s.screenLearning.model); },
+     [](AppSettings &s, const QVariant &v) {
+         auto &learning = s.screenLearning;
+         learning.model = v.toString().trimmed();
+         if (learning.provider == u"openai" && learning.effort == u"none"
+             && learning.model.startsWith(QLatin1String("gpt-6.1-sol"), Qt::CaseInsensitive)) {
+             learning.effort = QStringLiteral("low");
+         }
+     }},
+    FIELD_ROW("screenLearningEffort", screenLearning.effort),
+    FIELD_ROW("screenLearningSeconds", screenLearning.seconds),
+    FIELD_ROW("screenLearningExcludedApps", screenLearning.excludedApps),
 
     DELIVERY_STEP_ROW("insertThroughAccessibility", DeliveryStep::Insert),
     DELIVERY_STEP_ROW("pressPasteKeys", DeliveryStep::Press),

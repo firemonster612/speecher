@@ -4,6 +4,7 @@
 #include "core/SettingsStore.h"
 #include "providers/ChatGptTurn.h"
 #include "providers/OpenAiRefiner.h"
+#include "providers/ScreenCorrections.h"
 #include "providers/TranscriptRefinementPrompt.h"
 
 #include <QJsonObject>
@@ -19,7 +20,6 @@ OpenAiTranscriptRefiner::OpenAiTranscriptRefiner(SecretStore *secretStore, QObje
     , m_refiner(new OpenAiRefiner(this))
     , m_plan(new ChatGptTurn(this))
 {
-    connect(m_plan, &ChatGptTurn::delta, this, &OpenAiTranscriptRefiner::delta);
     connect(m_plan, &ChatGptTurn::completed, this, [this](const QString &text) {
         if (std::exchange(m_planRequest, false)) emit completed(text);
     });
@@ -89,19 +89,30 @@ void OpenAiTranscriptRefiner::refine(const QString &rawTranscript,
     const ServiceChoice choice = settings.services.choice(providerKey(ProviderId::OpenAi));
     if (OpenAiAuthProvider::usesChatGptPlan(accounts)) {
         m_refiner->cancel();
-        const QString speed = effectiveOpenAiSpeed(choice.speed, choice.model);
+        const bool screenLearning = !context.learningFrames.isEmpty();
+        // A rejected priority tier would replay the images at standard speed.
+        const QString speed = screenLearning ? QString() : effectiveOpenAiSpeed(choice.speed, choice.model);
         const QString tier = speed == "fast" ? QStringLiteral("priority")
                            : speed == "ultrafast" ? QStringLiteral("ultrafast") : QStringLiteral("default");
-        const QString message = transcriptRefinementUserMessage(rawTranscript, vocabulary, context);
-        QJsonArray input{QJsonObject{{"type", "text"}, {"text", message}}};
-        if (context.hasScreenshot() && !context.editSelection && !context.target.secure && !context.target.hasSelection()) {
-            const QString url = QStringLiteral("data:%1;base64,%2")
-                .arg(context.screenshotMediaType, QString::fromLatin1(context.screenshotData.toBase64()));
-            input.append(QJsonObject{{"type", "image"}, {"url", url}});
+        QJsonArray input;
+        if (screenLearning) {
+            disconnect(m_plan, &ChatGptTurn::delta, this, &OpenAiTranscriptRefiner::delta);
+            input = screenCorrectionContent(rawTranscript, vocabulary, context.learningFrames,
+                                            ScreenImageFormat::CodexAppServer);
+        } else {
+            connect(m_plan, &ChatGptTurn::delta, this, &OpenAiTranscriptRefiner::delta, Qt::UniqueConnection);
+            const QString message = transcriptRefinementUserMessage(rawTranscript, vocabulary, context);
+            input.append(QJsonObject{{"type", "text"}, {"text", message}});
+            if (context.hasScreenshot() && !context.editSelection && !context.target.secure && !context.target.hasSelection()) {
+                const QString url = QStringLiteral("data:%1;base64,%2")
+                    .arg(context.screenshotMediaType, QString::fromLatin1(context.screenshotData.toBase64()));
+                input.append(QJsonObject{{"type", "image"}, {"url", url}});
+            }
         }
         m_planRequest = true;
         m_plan->start(choice.model, openAiReasoningEffort(choice.effort, choice.model), tier,
-                      refinementSystemPrompt(settings.style, context), input);
+                      screenLearning ? screenCorrectionSystemPrompt() : refinementSystemPrompt(settings.style, context),
+                      input);
         return;
     }
     // Proxy settings can change between requests.

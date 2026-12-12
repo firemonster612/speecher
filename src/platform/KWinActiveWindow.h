@@ -1,7 +1,9 @@
 #pragma once
 
+#include <QDBusContext>
 #include <QList>
 #include <QObject>
+#include <QRect>
 #include <QString>
 #include <QTimer>
 
@@ -22,6 +24,7 @@ struct KWinWindowInfo {
     // compositor does not expose it, which is what the caller falls back from.
     QString internalId;
     qint64 processId = 0;
+    QRect geometry;
 };
 
 // Asks KWin which window is active. Accessibility is the primary way Speecher
@@ -46,6 +49,9 @@ public:
     // timeoutMs of running it. Asked again before then, the probe under way
     // answers both.
     void activeWindow(std::function<void(const std::optional<KWinWindowInfo> &)> done, int timeoutMs = 250);
+    // Guarantees the script was requested after this call, even if a probe
+    // started by another caller is still waiting for its answer.
+    void activeWindowAfterPending(std::function<void(const std::optional<KWinWindowInfo> &)> done);
 
 public slots:
     // D-Bus entry point the loaded KWin script calls back into. Exported over
@@ -56,6 +62,7 @@ public slots:
                                    const QString &processId,
                                    const QString &internalId,
                                    const QString &desktopFileName,
+                                   const QString &geometry,
                                    const QString &probe);
 
 private:
@@ -70,6 +77,39 @@ private:
     // for the next one's.
     quint64 m_probes = 0;
     QList<std::function<void(const std::optional<KWinWindowInfo> &)>> m_waiting;
+};
+
+class KWinWindowGuard final : public QObject, protected QDBusContext {
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.speecher.MonitorGuard")
+
+public:
+    explicit KWinWindowGuard(QObject *parent = nullptr);
+    ~KWinWindowGuard() override;
+
+    void start(const QString &windowId, qint64 processId);
+    void stop();
+
+signals:
+    void armed(const QRect &bounds);
+    void invalidated();
+
+public slots:
+    Q_SCRIPTABLE void reportGuard(const QString &token, const QString &geometry,
+                                  const QString &windowId, const QString &processId);
+    Q_SCRIPTABLE void invalidateGuard(const QString &token);
+
+private:
+    bool isCurrentReport(const QString &token) const;
+    void invalidate();
+
+    QTimer m_armTimeout;
+    QString m_scriptName;
+    QString m_scriptPath;
+    QString m_kwinOwner;
+    QString m_windowId;
+    qint64 m_processId = 0;
+    bool m_registered = false;
 };
 
 } // namespace speecher
