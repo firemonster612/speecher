@@ -177,8 +177,16 @@ if command -v tesseract >/dev/null 2>&1; then
   if [[ -f "$tessdata/eng.traineddata" ]]; then
     install -Dm755 "$(command -v tesseract)" "$APPDIR_PATH/usr/bin/tesseract"
     install -Dm644 "$tessdata/eng.traineddata" "$APPDIR_PATH/usr/share/tessdata/eng.traineddata"
+    if [[ -f /usr/share/common-licenses/Apache-2.0 ]]; then
+      install -Dm644 /usr/share/common-licenses/Apache-2.0 "$APPDIR_PATH/usr/share/common-licenses/Apache-2.0"
+    fi
   fi
 fi
+for notice in /usr/share/doc/{tesseract-ocr,tesseract-ocr-eng,libtesseract*,liblept*,libpipewire-0.3-0*}/copyright; do
+  if [[ -f "$notice" ]]; then
+    install -Dm644 "$notice" "$APPDIR_PATH$notice"
+  fi
+done
 
 mkdir -p "$APPDIR_PATH/usr/lib" "$APPDIR_PATH/usr/plugins"
 

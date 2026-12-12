@@ -22,7 +22,7 @@ For live speech, Speecher can refresh expired OAuth logins and save rotated toke
 
 ```sh
 # Arch
-sudo pacman -S cmake ninja gcc openssl qt6-base qt6-multimedia qt6-shadertools qt6-websockets qt6-svg qt6-wayland layer-shell-qt qtkeychain-qt6 wl-clipboard at-spi2-core kglobalaccel libpulse
+sudo pacman -S cmake ninja gcc openssl qt6-base qt6-multimedia qt6-shadertools qt6-websockets qt6-svg qt6-wayland layer-shell-qt qtkeychain-qt6 wl-clipboard at-spi2-core kglobalaccel libpulse libpipewire tesseract tesseract-data-eng
 
 # Debian
 sudo apt install cmake ninja-build g++ libssl-dev qt6-base-dev qt6-base-private-dev libqt6sql6-sqlite qt6-multimedia-dev qt6-shadertools-dev qt6-websockets-dev qt6-svg-plugins qt6-wayland liblayershellqtinterface-dev qtkeychain-qt6-dev wl-clipboard libatspi2.0-dev libkf6globalaccel-dev libpulse-dev libpipewire-0.3-dev tesseract-ocr tesseract-ocr-eng libwebrtc-audio-processing-dev

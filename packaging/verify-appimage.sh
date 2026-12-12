@@ -42,6 +42,9 @@ fi
 
 REQUIRED_FILES=(
   usr/bin/speecher
+  usr/bin/tesseract
+  usr/share/tessdata/eng.traineddata
+  usr/lib/libpipewire-0.3.so.0
   usr/bin/wl-copy
   usr/libexec/speecher/speecher-ydotool-setup
   usr/libexec/speecher/speecher-keywatch-setup
