@@ -165,7 +165,8 @@ void AtSpiTargetProvider::guardObservation(const Target &target, QObject *contex
 void AtSpiTargetProvider::stopObservationGuard()
 {
     if (!m_observationGuard) return;
-    m_observationGuard->disconnect();
+    disconnect(m_observationGuard.get(), &KWinWindowGuard::armed, nullptr, nullptr);
+    disconnect(m_observationGuard.get(), &KWinWindowGuard::invalidated, nullptr, nullptr);
     m_observationGuard->stop();
 }
 
