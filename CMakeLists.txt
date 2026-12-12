@@ -702,6 +702,7 @@ set(SPEECHER_APP_SOURCES
   src/app/HistoryKeeper.cpp
   src/app/PasteAgain.cpp
   src/app/RefineAgain.cpp
+  src/app/FocusedFrames.cpp
   src/app/LearningFrames.cpp
   src/app/ScreenLearning.cpp
   src/app/ProviderAvailability.cpp
@@ -747,6 +748,7 @@ set(SPEECHER_APP_HEADERS
   src/app/HistoryKeeper.h
   src/app/PasteAgain.h
   src/app/RefineAgain.h
+  src/app/FocusedFrames.h
   src/app/LearningFrames.h
   src/app/ScreenLearning.h
   src/app/ProviderAvailability.h

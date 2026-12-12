@@ -165,6 +165,20 @@ public:
     {
         focusMatch(target, context, [done](FocusMatch match) { done(match == FocusMatch::Same, {}); });
     }
+    // Watches the target's window while a whole monitor is observed. armed
+    // gets the window's bounds once the watch holds. invalidated runs once
+    // if the window loses focus, moves or resizes, or cannot be watched,
+    // possibly before this returns. Neither runs after
+    // stopObservationGuard() or once context is gone.
+    virtual void guardObservation(const Target &target, QObject *context,
+                                  std::function<void(QRect)> armed, std::function<void()> invalidated)
+    {
+        Q_UNUSED(target);
+        Q_UNUSED(context);
+        Q_UNUSED(armed);
+        invalidated();
+    }
+    virtual void stopObservationGuard() {}
     virtual bool canInsertText(const Target &target)
     {
         Q_UNUSED(target);

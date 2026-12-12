@@ -151,6 +151,24 @@ void AtSpiTargetProvider::observationFocus(const Target &target, QObject *contex
     });
 }
 
+void AtSpiTargetProvider::guardObservation(const Target &target, QObject *context,
+                                           std::function<void(QRect)> armed, std::function<void()> invalidated)
+{
+    stopObservationGuard();
+    if (!m_observationGuard) m_observationGuard = std::make_unique<KWinWindowGuard>();
+    auto *guard = m_observationGuard.get();
+    connect(guard, &KWinWindowGuard::armed, context, std::move(armed));
+    connect(guard, &KWinWindowGuard::invalidated, context, std::move(invalidated));
+    guard->start(target.compositorWindowId, target.processId);
+}
+
+void AtSpiTargetProvider::stopObservationGuard()
+{
+    if (!m_observationGuard) return;
+    m_observationGuard->disconnect();
+    m_observationGuard->stop();
+}
+
 bool AtSpiTargetProvider::canInsertText(const Target &target)
 {
     return m_snapshot && m_snapshot->canInsert(target);

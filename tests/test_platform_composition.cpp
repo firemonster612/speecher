@@ -14,6 +14,7 @@
 #include "app/CompositionSockets.h"
 #include "app/IpcCommandHandler.h"
 #include "app/LogFile.h"
+#include "app/FocusedFrames.h"
 #include "app/LearningFrames.h"
 #include <QPainter>
 #include "app/NetworkReachability.h"
@@ -3167,6 +3168,89 @@ private slots:
         QCOMPARE(first.pixelColor(0, 0), QColor(Qt::black));
         QVERIFY(QImage::fromData(images.last()).pixelColor(0, 0).red() > 230);
         QVERIFY(frames.take().isEmpty());
+    }
+
+    void screenLearningStreamsTheMonitorOnlyWhileTheGuardHolds()
+    {
+        class GuardedFocus final : public TargetProvider {
+        public:
+            void capture(QObject *, std::function<void(const Target &)> done) override { done({}); }
+            void observationFocus(const Target &, QObject *, std::function<void(bool, QRect)> done) override
+            {
+                checks << std::move(done);
+            }
+            void guardObservation(const Target &target, QObject *context,
+                                  std::function<void(QRect)> onArmed, std::function<void()> onInvalidated) override
+            {
+                if (!supported) {
+                    TargetProvider::guardObservation(target, context, std::move(onArmed), std::move(onInvalidated));
+                    return;
+                }
+                armed = std::move(onArmed);
+                invalidated = std::move(onInvalidated);
+            }
+            void stopObservationGuard() override { ++stops; }
+            bool supported = true;
+            std::function<void(QRect)> armed;
+            std::function<void()> invalidated;
+            QList<std::function<void(bool, QRect)>> checks;
+            int stops = 0;
+        };
+        GuardedFocus targets;
+        FocusedFrames observation(targets);
+        QSignalSpy streaming(&observation, &FocusedFrames::streamWanted);
+        QSignalSpy lost(&observation, &FocusedFrames::lost);
+        const QRect monitor(0, 0, 200, 100);
+        const QRect window(50, 0, 100, 100);
+        QImage black(200, 100, QImage::Format_RGB32);
+        black.fill(Qt::black);
+        QImage white(200, 100, QImage::Format_RGB32);
+        white.fill(Qt::white);
+
+        // Nothing is checked or kept before the guard arms and focus passes.
+        observation.start({}, true);
+        observation.check();
+        observation.add(white, monitor);
+        QVERIFY(targets.checks.isEmpty());
+        targets.armed(window);
+        QCOMPARE(targets.checks.size(), 1);
+        QCOMPARE(streaming.count(), 0);
+        targets.checks.takeFirst()(true, window);
+        QCOMPARE(streaming.count(), 1);
+
+        // Invalidation keeps the checked frames and drops the rest.
+        observation.add(black, monitor);
+        targets.checks.takeFirst()(true, window);
+        observation.add(white, monitor);
+        targets.checks.takeFirst()(true, window);
+        observation.add(black, monitor);
+        observation.add(white, monitor);
+        QCOMPARE(targets.checks.size(), 1);
+        targets.invalidated();
+        QCOMPARE(lost.count(), 1);
+        QCOMPARE(observation.stop().size(), 2);
+        QCOMPARE(targets.stops, 1);
+        targets.checks.takeFirst()(true, window);
+        observation.check();
+        QVERIFY(targets.checks.isEmpty());
+        QCOMPARE(lost.count(), 1);
+
+        // Bounds the guard should never report end the watch.
+        observation.start({}, true);
+        targets.armed({});
+        QCOMPARE(lost.count(), 2);
+        QVERIFY(targets.checks.isEmpty());
+        observation.stop();
+
+        // A desktop that cannot guard the window never streams the monitor.
+        targets.supported = false;
+        observation.start({}, true);
+        QCOMPARE(lost.count(), 3);
+        observation.check();
+        observation.add(white, monitor);
+        QVERIFY(targets.checks.isEmpty());
+        QCOMPARE(streaming.count(), 1);
+        QVERIFY(observation.stop().isEmpty());
     }
 
     void correctionTrackerSettlesSamplesWithoutRealTimeWaits()

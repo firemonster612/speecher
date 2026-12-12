@@ -1,6 +1,7 @@
 // Coordinates screen sharing, post-paste observation and background analysis.
 #include "app/ScreenLearning.h"
 
+#include "app/LearningFrames.h"
 #include "core/SettingsStore.h"
 #include "core/VocabularyScope.h"
 #include "dictation/DictationPorts.h"
@@ -8,10 +9,6 @@
 #include "providers/ProviderRegistry.h"
 #include "providers/RefinementChain.h"
 #include "providers/ScreenCorrections.h"
-
-#ifdef Q_OS_LINUX
-#include "platform/KWinActiveWindow.h"
-#endif
 
 #include <QProcess>
 
@@ -115,7 +112,7 @@ void analyze(QObject *owner, SettingsStore &store, ProviderRegistry &providers, 
 
 ScreenLearning::ScreenLearning(SettingsStore &settings, ProviderRegistry &providers, TargetProvider &targets, QObject *parent)
     : QObject(parent), m_settings(settings), m_providers(providers), m_targets(targets),
-      m_capture(new LearningCapture(this))
+      m_capture(new LearningCapture(this)), m_observation(targets)
 {
     const auto configure = [this](const AppSettings &saved) {
         m_targets.setCorrectionObservationEnabled(saved.correctionLearningEnabled && !saved.screenLearning.enabled);
@@ -141,13 +138,13 @@ ScreenLearning::ScreenLearning(SettingsStore &settings, ProviderRegistry &provid
         reset();
     });
     connect(m_capture, &LearningCapture::frame, this, [this](const QImage &frame) {
-        if (!watching()) return;
-        m_pending = frame;
-        checkFocus();
+        if (watching()) m_observation.add(frame, m_capture->sourceGeometry());
     });
+    connect(&m_observation, &FocusedFrames::streamWanted, this, [this] { m_capture->setWatching(true); });
+    connect(&m_observation, &FocusedFrames::lost, this, &ScreenLearning::finish);
     m_focus.setInterval(500);
     m_deadline.setSingleShot(true);
-    connect(&m_focus, &QTimer::timeout, this, &ScreenLearning::checkFocus);
+    connect(&m_focus, &QTimer::timeout, &m_observation, &FocusedFrames::check);
     connect(&m_deadline, &QTimer::timeout, this, &ScreenLearning::finish);
 }
 
@@ -195,61 +192,14 @@ void ScreenLearning::observe(const Target &target, const QString &text, const QS
     m_profile = profile;
     m_deadline.start(saved.screenLearning.seconds * 1000);
     m_focus.start();
-    if (!m_monitor) {
-        m_capture->setWatching(true);
-    } else {
-#ifdef Q_OS_LINUX
-        if (!m_monitorGuard) {
-            m_monitorGuard = new KWinWindowGuard(this);
-            connect(m_monitorGuard, &KWinWindowGuard::armed, this, [this](const QRect &bounds) {
-                if (!m_frames.confirmWindow(bounds)) {
-                    cancel();
-                    return;
-                }
-                m_monitorArmed = true;
-                checkFocus();
-            });
-            // Keep only frames that passed their own focus check before the
-            // change. finish() drops the pending frame and in-flight probe.
-            connect(m_monitorGuard, &KWinWindowGuard::invalidated, this, &ScreenLearning::finish);
-        }
-        m_monitorGuard->start(target.compositorWindowId, target.processId);
-#else
-        cancel();
-#endif
-    }
+    m_observation.start(target, m_monitor);
     if (watching()) emit changed();
-}
-
-void ScreenLearning::checkFocus()
-{
-    if (m_checking || !watching() || (m_monitor && !m_monitorArmed)) return;
-    m_checking = true;
-    const QImage frame = std::exchange(m_pending, {});
-    m_targets.observationFocus(m_target, this, [this, generation = m_generation, frame](bool same, QRect bounds) {
-        if (generation != m_generation) return;
-        m_checking = false;
-        if (!same || (m_monitor && !m_frames.confirmWindow(bounds))) {
-            finish();
-            return;
-        }
-        if (m_monitor && frame.isNull()) {
-            // Start the paused stream after both the guard and the focus probe.
-            // Later idle probes check focus and geometry.
-            m_capture->setWatching(true);
-        } else if (m_monitor) {
-            m_frames.sampleMonitor(frame, m_capture->sourceGeometry());
-        } else if (!frame.isNull()) {
-            m_frames.sample(frame);
-        }
-        if (!m_pending.isNull()) checkFocus();
-    });
 }
 
 void ScreenLearning::finish()
 {
     if (!watching()) return;
-    const auto images = m_frames.take();
+    const auto images = m_observation.stop();
     const auto send = [this, images, target = m_target, profile = m_profile, text = m_pasted] {
         const auto saved = m_settings.dictationSnapshot();
         if (connected() && allowed(saved, target)) {
@@ -266,17 +216,10 @@ void ScreenLearning::finish()
 void ScreenLearning::cancel()
 {
     if (!watching()) return;
-    ++m_generation;
-    m_checking = false;
     m_focus.stop();
     m_deadline.stop();
     m_capture->setWatching(false);
-#ifdef Q_OS_LINUX
-    if (m_monitorGuard) m_monitorGuard->stop();
-#endif
-    m_monitorArmed = false;
-    m_pending = {};
-    m_frames = {};
+    m_observation.stop();
     m_pasted.clear();
     m_profile.clear();
     m_target = {};
