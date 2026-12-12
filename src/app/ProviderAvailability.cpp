@@ -15,7 +15,7 @@ ProviderAvailability::ProviderAvailability(const NetworkReachability &reachabili
     connect(plan, &CodexAppServer::accountChanged, this, [this, plan] {
         const auto id = providerKey(ProviderId::AstraPlan);
         if (plan->busy()) {
-            m_checkingSignIns.insert(id);
+            m_checkingSignIns.insert(id, 0);
         } else {
             m_checkingSignIns.remove(id);
             m_signedIn.insert(id, plan->signedIn());
@@ -45,30 +45,51 @@ void ProviderAvailability::checkSpeechSignIns(ProviderRegistry &registry, const 
             CodexAppServer::account()->check();
             continue;
         }
-        m_checkingSignIns.insert(descriptor.id);
-        m_signInCheckFailures.remove(descriptor.id);
-        emit changed();
-        // An instance of its own, so the check never touches dictation's.
-        SpeechTranscriber *provider = registry.createSpeechProvider(descriptor.id, &registry);
-        const auto note = [this, id = descriptor.id, provider](const std::optional<ProviderFailure> &failure) {
-            provider->deleteLater();
-            m_checkingSignIns.remove(id);
-            const bool unreached = failure
-                && (failure->kind == ProviderFailureKind::Network || failure->kind == ProviderFailureKind::Timeout);
-            if (unreached) {
-                m_signInCheckFailures.insert(id, failure->message);
-            } else {
-                noteSignIn(id, !failure);
-            }
-            emit changed();
-        };
-        std::optional<PreparationJob> job = provider->createPrepareJob(settings.speech, settings.accounts);
-        if (!job || !job->run) {
-            note(provider->prepare(settings.speech, settings.accounts));
-            continue;
-        }
-        runProviderProbe<std::optional<ProviderFailure>>(&registry, this, std::move(job->run), note);
+        checkSpeechSignIn(registry, settings, descriptor.id);
     }
+}
+
+void ProviderAvailability::recheckCodexSpeechSignIn(ProviderRegistry &registry, const AppSettings &settings)
+{
+    const QString id = providerKey(ProviderId::Codex);
+    m_signedIn.remove(id);
+    checkSpeechSignIn(registry, settings, id);
+}
+
+void ProviderAvailability::checkSpeechSignIn(ProviderRegistry &registry, const AppSettings &settings, const QString &id)
+{
+    // An instance of its own, so the check never touches dictation's.
+    SpeechTranscriber *provider = registry.createSpeechProvider(id, &registry);
+    m_signInCheckFailures.remove(id);
+    if (!provider) {
+        m_checkingSignIns.remove(id);
+        emit changed();
+        return;
+    }
+    const quint64 number = ++m_lastSignInCheck;
+    m_checkingSignIns.insert(id, number);
+    emit changed();
+    const auto note = [this, id, provider, number](const std::optional<ProviderFailure> &failure) {
+        provider->deleteLater();
+        if (m_checkingSignIns.value(id) != number) {
+            return;
+        }
+        m_checkingSignIns.remove(id);
+        const bool unreached = failure
+            && (failure->kind == ProviderFailureKind::Network || failure->kind == ProviderFailureKind::Timeout);
+        if (unreached) {
+            m_signInCheckFailures.insert(id, failure->message);
+        } else {
+            m_signedIn.insert(id, !failure);
+        }
+        emit changed();
+    };
+    std::optional<PreparationJob> job = provider->createPrepareJob(settings.speech, settings.accounts);
+    if (!job || !job->run) {
+        note(provider->prepare(settings.speech, settings.accounts));
+        return;
+    }
+    runProviderProbe<std::optional<ProviderFailure>>(&registry, this, std::move(job->run), note);
 }
 
 void ProviderAvailability::addTo(LiveFacts &facts) const

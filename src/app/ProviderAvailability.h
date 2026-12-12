@@ -4,7 +4,6 @@
 
 #include <QHash>
 #include <QObject>
-#include <QSet>
 
 namespace speecher {
 
@@ -16,9 +15,7 @@ struct SpeechSettings;
 // has to be asked for: the operating system's reachability and the sign-ins
 // last seen. LocalSetup adds them to its LiveFacts, beside the downloaded
 // models and runners it knows itself, and fallbackProblem() judges each
-// provider from the lot. Only setup, and Accounts after renewing a sign-in,
-// ask for the speech sign-ins (checkSpeechSignIns); everything else is noted
-// in passing.
+// provider from the lot. Setup and Accounts request speech sign-in checks.
 class ProviderAvailability final : public QObject {
     Q_OBJECT
 
@@ -40,6 +37,8 @@ public:
     // leaves its failure instead. A provider already being checked is left
     // to that check.
     void checkSpeechSignIns(ProviderRegistry &registry, const AppSettings &settings);
+    // Clears the result from the old credentials and supersedes any check of them.
+    void recheckCodexSpeechSignIn(ProviderRegistry &registry, const AppSettings &settings);
     // Whether that check runs for a provider, and why its last one couldn't
     // reach the service: the provider's message, empty once one gets through
     // and while one runs.
@@ -51,9 +50,12 @@ signals:
     void changed();
 
 private:
+    void checkSpeechSignIn(ProviderRegistry &registry, const AppSettings &settings, const QString &id);
+
     const NetworkReachability &m_reachability;
     QHash<QString, bool> m_signedIn;
-    QSet<QString> m_checkingSignIns;
+    QHash<QString, quint64> m_checkingSignIns;
+    quint64 m_lastSignInCheck = 0;
     QHash<QString, QString> m_signInCheckFailures;
 };
 

@@ -81,15 +81,12 @@ void noteSignIn(ProviderAvailability &availability, std::optional<ProviderId> pr
     availability.noteSignIn(providerKey(*provider), check.state == SignInState::SignedIn);
 }
 
-// The settings a sign-in check reads, other than secrets.
+// The settings that trigger a check of all account services.
 QStringList signInSettings(const AppSettings &settings)
 {
     const AccountSettings &accounts = settings.accounts;
-    return {openAiAuthModeName(accounts.openAiAuthMode), codexSpeechAuthModeName(accounts.codexSpeechAuthMode),
-            accounts.openAiCliproxyAccount,
-            anthropicAuthModeName(accounts.anthropicAuthMode),
-            accounts.anthropicCliproxyAccount, accounts.cliproxyOauthDir, accounts.cliproxyBaseUrl,
-            accounts.claudeCredentialsPath};
+    return {openAiAuthModeName(accounts.openAiAuthMode), anthropicAuthModeName(accounts.anthropicAuthMode),
+            accounts.anthropicCliproxyAccount, accounts.cliproxyBaseUrl, accounts.claudeCredentialsPath};
 }
 
 } // namespace
@@ -366,17 +363,28 @@ void Accounts::finishWrite(SecretStore::Secret secret, bool done, bool saved, co
     }
 }
 
-void Accounts::settingsSaved()
+void Accounts::settingsSaved(const AppSettings &previous)
 {
+    const AppSettings settings = m_settings.dictationSnapshot();
+    const AccountSettings &accounts = settings.accounts;
+    const AccountSettings &before = previous.accounts;
+    const bool directoryChanged = accounts.cliproxyOauthDir != before.cliproxyOauthDir;
+    if (accounts.codexSpeechAuthMode != before.codexSpeechAuthMode
+        || (accounts.codexSpeechAuthMode == CodexSpeechAuthMode::Cliproxy
+            && (directoryChanged || accounts.openAiCliproxyAccount != before.openAiCliproxyAccount))) {
+        m_availability.recheckCodexSpeechSignIn(m_registry, settings);
+    }
+
     if (!m_started) {
         return;
     }
-    const QStringList settings = signInSettings(m_settings.dictationSnapshot());
-    if (settings == m_signInSettings) {
-        return;
+    const QStringList signIns = signInSettings(settings);
+    if (signIns != m_signInSettings) {
+        m_signInSettings = signIns;
+        recheckAll();
+    } else if (directoryChanged) {
+        run(SignInService::CliProxy, checkSignIn);
     }
-    m_signInSettings = settings;
-    recheckAll();
 }
 
 } // namespace speecher

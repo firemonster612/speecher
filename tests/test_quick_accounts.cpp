@@ -6,6 +6,7 @@
 #include "app/LocalSetup.h"
 #include "app/ProviderAvailability.h"
 #include "common/test_auth.h"
+#include "common/test_doubles.h"
 #include "common/test_http.h"
 #include "common/test_local_setup.h"
 #include "core/EndpointSettings.h"
@@ -17,13 +18,16 @@
 #include "frontend/quick/host/QuickModels.h"
 #include "frontend/quick/host/QuickNavigation.h"
 #include "frontend/quick/host/QuickSettings.h"
+#include "providers/ProviderRegistry.h"
 
 #include <QJsonDocument>
+#include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScopeGuard>
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -125,21 +129,21 @@ SecretRowWindow showSecretRow(QQmlEngine &engine, const QString &rowId = QString
 
 // Signs OpenAI in with a CLI Proxy API Codex account whose token has run out
 // but whose refresh token renews it. Returns the account's file name.
-QString useExpiredCodexAccount(SettingsStore &store, const QString &directory)
+QString useExpiredCodexAccount(const QString &directory)
 {
     const QString fileName = QStringLiteral("codex-a@example.com.json");
     if (!writeCliProxyAccount(directory, fileName, QStringLiteral("codex"), QStringLiteral("token"),
                               QDateTime::currentDateTimeUtc().addSecs(-60))) {
         return {};
     }
-    store.edit([&](AppSettings &draft) {
+    const bool saved = SettingsStore().edit([&](AppSettings &draft) {
         draft.accounts.cliproxyOauthDirConfigured = directory;
         draft.accounts.openAiAuthMode = OpenAiAuthMode::Cliproxy;
         draft.accounts.codexSpeechAuthMode = CodexSpeechAuthMode::Cliproxy;
         draft.accounts.openAiCliproxyAccount = fileName;
         return true;
     });
-    return fileName;
+    return saved ? fileName : QString();
 }
 
 const char *const proxyKeyFallbackWarning =
@@ -375,9 +379,9 @@ private slots:
     // Speech's local proxy sign-in is independent of text cleanup.
     void aRefinementStatusShowsAMissingPlanEvenWithSpeechCredentials()
     {
-        ApplicationController controller(true);
         QTemporaryDir dir;
-        QVERIFY(!useExpiredCodexAccount(*controller.settings(), dir.path()).isEmpty());
+        QVERIFY(!useExpiredCodexAccount(dir.path()).isEmpty());
+        ApplicationController controller(true);
         QuickSettings settings(&controller);
         const QuickLibrary::ControllerScope library(&controller);
         QuickModels models(&controller, &settings);
@@ -426,6 +430,70 @@ private slots:
         const QVariantMap openAi = service(accounts, QStringLiteral("openai"));
         QCOMPARE(openAi.value(QStringLiteral("state")).toString(), QStringLiteral("missing"));
         QCOMPARE(serviceState(accounts, QStringLiteral("cliproxy")), QStringLiteral("signedIn"));
+    }
+
+    void changingCodexSpeechCredentialsRefreshesReadiness()
+    {
+        ApplicationController controller(true);
+        const QString codex = QStringLiteral("codex");
+        const QString claude = QStringLiteral("claude");
+        const QString account = QStringLiteral("codex-a@example.com.json");
+        QTemporaryDir proxyHome;
+        QVERIFY(writeCliProxyAccount(proxyHome.path(), account, codex, QStringLiteral("token"),
+                                     QDateTime::currentDateTimeUtc().addSecs(3600)));
+        ProviderAvailability *availability = controller.providerAvailability();
+        availability->noteSignIn(codex, true);
+        availability->noteSignIn(claude, true);
+
+        SettingsStore *store = controller.settings();
+        QVERIFY(store->edit([&](AppSettings &draft) {
+            draft.accounts.cliproxyOauthDirConfigured = proxyHome.path();
+            draft.accounts.openAiCliproxyAccount = QStringLiteral("codex-missing@example.com.json");
+            return true;
+        }));
+
+        QCOMPARE(notedSignIns(controller).value(codex), true);
+        QVERIFY(!availability->checkingSignIn(codex));
+
+        QSemaphore oldAnswer;
+        ProviderRegistry oldRegistry;
+        auto releaseOldAnswer = qScopeGuard([&] { oldAnswer.release(); });
+        QPointer<SpeechTranscriber> oldProbe;
+        oldRegistry.registerSpeechProvider({codex, QStringLiteral("Codex dictation")}, [&](QObject *parent) {
+            auto *probe = new FakeSpeechTranscriber(parent);
+            probe->backgroundPrepare = true;
+            probe->duringBackgroundPrepare = [&oldAnswer] { oldAnswer.acquire(); };
+            oldProbe = probe;
+            return probe;
+        });
+        availability->checkSpeechSignIns(oldRegistry, store->dictationSnapshot());
+        QVERIFY(availability->checkingSignIn(codex));
+
+        QVERIFY(store->edit([](AppSettings &draft) {
+            draft.accounts.codexSpeechAuthMode = CodexSpeechAuthMode::Cliproxy;
+            return true;
+        }));
+        QVERIFY(!notedSignIns(controller).contains(codex));
+        QVERIFY(!availability->checkingSignIn(claude));
+        QTRY_COMPARE(notedSignIns(controller).value(codex, true), false);
+        oldAnswer.release();
+        releaseOldAnswer.dismiss();
+        QTRY_VERIFY(oldProbe.isNull());
+        QCOMPARE(notedSignIns(controller).value(codex, true), false);
+        QCOMPARE(notedSignIns(controller).value(claude), true);
+
+        QVERIFY(store->edit([&](AppSettings &draft) {
+            draft.accounts.openAiCliproxyAccount = account;
+            return true;
+        }));
+        QTRY_COMPARE(notedSignIns(controller).value(codex), true);
+
+        QVERIFY(store->edit([&](AppSettings &draft) {
+            draft.accounts.cliproxyOauthDirConfigured = proxyHome.filePath(QStringLiteral("empty"));
+            return true;
+        }));
+        QVERIFY(!notedSignIns(controller).contains(codex));
+        QTRY_COMPARE(notedSignIns(controller).value(codex, true), false);
     }
 
     void secretsAreSavedButNeverShown()
@@ -1088,10 +1156,10 @@ private slots:
                                                  R"({"access_token": "rotated", "expires_in": 3600})"));
         qputenv("SPEECHER_CLIPROXY_CODEX_TOKEN_URL", (server.origin() + QStringLiteral("/token")).toUtf8());
         const auto restore = qScopeGuard([] { qunsetenv("SPEECHER_CLIPROXY_CODEX_TOKEN_URL"); });
-        ApplicationController controller(true);
         QTemporaryDir dir;
-        const QString fileName = useExpiredCodexAccount(*controller.settings(), dir.path());
+        const QString fileName = useExpiredCodexAccount(dir.path());
         QVERIFY(!fileName.isEmpty());
+        ApplicationController controller(true);
         QuickAccounts accounts(&controller);
         QuickAccounts::create(nullptr, nullptr);
         QTRY_VERIFY(checked(accounts));
@@ -1120,10 +1188,10 @@ private slots:
         qputenv("SPEECHER_CLIPROXY_CODEX_TOKEN_URL",
                 QStringLiteral("http://127.0.0.1:%1/token").arg(server.serverPort()).toUtf8());
         const auto restore = qScopeGuard([] { qunsetenv("SPEECHER_CLIPROXY_CODEX_TOKEN_URL"); });
-        ApplicationController controller(true);
         QTemporaryDir dir;
-        const QString fileName = useExpiredCodexAccount(*controller.settings(), dir.path());
+        const QString fileName = useExpiredCodexAccount(dir.path());
         QVERIFY(!fileName.isEmpty());
+        ApplicationController controller(true);
         QuickAccounts accounts(&controller);
         QuickAccounts::create(nullptr, nullptr);
         QTRY_VERIFY(checked(accounts));
