@@ -10,6 +10,7 @@
 
 namespace speecher {
 
+class KWinWindowGuard;
 class LearningCapture;
 class ProviderRegistry;
 class SettingsStore;
@@ -39,8 +40,12 @@ private:
     ProviderRegistry &m_providers;
     TargetProvider &m_targets;
     LearningCapture *m_capture;
+#ifdef Q_OS_LINUX
+    KWinWindowGuard *m_monitorGuard = nullptr;
+#endif
     QObject *m_requests = nullptr;
     bool m_monitor = false;
+    bool m_monitorArmed = false;
     bool m_checking = false;
     quint64 m_generation = 0;
     QTimer m_deadline;

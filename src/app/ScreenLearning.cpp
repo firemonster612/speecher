@@ -9,6 +9,10 @@
 #include "providers/RefinementChain.h"
 #include "providers/ScreenCorrections.h"
 
+#ifdef Q_OS_LINUX
+#include "platform/KWinActiveWindow.h"
+#endif
+
 #include <QProcess>
 
 #include <algorithm>
@@ -191,14 +195,35 @@ void ScreenLearning::observe(const Target &target, const QString &text, const QS
     m_profile = profile;
     m_deadline.start(saved.screenLearning.seconds * 1000);
     m_focus.start();
-    if (m_monitor) checkFocus();
-    else m_capture->setWatching(true);
-    emit changed();
+    if (!m_monitor) {
+        m_capture->setWatching(true);
+    } else {
+#ifdef Q_OS_LINUX
+        if (!m_monitorGuard) {
+            m_monitorGuard = new KWinWindowGuard(this);
+            connect(m_monitorGuard, &KWinWindowGuard::armed, this, [this](const QRect &bounds) {
+                if (!m_frames.confirmWindow(bounds)) {
+                    cancel();
+                    return;
+                }
+                m_monitorArmed = true;
+                checkFocus();
+            });
+            // Keep only frames that passed their own focus check before the
+            // change. finish() drops the pending frame and in-flight probe.
+            connect(m_monitorGuard, &KWinWindowGuard::invalidated, this, &ScreenLearning::finish);
+        }
+        m_monitorGuard->start(target.compositorWindowId, target.processId);
+#else
+        cancel();
+#endif
+    }
+    if (watching()) emit changed();
 }
 
 void ScreenLearning::checkFocus()
 {
-    if (m_checking || !watching()) return;
+    if (m_checking || !watching() || (m_monitor && !m_monitorArmed)) return;
     m_checking = true;
     const QImage frame = std::exchange(m_pending, {});
     m_targets.observationFocus(m_target, this, [this, generation = m_generation, frame](bool same, QRect bounds) {
@@ -209,8 +234,8 @@ void ScreenLearning::checkFocus()
             return;
         }
         if (m_monitor && frame.isNull()) {
-            // The first probe starts the paused stream. Later idle probes
-            // only check focus and geometry (setWatching is idempotent).
+            // Start the paused stream after both the guard and the focus probe.
+            // Later idle probes check focus and geometry.
             m_capture->setWatching(true);
         } else if (m_monitor) {
             m_frames.sampleMonitor(frame, m_capture->sourceGeometry());
@@ -246,6 +271,10 @@ void ScreenLearning::cancel()
     m_focus.stop();
     m_deadline.stop();
     m_capture->setWatching(false);
+#ifdef Q_OS_LINUX
+    if (m_monitorGuard) m_monitorGuard->stop();
+#endif
+    m_monitorArmed = false;
     m_pending = {};
     m_frames = {};
     m_pasted.clear();

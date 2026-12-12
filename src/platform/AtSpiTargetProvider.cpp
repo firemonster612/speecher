@@ -138,7 +138,7 @@ void AtSpiTargetProvider::observationFocus(const Target &target, QObject *contex
         return;
     }
     if (!m_activeWindow) m_activeWindow = std::make_unique<KWinActiveWindow>();
-    m_activeWindow->activeWindow([context = QPointer<QObject>(context), target, done](const auto &window) {
+    m_activeWindow->activeWindowAfterPending([context = QPointer<QObject>(context), target, done](const auto &window) {
         if (!context) return;
         if (!window) {
             done(!target.compositorActive, {});
