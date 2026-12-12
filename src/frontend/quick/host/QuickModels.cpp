@@ -546,6 +546,11 @@ bool QuickModels::supportsUltrafast(const QString &model) const
     return openAiModelSupportsUltrafast(model);
 }
 
+bool QuickModels::isAstraModel(const QString &model) const
+{
+    return isAstraSpeechModel(model);
+}
+
 void QuickModels::download(const QString &id)
 {
 #ifdef SPEECHER_WITH_QUICK_CLEANUP

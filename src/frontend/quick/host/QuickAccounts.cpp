@@ -6,6 +6,7 @@
 #include "core/CloudSpeechServices.h"
 #include "core/SettingsStore.h"
 #include "frontend/quick/host/QmlValues.h"
+#include "providers/ChatGptAccount.h"
 #include "providers/CodexAppServer.h"
 
 #include <QDebug>
@@ -86,7 +87,7 @@ QuickAccounts::QuickAccounts(ApplicationController *controller, QObject *parent)
     , m_controller(controller)
     , m_accounts(controller->accounts())
 {
-    connect(CodexAppServer::account(), &CodexAppServer::accountChanged, this, &QuickAccounts::chatGptChanged);
+    connect(ChatGptAccount::instance(), &ChatGptAccount::accountChanged, this, &QuickAccounts::chatGptChanged);
     connect(m_accounts, &Accounts::signInsChanged, this, &QuickAccounts::readServices);
     connect(m_accounts, &Accounts::cliproxyAccountsChanged, this, &QuickAccounts::cliproxyAccountsChanged);
     connect(m_accounts, &Accounts::secretsChanged, this, &QuickAccounts::secretsChanged);
@@ -180,16 +181,16 @@ QVariantMap QuickAccounts::secretErrors() const
 
 QVariantMap QuickAccounts::chatGpt() const
 {
-    auto *plan = CodexAppServer::account();
+    auto *plan = ChatGptAccount::instance();
     return {{"available", CodexAppServer::available()}, {"signedIn", plan->signedIn()},
             {"signingIn", plan->signingIn()}, {"signingOut", plan->signingOut()},
             {"account", plan->label()}, {"busy", plan->busy()}, {"error", plan->error()}};
 }
 
-void QuickAccounts::checkChatGptSignIn() { CodexAppServer::account()->check(); }
-void QuickAccounts::startChatGpt() { CodexAppServer::account()->signIn(); }
-void QuickAccounts::cancelChatGpt() { CodexAppServer::account()->cancelSignIn(); }
-void QuickAccounts::signOutChatGpt() { CodexAppServer::account()->signOut(); }
+void QuickAccounts::checkChatGptSignIn() { ChatGptAccount::instance()->check(); }
+void QuickAccounts::startChatGpt() { ChatGptAccount::instance()->signIn(); }
+void QuickAccounts::cancelChatGpt() { ChatGptAccount::instance()->cancelSignIn(); }
+void QuickAccounts::signOutChatGpt() { ChatGptAccount::instance()->signOut(); }
 
 QVariantMap QuickAccounts::authModes() const
 {

@@ -3,9 +3,8 @@
 #include "providers/ProviderFailureClassification.h"
 
 #include "core/AppSettings.h"
+#include "providers/AstraInlineAudio.h"
 #include "providers/OpenAiAuthProvider.h"
-#include "providers/PcmWav.h"
-#include "providers/SpeechAudio.h"
 #include "providers/TranscriptRefinementPrompt.h"
 
 #include <QJsonArray>
@@ -144,28 +143,22 @@ void OpenAiRefiner::transcribe(const QByteArray &pcm,
                                const RefinementContext &context,
                                bool cleanUp)
 {
-    constexpr qsizetype maxPcmBytes = 20 * 60 * kSpeechBytesPerSecond;
-    if (pcm.size() > maxPcmBytes) {
+    const AstraAudioLimit limit = astraAudioLimit(pcm.size());
+    if (limit == AstraAudioLimit::Duration) {
         m_stream.cancel();
         emit failed({ProviderFailureKind::Other, QStringLiteral("Astra accepts at most 20 minutes of audio per request.")});
         return;
     }
-    const QString audioPrefix = QStringLiteral("data:audio/wav;base64,");
-    constexpr qsizetype wavHeaderBytes = 44;
-    constexpr qsizetype maxInlineBytes = 50 * 1024 * 1024;
-    // Padded Base64 uses four bytes for each group of up to three WAV bytes.
-    const qsizetype base64Bytes = 4 * ((pcm.size() + wavHeaderBytes + 2) / 3);
-    if (audioPrefix.size() + base64Bytes > maxInlineBytes) {
+    if (limit == AstraAudioLimit::InlineSize) {
         m_stream.cancel();
         emit failed({ProviderFailureKind::Other, QStringLiteral("Astra accepts at most 50 MiB of inline audio per request.")});
         return;
     }
 
-    const QString audioUrl = audioPrefix + QString::fromLatin1(wavFromPcm16Mono(pcm, kSpeechSampleRateHz).toBase64());
     QJsonArray content{
         textInput(audioTranscriptionUserMessage(language, vocabulary, context)),
         QJsonObject{{QStringLiteral("type"), QStringLiteral("input_audio")},
-                    {QStringLiteral("audio_url"), audioUrl}},
+                    {QStringLiteral("audio_url"), astraAudioUrl(pcm)}},
     };
     if (cleanUp && context.hasScreenshot()) {
         content.append(screenshotInput(context));

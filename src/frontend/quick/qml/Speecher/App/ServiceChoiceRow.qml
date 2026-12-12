@@ -31,7 +31,7 @@ Column {
     // ChatGPT and Claude refinement, which think and run at a speed.
     readonly property bool tuned: !speech && (modelData === "openai" || modelData === "anthropic")
     readonly property bool astraSpeech: speech && ModelText.astraSpeech(modelData, entry.model)
-    readonly property bool astraText: modelData === "openai" && ModelText.isAstra(entry.model)
+    readonly property bool astraText: modelData === "openai" && Models.isAstraModel(entry.model || "")
     readonly property bool keyBilling: modelData === "openai" && ModelText.openAiKey()
     // The Local Model speech runs, which choosing marks chosen.
     readonly property bool localSpeech: ModelText.modelSource(role, modelData) === "localModel"

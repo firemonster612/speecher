@@ -5,7 +5,7 @@
 #include "core/SettingsStore.h"
 #ifdef Q_OS_LINUX
 #include "output/YdotoolSetup.h"
-#include "providers/CodexAppServer.h"
+#include "providers/ChatGptAccount.h"
 #include "platform/KeywatchSetup.h"
 #include "platform/atspi/AtSpiAccess.h"
 #endif
@@ -75,10 +75,10 @@ std::optional<SpeecherRemoval::Steps> SpeecherRemoval::onThisComputer(Applicatio
     };
     steps.settingsHideKeys = [controller] { return !controller->secretStore()->deletionMarkers().isEmpty(); };
     steps.deleteSettings = [controller](QString *error) {
-        return CodexAppServer::deleteLocalData(error) && controller->settings()->deleteAll(error);
+        return ChatGptAccount::deleteLocalData(error) && controller->settings()->deleteAll(error);
     };
     steps.deleteSettingsButMarkers = [controller](QString *error) {
-        return CodexAppServer::deleteLocalData(error) && controller->settings()->deleteAllButDeletionMarkers(error);
+        return ChatGptAccount::deleteLocalData(error) && controller->settings()->deleteAllButDeletionMarkers(error);
     };
     steps.programFile = QString::fromLocal8Bit(qgetenv("APPIMAGE"));
     return steps;

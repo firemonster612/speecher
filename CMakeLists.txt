@@ -416,6 +416,7 @@ set(SPEECHER_PROVIDER_SOURCES
   src/providers/AnthropicApiRefiner.cpp
   src/providers/AnthropicAuthProvider.cpp
   src/providers/AnthropicTranscriptRefiner.cpp
+  src/providers/ClaudeCodeRefiner.cpp
   src/providers/CodexCredentialStorage.cpp
   src/providers/NativeCredentialStorage.cpp
   src/providers/ClaudeCredentialStorage.cpp
@@ -430,6 +431,7 @@ set(SPEECHER_PROVIDER_SOURCES
   src/providers/CodexDictationClient.cpp
   src/providers/AstraPlanTranscriber.cpp
   src/providers/CodexAppServer.cpp
+  src/providers/ChatGptAccount.cpp
   src/providers/ChatGptTurn.cpp
   src/providers/SignInExpiry.cpp
   src/providers/CodexSpeechTranscriber.cpp
@@ -465,6 +467,7 @@ set(SPEECHER_PROVIDER_HEADERS
   src/providers/AnthropicApiRefiner.h
   src/providers/AnthropicAuthProvider.h
   src/providers/AnthropicTranscriptRefiner.h
+  src/providers/ClaudeCodeRefiner.h
   src/providers/CodexCredentialStorage.h
   src/providers/NativeCredentialStorage.h
   src/providers/ClaudeCredentialStorage.h
@@ -478,7 +481,9 @@ set(SPEECHER_PROVIDER_HEADERS
   src/providers/SignInCheck.h
   src/providers/CodexDictationClient.h
   src/providers/AstraPlanTranscriber.h
+  src/providers/AstraInlineAudio.h
   src/providers/CodexAppServer.h
+  src/providers/ChatGptAccount.h
   src/providers/ChatGptTurn.h
   src/providers/CodexSpeechTranscriber.h
   src/providers/LocalModelStore.h

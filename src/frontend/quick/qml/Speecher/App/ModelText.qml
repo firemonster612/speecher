@@ -198,7 +198,8 @@ QtObject {
     // A sign-in no check has vouched for: Check again asks, and Fix opens
     // the sign-in in case it is the problem.
     function unchecked(provider) { return provider.state === "unknown" && !!provider.signsIn }
-    // A key or a proxy server can handle cleanup independently of the plan.
+    // Which setup action to offer. Automatic with no working key offers
+    // browser sign-in before the user has chosen plan billing.
     function usesChatGpt(id) {
         return isAstraPlan(id) || (id === "openai" && !openAiKey() && !(openAiProxy && Settings.values.cliproxyBaseUrl))
     }
@@ -388,15 +389,9 @@ QtObject {
         return [Accounts.authModes.openAi.codexApiKey, Accounts.authModes.openAi.env,
                 Accounts.authModes.openAi.settings].includes(openAiSource())
     }
-    // GPT-6.3 Astra or one of its snapshots, as isAstraSpeechModel matches.
-    readonly property string astraId: "gpt-6.3-astra"
     readonly property string astraName: "GPT-6.3 Astra"
-    function isAstra(model) {
-        const m = (model || "").trim().toLowerCase()
-        return m === astraId || m.startsWith(astraId + "-")
-    }
     function isAstraPlan(id) { return id === "chatgpt-astra" }
-    function astraSpeech(id, model) { return isAstraPlan(id) || id === "openai-api" && isAstra(model) }
+    function astraSpeech(id, model) { return isAstraPlan(id) || id === "openai-api" && Models.isAstraModel(model || "") }
     readonly property string astraService: {
         const speech = running("speech")
         return speech && astraSpeech(speech.id, entryModel("speech", speech.id)) ? speech.id : ""

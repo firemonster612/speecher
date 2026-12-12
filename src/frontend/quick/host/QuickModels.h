@@ -205,6 +205,7 @@ public:
     Q_INVOKABLE QVariantMap service(const QString &id) const;
     // Whether an OpenAI model has an Ultrafast tier.
     Q_INVOKABLE bool supportsUltrafast(const QString &model) const;
+    Q_INVOKABLE bool isAstraModel(const QString &model) const;
 
     // The Local Model catalog's operations, by model id, and Quick
     // cleanup's download by its id. A download keeps going with the window

@@ -1,5 +1,5 @@
 #include "providers/AstraPlanTranscriber.h"
-#include "providers/CodexAppServer.h"
+#include "providers/ChatGptAccount.h"
 #include "providers/PreparationRunner.h"
 #include "providers/OpenAiTranscriptRefiner.h"
 
@@ -121,7 +121,7 @@ private slots:
 
     void cancelLoginBeforeBrowserCompletes()
     {
-        auto *account = CodexAppServer::account();
+        auto *account = ChatGptAccount::instance();
         opened.clear();
         qputenv("SPEECHER_TEST_LOGIN_MODE", "pending");
         account->signIn();
@@ -148,8 +148,8 @@ private slots:
     void cancelLoginAfterAccountIsSaved()
     {
         QFETCH(QByteArray, loginMode);
-        auto *account = CodexAppServer::account();
-        QSignalSpy notifications(account, &CodexAppServer::notification);
+        auto *account = ChatGptAccount::instance();
+        QSignalSpy notifications(account, &ChatGptAccount::notification);
         qputenv("SPEECHER_TEST_LOGIN_MODE", loginMode);
         account->signIn();
         qunsetenv("SPEECHER_TEST_LOGIN_MODE");
@@ -183,13 +183,13 @@ private slots:
 
     void oneLoginCoversSpeechAndCleanupUntilSignOut()
     {
-        auto *account = CodexAppServer::account();
+        auto *account = ChatGptAccount::instance();
         account->signIn();
         QTRY_VERIFY(!account->busy());
         QVERIFY2(account->signedIn(), qPrintable(account->error()));
         QCOMPARE(account->label(), QStringLiteral("test@example.invalid"));
 
-        CodexAppServer existingAccount;
+        ChatGptAccount existingAccount;
         opened.clear();
         existingAccount.signIn();
         QTRY_VERIFY(!existingAccount.busy());
@@ -240,7 +240,7 @@ private slots:
     {
         QDesktopServices::unsetUrlHandler("https");
         QString error;
-        QVERIFY2(CodexAppServer::deleteLocalData(&error), qPrintable(error));
+        QVERIFY2(ChatGptAccount::deleteLocalData(&error), qPrintable(error));
     }
 
 private:

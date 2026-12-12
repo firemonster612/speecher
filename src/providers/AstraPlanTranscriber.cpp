@@ -2,10 +2,9 @@
 
 #include "core/VocabularyLimit.h"
 #include "core/settings/SpokenLanguages.h"
+#include "providers/AstraInlineAudio.h"
 #include "providers/ChatGptTurn.h"
 #include "providers/CodexAppServer.h"
-#include "providers/PcmWav.h"
-#include "providers/SpeechAudio.h"
 #include "providers/TranscriptRefinementPrompt.h"
 
 #include <QFuture>
@@ -18,9 +17,6 @@ namespace speecher {
 namespace {
 
 constexpr int answerTimeoutMs = 60000;
-constexpr qsizetype maxPcmBytes = 20 * 60 * kSpeechBytesPerSecond;
-constexpr qsizetype maxInlineBytes = 50 * 1024 * 1024;
-constexpr qsizetype wavHeaderBytes = 44;
 const auto astraModel = QStringLiteral("gpt-6.3-astra");
 const auto silenceMarker = QStringLiteral("[SPEECHER_NO_SPEECH]");
 
@@ -112,13 +108,13 @@ bool AstraPlanTranscriber::uploading() const
 
 void AstraPlanTranscriber::postAudio(const QByteArray &pcm, const QString &)
 {
-    const auto audioPrefix = QStringLiteral("data:audio/wav;base64,");
-    if (pcm.size() > maxPcmBytes) {
+    const AstraAudioLimit limit = astraAudioLimit(pcm.size());
+    if (limit == AstraAudioLimit::Duration) {
         rejectUpload({ProviderFailureKind::Unavailable,
                       QStringLiteral("ChatGPT accepts at most 20 minutes of audio per request.")});
         return;
     }
-    if (audioPrefix.size() + 4 * ((pcm.size() + wavHeaderBytes + 2) / 3) > maxInlineBytes) {
+    if (limit == AstraAudioLimit::InlineSize) {
         rejectUpload({ProviderFailureKind::Unavailable,
                       QStringLiteral("ChatGPT accepts at most 50 MiB of inline audio per request.")});
         return;
@@ -137,10 +133,9 @@ void AstraPlanTranscriber::postAudio(const QByteArray &pcm, const QString &)
     }
     const QString text = audioTranscriptionUserMessage(m_language, m_cleanup ? m_cleanup->vocabulary : m_vocabulary,
                                                        context);
-    const QString audioUrl = audioPrefix + QString::fromLatin1(wavFromPcm16Mono(pcm, kSpeechSampleRateHz).toBase64());
     QJsonArray input{
         QJsonObject{{QStringLiteral("type"), QStringLiteral("text")}, {QStringLiteral("text"), text}},
-        QJsonObject{{QStringLiteral("type"), QStringLiteral("audio")}, {QStringLiteral("url"), audioUrl}},
+        QJsonObject{{QStringLiteral("type"), QStringLiteral("audio")}, {QStringLiteral("url"), astraAudioUrl(pcm)}},
     };
     if (m_cleanup && context.hasScreenshot()) {
         input.append(QJsonObject{

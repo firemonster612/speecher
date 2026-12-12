@@ -12,34 +12,29 @@ class QProcess;
 
 namespace speecher {
 
-// Codex owns the browser flow, account storage and model requests. The only
-// account information Speecher asks for is the public account/read result.
+// Runs one isolated Codex app-server over stdio and exchanges JSON-RPC
+// messages with it. start() also confirms the ChatGPT sign-in before turns.
 class CodexAppServer final : public QObject {
     Q_OBJECT
 public:
+    static constexpr int requestTimeoutMs = 20000;
+
     explicit CodexAppServer(QObject *parent = nullptr);
     ~CodexAppServer() override;
 
     static bool available();
-    static bool hasUsedPlan();
-    static bool deleteLocalData(QString *error);
+    // The private Codex home every Speecher helper shares; empty when the
+    // platform has no config location.
+    static QString profile();
+    // Opens the helper for turns and emits ready once ChatGPT is signed in.
     void start();
+    // Opens the helper and forwards every reply, starting with initialize.
+    void open();
     void stop();
     void request(const QString &method, const QJsonObject &params);
-
-    // One account controller per daemon. Dictations have their own processes
-    // and share only the helper's private Speecher profile.
-    static CodexAppServer *account();
-    void check();
-    void signIn();
-    void signOut();
-    void cancelSignIn();
-    bool busy() const { return m_action != Action::Speech; }
-    bool signingIn() const { return m_action == Action::Login; }
-    bool signingOut() const { return m_action == Action::Logout; }
-    bool signedIn() const { return m_signedIn; }
-    QString label() const { return m_label; }
-    QString error() const { return m_error; }
+    bool awaiting(const QString &method) const { return m_requests.key(method) != 0; }
+    void ignoreReplies(const QString &method);
+    void restartTimeout(int ms) { m_timeout.start(ms); }
 
 signals:
     void ready();
@@ -47,30 +42,21 @@ signals:
     void requestRejected(const QJsonObject &error);
     void notification(const QString &method, const QJsonObject &params);
     void failed(const speecher::ProviderFailure &failure);
-    void accountChanged();
-    void sessionEnding();
 
 private:
-    enum class Action { Speech, Check, Login, CancelLogin, Logout };
     void invalidate();
-    void launch(Action action);
     void send(const QJsonObject &message);
     void receive(const QJsonObject &message);
     void readAccount(const QJsonObject &account);
     void fail(ProviderFailureKind kind, const QString &message);
-    void finishAccount(const QString &error = {});
 
     QProcess *m_process = nullptr;
     QTemporaryDir m_directory;
     QTimer m_timeout;
     QHash<int, QString> m_requests;
     int m_nextId = 0;
-    Action m_action = Action::Speech;
+    bool m_forTurns = false;
     bool m_ready = false;
-    bool m_signedIn = false;
-    QString m_loginId;
-    QString m_label;
-    QString m_error;
 };
 
 } // namespace speecher

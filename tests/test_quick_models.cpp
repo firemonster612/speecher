@@ -17,7 +17,7 @@
 #include "frontend/quick/host/QuickModels.h"
 #include "frontend/quick/host/QuickNavigation.h"
 #include "frontend/quick/host/QuickSettings.h"
-#include "providers/CodexAppServer.h"
+#include "providers/ChatGptAccount.h"
 #include "providers/LocalModelStore.h"
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
 #include "providers/QuickCleanupEngine.h"
@@ -643,7 +643,7 @@ private slots:
         const auto restore = qScopeGuard([&] {
             QDesktopServices::unsetUrlHandler("https");
             previous.isNull() ? qunsetenv("SPEECHER_TEST_CODEX_EXECUTABLE") : qputenv("SPEECHER_TEST_CODEX_EXECUTABLE", previous);
-            CodexAppServer::deleteLocalData(nullptr);
+            ChatGptAccount::deleteLocalData(nullptr);
         });
         Choosing choosing;
         QVERIFY(choosing.choice);
@@ -663,8 +663,8 @@ private slots:
         QTRY_COMPARE(choosing.order(rows), QStringList{astra});
         QVERIFY(choosing.pending(role).isEmpty());
         choosing.accounts.signOutChatGpt();
-        QTRY_VERIFY(!CodexAppServer::account()->busy());
-        QVERIFY(!CodexAppServer::account()->signedIn());
+        QTRY_VERIFY(!ChatGptAccount::instance()->busy());
+        QVERIFY(!ChatGptAccount::instance()->signedIn());
     }
 
     // Use on Models puts the model first and the old first leaves the

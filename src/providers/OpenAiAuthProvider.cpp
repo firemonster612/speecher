@@ -5,7 +5,7 @@
 
 #include "core/SecretStore.h"
 #include "providers/CliProxyCredentials.h"
-#include "providers/CodexAppServer.h"
+#include "providers/ChatGptAccount.h"
 #include "providers/CodexCredentialStorage.h"
 #include "providers/OauthTokenRequest.h"
 #include "providers/SignInExpiry.h"
@@ -54,7 +54,7 @@ bool OpenAiAuthProvider::usesChatGptPlan(const AccountSettings &accounts)
     const auto mode = accounts.openAiAuthMode;
     return mode == OpenAiAuthMode::ChatGpt || mode == OpenAiAuthMode::CodexOauth
         || (mode == OpenAiAuthMode::Cliproxy && accounts.cliproxyBaseUrl.isEmpty())
-        || (mode == OpenAiAuthMode::Auto && CodexAppServer::hasUsedPlan());
+        || (mode == OpenAiAuthMode::Auto && ChatGptAccount::hasUsedPlan());
 }
 
 OpenAiAuthProvider OpenAiAuthProvider::forRefinement(SecretStore *secretStore, const AccountSettings &accounts)

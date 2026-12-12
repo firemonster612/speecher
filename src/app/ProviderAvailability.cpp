@@ -1,7 +1,7 @@
 #include "app/ProviderAvailability.h"
 
 #include "app/NetworkReachability.h"
-#include "providers/CodexAppServer.h"
+#include "providers/ChatGptAccount.h"
 #include "providers/ProviderProbe.h"
 #include "providers/ProviderRegistry.h"
 
@@ -11,8 +11,8 @@ ProviderAvailability::ProviderAvailability(const NetworkReachability &reachabili
     : QObject(parent)
     , m_reachability(reachability)
 {
-    auto *plan = CodexAppServer::account();
-    connect(plan, &CodexAppServer::accountChanged, this, [this, plan] {
+    auto *plan = ChatGptAccount::instance();
+    connect(plan, &ChatGptAccount::accountChanged, this, [this, plan] {
         const auto id = providerKey(ProviderId::AstraPlan);
         if (plan->busy()) {
             m_checkingSignIns.insert(id, 0);
@@ -42,7 +42,7 @@ void ProviderAvailability::checkSpeechSignIns(ProviderRegistry &registry, const 
             continue;
         }
         if (descriptor.id == providerKey(ProviderId::AstraPlan)) {
-            CodexAppServer::account()->check();
+            ChatGptAccount::instance()->check();
             continue;
         }
         checkSpeechSignIn(registry, settings, descriptor.id);
