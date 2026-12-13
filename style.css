@@ -441,6 +441,7 @@ footer .brand { font-size: 23px; }
   .editor { --inset: 16px; }
 }
 @media (forced-colors: active) {
+  h1 img, #download h2 img { forced-color-adjust: none; background-color: var(--blue); }
   #review button, .primary, .editor, .builds { border: 1px solid; }
   .presets [aria-pressed="true"], .tracks [aria-pressed="true"], .switcher label:has(:checked) { text-decoration: underline 3px; text-underline-offset: 4px; }
 }
