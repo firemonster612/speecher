@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Speecher: dictation on the plan you already pay for</title>
-  <meta name="description" content="Native dictation for Linux, macOS and Windows. Press a shortcut, talk, and clean text is typed into the focused app. Runs on your Claude Code or ChatGPT sign-in, or on a local model.">
+  <title>Speecher | Type with your voice</title>
+  <meta name="description" content="Free, open-source dictation for Linux, macOS and Windows. Speak into any app with a local model or your existing ChatGPT or Claude account. Also on Android.">
   <link rel="canonical" href="https://firemonster612.github.io/speecher/">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
-  <meta name="theme-color" content="#0C0F0D">
+  <meta name="theme-color" content="#204ac5">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Speecher">
-  <meta property="og:title" content="Speecher: dictation on the plan you already pay for">
-  <meta property="og:description" content="Native dictation for Linux, macOS and Windows. Runs on your existing Claude Code or ChatGPT sign-in, or on a local model. Open source, MIT.">
+  <meta property="og:title" content="Speecher | Type with your voice">
+  <meta property="og:description" content="Free, open-source dictation for Linux, macOS and Windows. Use a local model or your existing ChatGPT or Claude account.">
   <meta property="og:url" content="https://firemonster612.github.io/speecher/">
   <meta property="og:image" content="https://firemonster612.github.io/speecher/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Dictation that types what you said, meant: said is struck through in red, next to the Speecher popup on a blue panel.">
+  <meta property="og:image:alt" content="Speecher. Type with your voice. A blue and yellow print of a studio microphone.">
   <meta name="twitter:card" content="summary_large_image">
   <script type="application/ld+json">
   {
@@ -27,414 +27,420 @@
     "applicationCategory": "UtilitiesApplication",
     "softwareVersion": "0.3.0",
     "license": "https://opensource.org/license/mit",
-    "downloadUrl": "https://github.com/firemonster612/speecher/releases/latest",
+    "downloadUrl": "https://firemonster612.github.io/speecher/#download",
     "url": "https://firemonster612.github.io/speecher/",
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
   }
   </script>
   <link rel="preload" href="fonts/InstrumentSans.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="fonts/AtkinsonHyperlegibleNext.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
-  <script>
-    document.documentElement.classList.add('js');
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('rm');
-  </script>
+  <script src="js/page.js" defer></script>
 </head>
-<body>
-  <a class="skip" href="#says">Skip to content</a>
-
-  <header class="nav" id="nav">
-    <a class="wordmark" href="#top" aria-label="Speecher, back to top"><span class="mark" aria-hidden="true"></span>Speecher</a>
-    <nav class="nav-links" aria-label="Sections">
-      <a href="#says">How it works</a>
-      <a href="#android">Android</a>
-      <a href="#coding">Terminal</a>
-      <a href="#questions">Questions</a>
-      <a href="https://github.com/firemonster612/speecher">GitHub</a>
-    </nav>
-    <a class="nav-download" href="#download">Download</a>
-  </header>
-
-  <template id="pill-template">
-    <div class="pill" data-phase="hidden">
-      <div class="pill-shell">
-        <div class="pill-live">
-          <div class="pill-words"><div class="pill-flow"></div></div>
-          <div class="pill-bar">
-            <canvas class="pill-ink"></canvas>
-            <span class="orb"><svg class="orb-icon" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/><path d="m15 5 3 3"/></svg></span>
-            <span class="pill-label">Refining…</span>
-            <span class="pill-clock">0:00</span>
-            <span class="pill-buttons">
-              <span class="cbtn cbtn-pause"><svg viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></svg></span>
-              <span class="cbtn"><svg viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span>
-            </span>
-          </div>
-        </div>
-        <div class="pill-receipt">
-          <span class="orb" data-mark="delivered">
-            <svg class="orb-icon" data-for="delivered" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>
-            <svg class="orb-icon" data-for="copied" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg>
-          </span>
-          <span class="receipt-text"><b class="receipt-title"></b><small class="receipt-detail"></small></span>
-        </div>
-        <div class="pill-review">
-          <span class="orb"><svg class="orb-icon" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/><path d="m15 5 3 3"/></svg></span>
-          <div class="review-body">
-            <div class="review-head">
-              <div><b>Edit to your selection</b><small class="review-said"></small></div>
-              <small class="review-summary"></small>
-            </div>
-            <p class="review-diff"></p>
-            <div class="review-actions">
-              <span class="pbtn">Cancel <span class="kc">Esc</span></span>
-              <span class="pbtn pbtn-ask">Ask for more changes <span class="kc">Meta</span><span class="kc">Alt</span><span class="kc">D</span></span>
-              <span class="pbtn pbtn-primary review-replace">Replace <span class="kc">Enter</span></span>
-            </div>
-          </div>
-        </div>
-      </div>
+<body id="top">
+  <a class="skip" href="#intro">Skip to content</a>
+  <header>
+    <div class="wrap">
+      <a class="brand" href="#top"><img src="assets/icon.svg" alt="" width="48" height="48">Speecher</a>
+      <nav aria-label="Main">
+        <a href="#samples">Listen</a>
+        <a href="#examples">Examples</a>
+        <a href="#models">Mix models</a>
+        <a href="#download">Download</a>
+      </nav>
+      <a class="github" href="https://github.com/firemonster612/speecher">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true"><path d="M12 .7a11.5 11.5 0 0 0-3.63 22.41c.58.1.79-.25.79-.55v-2.14c-3.2.7-3.88-1.36-3.88-1.36-.53-1.33-1.28-1.68-1.28-1.68-1.04-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.11-.75.41-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.24 2.76.12 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.4-5.26 5.68.41.36.78 1.06.78 2.14v3.14c0 .31.21.66.79.55A11.5 11.5 0 0 0 12 .7Z"/></svg>
+        GitHub
+        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg>
+      </a>
     </div>
-  </template>
-
+  </header>
   <main>
-    <!-- 1 and 2. The hero; its night gathers into the pill (the page's first
-         scroll-driven moment), which lands on the instrument. -->
-    <section class="intro" id="top" aria-labelledby="hero-title">
-      <div class="intro-stage">
-        <div class="hero">
-          <div class="night" id="night"></div>
-          <div class="range-still hero-still" aria-hidden="true"></div>
-          <canvas class="hero-canvas" id="hero-canvas" aria-hidden="true"></canvas>
-          <div class="hero-copy">
-            <div class="hero-head">
-              <h1 id="hero-title"><span class="rise"><span>Talk.</span></span> <span class="rise"><span>It lands.</span></span></h1>
-            </div>
-            <div class="hero-side">
-              <!-- The sample lands in the hook's place, right above the keys. -->
-              <div class="hero-say">
-                <p class="hook">Hold a shortcut in any app and talk. It runs on the <em>Claude or ChatGPT you already pay&nbsp;for.</em></p>
-                <p class="landed" id="landed" aria-hidden="true"><span class="landed-text"></span><i class="caret"></i><span class="landed-tag"></span></p>
-              </div>
-              <div class="hero-actions">
-                <a class="button button-light" id="hero-download" href="https://github.com/firemonster612/speecher/releases/tag/v0.3.0">Download Speecher</a>
-                <!-- Speecher's default shortcut for this computer (page.js),
-                     held to play a sample dictation. Phones get one cap. -->
-                <button type="button" class="talk" id="talk" aria-label="Hold to talk: plays a sample dictation"><span class="caps" id="talk-caps"><kbd class="cap cap-wide">Hold to talk</kbd></span><span class="talk-label">Hold to talk</span></button>
-              </div>
-              <!-- The pill docks under the keys, where the note steps back. -->
-              <div class="hero-foot">
-                <p class="hero-note" id="hero-note">Free, open-source dictation for Linux, macOS and Windows.</p>
-                <div class="pill-mount hero-pill"></div>
-              </div>
-            </div>
-          </div>
-          <p class="sr" id="talk-live" aria-live="polite"></p>
+    <section class="hero" id="intro" aria-labelledby="headline">
+      <div class="wrap cover">
+        <h1 id="headline"><img src="assets/lettering.svg" alt="Type with your voice." width="1018" height="573"></h1>
+        <div class="mic" aria-hidden="true">
+          <svg viewBox="0 0 640 860" fill="none">
+            <path d="M449 752 C531 943 152 942 134 824 C119 721 353 985 687 822 S912 788 1432 803" stroke="#081c42" stroke-width="24"/>
+            <path d="M459 787 C479 883 271 946 161 862" stroke="#4368ac" stroke-width="4" stroke-linecap="round"/>
+            <path fill="#ffda44" d="M63 139 L-39 87 L-24 64Z M94 107 L18 2 L49 -7Z M137 83 L117 5 L138 3Z"/>
+          </svg>
+          <img src="assets/microphone.svg" width="640" height="860" alt="">
         </div>
-
-        <!-- One instrument: the pill lands here and hears one sentence; it
-             lands written for the app you pick, by that app's profile. -->
-        <div class="says" id="says" style="--p: var(--other)">
-          <h2 id="says-title" tabindex="-1">Written for the app you're in.</h2>
-          <div class="apps" id="apps" role="tablist" aria-label="Apps">
-            <button type="button" role="tab" id="tab-anywhere" aria-selected="true" aria-controls="strip" tabindex="0" data-app="anywhere" style="--i: var(--ibeam); --c: var(--pale)"><span class="ico"></span><span class="tab-name">Anywhere</span></button>
-            <button type="button" role="tab" id="tab-mail" aria-selected="false" aria-controls="strip" tabindex="-1" data-app="mail" style="--i: url(icons/mail.svg); --c: #3B9BFF"><span class="ico"></span><span class="tab-name">Mail</span></button>
-            <button type="button" role="tab" id="tab-slack" aria-selected="false" aria-controls="strip" tabindex="-1" data-app="slack" style="--i: url(icons/slack.svg)"><span class="ico ico-own"></span><span class="tab-name">Slack</span></button>
-            <button type="button" role="tab" id="tab-claude" aria-selected="false" aria-controls="strip" tabindex="-1" data-app="claude" style="--i: url(icons/claude.svg); --c: #D97757"><span class="ico"></span><span class="tab-name">Claude Code</span></button>
-            <button type="button" role="tab" id="tab-whatsapp" aria-selected="false" aria-controls="strip" tabindex="-1" data-app="whatsapp" style="--i: url(icons/whatsapp.svg); --c: #25D366"><span class="ico"></span><span class="tab-name">WhatsApp</span></button>
-            <button type="button" role="tab" id="tab-notion" aria-selected="false" aria-controls="strip" tabindex="-1" data-app="notion" style="--i: url(icons/notion.svg); --c: #EEF1EA"><span class="ico"></span><span class="tab-name">Notion</span></button>
-            <button type="button" role="tab" id="tab-cursor" aria-selected="false" aria-controls="strip" tabindex="-1" data-app="cursor" style="--i: url(icons/cursor.svg); --c: #EEF1EA"><span class="ico"></span><span class="tab-name">Cursor</span></button>
-            <button type="button" role="tab" id="tab-discord" aria-selected="false" aria-controls="strip" tabindex="-1" data-app="discord" style="--i: url(icons/discord.svg); --c: #5865F2"><span class="ico"></span><span class="tab-name">Discord</span></button>
+        <div class="pitch">
+          <p>Dictate with <span><img src="icons/chatgpt.svg" width="21" height="21" alt=""> ChatGPT.</span> Edit with <span><img src="assets/claude.svg" width="21" height="21" alt=""> Claude.</span><br>On desktop, <a class="mix-link" href="#models">mix models by app</a> or work offline.</p>
+          <div class="actions">
+            <a class="primary" id="get" href="#download" aria-describedby="requirement">
+              <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path id="tray" d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+              <span>Download free</span>
+            </a>
+            <button type="button" class="listen" hidden>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path id="play" d="M5 4.7a1.65 1.65 0 0 1 2.5-1.42l12 7.3a1.67 1.67 0 0 1 0 2.84l-12 7.3A1.65 1.65 0 0 1 5 19.3Z"/></svg>
+              Play demo
+            </button>
           </div>
-          <div class="pill-mount says-pill"></div>
-          <div class="strip-panel" id="strip" role="tabpanel" aria-labelledby="tab-anywhere">
-            <div class="strip" id="strip-app" aria-hidden="true"></div>
-            <p class="sr" id="strip-sr"></p>
-          </div>
-          <div class="tune">
-            <p class="profile"><span class="chip chip-p"><i class="dot"></i><span id="profile-name">Other profile</span></span><span class="chip" id="profile-tone">No tone</span><span class="chip chip-lang" id="profile-lang" hidden>Writes in German</span></p>
-            <div class="cleanup"><span class="tune-label" aria-hidden="true">Cleanup</span>
-            <div class="levels" role="radiogroup" aria-label="Cleanup level of this profile">
-              <button type="button" role="radio" aria-checked="false" tabindex="-1" data-level="none">None</button>
-              <button type="button" role="radio" aria-checked="false" tabindex="-1" data-level="light">Light</button>
-              <button type="button" role="radio" aria-checked="true" tabindex="0" data-level="medium">Medium</button>
-              <button type="button" role="radio" aria-checked="false" tabindex="-1" data-level="high">High</button>
-            </div></div>
-          </div>
-          <p class="says-foot">Demo, sample settings. Logos belong to their owners; not affiliated.</p>
-          <canvas class="says-glow" id="says-glow" aria-hidden="true"></canvas>
-          <p class="sr" id="says-live" aria-live="polite"></p>
+          <small><a class="platforms" href="#download">All platforms</a> <span id="requirement">Linux, macOS, Windows and Android.</span></small>
         </div>
       </div>
     </section>
 
-    <!-- 3. Delivery: the page's one pinned layout (and its second scroll
-         moment), in two beats for the heading's two claims. A whole desktop;
-         the words land in the window you were in; the frame closes on that
-         window while the password field rides in and refuses the words.
-         Phones stack the two cards. -->
-    <section class="lands sec" id="lands" aria-labelledby="lands-title">
-      <div class="lands-pin">
-        <div class="lands-head">
-          <h2 id="lands-title">It lands where you were.</h2>
-          <p class="lead" id="lands-lead">And never anywhere it shouldn't.</p>
+    <section class="player" id="samples" aria-labelledby="sample-title">
+      <h2 class="sr" id="sample-title">Hear Speecher in action</h2>
+      <div class="wrap deck">
+        <div class="album" aria-hidden="true">
+          <div class="vinyl"></div>
+          <div class="sleeve">
+            <img src="assets/samples/pier.webp" width="720" height="720" alt="">
+            <img src="assets/samples/train.webp" width="720" height="720" alt="" hidden>
+            <img src="assets/samples/studio.webp" width="720" height="720" alt="" hidden>
+            <img src="assets/samples/code.webp" width="720" height="720" alt="" hidden>
+          </div>
         </div>
-        <div class="lands-stage" id="lands-stage">
-          <span class="stage-tag">Demo, cleanup on</span>
-          <article class="cell cell-a" style="--cell: var(--positive)" aria-label="It lands where your cursor was">
-            <div class="desk-bar desk-chrome" aria-hidden="true">
-              <span class="bar-clock">Thu 4:12 PM</span>
-              <span class="bar-status">
-                <svg viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><path d="M12 20h.01"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/></svg>
-                <svg viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
-                <svg viewBox="0 0 24 24"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2"/><path d="M5 10v4M8 10v4M11 10v4"/></svg>
-              </span>
+        <div class="player-body">
+          <div class="tracks" role="group" aria-label="Choose a sample" hidden>
+            <button type="button" aria-pressed="true" aria-controls="pier">Clean up</button>
+            <button type="button" aria-pressed="false" aria-controls="train">Translate</button>
+            <button type="button" aria-pressed="false" aria-controls="studio">Saved phrase</button>
+            <button type="button" aria-pressed="false" aria-controls="code">Code</button>
+          </div>
+          <div class="transport" hidden>
+            <button id="demo" type="button" aria-label="Play sample">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <use href="#play"/><path d="M5 4h5v16H5zm9 0h5v16h-5z"/>
+              </svg>
+            </button>
+            <svg class="wave" aria-hidden="true" viewBox="0 0 528 56" preserveAspectRatio="none">
+              <defs>
+                <clipPath id="progress"><rect width="0" height="56"/></clipPath>
+              </defs>
+              <path id="bars"/>
+              <use href="#bars" clip-path="url(#progress)" stroke="#204ac5"/>
+            </svg>
+            <span class="time"></span>
+          </div>
+          <div class="sample" id="pier" data-starts="0 0.16 0.28 0.4 0.48 0.66 0.86 1.56 1.96 2.26 2.46"
+               data-wave="M3 27v2M9 12v32M15 4v48M21 3v50M27 11v34M33 19v18M39 16v24M45 7v42M51 7v42M57 9v38M63 13v30M69 27v2M75 18v20M81 16v24M87 26v4M93 23v10M99 25v6M105 14v28M111 10v36M117 14v28M123 15v26M129 16v24M135 14v28M141 17v22M147 25v6M153 21v14M159 17v22M165 20v16M171 17v22M177 16v24M183 20v16M189 23v10M195 27v2M201 24v8M207 22v12M213 21v14M219 20v16M225 22v12M231 27v2M237 27v2M243 27v2M249 27v2M255 27v2M261 27v2M267 27v2M273 27v2M279 27v2M285 27v2M291 11v34M297 9v38M303 10v36M309 17v22M315 25v6M321 18v20M327 17v22M333 20v16M339 11v34M345 13v30M351 11v34M357 11v34M363 10v36M369 10v36M375 11v34M381 12v32M387 15v26M393 26v4M399 25v6M405 18v20M411 11v34M417 14v28M423 14v28M429 22v12M435 23v10M441 18v20M447 19v18M453 20v16M459 10v36M465 9v38M471 14v28M477 24v8M483 19v18M489 21v14M495 23v10M501 22v12M507 21v14M513 24v8M519 27v2M525 27v2" data-time="0:03">
+            <audio preload="none" src="assets/samples/pier.mp3"></audio>
+            <p><span class="sr">You say </span><span class="words"><span>“Meet</span> <span>me</span> <span>at</span> <span>the</span> <span>pier</span> <span>at</span> <s><span>six.</span> <span>Actually,</span> <span>make</span> <span>that</span></s> <span>seven.”</span></span></p>
+            <strong><span class="sr">Speecher types </span>Meet me at the pier at 7.</strong>
+          </div>
+          <div class="sample" id="train" data-starts="0 0.08 0.22 0.44 0.62 0.76 1.48 1.7 1.88 2.02 2.26"
+               data-wave="M3 27v2M9 11v34M15 5v46M21 9v38M27 12v32M33 10v36M39 8v40M45 14v28M51 17v22M57 24v8M63 27v2M69 16v24M75 9v38M81 12v32M87 16v24M93 10v36M99 11v34M105 13v30M111 19v18M117 26v4M123 27v2M129 21v14M135 10v36M141 15v26M147 24v8M153 20v16M159 17v22M165 19v18M171 7v42M177 10v36M183 12v32M189 11v34M195 11v34M201 11v34M207 13v30M213 15v26M219 17v22M225 16v24M231 18v20M237 22v12M243 27v2M249 27v2M255 27v2M261 27v2M267 27v2M273 27v2M279 27v2M285 22v12M291 21v14M297 14v28M303 3v50M309 8v40M315 10v36M321 10v36M327 10v36M333 11v34M339 12v32M345 12v32M351 13v30M357 11v34M363 12v32M369 17v22M375 25v6M381 21v14M387 23v10M393 9v38M399 8v40M405 12v32M411 11v34M417 12v32M423 10v36M429 9v38M435 10v36M441 12v32M447 14v28M453 16v24M459 18v20M465 20v16M471 24v8M477 27v2M483 22v12M489 20v16M495 22v12M501 21v14M507 24v8M513 27v2M519 27v2M525 27v2" data-time="0:03">
+            <audio preload="none" src="assets/samples/train.mp3"></audio>
+            <p><span class="sr">You say </span><span class="words"><span>“I</span> <span>just</span> <span>got</span> <span>off</span> <span>the</span> <span>train.</span> <span>See</span> <span>you</span> <span>in</span> <span>ten</span> <span>minutes!”</span></span></p>
+            <strong><span class="sr">Speecher types </span><span lang="es">Acabo de bajar del tren. ¡Nos vemos en 10 minutos!</span></strong>
+          </div>
+          <div class="sample" id="studio" data-starts="0 0.1 0.4"
+               data-wave="M3 27v2M9 27v2M15 20v16M21 10v36M27 7v42M33 3v50M39 7v42M45 10v36M51 10v36M57 11v34M63 10v36M69 10v36M75 9v38M81 13v30M87 18v20M93 21v14M99 23v10M105 22v12M111 22v12M117 23v10M123 24v8M129 25v6M135 27v2M141 27v2M147 22v12M153 21v14M159 16v24M165 16v24M171 17v22M177 17v22M183 17v22M189 19v18M195 19v18M201 18v20M207 14v28M213 15v26M219 16v24M225 16v24M231 17v22M237 18v20M243 19v18M249 19v18M255 20v16M261 20v16M267 21v14M273 20v16M279 20v16M285 20v16M291 19v18M297 24v8M303 24v8M309 26v4M315 26v4M321 25v6M327 25v6M333 24v8M339 21v14M345 21v14M351 21v14M357 22v12M363 22v12M369 23v10M375 23v10M381 24v8M387 24v8M393 25v6M399 25v6M405 25v6M411 24v8M417 26v4M423 25v6M429 25v6M435 25v6M441 24v8M447 24v8M453 23v10M459 23v10M465 23v10M471 23v10M477 24v8M483 24v8M489 24v8M495 26v4M501 27v2M507 27v2M513 27v2M519 27v2M525 27v2" data-time="0:01">
+            <audio preload="none" src="assets/samples/studio.mp3"></audio>
+            <p><span class="sr">You say </span><span class="words"><span>“My</span> <span>studio</span> <span>address.”</span></span></p>
+            <strong><span class="sr">Speecher types </span>Bluebird Studio<br>24 Vinyl Lane, Venice, CA</strong>
+          </div>
+          <div class="sample" id="code" data-starts="0 0.34 0.64 1.04 1.42 1.78 2.06 2.42 2.88 3.06 3.3"
+               data-wave="M3 27v2M9 27v2M15 19v18M21 7v42M27 3v50M33 23v10M39 23v10M45 11v34M51 13v30M57 19v18M63 18v20M69 18v20M75 14v28M81 14v28M87 16v24M93 17v22M99 15v26M105 18v20M111 25v6M117 17v22M123 16v24M129 14v28M135 13v30M141 13v30M147 16v24M153 20v16M159 23v10M165 20v16M171 16v24M177 14v28M183 17v22M189 18v20M195 17v22M201 16v24M207 17v22M213 20v16M219 16v24M225 13v30M231 12v32M237 12v32M243 19v18M249 27v2M255 23v10M261 22v12M267 19v18M273 20v16M279 21v14M285 24v8M291 17v22M297 13v30M303 17v22M309 23v10M315 23v10M321 20v16M327 23v10M333 27v2M339 27v2M345 27v2M351 27v2M357 27v2M363 27v2M369 26v4M375 16v24M381 11v34M387 22v12M393 23v10M399 9v38M405 17v22M411 24v8M417 19v18M423 26v4M429 21v14M435 20v16M441 23v10M447 20v16M453 14v28M459 15v26M465 27v2M471 23v10M477 20v16M483 20v16M489 23v10M495 26v4M501 27v2M507 27v2M513 27v2M519 27v2M525 27v2" data-time="0:04">
+            <audio preload="none" src="assets/samples/code.mp3"></audio>
+            <p><span class="sr">You say </span><span class="words"><span>“Open</span> <span>source</span> <span>slash</span> <span>audio</span> <span>dot</span> <span>T</span> <span>S</span> <span>and</span> <span>fix</span> <span>the</span> <span>echo.”</span></span></p>
+            <strong><span class="sr">Speecher types </span>Open <code>source/audio.ts</code> and fix the echo.</strong>
+          </div>
+          <span class="sr" role="status" id="result"></span>
+        </div>
+      </div>
+    </section>
+
+    <details class="extras" id="examples">
+      <summary class="wrap">More examples</summary>
+      <div class="wrap guide">
+        <nav class="contents" aria-label="Examples">
+          <a href="#profiles">Writing profiles</a>
+          <a href="#media">Files and calls</a>
+          <a href="#coding">Coding and CLI</a>
+          <a href="#android">Android</a>
+        </nav>
+        <div class="examples">
+          <section class="profiles" id="profiles" aria-labelledby="profile-title">
+            <h2 id="profile-title" tabindex="-1">Writing profiles</h2>
+            <p class="lead">Set the tone and language for each app. Try the same dictation in chat, email and notes.</p>
+            <div class="comparison">
+              <div class="dictation">
+                <h3><svg width="44" height="22" viewBox="0 0 56 24" aria-hidden="true"><use href="#voice"/></svg>You say</h3>
+                <blockquote>"Hey, um, can you send the invoice to Sam today, actually tomorrow, and copy me in?"</blockquote>
+              </div>
+              <div class="destination">
+                <fieldset class="switcher">
+                  <legend class="sr">Writing profile</legend>
+                  <label><input type="radio" name="destination" value="chat" checked>Chat</label>
+                  <label><input type="radio" name="destination" value="email">Email</label>
+                  <label><input type="radio" name="destination" value="notes">Notes</label>
+                </fieldset>
+                <div class="output" aria-live="polite" aria-atomic="true">
+                  <p id="chat"><span lang="en">Hey, can you send Sam the invoice tomorrow and copy me in?</span><span lang="es">¿Le mandas la factura a Sam mañana con copia para mí?</span></p>
+                  <p id="email"><span lang="en">Hi,<br>Could you please send Sam the invoice tomorrow and copy me in?<br>Thanks!</span><span lang="es">Hola,<br>¿Podrías enviarle la factura a Sam mañana con copia para mí?<br>¡Gracias!</span></p>
+                  <div id="notes">
+                    <ul lang="en"><li>Send the invoice to Sam tomorrow.</li><li>Copy me in.</li></ul>
+                    <ul lang="es"><li>Enviar la factura a Sam mañana.</li><li>Ponerme en copia.</li></ul>
+                  </div>
+                </div>
+                <label class="translate"><input id="translate" type="checkbox" role="switch">Write in Spanish</label>
+              </div>
             </div>
-            <div class="scene" id="lands-scene" aria-hidden="true">
-              <div class="win w-side w-side-l">
-                <div class="win-bar"><span class="ico" style="--i: url(icons/gmail.svg); --c: #EA4335"></span><span class="win-title">Inbox</span></div>
-                <div class="mail-rows">
-                  <p><b>Rosa Diaz</b><time>2:14</time><span>Deploy is out, ping me if anything looks off</span></p>
-                  <p><b>GitHub</b><time>1:52</time><span>[upload-service] Pull request #212 merged</span></p>
-                  <p><b>Jun Park</b><time>11:03</time><span>Lunch on Friday?</span></p>
+            <p>Speecher can learn how you spell names and expand a phrase into your email signature.</p>
+          </section>
+
+          <section id="media" aria-labelledby="media-title">
+            <div class="recording">
+              <h2 id="media-title" tabindex="-1">Transcribe files and calls</h2>
+              <fieldset class="switcher">
+                <legend class="sr">Sample transcripts</legend>
+                <label><input type="radio" name="transcript" value="raw">Raw</label>
+                <label><input type="radio" name="transcript" value="clean" checked>Clean</label>
+                <label><input type="radio" name="transcript" value="subtitles">Subtitles</label>
+                <label><input type="radio" name="transcript" value="call">Call</label>
+              </fieldset>
+              <div class="timeline" aria-hidden="true">
+                <span class="file-name">interview.mp4</span><span class="call-name">call.md</span>
+                <svg viewBox="0 0 1000 100" preserveAspectRatio="none" fill="none">
+                  <defs>
+                    <path id="sound" d="M0 50v2m6-10v16m6-18v21m6-33v44m6-54v64m6-48v32m6-39v46m6-28v10m6-13v16m6-10v4m6-5v7m6-16v24m6-38v52m6-54v56m6-41v26m6-53v79m6-58v36m6-53v70m6-54v34m6-27v21m6-18v14m6-12v11m6-10v6m6-13v20m6-32v44m6-58v71m6-56v40m6-28v17m6-14v8m6-7v6m6-17v28m6-26v24m6-34v44m6-47v50m6-34v18m6-14v9m6-8v6m6-6v4m6-5v6m6-5v4" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+                    <g id="track">
+                      <use href="#sound"/><use href="#sound" transform="translate(255 12) scale(.8 .76)"/>
+                      <use href="#sound" transform="translate(461 -6) scale(1.13 1.12)"/>
+                      <use href="#sound" transform="translate(746 7) scale(.98 .86)"/>
+                    </g>
+                    <clipPath id="elapsed"><rect width="380" height="100"/></clipPath>
+                  </defs>
+                  <use href="#track" color="#7196d5"/><use href="#track" color="#f2f0e6" clip-path="url(#elapsed)"/>
+                </svg>
+                <span class="playhead">02:14</span>
+              </div>
+              <div class="transcript" aria-live="polite" aria-atomic="true">
+                <p id="raw">We uh we tried the new hours for a month and um Saturday was our busiest day by far.</p>
+                <p id="clean">We tried the new hours for a month. Saturday was our busiest day by far.</p>
+                <div id="subtitles">
+                  <p><span class="timestamp">00:02:14,000 → 00:02:17,500</span>We uh we tried the new hours for a month</p>
+                  <p><span class="timestamp">00:02:17,500 → 00:02:21,000</span>and um Saturday was our busiest day by far.</p>
+                </div>
+                <div id="call">
+                  <p><span class="timestamp">[00:02:14]</span> <b>me</b> Should we stay open on weekends?</p>
+                  <p><span class="timestamp">[00:02:19]</span> <b>them</b> Yes, Saturday was our busiest day by far.</p>
                 </div>
               </div>
-              <div class="win w-side w-side-r">
-                <div class="win-bar"><span class="ico" style="--i: url(icons/googledocs.svg); --c: #4C8BF5"></span><span class="win-title">Q3 plan</span></div>
-                <div class="doc-body">
-                  <p class="doc-h">Q3 plan</p>
-                  <p>Ship the upload server by the end of August.</p>
-                  <p>Move sign-in to the new session store.</p>
-                </div>
+              <p class="media-copy">Transcribe audio and video in batches. Export subtitles with a model like Whisper. Live call transcripts need ChatGPT, Claude or a compatible server.</p>
+            </div>
+          </section>
+
+          <section id="coding" aria-labelledby="coding-title">
+            <h2 id="coding-title" tabindex="-1">In the terminal</h2>
+            <div class="prompt">
+              <div>
+                <h3>Coding agents</h3>
+                <img src="assets/terminal.svg" width="300" height="246" alt="">
               </div>
-              <div class="win w-notes">
-                <div class="win-bar"><span class="win-title">Notes</span><span class="focus-dot"></span></div>
-                <div class="notes-body">
-                  <p class="notes-head">Thursday</p>
-                  <p>Groceries, then the library.</p>
-                  <p class="lands-line"><i class="caret caret-before"></i><span class="lands-new">Pick up the dry cleaning before six.</span><i class="caret caret-after"></i></p>
-                </div>
+              <div>
+                <p>Speecher can recognize coding agents and preserve commands and file paths.</p>
+                <blockquote>"Run cargo test in crates slash audio and tell me what failed. Don't change anything."</blockquote>
+                <samp>Run <strong>cargo test</strong> in <strong>crates/audio</strong> and tell me what failed. Don't change anything.</samp>
               </div>
-              <div class="pill-mount stage-pill lands-pill"></div>
             </div>
-            <div class="desk-dock desk-chrome" aria-hidden="true">
-              <span class="ico" style="--i: url(icons/gmail.svg); --c: #EA4335"></span>
-              <span class="ico" style="--i: url(icons/googledocs.svg); --c: #4C8BF5"></span>
-              <span class="dock-notes on"></span>
-              <span class="ico ico-own" style="--i: url(icons/slack.svg)"></span>
-              <span class="ico" style="--i: url(icons/firefoxbrowser.svg); --c: #FF7139"></span>
-              <span class="ico" style="--i: url(icons/gnometerminal.svg); --c: #EEF1EA"></span>
-            </div>
-            <p class="sr">You say "pick up the dry cleaning before six" with Notes in front, and "Pick up the dry cleaning before six." lands at its cursor, not in the other windows. The pill says Sent to the app.</p>
-          </article>
-          <div class="cell-frame" id="lands-frame" style="--cell: var(--positive)" aria-hidden="true"></div>
-          <article class="cell cell-b" style="--cell: #F0695C" aria-label="Never in a password field">
-            <div class="desk guard" aria-hidden="true">
-              <div class="win w-login">
-                <div class="win-bar"><span class="win-title">Sign in</span></div>
-                <div class="login-body"><p class="field">Email<span class="input">sam@okafor.dev</span></p><p class="field">Password<span class="input input-focus"><i class="caret"></i></span></p></div>
+            <div class="terminal">
+              <h3>Command line</h3>
+              <fieldset class="switcher">
+                <legend class="sr">Command examples</legend>
+                <label><input type="radio" name="command" value="listen" checked>Listen</label>
+                <label><input type="radio" name="command" value="transcribe">Transcribe</label>
+                <label><input type="radio" name="command" value="record">Record</label>
+              </fieldset>
+              <div class="commands" aria-live="polite" aria-atomic="true">
+                <div id="listen"><code>speecher listen --until-silence</code><p>Speak once, then pause. Your script gets the transcript on standard output.</p></div>
+                <div id="transcribe"><code>speecher transcribe --model local --srt interview.mp4</code><p>Choose Whisper in settings first. This saves subtitles alongside the video.</p></div>
+                <div id="record"><code>speecher record start --to call.md</code><p>Append each line of the call to a new file. Finish with <code>speecher record stop</code>.</p></div>
               </div>
-              <div class="pill-mount stage-pill cell-pill"></div>
-              <div class="capsule"><span class="capsule-lock"><svg viewBox="0 0 24 24"><rect width="16" height="11" x="4" y="11" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><span class="capsule-text">Running ten minutes late.</span></div>
             </div>
-            <p class="sr">You say "running ten minutes late" while a password field has focus. The words stop at the field and nothing is typed. The pill says Copied, and your words wait on the clipboard.</p>
-          </article>
+          </section>
+
+          <section id="android" class="mobile" aria-labelledby="android-title">
+            <div>
+              <h2 id="android-title" tabindex="-1">Dictate on Android</h2>
+              <p class="lead">Tap the mic beside your usual keyboard. Insert the transcript as is or let Speecher edit it first.</p>
+              <a class="text-link" href="#apk">Get the Android APK <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><use href="#tray"/></svg></a>
+            </div>
+            <div class="insert-demo">
+              <fieldset class="switcher">
+                <legend class="sr">Try a sample message</legend>
+                <label><input type="radio" name="insert" value="plain">Insert</label>
+                <label><input type="radio" name="insert" value="refined" checked>Insert refined</label>
+              </fieldset>
+              <p class="message" aria-live="polite" aria-atomic="true">
+                <span>hey I'm on the train um I should be there in fifteen actually twenty minutes</span>
+                <span>Hey, I'm on the train. I should be there in 20 minutes.</span>
+              </p>
+            </div>
+          </section>
         </div>
       </div>
-    </section>
+    </details>
 
-    <!-- 4. No new account: the sign-up steps struck out as a copy edit, and
-         the setup window that finds the sign-ins you already have. -->
-    <section class="account sec" id="account" aria-labelledby="account-title">
-      <div class="account-copy">
-        <h2 id="account-title">No new account.</h2>
-        <p class="redline" id="redline"><del>Sign up.</del> <del>Choose a plan.</del> <del>Paste an API key.</del> <ins>Runs on the Claude or ChatGPT you already pay&nbsp;for.</ins></p>
-        <div class="brands">
-          <div class="brand brand-claude"><img src="icons/claude-color.svg" alt=""><span><b>Claude</b><small>with Claude Code</small></span></div>
-          <div class="brand brand-chatgpt"><span class="ico ico-big" style="--i: url(icons/chatgpt.svg); --c: #EEF1EA"></span><span><b>ChatGPT</b><small>with the Codex app</small></span></div>
-        </div>
-        <p class="account-foot">Not affiliated with Anthropic or OpenAI. Uses their voice services unofficially.</p>
-      </div>
-      <!-- The setup window, cropped to its title bar and its sign-ins.
-           To show the owner's capture, replace setup/setup-welcome.png
-           (a 960 x 764 window, any scale) and say so in the caption; the
-           crop needs no change (shots/r14/NOTES.md). -->
-      <figure class="setup-shot">
-        <div class="setup-crop" role="img" style="--shot: url(setup/setup-welcome.png)" aria-label="Speecher's setup window, Set up Speecher. Sign-ins found on this computer: ChatGPT, signed in with the Codex app, and Claude, signed in with Claude Code. Both say Signed in."><i class="crop-title"></i><i class="crop-controls"></i><i class="crop-signins"></i></div>
-        <figcaption>Demo, sample data. Speecher's setup window, cropped to its sign-ins, which are redrawn from the app's source.</figcaption>
-      </figure>
-    </section>
-
-    <!-- 4b. Android: the same plan, on the phone. The phone's lower half,
-         large, on the left (the keyboard's button, the panel and Insert
-         refined); the heading and the APK beside it. The phone is the real app in Android's dark dynamic colours (sage, from
-         docs/android/media/qa-0.1.14-screenshot.png): Speecher's button on
-         the keyboard's mic key, its dictation panel, and Insert refined. -->
-    <section class="droid sec" id="android" aria-labelledby="android-title">
-      <div class="droid-head">
-        <h2 id="android-title">And on your phone.</h2>
-        <p class="lead">On Android, tap the button beside your keyboard and talk.</p>
-      </div>
-      <div class="handset-crop" aria-hidden="true">
-      <div class="handset" id="handset">
-        <div class="screen" id="droid-screen" data-step="type">
-          <div class="sb"><span class="sb-time">6:42</span><span class="sb-mic"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11z"/></svg></span><span class="sb-icons"><svg viewBox="0 0 24 24"><path d="M2 22h3V12H2zm5 0h3V8H7zm5 0h3V4h-3zm5 0h3V2h-3z" opacity=".95"/></svg><svg viewBox="0 0 24 24"><path d="M12 21 1 8.5a16 16 0 0 1 22 0z"/></svg><svg class="sb-batt" viewBox="0 0 24 24"><rect x="1" y="7" width="19" height="10" rx="3"/><rect x="21" y="10" width="2" height="4" rx="1"/></svg></span></div>
-          <div class="chat-bar">
-            <svg class="ic" viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z"/></svg>
-            <span class="avatar">R</span><span class="chat-name">Rosa</span>
+    <section class="mix" id="models" aria-labelledby="mix-title">
+      <div class="wrap spread">
+        <div class="story">
+          <h2 id="mix-title" aria-live="polite" aria-atomic="true"><span id="hears">Whisper</span> listens.<br><span id="writes">Claude</span> edits.</h2>
+          <p>Use the accounts you already have. Set a different pair for each app.</p>
+          <div class="presets" role="group" aria-label="Example writing profiles" hidden>
+            <button type="button" aria-pressed="true" data-speech="Whisper" data-cleanup="Claude">
+              <svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m3 6 9 7 9-7"/></svg>Mail
+            </button>
+            <button type="button" aria-pressed="false" data-speech="Whisper" data-cleanup="Ollama">
+              <svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v12l-6 6H4zM14 21v-6h6M8 8h8M8 12h5"/></svg>Notes
+            </button>
+            <button type="button" aria-pressed="false" data-speech="ChatGPT" data-cleanup="Claude">
+              <svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 6-5 6 5 6m10-12 5 6-5 6M14 3l-4 18"/></svg>Code
+            </button>
           </div>
-          <div class="convo">
-            <div class="thread">
-              <p class="day">Today</p>
-              <p class="bubble in">Dinner tonight? Nonna's on 5th</p>
-              <p class="bubble out">Yes please</p>
-              <p class="bubble out">Booked the table for 7</p>
-              <p class="bubble in">Still on? Leaving now</p>
-            </div>
-            <div class="compose">
-              <span class="compose-add"><svg class="ic" viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/></svg></span>
-              <span class="compose-field"><span class="hint">Text message</span><span class="typed" id="droid-typed"></span><i class="dcaret"></i></span>
-              <span class="compose-send"><svg class="ic" viewBox="0 0 24 24"><path d="M3 20V4l19 8z"/></svg></span>
-            </div>
-          </div>
-          <div class="kb">
-            <div class="kb-tools">
-              <svg class="ic" viewBox="0 0 24 24"><path d="M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z"/></svg>
-              <svg class="ic" viewBox="0 0 24 24"><path d="M5 3h10l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2 9a5 5 0 0 0 10 0h-2a3 3 0 0 1-6 0z"/></svg>
-              <b class="kb-gif">GIF</b>
-              <svg class="ic" viewBox="0 0 24 24"><path d="M9 2h6v3H9zM6 4h2v2h8V4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm2 8v2h8v-2zm0 4v2h5v-2z"/></svg>
-              <svg class="ic" viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7 7 0 0 0-1.7-1L15 3h-4l-.4 2.9a7 7 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7 7 0 0 0 1.7 1L11 21h4l.4-2.9a7 7 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
-              <span class="chip-dock"><span class="dchip"><i></i><i></i><i></i><i></i></span></span>
-            </div>
-            <div class="kb-row"><i>q</i><i>w</i><i>e</i><i>r</i><i>t</i><i>y</i><i>u</i><i>i</i><i>o</i><i>p</i></div>
-            <div class="kb-row kb-row-2"><i>a</i><i>s</i><i>d</i><i>f</i><i>g</i><i>h</i><i>j</i><i>k</i><i>l</i></div>
-            <div class="kb-row"><i class="k-fn"><svg viewBox="0 0 24 24"><path d="M12 4 4 13h5v7h6v-7h5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></i><i>z</i><i>x</i><i>c</i><i>v</i><i>b</i><i>n</i><i>m</i><i class="k-fn"><svg viewBox="0 0 24 24"><path d="M9 5h11v14H9l-6-7z M12 9l6 6M18 9l-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></i></div>
-            <div class="kb-row kb-row-4"><i class="k-fn k-123">?123</i><i class="k-fn">,</i><i class="k-fn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="15" cy="10" r="1.2" fill="currentColor"/><path d="M8.5 14a4 4 0 0 0 7 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></i><i class="k-space"></i><i class="k-fn">.</i><i class="k-enter"><svg viewBox="0 0 24 24"><path d="M19 7v4H5.83l3.58-3.59L8 6l-6 6 6 6 1.41-1.41L5.83 13H21V7z"/></svg></i></div>
-          </div>
-          <div class="panel">
-            <div class="panel-top"><span class="wave" id="droid-wave"></span><svg class="ic panel-min" viewBox="0 0 24 24"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></div>
-            <p class="panel-text" id="droid-said"></p>
-            <div class="panel-buttons">
-              <span class="pb pb-text">Cancel</span>
-              <span class="pb pb-tonal">Insert</span>
-              <span class="pb pb-filled"><span class="pb-label">Insert refined</span><i class="spin"></i></span>
-            </div>
-          </div>
-          <div class="nav-row"><svg class="ic" viewBox="0 0 24 24"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg><svg class="ic" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 6h-3a15.7 15.7 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8zM12 4a14 14 0 0 1 1.9 4h-3.8A14 14 0 0 1 12 4zM4.3 14a8.2 8.2 0 0 1 0-4h3.4a16.5 16.5 0 0 0 0 4zm.8 2h3a15.7 15.7 0 0 0 1.4 3.6A8 8 0 0 1 5.1 16zm3-8h-3a8 8 0 0 1 4.3-3.6C8.9 5.5 8.4 6.7 8.1 8zM12 20a14 14 0 0 1-1.9-4h3.8A14 14 0 0 1 12 20zm2.3-6H9.7a14.7 14.7 0 0 1 0-4h4.6a14.7 14.7 0 0 1 0 4zm.3 5.6a15.7 15.7 0 0 0 1.4-3.6h3a8 8 0 0 1-4.4 3.6zm1.7-5.6a16.5 16.5 0 0 0 0-4h3.4a8.2 8.2 0 0 1 0 4z"/></svg><i class="gesture"></i></div>
         </div>
-      </div>
-      </div>
-      <p class="sr">In a chat, you tap Speecher's button on the keyboard's mic key. Speecher's panel takes the keyboard's place and shows your words as you say "Yeah, running about ten minutes late, um, save me a seat." You tap Insert refined, and "Yeah, running about ten minutes late. Save me a seat!" goes into the message field.</p>
-      <div class="apk">
-        <p class="apk-note" aria-hidden="true"><i></i>Speecher's button</p>
-        <div class="apk-card">
-          <span class="apk-tile" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-          <div class="apk-name"><b>Speecher for Android</b><span class="apk-tags"><span>0.2.0</span><span>Android 12+</span><span>32 MB</span></span></div>
+        <div class="receiver">
+          <div class="face">
+            <div class="brand-plate"><span aria-hidden="true"></span>Speecher<span aria-hidden="true"></span></div>
+            <div class="channel">
+              <div class="meter" aria-hidden="true"></div>
+              <label>Dictation
+                <select id="speech-model" disabled>
+                  <option>Whisper</option><option>ChatGPT</option><option>Claude</option>
+                </select>
+              </label>
+            </div>
+            <div class="channel">
+              <div class="meter" aria-hidden="true"></div>
+              <label>Cleanup
+                <select id="cleanup-model" disabled>
+                  <option>Claude</option><option>Ollama</option><option>ChatGPT</option>
+                </select>
+              </label>
+            </div>
+            <div class="grille" aria-hidden="true"></div>
+          </div>
         </div>
-        <a class="button apk-button" href="https://github.com/firemonster612/speecher/releases/download/android-v0.2.0/Speecher-0.2.0.apk">Download the APK</a>
-        <p class="apk-foot">From GitHub, not the Play Store. Signs in on its own. Demo, dark theme.</p>
       </div>
     </section>
 
-    <!-- 5. Terminal: one real use of `speecher listen`. What you said, as
-         you said it, on a strip of your voice; then the commit it printed,
-         cleaned up, as the lit row. The CLI has no pill: the strip is the
-         page's picture of the voice, not the CLI's. -->
-    <section class="cli sec" id="coding" aria-labelledby="coding-title">
-      <div class="cli-head">
-        <h2 id="coding-title">Your terminal can listen too.</h2>
-        <p class="lead">It prints what you said, for any script or coding agent to read.</p>
-      </div>
-      <div class="tty" id="tty">
-        <div class="tty-top">
-          <span class="tty-path"><i class="tty-branch"></i>~/upload-service <b>main</b></span>
-          <span class="tty-tag">Demo, progress lines omitted</span>
-          <button type="button" class="copy" id="copy" data-copy="git commit -m &quot;$(speecher listen --until-silence)&quot;">Copy</button>
+    <section class="edits" id="says" aria-labelledby="edit-title">
+      <div class="wrap spread">
+        <div class="story">
+          <h2 id="edit-title">Edit out loud.</h2>
+          <p>Select text in your app. Ask for a rewrite, review the changes and fine-tune them by voice.</p>
         </div>
-        <p class="ln ln-cmd"><span class="ps" aria-hidden="true">$</span> <span class="cmd">git commit -m "<span class="sub">$(<span class="sub-cmd">speecher listen --until-silence</span>)</span>"</span></p>
-        <i class="voice-lead" id="tty-lead" aria-hidden="true"></i>
-        <div class="voice" id="tty-voice">
-          <canvas class="voice-strip" id="tty-strip" aria-hidden="true"></canvas>
-          <span class="chip">you said</span>
-          <span class="voice-said">um fix the the login redirect after uh sign in</span>
+        <div class="editor">
+          <img class="stamp" src="assets/postmark.svg" width="185" height="92" alt="">
+          <div class="draft-body">
+            <p id="draft" aria-live="polite" aria-atomic="true"><mark>Could you take a look at the mix and send me your feedback by Thursday?</mark></p>
+          </div>
+          <template id="shorter">Could you <del aria-hidden="true">take a look at</del><ins>review</ins> the mix <del aria-hidden="true">and send me your feedback </del>by Thursday?</template>
+          <template id="later">Could you <del aria-hidden="true">take a look at</del><ins>review</ins> the mix <del aria-hidden="true">and send me your feedback </del>by <del aria-hidden="true">Thursday</del><ins>noon on Friday</ins>?</template>
+          <div id="review" hidden>
+            <button type="button" id="instruction" aria-describedby="demo-note">
+              <svg width="48" height="24" viewBox="0 0 56 24" aria-hidden="true"><path id="voice" d="M2 11v2m4-5v8m4-11v14m4-11v8m4-5v2m4-6v10m4-15v20m4-17v14m4-11v8m4-6v4m4-8v12m4-10v8m4-6v4m4-3v2"/></svg>
+              <span>Try “Make it shorter”</span>
+            </button>
+            <div class="decisions" hidden>
+              <button type="button" id="discard">Discard</button>
+              <button type="button" id="accept">Replace <svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true"><path d="m3 10 5 5 9-10"/></svg></button>
+            </div>
+            <span id="edit-status" role="status"></span>
+            <button type="button" id="reset" hidden>
+              <svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3v5h5M3 8a7 7 0 1 1 1 6"/></svg>
+              Replay
+            </button>
+          </div>
+          <noscript><p>Say “Make it shorter” to get “Could you review the mix by Thursday?”</p></noscript>
         </div>
-        <p class="ln ln-out"><span class="git-ref">[main 4e1c2a7] </span><span class="said">Fix the login redirect after sign-in.</span></p>
-        <p class="ln ln-stat"> 2 files changed, <span class="add">14 insertions(+)</span>, <span class="rem">3 deletions(-)</span></p>
-        <p class="ln ln-next" aria-hidden="true"><span class="ps">$</span> <i class="caret"></i></p>
-        <p class="sr" id="copy-status" aria-live="polite"></p>
+        <small class="sr" id="demo-note">Sample text only. Your mic stays off.</small>
       </div>
     </section>
 
-    <!-- 6. Questions: two columns. -->
-    <section class="questions sec" id="questions" aria-labelledby="questions-title">
-      <h2 id="questions-title">Questions.</h2>
-      <div class="qa">
-        <details name="qa">
-          <summary>Is it free?</summary>
-          <p>Yes. Speecher is open source under the MIT license. Speech and cleanup run on a subscription you already have, a local model, or your own server.</p>
-        </details>
-        <details name="qa">
-          <summary>Which services does it use?</summary>
-          <p>Claude or ChatGPT, so either sign-in is enough. Setup asks which one turns your voice into words and which one cleans them up. You can add a backup for when one is rate limited, and if every cleanup fails, your raw words still land. The Claude and ChatGPT voice services are used unofficially, so they could change.</p>
-        </details>
-        <details name="qa">
-          <summary>Where does the text go?</summary>
-          <p>Where your cursor was, in any app. If you switch windows mid-sentence it stays on the clipboard. It never types into password fields, and it reads the field back to check the text arrived. Linux and Windows terminals get Ctrl Shift V, and your words stay copied.</p>
-        </details>
-        <details name="qa">
-          <summary>Can it change what I've already written?</summary>
-          <p>Yes. Select it, press the shortcut and say the change, like "change Friday to Monday". You see the edit first, and Enter puts it in place. It needs cleanup on and an app that shares its selection.</p>
-        </details>
-        <details name="qa">
-          <summary>What gets sent where?</summary>
-          <p>Your audio goes to the speech service you picked. The transcript, the app's name, the window title and the text around your cursor go to the cleanup service. If you turn on screenshot context, which is off by default, a picture of the screen goes too. By default, History keeps your text 90 days.</p>
-        </details>
-        <details name="qa">
-          <summary>Does the phone need its own sign-in?</summary>
-          <p>Yes. The Android keyboard signs in to Claude or ChatGPT itself. Your profiles and words can come over from your computer by QR code, on the same Wi-Fi.</p>
-        </details>
-        <details name="qa">
-          <summary>Why does Linux ask for my password?</summary>
-          <p>Pasting on Wayland needs a small helper, and installing it asks for your password once. Without it, your text goes to the clipboard and you paste it yourself.</p>
-        </details>
+    <section class="console" id="scripts" aria-labelledby="scripts-title">
+      <div class="wrap spread">
+        <img src="assets/terminal.svg" width="300" height="246" alt="">
+        <div>
+          <h2 id="scripts-title">Give your scripts a mic.</h2>
+          <p>Speak your commit message. Pause, and Speecher hands it to Git.</p>
+          <div class="shell">
+            <code>git commit -m "<b>$(speecher listen <span>--until-silence)</span></b>"</code>
+            <samp id="commit-result" role="status">[main 7ad5bc1] Fix the echo when switching microphones</samp>
+          </div>
+          <span class="sr" id="commit-note">Prerecorded sample. No command runs.</span>
+          <audio id="commit-audio" preload="none" src="assets/samples/commit.mp3"></audio>
+          <button type="button" class="play-commit" id="commit-play" aria-describedby="commit-note" hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><use href="#play"/><path d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg>
+            <span>Play example</span>
+          </button>
+        </div>
       </div>
     </section>
 
-    <!-- 7. The close: the range listening hard, behind one button. -->
-    <section class="close" id="download" aria-labelledby="download-title">
-      <div class="range-still close-still" aria-hidden="true"></div>
-      <canvas class="close-canvas" id="close-canvas" aria-hidden="true"></canvas>
-      <div class="close-copy">
-        <h2 id="download-title">Get Speecher.</h2>
-        <p class="close-line">Version 0.3.0, free and open source.</p>
-        <a class="button button-light close-button" id="close-download" href="https://github.com/firemonster612/speecher/releases/tag/v0.3.0">Download Speecher</a>
-        <p class="needs" id="close-needs" hidden></p>
-        <p class="close-other" id="close-other">For <a href="https://github.com/firemonster612/speecher/releases/download/v0.3.0/Speecher-x86_64.AppImage">Linux</a>, <a href="https://github.com/firemonster612/speecher/releases/download/v0.3.0/speecher.dmg">macOS</a> and <a href="https://github.com/firemonster612/speecher/releases/download/v0.3.0/Speecher-Setup-x64.exe">Windows</a>, a <a href="https://github.com/firemonster612/speecher/releases/tag/android-v0.2.0">keyboard for Android</a>, and the <a href="https://github.com/firemonster612/speecher">source</a>.</p>
-        <details class="close-notes">
-          <summary>Before you install</summary>
-          <ul>
-            <li><b>Linux.</b> An x86-64 AppImage. Needs glibc 2.43 or newer, like Fedora 44, Ubuntu 26.04 or Debian 14. Pasting on Wayland needs a one-time helper, which asks for your password.</li>
-            <li><b>macOS.</b> macOS 15 or newer. The app isn't signed yet, so Gatekeeper asks once.</li>
-            <li><b>Windows.</b> Windows 11. Also unsigned, so SmartScreen asks once.</li>
-            <li><b>The pill.</b> This page shows the pill from the nightly build. Version 0.3.0 still draws the earlier ribbon.</li>
-            <li><b>Android.</b> A dictation keyboard, version 0.2.0, installed from GitHub rather than the Play Store.</li>
-          </ul>
-        </details>
+    <section id="download" aria-labelledby="download-title">
+      <div class="wrap builds-wrap">
+        <div>
+          <h2 id="download-title"><img src="assets/get.svg" alt="Get Speecher" width="1018" height="580"></h2>
+          <p>Free and open source.</p>
+          <div class="install-links">
+            <a class="install-guide" href="https://github.com/firemonster612/speecher/blob/v0.3.0/README.md#installation--updates">Install guide</a>
+            <a href="https://github.com/firemonster612/speecher/releases/tag/v0.3.0">Release notes</a>
+          </div>
+        </div>
+        <div class="builds">
+          <a id="linux" href="https://github.com/firemonster612/speecher/releases/download/v0.3.0/Speecher-x86_64.AppImage">
+            <span>Linux <small>AppImage, x86-64</small></span>
+            <small class="requirement">Ubuntu 26.04+, Fedora 44+, Debian 14+ or glibc 2.43+.</small>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tray"/></svg>
+          </a>
+          <a id="mac" href="https://github.com/firemonster612/speecher/releases/download/v0.3.0/speecher.dmg">
+            <span>macOS <small>DMG</small></span>
+            <small class="requirement">macOS 15+. Self-signed app.</small>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tray"/></svg>
+          </a>
+          <a id="windows" href="https://github.com/firemonster612/speecher/releases/download/v0.3.0/Speecher-Setup-x64.exe">
+            <span>Windows <small>EXE, x64</small></span>
+            <small class="requirement">Windows 11. Unsigned installer.</small>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tray"/></svg>
+          </a>
+          <a id="apk" href="https://github.com/firemonster612/speecher/releases/download/android-v0.2.0/Speecher-0.2.0.apk">
+            <span>Android <small>APK</small></span>
+            <small class="requirement">Android 12+ and ChatGPT or Claude sign-in.</small>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#tray"/></svg>
+          </a>
+        </div>
       </div>
     </section>
+
+    <details id="questions" class="extras faq">
+      <summary class="wrap">Questions</summary>
+      <div class="wrap">
+        <details>
+          <summary>How do the samples work?</summary>
+          <p>These are prerecorded examples with synthetic voices. Your mic stays off. Cleanup and translation use a text model. You can save your own phrases in Replacements.</p>
+        </details>
+        <details id="account">
+          <summary>Do I need a subscription?</summary>
+          <p>No. Dictate offline on desktop with a local model, or use your ChatGPT or Claude account. Android requires one of those accounts. Both integrations are unofficial. Provider fees and limits may apply.</p>
+        </details>
+        <details>
+          <summary>Can I keep my dictation private?</summary>
+          <p>Yes. On desktop, download a speech model in Speecher. For voice edits, run a local text model with a tool like Ollama. Otherwise, turn off text cleanup.</p>
+          <p>If you use cloud services, your speech provider receives audio. Your cleanup provider receives the transcript and context such as nearby text.</p>
+        </details>
+        <details>
+          <summary>How do I start dictating?</summary>
+          <p>Click where you want to type. Press your shortcut, speak, then press it again to finish. On Android, tap the mic beside your keyboard.</p>
+        </details>
+      </div>
+    </details>
   </main>
-
-  <footer class="footer">
-    <p>Talk. It lands.</p>
-    <nav aria-label="Project">
-      <a href="https://github.com/firemonster612/speecher">GitHub</a>
-      <a href="https://github.com/firemonster612/speecher/releases">Releases</a>
-      <a href="https://github.com/firemonster612/speecher/blob/master/LICENSE">MIT license</a>
-    </nav>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="#top"><img src="assets/icon.svg" alt="" width="42" height="42">Speecher</a>
+      <nav aria-label="Project">
+        <a href="https://github.com/firemonster612/speecher">GitHub</a>
+        <a href="https://github.com/firemonster612/speecher#readme">Documentation</a>
+        <a href="https://github.com/firemonster612/speecher/blob/master/LICENSE">MIT license</a>
+      </nav>
+    </div>
   </footer>
-
-  <script src="js/range.js"></script>
-  <script src="js/pill.js"></script>
-  <script src="js/page.js"></script>
 </body>
 </html>
