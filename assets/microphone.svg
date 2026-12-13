@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 860" fill="#081c42">
+  <defs>
+    <pattern id="screen" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+      <circle cx="3" cy="3" r="2.1"/>
+    </pattern>
+    <pattern id="mesh" width="7" height="7" patternUnits="userSpaceOnUse">
+      <path fill="#fff9e9" opacity=".53" d="M0 0h2v2H0zm3.5 3.5h2v2h-2z"/>
+    </pattern>
+    <pattern id="shade" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
+      <path d="M0 0h2v5H0z"/>
+    </pattern>
+    <g id="rib">
+      <path d="M45 3 Q46 -5 72 -5 Q220 -14 325 0 Q377 6 400 26 L402 55 Q372 31 318 24 Q192 10 54 24 Q44 22 45 3Z"/>
+      <path fill="url(#mesh)" d="M53 6 Q185 -8 314 6 L320 22 Q182 10 54 24Z"/>
+      <path fill="#9ad1fa" d="M44 21 Q152 9 311 20 Q375 26 405 52 L402 59 Q364 28 301 26 Q201 16 48 28Z"/>
+      <path fill="url(#screen)" d="M269 17 Q383 24 402 54 L402 63 Q372 38 269 29Z"/>
+      <path d="M354 15 Q390 25 403 39 L403 62 Q380 42 356 36Z"/>
+    </g>
+    <g id="screw">
+      <circle r="12"/><circle fill="#fff9e9" cx="-1" cy="-2" r="9"/><path d="M-9 2L5 -8L8 -4L-6 6Z"/>
+    </g>
+    <path id="shell" d="M48 185 C44 92 94 62 197 61 C340 59 426 92 421 214 L407 430 C402 517 355 556 227 547 C105 543 49 518 46 418Z"/>
+    <clipPath id="frame"><use href="#shell"/></clipPath>
+  </defs>
+  <g transform="translate(-36 134) rotate(-23)">
+    <!-- Plug and swivel -->
+    <path d="M181 685 L182 764 Q208 801 257 770 L266 683Z"/>
+    <path fill="#fff9e9" d="M194 709 L235 716 L232 772 L194 766Z"/>
+    <path fill="#9ad1fa" d="M210 710h17v63h-17z"/>
+    <path d="M173 637 L171 716 Q210 745 271 717 L277 636Z"/>
+    <path fill="#fff9e9" d="M184 647 L259 652 L257 708 Q219 723 182 710Z"/>
+    <path fill="url(#shade)" d="M181 651 L267 666 L257 708 Q219 723 182 710Z"/>
+    <path fill="#fff9e9" d="M192 662h11v47h-11Z"/>
+    <path d="M232 659h17v53h-17Z"/>
+    <path d="M128 466 L144 608 Q153 662 213 669 Q308 677 317 609 L335 483Z"/>
+    <path fill="#fff9e9" d="M144 512 L296 523 L287 611 Q280 661 201 654 Q159 648 155 602Z"/>
+    <path fill="url(#screen)" d="M151 555 L305 559 L287 611 Q280 661 201 654 L188 652 Q251 638 241 583 L153 572Z"/>
+    <path d="M140 550 Q225 604 322 548 L321 517 L145 510Z"/>
+    <ellipse cx="198" cy="605" rx="39" ry="43"/>
+    <ellipse cx="190" cy="604" rx="32" ry="36" fill="#9ad1fa"/>
+    <ellipse cx="188" cy="600" rx="27" ry="27" fill="#fff9e9"/>
+    <use href="#screw" transform="translate(185 601) scale(1.7)"/>
+    <path d="M284 580q12 19 -4 47l-22 8q18 -29 10 -52Z"/>
+    <!-- Enamel shell and the two banks of vents -->
+    <use href="#shell" stroke="#081c42" stroke-width="24" transform="translate(7 5)"/>
+    <use href="#shell" fill="#fff9e9" stroke="#081c42" stroke-width="13"/>
+    <g clip-path="url(#frame)">
+      <path fill="#9ad1fa" d="M43 391 Q80 516 216 498 Q419 500 356 102 L460 98 L443 578 L57 568Z"/>
+      <path fill="url(#screen)" d="M63 454 Q100 526 206 509 Q391 511 338 86 L462 119 L441 578 L67 568Z"/>
+      <path d="M386 122 Q408 198 365 470 Q329 540 210 542 L408 589 L465 208Z"/>
+      <path fill="url(#shade)" d="M264 63 Q361 94 366 191 L365 414 L352 431 L345 187 Q349 101 264 63Z"/>
+      <path transform="translate(66 97.7) rotate(10.8)" d="M-9 66 Q-11 0 0 0 Q7 0 9 15 L11 62 Q12 76 1 77 Q-9 76 -9 66Z"/>
+      <path transform="translate(98 87.3) rotate(8.100000000000001)" d="M-9 66 Q-11 0 0 0 Q7 0 9 15 L11 62 Q12 76 1 77 Q-9 76 -9 66Z"/>
+      <path transform="translate(130 80.2) rotate(5.4)" d="M-9 66 Q-11 0 0 0 Q7 0 9 15 L11 62 Q12 76 1 77 Q-9 76 -9 66Z"/>
+      <path transform="translate(162 76.4) rotate(2.7)" d="M-9 66 Q-11 0 0 0 Q7 0 9 15 L11 62 Q12 76 1 77 Q-9 76 -9 66Z"/>
+      <path transform="translate(194 76.0) rotate(0.0)" d="M-9 66 Q-11 0 0 0 Q7 0 9 15 L11 62 Q12 76 1 77 Q-9 76 -9 66Z"/>
+      <path transform="translate(226 78.9) rotate(-2.7)" d="M-9 66 Q-11 0 0 0 Q7 0 9 15 L11 62 Q12 76 1 77 Q-9 76 -9 66Z"/>
+      <path transform="translate(258 85.2) rotate(-5.4)" d="M-9 66 Q-11 0 0 0 Q7 0 9 15 L11 62 Q12 76 1 77 Q-9 76 -9 66Z"/>
+      <path transform="translate(290 94.8) rotate(-8.100000000000001)" d="M-9 66 Q-11 0 0 0 Q7 0 9 15 L11 62 Q12 76 1 77 Q-9 76 -9 66Z"/>
+      <path transform="translate(322 107.7) rotate(-10.8)" d="M-9 66 Q-11 0 0 0 Q7 0 9 15 L11 62 Q12 76 1 77 Q-9 76 -9 66Z"/>
+      <use href="#rib" transform="translate(0 180) scale(1.000 1)"/>
+      <use href="#rib" transform="translate(0 219) scale(0.994 1)"/>
+      <use href="#rib" transform="translate(0 258) scale(0.988 1)"/>
+      <use href="#rib" transform="translate(0 297) scale(0.982 1)"/>
+      <use href="#rib" transform="translate(-1 336) scale(0.976 1)"/>
+      <use href="#rib" transform="translate(-1 375) scale(0.970 1)"/>
+      <use href="#rib" transform="translate(-1 414) scale(0.964 1)"/>
+      <path transform="translate(69 438.8) rotate(-12)" d="M-10 13 Q-11 0 0 0 Q11 0 11 13 Q8 67 0 67 Q-8 66 -10 13Z"/>
+      <path transform="translate(100 444.1) rotate(-9)" d="M-10 13 Q-11 0 0 0 Q11 0 11 13 Q8 67 0 67 Q-8 66 -10 13Z"/>
+      <path transform="translate(131 448.2) rotate(-6)" d="M-10 13 Q-11 0 0 0 Q11 0 11 13 Q8 67 0 67 Q-8 66 -10 13Z"/>
+      <path transform="translate(162 451.1) rotate(-3)" d="M-10 13 Q-11 0 0 0 Q11 0 11 13 Q8 67 0 67 Q-8 66 -10 13Z"/>
+      <path transform="translate(193 453.0) rotate(0)" d="M-10 13 Q-11 0 0 0 Q11 0 11 13 Q8 67 0 67 Q-8 66 -10 13Z"/>
+      <path transform="translate(224 453.7) rotate(3)" d="M-10 13 Q-11 0 0 0 Q11 0 11 13 Q8 67 0 67 Q-8 66 -10 13Z"/>
+      <path transform="translate(255 453.4) rotate(6)" d="M-10 13 Q-11 0 0 0 Q11 0 11 13 Q8 67 0 67 Q-8 66 -10 13Z"/>
+      <path transform="translate(286 451.9) rotate(9)" d="M-10 13 Q-11 0 0 0 Q11 0 11 13 Q8 67 0 67 Q-8 66 -10 13Z"/>
+      <path transform="translate(317 449.2) rotate(12)" d="M-10 13 Q-11 0 0 0 Q11 0 11 13 Q8 67 0 67 Q-8 66 -10 13Z"/>
+      <path fill="#fff9e9" d="M161 67 Q148 292 160 528 L219 528 Q216 254 229 66Z"/>
+      <path fill="#9ad1fa" d="M212 76 L225 80 Q219 254 219 526 L204 521Z"/>
+      <path fill="url(#screen)" d="M212 76 L225 80 Q219 254 219 526 L204 521Z"/>
+      <path d="M170 100 L164 265 L174 236Z M161 374 L173 478 L169 376Z"/>
+      <path fill="#fff9e9" d="M344 140 Q365 151 360 281 L354 348 Q354 180 344 140Z"/>
+      <path fill="#fff9e9" d="M374 162 L382 169 L379 247 L374 240Z"/>
+      <path d="M66 146 Q47 225 50 364 L45 364 L43 164Z"/>
+      <path fill="url(#shade)" d="M52 167 L65 126 L59 416 L47 382Z"/>
+    </g>
+    <use href="#screw" transform="translate(193 111)"/>
+    <use href="#screw" transform="translate(187 481) rotate(72)"/>
+    <g transform="translate(137 261) rotate(1)">
+      <rect x="-7" y="-6" width="118" height="95" rx="34"/>
+      <rect width="102" height="78" rx="29" fill="#ffda44"/>
+      <path d="M24 28v23m17-35v47m17-42v36m17-27v17" stroke="#081c42" stroke-width="10" stroke-linecap="round"/>
+    </g>
+    <!-- Ribbed strain relief -->
+    <path d="M182 738q39 9 79 -2v7q-44 13 -79 1Zm1 15q40 10 76 -3v6q-42 14 -76 3Z"/>
+  </g>
+</svg>
