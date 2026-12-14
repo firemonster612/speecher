@@ -44,7 +44,7 @@ public:
     void request(const QString &method, const QJsonObject &params);
     bool awaiting(const QString &method) const { return m_requests.key(method) != 0; }
     void ignoreReplies(const QString &method);
-    // The workspace of the tokens the helper was handed last; empty for
+    // The workspace of the tokens the helper opened with; empty for
     // Speecher's own sign-in.
     QString tokenAccount() const { return m_tokens.value("chatgptAccountId").toString(); }
     void restartTimeout(int ms) { m_timeout.start(ms); }
@@ -65,7 +65,7 @@ private:
     void answerRefresh(const QJsonValue &id, const OpenAiAuth &auth);
     void initialized(const QJsonObject &result);
     void invalidate();
-    void checkAccount();
+    void dropTokens();
     void send(const QJsonObject &message);
     void receive(const QJsonObject &message);
     void readAccount(const QJsonObject &account);

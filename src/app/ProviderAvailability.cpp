@@ -25,7 +25,11 @@ ProviderAvailability::ProviderAvailability(const NetworkReachability &reachabili
             // Speecher's own sign-in found missing is checked again.
             const auto codex = providerKey(ProviderId::Codex);
             if (plan->signedIn()) m_signedIn.insert(codex, true);
-            else if (plan->error().isEmpty()) m_signedIn.remove(codex);
+            else if (plan->error().isEmpty()) {
+                m_signedIn.remove(codex);
+                // A check that read the sign-in before it went says nothing now.
+                m_checkingSignIns.remove(codex);
+            }
         }
         emit changed();
     });

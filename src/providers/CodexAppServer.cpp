@@ -78,7 +78,7 @@ void CodexAppServer::start(const AccountSettings &accounts)
         emit ready();
     } else if (!m_process && !m_opening) {
         connect(account, &ChatGptAccount::sessionEnding, this, &CodexAppServer::invalidate, Qt::UniqueConnection);
-        connect(account, &ChatGptAccount::accountChanged, this, &CodexAppServer::checkAccount, Qt::UniqueConnection);
+        connect(account, &ChatGptAccount::identityChanged, this, &CodexAppServer::dropTokens, Qt::UniqueConnection);
         m_forTurns = true;
         if (usesTokens() || QFileInfo::exists(ChatGptProfile::path())) open(accounts);
         else readAccount({});
@@ -90,13 +90,11 @@ void CodexAppServer::invalidate()
     if (m_process && !usesTokens()) fail(ProviderFailureKind::Authentication, ChatGptAccount::signInMessage());
 }
 
-void CodexAppServer::checkAccount()
+void CodexAppServer::dropTokens()
 {
-    // After `codex login` or a new proxy account, a check finds another
-    // workspace than the tokens this helper was handed.
-    const auto *account = ChatGptAccount::instance();
-    if (m_ready && usesTokens() && !account->busy() && account->signedIn() && !account->tokenAccount().isEmpty()
-        && account->tokenAccount() != tokenAccount())
+    // Its tokens may be the account the sign-in no longer names; the next
+    // turn opens a helper with the current ones.
+    if ((m_process || m_opening) && usesTokens())
         fail(ProviderFailureKind::Authentication, ChatGptAccount::signInMessage(m_accounts.chatGptSignIn));
 }
 
@@ -171,8 +169,7 @@ void CodexAppServer::answerRefresh(const QJsonValue &id, const OpenAiAuth &auth)
         if (m_process) fail(ProviderFailureKind::Authentication, *problem);
         return;
     }
-    m_tokens = tokenParams(auth);
-    send({{"id", id}, {"result", m_tokens}});
+    send({{"id", id}, {"result", tokenParams(auth)}});
 }
 
 void CodexAppServer::launch(const QString &codexHome)
