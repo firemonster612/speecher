@@ -42,18 +42,20 @@ void ProviderAvailability::checkSpeechSignIns(ProviderRegistry &registry, const 
             continue;
         }
         if (descriptor.id == providerKey(ProviderId::AstraPlan)) {
-            ChatGptAccount::instance()->check();
+            ChatGptAccount::instance()->check(settings.accounts);
             continue;
         }
         checkSpeechSignIn(registry, settings, descriptor.id);
     }
 }
 
-void ProviderAvailability::recheckCodexSpeechSignIn(ProviderRegistry &registry, const AppSettings &settings)
+void ProviderAvailability::recheckChatGptSignIn(ProviderRegistry &registry, const AppSettings &settings)
 {
-    const QString id = providerKey(ProviderId::Codex);
-    m_signedIn.remove(id);
-    checkSpeechSignIn(registry, settings, id);
+    const QString codex = providerKey(ProviderId::Codex);
+    m_signedIn.remove(codex);
+    m_signedIn.remove(providerKey(ProviderId::AstraPlan));
+    checkSpeechSignIn(registry, settings, codex);
+    ChatGptAccount::instance()->check(settings.accounts);
 }
 
 void ProviderAvailability::checkSpeechSignIn(ProviderRegistry &registry, const AppSettings &settings, const QString &id)

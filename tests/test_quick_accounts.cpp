@@ -139,7 +139,7 @@ QString useExpiredCodexAccount(const QString &directory)
     const bool saved = SettingsStore().edit([&](AppSettings &draft) {
         draft.accounts.cliproxyOauthDirConfigured = directory;
         draft.accounts.openAiAuthMode = OpenAiAuthMode::Cliproxy;
-        draft.accounts.codexSpeechAuthMode = CodexSpeechAuthMode::Cliproxy;
+        draft.accounts.chatGptSignIn = ChatGptSignIn::Cliproxy;
         draft.accounts.openAiCliproxyAccount = fileName;
         return true;
     });
@@ -165,6 +165,9 @@ private slots:
         // Nothing here reads this user's Claude Code or Codex sign-ins.
         settings.raw().setValue(SettingsKeys::ClaudeCredentialsPath, m_home.filePath(QStringLiteral("claude.json")));
         qputenv("SPEECHER_TEST_CODEX_AUTH_PATH", QFile::encodeName(m_home.filePath(QStringLiteral("codex.json"))));
+        // The ChatGPT sign-in's check runs the test helper, never this
+        // computer's Codex CLI.
+        qputenv("SPEECHER_TEST_CODEX_EXECUTABLE", SPEECHER_TEST_PLAN_HELPER);
         // The keyring stays out of these tests: a write fails as a missing
         // one would, and the settings file holds what may fall back there.
         // Reads fail at once, so none is left waiting on this thread when an
@@ -180,6 +183,7 @@ private slots:
         qunsetenv("SPEECHER_TEST_KEYRING_WRITE_FAILURE");
         qunsetenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT");
         qunsetenv("SPEECHER_TEST_CODEX_AUTH_PATH");
+        qunsetenv("SPEECHER_TEST_CODEX_EXECUTABLE");
         if (!m_openAiKey.isEmpty()) {
             qputenv("OPENAI_API_KEY", m_openAiKey);
         }
@@ -376,7 +380,8 @@ private slots:
         QTRY_VERIFY(row->property("open").toBool());
     }
 
-    // Speech's local proxy sign-in is independent of text cleanup.
+    // Cleanup on the plan uses the one ChatGPT sign-in, here a CLI Proxy API
+    // account whose token has run out, which a check doesn't renew.
     void aRefinementStatusShowsAMissingPlanEvenWithSpeechCredentials()
     {
         QTemporaryDir dir;
@@ -446,7 +451,7 @@ private slots:
             QVERIFY(writeCliProxyAccount(directory.path(), file, QStringLiteral("codex"), QStringLiteral("token"),
                                          QDateTime::currentDateTimeUtc().addSecs(3600)));
         }
-        settings.set(QStringLiteral("codexSpeechAuthMode"), QStringLiteral("cliproxy"));
+        settings.set(QStringLiteral("chatGptSignIn"), QStringLiteral("cliproxy"));
         QTRY_COMPARE(accounts.cliproxyAccounts().size(), 2);
     }
 
@@ -488,7 +493,7 @@ private slots:
         QVERIFY(availability->checkingSignIn(codex));
 
         QVERIFY(store->edit([](AppSettings &draft) {
-            draft.accounts.codexSpeechAuthMode = CodexSpeechAuthMode::Cliproxy;
+            draft.accounts.chatGptSignIn = ChatGptSignIn::Cliproxy;
             return true;
         }));
         QVERIFY(!notedSignIns(controller).contains(codex));
@@ -1166,7 +1171,9 @@ private slots:
     }
 
     // Renewing a sign-in shows everything it rewrote: OpenAI's renewed CLI
-    // Proxy API account is current in the account list as well.
+    // Proxy API account is current in the account list as well. ChatGPT's
+    // own check may renew the account it signs in with first, as Codex
+    // dictation's check always has, so the expired state can pass unseen.
     void aRenewalRefreshesTheAccountFiles()
     {
         FakeServer server;
@@ -1181,14 +1188,12 @@ private slots:
         QuickAccounts accounts(&controller);
         QuickAccounts::create(nullptr, nullptr);
         QTRY_VERIFY(checked(accounts));
-        QCOMPARE(serviceState(accounts, QStringLiteral("cliproxy")), QStringLiteral("expired"));
-        QCOMPARE(accountState(accounts, fileName), QStringLiteral("expired"));
 
         accounts.renew(QStringLiteral("cliproxy"));
         QTRY_VERIFY(checked(accounts));
-        QCOMPARE(serviceState(accounts, QStringLiteral("cliproxy")), QStringLiteral("signedIn"));
+        QTRY_COMPARE(serviceState(accounts, QStringLiteral("cliproxy")), QStringLiteral("signedIn"));
         QCOMPARE(serviceState(accounts, QStringLiteral("openai")), QStringLiteral("missing"));
-        QCOMPARE(accountState(accounts, fileName), QStringLiteral("signedIn"));
+        QTRY_COMPARE(accountState(accounts, fileName), QStringLiteral("signedIn"));
         QCOMPARE(notedSignIns(controller).value(QStringLiteral("openai"), true), false);
         // Codex dictates with the account renewed, and is checked again.
         QTRY_COMPARE(notedSignIns(controller).value(QStringLiteral("codex")), true);

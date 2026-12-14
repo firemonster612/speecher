@@ -121,20 +121,36 @@ inline OpenAiAuthMode openAiAuthModeFromName(const QString &name)
     return OpenAiAuthMode::Auto;
 }
 
-enum class CodexSpeechAuthMode {
-    Codex,
+// The one ChatGPT sign-in every ChatGPT feature uses: Speecher's own browser
+// sign-in, the Codex CLI's login, or a CLI Proxy API account file.
+enum class ChatGptSignIn {
+    Speecher,
+    CodexCli,
     Cliproxy,
 };
 
-inline QString codexSpeechAuthModeName(CodexSpeechAuthMode mode)
+inline QString chatGptSignInName(ChatGptSignIn method)
 {
-    return mode == CodexSpeechAuthMode::Cliproxy ? QStringLiteral("cliproxy") : QStringLiteral("codex");
+    switch (method) {
+    case ChatGptSignIn::CodexCli:
+        return QStringLiteral("codex");
+    case ChatGptSignIn::Cliproxy:
+        return QStringLiteral("cliproxy");
+    case ChatGptSignIn::Speecher:
+        break;
+    }
+    return QStringLiteral("speecher");
 }
 
-inline CodexSpeechAuthMode codexSpeechAuthModeFromName(const QString &name)
+// Anything unrecognised reads as Speecher.
+inline ChatGptSignIn chatGptSignInFromName(const QString &name)
 {
-    return name == codexSpeechAuthModeName(CodexSpeechAuthMode::Cliproxy)
-        ? CodexSpeechAuthMode::Cliproxy : CodexSpeechAuthMode::Codex;
+    for (const ChatGptSignIn method : {ChatGptSignIn::CodexCli, ChatGptSignIn::Cliproxy}) {
+        if (name == chatGptSignInName(method)) {
+            return method;
+        }
+    }
+    return ChatGptSignIn::Speecher;
 }
 
 // Where Anthropic sign-ins come from: Claude Code's credentials, or a CLI
@@ -457,7 +473,7 @@ struct RefinementSettings {
 // CLI Proxy API uses local account files for speech and a server for cleanup.
 struct AccountSettings {
     OpenAiAuthMode openAiAuthMode = OpenAiAuthMode::Auto;
-    CodexSpeechAuthMode codexSpeechAuthMode = CodexSpeechAuthMode::Codex;
+    ChatGptSignIn chatGptSignIn = ChatGptSignIn::Speecher;
     AnthropicAuthMode anthropicAuthMode = AnthropicAuthMode::Oauth;
     // The chosen CLI Proxy API Account file of each type, or empty while the
     // directory holds only one.

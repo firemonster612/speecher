@@ -1,11 +1,11 @@
 #include "providers/OpenAiAuthProvider.h"
 
 #include "core/AppSettings.h"
+#include "core/ChatGptProfile.h"
 #include "core/EndpointUrl.h"
 
 #include "core/SecretStore.h"
 #include "providers/CliProxyCredentials.h"
-#include "providers/ChatGptAccount.h"
 #include "providers/CodexCredentialStorage.h"
 #include "providers/OauthTokenRequest.h"
 #include "providers/SignInExpiry.h"
@@ -40,11 +40,15 @@ OpenAiAuthProvider::OpenAiAuthProvider(SecretStore *secretStore,
 {
 }
 
-OpenAiAuthProvider OpenAiAuthProvider::forSpeech(const AccountSettings &accounts)
+OpenAiAuthProvider OpenAiAuthProvider::forChatGptSignIn(const AccountSettings &accounts)
 {
-    const auto mode = accounts.codexSpeechAuthMode == CodexSpeechAuthMode::Cliproxy
-        ? OpenAiAuthMode::Cliproxy : OpenAiAuthMode::CodexOauth;
-    return OpenAiAuthProvider(nullptr, mode, accounts.openAiCliproxyAccount, accounts.cliproxyOauthDir);
+    if (accounts.chatGptSignIn == ChatGptSignIn::Cliproxy) {
+        return OpenAiAuthProvider(nullptr, OpenAiAuthMode::Cliproxy, accounts.openAiCliproxyAccount,
+                                  accounts.cliproxyOauthDir);
+    }
+    OpenAiAuthProvider provider(nullptr, OpenAiAuthMode::CodexOauth);
+    provider.m_speecherProfile = accounts.chatGptSignIn == ChatGptSignIn::Speecher;
+    return provider;
 }
 
 bool OpenAiAuthProvider::usesChatGptPlan(const AccountSettings &accounts)
@@ -54,7 +58,7 @@ bool OpenAiAuthProvider::usesChatGptPlan(const AccountSettings &accounts)
     const auto mode = accounts.openAiAuthMode;
     return mode == OpenAiAuthMode::ChatGpt || mode == OpenAiAuthMode::CodexOauth
         || (mode == OpenAiAuthMode::Cliproxy && accounts.cliproxyBaseUrl.isEmpty())
-        || (mode == OpenAiAuthMode::Auto && ChatGptAccount::hasUsedPlan());
+        || (mode == OpenAiAuthMode::Auto && ChatGptProfile::hasUsedPlan());
 }
 
 OpenAiAuthProvider OpenAiAuthProvider::forRefinement(SecretStore *secretStore, const AccountSettings &accounts)
@@ -141,8 +145,11 @@ static bool jwtExpired(const QString &jwt)
     return expiry.isValid() && expiry <= QDateTime::currentDateTimeUtc();
 }
 
-// The Codex app's sign-in, of which there is one wherever its storage is.
+// The Codex app's sign-in, of which there is one wherever its storage is,
+// and Speecher's own in its helper profile.
 static const QString codexSignIn = QStringLiteral("codex");
+static const QString speecherSignIn = QStringLiteral("speecher");
+static const QString speecherSignInMissing = QStringLiteral("Sign in to ChatGPT on Models.");
 
 static QString cliproxySignIn(const QString &directory, const QString &account)
 {
@@ -286,18 +293,22 @@ static ApiKeyCandidate readEnvApiKey()
     return candidate;
 }
 
-static OpenAiAuth readCodexOauth(const CodexCredentialStorage &storage, bool refreshExpired)
+// signIn names the login for SignInExpiry. A missing message replaces the
+// storage's own when there is no login to read.
+static OpenAiAuth readCodexOauth(const CodexCredentialStorage &storage, bool refreshExpired,
+                                 const QString &signIn = codexSignIn, const QString &missing = {})
 {
     QString error;
     const QByteArray bytes = storage.read(&error);
     if (!error.isEmpty()) {
-        return {false, {}, error, {}, {}, {}, {}, true};
+        return {false, {}, missing.isEmpty() ? error : missing, {}, {}, {}, {}, true};
     }
     const QJsonObject tokens = QJsonDocument::fromJson(bytes).object().value(QStringLiteral("tokens")).toObject();
     const QString accessToken = tokens.value(QStringLiteral("access_token")).toString().trimmed();
-    SignInExpiry::record(codexSignIn, jwtExpiry(accessToken));
+    SignInExpiry::record(signIn, jwtExpiry(accessToken));
     if (accessToken.isEmpty()) {
-        return {false, {}, QStringLiteral("The Codex app has no sign-in to reuse"), {}, {}, {}, {}, true};
+        return {false, {}, missing.isEmpty() ? QStringLiteral("The Codex app has no sign-in to reuse") : missing,
+                {}, {}, {}, {}, true};
     }
     if (jwtExpired(accessToken)) {
         if (!refreshExpired) {
@@ -308,7 +319,7 @@ static OpenAiAuth readCodexOauth(const CodexCredentialStorage &storage, bool ref
             return {false, {}, failure->message, {}, {}, {}, {}, true,
                     failure->kind, failure->httpStatus};
         }
-        return readCodexOauth(storage, false);
+        return readCodexOauth(storage, false, signIn, missing);
     }
     const QString accountId = tokens.value(QStringLiteral("account_id")).toString().trimmed();
     return {true,
@@ -331,6 +342,13 @@ OpenAiAuth OpenAiAuthProvider::resolve(bool refreshExpired) const
             return authFromCandidate(codexKey, status);
         }
         return {false, {}, status, {}, {}, {}, {}, false};
+    }
+    if (m_mode == OpenAiAuthMode::CodexOauth && m_speecherProfile) {
+        const QString profile = ChatGptProfile::path();
+        if (profile.isEmpty()) {
+            return {false, {}, speecherSignInMissing, {}, {}, {}, {}, true};
+        }
+        return readCodexOauth(CodexCredentialStorage{profile}, refreshExpired, speecherSignIn, speecherSignInMissing);
     }
     if (m_mode == OpenAiAuthMode::CodexOauth) {
         return readCodexOauth(CodexCredentialStorage{}, refreshExpired);
@@ -424,7 +442,7 @@ OpenAiAuth OpenAiAuthProvider::resolve(bool refreshExpired) const
 bool OpenAiAuthProvider::codexOauthExpiredAsLastRead() const
 {
     if (m_mode == OpenAiAuthMode::CodexOauth) {
-        return SignInExpiry::lapsed(codexSignIn);
+        return SignInExpiry::lapsed(m_speecherProfile ? speecherSignIn : codexSignIn);
     }
     return m_mode == OpenAiAuthMode::Cliproxy && m_cliproxyBaseUrl.isEmpty()
         && SignInExpiry::lapsed(cliproxySignIn(m_cliproxyDir, m_cliproxyAccount));

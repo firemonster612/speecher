@@ -20,7 +20,7 @@ Card {
             onClicked: Models.checkSignIns()
         }
     }
-    SchemaRow { rowId: "codexSpeechAuthMode"; stacked: true }
+    SchemaRow { rowId: "chatGptSignIn"; stacked: true }
     SchemaRow {
         id: account
         rowId: "openAiCliproxyAccount"

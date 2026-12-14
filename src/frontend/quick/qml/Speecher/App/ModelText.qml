@@ -76,7 +76,7 @@ QtObject {
     // Speech services ----------------------------------------------------------
 
     readonly property bool openAiProxy: Settings.values.openAiAuthMode === "cliproxy"
-    readonly property bool codexProxy: Settings.values.codexSpeechAuthMode === "cliproxy"
+    readonly property bool codexProxy: Settings.values.chatGptSignIn === "cliproxy"
     readonly property string codexSource: codexProxy ? "Uses your local CLI Proxy API account." : "Uses your existing Codex app sign-in."
     readonly property string codexSignIn: codexProxy ? "Check your local CLI Proxy API account." : "Open the Codex app to sign in, then check again."
 

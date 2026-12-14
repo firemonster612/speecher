@@ -1,30 +1,61 @@
+#include "core/ChatGptProfile.h"
 #include "providers/AstraPlanTranscriber.h"
 #include "providers/ChatGptAccount.h"
 #include "providers/PreparationRunner.h"
 #include "providers/OpenAiTranscriptRefiner.h"
 
 #include <QDesktopServices>
+#include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QUuid>
 
 #include <iostream>
+#include <utility>
 
 using namespace speecher;
 
 namespace {
 
+const QString speecherToken = QStringLiteral("speecher-token");
+
+// The tokens of a Codex auth.json.
+QJsonObject codexTokens(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    return QJsonDocument::fromJson(file.readAll()).object().value("tokens").toObject();
+}
+
+bool writeCodexLogin(const QString &path, const QString &accessToken)
+{
+    QFile file(path);
+    const QJsonObject tokens{{"access_token", accessToken}, {"account_id", "account-" + accessToken}};
+    return file.open(QIODevice::WriteOnly)
+        && file.write(QJsonDocument(QJsonObject{{"tokens", tokens}}).toJson()) > 0;
+}
+
 // The same executable acts as a stdio helper, including on Windows without
-// a scripting runtime. A marker stands in for Codex's private sign-in.
+// a scripting runtime. On Speecher's profile an auth.json stands in for
+// Codex's browser sign-in. On an empty home of its own it takes the tokens
+// of the Codex CLI login SPEECHER_TEST_CODEX_AUTH_PATH holds, and on the
+// first thread with SPEECHER_TEST_REFRESH set asks for them renewed.
 int serve()
 {
     const QString home = qEnvironmentVariable("CODEX_HOME");
-    if (!home.endsWith("/astra-speech") || qEnvironmentVariableIsSet("OPENAI_API_KEY")
+    const bool profile = home.endsWith("/astra-speech");
+    if ((!profile && !QDir(home).isEmpty()) || qEnvironmentVariableIsSet("OPENAI_API_KEY")
         || qEnvironmentVariableIsSet("OPENAI_BASE_URL")) return 1;
-    QFile marker(home + "/test-account");
+    QFile marker(home + "/auth.json");
+    const QString cliLogin = qEnvironmentVariable("SPEECHER_TEST_CODEX_AUTH_PATH");
+    bool experimental = false;
+    bool tokenLogin = false;
+    bool refresh = qEnvironmentVariableIsSet("SPEECHER_TEST_REFRESH");
     const auto send = [](const QJsonObject &object) {
         std::cout << QJsonDocument(object).toJson(QJsonDocument::Compact).constData() << std::endl;
     };
@@ -43,13 +74,25 @@ int serve()
         if (method == "initialized") continue;
         const auto params = request.value("params").toObject();
         QJsonObject result;
-        if (method == "account/read") {
-            if (marker.exists()) result.insert("account", QJsonObject{{"type", "chatgpt"}, {"email", "test@example.invalid"}});
+        if (method == "initialize") {
+            experimental = params.value("capabilities").toObject().value("experimentalApi").toBool();
+        } else if (method == "account/read") {
+            if (profile ? marker.exists() : tokenLogin)
+                result.insert("account", QJsonObject{{"type", "chatgpt"}, {"email", "test@example.invalid"}});
             if (startedLogin && loginMode == "delay-read") {
                 delayedRead = {{"id", request.value("id")}, {"result", result}};
                 send(accountUpdated);
                 continue;
             }
+        } else if (method == "account/login/start" && params.value("type") == "chatgptAuthTokens") {
+            const QJsonObject tokens = codexTokens(cliLogin);
+            if (profile || !experimental || params.value("accessToken") != tokens.value("access_token")
+                || params.value("chatgptAccountId") != tokens.value("account_id")) return 10;
+            tokenLogin = true;
+            send({{"id", request.value("id")}, {"result", QJsonObject{{"type", "chatgptAuthTokens"}}}});
+            send({{"method", "account/login/completed"}, {"params", QJsonObject{{"loginId", QJsonValue()}, {"success", true}}}});
+            send({{"method", "account/updated"}, {"params", QJsonObject{{"authMode", "chatgptAuthTokens"}}}});
+            continue;
         } else if (method == "account/login/start") {
             startedLogin = true;
             result = {{"loginId", "test-id"}, {"authUrl", "https://auth.openai.com/test"}};
@@ -64,6 +107,18 @@ int serve()
             result = {{"data", QJsonArray{astra}}};
         } else if (method == "thread/start") {
             if (!params.value("ephemeral").toBool()) return 5;
+            if (std::exchange(refresh, false)) {
+                // The CLI renews its login meanwhile, so the answer must read it again.
+                const QJsonValue previousAccount = codexTokens(cliLogin).value("account_id");
+                if (!writeCodexLogin(cliLogin, "rotated-token")) return 9;
+                send({{"id", "refresh"}, {"method", "account/chatgptAuthTokens/refresh"},
+                      {"params", QJsonObject{{"reason", "unauthorized"}, {"previousAccountId", previousAccount}}}});
+                std::getline(std::cin, line);
+                const auto answer = QJsonDocument::fromJson(QByteArray::fromStdString(line)).object();
+                const QJsonObject renewed = answer.value("result").toObject();
+                if (answer.value("id") != "refresh" || renewed.value("accessToken") != "rotated-token"
+                    || renewed.value("chatgptAccountId") != "account-rotated-token") return 9;
+            }
             textTurn = params.value("model").toString() == "gpt-6-luna";
             if (textTurn) {
                 if (params.value("serviceTier").toString() != (retry ? "default" : "priority")) return 6;
@@ -89,8 +144,7 @@ int serve()
             send({{"method", "turn/completed"}, {"params", QJsonObject{{"threadId", "sample"}, {"turn", turn}}}});
         }
         if (method == "account/login/start" && loginMode != "pending") {
-            if (!marker.open(QIODevice::WriteOnly)) return 4;
-            marker.close();
+            if (!writeCodexLogin(marker.fileName(), speecherToken)) return 4;
             if (loginMode == "delay-completion") send(accountUpdated);
             else loginCompleted(true);
         }
@@ -162,7 +216,7 @@ private slots:
         QVERIFY(!account->signedIn());
         QVERIFY(!OpenAiAuthProvider::usesChatGptPlan({}));
 
-        account->check();
+        account->check({});
         QTRY_VERIFY(!account->busy());
         QVERIFY(!account->signedIn());
         QVERIFY(!OpenAiAuthProvider::usesChatGptPlan({}));
@@ -188,6 +242,8 @@ private slots:
         QTRY_VERIFY(!account->busy());
         QVERIFY2(account->signedIn(), qPrintable(account->error()));
         QCOMPARE(account->label(), QStringLiteral("test@example.invalid"));
+        // Codex dictation streams with the same sign-in.
+        QCOMPARE(OpenAiAuthProvider::forChatGptSignIn({}).resolve().bearerToken, speecherToken);
 
         ChatGptAccount existingAccount;
         opened.clear();
@@ -230,10 +286,55 @@ private slots:
         QVERIFY(!account->signedIn());
         QVERIFY(account->error().isEmpty());
         QVERIFY(OpenAiAuthProvider::usesChatGptPlan({}));
+        QCOMPARE(OpenAiAuthProvider::forChatGptSignIn({}).resolve().status, QStringLiteral("Sign in to ChatGPT on Models."));
         cleanup.refine("signed out", {}, {}, {}, {});
         QTRY_COMPARE(errors.size(), 2);
         QCOMPARE(errors.last().first().value<ProviderFailure>().kind, ProviderFailureKind::Authentication);
         QCOMPARE(answers.size(), 1);
+    }
+
+    // The Codex CLI's login is handed to a helper of its own, which reports
+    // its account, runs cleanup and has its tokens renewed on request. The
+    // browser sign-in stays Speecher's alone.
+    void codexCliLoginRunsThroughTheHelperWithItsTokens()
+    {
+        QTemporaryDir directory;
+        const QString login = directory.filePath("auth.json");
+        QVERIFY(writeCodexLogin(login, "cli-token"));
+        qputenv("SPEECHER_TEST_CODEX_AUTH_PATH", QFile::encodeName(login));
+        auto *account = ChatGptAccount::instance();
+        const auto restore = qScopeGuard([account] {
+            qunsetenv("SPEECHER_TEST_CODEX_AUTH_PATH");
+            qunsetenv("SPEECHER_TEST_REFRESH");
+            account->check({});
+            QTRY_VERIFY(!account->busy());
+        });
+        QVERIFY(QFile::remove(ChatGptProfile::planMarker()));
+        AccountSettings accounts;
+        accounts.chatGptSignIn = ChatGptSignIn::CodexCli;
+
+        account->check(accounts);
+        QTRY_VERIFY(!account->busy());
+        QVERIFY2(account->signedIn(), qPrintable(account->error()));
+        QCOMPARE(account->label(), QStringLiteral("test@example.invalid"));
+        QVERIFY(ChatGptProfile::hasUsedPlan());
+        account->signIn();
+        QVERIFY(!account->busy());
+
+        qputenv("SPEECHER_TEST_REFRESH", "1");
+        OpenAiTranscriptRefiner cleanup(nullptr);
+        QSignalSpy answers(&cleanup, &TranscriptRefiner::completed);
+        QSignalSpy errors(&cleanup, &TranscriptRefiner::failed);
+        cleanup.refine("some text", {}, {}, {}, accounts);
+        QTRY_COMPARE(answers.size() + errors.size(), 1);
+        QVERIFY2(errors.isEmpty(), qPrintable(errors.value(0).value(0).value<ProviderFailure>().message));
+        QCOMPARE(answers.first().first().toString(), QStringLiteral("    Corrected text.\n"));
+
+        QVERIFY(QFile::remove(login));
+        account->check(accounts);
+        QTRY_VERIFY(!account->busy());
+        QVERIFY(!account->signedIn());
+        QCOMPARE(account->error(), ChatGptAccount::signInMessage(ChatGptSignIn::CodexCli));
     }
 
     void cleanupTestCase()

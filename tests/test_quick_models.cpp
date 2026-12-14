@@ -247,7 +247,7 @@ private slots:
         QVERIFY(changed.count() >= 1);
         codex = entry(models.speechServices(), QStringLiteral("codex"));
         QCOMPARE(codex.value(QStringLiteral("state")).toString(), QStringLiteral("signedOut"));
-        QCOMPARE(codex.value(QStringLiteral("problem")).toString(), QStringLiteral("Not signed in to Codex."));
+        QCOMPARE(codex.value(QStringLiteral("problem")).toString(), QStringLiteral("Not signed in to ChatGPT."));
         QCOMPARE(entry(models.speechServices(), QStringLiteral("claude")).value(QStringLiteral("state")).toString(),
                  QStringLiteral("ready"));
 
@@ -756,7 +756,7 @@ private slots:
         choosing.controller.providerAvailability()->noteSignIn(QStringLiteral("claude"), true);
 
         choosing.call("reorder", role, QStringList{QStringLiteral("codex"), QStringLiteral("claude")});
-        QCOMPARE(choosing.toast(), QStringLiteral("GPT Live Transcribe: not signed in to Codex. Deepgram Nova 3 takes over."));
+        QCOMPARE(choosing.toast(), QStringLiteral("GPT Live Transcribe: not signed in to ChatGPT. Deepgram Nova 3 takes over."));
         choosing.call("reorder", role, QStringList{QStringLiteral("claude"), QStringLiteral("codex")});
         QCOMPARE(choosing.toast(), QStringLiteral("Deepgram Nova 3 is in use."));
     }

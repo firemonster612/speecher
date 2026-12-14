@@ -43,12 +43,14 @@ AstraPlanTranscriber::AstraPlanTranscriber(QObject *parent)
 
 // Let SpeechChain try the next service while it still has the audio.
 // QProcess stays on the event loop. Only the preparation worker waits.
-std::optional<PreparationJob> AstraPlanTranscriber::createPrepareJob(const SpeechSettings &, const AccountSettings &)
+std::optional<PreparationJob> AstraPlanTranscriber::createPrepareJob(const SpeechSettings &,
+                                                                    const AccountSettings &accounts)
 {
     auto &pending = m_preparation.emplace();
     pending.start();
     auto result = pending.future();
-    m_turn->warm(astraModel);
+    m_accounts = accounts;
+    m_turn->warm(m_accounts, astraModel);
     return PreparationJob{.run = [result]() mutable -> std::optional<ProviderFailure> {
         result.waitForFinished();
         if (result.isCanceled()) return ProviderFailure{ProviderFailureKind::Cancelled, {}};
@@ -66,13 +68,14 @@ void AstraPlanTranscriber::finishPreparation(std::optional<ProviderFailure> fail
     }
 }
 
-std::optional<ProviderFailure> AstraPlanTranscriber::prepare(const SpeechSettings &, const AccountSettings &)
+std::optional<ProviderFailure> AstraPlanTranscriber::prepare(const SpeechSettings &, const AccountSettings &accounts)
 {
     if (!CodexAppServer::available()) {
         return ProviderFailure{ProviderFailureKind::Unavailable, QStringLiteral("ChatGPT needs the Codex app-server helper.")};
     }
     m_prepareFailure.reset();
-    m_turn->warm(astraModel);
+    m_accounts = accounts;
+    m_turn->warm(m_accounts, astraModel);
     return std::exchange(m_prepareFailure, std::nullopt);
 }
 
@@ -150,7 +153,7 @@ void AstraPlanTranscriber::postAudio(const QByteArray &pcm, const QString &)
         + QStringLiteral("\n\nReply with one final message. For audio with no speech, return exactly "
                          "%1 as the entire final message instead of returning an empty reply.").arg(silenceMarker);
     m_uploading = true;
-    m_turn->start(astraModel, QStringLiteral("low"), m_tier, instructions, input);
+    m_turn->start(m_accounts, astraModel, QStringLiteral("low"), m_tier, instructions, input);
 }
 
 } // namespace speecher

@@ -40,7 +40,7 @@ std::optional<PreparationJob> OpenAiTranscriptRefiner::createRefreshJob(const Re
     m_authResolvedByJob = false;
     if (OpenAiAuthProvider::usesChatGptPlan(accounts)) {
         m_auth = {};
-        m_plan->warm();
+        m_plan->warm(accounts);
         return std::nullopt;
     }
     const bool automatic = accounts.openAiAuthMode == OpenAiAuthMode::Auto;
@@ -110,7 +110,7 @@ void OpenAiTranscriptRefiner::refine(const QString &rawTranscript,
             }
         }
         m_planRequest = true;
-        m_plan->start(choice.model, openAiReasoningEffort(choice.effort, choice.model), tier,
+        m_plan->start(accounts, choice.model, openAiReasoningEffort(choice.effort, choice.model), tier,
                       screenLearning ? screenCorrectionSystemPrompt() : refinementSystemPrompt(settings.style, context),
                       input);
         return;

@@ -113,7 +113,7 @@ void Accounts::start()
         return;
     }
     m_signInSettings = signInSettings(m_settings.dictationSnapshot());
-    ChatGptAccount::instance()->check();
+    ChatGptAccount::instance()->check(m_settings.dictationSnapshot().accounts);
     readSavedSecrets();
     recheckAll();
 }
@@ -368,8 +368,8 @@ void Accounts::settingsSaved(const AppSettings &previous)
     const AppSettings settings = m_settings.dictationSnapshot();
     const AccountSettings &accounts = settings.accounts;
     const AccountSettings &before = previous.accounts;
-    if (!sameCodexSpeechAccount(accounts, before)) {
-        m_availability.recheckCodexSpeechSignIn(m_registry, settings);
+    if (!sameChatGptSignIn(accounts, before)) {
+        m_availability.recheckChatGptSignIn(m_registry, settings);
     }
 
     if (!m_started) {
@@ -380,8 +380,8 @@ void Accounts::settingsSaved(const AppSettings &previous)
         m_signInSettings = signIns;
         recheckAll();
     } else if (accounts.cliproxyOauthDir != before.cliproxyOauthDir
-               || (accounts.codexSpeechAuthMode == CodexSpeechAuthMode::Cliproxy
-                   && before.codexSpeechAuthMode != CodexSpeechAuthMode::Cliproxy)) {
+               || (accounts.chatGptSignIn == ChatGptSignIn::Cliproxy
+                   && before.chatGptSignIn != ChatGptSignIn::Cliproxy)) {
         run(SignInService::CliProxy, checkSignIn);
     }
 }

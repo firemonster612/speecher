@@ -19,7 +19,7 @@ const struct ProviderInfo {
     const char *account;
 } kProviders[] = {
     {ProviderId::Claude, "claude", true, false, "Claude"},
-    {ProviderId::Codex, "codex", true, false, "Codex"},
+    {ProviderId::Codex, "codex", true, false, "ChatGPT"},
     {ProviderId::AstraPlan, "chatgpt-astra", true, false, "ChatGPT"},
     {ProviderId::OpenAi, "openai", false, true, "ChatGPT"},
     {ProviderId::Anthropic, "anthropic", false, true, "Claude"},

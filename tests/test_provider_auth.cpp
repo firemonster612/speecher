@@ -4,6 +4,7 @@
 #include "common/test_auth.h"
 #include "core/SettingsStore.h"
 #include "core/AppSettings.h"
+#include "core/ChatGptProfile.h"
 #include "providers/ProviderSignIn.h"
 #include "providers/SignInCheck.h"
 #include "providers/ClaudeCredentialStorage.h"
@@ -1111,7 +1112,7 @@ private slots:
         QCOMPARE(claude->kind, kind);
         QCOMPARE(claude->httpStatus, httpStatus);
 
-        accounts.codexSpeechAuthMode = CodexSpeechAuthMode::Cliproxy;
+        accounts.chatGptSignIn = ChatGptSignIn::Cliproxy;
         accounts.cliproxyOauthDir = dir.path();
         QVERIFY(writeCliProxyAccount(dir.path(), QStringLiteral("codex-a@example.com.json"),
                                      QStringLiteral("codex"), QStringLiteral("stale-token"), expired));
@@ -1136,7 +1137,7 @@ private slots:
     {
         QTemporaryDir dir;
         AccountSettings accounts;
-        accounts.codexSpeechAuthMode = CodexSpeechAuthMode::Cliproxy;
+        accounts.chatGptSignIn = ChatGptSignIn::Cliproxy;
         accounts.cliproxyOauthDir = dir.path();
         const std::optional<ProviderFailure> codex = CodexSpeechTranscriber().prepare({}, accounts);
         QVERIFY(codex);
@@ -1358,17 +1359,25 @@ private slots:
         QCOMPARE(auth.accountId, QStringLiteral("acct"));
     }
 
-    void codexSpeechAndCleanupHaveIndependentSignIns()
+    // Streaming reads the one ChatGPT sign-in: Speecher's own login in its
+    // helper profile, the Codex CLI's, or a CLI Proxy API account. Cleanup's
+    // API billing stays its own.
+    void chatGptSignInChoosesTheStreamingLogin()
     {
         QTemporaryDir dir;
         const QString file = QStringLiteral("codex-a@example.com.json");
         QVERIFY(writeCliProxyAccount(dir.path(), file, QStringLiteral("codex"),
-                                     QStringLiteral("speech-token"), QDateTime::currentDateTimeUtc().addSecs(3600)));
+                                     QStringLiteral("proxy-token"), QDateTime::currentDateTimeUtc().addSecs(3600)));
+        QVERIFY(writeCodexAuth(dir.path(), QStringLiteral("cli-token")));
+        const QString profile = ChatGptProfile::path();
+        QVERIFY(writeCodexAuth(profile, QStringLiteral("speecher-token")));
+        QVERIFY(QFile::rename(profile + QStringLiteral("/.codex/auth.json"), profile + QStringLiteral("/auth.json")));
         const QByteArray oldPath = qgetenv("SPEECHER_TEST_CODEX_AUTH_PATH");
         const auto restore = qScopeGuard([&] {
             oldPath.isNull() ? qunsetenv("SPEECHER_TEST_CODEX_AUTH_PATH") : qputenv("SPEECHER_TEST_CODEX_AUTH_PATH", oldPath);
+            QDir(profile).removeRecursively();
         });
-        qputenv("SPEECHER_TEST_CODEX_AUTH_PATH", QFile::encodeName(dir.filePath(QStringLiteral("missing.json"))));
+        qputenv("SPEECHER_TEST_CODEX_AUTH_PATH", QFile::encodeName(dir.filePath(QStringLiteral(".codex/auth.json"))));
 
         AccountSettings accounts;
         accounts.openAiAuthMode = OpenAiAuthMode::Cliproxy;
@@ -1377,16 +1386,19 @@ private slots:
         accounts.cliproxyBaseUrl = QStringLiteral("https://proxy.example");
         accounts.cliproxyApiKey = QStringLiteral("server-key");
 
-        QVERIFY(!OpenAiAuthProvider::forSpeech(accounts).resolve().ok);
+        QCOMPARE(OpenAiAuthProvider::forChatGptSignIn(accounts).resolve().bearerToken, QStringLiteral("speecher-token"));
+        accounts.chatGptSignIn = ChatGptSignIn::CodexCli;
+        QCOMPARE(OpenAiAuthProvider::forChatGptSignIn(accounts).resolve().bearerToken, QStringLiteral("cli-token"));
+        accounts.chatGptSignIn = ChatGptSignIn::Cliproxy;
+        QCOMPARE(OpenAiAuthProvider::forChatGptSignIn(accounts).resolve().bearerToken, QStringLiteral("proxy-token"));
         QCOMPARE(OpenAiAuthProvider::forRefinement(nullptr, accounts).resolve().bearerToken,
                  QStringLiteral("server-key"));
-        accounts.codexSpeechAuthMode = CodexSpeechAuthMode::Cliproxy;
-        QCOMPARE(OpenAiAuthProvider::forSpeech(accounts).resolve().bearerToken, QStringLiteral("speech-token"));
-        QCOMPARE(OpenAiAuthProvider::forRefinement(nullptr, accounts).resolve().bearerToken,
-                 QStringLiteral("server-key"));
-        accounts.openAiAuthMode = OpenAiAuthMode::ChatGpt;
-        QVERIFY(!OpenAiAuthProvider::forRefinement(nullptr, accounts).resolve().ok);
-        QCOMPARE(OpenAiAuthProvider::forSpeech(accounts).resolve().bearerToken, QStringLiteral("speech-token"));
+
+        accounts.chatGptSignIn = ChatGptSignIn::Speecher;
+        QVERIFY(QFile::remove(profile + QStringLiteral("/auth.json")));
+        const OpenAiAuth signedOut = OpenAiAuthProvider::forChatGptSignIn(accounts).resolve();
+        QVERIFY(!signedOut.ok);
+        QCOMPARE(signedOut.status, QStringLiteral("Sign in to ChatGPT on Models."));
     }
 
     // Whether a sign-in is due to renew is read where it is prepared, on the
@@ -1403,6 +1415,7 @@ private slots:
         });
         qputenv("SPEECHER_TEST_CODEX_AUTH_PATH", QFile::encodeName(dir.filePath(QStringLiteral("codex.json"))));
         AccountSettings accounts;
+        accounts.chatGptSignIn = ChatGptSignIn::CodexCli;
         accounts.claudeCredentialsPath = dir.filePath(QStringLiteral("claude.json"));
         const auto writeSignIns = [&](const QDateTime &expiresAt) {
             QFile claude(accounts.claudeCredentialsPath);
@@ -1653,7 +1666,7 @@ echo '{"loggedIn":true}'
         AppSettings settings;
         settings.accounts.cliproxyOauthDir = dir.path();
         settings.accounts.openAiCliproxyAccount = chosen;
-        settings.accounts.codexSpeechAuthMode = CodexSpeechAuthMode::Cliproxy;
+        settings.accounts.chatGptSignIn = ChatGptSignIn::Cliproxy;
 
         QCOMPARE(renewSignIn(SignInService::CliProxy, settings, nullptr).state, SignInState::SignedIn);
         QCOMPARE(server.requests.size(), 1);

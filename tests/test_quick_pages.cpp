@@ -3622,7 +3622,7 @@ private slots:
         QQuickItem *shared = findItem(panel, QStringLiteral("signInCliproxy"));
         QVERIFY(shared);
         QVERIFY(!schemaRow(card, QStringLiteral("openAiCliproxyAccount")));
-        QVERIFY(!schemaRow(card, QStringLiteral("codexSpeechAuthMode")));
+        QVERIFY(!schemaRow(card, QStringLiteral("chatGptSignIn")));
         QVERIFY(!shared->parentItem()->parentItem()->property("open").toBool());
 
         QuickSettings settings(&controller);
@@ -3637,9 +3637,9 @@ private slots:
         QVERIFY(panel);
         QQuickItem *account = nullptr;
         QTRY_VERIFY((account = schemaRow(panel, QStringLiteral("openAiCliproxyAccount"))));
-        QVERIFY(schemaRow(panel, QStringLiteral("codexSpeechAuthMode")));
+        QVERIFY(schemaRow(panel, QStringLiteral("chatGptSignIn")));
         QVERIFY(!account->property("shown").toBool());
-        settings.set(QStringLiteral("codexSpeechAuthMode"), QStringLiteral("cliproxy"));
+        settings.set(QStringLiteral("chatGptSignIn"), QStringLiteral("cliproxy"));
         QTRY_VERIFY(account->property("shown").toBool());
         QCOMPARE(settings.values().value(QStringLiteral("openAiAuthMode")).toString(), QStringLiteral("cliproxy"));
         settings.set(QStringLiteral("openAiAuthMode"), QStringLiteral("chatgpt"));

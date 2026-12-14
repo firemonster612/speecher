@@ -18,11 +18,13 @@
 
 namespace speecher {
 
-// A sign-in observed during preparation only describes that streaming account.
-inline bool sameCodexSpeechAccount(const AccountSettings &a, const AccountSettings &b)
+// Whether both settings pick the same ChatGPT sign-in: the method and, for
+// CLI Proxy API, its account. A sign-in observed during preparation only
+// describes that one.
+inline bool sameChatGptSignIn(const AccountSettings &a, const AccountSettings &b)
 {
-    return a.codexSpeechAuthMode == b.codexSpeechAuthMode
-        && (a.codexSpeechAuthMode != CodexSpeechAuthMode::Cliproxy
+    return a.chatGptSignIn == b.chatGptSignIn
+        && (a.chatGptSignIn != ChatGptSignIn::Cliproxy
             || (a.cliproxyOauthDir == b.cliproxyOauthDir && a.openAiCliproxyAccount == b.openAiCliproxyAccount));
 }
 

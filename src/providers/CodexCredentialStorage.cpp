@@ -18,14 +18,14 @@
 
 namespace speecher {
 
-CodexCredentialStorage::CodexCredentialStorage()
+CodexCredentialStorage::CodexCredentialStorage(const QString &codexHome)
 {
     // Even an empty explicit override must never reach a real credential store.
-    if (qEnvironmentVariableIsSet("SPEECHER_TEST_CODEX_AUTH_PATH")) {
+    if (codexHome.isEmpty() && qEnvironmentVariableIsSet("SPEECHER_TEST_CODEX_AUTH_PATH")) {
         m_path = qEnvironmentVariable("SPEECHER_TEST_CODEX_AUTH_PATH");
         return;
     }
-    QString home = qEnvironmentVariable("CODEX_HOME");
+    QString home = codexHome.isEmpty() ? qEnvironmentVariable("CODEX_HOME") : codexHome;
     if (home.isEmpty()) home = QDir::homePath() + QStringLiteral("/.codex");
     m_path = QDir(home).filePath(QStringLiteral("auth.json"));
     // Only a confirmed missing file permits fallback. Inaccessible paths and
@@ -58,7 +58,7 @@ CodexCredentialStorage::CodexCredentialStorage()
 #else
     // Qt's canonicalFilePath normalizes Darwin paths to NFC. Rust hashes
     // realpath's native spelling, so retain raw environment and path bytes.
-    QByteArray nativeHome = qgetenv("CODEX_HOME");
+    QByteArray nativeHome = codexHome.isEmpty() ? qgetenv("CODEX_HOME") : QFile::encodeName(codexHome);
     if (nativeHome.isEmpty()) {
         nativeHome = qgetenv("HOME");
         if (nativeHome.isEmpty()) nativeHome = QFile::encodeName(QDir::homePath());

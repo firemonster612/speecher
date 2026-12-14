@@ -527,9 +527,9 @@ int runLiveCommand(const LiveOptions &options, SettingsStore *settings,
                    const std::shared_ptr<const PlatformComposition> &platform, std::ostream &out, std::ostream &err)
 {
 #ifdef SPEECHER_WITH_GPT_LIVE
-    const OpenAiAuth auth = OpenAiAuthProvider::forSpeech(settings->dictationSnapshot().accounts).resolve();
+    const OpenAiAuth auth = OpenAiAuthProvider::forChatGptSignIn(settings->dictationSnapshot().accounts).resolve();
     if (!auth.ok || !auth.chatgptBackend) {
-        err << "GPT-Live needs the ChatGPT sign-in the Codex CLI or the ChatGPT app makes"
+        err << "GPT-Live needs the ChatGPT sign-in chosen on Models"
             << (auth.status.isEmpty() ? std::string() : ": " + auth.status.toStdString()) << "\n";
         return 1;
     }

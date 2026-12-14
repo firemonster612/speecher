@@ -169,7 +169,7 @@ QString renewCliproxyAccounts(const AppSettings &settings)
     const AccountSettings &accounts = settings.accounts;
     QString failure;
     for (const CliproxyAccountType &type : cliproxyAccountTypes) {
-        if (type.type == QStringLiteral("codex") && accounts.codexSpeechAuthMode != CodexSpeechAuthMode::Cliproxy) {
+        if (type.type == QStringLiteral("codex") && accounts.chatGptSignIn != ChatGptSignIn::Cliproxy) {
             continue;
         }
         const QString &chosen = accounts.*type.chosen;
@@ -230,7 +230,7 @@ bool signInInUse(SignInService service, const AppSettings &settings)
 {
     const RefinementSettings &refinement = settings.refinement;
     if (service == SignInService::CliProxy) {
-        return settings.accounts.codexSpeechAuthMode == CodexSpeechAuthMode::Cliproxy
+        return settings.accounts.chatGptSignIn == ChatGptSignIn::Cliproxy
             || settings.accounts.anthropicAuthMode == AnthropicAuthMode::Cliproxy
             || !settings.accounts.cliproxyBaseUrl.isEmpty();
     }
@@ -243,7 +243,8 @@ bool signInInUse(SignInService service, const AppSettings &settings)
         }
     }
     if (service == SignInService::OpenAi) {
-        return speech.contains(providerKey(ProviderId::AstraPlan)) || refiners.contains(providerKey(ProviderId::OpenAi));
+        return speech.contains(providerKey(ProviderId::AstraPlan)) || speech.contains(providerKey(ProviderId::Codex))
+            || refiners.contains(providerKey(ProviderId::OpenAi));
     }
     return speech.contains(providerKey(ProviderId::Claude)) || refiners.contains(providerKey(ProviderId::Anthropic));
 }
