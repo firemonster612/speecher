@@ -3380,7 +3380,7 @@ private slots:
         QCOMPARE(entry.property(QStringLiteral("name")).toString(), QStringLiteral("GPT-6.3 Astra"));
         QCOMPARE(entry.property(QStringLiteral("model")).toString(), QString());
         const QString note = entry.property(QStringLiteral("note")).toString();
-        QVERIFY(note.contains(QStringLiteral("One sign-in for Astra speech and text cleanup")));
+        QVERIFY(note.contains(QStringLiteral("One sign-in for speech and text cleanup")));
         QVERIFY(note.contains(QStringLiteral("one pass")));
         QVERIFY(!note.contains(QStringLiteral("2×")));
         QVERIFY(note.contains(QStringLiteral("after you stop")));
@@ -3390,7 +3390,7 @@ private slots:
         QVERIFY(api->property("entry").value<QJSValue>().property(QStringLiteral("note")).toString().contains(QStringLiteral("2×")));
         QTRY_VERIFY(findItem(panel, QStringLiteral("chatGptContinue")));
         QVERIFY(!findItem(panel, QStringLiteral("astraContinue")));
-        QVERIFY(!schemaRow(panel, QStringLiteral("codexFinalRetranscribe")));
+        QVERIFY(schemaRow(panel, QStringLiteral("codexFinalRetranscribe")));
         QVERIFY(findItem(panel, QStringLiteral("serviceEffort_openai")));
         QCOMPARE(settings.values().value(QStringLiteral("openAiAuthMode")).toString(), QStringLiteral("env"));
         QVERIFY(!findItem(panel, QStringLiteral("cloudKeyField")));
@@ -3544,7 +3544,9 @@ private slots:
                     .contains(std::pair{QStringLiteral("model:speech/chatgpt-astra"), QStringLiteral("Models, ChatGPT")}));
     }
 
-    void codexDictationStreamsWithoutASpeecherLogin()
+    // GPT Live Transcribe is one of ChatGPT's speech models, with its second
+    // pass in ChatGPT's panel.
+    void liveTranscribeIsAChatGptModel()
     {
         ApplicationController controller(true);
         QuickSettings settings(&controller);
@@ -3556,14 +3558,15 @@ private slots:
         QVERIFY(main && QTest::qWaitForWindowExposed(main));
         auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
         QVERIFY(navigation);
-        QQuickItem *panel = openServicePanel(main, navigation, QStringLiteral("codex"));
+        QQuickItem *panel = openServicePanel(main, navigation, QStringLiteral("chatgpt"));
         QVERIFY(panel);
-        QCOMPARE(panel->property("title").toString(), QStringLiteral("Codex dictation"));
-        QTRY_VERIFY(findItem(panel, QStringLiteral("codexStatus")));
-        QVERIFY(schemaRow(panel, QStringLiteral("codexFinalRetranscribe")));
-        QVERIFY(!findItem(panel, QStringLiteral("chatGptContinue")));
-        QQuickItem *row = findItem(main->contentItem(), QStringLiteral("modelRow_model:speech/codex"));
+        QCOMPARE(panel->property("title").toString(), QStringLiteral("ChatGPT"));
+        QTRY_VERIFY(schemaRow(panel, QStringLiteral("codexFinalRetranscribe")));
+        QVERIFY(findItem(panel, QStringLiteral("panelUsedFor"))->isVisible());
+        QQuickItem *row = findItem(findItem(main->contentItem(), QStringLiteral("modelGroup_chatgpt")),
+                                   QStringLiteral("modelRow_model:speech/codex"));
         QVERIFY(row);
+        QVERIFY(!findItem(main->contentItem(), QStringLiteral("modelGroup_codex")));
         const QJSValue entry = row->property("entry").value<QJSValue>();
         QCOMPARE(entry.property(QStringLiteral("name")).toString(), QStringLiteral("GPT Live Transcribe"));
         QVERIFY(entry.property(QStringLiteral("note")).toString().contains(QStringLiteral("Streams")));
@@ -3605,7 +3608,10 @@ private slots:
         QTRY_VERIFY(!row->property("shown").toBool());
     }
 
-    void codexStreamingSourceHasItsOwnPanel()
+    // ChatGPT's card chooses its one sign-in: a CLI Proxy API account shows
+    // its account and the shared rows, and only Speecher's own sign-in signs
+    // in from the card.
+    void chatGptCardChoosesItsSignIn()
     {
         ApplicationController controller(true);
         TrayIcon tray(&controller);
@@ -3621,8 +3627,10 @@ private slots:
         QTRY_VERIFY((card = findItem(panel, QStringLiteral("chatgptSignIn"))));
         QQuickItem *shared = findItem(panel, QStringLiteral("signInCliproxy"));
         QVERIFY(shared);
-        QVERIFY(!schemaRow(card, QStringLiteral("openAiCliproxyAccount")));
-        QVERIFY(!schemaRow(card, QStringLiteral("codexSpeechAuthMode")));
+        QQuickItem *account = nullptr;
+        QTRY_VERIFY((account = schemaRow(card, QStringLiteral("openAiCliproxyAccount"))));
+        QVERIFY(schemaRow(card, QStringLiteral("chatGptSignIn")));
+        QVERIFY(!account->property("shown").toBool());
         QVERIFY(!shared->parentItem()->parentItem()->property("open").toBool());
 
         QuickSettings settings(&controller);
@@ -3633,17 +3641,14 @@ private slots:
         QVERIFY(!schemaRow(card, QStringLiteral("cliproxyOauthDir")));
         QVERIFY(!schemaRow(card, QStringLiteral("cliproxyBaseUrl")));
 
-        panel = openServicePanel(main, navigation, QStringLiteral("codex"));
-        QVERIFY(panel);
-        QQuickItem *account = nullptr;
-        QTRY_VERIFY((account = schemaRow(panel, QStringLiteral("openAiCliproxyAccount"))));
-        QVERIFY(schemaRow(panel, QStringLiteral("codexSpeechAuthMode")));
-        QVERIFY(!account->property("shown").toBool());
-        settings.set(QStringLiteral("codexSpeechAuthMode"), QStringLiteral("cliproxy"));
-        QTRY_VERIFY(account->property("shown").toBool());
-        QCOMPARE(settings.values().value(QStringLiteral("openAiAuthMode")).toString(), QStringLiteral("cliproxy"));
         settings.set(QStringLiteral("openAiAuthMode"), QStringLiteral("chatgpt"));
-        QVERIFY(account->property("shown").toBool());
+        QTRY_VERIFY(!shared->parentItem()->parentItem()->property("open").toBool());
+        settings.set(QStringLiteral("chatGptSignIn"), QStringLiteral("cliproxy"));
+        QTRY_VERIFY(account->property("shown").toBool());
+        QTRY_VERIFY(shared->parentItem()->parentItem()->property("open").toBool());
+        QVERIFY(!findItem(card, QStringLiteral("chatGptContinue"))->isVisible());
+        settings.set(QStringLiteral("chatGptSignIn"), QStringLiteral("speecher"));
+        QTRY_VERIFY(!account->property("shown").toBool());
 
         panel = openServicePanel(main, navigation, QStringLiteral("cliproxy"));
         QVERIFY(panel);
@@ -7288,7 +7293,7 @@ private slots:
             ->go(QStringLiteral("recordings"));
         QString help;
         QTRY_VERIFY(!(help = rowHelp(main->contentItem(), QStringLiteral(" can record calls."))).isEmpty());
-        QVERIFY2(help.count(QLatin1String("Codex dictation")) == 1, qPrintable(help));
+        QVERIFY2(help.count(QLatin1String("GPT Live Transcribe")) == 1, qPrintable(help));
         QVERIFY2(help.count(QLatin1String("ChatGPT")) == 1, qPrintable(help));
     }
 

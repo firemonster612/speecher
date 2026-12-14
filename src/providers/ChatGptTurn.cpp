@@ -1,5 +1,7 @@
 #include "providers/ChatGptTurn.h"
 
+#include "core/ProviderReadiness.h"
+#include "providers/OpenAiAuthProvider.h"
 #include "providers/CodexAppServer.h"
 
 #include <QPointer>
@@ -12,11 +14,10 @@ namespace speecher {
 namespace {
 
 constexpr int answerTimeoutMs = 60000;
-const auto signInMessage = QStringLiteral("Sign in to ChatGPT on Models to use your plan.");
 const auto timeoutMessage = QStringLiteral("ChatGPT timed out.");
 const auto finalAnswer = QStringLiteral("final_answer");
 
-ProviderFailure turnFailure(const QJsonObject &error, const QString &fallbackMessage)
+ProviderFailure turnFailure(const QJsonObject &error, const QString &fallbackMessage, ChatGptSignIn signIn)
 {
     const auto info = error.value(QStringLiteral("codexErrorInfo"));
     const QString code = info.toString();
@@ -25,7 +26,7 @@ ProviderFailure turnFailure(const QJsonObject &error, const QString &fallbackMes
         ? details.constBegin().value().toObject().value(QStringLiteral("httpStatusCode")).toInt()
         : 0;
     if (code == QStringLiteral("unauthorized") || httpStatus == 401 || httpStatus == 403) {
-        return {ProviderFailureKind::Authentication, signInMessage, httpStatus};
+        return {ProviderFailureKind::Authentication, OpenAiAuthProvider::signInMessage(signIn), httpStatus};
     }
     static const QStringList limitCodes{
         QStringLiteral("rateLimitExceeded"), QStringLiteral("usageLimitExceeded"),
@@ -55,12 +56,13 @@ ChatGptTurn::ChatGptTurn(QObject *parent)
         checkAudioModel();
     });
     connect(m_server, &CodexAppServer::requestRejected, this, [this](const QJsonObject &error) {
-        if (!retryStandard(error)) fail(turnFailure(error, QStringLiteral("ChatGPT rejected the request.")));
+        if (retryStandard(error)) return;
+        fail(turnFailure(error, QStringLiteral("ChatGPT rejected the request."), m_server->accounts().chatGptSignIn));
     });
     connect(m_server, &CodexAppServer::reply, this, &ChatGptTurn::handleReply);
     connect(m_server, &CodexAppServer::notification, this, &ChatGptTurn::handleNotification);
     connect(m_server, &CodexAppServer::failed, this, [this](const ProviderFailure &failure) {
-        const QString message = failure.kind == ProviderFailureKind::Authentication ? signInMessage
+        const QString message = failure.kind == ProviderFailureKind::Authentication ? failure.message
             : failure.kind == ProviderFailureKind::Timeout ? timeoutMessage
             : QStringLiteral("ChatGPT could not communicate with Codex.");
         fail({failure.kind, message, failure.httpStatus});
@@ -87,13 +89,14 @@ void ChatGptTurn::checkAudioModel(const QString &cursor)
     m_server->request("model/list", params);
 }
 
-void ChatGptTurn::warm(const QString &audioModel)
+void ChatGptTurn::warm(const AccountSettings &accounts, const QString &audioModel)
 {
+    if ((m_state == State::Warming || m_state == State::Ready) && !sameChatGptSignIn(accounts, m_server->accounts())) close();
     switch (m_state) {
     case State::Idle:
         m_audioModel = audioModel;
         m_state = State::Warming;
-        m_server->start();
+        m_server->start(accounts);
         return;
     case State::Warming:
     case State::WaitingForServer:
@@ -106,10 +109,13 @@ void ChatGptTurn::warm(const QString &audioModel)
     }
 }
 
-void ChatGptTurn::start(const QString &model, const QString &effort, const QString &tier,
-                        const QString &instructions, const QJsonArray &input)
+void ChatGptTurn::start(const AccountSettings &accounts, const QString &model, const QString &effort,
+                        const QString &tier, const QString &instructions, const QJsonArray &input)
 {
-    if (m_state == State::StartingThread || m_state == State::RunningTurn) cancel();
+    if (m_state == State::StartingThread || m_state == State::RunningTurn
+        || (m_state != State::Idle && !sameChatGptSignIn(accounts, m_server->accounts()))) {
+        close();
+    }
 
     m_hasAudio = std::any_of(input.cbegin(), input.cend(), [](const QJsonValue &item) {
         return item.toObject().value(QStringLiteral("type")).toString() == QStringLiteral("audio");
@@ -136,13 +142,18 @@ void ChatGptTurn::start(const QString &model, const QString &effort, const QStri
     } else {
         const bool startServer = m_state == State::Idle;
         m_state = State::WaitingForServer;
-        if (startServer) m_server->start();
+        if (startServer) m_server->start(accounts);
     }
 }
 
 void ChatGptTurn::cancel()
 {
     if (m_state == State::Idle || m_state == State::Ready) return;
+    close();
+}
+
+void ChatGptTurn::close()
+{
     clearRequest(State::Idle);
     m_server->stop();
 }
@@ -232,7 +243,8 @@ void ChatGptTurn::handleNotification(const QString &method, const QJsonObject &p
         const QString text = std::exchange(m_finalText, {});
         clearRequest(State::Ready);
         if (!success) {
-            emit failed(turnFailure(error, QStringLiteral("ChatGPT did not finish the request.")));
+            emit failed(turnFailure(error, QStringLiteral("ChatGPT did not finish the request."),
+                                    m_server->accounts().chatGptSignIn));
         } else if (text.trimmed().isEmpty()) {
             emit failed({ProviderFailureKind::InvalidResult, QStringLiteral("ChatGPT returned no final answer.")});
         } else {
@@ -250,7 +262,8 @@ void ChatGptTurn::handleNotification(const QString &method, const QJsonObject &p
     if (method == QStringLiteral("error")) {
         const auto error = params.value(QStringLiteral("error")).toObject();
         if (!params.value(QStringLiteral("willRetry")).toBool() && !retryStandard(error)) {
-            fail(turnFailure(error, QStringLiteral("ChatGPT could not complete the request.")));
+            fail(turnFailure(error, QStringLiteral("ChatGPT could not complete the request."),
+                             m_server->accounts().chatGptSignIn));
         }
     } else if (method == QStringLiteral("item/agentMessage/delta") && !m_turnId.isEmpty()
                && m_itemPhases.value(params.value(QStringLiteral("itemId")).toString()) == finalAnswer) {

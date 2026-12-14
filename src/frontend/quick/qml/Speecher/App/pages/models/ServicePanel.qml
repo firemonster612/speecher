@@ -9,9 +9,9 @@ import "../services"
 
 // What a service's panel on Models holds, under which of its models each job
 // uses: ChatGPT's and Claude's sign-in card, then each job's own choices for
-// it while that job's order holds it (a later speech service's language,
-// cleanup's model, thinking and speed, and Codex's second pass for
-// accuracy); This computer's library, runner and performance, and its
+// each of its services while that job's order holds it (a later speech
+// service's language, cleanup's model, thinking and speed), and ChatGPT's
+// second pass for streaming accuracy; This computer's library, runner and performance, and its
 // language as a later speech service; Your server's two servers, the view's
 // first, each with its job's choices and the model typed for it, which
 // adds the server to the order; a cloud service's key, address and check,
@@ -31,7 +31,7 @@ Column {
     // An id no group has (a stale link) shows an empty panel.
     readonly property var info: ModelText.group(groupId) || ({ panel: "" })
     readonly property var jobs: ModelText.views.filter(v => !!info[v.id]
-        && (groupId !== "chatgpt" || ModelText.order(v.id).includes(info[v.id])))
+        && (groupId !== "chatgpt" || ModelText.groupServices(info, v.id).some(id => ModelText.order(v.id).includes(id))))
     // The cloud service the panel is for, or null.
     readonly property var cloud: ModelText.cloud(groupId)
     readonly property bool notAdded: !!cloud && !cloud.added
@@ -69,7 +69,7 @@ Column {
 
     Loader {
         width: parent.width
-        sourceComponent: ({ account: account, codex: codex, computer: computer, servers: servers, cloud: cloudService,
+        sourceComponent: ({ account: account, computer: computer, servers: servers, cloud: cloudService,
                             quickcleanup: quickCleanup, cliproxy: cliproxy })[panel.info.panel] || null
     }
 
@@ -84,8 +84,11 @@ Column {
         readonly property int place: ModelText.order(role).indexOf(serviceId)
         objectName: "jobChoices_" + role
         Section {
-            title: job.role === "refinement" && ModelText.astraCleans
-                ? ModelsCatalog.words.otherSpeechCleanup : ModelText.viewLabel(job.role)
+            // Named by its model where the group has more than one service
+            // for the job: "Speech to text: GPT Live Transcribe".
+            title: job.role === "refinement" && ModelText.astraCleans ? ModelsCatalog.words.otherSpeechCleanup
+                : ModelText.viewLabel(job.role) + (ModelText.groupServices(panel.info, job.role).length > 1
+                                                    ? ": " + ModelText.entryName(job.role, job.serviceId) : "")
             Item {
                 width: parent.width
                 implicitHeight: choices.implicitHeight + Theme.space4 * 2
@@ -118,26 +121,23 @@ Column {
                 open: signIn.cliproxy
                 CliproxySection { objectName: "signInCliproxy" }
             }
-            // Each job's own choices for the service, while its order
+            // Each job's own choices for each service, while its order
             // holds it.
             Repeater {
-                model: ["speech", "refinement"]
+                model: ["speech", "refinement"].reduce((jobs, role) => jobs.concat(
+                    ModelText.groupServices(panel.info, role).map(id => ({ role: role, id: id }))), [])
                 JobChoices {
-                    required property string modelData
-                    role: modelData
-                    serviceId: panel.info[modelData]
+                    required property var modelData
+                    role: modelData.role
+                    serviceId: modelData.id
                     open: place >= 0
                 }
             }
-        }
-    }
-    Component {
-        id: codex
-        Column {
-            spacing: Theme.sectionGap
-            CodexStatus {}
-            Section { SchemaRow { rowId: "codexFinalRetranscribe" } }
-            JobChoices { role: "speech"; serviceId: panel.info.speech; open: place >= 0 }
+            // GPT Live Transcribe's second pass.
+            Reveal {
+                open: panel.groupId === "chatgpt"
+                Section { SchemaRow { rowId: "codexFinalRetranscribe" } }
+            }
         }
     }
     // The Local Model's own speech choices show while it is a later

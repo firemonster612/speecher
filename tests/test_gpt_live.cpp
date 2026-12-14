@@ -795,7 +795,7 @@ private slots:
         const QByteArray isolatedHome = qgetenv("CODEX_HOME");
         qputenv("CODEX_HOME", QFile::encodeName(codexHome));
         const auto restore = qScopeGuard([&isolatedHome] { qputenv("CODEX_HOME", isolatedHome); });
-        const OpenAiAuth auth = OpenAiAuthProvider::forSpeech(SettingsStore().snapshot().accounts).resolve();
+        const OpenAiAuth auth = OpenAiAuthProvider::forChatGptSignIn(SettingsStore().snapshot().accounts).resolve();
         QVERIFY2(auth.ok && auth.chatgptBackend, qPrintable(auth.status));
         LiveOptions options;
         options.input = wav;

@@ -122,9 +122,9 @@ var rows = [
           { id: "yi", label: "Yiddish (ייִדיש)" },
           { id: "yo", label: "Yoruba (Èdè Yorùbá)" }
       ] },
-    { id: "codexFinalRetranscribe", page: "models", view: "speech", panel: "codex", section: "Codex dictation", kind: "toggle",
+    { id: "codexFinalRetranscribe", page: "models", view: "speech", panel: "chatgpt", section: "ChatGPT", kind: "toggle",
       label: "Transcribe again for accuracy",
-      help: "GPT Transcribe checks the whole dictation when you stop. This adds one request and one to five seconds. Dictations over about 90 seconds keep the streamed text.",
+      help: "With GPT Live Transcribe, GPT Transcribe checks the whole dictation when you stop. This adds one request and one to five seconds. Dictations over about 90 seconds keep the streamed text.",
       keywords: "retranscribe second pass accuracy streaming codex final" },
 
 ];

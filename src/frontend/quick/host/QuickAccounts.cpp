@@ -182,12 +182,15 @@ QVariantMap QuickAccounts::secretErrors() const
 QVariantMap QuickAccounts::chatGpt() const
 {
     auto *plan = ChatGptAccount::instance();
-    return {{"available", CodexAppServer::available()}, {"signedIn", plan->signedIn()},
-            {"signingIn", plan->signingIn()}, {"signingOut", plan->signingOut()},
+    return {{"available", CodexAppServer::available()}, {"method", chatGptSignInName(plan->method())},
+            {"signedIn", plan->signedIn()}, {"signingIn", plan->signingIn()}, {"signingOut", plan->signingOut()},
             {"account", plan->label()}, {"busy", plan->busy()}, {"error", plan->error()}};
 }
 
-void QuickAccounts::checkChatGptSignIn() { ChatGptAccount::instance()->check(); }
+void QuickAccounts::checkChatGptSignIn()
+{
+    ChatGptAccount::instance()->check(m_controller->settings()->dictationSnapshot().accounts);
+}
 void QuickAccounts::startChatGpt() { ChatGptAccount::instance()->signIn(); }
 void QuickAccounts::cancelChatGpt() { ChatGptAccount::instance()->cancelSignIn(); }
 void QuickAccounts::signOutChatGpt() { ChatGptAccount::instance()->signOut(); }

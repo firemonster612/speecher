@@ -137,11 +137,15 @@ The first Stable Release in which a setting appears, used to include that settin
 _Avoid_: Added version, introduced version
 
 **CLI Proxy API Account**:
-One OAuth login (claude or codex) stored as a JSON file in CLI Proxy API's auth directory. Codex dictation and Claude Voice use the selected local account file. Cleanup through a CLI Proxy API server uses the server URL and API key. Without a server, ChatGPT cleanup shares the browser sign-in used for GPT-6.3 Astra speech. Claude Code handles its own sign-in for local cleanup.
+One OAuth login (claude or codex) stored as a JSON file in CLI Proxy API's auth directory. ChatGPT, when its sign-in is CLI Proxy API, and Claude Voice use the selected local account file. Cleanup through a CLI Proxy API server uses the server URL and API key. Without a server, ChatGPT cleanup uses the ChatGPT sign-in. Claude Code handles its own sign-in for local cleanup.
 _Avoid_: Proxy token, cliproxy key
 
+**ChatGPT Sign-in**:
+The one sign-in every ChatGPT model uses (GPT-6.3 Astra, GPT Live Transcribe, plan text cleanup and `speecher live`), by one of three ways: Your browser (Speecher's own login), the Codex CLI's login, or a CLI Proxy API Account. How text cleanup is billed is a separate choice.
+_Avoid_: Codex dictation sign-in, auth mode
+
 **Service**:
-Something that turns speech into text or cleans text up: ChatGPT, Codex dictation, Claude, Quick cleanup, This computer (a Local Model for speech, a Local Runner for refinement), a Cloud Speech Service, or one of Your servers. Services that need an account or connection are set up in their panel on the Models page.
+Something that turns speech into text or cleans text up: ChatGPT (GPT-6.3 Astra and GPT Live Transcribe for speech), Claude, Quick cleanup, This computer (a Local Model for speech, a Local Runner for refinement), a Cloud Speech Service, or one of Your servers. Services that need an account or connection are set up in their panel on the Models page.
 _Avoid_: Provider (in the UI), backend, engine
 
 **Service Order**:

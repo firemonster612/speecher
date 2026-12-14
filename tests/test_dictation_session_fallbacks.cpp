@@ -175,7 +175,7 @@ private slots:
             << ProviderHistory{{QStringLiteral("local")}, {},
                                {speechIssue(QStringLiteral("codex"), Stage::Prepare,
                                             ProviderFailureKind::Authentication)}}
-            << false << QString() << QStringLiteral("Pasted • Used Local Model. Your Codex sign-in has expired.")
+            << false << QString() << QStringLiteral("Pasted • Used Local Model. Your ChatGPT sign-in has expired.")
             << fallback << QStringLiteral("models");
         QTest::newRow("refinement fallback")
             << ProviderHistory{{QStringLiteral("codex")}, {QStringLiteral("openai"), QStringLiteral("local")},
@@ -314,7 +314,7 @@ private slots:
         rig.session->startListening();
         QTRY_COMPARE(codex->backgroundPrepareCalls(), 1);
         QVERIFY(rig.settings.edit([](AppSettings &draft) {
-            draft.accounts.codexSpeechAuthMode = CodexSpeechAuthMode::Cliproxy;
+            draft.accounts.chatGptSignIn = ChatGptSignIn::Cliproxy;
             return true;
         }));
         preparing.release();
@@ -1634,7 +1634,7 @@ private slots:
         rig.session->stopListening();
         QTRY_COMPARE(outcome.size(), 1);
         QCOMPARE(outcome.first().at(0).toString(),
-                 QStringLiteral("Sent to the app • Used Local Model. Your Codex sign-in has expired."));
+                 QStringLiteral("Sent to the app • Used Local Model. Your ChatGPT sign-in has expired."));
         const PopupErrorAction fix = outcome.first().at(2).value<PopupErrorAction>();
         QCOMPARE(fix.fix, ErrorFix::SettingsPage);
         QCOMPARE(fix.pageId, QStringLiteral("models"));

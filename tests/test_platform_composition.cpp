@@ -3763,7 +3763,7 @@ private slots:
         });
         QVERIFY(codex != reports.cend());
         QCOMPARE((*codex)[QStringLiteral("signedIn")], QJsonValue(false));
-        QCOMPARE((*codex)[QStringLiteral("problem")], QJsonValue(QStringLiteral("Not signed in to Codex.")));
+        QCOMPARE((*codex)[QStringLiteral("problem")], QJsonValue(QStringLiteral("Not signed in to ChatGPT.")));
     }
 
     void theControllerRefusesARequestItCannotServe_data()

@@ -880,14 +880,14 @@ void SettingsCodecs::setOpenAiAuthMode(OpenAiAuthMode value)
     m_settings.setValue(SettingsKeys::OpenAiAuthMode, openAiAuthModeName(value));
 }
 
-CodexSpeechAuthMode SettingsCodecs::codexSpeechAuthMode() const
+ChatGptSignIn SettingsCodecs::chatGptSignIn() const
 {
-    return codexSpeechAuthModeFromName(value(SettingsKeys::CodexSpeechAuthMode, QString()).toString());
+    return chatGptSignInFromName(value(SettingsKeys::ChatGptSignIn, QString()).toString());
 }
 
-void SettingsCodecs::setCodexSpeechAuthMode(CodexSpeechAuthMode value)
+void SettingsCodecs::setChatGptSignIn(ChatGptSignIn value)
 {
-    m_settings.setValue(SettingsKeys::CodexSpeechAuthMode, codexSpeechAuthModeName(value));
+    m_settings.setValue(SettingsKeys::ChatGptSignIn, chatGptSignInName(value));
 }
 
 AnthropicAuthMode SettingsCodecs::anthropicAuthMode() const

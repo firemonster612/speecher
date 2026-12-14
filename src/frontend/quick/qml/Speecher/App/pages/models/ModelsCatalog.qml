@@ -23,8 +23,9 @@ QtObject {
     // for a cleanup model only where it is the one rated.
     function catalogRows(role, groupId) {
         const g = ModelText.group(groupId)
-        const id = g ? g[role] : ""
-        if (!id) return []
+        return g ? ModelText.groupServices(g, role).reduce((rows, id) => rows.concat(_serviceRows(role, g, id)), []) : []
+    }
+    function _serviceRows(role, g, id) {
         const source = ModelText.modelSource(role, id)
         const row = (model, name, more) => Object.assign({
             key: "model:" + role + "/" + id + (model ? "/" + model : ""), service: id, model: model, name: name,
@@ -94,17 +95,15 @@ QtObject {
         const g = ModelText.group(groupId)
         if (!g) return { text: "", tone: "neutral", busy: false }
         const id = g[role]
-        const inOrder = !!id && ModelText.order(role).includes(id)
+        const inOrder = ModelText.groupServices(g, role).some(s => ModelText.order(role).includes(s))
         if (ModelText.usesChatGpt(id)) {
             const chat = Accounts.chatGpt
             const state = chat.busy ? "checking" : chat.signedIn ? "signedIn" : "missing"
             return { text: Words.signInStates[state], tone: inOrder ? States.tone(state) : "neutral", busy: chat.busy }
         }
         // A cleanup key or proxy can be ready without a plan sign-in.
-        if (g.id === "chatgpt" || role === "speech" && (g.panel === "account" || g.panel === "codex")) {
+        if (g.id === "chatgpt" || role === "speech" && g.panel === "account") {
             const service = ModelText.serviceOf(role, id)
-            if (id === "codex" && ModelText.mainSpeech !== id && service.state === "signedOut")
-                return { text: words.optionalStreaming, tone: "neutral", busy: false }
             return { text: ModelText.status(service), tone: inOrder ? States.tone(service.state) : "neutral",
                      busy: ModelText.checkingSignIn(role, service) }
         }
@@ -134,17 +133,22 @@ QtObject {
         if (place > 0 && ModelText.entryModel(role, entry.service) === entry.model) return words.backup(place)
         return entry.local && Models.suggestedModel === entry.model || entry.pull ? ModelText.suggested : ""
     }
-    // What a job's order says of a group's service in its panel: "Speech to
-    // text: Parakeet 0.6B, in use", or that none of its models is used
-    // (Quick cleanup, one model, that it is not in the order).
+    // What a job's order says of a group's services in its panel: "Speech to
+    // text: Parakeet 0.6B, in use", a line for each in the order, or that
+    // none of its models is used (Quick cleanup, one model, that it is not
+    // in the order).
     function usedFor(role, groupId) {
         const group = ModelText.group(groupId)
-        const id = group[role]
-        const place = ModelText.order(role).indexOf(id)
         const job = ModelText.viewLabel(role)
         if (role === "refinement" && ModelText.astraCleans && group.speech === ModelText.astraService)
             return ModelText.astraCleanup
-        if (place < 0) return group.panel === "quickcleanup" ? quickCleanupText.notInOrder : words.unused(job)
+        const used = ModelText.groupServices(group, role).filter(id => ModelText.order(role).includes(id))
+        if (!used.length) return group.panel === "quickcleanup" ? quickCleanupText.notInOrder : words.unused(job)
+        return used.map(id => _usedLine(role, id)).join("\n")
+    }
+    function _usedLine(role, id) {
+        const place = ModelText.order(role).indexOf(id)
+        const job = ModelText.viewLabel(role)
         const run = ModelText.running(role)
         const where = ModelText.needsChatGpt(id) ? words.signInNeeded
                     : run && run.id === id ? ModelText.inUse : place === 0 ? words.cantRunShort : words.backup(place)
@@ -157,8 +161,7 @@ QtObject {
         const services = ModelText.everyGroup.map(g => ({
             type: "service", id: "service:" + g.id, page: "models", label: g.label, icon: g.icon,
             keywords: "service account sign in " + (g.panel === "cloud" ? "cloud speech API key " + ModelText.cloud(g.id).searchWords
-                                                    : g.id === "chatgpt" ? "login browser OpenAI plan speech cleanup " + ModelText.astraName
-                                                    : g.id === "codex" ? "streaming dictation"
+                                                    : g.id === "chatgpt" ? "login browser OpenAI plan speech cleanup Codex streaming dictation GPT Live Transcribe " + ModelText.astraName
                                                     : g.speech ? ModelText.serviceOf("speech", g.speech).label
                                                     : g.panel === "quickcleanup" ? quickCleanupText.searchWords : "") }))
         const models = []
@@ -251,7 +254,7 @@ QtObject {
         unused: job => "None of its models is used for " + job.toLowerCase() + ".",
         noModels: "No models listed for this job yet.",
         serverEmpty: "Add your server's address and test it, and Speecher lists its models here.",
-        cliproxyLine: "Optional server for text cleanup and local accounts for Codex dictation and Claude Voice.",
+        cliproxyLine: "Optional server for text cleanup and local accounts for ChatGPT and Claude Voice.",
         setUp: "Set up",
         // A row's action and its state.
         use: "Use",
@@ -260,7 +263,6 @@ QtObject {
         signInAndUse: "Sign in and use",
         signInNeeded: "Sign-in required",
         otherSpeechCleanup: "Cleanup for other speech models",
-        optionalStreaming: "Optional streaming",
         firstInOrder: "First in order",
         cantRunShort: "Can't run",
         backup: n => "Backup " + n,

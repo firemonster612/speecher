@@ -20,6 +20,16 @@ ProviderAvailability::ProviderAvailability(const NetworkReachability &reachabili
             m_checkingSignIns.remove(id);
             m_signedIn.insert(id, plan->signedIn());
             m_signInCheckFailures.insert(id, plan->error());
+            // GPT Live Transcribe streams with the same sign-in. A failed
+            // check may be the helper's alone, which streaming doesn't need;
+            // Speecher's own sign-in found missing is checked again.
+            const auto codex = providerKey(ProviderId::Codex);
+            if (plan->signedIn()) m_signedIn.insert(codex, true);
+            else if (plan->error().isEmpty()) {
+                m_signedIn.remove(codex);
+                // A check that read the sign-in before it went says nothing now.
+                m_checkingSignIns.remove(codex);
+            }
         }
         emit changed();
     });
@@ -42,18 +52,20 @@ void ProviderAvailability::checkSpeechSignIns(ProviderRegistry &registry, const 
             continue;
         }
         if (descriptor.id == providerKey(ProviderId::AstraPlan)) {
-            ChatGptAccount::instance()->check();
+            ChatGptAccount::instance()->check(settings.accounts);
             continue;
         }
         checkSpeechSignIn(registry, settings, descriptor.id);
     }
 }
 
-void ProviderAvailability::recheckCodexSpeechSignIn(ProviderRegistry &registry, const AppSettings &settings)
+void ProviderAvailability::recheckChatGptSignIn(ProviderRegistry &registry, const AppSettings &settings)
 {
-    const QString id = providerKey(ProviderId::Codex);
-    m_signedIn.remove(id);
-    checkSpeechSignIn(registry, settings, id);
+    const QString codex = providerKey(ProviderId::Codex);
+    m_signedIn.remove(codex);
+    m_signedIn.remove(providerKey(ProviderId::AstraPlan));
+    checkSpeechSignIn(registry, settings, codex);
+    ChatGptAccount::instance()->check(settings.accounts);
 }
 
 void ProviderAvailability::checkSpeechSignIn(ProviderRegistry &registry, const AppSettings &settings, const QString &id)

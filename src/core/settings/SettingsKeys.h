@@ -51,6 +51,8 @@ inline const QString SpeechFallbackProviders = QStringLiteral("stt/fallbackProvi
 // A group: one key per speech fallback's provider id, holding its Spoken Language.
 inline const QString SpeechFallbackLanguages = QStringLiteral("stt/fallbackLanguages");
 inline const QString CodexFinalRetranscribe = QStringLiteral("stt/codexFinalRetranscribe");
+// Retired: read only by the ChatGPT sign-in migration, which replaces it
+// with ChatGptSignIn and removes it.
 inline const QString CodexSpeechAuthMode = QStringLiteral("stt/codexAuthMode");
 inline const QString SpokenLanguage = QStringLiteral("stt/language");
 inline const QString LocalModelChosen = QStringLiteral("local/modelChosen");
@@ -130,6 +132,7 @@ inline const QString OpenAiFastMode = QStringLiteral("openai/fastMode");
 inline const QString OpenAiSpeed = QStringLiteral("openai/speed");
 inline const QString OpenAiApiKey = QStringLiteral("openai/apiKey");
 inline const QString OpenAiCliproxyAccount = QStringLiteral("openai/cliproxyAccount");
+inline const QString ChatGptSignIn = QStringLiteral("openai/signIn");
 inline const QString AnthropicModel = QStringLiteral("anthropic/model");
 inline const QString AnthropicAuthMode = QStringLiteral("anthropic/auth/mode");
 inline const QString AnthropicEffort = QStringLiteral("anthropic/effort");

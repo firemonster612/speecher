@@ -47,7 +47,7 @@ SignInCheck checkSignIn(SignInService service, AppSettings settings, SecretStore
 // only.
 SignInCheck renewSignIn(SignInService service, AppSettings settings, SecretStore *secrets);
 // Whether Speecher signs in through the service with these settings, so its
-// state can stand in the way: ChatGPT for Astra dictation or OpenAI
+// state can stand in the way: ChatGPT for Astra or GPT Live Transcribe or OpenAI
 // refinement, Claude for Claude Voice or Anthropic refinement, each as the
 // choice, a fallback or a Writing Profile's own; CLI Proxy API for a sign-in
 // or server that goes through it.

@@ -1,5 +1,9 @@
 #include "providers/ChatGptAccount.h"
 
+#include "core/ChatGptProfile.h"
+#include "core/ProviderReadiness.h"
+#include "providers/OpenAiAuthProvider.h"
+
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
@@ -8,14 +12,10 @@
 #include <QPointer>
 #include <QUrl>
 
+#include <utility>
+
 namespace speecher {
 namespace {
-
-QString planMarker()
-{
-    const QString path = CodexAppServer::profile();
-    return path.isEmpty() ? QString{} : path + QStringLiteral("/speecher-plan");
-}
 
 const auto cancellationUnconfirmed = QStringLiteral("Could not confirm ChatGPT sign-in was canceled. Check your account.");
 
@@ -26,7 +26,15 @@ ChatGptAccount::ChatGptAccount(QObject *parent) : QObject(parent)
     connect(&m_server, &CodexAppServer::reply, this, &ChatGptAccount::handleReply);
     connect(&m_server, &CodexAppServer::notification, this, &ChatGptAccount::handleNotification);
     connect(&m_server, &CodexAppServer::failed, this, [this](const ProviderFailure &failure) {
-        finish(m_action == Action::CancelLogin ? cancellationUnconfirmed : failure.message);
+        if (m_action == Action::CancelLogin) {
+            finish(cancellationUnconfirmed);
+        } else if (failure.kind == ProviderFailureKind::Authentication) {
+            m_signedIn = false;
+            m_label.clear();
+            finish(failure.message);
+        } else {
+            finish(failure.message);
+        }
     });
 }
 
@@ -37,21 +45,9 @@ ChatGptAccount *ChatGptAccount::instance()
     return controller;
 }
 
-QString ChatGptAccount::signInMessage()
-{
-    return QStringLiteral("Sign in to ChatGPT on Models to use your plan.");
-}
-
-bool ChatGptAccount::hasUsedPlan()
-{
-    // Only a confirmed account selects the plan in Automatic mode. Keep
-    // this selection after logout so billing cannot silently switch to a key.
-    return QFileInfo(planMarker()).isFile();
-}
-
 bool ChatGptAccount::deleteLocalData(QString *error)
 {
-    const QString path = CodexAppServer::profile();
+    const QString path = ChatGptProfile::path();
     if (path.isEmpty() || !QFileInfo::exists(path)) return true;
     auto *controller = instance();
     emit controller->sessionEnding();
@@ -61,13 +57,27 @@ bool ChatGptAccount::deleteLocalData(QString *error)
     return false;
 }
 
-void ChatGptAccount::check()
+void ChatGptAccount::check(const AccountSettings &accounts)
 {
-    if (!busy()) launch(Action::Check);
+    const bool changed = !sameChatGptSignIn(accounts, m_accounts);
+    m_accounts = accounts;
+    if (changed) {
+        // The last account belongs to the last sign-in.
+        m_signedIn = false;
+        m_label.clear();
+    }
+    if (busy() && !changed) return;
+    if (signingOut()) {
+        m_recheck = true;
+        return;
+    }
+    stop();
+    launch(Action::Check);
 }
 
 void ChatGptAccount::signIn()
 {
+    if (!managed()) return;
     if (m_action == Action::Check) stop();
     if (!busy()) launch(Action::Login);
 }
@@ -97,7 +107,7 @@ void ChatGptAccount::cancelSignIn()
 
 void ChatGptAccount::signOut()
 {
-    if (busy()) return;
+    if (busy() || !managed()) return;
     m_action = Action::Logout;
     emit sessionEnding();
     launch(Action::Logout);
@@ -109,11 +119,11 @@ void ChatGptAccount::launch(Action action)
     m_error.clear();
     emit accountChanged();
     if (m_action != action) return;
-    if (action == Action::Check && !QFileInfo::exists(CodexAppServer::profile())) {
+    if (action == Action::Check && managed() && !QFileInfo::exists(ChatGptProfile::path())) {
         readAccount({});
         return;
     }
-    m_server.open();
+    m_server.open(m_accounts);
 }
 
 void ChatGptAccount::stop()
@@ -179,23 +189,31 @@ void ChatGptAccount::handleReply(const QString &method, const QJsonObject &resul
 
 void ChatGptAccount::readAccount(const QJsonObject &info)
 {
+    // Only a confirmed account selects the plan in Automatic mode. Keep
+    // this selection after logout so billing cannot silently switch to a key.
     m_signedIn = info.value("type").toString() == "chatgpt";
-    if (m_signedIn && !hasUsedPlan()) {
-        QFile marker(planMarker());
-        if (!marker.open(QIODevice::WriteOnly | QIODevice::NewOnly) && !hasUsedPlan()) {
-            m_signedIn = false;
-            m_label.clear();
-            finish(QStringLiteral("Could not save your ChatGPT billing choice."));
-            return;
-        }
+    if (m_signedIn && !ChatGptProfile::recordPlanUse()) {
+        m_signedIn = false;
+        m_label.clear();
+        finish(QStringLiteral("Could not save your ChatGPT billing choice."));
+        return;
     }
     m_label = m_signedIn ? info.value("email").toString() : QString{};
-    finish(m_action == Action::Login && !m_signedIn ? signInMessage() : QString{});
+    if (m_signedIn) {
+        const QString identity = m_label + QLatin1Char('\n') + m_server.tokenAccount();
+        const QString before = std::exchange(m_identity, identity);
+        if (!before.isEmpty() && before != identity) emit identityChanged();
+    }
+    finish((m_action == Action::Login || !managed()) && !m_signedIn ? OpenAiAuthProvider::signInMessage(method()) : QString{});
 }
 
 void ChatGptAccount::finish(const QString &error)
 {
     stop();
+    if (std::exchange(m_recheck, false)) {
+        launch(Action::Check);
+        return;
+    }
     m_error = error;
     emit accountChanged();
 }

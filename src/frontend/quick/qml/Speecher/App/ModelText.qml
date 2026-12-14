@@ -33,7 +33,14 @@ QtObject {
     // The group on Models a service belongs to, in either job, or null for
     // one no group holds (the test stub); its id names the panel that fixes
     // the service, or "" for none.
-    function groupOf(id) { return !id ? null : everyGroup.find(g => g.speech === id || g.refinement === id) || null }
+    function groupOf(id) {
+        return !id ? null : everyGroup.find(g => groupServices(g, "speech").includes(id) || g.refinement === id) || null
+    }
+    // A group's services in a job, its main one first: ChatGPT's speech is
+    // Astra and GPT Live Transcribe.
+    function groupServices(g, role) {
+        return (g[role] ? [g[role]] : []).concat(role === "speech" && g.moreSpeech || [])
+    }
     function cardOf(id) { return (groupOf(id) || { id: "" }).id }
     // A service's name for the choices about it: its group's, else its own.
     function groupLabel(role, id) { return (groupOf(id) || serviceOf(role, id)).label }
@@ -42,7 +49,7 @@ QtObject {
     function panelRow(role, id) {
         const group = groupOf(id)
         if (!group) return ""
-        if (group.panel === "cloud" || group.id === "codex" || group.id === "chatgpt") return "service:" + group.id
+        if (group.panel === "cloud" || group.id === "chatgpt") return "service:" + group.id
         return ({ claude: "anthropicAuthMode",
                   computer: role === "speech" ? "speechLocalModel" : "localRunner",
                   servers: role === "speech" ? "speechEndpointUrl" : "refinementEndpointUrl" })[group.id] || ""
@@ -76,20 +83,22 @@ QtObject {
     // Speech services ----------------------------------------------------------
 
     readonly property bool openAiProxy: Settings.values.openAiAuthMode === "cliproxy"
-    readonly property bool codexProxy: Settings.values.codexSpeechAuthMode === "cliproxy"
-    readonly property string codexSource: codexProxy ? "Uses your local CLI Proxy API account." : "Uses your existing Codex app sign-in."
-    readonly property string codexSignIn: codexProxy ? "Check your local CLI Proxy API account." : "Open the Codex app to sign in, then check again."
+    // How to sign in to ChatGPT with the sign-in its panel chooses.
+    readonly property string chatGptSignIn: ({
+        codex: "Sign in with `codex login`, then check again.",
+        cliproxy: "Check your local CLI Proxy API account."
+    })[Settings.values.chatGptSignIn] || "Continue with ChatGPT in Speecher."
 
     // What each service is good at, how to sign in to one that signs in,
     // and how its text arrives; %1 in help is how many languages it listens
     // for. A service this table lacks, such as the test stub, shows its
     // label alone.
     readonly property var _services: ({
-        codex: { icon: "terminal", help: "Streams a phrase at a time, %1.",
-                 signIn: codexSignIn, textShows: "A phrase at a time",
-                 models: [{ name: "GPT Live Transcribe", note: "Streams each phrase as you pause. " + codexSource }] },
+        codex: { icon: "openai", help: "Streams a phrase at a time, %1.",
+                 signIn: chatGptSignIn, textShows: "A phrase at a time",
+                 models: [{ name: "GPT Live Transcribe", note: "Streams each phrase as you pause. Uses your ChatGPT plan." }] },
         "chatgpt-astra": { icon: "openai", help: astraPlanBilling, textShows: "Text after you stop",
-                           signIn: "Continue with ChatGPT in Speecher.",
+                           signIn: chatGptSignIn,
                            models: [{ name: astraName, note: "Transcribes and applies optional cleanup in one pass after you stop. " + Schema.row("openAiAuthMode").shared }] },
         claude: { icon: "claude", help: "%1, automatic punctuation and numerals.",
                   signIn: "Sign in to Claude Code in its desktop app or with /login in the claude CLI, then check again.", textShows: "Words as you speak",
@@ -469,16 +478,17 @@ QtObject {
     // Groups and the orders' models ----------------------------------------------
 
     // The services Models groups its catalog under, in its order, each with
-    // its provider id in each job ("" for a job it doesn't do), the Accounts
-    // id of the sign-in behind it, its panel (account, codex, quickcleanup,
+    // its provider id in each job ("" for a job it doesn't do) and any more
+    // speech services (moreSpeech), the Accounts id of the sign-in behind
+    // it, its panel (account, quickcleanup,
     // computer, servers, cloud or cliproxy), where its speech model is kept
     // and, where it isn't its entry, its cleanup model (modelSource), and
     // what it says while it lists no models (ModelsCatalog's words). Quick
     // cleanup's only in a build with it.
     readonly property var groups: _firstGroups.concat(addedClouds.map(_cloudGroup), _lastGroups)
     readonly property var _firstGroups: [
-        { id: "chatgpt", label: "ChatGPT", icon: "openai", speech: "chatgpt-astra", refinement: "openai", account: "openai",
-          panel: "account", speechModel: "fixed", empty: "noModels" },
+        { id: "chatgpt", label: "ChatGPT", icon: "openai", speech: "chatgpt-astra", moreSpeech: ["codex"], refinement: "openai",
+          account: "openai", panel: "account", speechModel: "fixed", empty: "noModels" },
         { id: "claude", label: "Claude", icon: "claude", speech: "claude", refinement: "anthropic", account: "anthropic",
           panel: "account", speechModel: "fixed", empty: "noModels" }
     ].concat(hasQuickCleanup ? [
@@ -493,8 +503,6 @@ QtObject {
     // Quick cleanup's service: a row that is about it alone asks this.
     function isQuickCleanup(id) { return !!id && (groupOf(id) || {}).panel === "quickcleanup" }
     readonly property var _lastGroups: [
-        { id: "codex", label: "Codex dictation", icon: "terminal", speech: "codex", refinement: "", account: "",
-          panel: "codex", speechModel: "fixed", empty: "noModels" },
         { id: "servers", label: "Your server", icon: "server", speech: "endpoint", refinement: "endpoint", account: "",
           panel: "servers", speechModel: "entry", empty: "serverEmpty" },
         { id: "cliproxy", label: "CLI Proxy API", icon: "waypoints", speech: "", refinement: "", account: "cliproxy",

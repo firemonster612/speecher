@@ -1,5 +1,6 @@
 #include "core/SettingsStore.h"
 
+#include "core/ChatGptProfile.h"
 #include "core/CloudSpeechServices.h"
 #include "core/EndpointSettings.h"
 #include "core/EndpointUrl.h"
@@ -10,6 +11,7 @@
 #include "core/settings/AppsMigration.h"
 #include "core/settings/CleanupLevelMigration.h"
 #include "core/settings/ServiceOrderMigration.h"
+#include "core/settings/ServiceOrderSettingsCodec.h"
 #include "core/settings/RulesMigration.h"
 #include "core/settings/VocabularyMigration.h"
 #include "core/settings/CorrectionSettingsCodec.h"
@@ -80,6 +82,13 @@ QString failedFiles(const QString &olderFile, const QString &file)
                                                  : olderFile + QStringLiteral(" or the one at ") + file;
 }
 
+bool hasCodexLoginFile()
+{
+    const QString home = qEnvironmentVariable("CODEX_HOME");
+    const QDir codexHome(home.isEmpty() ? QDir::homePath() + QStringLiteral("/.codex") : home);
+    return QFileInfo(codexHome.filePath(QStringLiteral("auth.json"))).isFile();
+}
+
 bool couldHaveUsedCodexPlan()
 {
 #if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
@@ -87,23 +96,48 @@ bool couldHaveUsedCodexPlan()
     // saved the resolved source. Don't read another app's secrets to decide.
     return true;
 #else
-    const QString home = qEnvironmentVariable("CODEX_HOME");
-    const QDir codexHome(home.isEmpty() ? QDir::homePath() + QStringLiteral("/.codex") : home);
-    return QFileInfo(codexHome.filePath(QStringLiteral("auth.json"))).isFile();
+    return hasCodexLoginFile();
 #endif
 }
 
 void migrateOpenAiAuth(QSettings &settings, bool existingInstall)
 {
-    if (settings.contains(SettingsKeys::CodexSpeechAuthMode)) {
+    if (settings.contains(SettingsKeys::CodexSpeechAuthMode) || settings.contains(SettingsKeys::ChatGptSignIn)) {
         return;
     }
     const auto previous = openAiAuthModeFromName(settings.value(SettingsKeys::OpenAiAuthMode).toString());
     if (existingInstall && previous == OpenAiAuthMode::Auto && couldHaveUsedCodexPlan()) {
         settings.setValue(SettingsKeys::OpenAiAuthMode, openAiAuthModeName(OpenAiAuthMode::ChatGpt));
     }
-    const auto speech = previous == OpenAiAuthMode::Cliproxy ? CodexSpeechAuthMode::Cliproxy : CodexSpeechAuthMode::Codex;
-    settings.setValue(SettingsKeys::CodexSpeechAuthMode, codexSpeechAuthModeName(speech));
+}
+
+// The one ChatGPT sign-in replaces the Codex dictation one: Speecher's own
+// where it was ever used, else the sign-in Codex dictation had.
+ChatGptSignIn migratedChatGptSignIn(const QSettings &settings)
+{
+    if (ChatGptProfile::hasUsedPlan()) {
+        return ChatGptSignIn::Speecher;
+    }
+    // Before Codex dictation had a sign-in of its own, it used OpenAI's.
+    const QVariant codexDictation = settings.value(SettingsKeys::CodexSpeechAuthMode,
+                                                   settings.value(SettingsKeys::OpenAiAuthMode));
+    if (codexDictation.toString() == openAiAuthModeName(OpenAiAuthMode::Cliproxy)) {
+        return ChatGptSignIn::Cliproxy;
+    }
+    if (ServiceOrderSettingsCodec::speech(settings).order.contains(providerKey(ProviderId::Codex))
+        || hasCodexLoginFile()) {
+        return ChatGptSignIn::CodexCli;
+    }
+    return ChatGptSignIn::Speecher;
+}
+
+void migrateChatGptSignIn(QSettings &settings)
+{
+    if (settings.contains(SettingsKeys::ChatGptSignIn)) {
+        return;
+    }
+    settings.setValue(SettingsKeys::ChatGptSignIn, chatGptSignInName(migratedChatGptSignIn(settings)));
+    settings.remove(SettingsKeys::CodexSpeechAuthMode);
 }
 
 } // namespace
@@ -244,6 +278,8 @@ void migrateSavedSettings()
     migrateRecording(newSettings);
     // After the model renames, which it carries into the orders.
     migrateServiceOrder(newSettings);
+    // After the order's, as it asks whether Codex dictation was in use.
+    migrateChatGptSignIn(newSettings);
 }
 
 SettingsStore::SettingsStore(QObject *parent)

@@ -12,6 +12,7 @@ class SecretStore;
 struct AccountSettings;
 struct RefinementSettings;
 enum class OpenAiAuthMode;
+enum class ChatGptSignIn;
 
 struct OpenAiAuth {
     bool ok = false;
@@ -55,9 +56,12 @@ public:
                                 const QString &cliproxyBaseUrl = {},
                                 const QString &cliproxyApiKey = {});
 
-    // Codex dictation connects directly to ChatGPT using its own selected
-    // Codex login or local CLI Proxy API account.
-    static OpenAiAuthProvider forSpeech(const AccountSettings &accounts);
+    // The ChatGPT sign-in every ChatGPT feature uses: Speecher's own login in
+    // its helper profile, the Codex CLI's login, or a local CLI Proxy API
+    // account file.
+    static OpenAiAuthProvider forChatGptSignIn(const AccountSettings &accounts);
+    // What to do when the sign-in is missing or refused.
+    static QString signInMessage(ChatGptSignIn method);
     // Managed plan requests go through the helper, never through an HTTP credential.
     static bool usesChatGptPlan(const AccountSettings &accounts);
     // The sign-in OpenAI refinement uses with these settings; secretStore
@@ -73,6 +77,8 @@ public:
 private:
     SecretStore *m_secretStore = nullptr;
     OpenAiAuthMode m_mode;
+    // CodexOauth reads Speecher's helper profile instead of the Codex CLI's login.
+    bool m_speecherProfile = false;
     QString m_cliproxyAccount;
     QString m_cliproxyDir;
     QString m_settingsApiKey;

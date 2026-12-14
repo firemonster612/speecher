@@ -305,6 +305,7 @@ set(SPEECHER_DOMAIN_SOURCES
 set(SPEECHER_DOMAIN_HEADERS
   src/core/AppSettings.h
   src/core/BindingProcessor.h
+  src/core/ChatGptProfile.h
   src/core/bindings/BindingMatcher.h
   src/core/bindings/NoBindDirectiveParser.h
   src/core/CleanupModelCatalog.h
@@ -1827,9 +1828,10 @@ if(SPEECHER_BUILD_TESTS)
       target_link_libraries(speecher_tests PRIVATE PkgConfig::WAYLAND_SERVER PkgConfig::WAYLAND_CLIENT)
     endif()
   endif()
-  # The Models test drives the same offline browser and stdio login as the provider test.
+  # The Models test drives the same offline browser and stdio login as the
+  # provider test, and the Accounts test checks the ChatGPT sign-in with it.
   add_dependencies(speecher_tests speecher_astra_plan_tests)
-  set_property(SOURCE tests/test_quick_models.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+  set_property(SOURCE tests/test_quick_models.cpp tests/test_quick_accounts.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     SPEECHER_TEST_PLAN_HELPER="$<TARGET_FILE:speecher_astra_plan_tests>")
   set(SPEECHER_TEST_SUITES
     transcript_state

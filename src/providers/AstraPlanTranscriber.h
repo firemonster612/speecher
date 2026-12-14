@@ -30,6 +30,8 @@ private:
     void finishPreparation(std::optional<ProviderFailure> failure);
 
     ChatGptTurn *m_turn;
+    // The settings the last preparation was for, whose ChatGPT sign-in runs the attempt.
+    AccountSettings m_accounts;
     bool m_attemptActive = false;
     bool m_uploading = false;
     QString m_tier;

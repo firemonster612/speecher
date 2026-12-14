@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/AppSettings.h"
 #include "core/ProviderFailure.h"
 
 #include <QHash>
@@ -19,10 +20,12 @@ class ChatGptTurn final : public QObject {
 public:
     explicit ChatGptTurn(QObject *parent = nullptr);
 
-    // Audio preparation also checks that the signed-in account offers this model.
-    void warm(const QString &audioModel = {});
+    // Each runs with the accounts' ChatGPT sign-in; another one than the
+    // helper was opened with reopens it. Audio preparation also checks that
+    // the signed-in account offers this model.
+    void warm(const AccountSettings &accounts, const QString &audioModel = {});
     // The effort and tier use the app-server values. Empty values use its defaults.
-    void start(const QString &model, const QString &effort, const QString &tier,
+    void start(const AccountSettings &accounts, const QString &model, const QString &effort, const QString &tier,
                const QString &instructions, const QJsonArray &input);
     void cancel();
     // Includes requests waiting for the helper to start.
@@ -46,6 +49,7 @@ private:
     void handleNotification(const QString &method, const QJsonObject &params);
     void handleItem(const QString &method, const QJsonObject &params);
     void clearRequest(State next);
+    void close();
     void fail(const ProviderFailure &failure);
 
     CodexAppServer *m_server;

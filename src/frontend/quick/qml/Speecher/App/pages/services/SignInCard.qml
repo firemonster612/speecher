@@ -5,22 +5,30 @@ import Speecher.Controls
 import Speecher.Wording
 import Speecher.App
 
-// Models and Fix share each service's account controls. A speech Fix for
-// ChatGPT needs only the plan, regardless of how text cleanup is billed.
+// Models and Fix share each service's account controls. ChatGPT's one
+// sign-in serves all its models; a speech Fix for ChatGPT needs only that,
+// regardless of how text cleanup is billed.
 Loader {
     id: card
 
     required property string serviceId
     property string fixRole
     readonly property bool openAi: serviceId === "openai"
-    readonly property bool cliproxy: openAi ? fixRole !== "speech" && ModelText.openAiProxy
+    readonly property bool cliproxy: openAi ? Settings.values.chatGptSignIn === "cliproxy" || fixRole !== "speech" && ModelText.openAiProxy
                                             : Settings.values.anthropicAuthMode === Accounts.authModes.anthropic.cliproxy
     sourceComponent: openAi ? chatGpt : claude
 
     Component {
         id: chatGpt
         Card {
+            SchemaRow { rowId: "chatGptSignIn"; stacked: true }
             ChatGptAccount {}
+            SchemaRow {
+                id: chatGptAccount
+                rowId: "openAiCliproxyAccount"
+                stacked: true
+                AccountSelect { rowId: chatGptAccount.rowId; type: "codex"; width: parent.width }
+            }
             Disclosure {
                 id: billing
                 objectName: "cleanupBilling"
@@ -31,7 +39,7 @@ Loader {
                 readonly property var source: mode.spec.options.find(o => o.id === ModelText.openAiSource())
                 readonly property bool searching: [mode.rowId, key.rowId].includes(Navigation.pendingRow)
                 onSearchingChanged: if (searching) open = true
-                Component.onCompleted: open = searching || card.cliproxy || ModelText.openAiKey()
+                Component.onCompleted: open = searching || ModelText.openAiProxy || ModelText.openAiKey()
                 title: mode.spec.billing
                 help: source ? source.label : mode.spec.autoHelp
 
@@ -42,7 +50,7 @@ Loader {
                     property bool keySearched: false
                     note: (keySearched && billing.keyHidden ? spec.keyHint + " " : "")
                         + (billing.automatic ? (billing.source ? spec.autoFound.arg(billing.source.label) + " " : "") + spec.autoHelp
-                           : card.cliproxy && !Settings.values.cliproxyBaseUrl ? spec.proxyNoUrl : spec.help)
+                           : ModelText.openAiProxy && !Settings.values.cliproxyBaseUrl ? spec.proxyNoUrl : spec.help)
                     SearchLanding {
                         rowIds: billing.keyHidden ? ["openAiApiKey"] : []
                         target: mode

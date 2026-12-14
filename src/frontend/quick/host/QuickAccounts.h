@@ -60,6 +60,8 @@ class QuickAccounts final : public QObject, public HostSingleton<QuickAccounts> 
     // against: { openAi: { auto, codexOauth, codexApiKey, env, settings,
     // cliproxy }, anthropic: { oauth, cliproxy } }.
     Q_PROPERTY(QVariantMap authModes READ authModes CONSTANT)
+    // The ChatGPT sign-in's account: { available, method (as chatGptSignIn
+    // names it), signedIn, signingIn, signingOut, account, busy, error }.
     Q_PROPERTY(QVariantMap chatGpt READ chatGpt NOTIFY chatGptChanged)
 
 public:
