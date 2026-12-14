@@ -44,7 +44,6 @@ REQUIRED_FILES=(
   usr/bin/speecher
   usr/bin/tesseract
   usr/share/tessdata/eng.traineddata
-  usr/lib/libpipewire-0.3.so.0
   usr/bin/wl-copy
   usr/libexec/speecher/speecher-ydotool-setup
   usr/libexec/speecher/speecher-keywatch-setup
@@ -85,6 +84,11 @@ for required in "${REQUIRED_FILES[@]}"; do
     exit 1
   fi
 done
+# A bundled libpipewire looks for its plugins in the build system's paths.
+if compgen -G "$APPDIR/usr/lib/libpipewire-0.3.so*" >/dev/null; then
+  echo "libpipewire must come from the system, not the AppImage." >&2
+  exit 1
+fi
 # Qt 6.10 renamed the Wayland platform plugin from libqwayland-generic.so to libqwayland.so.
 if [[ ! -e "$APPDIR/usr/plugins/platforms/libqwayland.so" \
    && ! -e "$APPDIR/usr/plugins/platforms/libqwayland-generic.so" ]]; then
