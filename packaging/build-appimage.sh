@@ -182,7 +182,7 @@ if command -v tesseract >/dev/null 2>&1; then
     fi
   fi
 fi
-for notice in /usr/share/doc/{tesseract-ocr,tesseract-ocr-eng,libtesseract*,liblept*,libpipewire-0.3-0*}/copyright; do
+for notice in /usr/share/doc/{tesseract-ocr,tesseract-ocr-eng,libtesseract*,liblept*}/copyright; do
   if [[ -f "$notice" ]]; then
     install -Dm644 "$notice" "$APPDIR_PATH$notice"
   fi
@@ -192,11 +192,14 @@ mkdir -p "$APPDIR_PATH/usr/lib" "$APPDIR_PATH/usr/plugins"
 
 # The Vulkan loader belongs to the system beside its GPU drivers. Without one,
 # transcribe.cpp's Vulkan module does not load and local models use the CPU.
+# libpipewire loads its plugins from the path its build was configured with,
+# which differs between distributions, so it comes from the system too. Qt
+# Multimedia aborts the app when a bundled copy cannot create its loop.
 skip_library() {
   local name
   name="$(basename "$1")"
   case "$name" in
-    ld-linux*|linux-vdso*|libc.so*|libm.so*|libdl.so*|libpthread.so*|librt.so*|libresolv.so*|libutil.so*|libnss_*.so*|libcrypt.so*|libGL*.so*|libEGL*.so*|libOpenGL*.so*|libwayland-client.so*|libxcb.so*|libX11.so*|libfontconfig.so*|libfreetype.so*|libharfbuzz.so*|libvulkan.so*)
+    ld-linux*|linux-vdso*|libc.so*|libm.so*|libdl.so*|libpthread.so*|librt.so*|libresolv.so*|libutil.so*|libnss_*.so*|libcrypt.so*|libGL*.so*|libEGL*.so*|libOpenGL*.so*|libwayland-client.so*|libxcb.so*|libX11.so*|libfontconfig.so*|libfreetype.so*|libharfbuzz.so*|libvulkan.so*|libpipewire-0.3.so*)
       return 0
       ;;
     *)
