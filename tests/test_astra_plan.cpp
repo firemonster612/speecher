@@ -321,6 +321,10 @@ private slots:
         account->signIn();
         QVERIFY(!account->busy());
 
+        // A turn's own confirmation also keeps Automatic billing on the
+        // plan, as a headless run never checks the account.
+        QVERIFY(QFile::remove(ChatGptProfile::planMarker()));
+        accounts.openAiAuthMode = OpenAiAuthMode::ChatGpt;
         qputenv("SPEECHER_TEST_REFRESH", "1");
         OpenAiTranscriptRefiner cleanup(nullptr);
         QSignalSpy answers(&cleanup, &TranscriptRefiner::completed);
@@ -329,6 +333,7 @@ private slots:
         QTRY_COMPARE(answers.size() + errors.size(), 1);
         QVERIFY2(errors.isEmpty(), qPrintable(errors.value(0).value(0).value<ProviderFailure>().message));
         QCOMPARE(answers.first().first().toString(), QStringLiteral("    Corrected text.\n"));
+        QVERIFY(ChatGptProfile::hasUsedPlan());
 
         QVERIFY(QFile::remove(login));
         account->check(accounts);
