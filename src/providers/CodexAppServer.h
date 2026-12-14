@@ -44,6 +44,9 @@ public:
     void request(const QString &method, const QJsonObject &params);
     bool awaiting(const QString &method) const { return m_requests.key(method) != 0; }
     void ignoreReplies(const QString &method);
+    // The workspace of the tokens the helper was handed last; empty for
+    // Speecher's own sign-in.
+    QString tokenAccount() const { return m_tokens.value("chatgptAccountId").toString(); }
     void restartTimeout(int ms) { m_timeout.start(ms); }
 
 signals:
@@ -78,8 +81,6 @@ private:
     // accessToken and chatgptAccountId, as the helper takes them.
     QJsonObject m_tokens;
     QJsonObject m_initializeResult;
-    // The account the helper confirmed, as ChatGptAccount labels it.
-    QString m_account;
     // Counts stops, so a resolution that ends after one is dropped.
     quint64 m_session = 0;
     int m_nextId = 0;

@@ -211,6 +211,7 @@ void ChatGptAccount::readAccount(const QJsonObject &info)
         return;
     }
     m_label = m_signedIn ? info.value("email").toString() : QString{};
+    m_tokenAccount = m_signedIn ? m_server.tokenAccount() : QString{};
     finish((m_action == Action::Login || !managed()) && !m_signedIn ? signInMessage(method()) : QString{});
 }
 

@@ -93,9 +93,10 @@ void CodexAppServer::invalidate()
 void CodexAppServer::checkAccount()
 {
     // After `codex login` or a new proxy account, a check finds another
-    // account than the tokens this helper was handed.
+    // workspace than the tokens this helper was handed.
     const auto *account = ChatGptAccount::instance();
-    if (m_process && usesTokens() && !account->busy() && account->signedIn() && account->label() != m_account)
+    if (m_ready && usesTokens() && !account->busy() && account->signedIn() && !account->tokenAccount().isEmpty()
+        && account->tokenAccount() != tokenAccount())
         fail(ProviderFailureKind::Authentication, ChatGptAccount::signInMessage(m_accounts.chatGptSignIn));
 }
 
@@ -170,7 +171,8 @@ void CodexAppServer::answerRefresh(const QJsonValue &id, const OpenAiAuth &auth)
         if (m_process) fail(ProviderFailureKind::Authentication, *problem);
         return;
     }
-    send({{"id", id}, {"result", tokenParams(auth)}});
+    m_tokens = tokenParams(auth);
+    send({{"id", id}, {"result", m_tokens}});
 }
 
 void CodexAppServer::launch(const QString &codexHome)
@@ -342,9 +344,12 @@ void CodexAppServer::readAccount(const QJsonObject &info)
         fail(ProviderFailureKind::Authentication, ChatGptAccount::signInMessage(m_accounts.chatGptSignIn));
         return;
     }
-    // A plan request billed the plan: Automatic billing stays on it.
-    ChatGptProfile::recordPlanUse();
-    m_account = info.value("email").toString();
+    // A plan request bills the plan: Automatic billing stays on it, or the
+    // request waits until it can.
+    if (!ChatGptProfile::recordPlanUse()) {
+        fail(ProviderFailureKind::Unavailable, QStringLiteral("Could not save your ChatGPT billing choice."));
+        return;
+    }
     m_timeout.stop();
     m_ready = true;
     emit ready();

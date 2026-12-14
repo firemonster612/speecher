@@ -39,6 +39,9 @@ public:
     // The sign-in last checked.
     ChatGptSignIn method() const { return m_accounts.chatGptSignIn; }
     QString label() const { return m_label; }
+    // The workspace the Codex CLI's or CLI Proxy API's tokens are for, once
+    // checked; empty for Speecher's own sign-in.
+    QString tokenAccount() const { return m_tokenAccount; }
     QString error() const { return m_error; }
 
 signals:
@@ -65,6 +68,7 @@ private:
     bool m_signedIn = false;
     QString m_loginId;
     QString m_label;
+    QString m_tokenAccount;
     QString m_error;
 };
 

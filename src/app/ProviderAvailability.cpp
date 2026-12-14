@@ -21,8 +21,11 @@ ProviderAvailability::ProviderAvailability(const NetworkReachability &reachabili
             m_signedIn.insert(id, plan->signedIn());
             m_signInCheckFailures.insert(id, plan->error());
             // GPT Live Transcribe streams with the same sign-in. A failed
-            // check may be the helper's alone, which streaming doesn't need.
-            if (plan->signedIn()) m_signedIn.insert(providerKey(ProviderId::Codex), true);
+            // check may be the helper's alone, which streaming doesn't need;
+            // Speecher's own sign-in found missing is checked again.
+            const auto codex = providerKey(ProviderId::Codex);
+            if (plan->signedIn()) m_signedIn.insert(codex, true);
+            else if (plan->error().isEmpty()) m_signedIn.remove(codex);
         }
         emit changed();
     });
