@@ -319,7 +319,7 @@ static OpenAiAuth readCodexOauth(const CodexCredentialStorage &storage, bool ref
     const QString accessToken = tokens.value(QStringLiteral("access_token")).toString().trimmed();
     SignInExpiry::record(signIn, jwtExpiry(accessToken));
     if (accessToken.isEmpty()) {
-        return {false, {}, missing.isEmpty() ? QStringLiteral("The Codex app has no sign-in to reuse") : missing,
+        return {false, {}, missing.isEmpty() ? QStringLiteral("The Codex app has no sign-in to reuse; sign in with codex login") : missing,
                 {}, {}, {}, {}, true};
     }
     if (jwtExpired(accessToken)) {
