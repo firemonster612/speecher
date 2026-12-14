@@ -46,7 +46,7 @@ void registerProviders(ProviderRegistry &registry, SecretStore *secrets, const L
             return new ClaudeSpeechTranscriber(parent);
         });
     registry.registerSpeechProvider(
-        {providerKey(ProviderId::Codex), QStringLiteral("Codex dictation")},
+        {providerKey(ProviderId::Codex), QStringLiteral("GPT Live Transcribe")},
         [](QObject *parent) {
             return new CodexSpeechTranscriber(parent);
         });

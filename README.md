@@ -13,7 +13,7 @@
 Speecher needs one way to turn speech into text:
 
 - A ChatGPT plan with Astra access. [Sign in once in Speecher](#gpt-63-astra-for-speech) for speech and text cleanup. Desktop releases include everything you need.
-- For live text as you speak, a Claude Voice or Codex sign-in, or a local CLI Proxy API account.
+- For live text as you speak, the same ChatGPT sign-in (GPT Live Transcribe), or a Claude Voice sign-in.
 - An OpenAI API key for GPT Transcribe or GPT-6.3 Astra, or a key for another cloud speech service.
 - A Local Model, which the setup assistant downloads and which runs on your computer with no account. Release packages include local speech; a source build needs `-DSPEECHER_WITH_LOCAL_SPEECH=ON` (see [Build](#build)).
 - Your own speech server, set up on the Models page.
@@ -281,7 +281,7 @@ It takes the same `--model`, `--refine`, `--cleanup`, `--profile`, `--tone`, `--
 
 ### Talking with GPT-Live
 
-`speecher live` holds a conversation with GPT-Live, ChatGPT's voice model, signed in with the same ChatGPT login the Codex CLI and ChatGPT app make, which the `codex` speech provider uses too. No API key is involved. The caller is an audio file, played at the pace it was spoken, or raw 16-bit mono PCM streamed on stdin (`-`, at `--rate`, default 24000 Hz). It is meant for scripts, such as a voice gateway that answers calls: without `--json` it prints a `user: …` and an `assistant: …` line for each turn, and with `--json` one JSON object a line for each event:
+`speecher live` holds a conversation with GPT-Live, ChatGPT's voice model, signed in with the ChatGPT sign-in chosen on Models, as GPT Live Transcribe is. No API key is involved. The caller is an audio file, played at the pace it was spoken, or raw 16-bit mono PCM streamed on stdin (`-`, at `--rate`, default 24000 Hz). It is meant for scripts, such as a voice gateway that answers calls: without `--json` it prints a `user: …` and an `assistant: …` line for each turn, and with `--json` one JSON object a line for each event:
 
 ```sh
 speecher live --instructions "Answer in one short sentence." --audio-out reply.wav question.wav
@@ -371,11 +371,17 @@ On Windows, uninstall Speecher from **Settings > Apps > Installed apps**.
 
 Sign in to Claude or ChatGPT, add a cloud speech service's API key, or set up a Local Model or your own server, in its panel on the Models page, then pick the model to use there. The cloud speech services are AssemblyAI, Azure OpenAI, Azure Speech, Cohere, Deepgram, DeepInfra, ElevenLabs, Google Gemini, Groq, Mistral, OpenAI API, OpenRouter, Speechmatics, Together AI and xAI; Speecher tries each job's order first to last. The setup assistant reads the same provider registry, so newly registered transcription services appear in both places without separate wizard changes.
 
-For [GPT-6.3 Astra](#gpt-63-astra-for-speech) and plan text cleanup, sign in once under **Models → ChatGPT**. The following instructions apply only to **Codex dictation**, an optional streaming service.
+ChatGPT has one sign-in, under **Models → ChatGPT → Sign in with**, for all its models: [GPT-6.3 Astra](#gpt-63-astra-for-speech), **GPT Live Transcribe**, plan text cleanup and `speecher live`. Choose how Speecher signs in:
 
-Codex dictation streams phrases as you pause. Speecher labels this **GPT Live Transcribe**. With **Transcribe again for accuracy** enabled, it also sends the complete dictation to **GPT Transcribe** when you stop. Under **Models → Speech to text → Codex dictation**, choose **Codex** for your existing Codex sign-in or **CLI Proxy API** for a local account. This choice also applies to `speecher live`. ChatGPT text cleanup has its own billing setting.
+- **Your browser**: Speecher keeps its own sign-in. Choose **Continue with ChatGPT** and finish in the browser.
+- **Codex CLI**: Speecher uses the login from `codex login` and renews it as the Codex CLI does.
+- **CLI Proxy API**: Speecher uses a local CLI Proxy API account file, chosen under **Account**.
 
-Speecher reads `auth.json` inside `CODEX_HOME`, or `~/.codex` when unset. If the
+For the Codex CLI and CLI Proxy API, Speecher passes the access token to its private Codex helper for Astra and plan cleanup. The helper keeps no copy. Codex marks this way of signing in as experimental, so a future helper version may change it. Text cleanup billing is a separate setting.
+
+GPT Live Transcribe streams phrases as you pause. With **Transcribe again for accuracy** enabled, it also sends the complete dictation to **GPT Transcribe** when you stop.
+
+With the Codex CLI, Speecher reads `auth.json` inside `CODEX_HOME`, or `~/.codex` when unset. If the
 file is absent, it reads Codex's native login from macOS Keychain or Windows
 Credential Manager. An unreadable or malformed file does not select the native
 login. This file-first policy is independent of Codex's `cli_auth_credentials_store`
@@ -451,7 +457,7 @@ Technical text is preserved more literally. Commands, paths, URLs, environment v
 
 In **Models → Speech to text**, find **GPT-6.3 Astra** under **ChatGPT**.
 
-- **ChatGPT plan** — Choose **Sign in and use** and finish in the browser. Astra becomes your first speech model. If you already signed in for text cleanup, choose **Use**. Desktop releases include OpenAI’s [Codex app server](https://developers.openai.com/codex/app-server/#auth), so you can use both features without installing Codex. Both Standard and Fast count against your plan allowance.
+- **ChatGPT plan** — Choose **Sign in and use** and finish in the browser, or [sign in with the Codex CLI or CLI Proxy API](#transcription). Astra becomes your first speech model. If ChatGPT is already signed in, choose **Use**. Desktop releases include OpenAI’s [Codex app server](https://developers.openai.com/codex/app-server/#auth), so you can use both features without installing Codex. Both Standard and Fast count against your plan allowance.
 - **OpenAI API** — For separate API billing, choose **More speech services → Add a service → OpenAI API**. Enter your key and choose **GPT-6.3 Astra**. Fast costs twice the Standard rate.
 
 Astra returns text after you stop speaking. With cleanup enabled, it applies the writing profile in the transcription request. With cleanup off, it transcribes the original speech. Selection edits keep a separate step for reviewing changes. For files, choose `--raw` for the original words. One-pass cleanup produces only the finished text.
@@ -466,10 +472,10 @@ speecher transcribe --model chatgpt-astra --refine openai --cleanup medium --std
 
 ### Text cleanup
 
-- **ChatGPT plan** — Under **Models → Cleanup → ChatGPT**, choose a model to clean up text from other speech services. The same account covers Astra speech. To sign in without changing models, open **ChatGPT** and choose **Continue with ChatGPT**.
-- **OpenAI API key** — Before you set up ChatGPT, **Automatic** looks for `OPENAI_API_KEY` and then the key saved in Speecher. Once you sign in, Automatic stays on your plan, even if you sign out. On upgrade, Speecher asks you to sign in again if Automatic could have used a Codex login. This applies to macOS and Windows, where logins can survive in the system credential store, and to Linux when a Codex login file exists. If you used a key with Automatic, choose its source under **Text cleanup billing**. Explicit key and proxy choices stay in place.
+- **ChatGPT plan** — Under **Models → Cleanup → ChatGPT**, choose a model to clean up text from other speech services. The same sign-in covers ChatGPT's speech models. To sign in without changing models, open **ChatGPT** and choose **Continue with ChatGPT**.
+- **OpenAI API key** — Before you set up ChatGPT, **Automatic** looks for `OPENAI_API_KEY` and then the key saved in Speecher. Once ChatGPT signs in by any method, Automatic stays on your plan, even if you sign out. On upgrade, Speecher asks you to sign in again if Automatic could have used a Codex login. This applies to macOS and Windows, where logins can survive in the system credential store, and to Linux when a Codex login file exists. If you used a key with Automatic, choose its source under **Text cleanup billing**. Explicit key and proxy choices stay in place.
 - **Claude Code** — Install Claude Code and sign in there. Speecher starts the CLI while you speak and passes one transcript over standard input. Tools, slash commands and session persistence are disabled. The CLI handles its own authentication. See [Anthropic's terms for using Claude Code](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use). Claude Voice continues to use its existing speech credentials.
-- **CLI Proxy API** — Cleanup through a configured server uses its URL and server key. Local account files are for speech only. Without a server, ChatGPT cleanup uses Speecher's own sign-in and Claude cleanup requires switching to Claude Code or configuring a server.
+- **CLI Proxy API** — Cleanup through a configured server uses its URL and server key. Without a server, ChatGPT cleanup uses the ChatGPT sign-in and Claude cleanup requires switching to Claude Code or configuring a server.
 
 GPT-6.3 Astra text cleanup starts at Low effort. A saved Ultrafast preference uses Fast on Astra. Text cleanup through a public API key runs at Standard speed. The default text model remains GPT-6 Luna.
 

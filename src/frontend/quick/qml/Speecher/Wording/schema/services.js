@@ -4,15 +4,15 @@
 // Claude, what This computer runs, and Your servers. Models' orders put
 // these services in order and choose each one's model; the sign-in, the
 // runner and the servers live in the panels, once. Local CLI Proxy API
-// accounts are chosen in their speech service's card.
+// accounts are chosen in their service's card.
 var rows = [
     { id: "openAiAuthMode", page: "models", view: "refinement", panel: "chatgpt", section: "ChatGPT", kind: "choice", control: "select",
       label: "Text cleanup source",
       help: "OpenAI bills API keys separately from ChatGPT.",
       plan: "ChatGPT plan",
       account: "Account",
-      shared: "One sign-in for Astra speech and text cleanup on your plan.",
-      speechOnly: "For Astra speech. Text cleanup uses your chosen API key or proxy.",
+      shared: "One sign-in for speech and text cleanup on your plan.",
+      speechOnly: "For speech. Text cleanup uses your chosen API key or proxy.",
       unavailable: "ChatGPT sign-in is unavailable in this build.",
       continueWith: "Continue with ChatGPT",
       signOut: "Sign out",
@@ -36,15 +36,16 @@ var rows = [
     { id: "openAiApiKey", page: "models", view: "refinement", panel: "chatgpt", section: "ChatGPT", kind: "secret",
       label: "OpenAI API key", help: "Stored in the system keychain when there is one.",
       placeholder: "sk-…", keywords: "openai key secret token" },
-    { id: "chatGptSignIn", page: "models", view: "speech", panel: "codex", section: "Codex dictation", kind: "choice",
-      label: "Sign in with", help: "Choose CLI Proxy API to use a local account file.",
-      keywords: "codex dictation streaming sign in source cli proxy",
-      options: [{ id: "speecher", label: "Sign in with Speecher" }, { id: "codex", label: "Codex CLI" },
-                { id: "cliproxy", label: "CLI Proxy API" }] },
-    { id: "openAiCliproxyAccount", page: "models", view: "speech", panel: "codex", section: "Codex dictation", kind: "custom",
-      label: "Codex dictation account", help: "The local CLI Proxy API account for streaming.",
+    { id: "chatGptSignIn", page: "models", panel: "chatgpt", section: "ChatGPT", kind: "choice", control: "select",
+      label: "Sign in with", help: "Every ChatGPT model uses this sign-in.",
+      keywords: "chatgpt codex cli login sign in source streaming dictation cli proxy",
+      options: [{ id: "speecher", label: "Your browser", help: "Speecher keeps its own sign-in." },
+                { id: "codex", label: "Codex CLI", help: "Uses the sign-in from codex login." },
+                { id: "cliproxy", label: "CLI Proxy API", help: "Uses a local account file." }] },
+    { id: "openAiCliproxyAccount", page: "models", panel: "chatgpt", section: "ChatGPT", kind: "custom",
+      label: "Account", help: "The local CLI Proxy API account ChatGPT signs in with.",
       hiddenWhen: { id: "chatGptSignIn", notEquals: "cliproxy" },
-      keywords: "codex cli proxy account" },
+      keywords: "chatgpt codex cli proxy account" },
 
     { id: "anthropicAuthMode", page: "models", panel: "claude", section: "Claude", kind: "choice", control: "select",
       label: "Sign in with",
@@ -65,7 +66,7 @@ var rows = [
       placeholder: "Detected automatically",
       keywords: "cli proxy api oauth folder path files auth dir" },
     { id: "cliproxyBaseUrl", page: "models", panel: "cliproxy", section: "CLI Proxy API", kind: "text",
-      label: "Server URL", help: "Optional. Cleanup goes through this server instead of the account files on this computer. Codex dictation and Claude Voice use local account files.",
+      label: "Server URL", help: "Optional. Cleanup goes through this server instead of the account files on this computer. ChatGPT and Claude Voice can use local account files instead.",
       placeholder: "https://…",
       keywords: "cli proxy api endpoint host address base url remote" },
     { id: "cliproxyApiKey", page: "models", panel: "cliproxy", section: "CLI Proxy API", kind: "secret",

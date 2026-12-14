@@ -235,7 +235,7 @@ private slots:
         QSignalSpy changed(&models, &QuickModels::changed);
 
         QVariantMap codex = entry(models.speechServices(), QStringLiteral("codex"));
-        QCOMPARE(codex.value(QStringLiteral("label")).toString(), QStringLiteral("Codex dictation"));
+        QCOMPARE(codex.value(QStringLiteral("label")).toString(), QStringLiteral("GPT Live Transcribe"));
         QCOMPARE(codex.value(QStringLiteral("state")).toString(), QStringLiteral("unknown"));
         QVERIFY(codex.value(QStringLiteral("problem")).toString().isEmpty());
         const QVariantMap endpoint = entry(models.speechServices(), QStringLiteral("endpoint"));
