@@ -5,6 +5,7 @@
 #include "core/EndpointUrl.h"
 
 #include "core/SecretStore.h"
+#include "providers/ChatGptAccount.h"
 #include "providers/CliProxyCredentials.h"
 #include "providers/CodexCredentialStorage.h"
 #include "providers/OauthTokenRequest.h"
@@ -149,7 +150,6 @@ static bool jwtExpired(const QString &jwt)
 // and Speecher's own in its helper profile.
 static const QString codexSignIn = QStringLiteral("codex");
 static const QString speecherSignIn = QStringLiteral("speecher");
-static const QString speecherSignInMissing = QStringLiteral("Sign in to ChatGPT on Models.");
 
 static QString cliproxySignIn(const QString &directory, const QString &account)
 {
@@ -346,9 +346,9 @@ OpenAiAuth OpenAiAuthProvider::resolve(bool refreshExpired) const
     if (m_mode == OpenAiAuthMode::CodexOauth && m_speecherProfile) {
         const QString profile = ChatGptProfile::path();
         if (profile.isEmpty()) {
-            return {false, {}, speecherSignInMissing, {}, {}, {}, {}, true};
+            return {false, {}, ChatGptAccount::signInMessage(), {}, {}, {}, {}, true};
         }
-        return readCodexOauth(CodexCredentialStorage{profile}, refreshExpired, speecherSignIn, speecherSignInMissing);
+        return readCodexOauth(CodexCredentialStorage{profile}, refreshExpired, speecherSignIn, ChatGptAccount::signInMessage());
     }
     if (m_mode == OpenAiAuthMode::CodexOauth) {
         return readCodexOauth(CodexCredentialStorage{}, refreshExpired);

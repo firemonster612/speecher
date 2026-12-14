@@ -1,5 +1,6 @@
 #include "providers/CodexSpeechTranscriber.h"
 
+#include "providers/ChatGptAccount.h"
 #include "providers/CodexDictationClient.h"
 #include "providers/OpenAiAuthProvider.h"
 #include "providers/PcmWav.h"
@@ -48,7 +49,7 @@ std::optional<ProviderFailure> prepareCodex(const AccountSettings &accounts, QSt
     // A CLI Proxy API account's error says which account, and Speecher's own
     // says to sign in on Models; the Codex CLI's needs saying where to sign in.
     const QString message = accounts.chatGptSignIn == ChatGptSignIn::CodexCli
-        ? QStringLiteral("%1. Sign in with `codex login`, then check again.").arg(auth.status)
+        ? auth.status + QStringLiteral(". ") + ChatGptAccount::signInMessage(ChatGptSignIn::CodexCli)
         : auth.status;
     return ProviderFailure{auth.kind, message, auth.httpStatus};
 }

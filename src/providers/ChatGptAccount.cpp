@@ -30,7 +30,7 @@ ChatGptAccount::ChatGptAccount(QObject *parent) : QObject(parent)
         } else if (failure.kind == ProviderFailureKind::Authentication) {
             m_signedIn = false;
             m_label.clear();
-            finish(signInMessage(method()));
+            finish(failure.message);
         } else {
             finish(failure.message);
         }

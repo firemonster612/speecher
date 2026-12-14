@@ -1398,7 +1398,7 @@ private slots:
         QVERIFY(QFile::remove(profile + QStringLiteral("/auth.json")));
         const OpenAiAuth signedOut = OpenAiAuthProvider::forChatGptSignIn(accounts).resolve();
         QVERIFY(!signedOut.ok);
-        QCOMPARE(signedOut.status, QStringLiteral("Sign in to ChatGPT on Models."));
+        QCOMPARE(signedOut.status, QStringLiteral("Sign in to ChatGPT on Models to use your plan."));
     }
 
     // Whether a sign-in is due to renew is read where it is prepared, on the

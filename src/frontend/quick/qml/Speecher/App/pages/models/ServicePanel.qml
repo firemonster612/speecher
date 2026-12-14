@@ -132,7 +132,7 @@ Column {
             }
             // GPT Live Transcribe's second pass.
             Reveal {
-                open: ModelText.groupServices(panel.info, "speech").includes("codex")
+                open: panel.groupId === "chatgpt"
                 Section { SchemaRow { rowId: "codexFinalRetranscribe" } }
             }
         }

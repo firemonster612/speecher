@@ -34,9 +34,11 @@ public:
 
     static bool available();
     // Opens the helper for turns and emits ready once ChatGPT is signed in
-    // with the accounts' sign-in. Stop a helper open with another sign-in
-    // first.
+    // with the accounts' sign-in. A helper already open keeps its own:
+    // compare accounts() and stop it first to change it.
     void start(const AccountSettings &accounts);
+    // The sign-in the helper opens or opened with.
+    const AccountSettings &accounts() const { return m_accounts; }
     // Opens the helper with the accounts' sign-in and forwards every reply,
     // starting with initialize.
     void open(const AccountSettings &accounts);

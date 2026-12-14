@@ -286,7 +286,7 @@ private slots:
         QVERIFY(!account->signedIn());
         QVERIFY(account->error().isEmpty());
         QVERIFY(OpenAiAuthProvider::usesChatGptPlan({}));
-        QCOMPARE(OpenAiAuthProvider::forChatGptSignIn({}).resolve().status, QStringLiteral("Sign in to ChatGPT on Models."));
+        QCOMPARE(OpenAiAuthProvider::forChatGptSignIn({}).resolve().status, ChatGptAccount::signInMessage());
         cleanup.refine("signed out", {}, {}, {}, {});
         QTRY_COMPARE(errors.size(), 2);
         QCOMPARE(errors.last().first().value<ProviderFailure>().kind, ProviderFailureKind::Authentication);
@@ -339,7 +339,8 @@ private slots:
         account->check(accounts);
         QTRY_VERIFY(!account->busy());
         QVERIFY(!account->signedIn());
-        QCOMPARE(account->error(), ChatGptAccount::signInMessage(ChatGptSignIn::CodexCli));
+        // The reader's own reason, which says where to sign in.
+        QVERIFY2(account->error().contains(QStringLiteral("codex login")), qPrintable(account->error()));
     }
 
     void cleanupTestCase()

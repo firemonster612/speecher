@@ -109,9 +109,6 @@ void migrateOpenAiAuth(QSettings &settings, bool existingInstall)
     if (existingInstall && previous == OpenAiAuthMode::Auto && couldHaveUsedCodexPlan()) {
         settings.setValue(SettingsKeys::OpenAiAuthMode, openAiAuthModeName(OpenAiAuthMode::ChatGpt));
     }
-    if (previous == OpenAiAuthMode::Cliproxy) {
-        settings.setValue(SettingsKeys::CodexSpeechAuthMode, QStringLiteral("cliproxy"));
-    }
 }
 
 // The one ChatGPT sign-in replaces the Codex dictation one: Speecher's own
@@ -121,7 +118,10 @@ ChatGptSignIn migratedChatGptSignIn(const QSettings &settings)
     if (ChatGptProfile::hasUsedPlan()) {
         return ChatGptSignIn::Speecher;
     }
-    if (settings.value(SettingsKeys::CodexSpeechAuthMode).toString() == QStringLiteral("cliproxy")) {
+    // Before Codex dictation had a sign-in of its own, it used OpenAI's.
+    const QVariant codexDictation = settings.value(SettingsKeys::CodexSpeechAuthMode,
+                                                   settings.value(SettingsKeys::OpenAiAuthMode));
+    if (codexDictation.toString() == openAiAuthModeName(OpenAiAuthMode::Cliproxy)) {
         return ChatGptSignIn::Cliproxy;
     }
     if (ServiceOrderSettingsCodec::speech(settings).order.contains(providerKey(ProviderId::Codex))

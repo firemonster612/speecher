@@ -53,8 +53,6 @@ private:
     void fail(const ProviderFailure &failure);
 
     CodexAppServer *m_server;
-    // The sign-in the helper was last started with.
-    AccountSettings m_accounts;
     QTimer m_timeout;
     State m_state = State::Idle;
     bool m_sentOutput = false;

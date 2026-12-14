@@ -37,7 +37,7 @@ public:
     // leaves its failure instead. A provider already being checked is left
     // to that check.
     void checkSpeechSignIns(ProviderRegistry &registry, const AppSettings &settings);
-    // Clears what the old ChatGPT sign-in gave Codex and Astra dictation and
+    // Clears what the old ChatGPT sign-in gave GPT Live Transcribe and Astra and
     // checks the new one for both, superseding any check of the old.
     void recheckChatGptSignIn(ProviderRegistry &registry, const AppSettings &settings);
     // Whether that check runs for a provider, and why its last one couldn't

@@ -68,7 +68,8 @@ bool CodexAppServer::available()
 
 void CodexAppServer::start(const AccountSettings &accounts)
 {
-    m_accounts = accounts;
+    // An open helper keeps the sign-in it opened with.
+    if (!m_process && !m_opening) m_accounts = accounts;
     auto *account = ChatGptAccount::instance();
     if (!usesTokens() && account->signingOut()) {
         fail(ProviderFailureKind::Authentication, ChatGptAccount::signInMessage());

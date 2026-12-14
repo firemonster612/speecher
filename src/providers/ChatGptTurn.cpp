@@ -57,7 +57,7 @@ ChatGptTurn::ChatGptTurn(QObject *parent)
     });
     connect(m_server, &CodexAppServer::requestRejected, this, [this](const QJsonObject &error) {
         if (retryStandard(error)) return;
-        fail(turnFailure(error, QStringLiteral("ChatGPT rejected the request."), m_accounts.chatGptSignIn));
+        fail(turnFailure(error, QStringLiteral("ChatGPT rejected the request."), m_server->accounts().chatGptSignIn));
     });
     connect(m_server, &CodexAppServer::reply, this, &ChatGptTurn::handleReply);
     connect(m_server, &CodexAppServer::notification, this, &ChatGptTurn::handleNotification);
@@ -91,13 +91,12 @@ void ChatGptTurn::checkAudioModel(const QString &cursor)
 
 void ChatGptTurn::warm(const AccountSettings &accounts, const QString &audioModel)
 {
-    if (!sameChatGptSignIn(accounts, m_accounts) && (m_state == State::Warming || m_state == State::Ready)) close();
-    m_accounts = accounts;
+    if ((m_state == State::Warming || m_state == State::Ready) && !sameChatGptSignIn(accounts, m_server->accounts())) close();
     switch (m_state) {
     case State::Idle:
         m_audioModel = audioModel;
         m_state = State::Warming;
-        m_server->start(m_accounts);
+        m_server->start(accounts);
         return;
     case State::Warming:
     case State::WaitingForServer:
@@ -113,10 +112,10 @@ void ChatGptTurn::warm(const AccountSettings &accounts, const QString &audioMode
 void ChatGptTurn::start(const AccountSettings &accounts, const QString &model, const QString &effort,
                         const QString &tier, const QString &instructions, const QJsonArray &input)
 {
-    if (m_state == State::StartingThread || m_state == State::RunningTurn || !sameChatGptSignIn(accounts, m_accounts)) {
+    if (m_state == State::StartingThread || m_state == State::RunningTurn
+        || (m_state != State::Idle && !sameChatGptSignIn(accounts, m_server->accounts()))) {
         close();
     }
-    m_accounts = accounts;
 
     m_hasAudio = std::any_of(input.cbegin(), input.cend(), [](const QJsonValue &item) {
         return item.toObject().value(QStringLiteral("type")).toString() == QStringLiteral("audio");
@@ -143,7 +142,7 @@ void ChatGptTurn::start(const AccountSettings &accounts, const QString &model, c
     } else {
         const bool startServer = m_state == State::Idle;
         m_state = State::WaitingForServer;
-        if (startServer) m_server->start(m_accounts);
+        if (startServer) m_server->start(accounts);
     }
 }
 
@@ -245,7 +244,7 @@ void ChatGptTurn::handleNotification(const QString &method, const QJsonObject &p
         clearRequest(State::Ready);
         if (!success) {
             emit failed(turnFailure(error, QStringLiteral("ChatGPT did not finish the request."),
-                                    m_accounts.chatGptSignIn));
+                                    m_server->accounts().chatGptSignIn));
         } else if (text.trimmed().isEmpty()) {
             emit failed({ProviderFailureKind::InvalidResult, QStringLiteral("ChatGPT returned no final answer.")});
         } else {
@@ -264,7 +263,7 @@ void ChatGptTurn::handleNotification(const QString &method, const QJsonObject &p
         const auto error = params.value(QStringLiteral("error")).toObject();
         if (!params.value(QStringLiteral("willRetry")).toBool() && !retryStandard(error)) {
             fail(turnFailure(error, QStringLiteral("ChatGPT could not complete the request."),
-                             m_accounts.chatGptSignIn));
+                             m_server->accounts().chatGptSignIn));
         }
     } else if (method == QStringLiteral("item/agentMessage/delta") && !m_turnId.isEmpty()
                && m_itemPhases.value(params.value(QStringLiteral("itemId")).toString()) == finalAnswer) {

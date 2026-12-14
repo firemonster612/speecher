@@ -159,7 +159,7 @@ SignInCheck check(SignInService service, const AppSettings &settings, SecretStor
     return {};
 }
 
-// Renews the expired accounts chosen for Codex dictation and Claude Voice.
+// Renews the expired accounts chosen for GPT Live Transcribe and Claude Voice.
 // Returns the first renewal error, if any.
 QString renewCliproxyAccounts(const AppSettings &settings)
 {

@@ -110,7 +110,9 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   help, `searchEntries` what search finds on the page, the cloud panel's
   lookups and words, and the page's words, which ModelChoice's toasts share.
   `ModelText.groups` is the one table of the page's services: each group's
-  service in each job, its sign-in, its `panel` (which panel and Fix sheet
+  service in each job (ChatGPT has a second speech service, GPT Live
+  Transcribe, in `moreSpeech`; `groupServices(group, role)` lists them all),
+  its sign-in, its `panel` (which panel and Fix sheet
   part it has) and where its speech model is kept. `groupOf(id)` and
   `cardOf(id)` read it, an id no group holds has none (never another
   group's name), and `modelSource(role, id)` (`fixed`, `localModel` or
