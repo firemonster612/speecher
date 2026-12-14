@@ -73,6 +73,11 @@ void ChatGptAccount::check(const AccountSettings &accounts)
 {
     const bool changed = !sameChatGptSignIn(accounts, m_accounts);
     m_accounts = accounts;
+    if (changed) {
+        // The last account belongs to the last sign-in.
+        m_signedIn = false;
+        m_label.clear();
+    }
     if (busy() && !changed) return;
     if (signingOut()) {
         m_recheck = true;
@@ -199,15 +204,11 @@ void ChatGptAccount::readAccount(const QJsonObject &info)
     // Only a confirmed account selects the plan in Automatic mode. Keep
     // this selection after logout so billing cannot silently switch to a key.
     m_signedIn = info.value("type").toString() == "chatgpt";
-    if (m_signedIn && !ChatGptProfile::hasUsedPlan()) {
-        QDir().mkpath(ChatGptProfile::path());
-        QFile marker(ChatGptProfile::planMarker());
-        if (!marker.open(QIODevice::WriteOnly | QIODevice::NewOnly) && !ChatGptProfile::hasUsedPlan()) {
-            m_signedIn = false;
-            m_label.clear();
-            finish(QStringLiteral("Could not save your ChatGPT billing choice."));
-            return;
-        }
+    if (m_signedIn && !ChatGptProfile::recordPlanUse()) {
+        m_signedIn = false;
+        m_label.clear();
+        finish(QStringLiteral("Could not save your ChatGPT billing choice."));
+        return;
     }
     m_label = m_signedIn ? info.value("email").toString() : QString{};
     finish((m_action == Action::Login || !managed()) && !m_signedIn ? signInMessage(method()) : QString{});

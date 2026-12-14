@@ -39,7 +39,7 @@ Loader {
                 readonly property var source: mode.spec.options.find(o => o.id === ModelText.openAiSource())
                 readonly property bool searching: [mode.rowId, key.rowId].includes(Navigation.pendingRow)
                 onSearchingChanged: if (searching) open = true
-                Component.onCompleted: open = searching || card.cliproxy || ModelText.openAiKey()
+                Component.onCompleted: open = searching || ModelText.openAiProxy || ModelText.openAiKey()
                 title: mode.spec.billing
                 help: source ? source.label : mode.spec.autoHelp
 
@@ -50,7 +50,7 @@ Loader {
                     property bool keySearched: false
                     note: (keySearched && billing.keyHidden ? spec.keyHint + " " : "")
                         + (billing.automatic ? (billing.source ? spec.autoFound.arg(billing.source.label) + " " : "") + spec.autoHelp
-                           : card.cliproxy && !Settings.values.cliproxyBaseUrl ? spec.proxyNoUrl : spec.help)
+                           : ModelText.openAiProxy && !Settings.values.cliproxyBaseUrl ? spec.proxyNoUrl : spec.help)
                     SearchLanding {
                         rowIds: billing.keyHidden ? ["openAiApiKey"] : []
                         target: mode

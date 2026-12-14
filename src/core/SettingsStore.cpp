@@ -266,7 +266,6 @@ void migrateSavedSettings()
         qWarning().noquote() << error;
     }
     migrateOpenAiAuth(newSettings, existingInstall);
-    migrateChatGptSignIn(newSettings);
     migrateRefinementModels(newSettings);
     // Apps first: their paste rules deliver as they did under the output
     // settings migrateDeliverySteps removes.
@@ -279,6 +278,8 @@ void migrateSavedSettings()
     migrateRecording(newSettings);
     // After the model renames, which it carries into the orders.
     migrateServiceOrder(newSettings);
+    // After the order's, as it asks whether Codex dictation was in use.
+    migrateChatGptSignIn(newSettings);
 }
 
 SettingsStore::SettingsStore(QObject *parent)

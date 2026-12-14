@@ -4,6 +4,8 @@
 // helper keeps the browser login in, and the marker a confirmed sign-in
 // leaves there.
 
+#include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QStandardPaths>
 #include <QString>
@@ -28,6 +30,15 @@ inline QString planMarker()
 inline bool hasUsedPlan()
 {
     return QFileInfo(planMarker()).isFile();
+}
+
+// Leaves the marker; whether it is there now.
+inline bool recordPlanUse()
+{
+    if (hasUsedPlan()) return true;
+    QDir().mkpath(path());
+    QFile marker(planMarker());
+    return marker.open(QIODevice::WriteOnly | QIODevice::NewOnly) || hasUsedPlan();
 }
 
 } // namespace speecher::ChatGptProfile

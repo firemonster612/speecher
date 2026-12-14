@@ -78,6 +78,7 @@ void CodexAppServer::start(const AccountSettings &accounts)
         emit ready();
     } else if (!m_process && !m_opening) {
         connect(account, &ChatGptAccount::sessionEnding, this, &CodexAppServer::invalidate, Qt::UniqueConnection);
+        connect(account, &ChatGptAccount::accountChanged, this, &CodexAppServer::checkAccount, Qt::UniqueConnection);
         m_forTurns = true;
         if (usesTokens() || QFileInfo::exists(ChatGptProfile::path())) open(accounts);
         else readAccount({});
@@ -87,6 +88,15 @@ void CodexAppServer::start(const AccountSettings &accounts)
 void CodexAppServer::invalidate()
 {
     if (m_process && !usesTokens()) fail(ProviderFailureKind::Authentication, ChatGptAccount::signInMessage());
+}
+
+void CodexAppServer::checkAccount()
+{
+    // After `codex login` or a new proxy account, a check finds another
+    // account than the tokens this helper was handed.
+    const auto *account = ChatGptAccount::instance();
+    if (m_process && usesTokens() && !account->busy() && account->signedIn() && account->label() != m_account)
+        fail(ProviderFailureKind::Authentication, ChatGptAccount::signInMessage(m_accounts.chatGptSignIn));
 }
 
 void CodexAppServer::open(const AccountSettings &accounts)
@@ -332,6 +342,9 @@ void CodexAppServer::readAccount(const QJsonObject &info)
         fail(ProviderFailureKind::Authentication, ChatGptAccount::signInMessage(m_accounts.chatGptSignIn));
         return;
     }
+    // A plan request billed the plan: Automatic billing stays on it.
+    ChatGptProfile::recordPlanUse();
+    m_account = info.value("email").toString();
     m_timeout.stop();
     m_ready = true;
     emit ready();

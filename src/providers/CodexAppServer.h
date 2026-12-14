@@ -62,6 +62,7 @@ private:
     void answerRefresh(const QJsonValue &id, const OpenAiAuth &auth);
     void initialized(const QJsonObject &result);
     void invalidate();
+    void checkAccount();
     void send(const QJsonObject &message);
     void receive(const QJsonObject &message);
     void readAccount(const QJsonObject &account);
@@ -77,6 +78,8 @@ private:
     // accessToken and chatgptAccountId, as the helper takes them.
     QJsonObject m_tokens;
     QJsonObject m_initializeResult;
+    // The account the helper confirmed, as ChatGptAccount labels it.
+    QString m_account;
     // Counts stops, so a resolution that ends after one is dropped.
     quint64 m_session = 0;
     int m_nextId = 0;

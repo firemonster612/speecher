@@ -559,18 +559,23 @@ private slots:
     void chatGptSignInUpgrade_data()
     {
         QTest::addColumn<QString>("codexDictation");
-        QTest::addColumn<bool>("codexInOrder");
+        // Where the speech order names Codex dictation: "order", the legacy
+        // stt/provider key, or nowhere.
+        QTest::addColumn<QString>("codexInOrder");
         QTest::addColumn<bool>("planUsed");
         QTest::addColumn<bool>("codexLogin");
         QTest::addColumn<ChatGptSignIn>("signIn");
         const QString codex = QStringLiteral("codex");
         const QString cliproxy = QStringLiteral("cliproxy");
-        QTest::newRow("Speecher's sign-in was used") << cliproxy << true << true << true << ChatGptSignIn::Speecher;
-        QTest::newRow("Codex dictation used CLI Proxy API") << cliproxy << true << false << true
+        const QString order = QStringLiteral("order");
+        QTest::newRow("Speecher's sign-in was used") << cliproxy << order << true << true << ChatGptSignIn::Speecher;
+        QTest::newRow("Codex dictation used CLI Proxy API") << cliproxy << order << false << true
                                                             << ChatGptSignIn::Cliproxy;
-        QTest::newRow("Codex dictation in the order") << codex << true << false << false << ChatGptSignIn::CodexCli;
-        QTest::newRow("Codex CLI login") << codex << false << false << true << ChatGptSignIn::CodexCli;
-        QTest::newRow("none of these") << codex << false << false << false << ChatGptSignIn::Speecher;
+        QTest::newRow("Codex dictation in the order") << codex << order << false << false << ChatGptSignIn::CodexCli;
+        QTest::newRow("Codex dictation, before orders") << codex << QStringLiteral("legacy") << false << false
+                                                        << ChatGptSignIn::CodexCli;
+        QTest::newRow("Codex CLI login") << codex << QString() << false << true << ChatGptSignIn::CodexCli;
+        QTest::newRow("none of these") << codex << QString() << false << false << ChatGptSignIn::Speecher;
     }
 
     // The one ChatGPT sign-in an upgrade starts with, from the Codex
@@ -578,7 +583,7 @@ private slots:
     void chatGptSignInUpgrade()
     {
         QFETCH(QString, codexDictation);
-        QFETCH(bool, codexInOrder);
+        QFETCH(QString, codexInOrder);
         QFETCH(bool, planUsed);
         QFETCH(bool, codexLogin);
         QFETCH(ChatGptSignIn, signIn);
@@ -602,8 +607,10 @@ private slots:
             store.raw().clear();
             store.raw().setValue(SettingsKeys::OpenAiAuthMode, QStringLiteral("api_key_env"));
             store.raw().setValue(SettingsKeys::CodexSpeechAuthMode, codexDictation);
-            if (codexInOrder) {
+            if (codexInOrder == QStringLiteral("order")) {
                 store.raw().setValue(SettingsKeys::SpeechServices, QByteArray(R"({"order":["claude","codex"]})"));
+            } else if (codexInOrder == QStringLiteral("legacy")) {
+                store.raw().setValue(SettingsKeys::SpeechProvider, QStringLiteral("codex"));
             }
             store.raw().sync();
         }
