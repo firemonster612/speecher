@@ -1,7 +1,7 @@
 #include "providers/ChatGptTurn.h"
 
 #include "core/ProviderReadiness.h"
-#include "providers/ChatGptAccount.h"
+#include "providers/OpenAiAuthProvider.h"
 #include "providers/CodexAppServer.h"
 
 #include <QPointer>
@@ -26,7 +26,7 @@ ProviderFailure turnFailure(const QJsonObject &error, const QString &fallbackMes
         ? details.constBegin().value().toObject().value(QStringLiteral("httpStatusCode")).toInt()
         : 0;
     if (code == QStringLiteral("unauthorized") || httpStatus == 401 || httpStatus == 403) {
-        return {ProviderFailureKind::Authentication, ChatGptAccount::signInMessage(signIn), httpStatus};
+        return {ProviderFailureKind::Authentication, OpenAiAuthProvider::signInMessage(signIn), httpStatus};
     }
     static const QStringList limitCodes{
         QStringLiteral("rateLimitExceeded"), QStringLiteral("usageLimitExceeded"),

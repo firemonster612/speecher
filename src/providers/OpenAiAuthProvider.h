@@ -12,6 +12,7 @@ class SecretStore;
 struct AccountSettings;
 struct RefinementSettings;
 enum class OpenAiAuthMode;
+enum class ChatGptSignIn;
 
 struct OpenAiAuth {
     bool ok = false;
@@ -59,6 +60,8 @@ public:
     // its helper profile, the Codex CLI's login, or a local CLI Proxy API
     // account file.
     static OpenAiAuthProvider forChatGptSignIn(const AccountSettings &accounts);
+    // What to do when the sign-in is missing or refused.
+    static QString signInMessage(ChatGptSignIn method);
     // Managed plan requests go through the helper, never through an HTTP credential.
     static bool usesChatGptPlan(const AccountSettings &accounts);
     // The sign-in OpenAI refinement uses with these settings; secretStore

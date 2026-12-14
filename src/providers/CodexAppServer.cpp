@@ -72,7 +72,7 @@ void CodexAppServer::start(const AccountSettings &accounts)
     if (!m_process && !m_opening) m_accounts = accounts;
     auto *account = ChatGptAccount::instance();
     if (!usesTokens() && account->signingOut()) {
-        fail(ProviderFailureKind::Authentication, ChatGptAccount::signInMessage());
+        fail(ProviderFailureKind::Authentication, OpenAiAuthProvider::signInMessage(ChatGptSignIn::Speecher));
         return;
     }
     if (m_ready) {
@@ -88,7 +88,7 @@ void CodexAppServer::start(const AccountSettings &accounts)
 
 void CodexAppServer::invalidate()
 {
-    if (m_process && !usesTokens()) fail(ProviderFailureKind::Authentication, ChatGptAccount::signInMessage());
+    if (m_process && !usesTokens()) fail(ProviderFailureKind::Authentication, OpenAiAuthProvider::signInMessage(ChatGptSignIn::Speecher));
 }
 
 void CodexAppServer::dropTokens()
@@ -96,7 +96,7 @@ void CodexAppServer::dropTokens()
     // Its tokens may be the account the sign-in no longer names; the next
     // turn opens a helper with the current ones.
     if ((m_process || m_opening) && usesTokens())
-        fail(ProviderFailureKind::Authentication, ChatGptAccount::signInMessage(m_accounts.chatGptSignIn));
+        fail(ProviderFailureKind::Authentication, OpenAiAuthProvider::signInMessage(m_accounts.chatGptSignIn));
 }
 
 void CodexAppServer::open(const AccountSettings &accounts)
@@ -284,7 +284,7 @@ void CodexAppServer::receive(const QJsonObject &message)
         } else if (message.contains("id")) {
             fail(ProviderFailureKind::Unavailable, QStringLiteral("ChatGPT requested an unsupported action."));
         } else if (method == "account/updated" && m_ready && params.value("authMode").toString() != authMode) {
-            fail(ProviderFailureKind::Authentication, ChatGptAccount::signInMessage(m_accounts.chatGptSignIn));
+            fail(ProviderFailureKind::Authentication, OpenAiAuthProvider::signInMessage(m_accounts.chatGptSignIn));
         } else {
             emit notification(method, params);
         }
@@ -299,7 +299,7 @@ void CodexAppServer::receive(const QJsonObject &message)
             return;
         }
         if (tokenLogin) {
-            fail(ProviderFailureKind::Authentication, ChatGptAccount::signInMessage(m_accounts.chatGptSignIn));
+            fail(ProviderFailureKind::Authentication, OpenAiAuthProvider::signInMessage(m_accounts.chatGptSignIn));
             return;
         }
         fail(ProviderFailureKind::Server, QStringLiteral("ChatGPT could not complete the request."));
@@ -319,7 +319,7 @@ void CodexAppServer::receive(const QJsonObject &message)
         }
     } else if (tokenLogin) {
         if (result.value("type").toString() != tokensAuthMode) {
-            fail(ProviderFailureKind::Authentication, ChatGptAccount::signInMessage(m_accounts.chatGptSignIn));
+            fail(ProviderFailureKind::Authentication, OpenAiAuthProvider::signInMessage(m_accounts.chatGptSignIn));
             return;
         }
         initialized(m_initializeResult);
@@ -339,7 +339,7 @@ void CodexAppServer::initialized(const QJsonObject &result)
 void CodexAppServer::readAccount(const QJsonObject &info)
 {
     if (info.value("type").toString() != "chatgpt") {
-        fail(ProviderFailureKind::Authentication, ChatGptAccount::signInMessage(m_accounts.chatGptSignIn));
+        fail(ProviderFailureKind::Authentication, OpenAiAuthProvider::signInMessage(m_accounts.chatGptSignIn));
         return;
     }
     // A plan request bills the plan: Automatic billing stays on it, or the

@@ -2,6 +2,7 @@
 
 #include "core/ChatGptProfile.h"
 #include "core/ProviderReadiness.h"
+#include "providers/OpenAiAuthProvider.h"
 
 #include <QCoreApplication>
 #include <QDesktopServices>
@@ -42,19 +43,6 @@ ChatGptAccount *ChatGptAccount::instance()
     static QPointer<ChatGptAccount> controller;
     if (!controller) controller = new ChatGptAccount(QCoreApplication::instance());
     return controller;
-}
-
-QString ChatGptAccount::signInMessage(ChatGptSignIn method)
-{
-    switch (method) {
-    case ChatGptSignIn::CodexCli:
-        return QStringLiteral("Sign in with `codex login`, then check again.");
-    case ChatGptSignIn::Cliproxy:
-        return QStringLiteral("Check your CLI Proxy API account.");
-    case ChatGptSignIn::Speecher:
-        break;
-    }
-    return QStringLiteral("Sign in to ChatGPT on Models to use your plan.");
 }
 
 bool ChatGptAccount::deleteLocalData(QString *error)
@@ -216,7 +204,7 @@ void ChatGptAccount::readAccount(const QJsonObject &info)
         const QString before = std::exchange(m_identity, identity);
         if (!before.isEmpty() && before != identity) emit identityChanged();
     }
-    finish((m_action == Action::Login || !managed()) && !m_signedIn ? signInMessage(method()) : QString{});
+    finish((m_action == Action::Login || !managed()) && !m_signedIn ? OpenAiAuthProvider::signInMessage(method()) : QString{});
 }
 
 void ChatGptAccount::finish(const QString &error)

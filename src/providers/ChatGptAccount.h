@@ -22,8 +22,6 @@ public:
     // share only the helper's private Speecher profile.
     static ChatGptAccount *instance();
     static bool deleteLocalData(QString *error);
-    // What to do when the sign-in is missing or refused.
-    static QString signInMessage(ChatGptSignIn method = ChatGptSignIn::Speecher);
 
     // Checks the accounts' sign-in. A check of another sign-in replaces one
     // under way; a sign-out finishes first.

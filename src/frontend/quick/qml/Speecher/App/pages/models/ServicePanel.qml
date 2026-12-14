@@ -84,8 +84,11 @@ Column {
         readonly property int place: ModelText.order(role).indexOf(serviceId)
         objectName: "jobChoices_" + role
         Section {
-            title: job.role === "refinement" && ModelText.astraCleans
-                ? ModelsCatalog.words.otherSpeechCleanup : ModelText.viewLabel(job.role)
+            // Named by its model where the group has more than one service
+            // for the job: "Speech to text: GPT Live Transcribe".
+            title: job.role === "refinement" && ModelText.astraCleans ? ModelsCatalog.words.otherSpeechCleanup
+                : ModelText.viewLabel(job.role) + (ModelText.groupServices(panel.info, job.role).length > 1
+                                                    ? ": " + ModelText.entryName(job.role, job.serviceId) : "")
             Item {
                 width: parent.width
                 implicitHeight: choices.implicitHeight + Theme.space4 * 2

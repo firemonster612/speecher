@@ -5,7 +5,6 @@
 #include "core/EndpointUrl.h"
 
 #include "core/SecretStore.h"
-#include "providers/ChatGptAccount.h"
 #include "providers/CliProxyCredentials.h"
 #include "providers/CodexCredentialStorage.h"
 #include "providers/OauthTokenRequest.h"
@@ -39,6 +38,19 @@ OpenAiAuthProvider::OpenAiAuthProvider(SecretStore *secretStore,
     , m_cliproxyBaseUrl(cliproxyBaseUrl)
     , m_cliproxyApiKey(cliproxyApiKey)
 {
+}
+
+QString OpenAiAuthProvider::signInMessage(ChatGptSignIn method)
+{
+    switch (method) {
+    case ChatGptSignIn::CodexCli:
+        return QStringLiteral("Sign in with `codex login`, then check again.");
+    case ChatGptSignIn::Cliproxy:
+        return QStringLiteral("Check your CLI Proxy API account.");
+    case ChatGptSignIn::Speecher:
+        break;
+    }
+    return QStringLiteral("Sign in to ChatGPT on Models to use your plan.");
 }
 
 OpenAiAuthProvider OpenAiAuthProvider::forChatGptSignIn(const AccountSettings &accounts)
@@ -346,9 +358,9 @@ OpenAiAuth OpenAiAuthProvider::resolve(bool refreshExpired) const
     if (m_mode == OpenAiAuthMode::CodexOauth && m_speecherProfile) {
         const QString profile = ChatGptProfile::path();
         if (profile.isEmpty()) {
-            return {false, {}, ChatGptAccount::signInMessage(), {}, {}, {}, {}, true};
+            return {false, {}, signInMessage(ChatGptSignIn::Speecher), {}, {}, {}, {}, true};
         }
-        return readCodexOauth(CodexCredentialStorage{profile}, refreshExpired, speecherSignIn, ChatGptAccount::signInMessage());
+        return readCodexOauth(CodexCredentialStorage{profile}, refreshExpired, speecherSignIn, signInMessage(ChatGptSignIn::Speecher));
     }
     if (m_mode == OpenAiAuthMode::CodexOauth) {
         return readCodexOauth(CodexCredentialStorage{}, refreshExpired);

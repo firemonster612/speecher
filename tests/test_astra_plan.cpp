@@ -1,6 +1,7 @@
 #include "core/ChatGptProfile.h"
 #include "providers/AstraPlanTranscriber.h"
 #include "providers/ChatGptAccount.h"
+#include "providers/OpenAiAuthProvider.h"
 #include "providers/PreparationRunner.h"
 #include "providers/OpenAiTranscriptRefiner.h"
 
@@ -286,7 +287,7 @@ private slots:
         QVERIFY(!account->signedIn());
         QVERIFY(account->error().isEmpty());
         QVERIFY(OpenAiAuthProvider::usesChatGptPlan({}));
-        QCOMPARE(OpenAiAuthProvider::forChatGptSignIn({}).resolve().status, ChatGptAccount::signInMessage());
+        QCOMPARE(OpenAiAuthProvider::forChatGptSignIn({}).resolve().status, OpenAiAuthProvider::signInMessage(ChatGptSignIn::Speecher));
         cleanup.refine("signed out", {}, {}, {}, {});
         QTRY_COMPARE(errors.size(), 2);
         QCOMPARE(errors.last().first().value<ProviderFailure>().kind, ProviderFailureKind::Authentication);
