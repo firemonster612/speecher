@@ -23,7 +23,7 @@ Page {
 
     Section {
         SchemaRow { rowId: "playSounds" }
-        SchemaRow { rowId: "pauseMedia" }
+        SchemaRow { rowId: "whileDictating" }
     }
 
     Section {

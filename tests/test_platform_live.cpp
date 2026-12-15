@@ -32,6 +32,18 @@
 #include <optional>
 #endif
 
+#ifdef SPEECHER_WITH_PIPEWIRE
+#include "dictation/DictationPorts.h"
+
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcess>
+#include <QTemporaryDir>
+#endif
+
 #ifdef Q_OS_WIN
 #include "platform/win/WinCommunicationsAudioInput.h"
 
@@ -306,6 +318,143 @@ private:
 #endif
 
 
+#ifdef SPEECHER_WITH_PIPEWIRE
+namespace {
+
+// What pw-dump lists: every object the PipeWire server has. Events run
+// meanwhile, since this process answers for the muffle filter's nodes.
+QJsonArray pipeWireObjects()
+{
+    QProcess dump;
+    dump.start(QStringLiteral("pw-dump"), {});
+    QDeadlineTimer deadline(5000);
+    while (!dump.waitForFinished(10) && !deadline.hasExpired()) {
+        QCoreApplication::processEvents();
+    }
+    if (dump.state() != QProcess::NotRunning) {
+        dump.kill();
+        dump.waitForFinished();
+        return {};
+    }
+    if (dump.exitCode() != 0) {
+        return {};
+    }
+    return QJsonDocument::fromJson(dump.readAllStandardOutput()).array();
+}
+
+QJsonObject nodeProps(const QJsonObject &object)
+{
+    return object.value(QStringLiteral("info")).toObject().value(QStringLiteral("props")).toObject();
+}
+
+// The ids of the nodes whose property key holds value.
+QList<int> nodesWith(const QString &key, const QString &value)
+{
+    QList<int> ids;
+    for (const QJsonValue &object : pipeWireObjects()) {
+        const QJsonValue held = nodeProps(object.toObject()).value(key);
+        if ((held.isString() && held.toString() == value) || (held.isDouble() && QString::number(held.toInteger()) == value)) {
+            ids << object.toObject().value(QStringLiteral("id")).toInt();
+        }
+    }
+    return ids;
+}
+
+// The "target.object" the default metadata holds for node, or empty.
+QString metadataTarget(int node)
+{
+    for (const QJsonValue &object : pipeWireObjects()) {
+        if (object.toObject().value(QStringLiteral("props")).toObject().value(QStringLiteral("metadata.name"))
+            != QStringLiteral("default")) {
+            continue;
+        }
+        for (const QJsonValue &entry : object.toObject().value(QStringLiteral("metadata")).toArray()) {
+            const QJsonObject e = entry.toObject();
+            if (e.value(QStringLiteral("subject")).toInt() == node
+                && e.value(QStringLiteral("key")).toString() == QStringLiteral("target.object")) {
+                return e.value(QStringLiteral("value")).toVariant().toString();
+            }
+        }
+    }
+    return {};
+}
+
+// 30 s of 220 Hz and 4 kHz together, equally loud: a low voice and a high
+// one, the second of which a low-pass filter takes away.
+bool writeTwoTones(const QString &path)
+{
+    constexpr int rate = 48000;
+    QByteArray pcm;
+    pcm.reserve(rate * 30 * 2);
+    for (int i = 0; i < rate * 30; ++i) {
+        const double t = double(i) / rate;
+        const auto sample = qint16(8000 * (std::sin(2 * M_PI * 220 * t) + std::sin(2 * M_PI * 4000 * t)));
+        pcm.append(reinterpret_cast<const char *>(&sample), sizeof sample);
+    }
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(wavFromPcm16Mono(pcm, rate)) > 0;
+}
+
+// The level of frequency in mono s16 samples, by the Goertzel algorithm.
+double toneLevel(const QByteArray &pcm, double frequency)
+{
+    constexpr int rate = 48000;
+    const auto *samples = reinterpret_cast<const qint16 *>(pcm.constData());
+    const qsizetype count = pcm.size() / 2;
+    const double coefficient = 2 * std::cos(2 * M_PI * frequency / rate);
+    double previous = 0;
+    double beforeThat = 0;
+    for (qsizetype i = 0; i < count; ++i) {
+        const double next = samples[i] + coefficient * previous - beforeThat;
+        beforeThat = previous;
+        previous = next;
+    }
+    return std::sqrt(std::max(0.0, previous * previous + beforeThat * beforeThat - coefficient * previous * beforeThat))
+         / std::max<qsizetype>(1, count);
+}
+
+// The two tones as the default output plays them for a second: 4 kHz against
+// 220 Hz in dB, and 220 Hz on its own. Events run meanwhile, so the muffler
+// keeps answering PipeWire.
+struct Heard {
+    double highOverLow = 0;
+    double low = 0;
+};
+
+Heard hearSpeakers(const QString &folder, const QString &name)
+{
+    const QString path = QDir(folder).filePath(name + QStringLiteral(".wav"));
+    QProcess recorder;
+    recorder.start(QStringLiteral("pw-record"),
+                   {QStringLiteral("-P"), QStringLiteral("{ stream.capture.sink = true }"), QStringLiteral("--format"),
+                    QStringLiteral("s16"), QStringLiteral("--rate"), QStringLiteral("48000"), QStringLiteral("--channels"),
+                    QStringLiteral("1"), path});
+    if (!recorder.waitForStarted(3000)) {
+        return {};
+    }
+    QTest::qWait(1500);
+    recorder.terminate();
+    recorder.waitForFinished(3000);
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    // After the header, and past the first half second, which can still
+    // hold the moment the stream moved.
+    const QByteArray wav = file.readAll();
+    const qsizetype data = wav.indexOf("data");
+    if (data < 0) {
+        return {};
+    }
+    const QByteArray pcm = wav.mid(data + 8 + 48000);
+    const double low = toneLevel(pcm, 220);
+    return {20 * std::log10(std::max(1e-9, toneLevel(pcm, 4000)) / std::max(1e-9, low)), low};
+}
+
+} // namespace
+#endif
+
+
 class PlatformLiveTests : public QObject {
     Q_OBJECT
 
@@ -543,6 +692,71 @@ private slots:
         QCOMPARE(failed.count(), 0);
         QVERIFY(capture->isActive());
         QVERIFY(isRecorded(sinks.secondMonitor));
+    }
+#endif
+
+#ifdef SPEECHER_WITH_PIPEWIRE
+    // Another app's music goes under water while muffled and comes back clear:
+    // the speakers lose its 4 kHz tone and keep its 220 Hz one, a little
+    // quieter. Capture streams and this process's own sound are never moved.
+    void otherAudioIsMuffledAndRestored()
+    {
+        // It plays sound and reroutes it, so it never runs on a desktop by accident.
+        if (qEnvironmentVariable("SPEECHER_TEST_LIVE_PIPEWIRE") != QStringLiteral("1")) {
+            QSKIP("Live PipeWire muffle check is opt-in");
+        }
+        QTemporaryDir dir;
+        const QString tones = dir.filePath(QStringLiteral("tones.wav"));
+        QVERIFY(writeTwoTones(tones));
+        QProcess player;
+        player.start(QStringLiteral("pw-play"),
+                     {QStringLiteral("-P"), QStringLiteral("{ application.name = SpeecherTestMusic }"), tones});
+        QVERIFY2(player.waitForStarted(3000), "No pw-play to stand in for another app");
+        const auto stopPlayer = qScopeGuard([&player] { player.kill(); player.waitForFinished(); });
+        QTRY_COMPARE(nodesWith(QStringLiteral("application.name"), QStringLiteral("SpeecherTestMusic")).size(), 1);
+        const int music = nodesWith(QStringLiteral("application.name"), QStringLiteral("SpeecherTestMusic")).first();
+        // This process's own sound, as Speecher's chimes are.
+        QAudioFormat format;
+        format.setSampleRate(48000);
+        format.setChannelCount(1);
+        format.setSampleFormat(QAudioFormat::Int16);
+        QBuffer silence;
+        silence.setData(QByteArray(48000 * 2 * 30, '\0'));
+        silence.open(QIODevice::ReadOnly);
+        QAudioSink own(format);
+        own.start(&silence);
+        QTRY_VERIFY(!nodesWith(QStringLiteral("application.process.id"), QString::number(QCoreApplication::applicationPid())).isEmpty());
+        const QList<int> ownNodes = nodesWith(QStringLiteral("application.process.id"), QString::number(QCoreApplication::applicationPid()));
+
+        const Heard clear = hearSpeakers(dir.path(), QStringLiteral("clear"));
+        QVERIFY2(clear.low > 0 && std::abs(clear.highOverLow) < 3, qPrintable(QString::number(clear.highOverLow)));
+
+        std::unique_ptr<AudioMuffler> muffler(platformComposition()->createAudioMuffler(nullptr));
+        QVERIFY(muffler);
+        muffler->muffle();
+        QTRY_VERIFY(!metadataTarget(music).isEmpty());
+        QTRY_COMPARE(nodesWith(QStringLiteral("object.serial"), metadataTarget(music)),
+                     nodesWith(QStringLiteral("node.name"), QStringLiteral("speecher_muffle")));
+        const Heard muffled = hearSpeakers(dir.path(), QStringLiteral("muffled"));
+        qInfo() << "4 kHz against 220 Hz, clear:" << clear.highOverLow << "dB, muffled:" << muffled.highOverLow
+                << "dB; 220 Hz muffled against clear:" << 20 * std::log10(muffled.low / clear.low) << "dB";
+        QVERIFY2(muffled.highOverLow < clear.highOverLow - 40, qPrintable(QString::number(muffled.highOverLow)));
+        QVERIFY(muffled.low < clear.low * 0.6 && muffled.low > clear.low * 0.2);
+        for (const int node : ownNodes) {
+            QVERIFY(metadataTarget(node).isEmpty());
+        }
+        for (const QJsonValue &object : pipeWireObjects()) {
+            if (nodeProps(object.toObject()).value(QStringLiteral("media.class")) == QStringLiteral("Stream/Input/Audio")) {
+                QVERIFY(metadataTarget(object.toObject().value(QStringLiteral("id")).toInt()).isEmpty());
+            }
+        }
+
+        muffler->unmuffle();
+        QTRY_VERIFY(metadataTarget(music).isEmpty());
+        QTRY_VERIFY(nodesWith(QStringLiteral("node.name"), QStringLiteral("speecher_muffle")).isEmpty());
+        const Heard restored = hearSpeakers(dir.path(), QStringLiteral("restored"));
+        QVERIFY2(std::abs(restored.highOverLow - clear.highOverLow) < 3, qPrintable(QString::number(restored.highOverLow)));
+        own.stop();
     }
 #endif
 

@@ -259,6 +259,16 @@ void SettingsCodecs::setPauseMediaDuringTranscription(bool value)
     m_settings.setValue(SettingsKeys::UiPauseMedia, value);
 }
 
+bool SettingsCodecs::muffleAudioDuringTranscription() const
+{
+    return value(SettingsKeys::UiMuffleAudio, false).toBool();
+}
+
+void SettingsCodecs::setMuffleAudioDuringTranscription(bool value)
+{
+    m_settings.setValue(SettingsKeys::UiMuffleAudio, value);
+}
+
 bool SettingsCodecs::soundsEnabled() const
 {
     return value(SettingsKeys::UiSoundsEnabled, false).toBool();

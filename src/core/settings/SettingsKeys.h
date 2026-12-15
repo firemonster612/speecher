@@ -36,6 +36,7 @@ inline const QString UiWindowLayout = QStringLiteral("ui/windowLayout");
 inline const QString UiRoundedCorners = QStringLiteral("ui/roundedCorners");
 inline const QString UiBoringMode = QStringLiteral("ui/boringMode");
 inline const QString UiPauseMedia = QStringLiteral("ui/pauseMediaDuringTranscription");
+inline const QString UiMuffleAudio = QStringLiteral("ui/muffleAudioDuringTranscription");
 inline const QString UiSoundsEnabled = QStringLiteral("ui/soundsEnabled");
 // The speech Service Order, as JSON (ServiceOrderSettingsCodec).
 inline const QString SpeechServices = QStringLiteral("stt/services");

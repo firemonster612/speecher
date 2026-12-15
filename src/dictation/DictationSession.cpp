@@ -196,6 +196,11 @@ void DictationSession::setScreenshotContextProvider(ScreenshotContextProvider *p
             });
 }
 
+void DictationSession::setAudioMuffler(AudioMuffler *muffler)
+{
+    m_audioMuffler = muffler;
+}
+
 DictationSession::~DictationSession()
 {
     m_speech->cancel();
@@ -427,6 +432,9 @@ void DictationSession::continueStartupWithTarget(quint64 generation, const Targe
     if (settings.ui.pauseMediaDuringTranscription) {
         m_mediaController->pausePlaying();
     }
+    if (settings.ui.muffleAudioDuringTranscription && m_audioMuffler) {
+        m_audioMuffler->muffle();
+    }
 
     // Walks the speech chain on from the provider it is on, never back: the
     // first provider that prepares takes the next attempt.
@@ -585,7 +593,7 @@ void DictationSession::stopListening()
         // words, and any heard after a resume, are in.
         m_speech->stop();
         const quint64 step = setState(DictationState::Stopping, m_lastMessage);
-        resumePausedMedia();
+        restoreOtherAudio();
         if (step == m_step) {
             m_speech->proceed();
         }
@@ -685,7 +693,7 @@ void DictationSession::discard()
     m_refinementGeneration = 0;
     m_completionTimer->stop();
     forgetSession();
-    resumePausedMedia();
+    restoreOtherAudio();
 }
 
 // Drops what the session ran with: its settings, Target, screenshot and
@@ -805,7 +813,7 @@ void DictationSession::microphoneStopped()
     } else if (was == Microphone::Stopping && m_state == DictationState::Stopping) {
         // Only after the post-roll, so it does not pick paused media up from
         // the speakers.
-        resumePausedMedia();
+        restoreOtherAudio();
         m_speech->proceed();
     }
 }
@@ -918,7 +926,7 @@ void DictationSession::failSession(const QString &message, const PopupErrorActio
     }
     clearScreenshotContext();
     m_sessionSettings.reset();
-    resumePausedMedia();
+    restoreOtherAudio();
     setState(DictationState::Error, message, fix);
 }
 
@@ -1372,9 +1380,12 @@ void DictationSession::recordHistory(const AwaitedDelivery &delivery, HistoryKee
     emit dictationFinished(entry, intoPasswordField);
 }
 
-void DictationSession::resumePausedMedia()
+void DictationSession::restoreOtherAudio()
 {
     m_mediaController->resumePaused();
+    if (m_audioMuffler) {
+        m_audioMuffler->unmuffle();
+    }
 }
 
 void DictationSession::clearScreenshotContext()
@@ -1402,7 +1413,7 @@ void DictationSession::endSpeechAfterFailure(const SpeechFailure &failure)
             m_speech->cancel();
             abortMicrophone();
             const quint64 step = setState(DictationState::Stopping, failure.message);
-            resumePausedMedia();
+            restoreOtherAudio();
             if (step == m_step) {
                 beginRefinement(m_generation);
             }
@@ -1413,7 +1424,7 @@ void DictationSession::endSpeechAfterFailure(const SpeechFailure &failure)
         // for; the media it would have waited for plays now.
         if (m_microphone != Microphone::Off) {
             abortMicrophone();
-            resumePausedMedia();
+            restoreOtherAudio();
         }
         m_lastMessage = failure.message;
         beginRefinement(m_generation);

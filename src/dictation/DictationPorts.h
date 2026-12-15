@@ -125,6 +125,19 @@ public:
     virtual void resumePaused() = 0;
 };
 
+// Muffles what other apps play while you dictate, as if under water, and
+// brings it back after. The microphone is never touched: only the playback
+// of other apps goes through the filter.
+class AudioMuffler : public QObject {
+    Q_OBJECT
+
+public:
+    using QObject::QObject;
+    virtual void muffle() = 0;
+    // Does nothing when nothing is muffled.
+    virtual void unmuffle() = 0;
+};
+
 class TargetProvider : public QObject {
     Q_OBJECT
 

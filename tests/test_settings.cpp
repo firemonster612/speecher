@@ -528,6 +528,7 @@ private slots:
         QCOMPARE(settings.dictationSnapshot().ui.previewWords, 7);
         QCOMPARE(settings.dictationSnapshot().ui.theme, QStringLiteral("system"));
         QCOMPARE(settings.dictationSnapshot().ui.pauseMediaDuringTranscription, true);
+        QCOMPARE(settings.dictationSnapshot().ui.muffleAudioDuringTranscription, false);
         QCOMPARE(settings.dictationSnapshot().ui.soundsEnabled, false);
 #if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
         QCOMPARE(settings.dictationSnapshot().launchAtLogin, true);
@@ -1605,6 +1606,7 @@ private slots:
                     .roundedCorners = false,
                     .boringMode = true,
                     .pauseMediaDuringTranscription = false,
+                    .muffleAudioDuringTranscription = true,
                     .soundsEnabled = true};
             s.speech.services.order = {QStringLiteral("codex"), QStringLiteral("local")};
             s.speech.codexFinalRetranscribe = false;

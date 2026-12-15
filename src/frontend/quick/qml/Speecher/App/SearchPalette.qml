@@ -281,7 +281,7 @@ FocusScope {
                         }
                         // The current value as plain text, as a row's trailing text.
                         Txt {
-                            visible: !!hit.spec && (hit.spec.kind === "choice" || hit.spec.kind === "slider")
+                            visible: !!hit.spec && ["choice", "multi", "slider"].includes(hit.spec.kind)
                             text: hit.spec ? root.valueLabel(hit.spec) : ""
                             variant: "small"
                             tone: "secondary"

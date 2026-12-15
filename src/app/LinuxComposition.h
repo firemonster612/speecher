@@ -19,6 +19,7 @@ public:
     AudioInput *createSystemAudioInput(QObject *parent) const override;
     std::unique_ptr<EchoCanceller> createEchoCanceller(QString *warning) const override;
     MediaController *createMediaController(QObject *parent) const override;
+    AudioMuffler *createAudioMuffler(QObject *parent) const override;
     TargetProvider *createTargetProvider(QObject *parent) const override;
     ScreenshotContextProvider *createScreenshotContextProvider(QObject *parent) const override;
     TextDeliveryAdapter *createTextDelivery(TargetProvider *targetProvider, QObject *parent) const override;

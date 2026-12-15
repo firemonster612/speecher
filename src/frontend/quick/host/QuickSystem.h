@@ -48,6 +48,8 @@ class QuickSystem final : public QObject, public HostSingleton<QuickSystem> {
     Q_PROPERTY(bool canOpenShortcutSettings READ canOpenShortcutSettings CONSTANT)
     Q_PROPERTY(bool canRemove READ canRemove CONSTANT)
     Q_PROPERTY(bool canLaunchAtLogin READ canLaunchAtLogin CONSTANT)
+    // Whether this computer can muffle other apps while you dictate.
+    Q_PROPERTY(bool canMuffleAudio READ canMuffleAudio CONSTANT)
     Q_PROPERTY(QString computerName READ computerName CONSTANT)
     Q_PROPERTY(QString desktop READ desktop CONSTANT)
 
@@ -127,6 +129,7 @@ public:
     bool canRemove() const;
     // Whether the platform can start Speecher at login, as the launchAtLogin
     // setting asks: macOS and Windows.
+    bool canMuffleAudio() const;
     bool canLaunchAtLogin() const;
     QString computerName() const;
     // The desktop on Linux, lower case, as XDG_CURRENT_DESKTOP names it first

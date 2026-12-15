@@ -226,6 +226,7 @@ ApplicationController::ApplicationController(bool popupOnly,
     });
     m_session->setScreenshotContextProvider(
         m_platform->createScreenshotContextProvider(this));
+    m_session->setAudioMuffler(m_platform->createAudioMuffler(this));
     m_session->setReachability(m_reachability->reachability());
     connect(m_reachability, &NetworkReachability::changed, m_session,
             [this] { m_session->setReachability(m_reachability->reachability()); });

@@ -99,6 +99,8 @@ const std::vector<SettingsCodecs::Field> &SettingsCodecs::fields()
         stored("ui.boringMode", member(&A::ui, &UiSettings::boringMode), &C::boringMode, &C::setBoringMode),
         stored("ui.pauseMediaDuringTranscription", member(&A::ui, &UiSettings::pauseMediaDuringTranscription),
                &C::pauseMediaDuringTranscription, &C::setPauseMediaDuringTranscription),
+        stored("ui.muffleAudioDuringTranscription", member(&A::ui, &UiSettings::muffleAudioDuringTranscription),
+               &C::muffleAudioDuringTranscription, &C::setMuffleAudioDuringTranscription),
         stored("ui.soundsEnabled", member(&A::ui, &UiSettings::soundsEnabled), &C::soundsEnabled, &C::setSoundsEnabled),
         stored("ui.transcriptionPreviewEnabled", member(&A::ui, &UiSettings::transcriptionPreviewEnabled),
                &C::transcriptionPreviewEnabled, &C::setTranscriptionPreviewEnabled),

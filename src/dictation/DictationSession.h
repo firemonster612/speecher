@@ -62,6 +62,9 @@ public:
     void toggleWith(const RunOverrides &overrides);
     void startListeningWith(const RunOverrides &overrides);
     void setScreenshotContextProvider(ScreenshotContextProvider *provider);
+    // Where the platform can muffle other apps' audio; none leaves it alone.
+    void setAudioMuffler(AudioMuffler *muffler);
+    bool mufflesAudio() const { return m_audioMuffler; }
     // Whether the system says it can reach the internet. Only an outcome's
     // wording uses it: every provider in a chain is still tried.
     void setReachability(Reachability reachability);
@@ -226,7 +229,8 @@ private:
     void discard();
     void forgetSession();
     void clearScreenshotContext();
-    void resumePausedMedia();
+    // Plays what a pause stopped and lifts the muffle.
+    void restoreOtherAudio();
     bool selectTranscriptRefiner(const QString &providerId);
     void disconnectTranscriptRefiner();
     void connectTranscriptRefiner(TranscriptRefiner *refiner);
@@ -239,6 +243,7 @@ private:
     UiSettings m_ui;
     AudioInput *m_audio = nullptr;
     MediaController *m_mediaController = nullptr;
+    AudioMuffler *m_audioMuffler = nullptr;
     TargetProvider *m_targetProvider = nullptr;
     ScreenshotContextProvider *m_screenshotProvider = nullptr;
     TextDeliveryAdapter *m_delivery = nullptr;

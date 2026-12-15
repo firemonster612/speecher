@@ -1,5 +1,7 @@
 #include "frontend/quick/host/QuickSystem.h"
 
+#include "dictation/DictationSession.h"
+
 #include "app/AccessibilityMonitor.h"
 #include "app/ApplicationController.h"
 #include "app/PlatformComposition.h"
@@ -7,6 +9,7 @@
 #include "core/DeliverySteps.h"
 #include "core/PasteKeys.h"
 #include "core/SettingsStore.h"
+#include "dictation/DictationSession.h"
 #include "frontend/quick/host/QuickRemoval.h"
 #include "frontend/quick/host/QuickSettings.h"
 #include "output/DeliveryNeeds.h"
@@ -429,6 +432,11 @@ bool QuickSystem::canDisablePermanentAccessibility() const
 bool QuickSystem::canLaunchAtLogin() const
 {
     return m_controller->platform()->canLaunchAtLogin();
+}
+
+bool QuickSystem::canMuffleAudio() const
+{
+    return m_controller->session()->mufflesAudio();
 }
 
 QString QuickSystem::computerName() const

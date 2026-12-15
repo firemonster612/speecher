@@ -56,7 +56,7 @@ QtObject {
     // summary, file, keywords, needs }.
     readonly property var folds: pages.reduce((all, p) => all.concat((p.folds || []).map(f => Object.assign({ page: p.id }, f))), [])
     // Rows the search palette offers before anything is typed.
-    readonly property var suggestions: ["globalShortcut", "shortcutBehavior", "showLiveText", "pauseMedia"]
+    readonly property var suggestions: ["globalShortcut", "shortcutBehavior", "showLiveText", "whileDictating"]
     readonly property var rows: [].concat(Shortcuts.rows, Microphone.rows, Speech.rows, Feedback.rows,
                                           Refinement.rows, Profiles.rows, Vocabulary.rows, Apps.rows, Pasting.rows,
                                           Services.rows, Models.rows, General.rows, History.rows, Recordings.rows,
@@ -191,12 +191,15 @@ QtObject {
         return results.slice(0, limit || 12)
     }
 
-    // A row's value as words: an option's label, or a slider's number with
-    // its unit ("40 words", but "40%").
+    // A row's value as words: an option's label, the labels a multi row
+    // holds, or a slider's number with its unit ("40 words", but "40%").
     function valueLabel(spec, value) {
         if (spec.kind === "slider") {
             const unit = spec.unit || ""
             return Math.round(value) + (unit === "%" || unit === "" ? unit : " " + unit)
+        }
+        if (spec.kind === "multi") {
+            return (spec.options || []).filter(o => (value || []).includes(o.id)).map(o => o.label).join(", ")
         }
         const o = (spec.options || []).find(o => o.id === value)
         return o ? o.label : ""

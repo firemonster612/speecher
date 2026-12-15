@@ -198,7 +198,20 @@ const SettingRow settingRows[] = {
     FIELD_ROW("resultDuration", output.completionStatusDurationMs),
     FIELD_ROW("reviewSelectionEdits", ui.selectionEditReviewEnabled),
     FIELD_ROW("playSounds", ui.soundsEnabled),
-    FIELD_ROW("pauseMedia", ui.pauseMediaDuringTranscription),
+    // The ids of what happens to other sound while you dictate: "pause",
+    // "muffle", both or neither.
+    {"whileDictating",
+     [](const AppSettings &s) {
+         QStringList on;
+         if (s.ui.pauseMediaDuringTranscription) on << QStringLiteral("pause");
+         if (s.ui.muffleAudioDuringTranscription) on << QStringLiteral("muffle");
+         return QVariant(on);
+     },
+     [](AppSettings &s, const QVariant &v) {
+         const QStringList on = v.toStringList();
+         s.ui.pauseMediaDuringTranscription = on.contains(u"pause");
+         s.ui.muffleAudioDuringTranscription = on.contains(u"muffle");
+     }},
 
     // Clean up my words.
     FIELD_ROW("refinementEnabled", refinement.enabled),

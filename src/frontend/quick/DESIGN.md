@@ -545,7 +545,8 @@ Choosing:
   `Select` (SchemaRow picks for you), except
   a language: the Spoken language is a `LanguageSelect`, with flags and a
   search, wherever it is chosen. `Chip`s are for choosing several at once or
-  inserting a snippet.
+  inserting a snippet; a schema row of kind `multi` is a chip per option,
+  and its value the ids that are on.
 - A count of languages a service or Local Model listens for is a link
   (`LinkedText`, or `helpLink` on SettingRow) that opens
   `LanguageList`, the same popover showing only those languages. Following

@@ -1,5 +1,6 @@
 #include "common/test_local_setup.h"
 #include "common/test_suites.h"
+#include "common/test_system_singletons.h"
 
 #include "app/ApplicationController.h"
 #include "app/LocalSetup.h"
@@ -93,6 +94,23 @@ private slots:
         QCOMPARE(settings.values().value(QStringLiteral("previewWords")).toInt(), 12);
         QCOMPARE(settings.values().value(QStringLiteral("themeControl")).toString(), QStringLiteral("dark"));
         QVERIFY(changed.count() >= 1);
+    }
+
+    // While you dictate holds the ids of what is on, each its own setting.
+    void whileDictatingHoldsEachChoice()
+    {
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        const QString row = QStringLiteral("whileDictating");
+        QCOMPARE(settings.values().value(row).toStringList(), QStringList{QStringLiteral("pause")});
+        settings.set(row, QStringList{QStringLiteral("pause"), QStringLiteral("muffle")});
+        QVERIFY(SettingsStore().dictationSnapshot().ui.pauseMediaDuringTranscription);
+        QVERIFY(SettingsStore().dictationSnapshot().ui.muffleAudioDuringTranscription);
+        settings.set(row, QStringList{QStringLiteral("muffle")});
+        QVERIFY(!SettingsStore().dictationSnapshot().ui.pauseMediaDuringTranscription);
+        QCOMPARE(settings.values().value(row).toStringList(), QStringList{QStringLiteral("muffle")});
+        settings.set(row, QStringList{});
+        QVERIFY(!SettingsStore().dictationSnapshot().ui.muffleAudioDuringTranscription);
     }
 
     void choicesUseTheSchemasOptionIds()
@@ -352,7 +370,9 @@ private slots:
     void schemaRowsGreyOutUntilTurnedOn()
     {
         ApplicationController controller(true);
-        QuickSettings settings(&controller);
+        // System too, since a row's options can need what this computer has.
+        test::SystemSingletons singletons(&controller);
+        QuickSettings &settings = singletons.settings;
         settings.set(QStringLiteral("vadEnabled"), false);
         settings.set(QStringLiteral("recordingAutoStop"), QStringLiteral("0"));
         QuickNavigation navigation(nullptr);
@@ -367,7 +387,7 @@ private slots:
         settings.set(QStringLiteral("recordingAutoStop"), QStringLiteral("30"));
         QVERIFY(threshold->property("enabled").toBool());
 
-        QVERIFY(schemaRow(engine, "pauseMedia")->property("enabled").toBool());
+        QVERIFY(schemaRow(engine, "whileDictating")->property("enabled").toBool());
         // A custom row with a value is a setting; one without draws the page's own content.
         QVERIFY(schemaRow(engine, "refinementServices")->property("enabled").toBool());
         QVERIFY(schemaRow(engine, "themeControl")->property("enabled").toBool());

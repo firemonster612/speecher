@@ -10,6 +10,9 @@
 #include "platform/LinuxDesktopIntegration.h"
 #include "platform/LinuxSessionKeyGrab.h"
 #include "platform/MediaPauseController.h"
+#ifdef SPEECHER_WITH_PIPEWIRE
+#include "platform/audio/PipeWireAudioMuffler.h"
+#endif
 #include "platform/PlasmaDesktopColors.h"
 #include "platform/PortalGlobalShortcutBinder.h"
 #include "platform/RoutingShortcutBinder.h"
@@ -141,6 +144,16 @@ std::unique_ptr<EchoCanceller> LinuxComposition::createEchoCanceller(QString *wa
 MediaController *LinuxComposition::createMediaController(QObject *parent) const
 {
     return new MediaPauseController(parent);
+}
+
+AudioMuffler *LinuxComposition::createAudioMuffler(QObject *parent) const
+{
+#ifdef SPEECHER_WITH_PIPEWIRE
+    return new PipeWireAudioMuffler(parent);
+#else
+    Q_UNUSED(parent);
+    return nullptr;
+#endif
 }
 
 TargetProvider *LinuxComposition::createTargetProvider(QObject *parent) const

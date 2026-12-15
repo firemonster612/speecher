@@ -413,6 +413,48 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Idle), 1800);
     }
 
+    // Muffle other audio holds from the start of a dictation until it ends,
+    // delivered or cancelled, and only while it is chosen.
+    void otherAudioIsMuffledWhileDictating()
+    {
+        for (const bool chosen : {true, false}) {
+            SettingsStore settings;
+            settings.raw().clear();
+            settings.edit([chosen](AppSettings &draft) {
+                draft.ui.pauseMediaDuringTranscription = false;
+                draft.ui.muffleAudioDuringTranscription = chosen;
+                draft.refinement.enabled = false;
+                return true;
+            });
+            auto audio = std::make_unique<FakeAudioInput>();
+            auto media = std::make_unique<FakeMediaController>();
+            auto delivery = std::make_unique<FakeDelivery>();
+            FakeAudioMuffler muffler;
+            ProviderRegistry registry;
+            FakeSpeechTranscriber *speech = nullptr;
+            registerFakeSpeechProvider(registry, &speech);
+            DictationSession session(&settings, audio.get(), media.get(), delivery.get(), &registry);
+            session.setAudioMuffler(&muffler);
+
+            session.startListening();
+            QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 250);
+            QCOMPARE(muffler.muffled, chosen);
+            QCOMPARE(media->pauseCalls, 0);
+            speech->emitFinalText(QStringLiteral("hello"));
+            session.stopListening();
+            QTRY_COMPARE_WITH_TIMEOUT(delivery->calls, 1, 1000);
+            QVERIFY(!muffler.muffled);
+            QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Idle), 1800);
+
+            session.startListening();
+            QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 250);
+            QCOMPARE(muffler.muffled, chosen);
+            session.cancel();
+            QVERIFY(!muffler.muffled);
+            QCOMPARE(muffler.muffleCalls, chosen ? 2 : 0);
+        }
+    }
+
     void dictationSessionOutlivesItsProviderRegistry()
     {
         // The controller's registry is created before the session and destroyed
