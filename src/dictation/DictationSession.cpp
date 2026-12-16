@@ -432,9 +432,6 @@ void DictationSession::continueStartupWithTarget(quint64 generation, const Targe
     if (settings.ui.pauseMediaDuringTranscription) {
         m_mediaController->pausePlaying();
     }
-    if (settings.ui.muffleAudioDuringTranscription && m_audioMuffler) {
-        m_audioMuffler->muffle();
-    }
 
     // Walks the speech chain on from the provider it is on, never back: the
     // first provider that prepares takes the next attempt.
@@ -796,6 +793,12 @@ void DictationSession::microphoneStarted()
     }
     qInfo() << "audio capture started";
     m_speech->listen();
+    // Only once the microphone listens: moving other apps' audio can keep the
+    // sound server busy for seconds, as moving Bluetooth output does, and a
+    // microphone still opening would wait for it.
+    if (m_sessionSettings && m_sessionSettings->ui.muffleAudioDuringTranscription && m_audioMuffler) {
+        m_audioMuffler->muffle();
+    }
     setState(DictationState::Listening);
 }
 

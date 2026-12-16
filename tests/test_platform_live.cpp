@@ -822,9 +822,34 @@ private slots:
         QVERIFY(metadataTarget(captureNode).isEmpty());
         QVERIFY(metadataTarget(captureNode, QStringLiteral("target.node")).isEmpty());
 
+        // The sink goes only once the music has moved off it: a sink that
+        // vanishes under a stream reads to an app as its output unplugged.
+        // pactl numbers objects by their serial.
+        const auto serial = [](int node) {
+            for (const QJsonValue &object : pipeWireObjects()) {
+                if (object.toObject().value(QStringLiteral("id")).toInt() == node) {
+                    return nodeProps(object.toObject()).value(QStringLiteral("object.serial")).toInteger();
+                }
+            }
+            return qint64(-1);
+        };
+        const qint64 muffleSink = serial(muffleSinks().first());
+        const qint64 musicSerial = serial(music);
+        QProcess events;
+        events.start(QStringLiteral("pactl"), {QStringLiteral("subscribe")});
+        QVERIFY2(events.waitForStarted(3000), "No pactl to watch the sound server's events");
+        QTest::qWait(200);
         muffler->unmuffle();
         QTRY_VERIFY(metadataTarget(music).isEmpty());
         QTRY_VERIFY(muffleSinks().isEmpty());
+        QTest::qWait(300);
+        events.terminate();
+        QVERIFY(events.waitForFinished(3000));
+        const QString eventLog = QString::fromUtf8(events.readAllStandardOutput());
+        const qsizetype sinkRemoved = eventLog.indexOf(QStringLiteral("'remove' on sink #%1").arg(muffleSink));
+        // Its first change once unmuffled is the move back.
+        const qsizetype musicMoved = eventLog.indexOf(QStringLiteral("on sink-input #%1").arg(musicSerial));
+        QVERIFY2(sinkRemoved >= 0 && musicMoved >= 0 && musicMoved < sinkRemoved, qPrintable(eventLog));
         QCOMPARE(metadataTarget(pinned), QStringLiteral("unplugged_headphones"));
         const Heard restored = hearSpeakers(dir.path(), QStringLiteral("restored"));
         QVERIFY2(std::abs(restored.highOverLow - clear.highOverLow) < 3, qPrintable(QString::number(restored.highOverLow)));
@@ -834,6 +859,21 @@ private slots:
         capture.terminate();
         QVERIFY(capture.waitForFinished(3000));
         stopCapture.dismiss();
+
+        // A dictation straight after another, before the sound server has
+        // answered the first one's end: nothing is left pointing at the filter.
+        muffler->muffle();
+        QTRY_VERIFY(!metadataTarget(music).isEmpty());
+        muffler->unmuffle();
+        muffler->muffle();
+        muffler->unmuffle();
+        muffler->muffle();
+        QTRY_VERIFY(!metadataTarget(music).isEmpty());
+        QTest::qWait(500);
+        QVERIFY(!metadataTarget(music).isEmpty());
+        muffler->unmuffle();
+        QTRY_VERIFY(metadataTarget(music).isEmpty());
+        QTRY_VERIFY(muffleSinks().isEmpty());
 
         muffler->muffle();
         QList<int> sinks;
