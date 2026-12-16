@@ -38,7 +38,7 @@ Item {
         id: row
         spacing: Theme.space2
         // Both centred on the first line.
-        readonly property real _lineHeight: label.contentHeight / Math.max(1, label.lineCount)
+        readonly property real _lineHeight: label.height / Math.max(1, label.lineCount)
         Icon {
             id: icon
             visible: link.iconName.length > 0
