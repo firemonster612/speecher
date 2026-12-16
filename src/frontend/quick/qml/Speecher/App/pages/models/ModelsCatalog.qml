@@ -44,12 +44,14 @@ QtObject {
                                                                                          sizeBytes: m.sizeBytes, local: m, download: m.id })) : []
         if (g.panel === "cloud") {
             // The service's rating is its default model's, a bar for each
-            // measure it has a value for; other models have none.
+            // measure it has a value for; Astra has its own, and other
+            // models have none.
             const s = ModelText.cloud(id)
             const rated = (s.bars || []).filter(b => b.value !== null && b.value !== undefined)
             return withEntry(ModelText.cloudModels(s).map(m => row(m.id, m.label, {
                 note: ModelText.astraSpeech(id, m.id) ? ModelText.astraSpeechHelp(id) : "",
-                bars: m.default && rated.length ? ModelText.bars({ bars: rated }) : null, languages: s.languages,
+                bars: ModelText.astraSpeech(id, m.id) ? ModelText.bars(Models.astraRating)
+                    : m.default && rated.length ? ModelText.bars({ bars: rated }) : null, languages: s.languages,
                 languagesText: s.languages.length ? "" : cloudText.anyLanguage })))
         }
         // Quick cleanup's one model, which listens for English only. Orders

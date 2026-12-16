@@ -358,6 +358,31 @@ private slots:
                  QStringLiteral("en"));
     }
 
+    // The catalog rates a cloud service by its default model, whichever
+    // model is chosen, and Astra by its own bars.
+    void theCatalogRatesEachModelAsItself()
+    {
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        QuickModels models(&controller, &settings);
+        const QString openAi = QStringLiteral("openai-api");
+        const auto values = [](const QVariant &rating) {
+            QList<double> list;
+            for (const QVariant &bar : rating.toMap().value(QStringLiteral("bars")).toList()) {
+                list << bar.toMap().value(QStringLiteral("value")).toDouble();
+            }
+            return list;
+        };
+        const QList<double> transcribe = values(entry(models.cloudServices(), openAi));
+        QCOMPARE(transcribe.size(), 1);
+
+        AppSettings draft = controller.settings()->dictationSnapshot();
+        draft.speech.services.choice(openAi).model = QStringLiteral("gpt-6.3-astra");
+        controller.settings()->applySnapshot(draft);
+        QCOMPARE(values(entry(models.cloudServices(), openAi)), transcribe);
+        QCOMPARE(values(models.astraRating()), (QList<double>{9.9, 6}));
+    }
+
     // Before the probe answers nothing fits, is suggested, estimated or
     // rated on this computer; its answer brings all four and the hardware.
     void theHardwareProbeBringsFitsSuggestionsAndRatings()
