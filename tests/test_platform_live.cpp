@@ -35,6 +35,9 @@
 #ifdef SPEECHER_WITH_PIPEWIRE
 #include "dictation/DictationPorts.h"
 
+#include <pwd.h>
+#include <unistd.h>
+
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -843,6 +846,109 @@ private slots:
         QVERIFY(metadataTarget(music, QStringLiteral("target.node")).isEmpty());
         QVERIFY(nodesWith(QStringLiteral("application.name"), QStringLiteral("SpeecherTestMusic")).contains(music));
         own.stop();
+    }
+    // An app whose saved output is unplugged plays on the default output,
+    // but the muffle leaves it there: moving it would make WirePlumber
+    // forget the output for every app filed under the same key.
+    void aSavedOutputSurvivesMuffling()
+    {
+        if (qEnvironmentVariable("SPEECHER_TEST_LIVE_PIPEWIRE") != QStringLiteral("1")) {
+            QSKIP("Live PipeWire muffle check is opt-in");
+        }
+        // WirePlumber's state, under the real home, which the test run's
+        // own HOME is not.
+        const QString realHome = QString::fromLocal8Bit(getpwuid(getuid())->pw_dir);
+        const QByteArray stateHome = qgetenv("XDG_STATE_HOME");
+        qputenv("XDG_STATE_HOME", (realHome + QStringLiteral("/.local/state")).toLocal8Bit());
+        const auto restoreStateHome = qScopeGuard([&stateHome] {
+            if (stateHome.isEmpty()) {
+                qunsetenv("XDG_STATE_HOME");
+            } else {
+                qputenv("XDG_STATE_HOME", stateHome);
+            }
+        });
+        const QString role = QStringLiteral("SpeecherTest%1").arg(QCoreApplication::applicationPid());
+        const QString stateFile = realHome + QStringLiteral("/.local/state/wireplumber/stream-properties");
+        const auto savedTarget = [&stateFile, &role] {
+            QFile file(stateFile);
+            if (!file.open(QIODevice::ReadOnly)) {
+                return QString();
+            }
+            const QByteArray key = "Output/Audio:media.role:" + role.toUtf8() + '=';
+            for (const QByteArray &line : file.readAll().split('\n')) {
+                if (line.startsWith(key)) {
+                    return QJsonDocument::fromJson(line.mid(key.size())).object().value(QStringLiteral("target")).toString();
+                }
+            }
+            return QString();
+        };
+
+        QTemporaryDir dir;
+        const QString quiet = dir.filePath(QStringLiteral("quiet.wav"));
+        QFile quietFile(quiet);
+        QVERIFY(quietFile.open(QIODevice::WriteOnly)
+                && quietFile.write(wavFromPcm16Mono(QByteArray(48000 * 2 * 30, '\0'), 48000)) > 0);
+        quietFile.close();
+        const auto play = [&quiet, &role](QProcess &player) {
+            player.start(QStringLiteral("pw-play"),
+                         {QStringLiteral("-P"), QStringLiteral("{ media.role = %1 }").arg(role), quiet});
+            return player.waitForStarted(3000);
+        };
+        const auto playing = [&role] { return nodesWith(QStringLiteral("media.role"), role); };
+
+        // Headphones, chosen for the app, then unplugged.
+        QProcess load;
+        load.start(QStringLiteral("pactl"), {QStringLiteral("load-module"), QStringLiteral("module-null-sink"),
+                                             QStringLiteral("sink_name=speecher_test_headphones")});
+        QVERIFY(waitForPipeWireCommand(load));
+        const QString module = QString::fromUtf8(load.readAllStandardOutput()).trimmed();
+        const auto unplugHeadphones = [&module] {
+            QProcess unload;
+            unload.start(QStringLiteral("pactl"), {QStringLiteral("unload-module"), module});
+            return waitForPipeWireCommand(unload);
+        };
+        auto unplugOnFailure = qScopeGuard(unplugHeadphones);
+        QList<int> headphones;
+        QTRY_COMPARE((headphones = nodesWith(QStringLiteral("node.name"), QStringLiteral("speecher_test_headphones"))).size(), 1);
+        QString serial;
+        for (const QJsonValue &object : pipeWireObjects()) {
+            if (object.toObject().value(QStringLiteral("id")).toInt() == headphones.first()) {
+                serial = QString::number(nodeProps(object.toObject()).value(QStringLiteral("object.serial")).toInteger());
+            }
+        }
+        {
+            QProcess first;
+            QVERIFY(play(first));
+            QTRY_COMPARE(playing().size(), 1);
+            QProcess choose;
+            choose.start(QStringLiteral("pw-metadata"), {QString::number(playing().first()), QStringLiteral("target.object"),
+                                                         serial, QStringLiteral("Spa:Id")});
+            QVERIFY(waitForPipeWireCommand(choose));
+            QTRY_COMPARE_WITH_TIMEOUT(savedTarget(), QStringLiteral("speecher_test_headphones"), 10000);
+            first.kill();
+            first.waitForFinished();
+        }
+        unplugOnFailure.dismiss();
+        QVERIFY(unplugHeadphones());
+        QTRY_VERIFY(nodesWith(QStringLiteral("node.name"), QStringLiteral("speecher_test_headphones")).isEmpty());
+
+        // Opened again while they are unplugged: no target to restore.
+        QProcess again;
+        QVERIFY(play(again));
+        const auto stopAgain = qScopeGuard([&again] { again.kill(); again.waitForFinished(); });
+        QTRY_COMPARE(playing().size(), 1);
+        const int app = playing().first();
+        QVERIFY(metadataTarget(app).isEmpty());
+
+        std::unique_ptr<AudioMuffler> muffler(platformComposition()->createAudioMuffler(nullptr));
+        muffler->muffle();
+        QTRY_COMPARE(muffleSinks().size(), 1);
+        QTest::qWait(500);
+        QVERIFY(metadataTarget(app).isEmpty());
+        muffler->unmuffle();
+        QTRY_VERIFY(muffleSinks().isEmpty());
+        QTest::qWait(1500);
+        QCOMPARE(savedTarget(), QStringLiteral("speecher_test_headphones"));
     }
 #endif
 

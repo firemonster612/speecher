@@ -2,8 +2,13 @@
 
 #include <QByteArray>
 #include <QDebug>
+#include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QHash>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRegularExpression>
 #include <QSet>
 #include <QSocketNotifier>
 
@@ -54,6 +59,46 @@ qint64 processId(const spa_dict *props)
     return 0;
 }
 
+// The key WirePlumber files a stream's saved output under, as its
+// state-stream script's formKey makes it: "Output/Audio:media.role:Music".
+QByteArray restoreKey(const spa_dict *props)
+{
+    for (const char *key : {PW_KEY_MEDIA_ROLE, PW_KEY_APP_ID, PW_KEY_APP_NAME, PW_KEY_MEDIA_NAME, PW_KEY_NODE_NAME}) {
+        if (const char *value = spa_dict_lookup(props, key)) {
+            return QByteArray("Output/Audio:") + key + ':' + value;
+        }
+    }
+    return {};
+}
+
+// The restore keys WirePlumber has an output saved for, from its state
+// file, where a key's spaces read "\s". Writing a stream's target, then
+// deleting it, would make WirePlumber forget that output for every app
+// under the key; it is saved only while the device is unplugged, since
+// otherwise WirePlumber has restored it as the stream's target.
+QSet<QByteArray> keysWithSavedOutput()
+{
+    // Where WirePlumber keeps it, by the XDG rule it follows.
+    const QString stateHome = qEnvironmentVariable("XDG_STATE_HOME", QDir::homePath() + QStringLiteral("/.local/state"));
+    QFile state(QDir(stateHome).filePath(QStringLiteral("wireplumber/stream-properties")));
+    QSet<QByteArray> keys;
+    if (!state.open(QIODevice::ReadOnly)) {
+        return keys;
+    }
+    while (!state.atEnd()) {
+        const QByteArray line = state.readLine().trimmed();
+        const qsizetype equals = line.indexOf('=');
+        if (!line.startsWith("Output/Audio:") || equals < 0) {
+            continue;
+        }
+        const QJsonObject saved = QJsonDocument::fromJson(line.mid(equals + 1)).object();
+        if (!saved.value(QStringLiteral("target")).toString().isEmpty()) {
+            keys.insert(line.left(equals).replace("\\s", " "));
+        }
+    }
+    return keys;
+}
+
 } // namespace
 
 struct PipeWireAudioMuffler::Connection {
@@ -65,6 +110,7 @@ struct PipeWireAudioMuffler::Connection {
         spa_hook listener{};
         // Known once its info arrives: whether the muffle may move it.
         bool movable = false;
+        QByteArray restoreKey;
     };
 
     struct Targets {
@@ -207,6 +253,7 @@ struct PipeWireAudioMuffler::Connection {
                 auto *stream = static_cast<Stream *>(data);
                 if (info->change_mask & PW_NODE_CHANGE_MASK_PROPS) {
                     stream->movable = stream->owner->movable(info->props);
+                    stream->restoreKey = restoreKey(info->props);
                     stream->owner->route(stream->id);
                 }
             };
@@ -277,7 +324,11 @@ struct PipeWireAudioMuffler::Connection {
 
     // A muffle names its sink in the metadata, so a target naming any
     // speecher_muffle sink, a crashed one's included, is the muffle's own.
-    static bool mufflesTarget(const QByteArray &target) { return target.startsWith(kSinkName); }
+    static bool mufflesTarget(const QByteArray &target)
+    {
+        static const QRegularExpression muffleSink(QStringLiteral("^%1\\.\\d+\\.\\d+$").arg(QLatin1String(kSinkName)));
+        return muffleSink.match(QString::fromUtf8(target)).hasMatch();
+    }
 
     // A target someone else set, by moving the stream in a sound mixer, is
     // theirs, even to a device unplugged since: the muffle neither moves the
@@ -317,7 +368,7 @@ struct PipeWireAudioMuffler::Connection {
     {
         const Stream *stream = streams.value(id);
         if (!muffled || !metadataReady || sinkId == SPA_ID_INVALID || !stream || !stream->movable
-            || routed.contains(id) || chosen(id)) {
+            || routed.contains(id) || chosen(id) || savedOutputs.contains(stream->restoreKey)) {
             return;
         }
         routed.insert(id);
@@ -337,6 +388,7 @@ struct PipeWireAudioMuffler::Connection {
         if (filter) {
             return;
         }
+        savedOutputs = keysWithSavedOutput();
         // Unique among processes too, so a crashed Speecher's leftover
         // targets never name a live filter.
         sinkName = QByteArray(kSinkName) + '.' + QByteArray::number(getpid()) + '.' + QByteArray::number(++filterLoads);
@@ -420,6 +472,8 @@ struct PipeWireAudioMuffler::Connection {
     QHash<uint32_t, Targets> chosenTargets;
     // Streams this muffle pointed at the filter.
     QSet<uint32_t> routed;
+    // Restore keys WirePlumber has an output saved for, read at each muffle.
+    QSet<QByteArray> savedOutputs;
     // The filter's sink, once the registry shows it.
     uint32_t sinkId = SPA_ID_INVALID;
     QByteArray sinkName;
