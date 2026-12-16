@@ -866,6 +866,8 @@ private slots:
         QTRY_VERIFY(!metadataTarget(music).isEmpty());
         muffler->unmuffle();
         muffler->muffle();
+        muffler->unmuffle();
+        muffler->muffle();
         QTRY_VERIFY(!metadataTarget(music).isEmpty());
         QTest::qWait(500);
         QVERIFY(!metadataTarget(music).isEmpty());

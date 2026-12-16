@@ -369,7 +369,10 @@ struct PipeWireAudioMuffler::Connection {
         const QByteArray target = value;
         // The echo of a clear this muffle sent, perhaps after a new dictation
         // has routed the stream again: the stream is still the muffle's.
-        if (objectKey && target.isEmpty() && clearing.remove(subject)) {
+        if (objectKey && target.isEmpty() && clearing.value(subject) > 0) {
+            if (--clearing[subject] == 0) {
+                clearing.remove(subject);
+            }
             chosenTargets[subject].object.clear();
             return;
         }
@@ -488,9 +491,16 @@ struct PipeWireAudioMuffler::Connection {
         }
         for (const uint32_t id : std::as_const(routed)) {
             pw_metadata_set_property(metadata, id, kTargetKey, nullptr, nullptr);
-            clearing.insert(id);
+            ++clearing[id];
         }
+        // Every stream on the filter now, those moved off it in a mixer while
+        // their old link stands included.
         releasing = routed;
+        for (const Link &link : std::as_const(links)) {
+            if (link.input == sinkId) {
+                releasing.insert(link.output);
+            }
+        }
         routed.clear();
         // The filter goes once WirePlumber has moved every stream off it. A
         // sink that vanishes under a stream reads to an app as its output
@@ -547,8 +557,8 @@ struct PipeWireAudioMuffler::Connection {
     QHash<uint32_t, Link> links;
     // Streams the last unmuffle let go of, until each is linked elsewhere.
     QSet<uint32_t> releasing;
-    // Streams whose target this muffle cleared, until the clear comes back.
-    QSet<uint32_t> clearing;
+    // Clears of each stream's target this muffle sent, until they come back.
+    QHash<uint32_t, int> clearing;
     QHash<uint32_t, Targets> chosenTargets;
     // Streams this muffle pointed at the filter.
     QSet<uint32_t> routed;
