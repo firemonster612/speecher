@@ -93,7 +93,9 @@ Item {
                 height: updateLink.height + Theme.space1
                 TextLink {
                     id: updateLink
+                    objectName: "updateNote"
                     x: 10
+                    maximumWidth: parent.width - x
                     iconName: "arrow-down-to-line"
                     text: Words.updateReady(Updates.availableVersion)
                     variant: "labelSmall"
