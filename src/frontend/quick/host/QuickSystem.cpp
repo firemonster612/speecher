@@ -1,6 +1,5 @@
 #include "frontend/quick/host/QuickSystem.h"
 
-#include "dictation/DictationSession.h"
 
 #include "app/AccessibilityMonitor.h"
 #include "app/ApplicationController.h"
@@ -436,7 +435,7 @@ bool QuickSystem::canLaunchAtLogin() const
 
 bool QuickSystem::canMuffleAudio() const
 {
-    return m_controller->session()->mufflesAudio();
+    return m_controller->session()->canMuffleAudio();
 }
 
 QString QuickSystem::computerName() const

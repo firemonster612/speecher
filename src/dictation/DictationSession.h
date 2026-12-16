@@ -64,7 +64,7 @@ public:
     void setScreenshotContextProvider(ScreenshotContextProvider *provider);
     // Where the platform can muffle other apps' audio; none leaves it alone.
     void setAudioMuffler(AudioMuffler *muffler);
-    bool mufflesAudio() const { return m_audioMuffler; }
+    bool canMuffleAudio() const { return m_audioMuffler; }
     // Whether the system says it can reach the internet. Only an outcome's
     // wording uses it: every provider in a chain is still tried.
     void setReachability(Reachability reachability);

@@ -127,9 +127,10 @@ public:
     bool canOpenShortcutSettings() const;
     // Whether Removal can remove Speecher from this computer.
     bool canRemove() const;
+    // Whether the platform can muffle other apps while you dictate.
+    bool canMuffleAudio() const;
     // Whether the platform can start Speecher at login, as the launchAtLogin
     // setting asks: macOS and Windows.
-    bool canMuffleAudio() const;
     bool canLaunchAtLogin() const;
     QString computerName() const;
     // The desktop on Linux, lower case, as XDG_CURRENT_DESKTOP names it first

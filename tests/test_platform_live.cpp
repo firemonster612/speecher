@@ -431,6 +431,13 @@ bool writeTwoTones(const QString &path)
     return file.open(QIODevice::WriteOnly) && file.write(wavFromPcm16Mono(pcm, rate)) > 0;
 }
 
+// 30 s of silence, for a player that must not add to what the speakers hear.
+bool writeSilence(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(wavFromPcm16Mono(QByteArray(48000 * 2 * 30, '\0'), 48000)) > 0;
+}
+
 // The level of frequency in mono s16 samples, by the Goertzel algorithm.
 double toneLevel(const QByteArray &pcm, double frequency)
 {
@@ -755,10 +762,7 @@ private slots:
         // muffle leaves its choice alone, so it comes back with them.
         // Silent, so the speakers it falls back to still hear only the music.
         const QString quiet = dir.filePath(QStringLiteral("quiet.wav"));
-        QFile quietFile(quiet);
-        QVERIFY(quietFile.open(QIODevice::WriteOnly)
-                && quietFile.write(wavFromPcm16Mono(QByteArray(48000 * 2 * 30, '\0'), 48000)) > 0);
-        quietFile.close();
+        QVERIFY(writeSilence(quiet));
         QProcess pinnedPlayer;
         pinnedPlayer.start(QStringLiteral("pw-play"),
                            {QStringLiteral("-P"), QStringLiteral("{ application.name = SpeecherTestPinned }"), quiet});
@@ -885,16 +889,34 @@ private slots:
 
         QTemporaryDir dir;
         const QString quiet = dir.filePath(QStringLiteral("quiet.wav"));
-        QFile quietFile(quiet);
-        QVERIFY(quietFile.open(QIODevice::WriteOnly)
-                && quietFile.write(wavFromPcm16Mono(QByteArray(48000 * 2 * 30, '\0'), 48000)) > 0);
-        quietFile.close();
+        QVERIFY(writeSilence(quiet));
         const auto play = [&quiet, &role](QProcess &player) {
             player.start(QStringLiteral("pw-play"),
                          {QStringLiteral("-P"), QStringLiteral("{ media.role = %1 }").arg(role), quiet});
             return player.waitForStarted(3000);
         };
         const auto playing = [&role] { return nodesWith(QStringLiteral("media.role"), role); };
+        // WirePlumber's state is the real one: the test's role leaves with
+        // no output saved, as a "-1" target saves.
+        const auto forget = qScopeGuard([&play, &playing] {
+            QProcess player;
+            if (!play(player)) {
+                return;
+            }
+            QDeadlineTimer deadline(5000);
+            while (playing().isEmpty() && !deadline.hasExpired()) {
+                QTest::qWait(50);
+            }
+            if (!playing().isEmpty()) {
+                QProcess unset;
+                unset.start(QStringLiteral("pw-metadata"), {QStringLiteral("--"), QString::number(playing().first()),
+                                                            QStringLiteral("target.object"), QStringLiteral("-1")});
+                waitForPipeWireCommand(unset);
+                QTest::qWait(1500);
+            }
+            player.kill();
+            player.waitForFinished();
+        });
 
         // Headphones, chosen for the app, then unplugged.
         QProcess load;

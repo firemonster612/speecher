@@ -28,14 +28,19 @@ namespace {
 constexpr auto kTargetKey = "target.object";
 constexpr auto kTargetNodeKey = "target.node";
 constexpr auto kPlaybackClass = "Stream/Output/Audio";
+constexpr double kMuffleCutoffHz = 500.0;
+constexpr double kMuffleGain = 0.5;
+// How the filter's sink is named: "speecher_muffle.<pid>.<n>", n counting
+// the filters this process loaded.
+constexpr auto kSinkName = "speecher_muffle";
 
 // Two biquads make a 24 dB per octave slope, steep enough that the words of
 // a song blur and only its body comes through; the gain takes it down a bit
 // more. Stereo, so the graph runs once per channel.
 QByteArray filterArguments(const QByteArray &sink)
 {
-    const QByteArray cutoff = QByteArray::number(PipeWireAudioMuffler::kMuffleCutoffHz);
-    const QByteArray gain = QByteArray::number(PipeWireAudioMuffler::kMuffleGain);
+    const QByteArray cutoff = QByteArray::number(kMuffleCutoffHz);
+    const QByteArray gain = QByteArray::number(kMuffleGain);
     return "{ node.description = \"Speecher (muffled while dictating)\" media.name = \"Speecher muffle\""
            " filter.graph = { nodes = ["
            " { type = builtin name = low1 label = bq_lowpass control = { \"Freq\" = " + cutoff + " \"Q\" = 0.707 } }"
@@ -277,13 +282,11 @@ struct PipeWireAudioMuffler::Connection {
         if (!props || spa_dict_lookup(props, PW_KEY_TARGET_OBJECT) || spa_dict_lookup(props, PW_KEY_NODE_TARGET)) {
             return false;
         }
-        const char *name = spa_dict_lookup(props, PW_KEY_NODE_NAME);
-        if (name && QByteArray(name).startsWith(kSinkName)) {
-            return false;
+        qint64 process = processId(props);
+        if (!process) {
+            const char *client = spa_dict_lookup(props, PW_KEY_CLIENT_ID);
+            process = clientProcesses.value(client ? QByteArray(client).toUInt() : 0);
         }
-        const char *client = spa_dict_lookup(props, PW_KEY_CLIENT_ID);
-        const qint64 process = processId(props) ? processId(props)
-                                                : clientProcesses.value(client ? QByteArray(client).toUInt() : 0);
         return process != getpid();
     }
 
