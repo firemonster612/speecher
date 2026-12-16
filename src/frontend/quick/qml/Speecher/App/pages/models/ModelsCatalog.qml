@@ -36,7 +36,8 @@ QtObject {
         const withEntry = rows => {
             const model = ModelText.entryModel(role, id)
             const listed = !ModelText.order(role).includes(id) || rows.some(r => r.model === model) || !model && g.panel !== "servers"
-            return listed ? rows : rows.concat([row(model, model || ModelText.entryName(role, id))])
+            return listed ? rows : rows.concat([row(model, model || ModelText.entryName(role, id),
+                                                    ModelText.astraSpeech(id, model) ? { bars: ModelText.bars(Models.astraRating) } : {})])
         }
         if (source === "localModel")
             return ModelText.localSpeech ? Models.catalog.map(m => row(m.id, m.name, { note: m.bestFor, bars: ModelText.bars(m),
