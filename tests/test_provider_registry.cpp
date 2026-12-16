@@ -187,13 +187,21 @@ private slots:
         QCOMPARE(ratedModel(ProviderRole::Speech, QStringLiteral("codex"), referencePc()), QString());
     }
 
-    void astraDoesNotInheritGptTranscribesAccuracy()
+    // GPT-6.3 Astra has its own rating, Quality then Speed, wherever it runs,
+    // and never GPT Transcribe's accuracy.
+    void astraRatesTheSameEverywhere()
     {
+        const QList<double> astra{9.9, 6};
         const QString service = QStringLiteral("openai-api");
         AppSettings settings;
-        QVERIFY(providerRating(ProviderRole::Speech, service, {}, settings));
+        QCOMPARE(ratingValues(ProviderRole::Speech, service, {}, settings).size(), 1);
         settings.speech.services.choice(service).model = QStringLiteral("gpt-6.3-astra");
-        QVERIFY(!providerRating(ProviderRole::Speech, service, {}, settings));
+        settings.refinement.services.choice(QStringLiteral("openai")).model = QStringLiteral("gpt-6.3-astra");
+        QCOMPARE(ratingValues(ProviderRole::Speech, service, {}, settings), astra);
+        QCOMPARE(ratingValues(ProviderRole::Speech, QStringLiteral("chatgpt-astra"), {}, settings), astra);
+        QCOMPARE(ratingValues(ProviderRole::Refinement, QStringLiteral("openai"), {}, settings), astra);
+        QCOMPARE(providerRating(ProviderRole::Refinement, QStringLiteral("openai"), {}, settings)->bars.first().measure,
+                 RatingMeasure::Quality);
     }
 
     // A refinement service is rated by the model the settings hold, and not

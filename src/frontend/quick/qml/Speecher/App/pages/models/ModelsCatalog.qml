@@ -19,14 +19,17 @@ QtObject {
     // pull the cleanup model Ollama would download. key is where a search
     // for the model lands.
     // Ratings, languages and sizes are at the grain the Backend has them:
-    // per Local Model, per service for ChatGPT's and Claude's speech, and
-    // for a cleanup model only where it is the one rated.
+    // per Local Model, per service for ChatGPT's and Claude's speech, per
+    // cloud service for its default model, Astra's wherever Astra is listed,
+    // and for a cleanup model only where it is the one rated.
     function catalogRows(role, groupId) {
         const g = ModelText.group(groupId)
         return g ? ModelText.groupServices(g, role).reduce((rows, id) => rows.concat(_serviceRows(role, g, id)), []) : []
     }
     function _serviceRows(role, g, id) {
         const source = ModelText.modelSource(role, id)
+        // Astra rates the same wherever it is listed.
+        const astraBars = ModelText.bars(Models.speechRatings["chatgpt-astra"])
         const row = (model, name, more) => Object.assign({
             key: "model:" + role + "/" + id + (model ? "/" + model : ""), service: id, model: model, name: name,
             note: "", bars: null, languages: [], languagesText: "", sizeBytes: 0, local: null, download: "", pull: false }, more || {})
@@ -36,7 +39,8 @@ QtObject {
         const withEntry = rows => {
             const model = ModelText.entryModel(role, id)
             const listed = !ModelText.order(role).includes(id) || rows.some(r => r.model === model) || !model && g.panel !== "servers"
-            return listed ? rows : rows.concat([row(model, model || ModelText.entryName(role, id))])
+            return listed ? rows : rows.concat([row(model, model || ModelText.entryName(role, id),
+                                                    ModelText.astraSpeech(id, model) ? { bars: astraBars } : {})])
         }
         if (source === "localModel")
             return ModelText.localSpeech ? Models.catalog.map(m => row(m.id, m.name, { note: m.bestFor, bars: ModelText.bars(m),
@@ -44,13 +48,18 @@ QtObject {
                                                                                          sizeBytes: m.sizeBytes, local: m, download: m.id })) : []
         if (g.panel === "cloud") {
             // The service's rating is its default model's, a bar for each
-            // measure it has a value for; other models have none.
+            // measure it has a value for; Astra has its own, and other
+            // models have none.
             const s = ModelText.cloud(id)
             const rated = (s.bars || []).filter(b => b.value !== null && b.value !== undefined)
-            return withEntry(ModelText.cloudModels(s).map(m => row(m.id, m.label, {
-                note: ModelText.astraSpeech(id, m.id) ? ModelText.astraSpeechHelp(id) : "",
-                bars: m.default && rated.length ? ModelText.bars({ bars: rated }) : null, languages: s.languages,
-                languagesText: s.languages.length ? "" : cloudText.anyLanguage })))
+            return withEntry(ModelText.cloudModels(s).map(m => {
+                const astra = ModelText.astraSpeech(id, m.id)
+                return row(m.id, m.label, {
+                    note: astra ? ModelText.astraSpeechHelp(id) : "",
+                    bars: astra ? astraBars : m.default && rated.length ? ModelText.bars({ bars: rated }) : null,
+                    languages: s.languages,
+                    languagesText: s.languages.length ? "" : cloudText.anyLanguage })
+            }))
         }
         // Quick cleanup's one model, which listens for English only. Orders
         // name the service, not its model.

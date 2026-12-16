@@ -16,14 +16,15 @@
 namespace speecher {
 
 // What a rating bar measures: Accuracy for speech, Quality for refinement,
-// and Speed for both.
+// and Speed for both. Astra's hand-given rating is Quality for both jobs.
 enum class RatingMeasure {
     Accuracy,
     Quality,
     Speed,
 };
 
-// One bar, out of 10 in halves. No value means no figure to rate from.
+// One bar, out of 10 in halves, except a rating given by hand (GPT-6.3
+// Astra's). No value means no figure to rate from.
 struct Rating {
     RatingMeasure measure = RatingMeasure::Speed;
     std::optional<double> value;

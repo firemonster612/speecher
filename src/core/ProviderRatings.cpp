@@ -47,6 +47,14 @@ constexpr MeasuredRefinementModel measuredRefinementModels[] = {
     {"claude-haiku-5-5", 110, 0.92},
 };
 
+// GPT-6.3 Astra, rated by hand: no benchmark here has run it yet. One rating
+// for speech and cleanup alike, since Astra writes the cleaned-up text in one
+// pass, and kept as given rather than rounded to halves.
+QList<Rating> astraBars()
+{
+    return {{RatingMeasure::Quality, 9.9}, {RatingMeasure::Speed, 6.0}};
+}
+
 double toHalves(double rating)
 {
     return qRound(std::clamp(rating, 0.0, 10.0) * 2) / 2.0;
@@ -106,6 +114,9 @@ const LocalModel &ratedLocalModel(const HardwareProfile &hardware, const SpeechS
 std::optional<ProviderRating> speechRating(const QString &providerId, const HardwareProfile &hardware,
                                            const SpeechSettings &speech)
 {
+    if (usesAstraSpeech(speech.services, providerId)) {
+        return ProviderRating{astraBars(), {}};
+    }
     const std::optional<ProviderId> provider = parseProviderId(providerId);
     if (provider == ProviderId::Codex) {
         return ProviderRating{speechServiceBars(codexWordErrorRate, codexWaitSeconds), {}};
@@ -117,9 +128,7 @@ std::optional<ProviderRating> speechRating(const QString &providerId, const Hard
         // Accuracy only: no wait figure compares with the others'. The rates
         // and their source are in CloudSpeechServices.cpp.
         const CloudSpeechService &service = *findCloudSpeechService(providerId);
-        // OpenAI's measured score belongs to GPT Transcribe.
-        if (!service.wordErrorRate || (providerId == QStringLiteral("openai-api")
-            && isAstraSpeechModel(speech.services.choice(providerId).model))) {
+        if (!service.wordErrorRate) {
             return std::nullopt;
         }
         return ProviderRating{{{RatingMeasure::Accuracy, accuracyRating(*service.wordErrorRate)}}, {}};
@@ -150,6 +159,9 @@ std::optional<ProviderRating> refinementRating(const QString &providerId, const 
         return ProviderRating{refinementBars(81, 0.01), {}};
     }
     if (const std::optional<QString> model = refinementServiceModel(providerId, refinement)) {
+        if (isAstraSpeechModel(*model)) {
+            return ProviderRating{astraBars(), {}};
+        }
         const auto measured = std::find_if(std::cbegin(measuredRefinementModels), std::cend(measuredRefinementModels),
                                            [&model](const MeasuredRefinementModel &entry) {
                                                return *model == QLatin1String(entry.id);

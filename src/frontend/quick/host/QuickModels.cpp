@@ -385,7 +385,13 @@ void QuickModels::refresh()
     }
     const QList<ProviderReport> cloudReports =
         providerReports(settings, facts, cloudIds, {}, registry.labels());
-    const QVariantMap cloudRatings = ratings(ProviderRole::Speech, cloudIds, hardware, settings);
+    // The catalog rates each service by its default model; another model
+    // chosen for it, such as Astra, has its own row.
+    AppSettings defaultModels = settings;
+    for (const QString &id : cloudIds) {
+        defaultModels.speech.services.choice(id).model.clear();
+    }
+    const QVariantMap cloudRatings = ratings(ProviderRole::Speech, cloudIds, hardware, defaultModels);
     QVariantList cloudServices;
     for (const ProviderReport &report : cloudReports) {
         cloudServices.append(cloudServiceEntry(*findCloudSpeechService(report.id), settings, facts, report,
