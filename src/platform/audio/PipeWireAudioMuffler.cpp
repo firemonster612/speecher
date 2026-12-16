@@ -11,11 +11,13 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QSocketNotifier>
+#include <QTimer>
 
 #include <pipewire/extensions/metadata.h>
 #include <pipewire/impl-module.h>
 #include <pipewire/pipewire.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 
@@ -214,6 +216,10 @@ struct PipeWireAudioMuffler::Connection {
             if (!metadata && name && std::strcmp(name, "default") == 0) {
                 bindMetadata(id);
             }
+        } else if (std::strcmp(type, PW_TYPE_INTERFACE_Link) == 0) {
+            if (const char *input = spa_dict_lookup(props, PW_KEY_LINK_INPUT_NODE)) {
+                linkInputs.insert(id, QByteArray(input).toUInt());
+            }
         } else if (std::strcmp(type, PW_TYPE_INTERFACE_Node) == 0) {
             const QByteArray name = spa_dict_lookup(props, PW_KEY_NODE_NAME);
             const char *mediaClass = spa_dict_lookup(props, PW_KEY_MEDIA_CLASS);
@@ -235,6 +241,9 @@ struct PipeWireAudioMuffler::Connection {
             dropStream(stream);
         }
         clientProcesses.remove(id);
+        if (linkInputs.remove(id) && unloading && !feedingFilter()) {
+            destroyFilter();
+        }
         chosenTargets.remove(id);
         routed.remove(id);
         if (id == sinkId) {
@@ -392,10 +401,13 @@ struct PipeWireAudioMuffler::Connection {
     void muffle()
     {
         muffled = true;
+        savedOutputs = keysWithSavedOutput();
+        // Still loaded from the last dictation: the streams go back to it.
         if (filter) {
+            unloading = false;
+            routeAll();
             return;
         }
-        savedOutputs = keysWithSavedOutput();
         // Unique among processes too, so a crashed Speecher's leftover
         // targets never name a live filter.
         sinkName = QByteArray(kSinkName) + '.' + QByteArray::number(getpid()) + '.' + QByteArray::number(++filterLoads);
@@ -419,6 +431,12 @@ struct PipeWireAudioMuffler::Connection {
         spa_hook_remove(&filterListener);
         filter = nullptr;
         sinkId = SPA_ID_INVALID;
+        unloading = false;
+    }
+
+    bool feedingFilter() const
+    {
+        return sinkId != SPA_ID_INVALID && std::find(linkInputs.cbegin(), linkInputs.cend(), sinkId) != linkInputs.cend();
     }
 
     void destroyFilter()
@@ -436,7 +454,14 @@ struct PipeWireAudioMuffler::Connection {
             pw_metadata_set_property(metadata, id, kTargetKey, nullptr, nullptr);
         }
         routed.clear();
-        destroyFilter();
+        // The filter goes once WirePlumber has moved every stream off it. A
+        // sink that vanishes under a stream reads to an app as its output
+        // being unplugged, and Spotify pauses for that.
+        if (feedingFilter()) {
+            unloading = true;
+        } else {
+            destroyFilter();
+        }
     }
 
     // Waits, briefly, until the server has taken every request sent so far.
@@ -468,6 +493,8 @@ struct PipeWireAudioMuffler::Connection {
     bool metadataReady = false;
     pw_impl_module *filter = nullptr;
     spa_hook filterListener{};
+    // Unmuffled, the filter waits for its last stream to leave.
+    bool unloading = false;
     uint64_t filterLoads = 0;
     bool muffled = false;
     bool lost = false;
@@ -476,6 +503,8 @@ struct PipeWireAudioMuffler::Connection {
 
     QHash<uint32_t, Stream *> streams;
     QHash<uint32_t, qint64> clientProcesses;
+    // Each link's input node, to see which still feed the filter.
+    QHash<uint32_t, uint32_t> linkInputs;
     QHash<uint32_t, Targets> chosenTargets;
     // Streams this muffle pointed at the filter.
     QSet<uint32_t> routed;
@@ -522,10 +551,18 @@ void PipeWireAudioMuffler::muffle()
 
 void PipeWireAudioMuffler::unmuffle()
 {
-    if (m_pipewire) {
-        m_pipewire->unmuffle();
-        dispatch();
+    if (!m_pipewire) {
+        return;
     }
+    m_pipewire->unmuffle();
+    dispatch();
+    // A stream WirePlumber never moves off the filter would keep it forever.
+    QTimer::singleShot(kUnloadBackstopMs, this, [this, unmuffles = ++m_unmuffles] {
+        if (m_pipewire && unmuffles == m_unmuffles && m_pipewire->unloading) {
+            m_pipewire->destroyFilter();
+            dispatch();
+        }
+    });
 }
 
 void PipeWireAudioMuffler::dispatch()

@@ -436,9 +436,14 @@ private slots:
             DictationSession session(&settings, audio.get(), media.get(), delivery.get(), &registry);
             session.setAudioMuffler(&muffler);
 
+            // Not while the microphone opens: moving other apps' audio can
+            // hold the sound server up, and the microphone with it.
+            bool muffledWhileOpening = false;
+            audio->onStart = [&] { muffledWhileOpening = muffledWhileOpening || muffler.muffled; };
             session.startListening();
             QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 250);
             QCOMPARE(muffler.muffled, chosen);
+            QVERIFY(!muffledWhileOpening);
             QCOMPARE(media->pauseCalls, 0);
             speech->emitFinalText(QStringLiteral("hello"));
             session.stopListening();
