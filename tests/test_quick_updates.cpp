@@ -194,8 +194,11 @@ private slots:
         ApplicationController controller(true);
         TrayIcon tray(&controller);
         QuickFrontEnd ui(&controller, &tray);
+        // Sparkle stages macOS's offers; the sidebar is the same QML there.
         auto *updater = dynamic_cast<ManifestUpdater *>(controller.updates());
-        QVERIFY(updater);
+        if (!updater) {
+            QSKIP("No manifest updater to stage an offer through on this platform");
+        }
         ManifestUpdaterTestAccess::setAvailableVersion(*updater, QStringLiteral("0.2.1-nightly.20261215+gabc1234"),
                                                        UpdateChannel::Nightly, 1234);
         ManifestUpdaterTestAccess::setState(*updater, State::ReadyToRestart);
