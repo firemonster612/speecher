@@ -904,12 +904,13 @@ private slots:
                 return;
             }
             QDeadlineTimer deadline(5000);
-            while (playing().isEmpty() && !deadline.hasExpired()) {
+            QList<int> nodes;
+            while ((nodes = playing()).isEmpty() && !deadline.hasExpired()) {
                 QTest::qWait(50);
             }
-            if (!playing().isEmpty()) {
+            if (!nodes.isEmpty()) {
                 QProcess unset;
-                unset.start(QStringLiteral("pw-metadata"), {QStringLiteral("--"), QString::number(playing().first()),
+                unset.start(QStringLiteral("pw-metadata"), {QStringLiteral("--"), QString::number(nodes.first()),
                                                             QStringLiteral("target.object"), QStringLiteral("-1")});
                 waitForPipeWireCommand(unset);
                 QTest::qWait(1500);

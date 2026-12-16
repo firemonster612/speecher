@@ -282,6 +282,10 @@ struct PipeWireAudioMuffler::Connection {
         if (!props || spa_dict_lookup(props, PW_KEY_TARGET_OBJECT) || spa_dict_lookup(props, PW_KEY_NODE_TARGET)) {
             return false;
         }
+        const char *name = spa_dict_lookup(props, PW_KEY_NODE_NAME);
+        if (name && QByteArray(name).startsWith(kSinkName)) {
+            return false;
+        }
         qint64 process = processId(props);
         if (!process) {
             const char *client = spa_dict_lookup(props, PW_KEY_CLIENT_ID);
