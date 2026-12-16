@@ -26,7 +26,8 @@ class PipeWireAudioMuffler final : public AudioMuffler {
 public:
     static constexpr double kMuffleCutoffHz = 500.0;
     static constexpr double kMuffleGain = 0.5;
-    // The filter's sink, as PipeWire names it.
+    // How the filter's sink is named: "speecher_muffle.<n>", n counting
+    // the filters this connection loaded.
     static constexpr const char *kSinkName = "speecher_muffle";
 
     explicit PipeWireAudioMuffler(QObject *parent = nullptr);

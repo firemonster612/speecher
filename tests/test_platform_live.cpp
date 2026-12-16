@@ -41,6 +41,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QSet>
 #include <QTemporaryDir>
 #endif
 
@@ -321,22 +322,28 @@ private:
 #ifdef SPEECHER_WITH_PIPEWIRE
 namespace {
 
-// What pw-dump lists: every object the PipeWire server has. Events run
-// meanwhile, since this process answers for the muffle filter's nodes.
+// PipeWire tools can wait for replies from the filter nodes in this process.
+bool waitForPipeWireCommand(QProcess &command)
+{
+    QDeadlineTimer deadline(5000);
+    while (command.state() != QProcess::NotRunning && !deadline.hasExpired()) {
+        command.waitForFinished(10);
+        QCoreApplication::processEvents();
+    }
+    if (command.state() != QProcess::NotRunning) {
+        command.kill();
+        command.waitForFinished();
+        return false;
+    }
+    return command.error() != QProcess::FailedToStart && command.exitStatus() == QProcess::NormalExit
+        && command.exitCode() == 0;
+}
+
 QJsonArray pipeWireObjects()
 {
     QProcess dump;
     dump.start(QStringLiteral("pw-dump"), {});
-    QDeadlineTimer deadline(5000);
-    while (!dump.waitForFinished(10) && !deadline.hasExpired()) {
-        QCoreApplication::processEvents();
-    }
-    if (dump.state() != QProcess::NotRunning) {
-        dump.kill();
-        dump.waitForFinished();
-        return {};
-    }
-    if (dump.exitCode() != 0) {
+    if (!waitForPipeWireCommand(dump)) {
         return {};
     }
     return QJsonDocument::fromJson(dump.readAllStandardOutput()).array();
@@ -360,8 +367,34 @@ QList<int> nodesWith(const QString &key, const QString &value)
     return ids;
 }
 
-// The "target.object" the default metadata holds for node, or empty.
-QString metadataTarget(int node)
+QList<int> muffleSinks()
+{
+    QList<int> ids;
+    for (const QJsonValue &object : pipeWireObjects()) {
+        const QString name = nodeProps(object.toObject()).value(QStringLiteral("node.name")).toString();
+        if (name.startsWith(QStringLiteral("speecher_muffle.")) && !name.endsWith(QStringLiteral(".output"))) {
+            ids << object.toObject().value(QStringLiteral("id")).toInt();
+        }
+    }
+    return ids;
+}
+
+QSet<int> captureSources(int node)
+{
+    QSet<int> sources;
+    for (const QJsonValue &object : pipeWireObjects()) {
+        if (object.toObject().value(QStringLiteral("type")) != QStringLiteral("PipeWire:Interface:Link")) {
+            continue;
+        }
+        const QJsonObject info = object.toObject().value(QStringLiteral("info")).toObject();
+        if (info.value(QStringLiteral("input-node-id")).toInt(-1) == node) {
+            sources.insert(info.value(QStringLiteral("output-node-id")).toInt());
+        }
+    }
+    return sources;
+}
+
+QString metadataTarget(int node, const QString &key = QStringLiteral("target.object"))
 {
     for (const QJsonValue &object : pipeWireObjects()) {
         if (object.toObject().value(QStringLiteral("props")).toObject().value(QStringLiteral("metadata.name"))
@@ -371,7 +404,7 @@ QString metadataTarget(int node)
         for (const QJsonValue &entry : object.toObject().value(QStringLiteral("metadata")).toArray()) {
             const QJsonObject e = entry.toObject();
             if (e.value(QStringLiteral("subject")).toInt() == node
-                && e.value(QStringLiteral("key")).toString() == QStringLiteral("target.object")) {
+                && e.value(QStringLiteral("key")).toString() == key) {
                 return e.value(QStringLiteral("value")).toVariant().toString();
             }
         }
@@ -731,12 +764,24 @@ private slots:
         const Heard clear = hearSpeakers(dir.path(), QStringLiteral("clear"));
         QVERIFY2(clear.low > 0 && std::abs(clear.highOverLow) < 3, qPrintable(QString::number(clear.highOverLow)));
 
+        QProcess capture;
+        capture.start(QStringLiteral("pw-record"),
+                      {QStringLiteral("-P"), QStringLiteral("{ application.name = SpeecherTestCapture }"),
+                       dir.filePath(QStringLiteral("capture.wav"))});
+        QVERIFY2(capture.waitForStarted(3000), "No pw-record to capture the default source");
+        auto stopCapture = qScopeGuard([&capture] { capture.kill(); capture.waitForFinished(); });
+        QList<int> captureNodes;
+        QTRY_COMPARE((captureNodes = nodesWith(QStringLiteral("application.name"), QStringLiteral("SpeecherTestCapture"))).size(), 1);
+        const int captureNode = captureNodes.first();
+        QSet<int> sources;
+        QTRY_COMPARE((sources = captureSources(captureNode)).size(), 1);
+
         std::unique_ptr<AudioMuffler> muffler(platformComposition()->createAudioMuffler(nullptr));
         QVERIFY(muffler);
         muffler->muffle();
         QTRY_VERIFY(!metadataTarget(music).isEmpty());
-        QTRY_COMPARE(nodesWith(QStringLiteral("object.serial"), metadataTarget(music)),
-                     nodesWith(QStringLiteral("node.name"), QStringLiteral("speecher_muffle")));
+        QTRY_COMPARE(muffleSinks().size(), 1);
+        QTRY_COMPARE(nodesWith(QStringLiteral("object.serial"), metadataTarget(music)), muffleSinks());
         const Heard muffled = hearSpeakers(dir.path(), QStringLiteral("muffled"));
         qInfo() << "4 kHz against 220 Hz, clear:" << clear.highOverLow << "dB, muffled:" << muffled.highOverLow
                 << "dB; 220 Hz muffled against clear:" << 20 * std::log10(muffled.low / clear.low) << "dB";
@@ -745,17 +790,36 @@ private slots:
         for (const int node : ownNodes) {
             QVERIFY(metadataTarget(node).isEmpty());
         }
-        for (const QJsonValue &object : pipeWireObjects()) {
-            if (nodeProps(object.toObject()).value(QStringLiteral("media.class")) == QStringLiteral("Stream/Input/Audio")) {
-                QVERIFY(metadataTarget(object.toObject().value(QStringLiteral("id")).toInt()).isEmpty());
-            }
-        }
+        QCOMPARE(captureSources(captureNode), sources);
+        QVERIFY(metadataTarget(captureNode).isEmpty());
+        QVERIFY(metadataTarget(captureNode, QStringLiteral("target.node")).isEmpty());
 
         muffler->unmuffle();
         QTRY_VERIFY(metadataTarget(music).isEmpty());
-        QTRY_VERIFY(nodesWith(QStringLiteral("node.name"), QStringLiteral("speecher_muffle")).isEmpty());
+        QTRY_VERIFY(muffleSinks().isEmpty());
         const Heard restored = hearSpeakers(dir.path(), QStringLiteral("restored"));
         QVERIFY2(std::abs(restored.highOverLow - clear.highOverLow) < 3, qPrintable(QString::number(restored.highOverLow)));
+        const double restoredLowDb = 20 * std::log10(restored.low / clear.low);
+        QVERIFY2(std::abs(restoredLowDb) <= 3, qPrintable(QString::number(restoredLowDb)));
+        QCOMPARE(captureSources(captureNode), sources);
+        capture.terminate();
+        QVERIFY(capture.waitForFinished(3000));
+        stopCapture.dismiss();
+
+        muffler->muffle();
+        QList<int> sinks;
+        QTRY_COMPARE((sinks = muffleSinks()).size(), 1);
+        QTRY_COMPARE(nodesWith(QStringLiteral("object.serial"), metadataTarget(music)), sinks);
+        QProcess destroy;
+        destroy.start(QStringLiteral("pw-cli"), {QStringLiteral("destroy"), QString::number(sinks.first())});
+        QVERIFY2(waitForPipeWireCommand(destroy), destroy.readAllStandardError().constData());
+        QTest::qWait(500);
+        QVERIFY(muffleSinks().isEmpty());
+        muffler->unmuffle();
+        muffler.reset();
+        QTRY_VERIFY(metadataTarget(music).isEmpty());
+        QVERIFY(metadataTarget(music, QStringLiteral("target.node")).isEmpty());
+        QVERIFY(nodesWith(QStringLiteral("application.name"), QStringLiteral("SpeecherTestMusic")).contains(music));
         own.stop();
     }
 #endif

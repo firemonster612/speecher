@@ -21,16 +21,16 @@ namespace speecher {
 namespace {
 
 constexpr auto kTargetKey = "target.object";
+constexpr auto kTargetNodeKey = "target.node";
 constexpr auto kPlaybackClass = "Stream/Output/Audio";
 
 // Two biquads make a 24 dB per octave slope, steep enough that the words of
 // a song blur and only its body comes through; the gain takes it down a bit
 // more. Stereo, so the graph runs once per channel.
-QByteArray filterArguments()
+QByteArray filterArguments(const QByteArray &sink)
 {
     const QByteArray cutoff = QByteArray::number(PipeWireAudioMuffler::kMuffleCutoffHz);
     const QByteArray gain = QByteArray::number(PipeWireAudioMuffler::kMuffleGain);
-    const QByteArray sink = PipeWireAudioMuffler::kSinkName;
     return "{ node.description = \"Speecher (muffled while dictating)\" media.name = \"Speecher muffle\""
            " filter.graph = { nodes = ["
            " { type = builtin name = low1 label = bq_lowpass control = { \"Freq\" = " + cutoff + " \"Q\" = 0.707 } }"
@@ -67,22 +67,27 @@ struct PipeWireAudioMuffler::Connection {
         bool movable = false;
     };
 
+    struct Node {
+        QByteArray serial;
+        QByteArray name;
+    };
+
+    struct Targets {
+        QByteArray object;
+        QByteArray node;
+    };
+
     ~Connection()
     {
         for (Stream *stream : std::as_const(streams)) {
             dropStream(stream);
         }
-        if (metadata) {
-            spa_hook_remove(&metadataListener);
-            pw_proxy_destroy(reinterpret_cast<pw_proxy *>(metadata));
-        }
+        dropMetadata();
         if (registry) {
             spa_hook_remove(&registryListener);
             pw_proxy_destroy(reinterpret_cast<pw_proxy *>(registry));
         }
-        if (filter) {
-            pw_impl_module_destroy(filter);
-        }
+        destroyFilter();
         if (core) {
             spa_hook_remove(&coreListener);
             pw_core_disconnect(core);
@@ -115,9 +120,16 @@ struct PipeWireAudioMuffler::Connection {
             pw_core_events events{};
             events.version = PW_VERSION_CORE_EVENTS;
             events.done = [](void *data, uint32_t id, int sequence) {
+                if (id != PW_ID_CORE) {
+                    return;
+                }
                 auto *connection = static_cast<Connection *>(data);
-                if (id == PW_ID_CORE && sequence == connection->syncSequence) {
+                if (sequence == connection->syncSequence) {
                     connection->synced = true;
+                }
+                if (connection->metadata && !connection->metadataReady && sequence == connection->metadataSequence) {
+                    connection->metadataReady = true;
+                    connection->routeAll();
                 }
             };
             events.error = [](void *data, uint32_t id, int, int res, const char *message) {
@@ -157,14 +169,16 @@ struct PipeWireAudioMuffler::Connection {
                 bindMetadata(id);
             }
         } else if (std::strcmp(type, PW_TYPE_INTERFACE_Node) == 0) {
-            const char *name = spa_dict_lookup(props, PW_KEY_NODE_NAME);
+            const QByteArray name = spa_dict_lookup(props, PW_KEY_NODE_NAME);
+            const QByteArray serial = spa_dict_lookup(props, PW_KEY_OBJECT_SERIAL);
+            nodes.insert(id, {serial, name});
             const char *mediaClass = spa_dict_lookup(props, PW_KEY_MEDIA_CLASS);
-            if (name && std::strcmp(name, kSinkName) == 0) {
+            if (filter && name == sinkName) {
                 sinkId = id;
-                sinkSerial = spa_dict_lookup(props, PW_KEY_OBJECT_SERIAL);
+                sinkSerial = serial;
                 ownSerials.insert(sinkSerial);
                 routeAll();
-            } else if (mediaClass && std::strcmp(mediaClass, kPlaybackClass) == 0) {
+            } else if (!name.startsWith(kSinkName) && mediaClass && std::strcmp(mediaClass, kPlaybackClass) == 0) {
                 bindStream(id);
             }
         }
@@ -172,10 +186,14 @@ struct PipeWireAudioMuffler::Connection {
 
     void removed(uint32_t id)
     {
+        if (id == metadataId) {
+            dropMetadata();
+        }
         if (Stream *stream = streams.take(id)) {
             dropStream(stream);
         }
         clientProcesses.remove(id);
+        nodes.remove(id);
         chosenTargets.remove(id);
         routed.remove(id);
         if (id == sinkId) {
@@ -249,35 +267,75 @@ struct PipeWireAudioMuffler::Connection {
             };
             return events;
         }();
+        metadataId = id;
         pw_metadata_add_listener(metadata, &metadataListener, &metadataEvents, this);
-        routeAll();
+        metadataSequence = pw_core_sync(core, PW_ID_CORE, 0);
+    }
+
+    void dropMetadata()
+    {
+        if (!metadata) {
+            return;
+        }
+        spa_hook_remove(&metadataListener);
+        pw_proxy_destroy(reinterpret_cast<pw_proxy *>(metadata));
+        metadata = nullptr;
+        metadataId = SPA_ID_INVALID;
+        metadataReady = false;
+        routed.clear();
+        chosenTargets.clear();
     }
 
     // A target someone else set, by moving the stream in a sound mixer, is
-    // theirs: the muffle neither moves the stream nor clears it.
+    // theirs while it names a live node: the muffle neither moves the
+    // stream nor clears it. One left by a muffle that crashed names nothing.
     void targetChanged(uint32_t subject, const char *key, const char *value)
     {
-        if (key && std::strcmp(key, kTargetKey) != 0) {
+        // PipeWire clears all properties for a subject when it sends a null key.
+        if (!key) {
+            routed.remove(subject);
+            chosenTargets.remove(subject);
             return;
         }
-        // An echo of this muffle's own write, perhaps from a filter since
-        // unloaded. No key clears every key the subject had.
-        if (value && key && ownSerials.contains(value)) {
+
+        const bool objectKey = std::strcmp(key, kTargetKey) == 0;
+        if (objectKey) {
+            if (value && ownSerials.contains(value)) {
+                return;
+            }
+            routed.remove(subject);
+        } else if (std::strcmp(key, kTargetNodeKey) != 0) {
             return;
         }
-        routed.remove(subject);
-        if (value) {
-            chosenTargets.insert(subject);
-        } else {
+
+        Targets &targets = chosenTargets[subject];
+        (objectKey ? targets.object : targets.node) = value;
+        if (targets.object.isEmpty() && targets.node.isEmpty()) {
             chosenTargets.remove(subject);
         }
+    }
+
+    bool isLiveTarget(const QByteArray &target) const
+    {
+        if (target.isEmpty() || target == "-1") {
+            return false;
+        }
+        for (const Node &node : nodes) {
+            if (target == node.serial || target == node.name) {
+                return true;
+            }
+        }
+        return false;
     }
 
     void route(uint32_t id)
     {
         const Stream *stream = streams.value(id);
-        if (!muffled || !metadata || sinkSerial.isEmpty() || !stream || !stream->movable
-            || chosenTargets.contains(id) || routed.contains(id)) {
+        if (!muffled || !metadataReady || sinkSerial.isEmpty() || !stream || !stream->movable || routed.contains(id)) {
+            return;
+        }
+        const Targets targets = chosenTargets.value(id);
+        if (isLiveTarget(targets.object) || isLiveTarget(targets.node)) {
             return;
         }
         routed.insert(id);
@@ -297,10 +355,36 @@ struct PipeWireAudioMuffler::Connection {
         if (filter) {
             return;
         }
-        filter = pw_context_load_module(context, "libpipewire-module-filter-chain", filterArguments().constData(),
+        // PipeWire announces the sink as speecher_muffle.<load number>.
+        sinkName = QByteArray(kSinkName) + '.' + QByteArray::number(++filterLoads);
+        filter = pw_context_load_module(context, "libpipewire-module-filter-chain", filterArguments(sinkName).constData(),
                                         nullptr);
         if (!filter) {
             qWarning().noquote() << "PipeWire muffle filter failed to load:" << std::strerror(errno);
+            return;
+        }
+        static const pw_impl_module_events filterEvents = [] {
+            pw_impl_module_events events{};
+            events.version = PW_VERSION_IMPL_MODULE_EVENTS;
+            events.destroy = [](void *data) { static_cast<Connection *>(data)->detachFilter(); };
+            return events;
+        }();
+        pw_impl_module_add_listener(filter, &filterListener, &filterEvents, this);
+    }
+
+    void detachFilter()
+    {
+        spa_hook_remove(&filterListener);
+        filter = nullptr;
+        sinkId = SPA_ID_INVALID;
+        sinkSerial.clear();
+    }
+
+    void destroyFilter()
+    {
+        if (pw_impl_module *module = filter) {
+            detachFilter();
+            pw_impl_module_destroy(module);
         }
     }
 
@@ -311,13 +395,7 @@ struct PipeWireAudioMuffler::Connection {
             pw_metadata_set_property(metadata, id, kTargetKey, nullptr, nullptr);
         }
         routed.clear();
-        if (filter) {
-            pw_impl_module_destroy(filter);
-            filter = nullptr;
-        }
-        // The next muffle's filter has a sink of its own.
-        sinkId = SPA_ID_INVALID;
-        sinkSerial.clear();
+        destroyFilter();
     }
 
     // Waits, briefly, until the server has taken every request sent so far.
@@ -344,7 +422,12 @@ struct PipeWireAudioMuffler::Connection {
     spa_hook registryListener{};
     pw_metadata *metadata = nullptr;
     spa_hook metadataListener{};
+    uint32_t metadataId = SPA_ID_INVALID;
+    int metadataSequence = 0;
+    bool metadataReady = false;
     pw_impl_module *filter = nullptr;
+    spa_hook filterListener{};
+    uint64_t filterLoads = 0;
     bool muffled = false;
     bool lost = false;
     int syncSequence = 0;
@@ -352,12 +435,13 @@ struct PipeWireAudioMuffler::Connection {
 
     QHash<uint32_t, Stream *> streams;
     QHash<uint32_t, qint64> clientProcesses;
-    // Streams whose target someone else set in the metadata.
-    QSet<uint32_t> chosenTargets;
+    QHash<uint32_t, Node> nodes;
+    QHash<uint32_t, Targets> chosenTargets;
     // Streams this muffle pointed at the filter.
     QSet<uint32_t> routed;
     // The filter's sink, once the registry shows it.
     uint32_t sinkId = SPA_ID_INVALID;
+    QByteArray sinkName;
     QByteArray sinkSerial;
     // Every sink serial this connection's filters had; serials never repeat.
     QSet<QByteArray> ownSerials;
@@ -372,8 +456,10 @@ PipeWireAudioMuffler::~PipeWireAudioMuffler()
 {
     // Quitting mid-dictation clears the targets before the connection goes,
     // so no stream is left pointing at a filter that no longer exists.
-    if (m_pipewire && m_pipewire->muffled) {
-        m_pipewire->unmuffle();
+    if (m_pipewire) {
+        if (m_pipewire->muffled) {
+            m_pipewire->unmuffle();
+        }
         m_pipewire->flush();
     }
     disconnectPipeWire();
