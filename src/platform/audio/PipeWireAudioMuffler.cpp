@@ -248,11 +248,13 @@ struct PipeWireAudioMuffler::Connection {
             dropStream(stream);
         }
         clientProcesses.remove(id);
-        if (links.remove(id) || fed.remove(id)) {
+        fed.remove(id);
+        if (links.remove(id) || releasing.remove(id)) {
             unloadWhenFree();
         }
         chosenTargets.remove(id);
         routed.remove(id);
+        clearing.remove(id);
         if (id == sinkId) {
             sinkId = SPA_ID_INVALID;
         }
@@ -342,6 +344,7 @@ struct PipeWireAudioMuffler::Connection {
         metadataId = SPA_ID_INVALID;
         metadataReady = false;
         routed.clear();
+        clearing.clear();
         chosenTargets.clear();
     }
 
@@ -369,9 +372,16 @@ struct PipeWireAudioMuffler::Connection {
             return;
         }
         const QByteArray target = value;
-        // Only a target set elsewhere takes a stream from the muffle: a clear
-        // may be the late echo of its own, after it routed the stream again.
-        if (objectKey && !target.isEmpty() && !mufflesTarget(target)) {
+        // The echo of a clear this muffle sent, perhaps after a new dictation
+        // has routed the stream again: the stream is still the muffle's.
+        if (objectKey && target.isEmpty() && clearing.value(subject) > 0) {
+            if (--clearing[subject] == 0) {
+                clearing.remove(subject);
+            }
+            chosenTargets[subject].object.clear();
+            return;
+        }
+        if (objectKey && !mufflesTarget(target)) {
             routed.remove(subject);
         }
         Targets &targets = chosenTargets[subject];
@@ -397,7 +407,6 @@ struct PipeWireAudioMuffler::Connection {
             return;
         }
         routed.insert(id);
-        fed.insert(id);
         pw_metadata_set_property(metadata, id, kTargetKey, "Spa:String", sinkName.constData());
     }
 
@@ -414,6 +423,7 @@ struct PipeWireAudioMuffler::Connection {
         savedOutputs = keysWithSavedOutput();
         // Still loaded from the last dictation: the streams go back to it.
         if (filter) {
+            releasing.clear();
             routeAll();
             return;
         }
@@ -440,12 +450,13 @@ struct PipeWireAudioMuffler::Connection {
         spa_hook_remove(&filterListener);
         filter = nullptr;
         sinkId = SPA_ID_INVALID;
+        releasing.clear();
         fed.clear();
     }
 
-    // Whether a stream still plays into the filter, or one that has played
-    // into it is yet to be linked anywhere else: WirePlumber unlinks a stream
-    // before it links it to its new output.
+    // Whether a stream still plays into the filter, or one released from it
+    // is yet to be linked anywhere else: WirePlumber unlinks a stream before
+    // it links it to its new output.
     bool filterInUse() const
     {
         if (sinkId == SPA_ID_INVALID) {
@@ -458,7 +469,7 @@ struct PipeWireAudioMuffler::Connection {
             }
             landed.insert(link.output);
         }
-        return std::any_of(fed.cbegin(), fed.cend(), [&landed](uint32_t id) { return !landed.contains(id); });
+        return std::any_of(releasing.cbegin(), releasing.cend(), [&landed](uint32_t id) { return !landed.contains(id); });
     }
 
     // Unmuffled, the filter goes once its streams have left it.
@@ -485,12 +496,16 @@ struct PipeWireAudioMuffler::Connection {
         }
         for (const uint32_t id : std::as_const(routed)) {
             pw_metadata_set_property(metadata, id, kTargetKey, nullptr, nullptr);
+            ++clearing[id];
         }
+        // Every stream still routed, and every one that has played into the
+        // filter: one moved off it in a mixer may be unlinked and not yet
+        // linked again.
+        releasing = routed | fed;
         routed.clear();
-        // The filter goes once WirePlumber has moved every stream off it, a
-        // stream moved off it in a mixer included. A sink that vanishes under
-        // a stream reads to an app as its output being unplugged, and Spotify
-        // pauses for that.
+        // The filter goes once WirePlumber has moved every stream off it. A
+        // sink that vanishes under a stream reads to an app as its output
+        // being unplugged, and Spotify pauses for that.
         unloadWhenFree();
         return filter != nullptr;
     }
@@ -539,8 +554,12 @@ struct PipeWireAudioMuffler::Connection {
         uint32_t input = 0;
     };
     QHash<uint32_t, Link> links;
-    // Streams routed to, or linked into, the loaded filter.
+    // Streams the last unmuffle let go of, until each is linked elsewhere.
+    QSet<uint32_t> releasing;
+    // Streams that have played into the loaded filter.
     QSet<uint32_t> fed;
+    // Clears of each stream's target this muffle sent, until they come back.
+    QHash<uint32_t, int> clearing;
     QHash<uint32_t, Targets> chosenTargets;
     // Streams this muffle pointed at the filter.
     QSet<uint32_t> routed;
