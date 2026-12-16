@@ -860,6 +860,19 @@ private slots:
         QVERIFY(capture.waitForFinished(3000));
         stopCapture.dismiss();
 
+        // A dictation straight after another, before the sound server has
+        // answered the first one's end: nothing is left pointing at the filter.
+        muffler->muffle();
+        QTRY_VERIFY(!metadataTarget(music).isEmpty());
+        muffler->unmuffle();
+        muffler->muffle();
+        QTRY_VERIFY(!metadataTarget(music).isEmpty());
+        QTest::qWait(500);
+        QVERIFY(!metadataTarget(music).isEmpty());
+        muffler->unmuffle();
+        QTRY_VERIFY(metadataTarget(music).isEmpty());
+        QTRY_VERIFY(muffleSinks().isEmpty());
+
         muffler->muffle();
         QList<int> sinks;
         QTRY_COMPARE((sinks = muffleSinks()).size(), 1);
