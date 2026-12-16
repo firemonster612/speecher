@@ -67,11 +67,6 @@ struct PipeWireAudioMuffler::Connection {
         bool movable = false;
     };
 
-    struct Node {
-        QByteArray serial;
-        QByteArray name;
-    };
-
     struct Targets {
         QByteArray object;
         QByteArray node;
@@ -170,13 +165,9 @@ struct PipeWireAudioMuffler::Connection {
             }
         } else if (std::strcmp(type, PW_TYPE_INTERFACE_Node) == 0) {
             const QByteArray name = spa_dict_lookup(props, PW_KEY_NODE_NAME);
-            const QByteArray serial = spa_dict_lookup(props, PW_KEY_OBJECT_SERIAL);
-            nodes.insert(id, {serial, name});
             const char *mediaClass = spa_dict_lookup(props, PW_KEY_MEDIA_CLASS);
             if (filter && name == sinkName) {
                 sinkId = id;
-                sinkSerial = serial;
-                ownSerials.insert(sinkSerial);
                 routeAll();
             } else if (!name.startsWith(kSinkName) && mediaClass && std::strcmp(mediaClass, kPlaybackClass) == 0) {
                 bindStream(id);
@@ -193,12 +184,10 @@ struct PipeWireAudioMuffler::Connection {
             dropStream(stream);
         }
         clientProcesses.remove(id);
-        nodes.remove(id);
         chosenTargets.remove(id);
         routed.remove(id);
         if (id == sinkId) {
             sinkId = SPA_ID_INVALID;
-            sinkSerial.clear();
         }
     }
 
@@ -286,9 +275,13 @@ struct PipeWireAudioMuffler::Connection {
         chosenTargets.clear();
     }
 
+    // A muffle names its sink in the metadata, so a target naming any
+    // speecher_muffle sink, a crashed one's included, is the muffle's own.
+    static bool mufflesTarget(const QByteArray &target) { return target.startsWith(kSinkName); }
+
     // A target someone else set, by moving the stream in a sound mixer, is
-    // theirs while it names a live node: the muffle neither moves the
-    // stream nor clears it. One left by a muffle that crashed names nothing.
+    // theirs, even to a device unplugged since: the muffle neither moves the
+    // stream nor clears it, and WirePlumber keeps remembering it for the app.
     void targetChanged(uint32_t subject, const char *key, const char *value)
     {
         // PipeWire clears all properties for a subject when it sends a null key.
@@ -297,49 +290,38 @@ struct PipeWireAudioMuffler::Connection {
             chosenTargets.remove(subject);
             return;
         }
-
         const bool objectKey = std::strcmp(key, kTargetKey) == 0;
-        if (objectKey) {
-            if (value && ownSerials.contains(value)) {
-                return;
-            }
-            routed.remove(subject);
-        } else if (std::strcmp(key, kTargetNodeKey) != 0) {
+        if (!objectKey && std::strcmp(key, kTargetNodeKey) != 0) {
             return;
         }
-
+        const QByteArray target = value;
+        if (objectKey && !mufflesTarget(target)) {
+            routed.remove(subject);
+        }
         Targets &targets = chosenTargets[subject];
-        (objectKey ? targets.object : targets.node) = value;
+        (objectKey ? targets.object : targets.node) = target;
         if (targets.object.isEmpty() && targets.node.isEmpty()) {
             chosenTargets.remove(subject);
         }
     }
 
-    bool isLiveTarget(const QByteArray &target) const
+    // "-1" asks for the default output, as no target does.
+    bool chosen(uint32_t id) const
     {
-        if (target.isEmpty() || target == "-1") {
-            return false;
-        }
-        for (const Node &node : nodes) {
-            if (target == node.serial || target == node.name) {
-                return true;
-            }
-        }
-        return false;
+        const Targets targets = chosenTargets.value(id);
+        const auto set = [](const QByteArray &target) { return !target.isEmpty() && target != "-1"; };
+        return (set(targets.object) && !mufflesTarget(targets.object)) || set(targets.node);
     }
 
     void route(uint32_t id)
     {
         const Stream *stream = streams.value(id);
-        if (!muffled || !metadataReady || sinkSerial.isEmpty() || !stream || !stream->movable || routed.contains(id)) {
-            return;
-        }
-        const Targets targets = chosenTargets.value(id);
-        if (isLiveTarget(targets.object) || isLiveTarget(targets.node)) {
+        if (!muffled || !metadataReady || sinkId == SPA_ID_INVALID || !stream || !stream->movable
+            || routed.contains(id) || chosen(id)) {
             return;
         }
         routed.insert(id);
-        pw_metadata_set_property(metadata, id, kTargetKey, "Spa:Id", sinkSerial.constData());
+        pw_metadata_set_property(metadata, id, kTargetKey, "Spa:String", sinkName.constData());
     }
 
     void routeAll()
@@ -355,8 +337,9 @@ struct PipeWireAudioMuffler::Connection {
         if (filter) {
             return;
         }
-        // PipeWire announces the sink as speecher_muffle.<load number>.
-        sinkName = QByteArray(kSinkName) + '.' + QByteArray::number(++filterLoads);
+        // Unique among processes too, so a crashed Speecher's leftover
+        // targets never name a live filter.
+        sinkName = QByteArray(kSinkName) + '.' + QByteArray::number(getpid()) + '.' + QByteArray::number(++filterLoads);
         filter = pw_context_load_module(context, "libpipewire-module-filter-chain", filterArguments(sinkName).constData(),
                                         nullptr);
         if (!filter) {
@@ -377,7 +360,6 @@ struct PipeWireAudioMuffler::Connection {
         spa_hook_remove(&filterListener);
         filter = nullptr;
         sinkId = SPA_ID_INVALID;
-        sinkSerial.clear();
     }
 
     void destroyFilter()
@@ -435,16 +417,12 @@ struct PipeWireAudioMuffler::Connection {
 
     QHash<uint32_t, Stream *> streams;
     QHash<uint32_t, qint64> clientProcesses;
-    QHash<uint32_t, Node> nodes;
     QHash<uint32_t, Targets> chosenTargets;
     // Streams this muffle pointed at the filter.
     QSet<uint32_t> routed;
     // The filter's sink, once the registry shows it.
     uint32_t sinkId = SPA_ID_INVALID;
     QByteArray sinkName;
-    QByteArray sinkSerial;
-    // Every sink serial this connection's filters had; serials never repeat.
-    QSet<QByteArray> ownSerials;
 };
 
 PipeWireAudioMuffler::PipeWireAudioMuffler(QObject *parent)

@@ -748,6 +748,26 @@ private slots:
         const auto stopPlayer = qScopeGuard([&player] { player.kill(); player.waitForFinished(); });
         QTRY_COMPARE(nodesWith(QStringLiteral("application.name"), QStringLiteral("SpeecherTestMusic")).size(), 1);
         const int music = nodesWith(QStringLiteral("application.name"), QStringLiteral("SpeecherTestMusic")).first();
+        // An app a person sent to headphones that are unplugged now: the
+        // muffle leaves its choice alone, so it comes back with them.
+        // Silent, so the speakers it falls back to still hear only the music.
+        const QString quiet = dir.filePath(QStringLiteral("quiet.wav"));
+        QFile quietFile(quiet);
+        QVERIFY(quietFile.open(QIODevice::WriteOnly)
+                && quietFile.write(wavFromPcm16Mono(QByteArray(48000 * 2 * 30, '\0'), 48000)) > 0);
+        quietFile.close();
+        QProcess pinnedPlayer;
+        pinnedPlayer.start(QStringLiteral("pw-play"),
+                           {QStringLiteral("-P"), QStringLiteral("{ application.name = SpeecherTestPinned }"), quiet});
+        QVERIFY(pinnedPlayer.waitForStarted(3000));
+        const auto stopPinned = qScopeGuard([&pinnedPlayer] { pinnedPlayer.kill(); pinnedPlayer.waitForFinished(); });
+        QTRY_COMPARE(nodesWith(QStringLiteral("application.name"), QStringLiteral("SpeecherTestPinned")).size(), 1);
+        const int pinned = nodesWith(QStringLiteral("application.name"), QStringLiteral("SpeecherTestPinned")).first();
+        QProcess pin;
+        pin.start(QStringLiteral("pw-metadata"), {QString::number(pinned), QStringLiteral("target.object"),
+                                                  QStringLiteral("unplugged_headphones")});
+        QVERIFY(waitForPipeWireCommand(pin));
+        QTRY_COMPARE(metadataTarget(pinned), QStringLiteral("unplugged_headphones"));
         // This process's own sound, as Speecher's chimes are.
         QAudioFormat format;
         format.setSampleRate(48000);
@@ -781,7 +801,7 @@ private slots:
         muffler->muffle();
         QTRY_VERIFY(!metadataTarget(music).isEmpty());
         QTRY_COMPARE(muffleSinks().size(), 1);
-        QTRY_COMPARE(nodesWith(QStringLiteral("object.serial"), metadataTarget(music)), muffleSinks());
+        QTRY_COMPARE(nodesWith(QStringLiteral("node.name"), metadataTarget(music)), muffleSinks());
         const Heard muffled = hearSpeakers(dir.path(), QStringLiteral("muffled"));
         qInfo() << "4 kHz against 220 Hz, clear:" << clear.highOverLow << "dB, muffled:" << muffled.highOverLow
                 << "dB; 220 Hz muffled against clear:" << 20 * std::log10(muffled.low / clear.low) << "dB";
@@ -790,6 +810,7 @@ private slots:
         for (const int node : ownNodes) {
             QVERIFY(metadataTarget(node).isEmpty());
         }
+        QCOMPARE(metadataTarget(pinned), QStringLiteral("unplugged_headphones"));
         QCOMPARE(captureSources(captureNode), sources);
         QVERIFY(metadataTarget(captureNode).isEmpty());
         QVERIFY(metadataTarget(captureNode, QStringLiteral("target.node")).isEmpty());
@@ -797,6 +818,7 @@ private slots:
         muffler->unmuffle();
         QTRY_VERIFY(metadataTarget(music).isEmpty());
         QTRY_VERIFY(muffleSinks().isEmpty());
+        QCOMPARE(metadataTarget(pinned), QStringLiteral("unplugged_headphones"));
         const Heard restored = hearSpeakers(dir.path(), QStringLiteral("restored"));
         QVERIFY2(std::abs(restored.highOverLow - clear.highOverLow) < 3, qPrintable(QString::number(restored.highOverLow)));
         const double restoredLowDb = 20 * std::log10(restored.low / clear.low);
@@ -809,7 +831,7 @@ private slots:
         muffler->muffle();
         QList<int> sinks;
         QTRY_COMPARE((sinks = muffleSinks()).size(), 1);
-        QTRY_COMPARE(nodesWith(QStringLiteral("object.serial"), metadataTarget(music)), sinks);
+        QTRY_COMPARE(nodesWith(QStringLiteral("node.name"), metadataTarget(music)), sinks);
         QProcess destroy;
         destroy.start(QStringLiteral("pw-cli"), {QStringLiteral("destroy"), QString::number(sinks.first())});
         QVERIFY2(waitForPipeWireCommand(destroy), destroy.readAllStandardError().constData());
