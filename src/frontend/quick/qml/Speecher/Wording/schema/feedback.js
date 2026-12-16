@@ -30,7 +30,10 @@ var rows = [
     { id: "playSounds", page: "audio", section: "", kind: "toggle",
       label: "Play start and stop sounds", help: "A soft chime when dictation starts and stops.",
       keywords: "audio chime beep" },
-    { id: "pauseMedia", page: "audio", section: "", kind: "toggle",
-      label: "Pause media while dictating", help: "Pauses music and videos, then resumes them when you stop.",
-      keywords: "music spotify youtube mpris" }
+    // Any, all or none of its options; a muffle needs PipeWire.
+    { id: "whileDictating", page: "audio", section: "", kind: "multi",
+      label: "While you dictate", help: "What happens to other sound until you stop. Your microphone is never changed.",
+      options: [ { id: "pause", label: "Pause media" },
+                 { id: "muffle", label: "Muffle other audio", needs: "canMuffleAudio" } ],
+      keywords: "pause media music spotify youtube mpris muffle duck lower quiet volume underwater drown background sound" }
 ];

@@ -82,6 +82,13 @@ public:
     // no longer asks, where there are any.
     virtual void requestScreenRecording() const {}
     virtual MediaController *createMediaController(QObject *parent) const = 0;
+    // What muffles other apps while you dictate; none where the platform
+    // can't, which leaves Muffle other audio out of Settings.
+    virtual AudioMuffler *createAudioMuffler(QObject *parent) const
+    {
+        Q_UNUSED(parent);
+        return nullptr;
+    }
     virtual TargetProvider *createTargetProvider(QObject *parent) const = 0;
     virtual ScreenshotContextProvider *createScreenshotContextProvider(QObject *parent) const = 0;
     virtual TextDeliveryAdapter *createTextDelivery(TargetProvider *targetProvider, QObject *parent) const = 0;

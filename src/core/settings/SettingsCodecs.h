@@ -38,6 +38,7 @@ public:
     bool roundedCorners() const; void setRoundedCorners(bool value);
     bool boringMode() const; void setBoringMode(bool value);
     bool pauseMediaDuringTranscription() const; void setPauseMediaDuringTranscription(bool value);
+    bool muffleAudioDuringTranscription() const; void setMuffleAudioDuringTranscription(bool value);
     bool soundsEnabled() const; void setSoundsEnabled(bool value);
     ServiceOrder speechServices() const; void setSpeechServices(const ServiceOrder &value);
     bool codexFinalRetranscribe() const; void setCodexFinalRetranscribe(bool value);

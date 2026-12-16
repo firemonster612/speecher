@@ -1092,6 +1092,10 @@ if(UNIX AND NOT APPLE)
     target_link_libraries(speecher_platform PUBLIC PkgConfig::X11 PkgConfig::XI PkgConfig::XEXT)
   endif()
   if(PIPEWIRE_FOUND)
+    target_sources(speecher_platform PRIVATE
+      src/platform/audio/PipeWireAudioMuffler.cpp
+      src/platform/audio/PipeWireAudioMuffler.h
+    )
     target_compile_definitions(speecher_platform PUBLIC SPEECHER_WITH_PIPEWIRE=1)
     target_link_libraries(speecher_platform PRIVATE PkgConfig::PIPEWIRE)
   endif()

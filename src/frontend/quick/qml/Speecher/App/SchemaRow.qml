@@ -51,6 +51,7 @@ SettingRow {
             case "choice": return root.shownAs === "cards" ? cards
                                 : root.shownAs === "language" ? language
                                 : root.shownAs === "select" || root._options.length > 4 ? select : segmented
+            case "multi": return multi
             case "slider": return slider
             case "text": return textField
             case "secret": return secretField
@@ -82,6 +83,25 @@ SettingRow {
     Component {
         id: cards
         OptionCards { options: root._options; currentId: root.value ?? ""; onActivated: id => Settings.set(root.rowId, id) }
+    }
+    // A chip per option, each on or off: the value is the ids that are on.
+    Component {
+        id: multi
+        Row {
+            spacing: 6
+            Repeater {
+                model: root._options
+                Chip {
+                    required property var modelData
+                    objectName: "multi_" + root.rowId + "_" + modelData.id
+                    text: modelData.label
+                    checkable: true
+                    checked: (root.value || []).includes(modelData.id)
+                    onClicked: Settings.set(root.rowId, checked ? (root.value || []).concat(modelData.id)
+                                                                : (root.value || []).filter(id => id !== modelData.id))
+                }
+            }
+        }
     }
     Component {
         id: slider

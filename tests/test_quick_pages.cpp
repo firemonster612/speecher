@@ -701,6 +701,7 @@ public:
     bool recordsSystemAudio() const override { return true; }
     AudioInput *createSystemAudioInput(QObject *parent) const override { return systemAudio = new test::FakeAudioInput(parent); }
     MediaController *createMediaController(QObject *parent) const override { return m_platform->createMediaController(parent); }
+    AudioMuffler *createAudioMuffler(QObject *parent) const override { return m_platform->createAudioMuffler(parent); }
     TargetProvider *createTargetProvider(QObject *parent) const override { return m_platform->createTargetProvider(parent); }
     ScreenshotContextProvider *createScreenshotContextProvider(QObject *parent) const override
     {

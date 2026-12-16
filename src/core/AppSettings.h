@@ -241,6 +241,9 @@ struct UiSettings {
     // dot rather than as the reflected range.
     bool boringMode = false;
     bool pauseMediaDuringTranscription = true;
+    // What other apps play goes muffled and quieter while you dictate, as if
+    // under water, where the platform can filter it (Linux on PipeWire).
+    bool muffleAudioDuringTranscription = false;
     bool soundsEnabled = false;
 
     bool operator==(const UiSettings &other) const = default;

@@ -167,6 +167,22 @@ public:
     int resumeCalls = 0;
 };
 
+class FakeAudioMuffler final : public AudioMuffler {
+public:
+    using AudioMuffler::AudioMuffler;
+
+    void muffle() override
+    {
+        ++muffleCalls;
+        muffled = true;
+    }
+
+    void unmuffle() override { muffled = false; }
+
+    int muffleCalls = 0;
+    bool muffled = false;
+};
+
 class FakeTargetProvider final : public TargetProvider {
 public:
     using TargetProvider::TargetProvider;
