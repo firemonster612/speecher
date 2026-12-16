@@ -136,9 +136,6 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
     // The OpenAI and Anthropic models refinement suggests, [{id, label}],
     // the default first.
     Q_PROPERTY(QVariantList openAiModels READ openAiModels CONSTANT)
-    // GPT-6.3 Astra's bars, {bars}, the same wherever it runs, for its row
-    // in a catalog that lists it beside other models.
-    Q_PROPERTY(QVariantMap astraRating READ astraRating CONSTANT)
     Q_PROPERTY(QVariantList anthropicModels READ anthropicModels CONSTANT)
     // Ollama, LM Studio and llama-server: [{id, label, running, models}],
     // label carrying the version of one found running.
@@ -185,7 +182,6 @@ public:
     QVariantMap speechEndpoint() const { return m_speechEndpoint; }
     QVariantMap refinementEndpoint() const { return m_refinementEndpoint; }
     QVariantList openAiModels() const;
-    QVariantMap astraRating() const;
     QVariantList anthropicModels() const;
     QVariantList runners() const { return m_runners; }
     bool detectingRunners() const { return m_detectingRunners; }

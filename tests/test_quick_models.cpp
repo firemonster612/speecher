@@ -380,7 +380,7 @@ private slots:
         draft.speech.services.choice(openAi).model = QStringLiteral("gpt-6.3-astra");
         controller.settings()->applySnapshot(draft);
         QCOMPARE(values(entry(models.cloudServices(), openAi)), transcribe);
-        QCOMPARE(values(models.astraRating()), (QList<double>{9.9, 6}));
+        QCOMPARE(values(models.speechRatings().value(QStringLiteral("chatgpt-astra"))), (QList<double>{9.9, 6}));
     }
 
     // Before the probe answers nothing fits, is suggested, estimated or

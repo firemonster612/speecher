@@ -503,13 +503,6 @@ void QuickModels::refreshDownloads()
     }
 }
 
-QVariantMap QuickModels::astraRating() const
-{
-    return ratings(ProviderRole::Speech, {providerKey(ProviderId::AstraPlan)}, {}, {})
-        .value(providerKey(ProviderId::AstraPlan))
-        .toMap();
-}
-
 QVariantList QuickModels::openAiModels() const
 {
     return namedModels(providerKey(ProviderId::OpenAi));

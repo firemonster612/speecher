@@ -16,7 +16,7 @@
 namespace speecher {
 
 // What a rating bar measures: Accuracy for speech, Quality for refinement,
-// and Speed for both.
+// and Speed for both. Astra's hand-given rating is Quality for both jobs.
 enum class RatingMeasure {
     Accuracy,
     Quality,
