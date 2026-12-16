@@ -220,7 +220,11 @@ struct PipeWireAudioMuffler::Connection {
             const char *output = spa_dict_lookup(props, PW_KEY_LINK_OUTPUT_NODE);
             const char *input = spa_dict_lookup(props, PW_KEY_LINK_INPUT_NODE);
             if (output && input) {
-                links.insert(id, {QByteArray(output).toUInt(), QByteArray(input).toUInt()});
+                const Link link{QByteArray(output).toUInt(), QByteArray(input).toUInt()};
+                links.insert(id, link);
+                if (link.input == sinkId) {
+                    fed.insert(link.output);
+                }
                 unloadWhenFree();
             }
         } else if (std::strcmp(type, PW_TYPE_INTERFACE_Node) == 0) {
@@ -244,6 +248,7 @@ struct PipeWireAudioMuffler::Connection {
             dropStream(stream);
         }
         clientProcesses.remove(id);
+        fed.remove(id);
         if (links.remove(id) || releasing.remove(id)) {
             unloadWhenFree();
         }
@@ -448,6 +453,7 @@ struct PipeWireAudioMuffler::Connection {
         sinkId = SPA_ID_INVALID;
         unloading = false;
         releasing.clear();
+        fed.clear();
     }
 
     // Whether a stream still plays into the filter, or one released from it
@@ -493,14 +499,9 @@ struct PipeWireAudioMuffler::Connection {
             pw_metadata_set_property(metadata, id, kTargetKey, nullptr, nullptr);
             ++clearing[id];
         }
-        // Every stream on the filter now, those moved off it in a mixer while
-        // their old link stands included.
-        releasing = routed;
-        for (const Link &link : std::as_const(links)) {
-            if (link.input == sinkId) {
-                releasing.insert(link.output);
-            }
-        }
+        // Every stream that has played into the filter, those moved off it in
+        // a mixer, perhaps unlinked and not yet linked again, included.
+        releasing = routed | fed;
         routed.clear();
         // The filter goes once WirePlumber has moved every stream off it. A
         // sink that vanishes under a stream reads to an app as its output
@@ -557,6 +558,8 @@ struct PipeWireAudioMuffler::Connection {
     QHash<uint32_t, Link> links;
     // Streams the last unmuffle let go of, until each is linked elsewhere.
     QSet<uint32_t> releasing;
+    // Streams that have played into the loaded filter.
+    QSet<uint32_t> fed;
     // Clears of each stream's target this muffle sent, until they come back.
     QHash<uint32_t, int> clearing;
     QHash<uint32_t, Targets> chosenTargets;
