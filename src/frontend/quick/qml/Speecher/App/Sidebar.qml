@@ -95,7 +95,7 @@ Item {
                     id: updateLink
                     objectName: "updateNote"
                     x: 10
-                    width: parent.width - x
+                    maximumWidth: parent.width - x
                     iconName: "arrow-down-to-line"
                     text: Words.updateReady(Updates.availableVersion)
                     variant: "labelSmall"

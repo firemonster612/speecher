@@ -5,8 +5,9 @@ import Speecher.Theme
 // it: underlined under the pointer, darker while pressed, and a link to the
 // keyboard too (Tab reaches it, Return or Space follows it). A quiet link
 // is in secondary ink that darkens under the pointer, for a page's path in
-// its title, where a heading would read as one word in pencil. Given a
-// width narrower than its text, the text wraps to it beside the icon.
+// its title, where a heading would read as one word in pencil. It is as
+// wide as its text up to maximumWidth; past it the text wraps beside the
+// icon.
 Item {
     id: link
 
@@ -14,13 +15,14 @@ Item {
     property string iconName
     property string variant: "small"
     property bool quiet: false
+    // 0 for no limit.
+    property real maximumWidth: 0
     signal activated()
 
     readonly property color _ink: quiet ? (hover.hovered || tap.pressed ? Theme.text : Theme.textSecondary)
                                         : tap.pressed ? Theme.accentHover : Theme.accent
 
-    // From the text's own width, not the Row's, which follows the wrapped text.
-    implicitWidth: (icon.visible ? icon.width + row.spacing : 0) + label.implicitWidth
+    implicitWidth: row.implicitWidth
     implicitHeight: row.implicitHeight
     opacity: enabled ? 1 : Theme.disabledOpacity
     Behavior on opacity { Ease {} }
@@ -47,7 +49,7 @@ Item {
         }
         Txt {
             id: label
-            width: Math.min(implicitWidth, link.width - x)
+            width: link.maximumWidth > 0 ? Math.min(implicitWidth, link.maximumWidth - x) : implicitWidth
             text: link.text
             variant: link.variant
             color: link._ink

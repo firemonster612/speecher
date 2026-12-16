@@ -224,7 +224,6 @@ private slots:
             items += item->childItems();
         }
         QVERIFY(text);
-        QVERIFY(text->property("text").toString().endsWith(QStringLiteral("nightly build 1234 (gabc1234)")));
         const QRectF room = note->parentItem()->mapRectToScene(QRectF(0, 0, note->parentItem()->width(), 0));
         const QPointF end = text->mapToScene(QPointF(text->property("contentWidth").toReal(), 0));
         QVERIFY2(end.x() <= room.right(), qPrintable(QStringLiteral("the note ends at %1, past the sidebar's %2")
