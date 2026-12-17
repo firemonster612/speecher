@@ -239,6 +239,79 @@ private slots:
         settings.raw().clear();
     }
 
+    void astraCleanupMigrationRunsOnce_data()
+    {
+        QTest::addColumn<QStringList>("speechOrder");
+        QTest::addColumn<QString>("speechModel");
+        QTest::addColumn<QStringList>("refinementOrder");
+        QTest::addColumn<QStringList>("expectedOrder");
+        QTest::addColumn<QString>("expectedModel");
+        const QStringList openAiFirst{QStringLiteral("openai"), QStringLiteral("anthropic"), QStringLiteral("local")};
+        const QStringList claudeFirst{QStringLiteral("anthropic"), QStringLiteral("openai"), QStringLiteral("local")};
+        QTest::newRow("already OpenAI first") << QStringList{QStringLiteral("chatgpt-astra")} << QString()
+                                            << openAiFirst << openAiFirst << "gpt-6.3-astra";
+        QTest::newRow("move OpenAI first") << QStringList{QStringLiteral("openai-api")} << "gpt-6.3-astra"
+                                         << claudeFirst << openAiFirst << "gpt-6.3-astra";
+        QTest::newRow("Astra fallback") << QStringList{QStringLiteral("claude"), QStringLiteral("chatgpt-astra")}
+                                      << QString() << claudeFirst << claudeFirst << "gpt-6-luna";
+        QTest::newRow("other API model") << QStringList{QStringLiteral("openai-api")} << "gpt-transcribe"
+                                       << openAiFirst << openAiFirst << "gpt-6-luna";
+        QTest::newRow("fresh install") << QStringList{} << QString() << QStringList{} << QStringList{} << QString();
+    }
+
+    void astraCleanupMigrationRunsOnce()
+    {
+        QFETCH(QStringList, speechOrder);
+        QFETCH(QString, speechModel);
+        QFETCH(QStringList, refinementOrder);
+        QFETCH(QStringList, expectedOrder);
+        QFETCH(QString, expectedModel);
+        SettingsStore settings;
+        QSettings &raw = settings.raw();
+        raw.clear();
+        const QString openAi = QStringLiteral("openai");
+        if (!speechOrder.isEmpty()) {
+            ServiceOrder speech{speechOrder};
+            speech.choice(QStringLiteral("openai-api")).model = speechModel;
+            ServiceOrderSettingsCodec::storeSpeech(raw, speech);
+            ServiceOrder refinement{refinementOrder};
+            refinement.choice(openAi) = {openAi, QStringLiteral("gpt-6-luna"), {}, QStringLiteral("high"),
+                                         QStringLiteral("standard")};
+            ServiceOrderSettingsCodec::storeChosenRefinement(raw, refinement);
+        }
+
+        migrateSavedSettings();
+        QCOMPARE(raw.value(SettingsKeys::AstraCleanupMigrationVersion).toInt(), 1);
+        if (speechOrder.isEmpty()) {
+            QVERIFY(!raw.contains(SettingsKeys::SpeechServices));
+            QVERIFY(!raw.contains(SettingsKeys::RefinementServices));
+        } else {
+            ServiceOrder refinement = ServiceOrderSettingsCodec::refinement(raw);
+            QCOMPARE(refinement.order, expectedOrder);
+            QCOMPARE(refinement.choice(openAi).model, expectedModel);
+            QCOMPARE(refinement.choice(openAi).effort, QStringLiteral("high"));
+            QCOMPARE(refinement.choice(openAi).speed, QStringLiteral("standard"));
+
+            refinement.choice(openAi).model = QStringLiteral("gpt-6-luna");
+            ServiceOrderSettingsCodec::storeChosenRefinement(raw, refinement);
+            migrateSavedSettings();
+            QCOMPARE(ServiceOrderSettingsCodec::refinement(raw).choice(openAi).model, QStringLiteral("gpt-6-luna"));
+        }
+        raw.clear();
+    }
+
+    void chatCompletionsEffortIsValidatedOnRead()
+    {
+        SettingsStore settings;
+        settings.raw().clear();
+        settings.raw().setValue(SettingsKeys::RefinementServices,
+            QByteArrayLiteral(R"({"order":["endpoint","local"],"choices":{"endpoint":{"effort":"unknown"},"local":{"effort":"medium"}}})"));
+        const ServiceOrder services = settings.dictationSnapshot().refinement.services;
+        QCOMPARE(services.choice(QStringLiteral("endpoint")).effort, QString());
+        QCOMPARE(services.choice(QStringLiteral("local")).effort, QStringLiteral("medium"));
+        settings.raw().clear();
+    }
+
     // A release that saved only a model kept no order, so the migrated one
     // is today's default, with the model kept.
     void aSavedModelAloneMigratesToTheDefaultOrder()

@@ -482,18 +482,21 @@ private slots:
     void onlyAstraAppliesTheWritingProfileDuringSpeech_data()
     {
         QTest::addColumn<QString>("model");
-        QTest::addColumn<bool>("cleanup");
+        QTest::addColumn<QString>("cleanupModel");
         QTest::addColumn<bool>("onePass");
-        QTest::newRow("astra") << QStringLiteral("gpt-6.3-astra") << true << true;
-        QTest::newRow("verbatim") << QStringLiteral("gpt-6.3-astra") << false << false;
-        QTest::newRow("conventional") << QStringLiteral("gpt-transcribe") << true << false;
+        QTest::addColumn<bool>("refinerCalled");
+        QTest::newRow("astra") << "gpt-6.3-astra" << "gpt-6.3-astra" << true << false;
+        QTest::newRow("verbatim") << "gpt-6.3-astra" << QString() << false << false;
+        QTest::newRow("luna cleanup") << "gpt-6.3-astra" << "gpt-6-luna" << false << true;
+        QTest::newRow("conventional") << "gpt-transcribe" << "gpt-6.3-astra" << false << true;
     }
 
     void onlyAstraAppliesTheWritingProfileDuringSpeech()
     {
         QFETCH(QString, model);
-        QFETCH(bool, cleanup);
+        QFETCH(QString, cleanupModel);
         QFETCH(bool, onePass);
+        QFETCH(bool, refinerCalled);
         const QString service = QStringLiteral("openai-api");
         m_registry->registerSpeechProvider({service, QStringLiteral("OpenAI API")}, [this](QObject *parent) {
             return new ScriptedTranscriber(&m_script, parent);
@@ -514,7 +517,7 @@ private slots:
         QSignalSpy finished(&session, &FileTranscriptionSession::batchFinished);
         RunOverrides options = speechOnly(service);
         options.speech->model = model;
-        if (cleanup) options.refinement = ServiceChoice{QStringLiteral("openai")};
+        if (!cleanupModel.isEmpty()) options.refinement = ServiceChoice{QStringLiteral("openai"), cleanupModel};
         options.cleanupLevel = QStringLiteral("strong_polish");
         options.tone = QStringLiteral("formal");
 
@@ -525,7 +528,7 @@ private slots:
         const auto &result = results.first();
         QVERIFY2(!result.failed(), qPrintable(result.error));
         QCOMPARE(m_script.cleanup.has_value(), onePass);
-        QCOMPARE(refinesTranscripts(session.plan()), cleanup && !onePass);
+        QCOMPARE(refinesTranscripts(session.plan()), refinerCalled);
         const auto entries = history.search({.kinds = {HistoryKind::File}});
         QCOMPARE(entries.size(), 1);
         const auto &entry = entries.first().entry;
@@ -541,7 +544,7 @@ private slots:
             QVERIFY(result.raw.startsWith(QStringLiteral("heard ")));
             QCOMPARE(entry.rawText, std::optional<QString>(result.raw));
         }
-        QCOMPARE(!m_refinedWith.isEmpty(), cleanup && !onePass);
+        QCOMPARE(!m_refinedWith.isEmpty(), refinerCalled);
     }
 
     void decodesStreamsRefinesAndSavesBesideTheInput()
@@ -3748,7 +3751,7 @@ private slots:
         RunOverrides run;
         HeadlessTranscribeOptions options;
         run.speech = ServiceChoice{service};
-        run.refinement = ServiceChoice{QStringLiteral("openai")};
+        run.refinement = ServiceChoice{QStringLiteral("openai"), QStringLiteral("gpt-6.3-astra")};
         run.cleanupLevel = QStringLiteral("balanced");
         options.json = true;
         std::istringstream in;

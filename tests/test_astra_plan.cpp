@@ -68,6 +68,7 @@ int serve()
     QJsonObject delayedRead;
     bool startedLogin = false;
     bool textTurn = false;
+    const bool echoAudioEffort = qEnvironmentVariableIsSet("SPEECHER_TEST_ECHO_AUDIO_EFFORT");
     bool retry = false;
     for (std::string line; std::getline(std::cin, line);) {
         const auto request = QJsonDocument::fromJson(QByteArray::fromStdString(line)).object();
@@ -135,10 +136,12 @@ int serve()
             result = {{"turn", QJsonObject{{"id", "turn"}}}};
         } else if (method != "initialize" && method != "thread/unsubscribe") return 3;
         send({{"id", request.value("id")}, {"result", result}});
-        if (method == "turn/start" && textTurn) {
+        if (method == "turn/start" && (textTurn || echoAudioEffort)) {
             const auto input = params.value("input").toArray();
-            if (input.size() != 1 || input.first().toObject().value("type") != "text") return 7;
-            const QJsonObject item{{"type", "agentMessage"}, {"text", "    Corrected text.\n"}};
+            if (textTurn && (input.size() != 1 || input.first().toObject().value("type") != "text")) return 7;
+            const QJsonValue reply = textTurn ? QJsonValue("    Corrected text.\n") : params.value("effort");
+            QJsonObject item{{"type", "agentMessage"}, {"text", reply}};
+            if (!textTurn) item.insert("phase", "final_answer");
             send({{"method", "item/completed"}, {"params", QJsonObject{
                 {"threadId", "sample"}, {"turnId", "turn"}, {"item", item}}}});
             const QJsonObject turn{{"id", "turn"}, {"status", "completed"}};
@@ -292,6 +295,54 @@ private slots:
         QTRY_COMPARE(errors.size(), 2);
         QCOMPARE(errors.last().first().value<ProviderFailure>().kind, ProviderFailureKind::Authentication);
         QCOMPARE(answers.size(), 1);
+    }
+
+    void astraTurnUsesTheCleanupEffort_data()
+    {
+        QTest::addColumn<bool>("cleanup");
+        QTest::addColumn<QString>("effort");
+        QTest::addColumn<QString>("sentEffort");
+        QTest::newRow("high") << true << "high" << "high";
+        QTest::newRow("empty") << true << QString() << "low";
+        QTest::newRow("none") << true << "none" << "low";
+        QTest::newRow("verbatim") << false << QString() << "low";
+    }
+
+    void astraTurnUsesTheCleanupEffort()
+    {
+        QFETCH(bool, cleanup);
+        QFETCH(QString, effort);
+        QFETCH(QString, sentEffort);
+        qputenv("SPEECHER_TEST_ECHO_AUDIO_EFFORT", "1");
+        auto *account = ChatGptAccount::instance();
+        const auto restore = qScopeGuard([account] {
+            qunsetenv("SPEECHER_TEST_ECHO_AUDIO_EFFORT");
+            account->signOut();
+            QTRY_VERIFY(!account->busy());
+        });
+        account->signIn();
+        QTRY_VERIFY(!account->busy());
+        QVERIFY(account->signedIn());
+
+        AstraPlanTranscriber speech;
+        PreparationRunner runner;
+        QSignalSpy prepared(&runner, &PreparationRunner::speechPrepared);
+        runner.prepareSpeech(speech.createPrepareJob({}, {}), {});
+        QTRY_COMPARE(prepared.size(), 1);
+        QVERIFY(!prepared.first().first().value<std::optional<ProviderFailure>>());
+        QSignalSpy transcripts(&speech, &SpeechTranscriber::attemptTranscript);
+        QSignalSpy failed(&speech, &SpeechTranscriber::failed);
+        SpeechAttemptOptions options;
+        if (cleanup) {
+            options.cleanup = SpeechCleanup{.style = QStringLiteral("balanced"), .effort = effort};
+        }
+        speech.startAttempt(1, {}, options);
+        speech.sendAudio(1, QByteArray(32000, 'a'));
+        speech.finishInput(1);
+
+        QTRY_COMPARE(transcripts.size() + failed.size(), 1);
+        QVERIFY2(failed.isEmpty(), qPrintable(failed.value(0).value(0).value<SpeechFailure>().message));
+        QCOMPARE(transcripts.first().at(1).toString(), sentEffort);
     }
 
     // The Codex CLI's login is handed to a helper of its own, which reports

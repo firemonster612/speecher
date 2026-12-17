@@ -5,6 +5,7 @@
 #include "providers/AstraInlineAudio.h"
 #include "providers/ChatGptTurn.h"
 #include "providers/CodexAppServer.h"
+#include "providers/OpenAiRefiner.h"
 #include "providers/TranscriptRefinementPrompt.h"
 
 #include <QFuture>
@@ -153,7 +154,8 @@ void AstraPlanTranscriber::postAudio(const QByteArray &pcm, const QString &)
         + QStringLiteral("\n\nReply with one final message. For audio with no speech, return exactly "
                          "%1 as the entire final message instead of returning an empty reply.").arg(silenceMarker);
     m_uploading = true;
-    m_turn->start(m_accounts, astraModel, QStringLiteral("low"), m_tier, instructions, input);
+    const QString effort = m_cleanup ? openAiReasoningEffort(m_cleanup->effort, astraModel) : QStringLiteral("low");
+    m_turn->start(m_accounts, astraModel, effort, m_tier, instructions, input);
 }
 
 } // namespace speecher

@@ -149,6 +149,14 @@ ServiceOrder withValidRefinementChoices(ServiceOrder services, const ServiceOrde
             choice.speed = fallback.speed;
         }
     }
+    const QStringList chatCompletionsEfforts{QStringLiteral("none"), QStringLiteral("low"),
+                                             QStringLiteral("medium"), QStringLiteral("high")};
+    for (const ProviderId id : {ProviderId::Local, ProviderId::Endpoint}) {
+        const auto choice = services.choices.find(providerKey(id));
+        if (choice != services.choices.end() && !chatCompletionsEfforts.contains(choice->effort)) {
+            choice->effort.clear();
+        }
+    }
     return services;
 }
 

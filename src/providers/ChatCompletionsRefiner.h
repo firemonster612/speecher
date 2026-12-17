@@ -10,8 +10,8 @@ namespace speecher {
 struct RefinementContext;
 
 // Refinement through an OpenAI-compatible POST {base}/chat/completions, the
-// API every self-hosted runner shares. Asks the server to skip reasoning, and
-// repeats a request once without those fields when the server rejects them.
+// API every self-hosted runner shares. Repeats a request once without
+// reasoning fields when the server rejects them.
 class ChatCompletionsRefiner final : public QObject {
     Q_OBJECT
 
@@ -37,6 +37,7 @@ public:
                 const QString &apiKey,
                 const QString &endpointBase,
                 const QString &model,
+                const QString &effort,
                 const QString &refinementStyle,
                 const RefinementContext &context);
     void cancel();

@@ -352,9 +352,13 @@ void CloudSpeechTranscriber::postAudio(const QByteArray &pcm, const QString &con
     if (m_cleanup && m_cleanup->addScreenshotContext) {
         m_cleanup->addScreenshotContext(cleanupContext);
     }
+    ServiceChoice choice = m_choice;
+    if (m_cleanup) {
+        choice.effort = m_cleanup->effort;
+    }
     m_responding = true;
     m_astra->transcribe(pcm, requestedSpokenLanguage(m_input.spokenLanguage),
-                        m_cleanup ? m_cleanup->vocabulary : m_input.terms, auth, m_choice,
+                        m_cleanup ? m_cleanup->vocabulary : m_input.terms, auth, choice,
                         m_cleanup ? m_cleanup->style : QString(),
                         cleanupContext, m_cleanup.has_value());
 }

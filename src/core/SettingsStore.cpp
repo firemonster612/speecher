@@ -9,6 +9,7 @@
 #include "core/SecretStore.h"
 #include "core/WritingProfileEdits.h"
 #include "core/settings/AppsMigration.h"
+#include "core/settings/AstraCleanupMigration.h"
 #include "core/settings/CleanupLevelMigration.h"
 #include "core/settings/ServiceOrderMigration.h"
 #include "core/settings/ServiceOrderSettingsCodec.h"
@@ -280,6 +281,7 @@ void migrateSavedSettings()
     migrateServiceOrder(newSettings);
     // After the order's, as it asks whether Codex dictation was in use.
     migrateChatGptSignIn(newSettings);
+    migrateAstraCleanup(newSettings);
 }
 
 SettingsStore::SettingsStore(QObject *parent)

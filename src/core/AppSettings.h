@@ -413,6 +413,11 @@ inline bool usesAstraSpeech(const ServiceOrder &speech, const QString &id)
         || (id == QStringLiteral("openai-api") && isAstraSpeechModel(speech.choice(id).model));
 }
 
+inline bool usesAstraRefinement(const ServiceOrder &refinement, const QString &id)
+{
+    return id == providerKey(ProviderId::OpenAi) && isAstraSpeechModel(refinement.choice(id).model);
+}
+
 // Ultrafast serves only GPT-6 Astra and GPT-6.1 Sol.
 inline bool openAiModelSupportsUltrafast(const QString &model)
 {

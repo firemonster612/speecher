@@ -326,6 +326,50 @@ private slots:
         QCOMPARE(words.last().last().toString(), QStringLiteral("world"));
     }
 
+    void astraSendsTheCleanupEffort_data()
+    {
+        QTest::addColumn<bool>("cleanup");
+        QTest::addColumn<QString>("effort");
+        QTest::addColumn<QString>("sentEffort");
+        QTest::newRow("high") << true << "high" << "high";
+        QTest::newRow("empty") << true << QString() << "low";
+        QTest::newRow("none") << true << "none" << "low";
+        QTest::newRow("verbatim") << false << QString() << "medium";
+    }
+
+    void astraSendsTheCleanupEffort()
+    {
+        QFETCH(bool, cleanup);
+        QFETCH(QString, effort);
+        QFETCH(QString, sentEffort);
+        const QString service = QStringLiteral("openai-api");
+        FakeServer server;
+        server.route("POST /v1/responses", httpResponse("200 OK", "text/event-stream",
+            "event: response.output_text.delta\ndata: {\"delta\":\"Hello\"}\n\n"
+            "event: response.completed\ndata: {}\n\n"));
+        SpeechSettings speech = cloudSettings(service, server.origin());
+        speech.services.choice(service).model = QStringLiteral("gpt-6.3-astra");
+        speech.services.choice(service).effort = QStringLiteral("medium");
+        SpeechAttemptOptions options;
+        if (cleanup) {
+            options.cleanup = SpeechCleanup{.style = QStringLiteral("balanced"), .effort = effort};
+        }
+        CloudSpeechTranscriber transcriber(*findCloudSpeechService(service));
+        QSignalSpy done(&transcriber, &SpeechTranscriber::attemptCompleted);
+
+        transcriber.startAttempt(1, speech, options);
+        transcriber.sendAudio(1, QByteArray(640, 'a'));
+        transcriber.finishInput(1);
+
+        QTRY_COMPARE_WITH_TIMEOUT(done.count(), 1, 3000);
+        QCOMPARE(server.requests.size(), 1);
+        const QJsonObject body = server.jsonBody(0);
+        QCOMPARE(body.value(QStringLiteral("reasoning")).toObject().value(QStringLiteral("effort")).toString(),
+                 sentEffort);
+        QCOMPARE(body.value(QStringLiteral("instructions")).toString().contains(QStringLiteral("Transcribe faithfully")),
+                 !cleanup);
+    }
+
     void automaticLeavesTheLanguageToTheService_data()
     {
         QTest::addColumn<QString>("id");

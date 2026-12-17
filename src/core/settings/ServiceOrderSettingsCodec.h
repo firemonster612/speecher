@@ -33,7 +33,8 @@ void storeChosenRefinement(QSettings &settings, const ServiceOrder &services);
 // is, else ChatGPT.
 QString defaultRefinementProvider();
 // ChatGPT's and Claude's choices with a model, an effort and a speed each
-// can run, fallbacks' where the stored one is missing or unknown.
+// can run, fallbacks' where the stored one is missing or unknown. Clears
+// unknown thinking levels for Local Runners and Chat Completions servers.
 ServiceOrder withValidRefinementChoices(ServiceOrder services,
                                         const ServiceOrder &fallbacks = defaultRefinementServices());
 // Haiku 4.5, dated or not, has left the picker for Haiku 5.5; any other

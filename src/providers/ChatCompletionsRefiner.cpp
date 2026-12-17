@@ -106,6 +106,7 @@ void ChatCompletionsRefiner::refine(const QString &rawTranscript,
                                     const QString &apiKey,
                                     const QString &endpointBase,
                                     const QString &model,
+                                    const QString &effort,
                                     const QString &refinementStyle,
                                     const RefinementContext &context)
 {
@@ -117,6 +118,7 @@ void ChatCompletionsRefiner::refine(const QString &rawTranscript,
     // A long list swamps a small model the way the full prompt does, so it
     // gets no more terms than the speech service.
     const QStringList sentVocabulary = smallModel ? VocabularyLimit::limited(vocabulary) : vocabulary;
+    const QString reasoningEffort = effort.isEmpty() ? QStringLiteral("none") : effort;
     const auto buildRequest = [=](bool withReasoningFields) -> StreamingRefinement::Request {
         QNetworkRequest request = endpointRequest(QUrl(withoutTrailingSlashes(endpointBase) + QStringLiteral("/chat/completions")));
         request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
@@ -140,13 +142,12 @@ void ChatCompletionsRefiner::refine(const QString &rawTranscript,
         if (smallModel) {
             body.insert(QStringLiteral("temperature"), 0);
         }
-        // Cleanup gains nothing from a reasoning pass and waits for all of
-        // it. reasoning_effort covers Ollama, vLLM, LocalAI and KoboldCpp;
-        // the template flag covers llama-server and templates that ignore it.
+        // reasoning_effort covers Ollama, vLLM, LocalAI and KoboldCpp. The
+        // template flag covers llama-server and templates that ignore it.
         if (withReasoningFields) {
-            body.insert(QStringLiteral("reasoning_effort"), QStringLiteral("none"));
+            body.insert(QStringLiteral("reasoning_effort"), reasoningEffort);
             body.insert(QStringLiteral("chat_template_kwargs"),
-                        QJsonObject{{QStringLiteral("enable_thinking"), false}});
+                        QJsonObject{{QStringLiteral("enable_thinking"), reasoningEffort != QStringLiteral("none")}});
         }
         return {request, QJsonDocument(body).toJson(QJsonDocument::Compact)};
     };
