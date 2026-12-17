@@ -78,8 +78,7 @@ Column {
         : profile.refinement || (runMode ? inherited.refinement : ModelText.mainRefiner))
     readonly property bool astra: !runMode && ModelText.onePass(
         speech.id, (!speechSkipped && profile.speechModel) || ModelText.entryModel("speech", speech.id),
-        refiner.id, profile.refinementModel || ModelText.entryModel("refinement", refiner.id)
-            || (refiner.id === "openai" ? Settings.values.openAiRefinementModel : ""))
+        refiner.id, profile.refinementModel || ModelText.entryModel("refinement", refiner.id))
     readonly property bool refinerOff: refiner.id === "none"
     // Where a service the profile or run leaves alone comes from, and what
     // it is there: a view of Models, or in run mode the run's place.

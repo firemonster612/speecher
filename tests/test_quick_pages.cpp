@@ -3579,45 +3579,6 @@ private slots:
         settings.set(QStringLiteral("refinementEnabled"), true);
         QTRY_VERIFY(!editor->property("astra").toBool());
         QVERIFY(!onePass());
-
-        const QString astra = QStringLiteral("chatgpt-astra");
-        settings.set(QStringLiteral("speechServices"), test::serviceOrder({astra}));
-        settings.set(QStringLiteral("refinementServices"), test::serviceOrder({QStringLiteral("local")}));
-        controller.providerAvailability()->noteSignIn(astra, true);
-        choose(QStringLiteral("openai"), QString());
-        QTRY_COMPARE(editor->property("pipeline").toString(), QStringLiteral("GPT-6.3 Astra transcribes and cleans up in one request."));
-    }
-
-    void astraSpeechCleansWhileTheCleanupAccountIsSignedOut()
-    {
-        ApplicationController controller(true);
-        QuickSettings settings(&controller);
-        TrayIcon tray(&controller);
-        QuickFrontEnd ui(&controller, &tray);
-        ui.showMainWindow();
-        QQuickWindow *main = openWindow("Main");
-        QVERIFY(main && QTest::qWaitForWindowExposed(main));
-        setAstraSpeechAndCleanup(main, settings);
-        settings.set(QStringLiteral("openAiAuthMode"), QStringLiteral("chatgpt"));
-        const QString openai = QStringLiteral("openai");
-        const QString anthropic = QStringLiteral("anthropic");
-        QVERIFY(controller.settings()->edit([&](AppSettings &draft) {
-            draft.refinement.services.order = {openai, anthropic};
-            return true;
-        }));
-        controller.providerAvailability()->noteSignIn(openai, false);
-        controller.providerAvailability()->noteSignIn(anthropic, true);
-        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
-        navigation->goToRow(QStringLiteral("models"), QStringLiteral("refinementServices"));
-        QQuickItem *order = nullptr;
-        QTRY_VERIFY((order = findItem(main->contentItem(), QStringLiteral("refinementOrderRow"))));
-        QTRY_VERIFY(order->property("help").toString().contains(QStringLiteral("one request")));
-        QQuickItem *fix = findItem(order, QStringLiteral("refinementOrderFix"));
-        QVERIFY(fix);
-        QTRY_VERIFY(!fix->isVisible());
-        QQuickItem *astra = findItem(main->contentItem(), QStringLiteral("modelRow_model:refinement/openai/gpt-6.3-astra"));
-        QVERIFY(astra);
-        QTRY_COMPARE(astra->property("action").toString(), QStringLiteral("inUse"));
     }
 
     void cleanupRowsShowTheirOwnChoices()

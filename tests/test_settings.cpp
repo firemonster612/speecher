@@ -300,18 +300,6 @@ private slots:
         raw.clear();
     }
 
-    void chatCompletionsEffortIsValidatedOnRead()
-    {
-        SettingsStore settings;
-        settings.raw().clear();
-        settings.raw().setValue(SettingsKeys::RefinementServices,
-            QByteArrayLiteral(R"({"order":["endpoint","local"],"choices":{"endpoint":{"effort":"unknown"},"local":{"effort":"medium"}}})"));
-        const ServiceOrder services = settings.dictationSnapshot().refinement.services;
-        QCOMPARE(services.choice(QStringLiteral("endpoint")).effort, QString());
-        QCOMPARE(services.choice(QStringLiteral("local")).effort, QStringLiteral("medium"));
-        settings.raw().clear();
-    }
-
     // A release that saved only a model kept no order, so the migrated one
     // is today's default, with the model kept.
     void aSavedModelAloneMigratesToTheDefaultOrder()

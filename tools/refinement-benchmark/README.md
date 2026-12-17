@@ -38,8 +38,8 @@ run as one process per provider, with GPT-5.5 in a third once the others had
 finished. Haiku 4.5 ran under its dated ID, since the
 proxy does not route the undated one.
 
-`results-2026-12-17-effort.json` holds the run behind the default efforts:
-GPT-6 Luna at none, low and medium, and GPT-6.3 Astra and Claude Opus 5.5 at
-low and medium, three runs each over the 20 samples. More effort passed no
-more checks (158 or 159 of 159 everywhere) and never shortened the wait, so
-each default stays at its lowest: none for Luna, low for Astra and Opus 5.5.
+Default efforts were tested with three runs each over the 20 samples: GPT-6
+Luna at none, low and medium, and GPT-6.3 Astra and Claude Opus 5.5 at low and
+medium. More effort passed no more checks (158 or 159 of 159 everywhere) and
+never shortened the wait, so each default stays at its lowest: none for Luna,
+low for Astra and Opus 5.5.

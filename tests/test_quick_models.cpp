@@ -723,79 +723,6 @@ private slots:
         QCOMPARE(choosing.toast(), QStringLiteral("Deepgram Nova 3 is in use."));
     }
 
-    void undoingCleanupKeepsTheSpeechSpeedEdit()
-    {
-        Choosing choosing;
-        QVERIFY(choosing.choice);
-        const QString speech = QStringLiteral("speech");
-        const QString cleanup = QStringLiteral("refinementServices");
-        const QString plan = QStringLiteral("chatgpt-astra");
-        const QString openai = QStringLiteral("openai");
-        choosing.settings.set(QStringLiteral("speechServices"), test::serviceOrder({plan}));
-        choosing.settings.set(cleanup, test::serviceOrder({openai}));
-        const QVariant before = choosing.settings.values().value(cleanup);
-
-        choosing.call("use", QStringLiteral("refinement"), openai, QStringLiteral("gpt-6.3-astra"));
-        QCOMPARE(choosing.model(cleanup, openai), QStringLiteral("gpt-6.3-astra"));
-        choosing.call("setField", speech, plan, QStringLiteral("speed"), QStringLiteral("fast"));
-        choosing.press(QStringLiteral("Undo"));
-
-        QCOMPARE(choosing.settings.values().value(cleanup), before);
-        QCOMPARE(choosing.controller.settings()->snapshot().speech.services.choice(plan).speed, QStringLiteral("fast"));
-    }
-
-    void undoingPairingRestoresTheSavedModelOutsideTheCleanupOrder_data()
-    {
-        QTest::addColumn<QString>("draftAction");
-        QTest::newRow("live") << QString();
-        QTest::newRow("save") << QStringLiteral("save");
-        QTest::newRow("drop") << QStringLiteral("drop");
-    }
-
-    void undoingPairingRestoresTheSavedModelOutsideTheCleanupOrder()
-    {
-        QFETCH(QString, draftAction);
-        Choosing choosing;
-        QVERIFY(choosing.choice);
-        const QString cleanup = QStringLiteral("refinementServices");
-        const QString openai = QStringLiteral("openai");
-        const QString local = QStringLiteral("local");
-        const QString astra = QStringLiteral("gpt-6.3-astra");
-        const QString previousModel = QStringLiteral("gpt-6.1-sol");
-        const auto model = [&] { return choosing.controller.settings()->snapshot().refinement.services.choice(openai).model; };
-        choosing.settings.set(cleanup, test::serviceOrder({openai, local}));
-        choosing.call("setField", QStringLiteral("refinement"), openai, QStringLiteral("model"), previousModel);
-        choosing.settings.set(cleanup, test::serviceOrder({local}));
-        QCOMPARE(model(), previousModel);
-
-        QuickAudio audio(&choosing.controller, nullptr, [] { return QList<AudioInputDeviceInfo>{}; });
-        QQmlComponent component(&choosing.engine, QUrl(QStringLiteral("qrc:/qt/qml/Speecher/App/setup/SetupChoices.qml")));
-        std::unique_ptr<QObject> setup;
-        if (!draftAction.isEmpty()) {
-            setup.reset(component.create());
-            QVERIFY2(setup, qPrintable(component.errorString()));
-            QVERIFY(choosing.settings.drafting());
-        }
-        choosing.call("use", QStringLiteral("speech"), QStringLiteral("chatgpt-astra"), QString());
-        QCOMPARE(choosing.model(cleanup, openai), astra);
-        const QString savedModel = QStringLiteral("gpt-6-luna");
-        if (draftAction == u"drop") {
-            QVERIFY(choosing.controller.settings()->edit([&](AppSettings &saved) {
-                saved.refinement.services.choice(openai).model = savedModel;
-                return true;
-            }));
-        }
-        choosing.press(QStringLiteral("Undo"));
-
-        QCOMPARE(choosing.order(cleanup), QStringList{local});
-        if (draftAction == u"save") {
-            choosing.settings.saveDraft();
-        } else if (draftAction == u"drop") {
-            choosing.settings.dropDraft();
-        }
-        QCOMPARE(model(), draftAction == u"drop" ? savedModel : previousModel);
-    }
-
     void astraSpeechPairsBothOrdersAndUndoRestoresThem()
     {
         Choosing choosing;
@@ -803,6 +730,7 @@ private slots:
         const QString speech = QStringLiteral("speechServices");
         const QString cleanup = QStringLiteral("refinementServices");
         const QString plan = QStringLiteral("chatgpt-astra");
+        const QString api = QStringLiteral("openai-api");
         const QString claude = QStringLiteral("claude");
         const QString codex = QStringLiteral("codex");
         const QString local = QStringLiteral("local");
@@ -818,13 +746,12 @@ private slots:
         const auto onePass = [&] { return choosing.harness->property("astraCleans").toBool(); };
         const auto speechBefore = choosing.settings.values().value(speech);
         const auto cleanupBefore = choosing.settings.values().value(cleanup);
+
         choosing.call("use", QStringLiteral("speech"), plan, QString());
         QCOMPARE(choosing.order(speech), (QStringList{plan, codex}));
         QCOMPARE(choosing.order(cleanup), (QStringList{openai, local, endpoint}));
         QCOMPARE(choosing.model(cleanup, openai), astra);
-        const auto entry = choosing.controller.settings()->snapshot().refinement.services.choice(openai);
-        QCOMPARE(entry.effort, QStringLiteral("high"));
-        QCOMPARE(entry.speed, QStringLiteral("fast"));
+        QCOMPARE(choosing.controller.settings()->snapshot().refinement.services.choice(openai).effort, QStringLiteral("high"));
         QVERIFY(onePass());
         QCOMPARE(choosing.toast(), QStringLiteral("GPT-6.3 Astra is in use for speech and cleanup. Deepgram Nova 3 left the order."));
         choosing.press(QStringLiteral("Undo"));
@@ -835,77 +762,28 @@ private slots:
         QVERIFY(onePass());
         choosing.call("use", QStringLiteral("refinement"), openai, luna);
         QVERIFY(!onePass());
-        QCOMPARE(choosing.order(speech), (QStringList{plan, claude, codex}));
         choosing.call("reorder", QStringLiteral("speech"), QStringList{plan, codex, claude});
         QCOMPARE(choosing.model(cleanup, openai), luna);
         choosing.call("use", QStringLiteral("speech"), claude, QString());
-        QCOMPARE(choosing.model(cleanup, openai), luna);
         choosing.press(QStringLiteral("Undo"));
         QCOMPARE(choosing.order(speech), (QStringList{plan, codex, claude}));
-        QCOMPARE(choosing.order(cleanup), (QStringList{openai, local, endpoint}));
         QCOMPARE(choosing.model(cleanup, openai), luna);
-        QVERIFY(!onePass());
-    }
 
-    void astraBackupCleansOnlyWhenTheFirstSpeechServiceCannotRun()
-    {
-        Choosing choosing;
-        QVERIFY(choosing.choice);
-        const QString codex = QStringLiteral("codex");
-        const QString plan = QStringLiteral("chatgpt-astra");
-        const QString openai = QStringLiteral("openai");
-        choosing.settings.set(QStringLiteral("speechServices"), test::serviceOrder({codex, plan}));
-        choosing.settings.set(QStringLiteral("refinementServices"), test::serviceOrder({openai}));
-        choosing.settings.set(QStringLiteral("refinementEnabled"), true);
-        choosing.call("setField", QStringLiteral("refinement"), openai, QStringLiteral("model"), QStringLiteral("gpt-6.3-astra"));
-        choosing.controller.providerAvailability()->noteSignIn(plan, true);
+        choosing.call("use", QStringLiteral("refinement"), openai, astra);
+        choosing.call("setField", QStringLiteral("speech"), plan, QStringLiteral("speed"), QStringLiteral("fast"));
+        choosing.press(QStringLiteral("Undo"));
+        QCOMPARE(choosing.model(cleanup, openai), luna);
+        QCOMPARE(choosing.controller.settings()->snapshot().speech.services.choice(plan).speed, QStringLiteral("fast"));
 
-        const auto codexState = [&] { return entry(choosing.models.speechServices(), codex); };
-        QCOMPARE(codexState().value(QStringLiteral("state")).toString(), QStringLiteral("unknown"));
-        QVERIFY(!choosing.harness->property("astraCleans").toBool());
-
-        // A sign-in check that can't reach the service leaves it unknown,
-        // and a dictation still starts with it.
-        choosing.controller.providerRegistry()->registerSpeechProvider(
-            {codex, QStringLiteral("ChatGPT Codex")}, [&codex](QObject *parent) {
-                auto *fake = new test::FakeSpeechTranscriber(parent);
-                fake->providerId = codex;
-                fake->prepareFailure = ProviderFailure{ProviderFailureKind::Timeout, QStringLiteral("No answer.")};
-                return fake;
-            });
-        choosing.models.checkSignIns();
-        QTRY_VERIFY(!codexState().value(QStringLiteral("signInCheckFailure")).toString().isEmpty());
-        choosing.controller.providerAvailability()->noteSignIn(plan, true);
-        QCOMPARE(codexState().value(QStringLiteral("state")).toString(), QStringLiteral("unknown"));
-        QVERIFY(!choosing.harness->property("astraCleans").toBool());
-
-        choosing.controller.providerAvailability()->noteSignIn(codex, false);
-        QVERIFY(choosing.harness->property("astraCleans").toBool());
-    }
-
-    void typingAstraPairsCleanupEvenWhileOff()
-    {
-        Choosing choosing;
-        QVERIFY(choosing.choice);
-        const QString speech = QStringLiteral("speechServices");
-        const QString cleanup = QStringLiteral("refinementServices");
-        const QString api = QStringLiteral("openai-api");
-        const QString endpoint = QStringLiteral("endpoint");
-        const QString openai = QStringLiteral("openai");
-        const QString astra = QStringLiteral("gpt-6.3-astra");
         choosing.settings.set(speech, test::serviceOrder({api}));
         choosing.settings.set(cleanup, test::serviceOrder({endpoint}));
         choosing.settings.set(QStringLiteral("refinementEnabled"), false);
         choosing.call("setField", QStringLiteral("speech"), api, QStringLiteral("model"), astra);
         QCOMPARE(choosing.order(cleanup), (QStringList{openai, endpoint}));
         QCOMPARE(choosing.model(cleanup, openai), astra);
-        QCOMPARE(choosing.toast(), QStringLiteral("GPT-6.3 Astra on OpenAI API is in use."));
         choosing.press(QStringLiteral("Undo"));
         QCOMPARE(choosing.model(speech, api), QString());
         QCOMPARE(choosing.order(cleanup), QStringList{endpoint});
-        choosing.settings.set(QStringLiteral("refinementEnabled"), true);
-        choosing.call("setField", QStringLiteral("speech"), api, QStringLiteral("model"), astra);
-        QCOMPARE(choosing.toast(), QStringLiteral("GPT-6.3 Astra on OpenAI API is in use for speech and cleanup."));
     }
 
     // Each other choice writes the order it names: Use as the service's

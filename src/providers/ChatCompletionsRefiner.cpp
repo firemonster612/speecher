@@ -62,6 +62,13 @@ StreamingRefinement::Event chatCompletionsEvent(const QByteArray &, const QByteA
     return {Event::Progress, {}};
 }
 
+bool namesReasoningField(const QString &message)
+{
+    return message.contains(QStringLiteral("reasoning_effort"))
+        || message.contains(QStringLiteral("chat_template_kwargs"))
+        || message.contains(QStringLiteral("enable_thinking"));
+}
+
 } // namespace
 
 ChatCompletionsRefiner::ChatCompletionsRefiner(const QString &label,
@@ -80,17 +87,15 @@ ChatCompletionsRefiner::ChatCompletionsRefiner(const QString &label,
     });
     connect(&m_stream, &StreamingRefinement::completed, this, &ChatCompletionsRefiner::completed);
     connect(&m_stream, &StreamingRefinement::failed, this, [this](const ProviderFailure &failure) {
-        if (!m_streamedOutput && (failure.httpStatus == 400 || failure.httpStatus == 422)) {
-            const bool rejectsEffort = m_sentEffort && failure.message.contains(QStringLiteral("reasoning_effort"));
-            const bool rejectsTemplate = m_sentTemplate && (failure.message.contains(QStringLiteral("chat_template_kwargs"))
-                || failure.message.contains(QStringLiteral("enable_thinking")));
-            if (rejectsEffort || rejectsTemplate) {
-                if (rejectsEffort) m_rejectsEffort.insert(m_serverModelEffort);
-                if (rejectsTemplate) m_rejectsTemplate.insert(m_serverModel);
-                qInfo().noquote() << "chat completions server rejected a reasoning field:" << failure.message;
-                post();
-                return;
-            }
+        // Text already delivered must never be replayed. Servers built on
+        // FastAPI reject an unknown field with 422 rather than 400.
+        if ((failure.httpStatus == 400 || failure.httpStatus == 422) && m_sentReasoningFields && !m_streamedOutput
+            && namesReasoningField(failure.message)) {
+            qInfo().noquote() << "chat completions server rejected the reasoning fields,"
+                              << "retrying without them:" << failure.message;
+            m_rejectsReasoningFields.insert(m_serverModel);
+            post(false);
+            return;
         }
         emit failed(selfHostedFailure(failure));
     });
@@ -114,9 +119,8 @@ void ChatCompletionsRefiner::refine(const QString &rawTranscript,
     // gets no more terms than the speech service.
     const QStringList sentVocabulary = smallModel ? VocabularyLimit::limited(vocabulary) : vocabulary;
     const QString reasoningEffort = effort.isEmpty() ? QStringLiteral("none") : effort;
-    const QString base = withoutTrailingSlashes(endpointBase);
-    const auto buildRequest = [=](bool withEffort, bool withTemplate) -> StreamingRefinement::Request {
-        QNetworkRequest request = endpointRequest(QUrl(base + QStringLiteral("/chat/completions")));
+    const auto buildRequest = [=](bool withReasoningFields) -> StreamingRefinement::Request {
+        QNetworkRequest request = endpointRequest(QUrl(withoutTrailingSlashes(endpointBase) + QStringLiteral("/chat/completions")));
         request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
         if (!apiKey.isEmpty()) {
             request.setRawHeader("Authorization", "Bearer " + apiKey.toUtf8());
@@ -140,10 +144,8 @@ void ChatCompletionsRefiner::refine(const QString &rawTranscript,
         }
         // reasoning_effort covers Ollama, vLLM, LocalAI and KoboldCpp. The
         // template flag covers llama-server and templates that ignore it.
-        if (withEffort) {
+        if (withReasoningFields) {
             body.insert(QStringLiteral("reasoning_effort"), reasoningEffort);
-        }
-        if (withTemplate) {
             body.insert(QStringLiteral("chat_template_kwargs"),
                         QJsonObject{{QStringLiteral("enable_thinking"), reasoningEffort != QStringLiteral("none")}});
         }
@@ -151,25 +153,21 @@ void ChatCompletionsRefiner::refine(const QString &rawTranscript,
     };
     if (screenLearning) {
         m_buildRequest = {};
-        m_sentEffort = false;
-        m_sentTemplate = false;
-        m_stream.start([buildRequest](bool) { return buildRequest(false, false); },
-                       {}, StreamingRefinement::Input::ScreenLearning);
+        m_sentReasoningFields = false;
+        m_stream.start(buildRequest, {}, StreamingRefinement::Input::ScreenLearning);
         return;
     }
-    m_serverModel = base + QLatin1Char('\n') + model;
-    m_serverModelEffort = m_serverModel + QLatin1Char('\n') + reasoningEffort;
+    m_serverModel = endpointBase + QLatin1Char('\n') + model;
     m_buildRequest = buildRequest;
-    post();
+    post(!m_rejectsReasoningFields.contains(m_serverModel));
 }
 
-void ChatCompletionsRefiner::post()
+void ChatCompletionsRefiner::post(bool withReasoningFields)
 {
-    m_sentEffort = !m_rejectsEffort.contains(m_serverModelEffort);
-    m_sentTemplate = !m_rejectsTemplate.contains(m_serverModel);
+    m_sentReasoningFields = withReasoningFields;
     m_streamedOutput = false;
-    m_stream.start([build = m_buildRequest, withEffort = m_sentEffort, withTemplate = m_sentTemplate](bool) {
-        return build(withEffort, withTemplate);
+    m_stream.start([build = m_buildRequest, withReasoningFields](bool) {
+        return build(withReasoningFields);
     }, QString());
 }
 

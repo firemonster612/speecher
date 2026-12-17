@@ -255,13 +255,12 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   time: the row says why in `errors` and keeps listening. Where the desktop
   picks the keys (`Settings.desktopPicksKeys(id)`, the portal), the row
   records nothing and `Settings.act(id)` opens the desktop's chooser.
-- While the setup assistant is open, the rows its steps change (the two
-  Service Orders, ChatGPT's saved cleanup model, Clean up my words, the Spoken
-  Language and the delivery steps) are drafted: `Settings.startDraft(ids)`
-  opens the draft, and `set` keeps those rows' edits in it, in order, as
-  one `SettingsEdit` rather than saving them. `values` shows the draft over
-  the saved settings, on every page, and a save from anywhere else shows
-  under it.
+- While the setup assistant is open, the rows its steps choose (the two
+  Service Orders, Clean up my words, the Spoken Language and the delivery
+  steps) are drafted: `Settings.startDraft(ids)` opens the draft, and
+  `set` keeps those rows' edits in it, in order, as one `SettingsEdit`
+  rather than saving them. `values` shows the draft over the saved
+  settings, on every page, and a save from anywhere else shows under it.
   `saveDraft()` saves it in one go (Finish, Skip setup) and
   `dropDraft()` drops it (the host, when setup closes). `Settings.drafting`
   is true while a draft is open, and `ModelChoice` drops a pending choice

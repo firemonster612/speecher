@@ -9,7 +9,6 @@
 #include "core/SecretStore.h"
 #include "core/WritingProfileEdits.h"
 #include "core/settings/AppsMigration.h"
-#include "core/settings/AstraCleanupMigration.h"
 #include "core/settings/CleanupLevelMigration.h"
 #include "core/settings/ServiceOrderMigration.h"
 #include "core/settings/ServiceOrderSettingsCodec.h"
@@ -139,6 +138,25 @@ void migrateChatGptSignIn(QSettings &settings)
     }
     settings.setValue(SettingsKeys::ChatGptSignIn, chatGptSignInName(migratedChatGptSignIn(settings)));
     settings.remove(SettingsKeys::CodexSpeechAuthMode);
+}
+
+// Keeps one-pass cleanup for installs that had Astra first in the speech Service Order.
+void migrateAstraCleanup(QSettings &settings)
+{
+    constexpr int currentMigrationVersion = 1;
+    if (settings.value(SettingsKeys::AstraCleanupMigrationVersion, 0).toInt() >= currentMigrationVersion) {
+        return;
+    }
+    if (settings.contains(SettingsKeys::SpeechServices)) {
+        const ServiceOrder speech = ServiceOrderSettingsCodec::speech(settings);
+        if (usesAstraSpeech(speech, speech.main())) {
+            const QString openAi = providerKey(ProviderId::OpenAi);
+            ServiceOrder refinement = ServiceOrderSettingsCodec::refinement(settings).withMain(openAi);
+            refinement.choice(openAi).model = kAstraModel;
+            ServiceOrderSettingsCodec::storeChosenRefinement(settings, refinement);
+        }
+    }
+    settings.setValue(SettingsKeys::AstraCleanupMigrationVersion, currentMigrationVersion);
 }
 
 } // namespace

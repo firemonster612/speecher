@@ -39,11 +39,6 @@ QtObject {
     function _localModel(role, service, model) { return ModelText.modelSource(role, service) === "localModel" ? model : "" }
     // A copy of a job's order: Settings' list reads anew after each save.
     function _entries(role) { return Array.from(ModelText.entries(role), e => Object.assign({}, e)) }
-    // Copies of both orders, so a change that pairs them has one Undo.
-    function _snapshot() {
-        return { speech: _entries("speech"), refinement: _entries("refinement"), local: Settings.values.speechLocalModel || "",
-                 openAiModel: Settings.values.openAiRefinementModel }
-    }
     function _astraFirst() {
         const first = ModelText.mainSpeech
         return ModelText.astraSpeech(first, ModelText.entryModel("speech", first))
@@ -64,24 +59,19 @@ QtObject {
         Settings.set("refinementServices", [astra].concat(cleanup.filter(e => e.service !== astra.service)))
         return true
     }
-    // Saves the order as saveOrder does. Returns whether the cleanup order
-    // changed too, and the undo that puts back what this save changed.
+    // Saves the order and returns { paired, undo } to restore what changed.
     function _save(role, entries, localModel) {
-        const before = _snapshot()
+        const before = _entries(role)
+        const local = role === "speech" ? Settings.values.speechLocalModel || "" : ""
+        const cleanup = role === "speech" ? _entries("refinement") : null
         const paired = saveOrder(role, entries, localModel)
-        return { paired: paired, undo: () => choice._restore(before, role, paired) }
-    }
-    function _restore(snapshot, role, paired) {
-        if (role === "speech" && snapshot.local !== Settings.values.speechLocalModel)
-            Settings.set("speechLocalModel", snapshot.local)
-        Settings.set(ModelText.orderRow(role), snapshot[role])
-        if (paired) {
-            Settings.set("refinementServices", snapshot.refinement)
-            if (!snapshot.refinement.some(e => e.service === "openai") &&
-                    snapshot.openAiModel !== Settings.values.openAiRefinementModel)
-                Settings.set("openAiRefinementModel", snapshot.openAiModel)
-        }
-        Toaster.show(t.restored)
+        return { paired: paired, undo: () => {
+            if (role === "speech" && local !== Settings.values.speechLocalModel)
+                Settings.set("speechLocalModel", local)
+            Settings.set(ModelText.orderRow(role), before)
+            if (paired) Settings.set("refinementServices", cleanup)
+            Toaster.show(t.restored)
+        } }
     }
     function _toast(text, undo) { Toaster.show(text, { actionText: Words.undo, action: undo }) }
     function _inUse(name, paired) {
