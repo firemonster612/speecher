@@ -42,6 +42,25 @@ public:
     };
     Q_ENUM(Secret)
 
+    // What a keyring request found: whether it went through, the entry's
+    // value for a read, and why not otherwise. A read or deletion of a
+    // missing entry goes through, a read with nothing.
+    struct KeyringAnswer {
+        bool ok = false;
+        QString value;
+        QString error;
+    };
+    enum class KeyringRequest { Read, Write, Delete };
+    using KeyringDone = std::function<void(const KeyringAnswer &)>;
+    // Starts the request on the named keyring entry, on the main thread, and
+    // calls done on context's thread with the answer, never during the call.
+    // A write carries value. The store stops waiting after 1.5 s.
+    using KeyringBackend = std::function<void(const QObject *context, KeyringRequest request, const QString &entry,
+                                              const QString &value, KeyringDone done)>;
+    // For tests: every store asks backend instead of the desktop keyring
+    // from now on; an empty one puts the desktop keyring back.
+    static void setKeyringBackend(KeyringBackend backend);
+
     explicit SecretStore(SettingsStore *settings, QObject *parent = nullptr);
 
     // Where the insecure fallback keeps a secret in the settings file.
@@ -124,7 +143,6 @@ public:
     // when it was read. Ask right after the read, or its answer on the main
     // thread: it carries lastError().
     QString readFailure(Secret secret) const;
-    bool usesInsecureSettingsFallback() const;
 
 signals:
     // The newest save or clear of the secret, number request (saveSecret),
@@ -213,17 +231,6 @@ private:
         // The same, but the marker hides the key and no copy is kept.
         FileSays withKeyHidden() const { return {{}, true, inKeyring}; }
     };
-
-    // What a keyring request found: whether it went through, the entry's
-    // value for a read, and why not otherwise. A read or deletion of a
-    // missing entry goes through, a read with nothing.
-    struct KeyringAnswer {
-        bool ok = false;
-        QString value;
-        QString error;
-    };
-    enum class KeyringRequest { Read, Write, Delete };
-    using KeyringDone = std::function<void(const KeyringAnswer &)>;
 
     // Starts the request on the secret's keyring entry; call it on the main
     // thread. done runs on context's thread with the keyring's answer, or a

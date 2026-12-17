@@ -1010,8 +1010,6 @@ private slots:
     // written or one still to come.
     void anEditDuringAKeyringWaitIsNotOverwritten()
     {
-        qputenv("SPEECHER_TEST_KEYRING_WRITE_FAILURE", "1");
-        const auto restore = qScopeGuard([] { qunsetenv("SPEECHER_TEST_KEYRING_WRITE_FAILURE"); });
         SettingsStore settings;
         settings.raw().clear();
         AppSettings draft = settings.snapshot();

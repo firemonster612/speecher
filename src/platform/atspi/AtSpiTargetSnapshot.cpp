@@ -42,6 +42,13 @@ inline gboolean atspi_accessible_is_text(AtspiAccessible *object)
 
 namespace speecher::atspi {
 
+const Target &TargetSnapshot::target() const { return m_target; }
+
+bool TargetSnapshot::valid() const
+{
+    return bool(m_accessible);
+}
+
 #ifdef SPEECHER_WITH_ATSPI
 namespace {
 
@@ -798,12 +805,10 @@ QString fingerprint(const Target &target)
 }
 
 } // namespace
-#endif
 
 TargetSnapshot TargetSnapshot::capture()
 {
     TargetSnapshot snapshot;
-#ifdef SPEECHER_WITH_ATSPI
     if (!initializeAtSpiClient()) return snapshot;
     const QDeadlineTimer deadline(captureDeadlineMs);
     QHash<QString, AccessibleIdentity> identities;
@@ -871,20 +876,11 @@ TargetSnapshot TargetSnapshot::capture()
     } else if (focused) {
         g_object_unref(focused);
     }
-#endif
     return snapshot;
-}
-
-const Target &TargetSnapshot::target() const { return m_target; }
-
-bool TargetSnapshot::valid() const
-{
-    return bool(m_accessible);
 }
 
 bool TargetSnapshot::matches(const Target &target, bool requireFocus) const
 {
-#ifdef SPEECHER_WITH_ATSPI
     if (!m_accessible || target.secure || target.fingerprint != m_target.fingerprint) return false;
     AtspiStateSet *states = atspi_accessible_get_state_set(m_accessible.get());
     const bool focused = states && atspi_state_set_contains(states, ATSPI_STATE_FOCUSED);
@@ -900,29 +896,18 @@ bool TargetSnapshot::matches(const Target &target, bool requireFocus) const
     populateText(&current, m_accessible.get());
     current.fingerprint = fingerprint(current);
     return current.fingerprint == target.fingerprint;
-#else
-    Q_UNUSED(target)
-    Q_UNUSED(requireFocus)
-    return false;
-#endif
 }
 
 bool TargetSnapshot::canInsert(const Target &target) const
 {
-#ifdef SPEECHER_WITH_ATSPI
     return m_accessible && !target.secure && target.caretOffset >= 0
         && !(target.selectionStart >= 0 && target.selectionEnd > target.selectionStart)
         && atspi_accessible_is_editable_text(m_accessible.get())
         && takesTyping(m_accessible.get()) && matches(target, false);
-#else
-    Q_UNUSED(target)
-    return false;
-#endif
 }
 
 bool TargetSnapshot::insert(const Target &target, const QString &plainText, QString *error) const
 {
-#ifdef SPEECHER_WITH_ATSPI
     if (plainText.isEmpty() || !canInsert(target)) {
         if (error) *error = QStringLiteral("The saved accessible target is no longer safe to edit");
         return false;
@@ -946,17 +931,10 @@ bool TargetSnapshot::insert(const Target &target, const QString &plainText, QStr
     clearError(&atspiError);
     g_object_unref(editable);
     return inserted;
-#else
-    Q_UNUSED(target)
-    Q_UNUSED(plainText)
-    if (error) *error = QStringLiteral("AT-SPI support is not available in this build");
-    return false;
-#endif
 }
 
 std::optional<CorrectionWindow> TargetSnapshot::verifiedInsertion(const QString &plainText) const
 {
-#ifdef SPEECHER_WITH_ATSPI
     if (m_characterCount < 0 || plainText.isEmpty() || plainText == m_target.selectedText) {
         return std::nullopt;
     }
@@ -980,16 +958,12 @@ std::optional<CorrectionWindow> TargetSnapshot::verifiedInsertion(const QString 
     if (matches) {
         return CorrectionWindow{m_target, plainText, m_insertionPrefix, m_insertionSuffix};
     }
-#else
-    Q_UNUSED(plainText)
-#endif
     return std::nullopt;
 }
 
 QString TargetSnapshot::correctionWindow(const CorrectionWindow &window) const
 {
     const auto &[target, original, prefix, suffix] = window;
-#ifdef SPEECHER_WITH_ATSPI
     const int insertionOffset = target.selectionStart >= 0 ? target.selectionStart : target.caretOffset;
     if (!m_accessible || insertionOffset < 0 || !isFocusedText()) return {};
     AtspiText *text = atspi_accessible_get_text(m_accessible.get());
@@ -1013,23 +987,34 @@ QString TargetSnapshot::correctionWindow(const CorrectionWindow &window) const
     clearError(&error);
     g_object_unref(text);
     return value;
-#else
-    Q_UNUSED(target)
-    Q_UNUSED(original)
-    Q_UNUSED(prefix)
-    Q_UNUSED(suffix)
-    return {};
-#endif
 }
 
 bool TargetSnapshot::isFocusedText() const
 {
-#ifdef SPEECHER_WITH_ATSPI
     return m_accessible && hasState(m_accessible.get(), ATSPI_STATE_FOCUSED)
         && atspi_accessible_is_text(m_accessible.get());
-#else
-    return false;
-#endif
 }
+
+#else
+
+TargetSnapshot TargetSnapshot::capture() { return {}; }
+bool TargetSnapshot::matches(const Target &, bool) const { return false; }
+bool TargetSnapshot::canInsert(const Target &) const { return false; }
+
+bool TargetSnapshot::insert(const Target &, const QString &, QString *error) const
+{
+    if (error) *error = QStringLiteral("AT-SPI support is not available in this build");
+    return false;
+}
+
+std::optional<CorrectionWindow> TargetSnapshot::verifiedInsertion(const QString &) const
+{
+    return std::nullopt;
+}
+
+QString TargetSnapshot::correctionWindow(const CorrectionWindow &) const { return {}; }
+bool TargetSnapshot::isFocusedText() const { return false; }
+
+#endif
 
 } // namespace speecher::atspi

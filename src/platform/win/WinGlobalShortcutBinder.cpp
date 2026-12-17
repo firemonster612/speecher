@@ -230,9 +230,8 @@ QKeySequence WinGlobalShortcutBinder::keySequenceForHotKey(quint32 modifiers,
 
 bool WinGlobalShortcutBinder::nativeEventFilter(const QByteArray &eventType,
                                                  void *message,
-                                                 qintptr *result)
+                                                 qintptr *)
 {
-    Q_UNUSED(result);
     const MSG *hotKey = hotKeyMessage(eventType, message);
     if (hotKey && int(hotKey->wParam) == m_hotKeyId) {
         qInfo() << "Global Shortcut pressed";
@@ -343,9 +342,8 @@ QString WinSessionShortcutBinder::unsupportedBindingReason(const ShortcutBinding
 
 bool WinSessionShortcutBinder::nativeEventFilter(const QByteArray &eventType,
                                                  void *message,
-                                                 qintptr *result)
+                                                 qintptr *)
 {
-    Q_UNUSED(result);
     const MSG *hotKey = hotKeyMessage(eventType, message);
     if (hotKey && m_registered && int(hotKey->wParam) == m_hotKeyId) {
         emit activated();

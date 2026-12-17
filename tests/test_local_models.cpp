@@ -310,8 +310,6 @@ private slots:
         settings.raw().clear();
         settings.raw().setValue(SettingsKeys::SecretsInKeyring,
                                QStringList{QStringLiteral("speech-endpoint-key")});
-        qputenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT", "1");
-        const auto restore = qScopeGuard([] { qunsetenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT"); });
         ProviderRegistry providers;
         QTemporaryDir directory;
         LocalModelStore models(directory.path(), QUrl("http://127.0.0.1:1"));

@@ -272,9 +272,8 @@ void WinTargetProvider::clearCapture()
     m_insertionBaseline.reset();
 }
 
-void WinTargetProvider::capture(QObject *context, std::function<void(const Target &)> done)
+void WinTargetProvider::capture(QObject *, std::function<void(const Target &)> done)
 {
-    Q_UNUSED(context);
     done(captureNow());
 }
 

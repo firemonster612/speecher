@@ -136,4 +136,4 @@ refinement stage). The public Realtime API's `prompt` field for
 (bun; `full.ts` streams `speech.pcm`, espeak-synthesized 16 kHz mono s16le;
 `batch*.ts` hit the backend transcribe endpoint) cover the probes above: each opens a live socket, sends one `session.start` /
 `session.update` variant, and prints the server's verdict. The original
-`.scratch/codex-preview/probe.ts` (bun) replays `.scratch/codex-preview/speech.pcm` (piper-synthesized 16 kHz mono s16le) against the live endpoint with configurable modes and prints a per-event timeline plus a GREEN/RED verdict on live transcripts. The opt-in suite test `CodexDictationTests::liveCodexDictationProvider` (env `SPEECHER_TEST_LIVE_CODEX_PCM=<pcm>`) runs the same check through the real transcriber and asserts partials arrive.
+`.scratch/codex-preview/probe.ts` (bun) replays `.scratch/codex-preview/speech.pcm` (piper-synthesized 16 kHz mono s16le) against the live endpoint with configurable modes and prints a per-event timeline plus a GREEN/RED verdict on live transcripts.

@@ -365,14 +365,12 @@ private slots:
     {
         ChainRig rig({QStringLiteral("endpoint"), QStringLiteral("local")}, {QStringLiteral("none")},
                      {QStringLiteral("speech-endpoint-key")});
-        qputenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT", "1");
-        qputenv("SPEECHER_TEST_KEYRING_READ_DELAY_MS", "250");
-        qputenv("SPEECHER_TEST_KEYRING_REFUSE_GUI_THREAD", "1");
-        const auto restore = qScopeGuard([] {
-            qunsetenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT");
-            qunsetenv("SPEECHER_TEST_KEYRING_READ_DELAY_MS");
-            qunsetenv("SPEECHER_TEST_KEYRING_REFUSE_GUI_THREAD");
+        SecretStore::setKeyringBackend([](const QObject *context, SecretStore::KeyringRequest, const QString &,
+                                          const QString &, SecretStore::KeyringDone done) {
+            QTimer::singleShot(0, const_cast<QObject *>(context),
+                               [done = std::move(done)] { done({false, {}, QStringLiteral("Timed out")}); });
         });
+        const auto restore = qScopeGuard([] { SecretStore::setKeyringBackend({}); });
         rig.session->startListening();
         QTRY_COMPARE_WITH_TIMEOUT(rig.session->state(), DictationState::Listening, 3000);
         QCOMPARE(rig.speech[QStringLiteral("endpoint")]->prepareCalls, 0);

@@ -124,11 +124,6 @@ void removeDownloaded(ApplicationController &controller, const QString &id)
 // Models' ModelChoice over the real Settings and Models, with the last toast
 // it posted and a way to press that toast's buttons.
 struct Choosing {
-    // The key rows read Accounts, whose keyring reads fail at once here.
-    struct KeyringTimeout {
-        KeyringTimeout() { qputenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT", "1"); }
-        ~KeyringTimeout() { qunsetenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT"); }
-    } keyring;
     ApplicationController controller{true};
     QuickLibrary::ControllerScope library{&controller};
     // System's Settings is the one QML reads, made last.

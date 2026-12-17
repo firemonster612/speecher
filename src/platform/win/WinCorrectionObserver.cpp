@@ -87,14 +87,10 @@ struct WinCorrectionObserver::Native {
 };
 
 WinCorrectionObserver::WinCorrectionObserver(QObject *parent)
-    : QObject(parent)
+    : EventCorrectionObserver(parent)
     , m_native(std::make_unique<Native>())
 {
     m_native->state->observer = this;
-    m_settle.setSingleShot(true);
-    m_deadline.setSingleShot(true);
-    connect(&m_settle, &QTimer::timeout, this, [this] { sample(); });
-    connect(&m_deadline, &QTimer::timeout, this, [this] { cancel(); });
 }
 
 WinCorrectionObserver::~WinCorrectionObserver()
@@ -103,21 +99,7 @@ WinCorrectionObserver::~WinCorrectionObserver()
         const std::lock_guard lock(m_native->state->mutex);
         m_native->state->observer = nullptr;
     }
-    stop();
-}
-
-void WinCorrectionObserver::setEnabled(bool enabled)
-{
-    m_tracker.setEnabled(enabled);
-    if (!enabled) {
-        stop();
-    }
-}
-
-void WinCorrectionObserver::cancel()
-{
-    stop();
-    m_tracker.cancel();
+    cancel();
 }
 
 void WinCorrectionObserver::observe(void *automation,
@@ -125,52 +107,30 @@ void WinCorrectionObserver::observe(void *automation,
                                     CorrectionWindow window,
                                     CorrectionTracker::Observed observed)
 {
-    cancel();
-    if (!automation || !element) {
-        return;
-    }
-    m_tracker.begin(std::move(window), std::move(observed));
-    if (!m_tracker.active()) {
-        return;
-    }
+    begin(std::move(window), std::move(observed),
+          [this, automation, element] { return subscribe(automation, element); });
+}
 
+bool WinCorrectionObserver::subscribe(void *automation, void *element)
+{
+    if (!automation || !element) {
+        return false;
+    }
     m_native->automation = static_cast<IUIAutomation *>(automation);
     m_native->element = static_cast<IUIAutomationElement *>(element);
     m_native->handler = Microsoft::WRL::Make<TextChangedHandler>(m_native->state);
-    if (FAILED(m_native->automation->AddAutomationEventHandler(
-            UIA_Text_TextChangedEventId,
-            m_native->element.Get(),
-            TreeScope_Element,
-            nullptr,
-            m_native->handler.Get()))) {
-        cancel();
-        return;
-    }
-    m_deadline.start(correctionWindowMs);
+    return SUCCEEDED(m_native->automation->AddAutomationEventHandler(
+        UIA_Text_TextChangedEventId, m_native->element.Get(), TreeScope_Element,
+        nullptr, m_native->handler.Get()));
 }
 
-void WinCorrectionObserver::valueChanged()
+QString WinCorrectionObserver::readText() const
 {
-    if (m_tracker.active()) {
-        m_settle.start(correctionSettleMs);
-    }
+    return m_native->element ? elementText(m_native->element.Get()) : QString();
 }
 
-void WinCorrectionObserver::sample()
+void WinCorrectionObserver::unsubscribe()
 {
-    if (m_tracker.active() && m_native->element) {
-        const QString value = elementText(m_native->element.Get());
-        // No change notification arrived during the settle interval. Supply
-        // the two consistent readings normally established by polling.
-        m_tracker.sample(value);
-        m_tracker.sample(value);
-    }
-}
-
-void WinCorrectionObserver::stop()
-{
-    m_settle.stop();
-    m_deadline.stop();
     if (m_native->automation && m_native->handler) {
         auto automation = std::move(m_native->automation);
         auto element = std::move(m_native->element);

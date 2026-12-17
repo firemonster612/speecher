@@ -45,7 +45,9 @@ Something refinement does that a Writing Profile switches on or off. A built-in 
 _Avoid_: Instructions, Additional Instructions, custom tone, custom cleanup level, preset
 
 **Delivery Step**:
-One way Speecher gets words out, which the person turns on or off, named the same everywhere: Insert (through accessibility), Press paste keys (copies the words and presses the paste keys, Ctrl+V or ⌘V unless an App or App Type picks Ctrl+Shift+V), and Keep on clipboard. Delivery tries Insert, then Press when insertion is off, unavailable or rejected; Keep leaves the words on the clipboard afterwards. With Keep off, Press borrows the clipboard only once Speecher has saved what was there in a form it can put back, and puts it back after a confirmed paste or when no keys went out; a paste it can't confirm, or keys that may have partly gone out, leave the words there. So Insert off, Press on and Keep off pastes and leaves the clipboard as it was. At least one is on.
+One of three ways Speecher delivers words. At least one must be on. Insert uses accessibility. If Insert is off, unavailable or rejected, Press paste keys copies the words and sends Ctrl+V or ⌘V unless an App or App Type picks Ctrl+Shift+V. Keep on clipboard copies the words before delivery and leaves them there.
+
+With Keep off, Press skips the paste if Speecher can't save the clipboard in a form it can restore. Speecher tries to restore it immediately after a confirmed paste or when it knows no keys went out. If the keys went out but Speecher can't confirm the paste, it waits 500 ms before restoring so the app can read the words. A newer copy takes precedence. If the keystroke fails after some input may have gone out, Speecher leaves the words on the clipboard. They may also remain if restoration fails or delivery times out before Speecher can restore the clipboard.
 _Avoid_: Output method, paste mode
 
 **App**:

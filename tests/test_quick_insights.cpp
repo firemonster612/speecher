@@ -142,14 +142,11 @@ private slots:
         QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
         QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
         qputenv("SPEECHER_INSIGHTS_TODAY", kToday.toString(Qt::ISODate).toUtf8());
-        // Home reads Accounts, whose keyring reads fail at once here.
-        qputenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT", "1");
     }
 
     void cleanupTestCase()
     {
         qunsetenv("SPEECHER_INSIGHTS_TODAY");
-        qunsetenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT");
     }
 
     void init()

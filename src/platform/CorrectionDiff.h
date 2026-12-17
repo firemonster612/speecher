@@ -3,6 +3,7 @@
 #include "core/Target.h"
 
 #include <QString>
+#include <QTimer>
 
 #include <functional>
 
@@ -60,6 +61,30 @@ private:
     int m_matchingSamples = 0;
     bool m_enabled = true;
     bool m_active = false;
+};
+
+// macOS and Windows report changes as events. AT-SPI polls the tracker directly.
+class EventCorrectionObserver : public QObject {
+public:
+    void setEnabled(bool enabled);
+    void cancel();
+    void valueChanged();
+    void elementDestroyed();
+
+protected:
+    explicit EventCorrectionObserver(QObject *parent = nullptr);
+    void begin(CorrectionWindow window, CorrectionTracker::Observed observed,
+               const std::function<bool()> &subscribe);
+
+private:
+    virtual QString readText() const = 0;
+    virtual void unsubscribe() = 0;
+    void sample();
+    void stop();
+
+    CorrectionTracker m_tracker;
+    QTimer m_settle;
+    QTimer m_deadline;
 };
 
 } // namespace speecher

@@ -70,19 +70,73 @@ QString keyringService()
                                                : SettingsKeys::application();
 }
 
-// Whether a test's keyring request fails here rather than reaching a
-// keyring: always, unless the run provisioned a private keyring
-// (tests/keyring/with_session_keyring.sh), so no test reads, writes or
-// deletes an entry in the person's own credential store. With a private
-// keyring, a test can still fail one kind of request by setting failureVariable.
-bool testKeyringRefuses(const char *failureVariable)
+SecretStore::KeyringBackend &testKeyring()
 {
-    return QStandardPaths::isTestModeEnabled()
-        && (qEnvironmentVariableIntValue("SPEECHER_TEST_PRIVATE_KEYRING") != 1
-            || qEnvironmentVariableIntValue(failureVariable) == 1);
+    static SecretStore::KeyringBackend backend;
+    return backend;
+}
+
+// Which keyring stores ask: a test's (SecretStore::setKeyringBackend), else
+// none in a test run that brought no private keyring
+// (tests/keyring/with_session_keyring.sh), so no test reads, writes or
+// deletes an entry in the person's own credential store, else the desktop's.
+enum class Keyring { Test, None, Desktop };
+
+Keyring keyringInUse()
+{
+    if (testKeyring()) return Keyring::Test;
+    return QStandardPaths::isTestModeEnabled() && qEnvironmentVariableIntValue("SPEECHER_TEST_PRIVATE_KEYRING") != 1
+        ? Keyring::None
+        : Keyring::Desktop;
+}
+
+void askDesktopKeyring(const QObject *context, SecretStore::KeyringRequest request, const QString &entry,
+                       const QString &value, SecretStore::KeyringDone done)
+{
+    using Request = SecretStore::KeyringRequest;
+#ifdef SPEECHER_WITH_QKEYCHAIN
+    QKeychain::Job *job = nullptr;
+    if (request == Request::Read) {
+        job = new QKeychain::ReadPasswordJob(keyringService());
+    } else if (request == Request::Write) {
+        auto *write = new QKeychain::WritePasswordJob(keyringService());
+        write->setTextData(value);
+        job = write;
+    } else {
+        job = new QKeychain::DeletePasswordJob(keyringService());
+    }
+    job->setKey(entry);
+    // The job deletes itself once it finishes: the backend holds it until
+    // then, libsecret past D-Bus's own timeout, and would crash calling back
+    // a job deleted sooner.
+    QObject::connect(job, &QKeychain::Job::finished, context, [done, job, request] {
+        const QKeychain::Error error = job->error();
+        if (error == QKeychain::NoError) {
+            done({true, request == Request::Read ? static_cast<QKeychain::ReadPasswordJob *>(job)->textData().trimmed()
+                                                 : QString(), {}});
+        } else if (error == QKeychain::EntryNotFound && request != Request::Write) {
+            done({true, {}, {}});
+        } else {
+            done({false, {}, job->errorString()});
+        }
+    });
+    job->start();
+#else
+    Q_UNUSED(entry);
+    Q_UNUSED(value);
+    const SecretStore::KeyringAnswer answer = request == Request::Write
+        ? SecretStore::KeyringAnswer{false, {}, QStringLiteral("QtKeychain support was not compiled in")}
+        : SecretStore::KeyringAnswer{true, {}, {}};
+    QTimer::singleShot(0, context, [done, answer] { done(answer); });
+#endif
 }
 
 } // namespace
+
+void SecretStore::setKeyringBackend(KeyringBackend backend)
+{
+    testKeyring() = std::move(backend);
+}
 
 QString SecretStore::settingsKey(Secret secret)
 {
@@ -127,7 +181,7 @@ void SecretStore::prefetch()
 {
     for (const SecretEntry &row : secretEntries) {
         if (row.secret == Secret::OpenAiApiKey || isSecretKnown(row.secret) || !mayBeInKeyring(row.secret)
-            || !settingsFallback(row.secret).isEmpty() || testKeyringRefuses("SPEECHER_TEST_KEYRING_READ_TIMEOUT")) {
+            || !settingsFallback(row.secret).isEmpty() || keyringInUse() == Keyring::None) {
             continue;
         }
         startRead(row.secret);
@@ -143,25 +197,8 @@ void SecretStore::startRead(Secret secret)
         return;
     }
     entry.reading = true;
-    // Tests that dictation reads the keyring on a worker, not the main thread.
-    if (QStandardPaths::isTestModeEnabled()
-        && qEnvironmentVariableIntValue("SPEECHER_TEST_KEYRING_REFUSE_GUI_THREAD") == 1) {
-        QTimer::singleShot(0, this, [this, secret] {
-            finishRead(secret, {false, {}, QStringLiteral("Desktop keyring read on the GUI thread")});
-        });
-        return;
-    }
-    const auto ask = [this, secret] {
-        askKeyring(this, KeyringRequest::Read, secret, {},
-                   [this, secret](const KeyringAnswer &answer) { finishRead(secret, answer); });
-    };
-    // Tests that something waits for the keyring's answer.
-    const int delay = QStandardPaths::isTestModeEnabled() ? qEnvironmentVariableIntValue("SPEECHER_TEST_KEYRING_READ_DELAY_MS") : 0;
-    if (delay > 0) {
-        QTimer::singleShot(delay, this, ask);
-        return;
-    }
-    ask();
+    askKeyring(this, KeyringRequest::Read, secret, {},
+               [this, secret](const KeyringAnswer &answer) { finishRead(secret, answer); });
 }
 
 void SecretStore::finishRead(Secret secret, const KeyringAnswer &answer)
@@ -660,7 +697,7 @@ QString SecretStore::status()
 {
 #ifdef SPEECHER_WITH_QKEYCHAIN
     if (!apiKey().isEmpty()) {
-        return usesInsecureSettingsFallback()
+        return !settingsFallback(Secret::OpenAiApiKey).isEmpty()
             ? QStringLiteral("API key saved in Speecher's settings file, not in the keyring")
             : QStringLiteral("API key saved in the desktop keyring");
     }
@@ -686,72 +723,28 @@ QString SecretStore::readFailure(Secret secret) const
     return QStringLiteral("Desktop keyring unavailable for %1: %2").arg(settingsKey(secret), m_lastError);
 }
 
-bool SecretStore::usesInsecureSettingsFallback() const
-{
-    return !settingsFallback(Secret::OpenAiApiKey).isEmpty();
-}
-
 void SecretStore::askKeyring(const QObject *context, KeyringRequest request, Secret secret, const QString &value,
                              KeyringDone done, KeyringDone late)
 {
-    const char *failureVariable = request == KeyringRequest::Read ? "SPEECHER_TEST_KEYRING_READ_TIMEOUT"
-        : request == KeyringRequest::Write                        ? "SPEECHER_TEST_KEYRING_WRITE_FAILURE"
-                                                                  : "SPEECHER_TEST_KEYRING_DELETE_FAILURE";
-    if (testKeyringRefuses(failureVariable)) {
+    const Keyring keyring = keyringInUse();
+    if (keyring == Keyring::None) {
         const QString error = request == KeyringRequest::Read ? QStringLiteral("Desktop keyring request timed out")
             : request == KeyringRequest::Write                ? QStringLiteral("Keyring write denied")
                                                               : QStringLiteral("Keyring deletion denied");
         QTimer::singleShot(0, context, [done, error] { done({false, {}, error}); });
         return;
     }
-#ifdef SPEECHER_WITH_QKEYCHAIN
-    QKeychain::Job *job = nullptr;
-    if (request == KeyringRequest::Read) {
-        job = new QKeychain::ReadPasswordJob(keyringService());
-    } else if (request == KeyringRequest::Write) {
-        auto *write = new QKeychain::WritePasswordJob(keyringService());
-        write->setTextData(value);
-        job = write;
-    } else {
-        job = new QKeychain::DeletePasswordJob(keyringService());
-    }
-    job->setKey(keyringEntry(secret));
     // Whichever comes first, the answer or the timeout, is the one done
-    // gets; an answer that comes after the timeout goes to late. The job
-    // deletes itself once it finishes: the backend holds it until then,
-    // libsecret past D-Bus's own timeout, and would crash calling back a job
-    // deleted sooner.
+    // gets; an answer that comes after the timeout goes to late.
     const auto answered = std::make_shared<bool>(false);
-    QObject::connect(job, &QKeychain::Job::finished, context, [answered, done, late, job, request] {
+    const KeyringBackend ask = keyring == Keyring::Test ? testKeyring() : KeyringBackend(askDesktopKeyring);
+    ask(context, request, keyringEntry(secret), value, [answered, done, late](const KeyringAnswer &answer) {
         const KeyringDone &tell = std::exchange(*answered, true) ? late : done;
-        if (!tell) return;
-        const QKeychain::Error error = job->error();
-        if (error == QKeychain::NoError) {
-            tell({true, request == KeyringRequest::Read ? static_cast<QKeychain::ReadPasswordJob *>(job)->textData().trimmed()
-                                                        : QString(), {}});
-        } else if (error == QKeychain::EntryNotFound && request != KeyringRequest::Write) {
-            tell({true, {}, {}});
-        } else {
-            tell({false, {}, job->errorString()});
-        }
+        if (tell) tell(answer);
     });
-    // Tests that a write the keyring takes after the timeout still counts:
-    // the timeout answers at once, before the keyring can.
-    const bool timesOutFirst = request == KeyringRequest::Write && QStandardPaths::isTestModeEnabled()
-        && qEnvironmentVariableIntValue("SPEECHER_TEST_KEYRING_WRITE_ANSWERS_LATE") == 1;
-    QTimer::singleShot(timesOutFirst ? 0 : keyringTimeoutMs, context, [answered, done] {
+    QTimer::singleShot(keyringTimeoutMs, context, [answered, done] {
         if (!std::exchange(*answered, true)) done({false, {}, QStringLiteral("Desktop keyring request timed out")});
     });
-    job->start();
-#else
-    Q_UNUSED(secret);
-    Q_UNUSED(value);
-    Q_UNUSED(late);
-    const KeyringAnswer answer = request == KeyringRequest::Write
-        ? KeyringAnswer{false, {}, QStringLiteral("QtKeychain support was not compiled in")}
-        : KeyringAnswer{true, {}, {}};
-    QTimer::singleShot(0, context, [done, answer] { done(answer); });
-#endif
 }
 
 // A build without QtKeychain can't see the keyring: it can't say a key a
@@ -761,8 +754,8 @@ void SecretStore::askKeyring(const QObject *context, KeyringRequest request, Sec
 void SecretStore::deleteKeyringEntry(Secret secret, KeyringDone done)
 {
 #ifndef SPEECHER_WITH_QKEYCHAIN
-    // A test's refusal answers first, as it does in a build with QtKeychain.
-    if (deletionPending(secret) && !testKeyringRefuses("SPEECHER_TEST_KEYRING_DELETE_FAILURE")) {
+    // A test's keyring answers instead, as it does in a build with QtKeychain.
+    if (deletionPending(secret) && keyringInUse() == Keyring::Desktop) {
         QTimer::singleShot(0, this, [done] {
             done({false, {}, QStringLiteral("QtKeychain support was not compiled in")});
         });
@@ -777,11 +770,7 @@ void SecretStore::deleteKeyringEntry(Secret secret, KeyringDone done)
 // it, and only this thread waits.
 SecretStore::KeyringAnswer SecretStore::waitForKeyring(Secret secret)
 {
-    if (QStandardPaths::isTestModeEnabled()) {
-        const int delay = qEnvironmentVariableIntValue("SPEECHER_TEST_KEYRING_READ_DELAY_MS");
-        if (delay > 0) QThread::msleep(delay);
-    }
-    if (testKeyringRefuses("SPEECHER_TEST_KEYRING_READ_TIMEOUT")) {
+    if (keyringInUse() == Keyring::None) {
         return {false, {}, QStringLiteral("Desktop keyring request timed out")};
     }
     struct Wait {

@@ -746,13 +746,11 @@ private slots:
     // owner can read, and every reader finds them there.
     void theCloudKeysFallBackToTheSettingsFile()
     {
-        qputenv("SPEECHER_TEST_KEYRING_WRITE_FAILURE", "1");
         const auto keys = SecretStore::Secret::CloudSpeechKeys;
         SettingsStore settings;
         settings.raw().clear();
         SecretStore *secrets = settings.secrets();
         const auto restore = qScopeGuard([secrets, keys] {
-            qunsetenv("SPEECHER_TEST_KEYRING_WRITE_FAILURE");
             savedSecret(secrets, keys, {});
         });
         QVERIFY(storedAfter(secrets, keys, [&] { secrets->saveCloudSpeechKey(QStringLiteral("groq"), QStringLiteral("gsk_1")); }));
@@ -767,12 +765,10 @@ private slots:
     // the read, failing as it does.
     void aKeyIsNotSavedOverKeysNotYetRead()
     {
-        qputenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT", "1");
         SettingsStore settings;
         settings.raw().clear();
         settings.raw().setValue(SettingsKeys::SecretsInKeyring, QStringList{QStringLiteral("cloud-speech-keys")});
         const auto restore = qScopeGuard([&settings] {
-            qunsetenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT");
             settings.raw().remove(SettingsKeys::SecretsInKeyring);
         });
         SettingsStore reader;

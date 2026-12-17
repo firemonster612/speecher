@@ -98,4 +98,76 @@ bool CorrectionTracker::active() const
     return m_active;
 }
 
+EventCorrectionObserver::EventCorrectionObserver(QObject *parent)
+    : QObject(parent)
+{
+    m_settle.setSingleShot(true);
+    m_deadline.setSingleShot(true);
+    connect(&m_settle, &QTimer::timeout, this, &EventCorrectionObserver::sample);
+    connect(&m_deadline, &QTimer::timeout, this, &EventCorrectionObserver::cancel);
+}
+
+void EventCorrectionObserver::setEnabled(bool enabled)
+{
+    m_tracker.setEnabled(enabled);
+    if (!enabled) {
+        stop();
+    }
+}
+
+void EventCorrectionObserver::stop()
+{
+    m_settle.stop();
+    m_deadline.stop();
+    unsubscribe();
+}
+
+void EventCorrectionObserver::cancel()
+{
+    stop();
+    m_tracker.cancel();
+}
+
+void EventCorrectionObserver::begin(CorrectionWindow window, CorrectionTracker::Observed observed,
+                                    const std::function<bool()> &subscribe)
+{
+    stop();
+    m_tracker.begin(std::move(window), std::move(observed));
+    if (!m_tracker.active()) {
+        return;
+    }
+    if (!subscribe()) {
+        cancel();
+        return;
+    }
+    m_deadline.start(correctionWindowMs);
+}
+
+void EventCorrectionObserver::valueChanged()
+{
+    if (m_tracker.active()) {
+        m_settle.start(correctionSettleMs);
+    }
+}
+
+void EventCorrectionObserver::elementDestroyed()
+{
+    // Releasing an AX observer inside its callback would tear down the run
+    // loop source mid-call. Leave the subscription for the deadline to clear.
+    m_settle.stop();
+    m_tracker.cancel();
+}
+
+void EventCorrectionObserver::sample()
+{
+    if (!m_tracker.active()) {
+        return;
+    }
+    // A full settle interval without a change establishes the same stability
+    // as two matching polls.
+    const QString value = readText();
+    m_tracker.sample(value);
+    m_tracker.sample(value);
+}
+
 } // namespace speecher

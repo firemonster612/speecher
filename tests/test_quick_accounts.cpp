@@ -168,20 +168,16 @@ private slots:
         // The ChatGPT sign-in's check runs the test helper, never this
         // computer's Codex CLI.
         qputenv("SPEECHER_TEST_CODEX_EXECUTABLE", SPEECHER_TEST_PLAN_HELPER);
-        // The keyring stays out of these tests: a write fails as a missing
-        // one would, and the settings file holds what may fall back there.
-        // Reads fail at once, so none is left waiting on this thread when an
-        // Accounts goes.
-        qputenv("SPEECHER_TEST_KEYRING_WRITE_FAILURE", "1");
-        qputenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT", "1");
+        // No keyring reaches these tests (SecretStore): a write fails as a
+        // missing one would, the settings file holds what may fall back
+        // there, and reads fail at once, so none is left waiting on this
+        // thread when an Accounts goes.
         m_openAiKey = qgetenv("OPENAI_API_KEY");
         qunsetenv("OPENAI_API_KEY");
     }
 
     void cleanup()
     {
-        qunsetenv("SPEECHER_TEST_KEYRING_WRITE_FAILURE");
-        qunsetenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT");
         qunsetenv("SPEECHER_TEST_CODEX_AUTH_PATH");
         qunsetenv("SPEECHER_TEST_CODEX_EXECUTABLE");
         if (!m_openAiKey.isEmpty()) {
@@ -672,8 +668,6 @@ private slots:
     // key and for one Speecher only hides until the deletion goes through.
     void aRefusedDeletionReportsAnError()
     {
-        qputenv("SPEECHER_TEST_KEYRING_DELETE_FAILURE", "1");
-        const auto restore = qScopeGuard([] { qunsetenv("SPEECHER_TEST_KEYRING_DELETE_FAILURE"); });
         // Before the controller's first read of the settings, which keeps
         // what it finds for each key.
         SettingsStore().raw().setValue(SettingsKeys::SecretsInKeyring, QStringList{QStringLiteral("cliproxy-api-key")});
