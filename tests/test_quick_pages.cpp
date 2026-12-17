@@ -3579,6 +3579,13 @@ private slots:
         settings.set(QStringLiteral("refinementEnabled"), true);
         QTRY_VERIFY(!editor->property("astra").toBool());
         QVERIFY(!onePass());
+
+        const QString astra = QStringLiteral("chatgpt-astra");
+        settings.set(QStringLiteral("speechServices"), test::serviceOrder({astra}));
+        settings.set(QStringLiteral("refinementServices"), test::serviceOrder({QStringLiteral("local")}));
+        controller.providerAvailability()->noteSignIn(astra, true);
+        choose(QStringLiteral("openai"), QString());
+        QTRY_COMPARE(editor->property("pipeline").toString(), QStringLiteral("GPT-6.3 Astra transcribes and cleans up in one request."));
     }
 
     void astraSpeechCleansWhileTheCleanupAccountIsSignedOut()

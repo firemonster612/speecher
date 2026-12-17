@@ -410,7 +410,10 @@ QtObject {
     // The speech service that handles both jobs, or none while cleanup
     // is off or a different model handles either job.
     readonly property string astraService: {
-        const speech = running("speech")
+        const first = mainSpeech ? service(mainSpeech) : null
+        const startsFirst = first && (first.state === "ready"
+            || (["unknown", ""].includes(first.state) && !first.signInCheckFailure))
+        const speech = startsFirst ? first : running("speech")
         return speech && onePass(speech.id, entryModel("speech", speech.id),
                                  mainRefiner, entryModel("refinement", mainRefiner)) ? speech.id : ""
     }

@@ -24,7 +24,7 @@ import Speecher.App
 QtObject {
     id: choices
 
-    readonly property var draftedRows: ["speechServices", "spokenLanguage", "refinementServices", "refinementEnabled",
+    readonly property var draftedRows: ["speechServices", "spokenLanguage", "refinementServices", "openAiRefinementModel", "refinementEnabled",
                                         "insertThroughAccessibility", "pressPasteKeys", "keepOnClipboard"]
 
     signal goTo(string stepId)
