@@ -81,6 +81,7 @@ Column {
         id: job
         required property string role
         required property string serviceId
+        property bool compact: false
         readonly property int place: ModelText.order(role).indexOf(serviceId)
         objectName: "jobChoices_" + role
         Section {
@@ -99,6 +100,7 @@ Column {
                     role: job.role
                     modelData: job.serviceId
                     place: job.place
+                    compact: job.compact
                     onEdited: (field, value) => ModelChoice.setField(job.role, job.serviceId, field, value)
                     onLanguagesRequested: (at, codes) => languages.show(at, codes)
                 }
@@ -148,6 +150,7 @@ Column {
             spacing: Theme.sectionGap
             ComputerPanel {}
             JobChoices { role: "speech"; serviceId: "local"; open: place > 0 }
+            JobChoices { role: "refinement"; serviceId: "local"; open: place >= 0; compact: true }
         }
     }
     Component {

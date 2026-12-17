@@ -567,10 +567,10 @@ QtObject {
         return isCloud(id) ? cloud(id).model : entry(role, id).model || ""
     }
 
-    // The service a job runs now: the first that is ready, else the first
-    // while nothing says it can't (not checked yet), else none. Speech's is
-    // DictationStatus's runner, while the first can.
+    // The service a job runs now: Astra for shared cleanup, else the first
+    // ready service, else the unchecked first service or none.
     function running(role) {
+        if (role === "refinement" && astraCleans) return provider(mainRefiner)
         const chain = order(role).map(id => serviceOf(role, id))
         return chain.find(s => s.state === "ready")
             || (chain.length && ["unknown", ""].includes(chain[0].state) && !chain[0].signInCheckFailure ? chain[0] : null)

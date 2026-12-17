@@ -35,7 +35,7 @@ Column {
     readonly property var efforts: speech || place < 0 || (modelData === "endpoint" && Settings.values.refinementEndpointFormat === "anthropic")
         ? [] : refineSpec.effortOptions[modelData] || []
     readonly property bool speechSpeed: modelData === "openai" && ModelText.astraCleans
-    readonly property bool choosesSpeed: astraSpeech || (!speech && !speechSpeed && !keyBilling
+    readonly property bool choosesSpeed: astraSpeech || (!speech && !keyBilling
         && (modelData === "openai" || (modelData === "anthropic"
             && Settings.values.anthropicAuthMode === Accounts.authModes.anthropic.cliproxy)))
     // Whether the catalog row needs room for choices under its note.

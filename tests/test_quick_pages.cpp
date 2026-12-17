@@ -3581,6 +3581,38 @@ private slots:
         QVERIFY(!onePass());
     }
 
+    void astraSpeechCleansWhileTheCleanupAccountIsSignedOut()
+    {
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        setAstraSpeechAndCleanup(main, settings);
+        settings.set(QStringLiteral("openAiAuthMode"), QStringLiteral("chatgpt"));
+        const QString openai = QStringLiteral("openai");
+        const QString anthropic = QStringLiteral("anthropic");
+        QVERIFY(controller.settings()->edit([&](AppSettings &draft) {
+            draft.refinement.services.order = {openai, anthropic};
+            return true;
+        }));
+        controller.providerAvailability()->noteSignIn(openai, false);
+        controller.providerAvailability()->noteSignIn(anthropic, true);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        navigation->goToRow(QStringLiteral("models"), QStringLiteral("refinementServices"));
+        QQuickItem *order = nullptr;
+        QTRY_VERIFY((order = findItem(main->contentItem(), QStringLiteral("refinementOrderRow"))));
+        QTRY_VERIFY(order->property("help").toString().contains(QStringLiteral("one request")));
+        QQuickItem *fix = findItem(order, QStringLiteral("refinementOrderFix"));
+        QVERIFY(fix);
+        QTRY_VERIFY(!fix->isVisible());
+        QQuickItem *astra = findItem(main->contentItem(), QStringLiteral("modelRow_model:refinement/openai/gpt-6.3-astra"));
+        QVERIFY(astra);
+        QTRY_COMPARE(astra->property("action").toString(), QStringLiteral("inUse"));
+    }
+
     void cleanupRowsShowTheirOwnChoices()
     {
         ApplicationController controller(true);
@@ -3611,7 +3643,8 @@ private slots:
         QQuickItem *thinking = findItem(astra, QStringLiteral("serviceEffort_openai"));
         QQuickItem *speed = findItem(astra, QStringLiteral("serviceSpeed_openai"));
         QVERIFY(thinking && thinking->isVisible());
-        QVERIFY(speed && !speed->isVisible());
+        QVERIFY(speed && speed->isVisible());
+        QCOMPARE(speed->property("currentId").toString(), QStringLiteral("fast"));
         QVERIFY(QMetaObject::invokeMethod(thinking, "chosen", Q_ARG(QString, QStringLiteral("high"))));
         QCOMPARE(controller.settings()->snapshot().refinement.services.choice(QStringLiteral("openai")).effort, QStringLiteral("high"));
 
@@ -3794,6 +3827,9 @@ private slots:
     void thisComputerIsOnePanel()
     {
         ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("refinementServices"), test::serviceOrder({QStringLiteral("local")}));
+        QVERIFY(controller.settings()->snapshot().refinement.services.choice(QStringLiteral("local")).model.isEmpty());
         TrayIcon tray(&controller);
         QuickFrontEnd ui(&controller, &tray);
         ui.showMainWindow();
@@ -3812,6 +3848,10 @@ private slots:
         QVERIFY(panel);
         QTRY_VERIFY(schemaRow(panel, QStringLiteral("localRunner")));
         QVERIFY(schemaRow(panel, QStringLiteral("localRunnerDetect")));
+        QQuickItem *choices = findItem(panel, QStringLiteral("jobChoices_refinement"));
+        QVERIFY(choices);
+        QQuickItem *thinking = findItem(choices, QStringLiteral("serviceEffort_local"));
+        QTRY_VERIFY(thinking && thinking->isVisible());
         QVERIFY(!schemaRow(panel, QStringLiteral("openAiAuthMode")));
     }
 

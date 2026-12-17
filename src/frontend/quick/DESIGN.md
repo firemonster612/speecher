@@ -130,7 +130,7 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   Switching to Astra for speech also puts ChatGPT's GPT-6.3 Astra first for
   cleanup, keeping the other services as backups. A later cleanup choice
   stays until the person switches to Astra for speech again. Undo restores
-  both orders without pairing them again. Setup drafts changes quietly.
+  the order the choice changed, or both orders if it paired them. Setup drafts changes quietly.
   `ModelText.onePass` checks whether both jobs use Astra. `astraCleans`
   checks the running speech service and the first enabled cleanup service.
   A choice waiting on a download, an Ollama pull or a sign-in check

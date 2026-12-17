@@ -745,48 +745,63 @@ private slots:
         QVERIFY(!user.contains(QStringLiteral("\"term99\"")));
     }
 
-    void chatCompletionsRetriesOnceWithoutTheReasoningFields_data()
+    void chatCompletionsRetriesOnlyRejectedReasoningFields_data()
     {
         QTest::addColumn<QByteArray>("status");
-        QTest::newRow("400") << QByteArrayLiteral("400 Bad Request");
-        QTest::newRow("422") << QByteArrayLiteral("422 Unprocessable Entity");
+        QTest::addColumn<bool>("rejectsEffort");
+        QTest::newRow("400 template") << QByteArrayLiteral("400 Bad Request") << false;
+        QTest::newRow("422 none and template") << QByteArrayLiteral("422 Unprocessable Entity") << true;
     }
 
-    void chatCompletionsRetriesOnceWithoutTheReasoningFields()
+    void chatCompletionsRetriesOnlyRejectedReasoningFields()
     {
         QFETCH(QByteArray, status);
+        QFETCH(bool, rejectsEffort);
         FakeServer server;
-        server.route("POST /v1/chat/completions",
-                     httpResponse(status, "application/json",
-                                  "{\"error\":{\"message\":\"Unrecognized request argument supplied: reasoning_effort\"}}"));
-        server.route("POST /v1/chat/completions",
-                     sse({chatChunk(QStringLiteral("Fine."), QStringLiteral("stop")), "[DONE]"}));
+        const QByteArray route = "POST /v1/chat/completions";
+        if (rejectsEffort) {
+            server.route(route, httpResponse(status, "application/json",
+                R"({"error":{"message":"Unsupported value for reasoning_effort: none"}})"));
+        }
+        const QByteArray rejectedTemplateField = rejectsEffort ? "enable_thinking" : "chat_template_kwargs";
+        server.route(route, httpResponse(status, "application/json",
+            R"({"error":{"message":"Unrecognized request argument: )" + rejectedTemplateField + R"("}})"));
+        server.route(route, sse({chatChunk(QStringLiteral("Fine."), QStringLiteral("stop")), "[DONE]"}));
         ChatCompletionsRefiner refiner(QStringLiteral("Custom endpoint"), ChatCompletionsRefiner::Audience::Server);
         QSignalSpy completed(&refiner, &ChatCompletionsRefiner::completed);
         QSignalSpy failed(&refiner, &ChatCompletionsRefiner::failed);
-        RefinementContext context;
-        const auto refine = [&] {
+        const auto refine = [&](const QString &effort) {
             refiner.refine(QStringLiteral("fine"), {}, {}, server.origin() + QStringLiteral("/v1"),
-                           QStringLiteral("m"), {}, QStringLiteral("balanced"), context);
+                           QStringLiteral("m"), effort, QStringLiteral("balanced"), {});
         };
 
-        refine();
+        const QString high = QStringLiteral("high");
+        const QString effort = QStringLiteral("reasoning_effort");
+        const QString templateArgs = QStringLiteral("chat_template_kwargs");
+        refine(rejectsEffort ? QStringLiteral("none") : high);
         QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 2000);
         QCOMPARE(failed.size(), 0);
-        QCOMPARE(server.requests.size(), 2);
-        QVERIFY(server.jsonBody(0).contains(QStringLiteral("reasoning_effort")));
-        QVERIFY(!server.jsonBody(1).contains(QStringLiteral("reasoning_effort")));
-        QVERIFY(!server.jsonBody(1).contains(QStringLiteral("chat_template_kwargs")));
+        QCOMPARE(server.requests.size(), rejectsEffort ? 3 : 2);
+        QVERIFY(server.jsonBody(0).contains(templateArgs));
+        QCOMPARE(server.jsonBody(1).contains(templateArgs), rejectsEffort);
+        QCOMPARE(server.jsonBody(1).value(effort).toString(), rejectsEffort ? QString() : high);
+        if (rejectsEffort) {
+            QVERIFY(!server.jsonBody(2).contains(effort));
+            QVERIFY(!server.jsonBody(2).contains(templateArgs));
+            refine(QStringLiteral("none"));
+            QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 2, 2000);
+            QCOMPARE(server.requests.size(), 4);
+            QVERIFY(!server.jsonBody(3).contains(effort));
+        }
 
-        // The server's refusal is remembered.
-        refine();
-        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 2, 2000);
-        QCOMPARE(server.requests.size(), 3);
-        QVERIFY(!server.jsonBody(2).contains(QStringLiteral("reasoning_effort")));
+        refine(high);
+        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), rejectsEffort ? 3 : 2, 2000);
+        QCOMPARE(server.requests.size(), rejectsEffort ? 5 : 3);
+        const QJsonObject latest = server.jsonBody(server.requests.size() - 1);
+        QVERIFY(!latest.contains(templateArgs));
+        QCOMPARE(latest.value(effort).toString(), high);
     }
 
-    // Only an HTTP 400 naming a reasoning field before any output drops the
-    // fields; anything else fails once and the next request keeps them.
     void reasoningFieldErrorsOnlyRetryHttp400_data()
     {
         QTest::addColumn<QByteArray>("response");

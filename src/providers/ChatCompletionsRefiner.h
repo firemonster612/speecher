@@ -10,8 +10,8 @@ namespace speecher {
 struct RefinementContext;
 
 // Refinement through an OpenAI-compatible POST {base}/chat/completions, the
-// API every self-hosted runner shares. Repeats a request once without
-// reasoning fields when the server rejects them.
+// API every self-hosted runner shares. Retries before any text is delivered
+// when the server rejects a reasoning field.
 class ChatCompletionsRefiner final : public QObject {
     Q_OBJECT
 
@@ -48,17 +48,18 @@ signals:
     void failed(const speecher::ProviderFailure &failure);
 
 private:
-    void post(bool withReasoningFields);
+    void post();
 
     Audience m_audience;
     StreamingRefinement m_stream;
-    std::function<StreamingRefinement::Request(bool withReasoningFields)> m_buildRequest;
+    std::function<StreamingRefinement::Request(bool withEffort, bool withTemplate)> m_buildRequest;
     QString m_serverModel;
-    bool m_sentReasoningFields = false;
+    QString m_serverModelEffort;
+    bool m_sentEffort = false;
+    bool m_sentTemplate = false;
     bool m_streamedOutput = false;
-    // Server and model pairs that refused the reasoning fields, so later
-    // requests leave them out instead of failing first every time.
-    QSet<QString> m_rejectsReasoningFields;
+    QSet<QString> m_rejectsEffort;
+    QSet<QString> m_rejectsTemplate;
 };
 
 } // namespace speecher

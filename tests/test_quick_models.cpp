@@ -723,6 +723,50 @@ private slots:
         QCOMPARE(choosing.toast(), QStringLiteral("Deepgram Nova 3 is in use."));
     }
 
+    void undoingCleanupKeepsTheSpeechSpeedEdit()
+    {
+        Choosing choosing;
+        QVERIFY(choosing.choice);
+        const QString speech = QStringLiteral("speech");
+        const QString cleanup = QStringLiteral("refinementServices");
+        const QString plan = QStringLiteral("chatgpt-astra");
+        const QString openai = QStringLiteral("openai");
+        choosing.settings.set(QStringLiteral("speechServices"), test::serviceOrder({plan}));
+        choosing.settings.set(cleanup, test::serviceOrder({openai}));
+        const QVariant before = choosing.settings.values().value(cleanup);
+
+        choosing.call("use", QStringLiteral("refinement"), openai, QStringLiteral("gpt-6.3-astra"));
+        QCOMPARE(choosing.model(cleanup, openai), QStringLiteral("gpt-6.3-astra"));
+        choosing.call("setField", speech, plan, QStringLiteral("speed"), QStringLiteral("fast"));
+        choosing.press(QStringLiteral("Undo"));
+
+        QCOMPARE(choosing.settings.values().value(cleanup), before);
+        QCOMPARE(choosing.controller.settings()->snapshot().speech.services.choice(plan).speed, QStringLiteral("fast"));
+    }
+
+    void undoingPairingRestoresTheSavedModelOutsideTheCleanupOrder()
+    {
+        Choosing choosing;
+        QVERIFY(choosing.choice);
+        const QString cleanup = QStringLiteral("refinementServices");
+        const QString openai = QStringLiteral("openai");
+        const QString local = QStringLiteral("local");
+        const QString astra = QStringLiteral("gpt-6.3-astra");
+        const QString previousModel = QStringLiteral("gpt-6.1-sol");
+        const auto model = [&] { return choosing.controller.settings()->snapshot().refinement.services.choice(openai).model; };
+        choosing.settings.set(cleanup, test::serviceOrder({openai, local}));
+        choosing.call("setField", QStringLiteral("refinement"), openai, QStringLiteral("model"), previousModel);
+        choosing.settings.set(cleanup, test::serviceOrder({local}));
+        QCOMPARE(model(), previousModel);
+
+        choosing.call("use", QStringLiteral("speech"), QStringLiteral("chatgpt-astra"), QString());
+        QCOMPARE(model(), astra);
+        choosing.press(QStringLiteral("Undo"));
+
+        QCOMPARE(choosing.order(cleanup), QStringList{local});
+        QCOMPARE(model(), previousModel);
+    }
+
     void astraSpeechPairsBothOrdersAndUndoRestoresThem()
     {
         Choosing choosing;

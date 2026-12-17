@@ -121,17 +121,20 @@ private slots:
     {
         QTest::addColumn<QString>("provider");
         QTest::addColumn<QString>("model");
+        QTest::addColumn<bool>("profileOverride");
         QTest::addColumn<bool>("onePass");
         QTest::addColumn<QString>("delivered");
-        QTest::newRow("Astra cleanup") << "openai" << "gpt-6.3-astra" << true << "Cleaned in speech.";
-        QTest::newRow("Luna cleanup") << "openai" << "gpt-6-luna" << false << "Cleaned by the refiner.";
-        QTest::newRow("Claude before Astra") << "anthropic" << "gpt-6.3-astra" << false << "Cleaned by the refiner.";
+        QTest::newRow("Astra cleanup") << "openai" << "gpt-6.3-astra" << false << true << "Cleaned in speech.";
+        QTest::newRow("Luna cleanup") << "openai" << "gpt-6-luna" << false << false << "Cleaned by the refiner.";
+        QTest::newRow("Claude before Astra") << "anthropic" << "gpt-6.3-astra" << false << false << "Cleaned by the refiner.";
+        QTest::newRow("Writing Profile chooses Luna") << "openai" << "gpt-6.3-astra" << true << false << "Cleaned by the refiner.";
     }
 
     void astraSpeechUsesTheFirstCleanupModel()
     {
         QFETCH(QString, provider);
         QFETCH(QString, model);
+        QFETCH(bool, profileOverride);
         QFETCH(bool, onePass);
         QFETCH(QString, delivered);
         const QString astra = QStringLiteral("chatgpt-astra");
@@ -143,6 +146,12 @@ private slots:
             draft.refinement.services = draft.refinement.services.withMain(openAi).withMain(provider);
             draft.refinement.services.choice(openAi).model = model;
             draft.refinement.services.choice(openAi).effort = QStringLiteral("high");
+            if (profileOverride) {
+                WritingProfileSettings work{WritingProfile::Work};
+                work.refinementFirst = ServiceChoice{openAi, QStringLiteral("gpt-6-luna")};
+                draft.refinement.writingProfiles = {work};
+                draft.apps.apps = {idApp(QStringLiteral("firefox"), WritingProfile::Work)};
+            }
             return true;
         }));
         setCleanupLevel(settings, QStringLiteral("light_cleanup"));
@@ -154,7 +163,9 @@ private slots:
         FakeRefiner *refiner = nullptr;
         registerFakeSpeechProvider(registry, &speech, astra);
         registerFakeRefiner(registry, &refiner, provider);
-        DictationSession session(&settings, &audio, &media, &delivery, &registry);
+        FakeTargetProvider target;
+        target.target.applicationId = QStringLiteral("firefox");
+        DictationSession session(&settings, &audio, &media, &target, &delivery, &registry);
 
         session.startListening();
         QTRY_COMPARE(session.state(), DictationState::Listening);

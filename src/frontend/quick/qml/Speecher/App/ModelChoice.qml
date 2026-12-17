@@ -6,7 +6,7 @@ import Speecher.Wording
 
 // Saves Service Orders on Models and in setup. Use puts the chosen model
 // first and the old first leaves the order. Choosing Astra for speech also
-// puts Astra first for cleanup. Undo restores both orders.
+// puts Astra first for cleanup. Undo restores the orders that changed.
 //
 // A choice that can't run yet (a Local Model or Quick cleanup to download,
 // a cleanup model for Ollama to pull, a sign-in to check) waits in pending, one per job: the
@@ -40,7 +40,8 @@ QtObject {
     // Copies of both orders, so a change that pairs them has one Undo.
     function _snapshot() {
         const copy = role => Array.from(ModelText.entries(role), e => Object.assign({}, e))
-        return { speech: copy("speech"), refinement: copy("refinement"), local: Settings.values.speechLocalModel || "" }
+        return { speech: copy("speech"), refinement: copy("refinement"), local: Settings.values.speechLocalModel || "",
+                 openAiModel: Settings.values.openAiRefinementModel }
     }
     function _astraFirst() {
         const first = ModelText.mainSpeech
@@ -62,15 +63,20 @@ QtObject {
         Settings.set("refinementServices", [astra].concat(cleanup.filter(e => e.service !== astra.service)))
         return true
     }
-    function restore(snapshot) {
-        if (snapshot.local && snapshot.local !== Settings.values.speechLocalModel)
+    function restore(snapshot, role, paired) {
+        if (role === "speech" && snapshot.local !== Settings.values.speechLocalModel)
             Settings.set("speechLocalModel", snapshot.local)
-        Settings.set("speechServices", snapshot.speech)
-        Settings.set("refinementServices", snapshot.refinement)
+        Settings.set(ModelText.orderRow(role), snapshot[role])
+        if (paired) {
+            Settings.set("refinementServices", snapshot.refinement)
+            if (!snapshot.refinement.some(e => e.service === "openai") &&
+                    snapshot.openAiModel !== Settings.values.openAiRefinementModel)
+                Settings.set("openAiRefinementModel", snapshot.openAiModel)
+        }
         Toaster.show(t.restored)
     }
-    function _toast(text, snapshot) {
-        Toaster.show(text, { actionText: Words.undo, action: () => choice.restore(snapshot) })
+    function _toast(text, snapshot, role, paired) {
+        Toaster.show(text, { actionText: Words.undo, action: () => choice.restore(snapshot, role, paired) })
     }
     function _inUse(name, paired) {
         return paired && Settings.values.refinementEnabled !== false ? t.paired(name) : t.nowInUse(name)
@@ -174,30 +180,30 @@ QtObject {
         const paired = saveOrder(role, [_entry(role, service, model)].concat(others), _localModel(role, service, model))
         const message = _inUse(_name(role, service, model), paired)
         if (!oldName) {
-            _toast(message, before)
+            _toast(message, before, role, paired)
             return
         }
         const keep = { text: t.keepAsBackup, action: () => {
             const now = ModelText.entries(role)
             choice.saveOrder(role, now.slice(0, 1).concat([old], now.slice(1).filter(e => e.service !== old.service)), "")
-            choice._toast(t.isFirstBackup(oldName), before)
+            choice._toast(t.isFirstBackup(oldName), before, role, paired)
         } }
         Toaster.show(t.leftOrder(message, oldName),
-                     { actions: [keep, { text: Words.undo, action: () => choice.restore(before) }] })
+                     { actions: [keep, { text: Words.undo, action: () => choice.restore(before, role, paired) }] })
     }
     // The service joins the end of the order with this model.
     function _append(role, service, model) {
         const before = _snapshot()
-        saveOrder(role, before[role].filter(e => e.service !== service).concat([_entry(role, service, model)]),
-                  _localModel(role, service, model))
-        _toast(t.isBackup(_name(role, service, model)), before)
+        const entries = before[role].filter(e => e.service !== service).concat([_entry(role, service, model)])
+        const paired = saveOrder(role, entries, _localModel(role, service, model))
+        _toast(t.isBackup(_name(role, service, model)), before, role, paired)
     }
     // The service's entry takes this model and keeps its place.
     function _replaceModel(role, service, model) {
         const before = _snapshot()
-        saveOrder(role, before[role].map(e => e.service === service ? Object.assign({}, e, _entry(role, service, model)) : e),
-                  _localModel(role, service, model))
-        _toast(t.isModelOf(_name(role, service, model), ModelText.groupLabel(role, service)), before)
+        const entries = before[role].map(e => e.service === service ? Object.assign({}, e, _entry(role, service, model)) : e)
+        const paired = saveOrder(role, entries, _localModel(role, service, model))
+        _toast(t.isModelOf(_name(role, service, model), ModelText.groupLabel(role, service)), before, role, paired)
     }
     readonly property string quickCleanupDeleteHelp: ModelsCatalog.quickCleanupText.deleteBlocked[Models.quickCleanup.deleteBlock] || ""
 
@@ -219,7 +225,7 @@ QtObject {
         if (before[role].length < 2) return
         const name = ModelText.entryName(role, service)
         saveOrder(role, before[role].filter(e => e.service !== service), "")
-        _toast(t.leftBackups(name), before)
+        _toast(t.leftBackups(name), before, role)
     }
     // Edit order's drag, arrows and remove: the services in a new order,
     // each keeping its choices.
@@ -228,7 +234,7 @@ QtObject {
         const gone = before[role].find(e => !ids.includes(e.service))
         const entries = ids.map(id => before[role].find(e => e.service === id) || { service: id })
         const newFirst = ids[0] !== (before[role][0] || {}).service
-        saveOrder(role, entries, "")
+        const paired = saveOrder(role, entries, "")
         // A first that can't run says so, and what takes over, as the Order
         // row does.
         const first = ModelText.firstCantRun(role) ? ModelsCatalog.orderSummary(role)
@@ -236,7 +242,7 @@ QtObject {
         const text = gone && newFirst ? t.leftOrder(first, ModelText.entryName(role, gone.service))
                    : gone ? t.leftBackups(ModelText.entryName(role, gone.service))
                    : newFirst ? first : t.reordered
-        _toast(text, before)
+        _toast(text, before, role, paired)
     }
     // Saves one field of one service's entry in a job's order, the rest as
     // they are. A model typed for a service the order lacks adds the
@@ -251,7 +257,7 @@ QtObject {
             return changed
         })
         if (saveOrder(role, entries) && !Settings.drafting)
-            _toast(_inUse(ModelText.entryName(role, id), true), before)
+            _toast(_inUse(ModelText.entryName(role, id), true), before, role, true)
     }
 
     // The waiting choice ---------------------------------------------------------------

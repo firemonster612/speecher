@@ -3,7 +3,7 @@
 
 Sends the app's real prompts (dumped from the build by ./dump) the way each
 refiner does at its default settings: OpenAI models at effort none (low for
-GPT-6.1 Sol, which refuses none) with Fast (priority tier), Anthropic models
+GPT-6.1 Sol and GPT-6.3 Astra) with Fast (priority tier), Anthropic models
 with adaptive thinking at effort low where the model takes it, at standard
 speed (fast mode fails on a subscription, see the app log), and the Local
 Runner's suggested models on Ollama with the compact prompt. Cloud requests
@@ -116,7 +116,7 @@ def request(provider, transcript, sample=None):
     if api in ("openai", "anthropic"):
         model, _, effort = model.partition("@")
     if api == "openai":
-        effort = effort or ("low" if model.startswith("gpt-6.1-sol") else "none")
+        effort = effort or ("low" if model.startswith(("gpt-6.1-sol", "gpt-6.3-astra")) else "none")
         return stream(f"{PROXY}/v1/responses", {
             "model": model, "reasoning": {"effort": effort}, "instructions": system,
             "input": [{"role": "user", "content": user}], "stream": True, "store": False,

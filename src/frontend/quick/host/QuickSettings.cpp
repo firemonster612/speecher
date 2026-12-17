@@ -219,6 +219,7 @@ const SettingRow settingRows[] = {
     // [{service, model, effort, speed}], the first service first.
     {"refinementServices", [](const AppSettings &s) { return serviceOrderValue(s.refinement.services); },
      [](AppSettings &s, const QVariant &v) { setServiceOrder(s.refinement.services, v); }},
+    FIELD_ROW("openAiRefinementModel", refinement.services.choice(QStringLiteral("openai")).model),
     // This computer's Local Runner; its cleanup model is the "local" entry's
     // in the order.
     FIELD_ROW("localRunner", refinement.localRunner.runner),

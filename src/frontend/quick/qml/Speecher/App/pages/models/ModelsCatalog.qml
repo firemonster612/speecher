@@ -170,8 +170,10 @@ QtObject {
         const place = ModelText.order(role).indexOf(id)
         const job = ModelText.viewLabel(role)
         const run = ModelText.running(role)
-        const where = ModelText.needsChatGpt(id) ? words.signInNeeded
-                    : run && run.id === id ? ModelText.inUse : place === 0 ? words.cantRunShort : words.backup(place)
+        const runs = run?.id === id
+        const needsSignIn = ModelText.needsChatGpt(id) && !(role === "refinement" && runs && ModelText.astraCleans)
+        const where = needsSignIn ? words.signInNeeded
+                    : runs ? ModelText.inUse : place === 0 ? words.cantRunShort : words.backup(place)
         return job + ": " + ModelText.entryName(role, id) + ", " + where.toLowerCase()
     }
     // What a search finds on Models: each service by name, opening its
