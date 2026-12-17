@@ -465,6 +465,10 @@ private slots:
         FakeServer server;
         answerAstra(server);
         ChainRig rig({QStringLiteral("codex"), kOpenAiSpeech}, {QStringLiteral("openai")}, {}, server.origin());
+        rig.settings.edit([](AppSettings &draft) {
+            draft.refinement.services.choice(QStringLiteral("openai")).model = QStringLiteral("gpt-6.3-astra");
+            return true;
+        });
         rig.listen();
         FakeSpeechTranscriber *codex = rig.speech[QStringLiteral("codex")];
         codex->emitFinalText(QStringLiteral("first words"));
@@ -499,6 +503,10 @@ private slots:
         const QString refinerId = QStringLiteral("openai");
         ChainRig rig({astraId, codexId}, {cleanup ? refinerId : kNoRefinementProvider});
         rig.settings.edit([](AppSettings &draft) { draft.history.keeps = HistoryKeep::Text; return true; });
+        rig.settings.edit([&](AppSettings &draft) {
+            draft.refinement.services.choice(refinerId).model = QStringLiteral("gpt-6.3-astra");
+            return true;
+        });
         auto *astra = rig.speech[astraId];
         const QString speechText = cleanup ? QStringLiteral("Cleaned words.") : QStringLiteral("spoken words");
         astra->onFinishInput = [astra, speechText] { astra->emitAttemptText(speechText); };
@@ -1339,6 +1347,7 @@ private slots:
         ChainRig rig({kOpenAiSpeech}, {QStringLiteral("openai")}, {}, server.origin());
         rig.settings.edit([](AppSettings &draft) {
             draft.refinement.includeScreenshotContext = true;
+            draft.refinement.services.choice(QStringLiteral("openai")).model = QStringLiteral("gpt-6.3-astra");
             draft.output.completionStatusDurationMs = 0;
             return true;
         });

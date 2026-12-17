@@ -5,6 +5,7 @@
 #include "providers/AstraInlineAudio.h"
 #include "providers/ChatGptTurn.h"
 #include "providers/CodexAppServer.h"
+#include "providers/OpenAiRefiner.h"
 #include "providers/TranscriptRefinementPrompt.h"
 
 #include <QFuture>
@@ -17,7 +18,6 @@ namespace speecher {
 namespace {
 
 constexpr int answerTimeoutMs = 60000;
-const auto astraModel = QStringLiteral("gpt-6.3-astra");
 const auto silenceMarker = QStringLiteral("[SPEECHER_NO_SPEECH]");
 
 } // namespace
@@ -50,7 +50,7 @@ std::optional<PreparationJob> AstraPlanTranscriber::createPrepareJob(const Speec
     pending.start();
     auto result = pending.future();
     m_accounts = accounts;
-    m_turn->warm(m_accounts, astraModel);
+    m_turn->warm(m_accounts, kAstraModel);
     return PreparationJob{.run = [result]() mutable -> std::optional<ProviderFailure> {
         result.waitForFinished();
         if (result.isCanceled()) return ProviderFailure{ProviderFailureKind::Cancelled, {}};
@@ -75,7 +75,7 @@ std::optional<ProviderFailure> AstraPlanTranscriber::prepare(const SpeechSetting
     }
     m_prepareFailure.reset();
     m_accounts = accounts;
-    m_turn->warm(m_accounts, astraModel);
+    m_turn->warm(m_accounts, kAstraModel);
     return std::exchange(m_prepareFailure, std::nullopt);
 }
 
@@ -153,7 +153,8 @@ void AstraPlanTranscriber::postAudio(const QByteArray &pcm, const QString &)
         + QStringLiteral("\n\nReply with one final message. For audio with no speech, return exactly "
                          "%1 as the entire final message instead of returning an empty reply.").arg(silenceMarker);
     m_uploading = true;
-    m_turn->start(m_accounts, astraModel, QStringLiteral("low"), m_tier, instructions, input);
+    const QString effort = m_cleanup ? openAiReasoningEffort(m_cleanup->effort, kAstraModel) : QStringLiteral("low");
+    m_turn->start(m_accounts, kAstraModel, effort, m_tier, instructions, input);
 }
 
 } // namespace speecher

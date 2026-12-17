@@ -214,6 +214,7 @@ inline const QString VocabularyMigrationVersion = QStringLiteral("migration/voca
 inline const QString RulesMigrationVersion = QStringLiteral("migration/rulesVersion");
 inline const QString HistoryMigrationVersion = QStringLiteral("migration/historyVersion");
 inline const QString RecordingMigrationVersion = QStringLiteral("migration/recordingVersion");
+inline const QString AstraCleanupMigrationVersion = QStringLiteral("migration/astraCleanupVersion");
 inline const QString ClaudeCredentialsPath = QStringLiteral("claude/credentialsPath");
 inline const QString ClaudeEndpointBase = QStringLiteral("claude/endpointBase");
 inline const QString ClaudeVoicePath = QStringLiteral("claude/voicePath");

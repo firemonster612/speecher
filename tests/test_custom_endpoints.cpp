@@ -658,20 +658,35 @@ private slots:
         QCOMPARE(finals.first().at(1).toString(), QString());
     }
 
+    void chatCompletionsSendsThePromptAndStreamsTheReply_data()
+    {
+        QTest::addColumn<QString>("effort");
+        QTest::addColumn<QString>("sentEffort");
+        QTest::addColumn<bool>("thinking");
+        QTest::newRow("default") << QString() << "none" << false;
+        QTest::newRow("none") << "none" << "none" << false;
+        QTest::newRow("medium") << "medium" << "medium" << true;
+    }
+
     void chatCompletionsSendsThePromptAndStreamsTheReply()
     {
+        QFETCH(QString, effort);
+        QFETCH(QString, sentEffort);
+        QFETCH(bool, thinking);
         FakeServer server;
         server.route("POST /v1/chat/completions",
                      sse({chatChunk(QStringLiteral("Hello")), chatChunk(QStringLiteral(" there."), QStringLiteral("stop")),
                           "[DONE]"}));
-        ChatCompletionsRefiner refiner(QStringLiteral("Custom endpoint"), ChatCompletionsRefiner::Audience::Server);
-        QSignalSpy completed(&refiner, &ChatCompletionsRefiner::completed);
-        QSignalSpy failed(&refiner, &ChatCompletionsRefiner::failed);
-
-        RefinementContext context;
-        refiner.refine(QStringLiteral("hello there"), {QStringLiteral("Qt")}, QStringLiteral("key"),
-                       server.origin() + QStringLiteral("/v1/"), QStringLiteral("gemma4:e4b"),
-                       QStringLiteral("balanced"), context);
+        EndpointTranscriptRefiner refiner(QStringLiteral("Custom endpoint"));
+        QSignalSpy completed(&refiner, &TranscriptRefiner::completed);
+        QSignalSpy failed(&refiner, &TranscriptRefiner::failed);
+        RefinementSettings settings;
+        settings.server.baseUrl = server.origin() + QStringLiteral("/v1/");
+        settings.server.apiKey = QStringLiteral("key");
+        ServiceChoice &choice = settings.services.choice(QStringLiteral("endpoint"));
+        choice.model = QStringLiteral("gemma4:e4b");
+        choice.effort = effort;
+        refiner.refine(QStringLiteral("hello there"), {QStringLiteral("Qt")}, {}, settings, {});
 
         QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 2000);
         QCOMPARE(completed.first().first().toString(), QStringLiteral("Hello there."));
@@ -681,9 +696,9 @@ private slots:
         const QJsonObject body = server.jsonBody(0);
         QCOMPARE(body.value(QStringLiteral("model")).toString(), QStringLiteral("gemma4:e4b"));
         QCOMPARE(body.value(QStringLiteral("stream")).toBool(), true);
-        QCOMPARE(body.value(QStringLiteral("reasoning_effort")).toString(), QStringLiteral("none"));
+        QCOMPARE(body.value(QStringLiteral("reasoning_effort")).toString(), sentEffort);
         QCOMPARE(body.value(QStringLiteral("chat_template_kwargs")).toObject()
-                     .value(QStringLiteral("enable_thinking")), QJsonValue(false));
+                     .value(QStringLiteral("enable_thinking")), QJsonValue(thinking));
         const QJsonArray messages = body.value(QStringLiteral("messages")).toArray();
         QCOMPARE(messages.size(), 2);
         QCOMPARE(messages.at(0).toObject().value(QStringLiteral("role")).toString(), QStringLiteral("system"));
@@ -712,7 +727,7 @@ private slots:
         }
         refiner.refine(QStringLiteral("um hello there"), vocabulary, {},
                        server.origin() + QStringLiteral("/v1"), QStringLiteral("lfm2.5"),
-                       QStringLiteral("balanced"), context);
+                       {}, QStringLiteral("balanced"), context);
 
         QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 2000);
         const QJsonObject body = server.jsonBody(0);
@@ -752,7 +767,7 @@ private slots:
         RefinementContext context;
         const auto refine = [&] {
             refiner.refine(QStringLiteral("fine"), {}, {}, server.origin() + QStringLiteral("/v1"),
-                           QStringLiteral("m"), QStringLiteral("balanced"), context);
+                           QStringLiteral("m"), {}, QStringLiteral("balanced"), context);
         };
 
         refine();
@@ -772,6 +787,7 @@ private slots:
 
     // Only an HTTP 400 naming a reasoning field before any output drops the
     // fields; anything else fails once and the next request keeps them.
+
     void reasoningFieldErrorsOnlyRetryHttp400_data()
     {
         QTest::addColumn<QByteArray>("response");
@@ -813,7 +829,7 @@ private slots:
         QSignalSpy completed(&refiner, &ChatCompletionsRefiner::completed);
         const auto refine = [&] {
             refiner.refine(QStringLiteral("x"), {}, {}, server.origin() + QStringLiteral("/v1"),
-                           QStringLiteral("m"), QStringLiteral("balanced"), {});
+                           QStringLiteral("m"), {}, QStringLiteral("balanced"), {});
         };
         refine();
         QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 2000);

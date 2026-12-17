@@ -159,7 +159,7 @@ std::optional<ProviderRating> refinementRating(const QString &providerId, const 
         return ProviderRating{refinementBars(81, 0.01), {}};
     }
     if (const std::optional<QString> model = refinementServiceModel(providerId, refinement)) {
-        if (isAstraSpeechModel(*model)) {
+        if (isAstraModel(*model)) {
             return ProviderRating{astraBars(), {}};
         }
         const auto measured = std::find_if(std::cbegin(measuredRefinementModels), std::cend(measuredRefinementModels),

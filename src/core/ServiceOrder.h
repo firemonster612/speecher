@@ -26,7 +26,8 @@ struct ServiceChoice {
     // Language: the language this one listens for. Empty takes the rule
     // chainSpeechSettings() applies.
     QString language;
-    // Refinement on ChatGPT ("none" to "xhigh") and Claude ("low" to "max").
+    // Thinking for refinement on ChatGPT ("none" to "xhigh"), Claude ("low" to "max"),
+    // Local Runners and OpenAI-compatible Servers ("none" to "high").
     QString effort;
     // Astra speech ("standard" or "fast"), refinement on ChatGPT ("standard", "fast" or "ultrafast", see
     // effectiveOpenAiSpeed) and Claude ("standard" or "fast").

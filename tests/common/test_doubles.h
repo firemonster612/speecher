@@ -369,13 +369,14 @@ public:
         return streamsFinals;
     }
 
-    void startAttempt(quint64 attemptId, const SpeechSettings &settings, const SpeechAttemptOptions &) override
+    void startAttempt(quint64 attemptId, const SpeechSettings &settings, const SpeechAttemptOptions &options) override
     {
         ++startCalls;
         currentAttemptId = attemptId;
         lastVocabulary = settings.vocabulary;
         lastLanguage = settings.language;
         lastLocalModel = localModelId(settings);
+        lastCleanup = options.cleanup;
         if (onStartAttempt) {
             onStartAttempt();
         }
@@ -506,6 +507,7 @@ public:
     QStringList lastVocabulary;
     QString lastLanguage;
     QString lastLocalModel;
+    std::optional<SpeechCleanup> lastCleanup;
 
 private:
     struct BackgroundPrepares {

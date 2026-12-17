@@ -30,14 +30,15 @@ Column {
     readonly property var columns: ({ ratings: rows.some(r => !!r.bars),
                                       languages: rows.some(r => r.languages.length > 0 || !!r.languagesText),
                                       size: rows.some(r => r.sizeBytes > 0) })
-    // The widest name and tag among the rows, from which every row takes
+    // The widest name and badges among the rows, from which every row takes
     // the narrow layout once it would not fit beside the columns. Measured
     // from the rows' values, set as ModelRow sets them, not from the rows
     // the list has built, which follow the list's height and so the rows'
     // own.
     readonly property real widestName: rows.reduce((widest, r) => {
-        const tag = ModelsCatalog.rowTag(role, r)
-        return Math.max(widest, nameFont.advanceWidth(r.name) + (tag ? Theme.space2 + tagFont.advanceWidth(tag) : 0))
+        const tags = ModelsCatalog.rowTags(role, r)
+        const badges = tags.reduce((sum, tag) => sum + Theme.space2 + emptyBadge.implicitWidth + tagFont.advanceWidth(tag.text), 0)
+        return Math.max(widest, nameFont.advanceWidth(r.name) + badges)
     }, 0)
     // This computer's speech, whose models this build may not run.
     readonly property bool computerSpeech: info.panel === "computer" && role === "speech"
@@ -99,9 +100,10 @@ Column {
         }
     }
 
-    // The fonts of a row's name and tag, as ModelRow sets them, never shown.
+    // The name and badge fonts, and the padding of a badge without text.
     Txt { id: nameStyle; visible: false; variant: "label"; strong: true }
-    Txt { id: tagStyle; visible: false; variant: "small" }
+    Badge { id: emptyBadge; visible: false }
+    Txt { id: tagStyle; visible: false; variant: "caption" }
     FontMetrics { id: nameFont; font: nameStyle.font }
     FontMetrics { id: tagFont; font: tagStyle.font }
 

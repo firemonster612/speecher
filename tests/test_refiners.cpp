@@ -320,7 +320,9 @@ private slots:
         RefinementSettings settings;
         settings.server.baseUrl = server.origin() + QStringLiteral("/v1");
         settings.server.format = format;
-        settings.services.choice(providerKey(ProviderId::Endpoint)).model = QStringLiteral("vision");
+        ServiceChoice &choice = settings.services.choice(providerKey(ProviderId::Endpoint));
+        choice.model = QStringLiteral("vision");
+        choice.effort = QStringLiteral("medium");
         refiner.refine(QStringLiteral("Open speaker"), {}, context, settings, {});
 
         QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 2000);
@@ -341,6 +343,7 @@ private slots:
         QCOMPARE(imageData(content.at(1).toObject()), QStringLiteral("image/jpeg,Zmlyc3Q="));
         QCOMPARE(imageData(content.at(2).toObject()), QStringLiteral("image/jpeg,bGFzdA=="));
         QVERIFY(!body.contains(QStringLiteral("reasoning_effort")));
+        QVERIFY(!body.contains(QStringLiteral("chat_template_kwargs")));
 
         refiner.refine(QStringLiteral("Open speaker"), {}, context, settings, {});
         QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 2000);

@@ -117,6 +117,77 @@ private slots:
         QCOMPARE(rawPreviewSpy.last().at(0).toString(), QStringLiteral("rough text"));
     }
 
+    void astraSpeechUsesTheFirstCleanupModel_data()
+    {
+        QTest::addColumn<QString>("provider");
+        QTest::addColumn<QString>("model");
+        QTest::addColumn<bool>("profileOverride");
+        QTest::addColumn<bool>("onePass");
+        QTest::addColumn<QString>("delivered");
+        QTest::newRow("Astra cleanup") << "openai" << "gpt-6.3-astra" << false << true << "Cleaned in speech.";
+        QTest::newRow("Luna cleanup") << "openai" << "gpt-6-luna" << false << false << "Cleaned by the refiner.";
+        QTest::newRow("Claude before Astra") << "anthropic" << "gpt-6.3-astra" << false << false << "Cleaned by the refiner.";
+        QTest::newRow("Writing Profile chooses Luna") << "openai" << "gpt-6.3-astra" << true << false << "Cleaned by the refiner.";
+    }
+
+    void astraSpeechUsesTheFirstCleanupModel()
+    {
+        QFETCH(QString, provider);
+        QFETCH(QString, model);
+        QFETCH(bool, profileOverride);
+        QFETCH(bool, onePass);
+        QFETCH(QString, delivered);
+        const QString astra = QStringLiteral("chatgpt-astra");
+        const QString openAi = QStringLiteral("openai");
+        SettingsStore settings;
+        settings.raw().clear();
+        QVERIFY(settings.edit([&](AppSettings &draft) {
+            draft.speech.services.order = {astra};
+            draft.refinement.services = draft.refinement.services.withMain(openAi).withMain(provider);
+            draft.refinement.services.choice(openAi).model = model;
+            draft.refinement.services.choice(openAi).effort = QStringLiteral("high");
+            if (profileOverride) {
+                WritingProfileSettings work{WritingProfile::Work};
+                work.refinementFirst = ServiceChoice{openAi, QStringLiteral("gpt-6-luna")};
+                draft.refinement.writingProfiles = {work};
+                draft.apps.apps = {idApp(QStringLiteral("firefox"), WritingProfile::Work)};
+            }
+            return true;
+        }));
+        setCleanupLevel(settings, QStringLiteral("light_cleanup"));
+        FakeAudioInput audio;
+        FakeMediaController media;
+        FakeDelivery delivery;
+        ProviderRegistry registry;
+        FakeSpeechTranscriber *speech = nullptr;
+        FakeRefiner *refiner = nullptr;
+        registerFakeSpeechProvider(registry, &speech, astra);
+        registerFakeRefiner(registry, &refiner, provider);
+        FakeTargetProvider target;
+        target.target.applicationId = QStringLiteral("firefox");
+        DictationSession session(&settings, &audio, &media, &target, &delivery, &registry);
+
+        session.startListening();
+        QTRY_COMPARE(session.state(), DictationState::Listening);
+        QCOMPARE(speech->lastCleanup.has_value(), onePass);
+        if (onePass) {
+            QCOMPARE(speech->lastCleanup->effort, QStringLiteral("high"));
+        }
+        refiner->autoComplete = true;
+        refiner->autoCompleteText = QStringLiteral("Cleaned by the refiner.");
+        speech->onFinishInput = [speech, onePass] {
+            speech->emitAttemptText(onePass ? QStringLiteral("Cleaned in speech.") : QStringLiteral("rough text"));
+        };
+        session.stopListening();
+
+        QTRY_COMPARE(delivery.calls, 1);
+        QCOMPARE(delivery.lastText, delivered);
+        QCOMPARE(refiner->refineCalls, onePass ? 0 : 1);
+        if (!onePass) {
+            QCOMPARE(refiner->lastRawTranscript, QStringLiteral("rough text"));
+        }
+    }
+
     void dictationSessionStreamsRefinementPreviewWhileRefining_data()
     {
         QTest::addColumn<bool>("transcriptionPreview");

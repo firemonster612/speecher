@@ -15,6 +15,7 @@ How the refinement Quality and Speed ratings were measured.
    Cloud requests go through a CLI Proxy API server; the Local Runner models
    through Ollama on `localhost:11434`. Name models after the run count to
    bench others, such as `anthropic:claude-haiku-5-5` or `openai:gpt-6.1-sol`.
+   Append `@<effort>` to a cloud model to override its reasoning effort.
 
 Each output is scored on per-transcript checks. One check was dropped when
 rating ("10 to midnight" in the `paragraph` sample): the prompt does not ask
@@ -36,3 +37,9 @@ SPEECHER_BENCH_OUT=results-2026-10-10.json python3 bench.py 3 \
 run as one process per provider, with GPT-5.5 in a third once the others had
 finished. Haiku 4.5 ran under its dated ID, since the
 proxy does not route the undated one.
+
+Default efforts were tested with three runs each over the 20 samples: GPT-6
+Luna at none, low and medium, and GPT-6.3 Astra and Claude Opus 5.5 at low and
+medium. More effort passed no more checks (158 or 159 of 159 everywhere) and
+never shortened the wait, so each default stays at its lowest: none for Luna,
+low for Astra and Opus 5.5.

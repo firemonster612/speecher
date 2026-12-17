@@ -57,8 +57,9 @@ void EndpointTranscriptRefiner::refine(const QString &rawTranscript,
                                      settings.style, context);
         return;
     }
+    const QString effort = settings.services.choice(providerKey(ProviderId::Endpoint)).effort;
     m_chat->refine(rawTranscript, vocabulary, endpoint.apiKey,
-                   endpoint.apiBase, endpoint.model, settings.style, context);
+                   endpoint.apiBase, endpoint.model, effort, settings.style, context);
 }
 
 void EndpointTranscriptRefiner::cancel()

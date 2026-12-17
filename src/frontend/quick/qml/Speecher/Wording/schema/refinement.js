@@ -1,5 +1,10 @@
 .pragma library
 
+var chatCompletionsEfforts = [
+    { id: "none", label: "None" }, { id: "low", label: "Low" },
+    { id: "medium", label: "Medium" }, { id: "high", label: "High" }
+]
+
 // The refinement services, in order, are custom: their choices come from
 // Models, and their sign-ins, runner and server live in its panels.
 var rows = [
@@ -25,12 +30,12 @@ var rows = [
       showChoices: "Each service's model, thinking and speed",
       // Every service of the job is in the order: none left to add.
       allAddedText: "Every service is in the list. Removing one keeps its sign-in and its choices here.",
-      // Each entry's own controls: its model, and ChatGPT's and Claude's
-      // thinking and speed.
+      // Each entry's model, thinking and speed where supported.
       modelLabel: "Model", effortLabel: "Thinking", speedLabel: "Speed",
       effortOptions: {
-          openai: [ { id: "none", label: "None" }, { id: "low", label: "Low" }, { id: "medium", label: "Medium" },
-                    { id: "high", label: "High" }, { id: "xhigh", label: "Extra high" } ],
+          local: chatCompletionsEfforts,
+          endpoint: chatCompletionsEfforts,
+          openai: chatCompletionsEfforts.concat([{ id: "xhigh", label: "Extra high" }]),
           anthropic: [ { id: "low", label: "Low" }, { id: "medium", label: "Medium" }, { id: "high", label: "High" },
                        { id: "xhigh", label: "Extra high" }, { id: "max", label: "Max" } ]
       },
@@ -38,6 +43,7 @@ var rows = [
           openai: [ { id: "standard", label: "Standard" }, { id: "fast", label: "Fast" }, { id: "ultrafast", label: "Ultrafast" } ],
           anthropic: [ { id: "standard", label: "Standard" }, { id: "fast", label: "Fast" } ]
       },
+      speedFromSpeech: "When GPT-6.3 Astra does both jobs in one request, it runs at the speech model's speed.",
       apiSpeed: "An OpenAI API key cleans up at Standard speed, billed at the API's regular rate. Your speed choice applies again with a ChatGPT sign-in.",
       ultrafastPlans: "Ultrafast only works on ChatGPT Pro $500 and eligible Enterprise and Edu plans. Other plans run it at Standard.",
       ultrafastModels: "Ultrafast needs GPT-6 Astra or GPT-6.1 Sol. This model refines at Fast.",

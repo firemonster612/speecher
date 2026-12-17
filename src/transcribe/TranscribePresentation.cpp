@@ -103,7 +103,7 @@ QString speechModel(const SpeechSettings &speech)
 bool refinesTranscripts(const DictationPlan &plan)
 {
     const auto &speech = plan.settings.speech.services;
-    if (usesAstraSpeech(speech, speech.main())) {
+    if (usesAstraSpeech(speech, speech.main()) && astraRefinesFirst(plan.settings.refinement)) {
         return false; // One-pass transcription produces no separate raw version.
     }
     return !serviceChain(plan.settings.refinement).isEmpty()

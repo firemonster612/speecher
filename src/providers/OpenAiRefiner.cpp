@@ -92,7 +92,7 @@ OpenAiRefiner::OpenAiRefiner(QObject *parent,
 QString openAiReasoningEffort(const QString &effort, const QString &model)
 {
     const QString requested = effort.isEmpty() ? QStringLiteral("none") : effort;
-    if (isAstraSpeechModel(model)
+    if (isAstraModel(model)
         && (requested == QStringLiteral("none") || requested == QStringLiteral("minimal"))) {
         return QStringLiteral("low");
     }

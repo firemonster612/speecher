@@ -40,6 +40,7 @@ struct SpeechCleanup {
     QString style;
     RefinementContext context;
     QStringList vocabulary;
+    QString effort;
     // Dictation may get its screenshot after the speech attempt starts.
     std::function<void(RefinementContext &)> addScreenshotContext = {};
 };

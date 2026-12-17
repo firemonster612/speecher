@@ -180,17 +180,17 @@ void LocalRunnerRefiner::refine(const QString &rawTranscript,
         return;
     }
     const LocalRunnerSettings &runner = settings.localRunner;
-    const QString model = settings.services.choice(providerKey(ProviderId::Local)).model;
+    const ServiceChoice choice = settings.services.choice(providerKey(ProviderId::Local));
     if (!context.learningFrames.isEmpty() && runner.runner != QLatin1String(runnerFor(runner.runner).id)) {
         emit failed({ProviderFailureKind::Unavailable, QStringLiteral("Choose a local runner for screen learning.")});
         return;
     }
     if (context.learningFrames.isEmpty() && runner.runner == QStringLiteral("ollama")) {
-        keepOllamaModelLoaded(model);
+        keepOllamaModelLoaded(choice.model);
     }
     m_chat->refine(rawTranscript, vocabulary, {},
-                   localRunnerOrigin(runner.runner) + QStringLiteral("/v1"), model,
-                   settings.style, context);
+                   localRunnerOrigin(runner.runner) + QStringLiteral("/v1"), choice.model,
+                   choice.effort, settings.style, context);
 }
 
 // Ollama unloads an idle model after five minutes, and reloading it costs

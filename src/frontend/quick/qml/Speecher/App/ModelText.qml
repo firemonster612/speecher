@@ -99,7 +99,7 @@ QtObject {
                  models: [{ name: "GPT Live Transcribe", note: "Streams each phrase as you pause. Uses your ChatGPT plan." }] },
         "chatgpt-astra": { icon: "openai", help: astraPlanBilling, textShows: "Text after you stop",
                            signIn: chatGptSignIn,
-                           models: [{ name: astraName, note: "Transcribes and applies optional cleanup in one pass after you stop. " + Schema.row("openAiAuthMode").shared }] },
+                           models: [{ name: astraName, note: "Text appears after you stop. " + astraSpeechPairing + " " + Schema.row("openAiAuthMode").shared }] },
         claude: { icon: "claude", help: "%1, automatic punctuation and numerals.",
                   signIn: "Sign in to Claude Code in its desktop app or with /login in the claude CLI, then check again.", textShows: "Words as you speak",
                   models: [{ name: "Deepgram Nova 3", note: "Writes your words as you speak." }] },
@@ -215,6 +215,11 @@ QtObject {
     function needsChatGpt(id) {
         return usesChatGpt(id) && (!Accounts.chatGpt.available || !Accounts.chatGpt.signedIn)
     }
+    // needsChatGpt, except for the first cleanup service while Astra cleans
+    // up in the speech request, which runs on the speech service's sign-in.
+    function signInNeeded(role, id) {
+        return needsChatGpt(id) && !(role === "refinement" && astraCleans && id === mainRefiner)
+    }
     function checkSignIn(role, id) {
         if (usesChatGpt(id)) Accounts.checkChatGptSignIn()
         else if (role === "speech") Models.checkSignIns()
@@ -255,6 +260,8 @@ QtObject {
     readonly property var _ratings: ({ recommended: "Recommended", good: "Good", situational: "Situational",
                                        notRecommended: "Not recommended" })
     function ratingLabel(m) { return _ratings[m.rating] }
+    readonly property string recommended: _ratings.recommended
+    readonly property string tightFit: _fits.tight
     readonly property var _fits: ({ fits: "Fits", tight: "Tight fit", tooLarge: "Too large" })
     // "731 MB", "2.4 GB": decimal units, as download sizes are quoted.
     function size(bytes) { return bytes >= 1e9 ? (bytes / 1e9).toFixed(1) + " GB" : Math.round(bytes / 1e6) + " MB" }
@@ -401,20 +408,34 @@ QtObject {
     readonly property string astraName: "GPT-6.3 Astra"
     function isAstraPlan(id) { return id === "chatgpt-astra" }
     function astraSpeech(id, model) { return isAstraPlan(id) || id === "openai-api" && Models.isAstraModel(model || "") }
-    readonly property string astraService: {
-        const speech = running("speech")
-        return speech && astraSpeech(speech.id, entryModel("speech", speech.id)) ? speech.id : ""
+    // Speech and cleanup share a request only when both use Astra.
+    function onePass(speechId, speechModel, refinerId, refinerModel) {
+        return astraSpeech(speechId, speechModel) && refinerId === "openai" && Models.isAstraModel(refinerModel || "")
     }
-    // Astra speech cleans up in its own request: only while Clean up my
-    // words is on with a service in the order, which it then skips.
-    readonly property bool astraCleans: !!astraService && mainRefiner !== "none"
+    // The speech service a dictation starts with when it handles both jobs,
+    // or none while cleanup is off or a different model handles either job.
+    // A dictation starts with the first service while it is ready or not
+    // known to be unable to run, even when a later backup is ready. Unlike
+    // running(), a sign-in check that could not reach the service does not
+    // rule the first out: core still tries it first.
+    readonly property string astraService: {
+        const first = mainSpeech ? service(mainSpeech) : null
+        const startsFirst = first && ["ready", "unknown", ""].includes(first.state)
+        const speech = startsFirst ? first : running("speech")
+        return speech && onePass(speech.id, entryModel("speech", speech.id),
+                                 mainRefiner, entryModel("refinement", mainRefiner)) ? speech.id : ""
+    }
+    readonly property bool astraCleans: !!astraService
     readonly property string astraPlanBilling: "Standard and Fast use your ChatGPT plan allowance."
     function astraNote(id) {
         return "Text appears after you stop. " + (isAstraPlan(id) ? astraPlanBilling
             : "OpenAI bills the API separately from ChatGPT. Fast costs 2× the Standard rate.")
     }
-    readonly property string astraCleanup: astraName + " applies your Writing settings in one pass and skips the cleanup service."
-    function astraSpeechHelp(id) { return astraNote(id) + " When cleanup is on, " + astraCleanup }
+    readonly property string astraCleanup: astraName + " transcribes and cleans up in one request."
+    // The cleanup row says the first sentence, the speech rows both.
+    readonly property string astraPairing: "When you choose " + astraName + " for speech and cleanup, it does both in one request."
+    readonly property string astraSpeechPairing: astraPairing + " With another cleanup model, Astra only transcribes."
+    function astraSpeechHelp(id) { return astraNote(id) + " " + astraSpeechPairing }
 
     // The models ChatGPT and Claude suggest, [{ id, label }]; none for
     // another service, whose model is typed or the runner's or server's.
@@ -560,9 +581,12 @@ QtObject {
     }
 
     // The service a job runs now: the first that is ready, else the first
-    // while nothing says it can't (not checked yet), else none. Speech's is
-    // DictationStatus's runner, while the first can.
+    // while nothing says it can't (not checked yet), else none. While Astra
+    // cleans up in the speech request, cleanup's is the cleanup order's
+    // first service. Speech's is DictationStatus's runner, while the first
+    // can.
     function running(role) {
+        if (role === "refinement" && astraCleans) return provider(mainRefiner)
         const chain = order(role).map(id => serviceOf(role, id))
         return chain.find(s => s.state === "ready")
             || (chain.length && ["unknown", ""].includes(chain[0].state) && !chain[0].signInCheckFailure ? chain[0] : null)

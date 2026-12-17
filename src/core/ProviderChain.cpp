@@ -53,4 +53,10 @@ QStringList serviceChain(const RefinementSettings &refinement)
     return refinement.enabled ? serviceChain(ProviderRole::Refinement, refinement.services.order) : QStringList();
 }
 
+bool astraRefinesFirst(const RefinementSettings &refinement)
+{
+    const QString openAi = providerKey(ProviderId::OpenAi);
+    return serviceChain(refinement).value(0) == openAi && isAstraModel(refinement.services.choice(openAi).model);
+}
+
 } // namespace speecher

@@ -24,6 +24,12 @@ bool isAnthropicEffort(const QString &effort)
         || effort == QStringLiteral("xhigh") || effort == QStringLiteral("max");
 }
 
+bool isChatCompletionsEffort(const QString &effort)
+{
+    return effort == QStringLiteral("none") || effort == QStringLiteral("low") || effort == QStringLiteral("medium")
+        || effort == QStringLiteral("high");
+}
+
 bool isOpenAiSpeed(const QString &speed)
 {
     return speed == QStringLiteral("standard") || speed == QStringLiteral("fast")
@@ -147,6 +153,12 @@ ServiceOrder withValidRefinementChoices(ServiceOrder services, const ServiceOrde
                                        : choice.speed == QStringLiteral("standard") || choice.speed == QStringLiteral("fast");
         if (!knownSpeed) {
             choice.speed = fallback.speed;
+        }
+    }
+    for (const ProviderId id : {ProviderId::Local, ProviderId::Endpoint}) {
+        const auto choice = services.choices.find(providerKey(id));
+        if (choice != services.choices.end() && !isChatCompletionsEffort(choice->effort)) {
+            choice->effort.clear();
         }
     }
     return services;

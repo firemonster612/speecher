@@ -140,6 +140,25 @@ void migrateChatGptSignIn(QSettings &settings)
     settings.remove(SettingsKeys::CodexSpeechAuthMode);
 }
 
+// Keeps one-pass cleanup for installs that had Astra first in the speech Service Order.
+void migrateAstraCleanup(QSettings &settings)
+{
+    constexpr int currentMigrationVersion = 1;
+    if (settings.value(SettingsKeys::AstraCleanupMigrationVersion, 0).toInt() >= currentMigrationVersion) {
+        return;
+    }
+    if (settings.contains(SettingsKeys::SpeechServices)) {
+        const ServiceOrder speech = ServiceOrderSettingsCodec::speech(settings);
+        if (usesAstraSpeech(speech, speech.main())) {
+            const QString openAi = providerKey(ProviderId::OpenAi);
+            ServiceOrder refinement = ServiceOrderSettingsCodec::refinement(settings).withMain(openAi);
+            refinement.choice(openAi).model = kAstraModel;
+            ServiceOrderSettingsCodec::storeChosenRefinement(settings, refinement);
+        }
+    }
+    settings.setValue(SettingsKeys::AstraCleanupMigrationVersion, currentMigrationVersion);
+}
+
 } // namespace
 
 bool migrateSettingsIdentity(QSettings &newSettings, QSettings &oldSettings, QString *error)
@@ -280,6 +299,7 @@ void migrateSavedSettings()
     migrateServiceOrder(newSettings);
     // After the order's, as it asks whether Codex dictation was in use.
     migrateChatGptSignIn(newSettings);
+    migrateAstraCleanup(newSettings);
 }
 
 SettingsStore::SettingsStore(QObject *parent)

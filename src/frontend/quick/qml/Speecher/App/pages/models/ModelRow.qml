@@ -6,11 +6,10 @@ import Speecher.Backend
 import Speecher.Wording
 import Speecher.App
 
-// One model in Models' catalog: its name and tag (Backup 2, Suggested for
-// this computer), its ratings, languages and download size, then the one
-// action that moves it on and a menu of the rest, and its note under the
-// name. Where it is in its job's order decides the action (ModelChoice
-// writes it): the first's model reads In use, or Can't run with Fix; any
+// One model in Models' catalog: its name and badges, ratings, languages
+// and download size, one action and a menu of the rest. Under the note,
+// each model in the order shows its own choices. Its place in the order
+// decides the action. The first reads In use, or Can't run with Fix. Any
 // other reads Use, or Download and use, or Check sign-in and use, a
 // download's progress while one runs. In a narrow row the name takes the
 // whole width, the ratings go on the line under it, and the action under the
@@ -25,7 +24,7 @@ Item {
     // { ratings, languages, size }: the cells the group's rows show, empty
     // where this row has no value.
     required property var columns
-    // The widest name and tag of the group's rows (ServiceGroup.widestName).
+    // The widest name and badges of the group's rows (ServiceGroup.widestName).
     required property real widestName
     property bool first: false
     // Fix, and Set up for a server or runner, open the service's panel.
@@ -48,6 +47,7 @@ Item {
     readonly property bool tooLarge: !!entry.local && entry.local.fit === "tooLarge" && !downloaded
     readonly property string need: ModelChoice.needs(role, service, entry.model)
     readonly property bool browserLogin: need === "setUp" && ModelText.usesChatGpt(service) && Accounts.chatGpt.available
+        && (!chosen || ModelText.signInNeeded(role, service))
     readonly property bool cleanupOff: role === "refinement" && Settings.values.refinementEnabled === false
     readonly property string groupLabel: ModelText.groupLabel(role, service)
 
@@ -60,7 +60,6 @@ Item {
         : waiting && pending.job === "signIn" ? "checking"
         : tooLarge ? "tooLarge" : "button"
     readonly property var _actions: ["button", "inUse", "cantRun", "progress", "checking", "tooLarge"]
-    readonly property string tag: ModelsCatalog.rowTag(role, entry)
 
     // The menu: what else can be done with it here.
     readonly property var menuItems: {
@@ -104,13 +103,13 @@ Item {
     // The action column's width in a wide row, a constant so the switch
     // to narrow doesn't move it.
     readonly property int _wideActionWidth: 160 + Theme.space1 + 28
-    // Narrow once the group's widest name and tag would not fit beside the
-    // facts and the action. It follows from the width and the names alone,
-    // never from a row's height, which follows from it.
+    // Narrow once the group's widest name and badges would not fit beside the
+    // facts and the action. A row's height never enters the calculation.
     readonly property bool narrow: width - Theme.rowInset * 2 - _factsWidth - _wideActionWidth - Theme.space4 < Math.max(240, widestName)
 
     // The name column, or the ratings beside it where they are taller.
-    readonly property real _contentHeight: Math.max(body.height, narrow || !hasFacts ? 0 : facts.height)
+    readonly property real _summaryHeight: Math.max(body.height, narrow || !hasFacts ? 0 : facts.height)
+    readonly property real _contentHeight: _summaryHeight + controls.height + (narrow ? actionSlot.height + Theme.space2 : 0)
 
     width: parent ? parent.width : 0
     implicitHeight: _contentHeight + Theme.space3 * 2 + confirm.height
@@ -145,11 +144,24 @@ Item {
         y: Theme.space3
         width: row.width - Theme.rowInset * 2 - (row.narrow ? 0 : row._factsWidth + row._wideActionWidth + Theme.space4)
         spacing: 2
-        Row {
+        Flow {
             spacing: Theme.space2
             width: parent.width
-            Txt { id: name; text: row.entry.name; variant: "label"; strong: true }
-            Txt { id: tagText; visible: text.length > 0; text: row.tag; variant: "small"; tone: "secondary"; anchors.baseline: name.baseline }
+            Txt {
+                width: Math.min(implicitWidth, parent.width)
+                text: row.entry.name
+                variant: "label"
+                strong: true
+                wrapMode: Text.Wrap
+            }
+            Repeater {
+                model: ModelsCatalog.rowTags(row.role, row.entry)
+                Badge {
+                    required property var modelData
+                    text: modelData.text
+                    tone: modelData.tone
+                }
+            }
         }
         Item {
             id: factsSlot
@@ -165,10 +177,24 @@ Item {
             tone: "secondary"
             wrapMode: Text.WordWrap
         }
-        Item {
-            visible: row.narrow
-            width: parent.width
-            height: row.narrow ? actionSlot.height + Theme.space2 : 0
+    }
+
+    Reveal {
+        id: controls
+        x: Theme.rowInset
+        y: body.y + row._summaryHeight
+        width: row.width - Theme.rowInset * 2
+        open: row.chosen && !!(choices.item as ServiceChoiceRow)?.hasControls
+        Deferred {
+            id: choices
+            when: row.chosen
+            sourceComponent: ServiceChoiceRow {
+                compact: true
+                role: row.role
+                modelData: row.service
+                place: row.place
+                onEdited: (field, value) => ModelChoice.setField(row.role, row.service, field, value)
+            }
         }
     }
 
@@ -211,7 +237,7 @@ Item {
     Row {
         id: actionSlot
         x: row.narrow ? Theme.rowInset : row.width - Theme.rowInset - width
-        y: row.narrow ? body.y + body.height - height : Theme.space3 - 6
+        y: row.narrow ? body.y + row._contentHeight - height : Theme.space3 - 6
         spacing: Theme.space1
 
         Switcher {
