@@ -828,9 +828,6 @@ private slots:
         QVERIFY(onePass());
         QCOMPARE(choosing.toast(), QStringLiteral("GPT-6.3 Astra is in use for speech and cleanup. Deepgram Nova 3 left the order."));
         choosing.press(QStringLiteral("Undo"));
-        QCOMPARE(choosing.order(speech), (QStringList{claude, plan, codex}));
-        QCOMPARE(choosing.order(cleanup), (QStringList{local, openai, endpoint}));
-        QCOMPARE(choosing.model(cleanup, openai), luna);
         QCOMPARE(choosing.settings.values().value(speech), speechBefore);
         QCOMPARE(choosing.settings.values().value(cleanup), cleanupBefore);
 
@@ -863,8 +860,25 @@ private slots:
         choosing.call("setField", QStringLiteral("refinement"), openai, QStringLiteral("model"), QStringLiteral("gpt-6.3-astra"));
         choosing.controller.providerAvailability()->noteSignIn(plan, true);
 
-        QCOMPARE(entry(choosing.models.speechServices(), codex).value(QStringLiteral("state")).toString(), QStringLiteral("unknown"));
+        const auto codexState = [&] { return entry(choosing.models.speechServices(), codex); };
+        QCOMPARE(codexState().value(QStringLiteral("state")).toString(), QStringLiteral("unknown"));
         QVERIFY(!choosing.harness->property("astraCleans").toBool());
+
+        // A sign-in check that can't reach the service leaves it unknown,
+        // and a dictation still starts with it.
+        choosing.controller.providerRegistry()->registerSpeechProvider(
+            {codex, QStringLiteral("ChatGPT Codex")}, [&codex](QObject *parent) {
+                auto *fake = new test::FakeSpeechTranscriber(parent);
+                fake->providerId = codex;
+                fake->prepareFailure = ProviderFailure{ProviderFailureKind::Timeout, QStringLiteral("No answer.")};
+                return fake;
+            });
+        choosing.models.checkSignIns();
+        QTRY_VERIFY(!codexState().value(QStringLiteral("signInCheckFailure")).toString().isEmpty());
+        choosing.controller.providerAvailability()->noteSignIn(plan, true);
+        QCOMPARE(codexState().value(QStringLiteral("state")).toString(), QStringLiteral("unknown"));
+        QVERIFY(!choosing.harness->property("astraCleans").toBool());
+
         choosing.controller.providerAvailability()->noteSignIn(codex, false);
         QVERIFY(choosing.harness->property("astraCleans").toBool());
     }

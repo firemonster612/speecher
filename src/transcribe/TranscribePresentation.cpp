@@ -103,12 +103,11 @@ QString speechModel(const SpeechSettings &speech)
 bool refinesTranscripts(const DictationPlan &plan)
 {
     const auto &speech = plan.settings.speech.services;
-    const auto &refinement = plan.settings.refinement;
-    const QStringList refiners = serviceChain(refinement);
-    if (usesAstraSpeech(speech, speech.main()) && usesAstraRefinement(refinement.services, refiners.value(0))) {
+    if (usesAstraSpeech(speech, speech.main()) && astraRefinesFirst(plan.settings.refinement)) {
         return false; // One-pass transcription produces no separate raw version.
     }
-    return !refiners.isEmpty() && refinement.style != QStringLiteral("none");
+    return !serviceChain(plan.settings.refinement).isEmpty()
+        && plan.settings.refinement.style != QStringLiteral("none");
 }
 
 QString shownTranscript(const TranscribeFileResult &result, bool raw)

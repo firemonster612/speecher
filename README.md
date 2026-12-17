@@ -457,8 +457,8 @@ Technical text is preserved more literally. Commands, paths, URLs, environment v
 
 In **Models → Speech to text**, find **GPT-6.3 Astra** under **ChatGPT**.
 
-- On a **ChatGPT plan**, choose **Sign in and use** and finish in the browser, or [sign in with the Codex CLI or CLI Proxy API](#transcription). Astra becomes your first speech model. If ChatGPT is already signed in, choose **Use**. Desktop releases include OpenAI’s [Codex app server](https://developers.openai.com/codex/app-server/#auth), so you can use both features without installing Codex. Both Standard and Fast count against your plan allowance.
-- For separate **OpenAI API** billing, choose **More speech services → Add a service → OpenAI API**. Enter your key and choose **GPT-6.3 Astra**. Fast costs twice the Standard rate.
+- **ChatGPT plan** — Choose **Sign in and use** and finish in the browser, or [sign in with the Codex CLI or CLI Proxy API](#transcription). Astra becomes your first speech model. If ChatGPT is already signed in, choose **Use**. Desktop releases include OpenAI’s [Codex app server](https://developers.openai.com/codex/app-server/#auth), so you can use both features without installing Codex. Both Standard and Fast count against your plan allowance.
+- **OpenAI API** — For separate API billing, choose **More speech services → Add a service → OpenAI API**. Enter your key and choose **GPT-6.3 Astra**. Fast costs twice the Standard rate.
 
 When you switch to Astra for speech, Speecher also puts **GPT-6.3 Astra** first in **Models → Cleanup**. Your other cleanup services stay in order as backups. This choice applies even if **Clean up my words** is off.
 
@@ -476,7 +476,7 @@ speecher transcribe --model chatgpt-astra --refine openai --cleanup medium --std
 
 ### Text cleanup
 
-- With a **ChatGPT plan**, choose a model under **Models → Cleanup → ChatGPT**. The same sign-in covers ChatGPT's speech models. To sign in without changing models, open **ChatGPT** and choose **Continue with ChatGPT**.
+- **ChatGPT plan** — Choose a model under **Models → Cleanup → ChatGPT**. The same sign-in covers ChatGPT's speech models. To sign in without changing models, open **ChatGPT** and choose **Continue with ChatGPT**.
 - **OpenAI API key** — Before you set up ChatGPT, **Automatic** looks for `OPENAI_API_KEY` and then the key saved in Speecher. Once ChatGPT signs in by any method, Automatic stays on your plan, even if you sign out. On upgrade, Speecher asks you to sign in again if Automatic could have used a Codex login. This applies to macOS and Windows, where logins can survive in the system credential store, and to Linux when a Codex login file exists. If you used a key with Automatic, choose its source under **Text cleanup billing**. Explicit key and proxy choices stay in place.
 - **Claude Code** — Install Claude Code and sign in there. Speecher starts the CLI while you speak and passes one transcript over standard input. Tools, slash commands and session persistence are disabled. The CLI handles its own authentication. See [Anthropic's terms for using Claude Code](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use). Claude Voice continues to use its existing speech credentials.
 - **CLI Proxy API** — Cleanup through a configured server uses its URL and server key. Without a server, ChatGPT cleanup uses the ChatGPT sign-in and Claude cleanup requires switching to Claude Code or configuring a server.

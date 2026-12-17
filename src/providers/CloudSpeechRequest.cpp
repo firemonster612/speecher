@@ -331,7 +331,7 @@ bool CloudSpeechTranscriber::uploading() const
 
 void CloudSpeechTranscriber::postAudio(const QByteArray &pcm, const QString &context)
 {
-    if (m_service.id != QStringLiteral("openai-api") || !isAstraSpeechModel(m_choice.model)) {
+    if (m_service.id != QStringLiteral("openai-api") || !isAstraModel(m_choice.model)) {
         UploadSpeechTranscriber::postAudio(pcm, context);
         return;
     }

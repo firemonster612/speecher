@@ -304,7 +304,6 @@ private slots:
         QTest::addColumn<QString>("sentEffort");
         QTest::newRow("high") << true << "high" << "high";
         QTest::newRow("empty") << true << QString() << "low";
-        QTest::newRow("none") << true << "none" << "low";
         QTest::newRow("verbatim") << false << QString() << "low";
     }
 

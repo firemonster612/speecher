@@ -101,14 +101,16 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   services' states and the Spoken Language warning. Each speech service and Local Model
   carries the language codes it listens for, from core's lists
   (`SpokenLanguages`, the catalog). `QuickModels.h` documents each field.
-  `ModelText` (in Speecher.App) words all of it and looks entries up by id,
-  so pages read `ModelText.service(id)` or `ModelText.catalogModel(id)`
-  rather than Models' lists. The Models page's own view model is
+  `ModelText` (in Speecher.App) words all of it and looks entries up by id, so
+  pages read `ModelText.service(id)` or `ModelText.catalogModel(id)` rather
+  than Models' lists. `ModelText.onePass` checks whether both jobs use Astra.
+  `astraCleans` checks the speech service a dictation starts with and the
+  first enabled cleanup service. The Models page's own view model is
   `ModelsCatalog` (Speecher.App, `pages/models/`): `catalogRows(role, group)`
-  is the page's catalog. `rowTags(role, entry)` gives each model's badges
-  in order, including its rating, suggestion, tight fit and backup place
-  where they apply. `ModelRow` draws them and `ServiceGroup` measures them
-  with the name to decide when the group goes narrow.
+  is the page's catalog. `rowTags(role, entry)` gives each model's badges in
+  order, including its rating, suggestion, tight fit and backup place where
+  they apply. `ModelRow` draws them and `ServiceGroup` measures them with the
+  name to decide when the group goes narrow.
   `groupState` gives a service's state beside its name,
   `usedFor` what a panel says each job uses, `orderSummary` the Order row's
   help, `searchEntries` what search finds on the page, the cloud panel's
@@ -130,12 +132,11 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   Switching to Astra for speech also puts ChatGPT's GPT-6.3 Astra first for
   cleanup, keeping the other services as backups. A later cleanup choice
   stays until the person switches to Astra for speech again. Undo restores
-  the order the choice changed, or both orders if it paired them. Setup drafts changes quietly.
-  `ModelText.onePass` checks whether both jobs use Astra. `astraCleans`
-  checks the running speech service and the first enabled cleanup service.
-  A choice waiting on a download, an Ollama pull or a sign-in check
-  stays in `ModelChoice.pending`, one per job. The singleton applies the
-  choice once it is ready, even if the window has closed. A page that shows hardware calls
+  the order the choice changed, or both orders if it paired them. Setup
+  drafts changes quietly. A choice waiting on a download, an Ollama pull or
+  a sign-in check stays in `ModelChoice.pending`, one per job. The
+  singleton applies the choice once it is ready, even if the window has
+  closed. A page that shows hardware calls
   `Models.checkComputer()` when it opens, which probes the hardware the
   first time; the daemon never loads the speech engine's backends for that
   on its own. The Local Runner rows look for runners when they load, and
@@ -257,9 +258,10 @@ Backend is the C++ types in `host/` plus `Library.qml`.
 - While the setup assistant is open, the rows its steps change (the two
   Service Orders, ChatGPT's saved cleanup model, Clean up my words, the Spoken
   Language and the delivery steps) are drafted: `Settings.startDraft(ids)`
-  opens the draft, and `set` keeps those rows' edits in it, in order, as one `SettingsEdit`
-  rather than saving them. `values` shows the draft over the saved
-  settings, on every page, and a save from anywhere else shows under it.
+  opens the draft, and `set` keeps those rows' edits in it, in order, as
+  one `SettingsEdit` rather than saving them. `values` shows the draft over
+  the saved settings, on every page, and a save from anywhere else shows
+  under it.
   `saveDraft()` saves it in one go (Finish, Skip setup) and
   `dropDraft()` drops it (the host, when setup closes). `Settings.drafting`
   is true while a draft is open, and `ModelChoice` drops a pending choice
@@ -519,7 +521,8 @@ Choosing:
   lists every model that can do the job, grouped by service, each with one
   action (`ModelRow`), and choosing writes the order through `ModelChoice`.
   Each model in the order shows its choices under its note in a compact
-  `ServiceChoiceRow`. The service panel keeps the full row.
+  `ServiceChoiceRow`. The service panel keeps the full row, except This
+  computer's cleanup entry, which is compact.
   Each added cloud service is a group of its own, by name, between This
   computer and Your server; directly before Your server, More speech
   services (`AddServiceCard`) offers those not added, by name, then Your

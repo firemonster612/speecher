@@ -400,22 +400,18 @@ struct AudioCaptureSettings {
     bool operator==(const AudioCaptureSettings &other) const = default;
 };
 
-inline bool isAstraSpeechModel(const QString &model)
+inline const QString kAstraModel = QStringLiteral("gpt-6.3-astra");
+
+inline bool isAstraModel(const QString &model)
 {
     const QString normalized = model.trimmed().toCaseFolded();
-    return normalized == QStringLiteral("gpt-6.3-astra")
-        || normalized.startsWith(QStringLiteral("gpt-6.3-astra-"));
+    return normalized == kAstraModel || normalized.startsWith(kAstraModel + QLatin1Char('-'));
 }
 
 inline bool usesAstraSpeech(const ServiceOrder &speech, const QString &id)
 {
     return id == QStringLiteral("chatgpt-astra")
-        || (id == QStringLiteral("openai-api") && isAstraSpeechModel(speech.choice(id).model));
-}
-
-inline bool usesAstraRefinement(const ServiceOrder &refinement, const QString &id)
-{
-    return id == providerKey(ProviderId::OpenAi) && isAstraSpeechModel(refinement.choice(id).model);
+        || (id == QStringLiteral("openai-api") && isAstraModel(speech.choice(id).model));
 }
 
 // Ultrafast serves only GPT-6 Astra and GPT-6.1 Sol.

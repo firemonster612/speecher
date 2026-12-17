@@ -219,6 +219,8 @@ const SettingRow settingRows[] = {
     // [{service, model, effort, speed}], the first service first.
     {"refinementServices", [](const AppSettings &s) { return serviceOrderValue(s.refinement.services); },
      [](AppSettings &s, const QVariant &v) { setServiceOrder(s.refinement.services, v); }},
+    // ChatGPT's cleanup model, in the order or out of it; Undo and Writing
+    // Profiles read it out of the order.
     FIELD_ROW("openAiRefinementModel", refinement.services.choice(QStringLiteral("openai")).model),
     // This computer's Local Runner; its cleanup model is the "local" entry's
     // in the order.

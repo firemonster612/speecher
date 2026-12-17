@@ -554,7 +554,7 @@ bool QuickModels::supportsUltrafast(const QString &model) const
 
 bool QuickModels::isAstraModel(const QString &model) const
 {
-    return isAstraSpeechModel(model);
+    return speecher::isAstraModel(model);
 }
 
 void QuickModels::download(const QString &id)

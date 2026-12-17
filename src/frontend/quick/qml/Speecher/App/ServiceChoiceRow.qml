@@ -15,9 +15,10 @@ Column {
     id: choice
 
     property string role
-    // A catalog row already names the model and shows its facts and note.
+    // Hides the line naming the model and its languages, the model field
+    // and Astra's speech note, which a catalog row already shows.
     property bool compact: false
-    // The service and its place in the order.
+    // The service, and its place in the order or -1 outside it.
     property string modelData
     property int place
     signal edited(string field, string value)
@@ -34,7 +35,7 @@ Column {
     // to save effort on. An Anthropic-format server ignores effort.
     readonly property var efforts: speech || place < 0 || (modelData === "endpoint" && Settings.values.refinementEndpointFormat === "anthropic")
         ? [] : refineSpec.effortOptions[modelData] || []
-    readonly property bool speechSpeed: modelData === "openai" && ModelText.astraCleans
+    readonly property bool speedFromSpeech: modelData === "openai" && ModelText.astraCleans
     readonly property bool choosesSpeed: astraSpeech || (!speech && !keyBilling
         && (modelData === "openai" || (modelData === "anthropic"
             && Settings.values.anthropicAuthMode === Accounts.authModes.anthropic.cliproxy)))
@@ -164,7 +165,7 @@ Column {
     }
     Reveal {
         width: parent.width
-        open: (!choice.compact && choice.astraSpeech) || choice.speechSpeed || choice.keyBilling
+        open: (!choice.compact && choice.astraSpeech) || choice.speedFromSpeech || choice.keyBilling
         Txt {
             width: parent.width
             topPadding: Theme.space2
@@ -172,7 +173,7 @@ Column {
             tone: "secondary"
             wrapMode: Text.WordWrap
             text: choice.speech ? ModelText.astraSpeechHelp(choice.modelData)
-                : choice.speechSpeed ? choice.refineSpec.speechSpeed : choice.refineSpec.apiSpeed
+                : choice.speedFromSpeech ? choice.refineSpec.speedFromSpeech : choice.refineSpec.apiSpeed
         }
     }
     Reveal {

@@ -17,7 +17,7 @@ void migrateAstraCleanup(QSettings &settings)
         if (usesAstraSpeech(speech, speech.main())) {
             const QString openAi = providerKey(ProviderId::OpenAi);
             ServiceOrder refinement = ServiceOrderSettingsCodec::refinement(settings).withMain(openAi);
-            refinement.choice(openAi).model = QStringLiteral("gpt-6.3-astra");
+            refinement.choice(openAi).model = kAstraModel;
             ServiceOrderSettingsCodec::storeChosenRefinement(settings, refinement);
         }
     }

@@ -129,9 +129,8 @@ std::optional<SpeechCleanup> TranscriptPipeline::speechCleanup(const DictationPl
     const bool hasAstra = std::any_of(speech.order.cbegin(), speech.order.cend(),
                                       [&speech](const QString &id) { return usesAstraSpeech(speech, id); });
     const auto &refinement = plan.settings.refinement;
-    const QString firstRefiner = serviceChain(refinement).value(0);
     // Editing a selection needs a separate spoken instruction for review.
-    if (target.hasSelection() || !hasAstra || !usesAstraRefinement(refinement.services, firstRefiner)) {
+    if (target.hasSelection() || !hasAstra || !astraRefinesFirst(refinement)) {
         return std::nullopt;
     }
     const auto pipeline = prepare({}, plan, target, plan.settings.speech.language);
@@ -139,7 +138,7 @@ std::optional<SpeechCleanup> TranscriptPipeline::speechCleanup(const DictationPl
         return std::nullopt;
     }
     return SpeechCleanup{pipeline.refinementSettings.style, pipeline.refinementContext,
-                         pipeline.refinementVocabulary, refinement.services.choice(firstRefiner).effort};
+                         pipeline.refinementVocabulary, refinement.services.choice(providerKey(ProviderId::OpenAi)).effort};
 }
 
 void TranscriptPipeline::includeScreenshotContext(TranscriptPipelineResult &pipeline,

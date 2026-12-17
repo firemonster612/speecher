@@ -99,7 +99,7 @@ QtObject {
                  models: [{ name: "GPT Live Transcribe", note: "Streams each phrase as you pause. Uses your ChatGPT plan." }] },
         "chatgpt-astra": { icon: "openai", help: astraPlanBilling, textShows: "Text after you stop",
                            signIn: chatGptSignIn,
-                           models: [{ name: astraName, note: "Text appears after you stop. " + astraPairing + " " + Schema.row("openAiAuthMode").shared }] },
+                           models: [{ name: astraName, note: "Text appears after you stop. " + astraSpeechPairing + " " + Schema.row("openAiAuthMode").shared }] },
         claude: { icon: "claude", help: "%1, automatic punctuation and numerals.",
                   signIn: "Sign in to Claude Code in its desktop app or with /login in the claude CLI, then check again.", textShows: "Words as you speak",
                   models: [{ name: "Deepgram Nova 3", note: "Writes your words as you speak." }] },
@@ -214,6 +214,11 @@ QtObject {
     }
     function needsChatGpt(id) {
         return usesChatGpt(id) && (!Accounts.chatGpt.available || !Accounts.chatGpt.signedIn)
+    }
+    // needsChatGpt, except for the first cleanup service while Astra cleans
+    // up in the speech request, which runs on the speech service's sign-in.
+    function signInNeeded(role, id) {
+        return needsChatGpt(id) && !(role === "refinement" && astraCleans && id === mainRefiner)
     }
     function checkSignIn(role, id) {
         if (usesChatGpt(id)) Accounts.checkChatGptSignIn()
@@ -407,12 +412,13 @@ QtObject {
     function onePass(speechId, speechModel, refinerId, refinerModel) {
         return astraSpeech(speechId, speechModel) && refinerId === "openai" && Models.isAstraModel(refinerModel || "")
     }
-    // The speech service that handles both jobs, or none while cleanup
-    // is off or a different model handles either job.
+    // The speech service a dictation starts with when it handles both jobs,
+    // or none while cleanup is off or a different model handles either job.
+    // A dictation starts with the first service while it is ready or not
+    // known to be unable to run, even when a later backup is ready.
     readonly property string astraService: {
         const first = mainSpeech ? service(mainSpeech) : null
-        const startsFirst = first && (first.state === "ready"
-            || (["unknown", ""].includes(first.state) && !first.signInCheckFailure))
+        const startsFirst = first && ["ready", "unknown", ""].includes(first.state)
         const speech = startsFirst ? first : running("speech")
         return speech && onePass(speech.id, entryModel("speech", speech.id),
                                  mainRefiner, entryModel("refinement", mainRefiner)) ? speech.id : ""
@@ -424,8 +430,10 @@ QtObject {
             : "OpenAI bills the API separately from ChatGPT. Fast costs 2× the Standard rate.")
     }
     readonly property string astraCleanup: astraName + " transcribes and cleans up in one request."
-    readonly property string astraPairing: "When you choose " + astraName + " for speech and cleanup, it does both in one request. With another cleanup model, Astra only transcribes."
-    function astraSpeechHelp(id) { return astraNote(id) + " " + astraPairing }
+    // The cleanup row says the first sentence, the speech rows both.
+    readonly property string astraPairing: "When you choose " + astraName + " for speech and cleanup, it does both in one request."
+    readonly property string astraSpeechPairing: astraPairing + " With another cleanup model, Astra only transcribes."
+    function astraSpeechHelp(id) { return astraNote(id) + " " + astraSpeechPairing }
 
     // The models ChatGPT and Claude suggest, [{ id, label }]; none for
     // another service, whose model is typed or the runner's or server's.
@@ -570,8 +578,11 @@ QtObject {
         return isCloud(id) ? cloud(id).model : entry(role, id).model || ""
     }
 
-    // The service a job runs now: Astra for shared cleanup, else the first
-    // ready service, else the unchecked first service or none.
+    // The service a job runs now: the first that is ready, else the first
+    // while nothing says it can't (not checked yet), else none. While Astra
+    // cleans up in the speech request, cleanup's is the cleanup order's
+    // first service. Speech's is DictationStatus's runner, while the first
+    // can.
     function running(role) {
         if (role === "refinement" && astraCleans) return provider(mainRefiner)
         const chain = order(role).map(id => serviceOf(role, id))
