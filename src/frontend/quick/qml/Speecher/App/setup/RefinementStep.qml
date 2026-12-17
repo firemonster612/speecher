@@ -23,7 +23,7 @@ StepPage {
         SchemaRow { rowId: "refinementEnabled" }
     }
     Reveal {
-        open: Settings.values.refinementEnabled !== false && !ModelText.astraCleans
+        open: Settings.values.refinementEnabled !== false
         Column {
             width: parent.width
             spacing: Theme.sectionGap

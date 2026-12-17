@@ -120,7 +120,7 @@ Page {
                         variant: "small"
                         tone: ModelText.astraCleans || provider.id !== "none" && provider.state === "ready" ? "secondary" : "warning"
                         wrapMode: Text.WordWrap
-                        onActivated: Navigation.follow("models", ModelText.astraCleans ? "speechServices" : "refinementServices")
+                        onActivated: Navigation.follow("models", "refinementServices")
                     }
                     Reveal {
                         open: !ModelText.astraCleans && CleanupLevel.current === "strong_polish" && ModelText.isQuickCleanup(ModelText.mainRefiner)

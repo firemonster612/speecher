@@ -76,11 +76,11 @@ QtObject {
         if (role === "speech") return withEntry(ModelText.modelChoices(role, id).map(m => row(m.id, m.label)))
         const rated = Models.refinementRatings[id]
         const rows = ModelText.modelChoices(role, id).map(m => row(m.id, m.label, {
+            note: id === "openai" && Models.isAstraModel(m.id) ? ModelText.astraPairing : "",
             bars: rated && ModelText.entry(role, id).model === m.id ? ModelText.bars(rated) : null }))
         const s = Models.cleanupSuggestion
         const offered = id === "local" && Models.offerPull && s.tag && !rows.some(r => r.model === s.tag)
-        return withEntry(offered ? rows.concat([row(s.tag, s.name || s.tag, { sizeBytes: s.sizeBytes, pull: true,
-                                                                              note: ModelText.suggested })]) : rows)
+        return withEntry(offered ? rows.concat([row(s.tag, s.name || s.tag, { sizeBytes: s.sizeBytes, pull: true })]) : rows)
     }
 
     // The Order row's help: what runs, and what comes after it.
@@ -135,12 +135,25 @@ QtObject {
     function _stateWords(g, p) {
         return g.panel === "servers" && p.state === "checkFailed" ? ModelText.connectionFailed : ModelText.status(p)
     }
-    // The tag beside a catalog row's name: its place as a backup, or
-    // Suggested; ModelRow shows it and ServiceGroup measures it.
-    function rowTag(role, entry) {
+    // The badges beside a model's name, in the order ModelRow draws them
+    // and ServiceGroup measures them.
+    function rowTags(role, entry) {
+        const tags = []
+        const local = entry.local
+        if (local && local.rating) {
+            const tone = local.rating === "recommended" ? "accent" : local.rating === "notRecommended" ? "negative" : "neutral"
+            tags.push({ text: ModelText.ratingLabel(local), tone: tone })
+        } else if (role === "refinement" && ModelText.suggestedModels(entry.service)[0]?.id === entry.model) {
+            tags.push({ text: ModelText.recommended, tone: "accent" })
+        }
+        if (local && Models.suggestedModel === entry.model || entry.pull)
+            tags.push({ text: ModelText.suggested, tone: "accent" })
+        if (local && local.fit === "tight")
+            tags.push({ text: ModelText.tightFit, tone: "warning" })
         const place = ModelText.order(role).indexOf(entry.service)
-        if (place > 0 && ModelText.entryModel(role, entry.service) === entry.model) return words.backup(place)
-        return entry.local && Models.suggestedModel === entry.model || entry.pull ? ModelText.suggested : ""
+        if (place > 0 && ModelText.entryModel(role, entry.service) === entry.model)
+            tags.push({ text: words.backup(place), tone: "neutral" })
+        return tags
     }
     // What a job's order says of a group's services in its panel: "Speech to
     // text: Parakeet 0.6B, in use", a line for each in the order, or that
@@ -149,8 +162,6 @@ QtObject {
     function usedFor(role, groupId) {
         const group = ModelText.group(groupId)
         const job = ModelText.viewLabel(role)
-        if (role === "refinement" && ModelText.astraCleans && group.speech === ModelText.astraService)
-            return ModelText.astraCleanup
         const used = ModelText.groupServices(group, role).filter(id => ModelText.order(role).includes(id))
         if (!used.length) return group.panel === "quickcleanup" ? quickCleanupText.notInOrder : words.unused(job)
         return used.map(id => _usedLine(role, id)).join("\n")
@@ -271,7 +282,6 @@ QtObject {
         checkAndUse: "Check sign-in and use",
         signInAndUse: "Sign in and use",
         signInNeeded: "Sign-in required",
-        otherSpeechCleanup: "Cleanup for other speech models",
         firstInOrder: "First in order",
         cantRunShort: "Can't run",
         backup: n => "Backup " + n,
@@ -284,6 +294,7 @@ QtObject {
         deleteDownload: "Delete download",
         // What a change to an order says, in its toast.
         nowInUse: name => name + " is in use.",
+        paired: name => name + " is in use for speech and cleanup.",
         leftOrder: (first, old) => first + " " + old + " left the order.",
         keepAsBackup: "Keep as backup",
         isFirstBackup: name => name + " is the first backup.",

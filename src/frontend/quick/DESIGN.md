@@ -105,7 +105,11 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   so pages read `ModelText.service(id)` or `ModelText.catalogModel(id)`
   rather than Models' lists. The Models page's own view model is
   `ModelsCatalog` (Speecher.App, `pages/models/`): `catalogRows(role, group)`
-  is the page's catalog, `groupState` a service's state beside its name,
+  is the page's catalog. `rowTags(role, entry)` gives each model's badges
+  in order, including its rating, suggestion, tight fit and backup place
+  where they apply. `ModelRow` draws them and `ServiceGroup` measures them
+  with the name to decide when the group goes narrow.
+  `groupState` gives a service's state beside its name,
   `usedFor` what a panel says each job uses, `orderSummary` the Order row's
   help, `searchEntries` what search finds on the page, the cloud panel's
   lookups and words, and the page's words, which ModelChoice's toasts share.
@@ -121,12 +125,17 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   service's kind from its group, never its id. Only a row that belongs to
   one built-in service names it, such as This computer's Local Model or
   ChatGPT's second pass.
-  `ModelChoice` (Speecher.App) is what choosing on Models does to a job's
-  Service Order: Use puts the model first and the old first leaves the
-  order, and every change toasts with Undo. A choice that can't run yet (a
-  download, an Ollama pull, a sign-in check) waits in `ModelChoice.pending`,
-  one per job, and applies once it is ready; it lives in the singleton, not
-  the page, so it outlives the window. A page that shows hardware calls
+  `ModelChoice` (Speecher.App) saves the Service Orders on Models and in
+  setup. Use puts the model first and the old first leaves the order.
+  Switching to Astra for speech also puts ChatGPT's GPT-6.3 Astra first for
+  cleanup, keeping the other services as backups. A later cleanup choice
+  stays until the person switches to Astra for speech again. Undo restores
+  both orders without pairing them again. Setup drafts changes quietly.
+  `ModelText.onePass` checks whether both jobs use Astra. `astraCleans`
+  checks the running speech service and the first enabled cleanup service.
+  A choice waiting on a download, an Ollama pull or a sign-in check
+  stays in `ModelChoice.pending`, one per job. The singleton applies the
+  choice once it is ready, even if the window has closed. A page that shows hardware calls
   `Models.checkComputer()` when it opens, which probes the hardware the
   first time; the daemon never loads the speech engine's backends for that
   on its own. The Local Runner rows look for runners when they load, and
@@ -509,6 +518,8 @@ Choosing:
   order, which opens the entries in place to drag and remove. Its catalog
   lists every model that can do the job, grouped by service, each with one
   action (`ModelRow`), and choosing writes the order through `ModelChoice`.
+  Each model in the order shows its choices under its note in a compact
+  `ServiceChoiceRow`. The service panel keeps the full row.
   Each added cloud service is a group of its own, by name, between This
   computer and Your server; directly before Your server, More speech
   services (`AddServiceCard`) offers those not added, by name, then Your
@@ -916,12 +927,13 @@ In Speecher.App, besides SchemaRow:
 - `SettingsDialog`: the Settings dialog, its list and the page or fold it shows (see Consistency rules). `FoldRow { foldId }` is a fold's row at the foot of its page.
 - `Sidebar` and `NavList { pages; currentId; gapAfter; activated(id) }`: the flat list of pages, which the dialog's list shares.
 - `DictationStatus`: whether a dictation can start as set and with which speech model, as plain values (`speechState`, `stateLine`, `problems`, `warns`, `fixPage`, `fixRow`, `next` for a pending choice), which the sidebar's foot, Home's readiness and Your setup read.
-- `ModelChoice`: what choosing on Models does to a job's order, with its toasts and the pending choice (see Wiring plan).
+- `ModelChoice` saves both orders and handles pending choices and Undo (see Wiring plan).
 - `CleanupLevel { current; off; options; choose(id) }`: Clean up my words as one choice, Off or a level, with the toast whose Undo puts back dropped rule switches. `options` is Off, then the levels, each with its label and help, which Home's segments and Writing's cards both show; `off` is whether cleanup is off.
 - `SearchLanding { rowIds; target; landed() }`: where a search for schema rows lands when no SchemaRow stands for them (a custom row, a Disclosure, a card or a section). Once the page it is on shows, it scrolls to target and emits landed so the target can flash or open. It opens nothing that hides target: a section folded away until a choice makes it apply opens for a search only where its page says so, as Writing's Custom system prompt does when a search lands in it.
 - `AccessibilityNotice { what; shown }`: one line at the top of a card whose rows need desktop accessibility, while it is off, saying what of the card needs it and linking to Home's row for it.
 - `HealthRow { rowId; checkId }`: a schema row showing one of `System.checks` with its fix; items inside follow the fix button. `AccessibilityMenu` is the desktopAccessibility row's menu that stops keeping it on. `StateText { stateId }` words a sign-in or check state, and `States` (states.js) maps states to tones: a state to sign in to, turn on or set up is `warning`, one that failed or can't be used `negative`.
-- `ServiceOrderList { role }`: a job's Service Order, speech or refinement, on an `OrderedList`: each service with its status and a Fix while it can't run, its `ServiceChoiceRow` under it, saving as it changes. `ServiceChoiceRow` is one entry's choices: its model (picked where the service lets you, else named), a later speech service's Spoken language with "Same as Spoken language" first, and ChatGPT's and Claude's thinking and speed.
+- `ServiceOrderList { role }`: a job's Service Order, speech or refinement, on an `OrderedList`: each service with its status and a Fix while it can't run, its `ServiceChoiceRow` under it, saving as it changes.
+- `ServiceChoiceRow` shows the model and a later speech service's Spoken language with "Same as Spoken language" first. ChatGPT and Claude offer Thinking and Speed where supported. A Local Runner and an OpenAI-compatible server offer Thinking from None to High. When Astra handles both jobs in one request, cleanup sets Thinking and speech sets Speed. In `compact` mode it shows only the controls for Thinking, Speed and language and the notes about their values.
 - `ServiceOrderSection { role }`: a ServiceOrderList under the order row's label and help, as setup's speech and cleanup steps show it.
 - `ModelText.hasFix(service, signInInDoubt)`: whether a Fix for the service has a panel on Models to open, which ServiceStatus, ServiceOrderList and Home's readiness ask alike.
 - `AppsGroup { rowId; entries; detailOf; changeActivated() }` (pages/apps): the Apps and App Types a dialog page lists under a row's label (Pasting's apps that paste differently, Privacy & data's apps that keep less), each an `AppLinkRow` opening its row on Writing, or one quiet line and a link to Writing when there are none; `Schema.apps.typeLink` and `appLink` make its entries.

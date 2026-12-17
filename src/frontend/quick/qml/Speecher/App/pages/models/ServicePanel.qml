@@ -86,8 +86,7 @@ Column {
         Section {
             // Named by its model where the group has more than one service
             // for the job: "Speech to text: GPT Live Transcribe".
-            title: job.role === "refinement" && ModelText.astraCleans ? ModelsCatalog.words.otherSpeechCleanup
-                : ModelText.viewLabel(job.role) + (ModelText.groupServices(panel.info, job.role).length > 1
+            title: ModelText.viewLabel(job.role) + (ModelText.groupServices(panel.info, job.role).length > 1
                                                     ? ": " + ModelText.entryName(job.role, job.serviceId) : "")
             Item {
                 width: parent.width
@@ -99,7 +98,7 @@ Column {
                     width: parent.width - Theme.rowInset * 2
                     role: job.role
                     modelData: job.serviceId
-                    place: Math.max(0, job.place)
+                    place: job.place
                     onEdited: (field, value) => ModelChoice.setField(job.role, job.serviceId, field, value)
                     onLanguagesRequested: (at, codes) => languages.show(at, codes)
                 }

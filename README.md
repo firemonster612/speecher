@@ -457,14 +457,18 @@ Technical text is preserved more literally. Commands, paths, URLs, environment v
 
 In **Models → Speech to text**, find **GPT-6.3 Astra** under **ChatGPT**.
 
-- **ChatGPT plan** — Choose **Sign in and use** and finish in the browser, or [sign in with the Codex CLI or CLI Proxy API](#transcription). Astra becomes your first speech model. If ChatGPT is already signed in, choose **Use**. Desktop releases include OpenAI’s [Codex app server](https://developers.openai.com/codex/app-server/#auth), so you can use both features without installing Codex. Both Standard and Fast count against your plan allowance.
-- **OpenAI API** — For separate API billing, choose **More speech services → Add a service → OpenAI API**. Enter your key and choose **GPT-6.3 Astra**. Fast costs twice the Standard rate.
+- On a **ChatGPT plan**, choose **Sign in and use** and finish in the browser, or [sign in with the Codex CLI or CLI Proxy API](#transcription). Astra becomes your first speech model. If ChatGPT is already signed in, choose **Use**. Desktop releases include OpenAI’s [Codex app server](https://developers.openai.com/codex/app-server/#auth), so you can use both features without installing Codex. Both Standard and Fast count against your plan allowance.
+- For separate **OpenAI API** billing, choose **More speech services → Add a service → OpenAI API**. Enter your key and choose **GPT-6.3 Astra**. Fast costs twice the Standard rate.
 
-Astra returns text after you stop speaking. With cleanup enabled, it applies the writing profile in the transcription request. With cleanup off, it transcribes the original speech. Selection edits keep a separate step for reviewing changes. For files, choose `--raw` for the original words. One-pass cleanup produces only the finished text.
+When you switch to Astra for speech, Speecher also puts **GPT-6.3 Astra** first in **Models → Cleanup**. Your other cleanup services stay in order as backups. This choice applies even if **Clean up my words** is off.
+
+Astra returns text after you stop speaking. With cleanup on and Astra first for both jobs, it transcribes and applies your writing profile in one request. Set **Thinking** on the cleanup row and **Speed** on the speech row. Choose another cleanup model and Astra only transcribes. The model you chose cleans up the transcript.
+
+With cleanup off, Astra gives you the original words. Selection edits keep a separate review step. When Astra transcribes and cleans up a file in one request, it returns only the finished text. Use `--raw` for the original words.
 
 Standard is the default. Astra has no Ultrafast tier. Each request can contain up to 20 minutes of speech and 50 MiB of inline audio.
 
-After signing in, you can also transcribe a file with Balanced cleanup. Astra handles the cleanup itself and skips the separate text service.
+To transcribe a file with Medium cleanup in one request, sign in and choose GPT-6.3 Astra as ChatGPT's cleanup model first.
 
 ```sh
 speecher transcribe --model chatgpt-astra --refine openai --cleanup medium --stdout --output none recording.wav
@@ -472,12 +476,14 @@ speecher transcribe --model chatgpt-astra --refine openai --cleanup medium --std
 
 ### Text cleanup
 
-- **ChatGPT plan** — Under **Models → Cleanup → ChatGPT**, choose a model to clean up text from other speech services. The same sign-in covers ChatGPT's speech models. To sign in without changing models, open **ChatGPT** and choose **Continue with ChatGPT**.
+- With a **ChatGPT plan**, choose a model under **Models → Cleanup → ChatGPT**. The same sign-in covers ChatGPT's speech models. To sign in without changing models, open **ChatGPT** and choose **Continue with ChatGPT**.
 - **OpenAI API key** — Before you set up ChatGPT, **Automatic** looks for `OPENAI_API_KEY` and then the key saved in Speecher. Once ChatGPT signs in by any method, Automatic stays on your plan, even if you sign out. On upgrade, Speecher asks you to sign in again if Automatic could have used a Codex login. This applies to macOS and Windows, where logins can survive in the system credential store, and to Linux when a Codex login file exists. If you used a key with Automatic, choose its source under **Text cleanup billing**. Explicit key and proxy choices stay in place.
 - **Claude Code** — Install Claude Code and sign in there. Speecher starts the CLI while you speak and passes one transcript over standard input. Tools, slash commands and session persistence are disabled. The CLI handles its own authentication. See [Anthropic's terms for using Claude Code](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use). Claude Voice continues to use its existing speech credentials.
 - **CLI Proxy API** — Cleanup through a configured server uses its URL and server key. Without a server, ChatGPT cleanup uses the ChatGPT sign-in and Claude cleanup requires switching to Claude Code or configuring a server.
 
-GPT-6.3 Astra text cleanup starts at Low effort. A saved Ultrafast preference uses Fast on Astra. Text cleanup through a public API key runs at Standard speed. The default text model remains GPT-6 Luna.
+GPT-6.3 Astra uses the cleanup row's **Thinking** setting, with Low as its minimum. For a separate cleanup request, a saved Ultrafast preference uses Fast on Astra, and a public API key runs at Standard speed. The default text model is GPT-6 Luna.
+
+For a Local Runner or an OpenAI-compatible server, choose None, Low, Medium or High under **Thinking**. The default is None. Anthropic-compatible servers ignore this setting.
 
 For API-key requests, `OPENAI_ORG_ID` or `OPENAI_ORGANIZATION` is sent as the optional `OpenAI-Organization` header, and `OPENAI_PROJECT_ID` or `OPENAI_PROJECT` is sent as the optional `OpenAI-Project` header. The same values can be provided in the selected Codex credential store alongside `OPENAI_API_KEY`.
 

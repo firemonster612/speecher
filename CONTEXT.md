@@ -149,7 +149,7 @@ Something that turns speech into text or cleans text up: ChatGPT (GPT-6.3 Astra 
 _Avoid_: Provider (in the UI), backend, engine
 
 **Service Order**:
-The services Speecher tries for one job, speech or refinement, first to last. The first is the main service; the others stand in when it is unavailable. Each entry carries its own model, ChatGPT's and Claude's refinement entries their thinking and speed, and a later speech entry its own Spoken Language. An entry keeps its choices while it is out of the order. Refinement's order runs only while Clean up my words is on.
+The services Speecher tries for one job, speech or refinement, first to last. The first is the main service; the others stand in when it is unavailable. Each entry carries its own model. ChatGPT and Claude have thinking and speed for refinement. A Local Runner or OpenAI-compatible Server has thinking too. A later speech entry can have its own Spoken Language. When Astra handles speech and refinement in one request, it uses the speech entry's speed and the refinement entry's thinking. An entry keeps its choices while it is out of the order. Refinement's order runs only while Clean up my words is on.
 _Avoid_: Fallback chain, primary and fallbacks, fallbacks
 
 **Clean up my words**:

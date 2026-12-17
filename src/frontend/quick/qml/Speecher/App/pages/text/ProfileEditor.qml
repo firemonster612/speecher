@@ -73,11 +73,12 @@ Column {
     readonly property string speechSkipped: runMode ? "" : profile.speechSkipped || ""
     readonly property var speech: ModelText.service((speechSkipped ? "" : profile.speech)
                                                     || (runMode ? inherited.speech : ModelText.mainSpeech))
-    readonly property bool astra: !runMode && ModelText.astraSpeech(speech.id,
-        (!speechSkipped && profile.speechModel) || ModelText.entryModel("speech", speech.id))
     readonly property bool refinementOff: !runMode && ModelText.mainRefiner === "none"
     readonly property var refiner: ModelText.provider(refinementOff ? "none"
         : profile.refinement || (runMode ? inherited.refinement : ModelText.mainRefiner))
+    readonly property bool astra: !runMode && ModelText.onePass(
+        speech.id, (!speechSkipped && profile.speechModel) || ModelText.entryModel("speech", speech.id),
+        refiner.id, profile.refinementModel || ModelText.entryModel("refinement", refiner.id))
     readonly property bool refinerOff: refiner.id === "none"
     // Where a service the profile or run leaves alone comes from, and what
     // it is there: a view of Models, or in run mode the run's place.

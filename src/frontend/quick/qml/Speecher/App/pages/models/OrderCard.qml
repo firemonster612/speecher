@@ -33,12 +33,12 @@ Card {
         objectName: card.role + "OrderRow"
         first: true
         title: card.t.orderLabel
-        help: card.integratedCleanup ? ModelText.astraCleanup : ModelsCatalog.orderSummary(card.role)
+        help: ModelsCatalog.orderSummary(card.role) + (card.integratedCleanup ? " " + ModelText.astraCleanup : "")
         Row {
             spacing: Theme.space2
             Reveal {
                 sideways: true
-                open: !card.integratedCleanup && ModelText.firstCantRun(card.role)
+                open: ModelText.firstCantRun(card.role)
                 Button {
                     objectName: card.role + "OrderFix"
                     text: Words.fix

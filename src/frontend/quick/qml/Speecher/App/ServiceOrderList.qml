@@ -55,7 +55,7 @@ Column {
         onEdited: ids => {
             const added = ids.find(id => !ModelText.order(list.role).includes(id))
             const cloud = ModelText.cloud(added)
-            Settings.set(list.spec.id, ids.map(id => ModelText.entry(list.role, id)))
+            ModelChoice.saveOrder(list.role, ids.map(id => ModelText.entry(list.role, id)))
             if ((cloud && !cloud.keySaved) || ModelText.needsChatGpt(added))
                 sheet.openFor(list.role, added)
         }

@@ -5,6 +5,7 @@
 #include "common/service_order_rows.h"
 #include "common/test_doubles.h"
 #include "common/test_http.h"
+#include "common/test_local_setup.h"
 #include "common/test_quick_windows.h"
 #include "common/test_suites.h"
 #include "common/apps_fixtures.h"
@@ -13,6 +14,7 @@
 #include "app/AppFrontEnd.h"
 #include "app/ApplicationController.h"
 #include "app/PlatformComposition.h"
+#include "app/ProviderAvailability.h"
 #include "platform/GlobalShortcutBinder.h"
 #include "app/TrayIcon.h"
 #include "platform/GlobalShortcutBinder.h"
@@ -669,6 +671,40 @@ bool saveCloudKey(QQuickWindow *window, const QString &id)
     return QTest::qWaitFor([&] { return cloudService(window, id).value(QStringLiteral("keySaved")).toBool(); });
 }
 
+// A ready Astra speech service and ChatGPT cleanup through a proxy, so
+// the cleanup model normally has its own speed choice.
+void setAstraSpeechAndCleanup(QQuickWindow *main, QuickSettings &settings)
+{
+    const QString api = QStringLiteral("openai-api");
+    const QString astra = QStringLiteral("gpt-6.3-astra");
+    QVERIFY(saveCloudKey(main, api));
+    settings.set(QStringLiteral("speechServices"),
+                 QVariantList{QVariantMap{{QStringLiteral("service"), api}, {QStringLiteral("model"), astra}}});
+    settings.set(QStringLiteral("refinementEnabled"), true);
+    settings.set(QStringLiteral("openAiAuthMode"), QStringLiteral("cliproxy"));
+    settings.set(QStringLiteral("cliproxyBaseUrl"), QStringLiteral("http://127.0.0.1:8317"));
+    settings.set(QStringLiteral("refinementServices"),
+                 QVariantList{QVariantMap{{QStringLiteral("service"), QStringLiteral("openai")}, {QStringLiteral("model"), astra}},
+                              QVariantMap{{QStringLiteral("service"), QStringLiteral("local")}, {QStringLiteral("model"), QStringLiteral("qwen3:8b")}},
+                              QVariantMap{{QStringLiteral("service"), QStringLiteral("endpoint")}}});
+}
+
+// A catalog row's visible badges in the order they appear.
+QStringList modelBadges(QQuickItem *row)
+{
+    QStringList result;
+    if (!row) return result;
+    QList<QQuickItem *> items{row};
+    while (!items.isEmpty()) {
+        QQuickItem *item = items.takeFirst();
+        items += item->childItems();
+        if (item->isVisible() && QByteArray(item->metaObject()->className()).startsWith("Badge")) {
+            result.append(item->property("text").toString());
+        }
+    }
+    return result;
+}
+
 // The ids of a Menu's items.
 QStringList menuIds(QObject *menu)
 {
@@ -1121,12 +1157,11 @@ private slots:
             // Models: both views, Edit order open, a model's menu, each
             // service's panel, and a row as a narrow window lays it out.
             const auto modelsPage = [main] { return findItem(main->contentItem(), QStringLiteral("modelsPage")); };
-            steps.append({QStringLiteral("models cleanup view"), [navigation, &modelsPage] {
-                              navigation->go(QStringLiteral("models"));
-                              QTRY_VERIFY(modelsPage());
-                              modelsPage()->setProperty("view", QStringLiteral("refinement"));
+            steps.append({QStringLiteral("models cleanup view"), [navigation, modelsPage] {
+                              navigation->goToRow(QStringLiteral("models"), QStringLiteral("refinementServices"));
+                              QTRY_VERIFY(modelsPage() && modelsPage()->property("view").toString() == QLatin1String("refinement"));
                           }});
-            steps.append({QStringLiteral("models edit order"), [main, &modelsPage] {
+            steps.append({QStringLiteral("models edit order"), [main, modelsPage] {
                               modelsPage()->setProperty("view", QStringLiteral("speech"));
                               QQuickItem *edit = findItem(main->contentItem(), QStringLiteral("speechEditOrder"));
                               QVERIFY(edit);
@@ -1234,6 +1269,25 @@ private slots:
                               settings.set(QStringLiteral("cleanupLevel"), QStringLiteral("balanced"));
                           }});
 #endif
+            steps.append({QStringLiteral("models speech badges"), [navigation, modelsPage] {
+                              navigation->goToRow(QStringLiteral("models"), QStringLiteral("speechServices"));
+                              QTRY_VERIFY(modelsPage() && modelsPage()->property("view").toString() == QLatin1String("speech"));
+                          }});
+            steps.append({QStringLiteral("models astra one request"), [main, navigation, &controller, &settings] {
+                              setAstraSpeechAndCleanup(main, settings);
+                              navigation->goToRow(QStringLiteral("models"), QStringLiteral("refinementServices"));
+                              letSettle();
+                              controller.providerAvailability()->noteSignIn(QStringLiteral("openai"), true);
+                              QQuickItem *order = findItem(main->contentItem(), QStringLiteral("refinementOrderRow"));
+                              QVERIFY(order && order->property("help").toString().contains(QStringLiteral("one request")));
+                          }});
+            steps.append({QStringLiteral("models astra with luna"), [&settings] {
+                              settings.set(QStringLiteral("refinementServices"),
+                                           QVariantList{QVariantMap{{QStringLiteral("service"), QStringLiteral("openai")},
+                                                                    {QStringLiteral("model"), QStringLiteral("gpt-6-luna")}},
+                                                        QVariantMap{{QStringLiteral("service"), QStringLiteral("local")}},
+                                                        QVariantMap{{QStringLiteral("service"), QStringLiteral("endpoint")}}});
+                          }});
             // The sidebar's foot while no speech service can run and
             // nothing can deliver the words, over Home.
             steps.append({QStringLiteral("sidebar foot warning"), [navigation, &settings] {
@@ -1376,7 +1430,7 @@ private slots:
                                   QVariantMap{{QStringLiteral("service"), QStringLiteral("endpoint")}, {QStringLiteral("model"), QString()}}});
         QQuickItem *row = nullptr;
         QTRY_VERIFY((row = findItem(main->contentItem(), QStringLiteral("modelRow_model:speech/endpoint"))));
-        QCOMPARE(row->property("tag").toString(), QStringLiteral("Backup 1"));
+        QTRY_COMPARE(modelBadges(row), QStringList{QStringLiteral("Backup 1")});
     }
 
     // The Spoken language's picker opens with every language, narrows as you
@@ -3382,7 +3436,8 @@ private slots:
         QCOMPARE(entry.property(QStringLiteral("model")).toString(), QString());
         const QString note = entry.property(QStringLiteral("note")).toString();
         QVERIFY(note.contains(QStringLiteral("One sign-in for speech and text cleanup")));
-        QVERIFY(note.contains(QStringLiteral("one pass")));
+        QVERIFY(note.contains(QStringLiteral("one request")));
+        QVERIFY(note.contains(QStringLiteral("another cleanup model")));
         QVERIFY(!note.contains(QStringLiteral("2×")));
         QVERIFY(note.contains(QStringLiteral("after you stop")));
         QCOMPARE(row->property("groupLabel").toString(), QStringLiteral("ChatGPT"));
@@ -3428,7 +3483,8 @@ private slots:
         QCOMPARE(stored.speed, QStringLiteral("fast"));
         QCOMPARE(stored.effort, QStringLiteral("none"));
 
-        // Switching away from a public API key restores the plan's speed.
+        // A separate cleanup request restores the plan's speed.
+        settings.set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("codex")}));
         settings.set(QStringLiteral("openAiAuthMode"), QStringLiteral("chatgpt"));
         QTRY_VERIFY(speed->isVisible());
         QCOMPARE(options(speed), speeds);
@@ -3479,6 +3535,10 @@ private slots:
         QTRY_COMPARE(signIn->property("text").toString(), QStringLiteral("Continue with ChatGPT"));
         QVERIFY(!findItem(content, QStringLiteral("astraContinue")));
         QVERIFY(!findItem(content, QStringLiteral("cloudKeyField")));
+        QVERIFY(QMetaObject::invokeMethod(order, "edited", Q_ARG(QVariant, QStringList({plan, QStringLiteral("codex")}))));
+        const auto first = settings->values().value(QStringLiteral("refinementServices")).toList().first().toMap();
+        QCOMPARE(first.value(QStringLiteral("service")).toString(), QStringLiteral("openai"));
+        QCOMPARE(first.value(QStringLiteral("model")).toString(), QStringLiteral("gpt-6.3-astra"));
     }
 
     void chatGptAstraAppliesWritingInOnePass()
@@ -3486,7 +3546,9 @@ private slots:
         ApplicationController controller(true);
         QuickSettings settings(&controller);
         settings.set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("chatgpt-astra")}));
-        settings.set(QStringLiteral("refinementServices"), test::serviceOrder({QStringLiteral("openai")}));
+        settings.set(QStringLiteral("refinementServices"),
+                     QVariantList{QVariantMap{{QStringLiteral("service"), QStringLiteral("openai")},
+                                              {QStringLiteral("model"), QStringLiteral("gpt-6.3-astra")}}});
         settings.set(QStringLiteral("refinementEnabled"), true);
         TrayIcon tray(&controller);
         QuickFrontEnd ui(&controller, &tray);
@@ -3498,7 +3560,18 @@ private slots:
         navigation->goToRow(QStringLiteral("writing"), QStringLiteral("profile:work"));
         QQuickItem *editor = nullptr;
         QTRY_VERIFY((editor = findItem(main->contentItem(), QStringLiteral("profileEditor"))));
-        const auto onePass = [editor] { return editor->property("pipeline").toString().contains(QStringLiteral("skips the cleanup service")); };
+        const auto onePass = [editor] { return editor->property("pipeline").toString().contains(QStringLiteral("one request")); };
+        QTRY_VERIFY(onePass());
+        const auto choose = [editor](const QString &service, const QString &model) {
+            const QVariantMap patch{{QStringLiteral("refinement"), service}, {QStringLiteral("refinementModel"), model}};
+            QVERIFY(QMetaObject::invokeMethod(editor, "edited", Q_ARG(QVariant, patch)));
+        };
+        choose(QStringLiteral("endpoint"), QStringLiteral("qwen3:8b"));
+        QTRY_VERIFY(editor->property("pipeline").toString().contains(QStringLiteral("cleaned up by qwen3:8b")));
+        QVERIFY(!onePass());
+        choose(QStringLiteral("openai"), QStringLiteral("gpt-6-luna"));
+        QTRY_VERIFY(editor->property("pipeline").toString().contains(QStringLiteral("cleaned up by GPT-6 Luna")));
+        choose(QString(), QString());
         QTRY_VERIFY(onePass());
         settings.set(QStringLiteral("refinementEnabled"), false);
         QTRY_VERIFY(!onePass());
@@ -3506,6 +3579,64 @@ private slots:
         settings.set(QStringLiteral("refinementEnabled"), true);
         QTRY_VERIFY(!editor->property("astra").toBool());
         QVERIFY(!onePass());
+    }
+
+    void cleanupRowsShowTheirOwnChoices()
+    {
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main && QTest::qWaitForWindowExposed(main));
+        setAstraSpeechAndCleanup(main, settings);
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
+        navigation->goToRow(QStringLiteral("models"), QStringLiteral("refinementServices"));
+        QQuickItem *view = nullptr;
+        QTRY_VERIFY((view = findItem(main->contentItem(), QStringLiteral("refinementView"))));
+        letSettle();
+        controller.providerAvailability()->noteSignIn(QStringLiteral("openai"), true);
+        const auto row = [view](const QString &key) { return findItem(view, QStringLiteral("modelRow_model:refinement/") + key); };
+        QQuickItem *order = findItem(view, QStringLiteral("refinementOrderRow"));
+        QQuickItem *astra = row(QStringLiteral("openai/gpt-6.3-astra"));
+        QQuickItem *luna = row(QStringLiteral("openai/gpt-6-luna"));
+        QQuickItem *local = row(QStringLiteral("local/qwen3:8b"));
+        QQuickItem *server = row(QStringLiteral("endpoint"));
+        QVERIFY(order && astra && luna && local && server);
+        QTRY_COMPARE(astra->property("action").toString(), QStringLiteral("inUse"));
+        const auto summary = [order] { return order->property("help").toString(); };
+        QVERIFY2(summary().contains(QStringLiteral("one request")), qPrintable(summary()));
+        QVERIFY(summary().contains(QStringLiteral("qwen3:8b")));
+        QQuickItem *thinking = findItem(astra, QStringLiteral("serviceEffort_openai"));
+        QQuickItem *speed = findItem(astra, QStringLiteral("serviceSpeed_openai"));
+        QVERIFY(thinking && thinking->isVisible());
+        QVERIFY(speed && !speed->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(thinking, "chosen", Q_ARG(QString, QStringLiteral("high"))));
+        QCOMPARE(controller.settings()->snapshot().refinement.services.choice(QStringLiteral("openai")).effort, QStringLiteral("high"));
+
+        QQuickItem *runner = findItem(local, QStringLiteral("serviceEffort_local"));
+        QVERIFY(runner && runner->isVisible());
+        QCOMPARE(runner->property("currentId").toString(), QStringLiteral("none"));
+        QStringList efforts;
+        for (const auto &option : runner->property("options").value<QJSValue>().toVariant().toList()) {
+            efforts.append(option.toMap().value(QStringLiteral("id")).toString());
+        }
+        QCOMPARE(efforts, (QStringList{QStringLiteral("none"), QStringLiteral("low"), QStringLiteral("medium"), QStringLiteral("high")}));
+        QVERIFY(QMetaObject::invokeMethod(runner, "chosen", Q_ARG(QString, QStringLiteral("medium"))));
+        QCOMPARE(controller.settings()->snapshot().refinement.services.choice(QStringLiteral("local")).effort, QStringLiteral("medium"));
+        QQuickItem *endpoint = findItem(server, QStringLiteral("serviceEffort_endpoint"));
+        QVERIFY(endpoint && endpoint->isVisible());
+        settings.set(QStringLiteral("refinementEndpointFormat"), QStringLiteral("anthropic"));
+        QTRY_VERIFY(!endpoint->isVisible());
+
+        QVERIFY(QMetaObject::invokeMethod(findItem(luna, QStringLiteral("modelAction")), "clicked"));
+        QTRY_COMPARE(luna->property("action").toString(), QStringLiteral("inUse"));
+        QVERIFY(!summary().contains(QStringLiteral("one request")));
+        QVERIFY(summary().contains(QStringLiteral("GPT-6 Luna")));
+        QTRY_VERIFY(!thinking->isVisible());
+        speed = findItem(luna, QStringLiteral("serviceSpeed_openai"));
+        QVERIFY(speed && speed->isVisible());
     }
 
     void chatGptSpeechAndCleanupShareOneSignIn()
@@ -5147,6 +5278,11 @@ private slots:
     {
         ApplicationController controller(true);
         QuickSettings(&controller).set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("codex")}));
+        HardwareProfile hardware;
+        hardware.accelerator = HardwareProfile::Accelerator::IntegratedGpu;
+        hardware.systemRamBytes = 16'000'000'000;
+        hardware.availableRamBytes = 12'000'000'000;
+        LocalSetupTestAccess::setHardware(*controller.localSetup(), hardware);
         TrayIcon tray(&controller);
         QuickFrontEnd ui(&controller, &tray);
         ui.showMainWindow();
@@ -5161,6 +5297,13 @@ private slots:
         QCOMPARE(bars.size(), 2);
         QCOMPARE(bars.first().toMap().value(QStringLiteral("label")).toString(), QStringLiteral("Accuracy"));
         QVERIFY(bars.first().toMap().value(QStringLiteral("value")).toDouble() > 0);
+#ifdef SPEECHER_WITH_LOCAL_SPEECH
+        QTRY_COMPARE(modelBadges(findItem(main->contentItem(), QStringLiteral("modelRow_model:speech/local/parakeet"))),
+                     (QStringList{QStringLiteral("Recommended"), QStringLiteral("Suggested for this computer")}));
+#endif
+        navigation->goToRow(QStringLiteral("models"), QStringLiteral("refinementServices"));
+        QTRY_COMPARE(modelBadges(findItem(main->contentItem(), QStringLiteral("modelRow_model:refinement/openai/gpt-6-luna"))),
+                     QStringList{QStringLiteral("Recommended")});
     }
 
     // While Clean up my words is off, Models' Cleanup view says so with a
