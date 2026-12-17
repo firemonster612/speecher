@@ -47,12 +47,12 @@ class QuickApps final : public QObject, public HostSingleton<QuickApps> {
     // also (the other launchers' names), entry (the App that already matches
     // it, or empty), type, profile }], type and profile as core resolves
     // them.
-    Q_PROPERTY(QVariantList installed READ installed NOTIFY installedChanged)
-    Q_PROPERTY(bool scanning READ scanning NOTIFY scanningChanged)
+    Q_PROPERTY(QVariantList installed MEMBER m_installedRecords NOTIFY installedChanged)
+    Q_PROPERTY(bool scanning MEMBER m_scanning NOTIFY scanningChanged)
     // The apps dictated into lately, most recent first, while History keeps
     // stats: [{ name, appId, icon, listedInstalled (installed lists it too,
     // as the same type), lastSeenMs, dictations, entry, type, profile }].
-    Q_PROPERTY(QVariantList recent READ recent NOTIFY changed)
+    Q_PROPERTY(QVariantList recent MEMBER m_recent NOTIFY changed)
     // Switch to it: "" (idle), "waiting" (counting down, then waiting for
     // another app to come to the front), "failed" (it couldn't tell which
     // app that was).
@@ -63,7 +63,7 @@ class QuickApps final : public QObject, public HostSingleton<QuickApps> {
     // type, profile, steps, keys, history, from: { profile, steps, keys,
     // history } }, each from { layer, app }: where the value came from, as
     // entries' inherited says, and the App that set it where layer is app.
-    Q_PROPERTY(QVariantMap tested READ tested NOTIFY testedChanged)
+    Q_PROPERTY(QVariantMap tested MEMBER m_tested NOTIFY testedChanged)
 
 public:
     explicit QuickApps(ApplicationController *controller, QObject *parent = nullptr);
@@ -71,12 +71,8 @@ public:
 
     QVariantList entries() const { return m_entries; }
     QVariantList types() const { return m_types; }
-    QVariantList installed() const { return m_installedRecords; }
-    bool scanning() const { return m_scanning; }
-    QVariantList recent() const { return m_recent; }
     QString capture() const;
     int captureCountdown() const { return m_capture.countdown(); }
-    QVariantMap tested() const { return m_tested; }
 
     // Scans the installed apps off the UI thread, once a session; later
     // calls do nothing.

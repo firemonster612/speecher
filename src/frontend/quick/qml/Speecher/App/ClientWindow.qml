@@ -1,8 +1,11 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Window
 import QtQuick.Effects
 import Speecher.Theme
+import Speecher.Controls
 import Speecher.Backend
+import Speecher.Wording
 
 // A window that draws its own frame, the same on every desktop: rounded
 // corners (square with Rounded corners off) and a soft shadow, a strip
@@ -95,19 +98,78 @@ Window {
             }
         }
 
-        TrafficLights {
+        // macOS's close, minimize and zoom buttons: three lights in macOS's
+        // own colours, which show what they do while the pointer is over
+        // any of them.
+        Row {
             visible: Theme.trafficLights
-            window: client
             x: Theme.trafficLightsInset
             y: (client.titleBarHeight - height) / 2
+            spacing: Theme.space2
+            HoverHandler { id: lightsHover }
+            Light { tint: "#ff5f57"; glyph: "x"; label: Words.shell.close; onClicked: client.close() }
+            Light { tint: "#febc2e"; glyph: "minus"; label: Words.shell.minimize; onClicked: client.showMinimized() }
+            Light { tint: "#28c840"; glyph: "plus"; label: Words.shell.zoom; onClicked: client.toggleMaximized() }
         }
-        WindowControls {
+        // Elsewhere minimize, maximize or restore, and close.
+        Row {
+            id: windowButtons
+            readonly property bool maximized: client.visibility === Window.Maximized
             visible: !Theme.trafficLights
-            window: client
             anchors.right: parent.right
             anchors.rightMargin: Theme.titleBarInset
             y: (client.titleBarHeight - height) / 2
+            spacing: 2
+            IconButton {
+                size: Theme.titleBarButton
+                iconName: "minus"
+                tooltip: Words.shell.minimize
+                focusPolicy: Qt.NoFocus
+                onClicked: client.showMinimized()
+            }
+            IconButton {
+                size: Theme.titleBarButton
+                iconName: windowButtons.maximized ? "copy" : "square"
+                tooltip: windowButtons.maximized ? Words.shell.restore : Words.shell.maximize
+                focusPolicy: Qt.NoFocus
+                onClicked: client.toggleMaximized()
+            }
+            IconButton {
+                size: Theme.titleBarButton
+                iconName: "x"
+                tooltip: Words.shell.close
+                focusPolicy: Qt.NoFocus
+                iconColor: hovered ? Theme.negative : Theme.textSecondary
+                onClicked: client.close()
+            }
         }
+    }
+
+    component Light: Rectangle {
+        id: light
+        required property color tint
+        required property string glyph
+        required property string label
+        signal clicked()
+
+        width: Theme.trafficLight
+        height: width
+        radius: width / 2
+        color: tap.pressed ? Qt.darker(tint, 1.2) : tint
+        border.width: 1
+        border.color: Qt.darker(tint, 1.15)
+        Accessible.role: Accessible.Button
+        Accessible.name: label
+        Accessible.onPressAction: clicked()
+
+        Icon {
+            anchors.centerIn: parent
+            visible: lightsHover.hovered
+            name: light.glyph
+            size: 8
+            color: Qt.rgba(0, 0, 0, 0.55)
+        }
+        TapHandler { id: tap; onTapped: light.clicked() }
     }
 
     // The resize grip: the shadow margin along each edge, or without one a

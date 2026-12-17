@@ -1,9 +1,9 @@
 import QtQuick
+import Speecher.Theme
 import Speecher.Controls
 import Speecher.Backend
 import Speecher.Wording
 import Speecher.App
-import "../pages/dictation"
 
 // Dictation's shortcut and what pressing it does. Where the desktop gives
 // no shortcut, the command that runs one dictation instead, and those that
@@ -16,7 +16,41 @@ StepPage {
 
     Reveal {
         open: !page.unsupported
-        ShortcutHero {}
+        // The dictation shortcut, big: where the shortcut is set. Clicking the
+        // keys records new ones. Under them, that they can be clicked, or why the
+        // last keys were refused.
+        Plate {
+            id: hero
+
+            readonly property var spec: Schema.row("globalShortcut")
+            readonly property string refused: Settings.errors.globalShortcut || ""
+
+            height: 132
+            SearchLanding { rowIds: ["globalShortcut"]; target: hero; onLanded: recorder.forceActiveFocus() }
+
+            ShortcutRecorder {
+                id: recorder
+                objectName: "dictationShortcut"
+                rowId: "globalShortcut"
+                size: "large"
+                emptyText: "Click to choose a shortcut"
+                width: Math.min(parent.width - Theme.space6 * 2, 480)
+                height: 72
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: Theme.space4
+                Accessible.name: hero.spec.label
+            }
+            MorphText {
+                objectName: "shortcutCaption"
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: recorder.bottom
+                anchors.topMargin: Theme.space3
+                width: Math.min(implicitWidth, parent.width - Theme.space6 * 2)
+                elide: Text.ElideRight
+                text: hero.refused || (recorder.keys.length > 0 && !recorder.listening ? "Click to change" : "")
+                tone: hero.refused ? "negative" : "secondary"
+            }
+        }
     }
     Reveal {
         open: !page.unsupported

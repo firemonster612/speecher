@@ -71,8 +71,29 @@ Card {
                     }
                 }
                 Txt { width: parent.width; text: root.detail; visible: text.length > 0; variant: "small"; tone: "secondary"; wrapMode: Text.WordWrap }
-                // The keyring's own reason it didn't answer.
-                ErrorDetails { text: root.service.state === "unknown" ? root.service.detail || "" : "" }
+                // The keyring's own reason it didn't answer, behind a Details
+                // link, so the card says one plain sentence.
+                Reveal {
+                    id: why
+                    property bool expanded: false
+                    open: root.service.state === "unknown" && !!root.service.detail
+                    TextLink {
+                        text: Words.details
+                        iconName: why.expanded ? "chevron-down" : "chevron-right"
+                        onActivated: why.expanded = !why.expanded
+                    }
+                    Reveal {
+                        open: why.expanded
+                        Txt {
+                            topPadding: Theme.space1
+                            width: parent.width
+                            text: root.service.detail || ""
+                            variant: "small"
+                            tone: "secondary"
+                            wrapMode: Text.Wrap
+                        }
+                    }
+                }
                 Txt { width: parent.width; text: Words.serviceUses[root.service.id] || ""; variant: "small"; tone: "tertiary"; wrapMode: Text.WordWrap }
                 Reveal {
                     open: root.service.state === "expired" && !(root.serviceId === "openai" && root.oauth)

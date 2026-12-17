@@ -50,7 +50,7 @@ public:
     static const QHash<QString, QString> &aliases();
     // The page an id stands for: itself, the page that took an old id's
     // place, or home for an id no page has.
-    Q_INVOKABLE static QString canonicalPage(const QString &pageId);
+    static QString canonicalPage(const QString &pageId);
 
     QString current() const;
     QString dialogPage() const;

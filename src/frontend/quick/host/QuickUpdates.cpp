@@ -6,6 +6,7 @@
 #include "core/ReleaseNotes.h"
 #include "core/SettingsStore.h"
 #include "dictation/DictationSession.h"
+#include "frontend/quick/host/QmlValues.h"
 #include "transcribe/FileTranscriptionSession.h"
 
 #include <QDesktopServices>
@@ -16,6 +17,26 @@ namespace speecher {
 namespace {
 
 using State = UpdateController::State;
+using RestartBlocker = UpdateController::RestartBlocker;
+
+constexpr IdPair<State> stateIds[]{
+    {State::Idle, "idle"},
+    {State::Checking, "checking"},
+    {State::CheckFailed, "checkFailed"},
+    {State::UpToDate, "upToDate"},
+    {State::UpdateAvailable, "available"},
+    {State::Downloading, "downloading"},
+    {State::ReadyToRestart, "ready"},
+    {State::RestartPending, "restartPending"},
+    {State::Restarting, "restarting"},
+    {State::Error, "error"},
+};
+constexpr IdPair<RestartBlocker> restartBlockerIds[]{
+    {RestartBlocker::Dictation, "dictation"},
+    {RestartBlocker::Recording, "recording"},
+    {RestartBlocker::FileTranscription, "transcription"},
+    {RestartBlocker::UnsavedTranscripts, "unsavedTranscripts"},
+};
 
 QVariantMap whatsNewMap(const WhatsNew &news)
 {
@@ -70,29 +91,7 @@ QString QuickUpdates::version() const
 
 QString QuickUpdates::state() const
 {
-    switch (m_updates->state()) {
-    case State::Idle:
-        return QStringLiteral("idle");
-    case State::Checking:
-        return QStringLiteral("checking");
-    case State::CheckFailed:
-        return QStringLiteral("checkFailed");
-    case State::UpToDate:
-        return QStringLiteral("upToDate");
-    case State::UpdateAvailable:
-        return QStringLiteral("available");
-    case State::Downloading:
-        return QStringLiteral("downloading");
-    case State::ReadyToRestart:
-        return QStringLiteral("ready");
-    case State::RestartPending:
-        return QStringLiteral("restartPending");
-    case State::Restarting:
-        return QStringLiteral("restarting");
-    case State::Error:
-        return QStringLiteral("error");
-    }
-    return QStringLiteral("idle");
+    return idOf(stateIds, m_updates->state());
 }
 
 QString QuickUpdates::availableVersion() const
@@ -127,19 +126,7 @@ bool QuickUpdates::stableReplacement() const
 
 QString QuickUpdates::restartBlocker() const
 {
-    switch (m_updates->restartBlocker()) {
-    case UpdateController::RestartBlocker::None:
-        break;
-    case UpdateController::RestartBlocker::Dictation:
-        return QStringLiteral("dictation");
-    case UpdateController::RestartBlocker::Recording:
-        return QStringLiteral("recording");
-    case UpdateController::RestartBlocker::FileTranscription:
-        return QStringLiteral("transcription");
-    case UpdateController::RestartBlocker::UnsavedTranscripts:
-        return QStringLiteral("unsavedTranscripts");
-    }
-    return {};
+    return idOf(restartBlockerIds, m_updates->restartBlocker());
 }
 
 QDateTime QuickUpdates::lastChecked() const

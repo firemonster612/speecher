@@ -122,11 +122,28 @@ Row {
                     color: Theme.text
                     selectedTextColor: Theme.accentText
                     selectionColor: Theme.accent
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontTranscript
+                    font: Theme.textFont("transcript", false)
                     Accessible.name: TranscribeWords.partialName
 
-                    Caret { edit: live }
+                    // The caret where the next words land, blinking slowly
+                    // while it is in a window, not on a page put away.
+                    Rectangle {
+                        id: caret
+                        // Read after layout: the end moves when the text wraps.
+                        readonly property rect end: live.contentHeight >= 0 && live.width > 0 ? live.positionToRectangle(live.length) : Qt.rect(0, 0, 0, 0)
+                        x: end.x + 2
+                        y: end.y + 1
+                        width: 2
+                        height: Math.max(0, end.height - 2)
+                        radius: 1
+                        color: Theme.accent
+                        SequentialAnimation on opacity {
+                            running: caret.Window.window !== null
+                            loops: Animation.Infinite
+                            Ease { to: 0.15; duration: Theme.ms(520); curve: Theme.breathe }
+                            Ease { to: 1; duration: Theme.ms(520); curve: Theme.breathe }
+                        }
+                    }
                 }
             }
         }

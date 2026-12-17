@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
+import QtCore
 import QtQuick
+import QtQuick.Dialogs
 import Speecher.Theme
 import Speecher.Controls
 import Speecher.Backend
@@ -60,7 +62,22 @@ Page {
     onOpened: { _land(Navigation.pendingRow); _opened = true }
     Connections { target: page.showing ? Navigation : null; function onPendingRowChanged() { page._land(Navigation.pendingRow) } }
 
-    VocabularyImport { id: importChooser }
+    // Imports from a file the desktop's chooser picks: spellings from a CSV
+    // file, or replacements and snippets from a JSON file. What came in
+    // shows as a toast, as does why a file couldn't be read or parsed.
+    FileDialog {
+        id: importChooser
+        title: Schema.vocabulary.t.importTitle
+        currentFolder: StandardPaths.writableLocation(StandardPaths.HomeLocation)
+        nameFilters: Schema.vocabulary.t.importFiles
+        onAccepted: {
+            const result = Library.importVocabulary(selectedFile)
+            if (result.error)
+                Toaster.show(Schema.vocabulary.importFailedText(result.error), { icon: "triangle-alert", tone: "negative" })
+            else
+                Toaster.show(Schema.vocabulary.importedText(result.added), { icon: "file-up" })
+        }
+    }
 
     Section {
         id: listSection

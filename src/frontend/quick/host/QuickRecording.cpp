@@ -76,20 +76,11 @@ QuickRecording::QuickRecording(ApplicationController *controller, QObject *paren
 
 QString QuickRecording::state() const
 {
-    if (m_controller->recordingStartPending()) {
-        return QStringLiteral("starting");
-    }
-    switch (m_controller->recording()->phase()) {
-    case RecordingSession::Phase::Starting:
-        return QStringLiteral("starting");
-    case RecordingSession::Phase::Recording:
-        return QStringLiteral("recording");
-    case RecordingSession::Phase::Stopping:
-        return QStringLiteral("stopping");
-    case RecordingSession::Phase::Off:
-        break;
-    }
-    return QStringLiteral("off");
+    using Phase = RecordingSession::Phase;
+    static constexpr IdPair<Phase> phaseIds[]{
+        {Phase::Off, "off"}, {Phase::Starting, "starting"}, {Phase::Recording, "recording"}, {Phase::Stopping, "stopping"}};
+    return m_controller->recordingStartPending() ? QStringLiteral("starting")
+                                                  : idOf(phaseIds, m_controller->recording()->phase());
 }
 
 QString QuickRecording::title() const

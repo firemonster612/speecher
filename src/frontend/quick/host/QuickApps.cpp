@@ -23,22 +23,13 @@ QThreadPool &scanPool()
     return pool;
 }
 
-QString layerName(AppLayer layer)
-{
-    switch (layer) {
-    case AppLayer::App:
-        return QStringLiteral("app");
-    case AppLayer::BuiltIn:
-        return QStringLiteral("builtIn");
-    case AppLayer::Terminal:
-        return QStringLiteral("terminal");
-    case AppLayer::Type:
-        return QStringLiteral("type");
-    case AppLayer::Fallback:
-        break;
-    }
-    return QStringLiteral("fallback");
-}
+constexpr IdPair<AppLayer> layerIds[]{
+    {AppLayer::App, "app"},
+    {AppLayer::BuiltIn, "builtIn"},
+    {AppLayer::Terminal, "terminal"},
+    {AppLayer::Type, "type"},
+    {AppLayer::Fallback, "fallback"},
+};
 
 // Delivery Steps as the UI reads and edits them: { insert, press, keep }.
 QVariantMap stepsRecord(const DeliverySteps &steps)
@@ -169,13 +160,13 @@ QVariantMap entryRecord(const AppEntry &app, const Target &target, const AppsSet
         {QStringLiteral("inherited"),
          QVariantMap{{QStringLiteral("type"), inherited.type},
                      {QStringLiteral("profile"), inherited.writingProfile},
-                     {QStringLiteral("profileFrom"), layerName(inherited.writingProfileFrom)},
+                     {QStringLiteral("profileFrom"), idOf(layerIds, inherited.writingProfileFrom)},
                      {QStringLiteral("steps"), ownSteps(inherited.pasting.steps)},
-                     {QStringLiteral("stepsFrom"), layerName(inherited.stepsFrom)},
+                     {QStringLiteral("stepsFrom"), idOf(layerIds, inherited.stepsFrom)},
                      {QStringLiteral("keys"), keysName(inherited.pasting.keys)},
-                     {QStringLiteral("keysFrom"), layerName(inherited.keysFrom)},
+                     {QStringLiteral("keysFrom"), idOf(layerIds, inherited.keysFrom)},
                      {QStringLiteral("history"), historyName(inherited.history)},
-                     {QStringLiteral("historyFrom"), layerName(inherited.historyFrom)}}},
+                     {QStringLiteral("historyFrom"), idOf(layerIds, inherited.historyFrom)}}},
     };
 }
 
@@ -238,7 +229,7 @@ std::optional<QList<AppMatch>> matchesFrom(const QVariantList &values)
 // the App that set it where layer is app.
 QVariantMap sourceRecord(AppLayer layer, const QString &app)
 {
-    return {{QStringLiteral("layer"), layerName(layer)}, {QStringLiteral("app"), app}};
+    return {{QStringLiteral("layer"), idOf(layerIds, layer)}, {QStringLiteral("app"), app}};
 }
 
 // An edit's text field: empty unsets it.

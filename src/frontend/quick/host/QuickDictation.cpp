@@ -19,20 +19,17 @@ constexpr int msPerSecond = 1000;
 int g_errorDismissMs = 0;
 
 // Each phase by the name QML reads.
-const struct PhaseName {
-    const char *id;
-    PopupPhase phase;
-} phaseNames[] = {
-    {"idle", PopupPhase::Idle},
-    {"starting", PopupPhase::Starting},
-    {"listening", PopupPhase::Listening},
-    {"paused", PopupPhase::Paused},
-    {"transcribing", PopupPhase::Transcribing},
-    {"refining", PopupPhase::Refining},
-    {"delivering", PopupPhase::Delivering},
-    {"delivered", PopupPhase::Delivered},
-    {"review", PopupPhase::Review},
-    {"error", PopupPhase::Error},
+constexpr IdPair<PopupPhase> phaseIds[]{
+    {PopupPhase::Idle, "idle"},
+    {PopupPhase::Starting, "starting"},
+    {PopupPhase::Listening, "listening"},
+    {PopupPhase::Paused, "paused"},
+    {PopupPhase::Transcribing, "transcribing"},
+    {PopupPhase::Refining, "refining"},
+    {PopupPhase::Delivering, "delivering"},
+    {PopupPhase::Delivered, "delivered"},
+    {PopupPhase::Review, "review"},
+    {PopupPhase::Error, "error"},
 };
 
 // The popup's phase for a session state.
@@ -52,17 +49,12 @@ PopupPhase phaseFor(DictationState state)
     return PopupPhase::Error;
 }
 
-QString outcomeName(PopupOutcome outcome)
-{
-    switch (outcome) {
-    case PopupOutcome::Inserted: return QStringLiteral("inserted");
-    case PopupOutcome::Copied: return QStringLiteral("copied");
-    case PopupOutcome::Fallback: return QStringLiteral("fallback");
-    case PopupOutcome::Cancelled: return QStringLiteral("cancelled");
-    case PopupOutcome::Error: break;
-    }
-    return {};
-}
+constexpr IdPair<PopupOutcome> outcomeIds[]{
+    {PopupOutcome::Inserted, "inserted"},
+    {PopupOutcome::Copied, "copied"},
+    {PopupOutcome::Fallback, "fallback"},
+    {PopupOutcome::Cancelled, "cancelled"},
+};
 
 // The page the popup's fix opens. A refused permission opens the page whose
 // row shows it, which opens the system's own settings where it has them:
@@ -131,11 +123,9 @@ QVariantMap keyLists(const ReviewKeys &keys)
 template <typename T>
 void QuickDictation::update(T &member, const T &value, void (QuickDictationState::*changed)())
 {
-    if (member == value) {
-        return;
+    if (assignIfChanged(member, value)) {
+        emit(this->*changed)();
     }
-    member = value;
-    emit(this->*changed)();
 }
 
 QuickDictationState::QuickDictationState(QObject *parent)
@@ -145,31 +135,24 @@ QuickDictationState::QuickDictationState(QObject *parent)
 
 QString QuickDictationState::state() const
 {
-    for (const PhaseName &name : phaseNames) {
-        if (name.phase == m_phase) {
-            return QLatin1String(name.id);
-        }
-    }
-    return {};
+    return idOf(phaseIds, m_phase);
 }
 
 void QuickDictationState::setState(const QString &name)
 {
-    const PhaseName *found = findRow(phaseNames, name);
-    if (!found) {
+    const std::optional<PopupPhase> phase = valueOf(phaseIds, name);
+    if (!phase) {
         qWarning().noquote() << "DictationState: no popup phase is called" << name;
         return;
     }
-    setPhase(found->phase);
+    setPhase(*phase);
 }
 
 void QuickDictationState::setPhase(PopupPhase phase)
 {
-    if (m_phase == phase) {
-        return;
+    if (assignIfChanged(m_phase, phase)) {
+        emit stateChanged();
     }
-    m_phase = phase;
-    emit stateChanged();
 }
 
 QuickDictation::QuickDictation(ApplicationController *controller, QObject *parent)
@@ -257,7 +240,7 @@ void QuickDictation::showReceipt(const QString &text, PopupOutcome outcome, cons
         return;
     }
     QVariantMap receipt = message(text, fix);
-    receipt.insert(QStringLiteral("outcome"), outcomeName(outcome));
+    receipt.insert(QStringLiteral("outcome"), idOf(outcomeIds, outcome));
     update(m_receipt, receipt, &QuickDictationState::receiptChanged);
     setPhase(PopupPhase::Delivered);
 }

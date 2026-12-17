@@ -27,7 +27,7 @@ class QuickRemoval final : public QObject, public HostSingleton<QuickRemoval> {
     // {files: {removed, absent, failed}, the desktop's item names;
     // steps: [{part, outcome, error}], RemovalStep's, by name;
     // settingsDeleted; programFile}.
-    Q_PROPERTY(QVariantMap report READ report NOTIFY changed)
+    Q_PROPERTY(QVariantMap report MEMBER m_report NOTIFY changed)
 
 public:
     // virtualKeyboard, which removal waits for, must outlive this.
@@ -39,7 +39,6 @@ public:
     bool available() const { return m_removal != nullptr; }
     // From start until the report, waiting for the keyboard included.
     bool running() const;
-    QVariantMap report() const { return m_report; }
 
     // Starts once a virtual keyboard operation under way ends; System starts
     // none while this runs. Once the settings are deleted, nothing saves

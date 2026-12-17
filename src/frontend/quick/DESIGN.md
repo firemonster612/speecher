@@ -16,7 +16,6 @@ data.
 | `qml/Speecher/App/pages/` | One file per page, local parts in `pages/<area>/` |
 | `qml/Speecher/Popup/` | The dictation popup |
 | `qml/Speecher/Wording/` | The UI's wording: `Schema` (pages and settings rows, from `schema/*.js`) and `Words` (shared words and the shell's) |
-| `qml/Speecher/Demo/` | `DemoVoice`: a made-up voice level for illustrations |
 | `qml/Speecher/Backend/` | `Library.qml`, the one QML type of `Speecher.Backend`, which words the C++ `LibraryLists` |
 | `host/` | The app's side (C++): `QuickFrontEnd`, which loads the windows in the daemon, `QuickPopupWindow`, which carries the popup in `PopupWindowBase`, and the real `Settings`, `Dictation`, `DictationState`, `Navigation`, `Updates`, `Transcription`, `System`, `Phone`, `Removal`, `Models`, `Insights`, `History`, `Recording`, `Accounts`, `Apps`, `Audio`, `Appearance` and `LibraryLists`; also Controls' two C++ types: `ShownOrder`, which stacks a long list's rows in the order it shows them, and `Reuse`, which sets aside and shows again a row the list reuses |
 | `assets/` | Atkinson Hyperlegible Next, the Lucide icon font (company marks, ChatGPT's, Claude's and each cloud speech service's company's, are path data in `qml/Speecher/Controls/brands.js`), and the circle-flags language flags `Flag` draws |
@@ -492,7 +491,8 @@ follows the same setting.
   tone; strong }`. Headings are bold; nothing is set in capitals or
   letter-spaced. Use a variant (`labelSmall` for buttons and chips, `code`
   for commands, `transcript` for dictated words, `lead` for a large sample)
-  or `strong` for emphasis rather than setting `font.*` in a page.
+  or `strong` for emphasis rather than setting `font.*` in a page. A
+  TextEdit, which can't be a Txt, takes `Theme.textFont(variant, strong)`.
 - Red means sound is live (the record dot, the level meter) or something
   failed. Blue pencil means you can act. Everything else is ink on paper.
 - A page is its title, a line of explanation, then Sections: a heading and
@@ -680,7 +680,7 @@ Layout:
 - The title strip is `Theme.titleBarHeight` 52. `Brand` puts the mark 12 in
   from the window's top and left and the window buttons sit 12 in from the
   top and right, in the main window and setup alike. On macOS the buttons
-  are traffic lights 20 in from the left (`TrafficLights`), and the brand
+  are traffic lights 20 in from the left (`ClientWindow`'s), and the brand
   starts after them. Framed, the sheet
   starts under the strip; split, the page's surface reaches the top and the
   strip lies over it; the 14 px shadow room around a framed window goes when it is
@@ -753,13 +753,12 @@ Layout:
   language (`ServiceOrderSection`, `SpokenLanguageSection`), Audio's
   microphone test and Input device (`MicCheck`, `MicrophoneInput`),
   Pasting's steps (`DeliverySteps`), a cleanup sample, Clean up my words
-  and the cleanup order (`RefinementSample`, `ServiceOrderSection`), and
-  the dictation shortcut with what pressing it does (`ShortcutHero`, which
-  only setup shows); Ready shows Home's `Readiness` card over the draft,
-  where a row with a step of its own goes back to that step. A step has no
-  control or wording of its own: the part lives in `pages/<area>/` (or
-  `App/` when two areas share it) and keeps its objectName, even where
-  setup is now its only user. What the steps choose waits in `Settings`'
+  and the cleanup order (`ServiceOrderSection`), and the dictation
+  shortcut, big, with what pressing it does; Ready shows Home's `Readiness` card over the draft,
+  where a row with a step of its own goes back to that step. A part a page
+  shares lives in `pages/<area>/` (or `App/` when two areas share it); the
+  cleanup sample and the big shortcut, which only setup shows, live in their
+  steps. Each keeps its objectName. What the steps choose waits in `Settings`'
   draft until Finish or Skip setup saves it, so setup, the pages and Home's
   readiness read one set of values. Speech, the microphone and a delivery
   that gets the words somewhere are needed; Finish is always there and
@@ -882,7 +881,6 @@ Choosing:
 - `OptionCards { options; currentId; activated(id) }`: a few choices as cards with help, as tall as the tallest, each with its icon if it has one, and with a `sample` (what the choice makes of the same words) under a rule if it has one, as Writing's cleanup levels do. `ChoiceCard` is its card.
 - `Chip { text; iconName; checkable }`: small choices or snippet buttons in a Flow.
 - `OrderedList { ids; options; statusOf; rowControl; rowDetail; minCount; addLabel; allAddedText; emptyText }`: an ordered list to drag, reorder, add to and remove from; `rowControl` puts a control at each row's end, such as a Fix, and `rowDetail` a line of choices under its name; `minCount` rows always stay. An option's `help` shows under it in the add choices; once every option is listed, the add row says `allAddedText` instead.
-- `EditableList { items; emptyTitle; emptyText; formOpen }`: things a person made, with edit and delete.
 
 Input:
 
@@ -900,7 +898,7 @@ Status and feedback:
 - `StatusText { text; tone; busy; indicator; maximumWidth }`: a state in words, with a dot or spinner; past `maximumWidth` it wraps, as a check's error beside its button does. `tone: "live"` is sound being heard (a pulsing red dot, the text stays secondary); `tone: "tertiary"` is a state waiting its turn.
 - `Notice { text; tone; indicator: dot|icon|none; inset; actionText }`: why something needs attention, and its fix.
 - `Badge { text; tone; dot }`: a short outlined word, for menu entries and small labels, not for every state.
-- `StatusDot { color; pulse }`, `Spinner`, `ProgressBar { value; indeterminate }`. What moves on its own, as these and `Waveform` and `Caret` do, moves only while it is in a window, so a page put away costs no frames.
+- `StatusDot { color; pulse }`, `Spinner`, `ProgressBar { value; indeterminate }`. What moves on its own, as these and `Waveform` and Transcribe's caret do, moves only while it is in a window, so a page put away costs no frames.
 - `Tip { text; detail }` for a control's tooltip, which goes when the person scrolls the page under the control, as a menu does, or `HoverTip { text; detail; shown; delay }`, which builds it the first time it shows, in a control a long list may hold many of, `PointTip { text; detail; shown; pointX; pointY }` for a chart's, both drawing `TipBody`.
 - `Toast` (one in the window) shows what `Toaster.show(...)` posts.
 - `MorphText { text; wrap; maximumLineCount; elide }`: text that animates only its changed characters, or fades when it runs over several lines.
@@ -911,7 +909,7 @@ Pictures of speech:
 - `RatingBars { bars; appearance: compact|wide }`: ratings out of ten.
 - `StepNode { number; title; detail; stage }`: one stop in a run of steps; wrappers lay them out and draw the lines.
 - `DiffText { segments; mode: marked|spoken|result }`: an edit marked like a proof; also `html(segments, mode)` for the same marks elsewhere.
-- `AppIcon { name; iconName; source }` (an installed app's icon from `image://appicon`, the initial until it loads or where there is none), `Icon { name }` (a Lucide name, or a company's mark from `brands.js`: ChatGPT's, Claude's and the cloud speech services' companies'), `BrandMark` (Speecher's own mark), `Flag { code; size }` (a language's round flag, one per code, from the bundled circle-flags SVGs, the same on every platform).
+- `AppIcon { name; iconName; source }` (an installed app's icon from `image://appicon`, the initial until it loads or where there is none), `Icon { name }` (a Lucide name, or a company's mark from `brands.js`: ChatGPT's, Claude's and the cloud speech services' companies'), `Flag { code; size }` (a language's round flag, one per code, from the bundled circle-flags SVGs, the same on every platform).
 
 Helpers:
 
@@ -921,7 +919,6 @@ Helpers:
 - `PageWatch { item; active; putAway() }`: says when Main starts to put away the page item lies on while active. A `MenuPopup` and a fix sheet close on it, so nothing stays open over the next page or opens again when the page comes back.
 - `WheelScroll { scrolled() }`: wheel and touchpad scrolling for the Flickable it is declared in, with a glide per wheel notch and a coast after a touchpad flick, which go on as far as the turn takes them while what lies above the view changes height, as a list's header easing open or shut moves the view with it. A press anywhere in the view stops either where it is and goes on to what it pressed, and while it is held the wheel leaves the view there. `scrolled()` says the person scrolled the view: the wheel, a touchpad, its scroll bar or a touch drag, and each frame of the glide or coast after, never code placing it.
 - `ScrollBar`: `T.ScrollBar.vertical` on a scrolling view. It is in view whenever the view holds more than it shows, at rest too, so a long page or list says it runs on, and it darkens under the pointer. The rows of a `Select` or `Menu` list end its `gutter` before it.
-- `Caret { edit }`: the blinking pencil caret after a TextEdit's last character, declared inside the edit.
 - `RichText.escape(s)`: text made safe to put in rich text, before adding markup.
 
 In Speecher.App, besides SchemaRow:
@@ -941,7 +938,6 @@ In Speecher.App, besides SchemaRow:
 - `AppsGroup { rowId; entries; detailOf; changeActivated() }` (pages/apps): the Apps and App Types a dialog page lists under a row's label (Pasting's apps that paste differently, Privacy & data's apps that keep less), each an `AppLinkRow` opening its row on Writing, or one quiet line and a link to Writing when there are none; `Schema.apps.typeLink` and `appLink` make its entries.
 - `ServiceStatus { role; serviceId }`: under Run with (Transcribe files and Recordings), what a service the batch runs with still needs and how to sign in, with Check again and Fix; folded away while it is ready and before the first check answers.
 - `FixSheet { openFor(role, serviceId) }`: the part of a service's panel on Models that fixes it (ChatGPT's or Claude's sign-in, This computer's part for the job, or the job's server) in a modal sheet over the page, with Open Models (Open This computer for its part), which opens the panel and leads back to setup when opened from there.
-- `ErrorDetails { text }`: a failure's own words behind a Details link, under its plain sentence.
 - `ShortcutRecorder { rowId }`: a shortcut setting's ShortcutField wired to Settings, for the shortcut rows on Shortcuts, Home's Your setup and setup's hero.
 - `Usable.usable(spec)`: whether a row can be used now, by its schema `usableWhen` (blur, accessibility, automaticDownloads, screenshotReader). SchemaRow and search both read it; a page doesn't disable a row by its own logic.
 - `CommandChip { command }`: a command in code type with a copy button.

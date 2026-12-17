@@ -1,6 +1,7 @@
 #include "frontend/quick/host/QuickRemoval.h"
 
 #include "app/VirtualKeyboardSetup.h"
+#include "frontend/quick/host/QmlValues.h"
 
 #include <QDebug>
 
@@ -10,46 +11,28 @@ namespace speecher {
 
 namespace {
 
-QString partName(RemovalStep::Part part)
-{
-    switch (part) {
-    case RemovalStep::Part::ShortcutRegistration:
-        return QStringLiteral("shortcutRegistration");
-    case RemovalStep::Part::VirtualKeyboardService:
-        return QStringLiteral("virtualKeyboardService");
-    case RemovalStep::Part::VirtualKeyboard:
-        return QStringLiteral("virtualKeyboard");
-    case RemovalStep::Part::KeyHelper:
-        return QStringLiteral("keyHelper");
-    case RemovalStep::Part::Keyring:
-        return QStringLiteral("keyring");
-    case RemovalStep::Part::Settings:
-        break;
-    }
-    return QStringLiteral("settings");
-}
+constexpr IdPair<RemovalStep::Part> partIds[]{
+    {RemovalStep::Part::ShortcutRegistration, "shortcutRegistration"},
+    {RemovalStep::Part::VirtualKeyboardService, "virtualKeyboardService"},
+    {RemovalStep::Part::VirtualKeyboard, "virtualKeyboard"},
+    {RemovalStep::Part::KeyHelper, "keyHelper"},
+    {RemovalStep::Part::Keyring, "keyring"},
+    {RemovalStep::Part::Settings, "settings"},
+};
 
-QString outcomeName(RemovalStep::Outcome outcome)
-{
-    switch (outcome) {
-    case RemovalStep::Outcome::Removed:
-        return QStringLiteral("removed");
-    case RemovalStep::Outcome::Failed:
-        return QStringLiteral("failed");
-    case RemovalStep::Outcome::KeptHidingKeys:
-        return QStringLiteral("keptHidingKeys");
-    case RemovalStep::Outcome::Kept:
-        break;
-    }
-    return QStringLiteral("kept");
-}
+constexpr IdPair<RemovalStep::Outcome> outcomeIds[]{
+    {RemovalStep::Outcome::Removed, "removed"},
+    {RemovalStep::Outcome::Failed, "failed"},
+    {RemovalStep::Outcome::KeptHidingKeys, "keptHidingKeys"},
+    {RemovalStep::Outcome::Kept, "kept"},
+};
 
 QVariantMap reportMap(const RemovalReport &report)
 {
     QVariantList steps;
     for (const RemovalStep &step : report.steps) {
-        steps.append(QVariantMap{{QStringLiteral("part"), partName(step.part)},
-                                 {QStringLiteral("outcome"), outcomeName(step.outcome)},
+        steps.append(QVariantMap{{QStringLiteral("part"), idOf(partIds, step.part)},
+                                 {QStringLiteral("outcome"), idOf(outcomeIds, step.outcome)},
                                  {QStringLiteral("error"), step.error}});
     }
     return {{QStringLiteral("files"), QVariantMap{{QStringLiteral("removed"), report.files.removed},

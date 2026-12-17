@@ -2,11 +2,9 @@ module Speecher.Controls
 singleton Toaster 1.0 Toaster.qml
 AppIcon 1.0 AppIcon.qml
 Badge 1.0 Badge.qml
-BrandMark 1.0 BrandMark.qml
 Button 1.0 Button.qml
 Card 1.0 Card.qml
 CardSlice 1.0 CardSlice.qml
-Caret 1.0 Caret.qml
 CheckBox 1.0 CheckBox.qml
 Chip 1.0 Chip.qml
 ChoiceCard 1.0 ChoiceCard.qml
@@ -16,7 +14,6 @@ DiffText 1.0 DiffText.qml
 Disclosure 1.0 Disclosure.qml
 Ease 1.0 Ease.qml
 EaseColor 1.0 EaseColor.qml
-EditableList 1.0 EditableList.qml
 EmptyState 1.0 EmptyState.qml
 OrderedList 1.0 OrderedList.qml
 Flag 1.0 Flag.qml

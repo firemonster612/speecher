@@ -34,10 +34,10 @@ class QuickRecording final : public QObject, public HostSingleton<QuickRecording
     // stopped), problem, lostAudioMs }], the microphone first.
     Q_PROPERTY(QVariantList streams READ streams NOTIFY problemsChanged)
     // { me, them }: each stream's input level, 0 to 1.
-    Q_PROPERTY(QVariantMap levels READ levels NOTIFY levelsChanged)
+    Q_PROPERTY(QVariantMap levels MEMBER m_levels NOTIFY levelsChanged)
     // The recording's lines so far, [{ atMs, speaker, text }], as it
     // started; lineAdded brings each one after.
-    Q_PROPERTY(QVariantList lines READ lines NOTIFY stateChanged)
+    Q_PROPERTY(QVariantList lines MEMBER m_lines NOTIFY stateChanged)
     // Core's words for echo that stays in the microphone, and for the lines
     // the file could not take.
     Q_PROPERTY(QString echoWarning READ echoWarning NOTIFY problemsChanged)
@@ -45,7 +45,7 @@ class QuickRecording final : public QObject, public HostSingleton<QuickRecording
     Q_PROPERTY(QString writeError READ writeError NOTIFY problemsChanged)
     // Why the last start failed, in core's words, until the next start. A
     // start cancelled while it connected leaves none.
-    Q_PROPERTY(QString problem READ problem NOTIFY problemChanged)
+    Q_PROPERTY(QString problem MEMBER m_problem NOTIFY problemChanged)
     // Why Record can't start now, in core's words (no service that can
     // record), or empty.
     Q_PROPERTY(QString refusal READ refusal NOTIFY planChanged)
@@ -58,7 +58,7 @@ class QuickRecording final : public QObject, public HostSingleton<QuickRecording
     Q_PROPERTY(QVariantMap plan READ plan NOTIFY planChanged)
     // The plan the recording running started with, which later changes
     // leave alone; empty while none runs.
-    Q_PROPERTY(QVariantMap running READ running NOTIFY stateChanged)
+    Q_PROPERTY(QVariantMap running MEMBER m_running NOTIFY stateChanged)
     // Whether this computer captures what it plays, as "them".
     Q_PROPERTY(bool canRecordCallAudio READ canRecordCallAudio CONSTANT)
     // The consent notice waits to be shown before the first recording ever.
@@ -74,15 +74,11 @@ public:
     QString path() const;
     qint64 elapsedMs() const;
     QVariantList streams() const;
-    QVariantMap levels() const { return m_levels; }
-    QVariantList lines() const { return m_lines; }
     QString echoWarning() const;
     int unwrittenLines() const;
     QString writeError() const;
-    QString problem() const { return m_problem; }
     QString refusal() const;
     QVariantMap plan() const;
-    QVariantMap running() const { return m_running; }
     bool canRecordCallAudio() const;
     bool consentNeeded() const;
     qint64 lastEntry() const;

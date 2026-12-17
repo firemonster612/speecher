@@ -48,16 +48,13 @@ function(speecher_add_qml_module target uri dir)
 endfunction()
 
 speecher_add_qml_module(speecher_quick_theme Speecher.Theme "${SPEECHER_QUICK_DIR}/qml/Speecher/Theme")
-speecher_add_qml_module(speecher_quick_demo Speecher.Demo "${SPEECHER_QUICK_DIR}/qml/Speecher/Demo")
 speecher_add_qml_module(speecher_quick_wording Speecher.Wording "${SPEECHER_QUICK_DIR}/qml/Speecher/Wording")
 # ShownOrder stacks a list's rows as it shows them, and Reuse ends the eases
 # in a row a list reuses, which only C++ can.
 speecher_add_qml_module(speecher_quick_controls Speecher.Controls "${SPEECHER_QUICK_DIR}/qml/Speecher/Controls"
   SOURCES
-    "${SPEECHER_QUICK_DIR}/host/Reuse.cpp"
-    "${SPEECHER_QUICK_DIR}/host/Reuse.h"
-    "${SPEECHER_QUICK_DIR}/host/ShownOrder.cpp"
-    "${SPEECHER_QUICK_DIR}/host/ShownOrder.h"
+    "${SPEECHER_QUICK_DIR}/host/ListViewHelpers.cpp"
+    "${SPEECHER_QUICK_DIR}/host/ListViewHelpers.h"
   LIBRARIES Qt6::Quick
 )
 target_include_directories(speecher_quick_controls PRIVATE "${SPEECHER_QUICK_DIR}/host")
@@ -142,7 +139,6 @@ set_target_properties(speecher PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 # The UI's QML module plugins, linked statically into whatever loads the UI.
 set(SPEECHER_QUICK_PLUGINS
   speecher_quick_themeplugin
-  speecher_quick_demoplugin
   speecher_quick_wordingplugin
   speecher_quick_controlsplugin
   speecher_quick_backendplugin

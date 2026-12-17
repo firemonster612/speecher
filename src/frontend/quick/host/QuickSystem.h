@@ -41,7 +41,6 @@ class QuickSystem final : public QObject, public HostSingleton<QuickSystem> {
     Q_PROPERTY(QVariantList deliverySteps READ deliverySteps NOTIFY changed)
     Q_PROPERTY(QString pastingOutcome READ pastingOutcome NOTIFY changed)
     Q_PROPERTY(bool copiesFormatted READ copiesFormatted CONSTANT)
-    Q_PROPERTY(bool waylandSession READ waylandSession CONSTANT)
     Q_PROPERTY(bool identifiesAppsWithoutAccessibility READ identifiesAppsWithoutAccessibility CONSTANT)
     Q_PROPERTY(bool hasVirtualKeyboard READ hasVirtualKeyboard CONSTANT)
     Q_PROPERTY(bool hasGlobalShortcuts READ hasGlobalShortcuts NOTIFY changed)
@@ -111,8 +110,6 @@ public:
     // session without Speecher's clipboard helper, where wl-copy copies
     // plain text only.
     bool copiesFormatted() const;
-    // Whether this is a Wayland session, whose clipboard takes helpers.
-    bool waylandSession() const;
     // Whether Speecher can tell which app is in front without accessibility,
     // if not always how to treat it: from the system on macOS and Windows,
     // from KWin on Plasma. Elsewhere on Linux it has no way to.

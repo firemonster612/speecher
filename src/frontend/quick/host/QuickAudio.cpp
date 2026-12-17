@@ -3,6 +3,7 @@
 #include "app/ApplicationController.h"
 #include "app/PlatformComposition.h"
 #include "core/SettingsStore.h"
+#include "frontend/quick/host/QmlValues.h"
 
 #include <QMediaDevices>
 
@@ -144,11 +145,9 @@ void QuickAudio::keepTestRunningSoon()
 
 void QuickAudio::setLevel(qreal level)
 {
-    if (m_level == level) {
-        return;
+    if (assignIfChanged(m_level, level)) {
+        emit levelChanged();
     }
-    m_level = level;
-    emit levelChanged();
 }
 
 } // namespace speecher
