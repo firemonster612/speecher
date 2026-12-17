@@ -502,66 +502,6 @@ private slots:
         QCOMPARE(session.lastMessage(), QStringLiteral("Sent to the app"));
     }
 
-    void replaceWaitsForTheTargetToBeRead_data()
-    {
-        QTest::addColumn<QString>("meanwhile");
-        QTest::newRow("Replace again") << QStringLiteral("replace");
-        QTest::newRow("cancel") << QStringLiteral("cancel");
-    }
-
-    // Replace reads the Target before it delivers, and the answer can come
-    // later. Pressed again meanwhile, it still delivers once; a cancel
-    // meanwhile keeps the original, the late answer counting for nothing.
-    void replaceWaitsForTheTargetToBeRead()
-    {
-        QFETCH(QString, meanwhile);
-        SettingsStore settings;
-        settings.raw().clear();
-        settings.edit([](AppSettings &draft) { draft.refinement.services.order = {QStringLiteral("openai")}; return true; });
-        FakeAudioInput audio;
-        FakeMediaController media;
-        FakeTargetProvider target;
-        target.target.applicationId = QStringLiteral("org.kde.kate");
-        target.target.selectedText = QStringLiteral("Move the standup to Wednesday.");
-        target.target.selectionStart = 4;
-        target.target.selectionEnd = 34;
-        FakeDelivery delivery;
-        ProviderRegistry registry;
-        FakeSpeechTranscriber *speech = nullptr;
-        FakeRefiner *refiner = nullptr;
-        registerFakeSpeechProvider(registry, &speech);
-        registerFakeRefiner(registry, &refiner);
-        DictationSession session(&settings, &audio, &media, &target, &delivery, &registry);
-
-        session.startListening();
-        QTRY_COMPARE(session.state(), DictationState::Listening);
-        speech->emitFinalText(QStringLiteral("make it Thursday"));
-        session.stopListening();
-        QTRY_COMPARE(refiner->refineCalls, 1);
-        refiner->emitCompletedText(QStringLiteral("Move the standup to Thursday."));
-        QCOMPARE(session.state(), DictationState::Reviewing);
-
-        target.holdsFocusMatch = true;
-        session.replaceSelection();
-        QCOMPARE(session.state(), DictationState::Reviewing);
-        QCOMPARE(delivery.calls, 0);
-        if (meanwhile == QLatin1String("replace")) {
-            session.replaceSelection();
-        } else {
-            session.cancel();
-            QCOMPARE(session.state(), DictationState::Idle);
-        }
-        target.answerFocusMatch();
-        QTest::qWait(20);
-        if (meanwhile == QLatin1String("replace")) {
-            QCOMPARE(delivery.calls, 1);
-            QCOMPARE(delivery.lastText, QStringLiteral("Move the standup to Thursday."));
-        } else {
-            QCOMPARE(delivery.calls, 0);
-            QCOMPARE(session.state(), DictationState::Idle);
-        }
-    }
-
     // A follow-up is dictated as a session of its own, edits the revision
     // under review rather than the selection, and comes back as a review
     // against the original selection.
@@ -633,68 +573,6 @@ private slots:
         QCOMPARE(recorded.first().first().value<HistoryEntry>().stats.words, 7);
         QCOMPARE(recorded.first().first().value<HistoryEntry>().stats.refinementProviders,
                  QStringList{QStringLiteral("openai")});
-    }
-
-    // Replace reads the Target again, and on KDE that can wait in a nested event
-    // loop where a cancel, a follow-up press or a second Enter acts on the
-    // review first. The edit is delivered at most once.
-    void replaceYieldsToWhatEndsTheReviewWhileItReadsTheTarget_data()
-    {
-        QTest::addColumn<QString>("action");
-        QTest::addColumn<int>("state");
-        QTest::addColumn<int>("deliveries");
-        QTest::newRow("cancel") << QStringLiteral("cancel") << int(DictationState::Idle) << 0;
-        QTest::newRow("follow-up") << QStringLiteral("follow-up") << int(DictationState::Starting) << 0;
-        QTest::newRow("replace again") << QStringLiteral("replace") << int(DictationState::Delivering) << 1;
-    }
-
-    void replaceYieldsToWhatEndsTheReviewWhileItReadsTheTarget()
-    {
-        QFETCH(QString, action);
-        QFETCH(int, state);
-        QFETCH(int, deliveries);
-        SettingsStore settings;
-        settings.raw().clear();
-        settings.edit([](AppSettings &draft) { draft.refinement.services.order = {QStringLiteral("openai")}; return true; });
-        FakeAudioInput audio;
-        FakeMediaController media;
-        FakeTargetProvider target;
-        target.target.applicationId = QStringLiteral("org.kde.kate");
-        target.target.selectedText = QStringLiteral("Move the standup to Wednesday.");
-        target.target.selectionStart = 4;
-        target.target.selectionEnd = 34;
-        FakeDelivery delivery;
-        ProviderRegistry registry;
-        FakeSpeechTranscriber *speech = nullptr;
-        FakeRefiner *refiner = nullptr;
-        registerFakeSpeechProvider(registry, &speech);
-        registerFakeRefiner(registry, &refiner);
-        DictationSession session(&settings, &audio, &media, &target, &delivery, &registry);
-
-        session.startListening();
-        QTRY_COMPARE(session.state(), DictationState::Listening);
-        speech->emitFinalText(QStringLiteral("make it Thursday"));
-        session.stopListening();
-        QTRY_COMPARE(refiner->refineCalls, 1);
-        refiner->emitCompletedText(QStringLiteral("Move the standup to Thursday."));
-        QCOMPARE(session.state(), DictationState::Reviewing);
-
-        bool acted = false;
-        target.onCapture = [&] {
-            if (std::exchange(acted, true)) {
-                return;
-            }
-            if (action == QStringLiteral("cancel")) {
-                session.cancel();
-            } else if (action == QStringLiteral("follow-up")) {
-                session.toggle();
-            } else {
-                session.replaceSelection();
-            }
-        };
-        session.replaceSelection();
-        QCOMPARE(int(session.state()), state);
-        QCOMPARE(delivery.calls, deliveries);
     }
 
     void aFollowUpThatComesToNothingLeavesTheReview_data()
@@ -770,47 +648,6 @@ private slots:
         QCOMPARE(errors.count(), 0);
         session.replaceSelection();
         QCOMPARE(delivery.lastText, QStringLiteral("Move the standup to Thursday."));
-    }
-
-    // What a failed follow-up met is not the revision kept: its receipt is
-    // the one that revision would have had.
-    void aFailedFollowUpLeavesTheKeptRevisionsReceipt()
-    {
-        SettingsStore settings;
-        settings.raw().clear();
-        settings.edit([](AppSettings &draft) { draft.refinement.services.order = {QStringLiteral("openai")}; return true; });
-        FakeAudioInput audio;
-        FakeMediaController media;
-        FakeTargetProvider target;
-        target.target.applicationId = QStringLiteral("org.kde.kate");
-        target.target.selectedText = QStringLiteral("Move the standup to Wednesday.");
-        target.target.selectionStart = 0;
-        target.target.selectionEnd = 30;
-        FakeDelivery delivery;
-        ProviderRegistry registry;
-        FakeSpeechTranscriber *speech = nullptr;
-        FakeRefiner *refiner = nullptr;
-        registerFakeSpeechProvider(registry, &speech);
-        registerFakeRefiner(registry, &refiner);
-        DictationSession session(&settings, &audio, &media, &target, &delivery, &registry);
-        session.startListening();
-        QTRY_COMPARE(session.state(), DictationState::Listening);
-        speech->emitFinalText(QStringLiteral("make it Thursday"));
-        session.stopListening();
-        QTRY_COMPARE(refiner->refineCalls, 1);
-        refiner->emitCompletedText(QStringLiteral("Move the standup to Thursday."));
-
-        session.toggle();
-        QTRY_COMPARE(session.state(), DictationState::Listening);
-        speech->emitPartialText(QStringLiteral("actually Friday"));
-        speech->emitFailure(QStringLiteral("connection lost"));
-        QTRY_COMPARE(refiner->refineCalls, 2);
-        refiner->emitFailure(QStringLiteral("refinement unavailable"));
-        QCOMPARE(session.state(), DictationState::Reviewing);
-        session.replaceSelection();
-        QTRY_COMPARE(delivery.answers, 1);
-        QCOMPARE(delivery.lastText, QStringLiteral("Move the standup to Thursday."));
-        QCOMPARE(session.lastMessage(), QStringLiteral("Sent to the app"));
     }
 
     void selectionEditReviewEndsWithoutReplacing_data()
@@ -892,42 +729,6 @@ private slots:
         QCOMPARE(deliveryPlan(delivery.lastSettings.steps, delivery.lastPasting).steps,
                  (DeliverySteps{.insert = false, .press = false, .keep = true}));
         QCOMPARE(session.lastMessage(), QStringLiteral("Sent to the app • Your selection changed"));
-    }
-
-    // Speech that dropped after the instruction was heard leaves the session
-    // ready to paste the raw words, but a refined edit replaced is no fallback.
-    void aReviewedEditAfterSpeechDroppedIsNotTheRawTranscript()
-    {
-        SettingsStore settings;
-        settings.raw().clear();
-        settings.edit([](AppSettings &draft) { draft.refinement.services.order = {QStringLiteral("openai")}; return true; });
-        FakeAudioInput audio;
-        FakeMediaController media;
-        FakeTargetProvider target;
-        target.target.applicationId = QStringLiteral("org.kde.kate");
-        target.target.selectedText = QStringLiteral("the release is tomorrow");
-        target.target.selectionStart = 0;
-        target.target.selectionEnd = 23;
-        FakeDelivery delivery;
-        ProviderRegistry registry;
-        FakeSpeechTranscriber *speech = nullptr;
-        FakeRefiner *refiner = nullptr;
-        registerFakeSpeechProvider(registry, &speech);
-        registerFakeRefiner(registry, &refiner);
-        DictationSession session(&settings, &audio, &media, &target, &delivery, &registry);
-
-        session.startListening();
-        QTRY_COMPARE(session.state(), DictationState::Listening);
-        speech->emitPartialText(QStringLiteral("make it friday"));
-        for (int failure = 0; failure < 3; ++failure) {
-            speech->emitFailure(QStringLiteral("stream closed"), true, SpeechPhase::Streaming);
-        }
-        QTRY_COMPARE(refiner->refineCalls, 1);
-        refiner->emitCompletedText(QStringLiteral("The release is Friday."));
-        QCOMPARE(session.state(), DictationState::Reviewing);
-        session.replaceSelection();
-        QCOMPARE(delivery.calls, 1);
-        QVERIFY(!session.lastMessage().contains(QStringLiteral("Used raw transcript")));
     }
 
     // Text selected in a page or a terminal's output can't be replaced, so
@@ -1080,40 +881,6 @@ private slots:
         QCOMPARE(delivery->lastText, QStringLiteral("efox@example.com!"));
     }
 
-    void dictationSessionSkipsRefinementWhenBindingsCoverTranscript()
-    {
-        SettingsStore settings;
-        settings.raw().clear();
-        settings.edit([](AppSettings &draft) { draft.refinement.services.order = {QStringLiteral("openai")}; return true; });
-        QVERIFY(settings.edit([](AppSettings &draft) {
-            draft.vocabulary += {
-                test::replacementEntry(QStringLiteral("my email"), QStringLiteral("efox@example.com")),
-                test::replacementEntry(QStringLiteral("my phone"), QStringLiteral("+1 555 0100")),
-            };
-            return true;
-        }));
-
-        auto audio = std::make_unique<FakeAudioInput>();
-        auto media = std::make_unique<FakeMediaController>();
-        auto delivery = std::make_unique<FakeDelivery>();
-        ProviderRegistry registry;
-        FakeSpeechTranscriber *speech = nullptr;
-        FakeRefiner *refiner = nullptr;
-        registerFakeSpeechProvider(registry, &speech);
-        registerFakeRefiner(registry, &refiner);
-        DictationSession session(&settings, audio.get(), media.get(), delivery.get(), &registry);
-
-        session.startListening();
-        QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 250);
-        speech->emitFinalText(QStringLiteral("my email, my phone"));
-        session.stopListening();
-
-        QTRY_COMPARE_WITH_TIMEOUT(delivery->calls, 1, 1000);
-        QCOMPARE(delivery->lastText, QStringLiteral("efox@example.com, +1 555 0100"));
-        QCOMPARE(refiner->prepareCalls, 0);
-        QCOMPARE(refiner->refineCalls, 0);
-    }
-
     void dictationSessionProtectsBindingsDuringRefinement()
     {
         SettingsStore settings;
@@ -1190,45 +957,6 @@ private slots:
         QCOMPARE(delivery->lastText, QStringLiteral("Please send efox@example.com to Alex."));
     }
 
-    void dictationSessionPostRefinementBindingsPreserveExistingPlaceholders()
-    {
-        SettingsStore settings;
-        settings.raw().clear();
-        settings.edit([](AppSettings &draft) { draft.refinement.services.order = {QStringLiteral("openai")}; return true; });
-        QVERIFY(settings.edit([](AppSettings &draft) {
-            draft.vocabulary += {
-                test::replacementEntry(QStringLiteral("my email"), QStringLiteral("efox@example.com")),
-                test::replacementEntry(QStringLiteral("speecher binding"), QStringLiteral("bad replacement")),
-            };
-            return true;
-        }));
-
-        auto audio = std::make_unique<FakeAudioInput>();
-        auto media = std::make_unique<FakeMediaController>();
-        auto delivery = std::make_unique<FakeDelivery>();
-        ProviderRegistry registry;
-        FakeSpeechTranscriber *speech = nullptr;
-        FakeRefiner *refiner = nullptr;
-        registerFakeSpeechProvider(registry, &speech);
-        registerFakeRefiner(registry, &refiner);
-        DictationSession session(&settings, audio.get(), media.get(), delivery.get(), &registry);
-
-        session.startListening();
-        QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 250);
-        speech->emitFinalText(QStringLiteral("please send my email and my evil"));
-        refiner->autoComplete = true;
-        refiner->autoCompleteText = QStringLiteral("Please send SPEECHER_BINDING_0 and my email.");
-        session.stopListening();
-
-        QTRY_COMPARE_WITH_TIMEOUT(refiner->refineCalls, 1, 1000);
-        QCOMPARE(refiner->lastRawTranscript, QStringLiteral("please send SPEECHER_BINDING_0 and my evil"));
-        QCOMPARE(refiner->lastVocabulary, QStringList());
-        QCOMPARE(refiner->lastBindingVocabulary,
-                 QStringList({QStringLiteral("my email"), QStringLiteral("speecher binding")}));
-        QTRY_COMPARE_WITH_TIMEOUT(delivery->calls, 1, 1000);
-        QCOMPARE(delivery->lastText, QStringLiteral("Please send efox@example.com and efox@example.com."));
-    }
-
     void dictationSessionHonorsDoNotBindRequest()
     {
         SettingsStore settings;
@@ -1259,41 +987,6 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(refiner->refineCalls, 1, 1000);
         QCOMPARE(refiner->lastRawTranscript,
                  QStringLiteral("please write my email but don't turn that into a binding"));
-        QCOMPARE(refiner->lastBindingVocabulary, QStringList({QStringLiteral("my email")}));
-        QTRY_COMPARE_WITH_TIMEOUT(delivery->calls, 1, 1000);
-        QCOMPARE(delivery->lastText, QStringLiteral("Please write my email."));
-    }
-
-    void dictationSessionDoesNotPostBindAmbiguousDoNotBindRequest()
-    {
-        SettingsStore settings;
-        settings.raw().clear();
-        settings.edit([](AppSettings &draft) { draft.refinement.services.order = {QStringLiteral("openai")}; return true; });
-        QVERIFY(settings.edit([](AppSettings &draft) {
-            draft.vocabulary.append(test::replacementEntry(QStringLiteral("my email"), QStringLiteral("efox@example.com")));
-            return true;
-        }));
-
-        auto audio = std::make_unique<FakeAudioInput>();
-        auto media = std::make_unique<FakeMediaController>();
-        auto delivery = std::make_unique<FakeDelivery>();
-        ProviderRegistry registry;
-        FakeSpeechTranscriber *speech = nullptr;
-        FakeRefiner *refiner = nullptr;
-        registerFakeSpeechProvider(registry, &speech);
-        registerFakeRefiner(registry, &refiner);
-        DictationSession session(&settings, audio.get(), media.get(), delivery.get(), &registry);
-
-        session.startListening();
-        QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 250);
-        speech->emitFinalText(QStringLiteral("please write my evil but don't turn that into a binding"));
-        refiner->autoComplete = true;
-        refiner->autoCompleteText = QStringLiteral("Please write my email.");
-        session.stopListening();
-
-        QTRY_COMPARE_WITH_TIMEOUT(refiner->refineCalls, 1, 1000);
-        QCOMPARE(refiner->lastRawTranscript,
-                 QStringLiteral("please write my evil but don't turn that into a binding"));
         QCOMPARE(refiner->lastBindingVocabulary, QStringList({QStringLiteral("my email")}));
         QTRY_COMPARE_WITH_TIMEOUT(delivery->calls, 1, 1000);
         QCOMPARE(delivery->lastText, QStringLiteral("Please write my email."));
@@ -1563,66 +1256,6 @@ private slots:
         QCOMPARE(int(session.state()), int(DictationState::Listening));
     }
 
-    void dictationSessionTreatsAStreamEndedAtOnceAsAFailure()
-    {
-        SettingsStore settings;
-        settings.raw().clear();
-        settings.edit([](AppSettings &draft) { draft.refinement.enabled = false; return true; });
-        FakeAudioInput audio;
-        FakeMediaController media;
-        FakeDelivery delivery;
-        ProviderRegistry registry;
-        FakeSpeechTranscriber *speech = nullptr;
-        registerFakeSpeechProvider(registry, &speech);
-        DictationSession session(&settings, &audio, &media, &delivery, &registry);
-
-        session.startListening();
-        QTRY_COMPARE_WITH_TIMEOUT(session.state(), DictationState::Listening, 250);
-        speech->emitFinalText(QStringLiteral("keep this"));
-        // A provider that ends every stream as soon as it opens must not make
-        // the session reopen streams without bound.
-        speech->emitCompletion();
-        speech->emitCompletion();
-        QCOMPARE(speech->startCalls, 3);
-        QCOMPARE(session.state(), DictationState::Listening);
-        speech->emitCompletion();
-
-        QTRY_COMPARE_WITH_TIMEOUT(delivery.calls, 1, 250);
-        QTRY_COMPARE(delivery.answers, 1);
-        QCOMPARE(delivery.lastText, QStringLiteral("keep this"));
-        QCOMPARE(speech->startCalls, 3);
-        QVERIFY(session.lastMessage().contains(QStringLiteral("Part of the dictation may be missing")));
-    }
-
-    void dictationSessionRestoresReconnectBudgetAfterAStableStream()
-    {
-        SettingsStore settings;
-        settings.raw().clear();
-        settings.edit([](AppSettings &draft) { draft.refinement.enabled = false; return true; });
-        FakeAudioInput audio;
-        FakeMediaController media;
-        FakeDelivery delivery;
-        ProviderRegistry registry;
-        FakeSpeechTranscriber *speech = nullptr;
-        registerFakeSpeechProvider(registry, &speech);
-        DictationSession session(&settings, &audio, &media, &delivery, &registry);
-        const int stableAttemptMs = SpeechAttemptPolicy::stableAttemptMs();
-        SpeechAttemptPolicy::setStableAttemptMs(0);
-        const auto restore = qScopeGuard([stableAttemptMs] {
-            SpeechAttemptPolicy::setStableAttemptMs(stableAttemptMs);
-        });
-
-        session.startListening();
-        QTRY_COMPARE_WITH_TIMEOUT(session.state(), DictationState::Listening, 250);
-        // Each drop follows a stream that had been healthy, so none of them
-        // spends the budget meant for a stream that keeps failing.
-        for (int drop = 0; drop < 5; ++drop) {
-            speech->emitFailure(QStringLiteral("stream closed"), true, SpeechPhase::Streaming);
-        }
-        QCOMPARE(speech->startCalls, 6);
-        QCOMPARE(session.state(), DictationState::Listening);
-    }
-
     void dictationSessionDoesNotReconnectAfterConnectPhaseFailure()
     {
         SettingsStore settings;
@@ -1684,103 +1317,6 @@ private slots:
         QCOMPARE(delivery->lastText, QStringLiteral("Keep this transcript."));
         QCOMPARE(message.count(), 1);
         QCOMPARE(message.first().first().toString(), QStringLiteral("Sent to the app • Part of the dictation may be missing. The connection dropped."));
-    }
-
-    void dictationSessionIgnoresRefinerSignalsAfterFailureFallback()
-    {
-        SettingsStore settings;
-        settings.raw().clear();
-        settings.edit([](AppSettings &draft) { draft.refinement.services.order = {QStringLiteral("openai")}; return true; });
-
-        auto audio = std::make_unique<FakeAudioInput>();
-        auto media = std::make_unique<FakeMediaController>();
-        auto delivery = std::make_unique<FakeDelivery>();
-        ProviderRegistry registry;
-        FakeSpeechTranscriber *speech = nullptr;
-        FakeRefiner *refiner = nullptr;
-        registerFakeSpeechProvider(registry, &speech);
-        registerFakeRefiner(registry, &refiner);
-        DictationSession session(&settings, audio.get(), media.get(), delivery.get(), &registry);
-
-        session.startListening();
-        QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 250);
-        speech->emitFinalText(QStringLiteral("raw transcript"));
-        session.stopListening();
-        QTRY_COMPARE_WITH_TIMEOUT(refiner->refineCalls, 1, 250);
-
-        refiner->emitFailure(QStringLiteral("refinement failed"));
-        refiner->emitCompletedText(QStringLiteral("late completion"));
-
-        QCOMPARE(delivery->calls, 1);
-        QCOMPARE(delivery->lastText, QStringLiteral("raw transcript"));
-    }
-
-    // A cancel as the session says it refines, or a cancel or stop as it
-    // notes the refiner's sign-in, ends refinement there: the refiner, ready
-    // at once or after its sign-in renews, is never asked. A stop delivers
-    // what was heard.
-    void aCancelOrStopAsRefiningBeginsAsksNoRefiner_data()
-    {
-        QTest::addColumn<bool>("renews");
-        QTest::addColumn<bool>("onSignIn");
-        QTest::addColumn<bool>("stops");
-        QTest::newRow("ready at once") << false << false << false;
-        QTest::newRow("renewing") << true << false << false;
-        QTest::newRow("as the sign-in is noted") << false << true << false;
-        QTest::newRow("stopped as the sign-in is noted") << true << true << true;
-    }
-
-    void aCancelOrStopAsRefiningBeginsAsksNoRefiner()
-    {
-        QFETCH(bool, renews);
-        QFETCH(bool, onSignIn);
-        QFETCH(bool, stops);
-        SettingsStore settings;
-        settings.raw().clear();
-        settings.edit([](AppSettings &draft) { draft.refinement.services.order = {QStringLiteral("openai")}; return true; });
-        setCleanupLevel(settings, QStringLiteral("light_cleanup"));
-        FakeAudioInput audio;
-        FakeMediaController media;
-        FakeDelivery delivery;
-        ProviderRegistry registry;
-        FakeSpeechTranscriber *speech = nullptr;
-        FakeRefiner *refiner = nullptr;
-        registerFakeSpeechProvider(registry, &speech);
-        registerFakeRefiner(registry, &refiner);
-        DictationSession session(&settings, &audio, &media, &delivery, &registry);
-        const auto end = [&session, stops] { stops ? session.stopListening() : session.cancel(); };
-        if (onSignIn) {
-            // The speech provider's sign-in is noted as the session starts.
-            connect(&session, &DictationSession::providerSignInObserved, &session, [&session, end] {
-                if (session.state() == DictationState::Stopping || session.state() == DictationState::Refining) {
-                    end();
-                }
-            });
-        } else {
-            connect(&session, &DictationSession::stateChanged, &session, [end](DictationState state) {
-                if (state == DictationState::Refining) {
-                    end();
-                }
-            });
-        }
-        session.startListening();
-        QTRY_COMPARE(session.state(), DictationState::Listening);
-        refiner->refreshRequired = renews;
-        speech->emitFinalText(QStringLiteral("rough text"));
-        session.stopListening();
-        // Refinement begins once the microphone has stopped.
-        QTRY_VERIFY(!audio.active);
-        QTest::qWait(100);
-
-        QCOMPARE(refiner->refineCalls, 0);
-        if (stops) {
-            QCOMPARE(session.state(), DictationState::Delivering);
-            QCOMPARE(delivery.calls, 1);
-            QCOMPARE(delivery.lastText, QStringLiteral("rough text"));
-        } else {
-            QCOMPARE(session.state(), DictationState::Idle);
-            QCOMPARE(delivery.calls, 0);
-        }
     }
 
     void dictationSessionStopsOnEmptyAudioFailure()

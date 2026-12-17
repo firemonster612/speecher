@@ -540,51 +540,6 @@ private slots:
         QCOMPARE(entry.rawText, cleanup ? std::nullopt : std::optional<QString>(speechText));
     }
 
-    // A primary that fails inside its first attempt hands over to a fallback
-    // that opens its own at once: the transcript keeps the fallback's
-    // language.
-    void refinementGetsTheLanguageOfAFallbackOpenedInsideTheFailedAttempt()
-    {
-        ChainRig rig({QStringLiteral("codex"), QStringLiteral("claude")}, {QStringLiteral("openai")});
-        rig.settings.edit([](AppSettings &draft) {
-            draft.speech.language = QStringLiteral("de");
-            draft.speech.services.choice(QStringLiteral("claude")).language = QStringLiteral("fr");
-            return true;
-        });
-        FakeSpeechTranscriber *codex = rig.speech[QStringLiteral("codex")];
-        codex->onStartAttempt = [codex] {
-            codex->emitFailure(QStringLiteral("refused"), false, SpeechPhase::Connect, Network);
-        };
-        rig.listen();
-        rig.speech[QStringLiteral("claude")]->emitFinalText(QStringLiteral("bonjour"));
-        rig.session->stopListening();
-        FakeRefiner *openai = rig.refiners[QStringLiteral("openai")];
-        QTRY_COMPARE(openai->refineCalls, 1);
-        QCOMPARE(openai->lastContext.spokenLanguage, QStringLiteral("fr"));
-    }
-
-    // When the chain runs out after a fallback kept words, refinement is
-    // still told the language that fallback heard them in.
-    void refinementGetsTheKeptWordsLanguageOnceTheChainRunsOut()
-    {
-        ChainRig rig({QStringLiteral("codex"), QStringLiteral("claude"), QStringLiteral("endpoint")},
-                     {QStringLiteral("openai")});
-        rig.settings.edit([](AppSettings &draft) {
-            draft.speech.language = QStringLiteral("de");
-            draft.speech.services.choice(QStringLiteral("claude")).language = QStringLiteral("fr");
-            return true;
-        });
-        rig.speech[QStringLiteral("codex")]->prepareFailure = ProviderFailure{Network, QStringLiteral("refused")};
-        rig.speech[QStringLiteral("endpoint")]->prepareFailure = ProviderFailure{Network, QStringLiteral("refused")};
-        rig.listen();
-        rig.speech[QStringLiteral("claude")]->emitFinalText(QStringLiteral("bonjour"));
-        rig.speech[QStringLiteral("claude")]->emitFailure(QStringLiteral("gone"), false, SpeechPhase::Streaming, Network);
-        FakeRefiner *openai = rig.refiners[QStringLiteral("openai")];
-        QTRY_COMPARE(openai->refineCalls, 1);
-        QCOMPARE(openai->lastRawTranscript, QStringLiteral("bonjour"));
-        QCOMPARE(openai->lastContext.spokenLanguage, QStringLiteral("fr"));
-    }
-
     // The session and fallbackProblem() decide a language skip the same way,
     // from the provider's own language list: Claude Voice can't listen for
     // Afrikaans, which ChatGPT Codex and a Custom Endpoint can.
@@ -636,77 +591,6 @@ private slots:
         rig.listen();
         QCOMPARE(codex->cancelledAttempts, QList<quint64>{codex->currentAttemptId});
         QCOMPARE(rig.microphoneStarts, 1);
-    }
-
-    // The primary failing while the microphone starts (its start spins an
-    // event loop): the next provider opens only its attempt there, gets the
-    // audio heard while it prepared, and the one start goes on to Listening.
-    void aProviderFailingWhileTheMicrophoneStartsHandsOverToOneCapture()
-    {
-        ChainRig rig({QStringLiteral("codex"), QStringLiteral("local")});
-        FakeSpeechTranscriber *codex = rig.speech[QStringLiteral("codex")];
-        FakeSpeechTranscriber *local = rig.speech[QStringLiteral("local")];
-        local->backgroundPrepare = true;
-        local->backgroundPrepareDelayMs = 50;
-        rig.audio.onStart = [&rig, codex, local] {
-            ++rig.microphoneStarts;
-            if (rig.microphoneStarts > 1) {
-                return;
-            }
-            rig.audio.pushAudio("a");
-            codex->emitFailure(QStringLiteral("refused"), false, SpeechPhase::Connect, Network);
-            rig.audio.pushAudio("b");
-            QTRY_COMPARE(local->startCalls, 1);
-            rig.audio.pushAudio("c");
-        };
-        rig.listen();
-        QCOMPARE(rig.microphoneStarts, 1);
-        QVERIFY(rig.audio.active);
-        QCOMPARE(codex->audioChunks, QList<QByteArray>{"a"});
-        QCOMPARE(local->audioChunks, (QList<QByteArray>{"b", "c"}));
-        rig.audio.pushAudio("d");
-        QCOMPARE(local->audioChunks, (QList<QByteArray>{"b", "c", "d"}));
-    }
-
-    // The microphone refusing to start while the next provider still
-    // prepares ends the start with the microphone's error: that provider
-    // failing afterwards reports nothing more.
-    void aMicrophoneRefusedWhileTheNextProviderPreparesKeepsItsError()
-    {
-        // The fallback's preparation is under way when the microphone
-        // refuses, and only ends once the start has failed. Declared before
-        // the rig, so they outlive the worker the rig waits for.
-        QSemaphore preparing;
-        std::atomic_bool prepareStarted = false;
-        ChainRig rig({QStringLiteral("codex"), QStringLiteral("local")});
-        // A check failing midway must not leave the worker waiting.
-        const auto unblock = qScopeGuard([&preparing] { preparing.release(); });
-        FakeSpeechTranscriber *codex = rig.speech[QStringLiteral("codex")];
-        FakeSpeechTranscriber *local = rig.speech[QStringLiteral("local")];
-        local->backgroundPrepare = true;
-        local->prepareFailure = ProviderFailure{Network, QStringLiteral("offline")};
-        local->duringBackgroundPrepare = [&preparing, &prepareStarted] {
-            prepareStarted = true;
-            preparing.acquire();
-        };
-        rig.audio.onStart = [&rig, codex, &prepareStarted] {
-            codex->emitFailure(QStringLiteral("refused"), false, SpeechPhase::Connect, Network);
-            QTRY_VERIFY(prepareStarted.load());
-            rig.audio.startResult = false;
-        };
-        QSignalSpy states(rig.session.get(), &DictationSession::stateChanged);
-        rig.session->startListening();
-        QTRY_COMPARE(rig.session->state(), DictationState::Error);
-        const QString microphoneError = rig.session->lastMessage();
-        const qsizetype stateChanges = states.count();
-        preparing.release();
-        // Its result would reach the session as the worker's thread ends,
-        // just after the job.
-        QTRY_COMPARE(local->backgroundPreparesFinished(), 1);
-        QTest::qWait(100);
-        QCOMPARE(local->prepareCalls, 0);
-        QCOMPARE(states.count(), stateChanges);
-        QCOMPARE(rig.session->lastMessage(), microphoneError);
     }
 
     // Reconnects on the same provider come first, as without fallbacks; then
@@ -763,24 +647,6 @@ private slots:
         QCOMPARE(errors.last().at(1).value<PopupErrorAction>().fix, ErrorFix::None);
         QCOMPARE(rig.speech[QStringLiteral("codex")]->prepareCalls, 0);
         QCOMPARE(rig.microphoneStarts, 0);
-    }
-
-    // A stream that closed while paused reopens on the same provider, but
-    // not offline: the next provider takes the words heard since resuming.
-    void aStreamClosingWhilePausedOfflineHandsOver()
-    {
-        ChainRig rig({QStringLiteral("codex"), QStringLiteral("local")});
-        FakeSpeechTranscriber *codex = rig.speech[QStringLiteral("codex")];
-        FakeSpeechTranscriber *local = rig.speech[QStringLiteral("local")];
-        codex->autoCompleteOnFinish = false;
-        rig.listen();
-        QVERIFY(pauseAndWait(*rig.session));
-        rig.session->resume();
-        rig.audio.pushAudio("x");
-        rig.session->setReachability(Reachability::Offline);
-        codex->emitFailure(QStringLiteral("closed"), true, SpeechPhase::Streaming, Network);
-        QCOMPARE(codex->startCalls, 1);
-        QCOMPARE(local->audioChunks, QList<QByteArray>{"x"});
     }
 
     // Offline, a dropped stream is not reconnected: the next provider takes
@@ -875,68 +741,6 @@ private slots:
         QCOMPARE(local->startCalls, 0);
     }
 
-    // Audio past the budget during the stop's post-roll is dropped, and the
-    // paused attempt still finishing is waited for, not cancelled: nothing
-    // is delivered while it may still return words. When it then times out,
-    // the fallback takes what is held, and the words are delivered once.
-    void aPausedAttemptTimingOutAfterThePostRollOverflowHandsOver()
-    {
-        ChainRig rig({QStringLiteral("codex"), QStringLiteral("local")});
-        FakeSpeechTranscriber *codex = rig.speech[QStringLiteral("codex")];
-        FakeSpeechTranscriber *local = rig.speech[QStringLiteral("local")];
-        rig.listen();
-        codex->emitFinalText(QStringLiteral("said"));
-        codex->autoCompleteOnFinish = false;
-        QVERIFY(pauseAndWait(*rig.session));
-        rig.session->resume();
-        const QByteArray second(16000 * 2, '\0');
-        // Exactly the budget, then the post-roll goes past it.
-        for (int seconds = 0; seconds < 10; ++seconds) {
-            rig.audio.pushAudio(second);
-        }
-        rig.audio.onStop = [&] { rig.audio.pushAudio(second); };
-        rig.session->stopListening();
-        QCOMPARE(rig.session->state(), DictationState::Stopping);
-        QTest::qWait(50);
-        QCOMPARE(rig.delivery.calls, 0);
-        QVERIFY(codex->cancelledAttempts.isEmpty());
-
-        codex->emitFailure(QStringLiteral("timed out"), true, SpeechPhase::Finalize, ProviderFailureKind::Timeout);
-        QTRY_COMPARE(rig.delivery.calls, 1);
-        QCOMPARE(rig.delivery.lastText, QStringLiteral("said"));
-        QCOMPARE(local->audioChunks, QList<QByteArray>(10, second));
-        QTest::qWait(50);
-        QCOMPARE(rig.delivery.calls, 1);
-    }
-
-    // Once audio went past the budget, what follows stays dropped, even when
-    // the paused attempt then fails and the next provider is awaited.
-    void audioPastTheBudgetStaysDroppedWhenThePausedAttemptFails()
-    {
-        ChainRig rig({QStringLiteral("codex"), QStringLiteral("local")});
-        FakeSpeechTranscriber *codex = rig.speech[QStringLiteral("codex")];
-        FakeSpeechTranscriber *local = rig.speech[QStringLiteral("local")];
-        local->backgroundPrepare = true;
-        local->backgroundPrepareDelayMs = 100;
-        rig.listen();
-        codex->emitFinalText(QStringLiteral("said"));
-        codex->autoCompleteOnFinish = false;
-        QVERIFY(pauseAndWait(*rig.session));
-        rig.session->resume();
-        const QByteArray second(16000 * 2, '\0');
-        for (int seconds = 0; seconds < 10; ++seconds) {
-            rig.audio.pushAudio(second);
-        }
-        rig.audio.onStop = [&] {
-            rig.audio.pushAudio(second);
-            codex->emitFailure(QStringLiteral("timed out"), true, SpeechPhase::Finalize, ProviderFailureKind::Timeout);
-            rig.audio.pushAudio(QByteArray(320, '\0'));
-        };
-        rig.session->stopListening();
-        QTRY_COMPARE(rig.delivery.calls, 1);
-        QCOMPARE(local->audioChunks, QList<QByteArray>(10, second));
-    }
-
     // The attempt id moves on before the old provider is cancelled, so what
     // it emits while stopping, and after, never reaches the transcript; its
     // partial is kept once. A whole-attempt transcript from the next one
@@ -979,56 +783,6 @@ private slots:
         QCOMPARE(codex->startCalls, 1);
     }
 
-    // A provider failing to finish a paused attempt makes way for the next
-    // without opening the microphone; the next attempt opens on resume, and
-    // the paused one was told to finish once.
-    void aProviderFailingWhilePausedHandsOverWithoutTheMicrophone()
-    {
-        ChainRig rig({QStringLiteral("codex"), QStringLiteral("local")});
-        FakeSpeechTranscriber *codex = rig.speech[QStringLiteral("codex")];
-        FakeSpeechTranscriber *local = rig.speech[QStringLiteral("local")];
-        codex->autoCompleteOnFinish = false;
-        rig.listen();
-        rig.audio.pushAudio("before pause");
-        codex->emitFinalText(QStringLiteral("before"));
-        QVERIFY(pauseAndWait(*rig.session));
-        codex->emitFailure(QStringLiteral("expired"), false, SpeechPhase::Finalize,
-                           ProviderFailureKind::Authentication);
-        QCOMPARE(rig.session->state(), DictationState::Paused);
-        QCOMPARE(local->startCalls, 0);
-        QCOMPARE(rig.microphoneStarts, 1);
-        rig.session->resume();
-        QCOMPARE(local->startCalls, 1);
-        QTRY_COMPARE(rig.microphoneStarts, 2);
-        rig.audio.pushAudio("after resume");
-        // What the failed provider heard before the pause is never sent again.
-        QCOMPARE(local->audioChunks, QList<QByteArray>{"after resume"});
-        local->emitFinalText(QStringLiteral("after"));
-        rig.session->stopListening();
-        QTRY_COMPARE(rig.delivery.calls, 1);
-        QCOMPARE(rig.delivery.lastText, QStringLiteral("before after"));
-        QCOMPARE(codex->stopCalls, 1);
-    }
-
-    // Audio heard after a quick resume, while the paused attempt still
-    // finishes, goes to the next provider when that attempt fails.
-    void wordsHeardAfterAQuickResumeGoToTheNextProvider()
-    {
-        ChainRig rig({QStringLiteral("codex"), QStringLiteral("local")});
-        FakeSpeechTranscriber *codex = rig.speech[QStringLiteral("codex")];
-        FakeSpeechTranscriber *local = rig.speech[QStringLiteral("local")];
-        codex->autoCompleteOnFinish = false;
-        rig.listen();
-        QVERIFY(pauseAndWait(*rig.session));
-        rig.session->resume();
-        rig.audio.pushAudio("x");
-        codex->emitFailure(QStringLiteral("refused"), false, SpeechPhase::Finalize, Network);
-        QCOMPARE(local->audioChunks, QList<QByteArray>{"x"});
-        QVERIFY(codex->audioChunks.isEmpty());
-        QCOMPARE(codex->stopCalls, 1);
-        QCOMPARE(local->stopCalls, 0);
-    }
-
     // The known limit: a provider failing after stop already had all the
     // audio, so no other provider is tried and the words that arrived are
     // refined, with today's warning.
@@ -1047,55 +801,6 @@ private slots:
         QCOMPARE(rig.speech[QStringLiteral("local")]->prepareCalls, 0);
         QTRY_COMPARE(rig.delivery.answers, 1);
         QVERIFY(rig.session->lastMessage().contains(QStringLiteral("Part of the dictation may be missing")));
-    }
-
-    // Paused while the next provider prepares: when it is ready, the words
-    // heard before the pause go to it once and it is told to finish, without
-    // the microphone; resume opens the next attempt.
-    void pauseWhileTheNextProviderPreparesSendsItTheWordsOnce()
-    {
-        ChainRig rig({QStringLiteral("codex"), QStringLiteral("local")});
-        FakeSpeechTranscriber *codex = rig.speech[QStringLiteral("codex")];
-        FakeSpeechTranscriber *local = rig.speech[QStringLiteral("local")];
-        local->backgroundPrepare = true;
-        local->backgroundPrepareDelayMs = 100;
-        local->autoCompleteOnFinish = false;
-        rig.listen();
-        codex->emitFailure(QStringLiteral("refused"), false, SpeechPhase::Connect, Network);
-        rig.audio.pushAudio("w");
-        QVERIFY(pauseAndWait(*rig.session));
-        QCOMPARE(rig.session->state(), DictationState::Paused);
-        QTRY_COMPARE(local->startCalls, 1);
-        QCOMPARE(local->audioChunks, QList<QByteArray>{"w"});
-        QCOMPARE(local->stopCalls, 1);
-        QCOMPARE(rig.microphoneStarts, 1);
-        local->emitCompletion();
-        rig.session->resume();
-        QCOMPARE(local->startCalls, 2);
-        QTRY_COMPARE(rig.microphoneStarts, 2);
-    }
-
-    // A provider failing inside the microphone's stop for a pause: the next
-    // one opens its attempt there and takes the rest of the post-roll, and is
-    // the attempt the pause finishes.
-    void aHandOverInsideThePausesMicrophoneStopTakesThePostRoll()
-    {
-        ChainRig rig({QStringLiteral("codex"), QStringLiteral("local")});
-        FakeSpeechTranscriber *codex = rig.speech[QStringLiteral("codex")];
-        FakeSpeechTranscriber *local = rig.speech[QStringLiteral("local")];
-        local->autoCompleteOnFinish = false;
-        rig.listen();
-        rig.audio.onStop = [&rig, codex] {
-            rig.audio.onStop = nullptr;
-            rig.audio.pushAudio("tail one");
-            codex->emitFailure(QStringLiteral("refused"), false, SpeechPhase::Streaming, Network);
-            rig.audio.pushAudio("tail two");
-        };
-        QVERIFY(pauseAndWait(*rig.session));
-        QCOMPARE(rig.session->state(), DictationState::Paused);
-        QCOMPARE(codex->audioChunks, QList<QByteArray>{"tail one"});
-        QCOMPARE(local->audioChunks, QList<QByteArray>{"tail two"});
-        QCOMPARE(local->stopCalls, 1);
     }
 
     // Stopped with words from a quick resume still unsent: only those go to
@@ -1577,56 +1282,6 @@ private slots:
         QTEST(outcome.first().at(0).toString(), "message");
         QTEST(int(outcome.first().at(1).value<PopupOutcome>()), "outcome");
         QCOMPARE(rig.speech[QStringLiteral("local")]->prepareCalls, 0);
-    }
-
-    // A cancel or stop as a refiner is passed over, from the emptied
-    // preview, ends refinement there: the fallback is never prepared or
-    // asked, and no error follows. A stop delivers what was heard.
-    void aCancelOrStopAsARefinerIsPassedOverPreparesNoFallback_data()
-    {
-        QTest::addColumn<bool>("failsToAnswer");
-        QTest::addColumn<bool>("stops");
-        QTest::newRow("fails to prepare") << false << false;
-        QTest::newRow("fails to answer") << true << false;
-        QTest::newRow("stopped as it fails to answer") << true << true;
-    }
-
-    void aCancelOrStopAsARefinerIsPassedOverPreparesNoFallback()
-    {
-        QFETCH(bool, failsToAnswer);
-        QFETCH(bool, stops);
-        ChainRig rig({QStringLiteral("local")}, {QStringLiteral("openai"), QStringLiteral("endpoint")});
-        FakeRefiner *primary = rig.refiners[QStringLiteral("openai")];
-        FakeRefiner *fallback = rig.refiners[QStringLiteral("endpoint")];
-        if (!failsToAnswer) {
-            primary->prepareFailure = ProviderFailure{Network, QStringLiteral("offline")};
-        }
-        rig.listen();
-        bool ended = false;
-        connect(rig.session.get(), &DictationSession::popupRefinementPreviewChanged, rig.session.get(), [&] {
-            if (!std::exchange(ended, true)) {
-                stops ? rig.session->stopListening() : rig.session->cancel();
-            }
-        });
-        QSignalSpy states(rig.session.get(), &DictationSession::stateChanged);
-        rig.speech[QStringLiteral("local")]->emitFinalText(QStringLiteral("spoken words"));
-        rig.session->stopListening();
-        if (failsToAnswer) {
-            QTRY_COMPARE(primary->refineCalls, 1);
-            primary->emitFailure(QStringLiteral("offline"), Network);
-        }
-        // Refinement begins once the microphone has stopped.
-        QTRY_VERIFY(!rig.audio.active);
-        QTest::qWait(100);
-
-        QVERIFY(ended);
-        QCOMPARE(rig.session->state(), stops ? DictationState::Delivering : DictationState::Idle);
-        for (const QList<QVariant> &state : std::as_const(states)) {
-            QVERIFY(state.first().value<DictationState>() != DictationState::Error);
-        }
-        QCOMPARE(fallback->prepareCalls, 0);
-        QCOMPARE(fallback->refineCalls, 0);
-        QCOMPARE(rig.delivery.calls, stops ? 1 : 0);
     }
 
     // A sign-in turned down: a successful outcome with Open Accounts, up

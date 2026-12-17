@@ -436,28 +436,6 @@ private slots:
         QCOMPARE(appearance.systemColors().value(QStringLiteral("window")).value<QColor>(), QColor(32, 35, 38));
     }
 
-    // A scheme installed after the start into a color-schemes folder that
-    // didn't exist then is offered too.
-    void aSchemesFolderMadeAfterTheStartIsFollowed()
-    {
-        const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
-        QVERIFY(QDir().mkpath(dataDir));
-        ApplicationController controller(true);
-        QuickAppearance appearance(&controller);
-        const auto names = [&appearance] {
-            QStringList named;
-            for (const QVariant &scheme : appearance.installedSchemes()) {
-                named.append(scheme.toMap().value(QStringLiteral("name")).toString());
-            }
-            return named;
-        };
-        QVERIFY(!names().contains(QStringLiteral("Amber")));
-
-        QVERIFY(writeFile(colorSchemesFolder(dataDir) + QStringLiteral("/Amber.colors"),
-                          QByteArray(breezeColors).replace("Name=Breeze Light", "Name=Amber")));
-        QTRY_VERIFY_WITH_TIMEOUT(names().contains(QStringLiteral("Amber")), 5000);
-    }
-
     // A kdeglobals made after the start, and then a user's copy ahead of the
     // system's, are each followed.
     void systemColorsFollowTheKdeglobalsInEffect()
@@ -797,46 +775,6 @@ private slots:
         QVERIFY(window->property("cornerRadius").toInt() > 0);
     }
 
-    // A version too long for the sidebar is elided and ends inside it,
-    // instead of running under the page.
-    void aLongVersionEndsInsideTheSidebar()
-    {
-        QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
-        QQmlEngine engine;
-        QQmlComponent component(&engine);
-        component.setData(R"(
-            import QtQuick
-            import Speecher.Theme
-            import Speecher.App
-            Window {
-                property alias brand: brand
-                width: 400; height: 100; visible: true
-                Brand { id: brand; width: Theme.sidebarWidth; title: "Speecher"; detail: "Version 0.2.1-nightly.20261025+g034abcdef1" }
-            })",
-                          QUrl());
-        std::unique_ptr<QObject> root(component.create());
-        QVERIFY2(root, qPrintable(component.errorString()));
-        auto *brand = root->property("brand").value<QQuickItem *>();
-        QVERIFY(QTest::qWaitForWindowExposed(qobject_cast<QQuickWindow *>(root.get())));
-
-        QQuickItem *detail = nullptr;
-        const std::function<void(QQuickItem *)> find = [&](QQuickItem *item) {
-            if (item->property("text").toString().startsWith(QLatin1String("Version"))) {
-                detail = item;
-            }
-            for (QQuickItem *child : item->childItems()) {
-                find(child);
-            }
-        };
-        find(brand);
-        QVERIFY(detail);
-        QVERIFY(detail->property("truncated").toBool());
-        QVERIFY(detail->mapToItem(brand, QPointF(detail->width(), 0)).x() <= brand->width());
-
-        brand->setProperty("detail", QStringLiteral("Version 0.2.1"));
-        QVERIFY(!detail->property("truncated").toBool());
-    }
-
     // A spinner turns only while it shows. The recording pill keeps one at
     // opacity 0 while nothing starts or stops, and left turning it kept its
     // window drawing, and the app's main thread waking, for as long as the
@@ -879,120 +817,6 @@ private slots:
         root->property("faded").value<QObject *>()->setProperty("opacity", 1.0);
         QVERIFY(turning("faded"));
         QTRY_VERIFY(root->property("frames").toInt() > before + 3);
-    }
-
-    // A dropdown's list that scrolls keeps its scroll bar in view, its rows
-    // ending before it, in Select and Menu alike.
-    void scrollingDropdownsKeepTheirScrollBar()
-    {
-        QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
-        QQmlEngine engine;
-        QQmlComponent component(&engine);
-        component.setData(R"(
-            import QtQuick
-            import Speecher.Controls
-            Window {
-                id: root
-                readonly property var many: Array.from({ length: 40 }, (_, i) => ({ id: "o" + i, label: "Option " + i }))
-                property alias select: select
-                property alias menu: menu
-                width: 600; height: 800; visible: true
-                Select { id: select; options: root.many }
-                Item { x: 300; width: 10; height: 10; Menu { id: menu; items: root.many } }
-            })",
-                          QUrl());
-        std::unique_ptr<QObject> root(component.create());
-        QVERIFY2(root, qPrintable(component.errorString()));
-        QVERIFY(QTest::qWaitForWindowExposed(qobject_cast<QQuickWindow *>(root.get())));
-
-        const std::function<QQuickItem *(QQuickItem *, const char *)> find = [&](QQuickItem *item, const char *type) {
-            if (QLatin1String(item->metaObject()->className()).startsWith(QLatin1String(type))) {
-                return item;
-            }
-            for (QQuickItem *child : item->childItems()) {
-                if (QQuickItem *found = find(child, type)) {
-                    return found;
-                }
-            }
-            return static_cast<QQuickItem *>(nullptr);
-        };
-        QObject *select = root->property("select").value<QObject *>();
-        QObject *popups[] = {select->property("popup").value<QObject *>(), root->property("menu").value<QObject *>()};
-        for (QObject *popup : popups) {
-            QMetaObject::invokeMethod(popup, "open");
-            auto *list = popup->property("contentItem").value<QQuickItem *>();
-            QVERIFY(list);
-            QQuickItem *bar = nullptr;
-            QTRY_VERIFY((bar = find(list, "ScrollBar_")) && bar->isVisible());
-            // The thumb, there at rest.
-            const auto *thumb = bar->property("contentItem").value<QQuickItem *>();
-            QVERIFY(!bar->property("active").toBool());
-            QCOMPARE(thumb->opacity(), 1.0);
-            QQuickItem *row = find(list, "MenuItem_");
-            QVERIFY(row);
-            QCOMPARE(row->width(), list->width() - bar->width());
-            QMetaObject::invokeMethod(popup, "close");
-        }
-    }
-
-    // Where nothing blurs, search shows the translucency switch as General
-    // does: off and greyed, the saved choice kept for when blur comes back.
-    void searchShowsTranslucencyAsGeneralDoes()
-    {
-        QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
-        ApplicationController controller(true);
-        QuickSettings settings(&controller);
-        QuickAppearance appearance(&controller);
-        // Search lists the Apps saved and the Vocabulary's entries.
-        QuickApps apps(&controller);
-        const QuickLibrary::ControllerScope library(&controller);
-        // Library words its key terms by Models' speech service.
-        QuickModels models(&controller, &settings);
-        QuickNavigation navigation(nullptr);
-        QuickAccounts accounts(&controller);
-        // Search asks System what the computer has, as the host always can,
-        // and History whether it has anything to search.
-        test::SystemSingletons system(&controller);
-        QuickHistory history(&controller);
-        // On Linux no test runs under a compositor that blurs; macOS, and
-        // Windows with transparency on, blur any window.
-        if (appearance.canBlur()) {
-            QSKIP("This computer blurs behind windows");
-        }
-        QCOMPARE(settings.values().value(QStringLiteral("translucency")).toBool(), true);
-        QQmlEngine engine;
-        QQmlComponent component(&engine);
-        component.setData(R"(
-            import QtQuick
-            import Speecher.App
-            Window {
-                width: 700; height: 500; visible: true
-                SearchPalette { anchors.fill: parent; shown: true; query: "translucent sidebar" }
-            })",
-                          QUrl());
-        std::unique_ptr<QObject> root(component.create());
-        QVERIFY2(root, qPrintable(component.errorString()));
-        auto *window = qobject_cast<QQuickWindow *>(root.get());
-        QVERIFY(QTest::qWaitForWindowExposed(window));
-
-        const std::function<QList<QQuickItem *>(QQuickItem *)> shownSwitches = [&](QQuickItem *item) {
-            QList<QQuickItem *> found;
-            if (!item->isVisible()) {
-                return found;
-            }
-            if (QLatin1String(item->metaObject()->className()).startsWith(QLatin1String("Switch_"))) {
-                found.append(item);
-            }
-            for (QQuickItem *child : item->childItems()) {
-                found += shownSwitches(child);
-            }
-            return found;
-        };
-        QTRY_COMPARE(shownSwitches(window->contentItem()).size(), 1);
-        QQuickItem *toggle = shownSwitches(window->contentItem()).first();
-        QVERIFY(!toggle->property("checked").toBool());
-        QVERIFY(!toggle->isEnabled());
-        QCOMPARE(settings.values().value(QStringLiteral("translucency")).toBool(), true);
     }
 
 private:

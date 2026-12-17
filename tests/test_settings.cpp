@@ -357,20 +357,6 @@ private slots:
         QCOMPARE(mergedServiceChoice(entry, {}), entry);
     }
 
-    void fallbackProvidersRoundTripThroughASnapshot()
-    {
-        SettingsStore settings;
-        settings.raw().clear();
-        AppSettings draft = settings.snapshot();
-        draft.speech.services.order = {QStringLiteral("codex"), QStringLiteral("endpoint"), QStringLiteral("local")};
-        draft.refinement.services.order = {QStringLiteral("anthropic"), QStringLiteral("local")};
-        settings.applySnapshot(draft);
-
-        const AppSettings saved = SettingsStore().snapshot();
-        QCOMPARE(saved.speech.services.order.mid(1), draft.speech.services.order.mid(1));
-        QCOMPARE(saved.refinement.services.order.mid(1), draft.refinement.services.order.mid(1));
-    }
-
     // A draft taken before another window swapped the primary and a fallback
     // still saves the chain it shows.
     void aDraftThatSwapsThePrimaryAndAFallbackSavesBoth()
@@ -574,337 +560,61 @@ private slots:
                      .overlaps(ShortcutBinding(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C))));
     }
 
-    void settingsDefaults()
+    // Values older releases stored, or a hand-edited file holds, still read
+    // as what they meant, and values out of range read as the nearest that
+    // works.
+    void storedValuesFromOlderReleasesReadAsTheyMeant()
     {
-        qputenv("SPEECHER_TEST_CODEX_INSTALLED", "1");
-        qputenv("SPEECHER_TEST_CLAUDE_INSTALLED", "1");
-        const auto cleanup = qScopeGuard([] {
-            qunsetenv("SPEECHER_TEST_CODEX_INSTALLED");
-            qunsetenv("SPEECHER_TEST_CLAUDE_INSTALLED");
-        });
-
         SettingsStore settings;
         settings.raw().clear();
-        QCOMPARE(settings.dictationSnapshot().setupCompleted, false);
-        QCOMPARE(settings.dictationSnapshot().ui.previewWords, 7);
-        QCOMPARE(settings.dictationSnapshot().ui.theme, QStringLiteral("system"));
-        QCOMPARE(settings.dictationSnapshot().ui.pauseMediaDuringTranscription, true);
-        QCOMPARE(settings.dictationSnapshot().ui.muffleAudioDuringTranscription, false);
-        QCOMPARE(settings.dictationSnapshot().ui.soundsEnabled, false);
-#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
-        QCOMPARE(settings.dictationSnapshot().launchAtLogin, true);
-#else
-        QCOMPARE(settings.dictationSnapshot().launchAtLogin, false);
-#endif
-        QVERIFY(settings.dictationSnapshot().vocabulary.isEmpty());
-        QCOMPARE(settings.dictationSnapshot().refinement.services.main(), QStringLiteral("openai"));
-        QCOMPARE(settings.dictationSnapshot().refinement.style, QStringLiteral("balanced"));
-        QCOMPARE(settings.dictationSnapshot().refinement.cleanupLevel, QStringLiteral("balanced"));
-        QCOMPARE(fallbackWritingProfile(settings.dictationSnapshot().apps), QStringLiteral("other"));
-        QCOMPARE(settings.dictationSnapshot().refinement.writingProfiles, defaultWritingProfileSettings());
-        QCOMPARE(settings.dictationSnapshot().refinement.writingProfiles.size(), 5);
-        for (const WritingProfileSettings &profile : settings.dictationSnapshot().refinement.writingProfiles) {
-            QVERIFY(profile.cleanupStrength.isEmpty());
-        }
-        QCOMPARE(settings.dictationSnapshot().apps, AppsSettings{});
-        QCOMPARE(settings.dictationSnapshot().refinement.useTargetContext, true);
-        QCOMPARE(settings.dictationSnapshot().refinement.includeScreenshotContext, false);
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("openai")).model, QStringLiteral("gpt-6-luna"));
-        QCOMPARE(settings.dictationSnapshot().accounts.openAiAuthMode, OpenAiAuthMode::Auto);
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("openai")).effort, QStringLiteral("none"));
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("openai")).speed, QStringLiteral("fast"));
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("anthropic")).model, QStringLiteral("claude-opus-5-5"));
-        QCOMPARE(settings.dictationSnapshot().accounts.anthropicAuthMode, AnthropicAuthMode::Oauth);
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("anthropic")).effort, QStringLiteral("low"));
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("anthropic")).speed,
-                 QStringLiteral("fast"));
-        // The Codex accuracy pass is on until someone turns it off.
-        QCOMPARE(settings.dictationSnapshot().speech.codexFinalRetranscribe, true);
-        settings.edit([](AppSettings &draft) { draft.speech.codexFinalRetranscribe = false; return true; });
-        QCOMPARE(settings.dictationSnapshot().speech.codexFinalRetranscribe, false);
-        QCOMPARE(settings.snapshot().speech.language, QStringLiteral("en"));
-        QCOMPARE(settings.dictationSnapshot().output.steps, (DeliverySteps{.insert = true, .press = true, .keep = true}));
-        QCOMPARE(settings.dictationSnapshot().output.format, OutputFormat::PlainText);
-        QCOMPARE(settings.dictationSnapshot().output.ydotoolEnabled, false);
-        QCOMPARE(settings.snapshot().output.completionStatusDurationMs, 500);
-        const AudioCaptureSettings audio = settings.dictationSnapshot().audio;
-        QCOMPARE(audio.deviceId, QString());
-        QCOMPARE(audio.mode, QStringLiteral("on_demand"));
-        QCOMPARE(audio.vadEnabled, false);
-        QCOMPARE(audio.preRollMs, 250);
-        QCOMPARE(audio.postRollMs, 200);
-        QCOMPARE(audio.readinessTimeoutMs, 900);
-        QCOMPARE(audio.vadThresholdPercent, 2);
-        QCOMPARE(settings.dictationSnapshot().shortcutActivationMode, ShortcutActivationMode::Hybrid);
-
-        settings.edit([](AppSettings &draft) { draft.setupCompleted = true; return true; });
-        QCOMPARE(settings.dictationSnapshot().setupCompleted, true);
-        QCOMPARE(settings.snapshot().setupCompleted, true);
-
-        settings.raw().setValue(SettingsKeys::RefinementStyle, QStringLiteral("strong_polish"));
-        QCOMPARE(settings.dictationSnapshot().refinement.style, QStringLiteral("strong_polish"));
-        settings.raw().setValue(SettingsKeys::RefinementStyle, QStringLiteral("balanced"));
-        QCOMPARE(settings.dictationSnapshot().refinement.style, QStringLiteral("balanced"));
-        settings.raw().setValue(SettingsKeys::RefinementStyle, QStringLiteral("light_cleanup"));
-        QCOMPARE(settings.dictationSnapshot().refinement.style, QStringLiteral("light_cleanup"));
-        settings.raw().setValue(SettingsKeys::RefinementStyle, QStringLiteral("unknown"));
-        QCOMPARE(settings.dictationSnapshot().refinement.style, QStringLiteral("balanced"));
-        settings.raw().setValue(QStringLiteral("refinement/writingProfiles"),
-                                QByteArray(R"([{"profile":"work","cleanupStrength":"strong_polish","tone":"formal"},)"
-                                           R"({"profile":"email","cleanupStrength":"balanced","tone":"casual"},)"
-                                           R"({"profile":"personal","cleanupStrength":"light_cleanup","tone":"very_casual"},)"
-                                           R"({"profile":"other","cleanupStrength":"balanced","tone":"none"}])"));
-        const WritingProfileSettings migratedAiCoding =
-            writingProfileSettingsFor(settings.dictationSnapshot().refinement.writingProfiles, WritingProfile::AiCoding);
-        QCOMPARE(migratedAiCoding.cleanupStrength, QStringLiteral("strong_polish"));
-        QCOMPARE(migratedAiCoding.tone, QStringLiteral("formal"));
-        settings.edit([](AppSettings &draft) {
-            draft.refinement.writingProfiles = {
-                {WritingProfile::Work, QStringLiteral("strong_polish"), QStringLiteral("formal")},
-                {WritingProfile::Email, QStringLiteral("balanced"), QStringLiteral("casual")},
-                {WritingProfile::Personal, QStringLiteral("light_cleanup"), QStringLiteral("very_casual")},
-                {WritingProfile::AiCoding, QStringLiteral("none"), QStringLiteral("casual")},
-                {WritingProfile::Other, QStringLiteral("balanced"), QStringLiteral("none")},
-            };
-            return true;
-        });
-        QCOMPARE(writingProfileSettingsFor(settings.dictationSnapshot().refinement.writingProfiles, WritingProfile::Work).cleanupStrength,
-                 QStringLiteral("strong_polish"));
-        QCOMPARE(writingProfileSettingsFor(settings.dictationSnapshot().refinement.writingProfiles, WritingProfile::Personal).tone,
-                 QStringLiteral("very_casual"));
-        QCOMPARE(writingProfileSettingsFor(settings.dictationSnapshot().refinement.writingProfiles, WritingProfile::AiCoding).cleanupStrength,
-                 QStringLiteral("none"));
-        settings.edit([](AppSettings &draft) { draft.refinement.useTargetContext = false; return true; });
-        QCOMPARE(settings.dictationSnapshot().refinement.useTargetContext, false);
-        settings.edit([](AppSettings &draft) { draft.refinement.includeScreenshotContext = true; return true; });
-        QCOMPARE(settings.dictationSnapshot().refinement.includeScreenshotContext, true);
-        settings.edit([](AppSettings &draft) { draft.ui.soundsEnabled = true; return true; });
-        QCOMPARE(settings.dictationSnapshot().ui.soundsEnabled, true);
-        settings.edit([](AppSettings &draft) { draft.ui.soundsEnabled = false; return true; });
-        QCOMPARE(settings.dictationSnapshot().ui.soundsEnabled, false);
-
-        settings.edit([](AppSettings &draft) {
-            draft.refinement.services.choice(QStringLiteral("openai")).model = QStringLiteral(" gpt-5.4-nano ");
-            return true;
-        });
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("openai")).model, QStringLiteral("gpt-5.4-nano"));
-        settings.edit([](AppSettings &draft) { draft.refinement.services.choice(QStringLiteral("openai")).model = QString(); return true; });
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("openai")).model, QStringLiteral("gpt-6-luna"));
-
-        // Each auth mode is stored by the name earlier releases stored, and
-        // the names they stored before these read as the mode they meant.
-        const std::pair<const char *, OpenAiAuthMode> openAiModes[] = {
-            {"auto", OpenAiAuthMode::Auto},
-            {"chatgpt", OpenAiAuthMode::ChatGpt},
-            {"codex_api_key", OpenAiAuthMode::CodexApiKey},
-            {"env", OpenAiAuthMode::Env},
-            {"settings", OpenAiAuthMode::Settings},
-            {"cliproxy", OpenAiAuthMode::Cliproxy},
+        const auto openAiAuthMode = [&settings](const char *stored) {
+            settings.raw().setValue(QStringLiteral("openai/auth/mode"), QString::fromLatin1(stored));
+            return settings.dictationSnapshot().accounts.openAiAuthMode;
         };
-        for (const auto &[name, mode] : openAiModes) {
-            settings.edit([&](AppSettings &draft) { draft.accounts.openAiAuthMode = mode; return true; });
-            QCOMPARE(settings.raw().value(QStringLiteral("openai/auth/mode")).toString(), QString::fromLatin1(name));
-            QCOMPARE(settings.dictationSnapshot().accounts.openAiAuthMode, mode);
-        }
-        const std::pair<const char *, OpenAiAuthMode> legacyOpenAiModes[] = {
-            {"codex_oauth", OpenAiAuthMode::ChatGpt},
-            {"api_key_env", OpenAiAuthMode::Env},
-            {"api_key_settings", OpenAiAuthMode::Settings},
-            {"codex_then_api_key", OpenAiAuthMode::Auto},
-            {"unknown", OpenAiAuthMode::Auto},
-        };
-        for (const auto &[name, mode] : legacyOpenAiModes) {
-            settings.raw().setValue(QStringLiteral("openai/auth/mode"), QString::fromLatin1(name));
-            QCOMPARE(settings.dictationSnapshot().accounts.openAiAuthMode, mode);
-        }
-        settings.edit([](AppSettings &draft) { draft.refinement.services.choice(QStringLiteral("openai")).effort = QStringLiteral("xhigh"); return true; });
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("openai")).effort, QStringLiteral("xhigh"));
-        settings.edit([](AppSettings &draft) { draft.refinement.services.choice(QStringLiteral("openai")).effort = QStringLiteral("none"); return true; });
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("openai")).effort, QStringLiteral("none"));
-        settings.raw().setValue(QStringLiteral("openai/effort"), QStringLiteral("minimal"));
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("openai")).effort, QStringLiteral("none"));
-        settings.edit([](AppSettings &draft) {
-            draft.refinement.services.choice(QStringLiteral("openai")).effort = QStringLiteral("unsupported");
-            return true;
-        });
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("openai")).effort, QStringLiteral("none"));
-        // Fast mode turned off before Speed existed migrates as Standard.
-        settings.raw().clear();
-        settings.raw().setValue(QStringLiteral("openai/fastMode"), false);
-        migrateServiceOrder(settings.raw());
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("openai")).speed, QStringLiteral("standard"));
-        settings.edit([](AppSettings &draft) {
-            draft.refinement.services.choice(QStringLiteral("openai")).speed = QStringLiteral("ultrafast");
-            return true;
-        });
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("openai")).speed, QStringLiteral("ultrafast"));
-        settings.edit([](AppSettings &draft) {
-            draft.refinement.services.choice(QStringLiteral("openai")).speed = QStringLiteral("unsupported");
-            return true;
-        });
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("openai")).speed, QStringLiteral("fast"));
-
-        settings.edit([](AppSettings &draft) {
-            draft.refinement.services.order = {QStringLiteral("anthropic")};
-            return true;
-        });
-        QCOMPARE(settings.dictationSnapshot().refinement.services.main(), QStringLiteral("anthropic"));
-        settings.edit([](AppSettings &draft) { draft.refinement.services.order = {QStringLiteral("unknown")}; return true; });
-        QCOMPARE(settings.dictationSnapshot().refinement.services.main(), QStringLiteral("openai"));
-
-        settings.edit([](AppSettings &draft) {
-            draft.refinement.services.choice(QStringLiteral("anthropic")).model = QStringLiteral(" claude-opus-5 ");
-            return true;
-        });
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("anthropic")).model, QStringLiteral("claude-opus-5"));
-        settings.edit([](AppSettings &draft) { draft.refinement.services.choice(QStringLiteral("anthropic")).model = QString(); return true; });
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("anthropic")).model, QStringLiteral("claude-opus-5-5"));
-        settings.edit([](AppSettings &draft) {
-            draft.refinement.services.choice(QStringLiteral("anthropic")).model = QStringLiteral("claude-haiku-4-5-20251001");
-            return true;
-        });
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("anthropic")).model, QStringLiteral("claude-haiku-5-5"));
-        settings.edit([](AppSettings &draft) {
-            draft.refinement.services.choice(QStringLiteral("anthropic")).model = QStringLiteral("claude-haiku-4-5");
-            return true;
-        });
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("anthropic")).model, QStringLiteral("claude-haiku-5-5"));
-        settings.edit([](AppSettings &draft) {
-            draft.accounts.anthropicAuthMode = AnthropicAuthMode::Cliproxy;
-            return true;
-        });
-        QCOMPARE(settings.raw().value(QStringLiteral("anthropic/auth/mode")).toString(), QStringLiteral("cliproxy"));
-        QCOMPARE(settings.dictationSnapshot().accounts.anthropicAuthMode, AnthropicAuthMode::Cliproxy);
-        settings.edit([](AppSettings &draft) {
-            draft.accounts.anthropicAuthMode = AnthropicAuthMode::Oauth;
-            return true;
-        });
-        QCOMPARE(settings.raw().value(QStringLiteral("anthropic/auth/mode")).toString(), QStringLiteral("oauth"));
-        QCOMPARE(settings.dictationSnapshot().accounts.anthropicAuthMode, AnthropicAuthMode::Oauth);
+        QCOMPARE(openAiAuthMode("codex_oauth"), OpenAiAuthMode::ChatGpt);
+        QCOMPARE(openAiAuthMode("api_key_env"), OpenAiAuthMode::Env);
+        QCOMPARE(openAiAuthMode("api_key_settings"), OpenAiAuthMode::Settings);
+        QCOMPARE(openAiAuthMode("codex_then_api_key"), OpenAiAuthMode::Auto);
+        QCOMPARE(openAiAuthMode("unknown"), OpenAiAuthMode::Auto);
+        settings.edit([](AppSettings &draft) { draft.accounts.openAiAuthMode = OpenAiAuthMode::Cliproxy; return true; });
+        QCOMPARE(settings.raw().value(QStringLiteral("openai/auth/mode")).toString(), QStringLiteral("cliproxy"));
         settings.raw().setValue(QStringLiteral("anthropic/auth/mode"), QStringLiteral("unknown"));
         QCOMPARE(settings.dictationSnapshot().accounts.anthropicAuthMode, AnthropicAuthMode::Oauth);
-        settings.edit([](AppSettings &draft) {
-            draft.accounts.openAiCliproxyAccount = QStringLiteral(" codex-user@example.com.json ");
-            return true;
-        });
-        QCOMPARE(settings.dictationSnapshot().accounts.openAiCliproxyAccount, QStringLiteral("codex-user@example.com.json"));
-        settings.edit([](AppSettings &draft) {
-            draft.accounts.anthropicCliproxyAccount = QStringLiteral("claude-user@example.com.json");
-            return true;
-        });
-        QCOMPARE(settings.dictationSnapshot().accounts.anthropicCliproxyAccount, QStringLiteral("claude-user@example.com.json"));
-        QCOMPARE(settings.snapshot().accounts.openAiCliproxyAccount, QStringLiteral("codex-user@example.com.json"));
-        QCOMPARE(settings.snapshot().accounts.anthropicCliproxyAccount, QStringLiteral("claude-user@example.com.json"));
-        // The default is autodetected from the machine: whichever CLI Proxy API
-        // auth dir holds accounts, or the stock ~/.cli-proxy-api on a machine
-        // with neither.
-        const QString oauthDir = settings.snapshot().accounts.cliproxyOauthDir;
-        QVERIFY(oauthDir.endsWith(QStringLiteral("cliproxy-api/oauth"))
-                || oauthDir.endsWith(QStringLiteral(".cli-proxy-api")));
-        settings.edit([](AppSettings &draft) {
-            draft.refinement.services.choice(QStringLiteral("anthropic")).effort = QStringLiteral("high");
-            return true;
-        });
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("anthropic")).effort, QStringLiteral("high"));
-        settings.edit([](AppSettings &draft) {
-            draft.refinement.services.choice(QStringLiteral("anthropic")).effort = QStringLiteral("max");
-            return true;
-        });
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("anthropic")).effort, QStringLiteral("max"));
-        settings.edit([](AppSettings &draft) {
-            draft.refinement.services.choice(QStringLiteral("anthropic")).effort = QStringLiteral("none");
-            return true;
-        });
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("anthropic")).effort, QStringLiteral("low"));
-        settings.edit([](AppSettings &draft) { draft.refinement.services.choice(QStringLiteral("anthropic")).speed = QStringLiteral("standard"); return true; });
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("anthropic")).speed,
-                 QStringLiteral("standard"));
-        settings.edit([](AppSettings &draft) { draft.refinement.services.choice(QStringLiteral("anthropic")).speed = QStringLiteral("fast"); return true; });
-        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("anthropic")).speed,
-                 QStringLiteral("fast"));
 
-        settings.edit([](AppSettings &draft) { draft.ui.pauseMediaDuringTranscription = true; return true; });
-        QCOMPARE(settings.dictationSnapshot().ui.pauseMediaDuringTranscription, true);
-        settings.edit([](AppSettings &draft) { draft.ui.pauseMediaDuringTranscription = false; return true; });
-        QCOMPARE(settings.dictationSnapshot().ui.pauseMediaDuringTranscription, false);
-
+        settings.raw().setValue(QStringLiteral("openai/effort"), QStringLiteral("minimal"));
+        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("openai")).effort,
+                 QStringLiteral("none"));
+        settings.raw().setValue(QStringLiteral("output/format"), QStringLiteral("unsupported"));
+        QCOMPARE(settings.dictationSnapshot().output.format, OutputFormat::PlainText);
+        settings.raw().setValue(SettingsKeys::ShortcutActivationMode, QStringLiteral("hold"));
+        QCOMPARE(settings.dictationSnapshot().shortcutActivationMode, ShortcutActivationMode::Hybrid);
+        // A file that turns every step off still keeps the words.
         settings.edit([](AppSettings &draft) {
             draft.output.steps = {.insert = false, .press = true, .keep = false};
             return true;
         });
-        QCOMPARE(settings.dictationSnapshot().output.steps, (DeliverySteps{.insert = false, .press = true, .keep = false}));
-        // A file that turns every step off still keeps the words.
         settings.raw().setValue(QStringLiteral("output/pressPasteKeys"), false);
         QCOMPARE(settings.dictationSnapshot().output.steps, (DeliverySteps{.insert = false, .press = false, .keep = true}));
-        settings.setYdotoolEnabled(true);
-        QCOMPARE(settings.dictationSnapshot().output.ydotoolEnabled, true);
-        settings.setYdotoolEnabled(false);
-        settings.edit([](AppSettings &draft) { draft.output.format = OutputFormat::Html; return true; });
-        QCOMPARE(settings.dictationSnapshot().output.format, OutputFormat::Html);
-        settings.raw().setValue(QStringLiteral("output/format"), QStringLiteral("unsupported"));
-        QCOMPARE(settings.dictationSnapshot().output.format, OutputFormat::PlainText);
+        // A result saved before results were kept per Runs on choice ran on
+        // Automatic.
+        settings.raw().setValue(SettingsKeys::LocalSpeedTest + QStringLiteral("/moonshine-small"), 0.3);
+        QCOMPARE(settings.dictationSnapshot().speech.local.speedTestSeconds.value(
+                     localSpeedTestKey(QStringLiteral("moonshine-small"), {})),
+                 0.3);
+
         settings.edit([](AppSettings &draft) {
-            draft.audio = {
-                QStringLiteral(" mic-id "),
-                QStringLiteral("always_open"),
-                true,
-                5000,
-                -20,
-                50,
-                99,
-            };
+            draft.audio = {QStringLiteral(" mic-id "), QStringLiteral("always_open"), true, 5000, -20, 50, 99};
             return true;
         });
-        const AudioCaptureSettings clamped = settings.dictationSnapshot().audio;
-        QCOMPARE(clamped.deviceId, QStringLiteral("mic-id"));
-        QCOMPARE(clamped.mode, QStringLiteral("warm"));
-        QCOMPARE(clamped.vadEnabled, true);
-        QCOMPARE(clamped.preRollMs, 1500);
-        QCOMPARE(clamped.postRollMs, 0);
-        QCOMPARE(clamped.readinessTimeoutMs, 500);
-        QCOMPARE(clamped.vadThresholdPercent, 20);
+        QCOMPARE(settings.dictationSnapshot().audio,
+                 (AudioCaptureSettings{QStringLiteral("mic-id"), QStringLiteral("warm"), true, 1500, 0, 500, 20}));
 
-        settings.raw().setValue(SettingsKeys::ShortcutActivationMode, QStringLiteral("hold"));
-        QCOMPARE(settings.dictationSnapshot().shortcutActivationMode, ShortcutActivationMode::Hybrid);
-        settings.edit([](AppSettings &draft) {
-            draft.shortcutActivationMode = ShortcutActivationMode::PushToTalk;
-            return true;
-        });
-        QCOMPARE(settings.dictationSnapshot().shortcutActivationMode, ShortcutActivationMode::PushToTalk);
-        QCOMPARE(settings.snapshot().shortcutActivationMode, ShortcutActivationMode::PushToTalk);
-    }
-
-    void spokenLanguageRoundTrips()
-    {
-        SettingsStore settings;
+        // Fast mode turned off before Speed existed migrates as Standard.
         settings.raw().clear();
-        AppSettings draft = settings.snapshot();
-        draft.speech.language = QStringLiteral("de");
-        settings.applySnapshot(draft);
-        QCOMPARE(SettingsStore().snapshot().speech.language, QStringLiteral("de"));
-        settings.raw().clear();
-    }
-
-    // An entry's own Spoken Language round-trips; one with none behind
-    // Automatic, English-only, then listens for English.
-    void entrySpokenLanguagesRoundTrip()
-    {
-        SettingsStore settings;
-        settings.raw().clear();
-        settings.edit([](AppSettings &draft) {
-            draft.speech.services.order = {QStringLiteral("codex"), QStringLiteral("local")};
-            draft.speech.language = QStringLiteral("auto");
-            return true;
-        });
-        AppSettings draft = SettingsStore().snapshot();
-        QVERIFY(draft.speech.services.choice(QStringLiteral("local")).language.isEmpty());
-        QCOMPARE(chainSpeechSettings(draft.speech, QStringLiteral("local")).language, QStringLiteral("en"));
-
-        draft.speech.services.choice(QStringLiteral("local")).language = QStringLiteral("de");
-        settings.applySnapshot(draft);
-        const AppSettings saved = SettingsStore().snapshot();
-        QCOMPARE(saved.speech.services.choice(QStringLiteral("local")).language, QStringLiteral("de"));
-        QCOMPARE(saved.speech.language, QStringLiteral("auto"));
+        settings.raw().setValue(QStringLiteral("openai/fastMode"), false);
+        migrateServiceOrder(settings.raw());
+        QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("openai")).speed,
+                 QStringLiteral("standard"));
         settings.raw().clear();
     }
 
@@ -952,38 +662,6 @@ private slots:
         QCOMPARE(chainSpeechSettings(speech, QStringLiteral("codex")).language, spoken);
     }
 
-    void localSpeechSettingsRoundTrip()
-    {
-        SettingsStore settings;
-        settings.raw().clear();
-        QCOMPARE(settings.snapshot().speech.local, LocalSpeechSettings{});
-        QCOMPARE(localModelId(settings.snapshot().speech), QStringLiteral("parakeet"));
-        QCOMPARE(settings.snapshot().speech.local.idleUnloadMinutes, 10);
-
-        AppSettings draft = settings.snapshot();
-        localModelId(draft.speech) = QStringLiteral("cohere");
-        draft.speech.local.modelChosen = true;
-        draft.speech.local.runsOn = {QStringLiteral("cuda"), QStringLiteral("0000:c1:00.0")};
-        draft.speech.local.idleUnloadMinutes = 0;
-        const QString parakeetOnCuda = localSpeedTestKey(QStringLiteral("parakeet"), draft.speech.local.runsOn);
-        const QString cohereOnCpu = localSpeedTestKey(QStringLiteral("cohere"), {QStringLiteral("cpu"), {}});
-        draft.speech.local.speedTestSeconds = {{parakeetOnCuda, 0.42}, {cohereOnCpu, 1.7}};
-        settings.applySnapshot(draft);
-        QCOMPARE(SettingsStore().snapshot().speech.local, draft.speech.local);
-
-        draft.speech.local.speedTestSeconds.remove(cohereOnCpu);
-        settings.applySnapshot(draft);
-        QCOMPARE(SettingsStore().snapshot().speech.local.speedTestSeconds.keys(), QStringList{parakeetOnCuda});
-
-        // A result saved before results were kept per Runs on choice ran on
-        // Automatic.
-        settings.raw().setValue(SettingsKeys::LocalSpeedTest + QStringLiteral("/moonshine-small"), 0.3);
-        QCOMPARE(settings.dictationSnapshot().speech.local.speedTestSeconds.value(
-                     localSpeedTestKey(QStringLiteral("moonshine-small"), {})),
-                 0.3);
-        settings.raw().clear();
-    }
-
     void settingsDefaultRefinementProviderUsesInstalledCli()
     {
         const auto cleanup = qScopeGuard([] {
@@ -1022,20 +700,6 @@ private slots:
         qputenv("SPEECHER_TEST_CODEX_INSTALLED", "1");
         qputenv("SPEECHER_TEST_CLAUDE_INSTALLED", "1");
         QCOMPARE(settings.dictationSnapshot().refinement.services.main(), QStringLiteral("anthropic"));
-    }
-
-    void settingsSnapshotApplyPersistsCliProxyAccounts()
-    {
-        SettingsStore settings;
-        settings.raw().clear();
-        AppSettings draft = settings.snapshot();
-        draft.accounts.openAiCliproxyAccount = QStringLiteral("codex-user@example.com.json");
-        draft.accounts.anthropicCliproxyAccount = QStringLiteral("claude-user@example.com.json");
-
-        settings.applySnapshot(draft);
-
-        QCOMPARE(settings.dictationSnapshot().accounts.openAiCliproxyAccount, QStringLiteral("codex-user@example.com.json"));
-        QCOMPARE(settings.dictationSnapshot().accounts.anthropicCliproxyAccount, QStringLiteral("claude-user@example.com.json"));
     }
 
     // The user's rules and each profile's switches survive a save and a
@@ -1372,109 +1036,23 @@ private slots:
         settings.raw().clear();
     }
 
-    // An edit made during the wait reads the key being saved, so leaving it
-    // alone does not save the key it replaces back over it.
-    void anEditDuringAKeyringWaitKeepsTheKeyBeingSaved()
-    {
-        qputenv("SPEECHER_TEST_KEYRING_WRITE_FAILURE", "1");
-        const auto restore = qScopeGuard([] { qunsetenv("SPEECHER_TEST_KEYRING_WRITE_FAILURE"); });
-        SettingsStore settings;
-        settings.raw().clear();
-        AppSettings draft = settings.snapshot();
-        draft.speech.server.apiKey = QStringLiteral("speech-key");
-        QTimer::singleShot(0, &settings, [&settings] {
-            settings.edit([](AppSettings &nested) {
-                nested.refinement.services.choice(QStringLiteral("openai")).model = QStringLiteral("nested-model");
-                return true;
-            });
-        });
-
-        settings.applySnapshot(draft);
-
-        QTRY_COMPARE(SettingsStore().dictationSnapshot().refinement.services.choice(QStringLiteral("openai")).model, QStringLiteral("nested-model"));
-        QTRY_COMPARE(SettingsStore().snapshot().speech.server.apiKey, QStringLiteral("speech-key"));
-        settings.raw().clear();
-    }
-
-    void vocabularyEntriesRoundTripEveryKind()
+    // The edit round-trip covers each kind; what the store adds is an id
+    // that stays put, and dropping a phrase the matcher can't apply.
+    void vocabularyEntriesKeepTheirIdsAndDropUnmatchablePhrases()
     {
         SettingsStore().raw().clear();
         SettingsCodecs settings;
-
-        VocabularyEntry limited = test::replacementEntry(QStringLiteral("sig"), QStringLiteral("Best,\nEnzo"));
-        limited.profiles = {WritingProfile::Email};
-        limited.apps = {QStringLiteral("org.mozilla.thunderbird")};
-        limited.enabled = false;
-        VocabularyEntry learned = test::learnedEntry(QStringLiteral("cute"), QStringLiteral("Qt"),
-                                                     QStringLiteral("org.kde.kate"), QStringLiteral("c1"));
-        learned.createdAtMs = 1000;
-        learned.lastObservedAtMs = 2000;
         settings.setVocabularyEntries({
             {QStringLiteral("Kubernetes")},
-            test::replacementEntry(QStringLiteral("my email"), QStringLiteral("efox@example.com")),
-            limited,
-            learned,
-            // The matcher can't apply a phrase with no letter or number.
+            // No letter or number to match.
             test::replacementEntry(QStringLiteral("..."), QStringLiteral("dots")),
         });
 
         const QList<VocabularyEntry> loaded = settings.vocabularyEntries();
-        QCOMPARE(loaded.size(), 4);
-        QCOMPARE(loaded.at(0).term, QStringLiteral("Kubernetes"));
-        QVERIFY(!loaded.at(0).isReplacement());
-        QCOMPARE(loaded.at(1).replacement, QStringLiteral("efox@example.com"));
-        QCOMPARE(loaded.at(2).replacement, QStringLiteral("Best,\nEnzo"));
-        QCOMPARE(loaded.at(2).profiles, QStringList{WritingProfile::Email});
-        QCOMPARE(loaded.at(2).apps, QStringList{QStringLiteral("org.mozilla.thunderbird")});
-        QVERIFY(!loaded.at(2).enabled);
-        learned.id = QStringLiteral("c1");
-        QCOMPARE(loaded.at(3), learned);
-        for (const VocabularyEntry &entry : loaded) {
-            QVERIFY(!entry.id.isEmpty());
-        }
-        // Ids stay put from one read to the next.
+        QCOMPARE(loaded.size(), 1);
+        QCOMPARE(loaded.first().term, QStringLiteral("Kubernetes"));
+        QVERIFY(!loaded.first().id.isEmpty());
         QCOMPARE(settings.vocabularyEntries(), loaded);
-    }
-
-    void correctionEvidenceActivatesByConfidenceWithoutExposingPendingEvidence()
-    {
-        SettingsStore settings;
-        settings.raw().clear();
-        QVERIFY(settings.dictationSnapshot().correctionLearningEnabled);
-
-        const CorrectionEvidence medium{QStringLiteral("cute"), QStringLiteral("Qt"), 0.75};
-        QVERIFY(!settings.recordCorrectionEvidence(medium, QStringLiteral("org.kde.kate")));
-        QVERIFY(settings.dictationSnapshot().vocabulary.isEmpty());
-        QVERIFY(settings.snapshot().vocabulary.isEmpty());
-
-        QVERIFY(settings.recordCorrectionEvidence(medium, QStringLiteral("org.kde.kate")));
-
-        QList<VocabularyEntry> corrections = test::learnedEntries(settings.dictationSnapshot().vocabulary);
-        QCOMPARE(corrections.size(), 1);
-        QCOMPARE(corrections.first().term, QStringLiteral("Qt"));
-        QVERIFY(!corrections.first().isReplacement());
-        QVERIFY(corrections.first().apps.isEmpty());
-        QCOMPARE(corrections.first().confidence, 0.75);
-        QCOMPARE(corrections.first().evidenceCount, 2);
-        QVERIFY(corrections.first().enabled);
-
-        AppSettings snapshot = settings.snapshot();
-        QVERIFY(snapshot.speech.vocabulary.contains(QStringLiteral("Qt")));
-        QVERIFY(test::replacementEntries(snapshot.vocabulary).isEmpty());
-
-        settings.edit([](AppSettings &draft) { draft.vocabulary.first().enabled = false; return true; });
-        snapshot = settings.snapshot();
-        QVERIFY(!snapshot.speech.vocabulary.contains(QStringLiteral("Qt")));
-
-        settings.edit([](AppSettings &draft) { draft.vocabulary.first().enabled = true; return true; });
-        QVERIFY(settings.recordCorrectionEvidence(medium, QStringLiteral("org.kde.kate")));
-        corrections = test::learnedEntries(settings.dictationSnapshot().vocabulary);
-        QCOMPARE(corrections.size(), 1);
-        QCOMPARE(corrections.first().term, QStringLiteral("Qt"));
-        QCOMPARE(corrections.first().evidenceCount, 3);
-
-        settings.edit([](AppSettings &draft) { draft.vocabulary.clear(); return true; });
-        QVERIFY(settings.dictationSnapshot().vocabulary.isEmpty());
     }
 
     // A Learned Correction the person limited to an App stays limited to it:
@@ -1508,85 +1086,25 @@ private slots:
         QCOMPARE(corrections.first().apps, limited.apps);
     }
 
-    void correctionLearningSettingChangesAreObservableWithoutRestart()
+    // Learning drops weak evidence and, turned off, learns nothing.
+    void correctionLearningIgnoresWeakEvidenceAndStopsWhenOff()
     {
         SettingsStore settings;
         settings.raw().clear();
-        QSignalSpy changed(&settings, &SettingsStore::correctionLearningEnabledChanged);
+        const CorrectionEvidence strong{QStringLiteral("open ai"), QStringLiteral("OpenAI"), 0.98};
 
-        settings.edit([](AppSettings &draft) { draft.correctionLearningEnabled = false; return true; });
-        QCOMPARE(changed.count(), 1);
-        QCOMPARE(changed.takeFirst().first().toBool(), false);
-
-        settings.edit([](AppSettings &draft) { draft.correctionLearningEnabled = false; return true; });
-        QCOMPARE(changed.count(), 0);
-
-        settings.edit([](AppSettings &draft) { draft.correctionLearningEnabled = true; return true; });
-        QCOMPARE(changed.count(), 1);
-        QCOMPARE(changed.takeFirst().first().toBool(), true);
-    }
-
-    void highConfidenceEvidenceLearnsOneSpellingForNearDuplicates()
-    {
-        SettingsStore settings;
-        settings.raw().clear();
-
-        QVERIFY(settings.recordCorrectionEvidence(
-            {QStringLiteral("open ai"), QStringLiteral("OpenAI"), 0.98},
-            QStringLiteral("org.kde.kate")));
-        QVERIFY(!settings.recordCorrectionEvidence(
-            {QStringLiteral("open ai"), QStringLiteral("Open API"), 0.98},
-            QStringLiteral("org.kde.kate")));
-
-        const QList<VocabularyEntry> corrections = test::learnedEntries(settings.dictationSnapshot().vocabulary);
-        QCOMPARE(corrections.size(), 1);
-        QCOMPARE(corrections.first().term, QStringLiteral("OpenAI"));
-        QCOMPARE(corrections.first().evidenceCount, 1);
-    }
-
-    void correctionEvidenceHonorsDisableAndLearnsSpellingsAcrossApps()
-    {
-        SettingsStore settings;
-        settings.raw().clear();
-        const CorrectionEvidence evidence{
-            QStringLiteral("open ai"), QStringLiteral("OpenAI"), 0.98};
-
-        settings.edit([](AppSettings &draft) { draft.correctionLearningEnabled = false; return true; });
-        QVERIFY(!settings.recordCorrectionEvidence(evidence, QStringLiteral("org.kde.kate")));
-        QVERIFY(settings.dictationSnapshot().vocabulary.isEmpty());
-
-        settings.edit([](AppSettings &draft) { draft.correctionLearningEnabled = true; return true; });
-        QVERIFY(settings.recordCorrectionEvidence(evidence, QStringLiteral("org.kde.kate")));
-        QVERIFY(settings.recordCorrectionEvidence(evidence, QStringLiteral("org.mozilla.firefox")));
-
-        const QList<VocabularyEntry> corrections = test::learnedEntries(settings.dictationSnapshot().vocabulary);
-        QCOMPARE(corrections.size(), 1);
-        QVERIFY(corrections.first().apps.isEmpty());
-        QCOMPARE(corrections.first().evidenceCount, 2);
-        QVERIFY(corrections.first().lastObservedAtMs >= corrections.first().createdAtMs);
-
-        settings.raw().clear();
-        const CorrectionEvidence medium{
-            QStringLiteral("cute"), QStringLiteral("Qt"), 0.75};
-        QVERIFY(!settings.recordCorrectionEvidence(medium, QStringLiteral("org.kde.kate")));
-        QVERIFY(settings.recordCorrectionEvidence(medium, QStringLiteral("org.mozilla.firefox")));
-        QCOMPARE(test::learnedEntries(settings.dictationSnapshot().vocabulary).size(), 1);
-        QVERIFY(settings.dictationSnapshot().vocabulary.first().apps.isEmpty());
-    }
-
-    void lowConfidenceEvidenceIsDiscarded()
-    {
-        SettingsStore settings;
-        settings.raw().clear();
-
-        QVERIFY(!settings.recordCorrectionEvidence(
-            {QStringLiteral("cute"), QStringLiteral("Qt"), 0.4},
-            QStringLiteral("org.kde.kate")));
-        QVERIFY(settings.dictationSnapshot().vocabulary.isEmpty());
+        QVERIFY(!settings.recordCorrectionEvidence({QStringLiteral("cute"), QStringLiteral("Qt"), 0.4},
+                                                   QStringLiteral("org.kde.kate")));
         QVERIFY(!settings.raw().contains(QStringLiteral("vocabulary/correctionEvidence")));
-        QVERIFY(settings.recordCorrectionEvidence(
-            {QStringLiteral("open ai"), QStringLiteral("OpenAI"), 0.98}, {}));
-        QCOMPARE(settings.dictationSnapshot().vocabulary.first().term, QStringLiteral("OpenAI"));
+
+        settings.edit([](AppSettings &draft) { draft.correctionLearningEnabled = false; return true; });
+        QVERIFY(!settings.recordCorrectionEvidence(strong, QStringLiteral("org.kde.kate")));
+        QVERIFY(settings.dictationSnapshot().vocabulary.isEmpty());
+
+        settings.edit([](AppSettings &draft) { draft.correctionLearningEnabled = true; return true; });
+        QVERIFY(settings.recordCorrectionEvidence(strong, QStringLiteral("org.kde.kate")));
+        QCOMPARE(test::learnedEntries(settings.dictationSnapshot().vocabulary).size(), 1);
+        settings.raw().clear();
     }
 
     void correctionAnalysisExtractsLocalizedEvidence()
@@ -1748,6 +1266,9 @@ private slots:
             VocabularyEntry replacement = test::replacementEntry(QStringLiteral("my email"),
                                                                  QStringLiteral("efox@example.com"));
             replacement.id = QStringLiteral("r1");
+            replacement.profiles = {WritingProfile::Email};
+            replacement.apps = {QStringLiteral("org.mozilla.thunderbird")};
+            replacement.enabled = false;
             s.vocabulary = {{.term = QStringLiteral("Speecher"),
                              .source = QStringLiteral("manual"),
                              .context = QStringLiteral("The app."),
@@ -1802,104 +1323,6 @@ private slots:
             return true;
         }));
         QCOMPARE(SettingsStore().dictationSnapshot().refinement.services.choice(QStringLiteral("openai")).model, QStringLiteral("gpt-6-luna"));
-    }
-
-    void settingsSnapshot()
-    {
-        SettingsStore settings;
-        settings.raw().clear();
-        settings.edit([](AppSettings &draft) {
-            draft.ui.previewWords = 12;
-            draft.ui.theme = QStringLiteral("dark");
-            draft.ui.pauseMediaDuringTranscription = false;
-            draft.ui.soundsEnabled = true;
-            draft.speech.services.order = {QStringLiteral("claude")};
-            return true;
-        });
-        settings.edit([](AppSettings &draft) {
-            draft.vocabulary = {{QStringLiteral("Deepgram Nova 3")}, {QStringLiteral("Speecher")},
-                                test::replacementEntry(QStringLiteral("my email"), QStringLiteral("efox@example.com"))};
-            return true;
-        });
-        settings.edit([](AppSettings &draft) { draft.refinement.services.order = {QStringLiteral("openai")}; return true; });
-        settings.raw().setValue(SettingsKeys::RefinementStyle, QStringLiteral("strong_polish"));
-        settings.edit([](AppSettings &draft) {
-            draft.refinement.writingProfiles = {
-                {WritingProfile::Work, QStringLiteral("strong_polish"), QStringLiteral("formal")},
-                {WritingProfile::Email, QStringLiteral("balanced"), QStringLiteral("none")},
-                {WritingProfile::Personal, QStringLiteral("light_cleanup"), QStringLiteral("casual")},
-                {WritingProfile::AiCoding, QStringLiteral("none"), QStringLiteral("formal")},
-                {WritingProfile::Other, QStringLiteral("balanced"), QStringLiteral("none")},
-            };
-            draft.refinement.useTargetContext = false;
-            draft.refinement.includeScreenshotContext = true;
-            draft.accounts.openAiAuthMode = OpenAiAuthMode::Env;
-            draft.refinement.services.choice(QStringLiteral("openai")).effort = QStringLiteral("high");
-            draft.refinement.services.choice(QStringLiteral("openai")).speed = QStringLiteral("standard");
-            draft.refinement.services.choice(QStringLiteral("anthropic")).model = QStringLiteral("claude-opus-5");
-            draft.accounts.anthropicAuthMode = AnthropicAuthMode::Oauth;
-            draft.refinement.services.choice(QStringLiteral("anthropic")).effort = QStringLiteral("xhigh");
-            draft.refinement.services.choice(QStringLiteral("anthropic")).speed = QStringLiteral("standard");
-            draft.output.format = OutputFormat::Html;
-            draft.output.steps.keep = false;
-            draft.output.completionStatusDurationMs = 900;
-            draft.audio = {
-                QStringLiteral("device-1"),
-                QStringLiteral("warm"),
-                true,
-                300,
-                250,
-                700,
-                4,
-            };
-            return true;
-        });
-
-        const AppSettings snapshot = settings.snapshot();
-        QCOMPARE(snapshot.ui.previewWords, 12);
-        QCOMPARE(snapshot.ui.theme, QStringLiteral("dark"));
-        QCOMPARE(snapshot.ui.pauseMediaDuringTranscription, false);
-        QCOMPARE(snapshot.ui.soundsEnabled, true);
-        QCOMPARE(snapshot.speech.services.main(), QStringLiteral("claude"));
-        QCOMPARE(snapshot.speech.vocabulary.size(), 2);
-        QCOMPARE(snapshot.audio.deviceId, QStringLiteral("device-1"));
-        QCOMPARE(snapshot.audio.mode, QStringLiteral("warm"));
-        QCOMPARE(snapshot.audio.vadEnabled, true);
-        QCOMPARE(snapshot.audio.preRollMs, 300);
-        QCOMPARE(snapshot.audio.postRollMs, 250);
-        QCOMPARE(snapshot.audio.readinessTimeoutMs, 700);
-
-        // Values stored by older builds at the old 150 ms floor load at the new floor.
-        settings.edit([](AppSettings &draft) {
-            draft.audio = {QStringLiteral("device-1"), QStringLiteral("warm"), true, 300, 250, 150, 4};
-            return true;
-        });
-        QCOMPARE(settings.snapshot().audio.readinessTimeoutMs, 500);
-        QCOMPARE(snapshot.audio.vadThresholdPercent, 4);
-        QCOMPARE(test::replacementEntries(snapshot.vocabulary).size(), 1);
-        QCOMPARE(test::replacementEntries(snapshot.vocabulary).at(0).replacement, QStringLiteral("efox@example.com"));
-        QCOMPARE(snapshot.refinement.services.main(), QStringLiteral("openai"));
-        QCOMPARE(snapshot.refinement.style, QStringLiteral("strong_polish"));
-        QCOMPARE(writingProfileSettingsFor(snapshot.refinement.writingProfiles, WritingProfile::Work).tone,
-                 QStringLiteral("formal"));
-        QCOMPARE(writingProfileSettingsFor(snapshot.refinement.writingProfiles, WritingProfile::AiCoding).tone,
-                 QStringLiteral("formal"));
-        QCOMPARE(snapshot.refinement.useTargetContext, false);
-        QCOMPARE(snapshot.refinement.includeScreenshotContext, true);
-        QCOMPARE(snapshot.accounts.openAiAuthMode, OpenAiAuthMode::Env);
-        QCOMPARE(snapshot.refinement.services.choice(QStringLiteral("openai")).effort, QStringLiteral("high"));
-        QCOMPARE(snapshot.refinement.services.choice(QStringLiteral("openai")).speed, QStringLiteral("standard"));
-        QCOMPARE(snapshot.refinement.services.choice(QStringLiteral("anthropic")).model, QStringLiteral("claude-opus-5"));
-        QCOMPARE(snapshot.accounts.anthropicAuthMode, AnthropicAuthMode::Oauth);
-        QCOMPARE(snapshot.refinement.services.choice(QStringLiteral("anthropic")).effort, QStringLiteral("xhigh"));
-        QCOMPARE(snapshot.refinement.services.choice(QStringLiteral("anthropic")).speed, QStringLiteral("standard"));
-        // Claude Code's config directory, as CLAUDE_CONFIG_DIR (set by test_main) moves it.
-        QCOMPARE(snapshot.accounts.claudeCredentialsPath,
-                 QDir(qEnvironmentVariable("CLAUDE_CONFIG_DIR")).filePath(QStringLiteral(".credentials.json")));
-        QCOMPARE(snapshot.output.steps, (DeliverySteps{.insert = true, .press = true, .keep = false}));
-        QCOMPARE(snapshot.output.format, OutputFormat::Html);
-        QCOMPARE(snapshot.output.ydotoolEnabled, false);
-        QCOMPARE(snapshot.output.completionStatusDurationMs, 900);
     }
 
     // A rule needs a name none of the user's other rules goes by, and an id

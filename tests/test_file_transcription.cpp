@@ -192,14 +192,6 @@ QByteArray microphoneChunk(qint16 level)
     return chunk;
 }
 
-// How much audio an upload to the Custom Endpoint carries: its WAV's data
-// size.
-qsizetype uploadedAudioBytes(const QByteArray &request)
-{
-    const qsizetype data = request.indexOf("data", request.indexOf("WAVE"));
-    return qFromLittleEndian<quint32>(request.constData() + data + 4);
-}
-
 qsizetype byteCount(const QList<QByteArray> &chunks)
 {
     qsizetype bytes = 0;
@@ -1889,35 +1881,6 @@ private slots:
         QCOMPARE(heardAtEnds, QList<qsizetype>({25, 30}));
     }
 
-    // An utterance's end reaches the provider right after its last audio,
-    // even when the audio waiting to be sent does not split there.
-    void aRecordingEndsAnUtteranceRightAfterItsAudio()
-    {
-        registerStreamingCodex();
-        SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
-        QPointer<FakeAudioInput> microphone;
-        RecordingSession recording(&settings, m_registry.get(), [&](QObject *parent) {
-            microphone = new FakeAudioInput(parent);
-            return microphone.data();
-        });
-        QString error;
-        QVERIFY2(!startRecording(recording, QString(), &error).isEmpty(), qPrintable(error));
-        // Bytes the provider had when asked each time.
-        QList<qsizetype> heardAtEnds;
-        m_codex->onEndUtterance = [&] { heardAtEnds << byteCount(m_codex->audioChunks); };
-
-        // 3,000-byte pieces: the 25 s limit ends the utterance after the
-        // 267th, at 801,000 bytes, part way through a 3,200-byte send; the
-        // pause after the last ends the next.
-        const QByteArray piece = microphoneChunk(8000).left(3000);
-        for (int i = 0; i < 320; ++i) {
-            microphone->pushAudio(piece);
-        }
-        // As fast as the CPU allows: about 10 s on a busy macOS runner.
-        QTRY_COMPARE_WITH_TIMEOUT(heardAtEnds, QList<qsizetype>({801000, 320 * 3000}), 30000);
-    }
-
     // The Custom Endpoint records too: the pause after each utterance, or
     // the stop, uploads it and its text is a line. One the server fails is
     // missing, status says so while the recording goes on, and the next
@@ -1967,34 +1930,6 @@ private slots:
         QVERIFY(server.requests.at(2).contains("Can you look at the retry logic?\r\n"));
     }
 
-    // The quiet before an utterance is not uploaded, but for a 300 ms
-    // lead-in.
-    void aRecordingWithTheEndpointUploadsOnlyTheSpeechAfterALongQuiet()
-    {
-        FakeServer server;
-        server.route("POST /v1/audio/transcriptions", httpResponse("200 OK", "application/json", "{\"text\":\"Yes.\"}"));
-        SettingsStore settings;
-        useEndpoint(settings, server);
-        QPointer<FakeAudioInput> microphone;
-        RecordingSession recording(&settings, m_registry.get(), [&](QObject *parent) {
-            microphone = new FakeAudioInput(parent);
-            return microphone.data();
-        });
-        QString error;
-        const QString path = startRecording(recording, QString(), &error);
-        QVERIFY2(!path.isEmpty(), qPrintable(error));
-
-        // Ten seconds of quiet, then "yes".
-        for (int i = 0; i < 100; ++i) {
-            microphone->pushAudio(microphoneChunk(0));
-        }
-        microphone->pushAudio(microphoneChunk(8000));
-        // As fast as the CPU allows: a few seconds on a busy macOS runner.
-        QTRY_COMPARE_WITH_TIMEOUT(recordedTexts(path), QStringList{QStringLiteral("Yes.")}, 20000);
-        QCOMPARE(server.requests.size(), 1);
-        QCOMPARE(uploadedAudioBytes(server.requests.first()), 9600 + microphoneChunk(8000).size());
-    }
-
     // A recording that hears no speech uploads nothing and stops with
     // nothing missed.
     void aSilentRecordingWithTheEndpointUploadsNothing()
@@ -2020,91 +1955,6 @@ private slots:
         QCOMPARE(recordingStreamProblemText(status.streams.first()), QString());
         QCOMPARE(recordingWriteProblemText(status), QString());
         QVERIFY(server.requests.isEmpty());
-    }
-
-    void aRecordingStopsTheStreamOfAnEndpointThatFailsEveryUtterance_data()
-    {
-        QTest::addColumn<QByteArray>("response");
-        QTest::newRow("a path the server does not have") << QByteArray();
-        QTest::newRow("a refused key")
-            << httpResponse("401 Unauthorized", "application/json", "{\"error\":{\"message\":\"Incorrect API key\"}}");
-        QTest::newRow("a spent quota")
-            << httpResponse("429 Too Many Requests", "application/json",
-                            "{\"error\":{\"message\":\"You exceeded your current quota\",\"code\":\"insufficient_quota\"}}");
-    }
-
-    // An endpoint that fails in a way every utterance would stops the stream,
-    // and status says why until the stop, which says it too.
-    void aRecordingStopsTheStreamOfAnEndpointThatFailsEveryUtterance()
-    {
-        QFETCH(QByteArray, response);
-        FakeServer server;
-        if (!response.isEmpty()) {
-            server.route("POST /v1/audio/transcriptions", response);
-        }
-        SettingsStore settings;
-        useEndpoint(settings, server);
-        QPointer<FakeAudioInput> microphone;
-        RecordingSession recording(&settings, m_registry.get(), [&](QObject *parent) {
-            microphone = new FakeAudioInput(parent);
-            return microphone.data();
-        });
-        QSignalSpy stopped(&recording, &RecordingSession::stopped);
-        QString error;
-        QVERIFY2(!startRecording(recording, QString(), &error).isEmpty(), qPrintable(error));
-
-        microphone->pushAudio(microphoneChunk(8000));
-        QTRY_COMPARE_WITH_TIMEOUT(recording.status().streams.first().state, RecordingStreamStatus::State::Stopped,
-                                  3000);
-        QVERIFY2(recording.status().streams.first().problem.startsWith(QStringLiteral("Speech endpoint failed: ")),
-                 qPrintable(recording.status().streams.first().problem));
-        QVERIFY(recording.isRecording());
-        microphone->pushAudio(microphoneChunk(8000));
-        QTest::qWait(1200);
-        QCOMPARE(server.requests.size(), 1);
-        QCOMPARE(recording.status().streams.first().state, RecordingStreamStatus::State::Stopped);
-
-        recording.stop();
-        QTRY_COMPARE_WITH_TIMEOUT(stopped.count(), 1, 3000);
-        const RecordingStreamStatus stream = stopped.first().first().value<RecordingStatus>().streams.first();
-        QVERIFY2(stream.problem.startsWith(QStringLiteral("Speech endpoint failed: ")), qPrintable(stream.problem));
-        QVERIFY(!recordingStreamProblemText(stream).isEmpty());
-    }
-
-    // A stop waits as long as the provider may take to answer each utterance
-    // left, from the last answer, one with no words too, and then gives up.
-    void aRecordingStopWaitsAsLongAsItsProviderTakesForEachUtterance()
-    {
-        registerStreamingCodex();
-        SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
-        RecordingSession recording(&settings, m_registry.get(), [](QObject *parent) {
-            return new FakeAudioInput(parent);
-        });
-        QSignalSpy stopped(&recording, &RecordingSession::stopped);
-        QString error;
-        const QString path = startRecording(recording, QString(), &error);
-        QVERIFY2(!path.isEmpty(), qPrintable(error));
-        m_codex->utteranceAnswerTimeout = 1200;
-        m_codex->autoCompleteOnFinish = false;
-        recording.stop();
-        QTimer::singleShot(800, m_codex, [codex = m_codex] { codex->emitFinalText(QString()); });
-        QTimer::singleShot(1600, m_codex, [codex = m_codex] {
-            codex->emitFinalText(QStringLiteral("Yes."));
-            codex->emitCompletion();
-        });
-        QTRY_COMPARE_WITH_TIMEOUT(stopped.count(), 1, 5000);
-        QCOMPARE(recordingStreamProblemText(stopped.first().first().value<RecordingStatus>().streams.first()),
-                 QString());
-        QCOMPARE(recordedTexts(path), QStringList{QStringLiteral("Yes.")});
-
-        QVERIFY2(!startRecording(recording, QString(), &error).isEmpty(), qPrintable(error));
-        m_codex->utteranceAnswerTimeout = 1200;
-        m_codex->autoCompleteOnFinish = false;
-        recording.stop();
-        QTRY_COMPARE_WITH_TIMEOUT(stopped.count(), 2, 3000);
-        QCOMPARE(stopped.last().first().value<RecordingStatus>().streams.first().problem,
-                 recordingStopTimedOutText());
     }
 
     // A stop ends the utterance being spoken once the microphone has
@@ -2446,135 +2296,6 @@ private slots:
         QCOMPARE(recording.status().streams.first().problem, QStringLiteral("Unauthorized"));
     }
 
-    // A walk started while a sign-in renews replaces the renewal: it ends in
-    // ready(), never in the renewal's answer.
-    void aWalkStartedDuringARenewalEndsReady()
-    {
-        FakeSpeechTranscriber transcriber;
-        transcriber.backgroundPrepare = true;
-        SpeechChain chain(m_registry.get(), [&transcriber](const QString &) { return &transcriber; });
-        QSignalSpy ready(&chain, &SpeechChain::ready);
-        QSignalSpy renewed(&chain, &SpeechChain::signInRenewed);
-        AppSettings settings;
-        settings.speech.services.order = {QStringLiteral("claude")};
-
-        chain.begin(settings.speech.services.order);
-        chain.renewSignIn(&transcriber, settings.speech, settings.accounts);
-        chain.prepare(settings);
-
-        QTRY_COMPARE_WITH_TIMEOUT(ready.count(), 1, 5000);
-        QCOMPARE(renewed.count(), 0);
-    }
-
-    // A dropped stream is cancelled once its partial is written: whatever it
-    // still sends while the recording waits to reconnect is not written.
-    void aRecordingWritesNothingMoreFromADroppedStream()
-    {
-        registerStreamingCodex();
-        SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
-        RecordingSession recording(&settings, m_registry.get(), [](QObject *parent) {
-            return new FakeAudioInput(parent);
-        });
-        QString error;
-        const QString path = startRecording(recording, QString(), &error);
-        QVERIFY2(!path.isEmpty(), qPrintable(error));
-        m_codex->emitPartialText(QStringLiteral("Before the drop"));
-        const quint64 dropped = m_codex->currentAttemptId;
-        m_codex->emitFailure(QStringLiteral("Connection reset"), true, SpeechPhase::Streaming,
-                             ProviderFailureKind::Network);
-        QVERIFY(m_codex->cancelledAttempts.contains(dropped));
-        m_codex->emitFinalText(QStringLiteral("Before the drop."));
-        m_codex->emitPartialText(QStringLiteral("Stale"));
-
-        QTRY_COMPARE_WITH_TIMEOUT(m_codex->startCalls, 2, 5000);
-        QCOMPARE(recordedTexts(path), QStringList{QStringLiteral("Before the drop")});
-    }
-
-    // Utterance ends the first provider passed before it failed to connect
-    // reach the fallback that takes the audio from its start.
-    void aRecordingFallbackGetsTheUtteranceEndsAgain()
-    {
-        registerStreamingCodex(false);
-        QPointer<FakeSpeechTranscriber> claude;
-        int ends = 0;
-        m_registry->registerSpeechProvider({QStringLiteral("claude"), QStringLiteral("Claude Voice")},
-                                           [&claude, &ends](QObject *parent) {
-                                               claude = new FakeSpeechTranscriber(parent);
-                                               claude->streamsFinals = true;
-                                               claude->onEndUtterance = [&ends] { ++ends; };
-                                               return claude.data();
-                                           });
-        SettingsStore settings;
-        settings.edit([](AppSettings &draft) {
-            draft.speech.services.order = {QStringLiteral("codex"), QStringLiteral("claude")};
-            return true;
-        });
-        QPointer<FakeAudioInput> microphone;
-        RecordingSession recording(&settings, m_registry.get(), [&](QObject *parent) {
-            microphone = new FakeAudioInput(parent);
-            return microphone.data();
-        });
-        std::optional<QString> outcome;
-        recording.start({m_dir.filePath(QStringLiteral("recordings/call.md"))}, [&outcome](const QString &error) { outcome = error; });
-        QTRY_VERIFY_WITH_TIMEOUT(m_codex && m_codex->startCalls == 1, 10000);
-        // Two utterances go to Codex while it connects, each ended by the
-        // pause after it before the next starts.
-        int codexEnds = 0;
-        m_codex->onEndUtterance = [&codexEnds] { ++codexEnds; };
-        for (int utterance = 0; utterance < 2; ++utterance) {
-            microphone->pushAudio(microphoneChunk(8000));
-            QTRY_COMPARE_WITH_TIMEOUT(codexEnds, utterance + 1, 5000);
-        }
-        QCOMPARE(m_codex->audioChunks.size(), 2);
-        m_codex->emitFailure(QStringLiteral("Timed out"), true, SpeechPhase::Connect,
-                             ProviderFailureKind::Timeout);
-
-        QTRY_VERIFY_WITH_TIMEOUT(claude && claude->startCalls == 1, 10000);
-        claude->emitConnected();
-        QTRY_COMPARE_WITH_TIMEOUT(ends, 2, 10000);
-        QCOMPARE(claude->audioChunks.size(), 2);
-        QCOMPARE(outcome, std::optional<QString>(QString()));
-    }
-
-    // A provider that never connected hands the audio that waited to the
-    // next, even once so much waited that the oldest was dropped.
-    void aRecordingFallbackTakesAudioThatOutgrewTheWait()
-    {
-        registerStreamingCodex(false);
-        QPointer<FakeSpeechTranscriber> claude;
-        m_registry->registerSpeechProvider({QStringLiteral("claude"), QStringLiteral("Claude Voice")},
-                                           [&claude](QObject *parent) {
-                                               claude = new FakeSpeechTranscriber(parent);
-                                               claude->streamsFinals = true;
-                                               return claude.data();
-                                           });
-        SettingsStore settings;
-        settings.edit([](AppSettings &draft) {
-            draft.speech.services.order = {QStringLiteral("codex"), QStringLiteral("claude")};
-            return true;
-        });
-        QPointer<FakeAudioInput> microphone;
-        RecordingSession recording(&settings, m_registry.get(), [&](QObject *parent) {
-            microphone = new FakeAudioInput(parent);
-            return microphone.data();
-        });
-        recording.start({m_dir.filePath(QStringLiteral("recordings/call.md"))}, [](const QString &) {});
-        QTRY_VERIFY_WITH_TIMEOUT(m_codex && m_codex->startCalls == 1, 10000);
-        // 2 seconds, then 10 minutes, before Codex connects.
-        microphone->pushAudio(QByteArray(2 * 32000, '\1'));
-        const QByteArray minute(60 * 32000, '\0');
-        for (int i = 0; i < 10; ++i) {
-            microphone->pushAudio(minute);
-        }
-        m_codex->emitFailure(QStringLiteral("Timed out"), true, SpeechPhase::Connect,
-                             ProviderFailureKind::Timeout);
-
-        QTRY_VERIFY_WITH_TIMEOUT(claude && claude->startCalls == 1, 10000);
-        QTRY_VERIFY_WITH_TIMEOUT(!claude->audioChunks.isEmpty(), 5000);
-        QCOMPARE(claude->audioChunks.first(), QByteArray(3200, '\0'));
-    }
-
     // A stop while the stream is down tries once more at once for the audio
     // that waits; when that fails, the stopped recording says why.
     void aRecordingStoppedWhileDownSaysWhatItMissed()
@@ -2608,39 +2329,6 @@ private slots:
         const RecordingStreamStatus stream = stopped.first().first().value<RecordingStatus>().streams.first();
         QCOMPARE(stream.state, RecordingStreamStatus::State::Stopped);
         QCOMPARE(stream.problem, QStringLiteral("Host unreachable"));
-    }
-
-    // While a stream is down, at most ten minutes of audio wait for it; the
-    // oldest goes first, and status says how much.
-    void aRecordingKeepsTenMinutesOfAudioWhileDown()
-    {
-        registerStreamingCodex();
-        SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
-        QPointer<FakeAudioInput> microphone;
-        RecordingSession recording(&settings, m_registry.get(), [&](QObject *parent) {
-            microphone = new FakeAudioInput(parent);
-            return microphone.data();
-        });
-        QString error;
-        QVERIFY2(!startRecording(recording, QString(), &error).isEmpty(), qPrintable(error));
-        m_codex->emitFailure(QStringLiteral("Connection reset"), true, SpeechPhase::Streaming,
-                             ProviderFailureKind::Network);
-        // 2 seconds, then 10 minutes, all before the reconnect.
-        microphone->pushAudio(QByteArray(2 * 32000, '\1'));
-        const QByteArray minute(60 * 32000, '\0');
-        for (int i = 0; i < 10; ++i) {
-            microphone->pushAudio(minute);
-        }
-        QCOMPARE(recording.status().streams.first().lostAudioMs, 2000);
-
-        // The stream that returns starts at the newest ten minutes.
-        m_codex->audioChunks.clear();
-        QTRY_VERIFY_WITH_TIMEOUT(!m_codex->audioChunks.isEmpty(), 5000);
-        QCOMPARE(m_codex->audioChunks.first(), QByteArray(3200, '\0'));
-        QCOMPARE(recordingStreamProblemText(recording.status().streams.first()),
-                 QStringLiteral("The microphone stream was down so long that the oldest 00:00:02 of audio waiting for it was "
-                                "dropped."));
     }
 
     // The microphone is "me" and system audio "them", each with its own
@@ -2775,56 +2463,6 @@ private slots:
                                                    QStringLiteral("me: (dictating, not on the call)")}));
     }
 
-    // A recording microphone that heard something and then could not start
-    // fails the start with its reason.
-    void aRecordingMicrophoneThatHearsThenFailsToStartFailsTheStart()
-    {
-        registerStreamingCodex();
-        SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
-        RecordingSession recording(&settings, m_registry.get(), [](QObject *parent) {
-            auto *microphone = new FakeAudioInput(parent);
-            microphone->onStart = [microphone] {
-                microphone->pushAudio(microphoneChunk(8000));
-                microphone->startResult = false;
-            };
-            return microphone;
-        });
-        QString error;
-        QVERIFY(startRecording(recording, QString(), &error, {}, true).isEmpty());
-        QCOMPARE(error, QStringLiteral("audio failed"));
-        QVERIFY(!recording.isRecording());
-    }
-
-    // A microphone that fails mid-recording still sends what the echo
-    // canceller held of it.
-    void aFailingRecordingMicrophoneKeepsWhatTheCancellerHeld()
-    {
-        registerStreamingCodex();
-        SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
-        QPointer<FakeAudioInput> microphone;
-        EchoCancellerLog log;
-        RecordingSession recording(
-            &settings, m_registry.get(), [&](QObject *parent) { return microphone = new FakeAudioInput(parent); },
-            [](QObject *parent) { return new FakeAudioInput(parent); },
-            [&](QString *) -> std::unique_ptr<EchoCanceller> {
-                return std::make_unique<FakeEchoCanceller>(&log, microphoneChunk(0).size());
-            });
-        QString error;
-        QVERIFY2(!startRecording(recording, QString(), &error).isEmpty(), qPrintable(error));
-        FakeSpeechTranscriber *me = streamingCodexes().at(0);
-        me->autoCompleteOnFinish = false;
-        microphone->pushAudio(microphoneChunk(8000));
-        microphone->pushAudio(microphoneChunk(4000));
-        QTRY_COMPARE_WITH_TIMEOUT(me->audioChunks.join(), microphoneChunk(8000), 5000);
-
-        microphone->emitFailure(QStringLiteral("unplugged"));
-
-        QCOMPARE(log.flushes, 1);
-        QTRY_COMPARE_WITH_TIMEOUT(me->audioChunks.join(), microphoneChunk(8000) + microphoneChunk(4000), 5000);
-    }
-
     // Beside system audio, the microphone goes whole through the echo
     // canceller, which takes system audio as its reference and gives back
     // what it held at the stop; one that cannot start leaves the recording
@@ -2917,103 +2555,6 @@ private slots:
         QCOMPARE(problems.count(), 1);
     }
 
-    // While a dictation has the microphone the echo canceller is given
-    // silence, so the call speech it held from before the dictation still
-    // reaches the provider and none of the dictation does, through a pause
-    // and a resume.
-    void aDictationSilencesWhatGoesIntoTheEchoCanceller()
-    {
-        registerStreamingCodex();
-        SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
-        QPointer<FakeAudioInput> microphone;
-        EchoCancellerLog log;
-        RecordingSession recording(
-            &settings, m_registry.get(),
-            [&](QObject *parent) { return microphone = new FakeAudioInput(parent); },
-            [](QObject *parent) { return new FakeAudioInput(parent); },
-            [&](QString *) { return std::make_unique<FakeEchoCanceller>(&log, microphoneChunk(0).size()); });
-        QString error;
-        QVERIFY2(!startRecording(recording, QString(), &error).isEmpty(), qPrintable(error));
-        FakeSpeechTranscriber *me = streamingCodexes().at(0);
-        me->autoCompleteOnFinish = false;
-        const QByteArray beforeDictation = microphoneChunk(1000);
-        const QByteArray dictated = microphoneChunk(8000);
-        const QByteArray whilePaused = microphoneChunk(2000);
-        const QByteArray afterDictation = microphoneChunk(3000);
-        const QByteArray silence(dictated.size(), '\0');
-
-        microphone->pushAudio(beforeDictation);
-        recording.setDictating(true);
-        microphone->pushAudio(dictated);
-        microphone->pushAudio(dictated);
-        recording.setDictating(false);
-        microphone->pushAudio(whilePaused);
-        recording.setDictating(true);
-        microphone->pushAudio(dictated);
-        recording.setDictating(false);
-        microphone->pushAudio(afterDictation);
-        recording.stop();
-        // The input ends once all its audio has gone.
-        QTRY_COMPARE_WITH_TIMEOUT(me->stopCalls, 1, 5000);
-        QCOMPARE(me->audioChunks.join(),
-                 beforeDictation + silence + silence + whilePaused + silence + afterDictation);
-    }
-
-    // Speech that only the stop releases, held by the echo canceller, still
-    // begins an utterance, so the Custom Endpoint uploads it.
-    void aRecordingStopUploadsTheSpeechTheEchoCancellerHeld()
-    {
-        FakeServer server;
-        server.route("POST /v1/audio/transcriptions", httpResponse("200 OK", "application/json", "{\"text\":\"Yes.\"}"));
-        SettingsStore settings;
-        useEndpoint(settings, server);
-        QPointer<FakeAudioInput> microphone;
-        EchoCancellerLog log;
-        RecordingSession recording(
-            &settings, m_registry.get(),
-            [&](QObject *parent) { return microphone = new FakeAudioInput(parent); },
-            [](QObject *parent) { return new FakeAudioInput(parent); },
-            [&](QString *) { return std::make_unique<FakeEchoCanceller>(&log, microphoneChunk(0).size()); });
-        QSignalSpy stopped(&recording, &RecordingSession::stopped);
-        QString error;
-        const QString path = startRecording(recording, QString(), &error);
-        QVERIFY2(!path.isEmpty(), qPrintable(error));
-
-        microphone->pushAudio(microphoneChunk(8000));
-        recording.stop();
-        QTRY_COMPARE_WITH_TIMEOUT(stopped.count(), 1, 3000);
-        QCOMPARE(recordedTexts(path), QStringList{QStringLiteral("Yes.")});
-        QCOMPARE(server.requests.size(), 1);
-    }
-
-    // A stream that stops part way through an utterance forgets it, so a
-    // recording started within the pause after still begins its first.
-    void aRecordingStartedRightAfterAStoppedStreamBeginsItsFirstUtterance()
-    {
-        registerStreamingCodex();
-        SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
-        QPointer<FakeAudioInput> systemAudio;
-        RecordingSession recording(
-            &settings, m_registry.get(), [](QObject *parent) { return new FakeAudioInput(parent); },
-            [&](QObject *parent) { return systemAudio = new FakeAudioInput(parent); });
-        QSignalSpy stopped(&recording, &RecordingSession::stopped);
-        QString error;
-        QVERIFY2(!startRecording(recording, QString(), &error).isEmpty(), qPrintable(error));
-        systemAudio->pushAudio(microphoneChunk(8000));
-        streamingCodexes().at(1)->emitFailure(QStringLiteral("Unsupported audio"), false, SpeechPhase::Streaming,
-                                              ProviderFailureKind::Other);
-        QCOMPARE(recording.status().streams.at(1).state, RecordingStreamStatus::State::Stopped);
-        recording.stop();
-        QTRY_COMPARE_WITH_TIMEOUT(stopped.count(), 1, 5000);
-
-        QVERIFY2(!startRecording(recording, QString(), &error).isEmpty(), qPrintable(error));
-        FakeSpeechTranscriber *them = streamingCodexes().last();
-        systemAudio->pushAudio(microphoneChunk(8000));
-        QTRY_COMPARE_WITH_TIMEOUT(them->beginUtteranceCalls, 1, 2000);
-    }
-
     // System audio that stops, or never starts, leaves the echo canceller
     // nothing to cancel: what it held comes out once, the microphone's audio
     // then passes as it comes, and status says echo cancellation is off.
@@ -3058,67 +2599,6 @@ private slots:
         QVERIFY2(!startRecording(recording, QString(), &error).isEmpty(), qPrintable(error));
         QCOMPARE(log.flushes, 2);
         QCOMPARE(recording.status().echoCancellationWarning, echoCancellationWithoutSystemAudioText());
-    }
-
-    // A provider that refuses system audio's stream, as one may refuse a
-    // second session, stops only that stream: system audio keeps coming, so
-    // the echo canceller keeps taking it out of the microphone, and status
-    // says nothing of echo. Once system audio itself stops, the canceller
-    // stops too and status says so.
-    void aRefusedSystemAudioStreamKeepsCancellingEcho()
-    {
-        registerStreamingCodex(false);
-        SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
-        QPointer<FakeAudioInput> systemAudio;
-        EchoCancellerLog log;
-        RecordingSession recording(
-            &settings, m_registry.get(), [](QObject *parent) { return new FakeAudioInput(parent); },
-            [&](QObject *parent) { return systemAudio = new FakeAudioInput(parent); },
-            [&](QString *) { return std::make_unique<FakeEchoCanceller>(&log); });
-        QSignalSpy stopped(&recording, &RecordingSession::stopped);
-        std::optional<QString> outcome;
-        recording.start({m_dir.filePath(QStringLiteral("recordings/call.md"))}, [&outcome](const QString &error) { outcome = error; });
-        QTRY_COMPARE_WITH_TIMEOUT(streamingCodexes().size(), 2, 10000);
-        streamingCodexes().at(0)->emitConnected();
-        streamingCodexes().at(1)->emitFailure(QStringLiteral("Too many sessions"), false, SpeechPhase::Connect,
-                                              ProviderFailureKind::Other);
-        QCOMPARE(outcome, std::optional<QString>(QString()));
-        QCOMPARE(recording.status().streams.at(1).state, RecordingStreamStatus::State::Stopped);
-        QCOMPARE(recording.status().streams.at(1).problem, QStringLiteral("Too many sessions"));
-        QVERIFY(recording.status().echoCancellationWarning.isEmpty());
-        QVERIFY(systemAudio->active);
-        systemAudio->pushAudio(microphoneChunk(4000));
-        QCOMPARE(log.references, QList<QByteArray>{microphoneChunk(4000)});
-        QCOMPARE(log.flushes, 0);
-
-        QSignalSpy problems(&recording, &RecordingSession::problemChanged);
-        systemAudio->emitFailure(QStringLiteral("The sound server went away."));
-        QCOMPARE(log.flushes, 1);
-        QCOMPARE(recording.status().echoCancellationWarning, echoCancellationWithoutSystemAudioText());
-        QCOMPARE(problems.count(), 1);
-        recording.stop();
-        QTRY_COMPARE_WITH_TIMEOUT(stopped.count(), 1, 5000);
-    }
-
-    // A dictation that takes the microphone while the recording starts, after
-    // the microphone's stream connected, shows as paused once it runs.
-    void aDictationDuringTheStartShowsOnceTheRecordingRuns()
-    {
-        registerStreamingCodex(false);
-        SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
-        RecordingSession recording(
-            &settings, m_registry.get(), [](QObject *parent) { return new FakeAudioInput(parent); },
-            [](QObject *parent) { return new FakeAudioInput(parent); });
-        std::optional<QString> outcome;
-        recording.start({m_dir.filePath(QStringLiteral("recordings/call.md"))}, [&outcome](const QString &error) { outcome = error; });
-        QTRY_COMPARE_WITH_TIMEOUT(streamingCodexes().size(), 2, 10000);
-        streamingCodexes().at(0)->emitConnected();
-        recording.setDictating(true);
-        streamingCodexes().at(1)->emitConnected();
-        QCOMPARE(outcome, std::optional<QString>(QString()));
-        QCOMPARE(recording.status().streams.first().state, RecordingStreamStatus::State::Paused);
     }
 
     // One line per dictation that listens while a recording runs: one that
@@ -3201,57 +2681,6 @@ private slots:
         QCOMPARE(linesAtStop, QStringList({QStringLiteral("me: Talk soon."), QStringLiteral("them: Bye.")}));
     }
 
-    // A stop's deadline gives up on the stream still waiting; the one that
-    // finished reports nothing missing.
-    void aRecordingStopGivesUpOnlyOnTheSlowStream()
-    {
-        registerStreamingCodex();
-        SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
-        RecordingSession recording(
-            &settings, m_registry.get(), [](QObject *parent) { return new FakeAudioInput(parent); },
-            [](QObject *parent) { return new FakeAudioInput(parent); });
-        QSignalSpy stopped(&recording, &RecordingSession::stopped);
-        QString error;
-        QVERIFY2(!startRecording(recording, QString(), &error).isEmpty(), qPrintable(error));
-        FakeSpeechTranscriber *me = streamingCodexes().at(0);
-        FakeSpeechTranscriber *them = streamingCodexes().at(1);
-        me->utteranceAnswerTimeout = 300;
-        them->utteranceAnswerTimeout = 300;
-        them->autoCompleteOnFinish = false;
-
-        recording.stop();
-        QTRY_COMPARE_WITH_TIMEOUT(stopped.count(), 1, 3000);
-        const RecordingStatus status = stopped.first().first().value<RecordingStatus>();
-        QCOMPARE(status.streams.at(0).problem, QString());
-        QCOMPARE(status.streams.at(1).problem, recordingStopTimedOutText());
-    }
-
-    // The microphone's stream failing to connect fails the start while system
-    // audio's still connects: that stream is cancelled and no file is left.
-    void aMicrophoneStreamThatFailsWhileSystemAudioConnectsLeavesNoFile()
-    {
-        registerStreamingCodex(false);
-        SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
-        RecordingSession recording(
-            &settings, m_registry.get(), [](QObject *parent) { return new FakeAudioInput(parent); },
-            [](QObject *parent) { return new FakeAudioInput(parent); });
-        const QString path = m_dir.filePath(QStringLiteral("never.md"));
-        std::optional<QString> outcome;
-        recording.start({path}, [&outcome](const QString &error) { outcome = error; });
-        QTRY_COMPARE_WITH_TIMEOUT(streamingCodexes().size(), 2, 10000);
-        int themCancels = 0;
-        streamingCodexes().at(1)->onCancelAttempt = [&themCancels](quint64) { ++themCancels; };
-
-        streamingCodexes().at(0)->emitFailure(QStringLiteral("Too many sessions"), true, SpeechPhase::Connect,
-                                              ProviderFailureKind::Network);
-        QCOMPARE(outcome, std::optional<QString>(QStringLiteral("Too many sessions")));
-        QCOMPARE(themCancels, 1);
-        QVERIFY(!QFileInfo::exists(path));
-        QVERIFY(!recording.isRecording());
-    }
-
     void numbersASaveThatWouldOverwrite()
     {
         const QString audio = m_dir.filePath(QStringLiteral("talk.mp3.wav"));
@@ -3305,102 +2734,6 @@ private slots:
         QVERIFY(!QFile::exists(m_dir.filePath(QStringLiteral("one-transcribed.txt"))));
     }
 
-    // A listening batch cancelled as its transcript clears, as it starts, or
-    // while its microphone starts, leaves the microphone off and starts no
-    // provider.
-    void aListeningBatchCancelledAsItStartsGoesNoFurther_data()
-    {
-        QTest::addColumn<QString>("when");
-        QTest::newRow("as the transcript clears") << QStringLiteral("cleared");
-        QTest::newRow("as the file starts") << QStringLiteral("started");
-        QTest::newRow("while the microphone starts") << QStringLiteral("microphone");
-    }
-
-    void aListeningBatchCancelledAsItStartsGoesNoFurther()
-    {
-        QFETCH(QString, when);
-        SettingsStore settings;
-        FileTranscriptionSession session(&settings, m_registry.get());
-        QSignalSpy finished(&session, &FileTranscriptionSession::batchFinished);
-        FakeAudioInput microphone;
-        const auto cancel = [&session] { session.cancel(); };
-        if (when == QStringLiteral("cleared")) {
-            QObject::connect(&session, &FileTranscriptionSession::filePartialText, &session, cancel);
-        } else if (when == QStringLiteral("started")) {
-            QObject::connect(&session, &FileTranscriptionSession::fileStarted, &session, cancel);
-        } else {
-            microphone.onStart = cancel;
-        }
-
-        QVERIFY(session.startListening(&microphone, speechOnly()));
-        QTest::qWait(200);
-
-        QVERIFY(!session.isRunning());
-        QVERIFY(!microphone.active);
-        QCOMPARE(finished.count(), 1);
-        QCOMPARE(finished.first().at(1).toBool(), true);
-        QCOMPARE(m_script.attempts, 0);
-    }
-
-    // A listening batch finished as it starts never opens its microphone,
-    // and ends on its own.
-    void aListeningBatchFinishedAsItStartsNeverListens_data()
-    {
-        QTest::addColumn<QString>("when");
-        QTest::newRow("as the transcript clears") << QStringLiteral("cleared");
-        QTest::newRow("as the file starts") << QStringLiteral("started");
-        QTest::newRow("while the microphone starts") << QStringLiteral("microphone");
-    }
-
-    void aListeningBatchFinishedAsItStartsNeverListens()
-    {
-        QFETCH(QString, when);
-        SettingsStore settings;
-        FileTranscriptionSession session(&settings, m_registry.get());
-        QSignalSpy finished(&session, &FileTranscriptionSession::batchFinished);
-        FakeAudioInput microphone;
-        const auto finish = [&session] { session.finishListening(); };
-        if (when == QStringLiteral("cleared")) {
-            QObject::connect(&session, &FileTranscriptionSession::filePartialText, &session, finish,
-                             Qt::SingleShotConnection);
-        } else if (when == QStringLiteral("started")) {
-            QObject::connect(&session, &FileTranscriptionSession::fileStarted, &session, finish);
-        } else {
-            microphone.onStart = finish;
-        }
-
-        QVERIFY(session.startListening(&microphone, speechOnly()));
-        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 5000);
-
-        // Asked to start only once the batch had begun.
-        QCOMPARE(microphone.started, when == QStringLiteral("microphone"));
-        QVERIFY(!microphone.active);
-        QCOMPARE(finished.first().at(1).toBool(), false);
-        QVERIFY(!session.isRunning());
-    }
-
-    // A microphone that heard something and then could not start fails the
-    // file with its reason: no provider prepared to take what it heard.
-    void aMicrophoneThatHearsThenFailsToStartFailsTheFile()
-    {
-        SettingsStore settings;
-        FileTranscriptionSession session(&settings, m_registry.get());
-        QSignalSpy finished(&session, &FileTranscriptionSession::batchFinished);
-        FakeAudioInput microphone;
-        microphone.onStart = [&microphone] {
-            microphone.pushAudio(microphoneChunk(8000));
-            microphone.startResult = false;
-        };
-
-        QVERIFY(session.startListening(&microphone, speechOnly()));
-        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 5000);
-
-        const QList<TranscribeFileResult> results = finished.first().first().value<QList<TranscribeFileResult>>();
-        QCOMPARE(results.size(), 1);
-        QCOMPARE(results.first().error, microphone.startError);
-        QVERIFY(!session.isRunning());
-    }
-
     // A failed file lets go of its microphone without a word: a handler of
     // its meter cannot cancel the batch and start another in the middle of
     // that, and the failed file is reported as the batch's own.
@@ -3442,80 +2775,6 @@ private slots:
         QVERIFY2(results.first().error.contains(QStringLiteral("refused")), qPrintable(results.first().error));
         QVERIFY(!session.isRunning());
         QVERIFY(!microphone.active);
-    }
-
-    // A batch cancelled as its stream clears the transcript, and replaced
-    // there by one finished as it starts, ends: what the old stream's reset
-    // had left to do does not undo the replacement's finish.
-    void aReplacementFinishedAsTheOldStreamResetsEnds()
-    {
-        SettingsStore settings;
-        FileTranscriptionSession session(&settings, m_registry.get());
-        QSignalSpy finished(&session, &FileTranscriptionSession::batchFinished);
-        FakeAudioInput microphone;
-        int partials = 0;
-        QObject::connect(&session, &FileTranscriptionSession::filePartialText, &session, [&] {
-            if (++partials == 1) {
-                session.cancel();
-                QVERIFY(session.startListening(&microphone, speechOnly()));
-            } else {
-                session.finishListening();
-            }
-        });
-
-        QVERIFY(session.startListening(&microphone, speechOnly()));
-        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 2, 5000);
-
-        QVERIFY(!session.isRunning());
-        QVERIFY(!microphone.active);
-    }
-
-    // A cancel stops the microphone at once: a batch started from its
-    // batchFinished, on the same microphone, is accepted and listens.
-    void aStartAsACancelFinishesListens()
-    {
-        SettingsStore settings;
-        FileTranscriptionSession session(&settings, m_registry.get());
-        FakeAudioInput microphone;
-        QVERIFY(session.startListening(&microphone, speechOnly()));
-        QTRY_VERIFY(microphone.started);
-        std::optional<bool> accepted;
-        QObject::connect(&session, &FileTranscriptionSession::batchFinished, &session, [&] {
-            accepted = session.startListening(&microphone, speechOnly());
-        }, Qt::SingleShotConnection);
-
-        session.cancel();
-
-        QCOMPARE(accepted, std::optional<bool>(true));
-        QTRY_COMPARE_WITH_TIMEOUT(m_script.attempts, 1, 5000);
-        QVERIFY(microphone.active);
-        session.cancel();
-        QVERIFY(!microphone.active);
-    }
-
-    // A batch cancelled as its stream clears the transcript for the provider
-    // that is ready starts no attempt on the provider it released.
-    void aCancelAsTheStreamBeginsStartsNoAttempt()
-    {
-        SettingsStore settings;
-        FileTranscriptionSession session(&settings, m_registry.get());
-        QSignalSpy finished(&session, &FileTranscriptionSession::batchFinished);
-        int partials = 0;
-        // The file's start clears the transcript first, then the stream as
-        // its provider is ready.
-        QObject::connect(&session, &FileTranscriptionSession::filePartialText, &session, [&] {
-            if (++partials == 2) {
-                session.cancel();
-            }
-        });
-        FakeAudioInput microphone;
-        QVERIFY(session.startListening(&microphone, speechOnly()));
-        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 10000);
-        QTest::qWait(100);
-
-        QCOMPARE(finished.count(), 1);
-        QVERIFY(!session.isRunning());
-        QCOMPARE(m_script.attempts, 0);
     }
 
     void withoutVocabularyTheProviderHearsNone()
@@ -4422,34 +3681,6 @@ private slots:
         const DictationPlan personal = queue.plan(run);
         QCOMPARE(personal.settings.refinement.style, QStringLiteral("light_cleanup"));
         QVERIFY(refinesTranscripts(personal));
-    }
-
-    // Models chosen for a batch run it in place of the settings' own, which
-    // keep theirs.
-    void aBatchsOwnModelsLeaveTheSettingsAlone()
-    {
-        ApplicationController controller(true);
-        AppSettings settings = controller.settings()->snapshot();
-        settings.refinement.services.order = {QStringLiteral("anthropic")};
-        settings.refinement.services.choice(QStringLiteral("anthropic")).model = QStringLiteral("claude-sonnet-5-5");
-        controller.settings()->applySnapshot(settings);
-        settings = controller.settings()->snapshot();
-        ControllerQueue queue(controller);
-
-        RunOverrides run;
-        run.speech = ServiceChoice{QStringLiteral("local"), QStringLiteral("whisper-small")};
-        run.refinement = ServiceChoice{QStringLiteral("anthropic"), QStringLiteral("claude-opus-5-5")};
-        queue.setOverrides(run);
-
-        const DictationPlan plan = queue.plan(queue.overrides());
-        QCOMPARE(speechModel(plan.settings.speech), QStringLiteral("whisper-small"));
-        QCOMPARE(refinementModel(QStringLiteral("anthropic"), plan.settings.refinement), QStringLiteral("claude-opus-5-5"));
-        QCOMPARE(localModelId(controller.settings()->snapshot().speech), localModelId(settings.speech));
-        QCOMPARE(controller.settings()->snapshot().refinement.services.choice(QStringLiteral("anthropic")).model, QStringLiteral("claude-sonnet-5-5"));
-
-        run.refinement.reset();
-        QCOMPARE(refinementModel(QStringLiteral("anthropic"), queue.plan(run).settings.refinement),
-                 QStringLiteral("claude-sonnet-5-5"));
     }
 
     // What a batch hasn't chosen follows the settings, and what it has

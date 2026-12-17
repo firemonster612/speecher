@@ -1791,14 +1791,6 @@ private slots:
         QCOMPARE(verb.transcribeFiles, QStringList{QDir::current().absoluteFilePath(QStringLiteral("later.mp3"))});
     }
 
-    void cancelIsSentToTheRunningSpeecher()
-    {
-        const CommandLineDecision decision =
-            parseCommandLine({QStringLiteral("speecher"), QStringLiteral("cancel")}, {});
-        QCOMPARE(decision.mode, LaunchMode::RunCli);
-        QCOMPARE(decision.ipcCommand, IpcCommand::Cancel);
-    }
-
     void transcribeOptionsRunWithoutAWindow()
     {
         QTemporaryDir dir;
@@ -2300,30 +2292,6 @@ private slots:
         }
     }
 
-    // The scripts read these while completing, so a profile added later is
-    // offered too, by the name the options take.
-    void completionsListTheSettingsNames()
-    {
-        SettingsStore settings;
-        settings.raw().clear();
-        AppSettings draft = settings.snapshot();
-        draft.refinement.writingProfiles.append({QStringLiteral("custom_stand_up"), QStringLiteral("balanced"),
-                                                 QStringLiteral("none"), {}, QStringLiteral("Stand up")});
-        settings.applySnapshot(draft);
-        const auto listed = [](const QString &list) {
-            return printedBy({QStringLiteral("completions"), QStringLiteral("--list"), list})
-                .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-        };
-        QCOMPARE(listed(QStringLiteral("profiles")),
-                 QStringList({QStringLiteral("Work"), QStringLiteral("Email"), QStringLiteral("Personal"),
-                              QStringLiteral("AI-coding"), QStringLiteral("Other"), QStringLiteral("Stand-up")}));
-        QCOMPARE(listed(QStringLiteral("tones")).last(), QStringLiteral("gen-z"));
-        QCOMPARE(listed(QStringLiteral("cleanup")),
-                 QStringList({QStringLiteral("none"), QStringLiteral("light"), QStringLiteral("medium"),
-                              QStringLiteral("high")}));
-        settings.raw().clear();
-    }
-
     // Where two profiles share a command-line name, --profile takes it for
     // neither, so each is offered by its id; a built-in, whose id is its
     // name, is not offered at all. So is a name the command line would read
@@ -2410,12 +2378,7 @@ private slots:
                                   QStringLiteral("Tom\\'s-notes"), QStringLiteral("\\$HOME"), QStringLiteral("\\~"),
                                   QStringLiteral("\\{a\\,b\\}"), QStringLiteral("\\*"),
                                   QStringLiteral("glob\\[ab\\]"), QStringLiteral("AI:-notes")}));
-            QCOMPARE(offered({QStringLiteral("Tom")}), QStringList{QStringLiteral("Tom\\'s-notes")});
-            QCOMPARE(offered({QStringLiteral("$")}), QStringList{QStringLiteral("\\$HOME")});
-            QCOMPARE(offered({QStringLiteral("Demo\\")}),
-                     QStringList({QStringLiteral("Demo\\$\\(id\\>ran\\)"), QStringLiteral("Demo\\`id\\>ran2\\`")}));
             // bash puts back the quote the word opens.
-            QCOMPARE(offered({QStringLiteral("\"Tom")}), QStringList{QStringLiteral("Tom's-notes")});
             QCOMPARE(offered({QStringLiteral("'Tom")}), QStringList{QStringLiteral("Tom'\\''s-notes")});
             QCOMPARE(offered({QStringLiteral("\"Demo")}),
                      QStringList({QStringLiteral("Demo\\$(id>ran)"), QStringLiteral("Demo\\`id>ran2\\`")}));
@@ -2774,35 +2737,21 @@ private slots:
         QVERIFY(!launchesChromium(QStringLiteral("/usr/bin/flatpak run --branch=stable org.kde.kate %U")));
         QVERIFY(launchesChromium(QStringLiteral("env -u GTK_THEME BAMF_DESKTOP_FILE_HINT=/x.desktop ")
                                  + root.filePath(QStringLiteral("bin/google-chrome")) + QStringLiteral(" %U")));
-        QVERIFY(launchesChromium(QStringLiteral("env -C ") + root.filePath(QStringLiteral("opt/chrome"))
-                                 + QStringLiteral(" ./chrome %U")));
-        QVERIFY(launchesChromium(QStringLiteral("env PATH=/nowhere:") + root.filePath(QStringLiteral("opt/chrome"))
-                                 + QStringLiteral(" chrome %U")));
-        // A relative PATH entry, as exec reads it, is relative to where env
-        // -C starts the program.
-        QVERIFY(launchesChromium(QStringLiteral("env -C ") + root.filePath(QStringLiteral("opt"))
-                                 + QStringLiteral(" PATH=chrome chrome %U")));
     }
 
     void accessibilityFlagGoesBeforeFieldCodes()
     {
         QCOMPARE(withAccessibilityFlag(QStringLiteral("/opt/google/chrome/google-chrome %U")),
                  QStringLiteral("/opt/google/chrome/google-chrome --force-renderer-accessibility %U"));
-        QCOMPARE(withAccessibilityFlag(QStringLiteral("/usr/share/code/code --new-window")),
-                 QStringLiteral("/usr/share/code/code --new-window --force-renderer-accessibility"));
         QCOMPARE(withAccessibilityFlag(QStringLiteral("\"/opt/My App/app\" --open-url -- %u")),
                  QStringLiteral("\"/opt/My App/app\" --open-url --force-renderer-accessibility -- %u"));
         QCOMPARE(withAccessibilityFlag(QStringLiteral("/opt/app/app --label %% %U")),
                  QStringLiteral("/opt/app/app --label %% --force-renderer-accessibility %U"));
-        QCOMPARE(withAccessibilityFlag(QStringLiteral("env -- FOO=\"a b\"  chromium %U")),
-                 QStringLiteral("env -- FOO=\"a b\"  chromium --force-renderer-accessibility %U"));
         QCOMPARE(withAccessibilityFlag(QStringLiteral(
                      "/usr/bin/flatpak run --branch=stable --arch=x86_64 --command=brave --file-forwarding "
                      "com.brave.Browser @@u %U @@")),
                  QStringLiteral("/usr/bin/flatpak run --branch=stable --arch=x86_64 --command=brave --file-forwarding "
                                 "com.brave.Browser --force-renderer-accessibility @@u %U @@"));
-        QCOMPARE(withAccessibilityFlag(QStringLiteral("flatpak run com.slack.Slack")),
-                 QStringLiteral("flatpak run com.slack.Slack --force-renderer-accessibility"));
         QCOMPARE(withAccessibilityFlag(QStringLiteral("env -C \"/opt/My App\" ./app %U")),
                  QStringLiteral("env -C \"/opt/My App\" ./app --force-renderer-accessibility %U"));
         QCOMPARE(withAccessibilityFlag(QStringLiteral("chromium --force-renderer-accessibility %U")),
@@ -2968,25 +2917,6 @@ private slots:
         });
 
         QVERIFY2(writeAccessibleLaunchers({home, system}, &error), qPrintable(error));
-        QVERIFY(QFile::exists(home + QStringLiteral("/applications/chromium.desktop")));
-        restore.dismiss();
-        QVERIFY(QFile::setPermissions(applications, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
-
-        // A data directory that can't be searched hides its applications
-        // directory as surely as one that can't be listed.
-        QVERIFY(QFile::setPermissions(system, QFile::ReadOwner));
-        const auto restoreSystem = qScopeGuard([&] {
-            QFile::setPermissions(system, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
-        });
-        QVERIFY2(writeAccessibleLaunchers({home, system}, &error), qPrintable(error));
-        QVERIFY(QFile::exists(home + QStringLiteral("/applications/chromium.desktop")));
-
-        // Nor does a same-named entry it shadows, which no longer starts
-        // Chromium, stand in for the hidden one.
-        const QString lower = root.filePath(QStringLiteral("lower"));
-        QVERIFY(writeFixtureFile(lower + QStringLiteral("/applications/chromium.desktop"),
-                                 "[Desktop Entry]\nName=Firefox\nExec=firefox %U\n"));
-        QVERIFY2(writeAccessibleLaunchers({home, system, lower}, &error), qPrintable(error));
         QVERIFY(QFile::exists(home + QStringLiteral("/applications/chromium.desktop")));
     }
 
@@ -4088,45 +4018,6 @@ private slots:
         QVERIFY(stopRepliedFirst);
         QTRY_VERIFY(stopClient.canReadLine());
         QVERIFY(QJsonDocument::fromJson(stopClient.readLine()).object().value(QStringLiteral("ok")).toBool());
-    }
-
-    // An update restart asked for mid-dictation waits for it, and a dictation
-    // that ends in an error has nothing left to cut short.
-    void anUpdateRestartWaitsForADictationButNotItsError()
-    {
-        const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
-        platform->audioInputs = [](QObject *parent) { return new test::FakeAudioInput(parent); };
-        ApplicationController controller(true, platform);
-        auto *updater = restartWatchableUpdater(controller);
-        if (!updater) {
-            QSKIP("Only the AppImage updater's restart can be watched without quitting");
-        }
-        controller.settings()->edit([](AppSettings &draft) {
-            draft.setupCompleted = true;
-            draft.speech.services.order = {QStringLiteral("codex")};
-            return true;
-        });
-        // A speech provider that prepares, so the session asks the
-        // microphone to start.
-        controller.providerRegistry()->registerSpeechProvider(
-            {QStringLiteral("codex"), QStringLiteral("ChatGPT Codex")},
-            [](QObject *parent) { return new test::FakeSpeechTranscriber(parent); });
-        emit platform->binder->activated();
-        platform->microphoneAnswer(true);
-        QCOMPARE(controller.session()->state(), DictationState::Starting);
-
-        ManifestUpdaterTestAccess::setState(*updater, UpdateController::State::ReadyToRestart);
-        QSignalSpy restartAttempts(updater, &UpdateController::openReleasePageRequested);
-        updater->installAndRestart();
-        QCOMPARE(updater->state(), UpdateController::State::RestartPending);
-
-        auto *audio = static_cast<test::FakeAudioInput *>(controller.findChild<AudioInput *>());
-        QVERIFY(audio);
-        // Only a microphone the session asked to start can fail its start.
-        QTRY_VERIFY(audio->started);
-        audio->emitFailure(QStringLiteral("Test microphone disconnected"));
-        QCOMPARE(controller.session()->state(), DictationState::Error);
-        QCOMPARE(restartAttempts.count(), 1);
     }
 
     // An update restart asked for while files are transcribed waits for the

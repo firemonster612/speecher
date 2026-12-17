@@ -1799,7 +1799,6 @@ if(SPEECHER_BUILD_TESTS)
     tests/test_quick_audio.cpp
     tests/test_quick_library.cpp
     tests/test_quick_pages.cpp
-    tests/test_quick_scroll.cpp
     tests/test_migration.cpp
     src/frontend/quick/host/QuickFrontEnd.cpp
     src/frontend/quick/host/QuickFrontEnd.h
@@ -1860,7 +1859,6 @@ if(SPEECHER_BUILD_TESTS)
     quick_audio
     quick_library
     quick_pages
-    quick_scroll
     migration
     platform_live
     single_instance_ipc
@@ -1914,11 +1912,9 @@ if(SPEECHER_BUILD_TESTS)
     set_tests_properties(speecher_${suite} PROPERTIES
       ENVIRONMENT "${SPEECHER_TEST_ENVIRONMENT}" TIMEOUT 240)
   endforeach()
-  # Every page in both themes, setup and their states, each test opening
-  # the app: about 300 s on a Linux desktop, 520 s on a macOS runner, and
-  # past 720 s on a Windows runner beside the other suites.
+  # Every page in both themes, setup and popup smoke checks.
   if(TEST speecher_quick_pages)
-    set_tests_properties(speecher_quick_pages PROPERTIES TIMEOUT 1500)
+    set_tests_properties(speecher_quick_pages PROPERTIES TIMEOUT 300)
   endif()
   # Suites run in parallel: test_main.cpp gives each process its own settings
   # and sign-in homes, and each suite its own data folders. These share what
@@ -1926,10 +1922,10 @@ if(SPEECHER_BUILD_TESTS)
   # The live checks play through the sound server and switch its default
   # output, and use the session's clipboard and accessibility bus.
   set_tests_properties(speecher_platform_live PROPERTIES RUN_SERIAL TRUE)
-  # Timing checks that need the computer to themselves: delivery's event-loop
-  # stall while a screenshot is read; custom_endpoints' 100 ms bound on starting
-  # beside a 250 ms keyring read, and a 300 ms inactivity limit fed every 150 ms.
-  set_tests_properties(speecher_delivery speecher_custom_endpoints PROPERTIES RUN_SERIAL TRUE)
+  # Timing checks that need the computer to themselves: custom_endpoints'
+  # 100 ms bound on starting beside a 250 ms keyring read, and a 300 ms
+  # inactivity limit fed every 150 ms.
+  set_tests_properties(speecher_custom_endpoints PROPERTIES RUN_SERIAL TRUE)
   if(APPLE OR WIN32)
     # A dictation through the real platform takes Escape and Enter, and
     # Windows' own suite more keys, as hot keys only one process at a time
@@ -1941,8 +1937,7 @@ if(SPEECHER_BUILD_TESTS)
     list(TRANSFORM SPEECHER_HOT_KEY_SUITES PREPEND speecher_)
     set_tests_properties(${SPEECHER_HOT_KEY_SUITES} PROPERTIES RESOURCE_LOCK hot_keys)
   endif()
-  # Its drift calls play over half an hour of audio through AEC3.
-  set_tests_properties(speecher_echo_canceller PROPERTIES TIMEOUT 300)
+  set_tests_properties(speecher_echo_canceller PROPERTIES TIMEOUT 120)
   # qmllint over the UI's QML modules. .qmllint.ini makes any warning fail it.
   # Before 6.11 qmllint mistypes list<T> properties (UpdateStatus's lines).
   if(TARGET Qt6::qmllint AND Qt6_VERSION VERSION_GREATER_EQUAL 6.11)

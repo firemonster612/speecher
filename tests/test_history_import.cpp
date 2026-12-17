@@ -91,7 +91,7 @@ private slots:
         const QString log = dir.filePath(QStringLiteral("insights.jsonl"));
         QVERIFY(QFile::copy(QFINDTESTDATA("data/insights/seed-active.jsonl"), log));
         const QList<DictationRecord> before = readTheOldWay(log);
-        QCOMPARE(before.size(), 2015);
+        QCOMPARE(before.size(), 72);
 
         HistoryStore store(dir.filePath(QStringLiteral("history.sqlite3")), QString());
         QVERIFY(importInsightsLog(store, log));

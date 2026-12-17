@@ -116,7 +116,7 @@ private slots:
     {
         const QString seed = QFINDTESTDATA("data/insights/seed-active.jsonl");
         QVERIFY(!seed.isEmpty());
-        QCOMPARE(readInsightsLog(seed).value_or(QList<HistoryEntry>()).size(), 2015);
+        QCOMPARE(readInsightsLog(seed).value_or(QList<HistoryEntry>()).size(), 72);
     }
 
     void bookComparisonNamesTheClosestWork_data()

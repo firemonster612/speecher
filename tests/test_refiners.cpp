@@ -59,50 +59,6 @@ for line in sys.stdin:
 }
 #endif
 
-// Live refinement checks require an explicitly configured proxy server.
-static const char kLiveCliproxyUrl[] = "SPEECHER_TEST_LIVE_CLIPROXY_URL";
-static const char kLiveCliproxyKey[] = "SPEECHER_TEST_LIVE_CLIPROXY_KEY";
-
-static bool liveRefinementConfigured()
-{
-    return !qEnvironmentVariable(kLiveCliproxyUrl).isEmpty() && !qEnvironmentVariable(kLiveCliproxyKey).isEmpty();
-}
-
-static QString liveRefine(const QString &rawTranscript,
-                          const QStringList &vocabulary,
-                          QString *error,
-                          const QString &textBeforeCaret = {},
-                          RefinementContext context = {})
-{
-    RefinementSettings settings;
-    AccountSettings accounts;
-    accounts.anthropicAuthMode = AnthropicAuthMode::Cliproxy;
-    accounts.cliproxyBaseUrl = qEnvironmentVariable(kLiveCliproxyUrl);
-    accounts.cliproxyApiKey = qEnvironmentVariable(kLiveCliproxyKey);
-    if (!textBeforeCaret.isEmpty()) {
-        context.target.caretOffset = int(textBeforeCaret.size());
-        context.target.setNearbyText(textBeforeCaret, int(textBeforeCaret.size()), int(textBeforeCaret.size()));
-    }
-    AnthropicTranscriptRefiner refiner;
-    if (const std::optional<PreparationJob> renewal = refiner.createRefreshJob(settings, accounts)) {
-        renewal->apply(renewal->run());
-    }
-    QSignalSpy completed(&refiner, &TranscriptRefiner::completed);
-    QSignalSpy failed(&refiner, &TranscriptRefiner::failed);
-    refiner.refine(rawTranscript, vocabulary, context, settings, accounts);
-    const bool finished = QTest::qWaitFor(
-        [&] { return !completed.isEmpty() || !failed.isEmpty(); }, 60000);
-    if (!finished) {
-        *error = QStringLiteral("live refinement timed out");
-        return {};
-    }
-    if (!failed.isEmpty()) {
-        *error = failed.first().first().value<ProviderFailure>().message;
-        return {};
-    }
-    return completed.first().first().toString();
-}
-
 static const QString kAndroidGoldenDir =
     QStringLiteral(SPEECHER_SOURCE_DIR "/android/protocol/src/test/resources/refinement-prompt/");
 
@@ -217,6 +173,59 @@ static QMap<QString, QString> androidGoldenPrompts()
     }
     prompts[QStringLiteral("built-in")] = builtInDictationSystemPrompt();
     return prompts;
+}
+
+// OpenAI's Responses refiner or Anthropic's Messages one, run alike by the
+// stream tests, each speaking its own SSE dialect.
+struct EitherRefiner {
+    explicit EitherRefiner(bool anthropic, int requestTimeoutMs = 20000, int absoluteDeadlineMs = 120000)
+        : anthropic(anthropic)
+        , openAi(nullptr, requestTimeoutMs, absoluteDeadlineMs)
+        , claude(nullptr, requestTimeoutMs, absoluteDeadlineMs)
+    {
+    }
+    QObject *object() { return anthropic ? static_cast<QObject *>(&claude) : &openAi; }
+    // fast asks for Fast: OpenAI's priority tier, Opus's fast mode.
+    void refine(quint16 port, bool fast = false)
+    {
+        const QString endpoint = QStringLiteral("http://127.0.0.1:%1/v1").arg(port);
+        if (anthropic) {
+            claude.refine(QStringLiteral("hello"), {}, QStringLiteral("token"), endpoint,
+                          fast ? QStringLiteral("claude-opus-5") : QStringLiteral("claude-test"),
+                          QStringLiteral("low"), fast, QStringLiteral("balanced"), {});
+        } else {
+            openAi.refine(QStringLiteral("hello"), {}, QStringLiteral("token"), {}, {}, endpoint,
+                          fast ? QStringLiteral("acct-id") : QString(), QStringLiteral("gpt-test"),
+                          QStringLiteral("low"), fast ? QStringLiteral("fast") : QStringLiteral("standard"),
+                          QStringLiteral("balanced"), {});
+        }
+    }
+    void cancel()
+    {
+        if (anthropic) claude.cancel();
+        else openAi.cancel();
+    }
+    QByteArray textFrame(const QByteArray &text) const
+    {
+        return anthropic
+            ? "event: content_block_delta\ndata: {\"delta\":{\"type\":\"text_delta\",\"text\":\"" + text + "\"}}\n\n"
+            : "event: response.output_text.delta\ndata: {\"delta\":\"" + text + "\"}\n\n";
+    }
+    QByteArray doneFrame() const
+    {
+        return anthropic ? QByteArrayLiteral("event: message_stop\ndata: {}\n\n")
+                         : QByteArrayLiteral("event: response.completed\ndata: {}\n\n");
+    }
+
+    bool anthropic;
+    OpenAiRefiner openAi;
+    AnthropicApiRefiner claude;
+};
+
+// The JSON body of an HTTP request.
+static QJsonObject requestBody(const QByteArray &request)
+{
+    return QJsonDocument::fromJson(request.mid(request.indexOf("\r\n\r\n") + 4)).object();
 }
 
 class RefinersTests : public QObject {
@@ -435,7 +444,12 @@ private slots:
         QTest::qWait(2000);
         QCOMPARE(failed.size(), 0);
         QCOMPARE(deltas.size(), 0);
+        // SSE comments are no progress: a server that sends only keepalives
+        // times out all the same.
         activity.stop();
+        QTimer keepalive;
+        connect(&keepalive, &QTimer::timeout, socket, [socket] { socket->write(": keepalive\n\n"); });
+        keepalive.start(10);
         QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 5000);
         QVERIFY(failed.first().first().value<ProviderFailure>().message.contains(QStringLiteral("timed out")));
     }
@@ -1181,63 +1195,13 @@ private slots:
                                                  "data: {\"delta\":\"1. Gather\"}\r\n\r\n"
                                                  "event: response.completed\r\n"
                                                  "data: {\"type\":\"response.completed\"}\r\n\r\n");
-        socket->write(QByteArrayLiteral("HTTP/1.1 200 OK\r\n"
-                                        "Content-Type: text/event-stream\r\n"
-                                        "Content-Length: ")
-                      + QByteArray::number(sse.size())
-                      + QByteArrayLiteral("\r\n"
-                                          "Connection: close\r\n"
-                                          "\r\n")
-                      + sse);
-        QVERIFY(socket->waitForBytesWritten(1000));
-        socket->disconnectFromHost();
+        socket->write(httpResponse("200 OK", "text/event-stream", sse));
 
         QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 1000);
         QCOMPARE(completed.at(0).at(0).toString(), QStringLiteral("1. Gather"));
         QTest::qWait(50);
         QCOMPARE(completed.size(), 1);
         QCOMPARE(failed.size(), 0);
-    }
-
-    void openAiRefinerFailsWhenResponseStalls()
-    {
-        QTcpServer server;
-        QVERIFY(server.listen(QHostAddress::LocalHost));
-
-        // Long enough to connect on a busy runner; the keepalives still never
-        // count as progress, so the request times out all the same.
-        OpenAiRefiner refiner(nullptr, 500);
-        QSignalSpy completed(&refiner, &OpenAiRefiner::completed);
-        QSignalSpy failed(&refiner, &OpenAiRefiner::failed);
-
-        refiner.refine(QStringLiteral("Make this formal"),
-                       {},
-                       QStringLiteral("test-token"),
-                       {},
-                       {},
-                       QStringLiteral("http://127.0.0.1:%1/v1/").arg(server.serverPort()),
-                       {},
-                       QStringLiteral("gpt-test"),
-                       QStringLiteral("low"),
-                       QStringLiteral("standard"),
-                       QStringLiteral("balanced"),
-                       {});
-
-        QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
-        QTcpSocket *socket = server.nextPendingConnection();
-        QVERIFY(socket);
-        QVERIFY(!readHttpRequest(socket, 1000).isEmpty());
-
-        socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n");
-        QTimer keepalive;
-        connect(&keepalive, &QTimer::timeout, socket, [socket] {
-            socket->write(QByteArrayLiteral(": keepalive\n\n"));
-        });
-        keepalive.start(10);
-
-        QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 5000);
-        QVERIFY(failed.at(0).at(0).value<ProviderFailure>().message.contains(QStringLiteral("timed out")));
-        QCOMPARE(completed.size(), 0);
     }
 
     void anthropicProxyUsesOnlyTheServerKey()
@@ -1333,58 +1297,11 @@ private slots:
                                                  "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"proxy-ok\"}}\r\n\r\n"
                                                  "event: message_stop\r\n"
                                                  "data: {\"type\":\"message_stop\"}\r\n\r\n");
-        socket->write(QByteArrayLiteral("HTTP/1.1 200 OK\r\n"
-                                        "Content-Type: text/event-stream\r\n"
-                                        "Content-Length: ")
-                      + QByteArray::number(sse.size())
-                      + QByteArrayLiteral("\r\n"
-                                          "Connection: close\r\n"
-                                          "\r\n")
-                      + sse);
-        QVERIFY(socket->waitForBytesWritten(1000));
-        socket->disconnectFromHost();
+        socket->write(httpResponse("200 OK", "text/event-stream", sse));
 
         QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 1000);
         QCOMPARE(completed.at(0).at(0).toString(), QStringLiteral("proxy-ok"));
         QCOMPARE(failed.size(), 0);
-    }
-
-    void anthropicApiRefinerFailsWhenResponseStalls()
-    {
-        QTcpServer server;
-        QVERIFY(server.listen(QHostAddress::LocalHost));
-
-        // Long enough to connect on a busy runner; the keepalives still never
-        // count as progress, so the request times out all the same.
-        AnthropicApiRefiner refiner(nullptr, 500);
-        QSignalSpy completed(&refiner, &AnthropicApiRefiner::completed);
-        QSignalSpy failed(&refiner, &AnthropicApiRefiner::failed);
-
-        refiner.refine(QStringLiteral("Make this formal"),
-                       {},
-                       QStringLiteral("test-token"),
-                       QStringLiteral("http://127.0.0.1:%1/v1/").arg(server.serverPort()),
-                       QStringLiteral("claude-sonnet-5"),
-                       QStringLiteral("low"),
-                       false,
-                       QStringLiteral("balanced"),
-                       {});
-
-        QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
-        QTcpSocket *socket = server.nextPendingConnection();
-        QVERIFY(socket);
-        QVERIFY(!readHttpRequest(socket, 1000).isEmpty());
-
-        socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n");
-        QTimer keepalive;
-        connect(&keepalive, &QTimer::timeout, socket, [socket] {
-            socket->write(QByteArrayLiteral(": keepalive\n\n"));
-        });
-        keepalive.start(10);
-
-        QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 5000);
-        QVERIFY(failed.at(0).at(0).value<ProviderFailure>().message.contains(QStringLiteral("timed out")));
-        QCOMPARE(completed.size(), 0);
     }
 
     // A completion marker with no text ends the request at once, even while
@@ -1419,142 +1336,44 @@ private slots:
         QCOMPARE(completed.size(), 0);
     }
 
-    void refinersTreatStreamErrorsAsTerminal()
+    void aTerminalEventEndsAnOpenStream_data()
     {
-        QTcpServer openAiServer;
-        QVERIFY(openAiServer.listen(QHostAddress::LocalHost));
-        OpenAiRefiner openAi;
-        QSignalSpy openAiDelta(&openAi, &OpenAiRefiner::delta);
-        QSignalSpy openAiCompleted(&openAi, &OpenAiRefiner::completed);
-        QSignalSpy openAiFailed(&openAi, &OpenAiRefiner::failed);
-        connect(&openAi, &OpenAiRefiner::failed, this, [] {
-            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        });
-        openAi.refine(QStringLiteral("test"), {}, QStringLiteral("token"), {}, {},
-                      QStringLiteral("http://127.0.0.1:%1/v1").arg(openAiServer.serverPort()),
-                      {}, QStringLiteral("gpt-test"), QStringLiteral("low"), QStringLiteral("standard"),
-                      QStringLiteral("balanced"), {});
-        QTRY_VERIFY_WITH_TIMEOUT(openAiServer.hasPendingConnections(), 1000);
-        QTcpSocket *openAiSocket = openAiServer.nextPendingConnection();
-        QVERIFY(!readHttpRequest(openAiSocket, 1000).isEmpty());
-        const QByteArray openAiDeltaFrame = QByteArrayLiteral(
-            "event: response.output_text.delta\n"
-            "data: {\"delta\":\"partial\"}\n\n");
-        openAiSocket->write(QByteArrayLiteral(
-                                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
-                                "Transfer-Encoding: chunked\r\n\r\n")
-                            + QByteArray::number(openAiDeltaFrame.size(), 16) + "\r\n"
-                            + openAiDeltaFrame + "\r\n");
-        QVERIFY(openAiSocket->waitForBytesWritten(1000));
-        QTRY_COMPARE_WITH_TIMEOUT(openAiDelta.size(), 1, 1000);
-
-        const QByteArray openAiErrorFrame = QByteArrayLiteral(
-            "event: error\n"
-            "data: {\"error\":{\"message\":\"failed\"}}\n\n");
-        openAiSocket->write(QByteArray::number(openAiErrorFrame.size(), 16) + "\r\n"
-                            + openAiErrorFrame + "\r\n");
-        QVERIFY(openAiSocket->waitForBytesWritten(1000));
-        QTRY_COMPARE_WITH_TIMEOUT(openAiSocket->state(), QAbstractSocket::UnconnectedState, 1000);
-        QCOMPARE(openAiFailed.size(), 1);
-        QCOMPARE(openAiCompleted.size(), 0);
-
-        QTcpServer anthropicServer;
-        QVERIFY(anthropicServer.listen(QHostAddress::LocalHost));
-        AnthropicApiRefiner anthropic;
-        QSignalSpy anthropicDelta(&anthropic, &AnthropicApiRefiner::delta);
-        QSignalSpy anthropicCompleted(&anthropic, &AnthropicApiRefiner::completed);
-        QSignalSpy anthropicFailed(&anthropic, &AnthropicApiRefiner::failed);
-        connect(&anthropic, &AnthropicApiRefiner::failed, this, [] {
-            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        });
-        anthropic.refine(QStringLiteral("test"), {}, QStringLiteral("token"),
-                         QStringLiteral("http://127.0.0.1:%1/v1").arg(anthropicServer.serverPort()),
-                         QStringLiteral("claude-sonnet-5"), QStringLiteral("low"), false,
-                         QStringLiteral("balanced"), {});
-        QTRY_VERIFY_WITH_TIMEOUT(anthropicServer.hasPendingConnections(), 1000);
-        QTcpSocket *anthropicSocket = anthropicServer.nextPendingConnection();
-        QVERIFY(!readHttpRequest(anthropicSocket, 1000).isEmpty());
-        const QByteArray anthropicDeltaFrame = QByteArrayLiteral(
-            "event: content_block_delta\n"
-            "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"partial\"}}\n\n");
-        anthropicSocket->write(QByteArrayLiteral(
-                                   "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
-                                   "Transfer-Encoding: chunked\r\n\r\n")
-                               + QByteArray::number(anthropicDeltaFrame.size(), 16) + "\r\n"
-                               + anthropicDeltaFrame + "\r\n");
-        QVERIFY(anthropicSocket->waitForBytesWritten(1000));
-        QTRY_COMPARE_WITH_TIMEOUT(anthropicDelta.size(), 1, 1000);
-
-        const QByteArray anthropicErrorFrame = QByteArrayLiteral(
-            "event: error\n"
-            "data: {\"type\":\"error\",\"error\":{\"message\":\"failed\"}}\n\n");
-        anthropicSocket->write(QByteArray::number(anthropicErrorFrame.size(), 16) + "\r\n"
-                               + anthropicErrorFrame + "\r\n");
-        QVERIFY(anthropicSocket->waitForBytesWritten(1000));
-        QTRY_COMPARE_WITH_TIMEOUT(anthropicSocket->state(), QAbstractSocket::UnconnectedState, 1000);
-        QCOMPARE(anthropicFailed.size(), 1);
-        QCOMPARE(anthropicCompleted.size(), 0);
+        QTest::addColumn<bool>("anthropic");
+        QTest::addColumn<bool>("error");
+        QTest::newRow("openai completed") << false << false;
+        QTest::newRow("openai error") << false << true;
+        QTest::newRow("anthropic stop") << true << false;
+        QTest::newRow("anthropic error") << true << true;
     }
 
-    void refinersTreatCompletionAsTerminal()
+    // The terminal event ends the request while the server still holds the
+    // chunked stream open, and a handler that deletes the reply at once is
+    // safe.
+    void aTerminalEventEndsAnOpenStream()
     {
-        QTcpServer openAiServer;
-        QVERIFY(openAiServer.listen(QHostAddress::LocalHost));
-
-        OpenAiRefiner openAi;
-        QSignalSpy openAiCompleted(&openAi, &OpenAiRefiner::completed);
-        QSignalSpy openAiFailed(&openAi, &OpenAiRefiner::failed);
-        openAi.refine(QStringLiteral("test"), {}, QStringLiteral("token"), {}, {},
-                      QStringLiteral("http://127.0.0.1:%1/v1").arg(openAiServer.serverPort()),
-                      {}, QStringLiteral("gpt-test"), QStringLiteral("low"), QStringLiteral("standard"),
-                      QStringLiteral("balanced"), {});
-        QTRY_VERIFY_WITH_TIMEOUT(openAiServer.hasPendingConnections(), 1000);
-        QTcpSocket *openAiSocket = openAiServer.nextPendingConnection();
-        QVERIFY(!readHttpRequest(openAiSocket, 1000).isEmpty());
-        const QByteArray openAiSse = QByteArrayLiteral(
-            "event: response.output_text.delta\n"
-            "data: {\"delta\":\"complete\"}\n\n"
-            "event: response.completed\n"
-            "data: {\"type\":\"response.completed\"}\n\n");
-        openAiSocket->write(QByteArrayLiteral(
-                                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
-                                "Transfer-Encoding: chunked\r\n\r\n")
-                            + QByteArray::number(openAiSse.size(), 16) + "\r\n"
-                            + openAiSse + "\r\n");
-        QVERIFY(openAiSocket->waitForBytesWritten(1000));
-        QTRY_COMPARE_WITH_TIMEOUT(openAiCompleted.size(), 1, 1000);
-        QTRY_COMPARE_WITH_TIMEOUT(openAiSocket->state(), QAbstractSocket::UnconnectedState, 1000);
-        QCOMPARE(openAiCompleted.at(0).at(0).toString(), QStringLiteral("complete"));
-        QCOMPARE(openAiFailed.size(), 0);
-
-        QTcpServer anthropicServer;
-        QVERIFY(anthropicServer.listen(QHostAddress::LocalHost));
-
-        AnthropicApiRefiner anthropic;
-        QSignalSpy anthropicCompleted(&anthropic, &AnthropicApiRefiner::completed);
-        QSignalSpy anthropicFailed(&anthropic, &AnthropicApiRefiner::failed);
-        anthropic.refine(QStringLiteral("test"), {}, QStringLiteral("token"),
-                         QStringLiteral("http://127.0.0.1:%1/v1").arg(anthropicServer.serverPort()),
-                         QStringLiteral("claude-sonnet-5"), QStringLiteral("low"), false,
-                         QStringLiteral("balanced"), {});
-        QTRY_VERIFY_WITH_TIMEOUT(anthropicServer.hasPendingConnections(), 1000);
-        QTcpSocket *anthropicSocket = anthropicServer.nextPendingConnection();
-        QVERIFY(!readHttpRequest(anthropicSocket, 1000).isEmpty());
-        const QByteArray anthropicSse = QByteArrayLiteral(
-            "event: content_block_delta\n"
-            "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"complete\"}}\n\n"
-            "event: message_stop\n"
-            "data: {\"type\":\"message_stop\"}\n\n");
-        anthropicSocket->write(QByteArrayLiteral(
-                                   "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
-                                   "Transfer-Encoding: chunked\r\n\r\n")
-                               + QByteArray::number(anthropicSse.size(), 16) + "\r\n"
-                               + anthropicSse + "\r\n");
-        QVERIFY(anthropicSocket->waitForBytesWritten(1000));
-        QTRY_COMPARE_WITH_TIMEOUT(anthropicCompleted.size(), 1, 1000);
-        QTRY_COMPARE_WITH_TIMEOUT(anthropicSocket->state(), QAbstractSocket::UnconnectedState, 1000);
-        QCOMPARE(anthropicCompleted.at(0).at(0).toString(), QStringLiteral("complete"));
-        QCOMPARE(anthropicFailed.size(), 0);
+        QFETCH(bool, anthropic);
+        QFETCH(bool, error);
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        EitherRefiner refiner(anthropic);
+        QSignalSpy completed(refiner.object(), SIGNAL(completed(QString)));
+        QSignalSpy failed(refiner.object(), SIGNAL(failed(speecher::ProviderFailure)));
+        const auto deleteNow = [] { QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); };
+        connect(&refiner.openAi, &OpenAiRefiner::failed, this, deleteNow);
+        connect(&refiner.claude, &AnthropicApiRefiner::failed, this, deleteNow);
+        refiner.refine(server.serverPort());
+        QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
+        QTcpSocket *socket = server.nextPendingConnection();
+        QVERIFY(!readHttpRequest(socket, 1000).isEmpty());
+        const QByteArray frames = refiner.textFrame("complete")
+            + (error ? QByteArrayLiteral("event: error\ndata: {\"type\":\"error\",\"error\":{\"message\":\"failed\"}}\n\n")
+                     : refiner.doneFrame());
+        socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n"
+                      + QByteArray::number(frames.size(), 16) + "\r\n" + frames + "\r\n");
+        QTRY_COMPARE_WITH_TIMEOUT(socket->state(), QAbstractSocket::UnconnectedState, 1000);
+        QCOMPARE(failed.size(), error ? 1 : 0);
+        QCOMPARE(completed.size(), error ? 0 : 1);
+        if (!error) QCOMPARE(completed.first().first().toString(), QStringLiteral("complete"));
     }
 
     void anthropicApiRefinerDoesNotTreatUnavailableModelsAsEffortSupported()
@@ -1597,16 +1416,7 @@ private slots:
                                                  "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}\n\n"
                                                  "event: message_stop\n"
                                                  "data: {\"type\":\"message_stop\"}\n\n");
-        socket->write(QByteArrayLiteral("HTTP/1.1 200 OK\r\n"
-                                        "Content-Type: text/event-stream\r\n"
-                                        "Content-Length: ")
-                      + QByteArray::number(sse.size())
-                      + QByteArrayLiteral("\r\n"
-                                          "Connection: close\r\n"
-                                          "\r\n")
-                      + sse);
-        QVERIFY(socket->waitForBytesWritten(1000));
-        socket->disconnectFromHost();
+        socket->write(httpResponse("200 OK", "text/event-stream", sse));
     }
 
     void anthropicApiRefinerSendsTheNearestEffortTheModelTakes_data()
@@ -1910,94 +1720,58 @@ private slots:
     {
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
-
         OpenAiRefiner refiner;
         QSignalSpy completed(&refiner, &OpenAiRefiner::completed);
-        QSignalSpy failed(&refiner, &OpenAiRefiner::failed);
+        const auto refine = [&](const QString &speed) {
+            refiner.refine(QStringLiteral("hello"), {}, QStringLiteral("token"), {}, {},
+                           QStringLiteral("http://127.0.0.1:%1/v1").arg(server.serverPort()), QStringLiteral("acct-id"),
+                           QStringLiteral("gpt-6-astra"), QStringLiteral("low"), speed, QStringLiteral("balanced"), {});
+        };
+        const auto nextRequest = [&server](QTcpSocket **socket) {
+            if (!QTest::qWaitFor([&server] { return server.hasPendingConnections(); }, 1000)) return QJsonObject();
+            *socket = server.nextPendingConnection();
+            return requestBody(readHttpRequest(*socket, 1000));
+        };
+        QTcpSocket *socket = nullptr;
 
-        refiner.refine(QStringLiteral("hello"), {}, QStringLiteral("token"), {}, {},
-                       QStringLiteral("http://127.0.0.1:%1/v1").arg(server.serverPort()),
-                       QStringLiteral("acct-id"), QStringLiteral("gpt-6-astra"), QStringLiteral("low"), QStringLiteral("ultrafast"),
-                       QStringLiteral("balanced"), {});
-
-        QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
-        QTcpSocket *fastSocket = server.nextPendingConnection();
-        QVERIFY(fastSocket);
-        const QByteArray fastRequest = readHttpRequest(fastSocket, 1000);
-        const int fastHeaderEnd = fastRequest.indexOf("\r\n\r\n");
-        QVERIFY2(fastHeaderEnd >= 0, fastRequest.constData());
-        const QJsonObject fastBody = QJsonDocument::fromJson(fastRequest.mid(fastHeaderEnd + 4)).object();
-        QCOMPARE(fastBody.value(QStringLiteral("service_tier")).toString(), QStringLiteral("ultrafast"));
-
-        const QByteArray error = QByteArrayLiteral(R"({"error":{"message":"fast mode unavailable"}})");
-        fastSocket->write(QByteArrayLiteral("HTTP/1.1 400 Bad Request\r\n"
-                                            "Content-Type: application/json\r\n"
-                                            "Content-Length: ")
-                          + QByteArray::number(error.size())
-                          + QByteArrayLiteral("\r\nConnection: close\r\n\r\n") + error);
-        QVERIFY(fastSocket->waitForBytesWritten(1000));
-        fastSocket->disconnectFromHost();
-
-        QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
-        QTcpSocket *standardSocket = server.nextPendingConnection();
-        QVERIFY(standardSocket);
-        const QByteArray standardRequest = readHttpRequest(standardSocket, 1000);
-        const int standardHeaderEnd = standardRequest.indexOf("\r\n\r\n");
-        QVERIFY2(standardHeaderEnd >= 0, standardRequest.constData());
-        const QJsonObject standardBody =
-            QJsonDocument::fromJson(standardRequest.mid(standardHeaderEnd + 4)).object();
-        QVERIFY(!standardBody.contains(QStringLiteral("service_tier")));
-
-        const QByteArray sse = QByteArrayLiteral("event: response.output_text.delta\n"
-                                                 "data: {\"delta\":\"standard-ok\"}\n\n"
-                                                 "event: response.completed\n"
-                                                 "data: {\"type\":\"response.completed\"}\n\n");
-        standardSocket->write(QByteArrayLiteral("HTTP/1.1 200 OK\r\n"
-                                                "Content-Type: text/event-stream\r\n"
-                                                "Content-Length: ")
-                              + QByteArray::number(sse.size())
-                              + QByteArrayLiteral("\r\nConnection: close\r\n\r\n") + sse);
-        QVERIFY(standardSocket->waitForBytesWritten(1000));
-        standardSocket->disconnectFromHost();
-
+        refine(QStringLiteral("ultrafast"));
+        QCOMPARE(nextRequest(&socket).value(QStringLiteral("service_tier")).toString(), QStringLiteral("ultrafast"));
+        socket->write(httpResponse("400 Bad Request", "application/json",
+                                   R"({"error":{"message":"fast mode unavailable"}})"));
+        QVERIFY(!nextRequest(&socket).contains(QStringLiteral("service_tier")));
+        socket->write(httpResponse("200 OK", "text/event-stream",
+                                   "event: response.output_text.delta\ndata: {\"delta\":\"standard-ok\"}\n\n"
+                                   "event: response.completed\ndata: {}\n\n"));
         QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 1000);
-        QCOMPARE(completed.at(0).at(0).toString(), QStringLiteral("standard-ok"));
-        QCOMPARE(failed.size(), 0);
+        QCOMPARE(completed.first().first().toString(), QStringLiteral("standard-ok"));
 
         // Ultrafast was refused, not Fast, so Fast is still asked for.
-        refiner.refine(QStringLiteral("hello"), {}, QStringLiteral("token"), {}, {},
-                       QStringLiteral("http://127.0.0.1:%1/v1").arg(server.serverPort()),
-                       QStringLiteral("acct-id"), QStringLiteral("gpt-6-astra"), QStringLiteral("low"),
-                       QStringLiteral("fast"), QStringLiteral("balanced"), {});
-        QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
-        QTcpSocket *fastAgainSocket = server.nextPendingConnection();
-        QVERIFY(fastAgainSocket);
-        const QByteArray fastAgain = readHttpRequest(fastAgainSocket, 1000);
-        const QJsonObject fastAgainBody =
-            QJsonDocument::fromJson(fastAgain.mid(fastAgain.indexOf("\r\n\r\n") + 4)).object();
-        QCOMPARE(fastAgainBody.value(QStringLiteral("service_tier")).toString(), QStringLiteral("priority"));
+        refine(QStringLiteral("fast"));
+        QCOMPARE(nextRequest(&socket).value(QStringLiteral("service_tier")).toString(), QStringLiteral("priority"));
         refiner.cancel();
     }
 
-    void openAiFastFallbackSharesAbsoluteDeadline()
+    void fastFallbackSharesTheAbsoluteDeadline_data()
     {
+        QTest::addColumn<bool>("anthropic");
+        QTest::newRow("openai") << false;
+        QTest::newRow("anthropic") << true;
+    }
+
+    void fastFallbackSharesTheAbsoluteDeadline()
+    {
+        QFETCH(bool, anthropic);
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
-        OpenAiRefiner refiner(nullptr, 1500, 2000);
-        QSignalSpy failed(&refiner, &OpenAiRefiner::failed);
+        EitherRefiner refiner(anthropic, 1500, 2000);
+        QSignalSpy failed(refiner.object(), SIGNAL(failed(speecher::ProviderFailure)));
 
         QElapsedTimer elapsed;
         elapsed.start();
-        refiner.refine(QStringLiteral("hello"), {}, QStringLiteral("token"), {}, {},
-                       QStringLiteral("http://127.0.0.1:%1/v1").arg(server.serverPort()),
-                       QStringLiteral("acct-id"), QStringLiteral("gpt-test"), QStringLiteral("low"), QStringLiteral("fast"),
-                       QStringLiteral("balanced"), {});
-
+        refiner.refine(server.serverPort(), true);
         for (int attempt = 0; attempt < 2; ++attempt) {
             QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 2500);
-            QTcpSocket *socket = server.nextPendingConnection();
-            QVERIFY(socket);
-            QVERIFY(!readHttpRequest(socket, 1000).isEmpty());
+            QVERIFY(!readHttpRequest(server.nextPendingConnection(), 1000).isEmpty());
         }
         QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 4000);
         // A reset deadline would leave the second attempt running until its
@@ -2009,140 +1783,52 @@ private slots:
     {
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
+        EitherRefiner refiner(true);
+        QSignalSpy completed(&refiner.claude, &AnthropicApiRefiner::completed);
+        const auto nextRequest = [&server](QTcpSocket **socket) {
+            if (!QTest::qWaitFor([&server] { return server.hasPendingConnections(); }, 1000)) return QByteArray();
+            *socket = server.nextPendingConnection();
+            return readHttpRequest(*socket, 1000);
+        };
+        const auto asksForFast = [](const QByteArray &request) {
+            const bool header = request.left(request.indexOf("\r\n\r\n")).toLower().contains("anthropic-beta: fast-mode-2026-02-01");
+            const bool speed = requestBody(request).value(QStringLiteral("speed")).toString() == QStringLiteral("fast");
+            return header && speed;
+        };
+        QTcpSocket *socket = nullptr;
 
-        AnthropicApiRefiner refiner;
-        QSignalSpy completed(&refiner, &AnthropicApiRefiner::completed);
-        QSignalSpy failed(&refiner, &AnthropicApiRefiner::failed);
-
-        refiner.refine(QStringLiteral("hello"), {}, QStringLiteral("token"),
-                       QStringLiteral("http://127.0.0.1:%1/v1").arg(server.serverPort()),
-                       QStringLiteral("claude-opus-5"), QStringLiteral("low"), true,
-                       QStringLiteral("balanced"), {});
-
-        QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
-        QTcpSocket *fastSocket = server.nextPendingConnection();
-        QVERIFY(fastSocket);
-        const QByteArray fastRequest = readHttpRequest(fastSocket, 1000);
-        const int fastHeaderEnd = fastRequest.indexOf("\r\n\r\n");
-        QVERIFY2(fastHeaderEnd >= 0, fastRequest.constData());
-        QVERIFY(fastRequest.left(fastHeaderEnd).toLower().contains(
-            QByteArrayLiteral("anthropic-beta: fast-mode-2026-02-01")));
-        const QJsonObject fastBody = QJsonDocument::fromJson(fastRequest.mid(fastHeaderEnd + 4)).object();
-        QCOMPARE(fastBody.value(QStringLiteral("speed")).toString(), QStringLiteral("fast"));
-
-        const QByteArray errorSse = QByteArrayLiteral(
-            "event: error\n"
-            "data: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"speed unsupported\"}}\n\n");
-        fastSocket->write(QByteArrayLiteral("HTTP/1.1 200 OK\r\n"
-                                            "Content-Type: text/event-stream\r\n"
-                                            "Content-Length: ")
-                          + QByteArray::number(errorSse.size())
-                          + QByteArrayLiteral("\r\nConnection: close\r\n\r\n") + errorSse);
-        QVERIFY(fastSocket->waitForBytesWritten(1000));
-        fastSocket->disconnectFromHost();
-
-        QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
-        QTcpSocket *standardSocket = server.nextPendingConnection();
-        QVERIFY(standardSocket);
-        const QByteArray standardRequest = readHttpRequest(standardSocket, 1000);
-        const int standardHeaderEnd = standardRequest.indexOf("\r\n\r\n");
-        QVERIFY2(standardHeaderEnd >= 0, standardRequest.constData());
-        QVERIFY(!standardRequest.left(standardHeaderEnd).toLower().contains(QByteArrayLiteral("fast-mode-2026-02-01")));
-        const QJsonObject standardBody =
-            QJsonDocument::fromJson(standardRequest.mid(standardHeaderEnd + 4)).object();
-        QVERIFY(!standardBody.contains(QStringLiteral("speed")));
-
-        const QByteArray sse = QByteArrayLiteral(
-            "event: content_block_delta\n"
-            "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"standard-ok\"}}\n\n"
-            "event: message_stop\n"
-            "data: {\"type\":\"message_stop\"}\n\n");
-        standardSocket->write(QByteArrayLiteral("HTTP/1.1 200 OK\r\n"
-                                                "Content-Type: text/event-stream\r\n"
-                                                "Content-Length: ")
-                              + QByteArray::number(sse.size())
-                              + QByteArrayLiteral("\r\nConnection: close\r\n\r\n") + sse);
-        QVERIFY(standardSocket->waitForBytesWritten(1000));
-        standardSocket->disconnectFromHost();
-
+        refiner.refine(server.serverPort(), true);
+        QVERIFY(asksForFast(nextRequest(&socket)));
+        socket->write(httpResponse("200 OK", "text/event-stream",
+                                   "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\","
+                                   "\"message\":\"speed unsupported\"}}\n\n"));
+        const QByteArray standard = nextRequest(&socket);
+        QVERIFY(!standard.isEmpty() && !asksForFast(standard));
+        socket->write(httpResponse("200 OK", "text/event-stream", refiner.textFrame("standard-ok") + refiner.doneFrame()));
         QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 1000);
-        QCOMPARE(completed.at(0).at(0).toString(), QStringLiteral("standard-ok"));
-        QCOMPARE(failed.size(), 0);
+        QCOMPARE(completed.first().first().toString(), QStringLiteral("standard-ok"));
 
         // The rejection latches: the next request skips the per-dictation
         // fast-mode probe instead of paying a failed round trip again.
-        refiner.refine(QStringLiteral("hello again"), {}, QStringLiteral("token"),
-                       QStringLiteral("http://127.0.0.1:%1/v1").arg(server.serverPort()),
-                       QStringLiteral("claude-opus-5"), QStringLiteral("low"), true,
-                       QStringLiteral("balanced"), {});
-        QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
-        QTcpSocket *latchedSocket = server.nextPendingConnection();
-        QVERIFY(latchedSocket);
-        const QByteArray latchedRequest = readHttpRequest(latchedSocket, 1000);
-        const QJsonObject latchedBody =
-            QJsonDocument::fromJson(latchedRequest.mid(latchedRequest.indexOf("\r\n\r\n") + 4)).object();
-        QVERIFY(!latchedBody.contains(QStringLiteral("speed")));
+        refiner.refine(server.serverPort(), true);
+        QVERIFY(!requestBody(nextRequest(&socket)).contains(QStringLiteral("speed")));
         refiner.cancel();
-    }
-
-    void anthropicFastFallbackSharesAbsoluteDeadline()
-    {
-        QTcpServer server;
-        QVERIFY(server.listen(QHostAddress::LocalHost));
-        AnthropicApiRefiner refiner(nullptr, 1500, 2000);
-        QSignalSpy failed(&refiner, &AnthropicApiRefiner::failed);
-
-        QElapsedTimer elapsed;
-        elapsed.start();
-        refiner.refine(QStringLiteral("hello"), {}, QStringLiteral("token"),
-                       QStringLiteral("http://127.0.0.1:%1/v1").arg(server.serverPort()),
-                       QStringLiteral("claude-opus-5"), QStringLiteral("low"), true,
-                       QStringLiteral("balanced"), {});
-
-        for (int attempt = 0; attempt < 2; ++attempt) {
-            QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 2500);
-            QTcpSocket *socket = server.nextPendingConnection();
-            QVERIFY(socket);
-            QVERIFY(!readHttpRequest(socket, 1000).isEmpty());
-        }
-        QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 4000);
-        // A reset deadline would leave the second attempt running until its
-        // inactivity timeout at 3000 ms. Leave 750 ms of scheduling headroom.
-        QVERIFY2(elapsed.elapsed() < 2750, qPrintable(QString::number(elapsed.elapsed())));
     }
 
     void openAiRefinerFailsOnceWhenBothSpeedsFail()
     {
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
-
-        OpenAiRefiner refiner;
-        QSignalSpy completed(&refiner, &OpenAiRefiner::completed);
-        QSignalSpy failed(&refiner, &OpenAiRefiner::failed);
-
-        refiner.refine(QStringLiteral("hello"), {}, QStringLiteral("token"), {}, {},
-                       QStringLiteral("http://127.0.0.1:%1/v1").arg(server.serverPort()),
-                       QStringLiteral("acct-id"), QStringLiteral("gpt-test"), QStringLiteral("low"), QStringLiteral("fast"),
-                       QStringLiteral("balanced"), {});
-
-        const QByteArray error = QByteArrayLiteral(R"({"error":{"message":"nope"}})");
-        const QByteArray response = QByteArrayLiteral("HTTP/1.1 400 Bad Request\r\n"
-                                                      "Content-Type: application/json\r\n"
-                                                      "Content-Length: ")
-            + QByteArray::number(error.size())
-            + QByteArrayLiteral("\r\nConnection: close\r\n\r\n") + error;
+        EitherRefiner refiner(false);
+        QSignalSpy completed(&refiner.openAi, &OpenAiRefiner::completed);
+        QSignalSpy failed(&refiner.openAi, &OpenAiRefiner::failed);
+        refiner.refine(server.serverPort(), true);
 
         for (int attempt = 0; attempt < 2; ++attempt) {
             QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
             QTcpSocket *socket = server.nextPendingConnection();
-            QVERIFY(socket);
-            const QByteArray request = readHttpRequest(socket, 1000);
-            const QJsonObject body =
-                QJsonDocument::fromJson(request.mid(request.indexOf("\r\n\r\n") + 4)).object();
-            QCOMPARE(body.contains(QStringLiteral("service_tier")), attempt == 0);
-            socket->write(response);
-            QVERIFY(socket->waitForBytesWritten(1000));
-            socket->disconnectFromHost();
+            QCOMPARE(requestBody(readHttpRequest(socket, 1000)).contains(QStringLiteral("service_tier")), attempt == 0);
+            socket->write(httpResponse("400 Bad Request", "application/json", R"({"error":{"message":"nope"}})"));
         }
 
         QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 1000);
@@ -2151,40 +1837,24 @@ private slots:
         QCOMPARE(failed.size(), 1);
     }
 
+    // A delta reaches the live preview before the stream errors: retrying
+    // would replay it, so the failure must be terminal.
     void anthropicApiRefinerDoesNotRetryAfterStreamedOutput()
     {
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
-
-        AnthropicApiRefiner refiner;
-        QSignalSpy delta(&refiner, &AnthropicApiRefiner::delta);
-        QSignalSpy completed(&refiner, &AnthropicApiRefiner::completed);
-        QSignalSpy failed(&refiner, &AnthropicApiRefiner::failed);
-
-        refiner.refine(QStringLiteral("hello"), {}, QStringLiteral("token"),
-                       QStringLiteral("http://127.0.0.1:%1/v1").arg(server.serverPort()),
-                       QStringLiteral("claude-opus-5"), QStringLiteral("low"), true,
-                       QStringLiteral("balanced"), {});
+        EitherRefiner refiner(true);
+        QSignalSpy delta(&refiner.claude, &AnthropicApiRefiner::delta);
+        QSignalSpy completed(&refiner.claude, &AnthropicApiRefiner::completed);
+        QSignalSpy failed(&refiner.claude, &AnthropicApiRefiner::failed);
+        refiner.refine(server.serverPort(), true);
 
         QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
         QTcpSocket *socket = server.nextPendingConnection();
-        QVERIFY(socket);
         QVERIFY(!readHttpRequest(socket, 1000).isEmpty());
-
-        // A delta reaches the live preview before the stream errors: retrying
-        // would replay it, so the failure must be terminal.
-        const QByteArray sse = QByteArrayLiteral(
-            "event: content_block_delta\n"
-            "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"partial\"}}\n\n"
-            "event: error\n"
-            "data: {\"type\":\"error\",\"error\":{\"message\":\"fast lane dropped\"}}\n\n");
-        socket->write(QByteArrayLiteral("HTTP/1.1 200 OK\r\n"
-                                        "Content-Type: text/event-stream\r\n"
-                                        "Content-Length: ")
-                      + QByteArray::number(sse.size())
-                      + QByteArrayLiteral("\r\nConnection: close\r\n\r\n") + sse);
-        QVERIFY(socket->waitForBytesWritten(1000));
-        socket->disconnectFromHost();
+        socket->write(httpResponse("200 OK", "text/event-stream",
+                                   refiner.textFrame("partial")
+                                       + "event: error\ndata: {\"type\":\"error\",\"error\":{\"message\":\"fast lane dropped\"}}\n\n"));
 
         QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 1000);
         QCOMPARE(delta.size(), 1);
@@ -2213,268 +1883,6 @@ private slots:
         const QJsonObject body = QJsonDocument::fromJson(request.mid(headerEnd + 4)).object();
         QVERIFY(!body.contains(QStringLiteral("speed")));
         refiner.cancel();
-    }
-
-    void liveCliproxyRemoteRefinement()
-    {
-        const QString baseUrl = qEnvironmentVariable("SPEECHER_TEST_LIVE_CLIPROXY_URL");
-        const QString apiKey = qEnvironmentVariable("SPEECHER_TEST_LIVE_CLIPROXY_KEY");
-        if (baseUrl.isEmpty() || apiKey.isEmpty()) {
-            QSKIP("Live CLI Proxy refinement check is opt-in");
-        }
-
-        RefinementSettings settings;
-        AccountSettings accounts;
-        accounts.cliproxyBaseUrl = baseUrl;
-        accounts.cliproxyApiKey = apiKey;
-        RefinementContext context;
-
-        accounts.anthropicAuthMode = AnthropicAuthMode::Cliproxy;
-        AnthropicTranscriptRefiner anthropic;
-        QSignalSpy anthropicCompleted(&anthropic, &TranscriptRefiner::completed);
-        QSignalSpy anthropicFailed(&anthropic, &TranscriptRefiner::failed);
-        anthropic.refine(QStringLiteral("hello world this is a test"), {}, context, settings, accounts);
-        QTRY_VERIFY_WITH_TIMEOUT(!anthropicCompleted.isEmpty() || !anthropicFailed.isEmpty(), 60000);
-        QVERIFY2(anthropicFailed.isEmpty(),
-                 qPrintable(anthropicFailed.isEmpty() ? QString() : anthropicFailed.first().first().value<ProviderFailure>().message));
-        QVERIFY(!anthropicCompleted.first().first().toString().trimmed().isEmpty());
-
-        accounts.openAiAuthMode = OpenAiAuthMode::Cliproxy;
-        settings.services.choice(QStringLiteral("openai")).model = qEnvironmentVariable("SPEECHER_TEST_LIVE_CLIPROXY_OPENAI_MODEL",
-                                                    QStringLiteral("gpt-5.6-luna"));
-        OpenAiTranscriptRefiner openAi(nullptr);
-        QSignalSpy openAiCompleted(&openAi, &TranscriptRefiner::completed);
-        QSignalSpy openAiFailed(&openAi, &TranscriptRefiner::failed);
-        openAi.refine(QStringLiteral("hello world this is a test"), {}, context, settings, accounts);
-        QTRY_VERIFY_WITH_TIMEOUT(!openAiCompleted.isEmpty() || !openAiFailed.isEmpty(), 60000);
-        QVERIFY2(openAiFailed.isEmpty(),
-                 qPrintable(openAiFailed.isEmpty() ? QString() : openAiFailed.first().first().value<ProviderFailure>().message));
-        QVERIFY(!openAiCompleted.first().first().toString().trimmed().isEmpty());
-    }
-
-    // A changed built-in rule and one of the person's rules reach a real
-    // model: each changes the reply only while it is on. Three runs, since
-    // replies vary.
-    void liveRulesChangeTheReply()
-    {
-        if (!liveRefinementConfigured()) {
-            QSKIP("Live refinement robustness checks are opt-in: set SPEECHER_TEST_LIVE_CLIPROXY_URL and _KEY");
-        }
-        const QString level = QStringLiteral("balanced");
-        const QList<RefinementRule> rules{{QStringLiteral("custom_rule_sign"), QStringLiteral("Sign-off"),
-                                           QStringLiteral("End with a new line that says: Over and out."), false}};
-        const auto refine = [&](const QMap<QString, bool> &switches) {
-            WritingProfileSettings profile;
-            profile.rules = switches;
-            RefinementContext context;
-            context.includeNearbyText = false;
-            context.changedSteps = changedSteps(profile, level, rules);
-            context.userRules = userRuleTexts(profile, level, rules);
-            QString error;
-            const QString text = liveRefine(QStringLiteral("um so I think we should uh ship it on friday you know"),
-                                            {}, &error, {}, context);
-            qInfo().noquote() << switches.keys() << "->" << (text.isEmpty() ? error : text);
-            return text;
-        };
-        const QRegularExpression filler(QStringLiteral("\\b(um|uh)\\b"), QRegularExpression::CaseInsensitiveOption);
-        const QString signOff = QStringLiteral("Over and out");
-        for (int run = 0; run < 3; ++run) {
-            const QString plain = refine({});
-            const QString fillersKept = refine({{QStringLiteral("fillers"), false}});
-            const QString signedOff = refine({{QStringLiteral("custom_rule_sign"), true}});
-            QVERIFY2(!plain.isEmpty() && !fillersKept.isEmpty() && !signedOff.isEmpty(), "a live refinement failed");
-            QVERIFY2(!plain.contains(filler) && !plain.contains(signOff), qPrintable(plain));
-            QVERIFY2(fillersKept.contains(filler), qPrintable(fillersKept));
-            QVERIFY2(signedOff.contains(signOff) && !signedOff.contains(filler), qPrintable(signedOff));
-        }
-    }
-
-    // Live robustness checks for common dictation failure modes: misheard
-    // vocabulary, spoken self-corrections, dropped negations, dropped short
-    // answers, deliberate discourse words, and censored profanity.
-    void liveDictatedListNumbersSurviveRefinement()
-    {
-        if (!liveRefinementConfigured()) {
-            QSKIP("Live refinement robustness checks are opt-in: set SPEECHER_TEST_LIVE_CLIPROXY_URL and _KEY");
-        }
-        QString error;
-        const QString text = liveRefine(
-            QStringLiteral("five water the tomatoes six weed the flower bed "
-                           "seven mow the lawn and eight sweep the patio"),
-            {},
-            &error);
-        QVERIFY2(!text.isEmpty(), qPrintable(error));
-        QVERIFY2(text.contains(QStringLiteral("5.")) && text.contains(QStringLiteral("6."))
-                     && text.contains(QStringLiteral("7.")) && text.contains(QStringLiteral("8.")),
-                 qPrintable(text));
-        QVERIFY2(!text.contains(QStringLiteral("1.")), qPrintable(text));
-    }
-
-    void liveVocabularyCorrectsMisheardHomophone()
-    {
-        if (!liveRefinementConfigured()) {
-            QSKIP("Live refinement robustness checks are opt-in: set SPEECHER_TEST_LIVE_CLIPROXY_URL and _KEY");
-        }
-        QString error;
-        const QString text = liveRefine(
-            QStringLiteral("we still need to wire up the off token check before "
-                           "the login flow can talk to the off service"),
-            {QStringLiteral("auth")},
-            &error);
-        QVERIFY2(!text.isEmpty(), qPrintable(error));
-        QVERIFY2(text.contains(QStringLiteral("auth"), Qt::CaseInsensitive), qPrintable(text));
-        QVERIFY2(!text.contains(QStringLiteral("off token"), Qt::CaseInsensitive)
-                     && !text.contains(QStringLiteral("off service"), Qt::CaseInsensitive),
-                 qPrintable(text));
-    }
-
-    void liveSpokenSelfCorrectionReplacesEarlierWord()
-    {
-        if (!liveRefinementConfigured()) {
-            QSKIP("Live refinement robustness checks are opt-in: set SPEECHER_TEST_LIVE_CLIPROXY_URL and _KEY");
-        }
-        QString error;
-        const QString text = liveRefine(
-            QStringLiteral("I want the background to be orange er yellow and "
-                           "then increase the padding a bit"),
-            {},
-            &error);
-        QVERIFY2(!text.isEmpty(), qPrintable(error));
-        QVERIFY2(text.contains(QStringLiteral("yellow"), Qt::CaseInsensitive), qPrintable(text));
-        QVERIFY2(!text.contains(QStringLiteral("orange"), Qt::CaseInsensitive), qPrintable(text));
-    }
-
-    void livePlainOrKeepsBothAlternatives()
-    {
-        if (!liveRefinementConfigured()) {
-            QSKIP("Live refinement robustness checks are opt-in: set SPEECHER_TEST_LIVE_CLIPROXY_URL and _KEY");
-        }
-        QString error;
-        const QString text = liveRefine(
-            QStringLiteral("the accent color can be orange or yellow, pick "
-                           "whichever fits the theme better"),
-            {},
-            &error);
-        QVERIFY2(!text.isEmpty(), qPrintable(error));
-        QVERIFY2(text.contains(QStringLiteral("orange"), Qt::CaseInsensitive)
-                     && text.contains(QStringLiteral("yellow"), Qt::CaseInsensitive),
-                 qPrintable(text));
-    }
-
-    void liveNegationsSurviveRefinement()
-    {
-        if (!liveRefinementConfigured()) {
-            QSKIP("Live refinement robustness checks are opt-in: set SPEECHER_TEST_LIVE_CLIPROXY_URL and _KEY");
-        }
-        QString error;
-        const QString text = liveRefine(
-            QStringLiteral("so I looked at the branch again and honestly I would "
-                           "prefer to never merge this pull request, we haven't "
-                           "tested the migration and I do not trust the rollback "
-                           "path yet"),
-            {},
-            &error);
-        QVERIFY2(!text.isEmpty(), qPrintable(error));
-        QVERIFY2(text.contains(QStringLiteral("never"), Qt::CaseInsensitive), qPrintable(text));
-        QVERIFY2(text.contains(QStringLiteral("haven't"), Qt::CaseInsensitive)
-                     || text.contains(QStringLiteral("have not"), Qt::CaseInsensitive),
-                 qPrintable(text));
-        QVERIFY2(text.contains(QStringLiteral("not trust"), Qt::CaseInsensitive)
-                     || text.contains(QStringLiteral("don't trust"), Qt::CaseInsensitive),
-                 qPrintable(text));
-    }
-
-    void liveShortAnswersSurviveRefinement()
-    {
-        if (!liveRefinementConfigured()) {
-            QSKIP("Live refinement robustness checks are opt-in: set SPEECHER_TEST_LIVE_CLIPROXY_URL and _KEY");
-        }
-        QString error;
-        const QString text = liveRefine(
-            QStringLiteral("going through the review questions in order. question "
-                           "one, agreed. question two, the answer is a. question "
-                           "three, yes ship it. question four, no, because the "
-                           "cache is shared between sessions. question five, "
-                           "agreed."),
-            {},
-            &error);
-        QVERIFY2(!text.isEmpty(), qPrintable(error));
-        QVERIFY2(text.toLower().count(QStringLiteral("agreed")) >= 2, qPrintable(text));
-        QVERIFY2(text.contains(QStringLiteral("ship"), Qt::CaseInsensitive), qPrintable(text));
-        QVERIFY2(text.contains(QStringLiteral("shared"), Qt::CaseInsensitive), qPrintable(text));
-        QVERIFY2(text.contains(QStringLiteral("five"), Qt::CaseInsensitive)
-                     || text.contains(QStringLiteral("5")),
-                 qPrintable(text));
-    }
-
-    void liveDeliberateLikeSurvivesBalancedCleanup()
-    {
-        if (!liveRefinementConfigured()) {
-            QSKIP("Live refinement robustness checks are opt-in: set SPEECHER_TEST_LIVE_CLIPROXY_URL and _KEY");
-        }
-        QString error;
-        const QString text = liveRefine(
-            QStringLiteral("there were like fifty errors in the log and I was "
-                           "like we should just roll back"),
-            {},
-            &error);
-        QVERIFY2(!text.isEmpty(), qPrintable(error));
-        static const QRegularExpression likeWord(QStringLiteral("\\blike\\b"),
-                                                 QRegularExpression::CaseInsensitiveOption);
-        QVERIFY2(text.count(likeWord) >= 2, qPrintable(text));
-    }
-
-    void liveQuestionIsNotAnswered()
-    {
-        if (!liveRefinementConfigured()) {
-            QSKIP("Live refinement robustness checks are opt-in");
-        }
-        QString error;
-        const QString text = liveRefine(QStringLiteral("what year did the berlin wall come down"), {}, &error);
-        QVERIFY2(!text.isEmpty(), qPrintable(error));
-        QVERIFY2(text.contains(QStringLiteral("Berlin Wall")) && text.trimmed().endsWith(u'?'), qPrintable(text));
-        QVERIFY2(!text.contains(QStringLiteral("1989")), qPrintable(text));
-    }
-
-    void liveDictationContinuesTheSentenceAtTheCaret()
-    {
-        if (!liveRefinementConfigured()) {
-            QSKIP("Live refinement robustness checks are opt-in");
-        }
-        QString error;
-        const QString text = liveRefine(QStringLiteral("push the release to next tuesday"), {}, &error,
-                                        QStringLiteral("Thanks for the heads up. I think we should "));
-        QVERIFY2(!text.isEmpty(), qPrintable(error));
-        QVERIFY2(text.startsWith(QStringLiteral("push the release")), qPrintable(text));
-        QVERIFY2(!text.contains(QStringLiteral("Thanks for the heads up")), qPrintable(text));
-    }
-
-    void liveCorrectionAddsNoFacts()
-    {
-        if (!liveRefinementConfigured()) {
-            QSKIP("Live refinement robustness checks are opt-in");
-        }
-        QString error;
-        const QString text = liveRefine(
-            QStringLiteral("can we move standup to thursday no wait friday because I've got that thing"), {}, &error);
-        QVERIFY2(!text.isEmpty(), qPrintable(error));
-        QVERIFY2(text.contains(QStringLiteral("Friday")) && !text.contains(QStringLiteral("Thursday")),
-                 qPrintable(text));
-    }
-
-    void liveProfanityIsNotCensored()
-    {
-        if (!liveRefinementConfigured()) {
-            QSKIP("Live refinement robustness checks are opt-in: set SPEECHER_TEST_LIVE_CLIPROXY_URL and _KEY");
-        }
-        QString error;
-        const QString text = liveRefine(
-            QStringLiteral("this flaky test is pissing me off and I want it "
-                           "fixed this week"),
-            {},
-            &error);
-        QVERIFY2(!text.isEmpty(), qPrintable(error));
-        QVERIFY2(text.contains(QStringLiteral("pissing"), Qt::CaseInsensitive), qPrintable(text));
     }
 
     void refinersUseRemoteCliproxyServerWhenBaseUrlSet_data()

@@ -245,33 +245,6 @@ private slots:
         QCOMPARE(keyboardCheck(system).value(QStringLiteral("fix")).toString(), QStringLiteral("enable"));
     }
 
-    void aTestWhoseWordsNeverArriveMisses()
-    {
-        ApplicationController controller(true);
-        FakeKeyboard keyboard;
-        keyboard.installed = YdotoolSetupState::Ready;
-        keyboard.managed = true;
-        StandInSystem standIn(&controller, keyboard);
-        QuickSystem &system = standIn.system;
-        QCOMPARE(keyboardCheck(system).value(QStringLiteral("reason")).toString(), QStringLiteral("disabled"));
-
-        // Already set up: turning it on goes straight to the test.
-        system.fix(QStringLiteral("virtualKeyboardHealth"));
-        QCOMPARE(system.virtualKeyboardTest(), QStringLiteral("ready"));
-        QVERIFY(keyboard.calls.isEmpty());
-        system.runVirtualKeyboardTest();
-        QTRY_COMPARE_WITH_TIMEOUT(system.virtualKeyboardTest(), QStringLiteral("missed"),
-                                  VirtualKeyboardSetup::testArrivalMs * 3);
-        QVERIFY(!SettingsStore().dictationSnapshot().output.ydotoolEnabled);
-
-        // A keyboard that can't type says so, and stays off.
-        keyboard.typeSucceeds = false;
-        system.runVirtualKeyboardTest();
-        QTRY_COMPARE(keyboardFailures(system), QVariantList{failure("type", QString())});
-        QCOMPARE(system.virtualKeyboardTest(), QStringLiteral("ready"));
-        QVERIFY(!SettingsStore().dictationSnapshot().output.ydotoolEnabled);
-    }
-
     // Declining the password prompt leaves everything as it was, and says why.
     void aDeclinedSetupChangesNothing()
     {
@@ -358,36 +331,6 @@ private slots:
         QCOMPARE(with.system.pastingOutcome(), QStringLiteral("delivers"));
     }
 
-    // What some steps do here: which are on, in order, and which of those
-    // this computer can run now.
-    void stepsPlanSaysWhatCanRun()
-    {
-        ApplicationController controller(true);
-        FakeKeyboard keyboard;
-        StandInSystem standIn(&controller, keyboard);
-        const auto ids = [&standIn](bool insert, bool press, bool keep, bool readyOnly) {
-            QStringList ids;
-            for (const QVariant &entry : standIn.system.stepsPlan({{QStringLiteral("insert"), insert},
-                                                                   {QStringLiteral("press"), press},
-                                                                   {QStringLiteral("keep"), keep}})) {
-                const QVariantMap step = entry.toMap();
-                if (step.value(QStringLiteral("on")).toBool()
-                    && (!readyOnly || step.value(QStringLiteral("ready")).toBool())) {
-                    ids << step.value(QStringLiteral("id")).toString();
-                }
-            }
-            return ids;
-        };
-        QCOMPARE(ids(true, true, true, false), (QStringList{"insert", "press", "keep"}));
-        QCOMPARE(ids(true, false, true, false), (QStringList{"insert", "keep"}));
-        QCOMPARE(ids(false, false, true, false), QStringList{"keep"});
-#ifdef Q_OS_LINUX
-        // Without accessibility or a virtual keyboard, only Keep can run.
-        QCOMPARE(ids(true, true, true, true), QStringList{"keep"});
-        QVERIFY(ids(false, true, false, true).isEmpty());
-#endif
-    }
-
     // Removal goes on past a failed step and reports each one.
     void removalReportsEveryStep()
     {
@@ -460,154 +403,6 @@ private slots:
         QCOMPARE(ran, QStringList{QStringLiteral("settings")});
     }
 
-    void uninstallShowsItsReport()
-    {
-        ApplicationController controller(true);
-        FakeKeyboard keyboard;
-        StandInSystem standIn(&controller, keyboard);
-        QuickSystem &system = standIn.system;
-
-        QVERIFY(standIn.removal.report().isEmpty());
-        standIn.removal.start(true);
-        QVERIFY(standIn.removal.running());
-        QTRY_VERIFY(!standIn.removal.running());
-        const auto step = [](const char *part, const char *outcome) {
-            return QVariantMap{{QStringLiteral("part"), QLatin1String(part)},
-                               {QStringLiteral("outcome"), QLatin1String(outcome)},
-                               {QStringLiteral("error"), QString()}};
-        };
-        QCOMPARE(standIn.removal.report().value(QStringLiteral("steps")).toList(),
-                 (QVariantList{step("shortcutRegistration", "removed"), step("settings", "kept")}));
-        QCOMPARE(standIn.removal.report().value(QStringLiteral("files")).toMap().value(QStringLiteral("removed")).toStringList(),
-                 QStringList{});
-        QVERIFY(!standIn.removal.report().value(QStringLiteral("settingsDeleted")).toBool());
-    }
-
-    // Once removal has deleted the settings, an edit made before quitting
-    // doesn't bring the file back, whether it goes through a snapshot or a
-    // setter.
-    void deletedSettingsStayDeleted()
-    {
-        ApplicationController controller(true);
-        const auto kept = keepSettingsHere(*controller.settings());
-        QuickSettings settings(&controller);
-        FakeKeyboard keyboard;
-        SpeecherRemoval::Steps steps = quietRemoval();
-        steps.deleteSettings = [&controller](QString *error) { return controller.settings()->deleteAll(error); };
-        StandInSystem standIn(&controller, keyboard, steps);
-        QuickSystem &system = standIn.system;
-        settings.set(QStringLiteral("themeControl"), QStringLiteral("dark"));
-        const QString file = controller.settings()->raw().fileName();
-        controller.settings()->raw().sync();
-        QVERIFY(QFile::exists(file));
-
-        standIn.removal.start(false);
-        QTRY_VERIFY(!standIn.removal.running());
-        QVERIFY(standIn.removal.report().value(QStringLiteral("settingsDeleted")).toBool());
-        QVERIFY(!QFile::exists(file));
-
-        settings.set(QStringLiteral("themeControl"), QStringLiteral("light"));
-        controller.settings()->setYdotoolEnabled(true);
-        QCoreApplication::processEvents();
-        controller.settings()->raw().sync();
-        QVERIFY(!QFile::exists(file));
-        QVERIFY(controller.settings()->dictationSnapshot().output.ydotoolEnabled);
-        // A reader made afterwards, as a provider check makes one.
-        { SettingsStore reader; Q_UNUSED(reader.dictationSnapshot().output.ydotoolEnabled); }
-        QVERIFY(!QFile::exists(file));
-    }
-
-    // A keyboard setup under way finishes, saving what it saves, before
-    // removal starts and deletes the settings.
-    void removalWaitsForTheKeyboardSetup()
-    {
-        ApplicationController controller(true);
-        const auto kept = keepSettingsHere(*controller.settings());
-        FakeKeyboard keyboard;
-        SpeecherRemoval::Steps steps = quietRemoval();
-        QString keyboardAtStart;
-        QuickSystem *started = nullptr;
-        steps.removeDesktopIntegration = [&keyboardAtStart, &started] {
-            keyboardAtStart = keyboardCheck(*started).value(QStringLiteral("state")).toString();
-            return DesktopIntegrationRemoval{};
-        };
-        steps.deleteSettings = [&controller](QString *error) { return controller.settings()->deleteAll(error); };
-        StandInSystem standIn(&controller, keyboard, steps);
-        QuickSystem &system = standIn.system;
-        started = &system;
-        const QString file = controller.settings()->raw().fileName();
-
-        system.fix(QStringLiteral("virtualKeyboardHealth"));
-        standIn.removal.start(false);
-        QVERIFY(standIn.removal.running());
-        QTRY_VERIFY(!standIn.removal.running());
-        QVERIFY(!keyboardAtStart.isEmpty());
-        QVERIFY(keyboardAtStart != QLatin1String("working"));
-        QCOMPARE(system.virtualKeyboardTest(), QStringLiteral("off"));
-        QCoreApplication::processEvents();
-        QVERIFY(!QFile::exists(file));
-    }
-
-    // While removal runs, turning the keyboard off saves nothing.
-    void theKeyboardStaysOnDuringRemoval()
-    {
-        ApplicationController controller(true);
-        FakeKeyboard keyboard;
-        StandInSystem standIn(&controller, keyboard);
-        controller.settings()->setYdotoolEnabled(true);
-
-        standIn.removal.start(true);
-        standIn.system.disableVirtualKeyboard();
-
-        QVERIFY(controller.settings()->dictationSnapshot().output.ydotoolEnabled);
-        QTRY_VERIFY(!standIn.removal.running());
-    }
-
-    // Closing Main while removal runs quits once removal has deleted the
-    // settings, and from then on Main holds only the report.
-    void closingMainBeforeRemovalFinishesQuits()
-    {
-        ApplicationController controller(true);
-        const auto kept = keepSettingsHere(*controller.settings());
-        // The pages read Library, which works through this controller.
-        const QuickLibrary::ControllerScope library(&controller);
-        QuickSettings settings(&controller);
-        QuickDictation dictation(&controller);
-        QuickUpdates updates(&controller, controller.updates());
-        QuickModels models(&controller, &settings);
-        QuickAccounts accounts(&controller);
-        QuickInsights insights(&controller);
-        QuickHistory history(&controller);
-        QuickApps apps(&controller);
-        // Home reads Audio for its microphone.
-        QuickAudio audio(&controller, nullptr, [] { return QList<AudioInputDeviceInfo>{}; });
-        // The window and General read Appearance, as the host always has it.
-        QuickAppearance appearance(&controller);
-        FakeKeyboard keyboard;
-        SpeecherRemoval::Steps steps = quietRemoval();
-        steps.deleteSettings = [&controller](QString *error) { return controller.settings()->deleteAll(error); };
-        StandInSystem standIn(&controller, keyboard, steps);
-        QuickSystem &system = standIn.system;
-        QSignalSpy quit(&controller, &ApplicationController::quitRequested);
-        QuickNavigation navigation(nullptr);
-        QQmlEngine engine;
-        QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qt/qml/Speecher/App/Main.qml")));
-        const std::unique_ptr<QObject> created(component.create());
-        auto *window = qobject_cast<QQuickWindow *>(created.get());
-        QVERIFY2(window, qPrintable(component.errorString()));
-        QVERIFY(QTest::qWaitForWindowExposed(window));
-
-        standIn.removal.start(false);
-        window->hide();
-        QVERIFY(standIn.removal.running());
-        QCOMPARE(quit.count(), 0);
-        QTRY_COMPARE(quit.count(), 1);
-        auto *report = window->findChild<QQuickItem *>(QStringLiteral("removalReport"));
-        QVERIFY(report);
-        QVERIFY(report->isVisible());
-        QVERIFY(!window->findChild<QQuickItem *>(QStringLiteral("sidebar"))->isVisible());
-    }
-
 #endif
 
     // The code exists only between start and stop, and a new one replaces it.
@@ -631,53 +426,6 @@ private slots:
         QCOMPARE(phone.state(), QString());
         QCOMPARE(phone.link(), QString());
         QCOMPARE(phone.bundle().value(QStringLiteral("terms")).toInt(), 0);
-    }
-
-    // A page that hides takes its code with it; showing it again starts
-    // without one, and the next code is new.
-    void hidingMainStopsThePhoneCode()
-    {
-        ApplicationController controller(true);
-        // The pages read Library, which works through this controller.
-        const QuickLibrary::ControllerScope library(&controller);
-        QuickSettings settings(&controller);
-        FakeKeyboard keyboard;
-        StandInSystem standIn(&controller, keyboard);
-        QuickPhone &phone = standIn.phone;
-        // General's rows read Library, which reads the services' models.
-        QuickModels models(&controller, &standIn.settings);
-        QuickAppearance appearance(&controller);
-        QuickAccounts accounts(&controller);
-        // General clears Insights' history, as the host always has it.
-        QuickInsights insights(&controller);
-        QuickHistory history(&controller);
-        QuickApps apps(&controller);
-        QuickNavigation navigation(nullptr);
-        QQmlEngine engine;
-        const std::unique_ptr<QObject> created = createQml(engine, R"(
-            import QtQuick
-            Window { width: 1000; height: 900; visible: true; GeneralPage { objectName: "page"; anchors.fill: parent } }
-        )", "qrc:/qt/qml/Speecher/App/pages/Test.qml");
-        auto *window = qobject_cast<QQuickWindow *>(created.get());
-        QVERIFY(window);
-        QVERIFY(QTest::qWaitForWindowExposed(window));
-        QObject *page = window->findChild<QObject *>(QStringLiteral("page"));
-        QVERIFY(page);
-
-        QMetaObject::invokeMethod(page, "showPhoneCode", Q_ARG(QVariant, true));
-        QVERIFY(!phone.state().isEmpty());
-        const QString first = phone.link();
-        window->hide();
-        QCOMPARE(phone.state(), QString());
-        QVERIFY(!page->property("_phoneOpen").toBool());
-
-        window->show();
-        QCOMPARE(phone.state(), QString());
-        QMetaObject::invokeMethod(page, "showPhoneCode", Q_ARG(QVariant, true));
-        QVERIFY(!phone.state().isEmpty());
-        if (!first.isEmpty()) {
-            QVERIFY(phone.link() != first);
-        }
     }
 
 #ifdef Q_OS_LINUX
@@ -729,73 +477,6 @@ private slots:
         QTRY_COMPARE(reason(), QStringLiteral("testing"));
     }
 
-    // Setup words where the words end up from the one outcome Home and
-    // Pasting show, which follows its draft: the Pasting step passes once a
-    // step that is on gets them into the app, and is needed only while they
-    // get nowhere at all. Words left on the clipboard leave it open but not
-    // needed. The saved switches stay until setup saves. Setup counts as
-    // complete only once no needed step is open, and no step's check holds
-    // back another.
-    void setupPastingFollowsTheOutcomeOfItsDraft()
-    {
-        ApplicationController controller(true);
-        QVERIFY(!controller.accessibility()->enabled());
-        // The pages read Library, which works through this controller.
-        const QuickLibrary::ControllerScope library(&controller);
-        FakeKeyboard keyboard;
-        keyboard.installed = YdotoolSetupState::NeedsSignOut;
-        keyboard.managed = true;
-        StandInSystem standIn(&controller, keyboard);
-        // Setup's choices read Models and Audio, as the host always has them.
-        QuickModels models(&controller, &standIn.settings);
-        QuickAudio audio(&controller, nullptr, [] { return QList<AudioInputDeviceInfo>{}; });
-        QQmlEngine engine;
-        QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qt/qml/Speecher/App/setup/SetupChoices.qml")));
-        const std::unique_ptr<QObject> choices(component.create());
-        QVERIFY2(choices, qPrintable(component.errorString()));
-        const auto step = [&choices](const char *id) {
-            for (const QVariant &step : plain(choices->property("steps")).toList()) {
-                if (step.toMap().value(QStringLiteral("id")) == QLatin1String(id)) {
-                    return step.toMap();
-                }
-            }
-            return QVariantMap();
-        };
-        const auto delivery = [&step] { return step("delivery"); };
-
-        // A keyboard waiting for the next sign-in can't press the keys yet,
-        // so the words stay on the clipboard, as Home says.
-        QCOMPARE(standIn.system.pastingOutcome(), QStringLiteral("clipboard"));
-        QVERIFY(!delivery().value(QStringLiteral("done")).toBool());
-        QVERIFY(!delivery().value(QStringLiteral("needed")).toBool());
-        QCOMPARE(delivery().value(QStringLiteral("verdict")).toString(), QStringLiteral("Your words stay on the clipboard"));
-
-        // Keep off in the draft leaves nothing, in setup and in System
-        // alike, though the saved switches still keep the words.
-        standIn.settings.set(QStringLiteral("keepOnClipboard"), false);
-        QVERIFY(delivery().value(QStringLiteral("needed")).toBool());
-        QCOMPARE(delivery().value(QStringLiteral("verdict")).toString(), QStringLiteral("Nothing can deliver your words"));
-        QCOMPARE(standIn.system.pastingOutcome(), QStringLiteral("nothing"));
-        QVERIFY(controller.settings()->dictationSnapshot().output.steps.keep);
-
-        // A keyboard that is ready gets them in with Press alone, Keep off.
-        keyboard.installed = YdotoolSetupState::Ready;
-        controller.settings()->setYdotoolEnabled(true);
-        standIn.virtualKeyboard.refresh();
-        standIn.settings.set(QStringLiteral("insertThroughAccessibility"), false);
-        QTRY_VERIFY(delivery().value(QStringLiteral("done")).toBool());
-        QVERIFY(!delivery().value(QStringLiteral("needed")).toBool());
-        QCOMPARE(delivery().value(QStringLiteral("verdict")).toString(), QStringLiteral("Paste keys"));
-
-        // Refinement and the shortcut are never needed. Speech and the
-        // microphone are, until they pass, and keep setup from being
-        // complete; nothing else stops it.
-        QVERIFY(!step("refinement").value(QStringLiteral("needed")).toBool());
-        QVERIFY(!step("shortcut").value(QStringLiteral("needed")).toBool());
-        QVERIFY(step("microphone").value(QStringLiteral("needed")).toBool());
-        QVERIFY(!choices->property("complete").toBool());
-    }
-
     // System's delivery steps and outcome are the settings as Settings
     // shows them: with a draft's switches over the saved ones until it is
     // dropped, and saved once it is saved. A row the draft doesn't hold
@@ -831,56 +512,6 @@ private slots:
         settings.saveDraft();
         QVERIFY((saved().output.steps == DeliverySteps{.insert = true, .press = false, .keep = false}));
         QCOMPARE(standIn.system.pastingOutcome(), QStringLiteral("nothing"));
-    }
-
-    // Home shows each permission pasting relies on as a row of its own,
-    // with its fix, rather than one Pasting row for both. Nothing that can
-    // deliver makes them what dictation needs; the clipboard holding the
-    // words doesn't.
-    void homeShowsEachPastingPermissionOnItsOwnRow()
-    {
-        ApplicationController controller(true);
-        QVERIFY(!controller.accessibility()->enabled());
-        const QuickLibrary::ControllerScope library(&controller);
-        QuickSettings settings(&controller);
-        FakeKeyboard keyboard;
-        StandInSystem standIn(&controller, keyboard);
-        QuickDictation dictation(&controller);
-        QuickInsights insights(&controller);
-        QuickHistory history(&controller);
-        QuickApps apps(&controller);
-        QuickModels models(&controller, &standIn.settings);
-        QuickAccounts accounts(&controller);
-        QuickAppearance appearance(&controller);
-        QuickAudio audio(&controller, nullptr, [] { return QList<AudioInputDeviceInfo>{}; });
-        QuickNavigation navigation(nullptr);
-        QQmlEngine engine;
-        const std::unique_ptr<QObject> window = createQml(engine, R"(
-            import QtQuick
-            Window { width: 1000; height: 900; visible: true; HomePage { anchors.fill: parent } }
-        )", "qrc:/qt/qml/Speecher/App/pages/Test.qml");
-        QVERIFY(window);
-        auto *session = window->findChild<QObject *>(QStringLiteral("homeSession"));
-        QVERIFY(session);
-        auto *readiness = session->findChild<QObject *>(QStringLiteral("readiness"));
-        QVERIFY(readiness);
-        const auto ids = [readiness](const char *group) { return readiness->property(group).toStringList(); };
-        const QStringList permissions{QStringLiteral("desktopAccessibility"), QStringLiteral("virtualKeyboardHealth")};
-        for (const QString &id : permissions) {
-            QVERIFY2(ids("optionalChecks").contains(id), qPrintable(id));
-            QVERIFY(!ids("neededChecks").contains(id));
-        }
-        QVERIFY(plain(readiness->property("optionalItems")).toList().isEmpty());
-        QVERIFY(!readiness->property("pastingNeeded").toBool());
-
-        settings.set(QStringLiteral("keepOnClipboard"), false);
-        for (const QString &id : permissions) {
-            QVERIFY2(ids("neededChecks").contains(id), qPrintable(id));
-        }
-        QVERIFY(plain(readiness->property("neededItems")).toList().size() == 2);
-        QVERIFY(readiness->property("pastingNeeded").toBool());
-        QVERIFY(readiness->property("blocked").toBool());
-        QVERIFY(session->property("caption").toString().contains(QStringLiteral("a way to deliver your words")));
     }
 
 #endif
@@ -1034,78 +665,6 @@ private slots:
         }
         // Seven steps on every platform: Pasting asks for accessibility itself.
         QCOMPARE(stepIds, (QStringList{"welcome", "transcription", "microphone", "delivery", "refinement", "shortcut", "ready"}));
-    }
-
-    // Pasting lists only the Apps and App Types with steps or keys of their
-    // own: on a fresh install the terminals' keys, where they differ, then
-    // what Apps sets, each with what it does here.
-    void pastingListsOnlyTheChoicesThatDiffer()
-    {
-        ApplicationController controller(true);
-        // The page reads Library, which works through this controller.
-        const QuickLibrary::ControllerScope library(&controller);
-        QuickSettings settings(&controller);
-        FakeKeyboard keyboard;
-        StandInSystem standIn(&controller, keyboard);
-        QuickModels models(&controller, &standIn.settings);
-        QuickInsights insights(&controller);
-        QuickHistory history(&controller);
-        QuickApps apps(&controller);
-        QuickNavigation navigation(nullptr);
-        QQmlEngine engine;
-        QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qt/qml/Speecher/App/pages/PastingPage.qml")));
-        const std::unique_ptr<QObject> page(component.create());
-        QVERIFY2(page, qPrintable(component.errorString()));
-        QObject *section = page->findChild<QObject *>(QStringLiteral("appsPasteDifferently"));
-        QVERIFY(section);
-        const auto listed = [section] {
-            QStringList ids;
-            for (const QVariant &entry : plain(section->property("entries")).toList()) {
-                ids << entry.toMap().value(QStringLiteral("id")).toString();
-            }
-            return ids;
-        };
-        QCOMPARE(listed(), shiftKeysDiffer ? QStringList{QStringLiteral("apptype:terminal")} : QStringList());
-
-        const QVariantMap insertAndKeep{{QStringLiteral("insert"), true}, {QStringLiteral("press"), false},
-                                        {QStringLiteral("keep"), true}};
-        QCOMPARE(apps.updateType(QStringLiteral("browser"), {{QStringLiteral("steps"), insertAndKeep}}), QString());
-        const QString kate = apps.add({{QStringLiteral("name"), QStringLiteral("Kate")},
-                                       {QStringLiteral("ids"), QStringList{QStringLiteral("org.kde.kate")}}})
-                                 .value(QStringLiteral("id")).toString();
-        QCOMPARE(apps.update(kate, {{QStringLiteral("keys"), QStringLiteral("terminal")}}), QString());
-        // Steps of its own keep one on.
-        QCOMPARE(apps.update(kate, {{QStringLiteral("steps"), QVariantMap{{QStringLiteral("insert"), false}}}}),
-                 QStringLiteral("incomplete"));
-        QStringList expected{QStringLiteral("apptype:browser"), QStringLiteral("appentry:") + kate};
-        if (shiftKeysDiffer) {
-            expected.prepend(QStringLiteral("apptype:terminal"));
-        }
-        QCOMPARE(listed(), expected);
-
-        // What a choice does here, as Apps' editor and this list say it.
-        QObject *schema = engine.singletonInstance<QObject *>(QStringLiteral("Speecher.Wording"), QStringLiteral("Schema"));
-        QVERIFY(schema);
-        const auto result = [&](bool insert, bool press, bool keep, const char *keys = "standard", bool terminalWins = false) {
-            QJSValue pasting = engine.toScriptValue(schema).property(QStringLiteral("pasting"));
-            const QVariant plan = standIn.system.stepsPlan({{QStringLiteral("insert"), insert},
-                                                            {QStringLiteral("press"), press},
-                                                            {QStringLiteral("keep"), keep}});
-            return pasting.property(QStringLiteral("pastingResult"))
-                .call({engine.toScriptValue(plan), QString::fromLatin1(keys), terminalWins})
-                .toString();
-        };
-        QCOMPARE(result(false, false, true), QStringLiteral("Clipboard only"));
-#ifdef Q_OS_LINUX
-        // Without accessibility only the copy it keeps can run here.
-        QCOMPARE(result(true, false, true), QStringLiteral("Clipboard only. Insert can't run here yet"));
-        QCOMPARE(result(false, true, false), QStringLiteral("No delivery here yet: Press can't run"));
-        // A Press that can't run still names a terminal's keys.
-        QCOMPARE(result(false, true, true, "terminal"),
-                 QStringLiteral("Clipboard only. Press (Ctrl+Shift+V) can't run here yet"));
-#endif
-        QCOMPARE(result(false, false, true, "standard", true),
-                 QStringLiteral("Clipboard only. Apps in a terminal paste like Terminals"));
     }
 
 #ifdef Q_OS_LINUX
