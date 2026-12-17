@@ -113,8 +113,10 @@ def request(provider, transcript, sample=None):
     user = user.replace("__TRANSCRIPT__", transcript)
     auth = {"Authorization": f"Bearer {KEY}"}
     api, _, model = provider.partition(":")
+    if api in ("openai", "anthropic"):
+        model, _, effort = model.partition("@")
     if api == "openai":
-        effort = "low" if model.startswith("gpt-6.1-sol") else "none"
+        effort = effort or ("low" if model.startswith("gpt-6.1-sol") else "none")
         return stream(f"{PROXY}/v1/responses", {
             "model": model, "reasoning": {"effort": effort}, "instructions": system,
             "input": [{"role": "user", "content": user}], "stream": True, "store": False,
@@ -122,8 +124,8 @@ def request(provider, transcript, sample=None):
     if api == "anthropic":
         body = {"model": model, "max_tokens": 4096, "stream": True,
                 "system": system, "messages": [{"role": "user", "content": user}]}
-        if "haiku-4" not in model:  # Haiku 4.5 is the only listed model without them
-            body |= {"thinking": {"type": "adaptive", "display": "omitted"}, "output_config": {"effort": "low"}}
+        if effort or "haiku-4" not in model:  # Haiku 4.5 is the only listed model without them
+            body |= {"thinking": {"type": "adaptive", "display": "omitted"}, "output_config": {"effort": effort or "low"}}
         return stream(f"{PROXY}/v1/messages", body, {**auth, "anthropic-version": "2023-06-01"})
     return stream(f"{OLLAMA}/chat/completions", {
         "model": provider, "stream": True, "temperature": 0, "reasoning_effort": "none",
