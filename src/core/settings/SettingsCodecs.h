@@ -5,12 +5,20 @@
 #include "core/settings/SettingsFile.h"
 
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 
 #include <optional>
 #include <vector>
 
 namespace speecher {
+
+// The JSON array stored under key; empty when nothing or anything else is.
+// The settings migrations read the JSON lists older releases stored with it.
+inline QJsonArray storedArray(const QSettings &settings, const QString &key)
+{
+    return QJsonDocument::fromJson(settings.value(key).toByteArray()).array();
+}
 
 // The user's rules as refinement/rules stores them, and a profile's
 // switches for rules as its "rules" object stores them.
@@ -25,24 +33,7 @@ class SettingsCodecs {
 public:
     SettingsCodecs();
 
-    bool setupCompleted() const; void setSetupCompleted(bool value);
-    bool launchAtLogin() const; void setLaunchAtLogin(bool value);
-    int previewWords() const; void setPreviewWords(int value);
-    bool transcriptionPreviewEnabled() const; void setTranscriptionPreviewEnabled(bool value);
-    bool refinementPreviewEnabled() const; void setRefinementPreviewEnabled(bool value);
-    bool selectionEditReviewEnabled() const; void setSelectionEditReviewEnabled(bool value);
-    QString theme() const; void setTheme(const QString &value);
-    QString colorScheme() const; void setColorScheme(const QString &value);
-    bool translucency() const; void setTranslucency(bool value);
-    QString windowLayout() const; void setWindowLayout(const QString &value);
-    bool roundedCorners() const; void setRoundedCorners(bool value);
-    bool boringMode() const; void setBoringMode(bool value);
-    bool pauseMediaDuringTranscription() const; void setPauseMediaDuringTranscription(bool value);
-    bool muffleAudioDuringTranscription() const; void setMuffleAudioDuringTranscription(bool value);
-    bool soundsEnabled() const; void setSoundsEnabled(bool value);
-    ServiceOrder speechServices() const; void setSpeechServices(const ServiceOrder &value);
-    bool codexFinalRetranscribe() const; void setCodexFinalRetranscribe(bool value);
-    QString spokenLanguage() const; void setSpokenLanguage(const QString &value);
+    bool launchAtLogin() const;
     LocalSpeechSettings localSpeechSettings() const; void setLocalSpeechSettings(const LocalSpeechSettings &value);
     // Without apiKey: SettingsStore keeps the key in the keyring.
     ServerSettings speechServer() const; void setSpeechServer(const ServerSettings &value);
@@ -60,37 +51,16 @@ public:
     AppsSettings apps() const; void setApps(const AppsSettings &value);
     ScreenLearningSettings screenLearning() const;
     void setScreenLearning(const ScreenLearningSettings &value);
-    bool correctionLearningEnabled() const; void setCorrectionLearningEnabled(bool value);
+    bool correctionLearningEnabled() const;
     HistorySettings historySettings() const; void setHistorySettings(const HistorySettings &value);
     RecordingSettings recordingSettings() const; void setRecordingSettings(const RecordingSettings &value);
-    bool refinementEnabled() const; void setRefinementEnabled(bool value);
-    // Until one is saved, the order starts with defaultRefinementProvider
-    // (ServiceOrderSettingsCodec).
-    ServiceOrder refinementServices() const; void setRefinementServices(const ServiceOrder &value);
-    // The cleanup level an older release saved. Nothing writes it now.
-    QString refinementStyle() const;
     QList<RefinementRule> refinementRules() const; void setRefinementRules(const QList<RefinementRule> &value);
-    QString cleanupLevel() const; void setCleanupLevel(const QString &value);
     // A profile's switch for a rule that no longer exists reads and saves
     // without it, so save the rules first.
     QList<WritingProfileSettings> writingProfileSettings() const; void setWritingProfileSettings(const QList<WritingProfileSettings> &value);
-    bool useTargetContext() const; void setUseTargetContext(bool value);
-    bool includeScreenshotContext() const; void setIncludeScreenshotContext(bool value);
-    bool customSystemPromptEnabled() const; void setCustomSystemPromptEnabled(bool value);
-    QString customSystemPrompt() const; void setCustomSystemPrompt(const QString &value);
-    OpenAiAuthMode openAiAuthMode() const; void setOpenAiAuthMode(OpenAiAuthMode value);
-    ChatGptSignIn chatGptSignIn() const; void setChatGptSignIn(ChatGptSignIn value);
-    QString openAiCliproxyAccount() const; void setOpenAiCliproxyAccount(const QString &value);
-    AnthropicAuthMode anthropicAuthMode() const; void setAnthropicAuthMode(AnthropicAuthMode value);
-    QString anthropicCliproxyAccount() const; void setAnthropicCliproxyAccount(const QString &value);
     QString cliproxyOauthDir() const;
-    QString configuredCliproxyOauthDir() const; void setCliproxyOauthDir(const QString &value);
-    QString cliproxyBaseUrl() const; void setCliproxyBaseUrl(const QString &value);
     DeliverySteps deliverySteps() const; void setDeliverySteps(const DeliverySteps &value);
-    OutputFormat outputFormat() const; void setOutputFormat(OutputFormat value);
-    bool ydotoolEnabled() const; void setYdotoolEnabled(bool value);
-    int completionStatusDurationMs() const; void setCompletionStatusDurationMs(int value);
-    ShortcutActivationMode shortcutActivationMode() const; void setShortcutActivationMode(ShortcutActivationMode value);
+    void setYdotoolEnabled(bool value);
     // The binding Speecher keeps for a Global Shortcut, a combination or a
     // single key; empty when none is stored. Where a desktop shortcut service
     // keeps the combination (KGlobalAccel, the portal), only a single key and
@@ -108,11 +78,6 @@ public:
     // shortcuts back whenever a session is restored, so until a new one is
     // bound, Speecher restores none.
     bool portalShortcutCleared(GlobalShortcutRole role) const; void setPortalShortcutCleared(GlobalShortcutRole role, bool value);
-    UpdateChannel updateChannel() const; void setUpdateChannel(UpdateChannel value);
-    bool autoCheckUpdates() const; void setAutoCheckUpdates(bool value);
-    bool autoInstallUpdates() const; void setAutoInstallUpdates(bool value);
-    int updateCheckIntervalMinutes() const; void setUpdateCheckIntervalMinutes(int value);
-    QString updateCheckIntervalUnit() const; void setUpdateCheckIntervalUnit(const QString &value);
     // Whether an update restart left the main window to reopen, and when it
     // was set (0 when not).
     bool updatesReopenMainWindow() const; void setUpdatesReopenMainWindow(bool value);
@@ -123,7 +88,6 @@ public:
     qint64 updatesLastRunBuildNumber() const; void setUpdatesLastRunBuildNumber(qint64 value);
     QString updatesPendingWhatsNewVersion() const; void setUpdatesPendingWhatsNewVersion(const QString &value);
     bool recordingConsentNoticeShown() const; void setRecordingConsentNoticeShown(bool value);
-    QString claudeCredentialsPath() const; QString claudeEndpointBase() const; QString claudeVoicePath() const;
     // Every field fields() reads, from the file. The keyring keys stay empty.
     AppSettings snapshot() const;
     // Saves every stored field of draft, and nothing else.
@@ -136,8 +100,6 @@ private:
     struct Field;
     // Every AppSettings field once (see SettingsFields.cpp).
     static const std::vector<Field> &fields();
-
-    QVariant value(const QString &key, const QVariant &fallback) const;
 
 protected:
     SettingsFile m_settings;

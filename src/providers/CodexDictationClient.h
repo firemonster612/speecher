@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/ProviderFailure.h"
+#include "providers/WebSocketClose.h"
 
 #include <QByteArray>
 #include <QHash>
@@ -67,7 +68,9 @@ signals:
                 speecher::ProviderFailureKind kind);
 
 private:
-    void sendSessionStart(int sampleRateHz, const QString &language);
+    using State = SpeechSocketState;
+
+    void sendSessionStart();
     void sendAudioMessage(const QByteArray &pcm);
     void flushPendingAudio();
     void sendAudioFlush();
@@ -92,12 +95,9 @@ private:
     // one before it.
     QStringList m_openUtterances;
     QHash<QString, QString> m_heldFinals;
-    bool m_sessionStarted = false;
-    bool m_finishRequested = false;
-    bool m_finalizing = false;
-    bool m_sessionClosed = false;
-    bool m_cancelled = false;
-    bool m_failureEmitted = false;
+    State m_state = State::Idle;
+    int m_sampleRateHz = 0;
+    QString m_language;
     quint64 m_sessionId = 0;
 };
 

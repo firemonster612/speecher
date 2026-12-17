@@ -11,32 +11,10 @@
 #include <utility>
 
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
-#include "providers/WebSocketClose.h"
-
 #include <QWebSocketHandshakeOptions>
 #endif
 
 namespace speecher {
-namespace {
-
-QString errorMessage(const QJsonObject &event)
-{
-    return event.value(QStringLiteral("error"))
-        .toObject()
-        .value(QStringLiteral("message"))
-        .toString();
-}
-
-bool isAuthenticationError(const QString &message, const QJsonObject &error = {})
-{
-    return streamedErrorKind(error) == ProviderFailureKind::Authentication
-        || message.contains(QStringLiteral("401"))
-        || message.contains(QStringLiteral("403"))
-        || message.contains(QStringLiteral("unauthorized"), Qt::CaseInsensitive)
-        || message.contains(QStringLiteral("forbidden"), Qt::CaseInsensitive);
-}
-
-} // namespace
 
 CodexDictationClient::CodexDictationClient(QObject *parent, int closeTimeoutMs, int keepAliveMs)
     : QObject(parent)
@@ -49,7 +27,7 @@ CodexDictationClient::CodexDictationClient(QObject *parent, int closeTimeoutMs, 
     m_closeTimer.setSingleShot(true);
     m_closeTimer.setInterval(closeTimeoutMs);
     connect(&m_closeTimer, &QTimer::timeout, this, [this] {
-        if (m_finalizing && !m_sessionClosed && !m_failureEmitted) {
+        if (m_state == State::Finalizing) {
             fail(QStringLiteral("Codex dictation stream timed out while closing the session"),
                  true,
                  SpeechPhase::Finalize,
@@ -60,56 +38,36 @@ CodexDictationClient::CodexDictationClient(QObject *parent, int closeTimeoutMs, 
     m_keepAliveTimer.setSingleShot(true);
     m_keepAliveTimer.setInterval(keepAliveMs);
     connect(&m_keepAliveTimer, &QTimer::timeout, this, [this] {
-        if (!m_finalizing && !m_sessionClosed && !m_cancelled && !m_failureEmitted) {
-            const int bytesPer100Ms = m_socket.property("sampleRateHz").toInt() / 10 * 2;
+        if (m_state == State::Streaming) {
+            const int bytesPer100Ms = m_sampleRateHz / 10 * 2;
             sendAudioMessage(QByteArray(bytesPer100Ms, '\0'));
         }
     });
-    connect(&m_socket, &QWebSocket::connected, this, [this] {
-        sendSessionStart(m_socket.property("sampleRateHz").toInt(), m_socket.property("language").toString());
-    });
+    connect(&m_socket, &QWebSocket::connected, this, &CodexDictationClient::sendSessionStart);
     connect(&m_socket, &QWebSocket::textMessageReceived,
             this, &CodexDictationClient::handleTextMessage);
     connect(&m_socket, &QWebSocket::disconnected, this, [this] {
-        if (!m_cancelled && !m_sessionClosed && !m_failureEmitted) {
-            // Any end of a live stream is the service ending it (see isRemoteClose).
-            const bool serviceEndedStream = m_sessionStarted && !m_finishRequested && !m_finalizing;
-            if (serviceEndedStream) {
-                m_sessionClosed = true;
-                releaseFinals(true);
-                emit completed();
-            } else {
-                fail(m_sessionStarted
-                         ? QStringLiteral("Codex dictation stream closed before the session finished")
-                         : QStringLiteral("Codex dictation stream closed before session.start completed"),
-                     true,
-                     m_finalizing ? SpeechPhase::Finalize
-                                  : (m_sessionStarted ? SpeechPhase::Streaming
-                                                      : SpeechPhase::Connect),
-                     ProviderFailureKind::Network);
-            }
+        if (m_state == State::Streaming) {
+            m_state = State::Ended;
+            releaseFinals(true);
+            emit completed();
+        } else if (m_state != State::Ended) {
+            fail(m_state == State::Finalizing
+                     ? QStringLiteral("Codex dictation stream closed before the session finished")
+                     : QStringLiteral("Codex dictation stream closed before session.start completed"),
+                 true,
+                 socketPhase(m_state),
+                 ProviderFailureKind::Network);
         }
         emit closed();
     });
-    connect(&m_socket, &QWebSocket::errorOccurred, this,
-            [this](QAbstractSocket::SocketError error) {
-                if (m_cancelled || m_failureEmitted || m_sessionClosed) {
-                    return;
-                }
-                if (isRemoteClose(error) && m_sessionStarted && !m_finishRequested && !m_finalizing) {
-                    return;
-                }
-                const QString detail = m_socket.errorString();
-                const bool authentication = isAuthenticationError(detail);
-                fail(QStringLiteral("Codex dictation connection failed: %1").arg(detail),
-                     !authentication,
-                     authentication
-                         ? SpeechPhase::Authentication
-                         : (m_finalizing ? SpeechPhase::Finalize
-                                         : (m_sessionStarted ? SpeechPhase::Streaming
-                                                             : SpeechPhase::Connect)),
-                     authentication ? ProviderFailureKind::Authentication : webSocketFailureKind(error, detail));
-            });
+    connect(&m_socket, &QWebSocket::errorOccurred, this, [this](QAbstractSocket::SocketError error) {
+        const QString detail = m_socket.errorString();
+        if (const auto failure = speechSocketFailure(m_state, error, detail)) {
+            fail(QStringLiteral("Codex dictation connection failed: %1").arg(detail),
+                 failure->phase != SpeechPhase::Authentication, failure->phase, failure->kind);
+        }
+    });
 #else
     Q_UNUSED(closeTimeoutMs)
     Q_UNUSED(keepAliveMs)
@@ -126,18 +84,13 @@ void CodexDictationClient::start(const QUrl &url,
     m_finalUtteranceIds.clear();
     m_openUtterances.clear();
     m_heldFinals.clear();
-    m_sessionStarted = false;
-    m_finishRequested = false;
-    m_finalizing = false;
-    m_sessionClosed = false;
-    m_cancelled = false;
-    m_failureEmitted = false;
+    m_state = State::Connecting;
     m_closeTimer.stop();
     m_keepAliveTimer.stop();
     ++m_sessionId;
 
-    m_socket.setProperty("sampleRateHz", sampleRateHz);
-    m_socket.setProperty("language", requestedSpokenLanguage(spokenLanguage));
+    m_sampleRateHz = sampleRateHz;
+    m_language = requestedSpokenLanguage(spokenLanguage);
     QWebSocketHandshakeOptions options;
     options.setSubprotocols({QStringLiteral("chatgpt-dictation"),
                              QStringLiteral("openai-bearer.%1").arg(accessToken)});
@@ -148,10 +101,7 @@ void CodexDictationClient::start(const QUrl &url,
 
     const quint64 sessionId = m_sessionId;
     QTimer::singleShot(10000, this, [this, sessionId] {
-        if (sessionId == m_sessionId
-            && !m_sessionStarted
-            && !m_cancelled
-            && !m_failureEmitted) {
+        if (sessionId == m_sessionId && awaitingConnection(m_state)) {
             fail(QStringLiteral("Codex dictation stream timed out before session.start completed"),
                  true,
                  SpeechPhase::Connect,
@@ -171,9 +121,10 @@ void CodexDictationClient::start(const QUrl &url,
 #endif
 }
 
-void CodexDictationClient::sendSessionStart(int sampleRateHz, const QString &language)
+void CodexDictationClient::sendSessionStart()
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
+    if (!awaitingConnection(m_state)) return;
     const QJsonObject vad{
         {QStringLiteral("type"), QStringLiteral("server_vad")},
         {QStringLiteral("threshold"), 0.5},
@@ -182,7 +133,7 @@ void CodexDictationClient::sendSessionStart(int sampleRateHz, const QString &lan
     };
     QJsonObject config{
         {QStringLiteral("input_audio_format"), QStringLiteral("pcm16")},
-        {QStringLiteral("sample_rate_hz"), sampleRateHz},
+        {QStringLiteral("sample_rate_hz"), m_sampleRateHz},
         {QStringLiteral("num_channels"), 1},
         {QStringLiteral("max_buffer_size_bytes"), 4 * 1024 * 1024},
         {QStringLiteral("max_utterance_duration_ms"), 30000},
@@ -191,30 +142,25 @@ void CodexDictationClient::sendSessionStart(int sampleRateHz, const QString &lan
         {QStringLiteral("transcript_delivery_mode"), QStringLiteral("segment")},
         {QStringLiteral("vad"), vad},
     };
-    if (!language.isEmpty()) {
-        config.insert(QStringLiteral("language"), language);
+    if (!m_language.isEmpty()) {
+        config.insert(QStringLiteral("language"), m_language);
     }
     m_socket.sendTextMessage(QString::fromUtf8(QJsonDocument(QJsonObject{
         {QStringLiteral("type"), QStringLiteral("session.start")},
         {QStringLiteral("config"), config},
     }).toJson(QJsonDocument::Compact)));
-#else
-    Q_UNUSED(sampleRateHz)
-    Q_UNUSED(language)
 #endif
 }
 
 void CodexDictationClient::sendAudio(const QByteArray &pcm)
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
-    if (pcm.isEmpty() || m_finishRequested || m_finalizing || m_sessionClosed || m_cancelled || m_failureEmitted) {
-        return;
-    }
-    if (!m_sessionStarted) {
+    if (pcm.isEmpty()) return;
+    if (canQueueAudio(m_state)) {
         m_pendingAudio.append(pcm);
-        return;
+    } else if (m_state == State::Streaming) {
+        sendAudioMessage(pcm);
     }
-    sendAudioMessage(pcm);
 #else
     Q_UNUSED(pcm)
 #endif
@@ -248,14 +194,11 @@ void CodexDictationClient::flushPendingAudio()
 void CodexDictationClient::endUtterance()
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
-    if (m_finishRequested || m_finalizing || m_sessionClosed || m_cancelled || m_failureEmitted) {
-        return;
-    }
-    if (!m_sessionStarted) {
+    if (canQueueAudio(m_state)) {
         m_pendingAudio.append(QByteArray());
-        return;
+    } else if (m_state == State::Streaming) {
+        sendAudioFlush();
     }
-    sendAudioFlush();
 #endif
 }
 
@@ -269,11 +212,9 @@ void CodexDictationClient::sendAudioFlush()
 void CodexDictationClient::stop()
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
-    if (m_finishRequested || m_finalizing || m_sessionClosed || m_cancelled) {
-        return;
-    }
-    m_finishRequested = true;
-    if (m_sessionStarted) {
+    if (canQueueAudio(m_state)) {
+        m_state = State::StopPending;
+    } else if (m_state == State::Streaming) {
         requestFinalization();
     }
 #endif
@@ -282,11 +223,7 @@ void CodexDictationClient::stop()
 void CodexDictationClient::requestFinalization()
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
-    if (!m_sessionStarted || m_finalizing || m_sessionClosed || m_failureEmitted) {
-        return;
-    }
-    flushPendingAudio();
-    m_finalizing = true;
+    m_state = State::Finalizing;
     sendAudioFlush();
     m_socket.sendTextMessage(QStringLiteral("{\"type\":\"session.close\"}"));
     m_closeTimer.start();
@@ -317,7 +254,7 @@ void CodexDictationClient::releaseFinals(bool all)
 void CodexDictationClient::cancel()
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
-    m_cancelled = true;
+    m_state = State::Ended;
     m_closeTimer.stop();
     m_keepAliveTimer.stop();
     m_pendingAudio.clear();
@@ -325,10 +262,10 @@ void CodexDictationClient::cancel()
 #endif
 }
 
-
 void CodexDictationClient::handleTextMessage(const QString &message)
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
+    if (m_state == State::Ended) return;
     QJsonParseError parseError;
     const QJsonDocument document = QJsonDocument::fromJson(message.toUtf8(), &parseError);
     if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
@@ -343,32 +280,23 @@ void CodexDictationClient::handleTextMessage(const QString &message)
     const QJsonObject event = document.object();
     const QString type = event.value(QStringLiteral("type")).toString();
     if (type == QStringLiteral("session.started")) {
-        if (!m_sessionStarted) {
-            m_sessionStarted = true;
-            m_keepAliveTimer.start();
-            flushPendingAudio();
-            emit connected();
-            if (m_finishRequested) {
-                requestFinalization();
-            }
-        }
+        if (!awaitingConnection(m_state)) return;
+        if (m_state == State::Connecting) m_state = State::Streaming;
+        m_keepAliveTimer.start();
+        flushPendingAudio();
+        emit connected();
+        if (m_state == State::StopPending) requestFinalization();
         return;
     }
     if (type == QStringLiteral("session.updated")
         && event.value(QStringLiteral("session")).toObject()
                .value(QStringLiteral("status")).toString() == QStringLiteral("closed")) {
-        if (!m_sessionClosed) {
-            // Either the closure this client asked for, or one the service
-            // imposed mid-stream. Both end the attempt; the Dictation Session
-            // rolls a mid-stream end over to a new attempt. (An expired
-            // session_ttl_ms does not arrive here: the service sends nothing,
-            // which is what the idle keep-alive is for.) Close first: a
-            // rollover runs inside completed() and aborts this socket.
-            m_sessionClosed = true;
-            m_socket.close();
-            releaseFinals(true);
-            emit completed();
-        }
+        // A service-initiated close rolls over inside completed(), which
+        // aborts this socket. Close it before notifying the session.
+        m_state = State::Ended;
+        m_socket.close();
+        releaseFinals(true);
+        emit completed();
         return;
     }
     if (type == QStringLiteral("speech.started")) {
@@ -414,33 +342,20 @@ void CodexDictationClient::handleTextMessage(const QString &message)
         }
         return;
     }
-    if (type == QStringLiteral("transcript.failed")) {
+    const bool transcriptFailed = type == QStringLiteral("transcript.failed");
+    const bool sessionFailed = type == QStringLiteral("session.error") && event.value(QStringLiteral("fatal")).toBool();
+    if (transcriptFailed || sessionFailed) {
         const QJsonObject error = event.value(QStringLiteral("error")).toObject();
-        const QString message = error.value(QStringLiteral("message")).toString(
-            QStringLiteral("Codex dictation failed to transcribe an utterance"));
-        const bool authentication = isAuthenticationError(message, error);
-        fail(message,
+        QString detail = error.value(QStringLiteral("message")).toString(
+            transcriptFailed ? QStringLiteral("Codex dictation failed to transcribe an utterance") : QString());
+        if (sessionFailed && detail.isEmpty()) detail = QStringLiteral("Codex dictation session failed");
+        const ProviderFailureKind kind = streamedErrorKind(error);
+        const bool authentication = kind == ProviderFailureKind::Authentication || isAuthenticationError(detail);
+        fail(detail,
              !authentication && error.value(QStringLiteral("retryable")).toBool(true),
              authentication ? SpeechPhase::Authentication
-                            : (m_finalizing ? SpeechPhase::Finalize
-                                            : SpeechPhase::Streaming),
-             authentication ? ProviderFailureKind::Authentication : streamedErrorKind(error));
-        m_socket.close();
-        return;
-    }
-    if (type == QStringLiteral("session.error")
-        && event.value(QStringLiteral("fatal")).toBool()) {
-        const QString message = errorMessage(event).isEmpty()
-            ? QStringLiteral("Codex dictation session failed")
-            : errorMessage(event);
-        const QJsonObject error = event.value(QStringLiteral("error")).toObject();
-        const bool authentication = isAuthenticationError(message, error);
-        fail(message,
-             !authentication && error.value(QStringLiteral("retryable")).toBool(true),
-             authentication ? SpeechPhase::Authentication
-                            : (m_finalizing ? SpeechPhase::Finalize
-                                            : SpeechPhase::Streaming),
-             authentication ? ProviderFailureKind::Authentication : streamedErrorKind(error));
+                            : (m_state == State::Finalizing ? SpeechPhase::Finalize : SpeechPhase::Streaming),
+             authentication ? ProviderFailureKind::Authentication : kind);
         m_socket.close();
     }
 #else
@@ -453,10 +368,10 @@ void CodexDictationClient::fail(const QString &message,
                                 SpeechPhase phase,
                                 ProviderFailureKind kind)
 {
-    if (m_cancelled || m_failureEmitted || m_sessionClosed) {
+    if (m_state == State::Ended) {
         return;
     }
-    m_failureEmitted = true;
+    m_state = State::Ended;
     emit failed(message, retryable, phase, kind);
 }
 

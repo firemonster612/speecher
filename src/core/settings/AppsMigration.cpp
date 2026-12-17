@@ -4,7 +4,7 @@
 #include "core/DeliverySteps.h"
 #include "core/settings/AppsSettingsCodec.h"
 #include "core/settings/SettingsKeys.h"
-#include "core/settings/StoredJson.h"
+#include "core/settings/SettingsCodecs.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "providers/ProviderFailureClassification.h"
+
 #include <QEventLoop>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -15,10 +17,12 @@ struct HttpResult {
     int status = 0;
     QByteArray body;
     QString error;
+    ProviderFailureKind kind = ProviderFailureKind::Other;
+    bool timedOut = false;
 };
 
-// Waits for the reply send starts on a nested event loop, so it runs on a
-// probe thread (runProviderProbe), never on the GUI thread.
+// Waits for the reply send starts on a nested event loop, so call it on a
+// worker thread, never on the GUI thread.
 inline HttpResult blockingRequest(const std::function<QNetworkReply *(QNetworkAccessManager &)> &send, int timeoutMs)
 {
     QNetworkAccessManager network;
@@ -33,10 +37,13 @@ inline HttpResult blockingRequest(const std::function<QNetworkReply *(QNetworkAc
     HttpResult result;
     if (!reply->isFinished()) {
         reply->abort();
+        result.timedOut = true;
+        result.kind = ProviderFailureKind::Timeout;
         result.error = QStringLiteral("no answer within %1 s").arg(timeoutMs / 1000.0);
     } else {
         result.status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         result.body = reply->readAll();
+        result.kind = replyFailure(*reply, {}).kind;
         if (reply->error() != QNetworkReply::NoError) {
             result.error = reply->errorString();
         }

@@ -5,12 +5,45 @@
 #include "app/LiveCommand.h"
 #include "dictation/DictationTypes.h"
 
+#include <QMap>
 #include <QString>
 #include <QStringList>
 
 #include <optional>
 
 namespace speecher {
+
+// The commands and options --help documents, which the parser takes and a
+// completion script offers.
+
+enum class CliPaths { None, Files, Folders };
+
+// What a completion offers after an option, or as a command's plain arguments.
+struct CliValues {
+    QStringList words;
+    // One of the kCompletion lists, read from speecher while completing.
+    QString listed;
+    CliPaths paths = CliPaths::None;
+};
+
+struct CliOption {
+    // What follows it, or nothing for a flag.
+    std::optional<CliValues> value;
+    // A flag that also takes the next argument unless that is another option,
+    // as --until-silence takes its seconds.
+    bool optionalValue = false;
+};
+
+// Every option, by name.
+using CliOptions = QMap<QString, CliOption>;
+
+struct CliCommand {
+    // "record start" for a subcommand, empty for speecher with no command.
+    QString name;
+    QStringList options;
+    // Its plain arguments, as a completion offers them.
+    CliValues arguments;
+};
 
 enum class LaunchMode {
     // Nothing left to do; the exit code says how it went.

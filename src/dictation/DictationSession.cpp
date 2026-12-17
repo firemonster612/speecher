@@ -60,11 +60,7 @@ DictationSession::DictationSession(SettingsStore *settings,
     , m_providers(providers)
     , m_transcript(new TranscriptState(this))
     , m_speech(new DictationSpeech(providers, m_transcript, this))
-    , m_refinementChain(new RefinementChain(
-          [this](const QString &providerId) {
-              return selectTranscriptRefiner(providerId) ? m_refiner.data() : nullptr;
-          },
-          this))
+    , m_refinementChain(new RefinementChain(*providers, RefinementChain::Refiners::Shared, this))
     , m_completionTimer(new QTimer(this))
 {
     Q_ASSERT_X(m_settings, "DictationSession", "a session reads and records through the settings store");
@@ -81,7 +77,9 @@ DictationSession::DictationSession(SettingsStore *settings,
         emit popupHideRequested();
         setState(DictationState::Idle);
     });
-    connect(m_refinementChain, &RefinementChain::passedOver, this, &DictationSession::passOverRefiner);
+    connect(m_refinementChain, &RefinementChain::attemptFailed, this, &DictationSession::refinementFailed);
+    connect(m_refinementChain, &RefinementChain::delta, this, &DictationSession::previewRefinement);
+    connect(m_refinementChain, &RefinementChain::completed, this, &DictationSession::finishRefinement);
     connect(m_refinementChain, &RefinementChain::preparing, this, &DictationSession::enterRefining);
     connect(m_refinementChain, &RefinementChain::secretsResolved, this,
             [this](const AppSettings &settings) { m_sessionSettings = settings; });
@@ -204,9 +202,7 @@ void DictationSession::setAudioMuffler(AudioMuffler *muffler)
 DictationSession::~DictationSession()
 {
     m_speech->cancel();
-    if (m_refiner) {
-        m_refiner->cancel();
-    }
+    m_refinementChain->releaseRefiner();
     clearScreenshotContext();
 }
 
@@ -436,7 +432,7 @@ void DictationSession::continueStartupWithTarget(quint64 generation, const Targe
     // Walks the speech chain on from the provider it is on, never back: the
     // first provider that prepares takes the next attempt.
     const bool refines = !serviceChain(settings.refinement).isEmpty();
-    m_speech->start(*m_sessionSettings, refines ? m_refiner.data() : nullptr, std::move(cleanup));
+    m_speech->start(*m_sessionSettings, refines ? m_refinementChain->refiner() : nullptr, std::move(cleanup));
 }
 
 // The chains as the plan leads them. A fallback that is missing or can't
@@ -457,9 +453,6 @@ bool DictationSession::selectProviders()
         !problem.isEmpty()) {
         failStartup(problem, modelsPageFix());
         return false;
-    }
-    if (!refiners.isEmpty()) {
-        selectTranscriptRefiner(refiners.first());
     }
     m_refinementChain->begin(refiners);
     return true;
@@ -571,9 +564,6 @@ void DictationSession::stopListening()
         // First: cancelling can make a refiner emit at once.
         m_refinementGeneration = 0;
         m_refinementChain->cancel();
-        if (m_refiner) {
-            m_refiner->cancel();
-        }
         if (m_transcriptPipeline.editsSelection) {
             forgetSession();
             emit popupHideRequested();
@@ -684,9 +674,6 @@ void DictationSession::discard()
     abortMicrophone();
     m_speech->cancel();
     m_refinementChain->cancel();
-    if (m_refiner) {
-        m_refiner->cancel();
-    }
     m_refinementGeneration = 0;
     m_completionTimer->stop();
     forgetSession();
@@ -924,8 +911,8 @@ void DictationSession::failStartup(const QString &message, const PopupErrorActio
 void DictationSession::failSession(const QString &message, const PopupErrorAction &fix)
 {
     abortMicrophone();
-    if (m_refiner && m_state != DictationState::Refining) {
-        m_refiner->cancel();
+    if (m_state != DictationState::Refining) {
+        m_refinementChain->releaseRefiner();
     }
     clearScreenshotContext();
     m_sessionSettings.reset();
@@ -968,7 +955,7 @@ void DictationSession::beginRefinement(quint64 generation)
     const bool bindingsOnly = !pipeline.editsSelection && pipeline.bindingResult.canSkipRefinement;
     if (disabled || m_speech->cleanedUp() || bindingsOnly) {
         // A prestarted refiner never receives a prompt on these paths.
-        if (m_refiner) m_refiner->cancel();
+        m_refinementChain->releaseRefiner();
         if (pipeline.editsSelection) {
             failSelectionEdit(QStringLiteral("Selection editing requires refinement to be enabled"));
             return;
@@ -978,16 +965,18 @@ void DictationSession::beginRefinement(quint64 generation)
         return;
     }
 
-    m_refinementChain->prepare(settings, refinement, pipeline.refinementContext);
+    m_refinementChain->run(settings, pipeline, [this] {
+        return m_state == DictationState::Refining && m_refinementGeneration == m_generation ? m_step : 0;
+    });
 }
 
 void DictationSession::startRefiner()
 {
-    const RefinementSettings refinement = m_refinementChain->currentSettings();
+    const QString providerId = m_refinementChain->currentId();
     // A handler of the sign-in or of Refining may have stopped or cancelled
     // the session, and with it dropped the settings the refiner runs with.
     const quint64 step = m_step;
-    noteSignIn(refinement.services.main(), true);
+    noteSignIn(providerId, true);
     if (step != m_step || !enterRefining()) {
         return;
     }
@@ -995,10 +984,10 @@ void DictationSession::startRefiner()
     m_previewReplacements = BindingProcessor::replacementsByPlaceholder(m_transcriptPipeline.bindingResult.placeholders);
     TranscriptPipelineResult &pipeline = m_transcriptPipeline;
     TranscriptPipeline::includeScreenshotContext(pipeline,
-                                                 m_providers->refinementProviderReadsScreenshots(refinement.services.main()),
+                                                 m_providers->refinementProviderReadsScreenshots(providerId),
                                                  m_screenshotData,
                                                  m_screenshotMediaType);
-    qInfo() << "refinement started provider=" << refinement.services.main()
+    qInfo() << "refinement started provider=" << providerId
             << "rawLength=" << m_transcript->text().size()
             << "placeholderLength=" << pipeline.refinementInput.size()
             << "selectionEdit=" << pipeline.editsSelection
@@ -1008,12 +997,7 @@ void DictationSession::startRefiner()
             << "bindingCount=" << pipeline.bindingResult.placeholders.size()
             << "noBindCount=" << pipeline.noBindPhrases.size()
             << "vocabularyCount=" << pipeline.refinementVocabulary.size();
-    noteRan(ProviderRole::Refinement, refinement.services.main());
-    m_refiner->refine(pipeline.refinementInput,
-                      pipeline.refinementVocabulary,
-                      pipeline.refinementContext,
-                      refinement,
-                      m_sessionSettings->accounts);
+    noteRan(ProviderRole::Refinement, providerId);
 }
 
 bool DictationSession::enterRefining()
@@ -1028,44 +1012,67 @@ bool DictationSession::enterRefining()
     return step == m_step;
 }
 
-// A refiner that fails to answer for want of a service makes way for the
-// next; one that answers unusably or fails otherwise ends refinement as
-// before.
-void DictationSession::handleRefinementFailure(const ProviderFailure &failure)
+void DictationSession::previewRefinement(const QString &text)
 {
-    if (permitsProviderFallback(failure.kind)) {
-        const quint64 step = m_step;
-        passOverRefiner(m_refinementChain->currentId(), Stage::Connect, failure);
-        // Its sign-in and the emptied preview are announced first.
-        if (step != m_step) {
-            return;
-        }
-        m_refinementChain->prepareNext(*m_sessionSettings, m_transcriptPipeline.refinementSettings);
+    // Selection edits stream the complete revised document, not the
+    // dictated words; previewing it would flash the whole document
+    // through the popup a few words at a time.
+    if (m_transcriptPipeline.editsSelection) {
         return;
     }
-    qWarning().noquote() << "refinement failed message=" + failure.message;
-    m_lastMessage = failure.message;
-    deliverWithoutRefinement();
-}
-
-void DictationSession::passOverRefiner(const QString &providerId, Stage stage, const ProviderFailure &failure)
-{
-    qWarning().noquote() << "refinement failed message=" + failure.message;
-    m_lastMessage = failure.message;
-    noteProviderIssue(ProviderRole::Refinement, providerId, stage, failure);
-    retireRefiner();
-}
-
-// Nothing it sends from now on counts, and the next refiner starts from an
-// empty preview. The revision moves on first: cancelling can make a refiner
-// emit at once.
-void DictationSession::retireRefiner()
-{
-    ++m_refinementRevision;
-    disconnectTranscriptRefiner();
-    if (m_refiner) {
-        m_refiner->cancel();
+    m_refinementStream += text;
+    if (!m_ui.refinementPreviewEnabled) {
+        emit popupRefinementPreviewChanged({});
+        return;
     }
+    // The stream carries the SPEECHER_BINDING_n placeholders; the preview
+    // shows their bound values instead.
+    const QString preview =
+        BindingProcessor::restorePlaceholdersForPreview(m_refinementStream, m_previewReplacements);
+    emit popupRefinementPreviewChanged(WordPreview::lastWords(preview, m_ui.previewWords));
+}
+
+void DictationSession::finishRefinement(const std::optional<QString> &refined)
+{
+    if (refined) {
+        m_lastMessage.clear();
+        m_usedRawTranscript = false;
+    }
+    if (refined && m_transcriptPipeline.editsSelection && m_ui.selectionEditReviewEnabled) {
+        reviewSelectionEdit(*refined);
+    } else if (refined && m_review.followingUp()) {
+        // The review was turned off during a follow-up: the follow-up's
+        // edit ends the review as Replace would, every instruction counted.
+        // Reviewing first, so a stop or cancel while Replace reads the
+        // Target acts on the review as it does during a manual Replace.
+        reviseSelectionEdit(*refined);
+        m_refinementGeneration = 0;
+        if (const quint64 step = setState(DictationState::Reviewing); step != m_step) {
+            return;
+        }
+        replaceWithRevision();
+    } else if (refined) {
+        deliverFinal(*refined);
+    } else if (m_transcriptPipeline.editsSelection) {
+        failSelectionEdit(QStringLiteral("The refinement model returned an unusable selection edit"));
+    } else {
+        // An unusable answer is not a missing service: no other refiner,
+        // and the outcome is the plain receipt, as it always was.
+        qWarning() << "refinement result could not be restored, delivering fallback";
+        deliverFinal(m_transcriptPipeline.deliveryFallback);
+    }
+}
+
+void DictationSession::refinementFailed(const QString &providerId, Stage stage, const ProviderFailure &failure,
+                                        bool canFallback)
+{
+    qWarning().noquote() << "refinement failed message=" + failure.message;
+    m_lastMessage = failure.message;
+    if (!canFallback) {
+        return;
+    }
+    noteProviderIssue(ProviderRole::Refinement, providerId, stage, failure);
+    m_refinementChain->releaseRefiner();
     m_refinementStream.clear();
     emit popupRefinementPreviewChanged({});
 }
@@ -1441,99 +1448,6 @@ void DictationSession::endSpeechAfterFailure(const SpeechFailure &failure)
         ? modelsPageFix()
         : PopupErrorAction{};
     failSession(message, fix);
-}
-
-bool DictationSession::selectTranscriptRefiner(const QString &providerId)
-{
-    TranscriptRefiner *provider = m_providers->refinementProvider(providerId);
-    if (!provider) {
-        return false;
-    }
-    // Always afresh, under a revision of its own: a refiner retired earlier
-    // was disconnected.
-    connectTranscriptRefiner(provider);
-    return true;
-}
-
-void DictationSession::disconnectTranscriptRefiner()
-{
-    for (const QMetaObject::Connection &connection : m_refinerConnections) {
-        QObject::disconnect(connection);
-    }
-    m_refinerConnections.clear();
-}
-
-void DictationSession::connectTranscriptRefiner(TranscriptRefiner *refiner)
-{
-    disconnectTranscriptRefiner();
-    m_refiner = refiner;
-    const quint64 revision = ++m_refinementRevision;
-    const auto current = [this, revision] {
-        return m_state == DictationState::Refining && m_refinementGeneration == m_generation
-            && m_refinementRevision == revision;
-    };
-    m_refinerConnections << connect(m_refiner, &TranscriptRefiner::delta, this, [this, current](const QString &text) {
-        if (!current()) {
-            return;
-        }
-        // Selection edits stream the complete revised document, not the
-        // dictated words; previewing it would flash the whole document
-        // through the popup a few words at a time.
-        if (m_transcriptPipeline.editsSelection) {
-            return;
-        }
-        m_refinementStream += text;
-        if (!m_ui.refinementPreviewEnabled) {
-            emit popupRefinementPreviewChanged({});
-            return;
-        }
-        // The stream carries the SPEECHER_BINDING_n placeholders; the preview
-        // shows their bound values instead.
-        const QString preview =
-            BindingProcessor::restorePlaceholdersForPreview(m_refinementStream, m_previewReplacements);
-        emit popupRefinementPreviewChanged(WordPreview::lastWords(preview, m_ui.previewWords));
-    });
-    m_refinerConnections << connect(m_refiner, &TranscriptRefiner::completed, this, [this, current](const QString &text) {
-        if (!current()) {
-            return;
-        }
-        const std::optional<QString> refined = TranscriptPipeline::restoreRefinedResult(
-            m_transcriptPipeline,
-            text);
-        if (refined) {
-            m_lastMessage.clear();
-            m_usedRawTranscript = false;
-        }
-        if (refined && m_transcriptPipeline.editsSelection && m_ui.selectionEditReviewEnabled) {
-            reviewSelectionEdit(*refined);
-        } else if (refined && m_review.followingUp()) {
-            // The review was turned off during a follow-up: the follow-up's
-            // edit ends the review as Replace would, every instruction counted.
-            // Reviewing first, so a stop or cancel while Replace reads the
-            // Target acts on the review as it does during a manual Replace.
-            reviseSelectionEdit(*refined);
-            m_refinementGeneration = 0;
-            if (const quint64 step = setState(DictationState::Reviewing); step != m_step) {
-                return;
-            }
-            replaceWithRevision();
-        } else if (refined) {
-            deliverFinal(*refined);
-        } else if (m_transcriptPipeline.editsSelection) {
-            failSelectionEdit(QStringLiteral("The refinement model returned an unusable selection edit"));
-        } else {
-            // An unusable answer is not a missing service: no other refiner,
-            // and the outcome is the plain receipt, as it always was.
-            qWarning() << "refinement result could not be restored, delivering fallback";
-            deliverFinal(m_transcriptPipeline.deliveryFallback);
-        }
-    });
-    m_refinerConnections << connect(m_refiner, &TranscriptRefiner::failed, this, [this, current](const ProviderFailure &failure) {
-        if (!current()) {
-            return;
-        }
-        handleRefinementFailure(failure);
-    });
 }
 
 } // namespace speecher

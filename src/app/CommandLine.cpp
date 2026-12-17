@@ -2,16 +2,19 @@
 
 #include "app/ProviderSetup.h"
 #include "app/ShellCompletions.h"
+#include "core/ProviderTable.h"
 #include "core/Vocabulary.h"
 #include "core/settings/SettingsCodecs.h"
 #include "core/settings/SpokenLanguages.h"
 #include "dictation/DictationTypes.h"
+#include "providers/GptLiveProtocol.h"
 #include "providers/ProviderRegistry.h"
 #include "transcribe/FileTranscriptionSession.h"
 
 #include <QFile>
 #include <QFileInfo>
 
+#include <functional>
 #include <iostream>
 
 namespace speecher {
@@ -349,6 +352,14 @@ QString helpText()
              cliNames(toneNames()).join(separator));
 }
 
+// The option values that come with this build rather than from the settings,
+// so a completion script carries them.
+struct CompletionChoices {
+    QStringList speechProviders;
+    QStringList refinementProviders;
+    QStringList spokenLanguages;
+};
+
 // The choices a completion script carries, from the same registry as --help.
 CompletionChoices completionChoices()
 {
@@ -356,6 +367,111 @@ CompletionChoices completionChoices()
     registerProviders(registry, nullptr, nullptr);
     return {sortedProviderIds(registry.speechProviders()), sortedProviderIds(registry.refinementProviders()),
             knownSpokenLanguages()};
+}
+
+const QStringList kHistoryKinds{QStringLiteral("dictation"), QStringLiteral("file"), QStringLiteral("recording")};
+
+// The options toggle and start take, and the choices transcribe and listen share.
+const QStringList kDictationChoices{QStringLiteral("--format"), QStringLiteral("--profile"),
+                                    QStringLiteral("--language")};
+const QStringList kSharedChoices{QStringLiteral("--model"),   QStringLiteral("--no-vocabulary"),
+                                 QStringLiteral("--vocab-file"), QStringLiteral("--refine"),
+                                 QStringLiteral("--cleanup"), QStringLiteral("--profile"),
+                                 QStringLiteral("--tone"),    QStringLiteral("--language"),
+                                 QStringLiteral("--raw"),     QStringLiteral("--json")};
+
+// Every option --help documents, by name. Only the words offered come from
+// choices, so the parser, which reads which options take a value, passes none.
+CliOptions cliOptions(const CompletionChoices &choices)
+{
+    const CliOption flag;
+    // Words of the person's own, so nothing is offered for them.
+    const CliOption text{CliValues{}};
+    const CliOption file{CliValues{{}, {}, CliPaths::Files}};
+    return {
+        {QStringLiteral("--format"), {CliValues{{QStringLiteral("plain"), QStringLiteral("html")}}}},
+        {QStringLiteral("--profile"), {CliValues{{}, kCompletionProfiles}}},
+        {QStringLiteral("--language"), {CliValues{choices.spokenLanguages}}},
+        {QStringLiteral("--daemon"), flag},
+        {QStringLiteral("--version"), flag},
+        {QStringLiteral("--help"), flag},
+        {QStringLiteral("--json"), flag},
+        {QStringLiteral("--watch"), flag},
+        {QStringLiteral("--kind"), {CliValues{kHistoryKinds}}},
+        {QStringLiteral("--since"), text},
+        {QStringLiteral("--limit"), text},
+        {QStringLiteral("--headless"), flag},
+        {QStringLiteral("--model"), {CliValues{choices.speechProviders}}},
+        {QStringLiteral("--no-vocabulary"), flag},
+        {QStringLiteral("--vocab-file"), file},
+        {QStringLiteral("--refine"), {CliValues{choices.refinementProviders + QStringList{kNoRefinementProvider}}}},
+        {QStringLiteral("--cleanup"), {CliValues{{}, kCompletionCleanupLevels}}},
+        {QStringLiteral("--tone"), {CliValues{{}, kCompletionTones}}},
+        {QStringLiteral("--output"),
+         {CliValues{{QStringLiteral("beside"), QStringLiteral("none")}, {}, CliPaths::Folders}}},
+        {QStringLiteral("--stdout"), flag},
+        {QStringLiteral("--raw"), flag},
+        {QStringLiteral("--srt"), flag},
+        {QStringLiteral("--vtt"), flag},
+        // Its seconds are optional, so nothing is offered for them.
+        {QStringLiteral("--until-silence"), {std::nullopt, true}},
+        {QStringLiteral("--to"), file},
+        {QStringLiteral("--name"), text},
+        {QStringLiteral("--mic-only"), flag},
+        {QStringLiteral("--voice"), {CliValues{gptLiveVoices()}}},
+        {QStringLiteral("--instructions"), text},
+        {QStringLiteral("--instructions-file"), file},
+        {QStringLiteral("--audio-out"), {CliValues{{kStdinFile}, {}, CliPaths::Files}}},
+        {QStringLiteral("--rate"), {CliValues{{QStringLiteral("8000"), QStringLiteral("16000"),
+                                               QStringLiteral("24000"), QStringLiteral("48000")}}}},
+        {QStringLiteral("--linger"), text},
+        {QStringLiteral("--protocol"), {CliValues{{QStringLiteral("jsonl")}}}},
+        {QStringLiteral("--echo-cancel"), flag},
+        {QStringLiteral("--accept-slow"), flag},
+    };
+}
+
+// Every command --help documents, with its options and plain arguments.
+// A command with subcommands, such as record, gets its entry from them.
+QList<CliCommand> cliCommands()
+{
+    const CliValues files{{}, {}, CliPaths::Files};
+    QList<CliCommand> commands{
+        {{}, {QStringLiteral("--daemon"), QStringLiteral("--version"), QStringLiteral("--help")}, files},
+        {QStringLiteral("toggle"), kDictationChoices},
+        {QStringLiteral("start"), kDictationChoices},
+        {QStringLiteral("stop")},
+        {QStringLiteral("cancel")},
+        {QStringLiteral("status"), {QStringLiteral("--json"), QStringLiteral("--watch")}},
+        {QStringLiteral("last")},
+        {QStringLiteral("history"),
+         {QStringLiteral("--kind"), QStringLiteral("--since"), QStringLiteral("--limit"), QStringLiteral("--json")}},
+        {QStringLiteral("vocabulary add")},
+        {QStringLiteral("settings")},
+        {QStringLiteral("setup")},
+        {QStringLiteral("quit")},
+        {QStringLiteral("transcribe"),
+         kSharedChoices
+             + QStringList{QStringLiteral("--headless"), QStringLiteral("--output"), QStringLiteral("--stdout"),
+                           QStringLiteral("--srt"), QStringLiteral("--vtt")},
+         files},
+        {QStringLiteral("listen"), kSharedChoices + QStringList{QStringLiteral("--until-silence")}},
+        {QStringLiteral("live"),
+         {QStringLiteral("--rate"), QStringLiteral("--voice"), QStringLiteral("--instructions"),
+          QStringLiteral("--instructions-file"), QStringLiteral("--audio-out"), QStringLiteral("--json"),
+          QStringLiteral("--linger"), QStringLiteral("--protocol"), QStringLiteral("--echo-cancel"),
+          QStringLiteral("--accept-slow")},
+         files},
+        {QStringLiteral("providers"), {QStringLiteral("--json")}},
+        {QStringLiteral("record start"),
+         {QStringLiteral("--to"), QStringLiteral("--name"), QStringLiteral("--mic-only"), QStringLiteral("--vocab-file")}},
+        {QStringLiteral("record status"), {QStringLiteral("--json")}},
+        {QStringLiteral("record stop")},
+    };
+    for (const QString &shell : kCompletionShells) {
+        commands.append({QStringLiteral("completions ") + shell});
+    }
+    return commands;
 }
 
 // The names `completions --list` prints for one of the lists a completion
@@ -381,7 +497,8 @@ std::optional<QStringList> completionList(const QString &list)
 QString printCompletions(const QStringList &arguments)
 {
     if (arguments.size() == 1 && kCompletionShells.contains(arguments.first())) {
-        std::cout << completionScript(arguments.first(), completionChoices()).toStdString();
+        std::cout << completionScript(arguments.first(), cliOptions(completionChoices()), cliCommands())
+                         .toStdString();
         return {};
     }
     const std::optional<QStringList> names = arguments.size() == 2 && arguments.first() == QStringLiteral("--list")
@@ -448,6 +565,72 @@ std::optional<QString> dictationOptionValue(const QStringList &arguments, const 
     return index < 0 ? std::nullopt : optionValue(arguments, index, error);
 }
 
+// The error for an option a command does not take. transcribe opens a
+// window or runs headless, never as the daemon, and says so.
+QString unknownOption(const QString &command, const QString &option)
+{
+    if (command == QStringLiteral("transcribe") && option == QStringLiteral("--daemon")) {
+        return QStringLiteral("--daemon cannot be used with transcribe");
+    }
+    return QStringLiteral("Unknown %1 option: %2").arg(command, option);
+}
+
+// Reads a command's options as cliCommands() lists them, each through read
+// with its value, or none for a flag or an optional value not given. With
+// plain, the command takes plain arguments too, all of them after --, and -
+// where it takes files, as stdin; without it, those are unknown options.
+// Returns an error message for a usage mistake.
+QString readCommandArguments(const QStringList &arguments,
+                             const QString &command,
+                             const std::function<QString(const QString &, const std::optional<QString> &)> &read,
+                             const std::function<QString(const QString &)> &plain = {})
+{
+    // Only which options take a value; the parser needs no words to offer.
+    static const CliOptions options = cliOptions({});
+    CliCommand taken;
+    for (const CliCommand &documented : cliCommands()) {
+        if (documented.name == command) {
+            taken = documented;
+        }
+    }
+    const bool takesStdin = taken.arguments.paths == CliPaths::Files;
+    bool optionsEnded = false;
+    for (qsizetype index = 0; index < arguments.size(); ++index) {
+        const QString argument = arguments.at(index);
+        QString error;
+        const bool isPlain =
+            optionsEnded || !argument.startsWith(QLatin1Char('-')) || (takesStdin && argument == kStdinFile);
+        if (plain && isPlain) {
+            error = plain(argument);
+        } else if (plain && argument == QStringLiteral("--")) {
+            optionsEnded = true;
+        } else if (!taken.options.contains(argument)) {
+            return unknownOption(command, argument);
+        } else if (options.value(argument).value) {
+            if (const std::optional<QString> value = optionValue(arguments, index, &error)) {
+                error = read(argument, value);
+            }
+        } else {
+            std::optional<QString> value;
+            // An optional value is the next argument unless that is another
+            // option. A negative number is still the value, given wrong.
+            if (options.value(argument).optionalValue && index + 1 < arguments.size()) {
+                const QString next = arguments.at(index + 1);
+                bool number = false;
+                next.toDouble(&number);
+                if (number || !next.startsWith(QLatin1Char('-'))) {
+                    value = arguments.at(++index);
+                }
+            }
+            error = read(argument, value);
+        }
+        if (!error.isEmpty()) {
+            return error;
+        }
+    }
+    return {};
+}
+
 // Adds the terms in --vocab-file's file to terms. Returns an error message
 // when the file cannot be read.
 QString addVocabularyFile(const QString &path, QStringList *terms)
@@ -460,61 +643,43 @@ QString addVocabularyFile(const QString &path, QStringList *terms)
     return {};
 }
 
-// Reads one of the choices transcribe and listen share, the one at index,
-// into decision, moving index past its value. Returns false for an option
-// that is not one of them; sets error for a usage mistake.
-bool readSharedChoice(const QStringList &arguments,
-                      qsizetype &index,
-                      CommandLineDecision *decision,
-                      QString *error)
+// Reads one of the choices transcribe and listen share, kSharedChoices, and
+// its value into decision. Returns an error message for a usage mistake.
+QString readSharedChoice(const QString &option, const QString &value, CommandLineDecision *decision)
 {
     RunOverrides &overrides = decision->overrides;
     HeadlessTranscribeOptions &options = decision->headless;
-    const QString argument = arguments.at(index);
-    const auto value = [&] { return optionValue(arguments, index, error); };
+    QString error;
     const auto choice = [&](const CliNames &choices, std::optional<QString> *target) {
-        const std::optional<QString> given = value();
-        if (!given) {
-            return;
-        }
-        *target = storedId(choices, *given);
+        *target = storedId(choices, value);
         if (!*target) {
-            *error = QStringLiteral("Unknown %1 value: %2 (expected %3)")
-                         .arg(argument, *given, cliNames(choices).join(QStringLiteral(", ")));
+            error = QStringLiteral("Unknown %1 value: %2 (expected %3)")
+                        .arg(option, value, cliNames(choices).join(QStringLiteral(", ")));
         }
     };
-    if (argument == QStringLiteral("--no-vocabulary")) {
+    if (option == QStringLiteral("--no-vocabulary")) {
         overrides.applyVocabulary = false;
-    } else if (argument == QStringLiteral("--raw")) {
+    } else if (option == QStringLiteral("--raw")) {
         options.raw = true;
-    } else if (argument == QStringLiteral("--json")) {
+    } else if (option == QStringLiteral("--json")) {
         options.json = true;
-    } else if (argument == QStringLiteral("--model") || argument == QStringLiteral("--refine")) {
+    } else if (option == QStringLiteral("--model")) {
         // Checked against the registry once it exists; this only reads it.
-        if (const std::optional<QString> given = value()) {
-            (argument == QStringLiteral("--model") ? overrides.speech : overrides.refinement) =
-                ServiceChoice{given->toLower()};
-        }
-    } else if (argument == QStringLiteral("--cleanup")) {
+        overrides.speech = ServiceChoice{value.toLower()};
+    } else if (option == QStringLiteral("--refine")) {
+        overrides.refinement = ServiceChoice{value.toLower()};
+    } else if (option == QStringLiteral("--cleanup")) {
         choice(cleanupNames(), &overrides.cleanupLevel);
-    } else if (argument == QStringLiteral("--profile")) {
-        if (const std::optional<QString> given = value()) {
-            overrides.writingProfile = writingProfileNamed(*given, error);
-        }
-    } else if (argument == QStringLiteral("--language")) {
-        if (const std::optional<QString> given = value()) {
-            overrides.spokenLanguage = spokenLanguageNamed(*given, error);
-        }
-    } else if (argument == QStringLiteral("--tone")) {
+    } else if (option == QStringLiteral("--profile")) {
+        overrides.writingProfile = writingProfileNamed(value, &error);
+    } else if (option == QStringLiteral("--language")) {
+        overrides.spokenLanguage = spokenLanguageNamed(value, &error);
+    } else if (option == QStringLiteral("--tone")) {
         choice(toneNames(), &overrides.tone);
-    } else if (argument == QStringLiteral("--vocab-file")) {
-        if (const std::optional<QString> path = value()) {
-            *error = addVocabularyFile(*path, &overrides.addedVocabulary);
-        }
-    } else {
-        return false;
+    } else if (option == QStringLiteral("--vocab-file")) {
+        error = addVocabularyFile(value, &overrides.addedVocabulary);
     }
-    return true;
+    return error;
 }
 
 // Reads --output's value into options. Returns an error message for a folder
@@ -566,44 +731,33 @@ QString parseTranscribeArguments(const QStringList &arguments, CommandLineDecisi
     bool headless = false;
     bool besideGiven = false;
     QStringList files;
-    bool optionsEnded = false;
-    for (qsizetype index = 0; index < arguments.size(); ++index) {
-        const QString argument = arguments.at(index);
-        if (optionsEnded || !argument.startsWith(QLatin1Char('-')) || argument == kStdinFile) {
-            files << argument;
-            continue;
-        }
-        if (argument == QStringLiteral("--")) {
-            optionsEnded = true;
-            continue;
-        }
+    const auto read = [&](const QString &option, const std::optional<QString> &value) -> QString {
         headless = true;
-        QString error;
-        if (readSharedChoice(arguments, index, decision, &error)) {
-        } else if (argument == QStringLiteral("--headless")) {
-        } else if (argument == QStringLiteral("--stdout")) {
+        if (kSharedChoices.contains(option)) {
+            return readSharedChoice(option, value.value_or(QString()), decision);
+        }
+        if (option == QStringLiteral("--stdout")) {
             options.printTranscripts = true;
-        } else if (argument == QStringLiteral("--srt") || argument == QStringLiteral("--vtt")) {
+        } else if (option == QStringLiteral("--srt") || option == QStringLiteral("--vtt")) {
             const TranscriptFormat format =
-                argument == QStringLiteral("--srt") ? TranscriptFormat::Srt : TranscriptFormat::WebVtt;
+                option == QStringLiteral("--srt") ? TranscriptFormat::Srt : TranscriptFormat::WebVtt;
             if (options.format != TranscriptFormat::Text && options.format != format) {
-                error = QStringLiteral("--srt and --vtt cannot be used together");
+                return QStringLiteral("--srt and --vtt cannot be used together");
             }
             options.format = format;
-        } else if (argument == QStringLiteral("--output")) {
-            const std::optional<QString> given = optionValue(arguments, index, &error);
-            besideGiven = given && given->toLower() == QStringLiteral("beside");
-            if (given) {
-                error = readTranscriptDestination(*given, &options);
-            }
-        } else if (argument == QStringLiteral("--daemon")) {
-            error = QStringLiteral("--daemon cannot be used with transcribe");
-        } else {
-            error = QStringLiteral("Unknown transcribe option: %1").arg(argument);
+        } else if (option == QStringLiteral("--output")) {
+            besideGiven = value->toLower() == QStringLiteral("beside");
+            return readTranscriptDestination(*value, &options);
         }
-        if (!error.isEmpty()) {
-            return error;
-        }
+        return {};
+    };
+    const auto file = [&](const QString &argument) {
+        files << argument;
+        return QString();
+    };
+    if (const QString error = readCommandArguments(arguments, QStringLiteral("transcribe"), read, file);
+        !error.isEmpty()) {
+        return error;
     }
     if (options.raw && options.format != TranscriptFormat::Text) {
         return QStringLiteral("--raw cannot be used with --srt or --vtt, whose subtitles always come from the raw "
@@ -635,37 +789,27 @@ QString parseTranscribeArguments(const QStringList &arguments, CommandLineDecisi
 // mistake.
 QString parseListenArguments(const QStringList &arguments, CommandLineDecision *decision)
 {
-    for (qsizetype index = 0; index < arguments.size(); ++index) {
-        const QString argument = arguments.at(index);
-        QString error;
-        if (argument == QStringLiteral("--until-silence")) {
-            // The seconds are optional, and listen takes no other plain
-            // argument they could be mistaken for. A negative number is
-            // still the seconds, given wrong, rather than an option.
-            double seconds = kDefaultUntilSilenceSeconds;
-            if (index + 1 < arguments.size()) {
-                const QString next = arguments.at(index + 1);
-                bool ok = false;
-                const double given = next.toDouble(&ok);
-                if (ok || !next.startsWith(QLatin1Char('-'))) {
-                    ++index;
-                    // Written so that nan, which fails every comparison, fails it.
-                    if (!(ok && given >= kMinUntilSilenceSeconds && given <= kMaxUntilSilenceSeconds)) {
-                        return QStringLiteral("--until-silence takes seconds from %1 to %2, not %3")
-                            .arg(kMinUntilSilenceSeconds)
-                            .arg(kMaxUntilSilenceSeconds)
-                            .arg(next);
-                    }
-                    seconds = given;
-                }
+    const auto read = [&](const QString &option, const std::optional<QString> &value) {
+        if (option != QStringLiteral("--until-silence")) {
+            return readSharedChoice(option, value.value_or(QString()), decision);
+        }
+        double seconds = kDefaultUntilSilenceSeconds;
+        if (value) {
+            bool ok = false;
+            seconds = value->toDouble(&ok);
+            // Written so that nan, which fails every comparison, fails it.
+            if (!(ok && seconds >= kMinUntilSilenceSeconds && seconds <= kMaxUntilSilenceSeconds)) {
+                return QStringLiteral("--until-silence takes seconds from %1 to %2, not %3")
+                    .arg(kMinUntilSilenceSeconds)
+                    .arg(kMaxUntilSilenceSeconds)
+                    .arg(*value);
             }
-            decision->untilSilenceMs = int(seconds * 1000);
-        } else if (!readSharedChoice(arguments, index, decision, &error)) {
-            error = QStringLiteral("Unknown listen option: %1").arg(argument);
         }
-        if (!error.isEmpty()) {
-            return error;
-        }
+        decision->untilSilenceMs = int(seconds * 1000);
+        return QString();
+    };
+    if (const QString error = readCommandArguments(arguments, QStringLiteral("listen"), read); !error.isEmpty()) {
+        return error;
     }
     decision->mode = LaunchMode::ListenHeadless;
     return {};
@@ -678,83 +822,65 @@ QString parseLiveArguments(const QStringList &arguments, CommandLineDecision *de
     LiveOptions &live = decision->live;
     bool rateGiven = false;
     bool lingerGiven = false;
-    bool optionsEnded = false;
-    for (qsizetype index = 0; index < arguments.size(); ++index) {
-        const QString argument = arguments.at(index);
-        if (optionsEnded || !argument.startsWith(QLatin1Char('-')) || argument == kStdinFile) {
-            if (!live.input.isEmpty()) {
-                return QStringLiteral("live takes one audio file, or -");
-            }
-            live.input = argument;
-            continue;
-        }
-        QString error;
-        const auto value = [&] { return optionValue(arguments, index, &error); };
-        if (argument == QStringLiteral("--")) {
-            optionsEnded = true;
-        } else if (argument == QStringLiteral("--json")) {
+    const auto read = [&](const QString &option, const std::optional<QString> &value) -> QString {
+        if (option == QStringLiteral("--json")) {
             live.json = true;
-        } else if (argument == QStringLiteral("--protocol")) {
-            if (const std::optional<QString> protocol = value()) {
-                live.hostProtocol = true;
-                if (*protocol != QStringLiteral("jsonl")) {
-                    error = QStringLiteral("Unknown --protocol value: %1 (expected jsonl)").arg(*protocol);
-                }
+        } else if (option == QStringLiteral("--protocol")) {
+            live.hostProtocol = true;
+            if (*value != QStringLiteral("jsonl")) {
+                return QStringLiteral("Unknown --protocol value: %1 (expected jsonl)").arg(*value);
             }
-        } else if (argument == QStringLiteral("--accept-slow")) {
+        } else if (option == QStringLiteral("--accept-slow")) {
             live.session.acceptSlowSession = true;
-        } else if (argument == QStringLiteral("--echo-cancel")) {
+        } else if (option == QStringLiteral("--echo-cancel")) {
             live.echoCancel = true;
-        } else if (argument == QStringLiteral("--voice")) {
-            if (const std::optional<QString> voice = value()) {
-                live.session.voice = voice->toLower();
-                if (!gptLiveVoices().contains(live.session.voice)) {
-                    error = QStringLiteral("Unknown --voice value: %1 (expected %2)")
-                                .arg(*voice, gptLiveVoices().join(QStringLiteral(", ")));
-                }
+        } else if (option == QStringLiteral("--voice")) {
+            live.session.voice = value->toLower();
+            if (!gptLiveVoices().contains(live.session.voice)) {
+                return QStringLiteral("Unknown --voice value: %1 (expected %2)")
+                    .arg(*value, gptLiveVoices().join(QStringLiteral(", ")));
             }
-        } else if (argument == QStringLiteral("--instructions")) {
-            live.session.instructions = value().value_or(QString());
-        } else if (argument == QStringLiteral("--instructions-file")) {
-            if (const std::optional<QString> path = value()) {
-                QFile file(*path);
-                if (file.open(QIODevice::ReadOnly)) {
-                    live.session.instructions = QString::fromUtf8(file.readAll()).trimmed();
-                } else {
-                    error = QStringLiteral("Cannot read instructions file %1").arg(*path);
-                }
+        } else if (option == QStringLiteral("--instructions")) {
+            live.session.instructions = *value;
+        } else if (option == QStringLiteral("--instructions-file")) {
+            QFile file(*value);
+            if (!file.open(QIODevice::ReadOnly)) {
+                return QStringLiteral("Cannot read instructions file %1").arg(*value);
             }
-        } else if (argument == QStringLiteral("--audio-out")) {
-            live.audioOut = value().value_or(QString());
-            if (error.isEmpty() && live.audioOut != kStdinFile
-                && !QFileInfo(QFileInfo(live.audioOut).absolutePath()).isDir()) {
-                error = QStringLiteral("--audio-out folder does not exist: %1").arg(live.audioOut);
+            live.session.instructions = QString::fromUtf8(file.readAll()).trimmed();
+        } else if (option == QStringLiteral("--audio-out")) {
+            live.audioOut = *value;
+            if (live.audioOut != kStdinFile && !QFileInfo(QFileInfo(live.audioOut).absolutePath()).isDir()) {
+                return QStringLiteral("--audio-out folder does not exist: %1").arg(live.audioOut);
             }
-        } else if (argument == QStringLiteral("--rate")) {
-            if (const std::optional<QString> given = value()) {
-                bool ok = false;
-                live.stdinRate = given->toInt(&ok);
-                rateGiven = true;
-                if (!ok || live.stdinRate < 8000 || live.stdinRate > 48000) {
-                    error = QStringLiteral("--rate takes a sample rate from 8000 to 48000, not %1").arg(*given);
-                }
+        } else if (option == QStringLiteral("--rate")) {
+            bool ok = false;
+            live.stdinRate = value->toInt(&ok);
+            rateGiven = true;
+            if (!ok || live.stdinRate < 8000 || live.stdinRate > 48000) {
+                return QStringLiteral("--rate takes a sample rate from 8000 to 48000, not %1").arg(*value);
             }
-        } else if (argument == QStringLiteral("--linger")) {
+        } else if (option == QStringLiteral("--linger")) {
             lingerGiven = true;
-            if (const std::optional<QString> given = value()) {
-                bool ok = false;
-                const int seconds = given->toInt(&ok);
-                live.lingerMs = seconds * 1000;
-                if (!ok || seconds < 1 || seconds > 600) {
-                    error = QStringLiteral("--linger takes seconds from 1 to 600, not %1").arg(*given);
-                }
+            bool ok = false;
+            const int seconds = value->toInt(&ok);
+            live.lingerMs = seconds * 1000;
+            if (!ok || seconds < 1 || seconds > 600) {
+                return QStringLiteral("--linger takes seconds from 1 to 600, not %1").arg(*value);
             }
-        } else {
-            error = QStringLiteral("Unknown live option: %1").arg(argument);
         }
-        if (!error.isEmpty()) {
-            return error;
+        return {};
+    };
+    const auto input = [&](const QString &argument) {
+        if (!live.input.isEmpty()) {
+            return QStringLiteral("live takes one audio file, or -");
         }
+        live.input = argument;
+        return QString();
+    };
+    if (const QString error = readCommandArguments(arguments, QStringLiteral("live"), read, input);
+        !error.isEmpty()) {
+        return error;
     }
     if (live.hostProtocol) {
         if (!live.input.isEmpty()) {
@@ -832,42 +958,29 @@ QString parseRecordArguments(const QStringList &arguments, CommandLineDecision *
         && subcommand != QStringLiteral("stop")) {
         return QStringLiteral("record needs start, status or stop");
     }
-    for (qsizetype index = 1; index < arguments.size(); ++index) {
-        const QString argument = arguments.at(index);
-        QString error;
-        if (subcommand == QStringLiteral("start") && argument == QStringLiteral("--to")) {
-            const std::optional<QString> path = optionValue(arguments, index, &error);
-            if (!path) {
-                return error;
-            }
-            if (path->isEmpty()) {
+    const auto read = [&](const QString &option, const std::optional<QString> &value) -> QString {
+        if (option == QStringLiteral("--to")) {
+            if (value->isEmpty()) {
                 return QStringLiteral("--to requires a file");
             }
-            if (QFileInfo(*path).isDir()) {
-                return QStringLiteral("--to needs a file, not a folder: %1").arg(*path);
+            if (QFileInfo(*value).isDir()) {
+                return QStringLiteral("--to needs a file, not a folder: %1").arg(*value);
             }
-            decision->recordPath = QFileInfo(*path).absoluteFilePath();
-        } else if (subcommand == QStringLiteral("start") && argument == QStringLiteral("--name")) {
-            const std::optional<QString> title = optionValue(arguments, index, &error);
-            if (!title) {
-                return error;
-            }
-            decision->recordTitle = title->trimmed();
-        } else if (subcommand == QStringLiteral("start") && argument == QStringLiteral("--mic-only")) {
+            decision->recordPath = QFileInfo(*value).absoluteFilePath();
+        } else if (option == QStringLiteral("--name")) {
+            decision->recordTitle = value->trimmed();
+        } else if (option == QStringLiteral("--mic-only")) {
             decision->recordMicrophoneOnly = true;
-        } else if (subcommand == QStringLiteral("start") && argument == QStringLiteral("--vocab-file")) {
-            const std::optional<QString> path = optionValue(arguments, index, &error);
-            if (!path) {
-                return error;
-            }
-            if (error = addVocabularyFile(*path, &decision->vocabularyTerms); !error.isEmpty()) {
-                return error;
-            }
-        } else if (subcommand == QStringLiteral("status") && argument == QStringLiteral("--json")) {
+        } else if (option == QStringLiteral("--vocab-file")) {
+            return addVocabularyFile(*value, &decision->vocabularyTerms);
+        } else if (option == QStringLiteral("--json")) {
             decision->json = true;
-        } else {
-            return QStringLiteral("Unknown record %1 option: %2").arg(subcommand, argument);
         }
+        return {};
+    };
+    if (const QString error = readCommandArguments(arguments.mid(1), QStringLiteral("record ") + subcommand, read);
+        !error.isEmpty()) {
+        return error;
     }
     decision->ipcCommand = subcommand == QStringLiteral("start") ? IpcCommand::RecordStart
         : subcommand == QStringLiteral("status")                 ? IpcCommand::RecordStatus
@@ -881,44 +994,35 @@ QString parseHistoryArguments(const QStringList &arguments, CommandLineDecision 
 {
     HistorySearch &search = decision->historySearch;
     QStringList words;
-    bool optionsEnded = false;
-    for (qsizetype index = 0; index < arguments.size(); ++index) {
-        const QString argument = arguments.at(index);
-        if (optionsEnded || !argument.startsWith(QLatin1Char('-'))) {
-            words << argument;
-            continue;
-        }
-        QString error;
-        if (argument == QStringLiteral("--")) {
-            optionsEnded = true;
-        } else if (argument == QStringLiteral("--json")) {
+    const auto read = [&](const QString &option, const std::optional<QString> &value) -> QString {
+        if (option == QStringLiteral("--json")) {
             decision->json = true;
-        } else if (argument == QStringLiteral("--kind")) {
-            const std::optional<QString> kind = optionValue(arguments, index, &error);
-            if (kind && !QStringList{QStringLiteral("dictation"), QStringLiteral("file"), QStringLiteral("recording")}
-                              .contains(kind->toLower())) {
-                error = QStringLiteral("Unknown --kind value: %1 (expected dictation, file or recording)").arg(*kind);
+        } else if (option == QStringLiteral("--kind")) {
+            search.kind = value->toLower();
+            if (!kHistoryKinds.contains(search.kind)) {
+                return QStringLiteral("Unknown --kind value: %1 (expected dictation, file or recording)").arg(*value);
             }
-            search.kind = kind.value_or(QString()).toLower();
-        } else if (argument == QStringLiteral("--since")) {
-            const std::optional<QString> since = optionValue(arguments, index, &error);
-            search.since = QDate::fromString(since.value_or(QString()), Qt::ISODate);
-            if (since && !search.since.isValid()) {
-                error = QStringLiteral("--since takes a date as yyyy-mm-dd, not %1").arg(*since);
+        } else if (option == QStringLiteral("--since")) {
+            search.since = QDate::fromString(*value, Qt::ISODate);
+            if (!search.since.isValid()) {
+                return QStringLiteral("--since takes a date as yyyy-mm-dd, not %1").arg(*value);
             }
-        } else if (argument == QStringLiteral("--limit")) {
-            const std::optional<QString> limit = optionValue(arguments, index, &error);
+        } else if (option == QStringLiteral("--limit")) {
             bool ok = false;
-            search.limit = limit.value_or(QString()).toInt(&ok);
-            if (limit && (!ok || search.limit < 1 || search.limit > 1000)) {
-                error = QStringLiteral("--limit takes a number from 1 to 1000, not %1").arg(*limit);
+            search.limit = value->toInt(&ok);
+            if (!ok || search.limit < 1 || search.limit > 1000) {
+                return QStringLiteral("--limit takes a number from 1 to 1000, not %1").arg(*value);
             }
-        } else {
-            error = QStringLiteral("Unknown history option: %1").arg(argument);
         }
-        if (!error.isEmpty()) {
-            return error;
-        }
+        return {};
+    };
+    const auto word = [&](const QString &argument) {
+        words << argument;
+        return QString();
+    };
+    if (const QString error = readCommandArguments(arguments, QStringLiteral("history"), read, word);
+        !error.isEmpty()) {
+        return error;
     }
     search.text = words.join(QLatin1Char(' '));
     decision->ipcCommand = IpcCommand::History;
@@ -930,30 +1034,25 @@ QString parseHistoryArguments(const QStringList &arguments, CommandLineDecision 
 QString parseStatusArguments(const QStringList &arguments, CommandLineDecision *decision)
 {
     decision->ipcCommand = IpcCommand::Status;
-    for (const QString &argument : arguments) {
-        if (argument == QStringLiteral("--json")) {
+    return readCommandArguments(arguments, QStringLiteral("status"), [&](const QString &option, const auto &) {
+        if (option == QStringLiteral("--json")) {
             decision->json = true;
-        } else if (argument == QStringLiteral("--watch")) {
-            decision->ipcCommand = IpcCommand::WatchStatus;
         } else {
-            return QStringLiteral("Unknown status option: %1").arg(argument);
+            decision->ipcCommand = IpcCommand::WatchStatus;
         }
-    }
-    return {};
+        return QString();
+    });
 }
 
 // Reads `speecher providers`' options. Returns an error message for a usage
 // mistake.
 QString parseProvidersArguments(const QStringList &arguments, CommandLineDecision *decision)
 {
-    for (const QString &argument : arguments) {
-        if (argument != QStringLiteral("--json")) {
-            return QStringLiteral("Unknown providers option: %1").arg(argument);
-        }
-        decision->json = true;
-    }
     decision->mode = LaunchMode::ListProviders;
-    return {};
+    return readCommandArguments(arguments, QStringLiteral("providers"), [&](const QString &, const auto &) {
+        decision->json = true;
+        return QString();
+    });
 }
 
 // Reads what the process is for into decision, after --version and --help.

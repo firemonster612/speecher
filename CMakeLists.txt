@@ -339,7 +339,6 @@ set(SPEECHER_DOMAIN_HEADERS
   src/core/settings/CleanupLevelMigration.h
   src/core/settings/CorrectionSettingsCodec.h
   src/core/settings/AppsMigration.h
-  src/core/settings/StoredJson.h
   src/core/settings/AppsSettingsCodec.h
   src/core/settings/ServiceOrderMigration.h
   src/core/settings/ServiceOrderSettingsCodec.h

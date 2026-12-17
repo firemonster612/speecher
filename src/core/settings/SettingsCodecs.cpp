@@ -97,24 +97,9 @@ SettingsCodecs::SettingsCodecs()
 {
 }
 
-QVariant SettingsCodecs::value(const QString &key, const QVariant &fallback) const
-{
-    return m_settings.value(key, fallback);
-}
-
-bool SettingsCodecs::setupCompleted() const
-{
-    return value(SettingsKeys::SetupCompleted, false).toBool();
-}
-
-void SettingsCodecs::setSetupCompleted(bool value)
-{
-    m_settings.setValue(SettingsKeys::SetupCompleted, value);
-}
-
 bool SettingsCodecs::recordingConsentNoticeShown() const
 {
-    return value(SettingsKeys::RecordingConsentNoticeShown, false).toBool();
+    return m_settings.value(SettingsKeys::RecordingConsentNoticeShown, false).toBool();
 }
 
 void SettingsCodecs::setRecordingConsentNoticeShown(bool value)
@@ -129,197 +114,20 @@ bool SettingsCodecs::launchAtLogin() const
 #else
     constexpr bool defaultValue = false;
 #endif
-    return value(SettingsKeys::LaunchAtLogin, defaultValue).toBool();
-}
-
-void SettingsCodecs::setLaunchAtLogin(bool value)
-{
-    m_settings.setValue(SettingsKeys::LaunchAtLogin, value);
-}
-
-bool SettingsCodecs::transcriptionPreviewEnabled() const
-{
-    return value(SettingsKeys::UiTranscriptionPreviewEnabled, true).toBool();
-}
-
-void SettingsCodecs::setTranscriptionPreviewEnabled(bool value)
-{
-    m_settings.setValue(SettingsKeys::UiTranscriptionPreviewEnabled, value);
-}
-
-bool SettingsCodecs::refinementPreviewEnabled() const
-{
-    return value(SettingsKeys::UiRefinementPreviewEnabled, true).toBool();
-}
-
-void SettingsCodecs::setRefinementPreviewEnabled(bool value)
-{
-    m_settings.setValue(SettingsKeys::UiRefinementPreviewEnabled, value);
-}
-
-bool SettingsCodecs::selectionEditReviewEnabled() const
-{
-    return value(SettingsKeys::UiSelectionEditReviewEnabled, true).toBool();
-}
-
-void SettingsCodecs::setSelectionEditReviewEnabled(bool value)
-{
-    m_settings.setValue(SettingsKeys::UiSelectionEditReviewEnabled, value);
-}
-
-int SettingsCodecs::previewWords() const
-{
-    return std::clamp(value(SettingsKeys::UiPreviewWords, 7).toInt(), 1, 40);
-}
-
-void SettingsCodecs::setPreviewWords(int value)
-{
-    m_settings.setValue(SettingsKeys::UiPreviewWords, std::clamp(value, 1, 40));
-}
-
-QString SettingsCodecs::theme() const
-{
-    const QString theme = value(SettingsKeys::UiTheme, QStringLiteral("system")).toString();
-    if (theme == QStringLiteral("light") || theme == QStringLiteral("dark")) {
-        return theme;
-    }
-    return QStringLiteral("system");
-}
-
-void SettingsCodecs::setTheme(const QString &value)
-{
-    if (value == QStringLiteral("light") || value == QStringLiteral("dark")) {
-        m_settings.setValue(SettingsKeys::UiTheme, value);
-        return;
-    }
-    m_settings.setValue(SettingsKeys::UiTheme, QStringLiteral("system"));
-}
-
-// Any id: the UI owns its schemes, and one that is gone reads as its own.
-QString SettingsCodecs::colorScheme() const
-{
-    const QString scheme = value(SettingsKeys::UiColorScheme, QStringLiteral("steno")).toString();
-    return scheme.isEmpty() ? QStringLiteral("steno") : scheme;
-}
-
-void SettingsCodecs::setColorScheme(const QString &value)
-{
-    m_settings.setValue(SettingsKeys::UiColorScheme, value.trimmed());
-}
-
-bool SettingsCodecs::translucency() const
-{
-    return value(SettingsKeys::UiTranslucency, true).toBool();
-}
-
-void SettingsCodecs::setTranslucency(bool value)
-{
-    m_settings.setValue(SettingsKeys::UiTranslucency, value);
-}
-
-QString SettingsCodecs::windowLayout() const
-{
-    return value(SettingsKeys::UiWindowLayout, QString()).toString() == QStringLiteral("split") ? QStringLiteral("split")
-                                                                                     : QStringLiteral("framed");
-}
-
-void SettingsCodecs::setWindowLayout(const QString &value)
-{
-    m_settings.setValue(SettingsKeys::UiWindowLayout,
-                        value == QStringLiteral("split") ? QStringLiteral("split") : QStringLiteral("framed"));
-}
-
-bool SettingsCodecs::roundedCorners() const
-{
-    return value(SettingsKeys::UiRoundedCorners, true).toBool();
-}
-
-void SettingsCodecs::setRoundedCorners(bool value)
-{
-    m_settings.setValue(SettingsKeys::UiRoundedCorners, value);
-}
-
-bool SettingsCodecs::boringMode() const
-{
-    return value(SettingsKeys::UiBoringMode, false).toBool();
-}
-
-void SettingsCodecs::setBoringMode(bool value)
-{
-    m_settings.setValue(SettingsKeys::UiBoringMode, value);
-}
-
-bool SettingsCodecs::pauseMediaDuringTranscription() const
-{
-    return value(SettingsKeys::UiPauseMedia, true).toBool();
-}
-
-void SettingsCodecs::setPauseMediaDuringTranscription(bool value)
-{
-    m_settings.setValue(SettingsKeys::UiPauseMedia, value);
-}
-
-bool SettingsCodecs::muffleAudioDuringTranscription() const
-{
-    return value(SettingsKeys::UiMuffleAudio, false).toBool();
-}
-
-void SettingsCodecs::setMuffleAudioDuringTranscription(bool value)
-{
-    m_settings.setValue(SettingsKeys::UiMuffleAudio, value);
-}
-
-bool SettingsCodecs::soundsEnabled() const
-{
-    return value(SettingsKeys::UiSoundsEnabled, false).toBool();
-}
-
-void SettingsCodecs::setSoundsEnabled(bool value)
-{
-    m_settings.setValue(SettingsKeys::UiSoundsEnabled, value);
-}
-
-ServiceOrder SettingsCodecs::speechServices() const
-{
-    return ServiceOrderSettingsCodec::speech(m_settings);
-}
-
-void SettingsCodecs::setSpeechServices(const ServiceOrder &value)
-{
-    ServiceOrderSettingsCodec::storeSpeech(m_settings, value);
-}
-
-bool SettingsCodecs::codexFinalRetranscribe() const
-{
-    return value(SettingsKeys::CodexFinalRetranscribe, true).toBool();
-}
-
-void SettingsCodecs::setCodexFinalRetranscribe(bool value)
-{
-    m_settings.setValue(SettingsKeys::CodexFinalRetranscribe, value);
-}
-
-QString SettingsCodecs::spokenLanguage() const
-{
-    return value(SettingsKeys::SpokenLanguage, QStringLiteral("en")).toString();
-}
-
-void SettingsCodecs::setSpokenLanguage(const QString &value)
-{
-    m_settings.setValue(SettingsKeys::SpokenLanguage, value);
+    return m_settings.value(SettingsKeys::LaunchAtLogin, defaultValue).toBool();
 }
 
 LocalSpeechSettings SettingsCodecs::localSpeechSettings() const
 {
     const LocalSpeechSettings defaults;
     LocalSpeechSettings settings;
-    settings.modelChosen = value(SettingsKeys::LocalModelChosen, m_settings.contains(SettingsKeys::LocalModel)).toBool();
+    settings.modelChosen = m_settings.value(SettingsKeys::LocalModelChosen, m_settings.contains(SettingsKeys::LocalModel)).toBool();
     // A graphics card saved before the backend was chosen too has no backend
     // saved, and reads as Automatic on that card.
-    settings.runsOn.backend = value(SettingsKeys::LocalBackend, defaults.runsOn.backend).toString();
-    settings.runsOn.deviceId = value(SettingsKeys::LocalDevice, QString()).toString();
+    settings.runsOn.backend = m_settings.value(SettingsKeys::LocalBackend, defaults.runsOn.backend).toString();
+    settings.runsOn.deviceId = m_settings.value(SettingsKeys::LocalDevice, QString()).toString();
     settings.idleUnloadMinutes =
-        std::max(0, value(SettingsKeys::LocalIdleUnloadMinutes, defaults.idleUnloadMinutes).toInt());
+        std::max(0, m_settings.value(SettingsKeys::LocalIdleUnloadMinutes, defaults.idleUnloadMinutes).toInt());
     const QString speedTestPrefix = SettingsKeys::LocalSpeedTest + QLatin1Char('/');
     for (const QString &key : m_settings.allKeys()) {
         if (!key.startsWith(speedTestPrefix)) {
@@ -354,8 +162,8 @@ void SettingsCodecs::setLocalSpeechSettings(const LocalSpeechSettings &value)
 ServerSettings SettingsCodecs::speechServer() const
 {
     ServerSettings settings;
-    settings.baseUrl = endpointServerBase(value(SettingsKeys::SpeechEndpointBaseUrl, QString()).toString());
-    settings.path = normalizedEndpointPath(value(SettingsKeys::SpeechEndpointPath, settings.path).toString());
+    settings.baseUrl = endpointServerBase(m_settings.value(SettingsKeys::SpeechEndpointBaseUrl, QString()).toString());
+    settings.path = normalizedEndpointPath(m_settings.value(SettingsKeys::SpeechEndpointPath, settings.path).toString());
     return settings;
 }
 
@@ -369,7 +177,7 @@ QMap<QString, QString> SettingsCodecs::cloudSpeechAddresses() const
 {
     QMap<QString, QString> addresses;
     const QJsonObject stored =
-        QJsonDocument::fromJson(value(SettingsKeys::CloudSpeechAddresses, QString()).toString().toUtf8()).object();
+        QJsonDocument::fromJson(m_settings.value(SettingsKeys::CloudSpeechAddresses, QString()).toString().toUtf8()).object();
     for (auto it = stored.constBegin(); it != stored.constEnd(); ++it) {
         if (const QString origin = cloudAddressOrigin(it.value().toString()); !origin.isEmpty()) {
             addresses.insert(it.key(), origin);
@@ -395,9 +203,9 @@ void SettingsCodecs::setCloudSpeechAddresses(const QMap<QString, QString> &value
 ServerSettings SettingsCodecs::refinementServer() const
 {
     ServerSettings settings;
-    const QString format = value(SettingsKeys::RefinementEndpointFormat, settings.format).toString();
+    const QString format = m_settings.value(SettingsKeys::RefinementEndpointFormat, settings.format).toString();
     settings.format = format == QStringLiteral("anthropic") ? format : QStringLiteral("openai");
-    settings.baseUrl = withoutTrailingSlashes(value(SettingsKeys::RefinementEndpointBaseUrl, QString()).toString());
+    settings.baseUrl = withoutTrailingSlashes(m_settings.value(SettingsKeys::RefinementEndpointBaseUrl, QString()).toString());
     return settings;
 }
 
@@ -413,9 +221,9 @@ void SettingsCodecs::setRefinementServer(const ServerSettings &value)
 LocalRunnerSettings SettingsCodecs::localRunnerSettings() const
 {
     LocalRunnerSettings settings;
-    const QString previousDefault = value(SettingsKeys::LocalRunnerModel, QString()).toString().isEmpty()
+    const QString previousDefault = m_settings.value(SettingsKeys::LocalRunnerModel, QString()).toString().isEmpty()
         ? QString() : QStringLiteral("ollama");
-    const QString runner = value(SettingsKeys::LocalRunner, previousDefault).toString();
+    const QString runner = m_settings.value(SettingsKeys::LocalRunner, previousDefault).toString();
     if (runner == QStringLiteral("ollama") || runner == QStringLiteral("lmstudio") || runner == QStringLiteral("llama-server")) {
         settings.runner = runner;
     }
@@ -507,13 +315,13 @@ std::optional<QStringList> SettingsCodecs::addVocabularyTerms(const QStringList 
 AudioCaptureSettings SettingsCodecs::audioCaptureSettings() const
 {
     return normalizedAudioCaptureSettings({
-        value(SettingsKeys::AudioDeviceId, QString()).toString(),
-        value(SettingsKeys::AudioCaptureMode, QStringLiteral("on_demand")).toString(),
-        value(SettingsKeys::AudioVadEnabled, false).toBool(),
-        value(SettingsKeys::AudioPreRollMs, 250).toInt(),
-        value(SettingsKeys::AudioPostRollMs, 200).toInt(),
-        value(SettingsKeys::AudioReadinessTimeoutMs, 900).toInt(),
-        value(SettingsKeys::AudioVadThresholdPercent, 2).toInt(),
+        m_settings.value(SettingsKeys::AudioDeviceId, QString()).toString(),
+        m_settings.value(SettingsKeys::AudioCaptureMode, QStringLiteral("on_demand")).toString(),
+        m_settings.value(SettingsKeys::AudioVadEnabled, false).toBool(),
+        m_settings.value(SettingsKeys::AudioPreRollMs, 250).toInt(),
+        m_settings.value(SettingsKeys::AudioPostRollMs, 200).toInt(),
+        m_settings.value(SettingsKeys::AudioReadinessTimeoutMs, 900).toInt(),
+        m_settings.value(SettingsKeys::AudioVadThresholdPercent, 2).toInt(),
     });
 }
 
@@ -559,7 +367,7 @@ void SettingsCodecs::setApps(const AppsSettings &value)
 
 ScreenLearningSettings SettingsCodecs::screenLearning() const
 {
-    const auto saved = QJsonDocument::fromJson(value(SettingsKeys::ScreenLearning, {}).toByteArray()).object();
+    const auto saved = QJsonDocument::fromJson(m_settings.value(SettingsKeys::ScreenLearning, {}).toByteArray()).object();
     ScreenLearningSettings options;
     options.enabled = saved.value(QStringLiteral("enabled")).toBool();
     options.seconds = std::clamp(saved.value(QStringLiteral("seconds")).toInt(options.seconds), 5, 120);
@@ -588,18 +396,13 @@ bool SettingsCodecs::correctionLearningEnabled() const
     return CorrectionSettingsCodec::learningEnabled(m_settings);
 }
 
-void SettingsCodecs::setCorrectionLearningEnabled(bool enabled)
-{
-    CorrectionSettingsCodec::storeLearningEnabled(m_settings, enabled);
-}
-
 HistorySettings SettingsCodecs::historySettings() const
 {
     const HistorySettings defaults;
     HistorySettings history;
-    history.keeps = historyKeepFromName(value(SettingsKeys::HistoryKeeps, QString()).toString()).value_or(defaults.keeps);
-    history.textDays = qMax(0, value(SettingsKeys::HistoryTextDays, defaults.textDays).toInt());
-    history.audioDays = qMax(-1, value(SettingsKeys::HistoryAudioDays, defaults.audioDays).toInt());
+    history.keeps = historyKeepFromName(m_settings.value(SettingsKeys::HistoryKeeps, QString()).toString()).value_or(defaults.keeps);
+    history.textDays = qMax(0, m_settings.value(SettingsKeys::HistoryTextDays, defaults.textDays).toInt());
+    history.audioDays = qMax(-1, m_settings.value(SettingsKeys::HistoryAudioDays, defaults.audioDays).toInt());
     return history;
 }
 
@@ -614,20 +417,20 @@ RecordingSettings SettingsCodecs::recordingSettings() const
 {
     const RecordingSettings defaults;
     RecordingSettings recording;
-    recording.systemAudio = value(SettingsKeys::RecordingSources, QStringLiteral("both")).toString() != QStringLiteral("mic");
-    const QJsonObject first = QJsonDocument::fromJson(value(SettingsKeys::RecordingFirst, QByteArray()).toByteArray()).object();
+    recording.systemAudio = m_settings.value(SettingsKeys::RecordingSources, QStringLiteral("both")).toString() != QStringLiteral("mic");
+    const QJsonObject first = QJsonDocument::fromJson(m_settings.value(SettingsKeys::RecordingFirst, QByteArray()).toByteArray()).object();
     const QString service = first.value(QStringLiteral("service")).toString();
     if (isChainProviderId(ProviderRole::Speech, service)) {
         recording.first = ServiceChoice{service, first.value(QStringLiteral("model")).toString()};
     }
-    recording.writingProfile = value(SettingsKeys::RecordingWritingProfile, QString()).toString();
-    recording.folder = value(SettingsKeys::RecordingFolder, QString()).toString();
-    recording.format = value(SettingsKeys::RecordingFormat, QString()).toString() == QStringLiteral("txt")
+    recording.writingProfile = m_settings.value(SettingsKeys::RecordingWritingProfile, QString()).toString();
+    recording.folder = m_settings.value(SettingsKeys::RecordingFolder, QString()).toString();
+    recording.format = m_settings.value(SettingsKeys::RecordingFormat, QString()).toString() == QStringLiteral("txt")
         ? RecordingFormat::PlainText
         : RecordingFormat::Markdown;
-    recording.keepAudio = value(SettingsKeys::RecordingKeepAudio, defaults.keepAudio).toBool();
-    recording.autoStopMinutes = qMax(0, value(SettingsKeys::RecordingAutoStopMinutes, defaults.autoStopMinutes).toInt());
-    recording.showPill = value(SettingsKeys::RecordingShowPill, defaults.showPill).toBool();
+    recording.keepAudio = m_settings.value(SettingsKeys::RecordingKeepAudio, defaults.keepAudio).toBool();
+    recording.autoStopMinutes = qMax(0, m_settings.value(SettingsKeys::RecordingAutoStopMinutes, defaults.autoStopMinutes).toInt());
+    recording.showPill = m_settings.value(SettingsKeys::RecordingShowPill, defaults.showPill).toBool();
     return recording;
 }
 
@@ -649,46 +452,6 @@ void SettingsCodecs::setRecordingSettings(const RecordingSettings &recording)
     m_settings.setValue(SettingsKeys::RecordingKeepAudio, recording.keepAudio);
     m_settings.setValue(SettingsKeys::RecordingAutoStopMinutes, recording.autoStopMinutes);
     m_settings.setValue(SettingsKeys::RecordingShowPill, recording.showPill);
-}
-
-bool SettingsCodecs::refinementEnabled() const
-{
-    return value(SettingsKeys::RefinementEnabled, true).toBool();
-}
-
-void SettingsCodecs::setRefinementEnabled(bool value)
-{
-    m_settings.setValue(SettingsKeys::RefinementEnabled, value);
-}
-
-ServiceOrder SettingsCodecs::refinementServices() const
-{
-    return ServiceOrderSettingsCodec::refinement(m_settings);
-}
-
-void SettingsCodecs::setRefinementServices(const ServiceOrder &value)
-{
-    ServiceOrderSettingsCodec::storeRefinement(m_settings, value);
-}
-
-QString SettingsCodecs::refinementStyle() const
-{
-    const QString style = value(SettingsKeys::RefinementStyle, QStringLiteral("balanced")).toString();
-    if (style == QStringLiteral("strong_polish") || style == QStringLiteral("balanced") || style == QStringLiteral("light_cleanup")) {
-        return style;
-    }
-    return QStringLiteral("balanced");
-}
-
-QString SettingsCodecs::cleanupLevel() const
-{
-    const QString level = value(SettingsKeys::RefinementCleanupLevel, kDefaultCleanupLevel).toString();
-    return isDefaultCleanupLevel(level) ? level : kDefaultCleanupLevel;
-}
-
-void SettingsCodecs::setCleanupLevel(const QString &value)
-{
-    m_settings.setValue(SettingsKeys::RefinementCleanupLevel, value);
 }
 
 static QString offeredChoice(const QString &value, const QStringList &builtIn, const QString &fallback)
@@ -744,7 +507,7 @@ static QList<WritingProfileSettings> customWritingProfiles(const QList<WritingPr
 
 QList<WritingProfileSettings> SettingsCodecs::writingProfileSettings() const
 {
-    const QByteArray encoded = value(SettingsKeys::WritingProfiles, QByteArray()).toByteArray();
+    const QByteArray encoded = m_settings.value(SettingsKeys::WritingProfiles, QByteArray()).toByteArray();
     const QJsonDocument document = QJsonDocument::fromJson(encoded);
     if (!document.isArray()) {
         return defaultWritingProfileSettings();
@@ -827,50 +590,10 @@ void SettingsCodecs::setWritingProfileSettings(const QList<WritingProfileSetting
     setVocabularyEntries(vocabularyEntries());
 }
 
-bool SettingsCodecs::useTargetContext() const
-{
-    return value(SettingsKeys::UseTargetContext, true).toBool();
-}
-
-void SettingsCodecs::setUseTargetContext(bool value)
-{
-    m_settings.setValue(SettingsKeys::UseTargetContext, value);
-}
-
-bool SettingsCodecs::includeScreenshotContext() const
-{
-    return value(SettingsKeys::IncludeScreenshotContext, false).toBool();
-}
-
-void SettingsCodecs::setIncludeScreenshotContext(bool value)
-{
-    m_settings.setValue(SettingsKeys::IncludeScreenshotContext, value);
-}
-
-bool SettingsCodecs::customSystemPromptEnabled() const
-{
-    return value(SettingsKeys::CustomSystemPromptEnabled, false).toBool();
-}
-
-void SettingsCodecs::setCustomSystemPromptEnabled(bool value)
-{
-    m_settings.setValue(SettingsKeys::CustomSystemPromptEnabled, value);
-}
-
-QString SettingsCodecs::customSystemPrompt() const
-{
-    return value(SettingsKeys::CustomSystemPrompt, QString()).toString();
-}
-
-void SettingsCodecs::setCustomSystemPrompt(const QString &value)
-{
-    m_settings.setValue(SettingsKeys::CustomSystemPrompt, value);
-}
-
 QList<RefinementRule> SettingsCodecs::refinementRules() const
 {
     return refinementRulesFromJson(
-        QJsonDocument::fromJson(value(SettingsKeys::RefinementRules, QByteArray()).toByteArray()).array());
+        QJsonDocument::fromJson(m_settings.value(SettingsKeys::RefinementRules, QByteArray()).toByteArray()).array());
 }
 
 void SettingsCodecs::setRefinementRules(const QList<RefinementRule> &value)
@@ -879,44 +602,13 @@ void SettingsCodecs::setRefinementRules(const QList<RefinementRule> &value)
                         QJsonDocument(refinementRulesJson(value)).toJson(QJsonDocument::Compact));
 }
 
-OpenAiAuthMode SettingsCodecs::openAiAuthMode() const
-{
-    const auto mode = openAiAuthModeFromName(value(SettingsKeys::OpenAiAuthMode, QString()).toString());
-    return mode == OpenAiAuthMode::CodexOauth ? OpenAiAuthMode::ChatGpt : mode;
-}
-
-void SettingsCodecs::setOpenAiAuthMode(OpenAiAuthMode value)
-{
-    m_settings.setValue(SettingsKeys::OpenAiAuthMode, openAiAuthModeName(value));
-}
-
-ChatGptSignIn SettingsCodecs::chatGptSignIn() const
-{
-    return chatGptSignInFromName(value(SettingsKeys::ChatGptSignIn, QString()).toString());
-}
-
-void SettingsCodecs::setChatGptSignIn(ChatGptSignIn value)
-{
-    m_settings.setValue(SettingsKeys::ChatGptSignIn, chatGptSignInName(value));
-}
-
-AnthropicAuthMode SettingsCodecs::anthropicAuthMode() const
-{
-    return anthropicAuthModeFromName(value(SettingsKeys::AnthropicAuthMode, QString()).toString());
-}
-
-void SettingsCodecs::setAnthropicAuthMode(AnthropicAuthMode value)
-{
-    m_settings.setValue(SettingsKeys::AnthropicAuthMode, anthropicAuthModeName(value));
-}
-
 DeliverySteps SettingsCodecs::deliverySteps() const
 {
     const DeliverySteps unset;
     const DeliverySteps steps{
-        .insert = value(SettingsKeys::InsertThroughAccessibility, unset.insert).toBool(),
-        .press = value(SettingsKeys::PressPasteKeys, unset.press).toBool(),
-        .keep = value(SettingsKeys::KeepOnClipboard, unset.keep).toBool(),
+        .insert = m_settings.value(SettingsKeys::InsertThroughAccessibility, unset.insert).toBool(),
+        .press = m_settings.value(SettingsKeys::PressPasteKeys, unset.press).toBool(),
+        .keep = m_settings.value(SettingsKeys::KeepOnClipboard, unset.keep).toBool(),
     };
     // A file edited by hand to turn every step off still delivers somehow.
     return steps.any() ? steps : DeliverySteps{.insert = false, .press = false, .keep = true};
@@ -929,46 +621,9 @@ void SettingsCodecs::setDeliverySteps(const DeliverySteps &value)
     m_settings.setValue(SettingsKeys::KeepOnClipboard, value.keep);
 }
 
-OutputFormat SettingsCodecs::outputFormat() const
-{
-    return outputFormatFromString(value(SettingsKeys::OutputFormat, QStringLiteral("plain")).toString())
-        .value_or(OutputFormat::PlainText);
-}
-
-void SettingsCodecs::setOutputFormat(OutputFormat value)
-{
-    m_settings.setValue(SettingsKeys::OutputFormat, outputFormatName(value));
-}
-
-bool SettingsCodecs::ydotoolEnabled() const
-{
-    return value(SettingsKeys::YdotoolEnabled, false).toBool();
-}
-
 void SettingsCodecs::setYdotoolEnabled(bool value)
 {
     m_settings.setValue(SettingsKeys::YdotoolEnabled, value);
-}
-
-int SettingsCodecs::completionStatusDurationMs() const
-{
-    return std::clamp(value(SettingsKeys::CompletionStatusDurationMs, 500).toInt(), 0, 5000);
-}
-
-void SettingsCodecs::setCompletionStatusDurationMs(int value)
-{
-    m_settings.setValue(SettingsKeys::CompletionStatusDurationMs, std::clamp(value, 0, 5000));
-}
-
-ShortcutActivationMode SettingsCodecs::shortcutActivationMode() const
-{
-    return shortcutActivationModeFromName(
-        value(SettingsKeys::ShortcutActivationMode, QStringLiteral("hybrid")).toString());
-}
-
-void SettingsCodecs::setShortcutActivationMode(ShortcutActivationMode value)
-{
-    m_settings.setValue(SettingsKeys::ShortcutActivationMode, shortcutActivationModeName(value));
 }
 
 namespace {
@@ -999,7 +654,7 @@ QString portalShortcutClearedKey(GlobalShortcutRole role)
 
 ShortcutBinding SettingsCodecs::globalShortcut(GlobalShortcutRole role) const
 {
-    return ShortcutBinding::fromString(value(globalShortcutKey(role), QString()).toString());
+    return ShortcutBinding::fromString(m_settings.value(globalShortcutKey(role), QString()).toString());
 }
 
 void SettingsCodecs::setGlobalShortcut(GlobalShortcutRole role, const ShortcutBinding &value)
@@ -1028,7 +683,7 @@ void SettingsCodecs::forgetGlobalShortcutSingleKey(GlobalShortcutRole role)
 
 bool SettingsCodecs::portalShortcutCleared(GlobalShortcutRole role) const
 {
-    return value(portalShortcutClearedKey(role), false).toBool();
+    return m_settings.value(portalShortcutClearedKey(role), false).toBool();
 }
 
 void SettingsCodecs::setPortalShortcutCleared(GlobalShortcutRole role, bool value)
@@ -1038,60 +693,6 @@ void SettingsCodecs::setPortalShortcutCleared(GlobalShortcutRole role, bool valu
     } else {
         m_settings.remove(portalShortcutClearedKey(role));
     }
-}
-
-UpdateChannel SettingsCodecs::updateChannel() const
-{
-    return updateChannelFromName(
-        value(SettingsKeys::UpdatesChannel, QStringLiteral("stable")).toString());
-}
-
-void SettingsCodecs::setUpdateChannel(UpdateChannel value)
-{
-    m_settings.setValue(SettingsKeys::UpdatesChannel, updateChannelName(value));
-}
-
-bool SettingsCodecs::autoCheckUpdates() const
-{
-    return value(SettingsKeys::UpdatesAutoCheck, true).toBool();
-}
-
-void SettingsCodecs::setAutoCheckUpdates(bool value)
-{
-    m_settings.setValue(SettingsKeys::UpdatesAutoCheck, value);
-}
-
-bool SettingsCodecs::autoInstallUpdates() const
-{
-    return value(SettingsKeys::UpdatesAutoInstall, false).toBool();
-}
-
-void SettingsCodecs::setAutoInstallUpdates(bool value)
-{
-    m_settings.setValue(SettingsKeys::UpdatesAutoInstall, value);
-}
-
-int SettingsCodecs::updateCheckIntervalMinutes() const
-{
-    // A hand-edited zero or negative interval would make the check timer spin.
-    return qBound(UpdateSettings::minimumCheckIntervalMinutes,
-                  value(SettingsKeys::UpdatesCheckIntervalMinutes, 30).toInt(),
-                  UpdateSettings::maximumCheckIntervalMinutes);
-}
-
-void SettingsCodecs::setUpdateCheckIntervalMinutes(int value)
-{
-    m_settings.setValue(SettingsKeys::UpdatesCheckIntervalMinutes, value);
-}
-
-QString SettingsCodecs::updateCheckIntervalUnit() const
-{
-    return value(SettingsKeys::UpdatesCheckIntervalUnit, QString()).toString();
-}
-
-void SettingsCodecs::setUpdateCheckIntervalUnit(const QString &value)
-{
-    m_settings.setValue(SettingsKeys::UpdatesCheckIntervalUnit, value);
 }
 
 namespace {
@@ -1104,7 +705,7 @@ const QString reopenMainWindowToken = QStringLiteral("settings");
 
 bool SettingsCodecs::updatesReopenMainWindow() const
 {
-    return value(SettingsKeys::UpdatesRestoreState, QString()).toString().contains(reopenMainWindowToken);
+    return m_settings.value(SettingsKeys::UpdatesRestoreState, QString()).toString().contains(reopenMainWindowToken);
 }
 
 void SettingsCodecs::setUpdatesReopenMainWindow(bool value)
@@ -1121,12 +722,12 @@ void SettingsCodecs::setUpdatesReopenMainWindow(bool value)
 
 qint64 SettingsCodecs::updatesReopenMainWindowTime() const
 {
-    return value(SettingsKeys::UpdatesRestoreStateTime, 0).toLongLong();
+    return m_settings.value(SettingsKeys::UpdatesRestoreStateTime, 0).toLongLong();
 }
 
 qint64 SettingsCodecs::updatesLastCheckTime() const
 {
-    return value(SettingsKeys::UpdatesLastCheckTime, 0).toLongLong();
+    return m_settings.value(SettingsKeys::UpdatesLastCheckTime, 0).toLongLong();
 }
 
 void SettingsCodecs::setUpdatesLastCheckTime(qint64 value)
@@ -1136,7 +737,7 @@ void SettingsCodecs::setUpdatesLastCheckTime(qint64 value)
 
 QString SettingsCodecs::updatesDismissedVersion() const
 {
-    return value(SettingsKeys::UpdatesDismissedVersion, QString()).toString();
+    return m_settings.value(SettingsKeys::UpdatesDismissedVersion, QString()).toString();
 }
 
 void SettingsCodecs::setUpdatesDismissedVersion(const QString &value)
@@ -1146,7 +747,7 @@ void SettingsCodecs::setUpdatesDismissedVersion(const QString &value)
 
 QString SettingsCodecs::updatesLastRunVersion() const
 {
-    return value(SettingsKeys::UpdatesLastRunVersion, QString()).toString();
+    return m_settings.value(SettingsKeys::UpdatesLastRunVersion, QString()).toString();
 }
 
 void SettingsCodecs::setUpdatesLastRunVersion(const QString &value)
@@ -1156,7 +757,7 @@ void SettingsCodecs::setUpdatesLastRunVersion(const QString &value)
 
 qint64 SettingsCodecs::updatesLastRunBuildNumber() const
 {
-    return value(SettingsKeys::UpdatesLastRunBuildNumber, -1).toLongLong();
+    return m_settings.value(SettingsKeys::UpdatesLastRunBuildNumber, -1).toLongLong();
 }
 
 void SettingsCodecs::setUpdatesLastRunBuildNumber(qint64 value)
@@ -1166,7 +767,7 @@ void SettingsCodecs::setUpdatesLastRunBuildNumber(qint64 value)
 
 QString SettingsCodecs::updatesPendingWhatsNewVersion() const
 {
-    return value(SettingsKeys::UpdatesPendingWhatsNewVersion, QString()).toString();
+    return m_settings.value(SettingsKeys::UpdatesPendingWhatsNewVersion, QString()).toString();
 }
 
 void SettingsCodecs::setUpdatesPendingWhatsNewVersion(const QString &value)
@@ -1174,29 +775,9 @@ void SettingsCodecs::setUpdatesPendingWhatsNewVersion(const QString &value)
     m_settings.setValue(SettingsKeys::UpdatesPendingWhatsNewVersion, value);
 }
 
-QString SettingsCodecs::openAiCliproxyAccount() const
-{
-    return value(SettingsKeys::OpenAiCliproxyAccount, QString()).toString().trimmed();
-}
-
-void SettingsCodecs::setOpenAiCliproxyAccount(const QString &value)
-{
-    m_settings.setValue(SettingsKeys::OpenAiCliproxyAccount, value.trimmed());
-}
-
-QString SettingsCodecs::anthropicCliproxyAccount() const
-{
-    return value(SettingsKeys::AnthropicCliproxyAccount, QString()).toString().trimmed();
-}
-
-void SettingsCodecs::setAnthropicCliproxyAccount(const QString &value)
-{
-    m_settings.setValue(SettingsKeys::AnthropicCliproxyAccount, value.trimmed());
-}
-
 QString SettingsCodecs::cliproxyOauthDir() const
 {
-    const QString configured = value(SettingsKeys::CliproxyOauthDir, QString()).toString().trimmed();
+    const QString configured = m_settings.value(SettingsKeys::CliproxyOauthDir, QString()).toString().trimmed();
     if (!configured.isEmpty()) {
         return configured;
     }
@@ -1220,46 +801,11 @@ QString SettingsCodecs::cliproxyOauthDir() const
     return candidates.first();
 }
 
-QString SettingsCodecs::configuredCliproxyOauthDir() const
-{
-    return value(SettingsKeys::CliproxyOauthDir, QString()).toString().trimmed();
-}
-
-void SettingsCodecs::setCliproxyOauthDir(const QString &value)
-{
-    m_settings.setValue(SettingsKeys::CliproxyOauthDir, value.trimmed());
-}
-
-QString SettingsCodecs::cliproxyBaseUrl() const
-{
-    return endpointServerBase(value(SettingsKeys::CliproxyBaseUrl, QString()).toString());
-}
-
-void SettingsCodecs::setCliproxyBaseUrl(const QString &value)
-{
-    m_settings.setValue(SettingsKeys::CliproxyBaseUrl, endpointServerBase(value));
-}
-
 QString defaultClaudeCredentialsPath()
 {
     QString configDir = qEnvironmentVariable("CLAUDE_CONFIG_DIR");
     if (configDir.isEmpty()) configDir = QDir::homePath() + QStringLiteral("/.claude");
     return QDir(configDir).filePath(QStringLiteral(".credentials.json"));
-}
-
-QString SettingsCodecs::claudeCredentialsPath() const
-{
-    return value(SettingsKeys::ClaudeCredentialsPath, defaultClaudeCredentialsPath()).toString();
-}
-
-QString SettingsCodecs::claudeEndpointBase() const
-{
-    return value(SettingsKeys::ClaudeEndpointBase, QStringLiteral("https://claude.ai")).toString();
-}
-
-QString SettingsCodecs::claudeVoicePath() const
-{
-    return value(SettingsKeys::ClaudeVoicePath, QStringLiteral("/api/ws/speech_to_text/voice_stream")).toString();
 }
 
 } // namespace speecher
