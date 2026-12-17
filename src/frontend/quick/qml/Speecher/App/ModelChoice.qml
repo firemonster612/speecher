@@ -77,7 +77,9 @@ QtObject {
         Settings.set(ModelText.orderRow(role), snapshot[role])
         if (paired) {
             Settings.set("refinementServices", snapshot.refinement)
-            Settings.set("openAiRefinementModel", snapshot.openAiModel)
+            if (!snapshot.refinement.some(e => e.service === "openai") &&
+                    snapshot.openAiModel !== Settings.values.openAiRefinementModel)
+                Settings.set("openAiRefinementModel", snapshot.openAiModel)
         }
         Toaster.show(t.restored)
     }

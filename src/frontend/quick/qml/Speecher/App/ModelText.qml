@@ -415,7 +415,9 @@ QtObject {
     // The speech service a dictation starts with when it handles both jobs,
     // or none while cleanup is off or a different model handles either job.
     // A dictation starts with the first service while it is ready or not
-    // known to be unable to run, even when a later backup is ready.
+    // known to be unable to run, even when a later backup is ready. Unlike
+    // running(), a sign-in check that could not reach the service does not
+    // rule the first out: core still tries it first.
     readonly property string astraService: {
         const first = mainSpeech ? service(mainSpeech) : null
         const startsFirst = first && ["ready", "unknown", ""].includes(first.state)
