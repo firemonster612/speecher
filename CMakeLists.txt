@@ -89,10 +89,9 @@ endif()
 # (see the end of this file); fetched third-party code never does.
 option(SPEECHER_STRICT_WARNINGS "Treat warnings in Speecher's own code as errors" ON)
 if(MSVC)
-  # CMake's default /W3 would clash with /W4 (D9025).
-  string(REGEX REPLACE "/W[0-4]" "" CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
-  string(REGEX REPLACE "/W[0-4]" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
-  set(_speecher_warnings /W4)
+  # Match GCC/Clang's -Wall -Wextra set: MSVC /W4 enables declaration-shadowing
+  # warnings (C4456-C4459) that -Wall -Wextra does not.
+  set(_speecher_warnings /W4 /wd4456 /wd4457 /wd4458 /wd4459)
   set(_speecher_werror /WX)
 else()
   set(_speecher_warnings -Wall -Wextra)
@@ -239,7 +238,7 @@ if(UNIX AND NOT APPLE)
     set(_kde_req QUIET)
   endif()
   find_package(KF6GlobalAccel ${_kde_req})
-  if(SPEECHER_WITH_LAYER_SHELL)
+  if(SPEECHER_WITH_LAYER_SHELL OR SPEECHER_RELEASE_BUILD)
     find_package(LayerShellQt ${_kde_req})
   endif()
 

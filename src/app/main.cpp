@@ -130,7 +130,8 @@ static bool unbound(FILE *stream)
 // writing the stream. freopen closes the handle the stream had, if any.
 static void reopen(FILE *stream, const char *path, const char *mode, DWORD standardHandle)
 {
-    if (std::freopen(path, mode, stream) == nullptr) {
+    FILE *reopened = nullptr;
+    if (freopen_s(&reopened, path, mode, stream) != 0 || reopened == nullptr) {
         return;
     }
     SetStdHandle(standardHandle, reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(stream))));

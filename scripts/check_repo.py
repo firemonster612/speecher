@@ -12,7 +12,7 @@ change that removes an occurrence.
 import argparse
 import hashlib
 import json
-import os
+import posixpath
 import re
 import shlex
 import subprocess
@@ -70,7 +70,7 @@ def layer_boundaries(root):
             continue
         target = m[1]
         if target.startswith("."):
-            target = os.path.relpath(os.path.normpath(os.path.join(os.path.dirname(rel), target)), "src")
+            target = posixpath.relpath(posixpath.normpath(posixpath.join(posixpath.dirname(rel), target)), "src")
         layer, dep = rel.split("/")[1], target.split("/")[0]
         if (layer == "core" and dep in CORE_MAY_NOT) or (layer in LOWER_LAYERS and dep in {"app", "frontend"}):
             yield rel, n, f"src/{layer} includes {m[1]}"
@@ -155,7 +155,8 @@ def formal_sync(root):
                 if Path(path).is_absolute() or ".." in Path(path).parts:
                     raise ValueError(f"{name}: expected a repository-relative path, got {path!r}")
                 try:
-                    actual = hashlib.sha256((root / path).read_bytes()).hexdigest()
+                    raw = (root / path).read_bytes().replace(b"\r\n", b"\n")
+                    actual = hashlib.sha256(raw).hexdigest()
                 except OSError as error:
                     yield manifest, 0, f"{name}: cannot read {path}: {error}"
                     continue

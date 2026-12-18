@@ -87,9 +87,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-        with:
-          # formal-sync-commit diffs covered files against older commits.
-          fetch-depth: 0
 
       - name: Repo lints
         run: python3 scripts/check_repo.py

@@ -141,6 +141,7 @@ NSString *const nightlyFeedUrl = @"https://firemonster612.github.io/speecher/app
 - (void)showUpdatePermissionRequest:(SPUUpdatePermissionRequest *)request
                               reply:(void (^)(SUUpdatePermissionResponse *))reply
 {
+    (void)request;
     reply([[SUUpdatePermissionResponse alloc]
         initWithAutomaticUpdateChecks:(_owner && _owner->driverWantsAutomaticChecks())
                     sendSystemProfile:NO]);
