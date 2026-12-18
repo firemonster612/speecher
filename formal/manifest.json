@@ -1,0 +1,34 @@
+{
+  "specs": [
+    {
+      "name": "TextDeliveryClipboard",
+      "spec": "TextDeliveryClipboard.tla",
+      "cfg": "TextDeliveryClipboard.cfg",
+      "covered-files": [
+        "src/output/TextDelivery.h",
+        "src/output/TextDelivery.cpp",
+        "src/output/ClipboardDelivery.h",
+        "src/output/ClipboardDelivery.cpp",
+        "src/output/QtClipboardDelivery.cpp",
+        "src/output/WlClipboardDelivery.cpp",
+        "src/output/WaylandClipboardOwner.cpp"
+      ],
+      "sync-commit": "f740622c0e166cd02c9cdd61fc67a2e8955d47f9"
+    },
+    {
+      "name": "DictationSession",
+      "spec": "DictationSession.tla",
+      "cfg": "DictationSession.cfg",
+      "covered-files": [
+        "src/dictation/DictationSession.h",
+        "src/dictation/DictationSession.cpp",
+        "src/dictation/EditReview.h",
+        "src/dictation/EditReview.cpp",
+        "src/dictation/DictationPorts.h",
+        "src/dictation/DictationSpeech.cpp",
+        "src/providers/RefinementChain.cpp"
+      ],
+      "sync-commit": "f740622c0e166cd02c9cdd61fc67a2e8955d47f9"
+    }
+  ]
+}
