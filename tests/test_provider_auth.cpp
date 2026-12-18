@@ -164,7 +164,7 @@ public:
         credential.TargetName = reinterpret_cast<LPWSTR>(target.data());
         credential.UserName = reinterpret_cast<LPWSTR>(username.data());
         credential.Persist = CRED_PERSIST_LOCAL_MACHINE;
-        credential.CredentialBlobSize = password.size() * sizeof(wchar_t);
+        credential.CredentialBlobSize = static_cast<DWORD>(password.size() * sizeof(wchar_t));
         credential.CredentialBlob = reinterpret_cast<LPBYTE>(const_cast<ushort *>(password.utf16()));
         return CredWriteW(&credential, 0);
 #endif

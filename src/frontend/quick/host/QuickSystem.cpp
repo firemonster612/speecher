@@ -479,7 +479,7 @@ void QuickSystem::fix(const QString &id)
 
 void QuickSystem::clearFailures(const QString &id)
 {
-    if (m_failures.remove(id) > 0) {
+    if (m_failures.remove(id)) {
         emit changed();
     }
 }
