@@ -250,7 +250,7 @@ private slots:
         QCOMPARE(body.mid(wav + 24, 4), QByteArray("\x80\x3e\x00\x00", 4));
         QCOMPARE(body.mid(wav + 34, 2), QByteArray("\x10\x00", 2));
         QCOMPARE(body.mid(wav + 44, pcm.size()), pcm);
-        for (const QByteArray field : {QByteArray("model\"\r\n\r\nwhisper-large-v3-turbo"),
+        for (const QByteArray &field : {QByteArray("model\"\r\n\r\nwhisper-large-v3-turbo"),
                                        QByteArray("response_format\"\r\n\r\njson"),
                                        QByteArray("language\"\r\n\r\nde"),
                                        QByteArray("stream\"\r\n\r\ntrue")}) {
@@ -903,7 +903,7 @@ private slots:
         const QByteArray headers = headersOf(server.requests.first());
         QVERIFY(headers.contains("x-api-key: endpoint-key"));
         QVERIFY(headers.contains("anthropic-version: 2023-06-01"));
-        for (const QByteArray header : {QByteArray("authorization:"), QByteArray("anthropic-beta:"),
+        for (const QByteArray &header : {QByteArray("authorization:"), QByteArray("anthropic-beta:"),
                                         QByteArray("x-app:"), QByteArray("claude-cli"),
                                         QByteArray("x-claude-code-session-id:")}) {
             QVERIFY2(!headers.contains(header), header.constData());
@@ -1311,7 +1311,7 @@ private slots:
         SettingsStore settings;
         settings.raw().clear();
         SecretStore *secrets = settings.secrets();
-        const auto restore = qScopeGuard([secrets, speech, proxy] {
+        const auto restore = qScopeGuard([secrets] {
             savedSecret(secrets, speech, {});
             savedSecret(secrets, proxy, {});
         });
@@ -1736,7 +1736,7 @@ private slots:
             keyring().refuseDeletes = true;
             QString reason;
             QObject handler;
-            connect(secrets, &SecretStore::saveFinished, &handler, [&reason, secrets, proxy, speech](SecretStore::Secret secret) {
+            connect(secrets, &SecretStore::saveFinished, &handler, [&reason, secrets](SecretStore::Secret secret) {
                 if (secret == proxy) {
                     reason = secrets->lastError();
                     secrets->saveSecret(speech, QStringLiteral("speech-key"));

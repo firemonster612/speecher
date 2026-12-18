@@ -46,8 +46,6 @@ using namespace speecher;
 
 namespace {
 
-constexpr quint64 gb = 1000ull * 1000 * 1000;
-
 // The entry with this id in a list of maps.
 QVariantMap entry(const QVariantList &list, const QString &id)
 {
@@ -57,34 +55,6 @@ QVariantMap entry(const QVariantList &list, const QString &id)
         }
     }
     return {};
-}
-
-HardwareSummary laptop()
-{
-    HardwareSummary hardware;
-    hardware.profile.accelerator = HardwareProfile::Accelerator::IntegratedGpu;
-    hardware.profile.chipName = QStringLiteral("AMD Ryzen 7 PRO 4750U with Radeon Graphics");
-    hardware.profile.systemRamBytes = 16 * gb;
-    hardware.profile.availableRamBytes = 12 * gb;
-    hardware.cpuThreads = 16;
-    LocalSpeechEngine::Device card;
-    card.id = QStringLiteral("0000:04:00.0");
-    card.kind = QStringLiteral("vulkan");
-    card.description = QStringLiteral("AMD Radeon Graphics");
-    card.type = LocalSpeechEngine::Device::Type::IntegratedGpu;
-    hardware.gpus = {card};
-    return hardware;
-}
-
-// A desktop whose graphics card runs the suggested cleanup model.
-HardwareSummary desktop()
-{
-    HardwareSummary hardware = laptop();
-    hardware.profile.accelerator = HardwareProfile::Accelerator::DedicatedGpu;
-    hardware.profile.gpuMemoryBytes = 12 * gb;
-    hardware.gpus.first().description = QStringLiteral("NVIDIA GeForce RTX 3060");
-    hardware.gpus.first().type = LocalSpeechEngine::Device::Type::Gpu;
-    return hardware;
 }
 
 // Answers one request on server with a JSON body.

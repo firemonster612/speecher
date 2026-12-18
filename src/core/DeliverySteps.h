@@ -68,7 +68,7 @@ struct DeliverySteps {
 // page's steps and the usual paste keys.
 struct PastingChoice {
     std::optional<DeliverySteps> steps;
-    std::optional<PasteKeyCombo> keys;
+    std::optional<PasteKeyCombo> keys{};
 
     bool operator==(const PastingChoice &other) const = default;
     bool isSet() const { return steps || keys; }

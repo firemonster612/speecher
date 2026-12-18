@@ -77,7 +77,8 @@ EditRefusal check(VocabularyEntry &entry, qsizetype self, const AppSettings &set
             return EditRefusal::Incomplete;
         }
     }
-    if (entry.isReplacement() && !BindingProcessor::validateRules({{entry.term, entry.replacement}}).ok()) {
+    const QList<BindingRule> rule{{entry.term, entry.replacement}};
+    if (entry.isReplacement() && !BindingProcessor::validateRules(rule).ok()) {
         return EditRefusal::Blank;
     }
     // A limit to a removed App the entry has already stays (keepVocabularyLimitsOf).

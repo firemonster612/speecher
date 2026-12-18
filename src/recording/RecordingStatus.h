@@ -22,7 +22,7 @@ struct RecordingStreamStatus {
     QString speaker;
     State state = State::Recording;
     // Why the stream stopped or is reconnecting.
-    QString problem;
+    QString problem{};
     // Audio dropped while the stream was down, oldest first, past what a
     // recording keeps for it.
     qint64 lostAudioMs = 0;
@@ -42,20 +42,20 @@ struct RecordingStatus {
     // Lines that could not be written to the file, and why the first could
     // not. Nothing clears them while the recording runs.
     int unwrittenLines = 0;
-    QString writeError;
+    QString writeError{};
     // Why the microphone's audio keeps what the speakers play: Speecher's
     // echo canceller could not start, or the microphone the system was asked
     // to cancel echo in records without it. Empty when echo is cancelled or
     // nothing asked for it.
-    QString echoCancellationWarning;
+    QString echoCancellationWarning{};
     // The name it was started with, or empty.
-    QString title;
+    QString title{};
     // Its History Entry, or 0 before History has it.
     qint64 historyId = 0;
     // The stopped recording's audio file, while Keep the call's audio was on,
     // or why it couldn't be saved.
-    QString audioPath;
-    QString audioError;
+    QString audioPath{};
+    QString audioError{};
     // Stop after silence ended it.
     bool stoppedAfterSilence = false;
 };

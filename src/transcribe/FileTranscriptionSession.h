@@ -39,7 +39,7 @@ enum class TranscriptDestination {
 // RunOverrides.
 struct TranscribeOptions {
     TranscriptDestination destination = TranscriptDestination::BesideInput;
-    QString folder;
+    QString folder{};
 };
 
 struct TranscribeFileResult {

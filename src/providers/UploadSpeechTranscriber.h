@@ -21,7 +21,7 @@ struct SpeechUpload {
     QNetworkRequest request;
     QHttpMultiPart *parts = nullptr;
     QByteArray body;
-    QString refusal;
+    QString refusal{};
 };
 
 // The message in a server's error answer: OpenAI's error.message or error,

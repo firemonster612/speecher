@@ -1354,7 +1354,7 @@ private slots:
     {
         ProviderRegistry registry;
         std::map<QString, FakeSpeechTranscriber *> speech;
-        for (const QString id : {QStringLiteral("claude"), QStringLiteral("codex")}) {
+        for (const QString &id : {QStringLiteral("claude"), QStringLiteral("codex")}) {
             registerFakeSpeechProvider(registry, &speech[id], id);
             registry.speechProvider(id);
         }

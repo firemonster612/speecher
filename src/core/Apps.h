@@ -46,19 +46,19 @@ struct AppEntry {
     // As the picker showed it.
     QString name;
     // An icon key from InstalledApps; empty draws the name's initial.
-    QString icon;
+    QString icon{};
     // Any one matching is enough.
     QList<AppMatch> matches;
     // Unset: the built-in catalog and the terminal and AI coding detection
     // decide (Automatic).
-    std::optional<QString> type;
-    std::optional<QString> writingProfile;
+    std::optional<QString> type{};
+    std::optional<QString> writingProfile{};
     // Its own steps and paste keys; each part unset follows Terminals' for
     // anything running in a terminal, then its App Type's.
-    PastingChoice pasting;
+    PastingChoice pasting{};
     // What History keeps of its dictations: Stats or Nothing, which can only
     // lower What Speecher Keeps. Unset follows its App Type.
-    std::optional<HistoryKeep> history;
+    std::optional<HistoryKeep> history{};
     // Its type doesn't stop the built-in catalog choosing its profile. Only
     // migration sets it, for an older recognition rule that set only a type,
     // which left the profile to the catalog; an App the person types picks
@@ -73,14 +73,14 @@ struct AppEntry {
 struct AppTypeSettings {
     QString id;
     // Custom types have a name; built-in names belong to the UI.
-    QString name;
+    QString name{};
     // Unset: Other apps' profile (for Other apps itself, the Other profile).
-    std::optional<QString> writingProfile;
+    std::optional<QString> writingProfile{};
     // Each part unset: the Pasting page's steps, and the usual paste keys.
-    PastingChoice pasting;
+    PastingChoice pasting{};
     // As AppEntry::history. Unset: Other apps' (for Other apps itself, What
     // Speecher Keeps).
-    std::optional<HistoryKeep> history;
+    std::optional<HistoryKeep> history{};
 
     bool operator==(const AppTypeSettings &other) const = default;
 };

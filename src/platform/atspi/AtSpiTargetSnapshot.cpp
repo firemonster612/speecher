@@ -145,7 +145,7 @@ AccessibleIdentity identityForBusName(
                                       &value,
                                       DBUS_TYPE_INVALID)
                 && value > 0) {
-                identity = value == getpid()
+                identity = value == static_cast<dbus_uint32_t>(getpid())
                     ? AccessibleIdentity::Self
                     : AccessibleIdentity::Foreign;
             }

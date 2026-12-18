@@ -20,7 +20,7 @@ struct EditRun {
     };
     Kind kind = Kind::Kept;
     QString text;
-    QString trailing;
+    QString trailing{};
 
     bool operator==(const EditRun &other) const = default;
 };
@@ -31,7 +31,7 @@ struct EditRun {
 struct ReviewKeys {
     QString keep;
     QString replace;
-    QString followUp;
+    QString followUp{};
 
     bool operator==(const ReviewKeys &other) const = default;
 };

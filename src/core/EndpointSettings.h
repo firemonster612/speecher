@@ -26,9 +26,9 @@ bool usesProxyKey(const RefinementSettings &refinement, const AccountSettings &a
 // Only engaged fields are user edits. The key is saved apart, through
 // Accounts.
 struct RefinementEndpointEdit {
-    std::optional<QString> format;
-    std::optional<QString> baseUrl;
-    std::optional<QString> model;
+    std::optional<QString> format{};
+    std::optional<QString> baseUrl{};
+    std::optional<QString> model{};
 };
 void editRefinementEndpoint(AppSettings &settings, const RefinementEndpointEdit &edit);
 // Points the refinement server at the CLI Proxy API server the sign-in

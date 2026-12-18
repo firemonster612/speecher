@@ -6,6 +6,7 @@
 
 #include "core/AppEdits.h"
 #include "core/SettingsStore.h"
+#include "core/history/HistoryPolicy.h"
 #include "core/settings/AppsMigration.h"
 #include "core/settings/AppsSettingsCodec.h"
 #include "core/settings/SettingsKeys.h"
@@ -15,6 +16,9 @@
 #include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
+
+#include <algorithm>
+#include <random>
 
 using namespace speecher;
 using namespace speecher::test;
@@ -206,6 +210,76 @@ class AppsTests : public QObject {
     Q_OBJECT
 
 private slots:
+    void propertyAppResolutionInvariants()
+    {
+        const auto seed = qEnvironmentVariable("SPEECHER_PROP_SEED", QStringLiteral("0x5AEEC4E1")).toULongLong(nullptr, 0);
+        std::mt19937_64 random(seed);
+        const auto flip = [&] { return random() % 2 != 0; };
+        const auto steps = [&] {
+            const auto mask = 1 + random() % 7;
+            return DeliverySteps{bool(mask & 1), bool(mask & 2), bool(mask & 4)};
+        };
+        const auto configure = [&](auto &entry) {
+            if (flip()) entry.history = flip() ? HistoryKeep::Nothing : HistoryKeep::Stats;
+            if (flip()) entry.pasting.steps = steps();
+            if (flip()) entry.writingProfile = flip() ? WritingProfile::Work : WritingProfile::Personal;
+        };
+        for (int i = 0; i < 500; ++i) {
+            const auto context = QStringLiteral("SPEECHER_PROP_SEED=%1 iteration=%2").arg(seed).arg(i);
+            const bool terminal = flip();
+            Target focus = target(terminal ? "konsole" : "t3code", "", "", "Project Inbox");
+            focus.secure = flip();
+            focus.terminalHost = terminal;
+            focus.aiCodingToolActive = terminal && random() % 5 != 0;
+            const auto detected = terminal && !focus.aiCodingToolActive ? AppCategory::Terminal : AppCategory::AiCoding;
+            AppsSettings apps;
+            AppTypeSettings custom;
+            custom.id = QStringLiteral("custom_projects");
+            custom.name = QStringLiteral("Projects");
+            apps.types.insert(apps.types.size() - 1, custom);
+            for (auto &type : apps.types) configure(type);
+            AppEntry title = idApp(QStringLiteral("Inbox"));
+            title.matches = {{AppMatchKind::WindowTitle, title.name}};
+            title.type = flip() ? custom.id : appCategoryName(AppCategory::Email);
+            configure(title);
+            AppEntry app = idApp(focus.applicationId);
+            if (flip()) app.type = flip() ? custom.id : appCategoryName(AppCategory::Office);
+            configure(app);
+            if (flip()) app.pasting.keys = flip() ? PasteKeyCombo::Standard : PasteKeyCombo::WithShift;
+            apps.apps = {title, app};
+
+            const auto resolved = resolveApp(focus, apps);
+            const auto inherited = inheritedFor(app, focus, apps);
+            const auto typeId = app.type.value_or(appCategoryName(detected));
+            QVERIFY2(resolved.type == typeId && inherited.type == appCategoryName(detected), qPrintable(context));
+            QVERIFY2(inherited.category == detected, qPrintable(context));
+            const auto type = appTypeSettings(apps, typeId);
+            const auto other = appTypeSettings(apps, AppCategory::General);
+            const auto history = type.history ? type.history : other.history;
+            QVERIFY2(inherited.history == (title.history ? title.history : history), qPrintable(context));
+            QVERIFY2(resolved.history == (app.history ? app.history : inherited.history), qPrintable(context));
+            HistorySettings global;
+            global.keeps = static_cast<HistoryKeep>(random() % 4);
+            const auto limit = std::min(global.keeps, resolved.history.value_or(HistoryKeep::Audio));
+            const auto kept = historyKeep(global, resolved, focus);
+            QVERIFY2(kept == (focus.secure ? std::min(limit, HistoryKeep::Stats) : limit), qPrintable(context));
+
+            const auto profile = type.writingProfile.value_or(other.writingProfile.value_or(WritingProfile::Other));
+            QVERIFY2(inherited.writingProfile == title.writingProfile.value_or(profile), qPrintable(context));
+            QVERIFY2(resolved.writingProfile == app.writingProfile.value_or(inherited.writingProfile), qPrintable(context));
+            const auto terminalSteps = appTypeSettings(apps, AppCategory::Terminal).pasting.steps;
+            const auto wider = terminal && terminalSteps ? terminalSteps : type.pasting.steps;
+            QVERIFY2(inherited.pasting.steps == (title.pasting.steps ? title.pasting.steps : wider), qPrintable(context));
+            const auto keys = terminal && shiftKeysDiffer ? PasteKeyCombo::WithShift : PasteKeyCombo::Standard;
+            QVERIFY2(inherited.pasting.keys.value_or(PasteKeyCombo::Standard) == keys, qPrintable(context));
+            const auto page = steps();
+            const auto plan = deliveryPlan(page, resolved.pasting);
+            QVERIFY2(plan.steps.any(), qPrintable(context));
+            QVERIFY2(plan.steps == app.pasting.steps.value_or(inherited.pasting.steps.value_or(page)), qPrintable(context));
+            QVERIFY2(plan.keys == app.pasting.keys.value_or(keys), qPrintable(context));
+        }
+    }
+
     // Every real target resolves as the three old matchers resolved it, with
     // the default settings and with old custom settings migrated.
     void realTargetsResolveAsBefore_data()
@@ -213,7 +287,7 @@ private slots:
         QTest::addColumn<QString>("scenario");
         QTest::addColumn<Target>("target");
         QTest::addColumn<QString>("expected");
-        for (const QString scenario : {QStringLiteral("defaults"), QStringLiteral("custom")}) {
+        for (const QString &scenario : {QStringLiteral("defaults"), QStringLiteral("custom")}) {
             for (const auto &[name, target] : realTargets()) {
                 QString expected = oldAnswers().value(scenario + u' ' + name);
                 // The answers were captured where terminals' keys differ; on

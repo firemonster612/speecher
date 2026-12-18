@@ -488,7 +488,7 @@ int runLiveSession(const LiveOptions &options, GptLiveSession &session, const QS
             lines << "(the user talked over the assistant " << event.audioMs << " ms into its turn)\n" << std::flush;
         }
     };
-    QObject::connect(&session, &GptLiveSession::event, &loop, [&](const GptLiveEvent &event) {
+    QObject::connect(&session, &GptLiveSession::received, &loop, [&](const GptLiveEvent &event) {
         handle(event);
         if (const std::optional<GptLiveEvent> interrupted = turns.take(event)) {
             handle(*interrupted);

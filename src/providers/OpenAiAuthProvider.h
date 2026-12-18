@@ -16,12 +16,12 @@ enum class ChatGptSignIn;
 
 struct OpenAiAuth {
     bool ok = false;
-    QString bearerToken;
-    QString status;
-    QString organization;
-    QString project;
-    QString endpointBase;
-    QString accountId;
+    QString bearerToken{};
+    QString status{};
+    QString organization{};
+    QString project{};
+    QString endpointBase{};
+    QString accountId{};
     bool chatgptBackend = false;
     // Why there is no usable credential: a missing or expired sign-in unless
     // a refresh said otherwise.

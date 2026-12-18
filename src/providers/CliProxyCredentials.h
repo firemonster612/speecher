@@ -15,7 +15,7 @@ struct CliProxyAccount {
     bool expired = false;
     // Why load() refuses the file other than for its expiry (disabled, no
     // access token, an expiry it can't read), or nothing.
-    QString problem;
+    QString problem{};
     // A chosen account whose file is gone; see ProviderSignIn::accounts.
     bool missing = false;
     bool operator==(const CliProxyAccount &) const = default;
@@ -30,7 +30,7 @@ struct CliProxyCredentialResult {
     ProviderFailureKind kind = ProviderFailureKind::Unavailable;
     int httpStatus = 0;
     // When the account's token runs out, once its file was read.
-    QDateTime expiresAt;
+    QDateTime expiresAt{};
 };
 
 struct OauthRefreshResult {

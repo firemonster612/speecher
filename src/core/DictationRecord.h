@@ -18,15 +18,15 @@ struct DictationRecord {
     QString profile = WritingProfile::Other;
     // A custom profile's name when the record was made, so it still reads
     // after the profile is deleted. Empty for a built-in.
-    QString profileName;
+    QString profileName{};
     // The providers that ran, by id, in the order they ran: more than one
     // when a fallback stood in. Empty in records from before they were kept.
-    QStringList speechProviders;
-    QStringList refinementProviders;
+    QStringList speechProviders{};
+    QStringList refinementProviders{};
     // The app's ID as an App's Id match compares it (Target::applicationId),
     // for the app picker's Recently dictated into (SeenApps). History keeps it
     // only with the text.
-    QString applicationId;
+    QString applicationId{};
 };
 
 // Words as a reader counts them: word-boundary segments that contain a letter

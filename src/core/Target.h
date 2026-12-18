@@ -48,25 +48,25 @@ QString writingProfileFromName(const QString &name);
 struct WritingProfileSettings {
     QString profile = WritingProfile::Other;
     // Empty follows the default Cleanup Level.
-    QString cleanupStrength;
+    QString cleanupStrength{};
     QString tone = QStringLiteral("none");
     // The rules this profile switched away from their default, by rule id,
     // built-in rules and the user's alike (see ruleOn). Switching never stores
     // an entry equal to the default; one comes to equal it when its rule's "On
     // in every profile" changes, and keeps this profile's choice if that
     // changes back.
-    QMap<QString, bool> rules;
+    QMap<QString, bool> rules{};
     // A custom profile's name. A built-in is called by its label.
-    QString name;
+    QString name{};
     // The language refinement writes in, by name, such as "Spanish". Empty
     // writes in the language that was spoken.
-    QString outputLanguage;
+    QString outputLanguage{};
     // The speech and refinement service this profile tries first, ahead of
     // its job's Service Order on Models, with the model it asks of it;
     // nullopt follows the order. An empty model
     // is the order's entry's (see planDictation).
-    std::optional<ServiceChoice> speechFirst;
-    std::optional<ServiceChoice> refinementFirst;
+    std::optional<ServiceChoice> speechFirst{};
+    std::optional<ServiceChoice> refinementFirst{};
 
     bool operator==(const WritingProfileSettings &other) const = default;
 };
@@ -100,7 +100,7 @@ struct RefinementRule {
     QString id;
     // Required, and unique among the user's rules.
     QString name;
-    QString instruction;
+    QString instruction{};
     // On unless a profile turns it off; otherwise off unless one turns it on.
     bool everyProfile = false;
 
@@ -120,17 +120,17 @@ inline constexpr int nearbyTextChars = 240;
 
 struct Target {
     QString applicationId;
-    QString applicationName;
-    QString processName;
-    QString windowTitle;
-    QString documentUrl;
-    QString controlName;
-    QString role;
-    QString toolkit;
-    QString nearbyTextBefore;
-    QString nearbyTextAfter;
-    QString selectedText;
-    QString fingerprint;
+    QString applicationName{};
+    QString processName{};
+    QString windowTitle{};
+    QString documentUrl{};
+    QString controlName{};
+    QString role{};
+    QString toolkit{};
+    QString nearbyTextBefore{};
+    QString nearbyTextAfter{};
+    QString selectedText{};
+    QString fingerprint{};
     qint64 processId = 0;
     int caretOffset = -1;
     int selectionStart = -1;
@@ -154,7 +154,7 @@ struct Target {
     bool compositorActive = false;
     // The compositor's own handle for that window, when it has one. It is what
     // tells one window of a program from another, and survives a retitle.
-    QString compositorWindowId;
+    QString compositorWindowId{};
 
     bool hasIdentity() const;
     bool hasSelection() const;

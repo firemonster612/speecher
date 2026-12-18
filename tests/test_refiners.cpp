@@ -605,7 +605,7 @@ private slots:
         QTest::addColumn<QByteArray>("terminal");
         QTest::addColumn<QString>("detail");
         QTest::addColumn<ProviderFailureKind>("kind");
-        for (const QByteArray reason : {QByteArray("max_tokens"), QByteArray("refusal"), QByteArray("tool_use")}) {
+        for (const QByteArray &reason : {QByteArray("max_tokens"), QByteArray("refusal"), QByteArray("tool_use")}) {
             QTest::newRow(reason.constData()) << true
                 << QByteArray("event: message_delta\ndata: {\"delta\":{\"stop_reason\":\"") + reason + "\"}}\n\nevent: message_stop\ndata: {}\n\n"
                 << QString::fromLatin1(reason) << ProviderFailureKind::InvalidResult;

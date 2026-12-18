@@ -501,7 +501,7 @@ private slots:
                               QTRY_COMPARE(navigation->pendingRow(), QString());
                           }});
         }
-        for (const QString query : {QStringLiteral("shortcut"), QStringLiteral("api key"), QStringLiteral("paste"), QStringLiteral("refinement"),
+        for (const QString &query : {QStringLiteral("shortcut"), QStringLiteral("api key"), QStringLiteral("paste"), QStringLiteral("refinement"),
                                     QStringLiteral("app type"), QStringLiteral("quarterly deck"), QStringLiteral("zzz no match")}) {
             steps.append({QStringLiteral("search ") + query, [search, query] {
                               QMetaObject::invokeMethod(search, "open");

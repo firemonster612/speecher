@@ -192,19 +192,19 @@ struct VocabularyEntry {
     int frequency = 0;
     qint64 lastUsedMs = 0;
     // What the term means and when it applies, for refinement. Empty for none.
-    QString context;
+    QString context{};
     // The Writing Profiles it is limited to, by id. Empty for every one.
-    QStringList profiles;
+    QStringList profiles{};
     // A spelling sent to the speech service as a hint. Refinement uses every
     // spelling either way.
     bool keyTerm = true;
     // The text written in place of the phrase. Empty for a spelling.
-    QString replacement;
+    QString replacement{};
     // The apps it is limited to: an App's id ("app:…"), or the application id
     // a Learned Correction was learned in. Empty for every app.
-    QStringList apps;
+    QStringList apps{};
     // Stable across edits, so the list can find an entry whose text changed.
-    QString id;
+    QString id{};
     // Off, it applies nowhere and stays listed.
     bool enabled = true;
     // What a Learned Correction was learned from: how sure the edit made
@@ -281,7 +281,7 @@ struct LocalRunsOn {
     // the backend's own choice. One card can appear under two backends. With
     // "auto", the card decides the backend: a card chosen before Runs on had
     // backends is kept that way.
-    QString deviceId;
+    QString deviceId{};
 
     bool operator==(const LocalRunsOn &other) const = default;
 };
@@ -346,7 +346,7 @@ struct ServerSettings {
     QString format = QStringLiteral("openai");
     // Refinement without one sends the CLI Proxy key while on the proxy's
     // server (refinementEndpointKey).
-    QString apiKey;
+    QString apiKey{};
 
     bool operator==(const ServerSettings &other) const = default;
 };
@@ -362,18 +362,18 @@ struct SpeechSettings {
     // The Spoken Language the first service listens for: a language code,
     // or kAutomaticSpokenLanguage.
     QString language = QStringLiteral("en");
-    QStringList vocabulary;
-    QString claudeEndpointBase;
-    QString claudeVoicePath;
-    LocalSpeechSettings local;
-    ServerSettings server;
+    QStringList vocabulary{};
+    QString claudeEndpointBase{};
+    QString claudeVoicePath{};
+    LocalSpeechSettings local{};
+    ServerSettings server{};
     // By cloud speech service id (CloudSpeechServices.h): the origin the
     // person set for it, in place of the service's own. Only where set.
-    QMap<QString, QString> cloudAddresses;
+    QMap<QString, QString> cloudAddresses{};
     // By cloud speech service id, its key, as the snapshot read the secret
     // that holds them all (SecretStore::Secret::CloudSpeechKeys). Never in
     // the settings file; Accounts saves them.
-    QMap<QString, QString> cloudKeys;
+    QMap<QString, QString> cloudKeys{};
 
     bool operator==(const SpeechSettings &other) const = default;
 };

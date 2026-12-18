@@ -721,7 +721,7 @@ private slots:
         SettingsStore settings;
         settings.raw().clear();
         SecretStore *secrets = settings.secrets();
-        const auto restore = qScopeGuard([secrets, keys] { savedSecret(secrets, keys, {}); });
+        const auto restore = qScopeGuard([secrets] { savedSecret(secrets, keys, {}); });
 
         QVERIFY(storedAfter(secrets, keys, [&] { secrets->saveCloudSpeechKey(QStringLiteral("groq"), QStringLiteral(" gsk_1 ")); }));
         // Asked for at once, the second keeps the first waiting its turn.
@@ -750,7 +750,7 @@ private slots:
         SettingsStore settings;
         settings.raw().clear();
         SecretStore *secrets = settings.secrets();
-        const auto restore = qScopeGuard([secrets, keys] {
+        const auto restore = qScopeGuard([secrets] {
             savedSecret(secrets, keys, {});
         });
         QVERIFY(storedAfter(secrets, keys, [&] { secrets->saveCloudSpeechKey(QStringLiteral("groq"), QStringLiteral("gsk_1")); }));

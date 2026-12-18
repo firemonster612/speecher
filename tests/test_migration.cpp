@@ -893,12 +893,12 @@ private:
         QCOMPARE(settings.apps.apps.size(), 2);
         QCOMPARE(withoutId(settings.apps.apps[0]),
                  (AppEntry{{}, QStringLiteral("Kate"), {}, {{AppMatchKind::Id, QStringLiteral("org.kde.kate")}},
-                           std::nullopt, customProfile, std::nullopt}));
+                           std::nullopt, customProfile}));
         QCOMPARE(withoutId(settings.apps.apps[1]),
                  (AppEntry{{}, QStringLiteral("Obsidian"), {},
                            {{AppMatchKind::Name, QStringLiteral("obsidian")},
                             {AppMatchKind::WindowTitle, QStringLiteral("obsidian")}},
-                           std::nullopt, customProfile, std::nullopt}));
+                           std::nullopt, customProfile}));
 
         QCOMPARE(settings.speech.services.main(), QStringLiteral("local"));
         QCOMPARE(settings.speech.services.order.mid(1), QStringList{QStringLiteral("codex")});

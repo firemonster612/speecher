@@ -22,7 +22,7 @@ enum class CliPaths { None, Files, Folders };
 struct CliValues {
     QStringList words;
     // One of the kCompletion lists, read from speecher while completing.
-    QString listed;
+    QString listed{};
     CliPaths paths = CliPaths::None;
 };
 
@@ -40,9 +40,9 @@ using CliOptions = QMap<QString, CliOption>;
 struct CliCommand {
     // "record start" for a subcommand, empty for speecher with no command.
     QString name;
-    QStringList options;
+    QStringList options{};
     // Its plain arguments, as a completion offers them.
-    CliValues arguments;
+    CliValues arguments{};
 };
 
 enum class LaunchMode {
@@ -74,11 +74,11 @@ struct CommandLineDecision {
     IpcCommand ipcCommand = IpcCommand::Status;
     // RunCli's addVocabulary: the terms to save. record start: --vocab-file's
     // terms, for that recording only.
-    QStringList vocabularyTerms;
+    QStringList vocabularyTerms{};
     // Every per-run flag: toggle's, start's and a daemon's
     // --start-listening's --format, --profile and --language, and the
     // choices transcribe and listen take.
-    RunOverrides overrides;
+    RunOverrides overrides{};
     bool startListening = false;
     bool showSettings = false;
     bool showSetup = false;
@@ -86,23 +86,23 @@ struct CommandLineDecision {
     // `speecher transcribe <files...>` or bare audio file arguments (what a
     // file manager's "Open with" passes). TranscribeHeadless: the files to
     // transcribe.
-    QStringList transcribeFiles;
+    QStringList transcribeFiles{};
     // TranscribeHeadless and ListenHeadless: where the transcripts go.
-    HeadlessTranscribeOptions headless;
+    HeadlessTranscribeOptions headless{};
     // ListenHeadless: stop after this long without speech once there was some.
-    std::optional<int> untilSilenceMs;
+    std::optional<int> untilSilenceMs{};
     // LiveHeadless: what to talk with and where to put the conversation.
-    LiveOptions live;
+    LiveOptions live{};
     // ListProviders: a JSON array instead of a table. RunCli's record status
     // and status: one JSON object, and status --watch one a line.
     bool json = false;
     // RunCli's record start: the absolute path of --to, or empty for the
     // default file, and --mic-only.
-    QString recordPath;
-    QString recordTitle;
+    QString recordPath{};
+    QString recordTitle{};
     bool recordMicrophoneOnly = false;
     // RunCli's history: what to search for.
-    HistorySearch historySearch;
+    HistorySearch historySearch{};
 };
 
 // Decides what the process is for, before any GUI type is constructed, so that

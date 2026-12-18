@@ -35,7 +35,7 @@ struct DeliveryResult {
     bool ok = false;
     DeliveryReceipt receipt = DeliveryReceipt::None;
     bool formatDowngraded = false;
-    QString message;
+    QString message{};
 };
 
 struct AudioInputDeviceInfo {

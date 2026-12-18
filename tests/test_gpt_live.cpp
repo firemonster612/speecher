@@ -112,7 +112,7 @@ public:
                 emit closed();
                 return;
             }
-            emit event(made(GptLiveEvent::Kind::SessionStarted));
+            emit received(made(GptLiveEvent::Kind::SessionStarted));
         });
     }
     void sendAudio(const QByteArray &pcm16k) override
@@ -122,7 +122,7 @@ public:
             answered = true;
             for (qsizetype index = 0; index < script.size(); ++index) {
                 QTimer::singleShot(int(index * eventGapMs), this, [this, scripted = script.at(index)] {
-                    emit event(scripted);
+                    emit received(scripted);
                     // The server ending the session closes the sideband.
                     if (scripted.kind == GptLiveEvent::Kind::SessionClosed) {
                         emit closed();
@@ -139,7 +139,7 @@ public:
         ++closeCalls;
         QTimer::singleShot(0, this, [this] {
             if (sayGoodbye) {
-                emit event(made(GptLiveEvent::Kind::SessionClosed, QStringLiteral("client_request")));
+                emit received(made(GptLiveEvent::Kind::SessionClosed, QStringLiteral("client_request")));
             }
             emit closed();
         });
@@ -701,7 +701,7 @@ private slots:
         auto pending = std::make_shared<QByteArray>(commands);
         auto ended = std::make_shared<bool>(false);
         // The host's pipe: its commands, then session.end once the script ran.
-        const LiveInputReader in = [pending, ended, &session](char *buffer, qint64 size) -> qint64 {
+        const LiveInputReader in = [pending, ended](char *buffer, qint64 size) -> qint64 {
             while (pending->isEmpty()) {
                 if (std::exchange(*ended, true)) {
                     return 0;

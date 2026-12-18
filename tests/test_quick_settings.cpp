@@ -42,22 +42,6 @@ std::unique_ptr<QObject> schemaRow(QQmlEngine &engine, const char *rowId)
     return row;
 }
 
-// The items drawn under root of one type, a QML one such as "ChoiceCard" or
-// a C++ class such as "QQuickText", in tree order. Walks the visual tree, since a Repeater's items are not
-// root's QObject children.
-QList<QQuickItem *> itemsOfType(QQuickItem *root, const char *type)
-{
-    const QByteArray prefix = QByteArray(type) + '_';
-    QList<QQuickItem *> found;
-    for (QQuickItem *item : root->childItems()) {
-        if (QByteArray(item->metaObject()->className()).startsWith(prefix) || item->inherits(type)) {
-            found.append(item);
-        }
-        found.append(itemsOfType(item, type));
-    }
-    return found;
-}
-
 } // namespace
 
 // The UI's Settings singleton: values by schema row id, saved through the

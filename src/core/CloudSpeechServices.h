@@ -55,15 +55,15 @@ struct CloudSpeechService {
     QString id;
     QString label;
     // Its company's mark in the UI's brands.js, where that isn't the id.
-    QString mark;
+    QString mark{};
     // What else people call it, for search: its company, its models.
     QString searchWords;
     CloudRequestStyle style = CloudRequestStyle::Multipart;
     // The service's origin. Empty where the person's own resource names the
     // host (Azure), so it needs an address (needsAddress).
-    QString baseUrl;
+    QString baseUrl{};
     // What the person's address looks like, for a service that needs one.
-    QString addressExample;
+    QString addressExample{};
     // The request's path on the origin, with any query it always sends.
     QString path;
     // The key's header and what goes before the key in it.
@@ -71,12 +71,12 @@ struct CloudSpeechService {
     QString authPrefix = QStringLiteral("Bearer ");
     // The models offered until a check lists the service's own, the default
     // first. Empty for a service with no model to choose.
-    QList<CloudModel> models;
+    QList<CloudModel> models{};
     // Where the model goes: a form field, a query parameter or a dotted JSON
     // path; empty for a service that takes none.
-    QString modelField;
+    QString modelField{};
     // Put before the model id, "models/" for Gemini.
-    QString modelPrefix;
+    QString modelPrefix{};
     // Where the language code goes, as modelField; empty sends none.
     QString languageField;
     // The code goes as a one-element JSON array.
@@ -87,27 +87,27 @@ struct CloudSpeechService {
     // What Automatic sends, where the service needs a value for it, and
     // where: a field, parameter or path as languageField. Empty leaves the
     // language out.
-    QString automaticField;
-    QString automaticValue;
+    QString automaticField{};
+    QString automaticValue{};
     // The codes the service listens for, without Automatic; empty takes any.
-    QStringList languages;
+    QStringList languages{};
     // Whether it detects the language itself, so Automatic is offered.
     bool detectsLanguage = true;
     CloudVocabulary vocabulary = CloudVocabulary::None;
     // Terms: the repeated field, query parameter or JSON path.
-    QString vocabularyField;
+    QString vocabularyField{};
     // Terms as JSON objects with the term under this key, as Speechmatics
     // takes them; empty for plain strings.
-    QString vocabularyObjectKey;
+    QString vocabularyObjectKey{};
     int maxTerms = 100;
     // Longer terms are left out; 0 for no limit.
     int maxTermChars = 0;
     int maxTermWords = 0;
     // Characters a term may not hold: one is left out.
-    QString forbiddenTermChars;
+    QString forbiddenTermChars{};
     // The form field that takes text before the audio, the end of what was
     // heard so far in a Recording, and the terms for Prompt; empty for none.
-    QString promptField;
+    QString promptField{};
     // Multipart: the audio's field, and whether it goes after every other
     // field rather than first.
     QString fileField = QStringLiteral("file");
@@ -115,9 +115,9 @@ struct CloudSpeechService {
     // AudioWithConfig: the config part's name and content type (empty for
     // none), and the JSON it starts from. Base64Json: the body it starts
     // from, with the audio part at the front of `input`.
-    QString configPart;
-    QString configContentType;
-    QJsonObject configTemplate;
+    QString configPart{};
+    QString configContentType{};
+    QJsonObject configTemplate{};
     // The largest request the service takes, in bytes; a longer dictation is
     // refused before it is sent. 0 for none known.
     qsizetype maxRequestBytes = 0;
@@ -131,19 +131,19 @@ struct CloudSpeechService {
     QString textPath = QStringLiteral("text");
     // Test connection: a GET on the origin that needs the key and costs no
     // audio. Empty for a service with none, which is sent a short silence.
-    QString checkPath;
+    QString checkPath{};
     // A GET listing the service's models, the same as checkPath or another
     // path; empty where the service lists none for speech.
-    QString modelsPath;
+    QString modelsPath{};
     // A listed model is offered when its id holds one of these: the models
     // the fields above reach. One that only streams (realtime, live) never
     // is, as it takes no file.
-    QStringList modelsFilter;
+    QStringList modelsFilter{};
     // Where a person makes a key.
     QString keyUrl;
     // Artificial Analysis' word error rate for the default model, where it
     // gives one.
-    std::optional<double> wordErrorRate;
+    std::optional<double> wordErrorRate{};
 
     bool needsAddress() const { return baseUrl.isEmpty(); }
     QString markName() const { return mark.isEmpty() ? id : mark; }

@@ -184,7 +184,7 @@ struct DeliveryStepState {
     bool on = false;
     bool ready = false;
     QStringList needs;
-    QStringList waiting;
+    QStringList waiting{};
 };
 
 namespace {

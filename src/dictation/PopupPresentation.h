@@ -49,7 +49,7 @@ enum class ErrorFix {
 struct PopupErrorAction {
     ErrorFix fix = ErrorFix::None;
     // The settings page to open, for SettingsPage.
-    QString pageId;
+    QString pageId{};
 };
 // The fix for a speech service that cannot start or a sign-in that was
 // turned down: each is set up on Models.

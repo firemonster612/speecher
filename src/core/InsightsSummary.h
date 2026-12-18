@@ -33,7 +33,7 @@ struct AppShare {
     int otherApps = 0;
     // The Writing Profile name of the app's latest dictation (see
     // dictationProfileName); empty on the fold.
-    QString profileName;
+    QString profileName{};
     qint64 words = 0;
     int percent = 0;
 };
@@ -43,7 +43,7 @@ struct AppShare {
 struct ProfileShare {
     QString profile;
     // dictationProfileName of the profile's latest dictation in the period.
-    QString name;
+    QString name{};
     qint64 words = 0;
     int percent = 0;
 };
