@@ -117,12 +117,12 @@ struct PipeWireAudioMuffler::Connection {
         spa_hook listener{};
         // Known once its info arrives: whether the muffle may move it.
         bool movable = false;
-        QByteArray restoreKey;
+        QByteArray restoreKey{};
     };
 
     struct Targets {
-        QByteArray object;
-        QByteArray node;
+        QByteArray object{};
+        QByteArray node{};
     };
 
     ~Connection()

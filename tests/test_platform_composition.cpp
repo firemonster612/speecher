@@ -530,6 +530,7 @@ public:
     QStringList calls;
 };
 
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
 // What speecher prints on stdout for the arguments after its name.
 QString printedBy(const QStringList &arguments, int *exitCode = nullptr)
 {
@@ -609,6 +610,7 @@ QString fakeSpeecher(const QString &dir, const QString &listed)
     fake.close();
     return fake.setPermissions(fake.permissions() | QFileDevice::ExeOwner) ? path : QString();
 }
+#endif
 
 #ifdef Q_OS_LINUX
 // A shown window holding the SchemaRow for rowId, or null with the reason in

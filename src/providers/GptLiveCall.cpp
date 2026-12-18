@@ -31,7 +31,7 @@ constexpr int kMostRedials = 3;
 constexpr int kProbeEchoes = 11;
 constexpr int kProbeTimeoutMs = 4000;
 // Silence in PCMU.
-constexpr char kPcmuSilence = char(0xFF);
+constexpr char kPcmuSilence = '\xFF';
 
 // Runs work on the Qt thread for call, if call is still there:
 // libdatachannel calls back on threads of its own.
