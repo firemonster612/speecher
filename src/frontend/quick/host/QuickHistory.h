@@ -84,7 +84,7 @@ class QuickHistory final : public QObject, public HostSingleton<QuickHistory> {
     // How many entries hold text at all, whatever the query, and how many of
     // them are dictations and files, which clearing and keeping less delete.
     Q_PROPERTY(int kept READ kept NOTIFY changed)
-    Q_PROPERTY(int keptText MEMBER m_keptText NOTIFY changed)
+    Q_PROPERTY(int keptText READ keptText NOTIFY changed)
     // The filters' choices among the entries that hold text, most used
     // first: app names, and [{ id, name }] profiles.
     Q_PROPERTY(QStringList apps READ apps NOTIFY changed)
@@ -110,6 +110,7 @@ public:
     bool hasMore() const { return m_results.count() < m_matches; }
     bool searching() const { return m_searchDelay.isActive(); }
     int kept() const { return m_kept; }
+    int keptText() const { return m_keptText; }
     QStringList apps() const { return m_apps; }
     QVariantList profiles() const { return m_profiles; }
     QVariantMap playing() const;

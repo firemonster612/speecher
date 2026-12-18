@@ -1319,6 +1319,103 @@ private slots:
         QCOMPARE(message.first().first().toString(), QStringLiteral("Sent to the app • Part of the dictation may be missing. The connection dropped."));
     }
 
+    void dictationSessionIgnoresRefinerSignalsAfterFailureFallback()
+    {
+        SettingsStore settings;
+        settings.raw().clear();
+        settings.edit([](AppSettings &draft) { draft.refinement.services.order = {QStringLiteral("openai")}; return true; });
+
+        auto audio = std::make_unique<FakeAudioInput>();
+        auto media = std::make_unique<FakeMediaController>();
+        auto delivery = std::make_unique<FakeDelivery>();
+        ProviderRegistry registry;
+        FakeSpeechTranscriber *speech = nullptr;
+        FakeRefiner *refiner = nullptr;
+        registerFakeSpeechProvider(registry, &speech);
+        registerFakeRefiner(registry, &refiner);
+        DictationSession session(&settings, audio.get(), media.get(), delivery.get(), &registry);
+
+        session.startListening();
+        QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 250);
+        speech->emitFinalText(QStringLiteral("raw transcript"));
+        session.stopListening();
+        QTRY_COMPARE_WITH_TIMEOUT(refiner->refineCalls, 1, 250);
+
+        refiner->emitFailure(QStringLiteral("refinement failed"));
+        refiner->emitCompletedText(QStringLiteral("late completion"));
+
+        QCOMPARE(delivery->calls, 1);
+        QCOMPARE(delivery->lastText, QStringLiteral("raw transcript"));
+    }
+
+    // A cancel as the session says it refines, or a cancel or stop as it
+    // notes the refiner's sign-in, ends refinement there: the refiner, ready
+    // at once or after its sign-in renews, is never asked. A stop delivers
+    // what was heard.
+    void aCancelOrStopAsRefiningBeginsAsksNoRefiner_data()
+    {
+        QTest::addColumn<bool>("renews");
+        QTest::addColumn<bool>("onSignIn");
+        QTest::addColumn<bool>("stops");
+        QTest::newRow("ready at once") << false << false << false;
+        QTest::newRow("renewing") << true << false << false;
+        QTest::newRow("as the sign-in is noted") << false << true << false;
+        QTest::newRow("stopped as the sign-in is noted") << true << true << true;
+    }
+
+    void aCancelOrStopAsRefiningBeginsAsksNoRefiner()
+    {
+        QFETCH(bool, renews);
+        QFETCH(bool, onSignIn);
+        QFETCH(bool, stops);
+        SettingsStore settings;
+        settings.raw().clear();
+        settings.edit([](AppSettings &draft) { draft.refinement.services.order = {QStringLiteral("openai")}; return true; });
+        setCleanupLevel(settings, QStringLiteral("light_cleanup"));
+        FakeAudioInput audio;
+        FakeMediaController media;
+        FakeDelivery delivery;
+        ProviderRegistry registry;
+        FakeSpeechTranscriber *speech = nullptr;
+        FakeRefiner *refiner = nullptr;
+        registerFakeSpeechProvider(registry, &speech);
+        registerFakeRefiner(registry, &refiner);
+        DictationSession session(&settings, &audio, &media, &delivery, &registry);
+        const auto end = [&session, stops] { stops ? session.stopListening() : session.cancel(); };
+        if (onSignIn) {
+            // The speech provider's sign-in is noted as the session starts.
+            connect(&session, &DictationSession::providerSignInObserved, &session, [&session, end] {
+                if (session.state() == DictationState::Stopping || session.state() == DictationState::Refining) {
+                    end();
+                }
+            });
+        } else {
+            connect(&session, &DictationSession::stateChanged, &session, [end](DictationState state) {
+                if (state == DictationState::Refining) {
+                    end();
+                }
+            });
+        }
+        session.startListening();
+        QTRY_COMPARE(session.state(), DictationState::Listening);
+        refiner->refreshRequired = renews;
+        speech->emitFinalText(QStringLiteral("rough text"));
+        session.stopListening();
+        // Refinement begins once the microphone has stopped.
+        QTRY_VERIFY(!audio.active);
+        QTest::qWait(100);
+
+        QCOMPARE(refiner->refineCalls, 0);
+        if (stops) {
+            QCOMPARE(session.state(), DictationState::Delivering);
+            QCOMPARE(delivery.calls, 1);
+            QCOMPARE(delivery.lastText, QStringLiteral("rough text"));
+        } else {
+            QCOMPARE(session.state(), DictationState::Idle);
+            QCOMPARE(delivery.calls, 0);
+        }
+    }
+
     void dictationSessionStopsOnEmptyAudioFailure()
     {
         SettingsStore settings;

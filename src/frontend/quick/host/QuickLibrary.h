@@ -35,7 +35,7 @@ class QuickLibrary : public QObject {
     // lacks it; empty while the profile's service leads.
     Q_PROPERTY(QVariantList profiles READ profiles NOTIFY listsChanged)
     // The user's rules in their order: { id, name, instruction, everyProfile }.
-    Q_PROPERTY(QVariantList rules MEMBER m_rules NOTIFY listsChanged)
+    Q_PROPERTY(QVariantList rules READ rules NOTIFY listsChanged)
     // The built-in rules in core's order: { id, group (cleanup, formatting or
     // more) }. Library.qml words them by id.
     Q_PROPERTY(QVariantList builtInRules READ builtInRules CONSTANT)
@@ -54,8 +54,8 @@ class QuickLibrary : public QObject {
     Q_PROPERTY(int refinementTermLimit READ refinementTermLimit CONSTANT)
     // Whether the chosen speech service takes key terms, and how many of the
     // key terms it receives.
-    Q_PROPERTY(bool speechTakesKeyTerms MEMBER m_speechTakesKeyTerms NOTIFY listsChanged)
-    Q_PROPERTY(int keyTermsSent MEMBER m_keyTermsSent NOTIFY listsChanged)
+    Q_PROPERTY(bool speechTakesKeyTerms READ speechTakesKeyTerms NOTIFY listsChanged)
+    Q_PROPERTY(int keyTermsSent READ keyTermsSent NOTIFY listsChanged)
 
 public:
     // While one lives, the Library QML makes reads and saves through its
@@ -74,10 +74,13 @@ public:
     explicit QuickLibrary(ApplicationController *controller, QObject *parent = nullptr);
 
     QVariantList profiles() const { return m_profiles; }
+    QVariantList rules() const { return m_rules; }
     QVariantList builtInRules() const;
     QVariantList vocabulary() const { return m_vocabulary; }
     int keyTermLimit() const;
     int refinementTermLimit() const;
+    bool speechTakesKeyTerms() const { return m_speechTakesKeyTerms; }
+    int keyTermsSent() const { return m_keyTermsSent; }
 
     // An id for a profile or rule to add, starting with prefix
     // (custom_profile, custom_rule).

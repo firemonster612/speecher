@@ -11,11 +11,13 @@
 
 namespace speecher {
 
+#ifdef SPEECHER_WITH_QT_WEBSOCKETS
 namespace {
 
 constexpr qsizetype kMaximumPendingAudioBytes = 4 * 1024 * 1024;
 
 } // namespace
+#endif
 
 ClaudeVoiceClient::ClaudeVoiceClient(QObject *parent, int connectionTimeoutMs)
     : QObject(parent)

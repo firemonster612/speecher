@@ -15,12 +15,12 @@ std::optional<QString> editedSpan(const QString &text, const CorrectionWindow &w
     }
     const bool atStart = window.prefix.size() < correctionMinContextChars;
     const bool atEnd = window.suffix.size() < correctionMinContextChars;
-    const int prefixAt = text.indexOf(window.prefix);
+    const qsizetype prefixAt = text.indexOf(window.prefix);
     if (prefixAt < 0 || (atStart ? prefixAt != 0 : text.indexOf(window.prefix, prefixAt + 1) >= 0)) {
         return std::nullopt;
     }
-    const int start = prefixAt + window.prefix.size();
-    const int suffixAt = atEnd ? text.size() - window.suffix.size() : text.indexOf(window.suffix, start);
+    const qsizetype start = prefixAt + window.prefix.size();
+    const qsizetype suffixAt = atEnd ? text.size() - window.suffix.size() : text.indexOf(window.suffix, start);
     if (suffixAt < start || (atEnd ? !text.endsWith(window.suffix) : text.indexOf(window.suffix, suffixAt + 1) >= 0)) {
         return std::nullopt;
     }

@@ -71,28 +71,28 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
     // By provider id, for those with one: {bars: [{measure, value}], ratedModel}.
     // measure is accuracy, quality or speed, value out of 10 or null.
     Q_PROPERTY(QVariantMap speechRatings READ speechRatings NOTIFY changed)
-    Q_PROPERTY(QVariantMap refinementRatings MEMBER m_refinementRatings NOTIFY changed)
+    Q_PROPERTY(QVariantMap refinementRatings READ refinementRatings NOTIFY changed)
     // Core's sentence when the chosen speech service can't listen for the
     // Spoken Language, else empty.
     Q_PROPERTY(QString spokenLanguageProblem READ spokenLanguageProblem NOTIFY changed)
 
     // The probe has answered; until then nothing is suggested, fits or is
     // estimated.
-    Q_PROPERTY(bool hardwareKnown MEMBER m_hardwareKnown NOTIFY changed)
+    Q_PROPERTY(bool hardwareKnown READ hardwareKnown NOTIFY changed)
     // {chip, threads, memoryBytes, gpuMemoryBytes, gpu, gpuBackend}, the
     // graphics card being the first the probe found; empty until it answers.
-    Q_PROPERTY(QVariantMap computer MEMBER m_computer NOTIFY changed)
+    Q_PROPERTY(QVariantMap computer READ computer NOTIFY changed)
     // [{id, label, available}]: Automatic, the CPU and the backends a card
     // here reaches, and a saved one no card reaches, as unavailable.
-    Q_PROPERTY(QVariantList accelerationOptions MEMBER m_accelerationOptions NOTIFY changed)
+    Q_PROPERTY(QVariantList accelerationOptions READ accelerationOptions NOTIFY changed)
     // [{id, label}] the chosen acceleration can run on; label is empty for a
     // saved card that has gone away.
-    Q_PROPERTY(QVariantList graphicsCards MEMBER m_graphicsCards NOTIFY changed)
+    Q_PROPERTY(QVariantList graphicsCards READ graphicsCards NOTIFY changed)
     // Where the loaded Local Model runs, "NVIDIA GeForce RTX 3060 (CUDA)";
     // empty while none is loaded.
-    Q_PROPERTY(QString runningOn MEMBER m_runningOn NOTIFY changed)
-    Q_PROPERTY(QString modelFolder MEMBER m_modelFolder NOTIFY changed)
-    Q_PROPERTY(double modelFolderBytes MEMBER m_modelFolderBytes NOTIFY changed)
+    Q_PROPERTY(QString runningOn READ runningOn NOTIFY changed)
+    Q_PROPERTY(QString modelFolder READ modelFolder NOTIFY changed)
+    Q_PROPERTY(double modelFolderBytes READ modelFolderBytes NOTIFY changed)
 
     // The Local Model catalog in its order, each {id, name, rating, bestFor,
     // sizeBytes, fit, werClear, werEveryday, streams, languages,
@@ -102,24 +102,24 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
     // hardware is known; the word errors are percentages; the seconds are
     // for 10 s of speech, null where there is no figure; problem is the
     // last download's or Speed Test's failure.
-    Q_PROPERTY(QVariantList catalog MEMBER m_catalog NOTIFY changed)
+    Q_PROPERTY(QVariantList catalog READ catalog NOTIFY changed)
     // Model ids with a finished download, in catalog order.
-    Q_PROPERTY(QStringList downloaded MEMBER m_downloaded NOTIFY changed)
+    Q_PROPERTY(QStringList downloaded READ downloaded NOTIFY changed)
     // Quick cleanup's download, empty in a build without it. The id is used
     // in downloads, download(), cancel() and remove(). deleteBlock says
     // why the download must stay, or is empty when it can be deleted.
-    Q_PROPERTY(QVariantMap quickCleanup MEMBER m_quickCleanup NOTIFY changed)
+    Q_PROPERTY(QVariantMap quickCleanup READ quickCleanup NOTIFY changed)
     // Model id to the fraction downloaded, for each download running,
     // Quick cleanup's included.
-    Q_PROPERTY(QVariantMap downloads MEMBER m_downloads NOTIFY downloadsChanged)
+    Q_PROPERTY(QVariantMap downloads READ downloads NOTIFY downloadsChanged)
     // Model ids whose Speed Test runs or waits its turn.
-    Q_PROPERTY(QStringList speedTests MEMBER m_speedTests NOTIFY changed)
+    Q_PROPERTY(QStringList speedTests READ speedTests NOTIFY changed)
     // The model the Local Model service runs: the chosen one, else the
     // suggestion for this computer.
-    Q_PROPERTY(QString localModelChoice MEMBER m_localModelChoice NOTIFY changed)
+    Q_PROPERTY(QString localModelChoice READ localModelChoice NOTIFY changed)
     // The suggestion for this computer and Spoken Language, once the
     // hardware is known; empty before.
-    Q_PROPERTY(QString suggestedModel MEMBER m_suggestedModel NOTIFY changed)
+    Q_PROPERTY(QString suggestedModel READ suggestedModel NOTIFY changed)
     // The model dictation uses: empty while another service is chosen or the
     // chosen model isn't downloaded.
     Q_PROPERTY(QString inUse READ inUse NOTIFY changed)
@@ -131,7 +131,7 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
     // person types one; ok, as the server is usable, but not connected with
     // a list.
     Q_PROPERTY(QVariantMap speechEndpoint READ speechEndpoint NOTIFY changed)
-    Q_PROPERTY(QVariantMap refinementEndpoint MEMBER m_refinementEndpoint NOTIFY changed)
+    Q_PROPERTY(QVariantMap refinementEndpoint READ refinementEndpoint NOTIFY changed)
 
     // The OpenAI and Anthropic models refinement suggests, [{id, label}],
     // the default first.
@@ -139,15 +139,15 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
     Q_PROPERTY(QVariantList anthropicModels READ anthropicModels CONSTANT)
     // Ollama, LM Studio and llama-server: [{id, label, running, models}],
     // label carrying the version of one found running.
-    Q_PROPERTY(QVariantList runners MEMBER m_runners NOTIFY changed)
-    Q_PROPERTY(bool detectingRunners MEMBER m_detectingRunners NOTIFY changed)
+    Q_PROPERTY(QVariantList runners READ runners NOTIFY changed)
+    Q_PROPERTY(bool detectingRunners READ detectingRunners NOTIFY changed)
     // A look for runners has finished, so one not running really isn't.
-    Q_PROPERTY(bool runnersChecked MEMBER m_runnersChecked NOTIFY changed)
+    Q_PROPERTY(bool runnersChecked READ runnersChecked NOTIFY changed)
     // The cleanup model suggested for this computer, {tag, name, sizeBytes},
     // or empty where cleanup here would be slower than a cloud provider.
-    Q_PROPERTY(QVariantMap cleanupSuggestion MEMBER m_cleanupSuggestion NOTIFY changed)
+    Q_PROPERTY(QVariantMap cleanupSuggestion READ cleanupSuggestion NOTIFY changed)
     // Ollama is the runner and lacks the suggested cleanup model.
-    Q_PROPERTY(bool offerPull MEMBER m_offerPull NOTIFY changed)
+    Q_PROPERTY(bool offerPull READ offerPull NOTIFY changed)
     // The Ollama pull: {tag, completedBytes, totalBytes, running, error}.
     Q_PROPERTY(QVariantMap pull READ pull NOTIFY pullChanged)
     // The rules refinement follows unless a custom prompt replaces them.
@@ -162,11 +162,32 @@ public:
     QVariantList refinementProviders() const { return m_refinementProviders; }
     QVariantList cloudServices() const { return m_cloudServices; }
     QVariantMap speechRatings() const { return m_speechRatings; }
+    QVariantMap refinementRatings() const { return m_refinementRatings; }
     QString spokenLanguageProblem() const { return m_spokenLanguageProblem; }
+    bool hardwareKnown() const { return m_hardwareKnown; }
+    QVariantMap computer() const { return m_computer; }
+    QVariantList accelerationOptions() const { return m_accelerationOptions; }
+    QVariantList graphicsCards() const { return m_graphicsCards; }
+    QString runningOn() const { return m_runningOn; }
+    QString modelFolder() const { return m_modelFolder; }
+    double modelFolderBytes() const { return m_modelFolderBytes; }
+    QVariantList catalog() const { return m_catalog; }
+    QStringList downloaded() const { return m_downloaded; }
+    QVariantMap quickCleanup() const { return m_quickCleanup; }
+    QVariantMap downloads() const { return m_downloads; }
+    QStringList speedTests() const { return m_speedTests; }
+    QString localModelChoice() const { return m_localModelChoice; }
+    QString suggestedModel() const { return m_suggestedModel; }
     QString inUse() const { return m_inUse; }
     QVariantMap speechEndpoint() const { return m_speechEndpoint; }
+    QVariantMap refinementEndpoint() const { return m_refinementEndpoint; }
     QVariantList openAiModels() const;
     QVariantList anthropicModels() const;
+    QVariantList runners() const { return m_runners; }
+    bool detectingRunners() const { return m_detectingRunners; }
+    bool runnersChecked() const { return m_runnersChecked; }
+    QVariantMap cleanupSuggestion() const { return m_cleanupSuggestion; }
+    bool offerPull() const { return m_offerPull; }
     QVariantMap pull() const;
     QString builtInSystemPrompt() const;
 

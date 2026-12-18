@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # Model-checks every spec in manifest.json with TLC.
 #
 #   ./formal/verify.sh                   check each spec; all must pass
@@ -10,9 +10,9 @@
 # TLC runs in a temporary copy, so formal/ gets no states/ or trace files.
 # Deadlock checking stays on: each .cfg sets CHECK_DEADLOCK TRUE, and a spec
 # that may legitimately stop says so with an explicit Terminated step.
-set -euo pipefail
+set -eu
 
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+here=$(cd "$(dirname "$0")" && pwd)
 
 case "${1-}" in
   "") mutation=false ;;
@@ -20,9 +20,40 @@ case "${1-}" in
   *) echo "usage: $0 [--mutation-check]" >&2; exit 2 ;;
 esac
 
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+python3 - "$here/manifest.json" > "$work/specs" <<'PYTHON'
+import json
+import re
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+try:
+    specs = json.loads(path.read_bytes())["specs"]
+    if not isinstance(specs, list) or not specs:
+        raise ValueError("expected a nonempty specs array")
+    for spec in specs:
+        name = spec["name"]
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name):
+            raise ValueError(f"invalid spec name {name!r}")
+        if spec["spec"] != f"{name}.tla" or spec["cfg"] != f"{name}.cfg":
+            raise ValueError(f"expected {name}.tla and {name}.cfg")
+        covered = spec["covered-files"]
+        if not isinstance(covered, dict) or not covered:
+            raise ValueError(f"{name}: expected a nonempty covered-files object")
+        for file, digest in covered.items():
+            if not re.fullmatch("[0-9a-f]{64}", digest):
+                raise ValueError(f"{name}: invalid SHA-256 for {file}")
+        print(name)
+except (OSError, ValueError, KeyError, TypeError) as error:
+    sys.exit(f"{path}: {error}")
+PYTHON
+
 jar=${TLA2TOOLS_JAR:-$HOME/.cache/tla2tools/tla2tools.jar}
-if [[ ! -f $jar ]]; then
-  if [[ -n ${TLA2TOOLS_JAR-} || ${FORMAL_NO_DOWNLOAD-} == 1 ]]; then
+if [ ! -f "$jar" ]; then
+  if [ -n "${TLA2TOOLS_JAR-}" ] || [ "${FORMAL_NO_DOWNLOAD-}" = 1 ]; then
     echo "tla2tools.jar not found at $jar" >&2
     exit 2
   fi
@@ -32,69 +63,63 @@ if [[ ! -f $jar ]]; then
   mv "$jar.part" "$jar"
 fi
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+# tlc <dir> <spec> returns TLC's exit code and saves its output in tlc.out.
+tlc() (
+  cd "$1" || exit 1
+  java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers auto -lncheck final \
+    -metadir "$1/states" -config "$2.cfg" "$2" < /dev/null > tlc.out 2>&1
+)
 
-mapfile -t specs < <(grep -o '"name": *"[^"]*"' "$here/manifest.json" | sed 's/.*"\([^"]*\)"$/\1/')
-
-# tlc <dir> <spec>: runs TLC on <dir>/<spec>.tla with <spec>.cfg, output in
-# <dir>/tlc.out. Returns TLC's exit code.
-tlc() {
-  local dir=$1 spec=$2
-  (cd "$dir" && java -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers auto -lncheck final \
-    -metadir "$dir/states" -config "$spec.cfg" "$spec" > "$dir/tlc.out" 2>&1)
-}
-
-ms_since() { echo $(( ($(date +%s%N) - $1) / 1000000 )); }
+now_ms() { python3 -c 'import time; print(time.monotonic_ns() // 1000000)'; }
 
 failed=0
-for spec in "${specs[@]}"; do
+while IFS= read -r spec; do
   dir=$work/$spec
   mkdir -p "$dir"
   cp "$here/$spec.tla" "$here/$spec.cfg" "$dir/"
-  start=$(date +%s%N)
+  start=$(now_ms)
   if tlc "$dir" "$spec" && grep -q 'No error has been found' "$dir/tlc.out"; then
     counts=$(grep -E '^[0-9]+ states generated' "$dir/tlc.out")
     depth=$(grep -oE 'depth of the complete state graph search is [0-9]+' "$dir/tlc.out" | grep -oE '[0-9]+$')
-    echo "PASS $spec: $counts depth $depth, $(ms_since "$start") ms"
+    echo "PASS $spec: $counts depth $depth, $(( $(now_ms) - start )) ms"
   else
-    echo "FAIL $spec ($(ms_since "$start") ms):"
+    echo "FAIL $spec ($(( $(now_ms) - start )) ms):"
     grep -E 'Error|violated|^State [0-9]+:' "$dir/tlc.out" | head -20 | sed 's/^/  /'
     failed=1
   fi
-done
+done < "$work/specs"
 
-if [[ $mutation == true ]]; then
+if [ "$mutation" = true ]; then
   n=0
   # mutant <spec> <property> <exact text> <replacement>: TLC, checking
   # only <property>, must find it violated.
   mutant() {
-    local spec=$1 property=$2 from=$3 to=$4
+    spec=$1 property=$2
     n=$((n + 1))
-    local dir=$work/mutant-$n
+    dir=$work/mutant-$n
     mkdir -p "$dir"
-    cp "$here/$spec.tla" "$here/$spec.cfg" "$dir/"
-    local text rest
-    text=$(<"$dir/$spec.tla")
-    rest=${text//"$from"/}
-    if (( (${#text} - ${#rest}) != ${#from} )); then
-      echo "FAIL mutant $n ($spec): the text to replace must occur exactly once: $from"
-      failed=1
-      return
-    fi
-    printf '%s\n' "${text/"$from"/"$to"}" > "$dir/$spec.tla"
+    python3 - "$here/$spec.tla" "$3" "$4" > "$dir/$spec.tla" <<'PYTHON'
+import sys
+from pathlib import Path
+
+path, old, new = sys.argv[1:]
+text = Path(path).read_text()
+if text.count(old) != 1:
+    sys.exit(f"{path}: expected exactly one occurrence of {old!r}")
+print(text.replace(old, new), end="")
+PYTHON
     # Only the property under test, so another one can't catch the break first.
     awk -v keep="$property" '
       /^[A-Z_]+$/ { section = $1 }
       (section == "INVARIANTS" || section == "PROPERTIES") && /^    [A-Za-z]+$/ && $1 != keep { next }
       { print }' "$here/$spec.cfg" > "$dir/$spec.cfg"
-    local start code=0
-    start=$(date +%s%N)
+    code=0
+    start=$(now_ms)
     tlc "$dir" "$spec" || code=$?
-    if (( code != 0 )) && grep -qE "Error: .*\\b$property\\b.* is violated" "$dir/tlc.out"; then
-      echo "CAUGHT mutant $n ($spec) -> $property violated, exit $code, $(ms_since "$start") ms: $to"
+    if [ "$code" -ne 0 ] && grep -qE "Error: .* $property .*is violated" "$dir/tlc.out"; then
+      printf '%s\n' "CAUGHT mutant $n ($spec) -> $property violated, exit $code, $(( $(now_ms) - start )) ms: $4"
     else
-      echo "MISSED mutant $n ($spec), expected $property, exit $code: $to"
+      printf '%s\n' "MISSED mutant $n ($spec), expected $property, exit $code: $4"
       grep -E 'Error|violated' "$dir/tlc.out" | head -5 | sed 's/^/  /'
       failed=1
     fi

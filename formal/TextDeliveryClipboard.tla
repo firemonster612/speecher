@@ -54,7 +54,7 @@ VARIABLES
     saved,         \* PreviousClipboard::m_saved
     snapshot,      \* PreviousClipboard::m_snapshot
     copied,        \* Run::m_copied
-    ownCopy,       \* the run's ClipboardDelivery remembers its last copy
+    ownCopy,       \* copy tracked through the last pending restore write
     \* History, read only by the properties.
     captureOk,     \* capture answered ok
     restorable,    \* canRestore(snapshot) answered true
@@ -64,17 +64,17 @@ VARIABLES
     partial,       \* keys may have gone out before a failure: words stay copied
     restoreFailed, \* the previous clipboard could not be put back
     aborted,       \* stopped after its words reached the clipboard
-    userSinceCopy, \* the user copied while this run's borrowed words were up
-    clobbered      \* a restore wrote over such a user copy
+    pendingAtCopy, \* runs already writing a restore when the user copied
+    clobbered      \* runs whose restore overwrote the user's copy
 
 vars == <<clip, userCopied, pc, plan, focused, afterCopy, alive, turnTaken,
           waiting, handoff, hasTurn, saved, snapshot, copied, ownCopy,
           captureOk, restorable, wrote, inserted, pressed, partial,
-          restoreFailed, aborted, userSinceCopy, clobbered>>
+          restoreFailed, aborted, pendingAtCopy, clobbered>>
 
 turnVars == <<turnTaken, waiting, handoff>>
 historyVars == <<captureOk, restorable, wrote, inserted, pressed, partial,
-                 restoreFailed, aborted, userSinceCopy, clobbered>>
+                 restoreFailed, aborted, pendingAtCopy, clobbered>>
 
 Running(r) == pc[r] \notin {"done", "dropped"}
 
@@ -95,8 +95,9 @@ TypeOK ==
     /\ copied \in [Runs -> BOOLEAN]
     /\ ownCopy \in [Runs -> BOOLEAN]
     /\ \A f \in {captureOk, restorable, wrote, inserted, pressed, partial,
-                 restoreFailed, aborted, userSinceCopy} : f \in [Runs -> BOOLEAN]
-    /\ clobbered \in BOOLEAN
+                 restoreFailed, aborted} : f \in [Runs -> BOOLEAN]
+    /\ pendingAtCopy \subseteq Runs
+    /\ clobbered \subseteq Runs
 
 Init ==
     /\ clip = "U0"
@@ -123,8 +124,8 @@ Init ==
     /\ partial = [r \in Runs |-> FALSE]
     /\ restoreFailed = [r \in Runs |-> FALSE]
     /\ aborted = [r \in Runs |-> FALSE]
-    /\ userSinceCopy = [r \in Runs |-> FALSE]
-    /\ clobbered = FALSE
+    /\ pendingAtCopy = {}
+    /\ clobbered = {}
 
 Goto(r, where) == pc' = [pc EXCEPT ![r] = where]
 
@@ -202,7 +203,7 @@ FocusChecked(r) ==
                 /\ afterCopy' = afterCopy
     /\ UNCHANGED <<clip, userCopied, plan, alive, saved, snapshot, copied, ownCopy>>
     /\ UNCHANGED <<captureOk, restorable, wrote, pressed, partial,
-                   restoreFailed, aborted, userSinceCopy, clobbered>>
+                   restoreFailed, aborted, pendingAtCopy, clobbered>>
 
 \* ClipboardDelivery::copy answers. The wl-clipboard helper publishes the
 \* words whether or not the run still waits, and the run then goes on
@@ -221,7 +222,7 @@ CopyAnswered(r) ==
                 /\ UNCHANGED <<inserted, turnVars, hasTurn>>
     /\ UNCHANGED <<userCopied, plan, focused, afterCopy, alive, saved, snapshot>>
     /\ UNCHANGED <<captureOk, restorable, pressed, partial, restoreFailed,
-                   aborted, userSinceCopy, clobbered>>
+                   aborted, pendingAtCopy, clobbered>>
 
 \* verifyInsertion answers verified or not. Either way an accepted insertion
 \* ends the delivery: pressing the keys after it could put the words in
@@ -276,7 +277,7 @@ Capture(r) ==
                    ownCopy>>
     /\ UNCHANGED turnVars
     /\ UNCHANGED <<wrote, inserted, pressed, partial, restoreFailed, aborted,
-                   userSinceCopy, clobbered>>
+                   pendingAtCopy, clobbered>>
 
 \* finishPressFailed: a borrowed clipboard goes back where no key can have
 \* gone out; otherwise the words stay copied.
@@ -300,7 +301,7 @@ FocusGate(r) ==
                    saved, snapshot, copied, ownCopy>>
     /\ UNCHANGED turnVars
     /\ UNCHANGED <<captureOk, restorable, wrote, inserted, restoreFailed,
-                   aborted, userSinceCopy, clobbered>>
+                   aborted, pendingAtCopy, clobbered>>
 
 \* DeliveryBackend::deliver answers. "refused": the last-moment gate said no
 \* or the backend failed before asking it; "ok": the keys went out;
@@ -316,7 +317,7 @@ Backend(r) ==
                    saved, snapshot, copied, ownCopy>>
     /\ UNCHANGED turnVars
     /\ UNCHANGED <<captureOk, restorable, wrote, inserted, pressed,
-                   restoreFailed, aborted, userSinceCopy, clobbered>>
+                   restoreFailed, aborted, pendingAtCopy, clobbered>>
 
 \* pasted / answerPaste: with Keep off the previous clipboard goes back, at
 \* once for a verified paste, else after the grace period.
@@ -342,8 +343,8 @@ GraceElapsed(r) ==
 \* Nothing saved: nothing to put back. No copy remembered: reported
 \* restored. Otherwise wl-paste reads the clipboard; a failed read leaves the
 \* words up; another copy since ours is kept (keptNewerCopy); our own copy
-\* still there is replaced by the snapshot. The record of our copy is
-\* consumed once the read succeeds.
+\* still there is replaced by the snapshot. Wayland takes m_copiedParts
+\* out of the object at the read. Track that copy through the helper write.
 RestoreCheck(r) ==
     /\ pc[r] = "restoreCheck"
     /\ IF ~saved[r] \/ ~ownCopy[r]
@@ -354,29 +355,30 @@ RestoreCheck(r) ==
             THEN /\ Goto(r, "done")
                  /\ restoreFailed' = Set(restoreFailed, r, TRUE)
                  /\ ownCopy' = ownCopy
-            ELSE /\ ownCopy' = Set(ownCopy, r, FALSE)
+            ELSE /\ Goto(r, IF clip = r THEN "restoreWrite" ELSE "done")
+                 /\ ownCopy' = Set(ownCopy, r, pc'[r] = "restoreWrite")
                  /\ restoreFailed' = restoreFailed
-                 /\ Goto(r, IF clip = r THEN "restoreWrite" ELSE "done")
     /\ UNCHANGED <<clip, userCopied, plan, focused, afterCopy, alive, hasTurn,
                    saved, snapshot, copied>>
     /\ UNCHANGED turnVars
     /\ UNCHANGED <<captureOk, restorable, wrote, inserted, pressed, partial,
-                   aborted, userSinceCopy, clobbered>>
+                   aborted, pendingAtCopy, clobbered>>
 
 \* The helper publishes the snapshot, or fails and the words stay up.
 RestoreWrite(r) ==
     /\ pc[r] = "restoreWrite"
     /\ \/ /\ clip' = snapshot[r]
-          /\ clobbered' = (clobbered \/ (clip = "U1" /\ userSinceCopy[r]))
+          /\ clobbered' = IF clip = "U1" THEN clobbered \cup {r} ELSE clobbered
           /\ restoreFailed' = restoreFailed
        \/ /\ restoreFailed' = Set(restoreFailed, r, TRUE)
           /\ UNCHANGED <<clip, clobbered>>
     /\ Goto(r, "done")
+    /\ ownCopy' = Set(ownCopy, r, FALSE)
     /\ UNCHANGED <<userCopied, plan, focused, afterCopy, alive, hasTurn, saved,
-                   snapshot, copied, ownCopy>>
+                   snapshot, copied>>
     /\ UNCHANGED turnVars
     /\ UNCHANGED <<captureOk, restorable, wrote, inserted, pressed, partial,
-                   aborted, userSinceCopy>>
+                   aborted, pendingAtCopy>>
 
 -----------------------------------------------------------------------------
 (* Run::stop and destruction                                               *)
@@ -393,7 +395,7 @@ Stop(r) ==
                    saved, snapshot, copied, ownCopy>>
     /\ UNCHANGED turnVars
     /\ UNCHANGED <<captureOk, restorable, wrote, inserted, pressed, partial,
-                   restoreFailed, userSinceCopy, clobbered>>
+                   restoreFailed, pendingAtCopy, clobbered>>
 
 \* deleteLater runs. ~PreviousClipboard gives the turn back.
 Destroy(r) ==
@@ -413,9 +415,7 @@ UserCopies ==
     /\ ~userCopied
     /\ userCopied' = TRUE
     /\ clip' = "U1"
-    \* A run whose borrowed words are up and not yet checked by restore.
-    /\ userSinceCopy' = [r \in Runs |->
-                            userSinceCopy[r] \/ (saved[r] /\ ownCopy[r] /\ clip = r)]
+    /\ pendingAtCopy' = {r \in Runs : pc[r] = "restoreWrite" /\ ownCopy[r]}
     /\ UNCHANGED <<pc, plan, focused, afterCopy, alive, hasTurn, saved,
                    snapshot, copied, ownCopy>>
     /\ UNCHANGED turnVars
@@ -468,9 +468,11 @@ NoClipboardDataLoss ==
 NoDoublePaste ==
     \A r \in Runs : inserted[r] => ~pressed[r]
 
-\* A copy the user makes while a run's words are up is never replaced by
-\* that run's stale snapshot.
-NoClobberUserNewCopy == ~clobbered
+\* U1 is distinguishable from our words (see RESIDUALS.md for identical
+\* text without a marker). A restore must preserve U1 if it was visible at
+\* RestoreCheck. Wayland cannot check and write atomically, so only a write
+\* already pending when the user copied may overwrite U1.
+NoClobberUserNewCopy == clobbered \subseteq pendingAtCopy
 
 \* Once every run is gone, the clipboard holds the user's own copy, unless a
 \* run's words were meant to stay or could not be taken back: Keep, keys that

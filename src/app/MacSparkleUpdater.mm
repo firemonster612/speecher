@@ -48,11 +48,13 @@ NSString *const nightlyFeedUrl = @"https://firemonster612.github.io/speecher/app
 - (SUAppcastItem *)bestValidUpdateInAppcast:(SUAppcast *)appcast
                                   forUpdater:(SPUUpdater *)_updater
 {
+    (void)_updater;
     return _allowStableReplacement ? appcast.items.firstObject : nil;
 }
 
 - (id<SUVersionComparison>)versionComparatorForUpdater:(SPUUpdater *)_updater
 {
+    (void)_updater;
     return self;
 }
 
@@ -73,6 +75,7 @@ NSString *const nightlyFeedUrl = @"https://firemonster612.github.io/speecher/app
 
 - (void)updaterDidNotFindUpdate:(SPUUpdater *)_updater
 {
+    (void)_updater;
     _allowStableReplacement = NO;
 }
 
@@ -81,16 +84,23 @@ NSString *const nightlyFeedUrl = @"https://firemonster612.github.io/speecher/app
         forUpdate:(SUAppcastItem *)_updateItem
         state:(SPUUserUpdateState *)_state
 {
+    (void)_updater;
+    (void)_choice;
+    (void)_updateItem;
+    (void)_state;
     _allowStableReplacement = NO;
 }
 
 - (void)updater:(SPUUpdater *)_updater didAbortWithError:(NSError *)_error
 {
+    (void)_updater;
+    (void)_error;
     _allowStableReplacement = NO;
 }
 
 - (NSString *)feedURLStringForUpdater:(SPUUpdater *)_updater
 {
+    (void)_updater;
     // Update end-to-end tests point the check at a local server.
     NSString *override = NSProcessInfo.processInfo.environment[@"SPEECHER_APPCAST_URL"];
     if (override.length > 0) {
@@ -172,15 +182,18 @@ NSString *const nightlyFeedUrl = @"https://firemonster612.github.io/speecher/app
 
 - (void)showUpdateReleaseNotesWithDownloadData:(SPUDownloadData *)downloadData
 {
+    (void)downloadData;
     // The What's New pane shows release notes; Sparkle's copy goes unused.
 }
 
 - (void)showUpdateReleaseNotesFailedToDownloadWithError:(NSError *)error
 {
+    (void)error;
 }
 
 - (void)showUpdateNotFoundWithError:(NSError *)error acknowledgement:(void (^)(void))acknowledgement
 {
+    (void)error;
     acknowledgement();
     if (_owner) {
         _owner->driverUpToDate();
@@ -224,6 +237,7 @@ NSString *const nightlyFeedUrl = @"https://firemonster612.github.io/speecher/app
 
 - (void)showExtractionReceivedProgress:(double)progress
 {
+    (void)progress;
 }
 
 - (void)showReadyToInstallAndRelaunch:(void (^)(SPUUserUpdateChoice))reply
@@ -243,6 +257,8 @@ NSString *const nightlyFeedUrl = @"https://firemonster612.github.io/speecher/app
 - (void)showInstallingUpdateWithApplicationTerminated:(BOOL)applicationTerminated
                           retryTerminatingApplication:(void (^)(void))retryTerminatingApplication
 {
+    (void)applicationTerminated;
+    (void)retryTerminatingApplication;
     if (_owner) {
         _owner->driverInstalling();
     }
@@ -250,6 +266,7 @@ NSString *const nightlyFeedUrl = @"https://firemonster612.github.io/speecher/app
 
 - (void)showUpdateInstalledAndRelaunched:(BOOL)relaunched acknowledgement:(void (^)(void))acknowledgement
 {
+    (void)relaunched;
     acknowledgement();
 }
 

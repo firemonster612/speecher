@@ -18,7 +18,6 @@
     "src/app/SpeecherRemoval.cpp": 1,
     "src/app/WindowsComposition.cpp": 3,
     "src/core/ReleaseNotes.cpp": 1,
-    "src/core/SecretStore.cpp": 2,
     "src/core/settings/SettingsFile.cpp": 3,
     "src/dictation/DictationPorts.h": 14,
     "src/frontend/quick/host/QuickSystem.cpp": 1,

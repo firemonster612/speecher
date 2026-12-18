@@ -26,7 +26,7 @@ Section {
         readonly property string proxy: Settings.values.cliproxyBaseUrl || ""
         shown: !section.speech && proxy.length > 0 && !(Settings.values.refinementEndpointUrl || "").startsWith(proxy)
         title: urlRow.spec.cliproxyLabel || ""
-        help: (urlRow.spec.cliproxyHelp || "").arg(proxy + "/v1")
+        help: urlRow.spec.cliproxyHelp ? urlRow.spec.cliproxyHelp.arg(proxy + "/v1") : ""
         Button {
             objectName: "useCliproxyServer"
             text: Words.use

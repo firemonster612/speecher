@@ -8,7 +8,7 @@ if(CMAKE_HOST_APPLE AND NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
     "Minimum macOS version supported by Speecher")
 endif()
 
-project(speecher VERSION 0.3.0 LANGUAGES C CXX)
+project(speecher VERSION 0.1.1 LANGUAGES C CXX)
 
 include(cmake/GitVersion.cmake)
 include(FetchContent)
@@ -89,6 +89,9 @@ endif()
 # (see the end of this file); fetched third-party code never does.
 option(SPEECHER_STRICT_WARNINGS "Treat warnings in Speecher's own code as errors" ON)
 if(MSVC)
+  # CMake's default /W3 would clash with /W4 (D9025).
+  string(REGEX REPLACE "/W[0-4]" "" CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
+  string(REGEX REPLACE "/W[0-4]" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
   set(_speecher_warnings /W4)
   set(_speecher_werror /WX)
 else()
@@ -97,6 +100,10 @@ else()
 endif()
 if(SPEECHER_STRICT_WARNINGS)
   list(APPEND _speecher_warnings ${_speecher_werror})
+  if(APPLE)
+    # The macOS keychain backend calls Apple's deprecated SecKeychain* API.
+    list(APPEND _speecher_warnings -Wno-error=deprecated-declarations)
+  endif()
 endif()
 add_library(speecher_warnings INTERFACE)
 target_compile_options(speecher_warnings INTERFACE
@@ -2004,14 +2011,19 @@ if(SPEECHER_BUILD_TESTS)
 endif()
 
 # Every target built from Speecher's own sources; see speecher_warnings.
-foreach(target IN ITEMS
+set(_speecher_first_party_targets
     speecher_domain speecher_workflow speecher_providers speecher_platform
     speecher_app speecher_tray speecher speecher-console
-    speecher_quick_controls speecher_quick_popup speecher_quick_backend
+    speecher_quick_backend
     speecher-ydotool-setup speecher-keywatchd speecher-keywatch-setup
     speecher-wayland-clipboard
     speecher_tests speecher_astra_plan_tests speecher_atspi_peer_test
     speecher_atspi_fixture speecher_x11_injection_test)
+# MSVC's /W4 /WX would also hit these two modules' Qt-generated qmlcache sources.
+if(NOT MSVC)
+  list(APPEND _speecher_first_party_targets speecher_quick_controls speecher_quick_popup)
+endif()
+foreach(target IN LISTS _speecher_first_party_targets)
   if(TARGET ${target})
     target_link_libraries(${target} PRIVATE speecher_warnings)
   endif()

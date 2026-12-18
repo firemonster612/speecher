@@ -10,9 +10,11 @@ the baseline only shrinks: lower the cap (or delete the entry at 0) in the same
 change that removes an occurrence.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -99,7 +101,7 @@ def keyring_env(root):
                 yield rel, n, m[0]
 
 
-ICON_BINDING = re.compile(r"\b(?:icon|iconName|typeIcon|leadingIcon|trailingIcon)\s*:([^,;}\n]*)")
+ICON_BINDING = re.compile(r"\b(?:icon|iconName|typeIcon|leadingIcon|trailingIcon|actionIcon|glyph)\s*:([^,;}\n]*)")
 ICON_ITEM = re.compile(r"\bIcon\s*\{")
 ICON_NAME = re.compile(r"\bname\s*:([^;}\n]*)")
 # A literal after a comparison is the condition, not the icon: tone === "warning" ? "x" : "y".
@@ -138,18 +140,32 @@ def icons_exist(root):
                     yield rel, code.count("\n", 0, pos) + 1, f'unknown icon "{lit[2]}"'
 
 
-def formal_sync_commit(root):
+def formal_sync(root):
     manifest = "formal/manifest.json"
-    if not (root / manifest).is_file():
-        return
-    for spec in json.loads((root / manifest).read_text())["specs"]:
-        sync = spec["sync-commit"]
-        diff = subprocess.run(["git", "-C", str(root), "diff", "--name-only", sync, "--", *spec["covered-files"]],
-                              capture_output=True, text=True)
-        if diff.returncode:
-            yield manifest, 0, f"{spec['name']}: cannot diff against sync-commit {sync}: {diff.stderr.strip()}"
-        for path in diff.stdout.split():
-            yield manifest, 0, f"{path} changed since {spec['name']}'s sync-commit {sync[:9]}"
+    try:
+        specs = json.loads((root / manifest).read_bytes())["specs"]
+        if not isinstance(specs, list) or not specs:
+            raise ValueError("expected a nonempty specs array")
+        for spec in specs:
+            name = spec["name"]
+            covered = spec["covered-files"]
+            if not isinstance(name, str) or not name or not isinstance(covered, dict) or not covered:
+                raise ValueError("each spec needs a name and a nonempty covered-files object")
+            for path, expected in covered.items():
+                if Path(path).is_absolute() or ".." in Path(path).parts:
+                    raise ValueError(f"{name}: expected a repository-relative path, got {path!r}")
+                try:
+                    actual = hashlib.sha256((root / path).read_bytes()).hexdigest()
+                except OSError as error:
+                    yield manifest, 0, f"{name}: cannot read {path}: {error}"
+                    continue
+                if actual != expected:
+                    yield manifest, 0, (
+                        f"{path} changed. Update formal/{name}.tla, run ./formal/verify.sh, then set "
+                        f'{name} covered-files in {manifest} to include "{path}": "{actual}" '
+                        f"(shasum -a 256 {shlex.quote(path)})")
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        yield manifest, 0, f"invalid or unreadable manifest: {error}"
 
 
 RULES = {
@@ -183,17 +199,17 @@ RULES = {
         "wait on an event (signal, QTimer, QEventLoop with a timeout) instead of blocking the thread"),
     "no-suppressions": (
         suppressions,
-        "fix the warning; for an unused parameter, omit its name instead of Q_UNUSED"),
+        "fix the warning. Omit unused parameter names. Objective-C methods in .mm files require names, "
+        "so use (void)param; instead of Q_UNUSED"),
     "no-new-singleshot": (
         lambda root: grep(root, "src", CPP_EXTS, SINGLE_SHOT),
         "use a QTimer member (setSingleShot(true)) that is stopped on teardown and state changes"),
     "no-test-keyring-env": (
         keyring_env,
         "inject a fake keyring with SecretStore::setKeyringBackend"),
-    "formal-sync-commit": (
-        formal_sync_commit,
-        "update the spec in formal/ to match, run ./formal/verify.sh, then set the spec's sync-commit in "
-        "formal/manifest.json to the commit that carries the change"),
+    "formal-sync": (
+        formal_sync,
+        "keep a SHA-256 entry for each covered file in formal/manifest.json"),
 }
 
 
@@ -234,13 +250,20 @@ CASES = [
     ("design-no-font-overrides-in-pages", {f"{PAGES}/A.qml": "Text { font.pixelSize: 12 }\n"}, None),
     ("icons-exist", {f"{QML}/Speecher/App/A.qml": 'Icon {\n    size: 12\n    name: "no-such-icon"\n}\n'}, None),
     ("icons-exist", {f"{QML}/Speecher/App/A.qml": 'Button { iconName: on ? "check" : "no-such-icon" }\n'}, None),
+    ("icons-exist", {f"{QML}/Speecher/Wording/schema/services.js": '({ actionIcon: "no-such-icon" })\n'}, None),
+    ("icons-exist", {f"{QML}/Speecher/App/ClientWindow.qml": 'Light { glyph: "no-such-icon" }\n'}, None),
     ("no-raw-sleep", {"src/app/A.cpp": "void f() { QThread::msleep(5); }\n"}, None),
     ("no-raw-sleep", {"src/app/A.cpp": "void f() { std::this_thread::sleep_for(1ms); }\n"}, None),
     ("no-suppressions", {"src/app/A.cpp": "void f(int a) { Q_UNUSED(a); }\n"}, None),
     ("no-suppressions", {"src/app/A.cpp": "int x; // NOLINT\n"}, None),
     ("no-new-singleshot", {"src/app/A.cpp": "void f() { QTimer::singleShot(0, [] {}); }\n"}, None),
     ("no-test-keyring-env", {"tests/A.cpp": 'qputenv("SPEECHER_TEST_KEYRING_FAIL", "1");\n'}, None),
-    ("formal-sync-commit", {"src/output/Covered.cpp": "int changed;\n"}, None),
+    ("formal-sync", {"formal/manifest.json": None}, None),
+    ("formal-sync", {"formal/manifest.json": ""}, None),
+    ("formal-sync", {"formal/manifest.json": "{"}, None),
+    ("formal-sync", {"formal/manifest.json": '{"specs": []}'}, None),
+    ("formal-sync", {"src/output/Covered.cpp": None}, None),
+    ("formal-sync", {"src/output/Covered.cpp": "int changed;\n"}, None),
     # A cap above the current count must fail, so the baseline only shrinks.
     ("no-new-singleshot", {}, {"no-new-singleshot": {"src/app/Gone.cpp": 1}}),
 ]
@@ -261,25 +284,14 @@ CLEAN = {
 }
 
 
-def git(root, *args):
-    subprocess.run(["git", "-C", str(root), "-c", "user.name=check", "-c", "user.email=check@localhost",
-                    "-c", "commit.gpgsign=false", *args], check=True, capture_output=True)
-
-
 def make_fixture(root, planted, baseline):
-    for rel, text in CLEAN.items():
-        (root / rel).parent.mkdir(parents=True, exist_ok=True)
-        (root / rel).write_text(text)
-    git(root, "init", "-q")
-    git(root, "add", ".")
-    git(root, "commit", "-q", "-m", "fixture")
-    sha = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-    spec = {"name": "Spec", "covered-files": ["src/output/Covered.cpp"], "sync-commit": sha}
-    (root / "formal").mkdir()
-    (root / "formal/manifest.json").write_text(json.dumps({"specs": [spec]}))
-    for rel, text in planted.items():
-        (root / rel).parent.mkdir(parents=True, exist_ok=True)
-        (root / rel).write_text(text)
+    path = "src/output/Covered.cpp"
+    spec = {"name": "Spec", "covered-files": {path: hashlib.sha256(CLEAN[path].encode()).hexdigest()}}
+    fixture = {**CLEAN, "formal/manifest.json": json.dumps({"specs": [spec]}), **planted}
+    for rel, text in fixture.items():
+        if text is not None:
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_bytes(text.encode())
     if baseline:
         (root / "scripts").mkdir()
         (root / "scripts/lint-baseline.json").write_text(json.dumps(baseline))

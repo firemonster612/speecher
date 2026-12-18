@@ -403,11 +403,11 @@ QVariantMap QuickApps::add(const QVariantMap &app)
     // addApp gives the App its id.
     QString id;
     const QString refusal = saveUnlessRefused(*m_controller->settings(), [&entry, &id](AppSettings &s) {
-        const EditRefusal refusal = addApp(s, entry);
-        if (refusal == EditRefusal::None) {
+        const EditRefusal editRefusal = addApp(s, entry);
+        if (editRefusal == EditRefusal::None) {
             id = s.apps.apps.last().id;
         }
-        return refusal;
+        return editRefusal;
     });
     return {{QStringLiteral("id"), id}, {QStringLiteral("refusal"), refusal}};
 }

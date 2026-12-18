@@ -229,6 +229,7 @@ qint64 SystemAudioCapture::elapsedMs() const
 
 - (void)stream:(SCStream *)stream didOutputSampleBuffer:(CMSampleBufferRef)buffer ofType:(SCStreamOutputType)type
 {
+    (void)stream;
     // The video frames are dropped here; they only keep ScreenCaptureKit from
     // logging each one it has nowhere to send.
     if (type == SCStreamOutputTypeAudio && CMSampleBufferIsValid(buffer)) {
@@ -238,6 +239,7 @@ qint64 SystemAudioCapture::elapsedMs() const
 
 - (void)stream:(SCStream *)stream didStopWithError:(NSError *)error
 {
+    (void)stream;
     const std::shared_ptr<speecher::SystemAudioCapture> capture = _capture;
     const quint64 streamId = _streamId;
     dispatch_async(_queue, ^{
@@ -492,7 +494,7 @@ SampleBufferPcm pcmForSampleBuffer(CMSampleBufferRef buffer)
     pcm.data.resize(frames * channels * sampleBytes);
     for (int channel = 0; channel < channels; ++channel) {
         const AudioBuffer &source = list->mBuffers[channel];
-        if (source.mDataByteSize / UInt32(sampleBytes) < frames) {
+        if (qsizetype(source.mDataByteSize / UInt32(sampleBytes)) < frames) {
             return {};
         }
         const auto *from = static_cast<const char *>(source.mData);

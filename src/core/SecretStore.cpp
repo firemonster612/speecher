@@ -6,6 +6,7 @@
 
 #include <QCoreApplication>
 #include <QDebug>
+#include <QMutex>
 #include <QSemaphore>
 #include <QStandardPaths>
 #include <QThread>
@@ -62,6 +63,7 @@ QString keyringEntry(SecretStore::Secret secret)
     return QString::fromLatin1(entryFor(secret).keyringEntry);
 }
 
+#ifdef SPEECHER_WITH_QKEYCHAIN
 // Test runs keep their entries apart from a real install's, the way test mode
 // already keeps their settings file apart, and so does an isolated instance.
 QString keyringService()
@@ -69,11 +71,17 @@ QString keyringService()
     return QStandardPaths::isTestModeEnabled() ? QStringLiteral("speecher-tests")
                                                : SettingsKeys::application();
 }
+#endif
 
-SecretStore::KeyringBackend &testKeyring()
+// A test sets it on the main thread while worker threads read secrets
+// (waitForKeyring), so both go through the mutex.
+QMutex testKeyringMutex;
+SecretStore::KeyringBackend testKeyringBackend;
+
+SecretStore::KeyringBackend testKeyring()
 {
-    static SecretStore::KeyringBackend backend;
-    return backend;
+    const QMutexLocker lock(&testKeyringMutex);
+    return testKeyringBackend;
 }
 
 // Which keyring stores ask: a test's (SecretStore::setKeyringBackend), else
@@ -90,8 +98,9 @@ Keyring keyringInUse()
         : Keyring::Desktop;
 }
 
-void askDesktopKeyring(const QObject *context, SecretStore::KeyringRequest request, const QString &entry,
-                       const QString &value, SecretStore::KeyringDone done)
+void askDesktopKeyring(const QObject *context, SecretStore::KeyringRequest request,
+                       [[maybe_unused]] const QString &entry, [[maybe_unused]] const QString &value,
+                       SecretStore::KeyringDone done)
 {
     using Request = SecretStore::KeyringRequest;
 #ifdef SPEECHER_WITH_QKEYCHAIN
@@ -122,8 +131,6 @@ void askDesktopKeyring(const QObject *context, SecretStore::KeyringRequest reque
     });
     job->start();
 #else
-    Q_UNUSED(entry);
-    Q_UNUSED(value);
     const SecretStore::KeyringAnswer answer = request == Request::Write
         ? SecretStore::KeyringAnswer{false, {}, QStringLiteral("QtKeychain support was not compiled in")}
         : SecretStore::KeyringAnswer{true, {}, {}};
@@ -135,7 +142,8 @@ void askDesktopKeyring(const QObject *context, SecretStore::KeyringRequest reque
 
 void SecretStore::setKeyringBackend(KeyringBackend backend)
 {
-    testKeyring() = std::move(backend);
+    const QMutexLocker lock(&testKeyringMutex);
+    testKeyringBackend = std::move(backend);
 }
 
 QString SecretStore::settingsKey(Secret secret)
