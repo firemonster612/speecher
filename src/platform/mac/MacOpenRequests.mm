@@ -28,8 +28,8 @@
 
 - (void)handleReopen:(NSAppleEventDescriptor *)event withReplyEvent:(NSAppleEventDescriptor *)reply
 {
-    Q_UNUSED(event);
-    Q_UNUSED(reply);
+    (void)event;
+    (void)reply;
     _reopen();
 }
 

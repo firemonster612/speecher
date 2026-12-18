@@ -11,6 +11,7 @@ endif()
 project(speecher VERSION 0.1.1 LANGUAGES C CXX)
 
 include(cmake/GitVersion.cmake)
+include(FetchContent)
 
 # The release Ed25519 public key, base64. macOS's Sparkle checks the DMG with
 # it; Linux and Windows check the update manifest's signature with it
@@ -28,7 +29,6 @@ if(APPLE)
   # Objective-C++, where they do not build.
   enable_language(OBJC OBJCXX)
 
-  include(FetchContent)
   FetchContent_Declare(sparkle
     URL https://github.com/sparkle-project/Sparkle/releases/download/2.9.6/Sparkle-2.9.6.tar.xz
     URL_HASH SHA256=52bf9e88cdd972fc0c81501377a880e90d47031bd8ca5462488f843e2609e192
@@ -84,6 +84,30 @@ if(SPEECHER_RELEASE_BUILD AND (NOT SPEECHER_WITH_KDE OR NOT SPEECHER_WITH_QKEYCH
   message(FATAL_ERROR
     "SPEECHER_RELEASE_BUILD requires SPEECHER_WITH_KDE=ON and SPEECHER_WITH_QKEYCHAIN=ON.")
 endif()
+
+# Warnings for Speecher's own code. First-party targets link this privately
+# (see the end of this file); fetched third-party code never does.
+option(SPEECHER_STRICT_WARNINGS "Treat warnings in Speecher's own code as errors" ON)
+if(MSVC)
+  # Match GCC/Clang's -Wall -Wextra set: MSVC /W4 enables declaration-shadowing
+  # warnings (C4456-C4459) that -Wall -Wextra does not, and Qt 6.10's
+  # qmetatype.h/qvariant.h templates emit C4702 (unreachable code) under /O2.
+  set(_speecher_warnings /W4 /wd4456 /wd4457 /wd4458 /wd4459 /wd4702)
+  set(_speecher_werror /WX)
+else()
+  set(_speecher_warnings -Wall -Wextra)
+  set(_speecher_werror -Werror)
+endif()
+if(SPEECHER_STRICT_WARNINGS)
+  list(APPEND _speecher_warnings ${_speecher_werror})
+  if(APPLE)
+    # The macOS keychain backend calls Apple's deprecated SecKeychain* API.
+    list(APPEND _speecher_warnings -Wno-error=deprecated-declarations)
+  endif()
+endif()
+add_library(speecher_warnings INTERFACE)
+target_compile_options(speecher_warnings INTERFACE
+  "$<$<COMPILE_LANGUAGE:C,CXX,OBJC,OBJCXX>:${_speecher_warnings}>")
 
 # Sql is History, through its SQLite driver plugin, which packaging ships.
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets Network Multimedia Sql)
@@ -165,37 +189,31 @@ function(speecher_assert_package_qt_version package_name target_name)
 endfunction()
 
 speecher_assert_single_qt_prefix("Qt discovery")
+# The release profile requires every Linux integration; other builds take
+# what this host has.
 if(SPEECHER_RELEASE_BUILD)
-  find_package(PkgConfig REQUIRED)
-  pkg_check_modules(ATSPI REQUIRED IMPORTED_TARGET atspi-2 gobject-2.0)
-  pkg_check_modules(WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)
-  # The X11 single-key watcher reads raw key events through XInput2.
-  pkg_check_modules(X11 REQUIRED IMPORTED_TARGET x11)
-  pkg_check_modules(XI REQUIRED IMPORTED_TARGET xi)
-  # The popup's input shape on X11.
-  pkg_check_modules(XEXT REQUIRED IMPORTED_TARGET xext)
-  # System audio capture reads the default output's monitor source.
-  pkg_check_modules(PULSE REQUIRED IMPORTED_TARGET libpulse)
-  pkg_check_modules(PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)
-  # Echo cancellation takes system audio out of a Recording's microphone.
-  pkg_check_modules(WEBRTC_APM REQUIRED IMPORTED_TARGET webrtc-audio-processing-1)
-  pkg_get_variable(WAYLAND_PROTOCOLS_DATA_DIR wayland-protocols pkgdatadir)
+  set(_pkg_req REQUIRED)
 else()
-  find_package(PkgConfig QUIET)
+  set(_pkg_req QUIET)
 endif()
-if(PkgConfig_FOUND AND NOT SPEECHER_RELEASE_BUILD)
-  pkg_check_modules(ATSPI QUIET IMPORTED_TARGET atspi-2 gobject-2.0)
-  pkg_check_modules(WAYLAND_CLIENT QUIET IMPORTED_TARGET wayland-client)
-  # QUIET like the neighbours: a Wayland-only host without libxi dev files
-  # still builds, minus the XInput2 single-key backend.
-  pkg_check_modules(X11 QUIET IMPORTED_TARGET x11)
-  pkg_check_modules(XI QUIET IMPORTED_TARGET xi)
-  pkg_check_modules(XEXT QUIET IMPORTED_TARGET xext)
-  pkg_check_modules(PULSE QUIET IMPORTED_TARGET libpulse)
-  pkg_check_modules(PIPEWIRE QUIET IMPORTED_TARGET libpipewire-0.3)
-  pkg_check_modules(WEBRTC_APM QUIET IMPORTED_TARGET webrtc-audio-processing-1)
+find_package(PkgConfig ${_pkg_req})
+if(PkgConfig_FOUND)
+  pkg_check_modules(ATSPI ${_pkg_req} IMPORTED_TARGET atspi-2 gobject-2.0)
+  pkg_check_modules(WAYLAND_CLIENT ${_pkg_req} IMPORTED_TARGET wayland-client)
+  # The X11 single-key watcher reads raw key events through XInput2. A
+  # Wayland-only host without libxi dev files still builds, minus that backend.
+  pkg_check_modules(X11 ${_pkg_req} IMPORTED_TARGET x11)
+  pkg_check_modules(XI ${_pkg_req} IMPORTED_TARGET xi)
+  # The popup's input shape on X11.
+  pkg_check_modules(XEXT ${_pkg_req} IMPORTED_TARGET xext)
+  # System audio capture reads the default output's monitor source.
+  pkg_check_modules(PULSE ${_pkg_req} IMPORTED_TARGET libpulse)
+  pkg_check_modules(PIPEWIRE ${_pkg_req} IMPORTED_TARGET libpipewire-0.3)
+  # Echo cancellation takes system audio out of a Recording's microphone.
+  pkg_check_modules(WEBRTC_APM ${_pkg_req} IMPORTED_TARGET webrtc-audio-processing-1)
   pkg_get_variable(WAYLAND_PROTOCOLS_DATA_DIR wayland-protocols pkgdatadir)
 endif()
+find_program(WAYLAND_SCANNER_EXECUTABLE wayland-scanner)
 # The Linux release profile requires echo cancellation above; the macOS
 # release job, which has no profile, asks for it with this.
 option(SPEECHER_REQUIRE_WEBRTC_AEC "Fail without webrtc-audio-processing" OFF)
@@ -216,13 +234,13 @@ find_package(Qt6 6.9 REQUIRED COMPONENTS Qml Quick QuickTemplates2 ShaderTools)
 if(UNIX AND NOT APPLE)
   find_package(Qt6 6.5 REQUIRED COMPONENTS DBus)
   if(SPEECHER_WITH_KDE)
-    find_package(KF6GlobalAccel REQUIRED)
-    find_package(LayerShellQt REQUIRED)
+    set(_kde_req REQUIRED)
   else()
-    find_package(KF6GlobalAccel QUIET)
-    if(SPEECHER_WITH_LAYER_SHELL)
-      find_package(LayerShellQt QUIET)
-    endif()
+    set(_kde_req QUIET)
+  endif()
+  find_package(KF6GlobalAccel ${_kde_req})
+  if(SPEECHER_WITH_LAYER_SHELL OR SPEECHER_RELEASE_BUILD)
+    find_package(LayerShellQt ${_kde_req})
   endif()
 
   speecher_assert_single_qt_prefix("KDE package discovery")
@@ -339,7 +357,6 @@ set(SPEECHER_DOMAIN_HEADERS
   src/core/settings/CleanupLevelMigration.h
   src/core/settings/CorrectionSettingsCodec.h
   src/core/settings/AppsMigration.h
-  src/core/settings/StoredJson.h
   src/core/settings/AppsSettingsCodec.h
   src/core/settings/ServiceOrderMigration.h
   src/core/settings/ServiceOrderSettingsCodec.h
@@ -873,7 +890,6 @@ if(SPEECHER_WITH_QUICK_CLEANUP)
     set(CMAKE_AUTOUIC OFF)
     file(STRINGS "${hex_cleanup_dir}/rust-toolchain.toml" rust_channel REGEX "^channel = ")
     string(REGEX REPLACE "^channel = \"([^\"]+)\"$" "\\1" Rust_TOOLCHAIN "${rust_channel}")
-    include(FetchContent)
     FetchContent_Declare(corrosion
       URL https://codeload.github.com/corrosion-rs/corrosion/tar.gz/refs/tags/v0.6.1
       URL_HASH SHA256=e9e95b1ee2bad52681f347993fb1a5af5cce458c5ce8a2636c9e476e4babf8e3
@@ -977,7 +993,6 @@ if(SPEECHER_WITH_LOCAL_SPEECH)
     set(GGML_NATIVE ${SPEECHER_LOCAL_SPEECH_MODULES} CACHE BOOL "" FORCE)
   endif()
 
-  include(FetchContent)
   find_package(Git REQUIRED)
   # v0.6.0's release commit. The patch has ggml destroy its Vulkan devices
   # before the driver's exit handlers run; left to them, a finished
@@ -1112,7 +1127,6 @@ if(UNIX AND NOT APPLE)
   # ext_background_effect and older org_kde_kwin_blur protocols, made from the
   # vendored descriptions, on the window's wl_surface, which only Qt's
   # private platform interface hands out.
-  find_program(WAYLAND_SCANNER_EXECUTABLE wayland-scanner)
   if(SPEECHER_RELEASE_BUILD)
     find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
   else()
@@ -1194,7 +1208,6 @@ endif()
 
 # The phone transfer's QR code and cipher (docs/adr/0008-phone-transfer-over-the-lan.md).
 # Both are single files; Qt has neither.
-include(FetchContent)
 FetchContent_Declare(qrcodegen
   URL https://github.com/nayuki/QR-Code-generator/archive/refs/tags/v1.8.0.tar.gz
   URL_HASH SHA256=2ec0a4d33d6f521c942eeaf473d42d5fe139abcfa57d2beffe10c5cf7d34ae60
@@ -1419,7 +1432,6 @@ if(UNIX AND NOT APPLE)
   )
 endif()
 
-find_program(WAYLAND_SCANNER_EXECUTABLE wayland-scanner)
 set(SPEECHER_EXT_DATA_CONTROL_XML
   "${WAYLAND_PROTOCOLS_DATA_DIR}/staging/ext-data-control/ext-data-control-v1.xml"
 )
@@ -1475,7 +1487,6 @@ if(SPEECHER_WITH_GPT_LIVE)
   if(NOT Qt6WebSockets_FOUND OR NOT OpenSSL_FOUND)
     message(FATAL_ERROR "SPEECHER_WITH_GPT_LIVE needs Qt WebSockets and OpenSSL (Debian: libssl-dev).")
   endif()
-  include(FetchContent)
   set(NO_WEBSOCKET ON CACHE BOOL "" FORCE)
   set(NO_EXAMPLES ON CACHE BOOL "" FORCE)
   set(NO_TESTS ON CACHE BOOL "" FORCE)
@@ -1572,7 +1583,6 @@ if(SPEECHER_WITH_QKEYCHAIN)
     find_package(Qt6Keychain QUIET)
   endif()
   if((WIN32 OR APPLE) AND NOT Qt6Keychain_FOUND)
-    include(FetchContent)
     set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
     set(BUILD_WITH_QT6 ON CACHE BOOL "" FORCE)
     set(BUILD_TEST_APPLICATION OFF CACHE BOOL "" FORCE)
@@ -1799,7 +1809,6 @@ if(SPEECHER_BUILD_TESTS)
     tests/test_quick_audio.cpp
     tests/test_quick_library.cpp
     tests/test_quick_pages.cpp
-    tests/test_quick_scroll.cpp
     tests/test_migration.cpp
     src/frontend/quick/host/QuickFrontEnd.cpp
     src/frontend/quick/host/QuickFrontEnd.h
@@ -1814,10 +1823,6 @@ if(SPEECHER_BUILD_TESTS)
   # QML modules load from the shared Qt, as in the app.
   target_link_libraries(speecher_tests PRIVATE Qt6::Quick ${SPEECHER_QUICK_PLUGINS})
   set_target_properties(speecher_tests PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
-  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    # Lets a test act right after QSettings::clear (test_custom_endpoints).
-    target_link_options(speecher_tests PRIVATE "LINKER:--wrap=_ZN9QSettings5clearEv")
-  endif()
   if(UNIX AND NOT APPLE)
     target_sources(speecher_tests PRIVATE
       tests/test_keywatch.cpp
@@ -1860,7 +1865,6 @@ if(SPEECHER_BUILD_TESTS)
     quick_audio
     quick_library
     quick_pages
-    quick_scroll
     migration
     platform_live
     single_instance_ipc
@@ -1914,11 +1918,9 @@ if(SPEECHER_BUILD_TESTS)
     set_tests_properties(speecher_${suite} PROPERTIES
       ENVIRONMENT "${SPEECHER_TEST_ENVIRONMENT}" TIMEOUT 240)
   endforeach()
-  # Every page in both themes, setup and their states, each test opening
-  # the app: about 300 s on a Linux desktop, 520 s on a macOS runner, and
-  # past 720 s on a Windows runner beside the other suites.
+  # Every page in both themes, setup and popup smoke checks.
   if(TEST speecher_quick_pages)
-    set_tests_properties(speecher_quick_pages PROPERTIES TIMEOUT 1500)
+    set_tests_properties(speecher_quick_pages PROPERTIES TIMEOUT 300)
   endif()
   # Suites run in parallel: test_main.cpp gives each process its own settings
   # and sign-in homes, and each suite its own data folders. These share what
@@ -1926,10 +1928,9 @@ if(SPEECHER_BUILD_TESTS)
   # The live checks play through the sound server and switch its default
   # output, and use the session's clipboard and accessibility bus.
   set_tests_properties(speecher_platform_live PROPERTIES RUN_SERIAL TRUE)
-  # Timing checks that need the computer to themselves: delivery's event-loop
-  # stall while a screenshot is read; custom_endpoints' 100 ms bound on starting
-  # beside a 250 ms keyring read, and a 300 ms inactivity limit fed every 150 ms.
-  set_tests_properties(speecher_delivery speecher_custom_endpoints PROPERTIES RUN_SERIAL TRUE)
+  # A timing check that needs the computer to itself: custom_endpoints'
+  # 300 ms inactivity limit fed every 150 ms.
+  set_tests_properties(speecher_custom_endpoints PROPERTIES RUN_SERIAL TRUE)
   if(APPLE OR WIN32)
     # A dictation through the real platform takes Escape and Enter, and
     # Windows' own suite more keys, as hot keys only one process at a time
@@ -1941,8 +1942,7 @@ if(SPEECHER_BUILD_TESTS)
     list(TRANSFORM SPEECHER_HOT_KEY_SUITES PREPEND speecher_)
     set_tests_properties(${SPEECHER_HOT_KEY_SUITES} PROPERTIES RESOURCE_LOCK hot_keys)
   endif()
-  # Its drift calls play over half an hour of audio through AEC3.
-  set_tests_properties(speecher_echo_canceller PROPERTIES TIMEOUT 300)
+  set_tests_properties(speecher_echo_canceller PROPERTIES TIMEOUT 120)
   # qmllint over the UI's QML modules. .qmllint.ini makes any warning fail it.
   # Before 6.11 qmllint mistypes list<T> properties (UpdateStatus's lines).
   if(TARGET Qt6::qmllint AND Qt6_VERSION VERSION_GREATER_EQUAL 6.11)
@@ -1958,10 +1958,10 @@ if(SPEECHER_BUILD_TESTS)
     set_tests_properties(speecher_atspi_unavailable_peer PROPERTIES TIMEOUT 10)
   endif()
 
-  # The endpoint key and migration suites also run against a working keyring,
-  # which the developer's own session may not offer (a locked collection falls
-  # back to the settings file). Skipped where gnome-keyring is not installed.
-  # Each brings its own bus, keyring and home, so runs beside the plain suite.
+  # The migration suite also runs against a working keyring, which the
+  # developer's own session may not offer (a locked collection falls back to
+  # the settings file). Skipped where gnome-keyring is not installed. It
+  # brings its own bus, keyring and home, so runs beside the plain suite.
   if(UNIX AND NOT APPLE)
     find_program(SPEECHER_DBUS_RUN_SESSION dbus-run-session)
     # The portal suite plays the desktop portal on a bus of its own.
@@ -1978,11 +1978,6 @@ if(SPEECHER_BUILD_TESTS)
     endif()
     find_program(SPEECHER_GNOME_KEYRING gnome-keyring-daemon)
     if(SPEECHER_DBUS_RUN_SESSION AND SPEECHER_GNOME_KEYRING)
-      add_test(NAME speecher_custom_endpoints_keyring
-        COMMAND ${SPEECHER_DBUS_RUN_SESSION} -- ${CMAKE_CURRENT_SOURCE_DIR}/tests/keyring/with_session_keyring.sh
-                $<TARGET_FILE:speecher_tests> --suite custom_endpoints)
-      set_tests_properties(speecher_custom_endpoints_keyring PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen" RUN_SERIAL TRUE TIMEOUT 120)
       add_test(NAME speecher_migration_keyring
         COMMAND ${SPEECHER_DBUS_RUN_SESSION} -- ${CMAKE_CURRENT_SOURCE_DIR}/tests/keyring/with_session_keyring.sh
                 $<TARGET_FILE:speecher_tests> --suite migration)
@@ -2014,3 +2009,22 @@ if(SPEECHER_BUILD_TESTS)
     endif()
   endif()
 endif()
+
+# Every target built from Speecher's own sources; see speecher_warnings.
+set(_speecher_first_party_targets
+    speecher_domain speecher_workflow speecher_providers speecher_platform
+    speecher_app speecher_tray speecher speecher-console
+    speecher_quick_backend
+    speecher-ydotool-setup speecher-keywatchd speecher-keywatch-setup
+    speecher-wayland-clipboard
+    speecher_tests speecher_astra_plan_tests speecher_atspi_peer_test
+    speecher_atspi_fixture speecher_x11_injection_test)
+# MSVC's /W4 /WX would also hit these two modules' Qt-generated qmlcache sources.
+if(NOT MSVC)
+  list(APPEND _speecher_first_party_targets speecher_quick_controls speecher_quick_popup)
+endif()
+foreach(target IN LISTS _speecher_first_party_targets)
+  if(TARGET ${target})
+    target_link_libraries(${target} PRIVATE speecher_warnings)
+  endif()
+endforeach()

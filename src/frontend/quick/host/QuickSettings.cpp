@@ -49,7 +49,7 @@ QString checkIntervalUnit(const UpdateSettings &updates)
     if (divides(updates.checkIntervalUnit)) {
         return updates.checkIntervalUnit;
     }
-    for (const QString unit : {QStringLiteral("days"), QStringLiteral("hours")}) {
+    for (const QString &unit : {QStringLiteral("days"), QStringLiteral("hours")}) {
         if (divides(unit)) {
             return unit;
         }
@@ -129,7 +129,7 @@ void setServiceOrder(ServiceOrder &services, const QVariant &v)
 struct SettingRow {
     const char *id;
     QVariant (*read)(const AppSettings &);
-    void (*write)(AppSettings &, const QVariant &);
+    void (*write)(AppSettings &, const QVariant &) = nullptr;
     // In place of write, for a row whose saved value depends on this
     // computer, such as which graphics cards it has.
     void (*writeHere)(AppSettings &, const QVariant &, const LiveFacts &) = nullptr;

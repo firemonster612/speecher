@@ -13,7 +13,6 @@
 #include <QSaveFile>
 
 #include <algorithm>
-#include <array>
 #include <utility>
 
 namespace speecher {
@@ -21,31 +20,17 @@ namespace speecher {
 namespace {
 
 // The ids QML uses for the periods and the measures.
-constexpr std::array<std::pair<const char *, InsightsRange>, 4> rangeIds{{
-    {"7d", InsightsRange::Last7Days},
-    {"30d", InsightsRange::Last30Days},
-    {"year", InsightsRange::ThisYear},
-    {"all", InsightsRange::AllTime},
-}};
-constexpr std::array<std::pair<const char *, HeatMeasure>, 3> measureIds{{
-    {"dictations", HeatMeasure::Dictations},
-    {"words", HeatMeasure::Words},
-    {"audio", HeatMeasure::Audio},
-}};
-
-template <typename Value, std::size_t size>
-QString idOf(const std::array<std::pair<const char *, Value>, size> &ids, Value value)
-{
-    const auto found = std::find_if(ids.begin(), ids.end(), [value](const auto &id) { return id.second == value; });
-    return QLatin1String(found->first);
-}
-
-template <typename Value, std::size_t size>
-std::optional<Value> valueOf(const std::array<std::pair<const char *, Value>, size> &ids, const QString &id)
-{
-    const auto found = std::find_if(ids.begin(), ids.end(), [&id](const auto &each) { return id == QLatin1String(each.first); });
-    return found == ids.end() ? std::nullopt : std::optional<Value>(found->second);
-}
+constexpr IdPair<InsightsRange> rangeIds[]{
+    {InsightsRange::Last7Days, "7d"},
+    {InsightsRange::Last30Days, "30d"},
+    {InsightsRange::ThisYear, "year"},
+    {InsightsRange::AllTime, "all"},
+};
+constexpr IdPair<HeatMeasure> measureIds[]{
+    {HeatMeasure::Dictations, "dictations"},
+    {HeatMeasure::Words, "words"},
+    {HeatMeasure::Audio, "audio"},
+};
 
 QVariant jsDate(const QDate &date)
 {

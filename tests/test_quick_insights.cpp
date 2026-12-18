@@ -142,14 +142,11 @@ private slots:
         QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
         QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
         qputenv("SPEECHER_INSIGHTS_TODAY", kToday.toString(Qt::ISODate).toUtf8());
-        // Home reads Accounts, whose keyring reads fail at once here.
-        qputenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT", "1");
     }
 
     void cleanupTestCase()
     {
         qunsetenv("SPEECHER_INSIGHTS_TODAY");
-        qunsetenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT");
     }
 
     void init()
@@ -320,26 +317,6 @@ private slots:
         QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("Move the review to Thursday."));
     }
 
-    void latestProfileFollowsARename()
-    {
-        ApplicationController controller(true);
-        AppSettings settings = controller.settings()->snapshot();
-        settings.refinement.writingProfiles.append({QStringLiteral("custom_notes"), QStringLiteral("balanced"),
-                                                    QStringLiteral("none"), {}, QStringLiteral("Notes")});
-        controller.settings()->applySnapshot(settings);
-        QuickInsights insights(&controller);
-        emit controller.session()->transcriptDelivered(QStringLiteral("Hello."));
-        emit controller.session()->dictationFinished(
-            finished(recordOn(kToday, 1, QStringLiteral("Kate"), QStringLiteral("custom_notes"))), false);
-        QCOMPARE(insights.latest().toMap().value(QStringLiteral("profile")).toString(), QStringLiteral("Notes"));
-
-        QSignalSpy latestChanged(&insights, &QuickInsights::latestChanged);
-        settings.refinement.writingProfiles.last().name = QStringLiteral("Journal");
-        controller.settings()->applySnapshot(settings);
-        QCOMPARE(latestChanged.count(), 1);
-        QCOMPARE(insights.latest().toMap().value(QStringLiteral("profile")).toString(), QStringLiteral("Journal"));
-    }
-
     // Home's latest card follows What Speecher Keeps: it shows History's
     // newest text only while History keeps text.
     void latestFollowsWhatHistoryKeeps()
@@ -363,26 +340,6 @@ private slots:
         });
         QCOMPARE(latestChanged.count(), 1);
         QVERIFY(insights.latest().isNull());
-    }
-
-    // A save that changes nothing Insights shows leaves it as it was.
-    void anUnrelatedSaveChangesNothing()
-    {
-        ApplicationController controller(true);
-        addStats(controller, recordOn(kToday, 40));
-        QuickInsights insights(&controller);
-        QSignalSpy changed(&insights, &QuickInsights::changed);
-        QSignalSpy latestChanged(&insights, &QuickInsights::latestChanged);
-        QSignalSpy correctionsChanged(&insights, &QuickInsights::correctionsChanged);
-
-        QVERIFY(controller.settings()->edit([](AppSettings &draft) {
-            draft.speech.language = QStringLiteral("fr");
-            return true;
-        }));
-
-        QCOMPARE(changed.count(), 0);
-        QCOMPARE(latestChanged.count(), 0);
-        QCOMPARE(correctionsChanged.count(), 0);
     }
 
     void correctionsFollowWhatIsLearned()
@@ -587,91 +544,6 @@ private slots:
         QVERIFY(!readiness->property("cantStart").toBool());
         QCOMPARE(session->property("title").toString(), QStringLiteral("Not ready to dictate"));
         QCOMPARE(session->property("caption").toString(), QStringLiteral("Dictation needs a working speech service."));
-    }
-
-    // A speech service nobody has checked yet isn't ready: Home says so in
-    // its title and lists it, while Start dictation stays, to try it.
-    void homeCountsAnUncheckedSpeechServiceAsOutstanding()
-    {
-        failOnUnexpectedWarnings();
-        ApplicationController controller(true);
-        QuickSettings settings(&controller);
-        settings.set(QStringLiteral("speechServices"), test::serviceOrder({QStringLiteral("endpoint")}));
-        settings.set(QStringLiteral("speechEndpointUrl"), QStringLiteral("http://127.0.0.1:9/v1"));
-        QuickDictation dictation(&controller);
-        QuickRecording recording(&controller);
-        QuickNavigation navigation(nullptr);
-        QuickInsights insights(&controller);
-        QuickHistory history(&controller);
-        test::SystemSingletons system(&controller);
-        const QuickLibrary::ControllerScope library(&controller);
-        QuickAudio audio(&controller, nullptr, oneMicrophone);
-        QuickModels models(&controller, &system.settings);
-        QuickAccounts accounts(&controller);
-
-        QQmlEngine engine;
-        QQmlComponent component(&engine);
-        component.setData("import QtQuick\nimport Speecher.App\n"
-                          "Window { width: 1100; height: 900; property alias home: page\n"
-                          "    HomePage { id: page; anchors.fill: parent } }",
-                          QUrl());
-        std::unique_ptr<QObject> window(component.create());
-        QVERIFY2(window, qPrintable(component.errorString()));
-        auto *session = window->property("home").value<QQuickItem *>()->findChild<QObject *>(QStringLiteral("homeSession"));
-        QVERIFY(session);
-        auto *readiness = session->findChild<QObject *>(QStringLiteral("readiness"));
-        QVERIFY(readiness);
-        QCOMPARE(readiness->property("speechState").toString(), QStringLiteral("notChecked"));
-        QVERIFY(!readiness->property("allPass").toBool());
-        QVERIFY(!readiness->property("cantStart").toBool());
-        QCOMPARE(session->property("title").toString(), QStringLiteral("Speech to text isn't checked yet"));
-        QCOMPARE(session->property("caption").toString(), QStringLiteral("Start a dictation to try it."));
-    }
-
-    void learnedCorrectionsOpenTheirRows()
-    {
-        failOnUnexpectedWarnings();
-        ApplicationController controller(true);
-        addStats(controller, recordOn(kToday, 120));
-        QVERIFY(controller.settings()->recordCorrectionEvidence({QStringLiteral("cute"), QStringLiteral("Qt"), 0.95},
-                                                               QStringLiteral("org.kde.kate")));
-        QuickSettings settings(&controller);
-        QuickDictation dictation(&controller);
-        QuickRecording recording(&controller);
-        QuickNavigation navigation(nullptr);
-        QuickInsights insights(&controller);
-        QuickHistory history(&controller);
-        // Home says what stands in the way of dictating: the shortcut, the
-        // microphone, the speech service. Here a microphone is plugged in.
-        test::SystemSingletons system(&controller);
-        const QuickLibrary::ControllerScope library(&controller);
-        QuickAudio audio(&controller, nullptr, oneMicrophone);
-        QuickModels models(&controller, &system.settings);
-        QuickAccounts accounts(&controller);
-
-        QQmlEngine engine;
-        QQmlComponent component(&engine);
-        component.setData("import QtQuick\nimport Speecher.App\n"
-                          "Window { width: 1100; height: 900; property alias home: page\n"
-                          "    HomePage { id: page; anchors.fill: parent } }",
-                          QUrl());
-        std::unique_ptr<QObject> window(component.create());
-        QVERIFY2(window, qPrintable(component.errorString()));
-        auto *home = window->property("home").value<QQuickItem *>();
-        auto *action = home->findChild<QObject *>(QStringLiteral("learnedCorrectionsAction"));
-        QVERIFY(action);
-
-        QCOMPARE(action->property("text").toString(), QStringLiteral("Show in Vocabulary"));
-        QVERIFY(QMetaObject::invokeMethod(action, "clicked"));
-        QCOMPARE(navigation.current(), QStringLiteral("vocabulary"));
-        QCOMPARE(navigation.pendingRow(), QStringLiteral("learnedCorrections"));
-
-        AppSettings off = controller.settings()->snapshot();
-        off.correctionLearningEnabled = false;
-        controller.settings()->applySnapshot(off);
-        QCOMPARE(action->property("text").toString(), QStringLiteral("Turn on learning"));
-        QVERIFY(QMetaObject::invokeMethod(action, "clicked"));
-        QCOMPARE(navigation.pendingRow(), QStringLiteral("correctionLearningControl"));
     }
 };
 

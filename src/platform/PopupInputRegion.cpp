@@ -35,20 +35,21 @@ void setX11InputShape(Display *display, const QWindow &window, const QRect &rect
 
 } // namespace
 
-void setPopupInputRegion(QWindow &window, const QRect &inputRegion, const QRect &shadowRegion)
+#ifdef Q_OS_WIN
+void setPopupInputRegion(QWindow &window, const QRect &, const QRect &shadowRegion)
 {
-#if defined(Q_OS_MACOS)
-    // Cocoa's mask clips drawing too, which cut the shadow off.
-    Q_UNUSED(shadowRegion);
-    mac::takeClicksOnlyIn(&window, inputRegion);
-#elif defined(Q_OS_WIN)
-    // The mask is the window region, which clips drawing too, so it takes in
-    // the shadow. A click on the shadow, a ring 20 pixels wide at the sides,
-    // 12 above the capsule and 28 below it, stays with the popup.
-    Q_UNUSED(inputRegion);
+    // Windows clips drawing to the mask, so the shadow also takes clicks.
     window.setMask(QRegion(shadowRegion));
+}
+#elif defined(Q_OS_MACOS)
+void setPopupInputRegion(QWindow &window, const QRect &inputRegion, const QRect &)
+{
+    // Cocoa's mask clips drawing too, which cut the shadow off.
+    mac::takeClicksOnlyIn(&window, inputRegion);
+}
 #else
-    Q_UNUSED(shadowRegion);
+void setPopupInputRegion(QWindow &window, const QRect &inputRegion, const QRect &)
+{
 #ifdef SPEECHER_WITH_X11
     // On X11 the mask would be the window's shape, cutting off the shadow and
     // the capsule wherever it moves past the region, so only the input shape
@@ -61,7 +62,7 @@ void setPopupInputRegion(QWindow &window, const QRect &inputRegion, const QRect 
 #endif
     // On Wayland the mask is the surface's input region.
     window.setMask(QRegion(inputRegion));
-#endif
 }
+#endif
 
 } // namespace speecher

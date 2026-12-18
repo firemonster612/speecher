@@ -1,22 +1,15 @@
 #include "providers/CliProxyCredentials.h"
 
 #include "providers/OauthTokenRequest.h"
-#include "providers/ProviderFailureClassification.h"
 
 #include <QDateTime>
 #include <QDir>
-#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLockFile>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QNetworkRequest>
 #include <QSaveFile>
-#include <QTimer>
-#include <QUrl>
 
 #include <optional>
 
@@ -25,7 +18,6 @@ namespace {
 
 // The same public OAuth clients the CLIs themselves use; only the
 // refresh_token grant is exercised, never a login.
-constexpr auto claudeOauthClientId = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
 constexpr auto codexOauthClientId = "app_EMoamEEZ73f0CkXaXp7hrann";
 constexpr int accountRefreshTimeoutMs = 10000;
 
@@ -209,51 +201,23 @@ OauthRefreshResult CliProxyCredentials::oauthRefresh(const QString &tokenUrl,
                                                      int timeoutMs)
 {
     OauthRefreshResult result;
-    QJsonObject body{
-        {QStringLiteral("grant_type"), QStringLiteral("refresh_token")},
-        {QStringLiteral("refresh_token"), refreshToken},
-        {QStringLiteral("client_id"), clientId},
-    };
-    if (!scope.isEmpty()) {
-        body.insert(QStringLiteral("scope"), scope);
-    }
-
-    QNetworkAccessManager manager;
-    QNetworkRequest request{QUrl(tokenUrl)};
-    applyTokenRequestHeaders(request);
-    QNetworkReply *reply = manager.post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
-    QEventLoop loop;
-    QTimer watchdog;
-    watchdog.setSingleShot(true);
-    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    QObject::connect(&watchdog, &QTimer::timeout, &loop, &QEventLoop::quit);
-    watchdog.start(timeoutMs);
-    loop.exec();
-    const bool timedOut = !reply->isFinished();
-    if (timedOut) {
-        reply->abort();
-    }
-    reply->deleteLater();
-    if (timedOut) {
+    const HttpResult reply = postTokenRefresh(tokenUrl, clientId, refreshToken,
+                                              scope.isEmpty() ? std::nullopt : std::optional(scope), timeoutMs);
+    if (reply.timedOut) {
         result.error = QStringLiteral("the token endpoint timed out");
         result.kind = ProviderFailureKind::Timeout;
         return result;
     }
-    const QJsonObject response = QJsonDocument::fromJson(reply->readAll()).object();
+    const QJsonObject response = QJsonDocument::fromJson(reply.body).object();
     result.accessToken = response.value(QStringLiteral("access_token")).toString().trimmed();
-    if (reply->error() != QNetworkReply::NoError || result.accessToken.isEmpty()) {
+    if (!reply.error.isEmpty() || result.accessToken.isEmpty()) {
         const QJsonValue errorValue = response.value(QStringLiteral("error"));
         const QString detail = errorValue.isObject()
             ? errorValue.toObject().value(QStringLiteral("message")).toString()
             : errorValue.toString();
         result.error = detail.isEmpty() ? QStringLiteral("the token endpoint rejected the refresh") : detail;
-        const ProviderFailure failure = replyFailure(*reply, result.error);
-        result.httpStatus = failure.httpStatus;
-        // A refresh that fails for no reason of its own still leaves no
-        // usable sign-in.
-        result.kind = errorValue.toString() == QStringLiteral("invalid_grant") ? ProviderFailureKind::Authentication
-            : failure.kind == ProviderFailureKind::Other                       ? ProviderFailureKind::Unavailable
-                                                                               : failure.kind;
+        result.httpStatus = reply.status;
+        result.kind = refreshFailureKind(reply, response);
         return result;
     }
     result.refreshToken = response.value(QStringLiteral("refresh_token")).toString().trimmed();
@@ -328,21 +292,13 @@ QList<CliProxyAccount> CliProxyCredentials::listAccounts(const QString &director
 
 CliProxyCredentialResult CliProxyCredentials::load(const QString &directory, const QString &type, const QString &fileName)
 {
-    QString resolvedFileName = fileName;
-    if (resolvedFileName.isEmpty()) {
-        const QList<CliProxyAccount> accounts = listAccounts(directory, type);
-        if (accounts.isEmpty()) {
-            return {false, {}, {}, QStringLiteral("No CLI Proxy API %1 accounts found in %2").arg(type, directory)};
-        }
-        if (accounts.size() > 1) {
-            return {false, {}, {},
-                    QStringLiteral("Multiple CLI Proxy API %1 accounts found; choose one on Models").arg(type)};
-        }
-        resolvedFileName = accounts.first().fileName;
+    QString resolveError;
+    const QString resolved = resolveAccountFileName(directory, type, fileName, &resolveError);
+    if (resolved.isEmpty()) {
+        return {false, {}, {}, resolveError};
     }
-
-    const QJsonObject account = readAccountObject(directory, resolvedFileName);
-    const QString validationError = accountValidationError(directory, type, resolvedFileName, account);
+    const QJsonObject account = readAccountObject(directory, resolved);
+    const QString validationError = accountValidationError(directory, type, resolved, account);
     if (!validationError.isEmpty()) {
         return {false, {}, {}, validationError, ProviderFailureKind::Unavailable, 0, accountExpiry(account)};
     }
@@ -350,7 +306,7 @@ CliProxyCredentialResult CliProxyCredentials::load(const QString &directory, con
     // refresh path serializes its read-network-write sequence with the account lock.
     if (accountExpired(account)) {
         return {false, {}, {},
-                QStringLiteral("CLI Proxy API token for %1 is expired; run CLI Proxy API to refresh it").arg(resolvedFileName),
+                QStringLiteral("CLI Proxy API token for %1 is expired; run CLI Proxy API to refresh it").arg(resolved),
                 ProviderFailureKind::Unavailable, 0, accountExpiry(account)};
     }
     return accountToken(account);

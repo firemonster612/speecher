@@ -17,9 +17,9 @@ WaylandLayerShell::WaylandLayerShell(QObject *parent)
 {
 }
 
+#ifdef SPEECHER_WITH_LAYER_SHELL
 void WaylandLayerShell::configurePopup(PopupSurface &surface)
 {
-#ifdef SPEECHER_WITH_LAYER_SHELL
     if (auto *window = LayerShellQt::Window::get(surface.nativeWindow())) {
         window->setScope(QStringLiteral("speecher-popup"));
         window->setLayer(LayerShellQt::Window::LayerOverlay);
@@ -40,10 +40,10 @@ void WaylandLayerShell::configurePopup(PopupSurface &surface)
         window->setDesiredSize(surface.preferredSize());
 #endif
     }
-#else
-    Q_UNUSED(surface);
-#endif
 }
+#else
+void WaylandLayerShell::configurePopup(PopupSurface &) {}
+#endif
 
 void WaylandLayerShell::positionBottomCenter(PopupSurface &surface)
 {

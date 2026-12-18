@@ -124,19 +124,19 @@ QVector<float> decodeMonoSamples(const QByteArray &data, const QAudioFormat &for
 
 float rmsForPcm16(const QByteArray &pcm)
 {
-    const int samples = pcm.size() / int(sizeof(qint16));
+    const qsizetype samples = pcm.size() / qsizetype(sizeof(qint16));
     if (samples <= 0) {
         return 0.0f;
     }
 
     double sum = 0.0;
-    for (int i = 0; i < samples; ++i) {
+    for (qsizetype i = 0; i < samples; ++i) {
         qint16 value = 0;
-        std::memcpy(&value, pcm.constData() + i * int(sizeof(qint16)), sizeof(value));
+        std::memcpy(&value, pcm.constData() + i * qsizetype(sizeof(qint16)), sizeof(value));
         const double normalized = double(value) / 32768.0;
         sum += normalized * normalized;
     }
-    return float(std::sqrt(sum / samples));
+    return float(std::sqrt(sum / double(samples)));
 }
 
 bool isVoiced(float rms, int thresholdPercent)
@@ -147,7 +147,7 @@ bool isVoiced(float rms, int thresholdPercent)
 QByteArray silentPcm(const QAudioFormat &format, qsizetype bytes)
 {
     // Unsigned samples are silent at the middle of their range.
-    return QByteArray(bytes, format.sampleFormat() == QAudioFormat::UInt8 ? char(0x80) : '\0');
+    return QByteArray(bytes, format.sampleFormat() == QAudioFormat::UInt8 ? '\x80' : '\0');
 }
 
 void AudioPcmConverter::reset(const QAudioFormat &sourceFormat)
@@ -167,7 +167,7 @@ AudioPcmConversion AudioPcmConverter::convert(const QByteArray &chunk)
     m_pendingInput.clear();
     const int bytesPerFrame = m_sourceFormat.bytesPerFrame();
     if (bytesPerFrame > 0) {
-        const int completeBytes = input.size() - input.size() % bytesPerFrame;
+        const qsizetype completeBytes = input.size() - input.size() % bytesPerFrame;
         m_pendingInput = input.mid(completeBytes);
         input.truncate(completeBytes);
     }

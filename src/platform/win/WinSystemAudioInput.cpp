@@ -73,7 +73,7 @@ public:
 private:
     // Expects no output open, and leaves none open when it fails.
     HRESULT openDefaultOutput();
-    QString reopenDefaultOutput(qint64 elapsedMs);
+    QString reopenDefaultOutput(qint64 sinceStartMs);
     void closeOutput();
     HRESULT readPackets(QList<QByteArray> *chunks);
     qint64 elapsedMs() const { return unbiasedInterruptTimeMs() - m_startMs; }
@@ -158,7 +158,7 @@ HRESULT LoopbackCapture::openDefaultOutput()
     return S_OK;
 }
 
-QString LoopbackCapture::reopenDefaultOutput(qint64 elapsedMs)
+QString LoopbackCapture::reopenDefaultOutput(qint64 sinceStartMs)
 {
     const HRESULT result = openDefaultOutput();
     if (SUCCEEDED(result)) {
@@ -166,7 +166,7 @@ QString LoopbackCapture::reopenDefaultOutput(qint64 elapsedMs)
     }
     const auto refusal = result == HRESULT_FROM_WIN32(ERROR_NOT_FOUND) ? LoopbackReopen::Refusal::NoOutput
                                                                        : LoopbackReopen::Refusal::Failed;
-    if (m_reopen.retries(refusal, elapsedMs)) {
+    if (m_reopen.retries(refusal, sinceStartMs)) {
         return {};
     }
     return systemAudioCaptureStoppedText(audioErrorText(result, AudioEndpoint::SoundOutput));

@@ -6,16 +6,13 @@
 #include "core/SettingsStore.h"
 #include "core/settings/SettingsKeys.h"
 #include "dictation/DictationSession.h"
-#include "providers/ClaudeCredentials.h"
 #include "providers/ClaudeSpeechTranscriber.h"
 #include "providers/ClaudeVoiceClient.h"
 #include "providers/ClaudeVoiceProtocol.h"
 
-#include <QFile>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTcpServer>
-#include <QTimer>
 #include <QtTest>
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
 #include <QWebSocket>
@@ -307,80 +304,6 @@ private slots:
         QVERIFY2(!session.lastMessage().contains(QStringLiteral("may be missing")),
                  qPrintable(session.lastMessage()));
         qDeleteAll(peers);
-    }
-
-    void liveClaudeVoiceProvider()
-    {
-        const QString pcmPath = qEnvironmentVariable("SPEECHER_TEST_LIVE_CLAUDE_PCM");
-        // Tests run with empty Claude homes, so the sign-in is named outright.
-        const QString credentialsPath = qEnvironmentVariable("SPEECHER_TEST_LIVE_CLAUDE_CREDENTIALS");
-        if (pcmPath.isEmpty() || credentialsPath.isEmpty()) {
-            QSKIP("Live Claude Voice check is opt-in: set SPEECHER_TEST_LIVE_CLAUDE_PCM to the audio and "
-                  "SPEECHER_TEST_LIVE_CLAUDE_CREDENTIALS to a Claude .credentials.json");
-        }
-
-        const SpeechSettings speech = SettingsStore().snapshot().speech;
-        const ClaudeCredentialResult credentials = ClaudeCredentials::load(credentialsPath, true);
-        QVERIFY2(credentials.ok, qPrintable(credentials.error));
-
-        QFile pcmFile(pcmPath);
-        QVERIFY2(pcmFile.open(QIODevice::ReadOnly), "Could not read live Claude PCM input");
-        const QByteArray pcm = pcmFile.readAll();
-        QVERIFY2(pcm.size() >= 3200 && pcm.size() % 2 == 0,
-                 "Live Claude PCM must be mono 16 kHz signed 16-bit raw audio");
-
-        QUrl voiceUrl(speech.claudeEndpointBase);
-        voiceUrl.setScheme(voiceUrl.scheme() == QStringLiteral("http")
-                               ? QStringLiteral("ws")
-                               : QStringLiteral("wss"));
-        voiceUrl.setPath(speech.claudeVoicePath);
-
-        {
-            ClaudeVoiceClient client;
-            QSignalSpy final(&client, &ClaudeVoiceClient::finalTranscript);
-            QSignalSpy completed(&client, &ClaudeVoiceClient::completed);
-            QSignalSpy failed(&client, &ClaudeVoiceClient::failed);
-            QTimer sender;
-            sender.setInterval(100);
-            qsizetype offset = 0;
-            connect(&client, &ClaudeVoiceClient::connected, &sender,
-                    qOverload<>(&QTimer::start));
-            connect(&sender, &QTimer::timeout, &client,
-                    [&client, &sender, &pcm, &offset] {
-                        constexpr qsizetype bytesPerTick = 3200;
-                        const QByteArray chunk = pcm.mid(offset, bytesPerTick);
-                        offset += chunk.size();
-                        if (!chunk.isEmpty()) {
-                            client.sendAudio(chunk);
-                        }
-                        if (offset >= pcm.size()) {
-                            sender.stop();
-                            client.stop();
-                        }
-                    });
-
-            client.start(voiceUrl, credentials.accessToken, speech.vocabulary, speech.language);
-            const int audioDurationMs = qRound(pcm.size() * 1000.0 / 32000.0);
-            QTRY_VERIFY_WITH_TIMEOUT(!completed.isEmpty() || !failed.isEmpty(),
-                                     audioDurationMs + 10000);
-            const QString failure = failed.isEmpty()
-                ? QString()
-                : failed.first().first().toString();
-            QVERIFY2(failed.isEmpty(), qPrintable(failure));
-            QCOMPARE(completed.count(), 1);
-            QVERIFY(!final.isEmpty());
-            QVERIFY(!final.last().first().toString().trimmed().isEmpty());
-        }
-
-        {
-            ClaudeVoiceClient client;
-            QSignalSpy completed(&client, &ClaudeVoiceClient::completed);
-            QSignalSpy failed(&client, &ClaudeVoiceClient::failed);
-            connect(&client, &ClaudeVoiceClient::connected, &client,
-                    &ClaudeVoiceClient::stop);
-            client.start(voiceUrl, credentials.accessToken, speech.vocabulary, speech.language);
-            QTRY_VERIFY_WITH_TIMEOUT(!completed.isEmpty() || !failed.isEmpty(), 8000);
-        }
     }
 
     void claudeVoiceClientHandlesPauseEndpointsAndFinalization()

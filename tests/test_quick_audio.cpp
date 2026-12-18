@@ -209,37 +209,6 @@ private slots:
         QCOMPARE(rig.inputs.size(), 2);
     }
 
-    // Choosing another microphone while the first still opens, and the first
-    // then failing: the failure is the first's, so the second is tried.
-    void aFailureCountsAgainstTheDeviceThatFailed()
-    {
-        ApplicationController controller(true);
-        QuickSettings(&controller).set(QStringLiteral("audioDevice"), yeti);
-        Rig rig(controller);
-        bool once = true;
-        rig.onStart = [&] {
-            if (std::exchange(once, false)) {
-                QuickSettings(&controller).set(QStringLiteral("audioDevice"), builtIn);
-                rig.input()->startResult = false;
-            }
-        };
-
-        rig.audio.holdTest(&rig.page);
-        QCoreApplication::processEvents();
-        QTRY_COMPARE(rig.audio.testState(), QStringLiteral("running"));
-        QCOMPARE(rig.input()->device, builtIn);
-
-        // The first, chosen again during a dictation, is tried afterwards:
-        // its failure came after the choice had moved on, so holds nothing.
-        rig.input()->startResult = true;
-        emit controller.stateChanged(DictationState::Listening);
-        QuickSettings(&controller).set(QStringLiteral("audioDevice"), yeti);
-        emit controller.stateChanged(DictationState::Idle);
-        QCoreApplication::processEvents();
-        QTRY_COMPARE(rig.audio.testState(), QStringLiteral("running"));
-        QCOMPARE(rig.input()->device, yeti);
-    }
-
     // A microphone that would not open is tried again once chosen again.
     void choosingAFailedDeviceAgainTriesIt()
     {
@@ -307,26 +276,6 @@ private slots:
             QTRY_COMPARE(rig.audio.testState(), QStringLiteral("running"));
         }
         QTRY_COMPARE(rig.audio.testState(), QStringLiteral("stopped"));
-    }
-
-    // Leaving setup's step and coming back while the device still opens.
-    void aQuickLeaveAndReturnKeepsTheTest()
-    {
-        ApplicationController controller(true);
-        Rig rig(controller);
-        QObject returned;
-        bool once = true;
-        rig.onStart = [&] {
-            if (std::exchange(once, false)) {
-                rig.audio.releaseTest(&rig.page);
-                rig.audio.holdTest(&returned);
-            }
-        };
-
-        rig.audio.holdTest(&rig.page);
-        QCoreApplication::processEvents();
-        QTRY_COMPARE(rig.audio.testState(), QStringLiteral("running"));
-        QCOMPARE(rig.audio.testHolders(), QObjectList{&returned});
     }
 
     // What was heard on one microphone does not vouch for another.

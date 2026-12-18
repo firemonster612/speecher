@@ -66,7 +66,7 @@ struct CloudCheckFacts {
     // The HTTP status the service answered with, 0 for none.
     int httpStatus = 0;
     // The speech models it listed, which replace the row's own.
-    QStringList models;
+    QStringList models{};
 };
 
 // What the app layer last learned about this computer and the servers a
@@ -149,13 +149,13 @@ struct ProviderReport {
     bool configured = false;
     // Empty for a provider that doesn't sign in, and for one whose sign-in
     // nothing has seen; signsIn tells them apart.
-    std::optional<bool> signedIn;
+    std::optional<bool> signedIn{};
     // Empty while the verdict turns on what nobody has checked: a sign-in not
     // seen, whether the Local Runner is running, or whether a Custom
     // Endpoint's server answers.
-    std::optional<bool> usable;
+    std::optional<bool> usable{};
     // "Not signed in to ChatGPT."; empty while nothing known stops it.
-    QString problem;
+    QString problem{};
     // What stops it, as fallbackProblem() judges it. Not part of the
     // report `speecher providers` sends, which says it as problem.
     FallbackProblem problemKind = FallbackProblem::None;

@@ -9,6 +9,7 @@
 #include "core/PasteKeys.h"
 #include "core/SettingsStore.h"
 #include "dictation/DictationSession.h"
+#include "frontend/quick/host/QmlValues.h"
 #include "frontend/quick/host/QuickRemoval.h"
 #include "frontend/quick/host/QuickSettings.h"
 #include "output/DeliveryNeeds.h"
@@ -159,39 +160,21 @@ QVariantMap virtualKeyboardCheck(const VirtualKeyboardSetup &keyboard)
     return checkEntry(keyboardId, "ok", "ready");
 }
 
-QString testName(Test test)
-{
-    switch (test) {
-    case Test::Ready:
-        return QStringLiteral("ready");
-    case Test::Typing:
-        return QStringLiteral("typing");
-    case Test::Missed:
-        return QStringLiteral("missed");
-    case Test::Off:
-        break;
-    }
-    return QStringLiteral("off");
-}
+constexpr IdPair<Test> testIds[]{
+    {Test::Ready, "ready"},
+    {Test::Typing, "typing"},
+    {Test::Missed, "missed"},
+    {Test::Off, "off"},
+};
 
-QString failureName(Failure failure)
-{
-    switch (failure) {
-    case Failure::SetUp:
-        return QStringLiteral("setUp");
-    case Failure::Start:
-        return QStringLiteral("start");
-    case Failure::Type:
-        return QStringLiteral("type");
-    case Failure::Stop:
-        return QStringLiteral("stop");
-    case Failure::Remove:
-        return QStringLiteral("remove");
-    case Failure::FilesLeft:
-        break;
-    }
-    return QStringLiteral("filesLeft");
-}
+constexpr IdPair<Failure> failureIds[]{
+    {Failure::SetUp, "setUp"},
+    {Failure::Start, "start"},
+    {Failure::Type, "type"},
+    {Failure::Stop, "stop"},
+    {Failure::Remove, "remove"},
+    {Failure::FilesLeft, "filesLeft"},
+};
 
 } // namespace
 
@@ -201,7 +184,7 @@ struct DeliveryStepState {
     bool on = false;
     bool ready = false;
     QStringList needs;
-    QStringList waiting;
+    QStringList waiting{};
 };
 
 namespace {
@@ -253,7 +236,7 @@ QuickSystem::QuickSystem(ApplicationController *controller, const QuickSettings 
     connect(settings, &QuickSettings::valuesChanged, this, &QuickSystem::changed);
     connect(m_virtualKeyboard, &VirtualKeyboardSetup::changed, this, &QuickSystem::changed);
     connect(m_virtualKeyboard, &VirtualKeyboardSetup::failed, this, [this](Failure failure, const QString &error) {
-        m_failures[keyboardId].append(failureEntry(failureName(failure), error));
+        m_failures[keyboardId].append(failureEntry(idOf(failureIds, failure), error));
         emit changed();
     });
     // What changed while Speecher was in the background, such as a service
@@ -335,7 +318,7 @@ QStringList QuickSystem::virtualKeyboardActions() const
 
 QString QuickSystem::virtualKeyboardTest() const
 {
-    return testName(m_virtualKeyboard->test());
+    return idOf(testIds, m_virtualKeyboard->test());
 }
 
 QVariantList QuickSystem::deliverySteps() const
@@ -386,11 +369,6 @@ QVariantList QuickSystem::stepsPlan(const QVariantMap &steps) const
 bool QuickSystem::copiesFormatted() const
 {
     return clipboardCopiesFormatted();
-}
-
-bool QuickSystem::waylandSession() const
-{
-    return clipboardNeedsHelpers();
 }
 
 bool QuickSystem::identifiesAppsWithoutAccessibility() const
@@ -501,7 +479,7 @@ void QuickSystem::fix(const QString &id)
 
 void QuickSystem::clearFailures(const QString &id)
 {
-    if (m_failures.remove(id) > 0) {
+    if (m_failures.remove(id)) {
         emit changed();
     }
 }

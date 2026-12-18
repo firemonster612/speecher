@@ -1,7 +1,6 @@
 import QtQuick
 import Speecher.Theme
 import Speecher.Controls
-import Speecher.Demo
 import Speecher.Backend
 import Speecher.Wording
 import Speecher.App
@@ -42,10 +41,25 @@ Page {
             DictationState {
                 id: demo
                 elapsed: 4
-                level: voice.level
                 receipt: ({ title: "Sent to the app", detail: "", outcome: "inserted", page: "" })
             }
-            DemoVoice { id: voice; running: demo.state === "listening" }
+            // A made-up voice level: syllables come in bursts, with short
+            // pauses between words and a longer breath now and then.
+            property real voicePhase: 0
+            Timer {
+                interval: Theme.ms(45)
+                repeat: true
+                running: demo.state === "listening"
+                onRunningChanged: if (!running) demo.level = 0
+                onTriggered: {
+                    const t = stage.voicePhase += 0.045
+                    const word = Math.max(0, Math.sin(t * 2.3) + 0.35 * Math.sin(t * 0.7))
+                    const syllable = 0.55 + 0.45 * Math.abs(Math.sin(t * 9.5))
+                    const breath = Math.sin(t * 0.37) > 0.82 ? 0.15 : 1
+                    const noise = 0.006 + Math.random() * 0.01
+                    demo.level = Math.min(1, noise + 0.42 * word * syllable * breath * (0.75 + Math.random() * 0.5))
+                }
+            }
 
             readonly property var sentence: "Quick update on the launch, the onboarding flow is ready for review and I'd love feedback before Friday".split(" ")
             property int fed: 0

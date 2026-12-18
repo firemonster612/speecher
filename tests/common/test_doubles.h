@@ -223,11 +223,13 @@ public:
         return focusChecks == 1 ? focused : focusedAtPasteTime;
     }
 
-    // Answers from stillFocused() at once, or every check held at
-    // answerFocusMatch() while holdsFocusMatch is set.
+    // Answers from stillFocused() at once, or held until answerFocusMatch():
+    // every check while holdsFocusMatch is set, or the one numbered
+    // holdsFocusMatchCall.
     void focusMatch(const Target &checked, QObject *context, std::function<void(FocusMatch)> done) override
     {
-        if (!holdsFocusMatch) {
+        ++focusMatchCalls;
+        if (!holdsFocusMatch && focusMatchCalls != holdsFocusMatchCall) {
             TargetProvider::focusMatch(checked, context, std::move(done));
             return;
         }
@@ -245,11 +247,32 @@ public:
         }
     }
 
-    bool preparePaste(const Target &) override { return pasteReady; }
-
-    void verifyInsertion(const Target &, const QString &, QObject *, std::function<void(bool)> done) override
+    bool preparePaste(const Target &) override
     {
-        done(verified);
+        ++preparePasteCalls;
+        return pasteReady;
+    }
+
+    // Answers verified at once, or at answerVerification() while
+    // holdsVerification is set.
+    void verifyInsertion(const Target &, const QString &, QObject *context, std::function<void(bool)> done) override
+    {
+        if (!holdsVerification) {
+            done(verified);
+            return;
+        }
+        m_heldVerification = [this, context = QPointer<QObject>(context), done] {
+            if (context) {
+                done(verified);
+            }
+        };
+    }
+
+    void answerVerification()
+    {
+        if (const auto held = std::exchange(m_heldVerification, {})) {
+            held();
+        }
     }
 
     bool canInsertText(const Target &) override
@@ -279,10 +302,15 @@ public:
     std::function<void()> onCapture;
     bool holdsCapture = false;
     bool holdsFocusMatch = false;
+    int holdsFocusMatchCall = 0;
+    int focusMatchCalls = 0;
+    int preparePasteCalls = 0;
+    bool holdsVerification = false;
 
 private:
     std::function<void(const Target &)> m_heldCapture;
     QList<std::function<void()>> m_heldFocusMatches;
+    std::function<void()> m_heldVerification;
 };
 
 class FakeScreenshotContextProvider final : public ScreenshotContextProvider {

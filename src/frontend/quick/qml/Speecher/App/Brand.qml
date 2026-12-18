@@ -28,12 +28,16 @@ Item {
     implicitWidth: words.x + _wordsWidth + Theme.titleBarInset
     implicitHeight: Theme.titleBarHeight
 
-    BrandMark {
+    // Speecher's mark: the sound-lines glyph in paper on an ink tile.
+    Rectangle {
         id: mark
         x: Theme.titleBarLead + Theme.titleBarInset
         y: Theme.titleBarInset
         width: Theme.titleBarButton
         height: Theme.titleBarButton
+        radius: 7
+        color: Theme.text
+        Icon { anchors.centerIn: parent; name: "audio-lines"; size: 16; color: Theme.paper }
     }
     Column {
         id: words

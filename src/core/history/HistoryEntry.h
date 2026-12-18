@@ -91,16 +91,16 @@ struct HistoryQuery {
     // Words that must all appear, in any order, as any part of the text, raw
     // text, app name or title, ignoring case. A part in double quotes must
     // appear as written.
-    QString text;
+    QString text{};
     // Empty: every kind.
     QList<HistoryKind> kinds;
     // The app's name as entries record it; empty: any.
-    QString app;
+    QString app{};
     // A Writing Profile's id; empty: any.
-    QString profile;
+    QString profile{};
     // Finished at or after from, and before to; invalid: open.
-    QDateTime from;
-    QDateTime to;
+    QDateTime from{};
+    QDateTime to{};
     int limit = 100;
     // The last entry of the previous page, for the next one; 0: the first page.
     qint64 beforeId = 0;

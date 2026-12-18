@@ -81,19 +81,12 @@ KWinBlurBackdrop::KWinBlurBackdrop(QObject *parent)
                        qtSurfaceOf, parent)
 {
 }
-#else
-KWinBlurBackdrop::KWinBlurBackdrop(QObject *parent)
-    : KWinBlurBackdrop(nullptr, nullptr, {}, parent)
-{
-}
-#endif
 
 KWinBlurBackdrop::KWinBlurBackdrop(wl_display *display, wl_compositor *compositor, SurfaceOf surfaceOf, QObject *parent)
     : WindowBackdrop(parent)
     , m_wayland(std::make_unique<Wayland>())
     , m_surfaceOf(std::move(surfaceOf))
 {
-#ifdef SPEECHER_WITH_KWIN_BLUR
     if (!display) {
         return;
     }
@@ -167,11 +160,19 @@ KWinBlurBackdrop::KWinBlurBackdrop(wl_display *display, wl_compositor *composito
     // Whatever arrived for the registry since the round trip.
     wl_display_dispatch_queue_pending(display, queue);
     wl_event_queue_destroy(queue);
-#else
-    Q_UNUSED(display);
-    Q_UNUSED(compositor);
-#endif
 }
+#else
+KWinBlurBackdrop::KWinBlurBackdrop(QObject *parent)
+    : KWinBlurBackdrop(nullptr, nullptr, {}, parent)
+{
+}
+
+KWinBlurBackdrop::KWinBlurBackdrop(wl_display *, wl_compositor *, SurfaceOf surfaceOf, QObject *parent)
+    : WindowBackdrop(parent)
+    , m_surfaceOf(std::move(surfaceOf))
+{
+}
+#endif
 
 KWinBlurBackdrop::~KWinBlurBackdrop()
 {
@@ -243,9 +244,9 @@ bool KWinBlurBackdrop::eventFilter(QObject *watched, QEvent *event)
     return false;
 }
 
+#ifdef SPEECHER_WITH_KWIN_BLUR
 void KWinBlurBackdrop::apply(QWindow *window)
 {
-#ifdef SPEECHER_WITH_KWIN_BLUR
     // Without a manager that blurs there is nothing to blur with; KWin may
     // take it away while a window still shows.
     if (!available()) {
@@ -293,10 +294,10 @@ void KWinBlurBackdrop::apply(QWindow *window)
     }
     // The blur takes effect with the surface's next commit: the next frame.
     window->requestUpdate();
-#else
-    Q_UNUSED(window);
-#endif
 }
+#else
+void KWinBlurBackdrop::apply(QWindow *) {}
+#endif
 
 void KWinBlurBackdrop::release(Blur &blur)
 {

@@ -17,21 +17,21 @@ namespace speecher {
 // that service (mergedServiceChoice).
 struct ServiceChoice {
     // A provider key ("claude", "openai", "local", "endpoint").
-    QString service;
+    QString service{};
     // The model it runs: a Local Model id, a Local Runner's or a server's
     // model name, an OpenAI or Anthropic model. Claude Voice and ChatGPT
     // dictation have none to choose.
-    QString model;
+    QString model{};
     // Speech, for every entry but the first, which listens for the Spoken
     // Language: the language this one listens for. Empty takes the rule
     // chainSpeechSettings() applies.
-    QString language;
+    QString language{};
     // Thinking for refinement on ChatGPT ("none" to "xhigh"), Claude ("low" to "max"),
     // Local Runners and OpenAI-compatible Servers ("none" to "high").
-    QString effort;
+    QString effort{};
     // Astra speech ("standard" or "fast"), refinement on ChatGPT ("standard", "fast" or "ultrafast", see
     // effectiveOpenAiSpeed) and Claude ("standard" or "fast").
-    QString speed;
+    QString speed{};
 
     bool operator==(const ServiceChoice &other) const = default;
 };
@@ -42,7 +42,7 @@ struct ServiceOrder {
     QStringList order;
     // By provider key. A service keeps its choice while it is out of the
     // order, for when it comes back.
-    QHash<QString, ServiceChoice> choices;
+    QHash<QString, ServiceChoice> choices{};
 
     // The first service, or empty for an empty order.
     QString main() const { return order.value(0); }

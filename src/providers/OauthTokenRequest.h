@@ -1,8 +1,16 @@
 #pragma once
 
-#include <QNetworkRequest>
+#include "providers/BlockingHttp.h"
+
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QUrl>
+
+#include <optional>
 
 namespace speecher {
+
+inline constexpr auto claudeOauthClientId = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
 
 // platform.claude.com's bot rules answer any request bearing Qt's unset-UA
 // default ("Mozilla/5.0") with 429 rate_limit_error before the OAuth grant is
@@ -28,6 +36,32 @@ inline void applyTokenRequestHeaders(QNetworkRequest &request)
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
     request.setRawHeader("Accept", "application/json, text/plain, */*");
     request.setRawHeader("User-Agent", tokenRequestUserAgent);
+}
+
+inline HttpResult postTokenRefresh(const QString &url, const QString &clientId, const QString &refreshToken,
+                                   const std::optional<QString> &scope, int timeoutMs)
+{
+    QJsonObject body{
+        {QStringLiteral("grant_type"), QStringLiteral("refresh_token")},
+        {QStringLiteral("refresh_token"), refreshToken},
+        {QStringLiteral("client_id"), clientId},
+    };
+    if (scope) body.insert(QStringLiteral("scope"), *scope);
+
+    QNetworkRequest request{QUrl(url)};
+    applyTokenRequestHeaders(request);
+    return blockingRequest([&](QNetworkAccessManager &network) {
+        return network.post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
+    }, timeoutMs);
+}
+
+inline ProviderFailureKind refreshFailureKind(const HttpResult &reply, const QJsonObject &response)
+{
+    if (response.value(QStringLiteral("error")).toString() == QStringLiteral("invalid_grant")) {
+        return ProviderFailureKind::Authentication;
+    }
+    // Even an unclassified failure leaves no usable sign-in.
+    return reply.kind == ProviderFailureKind::Other ? ProviderFailureKind::Unavailable : reply.kind;
 }
 
 } // namespace speecher

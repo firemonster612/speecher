@@ -50,7 +50,7 @@ QList<Accounts::CliProxyAccountFile> readCliproxyAccounts(SettingsStore &store)
 struct ServiceAnswer {
     SignInCheck signIn;
     // CLI Proxy API's account files, read for its own check only.
-    QList<Accounts::CliProxyAccountFile> accounts;
+    QList<Accounts::CliProxyAccountFile> accounts{};
 };
 
 // Which secrets a read found saved, and which wait for a refused clear to be

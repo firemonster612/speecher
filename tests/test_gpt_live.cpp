@@ -1,10 +1,8 @@
 #include "app/CommandLine.h"
 #include "app/LiveCommand.h"
 #include "common/test_suites.h"
-#include "core/SettingsStore.h"
 #include "providers/GptLiveProtocol.h"
 #include "providers/GptLiveSession.h"
-#include "providers/OpenAiAuthProvider.h"
 #ifdef SPEECHER_WITH_GPT_LIVE
 #include "providers/GptLiveCall.h"
 #endif
@@ -14,7 +12,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
@@ -115,7 +112,7 @@ public:
                 emit closed();
                 return;
             }
-            emit event(made(GptLiveEvent::Kind::SessionStarted));
+            emit received(made(GptLiveEvent::Kind::SessionStarted));
         });
     }
     void sendAudio(const QByteArray &pcm16k) override
@@ -125,7 +122,7 @@ public:
             answered = true;
             for (qsizetype index = 0; index < script.size(); ++index) {
                 QTimer::singleShot(int(index * eventGapMs), this, [this, scripted = script.at(index)] {
-                    emit event(scripted);
+                    emit received(scripted);
                     // The server ending the session closes the sideband.
                     if (scripted.kind == GptLiveEvent::Kind::SessionClosed) {
                         emit closed();
@@ -142,7 +139,7 @@ public:
         ++closeCalls;
         QTimer::singleShot(0, this, [this] {
             if (sayGoodbye) {
-                emit event(made(GptLiveEvent::Kind::SessionClosed, QStringLiteral("client_request")));
+                emit received(made(GptLiveEvent::Kind::SessionClosed, QStringLiteral("client_request")));
             }
             emit closed();
         });
@@ -704,7 +701,7 @@ private slots:
         auto pending = std::make_shared<QByteArray>(commands);
         auto ended = std::make_shared<bool>(false);
         // The host's pipe: its commands, then session.end once the script ran.
-        const LiveInputReader in = [pending, ended, &session](char *buffer, qint64 size) -> qint64 {
+        const LiveInputReader in = [pending, ended](char *buffer, qint64 size) -> qint64 {
             while (pending->isEmpty()) {
                 if (std::exchange(*ended, true)) {
                     return 0;
@@ -778,51 +775,6 @@ private slots:
         QCOMPARE(runLiveSession(options, session, QStringLiteral("token"), {}, in, out, err), 0);
         // The first turn's first chunk, none after the stop, the next turn's.
         QCOMPARE(jsonTypes(out.str()).count(QStringLiteral("assistant.audio")), 2);
-    }
-
-    // Opt-in, like liveCodexDictationProvider: a real GPT-Live call with the
-    // Codex ChatGPT login, the WAV as the caller. The suites run on empty
-    // sign-in homes, so the login's folder is named outright.
-    void liveGptLiveCall()
-    {
-        const QString wav = qEnvironmentVariable("SPEECHER_TEST_LIVE_GPT_LIVE_WAV");
-        const QString codexHome = qEnvironmentVariable("SPEECHER_TEST_LIVE_CODEX_HOME");
-        if (wav.isEmpty() || codexHome.isEmpty()) {
-            QSKIP("Live GPT-Live check is opt-in: set SPEECHER_TEST_LIVE_GPT_LIVE_WAV to a WAV of speech and "
-                  "SPEECHER_TEST_LIVE_CODEX_HOME to the Codex login's folder, such as ~/.codex");
-        }
-#ifdef SPEECHER_WITH_GPT_LIVE
-        const QByteArray isolatedHome = qgetenv("CODEX_HOME");
-        qputenv("CODEX_HOME", QFile::encodeName(codexHome));
-        const auto restore = qScopeGuard([&isolatedHome] { qputenv("CODEX_HOME", isolatedHome); });
-        const OpenAiAuth auth = OpenAiAuthProvider::forChatGptSignIn(SettingsStore().snapshot().accounts).resolve();
-        QVERIFY2(auth.ok && auth.chatgptBackend, qPrintable(auth.status));
-        LiveOptions options;
-        options.input = wav;
-        options.json = true;
-        options.session.instructions = QStringLiteral("Answer in one short sentence.");
-        GptLiveCall call;
-        const LiveInputReader in = readerOf({});
-        std::ostringstream out;
-        std::ostringstream err;
-        QCOMPARE(runLiveSession(options, call, auth.bearerToken, auth.accountId, in, out, err), 0);
-        QString userTurn;
-        QString assistantTurn;
-        qsizetype audioChars = 0;
-        for (const QString &line : QString::fromStdString(out.str()).split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
-            const QJsonObject event = QJsonDocument::fromJson(line.toUtf8()).object();
-            const QString type = event.value(QStringLiteral("type")).toString();
-            if (type == QStringLiteral("user.turn")) userTurn += event.value(QStringLiteral("text")).toString();
-            if (type == QStringLiteral("assistant.turn")) assistantTurn += event.value(QStringLiteral("text")).toString();
-            if (type == QStringLiteral("assistant.audio")) audioChars += event.value(QStringLiteral("pcm_s16le_24k")).toString().size();
-        }
-        QVERIFY2(!userTurn.isEmpty(), err.str().c_str());
-        QVERIFY2(!assistantTurn.isEmpty(), err.str().c_str());
-        QVERIFY(audioChars > 0);
-        qInfo().noquote() << "user:" << userTurn << "| assistant:" << assistantTurn;
-#else
-        QSKIP("This build has no GPT-Live");
-#endif
     }
 };
 

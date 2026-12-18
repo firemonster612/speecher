@@ -2,34 +2,26 @@
 
 #include "platform/CorrectionDiff.h"
 
-#include <QObject>
-#include <QTimer>
-
 #include <memory>
 
 namespace speecher {
 
-class WinCorrectionObserver : public QObject {
+class WinCorrectionObserver final : public EventCorrectionObserver {
 public:
     explicit WinCorrectionObserver(QObject *parent = nullptr);
     ~WinCorrectionObserver() override;
 
-    void setEnabled(bool enabled);
-    void cancel();
     void observe(void *automation,
                  void *element,
                  CorrectionWindow window,
                  CorrectionTracker::Observed observed);
-    void valueChanged();
 
 private:
-    struct Native;
-    void sample();
-    void stop();
+    bool subscribe(void *automation, void *element);
+    QString readText() const override;
+    void unsubscribe() override;
 
-    CorrectionTracker m_tracker;
-    QTimer m_settle;
-    QTimer m_deadline;
+    struct Native;
     std::unique_ptr<Native> m_native;
 };
 

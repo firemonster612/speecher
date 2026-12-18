@@ -22,7 +22,6 @@ StartCommandRow 1.0 StartCommandRow.qml
 ShortcutRecorder 1.0 ShortcutRecorder.qml
 CommandChip 1.0 CommandChip.qml
 CommandsRow 1.0 CommandsRow.qml
-ErrorDetails 1.0 ErrorDetails.qml
 ServiceOrderList 1.0 ServiceOrderList.qml
 ServiceOrderSection 1.0 ServiceOrderSection.qml
 ServiceChoiceRow 1.0 ServiceChoiceRow.qml
@@ -40,8 +39,6 @@ singleton TranscribeWords 1.0 pages/transcribe/TranscribeWords.qml
 Health 1.0 health.js
 Setup 1.0 setup/setup.js
 ClientWindow 1.0 ClientWindow.qml
-WindowControls 1.0 WindowControls.qml
-TrafficLights 1.0 TrafficLights.qml
 singleton ModelChoice 1.0 ModelChoice.qml
 singleton ModelsCatalog 1.0 pages/models/ModelsCatalog.qml
 singleton CleanupLevel 1.0 CleanupLevel.qml

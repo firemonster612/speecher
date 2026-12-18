@@ -23,7 +23,7 @@ else
 PREFIX ?= $(HOME)/.local
 endif
 
-.PHONY: all configure build install test clean appimage dmg
+.PHONY: all configure build install test check clean appimage dmg
 
 all: build
 
@@ -52,6 +52,9 @@ install: configure
 
 test: build
 	ctest --test-dir "$(BUILD_DIR)" --output-on-failure
+
+check:
+	BUILD_DIR="$(BUILD_DIR)" ./scripts/check.sh
 
 ifeq ($(PLATFORM),linux)
 appimage:

@@ -4,6 +4,7 @@
 #include "core/ProviderChain.h"
 #include "core/ProviderTable.h"
 #include "core/SettingsStore.h"
+#include "frontend/quick/host/QmlValues.h"
 
 #include <QClipboard>
 #include <QDir>
@@ -20,69 +21,31 @@ namespace {
 // Often enough for the bar to move smoothly through a wait.
 constexpr int kProgressTickMs = 100;
 
-const QList<std::pair<TranscriptDestination, QString>> kDestinations{
-    {TranscriptDestination::BesideInput, QStringLiteral("beside")},
-    {TranscriptDestination::Folder, QStringLiteral("folder")},
-    {TranscriptDestination::None, QStringLiteral("none")},
+constexpr IdPair<TranscriptDestination> kDestinations[]{
+    {TranscriptDestination::BesideInput, "beside"},
+    {TranscriptDestination::Folder, "folder"},
+    {TranscriptDestination::None, "none"},
 };
 
-const QList<std::pair<TranscriptFormat, QString>> kFormats{
-    {TranscriptFormat::Text, QStringLiteral("text")},
-    {TranscriptFormat::Srt, QStringLiteral("srt")},
-    {TranscriptFormat::WebVtt, QStringLiteral("vtt")},
+constexpr IdPair<TranscriptFormat> kFormats[]{
+    {TranscriptFormat::Text, "text"},
+    {TranscriptFormat::Srt, "srt"},
+    {TranscriptFormat::WebVtt, "vtt"},
 };
 
-template <typename Enum>
-QString idOf(const QList<std::pair<Enum, QString>> &ids, Enum value)
-{
-    for (const auto &[each, id] : ids) {
-        if (each == value) {
-            return id;
-        }
-    }
-    return {};
-}
+constexpr IdPair<TranscribePhase> phaseIds[]{
+    {TranscribePhase::Reading, "reading"},
+    {TranscribePhase::Transcribing, "transcribing"},
+    {TranscribePhase::Finishing, "finishing"},
+    {TranscribePhase::Refining, "refining"},
+};
 
-template <typename Enum>
-std::optional<Enum> valueOf(const QList<std::pair<Enum, QString>> &ids, const QString &id)
-{
-    for (const auto &[each, eachId] : ids) {
-        if (eachId == id) {
-            return each;
-        }
-    }
-    return std::nullopt;
-}
-
-QString phaseId(TranscribePhase phase)
-{
-    switch (phase) {
-    case TranscribePhase::Reading:
-        return QStringLiteral("reading");
-    case TranscribePhase::Transcribing:
-        return QStringLiteral("transcribing");
-    case TranscribePhase::Finishing:
-        return QStringLiteral("finishing");
-    case TranscribePhase::Refining:
-        return QStringLiteral("refining");
-    }
-    return {};
-}
-
-QString fileStateId(TranscribeQueue::FileState state)
-{
-    switch (state) {
-    case TranscribeQueue::FileState::Waiting:
-        return QStringLiteral("waiting");
-    case TranscribeQueue::FileState::Current:
-        return QStringLiteral("current");
-    case TranscribeQueue::FileState::Done:
-        return QStringLiteral("done");
-    case TranscribeQueue::FileState::Failed:
-        return QStringLiteral("failed");
-    }
-    return {};
-}
+constexpr IdPair<TranscribeQueue::FileState> fileStateIds[]{
+    {TranscribeQueue::FileState::Waiting, "waiting"},
+    {TranscribeQueue::FileState::Current, "current"},
+    {TranscribeQueue::FileState::Done, "done"},
+    {TranscribeQueue::FileState::Failed, "failed"},
+};
 
 int wordCount(const QString &text)
 {
@@ -261,7 +224,7 @@ int QuickTranscription::current() const
 
 QString QuickTranscription::phase() const
 {
-    return phaseId(m_queue.phase());
+    return idOf(phaseIds, m_queue.phase());
 }
 
 QVariantList QuickTranscription::peaks() const
@@ -283,7 +246,7 @@ QStringList QuickTranscription::queue() const
 {
     QStringList states;
     for (int index = 0; index < m_queue.batch().size(); ++index) {
-        states << fileStateId(m_queue.fileState(index));
+        states << idOf(fileStateIds, m_queue.fileState(index));
     }
     return states;
 }

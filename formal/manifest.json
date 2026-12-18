@@ -1,0 +1,32 @@
+{
+  "specs": [
+    {
+      "name": "TextDeliveryClipboard",
+      "spec": "TextDeliveryClipboard.tla",
+      "cfg": "TextDeliveryClipboard.cfg",
+      "covered-files": {
+        "src/output/TextDelivery.h": "887d3cd14c5a8660d6bbb6d8614c6c025f42def67ee3224516f23caf8d92a71d",
+        "src/output/TextDelivery.cpp": "0fc617c7b0d162da0053dd05ae780b4be571d8623f0af52cb9094eedbd0bb35f",
+        "src/output/ClipboardDelivery.h": "32c7e42db8b633c68894d7f846023191a6b8d3b53b8f658807b4bdd59f2a66f6",
+        "src/output/ClipboardDelivery.cpp": "99337a1f07a525cc8598c4d2d01a43fa602faafd55043e75093be3fb0af1f4ef",
+        "src/output/QtClipboardDelivery.cpp": "6256e01a6ce812248b2b8d60442d3bb902604db8e5599fd8ed5f2ddf560db571",
+        "src/output/WlClipboardDelivery.cpp": "d6bf0a1f428c95ddc445b6dec53e8b9044d25822d86578cc0a3db98146781de8",
+        "src/output/WaylandClipboardOwner.cpp": "cc39de6f638183cc2015022c9f2f817bcc86245ef3e00c5e41eb8f4b5fd400ea"
+      }
+    },
+    {
+      "name": "DictationSession",
+      "spec": "DictationSession.tla",
+      "cfg": "DictationSession.cfg",
+      "covered-files": {
+        "src/dictation/DictationSession.h": "30fcdd46a1ed148021ffcc360d4a9a622c3de0c10f1ecb62893542dca9c00d70",
+        "src/dictation/DictationSession.cpp": "41a360e4e9936739ab7264b7b2581b084da3dc4c239fc853dbb1ef369eb84f21",
+        "src/dictation/EditReview.h": "992a512f0517f3caf6904c20831761d69911bc0233ade53cff39f1d4344f61bd",
+        "src/dictation/EditReview.cpp": "3bc29b55549feb6691099ab168ba99002250fc8c915bd1f347c8dff12e94ad39",
+        "src/dictation/DictationPorts.h": "10ddbf55e8c9ed6a7e8f915deeaa2a4dd7592b2781b5820c8140b0b89d5b8a01",
+        "src/dictation/DictationSpeech.cpp": "3701507801f981ca5e0cb20f292e5b2d1dbee02caf1515a92b8135e6522347c2",
+        "src/providers/RefinementChain.cpp": "19d8335a4b717aad7ff67cb58d312f9a09029c3cdf3cb23e6672aa3e251b0801"
+      }
+    }
+  ]
+}

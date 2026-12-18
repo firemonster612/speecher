@@ -111,11 +111,11 @@ QStringList listFromJson(const QVariant &json)
 // for none.
 QString except(const QList<qint64> &ids)
 {
-    QStringList listed;
+    QStringList numbers;
     for (const qint64 id : ids) {
-        listed.append(QString::number(id));
+        numbers.append(QString::number(id));
     }
-    return ids.isEmpty() ? QString() : QStringLiteral(" AND entries.id NOT IN (%1)").arg(listed.join(QLatin1Char(',')));
+    return ids.isEmpty() ? QString() : QStringLiteral(" AND entries.id NOT IN (%1)").arg(numbers.join(QLatin1Char(',')));
 }
 
 // A Recording's text, its lines' words a line each without times or

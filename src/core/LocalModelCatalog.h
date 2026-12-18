@@ -29,7 +29,7 @@ struct LocalModel {
     QString revision;
     QString fileName;
     QString sha256;
-    QString downloadUrl; // empty: the Hugging Face file from the fields above
+    QString downloadUrl{}; // empty: the Hugging Face file from the fields above
     qint64 sizeBytes = 0;
     double librispeechCleanWer = 0;
     double fleursEnglishWer = 0;
@@ -45,7 +45,7 @@ struct LocalModel {
     bool detectsLanguage = false;
     // Languages it takes but is never suggested for, because another model
     // that takes them makes far fewer mistakes.
-    QStringList notSuggestedFor;
+    QStringList notSuggestedFor{};
     QString licence;
     // Multiples of real time on transcribe.cpp's reference machines; 0 where
     // it published none.

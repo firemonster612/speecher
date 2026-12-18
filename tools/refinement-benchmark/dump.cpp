@@ -22,10 +22,11 @@ static void write(const QString &name, const QString &text)
 
 int main()
 {
+    const QString style = QStringLiteral("medium");
     const QString transcript = QStringLiteral("__TRANSCRIPT__");
-    write("system.txt", dictationRefinementSystemPrompt(QStringLiteral("balanced"), {}));
+    write("system.txt", dictationRefinementSystemPrompt(style, {}));
     write("user.txt", transcriptRefinementUserMessage(transcript, {}, {}));
-    write("compact.txt", compactRefinementSystemPrompt(QStringLiteral("balanced"), {}));
+    write("compact.txt", compactRefinementSystemPrompt(style, {}));
 
     QFile contexts("contexts.json");
     if (!contexts.open(QIODevice::ReadOnly)) {
@@ -52,7 +53,7 @@ int main()
         for (const QJsonValue &term : sample.value("vocabulary").toArray()) {
             vocabulary << term.toString();
         }
-        write("system-" + it.key() + ".txt", dictationRefinementSystemPrompt(QStringLiteral("balanced"), context));
+        write("system-" + it.key() + ".txt", dictationRefinementSystemPrompt(style, context));
         write("user-" + it.key() + ".txt", transcriptRefinementUserMessage(transcript, vocabulary, context));
     }
     return 0;

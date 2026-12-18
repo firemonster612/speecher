@@ -69,19 +69,19 @@ struct IpcRequest {
     IpcCommand command = IpcCommand::Status;
     // toggle and start: the session's output format, Writing Profile and
     // Spoken Language.
-    RunOverrides overrides;
+    RunOverrides overrides{};
     // transcribe: the files to open. recordStart: the file to write, or none
     // for the default one.
-    QStringList files;
+    QStringList files{};
     // addVocabulary: the terms to save. recordStart: terms for that
     // recording only.
-    QStringList terms;
+    QStringList terms{};
     // recordStart's --mic-only.
     bool microphoneOnly = false;
     // recordStart's --name.
-    QString title;
+    QString title{};
     // history: the search.
-    HistorySearch history;
+    HistorySearch history{};
 
     bool operator==(const IpcRequest &other) const = default;
 };
@@ -93,18 +93,18 @@ struct IpcResponse {
     // The Writing Profile id and Spoken Language a toggle or start request
     // carried, echoed so a client can tell an instance that predates
     // --profile or --language, which ignores them.
-    QString writingProfile;
-    QString spokenLanguage;
+    QString writingProfile{};
+    QString spokenLanguage{};
     // The last transcript, in reply to the last command.
-    QString text;
+    QString text{};
     // The terms an addVocabulary request carried that the list held already.
-    QStringList skippedTerms;
+    QStringList skippedTerms{};
     // history: the entries found, newest first, each as
     // { id, kind, finishedAt, app, profile, title, words, audioMs, outcome,
     // text }, which `speecher history --json` prints as they are.
-    QJsonArray history;
+    QJsonArray history{};
     // The record commands' answer: the recording now, or the one stopped.
-    std::optional<RecordingStatus> recording;
+    std::optional<RecordingStatus> recording{};
     // The instance did not know the command, so it is older than the
     // client. On the wire this is the message every release refuses an
     // unknown command with, which replaces message.

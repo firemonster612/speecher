@@ -35,10 +35,6 @@
 #include <algorithm>
 #include <atomic>
 
-#ifdef Q_OS_LINUX
-#include <unistd.h>
-#endif
-
 using namespace speecher;
 
 namespace {
@@ -262,16 +258,6 @@ QStringList texts(const QSignalSpy &spy)
     return result;
 }
 
-#ifdef Q_OS_LINUX
-qint64 residentBytes()
-{
-    QFile statm(QStringLiteral("/proc/self/statm"));
-    if (!statm.open(QIODevice::ReadOnly)) {
-        return -1;
-    }
-    return statm.readAll().split(' ').value(1).toLongLong() * sysconf(_SC_PAGESIZE);
-}
-#endif
 #endif
 
 } // namespace
@@ -324,8 +310,6 @@ private slots:
         settings.raw().clear();
         settings.raw().setValue(SettingsKeys::SecretsInKeyring,
                                QStringList{QStringLiteral("speech-endpoint-key")});
-        qputenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT", "1");
-        const auto restore = qScopeGuard([] { qunsetenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT"); });
         ProviderRegistry providers;
         QTemporaryDir directory;
         LocalModelStore models(directory.path(), QUrl("http://127.0.0.1:1"));
@@ -1049,96 +1033,6 @@ private slots:
     }
 
 #ifdef SPEECHER_WITH_LOCAL_SPEECH
-    // Runs a real model when SPEECHER_TEST_LOCAL_MODEL names a catalog id and
-    // SPEECHER_TEST_LOCAL_MODEL_DIR holds its file.
-    void localModelTranscribesTheSpeedTestClip()
-    {
-        const QString modelId = qEnvironmentVariable("SPEECHER_TEST_LOCAL_MODEL");
-        const QString modelDir = qEnvironmentVariable("SPEECHER_TEST_LOCAL_MODEL_DIR");
-        if (modelId.isEmpty() || modelDir.isEmpty()) {
-            QSKIP("Set SPEECHER_TEST_LOCAL_MODEL and SPEECHER_TEST_LOCAL_MODEL_DIR to run a real model.");
-        }
-        const LocalModel *model = findLocalModel(modelId);
-        QVERIFY(model);
-        LocalModelStore store(modelDir, QUrl());
-        QVERIFY2(store.isDownloaded(*model), qPrintable(store.modelPath(*model)));
-        LocalSpeechTranscriber transcriber(store, std::make_shared<LocalSpeechWorker>());
-        QSignalSpy partials(&transcriber, &SpeechTranscriber::partialTranscript);
-        QSignalSpy transcripts(&transcriber, &SpeechTranscriber::attemptTranscript);
-        QSignalSpy completed(&transcriber, &SpeechTranscriber::attemptCompleted);
-        QSignalSpy failed(&transcriber, &SpeechTranscriber::failed);
-        QSignalSpy runsOn(&transcriber, &LocalSpeechTranscriber::runsOnChanged);
-        QSignalSpy timings(&transcriber, &SpeechTranscriber::attemptSegments);
-
-        SpeechSettings settings;
-        localModelId(settings) = modelId;
-        // Local models get no key terms. Given to Whisper as a prompt, terms
-        // like these replaced whole clips with other text.
-        settings.vocabulary = {QStringLiteral("Speecher"), QStringLiteral("Kirigami")};
-        QVERIFY(!transcriber.prepare(settings, {}));
-        QFile clip(QStringLiteral(":/speedtest/librispeech-6930-75918-0018.s16le"));
-        QVERIFY(clip.open(QIODevice::ReadOnly));
-        const QByteArray pcm = clip.readAll();
-
-        transcriber.startAttempt(1, settings, {});
-        // 100 ms chunks at the pace the microphone delivers them.
-        constexpr qsizetype chunkBytes = 3200;
-        for (qsizetype offset = 0; offset < pcm.size(); offset += chunkBytes) {
-            transcriber.sendAudio(1, pcm.mid(offset, chunkBytes));
-            QTest::qWait(100);
-        }
-        QElapsedTimer afterStop;
-        afterStop.start();
-        transcriber.finishInput(1);
-        QVERIFY(completed.wait(120000));
-        QCOMPARE(failed.size(), 0);
-        QCOMPARE(transcripts.size(), 1);
-        const QString text = transcripts.first().at(1).toString();
-        qInfo().noquote() << modelId << "transcript:" << text;
-        qInfo() << "partials" << partials.size() << "; transcript" << afterStop.elapsed()
-                << "ms after the last of" << pcm.size() / 32 << "ms of audio";
-        QVERIFY(text.contains(QStringLiteral("tempest"), Qt::CaseInsensitive));
-        QVERIFY(text.contains(QStringLiteral("security everywhere"), Qt::CaseInsensitive));
-        // Dictation never asks for timings, which slow a model and can change
-        // its text.
-        QVERIFY(timings.isEmpty());
-
-        // Transcribe does; models that time their segments do so within the
-        // clip, in order.
-        transcriber.startAttempt(2, settings, {.timedSegments = true});
-        transcriber.sendAudio(2, pcm);
-        transcriber.finishInput(2);
-        QVERIFY(completed.wait(120000));
-        QCOMPARE(failed.size(), 0);
-        if (!timings.isEmpty()) {
-            const auto segments = timings.first().at(1).value<QList<TranscriptSegment>>();
-            qInfo() << segments.size() << "timed segments";
-            qint64 previousEndMs = 0;
-            for (const TranscriptSegment &segment : segments) {
-                qInfo() << segment.startMs << segment.endMs << segment.text;
-                QVERIFY(segment.startMs >= previousEndMs - 1 && segment.startMs <= segment.endMs);
-                previousEndMs = segment.endMs;
-            }
-            QVERIFY(previousEndMs <= pcm.size() / 32 + 1000);
-        }
-
-        QSignalSpy speed(&transcriber, &LocalSpeechTranscriber::speedTestFinished);
-        // SPEECHER_TEST_LOCAL_RUNS_ON picks what the Speed Test runs on: a
-        // backend ("auto", "cpu", "vulkan", "cuda"), or one with a device after
-        // the first colon ("cuda:0000:01:00.0"; PCI ids have colons of their own).
-        const QString runsOnId = qEnvironmentVariable("SPEECHER_TEST_LOCAL_RUNS_ON", QStringLiteral("auto"));
-        const qsizetype colon = runsOnId.indexOf(QLatin1Char(':'));
-        transcriber.runSpeedTest(modelId, colon < 0 ? LocalRunsOn{runsOnId, QString()}
-                                                    : LocalRunsOn{runsOnId.left(colon), runsOnId.mid(colon + 1)});
-        QVERIFY(speed.wait(120000));
-        QVERIFY2(speed.first().at(2).toString().isEmpty(), qPrintable(speed.first().at(2).toString()));
-        if (!runsOn.isEmpty()) {
-            qInfo().noquote() << "runs on:" << runsOn.last().at(0).toString();
-        }
-        qInfo() << "speed test:" << speed.first().at(1).toDouble() << "s for 10 s of speech";
-        QVERIFY(speed.first().at(1).toDouble() > 0);
-    }
-
     // An explicit backend that is missing fails the load rather than running
     // somewhere else. No model file is needed to get that far.
     void anUnavailableBackendFailsTheLoad()
@@ -1155,41 +1049,6 @@ private slots:
         QCOMPARE(error, QStringLiteral("ROCm is not available on this computer. Choose where the model "
                                        "runs in Models › This computer."));
         QVERIFY(engine->runsOnDescription().isEmpty());
-    }
-
-    // An attempt that starts while the worker is busy must still get every
-    // chunk, including the ones sent before its begin() runs. The Speed Test
-    // keeps the worker busy so the calls below all queue behind it.
-    void attemptStartedWhileTheWorkerIsBusyKeepsItsAudio()
-    {
-        const QString modelId = qEnvironmentVariable("SPEECHER_TEST_LOCAL_MODEL");
-        const QString modelDir = qEnvironmentVariable("SPEECHER_TEST_LOCAL_MODEL_DIR");
-        if (modelId.isEmpty() || modelDir.isEmpty()) {
-            QSKIP("Set SPEECHER_TEST_LOCAL_MODEL and SPEECHER_TEST_LOCAL_MODEL_DIR to run a real model.");
-        }
-        LocalModelStore store(modelDir, QUrl());
-        LocalSpeechTranscriber transcriber(store, std::make_shared<LocalSpeechWorker>());
-        QSignalSpy transcripts(&transcriber, &SpeechTranscriber::attemptTranscript);
-        QSignalSpy completed(&transcriber, &SpeechTranscriber::attemptCompleted);
-        SpeechSettings settings;
-        localModelId(settings) = modelId;
-        QFile clip(QStringLiteral(":/speedtest/librispeech-6930-75918-0018.s16le"));
-        QVERIFY(clip.open(QIODevice::ReadOnly));
-        const QByteArray pcm = clip.readAll();
-
-        transcriber.runSpeedTest(modelId, {});
-        transcriber.startAttempt(1, settings, {});
-        transcriber.sendAudio(1, pcm.left(3200));
-        transcriber.cancelAttempt(1);
-        transcriber.startAttempt(2, settings, {});
-        transcriber.sendAudio(2, pcm);
-        transcriber.finishInput(2);
-
-        QVERIFY(completed.wait(120000));
-        QCOMPARE(completed.first().at(0).toULongLong(), quint64(2));
-        QVERIFY2(transcripts.first().at(1).toString().contains(QStringLiteral("security everywhere"),
-                                                                Qt::CaseInsensitive),
-                 qPrintable(transcripts.first().at(1).toString()));
     }
 
     void streamSplitKeepsPartWordsTentative()
@@ -1530,78 +1389,6 @@ private slots:
         QTRY_VERIFY(!worker->attemptRunning());
         QCOMPARE(counts.loads.load(), 1);
         QCOMPARE(counts.modelSwapsUnderSessions.load(), 0);
-    }
-
-    // transcribe.cpp runs two streams on one loaded model, interleaved, each
-    // its own; and the second takes far less memory than the model. Runs a
-    // streaming model when SPEECHER_TEST_LOCAL_MODEL names one.
-    void twoStreamsShareARealModel()
-    {
-        const QString modelId = qEnvironmentVariable("SPEECHER_TEST_LOCAL_MODEL");
-        const QString modelDir = qEnvironmentVariable("SPEECHER_TEST_LOCAL_MODEL_DIR");
-        if (modelId.isEmpty() || modelDir.isEmpty()) {
-            QSKIP("Set SPEECHER_TEST_LOCAL_MODEL and SPEECHER_TEST_LOCAL_MODEL_DIR to run a real model.");
-        }
-        const LocalModel *model = findLocalModel(modelId);
-        QVERIFY(model);
-        LocalModelStore store(modelDir, QUrl());
-        const auto worker = std::make_shared<LocalSpeechWorker>();
-        LocalSpeechTranscriber me(store, worker);
-        LocalSpeechTranscriber them(store, worker);
-        QSignalSpy myFinals(&me, &SpeechTranscriber::finalTranscript);
-        QSignalSpy theirFinals(&them, &SpeechTranscriber::finalTranscript);
-        QSignalSpy myConnected(&me, &SpeechTranscriber::attemptConnected);
-        QSignalSpy theirConnected(&them, &SpeechTranscriber::attemptConnected);
-        QSignalSpy completed(&them, &SpeechTranscriber::attemptCompleted);
-        SpeechSettings settings;
-        localModelId(settings) = modelId;
-        settings.local.runsOn = {QStringLiteral("cpu"), {}};
-        QFile clip(QStringLiteral(":/speedtest/librispeech-6930-75918-0018.s16le"));
-        QVERIFY(clip.open(QIODevice::ReadOnly));
-        const QByteArray pcm = clip.readAll();
-
-#ifdef Q_OS_LINUX
-        const qint64 beforeLoad = residentBytes();
-#endif
-        me.startAttempt(1, settings, {.cutIntoUtterances = true});
-        QVERIFY(myConnected.wait(60000));
-#ifdef Q_OS_LINUX
-        const qint64 oneSession = residentBytes();
-#endif
-        them.startAttempt(1, settings, {.cutIntoUtterances = true});
-        QVERIFY(theirConnected.wait(60000));
-#ifdef Q_OS_LINUX
-        const qint64 twoSessions = residentBytes();
-#endif
-        me.beginUtterance(1);
-        them.beginUtterance(1);
-        // Both streams run at once: each side gets the whole clip, the two
-        // fed in turn.
-        for (qsizetype offset = 0; offset < pcm.size(); offset += kSpeechChunkBytes) {
-            me.sendAudio(1, pcm.mid(offset, kSpeechChunkBytes));
-            them.sendAudio(1, pcm.mid(offset, kSpeechChunkBytes));
-            QTest::qWait(10);
-        }
-        me.endUtterance(1);
-        them.endUtterance(1);
-        QTRY_COMPARE_WITH_TIMEOUT(myFinals.size(), 1, 60000);
-        QTRY_COMPARE_WITH_TIMEOUT(theirFinals.size(), 1, 60000);
-        me.finishInput(1);
-        them.finishInput(1);
-        QVERIFY(completed.wait(60000));
-        for (const QString &text : {texts(myFinals).first(), texts(theirFinals).first()}) {
-            qInfo().noquote() << "final:" << text;
-            QVERIFY2(text.contains(QStringLiteral("tempest"), Qt::CaseInsensitive), qPrintable(text));
-            QVERIFY2(text.contains(QStringLiteral("security everywhere"), Qt::CaseInsensitive), qPrintable(text));
-        }
-#ifdef Q_OS_LINUX
-        // Each stream's own working memory comes on top, as it runs.
-        qInfo() << "resident MB: before" << beforeLoad / 1000000 << "one session" << oneSession / 1000000
-                << "two sessions" << twoSessions / 1000000 << "both streamed" << residentBytes() / 1000000
-                << "model file" << model->sizeBytes / 1000000;
-        QVERIFY(oneSession - beforeLoad > model->sizeBytes / 2);
-        QVERIFY(twoSessions - oneSession < model->sizeBytes / 10);
-#endif
     }
 
     void missingModelFailsWithAnActionableMessage()

@@ -15,7 +15,7 @@ struct AnthropicAuth {
     bool ok = false;
     QString accessToken;
     // Why there is no token.
-    QString error;
+    QString error{};
     // A missing or expired sign-in unless a refresh said otherwise.
     ProviderFailureKind kind = ProviderFailureKind::Unavailable;
     int httpStatus = 0;

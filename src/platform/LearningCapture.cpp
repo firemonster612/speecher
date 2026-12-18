@@ -52,7 +52,7 @@ constexpr auto nativePadding = SPA_VIDEO_FORMAT_xRGB;
 
 struct PortalStream {
     uint nodeId = PW_ID_ANY;
-    QVariantMap properties;
+    QVariantMap properties{};
 };
 
 PortalStream readStream(const QVariantMap &results)

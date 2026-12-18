@@ -15,12 +15,12 @@ std::optional<QString> editedSpan(const QString &text, const CorrectionWindow &w
     }
     const bool atStart = window.prefix.size() < correctionMinContextChars;
     const bool atEnd = window.suffix.size() < correctionMinContextChars;
-    const int prefixAt = text.indexOf(window.prefix);
+    const qsizetype prefixAt = text.indexOf(window.prefix);
     if (prefixAt < 0 || (atStart ? prefixAt != 0 : text.indexOf(window.prefix, prefixAt + 1) >= 0)) {
         return std::nullopt;
     }
-    const int start = prefixAt + window.prefix.size();
-    const int suffixAt = atEnd ? text.size() - window.suffix.size() : text.indexOf(window.suffix, start);
+    const qsizetype start = prefixAt + window.prefix.size();
+    const qsizetype suffixAt = atEnd ? text.size() - window.suffix.size() : text.indexOf(window.suffix, start);
     if (suffixAt < start || (atEnd ? !text.endsWith(window.suffix) : text.indexOf(window.suffix, suffixAt + 1) >= 0)) {
         return std::nullopt;
     }
@@ -96,6 +96,78 @@ void CorrectionTracker::sample(const QString &windowText)
 bool CorrectionTracker::active() const
 {
     return m_active;
+}
+
+EventCorrectionObserver::EventCorrectionObserver(QObject *parent)
+    : QObject(parent)
+{
+    m_settle.setSingleShot(true);
+    m_deadline.setSingleShot(true);
+    connect(&m_settle, &QTimer::timeout, this, &EventCorrectionObserver::sample);
+    connect(&m_deadline, &QTimer::timeout, this, &EventCorrectionObserver::cancel);
+}
+
+void EventCorrectionObserver::setEnabled(bool enabled)
+{
+    m_tracker.setEnabled(enabled);
+    if (!enabled) {
+        stop();
+    }
+}
+
+void EventCorrectionObserver::stop()
+{
+    m_settle.stop();
+    m_deadline.stop();
+    unsubscribe();
+}
+
+void EventCorrectionObserver::cancel()
+{
+    stop();
+    m_tracker.cancel();
+}
+
+void EventCorrectionObserver::begin(CorrectionWindow window, CorrectionTracker::Observed observed,
+                                    const std::function<bool()> &subscribe)
+{
+    stop();
+    m_tracker.begin(std::move(window), std::move(observed));
+    if (!m_tracker.active()) {
+        return;
+    }
+    if (!subscribe()) {
+        cancel();
+        return;
+    }
+    m_deadline.start(correctionWindowMs);
+}
+
+void EventCorrectionObserver::valueChanged()
+{
+    if (m_tracker.active()) {
+        m_settle.start(correctionSettleMs);
+    }
+}
+
+void EventCorrectionObserver::elementDestroyed()
+{
+    // Releasing an AX observer inside its callback would tear down the run
+    // loop source mid-call. Leave the subscription for the deadline to clear.
+    m_settle.stop();
+    m_tracker.cancel();
+}
+
+void EventCorrectionObserver::sample()
+{
+    if (!m_tracker.active()) {
+        return;
+    }
+    // A full settle interval without a change establishes the same stability
+    // as two matching polls.
+    const QString value = readText();
+    m_tracker.sample(value);
+    m_tracker.sample(value);
 }
 
 } // namespace speecher

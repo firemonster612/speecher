@@ -12,12 +12,10 @@ namespace speecher::test {
 // Long enough for a page to load and its entrance animations to finish.
 inline constexpr int kSettleMs = 400;
 
-// Waits for what shows to come to rest: the time its eases take, and then
-// two frames from each window showing. An ease moves on with the frames, and
-// a slow machine can go longer than the eases take without drawing one.
-inline void letSettle()
+// Waits for two frames from each window showing, so what a change set off
+// has been laid out and drawn.
+inline void drawFrames()
 {
-    QTest::qWait(kSettleMs);
     for (QWindow *window : QGuiApplication::topLevelWindows()) {
         auto *quick = qobject_cast<QQuickWindow *>(window);
         for (int frame = 0; quick && quick->isExposed() && frame < 2; ++frame) {
@@ -28,6 +26,15 @@ inline void letSettle()
             }
         }
     }
+}
+
+// Waits for what shows to come to rest: the time its eases take, then
+// drawFrames. An ease moves on with the frames, and a slow machine can go
+// longer than the eases take without drawing one.
+inline void letSettle()
+{
+    QTest::qWait(kSettleMs);
+    drawFrames();
 }
 
 // The open window whose QML type's name starts with typeName.

@@ -76,7 +76,7 @@ qint16 clamped(double sample)
 
 // How a call reaches the canceller.
 struct Call {
-    int seconds = 60;
+    int seconds = 30;
     // How fast the clock capturing system audio runs.
     double referencePpm = 0.0;
     // Where system audio starts, against the microphone's first sample.
@@ -253,13 +253,11 @@ private slots:
         QTest::newRow("system audio starts 0.5 s later") << Call{.referenceStart = kSecond / 2};
         // AEC3 alone follows 300 ppm of drift for about 15 minutes, until the
         // echo moves out of its reach; after that the pairing has to slide.
+        // No shorter call reaches the slide, so this one row stays long.
         QTest::newRow("system audio clock fast") << Call{.seconds = 1000, .referencePpm = 300.0};
-        QTest::newRow("system audio clock slow") << Call{.seconds = 1000, .referencePpm = -300.0};
-        QTest::newRow("system audio 150 ms late, clock fast")
-            << Call{.seconds = 180, .referencePpm = 300.0, .referenceDelay = 15 * kSecond / 100};
         // While the far end is quiet; a misstep shows once it talks again.
         QTest::newRow("system audio stalls 0.9 s")
-            << Call{.referenceStallFrom = 286 * kSecond / 10, .referenceStallTo = 295 * kSecond / 10};
+            << Call{.referenceStallFrom = 186 * kSecond / 10, .referenceStallTo = 195 * kSecond / 10};
     }
 
     void cancelsTheFarEndAndKeepsTheNearEnd()

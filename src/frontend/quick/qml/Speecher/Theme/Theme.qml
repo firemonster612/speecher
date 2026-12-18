@@ -277,6 +277,11 @@ QtObject {
         caption: Font.Medium, overline: Font.Bold, mono: Font.Medium,
         code: Font.Normal, transcript: Font.Normal, lead: Font.Normal
     })
+    // A Txt variant's type for a TextEdit, which can't be a Txt.
+    function textFont(variant: string, strong: bool): font {
+        return Qt.font({ family: fontFamily, pixelSize: variantSizes[variant],
+                         weight: Math.max(strong ? Font.DemiBold : Font.Normal, variantWeights[variant]) })
+    }
 
     // Size ---------------------------------------------------------------
     // Radius follows hierarchy: the window's page is softest, controls are

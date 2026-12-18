@@ -22,7 +22,8 @@ QStringList strings(const QJsonValue &value)
 // A replacement the dictation's matcher would refuse can't be kept.
 bool usable(const VocabularyEntry &entry)
 {
-    return !entry.isReplacement() || BindingProcessor::validateRules({{entry.term, entry.replacement}}).ok();
+    const QList<BindingRule> rule{{entry.term, entry.replacement}};
+    return !entry.isReplacement() || BindingProcessor::validateRules(rule).ok();
 }
 
 QList<VocabularyEntry> fromJson(const QJsonArray &array)

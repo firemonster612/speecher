@@ -43,9 +43,9 @@ struct RecordingRequest {
     // recordings folder named by title and the time.
     QString path;
     // The name the person gave it, which also names its file; may be empty.
-    QString title;
+    QString title{};
     // Terms for this recording alone, ahead of the saved ones (--vocab-file).
-    QStringList vocabulary;
+    QStringList vocabulary{};
     // record start --mic-only, over RecordingSettings::systemAudio.
     bool microphoneOnly = false;
 };

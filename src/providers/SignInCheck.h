@@ -25,14 +25,14 @@ enum class SignInState {
 // where the sign-in comes from, which the UI words itself.
 struct SignInCheck {
     SignInState state = SignInState::Missing;
-    QString detail;
+    QString detail{};
     // The CLI Proxy API server the sign-in goes through, if any.
-    QString server;
+    QString server{};
     // The CLI Proxy API account directory it reads, when no server is set.
-    QString directory;
+    QString directory{};
     // Where a signed-in OpenAI Automatic found its sign-in, as the auth
     // mode's setting names it (chatgpt); empty otherwise.
-    QString source;
+    QString source{};
 };
 
 // Reads the credentials the sign-in mode points at, the way dictation would,

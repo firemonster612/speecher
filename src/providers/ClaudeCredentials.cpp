@@ -1,11 +1,9 @@
 #include "providers/ClaudeCredentials.h"
 #include "providers/ClaudeCredentialStorage.h"
 #include "providers/OauthTokenRequest.h"
-#include "providers/ProviderFailureClassification.h"
 
 #include "core/CliToolDiscovery.h"
 
-#include <QEventLoop>
 #include <QFileInfo>
 #include <QHash>
 #include <QJsonArray>
@@ -14,14 +12,9 @@
 #include <QLockFile>
 #include <QMutex>
 #include <QMutexLocker>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QNetworkRequest>
 #include <QProcess>
 #include <QRegularExpression>
-#include <QTimer>
 #include <QTimeZone>
-#include <QUrl>
 
 #include <optional>
 
@@ -29,7 +22,6 @@ namespace speecher {
 
 namespace {
 
-constexpr auto claudeOauthClientId = "9d1c250a-e61b-44d9-88ed-5944d1962f5e";
 constexpr auto claudeOauthTokenUrl = "https://platform.claude.com/v1/oauth/token";
 constexpr int refreshTimeoutMs = 30000;
 
@@ -159,51 +151,22 @@ std::optional<ProviderFailure> refreshClaudeAuth(const ClaudeCredentialStorage &
     const QJsonObject preflight = withClaudeOauth(QJsonDocument::fromJson(current).object(),
         credentials.accessToken, credentials.refreshToken, QDateTime::currentMSecsSinceEpoch(), requestedScopes);
     if (!storage.canWrite(QJsonDocument(preflight).toJson(QJsonDocument::Compact), &error)) return unavailable(error);
-    const QJsonObject body{
-        {QStringLiteral("grant_type"), QStringLiteral("refresh_token")},
-        {QStringLiteral("refresh_token"), credentials.refreshToken},
-        {QStringLiteral("client_id"), QString::fromLatin1(claudeOauthClientId)},
-        {QStringLiteral("scope"), requestedScopes.join(QLatin1Char(' '))},
-    };
 
-    QNetworkAccessManager manager;
-    QNetworkRequest request{QUrl(tokenUrl())};
-    applyTokenRequestHeaders(request);
-    QNetworkReply *reply = manager.post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
-
-    QEventLoop loop;
-    QTimer timeout;
-    timeout.setSingleShot(true);
-    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    QObject::connect(&timeout, &QTimer::timeout, reply, &QNetworkReply::abort);
-    timeout.start(refreshTimeoutMs);
-    loop.exec();
-    const bool timedOut = !timeout.isActive();
-    timeout.stop();
-
-    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const QByteArray responseBytes = reply->readAll();
-    const QNetworkReply::NetworkError networkError = reply->error();
-    reply->deleteLater();
-    if (timedOut) {
+    const HttpResult reply = postTokenRefresh(tokenUrl(), QString::fromLatin1(claudeOauthClientId),
+                                              credentials.refreshToken, requestedScopes.join(QLatin1Char(' ')),
+                                              refreshTimeoutMs);
+    if (reply.timedOut) {
         return ProviderFailure{ProviderFailureKind::Timeout,
                                QStringLiteral("Timed out refreshing Claude login; check the network and try again")};
     }
 
     QJsonParseError parseError;
-    const QJsonObject response = QJsonDocument::fromJson(responseBytes, &parseError).object();
-    if (status < 200 || status >= 300 || networkError != QNetworkReply::NoError) {
-        if (response.value(QStringLiteral("error")).toString() == QStringLiteral("invalid_grant")) {
-            return ProviderFailure{ProviderFailureKind::Authentication,
-                                   QStringLiteral("Claude login expired; run claude in a terminal and use the /login command"),
-                                   status};
-        }
-        // A refresh that fails for no reason of its own still leaves no
-        // usable sign-in.
-        ProviderFailure failure = replyFailure(*reply,
-            QStringLiteral("Could not refresh Claude login (HTTP %1); check the network and try again").arg(status));
-        if (failure.kind == ProviderFailureKind::Other) failure.kind = ProviderFailureKind::Unavailable;
-        return failure;
+    const QJsonObject response = QJsonDocument::fromJson(reply.body, &parseError).object();
+    if (reply.status < 200 || reply.status >= 300 || !reply.error.isEmpty()) {
+        const QString message = response.value(QStringLiteral("error")).toString() == QStringLiteral("invalid_grant")
+            ? QStringLiteral("Claude login expired; run claude in a terminal and use the /login command")
+            : QStringLiteral("Could not refresh Claude login (HTTP %1); check the network and try again").arg(reply.status);
+        return ProviderFailure{refreshFailureKind(reply, response), message, reply.status};
     }
     if (parseError.error != QJsonParseError::NoError) {
         return unavailable(QStringLiteral("Claude login refresh returned invalid JSON"));

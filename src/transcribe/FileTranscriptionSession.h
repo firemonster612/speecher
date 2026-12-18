@@ -7,7 +7,6 @@
 #include "platform/audio/AudioPcmConverter.h"
 #include "providers/RefinementChain.h"
 #include "providers/SpeechStream.h"
-#include "providers/TranscriptRefiner.h"
 #include "transcribe/Subtitles.h"
 
 #include <QByteArray>
@@ -40,7 +39,7 @@ enum class TranscriptDestination {
 // RunOverrides.
 struct TranscribeOptions {
     TranscriptDestination destination = TranscriptDestination::BesideInput;
-    QString folder;
+    QString folder{};
 };
 
 struct TranscribeFileResult {
@@ -147,10 +146,6 @@ private:
     void startMicrophone();
     void finishTranscription();
     void refine(const QString &text);
-    TranscriptRefiner *acquireRefiner(const QString &providerId);
-    void releaseRefiner();
-    void startRefiner();
-    void handleRefinementFailure(const ProviderFailure &failure);
     void completeUnrefined();
     void completeFile(const QString &text);
     void failFile(const QString &message);
@@ -199,7 +194,6 @@ private:
     Microphone m_microphone = Microphone::Off;
     // finishListening() came before the microphone opened.
     bool m_finishBeforeListening = false;
-    QPointer<TranscriptRefiner> m_refiner;
     // Each refiner the file tried, and why it could not refine it.
     QList<std::pair<QString, QString>> m_refinementFailures;
     TranscriptPipelineResult m_pipeline;

@@ -5,6 +5,8 @@ import Speecher.Theme
 import Speecher.Controls
 import Speecher.Backend
 import Speecher.App
+import "../pages/speech"
+import "../pages/text"
 
 // The first-run assistant: the steps down the side, the current one on a
 // panel beside them. Moving forward slides the next step in from the right,
@@ -28,11 +30,38 @@ ClientWindow {
     // The needed steps that don't pass, by title, which keep setup from
     // counting as done.
     readonly property var _missing: steps.filter(s => s.needed).map(s => s.title)
-    readonly property var _files: ({
-        welcome: "WelcomeStep.qml", transcription: "TranscriptionStep.qml", microphone: "MicrophoneStep.qml",
-        delivery: "DeliveryStep.qml", refinement: "RefinementStep.qml",
-        shortcut: "ShortcutStep.qml", ready: "ReadyStep.qml"
+    readonly property var _steps: ({
+        welcome: welcomeStep, transcription: transcriptionStep, microphone: microphoneStep,
+        delivery: deliveryStep, refinement: refinementStep, shortcut: shortcutStep, ready: readyStep
     })
+
+    // Speech to text's own sections: the language you speak, then the speech
+    // services in order, each with its status and a Fix while it can't run.
+    // It checks the sign-ins when it opens.
+    Component {
+        id: transcriptionStep
+        StepPage {
+            Component.onCompleted: { Models.checkComputer(); Models.checkSignIns() }
+            SpokenLanguageSection {}
+            ServiceOrderSection { role: "speech" }
+        }
+    }
+    // The Audio page's test and input card. The test runs while the step is
+    // on show, so speaking is all the step asks.
+    Component {
+        id: microphoneStep
+        StepPage {
+            MicCheck { id: check; Component.onCompleted: Audio.holdTest(check) }
+            MicrophoneInput {}
+        }
+    }
+    // Pasting's Steps section: the delivery steps, each with what it relies
+    // on here and its fix.
+    Component { id: deliveryStep; StepPage { DeliverySteps {} } }
+    Component { id: welcomeStep; WelcomeStep {} }
+    Component { id: refinementStep; RefinementStep {} }
+    Component { id: shortcutStep; ShortcutStep {} }
+    Component { id: readyStep; ReadyStep {} }
 
     // The draft of what the steps choose, and where each stands. Finishing
     // setup saves the draft.
@@ -103,9 +132,9 @@ ClientWindow {
                 shown = window.step
                 const info = window.steps[window.step]
                 const props = { info: info, choices: choices }
-                const url = Qt.resolvedUrl(window._files[info.id])
-                if (depth === 0) push(url, props, T.StackView.Immediate)
-                else replace(null, url, props)
+                const page = window._steps[info.id]
+                if (depth === 0) push(page, props, T.StackView.Immediate)
+                else replace(null, page, props)
             }
             Component.onCompleted: show()
 

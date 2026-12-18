@@ -1,7 +1,8 @@
 #pragma once
 
 // Helpers the host's singletons share at the QML boundary: looking up a row
-// of a table keyed by the id QML uses, an optional number as QML's null, a
+// of a table keyed by the id QML uses, an enum value's id and back, setting
+// a member only when it changes, an optional number as QML's null, a
 // Recording's line as QML reads it, saving an edit core may refuse with the
 // refusal's name the pages word, and the one undo a window's toast offers.
 
@@ -31,6 +32,45 @@ const Row *findRow(const Row (&rows)[count], const QString &id)
     return nullptr;
 }
 
+// One entry of a table of the ids QML uses for an enum's values.
+template <typename Value>
+using IdPair = std::pair<Value, const char *>;
+
+// The id the table gives value, or empty where it gives none.
+template <typename Value, std::size_t count>
+QString idOf(const IdPair<Value> (&ids)[count], Value value)
+{
+    for (const auto &[each, id] : ids) {
+        if (each == value) {
+            return QLatin1String(id);
+        }
+    }
+    return {};
+}
+
+// The value the table gives id, or nothing for an id it lacks.
+template <typename Value, std::size_t count>
+std::optional<Value> valueOf(const IdPair<Value> (&ids)[count], const QString &id)
+{
+    for (const auto &[each, eachId] : ids) {
+        if (id == QLatin1String(eachId)) {
+            return each;
+        }
+    }
+    return std::nullopt;
+}
+
+// Sets member to value; whether that changed it.
+template <typename Member, typename Value>
+bool assignIfChanged(Member &member, const Value &value)
+{
+    if (member == value) {
+        return false;
+    }
+    member = value;
+    return true;
+}
+
 // The number, or null where there is none, which QML reads as null rather
 // than undefined.
 template <typename Number>
@@ -50,33 +90,19 @@ inline QVariantMap lineRecord(const HistoryLine &line)
 // What QML reads for a record it handed over that the list can't take.
 inline const QString invalidRecord = QStringLiteral("invalid");
 
-// The refusal as the pages' refusal wording keys it: empty when saved.
-inline QString refusalName(EditRefusal refusal)
-{
-    switch (refusal) {
-    case EditRefusal::None:
-        return {};
-    case EditRefusal::Blank:
-        return QStringLiteral("blank");
-    case EditRefusal::Taken:
-        return QStringLiteral("taken");
-    case EditRefusal::Incomplete:
-        return QStringLiteral("incomplete");
-    case EditRefusal::Missing:
-        return QStringLiteral("missing");
-    case EditRefusal::BuiltIn:
-        return QStringLiteral("builtIn");
-    }
-    return invalidRecord;
-}
+// Each refusal as the pages' refusal wording keys it; saved has none.
+inline constexpr IdPair<EditRefusal> refusalIds[]{
+    {EditRefusal::Blank, "blank"},     {EditRefusal::Taken, "taken"},     {EditRefusal::Incomplete, "incomplete"},
+    {EditRefusal::Missing, "missing"}, {EditRefusal::BuiltIn, "builtIn"},
+};
 
 // Saves what edit makes of the settings when it refuses nothing, and names
-// the refusal as refusalName does: empty when saved.
+// the refusal as refusalIds does: empty when saved.
 inline QString saveUnlessRefused(SettingsStore &settings, const std::function<EditRefusal(AppSettings &)> &edit)
 {
     EditRefusal refusal = EditRefusal::None;
     settings.edit([&](AppSettings &s) { return (refusal = edit(s)) == EditRefusal::None; });
-    return refusalName(refusal);
+    return idOf(refusalIds, refusal);
 }
 
 // The newest removal's undo. A window has one toast, which offers only the

@@ -3,7 +3,6 @@ import Speecher.Backend
 import Speecher.Theme
 import Speecher.Controls
 import Speecher.App
-import "../pages/refinement"
 
 // Refinement's own sections: the sample, Clean up my words, and while it is
 // on the services that clean up, in order, each with its status and a Fix.
@@ -18,7 +17,44 @@ StepPage {
     readonly property bool offerQuickCleanup: !!quickCleanup && order.length > 0 && !order.includes(quickCleanup)
         && order.every(id => ModelText.provider(id).state === "signedOut")
 
-    RefinementSample {}
+    // What refinement does to a sentence, marked like a proof. With no
+    // service the marks fade and it reads as it will be pasted; under it, who
+    // would clean it up, or that nothing does.
+    Section {
+        id: sample
+
+        readonly property string primary: ModelText.mainRefiner
+        readonly property string sampleCaption: {
+            if (primary === "none") return "An example, pasted as spoken. Turn on Clean up my words to clean it up."
+            if (ModelText.astraCleans) return ModelText.astraCleanup
+            const model = ModelText.refinementModel(primary)
+            return "An example of cleanup by " + ModelText.provider(primary).label + (model ? " with " + model : "") + "."
+        }
+
+        plain: true
+        Plate {
+            height: sampleText.implicitHeight + Theme.space4 * 2
+            Column {
+                id: sampleText
+                x: Theme.space6
+                y: Theme.space4
+                width: parent.width - Theme.space6 * 2
+                spacing: Theme.space3
+                DiffText {
+                    segments: ModelText.refinementSample
+                    mode: sample.primary === "none" ? "spoken" : "marked"
+                    variant: "lead"
+                }
+                MorphText {
+                    width: parent.width
+                    wrap: true
+                    text: sample.sampleCaption
+                    variant: "small"
+                    tone: "secondary"
+                }
+            }
+        }
+    }
     Section {
         SchemaRow { rowId: "refinementEnabled" }
     }

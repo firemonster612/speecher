@@ -2,7 +2,7 @@
 
 #include "core/BindingProcessor.h"
 #include "core/settings/SettingsKeys.h"
-#include "core/settings/StoredJson.h"
+#include "core/settings/SettingsCodecs.h"
 #include "core/settings/VocabularySettingsCodec.h"
 
 #include <QJsonArray>

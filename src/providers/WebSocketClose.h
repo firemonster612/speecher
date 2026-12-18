@@ -1,8 +1,39 @@
 #pragma once
 
-#include <QAbstractSocket>
+#include "providers/ProviderFailureClassification.h"
+
+#include <optional>
 
 namespace speecher {
+
+// StopPending still waits for the handshake, but takes no more audio.
+// Completion, cancellation and failure all leave the stream Ended.
+enum class SpeechSocketState { Idle, Connecting, StopPending, Streaming, Finalizing, Ended };
+
+inline bool canQueueAudio(SpeechSocketState state)
+{
+    return state == SpeechSocketState::Idle || state == SpeechSocketState::Connecting;
+}
+
+inline bool awaitingConnection(SpeechSocketState state)
+{
+    return state == SpeechSocketState::Connecting || state == SpeechSocketState::StopPending;
+}
+
+inline SpeechPhase socketPhase(SpeechSocketState state)
+{
+    if (state == SpeechSocketState::Finalizing) return SpeechPhase::Finalize;
+    if (state == SpeechSocketState::Streaming) return SpeechPhase::Streaming;
+    return SpeechPhase::Connect;
+}
+
+inline bool isAuthenticationError(const QString &message)
+{
+    return message.contains(QStringLiteral("401"))
+        || message.contains(QStringLiteral("403"))
+        || message.contains(QStringLiteral("unauthorized"), Qt::CaseInsensitive)
+        || message.contains(QStringLiteral("forbidden"), Qt::CaseInsensitive);
+}
 
 // Whether a socket error only reports that the server's side of a live stream
 // went away. Qt cannot tell a server ending the stream from a dropped
@@ -18,6 +49,24 @@ namespace speecher {
 inline bool isRemoteClose(QAbstractSocket::SocketError error)
 {
     return error == QAbstractSocket::RemoteHostClosedError;
+}
+
+struct SpeechSocketFailure {
+    SpeechPhase phase;
+    ProviderFailureKind kind;
+};
+
+inline std::optional<SpeechSocketFailure> speechSocketFailure(SpeechSocketState state,
+                                                              QAbstractSocket::SocketError error,
+                                                              const QString &detail)
+{
+    if (state == SpeechSocketState::Ended || (state == SpeechSocketState::Streaming && isRemoteClose(error))) {
+        return std::nullopt;
+    }
+    if (isAuthenticationError(detail)) {
+        return SpeechSocketFailure{SpeechPhase::Authentication, ProviderFailureKind::Authentication};
+    }
+    return SpeechSocketFailure{socketPhase(state), webSocketFailureKind(error, detail)};
 }
 
 } // namespace speecher

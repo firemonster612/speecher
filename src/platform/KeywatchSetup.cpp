@@ -180,7 +180,7 @@ KeywatchSetupStatus KeywatchSetup::probe()
 {
     KeywatchProbeFacts facts;
     facts.socketUnitInstalled = QFileInfo::exists(QLatin1StringView(socketUnitPath));
-    const QFileInfo socket(QLatin1StringView(keywatch::socketPath));
+    const QFileInfo socket{QLatin1StringView(keywatch::socketPath)};
     facts.socketExists = socket.exists();
     // QFileInfo::isWritable() answers from the owner's point of view for a
     // socket node; access() asks the kernel about this process.

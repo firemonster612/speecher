@@ -22,8 +22,7 @@ enum class DictationState {
     Refining,
     Delivering,
     Error,
-    // A selection edit waits for Replace or Keep original. Last, so the
-    // macOS bridge's mirror of these values keeps the ones before it.
+    // A selection edit waits for Replace or Keep original.
     Reviewing,
 };
 

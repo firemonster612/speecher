@@ -12,6 +12,11 @@ Triage uses the five default labels. See `docs/agents/triage-labels.md`.
 
 Domain documentation uses the single-context layout. See `docs/agents/domain.md`.
 
+## Verification
+
+Run `make check` (`./scripts/check.sh`) before calling a desktop change done: repo
+lints, strict `-Wall -Wextra -Werror` build, `qmllint`, `ctest` and the TLA+ models.
+
 ## Architecture and UI changes
 
 Speecher is a daemon, a CLI and a UI that share state through the daemon. The

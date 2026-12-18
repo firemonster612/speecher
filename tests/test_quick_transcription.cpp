@@ -93,13 +93,18 @@ private slots:
     void optionsNeverWaitForTheKeyring()
     {
         SettingsStore().raw().setValue(SettingsKeys::SecretsInKeyring, QStringList{QStringLiteral("speech-endpoint-key")});
-        qputenv("SPEECHER_TEST_KEYRING_REFUSE_GUI_THREAD", "1");
-        const auto restore = qScopeGuard([] { qunsetenv("SPEECHER_TEST_KEYRING_REFUSE_GUI_THREAD"); });
+        // Hold every keyring reply so a synchronous wait on the GUI thread would stall.
+        SecretStore::setKeyringBackend([](const QObject *, SecretStore::KeyringRequest, const QString &,
+                                          const QString &, SecretStore::KeyringDone) {});
+        const auto restore = qScopeGuard([] { SecretStore::setKeyringBackend({}); });
         ApplicationController controller(true);
         QuickTranscription transcription(&controller);
 
+        QElapsedTimer elapsed;
+        elapsed.start();
         transcription.options();
 
+        QVERIFY(elapsed.elapsed() < 500);
         QCOMPARE(controller.settings()->secrets()->readFailure(SecretStore::Secret::SpeechEndpointKey), QString());
     }
 

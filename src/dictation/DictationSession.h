@@ -10,13 +10,10 @@
 #include "dictation/PopupPresentation.h"
 #include "dictation/SelectionEditPresentation.h"
 #include "dictation/TranscriptPipeline.h"
-#include "providers/TranscriptRefiner.h"
 
 #include <QElapsedTimer>
 #include <QHash>
-#include <QMetaObject>
 #include <QPointer>
-#include <QVector>
 
 #include <optional>
 
@@ -179,9 +176,9 @@ private:
     void startRefiner();
     // False when a handler of Refining moved the session on.
     bool enterRefining();
-    void handleRefinementFailure(const ProviderFailure &failure);
-    void passOverRefiner(const QString &providerId, Stage stage, const ProviderFailure &failure);
-    void retireRefiner();
+    void refinementFailed(const QString &providerId, Stage stage, const ProviderFailure &failure, bool canFallback);
+    void previewRefinement(const QString &text);
+    void finishRefinement(const std::optional<QString> &refined);
     void deliverWithoutRefinement();
     void failSelectionEdit(const QString &message);
     void reviewSelectionEdit(const QString &revised);
@@ -231,9 +228,6 @@ private:
     void clearScreenshotContext();
     // Plays what a pause stopped and lifts the muffle.
     void restoreOtherAudio();
-    bool selectTranscriptRefiner(const QString &providerId);
-    void disconnectTranscriptRefiner();
-    void connectTranscriptRefiner(TranscriptRefiner *refiner);
     void toggleSession(const RunOverrides &overrides);
     void startSession(const RunOverrides &overrides);
     SettingsStore *m_settings = nullptr;
@@ -253,9 +247,6 @@ private:
     DictationSpeech *m_speech = nullptr;
     RefinementChain *m_refinementChain = nullptr;
     QTimer *m_completionTimer = nullptr;
-    // The registry owns it and may be destroyed first; never call a dead one.
-    QPointer<TranscriptRefiner> m_refiner;
-    QVector<QMetaObject::Connection> m_refinerConnections;
     DictationState m_state = DictationState::Idle;
     QString m_lastMessage;
     QString m_speechWarning;
@@ -292,8 +283,6 @@ private:
     // From Listening to Stopping: the audio a Dictation Session transcribed.
     QElapsedTimer m_listeningClock;
     int m_listeningMs = 0;
-    // Each connection to a refiner gets its own revision.
-    quint64 m_refinementRevision = 0;
     // The raw transcript is delivered in place of a refinement that was
     // asked for.
     bool m_usedRawTranscript = false;

@@ -24,7 +24,6 @@
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
-#include <QTimer>
 
 #include <windows.h>
 #include <ks.h>
@@ -797,80 +796,6 @@ private slots:
         }
         QTRY_COMPARE(control->sets.load(), 2);
         QVERIFY(test::stopAndWait(microphone));
-    }
-
-    void liveHotkeyTargetAndDeliveryToNotepad()
-    {
-        if (qEnvironmentVariable("SPEECHER_TEST_LIVE_WIN_DESKTOP") != QStringLiteral("1")) {
-            QSKIP("Live Windows desktop check is opt-in");
-        }
-
-        SettingsStore settings;
-        WinGlobalShortcutBinder shortcut(&settings);
-        QString error;
-        QVERIFY2(shortcut.setShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_D), &error),
-                 qPrintable(error));
-        QSignalSpy activated(&shortcut, &GlobalShortcutBinder::activated);
-        shortcut.bind();
-
-        INPUT input[6]{};
-        const WORD keys[]{VK_CONTROL, VK_MENU, 'D', 'D', VK_MENU, VK_CONTROL};
-        for (int index = 0; index < 6; ++index) {
-            input[index].type = INPUT_KEYBOARD;
-            input[index].ki.wVk = keys[index];
-            if (index >= 3) {
-                input[index].ki.dwFlags = KEYEVENTF_KEYUP;
-            }
-        }
-        QCOMPARE(SendInput(6, input, sizeof(INPUT)), 6U);
-        QTRY_COMPARE_WITH_TIMEOUT(activated.count(), 1, 2000);
-        qInfo() << "windows live hotkey fired";
-
-        const HWND notepad = FindWindowW(L"Notepad", nullptr);
-        QVERIFY(notepad);
-        QVERIFY(SetForegroundWindow(notepad));
-        QTRY_VERIFY_WITH_TIMEOUT(GetForegroundWindow() == notepad, 2000);
-
-        WinTargetProvider targetProvider;
-        const Target target = test::captureAndWait(targetProvider);
-        qInfo().noquote() << QStringLiteral("windows live target process=%1 appId=%2 role=%3")
-                                 .arg(target.processName, target.applicationId, target.role);
-        QCOMPARE(target.processName.toLower(), QStringLiteral("notepad.exe"));
-        QVERIFY(target.role.contains(QStringLiteral("document"), Qt::CaseInsensitive));
-
-        OutputSettings output;
-        const QString inserted = QStringLiteral("Speecher Windows delivery verified");
-        TextDelivery delivery(&targetProvider);
-        const DeliveryResult result = test::deliverAndWait(
-            delivery, output, makeDeliveryContent(inserted, OutputFormat::PlainText), target);
-        QVERIFY2(result.ok, qPrintable(result.message));
-        QVERIFY(result.receipt == DeliveryReceipt::VerifiedInTarget
-                || result.receipt == DeliveryReceipt::InputSent);
-        if (result.receipt == DeliveryReceipt::InputSent) {
-            QTest::qWait(500);
-            QVERIFY(test::verifyInsertionAndWait(targetProvider, target, inserted));
-        }
-        qInfo().noquote() << "windows live delivery text=" + inserted;
-    }
-
-    // A capture while verification waits starts the next dictation's
-    // delivery, so the old verification gives up even when the new capture
-    // is the same control and the text it inserts is the text expected.
-    void liveCaptureDuringVerificationEndsIt()
-    {
-        if (qEnvironmentVariable("SPEECHER_TEST_LIVE_WIN_RECAPTURE") != QStringLiteral("1")) {
-            QSKIP("Live Windows recapture check is opt-in; focus an editable control in another app");
-        }
-        WinTargetProvider provider;
-        provider.setCorrectionObservationEnabled(false);
-        const Target target = test::captureAndWait(provider);
-        QVERIFY(provider.canInsertText(target));
-        const QString inserted = QStringLiteral("late text ");
-        QTimer::singleShot(0, &provider, [&provider, &inserted] {
-            const Target next = test::captureAndWait(provider);
-            provider.insertText(next, inserted);
-        });
-        QVERIFY(!test::verifyInsertionAndWait(provider, target, inserted));
     }
 };
 

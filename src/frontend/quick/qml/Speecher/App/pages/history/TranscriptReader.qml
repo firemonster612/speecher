@@ -182,9 +182,7 @@ Column {
                 color: Theme.text
                 selectionColor: Theme.accent
                 selectedTextColor: Theme.accentText
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontTranscript
-                font.weight: line.entry.speaker === "me" ? Font.DemiBold : Font.Normal
+                font: Theme.textFont("transcript", line.entry.speaker === "me")
             }
             IconButton {
                 id: play

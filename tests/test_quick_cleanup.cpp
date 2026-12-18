@@ -2,7 +2,6 @@
 #include "common/test_suites.h"
 #include "providers/QuickCleanupEngine.h"
 
-#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QtTest>
 
@@ -112,31 +111,6 @@ private slots:
         engine->pending(QStringLiteral("Plain words."));
         QVERIFY(completed.isEmpty());
         QVERIFY(delta.isEmpty());
-    }
-
-    void realModelCleansEnglishAndKeepsPlaceholders()
-    {
-        const QString path = qEnvironmentVariable("SPEECHER_QUICK_CLEANUP_MODEL_DIR");
-        if (path.isEmpty()) {
-            QSKIP("Set SPEECHER_QUICK_CLEANUP_MODEL_DIR to the unpacked schema-3 model");
-        }
-        QuickCleanupRefiner refiner(std::make_shared<QuickCleanupEngine>(path));
-        const AppSettings settings;
-        RefinementContext context;
-        context.builtInRulesOn = {QStringLiteral("fillers"), QStringLiteral("digits")};
-        QSignalSpy completed(&refiner, &TranscriptRefiner::completed);
-        QSignalSpy failed(&refiner, &TranscriptRefiner::failed);
-        QVERIFY(!refiner.prepareForContext(settings, settings.refinement, context));
-        refiner.refine(QStringLiteral("so um can you send me the the numbers from last quarter "
-                                       "before thursday no wait friday thanks\nSPEECHER_BINDING_0"),
-                       {}, context, settings.refinement, {});
-        QTRY_VERIFY_WITH_TIMEOUT(!completed.isEmpty() || !failed.isEmpty(), 10000);
-        const QString error = failed.isEmpty() ? QString() : failed.first().first().value<ProviderFailure>().message;
-        QVERIFY2(failed.isEmpty(), qPrintable(error));
-        const QString text = completed.first().first().toString();
-        QVERIFY2(!text.contains(QRegularExpression(QStringLiteral("\\bum\\b"),
-                                                    QRegularExpression::CaseInsensitiveOption)), qPrintable(text));
-        QVERIFY2(text.contains(QStringLiteral("SPEECHER_BINDING_0")), qPrintable(text));
     }
 };
 

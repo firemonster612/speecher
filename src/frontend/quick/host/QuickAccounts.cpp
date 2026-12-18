@@ -37,20 +37,12 @@ const struct SecretRow {
     {"refinementEndpointApiKey", SecretStore::Secret::RefinementEndpointKey},
 };
 
-QString stateName(SignInState state)
-{
-    switch (state) {
-    case SignInState::SignedIn:
-        return QStringLiteral("signedIn");
-    case SignInState::Expired:
-        return QStringLiteral("expired");
-    case SignInState::Unknown:
-        return QStringLiteral("unknown");
-    case SignInState::Missing:
-        break;
-    }
-    return QStringLiteral("missing");
-}
+constexpr IdPair<SignInState> signInStates[]{
+    {SignInState::SignedIn, "signedIn"},
+    {SignInState::Expired, "expired"},
+    {SignInState::Unknown, "unknown"},
+    {SignInState::Missing, "missing"},
+};
 
 QString accountState(const CliProxyAccount &account)
 {
@@ -130,8 +122,8 @@ void QuickAccounts::readServices()
         services.append(QVariantMap{
             {QStringLiteral("id"), QLatin1String(row.id)},
             {QStringLiteral("name"), QLatin1String(row.name)},
-            {QStringLiteral("state"), checking ? QStringLiteral("checking") : stateName(check.state)},
-            {QStringLiteral("found"), found ? stateName(check.state) : QString()},
+            {QStringLiteral("state"), checking ? QStringLiteral("checking") : idOf(signInStates, check.state)},
+            {QStringLiteral("found"), found ? idOf(signInStates, check.state) : QString()},
             {QStringLiteral("detail"), check.detail},
             {QStringLiteral("server"), check.server},
             {QStringLiteral("directory"), check.directory},

@@ -118,7 +118,7 @@ public:
     // the rest of the time; one that cannot keeps its registration and
     // refuses bare keys in unsupportedBindingReason(). Suspension wins: a
     // suspended binder holds nothing until it resumes, armed or not.
-    virtual void setArmed(bool armed) { Q_UNUSED(armed) }
+    virtual void setArmed(bool) {}
     // Recording a replacement needs the current combination delivered as an
     // ordinary key event. A platform that consumes it system-wide lets go of
     // the registration here and takes it back on resume; the default binders

@@ -23,13 +23,13 @@ struct ProcessCommand {
     QString tool;
     QStringList arguments;
     // Written to standard input, which is then closed; none leaves it closed.
-    std::optional<QByteArray> input;
+    std::optional<QByteArray> input{};
     bool collectsOutput = false;
     // Covers starting the command as well as running it.
     int timeoutMs = 5000;
     qsizetype maximumOutputBytes = 16 * 1024 * 1024;
     // Speecher's own environment when none is given.
-    std::optional<QProcessEnvironment> environment;
+    std::optional<QProcessEnvironment> environment{};
     // For a command that must not be cut off, such as one letting go of held
     // keys: when the application ends while it runs, the application waits
     // out the rest of its time limit before killing it.

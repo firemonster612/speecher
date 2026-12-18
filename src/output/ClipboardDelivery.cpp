@@ -69,11 +69,12 @@ bool restoreQtClipboard(const ClipboardSnapshot &snapshot, QString *error)
         return true;
     }
 
-    const QList<ClipboardMimePart> parts = snapshot.parts.isEmpty()
-        ? QList<ClipboardMimePart>{{snapshot.mimeType, snapshot.data}}
-        : snapshot.parts;
+    QList<ClipboardMimePart> parts = snapshot.parts;
+    if (parts.isEmpty()) {
+        parts.append({snapshot.mimeType, snapshot.data});
+    }
     auto *mime = new QMimeData;
-    for (const ClipboardMimePart &part : parts) {
+    for (const ClipboardMimePart &part : std::as_const(parts)) {
         mime->setData(part.mimeType.isEmpty() ? QStringLiteral("application/octet-stream")
                                               : part.mimeType,
                       part.data);

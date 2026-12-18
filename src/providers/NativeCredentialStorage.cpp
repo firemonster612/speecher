@@ -167,7 +167,7 @@ bool writeNativeCredential(const QByteArray &service, const QByteArray &account,
     const QString value = QString::fromUtf8(bytes);
     // Windows is little-endian; retain the existing credential's metadata.
     credential->CredentialBlob = reinterpret_cast<LPBYTE>(const_cast<ushort *>(value.utf16()));
-    credential->CredentialBlobSize = value.size() * sizeof(ushort);
+    credential->CredentialBlobSize = static_cast<DWORD>(value.size() * sizeof(ushort));
     const bool saved = CredWriteW(credential, 0);
     const DWORD status = saved ? ERROR_SUCCESS : GetLastError();
     CredFree(credential);

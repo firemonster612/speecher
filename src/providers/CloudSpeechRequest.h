@@ -14,13 +14,13 @@ struct CloudSpeechInput {
     QString address;
     QString key;
     // Empty sends none.
-    QString model;
+    QString model{};
     // A SpeechSettings::language.
-    QString spokenLanguage;
+    QString spokenLanguage{};
     // The spellings, within the service's limits (cloudVocabularyTerms).
-    QStringList terms;
+    QStringList terms{};
     // In a recording, the end of the text heard before this audio.
-    QString context;
+    QString context{};
 };
 
 // A request to url carrying the key as the service takes it.

@@ -33,7 +33,7 @@ public:
     virtual void close() = 0;
 
 signals:
-    void event(const speecher::GptLiveEvent &event);
+    void received(const speecher::GptLiveEvent &event);
     // The call could not start or broke off; closed() follows.
     void failed(const QString &message);
     void closed();

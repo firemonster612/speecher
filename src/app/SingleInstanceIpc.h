@@ -83,10 +83,8 @@ private:
     void *m_instanceGuard = nullptr;
 #endif
     QHash<QLocalSocket *, QByteArray> m_requestBuffers;
-    // Sockets currently inside their own command handling. A command can pump
-    // the message loop (XAML islands on Windows do), so we hold off deleting a
-    // disconnected socket until its handler returns rather than let the nested
-    // pump free it underneath us.
+    // A command can run a nested event loop. If its socket disconnects,
+    // defer deletion until the handler returns.
     QSet<QLocalSocket *> m_socketsInCommand;
     QSet<QLocalSocket *> m_socketsPendingDelete;
     // Resource bounds: a broken or hostile local client must not hold sockets

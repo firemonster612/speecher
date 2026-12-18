@@ -12,12 +12,8 @@ class PopupPositioner : public QObject {
 public:
     using QObject::QObject;
 
-    // Called once before the popup is first shown. Doing nothing is the honest
-    // default: plain window flags belong to the front end that owns the window.
-    virtual void configurePopup(PopupSurface &surface)
-    {
-        Q_UNUSED(surface);
-    }
+    // Called once before the popup is first shown.
+    virtual void configurePopup(PopupSurface &) {}
 
     virtual void positionBottomCenter(PopupSurface &surface) = 0;
 };

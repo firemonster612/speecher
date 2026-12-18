@@ -118,12 +118,12 @@ std::optional<QList<HistorySeedEntry>> readHistorySeed(const QString &path)
         entry.title = object.value(QLatin1String("title")).toString();
         // A file's audio and saved transcript, and a Recording's file, beside
         // the seed or where they say.
-        const auto file = [&object, &folder](const char *key) {
-            const QString path = object.value(QLatin1String(key)).toString();
-            return path.isEmpty() ? QString() : folder.absoluteFilePath(path);
+        const auto pathAt = [&object, &folder](const char *key) {
+            const QString named = object.value(QLatin1String(key)).toString();
+            return named.isEmpty() ? QString() : folder.absoluteFilePath(named);
         };
-        entry.sourcePath = file("sourcePath");
-        entry.transcriptPath = file("transcriptPath");
+        entry.sourcePath = pathAt("sourcePath");
+        entry.transcriptPath = pathAt("transcriptPath");
         if (object.contains(QLatin1String("text"))) {
             entry.text = object.value(QLatin1String("text")).toString();
             entry.rawText = object.value(QLatin1String("rawText")).toString(*entry.text);
@@ -134,8 +134,8 @@ std::optional<QList<HistorySeedEntry>> readHistorySeed(const QString &path)
             entry.kept = HistoryKeep::Text;
             entry.startedAt = QDateTime::fromString(object.value(QLatin1String("startedAt")).toString(), Qt::ISODate);
             entry.end = recordingEndFromJson(object.value(QLatin1String("ending")).toObject());
-            for (const QJsonValue &value : object.value(QLatin1String("lines")).toArray()) {
-                const QJsonObject line = value.toObject();
+            for (const QJsonValue &lineValue : object.value(QLatin1String("lines")).toArray()) {
+                const QJsonObject line = lineValue.toObject();
                 lines.append({line.value(QLatin1String("atMs")).toInteger(), line.value(QLatin1String("speaker")).toString(),
                               line.value(QLatin1String("text")).toString()});
             }

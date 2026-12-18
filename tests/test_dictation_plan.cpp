@@ -14,6 +14,7 @@
 #include <QTest>
 
 #include <functional>
+#include <random>
 
 using namespace speecher;
 using namespace speecher::test;
@@ -371,6 +372,111 @@ class DictationPlanTests : public QObject {
     Q_OBJECT
 
 private slots:
+    void propertyLayerResolutionInvariants()
+    {
+        const auto seed = qEnvironmentVariable("SPEECHER_PROP_SEED", QStringLiteral("0x5AEEC4E1")).toULongLong(nullptr, 0);
+        std::mt19937_64 random(seed);
+        const auto flip = [&] { return random() % 2 != 0; };
+        const QString defaults = QStringLiteral("default");
+        const QString overrideSource = QStringLiteral("run");
+        for (int i = 0; i < 500; ++i) {
+            const auto context = QStringLiteral("SPEECHER_PROP_SEED=%1 iteration=%2").arg(seed).arg(i);
+            AppSettings saved = savedSettings();
+            saved.refinement.cleanupLevel = flip() ? QStringLiteral("balanced") : QStringLiteral("light_cleanup");
+            saved.refinement.enabled = flip();
+            const bool custom = flip();
+            AppTypeSettings type;
+            type.id = custom ? QStringLiteral("custom_mail") : QStringLiteral("email");
+            if (flip()) type.writingProfile = WritingProfile::Email;
+            if (flip()) type.pasting.steps = kKeepOnly;
+            if (flip()) type.pasting.keys = PasteKeyCombo::WithShift;
+            const QString fallback = flip() ? WritingProfile::AiCoding : WritingProfile::Other;
+            saved.apps.types = {appTypeSettings(saved.apps, AppCategory::Terminal), type, saved.apps.types.last()};
+            setOtherAppsProfile(saved.apps, fallback);
+            const bool automatic = !custom && flip();
+            Target target;
+            target.aiCodingToolActive = !automatic && flip();
+            target.applicationId = automatic ? kThunderbirdId : QStringLiteral("t3code");
+            if (target.aiCodingToolActive) target.applicationId = QStringLiteral("konsole");
+            AppEntry app = idApp(target.applicationId);
+            if (!automatic) app.type = type.id;
+            if (flip()) app.writingProfile = WritingProfile::Personal;
+            if (flip()) app.pasting.steps = kInsertAndKeep;
+            if (flip()) app.pasting.keys = PasteKeyCombo::Standard;
+            saved.apps.apps = {app};
+
+            RunOverrides run;
+            if (flip()) run.writingProfile = WritingProfile::Work;
+            if (flip()) run.tone = QStringLiteral("casual");
+            if (flip()) run.cleanupLevel = QStringLiteral("strong_polish");
+            if (flip()) run.spokenLanguage = QStringLiteral("de");
+            if (flip()) run.outputFormat = OutputFormat::Html;
+            if (flip()) run.speech.emplace().service = QStringLiteral("endpoint");
+            if (flip()) run.refinement.emplace().service = QStringLiteral("endpoint");
+            if (flip()) run.addedVocabulary = {QStringLiteral("Speecher")};
+            run.applyVocabulary = flip();
+
+            const QString wider = app.writingProfile.value_or(type.writingProfile.value_or(fallback));
+            const QString id = run.writingProfile.value_or(wider);
+            WritingProfileSettings &selected = profile(saved, id);
+            selected.tone = flip() ? QStringLiteral("formal") : QStringLiteral("excited");
+            if (flip()) selected.cleanupStrength = QStringLiteral("none");
+            if (flip()) selected.outputLanguage = QStringLiteral("Spanish");
+            if (flip()) selected.rules = {{QStringLiteral("custom_rule_bullets"), true}};
+            if (flip()) selected.speechFirst.emplace().service = QStringLiteral("codex");
+            if (flip()) selected.refinementFirst.emplace().service = QStringLiteral("anthropic");
+
+            const DictationPlan plan = planDictation(saved, target, run);
+            const QString fromType = QStringLiteral("type:") + type.id;
+            const QString fromProfile = QStringLiteral("profile:") + id;
+            const bool hasCleanup = !selected.cleanupStrength.isEmpty();
+            const bool terminalKeys = target.aiCodingToolActive && shiftKeysDiffer;
+            const QString typeProfile = automatic ? QStringLiteral("builtin") : fromType;
+            const QHash<QString, QString> expected{
+                {"writingProfile", run.writingProfile ? overrideSource : app.writingProfile ? app.id
+                    : type.writingProfile ? typeProfile : defaults},
+                {"pasting", app.pasting.steps ? app.id : type.pasting.steps ? fromType : defaults},
+                {"pasteKeys", app.pasting.keys ? app.id : terminalKeys ? QStringLiteral("type:terminal")
+                    : type.pasting.keys ? fromType : defaults},
+                {"cleanup", run.cleanupLevel ? overrideSource : hasCleanup ? fromProfile : defaults},
+                {"tone", run.tone ? overrideSource : fromProfile},
+                {"outputLanguage", fromProfile}, {"rules", fromProfile},
+                {"spokenLanguage", run.spokenLanguage ? overrideSource : defaults},
+                {"outputFormat", run.outputFormat ? overrideSource : defaults},
+                {"speech", run.speech ? overrideSource : selected.speechFirst ? fromProfile : defaults},
+                {"refinement", run.refinement ? overrideSource
+                    : saved.refinement.enabled && selected.refinementFirst ? fromProfile : defaults},
+                {"vocabulary", run.applyVocabulary && run.addedVocabulary.isEmpty() ? defaults : overrideSource},
+            };
+            for (auto it = expected.cbegin(); it != expected.cend(); ++it) {
+                QVERIFY2(plan.sources.value(it.key()) == it.value(), qPrintable(context + u' ' + it.key()));
+            }
+            QVERIFY2(plan.sources.size() == expected.size(), qPrintable(context));
+            QVERIFY2(plan.app.writingProfile == wider && plan.profile.profile == id, qPrintable(context));
+            const auto steps = app.pasting.steps ? app.pasting.steps : type.pasting.steps;
+            const auto widerKeys = terminalKeys ? PasteKeyCombo::WithShift : type.pasting.keys;
+            const auto keys = app.pasting.keys ? app.pasting.keys : widerKeys;
+            QVERIFY2(plan.app.pasting == (PastingChoice{steps, keys}), qPrintable(context));
+            const QString level = hasCleanup ? selected.cleanupStrength : saved.refinement.cleanupLevel;
+            QVERIFY2(plan.profile.cleanupStrength == run.cleanupLevel.value_or(level), qPrintable(context));
+            QVERIFY2(plan.profile.tone == run.tone.value_or(selected.tone), qPrintable(context));
+            QVERIFY2(plan.profile.outputLanguage == selected.outputLanguage && plan.profile.rules == selected.rules,
+                     qPrintable(context));
+            QVERIFY2(plan.settings.speech.language == run.spokenLanguage.value_or(saved.speech.language), qPrintable(context));
+            QVERIFY2(plan.settings.output.format == run.outputFormat.value_or(saved.output.format), qPrintable(context));
+            const auto first = run.speech ? run.speech : selected.speechFirst;
+            QVERIFY2(plan.settings.speech.services.main() == (first ? first->service : saved.speech.services.main()),
+                     qPrintable(context));
+            const auto refine = run.refinement ? run.refinement : selected.refinementFirst;
+            const QString service = refine ? refine->service : saved.refinement.services.main();
+            QVERIFY2(refinement(plan, target) == (run.refinement || saved.refinement.enabled ? service : kNoRefinementProvider),
+                     qPrintable(context));
+            QStringList terms = run.addedVocabulary;
+            if (run.applyVocabulary) terms.append(QStringLiteral("Kubernetes"));
+            QVERIFY2(plan.settings.speech.vocabulary == terms, qPrintable(context));
+        }
+    }
+
     void everyLayerCell()
     {
         for (const Cell &cell : layerTable()) {

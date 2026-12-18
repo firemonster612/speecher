@@ -210,14 +210,14 @@ void WinCaptureInput::capture(quint64 generation)
             queueAudio(chunks);
             return;
         }
-        const QString error = woke == WAIT_FAILED
+        const QString failure = woke == WAIT_FAILED
             ? m_wording.stopped(qt_error_string(int(GetLastError())))
             : stream->read(&chunks);
         queueAudio(chunks);
         setEchoCancellationWarning(stream->echoCancellationWarning());
-        if (!error.isEmpty()) {
+        if (!failure.isEmpty()) {
             QMetaObject::invokeMethod(
-                this, [this, error, generation] { fail(generation, error); }, Qt::QueuedConnection);
+                this, [this, failure, generation] { fail(generation, failure); }, Qt::QueuedConnection);
             return;
         }
     }

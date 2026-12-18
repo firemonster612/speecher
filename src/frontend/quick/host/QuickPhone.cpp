@@ -3,27 +3,19 @@
 #include "app/ApplicationController.h"
 #include "app/PhoneTransfer.h"
 #include "core/SettingsStore.h"
+#include "frontend/quick/host/QmlValues.h"
 
 namespace speecher {
 
 namespace {
 
-QString stateName(PhoneTransferState state)
-{
-    switch (state) {
-    case PhoneTransferState::Sent:
-        return QStringLiteral("sent");
-    case PhoneTransferState::Interrupted:
-        return QStringLiteral("interrupted");
-    case PhoneTransferState::NoNetwork:
-        return QStringLiteral("noNetwork");
-    case PhoneTransferState::Failed:
-        return QStringLiteral("failed");
-    case PhoneTransferState::Waiting:
-        break;
-    }
-    return QStringLiteral("waiting");
-}
+constexpr IdPair<PhoneTransferState> transferStates[]{
+    {PhoneTransferState::Sent, "sent"},
+    {PhoneTransferState::Interrupted, "interrupted"},
+    {PhoneTransferState::NoNetwork, "noNetwork"},
+    {PhoneTransferState::Failed, "failed"},
+    {PhoneTransferState::Waiting, "waiting"},
+};
 
 } // namespace
 
@@ -37,7 +29,7 @@ QuickPhone::~QuickPhone() = default;
 
 QString QuickPhone::state() const
 {
-    return m_transfer ? stateName(m_transfer->state()) : QString();
+    return m_transfer ? idOf(transferStates, m_transfer->state()) : QString();
 }
 
 QString QuickPhone::link() const

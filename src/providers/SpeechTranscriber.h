@@ -37,10 +37,10 @@ struct TranscriptSegment {
 // What the run starting an attempt asks of it beyond the speech settings.
 // Never stored.
 struct SpeechCleanup {
-    QString style;
-    RefinementContext context;
-    QStringList vocabulary;
-    QString effort;
+    QString style{};
+    RefinementContext context{};
+    QStringList vocabulary{};
+    QString effort{};
     // Dictation may get its screenshot after the speech attempt starts.
     std::function<void(RefinementContext &)> addScreenshotContext = {};
 };
@@ -54,7 +54,7 @@ struct SpeechAttemptOptions {
     // (see beginUtterance), and the audio outside them is quiet.
     bool cutIntoUtterances = false;
     // Only for speech models that can apply the writing profile themselves.
-    std::optional<SpeechCleanup> cleanup;
+    std::optional<SpeechCleanup> cleanup{};
 };
 
 class SpeechTranscriber : public QObject {

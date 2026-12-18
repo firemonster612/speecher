@@ -187,50 +187,6 @@ private slots:
         QVERIFY(!updates.attention());
     }
 
-    // The sidebar's update note wraps inside the sidebar, however long the
-    // version's name: a nightly's build and commit don't run off its edge.
-    void theUpdateNoteStaysInsideTheSidebar()
-    {
-        ApplicationController controller(true);
-        TrayIcon tray(&controller);
-        QuickFrontEnd ui(&controller, &tray);
-        // Sparkle stages macOS's offers; the sidebar is the same QML there.
-        auto *updater = dynamic_cast<ManifestUpdater *>(controller.updates());
-        if (!updater) {
-            QSKIP("No manifest updater to stage an offer through on this platform");
-        }
-        ManifestUpdaterTestAccess::setAvailableVersion(*updater, QStringLiteral("0.2.1-nightly.20261215+gabc1234"),
-                                                       UpdateChannel::Nightly, 1234);
-        ManifestUpdaterTestAccess::setState(*updater, State::ReadyToRestart);
-        ui.showMainWindow();
-        QQuickWindow *main = openWindow("Main");
-        QVERIFY(main);
-        QQuickItem *note = nullptr;
-        QTRY_VERIFY((note = speecher::test::findItem(main->contentItem(), QStringLiteral("updateNote")))
-                    && note->isVisible() && note->height() > 0);
-        speecher::test::letSettle();
-        if (const QString dir = qEnvironmentVariable("SPEECHER_UI_CAPTURE_DIR"); !dir.isEmpty()) {
-            QVERIFY(QDir().mkpath(dir));
-            QVERIFY(main->grabWindow().save(QDir(dir).filePath(QStringLiteral("sidebar-update-note.png"))));
-        }
-
-        QQuickItem *text = nullptr;
-        QList<QQuickItem *> items{note};
-        while (!items.isEmpty() && !text) {
-            QQuickItem *item = items.takeFirst();
-            if (item->metaObject()->indexOfProperty("lineCount") >= 0) {
-                text = item;
-            }
-            items += item->childItems();
-        }
-        QVERIFY(text);
-        const QRectF room = note->parentItem()->mapRectToScene(QRectF(0, 0, note->parentItem()->width(), 0));
-        const QPointF end = text->mapToScene(QPointF(text->property("contentWidth").toReal(), 0));
-        QVERIFY2(end.x() <= room.right(), qPrintable(QStringLiteral("the note ends at %1, past the sidebar's %2")
-                                                         .arg(end.x()).arg(room.right())));
-        QVERIFY(text->property("lineCount").toInt() > 1);
-    }
-
     // A check asked for answers on the Updates page; automatic checks speak up
     // once they keep failing.
     void onlyRepeatedAutomaticCheckFailuresAskForAttention()

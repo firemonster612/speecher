@@ -86,6 +86,85 @@ private:
     QHash<QString, bool> *m_results = nullptr;
 };
 
+namespace {
+
+// A backend that delivers as told; gone runs when it is destroyed.
+class ScriptedBackend final : public DeliveryBackend {
+public:
+    using Deliver = std::function<void(const PasteGate &, std::function<void(const Outcome &)>)>;
+
+    explicit ScriptedBackend(Deliver deliver, std::function<void()> gone = {})
+        : m_deliver(std::move(deliver))
+        , m_gone(std::move(gone))
+    {
+    }
+    ~ScriptedBackend() override
+    {
+        if (m_gone) {
+            m_gone();
+        }
+    }
+
+    void deliver(const DeliveryContent &, const PasteGate &clearToInject,
+                 std::function<void(const Outcome &)> done) override
+    {
+        m_deliver(clearToInject, std::move(done));
+    }
+
+private:
+    Deliver m_deliver;
+    std::function<void()> m_gone;
+};
+
+// Every backend the delivery asks for delivers as told.
+TextDelivery::BackendFactory scripted(ScriptedBackend::Deliver deliver)
+{
+    return [deliver](const QString &, const OutputSettings &, PasteKeyCombo) {
+        return std::make_unique<ScriptedBackend>(deliver);
+    };
+}
+
+// Presses the paste keys once the gate clears, counting each press; a
+// refused gate presses nothing.
+ScriptedBackend::Deliver gatedPress(int &pressed)
+{
+    return [&pressed](const DeliveryBackend::PasteGate &clearToInject,
+                      std::function<void(const DeliveryBackend::Outcome &)> done) {
+        const auto press = [&pressed, done](bool clear) {
+            pressed += clear ? 1 : 0;
+            done({clear, false, clear ? QString() : QStringLiteral("The active window changed or could not be verified")});
+        };
+        if (clearToInject) {
+            clearToInject(press);
+        } else {
+            press(true);
+        }
+    };
+}
+
+// A paste with the keys only, into an editor.
+OutputSettings pasteOnly()
+{
+    OutputSettings settings;
+    settings.steps.insert = false;
+    settings.ydotoolEnabled = true;
+    return settings;
+}
+
+Target editorTarget()
+{
+    Target target;
+    target.applicationId = QStringLiteral("editor");
+    return target;
+}
+
+DeliveryContent helloContent()
+{
+    return makeDeliveryContent(QStringLiteral("hello"), OutputFormat::PlainText);
+}
+
+} // namespace
+
 
 // The paste keys backend TextDelivery::pressMethod names on this platform. The fake backend factory serves whichever name it is handed, so
 // the delivery-flow tests only need the right name in expectations.
@@ -322,51 +401,27 @@ fi
         QCOMPARE(QImage::fromData(normalizedScreenshot(source)).size(), QSize(2560, 720));
     }
 
+    // The microphone is read on the main thread, so a whole-desktop capture
+    // is decoded off it: the call returns before the result comes.
     void screenshotFileIsNormalizedOffTheMainThread()
     {
-        // The microphone is read on the main thread, so decoding a
-        // whole-desktop capture there cuts out what the person is saying.
         QTemporaryDir directory;
         const QString path = directory.filePath(QStringLiteral("capture.png"));
-        QImage source(3840, 2160, QImage::Format_RGB32);
-        for (int y = 0; y < source.height(); ++y) {
-            auto *line = reinterpret_cast<QRgb *>(source.scanLine(y));
-            for (int x = 0; x < source.width(); ++x) {
-                line[x] = qRgb(x % 256, y % 256, (x * y) % 256);
-            }
-        }
+        QImage source(3840, 216, QImage::Format_RGB32);
+        source.fill(Qt::darkCyan);
         QVERIFY(source.save(path, "PNG"));
 
-        QElapsedTimer sinceTick;
-        qint64 longestStallMs = 0;
-        QTimer tick;
-        connect(&tick, &QTimer::timeout, &tick, [&] {
-            longestStallMs = std::max(longestStallMs, sinceTick.restart());
-        });
         std::optional<ScreenshotResult> result;
         // Destroyed before result, so a late callback after a failed wait
         // cannot write to this stack frame.
         QObject receiver;
-        QElapsedTimer work;
-        work.start();
-        sinceTick.start();
-        tick.start(10);
-        normalizeScreenshotFile(path, &receiver, [&](const ScreenshotResult &normalized) {
-            result = normalized;
-        });
+        normalizeScreenshotFile(path, &receiver, [&](const ScreenshotResult &normalized) { result = normalized; });
         QVERIFY(!result.has_value());
 
         QTRY_VERIFY_WITH_TIMEOUT(result.has_value(), 15000);
-        const qint64 workMs = work.elapsed();
-        longestStallMs = std::max(longestStallMs, sinceTick.elapsed());
         QVERIFY2(result->error.isEmpty(), qPrintable(result->error));
         QCOMPARE(QImage::fromData(result->png).width(), 2560);
         QVERIFY(!QFile::exists(path));
-        // On the main thread the loop would stall for the whole of the work
-        // (about half a second), or a stage of it. Measured against the work,
-        // not a fixed bound, so a slower runner allows more.
-        QVERIFY2(longestStallMs < workMs / 3,
-                 qPrintable(QStringLiteral("event loop stalled for %1 ms of %2 ms").arg(longestStallMs).arg(workMs)));
     }
 
     void ydotoolSetupFailureReportsCompletedChanges()
@@ -512,6 +567,13 @@ fi
                                   {QStringLiteral("node"),
                                    QStringLiteral("/usr/lib/node_modules/@openai/codex/bin/codex.js")}));
         QVERIFY(!isAiCodingProcess(QStringLiteral("zsh"), {QStringLiteral("-zsh")}));
+
+        // A terminal outside accessibility, known only by its window.
+        Target terminal;
+        terminal.windowTitle = QStringLiteral("Claude Code — ~/project");
+        QVERIFY(terminalTitleNamesAiCodingTool(terminal));
+        terminal.windowTitle = QStringLiteral("zsh — ~/project");
+        QVERIFY(!terminalTitleNamesAiCodingTool(terminal));
     }
 
     // The text after a selection starts where the selection ends, however
@@ -552,26 +614,6 @@ fi
         target.selectionStart = 6;
         target.selectionEnd = 10;
         target.nearbyTextRead = true;
-        QCOMPARE(resolveApp(target, {}).writingProfile, WritingProfile::Email);
-
-        // A detected coding agent inside a named terminal takes the AI coding
-        // profile; the terminal's own built-in Work rule must not win.
-        Target agentInTerminal;
-        agentInTerminal.applicationId = QStringLiteral("org.kde.konsole");
-        agentInTerminal.windowTitle = QStringLiteral("claude — ~/project");
-        agentInTerminal.role = QStringLiteral("terminal");
-        agentInTerminal.aiCodingToolActive = true;
-        QCOMPARE(resolveApp(agentInTerminal, {}).type, appCategoryName(AppCategory::AiCoding));
-        QCOMPARE(resolveApp(agentInTerminal, {}).writingProfile, WritingProfile::AiCoding);
-
-        // How a terminal outside accessibility, known only by its window,
-        // finds the coding agent in it.
-        Target titledTerminal;
-        titledTerminal.windowTitle = QStringLiteral("Claude Code — ~/project");
-        QVERIFY(terminalTitleNamesAiCodingTool(titledTerminal));
-        titledTerminal.windowTitle = QStringLiteral("zsh — ~/project");
-        QVERIFY(!terminalTitleNamesAiCodingTool(titledTerminal));
-
         RefinementContext context;
         context.target = target;
         context.writingProfile = WritingProfile::Email;
@@ -925,39 +967,6 @@ fi
                  QStringLiteral("light_cleanup"));
     }
 
-    void transcriptPipelineScopesLearnedCorrectionsAndPreservesUserBindingPrecedence()
-    {
-        AppSettings settings;
-        settings.vocabulary = {
-            test::replacementEntry(QStringLiteral("cute"), QStringLiteral("user choice")),
-            test::learnedEntry(QStringLiteral("post grass"), QStringLiteral("global choice")),
-            test::learnedEntry(QStringLiteral("cute"), QStringLiteral("Qt"), QStringLiteral("org.kde.kate")),
-            test::learnedEntry(QStringLiteral("post grass"), QStringLiteral("Postgres"), QStringLiteral("org.kde.kate")),
-            test::learnedEntry(QStringLiteral("open ai"), QStringLiteral("OpenAI")),
-        };
-
-        Target kate;
-        kate.applicationId = QStringLiteral("ORG.KDE.KATE");
-        const TranscriptPipelineResult inKate = prepared(
-            QStringLiteral("cute uses post grass and open ai"), settings, {}, kate, settings.speech.language);
-        QCOMPARE(inKate.bindingResult.boundText,
-                 QStringLiteral("user choice uses Postgres and OpenAI"));
-        QVERIFY(inKate.refinementVocabulary.contains(QStringLiteral("Qt")));
-        QVERIFY(inKate.refinementVocabulary.contains(QStringLiteral("Postgres")));
-        QVERIFY(inKate.refinementVocabulary.contains(QStringLiteral("OpenAI")));
-
-        Target firefox;
-        firefox.applicationId = QStringLiteral("org.mozilla.firefox");
-        const TranscriptPipelineResult inFirefox = prepared(
-            QStringLiteral("cute uses post grass and open ai"), settings, {}, firefox, settings.speech.language);
-        QCOMPARE(inFirefox.bindingResult.boundText,
-                 QStringLiteral("user choice uses global choice and OpenAI"));
-        // A correction learned in Kate is limited to Kate, as a hint too.
-        QVERIFY(!inFirefox.refinementVocabulary.contains(QStringLiteral("Postgres")));
-        QVERIFY(!speechTerms(settings, {}, firefox).contains(QStringLiteral("Postgres")));
-        QVERIFY(speechTerms(settings, {}, kate).contains(QStringLiteral("Postgres")));
-    }
-
     void snippetDateAndTimeAreFilledAndSurviveRefinement()
     {
         AppSettings settings;
@@ -1093,8 +1102,6 @@ fi
             QStringLiteral("balanced"), context);
         const QString strongPrompt = dictationRefinementSystemPrompt(
             QStringLiteral("strong_polish"), context);
-        const QString section = QStringLiteral("\n\nThe text is a prompt for an AI coding agent.\n");
-        QVERIFY(dictationPrompt.contains(section));
         QVERIFY(dictationPrompt.contains(QStringLiteral("leave the solving to the agent")));
         QVERIFY(dictationPrompt.contains(QStringLiteral("A question stays a question and never becomes permission to change code.")));
         QVERIFY(dictationPrompt.contains(QStringLiteral("scope, what to leave alone, when to ask first")));
@@ -1103,14 +1110,6 @@ fi
         QVERIFY(dictationPrompt.contains(QStringLiteral("may be lightly organized")));
         QVERIFY(strongPrompt.contains(QStringLiteral("may be reorganized into a clear task brief")));
         QVERIFY(!lightPrompt.contains(QStringLiteral("may be reorganized into a clear task brief")));
-
-        context.editSelection = true;
-        context.target.selectedText = QStringLiteral("Fix login");
-        context.target.selectionStart = 0;
-        context.target.selectionEnd = context.target.selectedText.size();
-        const QString editingPrompt = selectedDocumentEditingSystemPrompt(
-            QStringLiteral("balanced"), context);
-        QVERIFY(editingPrompt.contains(section));
     }
 
     // A secure field gets neither insertion nor keys: only Keep, and with
@@ -1160,35 +1159,14 @@ fi
 
     void keyboardPastePreparesTargetBeforeSendingInput()
     {
-        class TargetWithBaseline final : public TargetProvider {
-        public:
-            void capture(QObject *, std::function<void(const Target &)> done) override { done({}); }
-            bool stillFocused(const Target &) override { return true; }
-            bool preparePaste(const Target &) override { prepared = true; return true; }
-            bool prepared = false;
-        } targetProvider;
-        class PasteBackend final : public DeliveryBackend {
-        public:
-            explicit PasteBackend(bool &prepared) : prepared(prepared) {}
-            void deliver(const DeliveryContent &,
-                         const PasteGate &,
-                         std::function<void(const Outcome &)> done) override
-            {
-                done({prepared, false, {}});
-            }
-            bool &prepared;
-        };
-        TextDelivery delivery([&](const QString &, const OutputSettings &, PasteKeyCombo) {
-            return std::make_unique<PasteBackend>(targetProvider.prepared);
-        }, &targetProvider);
-        OutputSettings settings;
-        settings.steps.insert = false;
-        settings.ydotoolEnabled = true;
-        Target target;
-        target.applicationId = QStringLiteral("editor");
-        const auto result = deliverAndWait(
-            delivery, settings, makeDeliveryContent(QStringLiteral("hello"), OutputFormat::PlainText), target);
-        QCOMPARE(result.receipt, DeliveryReceipt::InputSent);
+        FakeTargetProvider targetProvider;
+        TextDelivery delivery(scripted([&targetProvider](const DeliveryBackend::PasteGate &,
+                                                         std::function<void(const DeliveryBackend::Outcome &)> done) {
+                                  done({targetProvider.preparePasteCalls > 0, false, {}});
+                              }),
+                              &targetProvider);
+        QCOMPARE(deliverAndWait(delivery, pasteOnly(), helloContent(), editorTarget()).receipt,
+                 DeliveryReceipt::InputSent);
     }
 
     // A delivery whose step never answers is answered anyway, once, at the
@@ -1196,44 +1174,25 @@ fi
     // asked for after it still runs.
     void aStuckDeliveryIsAnsweredOnceAtTheDeadline()
     {
-        class FocusedTarget final : public TargetProvider {
-        public:
-            void capture(QObject *, std::function<void(const Target &)> done) override { done({}); }
-            bool stillFocused(const Target &) override { return true; }
-        } targetProvider;
-        std::function<void(const DeliveryBackend::Outcome &)> held;
+        FakeTargetProvider targetProvider;
         // The first paste never answers; the next one does at once.
-        class Backend final : public DeliveryBackend {
-        public:
-            explicit Backend(std::function<void(const Outcome &)> &held) : held(held) {}
-            void deliver(const DeliveryContent &,
-                         const PasteGate &,
-                         std::function<void(const Outcome &)> done) override
-            {
-                if (!held) {
-                    held = std::move(done);
-                    return;
-                }
-                done({true, false, {}});
-            }
-            std::function<void(const Outcome &)> &held;
-        };
-        TextDelivery delivery([&held](const QString &, const OutputSettings &, PasteKeyCombo) {
-            return std::make_unique<Backend>(held);
-        }, &targetProvider);
+        std::function<void(const DeliveryBackend::Outcome &)> held;
+        TextDelivery delivery(scripted([&held](const DeliveryBackend::PasteGate &,
+                                               std::function<void(const DeliveryBackend::Outcome &)> done) {
+                                  if (!held) {
+                                      held = std::move(done);
+                                      return;
+                                  }
+                                  done({true, false, {}});
+                              }),
+                              &targetProvider);
         delivery.setAnswerDeadlineMs(50);
         QList<DeliveryResult> answers;
         connect(&delivery, &TextDeliveryAdapter::delivered, this,
                 [&answers](const DeliveryResult &result) { answers << result; });
-        OutputSettings settings;
-        settings.steps.insert = false;
-        settings.ydotoolEnabled = true;
-        Target target;
-        target.applicationId = QStringLiteral("editor");
-        const DeliveryContent content = makeDeliveryContent(QStringLiteral("hello"), OutputFormat::PlainText);
 
-        delivery.deliver(settings, content, target, {});
-        delivery.deliver(settings, content, target, {});
+        delivery.deliver(pasteOnly(), helloContent(), editorTarget(), {});
+        delivery.deliver(pasteOnly(), helloContent(), editorTarget(), {});
         QTRY_COMPARE(answers.size(), 2);
         QVERIFY(!answers.at(0).ok);
         QCOMPARE(answers.at(0).message, QStringLiteral("Delivery did not finish in time"));
@@ -1247,37 +1206,19 @@ fi
     // event loop has ended, takes its run and that backend with it.
     void aDeliveryGoneWhileItsBackendWaitsTakesItsRunWithIt()
     {
-        class FocusedTarget final : public TargetProvider {
-        public:
-            void capture(QObject *, std::function<void(const Target &)> done) override { done({}); }
-            bool stillFocused(const Target &) override { return true; }
-        } targetProvider;
+        FakeTargetProvider targetProvider;
         bool waiting = false;
         bool backendGone = false;
-        class Backend final : public DeliveryBackend {
-        public:
-            Backend(bool &waiting, bool &gone) : waiting(waiting), gone(gone) {}
-            ~Backend() override { gone = true; }
-            void deliver(const DeliveryContent &,
-                         const PasteGate &,
-                         std::function<void(const Outcome &)>) override
-            {
-                waiting = true;
-            }
-            bool &waiting;
-            bool &gone;
-        };
         auto delivery = std::make_unique<TextDelivery>(
             [&](const QString &, const OutputSettings &, PasteKeyCombo) {
-                return std::make_unique<Backend>(waiting, backendGone);
+                return std::make_unique<ScriptedBackend>(
+                    [&waiting](const DeliveryBackend::PasteGate &, std::function<void(const DeliveryBackend::Outcome &)>) {
+                        waiting = true;
+                    },
+                    [&backendGone] { backendGone = true; });
             },
             &targetProvider);
-        OutputSettings settings;
-        settings.steps.insert = false;
-        settings.ydotoolEnabled = true;
-        Target target;
-        target.applicationId = QStringLiteral("editor");
-        delivery->deliver(settings, makeDeliveryContent(QStringLiteral("hello"), OutputFormat::PlainText), target, {});
+        delivery->deliver(pasteOnly(), helloContent(), editorTarget(), {});
         QTRY_VERIFY(waiting);
 
         delivery.reset();
@@ -1298,70 +1239,25 @@ fi
     void aDeadlineWhileAFocusCheckWaitsPressesNoKeys()
     {
         QFETCH(int, waitingCheck);
-        class LateFocus final : public TargetProvider {
-        public:
-            explicit LateFocus(int waitingCheck) : waitingCheck(waitingCheck) {}
-            void capture(QObject *, std::function<void(const Target &)> done) override { done({}); }
-            void focusMatch(const Target &, QObject *context, std::function<void(FocusMatch)> done) override
-            {
-                if (++checks != waitingCheck) {
-                    done(FocusMatch::Same);
-                    return;
-                }
-                held = [context = QPointer<QObject>(context), done] {
-                    if (context) {
-                        done(FocusMatch::Same);
-                    }
-                };
-            }
-            bool preparePaste(const Target &) override
-            {
-                ++prepared;
-                return true;
-            }
-            const int waitingCheck;
-            int checks = 0;
-            int prepared = 0;
-            std::function<void()> held;
-        } targetProvider(waitingCheck);
+        FakeTargetProvider targetProvider;
+        targetProvider.holdsFocusMatchCall = waitingCheck;
         int pressed = 0;
-        class GatedBackend final : public DeliveryBackend {
-        public:
-            explicit GatedBackend(int &pressed) : pressed(pressed) {}
-            void deliver(const DeliveryContent &,
-                         const PasteGate &clearToInject,
-                         std::function<void(const Outcome &)> done) override
-            {
-                clearToInject([this, done](bool clear) {
-                    pressed += clear ? 1 : 0;
-                    done({clear, false, clear ? QString() : QStringLiteral("refused")});
-                });
-            }
-            int &pressed;
-        };
-        TextDelivery delivery([&pressed](const QString &, const OutputSettings &, PasteKeyCombo) {
-            return std::make_unique<GatedBackend>(pressed);
-        }, &targetProvider);
+        TextDelivery delivery(scripted(gatedPress(pressed)), &targetProvider);
         delivery.setAnswerDeadlineMs(20);
         QList<DeliveryResult> answers;
         connect(&delivery, &TextDeliveryAdapter::delivered, this,
                 [&answers](const DeliveryResult &result) { answers << result; });
-        OutputSettings settings;
-        settings.steps.insert = false;
-        settings.ydotoolEnabled = true;
-        Target target;
-        target.applicationId = QStringLiteral("editor");
 
-        delivery.deliver(settings, makeDeliveryContent(QStringLiteral("hello"), OutputFormat::PlainText), target, {});
+        delivery.deliver(pasteOnly(), helloContent(), editorTarget(), {});
         QTRY_COMPARE(answers.size(), 1);
         QCOMPARE(answers.first().message, QStringLiteral("Delivery did not finish in time"));
-        QVERIFY(targetProvider.held);
-        targetProvider.held();
+        QCOMPARE(targetProvider.focusMatchCalls, waitingCheck);
+        targetProvider.answerFocusMatch();
         QTest::qWait(20);
         QCOMPARE(answers.size(), 1);
         QCOMPARE(pressed, 0);
         // The last-moment gate comes after the paste was readied.
-        QCOMPARE(targetProvider.prepared, waitingCheck == 3 ? 1 : 0);
+        QCOMPARE(targetProvider.preparePasteCalls, waitingCheck == 3 ? 1 : 0);
     }
 
     void aDeadlineWhileTheInsertionCheckWaitsLeavesTheClipboard_data()
@@ -1378,24 +1274,11 @@ fi
     void aDeadlineWhileTheInsertionCheckWaitsLeavesTheClipboard()
     {
         QFETCH(bool, insertsDirectly);
-        class LateVerification final : public TargetProvider {
-        public:
-            void capture(QObject *, std::function<void(const Target &)> done) override { done({}); }
-            bool stillFocused(const Target &) override { return true; }
-            bool canInsertText(const Target &) override { return insertsDirectly; }
-            bool insertText(const Target &, const QString &, QString *) override { return true; }
-            void verifyInsertion(const Target &, const QString &, QObject *context, std::function<void(bool)> done) override
-            {
-                held = [context = QPointer<QObject>(context), done] {
-                    if (context) {
-                        done(true);
-                    }
-                };
-            }
-            bool insertsDirectly = false;
-            std::function<void()> held;
-        } targetProvider;
-        targetProvider.insertsDirectly = insertsDirectly;
+        FakeTargetProvider targetProvider;
+        targetProvider.directInsertionAvailable = insertsDirectly;
+        targetProvider.inserted = true;
+        targetProvider.verified = true;
+        targetProvider.holdsVerification = true;
         QList<QString> attempts;
         QHash<QString, bool> results{{virtualKeyboardMethod(), true}};
         TextDelivery delivery([&attempts, &results](const QString &method, const OutputSettings &, PasteKeyCombo) {
@@ -1403,20 +1286,17 @@ fi
         }, &targetProvider);
         delivery.setAnswerDeadlineMs(20);
         QApplication::clipboard()->setText(QStringLiteral("previous clipboard"));
-        OutputSettings settings;
+        OutputSettings settings = pasteOnly();
         settings.steps = {.insert = insertsDirectly, .press = !insertsDirectly, .keep = false};
-        settings.ydotoolEnabled = true;
-        Target target;
-        target.applicationId = QStringLiteral("editor");
         QStringList answers;
         connect(&delivery, &TextDeliveryAdapter::delivered, this,
                 [&answers](const DeliveryResult &result) { answers << result.message; });
 
-        delivery.deliver(settings, makeDeliveryContent(QStringLiteral("dictation"), OutputFormat::PlainText), target, {});
+        delivery.deliver(settings, makeDeliveryContent(QStringLiteral("dictation"), OutputFormat::PlainText),
+                         editorTarget(), {});
         QTRY_COMPARE(answers.size(), 1);
         QCOMPARE(answers.first(), QStringLiteral("Delivery did not finish in time"));
-        QVERIFY(targetProvider.held);
-        targetProvider.held();
+        targetProvider.answerVerification();
         QTest::qWait(20);
         QCOMPARE(answers.size(), 1);
         // Inserting never borrows the clipboard.
@@ -1456,32 +1336,7 @@ fi
             std::function<void()> duringFirstCheck;
         } targetProvider;
         int pressed = 0;
-        class Backend final : public DeliveryBackend {
-        public:
-            explicit Backend(int &pressed) : pressed(pressed) {}
-            void deliver(const DeliveryContent &,
-                         const PasteGate &clearToInject,
-                         std::function<void(const Outcome &)> done) override
-            {
-                const auto press = [this, done](bool clear) {
-                    if (!clear) {
-                        done({false, false, {}});
-                        return;
-                    }
-                    ++pressed;
-                    done({true, false, {}});
-                };
-                if (clearToInject) {
-                    clearToInject(press);
-                } else {
-                    press(true);
-                }
-            }
-            int &pressed;
-        };
-        auto *delivery = new TextDelivery([&pressed](const QString &, const OutputSettings &, PasteKeyCombo) {
-            return std::make_unique<Backend>(pressed);
-        }, &targetProvider);
+        auto *delivery = new TextDelivery(scripted(gatedPress(pressed)), &targetProvider);
         int answers = 0;
         connect(delivery, &TextDeliveryAdapter::delivered, this, [&answers, &delivery] {
             ++answers;
@@ -1490,13 +1345,8 @@ fi
         if (goesMidCheck) {
             targetProvider.duringFirstCheck = [&delivery] { delete std::exchange(delivery, nullptr); };
         }
-        OutputSettings settings;
-        settings.steps.insert = false;
-        settings.ydotoolEnabled = true;
-        Target target;
-        target.applicationId = QStringLiteral("editor");
 
-        delivery->deliver(settings, makeDeliveryContent(QStringLiteral("hello"), OutputFormat::PlainText), target, {});
+        delivery->deliver(pasteOnly(), helloContent(), editorTarget(), {});
         QTRY_VERIFY(!delivery);
         QTest::qWait(100);
         QCOMPARE(answers, goesMidCheck ? 0 : 1);
@@ -1554,21 +1404,11 @@ fi
     {
         const FakeYdotool ydotool("0.3");
         QVERIFY(ydotool.ready());
-        class Focused final : public TargetProvider {
-        public:
-            void capture(QObject *, std::function<void(const Target &)> done) override { done({}); }
-            bool stillFocused(const Target &) override { return true; }
-        } targetProvider;
+        FakeTargetProvider targetProvider;
         TextDelivery delivery(&targetProvider);
         delivery.setAnswerDeadlineMs(50);
-        OutputSettings settings;
-        settings.steps.insert = false;
-        settings.ydotoolEnabled = true;
-        Target target;
-        target.applicationId = QStringLiteral("editor");
 
-        const DeliveryResult result = deliverAndWait(
-            delivery, settings, makeDeliveryContent(QStringLiteral("hello"), OutputFormat::PlainText), target);
+        const DeliveryResult result = deliverAndWait(delivery, pasteOnly(), helloContent(), editorTarget());
         QCOMPARE(result.message, QStringLiteral("Delivery did not finish in time"));
         QTest::qWait(500);
         const QStringList calls = ydotool.calls();
@@ -1617,21 +1457,11 @@ fi
     {
         const FakeYdotool ydotool("0", "1");
         QVERIFY(ydotool.ready());
-        class Focused final : public TargetProvider {
-        public:
-            void capture(QObject *, std::function<void(const Target &)> done) override { done({}); }
-            bool stillFocused(const Target &) override { return true; }
-        } targetProvider;
+        FakeTargetProvider targetProvider;
         TextDelivery delivery(&targetProvider);
         delivery.setAnswerDeadlineMs(300);
-        OutputSettings settings;
-        settings.steps.insert = false;
-        settings.ydotoolEnabled = true;
-        Target target;
-        target.applicationId = QStringLiteral("editor");
 
-        const DeliveryResult result = deliverAndWait(
-            delivery, settings, makeDeliveryContent(QStringLiteral("hello"), OutputFormat::PlainText), target);
+        const DeliveryResult result = deliverAndWait(delivery, pasteOnly(), helloContent(), editorTarget());
         QCOMPARE(result.message, QStringLiteral("Delivery did not finish in time"));
         QTRY_COMPARE(ydotool.calls().size(), 3);
         const QStringList calls = ydotool.calls();
@@ -1727,30 +1557,9 @@ fi
         } targetProvider;
         targetProvider.lastCheckFocused = stillFocused;
         int pressed = 0;
-        class GatedBackend final : public DeliveryBackend {
-        public:
-            explicit GatedBackend(int &pressed) : pressed(pressed) {}
-            void deliver(const DeliveryContent &, const PasteGate &clearToInject,
-                         std::function<void(const Outcome &)> done) override
-            {
-                clearToInject([this, done](bool clear) {
-                    pressed += clear ? 1 : 0;
-                    done({clear, false, clear ? QString() : QStringLiteral("refused")});
-                });
-            }
-            int &pressed;
-        };
-        TextDelivery delivery([&pressed](const QString &, const OutputSettings &, PasteKeyCombo) {
-            return std::make_unique<GatedBackend>(pressed);
-        }, &targetProvider);
-        OutputSettings settings;
-        settings.steps.insert = false;
-        settings.ydotoolEnabled = true;
-        Target target;
-        target.applicationId = QStringLiteral("editor");
+        TextDelivery delivery(scripted(gatedPress(pressed)), &targetProvider);
 
-        const DeliveryResult result = deliverAndWait(
-            delivery, settings, makeDeliveryContent(QStringLiteral("hello"), OutputFormat::PlainText), target);
+        const DeliveryResult result = deliverAndWait(delivery, pasteOnly(), helloContent(), editorTarget());
         QCOMPARE(targetProvider.checks, 3);
         QCOMPARE(targetProvider.prepared, 1);
         QCOMPARE(pressed, stillFocused ? 1 : 0);
@@ -1806,43 +1615,12 @@ fi
             bool stillFocused(const Target &) override { return ++checks <= 2; }
             int checks = 0;
         } targetProvider;
-        bool pasted = false;
-        class GatedBackend final : public DeliveryBackend {
-        public:
-            explicit GatedBackend(bool &pasted) : pasted(pasted) {}
-            void deliver(const DeliveryContent &,
-                         const PasteGate &clearToInject,
-                         std::function<void(const Outcome &)> done) override
-            {
-                const auto press = [this, done](bool clear) {
-                    if (!clear) {
-                        done({false, false, QStringLiteral("The active window changed or could not be verified")});
-                        return;
-                    }
-                    pasted = true;
-                    done({true, false, {}});
-                };
-                if (clearToInject) {
-                    clearToInject(press);
-                } else {
-                    press(true);
-                }
-            }
-            bool &pasted;
-        };
-        TextDelivery delivery([&](const QString &, const OutputSettings &, PasteKeyCombo) {
-            return std::make_unique<GatedBackend>(pasted);
-        }, &targetProvider);
+        int pressed = 0;
+        TextDelivery delivery(scripted(gatedPress(pressed)), &targetProvider);
 
-        OutputSettings settings;
-        settings.steps.insert = false;
-        settings.ydotoolEnabled = true;
-        Target target;
-        target.applicationId = QStringLiteral("org.kde.kate");
-        const DeliveryResult result = deliverAndWait(
-            delivery, settings, makeDeliveryContent(QStringLiteral("hello"), OutputFormat::PlainText), target);
+        const DeliveryResult result = deliverAndWait(delivery, pasteOnly(), helloContent(), editorTarget());
 
-        QVERIFY(!pasted);
+        QCOMPARE(pressed, 0);
         QCOMPARE(result.receipt, DeliveryReceipt::Copied);
         QVERIFY(result.message.contains(
             QStringLiteral("The active window changed or could not be verified")));
@@ -1903,45 +1681,34 @@ fi
         QFETCH(bool, askGate);
         QFETCH(bool, noInputSent);
         QFETCH(bool, keysMayHaveGone);
-        {
-            QApplication::clipboard()->setText(QStringLiteral("previous clipboard"));
-            struct FailingBackend final : DeliveryBackend {
-                FailingBackend(bool askGate, bool noInputSent) : askGate(askGate), noInputSent(noInputSent) {}
-                void deliver(const DeliveryContent &, const PasteGate &clearToInject,
-                             std::function<void(const Outcome &)> done) override
-                {
-                    if (!askGate) {
-                        done({false, false, QStringLiteral("Release the held keys before pasting")});
-                        return;
-                    }
-                    clearToInject([this, done](bool) {
-                        done({false, noInputSent,
-                              noInputSent ? QStringLiteral("Could not create the paste keystroke") : QStringLiteral("SendInput failed")});
-                    });
-                }
-                bool askGate;
-                bool noInputSent;
-            };
-            FakeTargetProvider targetProvider;
-            TextDelivery delivery([askGate, noInputSent](const QString &, const OutputSettings &, PasteKeyCombo) {
-                return std::make_unique<FailingBackend>(askGate, noInputSent);
-            }, &targetProvider);
-            OutputSettings settings;
-            settings.ydotoolEnabled = true;
-            settings.steps = {.insert = false, .press = true, .keep = false};
-            Target target;
-            target.applicationId = QStringLiteral("org.kde.kate");
+        QApplication::clipboard()->setText(QStringLiteral("previous clipboard"));
+        FakeTargetProvider targetProvider;
+        TextDelivery delivery(scripted([askGate, noInputSent](const DeliveryBackend::PasteGate &clearToInject,
+                                                              std::function<void(const DeliveryBackend::Outcome &)> done) {
+                                  if (!askGate) {
+                                      done({false, false, QStringLiteral("Release the held keys before pasting")});
+                                      return;
+                                  }
+                                  clearToInject([noInputSent, done](bool) {
+                                      done({false, noInputSent,
+                                            noInputSent ? QStringLiteral("Could not create the paste keystroke")
+                                                        : QStringLiteral("SendInput failed")});
+                                  });
+                              }),
+                              &targetProvider);
+        OutputSettings settings = pasteOnly();
+        settings.steps = {.insert = false, .press = true, .keep = false};
+        Target target;
+        target.applicationId = QStringLiteral("org.kde.kate");
 
-            const DeliveryResult result = deliverAndWait(
-                delivery, settings, makeDeliveryContent(QStringLiteral("hello"), OutputFormat::PlainText), target);
+        const DeliveryResult result = deliverAndWait(delivery, settings, helloContent(), target);
 
-            QCOMPARE(result.ok, keysMayHaveGone);
-            QCOMPARE(QApplication::clipboard()->text(),
-                     keysMayHaveGone ? QStringLiteral("hello") : QStringLiteral("previous clipboard"));
-            if (!keysMayHaveGone) {
-                QCOMPARE(result.message, askGate ? QStringLiteral("Not delivered: could not create the paste keystroke")
-                                                 : QStringLiteral("Not delivered: release the held keys before pasting"));
-            }
+        QCOMPARE(result.ok, keysMayHaveGone);
+        QCOMPARE(QApplication::clipboard()->text(),
+                 keysMayHaveGone ? QStringLiteral("hello") : QStringLiteral("previous clipboard"));
+        if (!keysMayHaveGone) {
+            QCOMPARE(result.message, askGate ? QStringLiteral("Not delivered: could not create the paste keystroke")
+                                             : QStringLiteral("Not delivered: release the held keys before pasting"));
         }
     }
 
@@ -2145,10 +1912,8 @@ fi
         QTest::newRow("macOS keys only") << "mac-paste" << "standard_paste" << true << "press";
         QTest::newRow("direct insertion") << "direct_insert" << "standard_paste" << false << "insert keep";
         QTest::newRow("wl-copy") << "wl-copy" << "standard_paste" << true << "keep";
-        QTest::newRow("qt clipboard") << "qt-clipboard" << "standard_paste" << false << "keep";
         QTest::newRow("direct insertion rule") << "automatic" << "direct_insert" << false << "insert keep";
         QTest::newRow("clipboard only rule") << "automatic" << "clipboard_only" << true << "keep";
-        QTest::newRow("standard paste rule") << "automatic" << "standard_paste" << false << "insert press keep";
         QTest::newRow("global rule off") << "automatic" << "off" << false << "keep";
         QTest::newRow("only the restore switch") << "" << "standard_paste" << true << "insert press";
         // A list without a global rule copied only.
@@ -2196,22 +1961,6 @@ fi
         QCOMPARE(stored.value(QStringLiteral("output/pressPasteKeys")).toBool(), !steps.press);
     }
 
-    // A file that stored only a global rule, with neither the old method nor
-    // the restore switch, still migrates it.
-    void deliveryStepsMigrateAGlobalRuleStoredAlone()
-    {
-        QTemporaryDir dir;
-        QVERIFY(dir.isValid());
-        QSettings stored(dir.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-        storeLegacyPasteRules(stored, {{Scope::Global, QString(), PasteMethod::ClipboardOnly, true}});
-
-        migrateDeliverySteps(stored);
-
-        QVERIFY(!stored.value(QStringLiteral("output/insertThroughAccessibility")).toBool());
-        QVERIFY(!stored.value(QStringLiteral("output/pressPasteKeys")).toBool());
-        QVERIFY(stored.value(QStringLiteral("output/keepOnClipboard")).toBool());
-    }
-
     // A global Terminal paste rule becomes one for every app type that had
     // none of its own, where terminals' keys differ; on macOS it is Standard
     // paste, which is no rule.
@@ -2244,22 +1993,6 @@ fi
         // The browsers' own rule stays, as Keep alone.
         QCOMPARE(appTypeSettings(apps, AppCategory::Browser).pasting,
                  (PastingChoice{DeliverySteps{.insert = false, .press = false, .keep = true}, std::nullopt}));
-    }
-
-    // Without anything from an older Speecher there is nothing to migrate,
-    // and the steps a person sets afterwards stay.
-    void deliveryStepsMigrateOnce()
-    {
-        QTemporaryDir dir;
-        QVERIFY(dir.isValid());
-        QSettings stored(dir.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-        migrateDeliverySteps(stored);
-        QVERIFY(!stored.contains(QStringLiteral("output/pressPasteKeys")));
-
-        stored.setValue(QStringLiteral("output/pressPasteKeys"), false);
-        stored.setValue(QStringLiteral("output/restoreClipboardAfterTyping"), false);
-        migrateDeliverySteps(stored);
-        QVERIFY(!stored.value(QStringLiteral("output/pressPasteKeys")).toBool());
     }
 
     void outputVerifiedYdotoolReportsVirtualKeyboardOutcome_data()

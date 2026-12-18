@@ -97,10 +97,10 @@ struct GptLiveEvent {
         AssistantInterrupted,
     };
     Kind kind = Kind::Ignored;
-    QString text;
+    QString text{};
     qint64 startMs = -1;
     qint64 endMs = -1;
-    QByteArray pcm;
+    QByteArray pcm{};
     qint64 audioMs = -1;
 };
 

@@ -3,7 +3,6 @@
 #include "core/WritingProfileEdits.h"
 #include "core/settings/SettingsCodecs.h"
 #include "core/settings/SettingsKeys.h"
-#include "core/settings/StoredJson.h"
 
 #include <QJsonObject>
 

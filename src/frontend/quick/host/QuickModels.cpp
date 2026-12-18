@@ -35,38 +35,23 @@ namespace {
 // The runners LocalSetup looks for, in the order it looks.
 const QStringList kRunnerIds{QStringLiteral("ollama"), QStringLiteral("lmstudio"), QStringLiteral("llama-server")};
 
-QString problemState(FallbackProblem problem)
-{
-    switch (problem) {
-    case FallbackProblem::None:
-        break;
-    case FallbackProblem::Offline:
-        return QStringLiteral("offline");
-    case FallbackProblem::SignedOut:
-        return QStringLiteral("signedOut");
-    case FallbackProblem::NoModel:
-        return QStringLiteral("noModel");
-    case FallbackProblem::NotDownloaded:
-        return QStringLiteral("notDownloaded");
-    case FallbackProblem::NoRunner:
-        return QStringLiteral("noRunner");
-    case FallbackProblem::NoServer:
-        return QStringLiteral("noServer");
-    case FallbackProblem::NoKey:
-        return QStringLiteral("noKey");
-    case FallbackProblem::CheckFailed:
-        return QStringLiteral("checkFailed");
-    case FallbackProblem::SpokenLanguage:
-        return QStringLiteral("language");
-    }
-    return {};
-}
+constexpr IdPair<FallbackProblem> problemIds[]{
+    {FallbackProblem::Offline, "offline"},
+    {FallbackProblem::SignedOut, "signedOut"},
+    {FallbackProblem::NoModel, "noModel"},
+    {FallbackProblem::NotDownloaded, "notDownloaded"},
+    {FallbackProblem::NoRunner, "noRunner"},
+    {FallbackProblem::NoServer, "noServer"},
+    {FallbackProblem::NoKey, "noKey"},
+    {FallbackProblem::CheckFailed, "checkFailed"},
+    {FallbackProblem::SpokenLanguage, "language"},
+};
 
 // A provider as the choice lists show it, judged as `speecher providers`
 // judges it: unknown while what decides it, such as a sign-in, is unseen.
 QVariantMap providerEntry(const ProviderReport &report)
 {
-    const QString problem = problemState(report.problemKind);
+    const QString problem = idOf(problemIds, report.problemKind);
     return {
         {QStringLiteral("id"), report.id},
         {QStringLiteral("label"), report.label},
@@ -114,20 +99,12 @@ QVariantMap ratings(ProviderRole role, const QStringList &ids, const HardwarePro
     return byId;
 }
 
-QString ratingName(ModelRating rating)
-{
-    switch (rating) {
-    case ModelRating::Recommended:
-        return QStringLiteral("recommended");
-    case ModelRating::Good:
-        return QStringLiteral("good");
-    case ModelRating::Situational:
-        return QStringLiteral("situational");
-    case ModelRating::NotRecommended:
-        break;
-    }
-    return QStringLiteral("notRecommended");
-}
+constexpr IdPair<ModelRating> ratingIds[]{
+    {ModelRating::Recommended, "recommended"},
+    {ModelRating::Good, "good"},
+    {ModelRating::Situational, "situational"},
+    {ModelRating::NotRecommended, "notRecommended"},
+};
 
 QString fitName(std::optional<ModelFit> fit)
 {
@@ -153,7 +130,7 @@ QVariantMap catalogEntry(const LocalModel &model, const LocalSetup &local, const
     return {
         {QStringLiteral("id"), model.id},
         {QStringLiteral("name"), model.name},
-        {QStringLiteral("rating"), ratingName(model.rating)},
+        {QStringLiteral("rating"), idOf(ratingIds, model.rating)},
         {QStringLiteral("bestFor"), model.bestFor},
         {QStringLiteral("sizeBytes"), double(model.sizeBytes)},
         {QStringLiteral("fit"), fitName(local.fit(model, settings.speech.local))},
@@ -186,20 +163,11 @@ QVariantMap endpointEntry(const QString &status, bool checking, bool ok, const Q
     };
 }
 
-QString cloudCheckFailureName(CloudCheckFailure failure)
-{
-    switch (failure) {
-    case CloudCheckFailure::None:
-        return {};
-    case CloudCheckFailure::Unreachable:
-        return QStringLiteral("unreachable");
-    case CloudCheckFailure::KeyRefused:
-        return QStringLiteral("keyRefused");
-    case CloudCheckFailure::ServiceError:
-        return QStringLiteral("serviceError");
-    }
-    return {};
-}
+constexpr IdPair<CloudCheckFailure> cloudCheckFailureIds[]{
+    {CloudCheckFailure::Unreachable, "unreachable"},
+    {CloudCheckFailure::KeyRefused, "keyRefused"},
+    {CloudCheckFailure::ServiceError, "serviceError"},
+};
 
 // A cloud speech service as Models.cloudServices lists it; report is its
 // readiness, rating its bars, if any.
@@ -247,7 +215,7 @@ QVariantMap cloudServiceEntry(const CloudSpeechService &service, const AppSettin
              {QStringLiteral("checking"), check.checking},
              {QStringLiteral("ok"), check.ok && !check.checking},
              {QStringLiteral("status"), check.status},
-             {QStringLiteral("failure"), cloudCheckFailureName(check.failure)},
+             {QStringLiteral("failure"), idOf(cloudCheckFailureIds, check.failure)},
              {QStringLiteral("httpStatus"), check.httpStatus},
          }},
     };
@@ -446,12 +414,7 @@ void QuickModels::refresh()
                 : QVariantMap();
 
     bool dirty = false;
-    const auto assign = [&dirty](auto &member, const auto &value) {
-        if (member != value) {
-            member = value;
-            dirty = true;
-        }
-    };
+    const auto assign = [&dirty](auto &member, const auto &value) { dirty |= assignIfChanged(member, value); };
     assign(m_speechServices, speechServices);
     assign(m_refinementProviders, refinementProviders);
     assign(m_cloudServices, cloudServices);

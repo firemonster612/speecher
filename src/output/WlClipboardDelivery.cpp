@@ -343,13 +343,12 @@ void WlClipboardDelivery::restore(const ClipboardSnapshot &snapshot,
         return;
     }
 
-    const QList<ClipboardMimePart> parts = snapshot.parts.isEmpty()
-        ? QList<ClipboardMimePart>{{
-              snapshot.mimeType.isEmpty() ? QStringLiteral("application/octet-stream")
-                                          : snapshot.mimeType,
-              snapshot.data,
-          }}
-        : snapshot.parts;
+    QList<ClipboardMimePart> parts = snapshot.parts;
+    if (parts.isEmpty()) {
+        parts.append({snapshot.mimeType.isEmpty() ? QStringLiteral("application/octet-stream")
+                                                  : snapshot.mimeType,
+                      snapshot.data});
+    }
     if (!helper.isEmpty()) {
         WaylandClipboardOwner::start(helper, parts, context, answer);
         return;
@@ -358,7 +357,7 @@ void WlClipboardDelivery::restore(const ClipboardSnapshot &snapshot,
         answer(false, QStringLiteral("Multi-format clipboard restoration needs Speecher's Wayland clipboard helper"));
         return;
     }
-    copyBytes(parts.first().data, parts.first().mimeType, context, answer);
+    copyBytes(parts.constFirst().data, parts.constFirst().mimeType, context, answer);
 }
 
 } // namespace speecher

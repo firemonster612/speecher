@@ -9,6 +9,7 @@
 #include <QUrlQuery>
 
 #include "core/ProviderFailure.h"
+#include "providers/WebSocketClose.h"
 #include "providers/ClaudeVoiceProtocol.h"
 
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
@@ -40,6 +41,8 @@ signals:
     void debugSchema(const QString &message);
 
 private:
+    using State = SpeechSocketState;
+
     void queueAudio(const QByteArray &pcm);
     void flushPendingAudio();
     void clearPendingAudio();
@@ -55,12 +58,7 @@ private:
     QList<QByteArray> m_pendingAudio;
     QString m_lastInterim;
     qsizetype m_pendingAudioBytes = 0;
-    bool m_finishRequested = false;
-    bool m_finalizing = false;
-    bool m_completed = false;
-    bool m_cancelled = false;
-    bool m_failureEmitted = false;
-    bool m_connected = false;
+    State m_state = State::Idle;
     bool m_debugSchema = false;
     quint64 m_sessionId = 0;
     int m_connectionTimeoutMs = 10000;

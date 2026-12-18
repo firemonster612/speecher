@@ -173,8 +173,7 @@ FileTranscriptionSession::FileTranscriptionSession(SettingsStore *settings,
     , m_providers(providers)
     , m_transcript(new TranscriptState(this))
     , m_stream(new SpeechStream(providers, m_transcript, {.timedSegments = true}, this))
-    , m_refinementChain(new RefinementChain(
-          [this](const QString &providerId) { return acquireRefiner(providerId); }, this))
+    , m_refinementChain(new RefinementChain(*providers, RefinementChain::Refiners::Fresh, this))
 {
     qRegisterMetaType<TranscribeFileResult>();
     SpeechAttempts *speech = m_stream->attempts();
@@ -205,13 +204,15 @@ FileTranscriptionSession::FileTranscriptionSession(SettingsStore *settings,
     });
     connect(m_stream, &SpeechStream::finished, this, &FileTranscriptionSession::finishTranscription);
     connect(m_stream, &SpeechStream::failed, this, &FileTranscriptionSession::failFile);
-    connect(m_refinementChain, &RefinementChain::passedOver, this,
+    connect(m_refinementChain, &RefinementChain::attemptFailed, this,
             [this](const QString &providerId, Stage, const ProviderFailure &failure) {
                 m_refinementFailures.append({providerId, failure.message});
             });
     connect(m_refinementChain, &RefinementChain::secretsResolved, this,
             [this](const AppSettings &settings) { m_plan.settings = settings; });
-    connect(m_refinementChain, &RefinementChain::ready, this, &FileTranscriptionSession::startRefiner);
+    connect(m_refinementChain, &RefinementChain::completed, this, [this](const std::optional<QString> &text) {
+        completeFile(text.value_or(m_pipeline.deliveryFallback));
+    });
     connect(m_refinementChain, &RefinementChain::exhausted, this, &FileTranscriptionSession::completeUnrefined);
     connect(m_transcript, &TranscriptState::changed, this, [this](const QString &text) {
         if (m_running) {
@@ -542,55 +543,7 @@ void FileTranscriptionSession::refine(const QString &text)
         return;
     }
     m_refinementChain->begin(serviceChain(m_plan.settings.refinement));
-    m_refinementChain->prepare(m_plan.settings, refinement, m_pipeline.refinementContext);
-}
-
-// A fresh refiner for each one the file tries, never live dictation's.
-TranscriptRefiner *FileTranscriptionSession::acquireRefiner(const QString &providerId)
-{
-    releaseRefiner();
-    m_refiner = m_providers->createRefinementProvider(providerId, this);
-    if (!m_refiner) {
-        return nullptr;
-    }
-    connect(m_refiner, &TranscriptRefiner::completed, this, [this](const QString &text) {
-        completeFile(TranscriptPipeline::restoreRefinedResult(m_pipeline, text).value_or(m_pipeline.deliveryFallback));
-    });
-    connect(m_refiner, &TranscriptRefiner::failed, this, &FileTranscriptionSession::handleRefinementFailure);
-    return m_refiner;
-}
-
-void FileTranscriptionSession::releaseRefiner()
-{
-    if (!m_refiner) {
-        return;
-    }
-    disconnect(m_refiner, nullptr, this, nullptr);
-    m_refiner->cancel();
-    m_refiner->deleteLater();
-    m_refiner = nullptr;
-}
-
-void FileTranscriptionSession::startRefiner()
-{
-    m_refiner->refine(m_pipeline.refinementInput,
-                      m_pipeline.refinementVocabulary,
-                      m_pipeline.refinementContext,
-                      m_refinementChain->currentSettings(),
-                      m_plan.settings.accounts);
-}
-
-// A refiner that fails to answer for want of a service makes way for the
-// next, as in a dictation; one that answers unusably or fails otherwise ends
-// refinement.
-void FileTranscriptionSession::handleRefinementFailure(const ProviderFailure &failure)
-{
-    m_refinementFailures.append({m_refinementChain->currentId(), failure.message});
-    if (permitsProviderFallback(failure.kind)) {
-        m_refinementChain->prepareNext(m_plan.settings, m_pipeline.refinementSettings);
-        return;
-    }
-    completeUnrefined();
+    m_refinementChain->run(m_plan.settings, m_pipeline);
 }
 
 // No refiner refined the file: it keeps the text as heard, and says why for
@@ -665,7 +618,7 @@ void FileTranscriptionSession::finishFile()
 void FileTranscriptionSession::releaseFileResources()
 {
     m_stream->release();
-    m_refinementChain->cancel();
+    m_refinementChain->cancelPreparation();
     releaseDecoder();
     if (m_input) {
         disconnect(m_input, nullptr, this, nullptr);
@@ -673,7 +626,7 @@ void FileTranscriptionSession::releaseFileResources()
             m_input->abort();
         }
     }
-    releaseRefiner();
+    m_refinementChain->releaseRefiner();
 }
 
 } // namespace speecher

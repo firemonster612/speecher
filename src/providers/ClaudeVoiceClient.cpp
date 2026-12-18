@@ -1,28 +1,23 @@
 #include "providers/ClaudeVoiceClient.h"
 
 #include "providers/ClaudeCredentials.h"
-#include "providers/ProviderFailureClassification.h"
 
-#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QDebug>
 #include <QNetworkRequest>
-#include <QProcessEnvironment>
 
 #include <utility>
 
-#ifdef SPEECHER_WITH_QT_WEBSOCKETS
-#include "providers/WebSocketClose.h"
-#endif
-
 namespace speecher {
 
+#ifdef SPEECHER_WITH_QT_WEBSOCKETS
 namespace {
 
 constexpr qsizetype kMaximumPendingAudioBytes = 4 * 1024 * 1024;
 
 } // namespace
+#endif
 
 ClaudeVoiceClient::ClaudeVoiceClient(QObject *parent, int connectionTimeoutMs)
     : QObject(parent)
@@ -32,7 +27,7 @@ ClaudeVoiceClient::ClaudeVoiceClient(QObject *parent, int connectionTimeoutMs)
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
     m_connectionTimer.setSingleShot(true);
     connect(&m_connectionTimer, &QTimer::timeout, this, [this] {
-        if (!m_connected && !m_cancelled && !m_failureEmitted) {
+        if (awaitingConnection(m_state)) {
             fail(QStringLiteral("Claude voice stream timed out while connecting"),
                  true,
                  SpeechPhase::Connect,
@@ -48,37 +43,30 @@ ClaudeVoiceClient::ClaudeVoiceClient(QObject *parent, int connectionTimeoutMs)
         }
     });
     connect(&m_socket, &QWebSocket::connected, this, [this] {
+        if (!awaitingConnection(m_state)) return;
         m_connectionTimer.stop();
-        m_connected = true;
+        const bool stopPending = m_state == State::StopPending;
+        m_state = State::Streaming;
         qInfo() << "claude websocket connected";
         qInfo() << "claude initial keepalive sent";
         m_socket.sendTextMessage(QStringLiteral("{\"type\":\"KeepAlive\"}"));
         m_keepAliveTimer.start();
         flushPendingAudio();
-        if (m_finishRequested) {
+        if (stopPending) {
             requestFinalization();
         }
         emit connected();
     });
     connect(&m_socket, &QWebSocket::disconnected, this, [this] {
         m_connectionTimer.stop();
-        const bool wasConnected = m_connected;
-        const bool unexpected = !m_completed && !m_cancelled && !m_failureEmitted;
-        const SpeechPhase phase = (m_finalizing || m_finishRequested)
-            ? SpeechPhase::Finalize
-            : wasConnected ? SpeechPhase::Streaming : SpeechPhase::Connect;
-        // Any end of a live stream is the server ending it (see isRemoteClose);
-        // Claude Code reports that as the end of the stream, not an error.
-        const bool serverEndedStream = unexpected && phase == SpeechPhase::Streaming;
-        m_connected = false;
-        m_finalizing = false;
         m_keepAliveTimer.stop();
         clearPendingAudio();
         qInfo() << "claude websocket disconnected closeCode=" << m_socket.closeCode();
-        if (serverEndedStream) {
-            m_completed = true;
+        if (m_state == State::Streaming) {
+            m_state = State::Ended;
             emit completed();
-        } else if (unexpected) {
+        } else if (m_state != State::Ended) {
+            const SpeechPhase phase = m_state == State::StopPending ? SpeechPhase::Finalize : socketPhase(m_state);
             fail(phase == SpeechPhase::Finalize
                      ? QStringLiteral("Claude voice stream closed before final transcript completion")
                      : QStringLiteral("Claude voice stream disconnected unexpectedly"),
@@ -96,24 +84,11 @@ ClaudeVoiceClient::ClaudeVoiceClient(QObject *parent, int connectionTimeoutMs)
         qInfo() << "claude websocket binary message bytes=" << message.size();
     });
     connect(&m_socket, &QWebSocket::errorOccurred, this, [this](QAbstractSocket::SocketError error) {
-        qWarning().noquote() << "claude websocket error=" + m_socket.errorString();
-        if (isRemoteClose(error) && m_connected && !m_finishRequested && !m_finalizing) {
-            return;
-        }
-        if (!m_cancelled && !m_failureEmitted) {
-            const QString detail = m_socket.errorString();
-            const bool authentication = detail.contains(QStringLiteral("401"))
-                || detail.contains(QStringLiteral("403"))
-                || detail.contains(QStringLiteral("unauthorized"), Qt::CaseInsensitive)
-                || detail.contains(QStringLiteral("forbidden"), Qt::CaseInsensitive);
+        const QString detail = m_socket.errorString();
+        qWarning().noquote() << "claude websocket error=" + detail;
+        if (const auto failure = speechSocketFailure(m_state, error, detail)) {
             fail(QStringLiteral("Claude voice API changed or connection failed: %1").arg(detail),
-                 !authentication,
-                 authentication
-                     ? SpeechPhase::Authentication
-                     : (m_finalizing ? SpeechPhase::Finalize
-                                     : (m_connected ? SpeechPhase::Streaming
-                                                    : SpeechPhase::Connect)),
-                 authentication ? ProviderFailureKind::Authentication : webSocketFailureKind(error, detail));
+                 failure->phase != SpeechPhase::Authentication, failure->phase, failure->kind);
         }
     });
 #endif
@@ -129,11 +104,7 @@ void ClaudeVoiceClient::start(const QUrl &url,
     streamUrl.setQuery(claudeVoiceStreamQuery(spokenLanguage));
 
     m_lastInterim.clear();
-    m_finishRequested = false;
-    m_finalizing = false;
-    m_completed = false;
-    m_cancelled = false;
-    m_failureEmitted = false;
+    m_state = State::Connecting;
     clearPendingAudio();
     ++m_sessionId;
     QNetworkRequest request(streamUrl);
@@ -164,16 +135,12 @@ void ClaudeVoiceClient::start(const QUrl &url,
 #endif
 }
 
-
 void ClaudeVoiceClient::sendAudio(const QByteArray &pcm)
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
-    if (m_cancelled || m_failureEmitted || m_completed || m_finishRequested) {
-        return;
-    }
-    if (m_connected && !m_finalizing && !m_finishRequested) {
+    if (m_state == State::Streaming) {
         m_socket.sendBinaryMessage(pcm);
-    } else if (!m_finalizing) {
+    } else if (canQueueAudio(m_state)) {
         queueAudio(pcm);
     }
 #else
@@ -184,17 +151,13 @@ void ClaudeVoiceClient::sendAudio(const QByteArray &pcm)
 void ClaudeVoiceClient::stop()
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
-    m_finishRequested = true;
-    if (m_connected) {
+    if (m_state == State::Streaming) {
         requestFinalization();
-    } else {
+    } else if (canQueueAudio(m_state)) {
+        m_state = State::StopPending;
         const quint64 sessionId = m_sessionId;
         QTimer::singleShot(5000, this, [this, sessionId] {
-            if (sessionId == m_sessionId
-                && m_finishRequested
-                && !m_finalizing
-                && !m_completed
-                && !m_failureEmitted) {
+            if (sessionId == m_sessionId && m_state == State::StopPending) {
                 fail(QStringLiteral("Claude voice stream did not become ready for finalization"),
                      true,
                      SpeechPhase::Connect,
@@ -202,30 +165,27 @@ void ClaudeVoiceClient::stop()
                 m_socket.abort();
             }
         });
-        if (m_socket.state() == QAbstractSocket::UnconnectedState && !m_failureEmitted) {
+        if (m_socket.state() == QAbstractSocket::UnconnectedState) {
             fail(QStringLiteral("Claude voice stream closed before input could be finalized"),
                  true,
                  SpeechPhase::Connect,
                  ProviderFailureKind::Network);
         }
     }
-    qInfo() << "claude close requested connected=" << m_connected;
+    qInfo() << "claude close requested connected=" << (m_socket.state() == QAbstractSocket::ConnectedState);
 #endif
 }
 
 void ClaudeVoiceClient::cancel()
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
-    m_cancelled = true;
-    m_finishRequested = false;
-    m_finalizing = false;
+    m_state = State::Ended;
     clearPendingAudio();
     m_connectionTimer.stop();
     m_keepAliveTimer.stop();
     m_socket.abort();
 #endif
 }
-
 
 void ClaudeVoiceClient::queueAudio(const QByteArray &pcm)
 {
@@ -253,7 +213,7 @@ void ClaudeVoiceClient::queueAudio(const QByteArray &pcm)
 void ClaudeVoiceClient::flushPendingAudio()
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
-    if (!m_connected || m_finalizing || m_pendingAudio.isEmpty()) {
+    if (m_pendingAudio.isEmpty()) {
         return;
     }
 
@@ -275,20 +235,13 @@ void ClaudeVoiceClient::clearPendingAudio()
 void ClaudeVoiceClient::requestFinalization()
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
-    if (!m_connected || m_finalizing || m_completed || m_failureEmitted) {
-        return;
-    }
-
-    flushPendingAudio();
-    m_finalizing = true;
+    if (m_state != State::Streaming) return;
+    m_state = State::Finalizing;
     qInfo() << "claude finalize requested";
     m_socket.sendTextMessage(QStringLiteral("{\"type\":\"CloseStream\"}"));
     const quint64 sessionId = m_sessionId;
     QTimer::singleShot(5000, this, [this, sessionId] {
-        if (sessionId == m_sessionId
-            && m_finalizing
-            && !m_completed
-            && !m_failureEmitted) {
+        if (sessionId == m_sessionId && m_state == State::Finalizing) {
             fail(QStringLiteral("Claude voice stream timed out while waiting for the final transcript"),
                  true,
                  SpeechPhase::Finalize,
@@ -302,10 +255,10 @@ void ClaudeVoiceClient::requestFinalization()
 void ClaudeVoiceClient::fail(const QString &message, bool retryable, SpeechPhase phase,
                              ProviderFailureKind kind)
 {
-    if (m_cancelled || m_failureEmitted || m_completed) {
+    if (m_state == State::Ended) {
         return;
     }
-    m_failureEmitted = true;
+    m_state = State::Ended;
     m_connectionTimer.stop();
     m_keepAliveTimer.stop();
     clearPendingAudio();
@@ -315,6 +268,7 @@ void ClaudeVoiceClient::fail(const QString &message, bool retryable, SpeechPhase
 void ClaudeVoiceClient::handleTextMessage(const QString &message)
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
+    if (m_state == State::Ended) return;
     const QJsonObject object = QJsonDocument::fromJson(message.toUtf8()).object();
     if (m_debugSchema) {
         emit debugSchema(QStringLiteral("text type=%1 keys=%2")
@@ -328,15 +282,10 @@ void ClaudeVoiceClient::handleTextMessage(const QString &message)
     const ClaudeVoiceEvent event = parseClaudeVoiceEvent(message);
     if (event.kind == ClaudeVoiceEventKind::Error) {
         qWarning().noquote() << "claude server error " + event.errorSummary;
-        const bool authentication = event.errorSummary.contains(QStringLiteral("401"))
-            || event.errorSummary.contains(QStringLiteral("403"))
-            || event.errorSummary.contains(QStringLiteral("unauthorized"), Qt::CaseInsensitive)
-            || event.errorSummary.contains(QStringLiteral("forbidden"), Qt::CaseInsensitive);
+        const bool authentication = isAuthenticationError(event.errorSummary);
         fail(QStringLiteral("Claude voice server error: %1").arg(event.errorSummary),
              !authentication,
-             authentication ? SpeechPhase::Authentication
-                            : (m_finalizing ? SpeechPhase::Finalize
-                                            : SpeechPhase::Streaming),
+             authentication ? SpeechPhase::Authentication : socketPhase(m_state),
              authentication ? ProviderFailureKind::Authentication : ProviderFailureKind::Server);
         return;
     }
@@ -349,8 +298,8 @@ void ClaudeVoiceClient::handleTextMessage(const QString &message)
             emit finalTranscript(m_lastInterim);
             m_lastInterim.clear();
         }
-        if (m_finalizing) {
-            m_completed = true;
+        if (m_state == State::Finalizing) {
+            m_state = State::Ended;
             emit completed();
             m_socket.close();
         }
@@ -361,7 +310,7 @@ void ClaudeVoiceClient::handleTextMessage(const QString &message)
         fail(event.errorSummary.isEmpty() ? QStringLiteral("Claude transcript error")
                                           : event.errorSummary,
              true,
-             m_finalizing ? SpeechPhase::Finalize : SpeechPhase::Streaming,
+             socketPhase(m_state),
              ProviderFailureKind::Server);
         return;
     }

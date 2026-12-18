@@ -124,6 +124,6 @@ var rows = [
       label: "API key", help: "Optional. Stored in the system keychain when there is one.",
       placeholder: "sk-…", keywords: "token secret key server" },
     { id: "refinementEndpointTest", page: "models", view: "refinement", panel: "servers", section: "Your server for refinement", kind: "custom",
-      label: "Connection", help: "Checks the server answers, and lists its models on Models.", actionLabel: "Test connection",
+      label: "Connection", help: "Checks the server answers, and lists its models on Models.", actionLabel: "Test connection", actionIcon: "plug-zap",
       keywords: "test check verify server" }
 ];

@@ -99,7 +99,7 @@ private:
     void take(const QByteArray &pcm);
     bool feed(QByteArrayView pcm);
     bool endPiece();
-    std::optional<QString> transcribeInPieces(const QByteArray &pcm, QList<TranscriptSegment> *segments,
+    std::optional<QString> transcribeInPieces(const QByteArray &pcm, QList<TranscriptSegment> *segmentsOut,
                                               QString *error);
     void beginUtterance();
     void endUtterance();
@@ -331,7 +331,7 @@ bool LocalTranscriberWork::endPiece()
 // A batch model's text for pcm, a piece at a time, with each piece's
 // segments, when asked for, moved to where the piece starts.
 std::optional<QString> LocalTranscriberWork::transcribeInPieces(const QByteArray &pcm,
-                                                                QList<TranscriptSegment> *segments,
+                                                                QList<TranscriptSegment> *segmentsOut,
                                                                 QString *error)
 {
     LocalSpeechEngine::Session &session = m_client.session();
@@ -340,7 +340,7 @@ std::optional<QString> LocalTranscriberWork::transcribeInPieces(const QByteArray
     for (qsizetype start = 0; start < pcm.size();) {
         const QByteArray piece = pcm.mid(start, pieces.fit(QByteArrayView(pcm).sliced(start)).bytes);
         QList<TranscriptSegment> timed;
-        const std::optional<QString> pieceText = segments
+        const std::optional<QString> pieceText = segmentsOut
             ? session.transcribeTimed(piece, m_attempt.spokenLanguage, &timed, error)
             : session.transcribe(piece, m_attempt.spokenLanguage, error);
         if (!pieceText) {
@@ -350,7 +350,7 @@ std::optional<QString> LocalTranscriberWork::transcribeInPieces(const QByteArray
         for (TranscriptSegment &segment : timed) {
             segment.startMs += startMs;
             segment.endMs += startMs;
-            segments->append(segment);
+            segmentsOut->append(segment);
         }
         text = joinPieceTexts(text, *pieceText);
         start += piece.size();

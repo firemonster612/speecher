@@ -13,7 +13,7 @@ namespace speecher {
 struct PreparationJob {
     bool showRefreshIndicator = false;
     std::function<std::optional<ProviderFailure>()> run;
-    std::function<void(const std::optional<ProviderFailure> &)> apply;
+    std::function<void(const std::optional<ProviderFailure> &)> apply{};
 };
 
 } // namespace speecher

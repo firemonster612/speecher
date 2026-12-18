@@ -117,9 +117,9 @@ ShortcutBinding KGlobalAccelShortcutBinder::shortcut() const
 #endif
 }
 
+#ifdef SPEECHER_WITH_KGLOBALACCEL
 bool KGlobalAccelShortcutBinder::setShortcut(const ShortcutBinding &shortcut, QString *error)
 {
-#ifdef SPEECHER_WITH_KGLOBALACCEL
     const QString reason = unsupportedBindingReason(shortcut);
     if (!reason.isEmpty()) {
         if (error) {
@@ -161,14 +161,16 @@ bool KGlobalAccelShortcutBinder::setShortcut(const ShortcutBinding &shortcut, QS
     }
     emit bindingChanged();
     return true;
+}
 #else
-    Q_UNUSED(shortcut)
+bool KGlobalAccelShortcutBinder::setShortcut(const ShortcutBinding &, QString *error)
+{
     if (error) {
         *error = unsupportedReason();
     }
     return false;
-#endif
 }
+#endif
 
 // Deleting the action marks it inactive with the daemon, which stops taking
 // its keys but keeps them stored, as for an app that is not running. Removing
@@ -246,9 +248,9 @@ bool KGlobalAccelKeyHold::available()
     return kglobalaccelAvailable();
 }
 
+#ifdef SPEECHER_WITH_KGLOBALACCEL
 bool KGlobalAccelKeyHold::take(const QKeySequence &keys)
 {
-#ifdef SPEECHER_WITH_KGLOBALACCEL
     delete m_action;
     m_action = new QAction(m_description, this);
     m_action->setAutoRepeat(false);
@@ -261,11 +263,10 @@ bool KGlobalAccelKeyHold::take(const QKeySequence &keys)
     KGlobalAccel::self()->setShortcut(m_action, keyList(keys), KGlobalAccel::NoAutoloading);
     const QList<QKeySequence> active = KGlobalAccel::self()->shortcut(m_action);
     return !active.isEmpty() && active.first() == keys;
-#else
-    Q_UNUSED(keys)
-    return false;
-#endif
 }
+#else
+bool KGlobalAccelKeyHold::take(const QKeySequence &) { return false; }
+#endif
 
 void KGlobalAccelKeyHold::letGo()
 {

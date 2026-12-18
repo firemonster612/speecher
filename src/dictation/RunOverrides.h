@@ -17,26 +17,26 @@ namespace speecher {
 
 struct RunOverrides {
     // A Writing Profile id, ahead of what the Target's App gives.
-    std::optional<QString> writingProfile;
+    std::optional<QString> writingProfile{};
     // A tone and a cleanup level id, over the profile's own.
-    std::optional<QString> tone;
-    std::optional<QString> cleanupLevel;
+    std::optional<QString> tone{};
+    std::optional<QString> cleanupLevel{};
     // A language code or kAutomaticSpokenLanguage, over the Spoken Language.
-    std::optional<QString> spokenLanguage;
+    std::optional<QString> spokenLanguage{};
     // The service the run puts first, with what it asks of it. Naming the
     // service the profile already puts first keeps the profile's choice for
     // it under the run's; naming another leads the page's Service Order.
-    std::optional<ServiceChoice> speech;
+    std::optional<ServiceChoice> speech{};
     // As speech, and it refines even with Clean up my words off. A service of
     // kNoRefinementProvider refines nothing.
-    std::optional<ServiceChoice> refinement;
+    std::optional<ServiceChoice> refinement{};
     // False leaves out the saved vocabulary, Learned Corrections and
     // replacements.
     bool applyVocabulary = true;
     // Terms the run adds, such as --vocab-file's, in order. They lead the
     // speech request and refinement, even without applyVocabulary.
-    QStringList addedVocabulary;
-    std::optional<OutputFormat> outputFormat;
+    QStringList addedVocabulary{};
+    std::optional<OutputFormat> outputFormat{};
 
     bool operator==(const RunOverrides &other) const = default;
 };

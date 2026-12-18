@@ -31,7 +31,7 @@ constexpr int kMostRedials = 3;
 constexpr int kProbeEchoes = 11;
 constexpr int kProbeTimeoutMs = 4000;
 // Silence in PCMU.
-constexpr char kPcmuSilence = char(0xFF);
+constexpr char kPcmuSilence = '\xFF';
 
 // Runs work on the Qt thread for call, if call is still there:
 // libdatachannel calls back on threads of its own.
@@ -106,7 +106,7 @@ GptLiveCall::GptLiveCall(QObject *parent)
         if (!m_ready && event.kind != Kind::SessionClosed && event.kind != Kind::Error) {
             return;
         }
-        emit this->event(event);
+        emit received(event);
         if (event.kind == Kind::SessionClosed) {
             finish();
         }
@@ -246,7 +246,7 @@ void GptLiveCall::judgeSpeed(bool slow)
     traceMessage("speed", (slow ? QByteArray("slow") : QByteArray("real time")) + " echo_ms=" + QByteArray::number(m_probe.isValid() ? m_probe.elapsed() : -1));
     if (slow && m_redials < kMostRedials) {
         ++m_redials;
-        emit event({GptLiveEvent::Kind::Error,
+        emit received({GptLiveEvent::Kind::Error,
                     QStringLiteral("GPT-Live is running this session at half speed; calling again (%1 of %2)")
                         .arg(m_redials)
                         .arg(kMostRedials)});
@@ -260,12 +260,12 @@ void GptLiveCall::judgeSpeed(bool slow)
         return;
     }
     if (slow) {
-        emit event({GptLiveEvent::Kind::Error,
+        emit received({GptLiveEvent::Kind::Error,
                     QStringLiteral("GPT-Live is running this session at half speed; going on with it")});
     }
     m_ready = true;
     m_deadline.stop();
-    emit event({GptLiveEvent::Kind::SessionStarted});
+    emit received({GptLiveEvent::Kind::SessionStarted});
 }
 
 void GptLiveCall::hangUpForRedial()

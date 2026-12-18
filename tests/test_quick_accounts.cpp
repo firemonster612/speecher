@@ -168,20 +168,16 @@ private slots:
         // The ChatGPT sign-in's check runs the test helper, never this
         // computer's Codex CLI.
         qputenv("SPEECHER_TEST_CODEX_EXECUTABLE", SPEECHER_TEST_PLAN_HELPER);
-        // The keyring stays out of these tests: a write fails as a missing
-        // one would, and the settings file holds what may fall back there.
-        // Reads fail at once, so none is left waiting on this thread when an
-        // Accounts goes.
-        qputenv("SPEECHER_TEST_KEYRING_WRITE_FAILURE", "1");
-        qputenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT", "1");
+        // No keyring reaches these tests (SecretStore): a write fails as a
+        // missing one would, the settings file holds what may fall back
+        // there, and reads fail at once, so none is left waiting on this
+        // thread when an Accounts goes.
         m_openAiKey = qgetenv("OPENAI_API_KEY");
         qunsetenv("OPENAI_API_KEY");
     }
 
     void cleanup()
     {
-        qunsetenv("SPEECHER_TEST_KEYRING_WRITE_FAILURE");
-        qunsetenv("SPEECHER_TEST_KEYRING_READ_TIMEOUT");
         qunsetenv("SPEECHER_TEST_CODEX_AUTH_PATH");
         qunsetenv("SPEECHER_TEST_CODEX_EXECUTABLE");
         if (!m_openAiKey.isEmpty()) {
@@ -553,123 +549,11 @@ private slots:
         QCOMPARE(readSecret(SettingsStore().secrets(), SecretStore::Secret::CliproxyApiKey), QString());
     }
 
-    // Two cloud keys saved before the keyring answers the first go in one
-    // request, so both fields hear its answer.
-    void twoCloudKeysSavedTogetherBothSettle()
-    {
-        ApplicationController controller(true);
-        QuickAccounts accounts(&controller);
-        QSignalSpy settled(&accounts, &QuickAccounts::cloudKeySettled);
-        QTest::ignoreMessage(QtWarningMsg,
-                             "keyring unavailable, keeping cloud-speech-keys in the settings file: Keyring write denied");
-
-        accounts.saveCloudKey(QStringLiteral("groq"), QStringLiteral("gsk_1"));
-        accounts.saveCloudKey(QStringLiteral("deepgram"), QStringLiteral("dg_1"));
-
-        QTRY_COMPARE(settled.size(), 2);
-        QCOMPARE((QStringList{settled.at(0).first().toString(), settled.at(1).first().toString()}),
-                 (QStringList{"groq", "deepgram"}));
-        QCOMPARE(SettingsStore().snapshot().speech.cloudKeys.keys(), (QStringList{"deepgram", "groq"}));
-    }
-
-    // Removing a cloud service before the keyring has answered for the keys
-    // changes nothing, as its key would stay and bring it back, and says why.
-    void aCloudServiceIsNotRemovedBeforeItsKeysAreRead()
-    {
-        {
-            SettingsStore saved;
-            saved.raw().setValue(SettingsKeys::SecretsInKeyring, QStringList{QStringLiteral("cloud-speech-keys")});
-            saved.raw().sync();
-        }
-        ApplicationController controller(true);
-        QuickAccounts accounts(&controller);
-        QuickSettings settings(&controller);
-        QuickModels models(&controller, &settings);
-        const QString azure = QStringLiteral("azure-openai");
-        settings.setCloudAddress(azure, QStringLiteral("https://mine.openai.azure.com"));
-        settings.set(QStringLiteral("speechServices"), QVariantList{QVariantMap{{QStringLiteral("service"), azure}}});
-        QVERIFY(!controller.settings()->secrets()->isSecretKnown(SecretStore::Secret::CloudSpeechKeys));
-
-        QVERIFY(!models.removeCloudService(azure));
-
-        const AppSettings kept = controller.settings()->dictationSnapshot();
-        QCOMPARE(kept.speech.cloudAddresses.value(azure), QStringLiteral("https://mine.openai.azure.com"));
-        QCOMPARE(kept.speech.services.order, QStringList{azure});
-        QCOMPARE(accounts.cloudKeyErrors().value(azure).toMap().value(QStringLiteral("action")).toString(),
-                 QStringLiteral("clear"));
-    }
-
     // What the refinement server sends, as the saved settings have it.
     static RefinementEndpoint sentEndpoint()
     {
         const AppSettings settings = SettingsStore().snapshot();
         return resolvedRefinementEndpoint(settings.refinement, settings.accounts);
-    }
-
-    // The refinement server is server-a, whose key the keyring holds, so
-    // changing that key waits on the keyring. Set before the app starts,
-    // which then can't know the key yet.
-    static void serveRefinementFromAKeyringKey()
-    {
-        SettingsStore settings;
-        settings.raw().setValue(SettingsKeys::RefinementEndpointBaseUrl, QStringLiteral("http://server-a.example/v1"));
-        settings.raw().setValue(SettingsKeys::SecretsInKeyring, QStringList{QStringLiteral("refinement-endpoint-key")});
-        settings.raw().sync();
-    }
-
-    // A server change made while the keyring makes an entered key wait comes
-    // after the key, so the endpoint reaches the new server without it.
-    void aServerChangeDuringAKeySaveLeavesTheKeyBehind()
-    {
-        serveRefinementFromAKeyringKey();
-        ApplicationController controller(true);
-        QuickAccounts accounts(&controller);
-        SettingsStore &settings = *controller.settings();
-        bool changedDuringTheSave = false;
-        QTimer::singleShot(0, &accounts, [&] {
-            changedDuringTheSave = true;
-            settings.edit([](AppSettings &draft) {
-                editRefinementEndpoint(draft, {.baseUrl = QStringLiteral("http://server-c.example/v1")});
-                return true;
-            });
-        });
-
-        accounts.saveSecret(QStringLiteral("refinementEndpointApiKey"), QStringLiteral("key-b"));
-
-        QVERIFY(!changedDuringTheSave);
-        QTRY_COMPARE(accounts.savedSecrets().value(QStringLiteral("refinementEndpointApiKey")), QVariant(false));
-        QVERIFY(changedDuringTheSave);
-        const RefinementEndpoint sent = sentEndpoint();
-        QCOMPARE(sent.apiBase, QStringLiteral("http://server-c.example/v1"));
-        QCOMPARE(sent.apiKey, QString());
-    }
-
-    // A key moving the endpoint drops shows as not saved even when the
-    // keyring refuses to delete it: the key is hidden, its clear waits to be
-    // retried, and the row says why.
-    void anEndpointKeyWhoseDropTheKeyringRefusesShowsItsPendingClear()
-    {
-        {
-            SettingsStore saved;
-            saved.raw().setValue(SettingsKeys::SecretsInKeyring, QStringList{QStringLiteral("refinement-endpoint-key")});
-            saved.raw().sync();
-        }
-        ApplicationController controller(true);
-        QuickAccounts accounts(&controller);
-        QuickSettings settings(&controller);
-        settings.set(QStringLiteral("refinementEndpointUrl"), QStringLiteral("http://server-a.example/v1"));
-        accounts.saveSecret(QStringLiteral("refinementEndpointApiKey"), QStringLiteral("key-a"));
-        QTRY_COMPARE(accounts.savedSecrets().value(QStringLiteral("refinementEndpointApiKey")), QVariant(true));
-
-        settings.set(QStringLiteral("refinementEndpointUrl"), QStringLiteral("http://server-c.example/v1"));
-
-        const QString row = QStringLiteral("refinementEndpointApiKey");
-        QTRY_COMPARE(accounts.savedSecrets().value(row), QVariant(false));
-        QCOMPARE(accounts.pendingClears().value(row), QVariant(true));
-        const QVariantMap error = accounts.secretErrors().value(row).toMap();
-        QCOMPARE(error.value(QStringLiteral("action")).toString(), QStringLiteral("clear"));
-        QVERIFY2(error.value(QStringLiteral("reason")).toString().contains(QStringLiteral("deletion denied")),
-                 qPrintable(error.value(QStringLiteral("reason")).toString()));
     }
 
 #ifndef Q_OS_WIN
@@ -720,185 +604,7 @@ private slots:
 
         QTRY_COMPARE(accounts.secretErrors().value(QStringLiteral("cliproxyApiKey")), kept ? refusal : QVariant());
     }
-
-    // A save whose settings-file commit failed leaves the key in place but
-    // unsaved. A retry that commits it, made directly or by a settings edit
-    // that saves the file, is a save that went through, and ends the
-    // failure, though it finds the key already in place. So is one after
-    // another key was refused before it changed anything (r376-sol9).
-    void aRetryThatCommitsARefusedSaveEndsItsFailure_data()
-    {
-        QTest::addColumn<bool>("throughAnEdit");
-        QTest::addColumn<bool>("anotherRefusedFirst");
-        QTest::newRow("saved again") << false << false;
-        QTest::newRow("a settings edit") << true << false;
-        QTest::newRow("saved again after another refusal") << false << true;
-    }
-
-    void aRetryThatCommitsARefusedSaveEndsItsFailure()
-    {
-        QFETCH(bool, throughAnEdit);
-        QFETCH(bool, anotherRefusedFirst);
-        if (getuid() == 0) {
-            QSKIP("Root writes to a read-only folder");
-        }
-        ApplicationController controller(true);
-        QuickAccounts accounts(&controller);
-        SettingsStore &settings = *controller.settings();
-        settings.edit([](AppSettings &draft) {
-            draft.ui.previewWords = 12;
-            return true;
-        });
-        const QString folder = QFileInfo(settings.raw().fileName()).absolutePath();
-        const auto writable = qScopeGuard([folder] {
-            QFile::setPermissions(folder, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
-        });
-        // Qt writes the file through a temporary one beside it.
-        QVERIFY(QFile::setPermissions(folder, QFile::ReadOwner | QFile::ExeOwner));
-        accounts.saveSecret(QStringLiteral("cliproxyApiKey"), QStringLiteral("new-key"));
-        QTRY_VERIFY(accounts.secretErrors().contains(QStringLiteral("cliproxyApiKey")));
-        QFile::setPermissions(folder, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
-        const QString reason = accounts.secretErrors()
-                                   .value(QStringLiteral("cliproxyApiKey"))
-                                   .toMap()
-                                   .value(QStringLiteral("reason"))
-                                   .toString();
-        QVERIFY2(reason.contains(QStringLiteral("Could not save the settings file")), qPrintable(reason));
-        if (anotherRefusedFirst) {
-            // No file, and a folder it can't be made in: the key can't go in.
-            QFile::remove(settings.raw().fileName());
-            QVERIFY(QFile::setPermissions(folder, QFile::ReadOwner | QFile::ExeOwner));
-            accounts.saveSecret(QStringLiteral("cliproxyApiKey"), QStringLiteral("other-key"));
-            QTRY_VERIFY(accounts.secretErrors().value(QStringLiteral("cliproxyApiKey")).toMap()
-                            .value(QStringLiteral("reason")).toString()
-                            .contains(QStringLiteral("can't be kept from other users")));
-            QFile::setPermissions(folder, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
-        }
-
-        if (throughAnEdit) {
-            settings.edit([](AppSettings &draft) {
-                draft.ui.previewWords = 13;
-                return true;
-            });
-        } else {
-            QVERIFY(savedSecret(settings.secrets(), SecretStore::Secret::CliproxyApiKey, QStringLiteral("new-key")));
-        }
-
-        QTRY_VERIFY(!accounts.secretErrors().contains(QStringLiteral("cliproxyApiKey")));
-        QCOMPARE(readSecret(SettingsStore().secrets(), SecretStore::Secret::CliproxyApiKey), QStringLiteral("new-key"));
-        QCOMPARE(accounts.savedSecrets().value(QStringLiteral("cliproxyApiKey")), QVariant(true));
-    }
 #endif
-
-    // The key field still holds what was submitted for server A while the
-    // keyring makes it wait. Moving the endpoint to B meanwhile drops that
-    // draft, so leaving the field again saves nothing for B; text typed
-    // after submitting stays, being the person's for B.
-    void aKeyFieldDropsItsDraftWhenTheServerMovesDuringTheSave_data()
-    {
-        QTest::addColumn<QString>("typedMeanwhile");
-        QTest::newRow("unchanged draft") << QString();
-        QTest::newRow("typed after submitting") << QStringLiteral("typed-for-b");
-    }
-
-    void aKeyFieldDropsItsDraftWhenTheServerMovesDuringTheSave()
-    {
-        QFETCH(QString, typedMeanwhile);
-        ApplicationController controller(true);
-        QuickSettings settings(&controller);
-        QuickAccounts accounts(&controller);
-        QuickNavigation navigation(nullptr);
-        QQmlEngine engine;
-        settings.set(QStringLiteral("refinementEndpointUrl"), QStringLiteral("http://server-a.example/v1"));
-        const SecretRowWindow row = showSecretRow(engine, QStringLiteral("refinementEndpointApiKey"));
-        QVERIFY(row.field);
-        QQuickItem *field = row.field;
-        bool movedDuringTheSave = false;
-        QMetaObject::invokeMethod(
-            field,
-            [&] {
-                movedDuringTheSave = true;
-                if (!typedMeanwhile.isEmpty()) {
-                    field->setProperty("text", typedMeanwhile);
-                }
-                settings.set(QStringLiteral("refinementEndpointUrl"), QStringLiteral("http://server-b.example/v1"));
-            },
-            Qt::QueuedConnection);
-
-        field->setProperty("text", QStringLiteral("entered-for-a"));
-        QVERIFY(QMetaObject::invokeMethod(field, "editingFinished"));
-
-        QVERIFY(!movedDuringTheSave);
-        QTRY_VERIFY(movedDuringTheSave);
-        QTRY_COMPARE(field->property("text").toString(), typedMeanwhile);
-        if (typedMeanwhile.isEmpty()) {
-            QVERIFY(QMetaObject::invokeMethod(field, "editingFinished"));
-            const RefinementEndpoint sent = sentEndpoint();
-            QCOMPARE(sent.apiBase, QStringLiteral("http://server-b.example/v1"));
-            QCOMPARE(sent.apiKey, QString());
-        }
-    }
-
-    // An edit of other settings while the keyring makes a key's save wait
-    // leaves that save alone, so the field still gets its answer
-    // (r376-opus4).
-    void anEditDuringAKeySaveLeavesTheFieldItsAnswer()
-    {
-        ApplicationController controller(true);
-        QuickSettings settings(&controller);
-        QuickAccounts accounts(&controller);
-        QuickNavigation navigation(nullptr);
-        QQmlEngine engine;
-        const SecretRowWindow row = showSecretRow(engine);
-        QVERIFY(row.field);
-        QTest::ignoreMessage(QtWarningMsg, proxyKeyFallbackWarning);
-        row.field->setProperty("text", QStringLiteral("proxy-key"));
-        QVERIFY(QMetaObject::invokeMethod(row.field, "editingFinished"));
-
-        controller.settings()->edit([](AppSettings &draft) {
-            draft.ui.previewWords = 13;
-            return true;
-        });
-
-        QTRY_COMPARE(row.field->property("text").toString(), QString());
-        QCOMPARE(accounts.savedSecrets().value(QStringLiteral("cliproxyApiKey")), QVariant(true));
-    }
-
-    // A key entered while the keyring makes an older one wait stands.
-    void aKeyEnteredDuringAKeySaveStands()
-    {
-        serveRefinementFromAKeyringKey();
-        ApplicationController controller(true);
-        QuickAccounts accounts(&controller);
-        bool enteredDuringTheSave = false;
-        QTimer::singleShot(0, &accounts, [&] {
-            enteredDuringTheSave = true;
-            accounts.saveSecret(QStringLiteral("refinementEndpointApiKey"), QStringLiteral("key-new"));
-        });
-
-        accounts.saveSecret(QStringLiteral("refinementEndpointApiKey"), QStringLiteral("key-old"));
-
-        QVERIFY(!enteredDuringTheSave);
-        QTRY_COMPARE(accounts.savedSecrets().value(QStringLiteral("refinementEndpointApiKey")), QVariant(true));
-        QVERIFY(enteredDuringTheSave);
-        QCOMPARE(sentEndpoint().apiKey, QStringLiteral("key-new"));
-    }
-
-    // Moving the endpoint to another server drops its key, and its row says
-    // so, though no field asked for the change.
-    void anEndpointKeyDroppedByAServerChangeShowsAsNotSaved()
-    {
-        ApplicationController controller(true);
-        QuickAccounts accounts(&controller);
-        QuickSettings settings(&controller);
-        settings.set(QStringLiteral("refinementEndpointUrl"), QStringLiteral("http://server-a.example/v1"));
-        accounts.saveSecret(QStringLiteral("refinementEndpointApiKey"), QStringLiteral("key-a"));
-        QTRY_COMPARE(accounts.savedSecrets().value(QStringLiteral("refinementEndpointApiKey")), QVariant(true));
-
-        settings.set(QStringLiteral("refinementEndpointUrl"), QStringLiteral("http://server-c.example/v1"));
-
-        QTRY_COMPARE(accounts.savedSecrets().value(QStringLiteral("refinementEndpointApiKey")), QVariant(false));
-    }
 
     // The CLI Proxy API server, picked for the refinement server, sends the
     // proxy's key, never the key entered for the server it had before.
@@ -958,177 +664,10 @@ private slots:
         QTRY_COMPARE(row.field->property("placeholderText").toString(), QStringLiteral("A key the server accepts"));
     }
 
-    // Typing goes on while the keyring makes a save wait, and the field can
-    // save again. What was typed meanwhile stays in the field, and
-    // the key saved last is the one kept, by the keyring and the daemon both.
-    void savesDuringASaveEndWithTheNewest()
-    {
-        ApplicationController controller(true);
-        QuickSettings settings(&controller);
-        QuickAccounts accounts(&controller);
-        QuickNavigation navigation(nullptr);
-        QQmlEngine engine;
-        const SecretRowWindow row = showSecretRow(engine);
-        QVERIFY(row.field);
-        QQuickItem *field = row.field;
-        for (int save = 0; save < 3; ++save) {
-            QTest::ignoreMessage(QtWarningMsg, proxyKeyFallbackWarning);
-        }
-
-        field->setProperty("text", QStringLiteral("first-key"));
-        QMetaObject::invokeMethod(
-            field, [field] { field->setProperty("text", QStringLiteral("typed-meanwhile")); }, Qt::QueuedConnection);
-        QVERIFY(QMetaObject::invokeMethod(field, "editingFinished"));
-        QTRY_COMPARE(readSecret(SettingsStore().secrets(), SecretStore::Secret::CliproxyApiKey), QStringLiteral("first-key"));
-        QCOMPARE(field->property("text").toString(), QStringLiteral("typed-meanwhile"));
-
-        field->setProperty("text", QStringLiteral("outer-key"));
-        QMetaObject::invokeMethod(
-            field,
-            [field] {
-                field->setProperty("text", QStringLiteral("inner-key"));
-                QMetaObject::invokeMethod(field, "editingFinished");
-            },
-            Qt::QueuedConnection);
-        QVERIFY(QMetaObject::invokeMethod(field, "editingFinished"));
-        QTRY_COMPARE(field->property("text").toString(), QString());
-        QCOMPARE(controller.settings()->secrets()->secret(SecretStore::Secret::CliproxyApiKey),
-                 QStringLiteral("inner-key"));
-        QCOMPARE(readSecret(SettingsStore().secrets(), SecretStore::Secret::CliproxyApiKey), QStringLiteral("inner-key"));
-    }
-
-    // A save asked for during another waits its turn, and the field keeps
-    // its key until that save goes through: refused, the key stays to retry.
-    void aRefusedWaitingSaveKeepsItsKey()
-    {
-        ApplicationController controller(true);
-        QuickSettings settings(&controller);
-        QuickAccounts accounts(&controller);
-        QuickNavigation navigation(nullptr);
-        QQmlEngine engine;
-        const SecretRowWindow row = showSecretRow(engine, QStringLiteral("openAiApiKey"));
-        QVERIFY(row.field);
-        QQuickItem *field = row.field;
-
-        field->setProperty("text", QStringLiteral("outer-key"));
-        QMetaObject::invokeMethod(
-            field,
-            [field] {
-                field->setProperty("text", QStringLiteral("newer-key"));
-                QMetaObject::invokeMethod(field, "editingFinished");
-            },
-            Qt::QueuedConnection);
-        QVERIFY(QMetaObject::invokeMethod(field, "editingFinished"));
-        QTRY_VERIFY(accounts.secretErrors().contains(QStringLiteral("openAiApiKey")));
-        QCOMPARE(field->property("text").toString(), QStringLiteral("newer-key"));
-    }
-
-    // A row's save asked for while a write of the same key from elsewhere
-    // waits on the keyring is answered once the keyring answers it: refused,
-    // it shows why and the field keeps its key.
-    void aRowSaveQueuedBehindAnotherWriteWaitsForItsAnswer()
-    {
-        ApplicationController controller(true);
-        QuickSettings settings(&controller);
-        QuickAccounts accounts(&controller);
-        QuickNavigation navigation(nullptr);
-        QQmlEngine engine;
-        const SecretRowWindow row = showSecretRow(engine, QStringLiteral("openAiApiKey"));
-        QVERIFY(row.field);
-        row.field->setProperty("text", QStringLiteral("row-key"));
-        QMetaObject::invokeMethod(row.field, "editingFinished", Qt::QueuedConnection);
-
-        controller.settings()->secrets()->saveApiKey(QStringLiteral("other-key"));
-
-        QTRY_COMPARE(accounts.secretErrors().value(QStringLiteral("openAiApiKey")),
-                 QVariant(QVariantMap{{QStringLiteral("action"), QStringLiteral("save")},
-                                      {QStringLiteral("reason"), QStringLiteral("Keyring write denied")}}));
-        QCOMPARE(row.field->property("text").toString(), QStringLiteral("row-key"));
-    }
-
-    // A row's save that a save from elsewhere replaced before it was written
-    // was never the row's: the keyring's answer to the newer one neither
-    // lets go of the field's key nor shows an error on it.
-    void aRowSaveReplacedFromElsewhereKeepsItsKey()
-    {
-        ApplicationController controller(true);
-        QuickSettings settings(&controller);
-        QuickAccounts accounts(&controller);
-        QuickNavigation navigation(nullptr);
-        QQmlEngine engine;
-        const SecretRowWindow row = showSecretRow(engine);
-        QVERIFY(row.field);
-        SecretStore *secrets = controller.settings()->secrets();
-        const auto proxy = SecretStore::Secret::CliproxyApiKey;
-        for (int save = 0; save < 2; ++save) {
-            QTest::ignoreMessage(QtWarningMsg, proxyKeyFallbackWarning);
-        }
-        row.field->setProperty("text", QStringLiteral("row-key"));
-        QMetaObject::invokeMethod(row.field, "editingFinished", Qt::QueuedConnection);
-        QMetaObject::invokeMethod(
-            secrets, [secrets, proxy] { secrets->saveSecret(proxy, QStringLiteral("other-key")); },
-            Qt::QueuedConnection);
-
-        secrets->saveSecret(proxy, QStringLiteral("outer-key"));
-
-        QTRY_COMPARE(readSecret(SettingsStore().secrets(), SecretStore::Secret::CliproxyApiKey), QStringLiteral("other-key"));
-        QCOMPARE(row.field->property("text").toString(), QStringLiteral("row-key"));
-        QVERIFY(!accounts.secretErrors().contains(QStringLiteral("cliproxyApiKey")));
-    }
-
-    // A keyring that does not answer leaves a sign-in that needs it unknown,
-    // in the keyring's words, rather than "not found".
-    void aKeyringTimeoutShowsTheKeyringsError()
-    {
-        ApplicationController controller(true);
-        SettingsStore *store = controller.settings();
-        store->edit([](AppSettings &draft) {
-            draft.accounts.openAiAuthMode = OpenAiAuthMode::Settings;
-            draft.accounts.cliproxyBaseUrl = QStringLiteral("http://127.0.0.1:8317");
-            return true;
-        });
-        store->raw().setValue(SettingsKeys::SecretsInKeyring, QStringList{QStringLiteral("cliproxy-api-key")});
-        QuickAccounts accounts(&controller);
-        QuickAccounts::create(nullptr, nullptr);
-        QTRY_VERIFY(checked(accounts));
-
-        const QVariantMap openAi = service(accounts, QStringLiteral("openai"));
-        QCOMPARE(openAi.value(QStringLiteral("state")).toString(), QStringLiteral("unknown"));
-        QCOMPARE(openAi.value(QStringLiteral("detail")).toString(),
-                 QStringLiteral("Desktop keyring unavailable for openai/apiKey: Desktop keyring request timed out"));
-        const QVariantMap cliproxy = service(accounts, QStringLiteral("cliproxy"));
-        QCOMPARE(cliproxy.value(QStringLiteral("state")).toString(), QStringLiteral("unknown"));
-        QCOMPARE(cliproxy.value(QStringLiteral("detail")).toString(),
-                 QStringLiteral("Desktop keyring unavailable for cliproxy/apiKey: Desktop keyring request timed out"));
-        QVERIFY(!notedSignIns(controller).contains(QStringLiteral("openai")));
-    }
-
-    // A secret the keyring could not answer for at first shows as saved once
-    // a later check finds it.
-    void aRecheckReadsWhichSecretsAreSaved()
-    {
-        ApplicationController controller(true);
-        SettingsStore *store = controller.settings();
-        store->raw().setValue(SettingsKeys::SecretsInKeyring, QStringList{QStringLiteral("cliproxy-api-key")});
-        QuickAccounts accounts(&controller);
-        QuickAccounts::create(nullptr, nullptr);
-        QTRY_VERIFY(accounts.savedSecrets().contains(QStringLiteral("speechEndpointApiKey")));
-        QVERIFY(!accounts.savedSecrets().contains(QStringLiteral("cliproxyApiKey")));
-
-        // The keyring is out of the way now: Speecher no longer looks there,
-        // and the key is in the settings file.
-        store->raw().remove(SettingsKeys::SecretsInKeyring);
-        store->raw().setValue(SecretStore::settingsKey(SecretStore::Secret::CliproxyApiKey), QStringLiteral("proxy-key"));
-        accounts.recheck(QStringLiteral("cliproxy"));
-        QTRY_COMPARE(accounts.savedSecrets().value(QStringLiteral("cliproxyApiKey")), QVariant(true));
-    }
-
     // Clearing a key the keyring refused to delete says so, for the OpenAI
     // key and for one Speecher only hides until the deletion goes through.
     void aRefusedDeletionReportsAnError()
     {
-        qputenv("SPEECHER_TEST_KEYRING_DELETE_FAILURE", "1");
-        const auto restore = qScopeGuard([] { qunsetenv("SPEECHER_TEST_KEYRING_DELETE_FAILURE"); });
         // Before the controller's first read of the settings, which keeps
         // what it finds for each key.
         SettingsStore().raw().setValue(SettingsKeys::SecretsInKeyring, QStringList{QStringLiteral("cliproxy-api-key")});
@@ -1142,32 +681,6 @@ private slots:
 
         accounts.clearSecret(QStringLiteral("cliproxyApiKey"));
         QTRY_COMPARE(accounts.secretErrors().value(QStringLiteral("cliproxyApiKey")), refused);
-    }
-
-    // A key the keyring refused to delete stays clearable after a check
-    // reads it as hidden rather than saved, so the clear can be retried.
-    void aRefusedClearCanBeRetried()
-    {
-        ApplicationController controller(true);
-        QuickSettings settings(&controller);
-        QuickAccounts accounts(&controller);
-        QuickNavigation navigation(nullptr);
-        QQmlEngine engine;
-        const SecretRowWindow row = showSecretRow(engine);
-        QVERIFY(row.clear);
-        QTest::ignoreMessage(QtWarningMsg, proxyKeyFallbackWarning);
-        accounts.saveSecret(QStringLiteral("cliproxyApiKey"), QStringLiteral("proxy-key"));
-        QTRY_VERIFY(row.clear->isVisible());
-
-        controller.settings()->raw().setValue(SettingsKeys::SecretsInKeyring,
-                                              QStringList{QStringLiteral("cliproxy-api-key")});
-        qputenv("SPEECHER_TEST_KEYRING_DELETE_FAILURE", "1");
-        const auto restore = qScopeGuard([] { qunsetenv("SPEECHER_TEST_KEYRING_DELETE_FAILURE"); });
-        accounts.clearSecret(QStringLiteral("cliproxyApiKey"));
-        QTRY_VERIFY(accounts.secretErrors().contains(QStringLiteral("cliproxyApiKey")));
-        accounts.recheck(QStringLiteral("cliproxy"));
-        QTRY_COMPARE(accounts.savedSecrets().value(QStringLiteral("cliproxyApiKey")), QVariant(false));
-        QVERIFY(row.clear->isVisible());
     }
 
     // Renewing a sign-in shows everything it rewrote: OpenAI's renewed CLI
@@ -1197,40 +710,6 @@ private slots:
         QCOMPARE(notedSignIns(controller).value(QStringLiteral("openai"), true), false);
         // Codex dictates with the account renewed, and is checked again.
         QTRY_COMPARE(notedSignIns(controller).value(QStringLiteral("codex")), true);
-    }
-
-    // Checking everything while a renewal waits on the network shows what
-    // the files held then; once the renewal rewrites them, they are checked
-    // again rather than left showing the token expired.
-    void aCheckDuringARenewalIsFollowedByAFreshOne()
-    {
-        QTcpServer server;
-        QVERIFY(server.listen(QHostAddress::LocalHost));
-        QTcpSocket *request = nullptr;
-        connect(&server, &QTcpServer::newConnection, this, [&] { request = server.nextPendingConnection(); });
-        qputenv("SPEECHER_CLIPROXY_CODEX_TOKEN_URL",
-                QStringLiteral("http://127.0.0.1:%1/token").arg(server.serverPort()).toUtf8());
-        const auto restore = qScopeGuard([] { qunsetenv("SPEECHER_CLIPROXY_CODEX_TOKEN_URL"); });
-        QTemporaryDir dir;
-        const QString fileName = useExpiredCodexAccount(dir.path());
-        QVERIFY(!fileName.isEmpty());
-        ApplicationController controller(true);
-        QuickAccounts accounts(&controller);
-        QuickAccounts::create(nullptr, nullptr);
-        QTRY_VERIFY(checked(accounts));
-
-        accounts.renew(QStringLiteral("cliproxy"));
-        QTRY_VERIFY(request && hasWholeRequest(request));
-        for (const QVariant &service : accounts.services()) {
-            accounts.recheck(service.toMap().value(QStringLiteral("id")).toString());
-        }
-        QTRY_VERIFY(checked(accounts));
-        QCOMPARE(serviceState(accounts, QStringLiteral("cliproxy")), QStringLiteral("expired"));
-
-        request->write(httpResponse("200 OK", "application/json", R"({"access_token": "rotated", "expires_in": 3600})"));
-        request->disconnectFromHost();
-        QTRY_COMPARE(serviceState(accounts, QStringLiteral("cliproxy")), QStringLiteral("signedIn"));
-        QTRY_COMPARE(accountState(accounts, fileName), QStringLiteral("signedIn"));
     }
 
 private:

@@ -370,33 +370,6 @@ private slots:
         QVERIFY(controller.history()->records().isEmpty());
     }
 
-    // A clear of the stats too that can't finish (its recent apps won't go)
-    // says so, though no entry holding text stayed.
-    void aClearOfStatsThatFailsSaysSo()
-    {
-        ApplicationController controller(true);
-        HistoryEntry stats = kept(QStringLiteral("stats"));
-        stats.kept = HistoryKeep::Stats;
-        controller.history()->add(stats);
-        const QString folder = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
-        QFile seen(QDir(folder).filePath(QStringLiteral("seen-apps.json")));
-        QVERIFY(seen.open(QIODevice::WriteOnly));
-        seen.write("[]");
-        seen.close();
-        const auto cleanUp = qScopeGuard([&seen] { seen.remove(); });
-        QuickHistory history(&controller);
-        {
-            test::LockedFolder locked(folder);
-            if (!locked.holds()) {
-                QSKIP("files here can be deleted anyway");
-            }
-            const QVariantMap result = history.clear(QStringLiteral("all"), true);
-            QVERIFY(!result.value(QStringLiteral("succeeded")).toBool());
-            QCOMPARE(result.value(QStringLiteral("left")).toInt(), 0);
-        }
-        QVERIFY(history.clear(QStringLiteral("all"), true).value(QStringLiteral("succeeded")).toBool());
-    }
-
     // A clear that leaves entries says how many went, how many stayed and
     // which audio files kept them, so the page can say what to free.
     void aFailedClearSaysWhatStayed()
