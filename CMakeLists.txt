@@ -90,8 +90,9 @@ endif()
 option(SPEECHER_STRICT_WARNINGS "Treat warnings in Speecher's own code as errors" ON)
 if(MSVC)
   # Match GCC/Clang's -Wall -Wextra set: MSVC /W4 enables declaration-shadowing
-  # warnings (C4456-C4459) that -Wall -Wextra does not.
-  set(_speecher_warnings /W4 /wd4456 /wd4457 /wd4458 /wd4459)
+  # warnings (C4456-C4459) that -Wall -Wextra does not, and Qt 6.10's
+  # qmetatype.h/qvariant.h templates emit C4702 (unreachable code) under /O2.
+  set(_speecher_warnings /W4 /wd4456 /wd4457 /wd4458 /wd4459 /wd4702)
   set(_speecher_werror /WX)
 else()
   set(_speecher_warnings -Wall -Wextra)
