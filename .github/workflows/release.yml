@@ -79,6 +79,27 @@ jobs:
               - 'THIRD_PARTY_NOTICES.md'
               - '.github/workflows/release.yml'
 
+  # Repo lints (proved by their self-test) and the TLA+ models in formal/. The
+  # build jobs compile with SPEECHER_STRICT_WARNINGS, which is on by default.
+  check:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.result != 'failure' && needs.changes.outputs.desktop != 'false' && github.event_name != 'workflow_dispatch' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # formal-sync-commit diffs covered files against older commits.
+          fetch-depth: 0
+
+      - name: Repo lints
+        run: python3 scripts/check_repo.py
+
+      - name: Repo lint self-test
+        run: python3 scripts/check_repo.py --self-test
+
+      - name: TLA+ models
+        run: ./formal/verify.sh
+
   linux:
     needs: changes
     if: ${{ !cancelled() && needs.changes.result != 'failure' && needs.changes.outputs.desktop != 'false' && github.event_name != 'workflow_dispatch' }}
@@ -653,9 +674,10 @@ jobs:
 
   publish:
     # `changes` is skipped on pushes, and a skipped job anywhere upstream skips a job
-    # left on the default success() check, so name the three results explicitly.
+    # left on the default success() check, so name each result explicitly.
     if: >-
       !cancelled()
+      && needs.check.result == 'success'
       && needs.linux.result == 'success'
       && needs.macos.result == 'success'
       && needs.windows.result == 'success'
@@ -665,6 +687,7 @@ jobs:
       group: release-publish-${{ github.repository }}
       cancel-in-progress: false
     needs:
+      - check
       - linux
       - macos
       - windows
