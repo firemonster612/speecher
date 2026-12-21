@@ -12,7 +12,15 @@ set(SPEECHER_TEST_SUITES
   dictation_plan
   settings
   provider_registry
-  platform_composition
+  app_startup
+  app_windows
+  capture_start
+  command_line
+  correction_learning
+  global_shortcuts
+  ipc_commands
+  mac_media_controller
+  update_restart
   tray
   quick_settings
   quick_appearance
@@ -41,7 +49,10 @@ set(SPEECHER_TEST_SUITES
   insights
   history_store
   history_import
-  provider_auth
+  claude_credentials
+  cliproxy_credentials
+  openai_auth
+  provider_sign_in
   claude_voice
   codex_dictation
   audio_pcm_converter
@@ -52,13 +63,22 @@ set(SPEECHER_TEST_SUITES
   custom_endpoints
   cloud_speech
   file_transcription
+  file_transcription_fallbacks
+  transcribe_queue
+  headless_transcribe
+  subtitles
+  recording_session
+  recording_files
   gpt_live
 )
 if(SPEECHER_WITH_QUICK_CLEANUP)
   list(APPEND SPEECHER_TEST_SUITES quick_cleanup)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  list(APPEND SPEECHER_TEST_SUITES keywatch helper_install)
+  list(APPEND SPEECHER_TEST_SUITES keywatch helper_install desktop_integration quick_shortcuts)
+endif()
+if(NOT APPLE)
+  list(APPEND SPEECHER_TEST_SUITES completions log_file)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET Qt6::GuiPrivate)
   list(APPEND SPEECHER_TEST_SUITES paste_again)
@@ -155,7 +175,8 @@ if(APPLE OR WIN32)
   # A dictation through the real platform takes Escape and Enter, and
   # Windows' own suite more keys, as hot keys only one process at a time
   # can hold. Linux tests reach no shortcut service.
-  set(SPEECHER_HOT_KEY_SUITES platform_composition quick_dictation quick_pages quick_updates)
+  set(SPEECHER_HOT_KEY_SUITES capture_start global_shortcuts ipc_commands update_restart
+    quick_dictation quick_pages quick_updates)
   if(WIN32)
     list(APPEND SPEECHER_HOT_KEY_SUITES win_platform)
   endif()

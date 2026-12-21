@@ -15,9 +15,6 @@
     "tests/test_custom_endpoints.cpp": 1,
     "tests/test_delivery.cpp": 1,
     "tests/test_dictation_session_lifecycle.cpp": 1,
-    "tests/test_file_transcription.cpp": 1,
-    "tests/test_platform_composition.cpp": 1,
-    "tests/test_provider_auth.cpp": 1,
     "tests/test_refiners.cpp": 1
   }
 }
