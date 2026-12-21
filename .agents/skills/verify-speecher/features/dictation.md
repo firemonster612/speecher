@@ -1,0 +1,70 @@
+# Dictation
+
+The user presses a shortcut, clicks the tray or runs a command. A popup at the bottom of the screen shows the live transcript, a waveform, a timer, Pause and Cancel while they speak. When they stop, Speecher refines the text and pastes it into the app that had focus, and the last transcript stays available.
+
+## Sub-features
+
+- `toggle`: start or stop with one action.
+- `start-stop`: explicit start, then stop.
+- `cancel`: throw away the dictation in progress.
+- `status`: current state, once, as JSON, or watched.
+- `last`: read back the last transcript.
+- `popup`: the overlay with the live preview, timer, pause and cancel.
+- `paste`: delivery into the focused app.
+- `tray`: Start dictation / Stop dictation in the tray menu.
+- `shortcut`: the global toggle shortcut.
+
+## How to get to it (user POV)
+
+- Set the global shortcut in the setup assistant or Settings → Shortcuts. The same dialog holds Popup, Audio and Pasting. Choose speech services on Models and cleanup preferences on Writing.
+- Tray menu: Start dictation, which reads Stop dictation while listening.
+- CLI: `speecher toggle`, `start`, `stop`, `cancel`, `status`, `last`.
+- `speecher --start-listening` at launch.
+
+## Driving it
+
+Needs the stub, so Linux and macOS only. On Windows a release build has no provider until someone signs in.
+
+### CLI (Linux offscreen, Linux desktop, macOS)
+
+Preconditions: baseline.
+
+| Action | Command | Proof |
+| --- | --- | --- |
+| Start | `$S cli toggle` (or `start`) | prints `starting`; `$S cli status` prints `listening` |
+| Stop | `$S cli toggle` (or `stop`), then poll `$S cli status` until `idle` | `stopping`, then `idle` in about 5 s offscreen, about 10 s on an Intel macOS VM |
+| Read back | `$S cli last` | `The quick brown fox jumps over the lazy dog and keeps going.`, exit 0 |
+| Check [History](history.md) | `$S cli history --kind dictation --limit 1 --json` | The text matches `last`. Expect `copied` offscreen or `delivered` after a successful paste. |
+| Cancel | `$S cli start; sleep 0.6; $S cli cancel` | `$S cli status` prints `idle`; `last` is unchanged |
+| JSON status | `$S cli status --json` | `{"recording":false,"state":"idle"}` |
+| Log | `$S log \| grep -E 'state changed\|deliverFinal'` | `starting`, `listening`, `stopping`, `refining`, `delivering`, `idle`, and `deliverFinal length= 60` |
+
+### Popup and paste (Linux desktop)
+
+Preconditions: desktop baseline launched with `up --daemon` (no main window to cover the target), then `$S target`. The `Paste target` window has focus.
+
+| Action | Command | Proof |
+| --- | --- | --- |
+| Focus the target | click the center of the `Paste target` window | it is the active window |
+| Start | `$S cli toggle`, wait 1.5 s, take a screenshot | the popup under the target shows `going`, a waveform and a running timer |
+| Stop | `$S cli toggle`, poll `$S cli status` until `idle` | the AT-SPI tree of the target shows `Paste target text` holding `"The quick brown fox jumps over the lazy dog and keeps going."`; `$S log` has `target captured app=qml role=text` and `deliverFinal length= 60` |
+
+### Tray and shortcut (Linux desktop)
+
+Use a fresh screenshot to locate the tray menu on the current desktop.
+
+| Action | Command | Proof |
+| --- | --- | --- |
+| Tray start | right-click the microphone icon in the panel, screenshot, click the `Start dictation` row by pixel | `$S cli status` prints `listening`; the menu then reads `Stop dictation` |
+| Tray stop | right-click again, click the same row | status passes `refining` and ends `idle` |
+| Shortcut | launch with `SPE_INI=$'[shortcuts]\ntoggleDictation=Meta+Alt+D'`, focus the target, press Super+Alt+D, wait, press again | `listening` after the first press, the sentence in the target after the second |
+
+## Gotchas
+
+- `deliverFinal` means delivery started. Confirm a paste in the focused field and check History for `delivered`. With no target, the offscreen run reports `copied`.
+- `target captured app=plasmashell` means the click missed the target, and nothing pastes.
+- The tray menu isn't in the accessibility tree. Its rows sit just above the icon; screenshot before clicking.
+- There is no global shortcut by default; the setup assistant normally asks for one. Seed it with `SPE_INI`.
+- The stub refiner ignores the text before the cursor, so a second dictation into the same field joins without a space (`going.The quick`). That is the stub, not a spacing bug.
+- `speecher listen` runs in the CLI process and never ends on its own with the stub's silent audio. Use `timeout -s INT --preserve-status 3 $S cli listen`.
+- `--format`, `--profile` and `--language` work only with `toggle` and `start`.
