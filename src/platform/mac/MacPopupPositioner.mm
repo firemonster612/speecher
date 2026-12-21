@@ -37,6 +37,10 @@ void harden(QWindow *handle)
     // Qt hides tool windows while their app is inactive, and Speecher is
     // never the active app while someone dictates into another.
     window.hidesOnDeactivate = NO;
+    // Hide (including Hide Others) is separate from deactivation. It can
+    // order the panel out while QWindow still considers it visible, so a
+    // subsequent show() does nothing. Only the settings window should hide.
+    window.canHide = NO;
     window.level = NSStatusWindowLevel;
     // Qt tool windows arrive with MoveToActiveSpace, which AppKit rejects in
     // combination with CanJoinAllSpaces — clear it before joining all spaces.
@@ -150,6 +154,37 @@ void MacPopupPositioner::positionBottomCenter(PopupSurface &surface)
     rereadScreensIfOneIsGone();
 #endif
     FallbackPopupPositioner::positionBottomCenter(surface);
+    if (QGuiApplication::platformName() != QLatin1String("cocoa")) {
+        return;
+    }
+
+    // Placement runs just before show(), including when Qt thinks the popup
+    // is already up. Check the actual panel after Qt has ordered it in.
+    QWindow *handle = surface.nativeWindow();
+    if (!handle) {
+        return;
+    }
+    QMetaObject::invokeMethod(handle, [handle] {
+        if (!handle->isVisible() || !handle->handle()) {
+            return;
+        }
+        NSView *view = reinterpret_cast<NSView *>(handle->winId());
+        NSWindow *window = view.window;
+        if (!window || (window.visible && window.onActiveSpace
+                        && (window.collectionBehavior & NSWindowCollectionBehaviorCanJoinAllSpaces))) {
+            return;
+        }
+        qWarning() << "Restoring the dictation popup: visible" << bool(window.visible)
+                   << "on active Space" << bool(window.onActiveSpace)
+                   << "collection behavior" << window.collectionBehavior;
+        // Rejoin even if AppKit still reports CanJoinAllSpaces. Ordering
+        // front without making the panel key keeps the target app focused.
+        if (!window.onActiveSpace) {
+            window.collectionBehavior &= ~NSWindowCollectionBehaviorCanJoinAllSpaces;
+        }
+        harden(handle);
+        [window orderFrontRegardless];
+    }, Qt::QueuedConnection);
 }
 
 } // namespace speecher
