@@ -34,8 +34,8 @@ int main(int argc, char **argv)
 #ifdef SPEECHER_WITH_WAYLAND
     // Exercise the background Wayland clipboard path without Qt's offscreen
     // clipboard taking precedence over the command-line clipboard helpers.
-    if (argc > 1 && QByteArray(argv[1]) == "--t4-wayland") {
-        return testSuites().value("delivery")(argc - 1, argv + 1);
+    if (argc > 2 && QByteArray(argv[1]) == "--t4-wayland") {
+        return testSuites().value(argv[2])(argc - 2, argv + 2);
     }
 #endif
     const QByteArray suite = argc > 2 && QByteArray(argv[1]) == "--suite" ? argv[2] : "";

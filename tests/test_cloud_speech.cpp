@@ -52,11 +52,6 @@ void dictate(SpeechTranscriber &transcriber, const SpeechSettings &speech, quint
     transcriber.finishInput(attempt);
 }
 
-QByteArray headersOf(const QByteArray &request)
-{
-    return request.left(request.indexOf("\r\n\r\n")).toLower();
-}
-
 QByteArray bodyOf(const QByteArray &request)
 {
     return request.mid(request.indexOf("\r\n\r\n") + 4);

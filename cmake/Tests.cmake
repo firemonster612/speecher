@@ -40,10 +40,23 @@ set(SPEECHER_TEST_SUITES
   platform_live
   single_instance_ipc
   delivery
+  delivery_clipboard
+  transcript_pipeline
+  screenshot_image
+  dictation_presentation
+  preparation_runner
   dictation_session_lifecycle
+  dictation_session_pause
+  dictation_session_history
+  dictation_session_ending
   dictation_session_refinement
   dictation_session_fallbacks
-  refiners
+  refinement_prompt
+  streaming_refinement
+  screen_learning
+  openai_refiner
+  anthropic_refiner
+  refiner_auth
   vocabulary
   phone_transfer
   insights
@@ -60,7 +73,12 @@ set(SPEECHER_TEST_SUITES
   insertion_baseline
   echo_canceller
   local_models
-  custom_endpoints
+  speech_endpoint
+  refinement_endpoint
+  local_runner
+  endpoint_settings
+  secret_store
+  secret_removal
   cloud_speech
   file_transcription
   file_transcription_fallbacks
@@ -75,7 +93,7 @@ if(SPEECHER_WITH_QUICK_CLEANUP)
   list(APPEND SPEECHER_TEST_SUITES quick_cleanup)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  list(APPEND SPEECHER_TEST_SUITES keywatch helper_install desktop_integration quick_shortcuts)
+  list(APPEND SPEECHER_TEST_SUITES keywatch helper_install ydotool desktop_integration quick_shortcuts)
 endif()
 if(NOT APPLE)
   list(APPEND SPEECHER_TEST_SUITES completions log_file)
@@ -84,7 +102,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET Qt6::GuiPrivate)
   list(APPEND SPEECHER_TEST_SUITES paste_again)
 endif()
 if(UNIX)
-  list(APPEND SPEECHER_TEST_SUITES update_controller)
+  list(APPEND SPEECHER_TEST_SUITES update_controller chatgpt_plan)
 endif()
 if(WIN32)
   list(APPEND SPEECHER_TEST_SUITES win_platform)
@@ -168,9 +186,9 @@ endif()
 # The live checks play through the sound server and switch its default
 # output, and use the session's clipboard and accessibility bus.
 set_tests_properties(speecher_platform_live PROPERTIES RUN_SERIAL TRUE)
-# A timing check that needs the computer to itself: custom_endpoints'
+# A timing check that needs the computer to itself: speech_endpoint's
 # 300 ms inactivity limit fed every 150 ms.
-set_tests_properties(speecher_custom_endpoints PROPERTIES RUN_SERIAL TRUE)
+set_tests_properties(speecher_speech_endpoint PROPERTIES RUN_SERIAL TRUE)
 if(APPLE OR WIN32)
   # A dictation through the real platform takes Escape and Enter, and
   # Windows' own suite more keys, as hot keys only one process at a time

@@ -1083,6 +1083,121 @@ private slots:
                  EditRefusal::Incomplete);
         QCOMPARE(editAppType(settings, QStringLiteral("unknown"), [](AppTypeSettings &) {}), EditRefusal::Missing);
     }
+
+    void aiCodingProcessesAreRecognizedByNameOrCommandLine()
+    {
+        QVERIFY(isAiCodingProcess(QStringLiteral("claude"), {}));
+        QVERIFY(isAiCodingProcess(QStringLiteral("MainThread"), {QStringLiteral("/home/me/.local/bin/droid")}));
+        QVERIFY(isAiCodingProcess(QStringLiteral("node"),
+                                  {QStringLiteral("node"),
+                                   QStringLiteral("/usr/lib/node_modules/@openai/codex/bin/codex.js")}));
+        QVERIFY(!isAiCodingProcess(QStringLiteral("zsh"), {QStringLiteral("-zsh")}));
+
+        // A terminal outside accessibility, known only by its window.
+        Target terminal;
+        terminal.windowTitle = QStringLiteral("Claude Code — ~/project");
+        QVERIFY(terminalTitleNamesAiCodingTool(terminal));
+        terminal.windowTitle = QStringLiteral("zsh — ~/project");
+        QVERIFY(!terminalTitleNamesAiCodingTool(terminal));
+    }
+
+    // Each stored delivery choice turns off the steps it never used.
+    void deliveryStepsMigrateFromTheStoredMethod_data()
+    {
+        QTest::addColumn<QString>("method");
+        QTest::addColumn<QString>("globalRule");
+        QTest::addColumn<bool>("restore");
+        QTest::addColumn<QString>("route");
+        QTest::newRow("automatic") << "automatic" << "standard_paste" << false << "insert press keep";
+        QTest::newRow("automatic, restoring") << "automatic" << "standard_paste" << true << "insert press";
+        QTest::newRow("virtual keyboard only") << "ydotool" << "standard_paste" << false << "press keep";
+        QTest::newRow("macOS keys only") << "mac-paste" << "standard_paste" << true << "press";
+        QTest::newRow("direct insertion") << "direct_insert" << "standard_paste" << false << "insert keep";
+        QTest::newRow("wl-copy") << "wl-copy" << "standard_paste" << true << "keep";
+        QTest::newRow("direct insertion rule") << "automatic" << "direct_insert" << false << "insert keep";
+        QTest::newRow("clipboard only rule") << "automatic" << "clipboard_only" << true << "keep";
+        QTest::newRow("global rule off") << "automatic" << "off" << false << "keep";
+        QTest::newRow("only the restore switch") << "" << "standard_paste" << true << "insert press";
+        // A list without a global rule copied only.
+        QTest::newRow("no global rule") << "automatic" << "" << false << "keep";
+    }
+
+    void deliveryStepsMigrateFromTheStoredMethod()
+    {
+        QFETCH(QString, method);
+        QFETCH(QString, globalRule);
+        QFETCH(bool, restore);
+        QFETCH(QString, route);
+        using Scope = LegacyPasteRule::Scope;
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QSettings stored(dir.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+        if (!method.isEmpty()) {
+            stored.setValue(QStringLiteral("output/method"), method);
+        }
+        stored.setValue(QStringLiteral("output/restoreClipboardAfterTyping"), restore);
+        QList<LegacyPasteRule> rules{
+            {Scope::Category, QStringLiteral("terminal"), PasteMethod::TerminalPaste, true},
+            {Scope::Application, QStringLiteral("org.kde.kate"), PasteMethod::TerminalPaste, true},
+        };
+        if (!globalRule.isEmpty()) {
+            rules.append({Scope::Global, QString(), globalRule == u"off" ? PasteMethod::StandardPaste : globalRule,
+                          globalRule != u"off"});
+        }
+        storeLegacyPasteRules(stored, rules);
+        const QVariant storedRules = stored.value(SettingsKeys::PasteRules);
+
+        migrateDeliverySteps(stored);
+
+        const DeliverySteps steps{stored.value(QStringLiteral("output/insertThroughAccessibility")).toBool(),
+                                  stored.value(QStringLiteral("output/pressPasteKeys")).toBool(),
+                                  stored.value(QStringLiteral("output/keepOnClipboard")).toBool()};
+        QCOMPARE(DeliveryPlan{steps}.route().join(u' '), route);
+        QVERIFY(!stored.contains(QStringLiteral("output/method")));
+        QVERIFY(!stored.contains(QStringLiteral("output/restoreClipboardAfterTyping")));
+        // The rules stay as they were, for a downgrade.
+        QCOMPARE(stored.value(SettingsKeys::PasteRules), storedRules);
+
+        // Once migrated, it leaves the steps alone.
+        stored.setValue(QStringLiteral("output/pressPasteKeys"), !steps.press);
+        migrateDeliverySteps(stored);
+        QCOMPARE(stored.value(QStringLiteral("output/pressPasteKeys")).toBool(), !steps.press);
+    }
+
+    // A global Terminal paste rule becomes one for every app type that had
+    // none of its own, where terminals' keys differ; on macOS it is Standard
+    // paste, which is no rule.
+    void deliveryStepsMigrateAGlobalTerminalRule()
+    {
+        using Scope = LegacyPasteRule::Scope;
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QSettings stored(dir.filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
+        stored.setValue(QStringLiteral("output/restoreClipboardAfterTyping"), false);
+        storeLegacyPasteRules(stored, {
+            {Scope::Category, QStringLiteral("browser"), PasteMethod::ClipboardOnly, true},
+            {Scope::Category, QStringLiteral("email"), PasteMethod::DirectInsert, false},
+            {Scope::Global, QString(), PasteMethod::TerminalPaste, true},
+        });
+
+        migrateApps(stored);
+        migrateDeliverySteps(stored);
+
+        const DeliverySteps steps{stored.value(QStringLiteral("output/insertThroughAccessibility")).toBool(),
+                                  stored.value(QStringLiteral("output/pressPasteKeys")).toBool(),
+                                  stored.value(QStringLiteral("output/keepOnClipboard")).toBool()};
+        QCOMPARE(steps, DeliverySteps{});
+        // As the App Types' paste keys.
+        const AppsSettings apps = AppsSettingsCodec::load(stored);
+        for (const AppCategory category : {AppCategory::General, AppCategory::Email, AppCategory::Office,
+                                           AppCategory::CodeEditor, AppCategory::AiCoding}) {
+            QCOMPARE(appTypeSettings(apps, category).pasting,
+                     (shiftKeysDiffer ? PastingChoice{std::nullopt, PasteKeyCombo::WithShift} : PastingChoice{}));
+        }
+        // The browsers' own rule stays, as Keep alone.
+        QCOMPARE(appTypeSettings(apps, AppCategory::Browser).pasting,
+                 (PastingChoice{DeliverySteps{.insert = false, .press = false, .keep = true}, std::nullopt}));
+    }
 };
 
 SPEECHER_TEST_SUITE(apps, AppsTests)
