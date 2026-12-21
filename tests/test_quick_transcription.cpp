@@ -345,10 +345,6 @@ private:
     QTemporaryDir m_dir;
 };
 
-int runQuickTranscriptionTests(int argc, char **argv)
-{
-    QuickTranscriptionTests suite;
-    return runTestSuite(&suite, argc, argv);
-}
+SPEECHER_TEST_SUITE(quick_transcription, QuickTranscriptionTests)
 
 #include "test_quick_transcription.moc"

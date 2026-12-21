@@ -589,10 +589,6 @@ private slots:
     }
 };
 
-int runDictationPlanTests(int argc, char **argv)
-{
-    DictationPlanTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(dictation_plan, DictationPlanTests)
 
 #include "test_dictation_plan.moc"

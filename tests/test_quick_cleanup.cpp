@@ -116,10 +116,6 @@ private slots:
 
 } // namespace
 
-int runQuickCleanupTests(int argc, char **argv)
-{
-    QuickCleanupTests tests;
-    return QTest::qExec(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(quick_cleanup, QuickCleanupTests)
 
 #include "test_quick_cleanup.moc"

@@ -1085,10 +1085,6 @@ private slots:
     }
 };
 
-int runAppsTests(int argc, char **argv)
-{
-    AppsTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(apps, AppsTests)
 
 #include "test_apps.moc"

@@ -799,10 +799,6 @@ private slots:
     }
 };
 
-int runWinPlatformTests(int argc, char **argv)
-{
-    WinPlatformTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(win_platform, WinPlatformTests)
 
 #include "test_win_platform.moc"

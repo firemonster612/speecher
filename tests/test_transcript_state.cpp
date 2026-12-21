@@ -57,10 +57,6 @@ private slots:
     }
 };
 
-int runTranscriptStateTests(int argc, char **argv)
-{
-    TranscriptStateTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(transcript_state, TranscriptStateTests)
 
 #include "test_transcript_state.moc"

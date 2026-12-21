@@ -1214,10 +1214,6 @@ private slots:
     }
 };
 
-int runUpdateControllerTests(int argc, char **argv)
-{
-    UpdateControllerTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(update_controller, UpdateControllerTests)
 
 #include "test_update_controller.moc"

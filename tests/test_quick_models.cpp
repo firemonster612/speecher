@@ -778,10 +778,6 @@ private:
     QTemporaryDir m_home;
 };
 
-int runQuickModelsTests(int argc, char **argv)
-{
-    QuickModelsTests suite;
-    return runTestSuite(&suite, argc, argv);
-}
+SPEECHER_TEST_SUITE(quick_models, QuickModelsTests)
 
 #include "test_quick_models.moc"

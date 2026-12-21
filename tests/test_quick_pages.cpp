@@ -1493,10 +1493,6 @@ private:
     }
 };
 
-int runQuickPagesTests(int argc, char **argv)
-{
-    QuickPagesTests suite;
-    return runTestSuite(&suite, argc, argv);
-}
+SPEECHER_TEST_SUITE(quick_pages, QuickPagesTests)
 
 #include "test_quick_pages.moc"

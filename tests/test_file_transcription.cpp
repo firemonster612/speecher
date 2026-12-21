@@ -3836,10 +3836,6 @@ private:
 
 } // namespace
 
-int runFileTranscriptionTests(int argc, char **argv)
-{
-    FileTranscriptionTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(file_transcription, FileTranscriptionTests)
 
 #include "test_file_transcription.moc"

@@ -217,8 +217,4 @@ private slots:
 
 #include "test_helper_install.moc"
 
-int runHelperInstallTests(int argc, char **argv)
-{
-    HelperInstallTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(helper_install, HelperInstallTests)

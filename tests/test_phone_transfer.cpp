@@ -284,10 +284,6 @@ private slots:
     }
 };
 
-int runPhoneTransferTests(int argc, char **argv)
-{
-    PhoneTransferTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(phone_transfer, PhoneTransferTests)
 
 #include "test_phone_transfer.moc"

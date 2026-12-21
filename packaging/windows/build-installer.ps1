@@ -56,7 +56,7 @@ if (Test-Path $QuickCleanupNotices) {
     Copy-Item $QuickCleanupNotices $AppDir
 }
 # The licenses of the fonts the UI carries in speecher.exe, as
-# SPEECHER_QUICK_FONT_LICENSES in CMakeLists.txt names them.
+# SPEECHER_QUICK_FONT_LICENSES in cmake/Program.cmake names them.
 Copy-Item (Join-Path $RootDir "src\frontend\quick\assets\fonts\LICENSE-AtkinsonHyperlegibleNext.txt") $AppDir
 Copy-Item (Join-Path $RootDir "src\frontend\quick\assets\icons\LICENSE-Lucide.txt") $AppDir
 

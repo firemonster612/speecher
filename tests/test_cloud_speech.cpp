@@ -1131,10 +1131,6 @@ private slots:
     }
 };
 
-int runCloudSpeechTests(int argc, char **argv)
-{
-    CloudSpeechTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(cloud_speech, CloudSpeechTests)
 
 #include "test_cloud_speech.moc"

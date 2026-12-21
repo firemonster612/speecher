@@ -2411,10 +2411,6 @@ for line in sys.stdin:
 #endif
 };
 
-int runRefinersTests(int argc, char **argv)
-{
-    RefinersTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(refiners, RefinersTests)
 
 #include "test_refiners.moc"

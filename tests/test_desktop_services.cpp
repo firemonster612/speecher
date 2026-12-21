@@ -449,10 +449,6 @@ private slots:
 
 } // namespace
 
-int runDesktopServicesTests(int argc, char **argv)
-{
-    DesktopServicesTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(desktop_services, DesktopServicesTests)
 
 #include "test_desktop_services.moc"

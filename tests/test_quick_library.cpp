@@ -495,10 +495,6 @@ private slots:
     }
 };
 
-int runQuickLibraryTests(int argc, char **argv)
-{
-    QuickLibraryTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(quick_library, QuickLibraryTests)
 
 #include "test_quick_library.moc"

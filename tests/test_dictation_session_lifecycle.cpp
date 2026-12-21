@@ -2121,10 +2121,6 @@ private slots:
     }
 };
 
-int runDictationSessionLifecycleTests(int argc, char **argv)
-{
-    DictationSessionLifecycleTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(dictation_session_lifecycle, DictationSessionLifecycleTests)
 
 #include "test_dictation_session_lifecycle.moc"

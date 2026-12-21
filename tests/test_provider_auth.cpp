@@ -1690,10 +1690,6 @@ echo '{"loggedIn":true}'
 
 };
 
-int runProviderAuthTests(int argc, char **argv)
-{
-    ProviderAuthTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(provider_auth, ProviderAuthTests)
 
 #include "test_provider_auth.moc"

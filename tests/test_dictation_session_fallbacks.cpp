@@ -1397,10 +1397,6 @@ private slots:
     }
 };
 
-int runDictationSessionFallbacksTests(int argc, char **argv)
-{
-    DictationSessionFallbacksTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(dictation_session_fallbacks, DictationSessionFallbacksTests)
 
 #include "test_dictation_session_fallbacks.moc"

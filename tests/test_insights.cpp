@@ -452,10 +452,6 @@ private slots:
     }
 };
 
-int runInsightsTests(int argc, char **argv)
-{
-    InsightsTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(insights, InsightsTests)
 
 #include "test_insights.moc"

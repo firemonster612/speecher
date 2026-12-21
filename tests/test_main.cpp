@@ -35,10 +35,18 @@ int main(int argc, char **argv)
     // Exercise the background Wayland clipboard path without Qt's offscreen
     // clipboard taking precedence over the command-line clipboard helpers.
     if (argc > 1 && QByteArray(argv[1]) == "--t4-wayland") {
-        setTestArguments(argc - 1, argv + 1);
-        return runDeliveryTests(argc - 1, argv + 1);
+        return testSuites().value("delivery")(argc - 1, argv + 1);
     }
 #endif
+    const QByteArray suite = argc > 2 && QByteArray(argv[1]) == "--suite" ? argv[2] : "";
+    const auto run = testSuites().value(suite);
+    if (!run) {
+        qCritical() << "Usage: speecher_tests --suite <name> [QTest arguments]. Suites:" << testSuites().keys();
+        return 1;
+    }
+    argv[2] = argv[0];
+    argc -= 2;
+    argv += 2;
     // Default settings list Quick cleanup as a backup; no suite downloads it
     // from GitHub unless it asks to.
     qputenv("SPEECHER_TEST_NO_QUICK_CLEANUP_DOWNLOAD", "1");
@@ -119,119 +127,17 @@ int main(int argc, char **argv)
         return 1;
     }
 #endif
-    QString selectedSuite;
-    for (int i = 1; i < argc; ++i) {
-        if (QByteArray(argv[i]) == "--suite" && i + 1 < argc) {
-            selectedSuite = QString::fromLocal8Bit(argv[i + 1]);
-            for (int j = i; j + 2 <= argc; ++j) argv[j] = argv[j + 2];
-            argc -= 2;
-            break;
-        }
-    }
     // Test mode gives every test process one data, cache and config root
     // (~/.qttest, or qttest under AppData). A folder of its own under it lets
     // suites run in parallel without sharing models, Insights logs or caches.
-    if (!selectedSuite.isEmpty()) {
-        QCoreApplication::setApplicationName(QCoreApplication::applicationName() + QLatin1Char('-') + selectedSuite);
-    }
-    setTestArguments(argc, argv);
-
-    if (qEnvironmentVariable("SPEECHER_TEST_ONLY_PLATFORM_LIVE") == QStringLiteral("1")) {
-        return runPlatformLiveTests(argc, argv);
-    }
-#ifdef Q_OS_WIN
-    if (qEnvironmentVariable("SPEECHER_TEST_ONLY_WIN_PLATFORM") == QStringLiteral("1")) {
-        return runWinPlatformTests(argc, argv);
-    }
-#endif
-
-    int result = 0;
-    bool matched = selectedSuite.isEmpty();
-    const auto selected = [&](const char *name) {
-        if (!selectedSuite.isEmpty() && selectedSuite != QLatin1String(name)) return false;
-        matched = true;
-        return true;
-    };
-    if (selected("transcript_state")) result |= runTranscriptStateTests(argc, argv);
-    if (selected("bindings")) result |= runBindingsTests(argc, argv);
-    if (selected("apps")) result |= runAppsTests(argc, argv);
-    if (selected("dictation_plan")) result |= runDictationPlanTests(argc, argv);
-    if (selected("settings")) result |= runSettingsTests(argc, argv);
-    if (selected("provider_registry")) result |= runProviderRegistryTests(argc, argv);
-    if (selected("platform_composition")) result |= runPlatformCompositionTests(argc, argv);
-    if (selected("tray")) result |= runTrayTests(argc, argv);
-    if (selected("quick_settings")) result |= runQuickSettingsTests(argc, argv);
-    if (selected("quick_appearance")) result |= runQuickAppearanceTests(argc, argv);
-    if (selected("quick_dictation")) result |= runQuickDictationTests(argc, argv);
-    if (selected("quick_updates")) result |= runQuickUpdatesTests(argc, argv);
-    if (selected("quick_transcription")) result |= runQuickTranscriptionTests(argc, argv);
-    if (selected("quick_system")) result |= runQuickSystemTests(argc, argv);
-    if (selected("quick_apps")) result |= runQuickAppsTests(argc, argv);
-    if (selected("quick_models")) result |= runQuickModelsTests(argc, argv);
-    if (selected("quick_insights")) result |= runQuickInsightsTests(argc, argv);
-    if (selected("quick_history")) result |= runQuickHistoryTests(argc, argv);
-    if (selected("quick_accounts")) result |= runQuickAccountsTests(argc, argv);
-    if (selected("quick_audio")) result |= runQuickAudioTests(argc, argv);
-    if (selected("quick_library")) result |= runQuickLibraryTests(argc, argv);
-    if (selected("quick_pages")) result |= runQuickPagesTests(argc, argv);
-    if (selected("migration")) result |= runMigrationTests(argc, argv);
-#ifdef Q_OS_LINUX
-    if (selected("keywatch")) result |= runKeywatchTests(argc, argv);
-    if (selected("helper_install")) result |= runHelperInstallTests(argc, argv);
-    // Only when named: the suite takes the desktop portal's name on whatever
-    // session bus it finds, which CTest makes a private one.
-    if (selectedSuite == QLatin1String("portal")) {
-        matched = true;
-        result |= runPortalTests(argc, argv);
-    }
-    // Only when named, for the same reason: it takes KWin's name.
-    if (selectedSuite == QLatin1String("desktop_services")) {
-        matched = true;
-        result |= runDesktopServicesTests(argc, argv);
-    }
-#endif
-    if (selected("platform_live")) result |= runPlatformLiveTests(argc, argv);
-    if (selected("single_instance_ipc")) result |= runSingleInstanceIpcTests(argc, argv);
-    if (selected("delivery")) result |= runDeliveryTests(argc, argv);
-    if (selected("dictation_session_lifecycle")) result |= runDictationSessionLifecycleTests(argc, argv);
-    if (selected("dictation_session_refinement")) result |= runDictationSessionRefinementTests(argc, argv);
-    if (selected("dictation_session_fallbacks")) result |= runDictationSessionFallbacksTests(argc, argv);
-    if (selected("refiners")) result |= runRefinersTests(argc, argv);
-#ifdef SPEECHER_WITH_QUICK_CLEANUP
-    if (selected("quick_cleanup")) result |= runQuickCleanupTests(argc, argv);
-#endif
-    if (selected("vocabulary")) result |= runVocabularyTests(argc, argv);
-    if (selected("phone_transfer")) result |= runPhoneTransferTests(argc, argv);
-    if (selected("insights")) result |= runInsightsTests(argc, argv);
-    if (selected("history_store")) result |= runHistoryStoreTests(argc, argv);
-    if (selected("history_import")) result |= runHistoryImportTests(argc, argv);
-    if (selected("provider_auth")) result |= runProviderAuthTests(argc, argv);
-    if (selected("claude_voice")) result |= runClaudeVoiceTests(argc, argv);
-    if (selected("codex_dictation")) result |= runCodexDictationTests(argc, argv);
-    if (selected("audio_pcm_converter")) result |= runAudioPcmConverterTests(argc, argv);
-    if (selected("silence_gate")) result |= runSilenceGateTests(argc, argv);
-    if (selected("insertion_baseline")) result |= runInsertionBaselineTests(argc, argv);
-    if (selected("echo_canceller")) result |= runEchoCancellerTests(argc, argv);
-    if (selected("local_models")) result |= runLocalModelsTests(argc, argv);
-    if (selected("custom_endpoints")) result |= runCustomEndpointsTests(argc, argv);
-    if (selected("cloud_speech")) result |= runCloudSpeechTests(argc, argv);
-    if (selected("file_transcription")) result |= runFileTranscriptionTests(argc, argv);
-    if (selected("gpt_live")) result |= runGptLiveTests(argc, argv);
-#ifdef Q_OS_UNIX
-    if (selected("update_controller")) result |= runUpdateControllerTests(argc, argv);
-#endif
-#ifdef Q_OS_MACOS
-    if (selected("mac_platform")) result |= runMacPlatformTests(argc, argv);
-#endif
-#ifdef Q_OS_WIN
-    if (selected("win_platform")) result |= runWinPlatformTests(argc, argv);
-#endif
-    if (!matched) qCritical() << "Unknown test suite:" << selectedSuite;
+    QCoreApplication::setApplicationName(QCoreApplication::applicationName() + QLatin1Char('-')
+                                         + QString::fromLatin1(suite));
+    int result = run(argc, argv);
 #ifdef Q_OS_LINUX
     if (const QStringList touched = canaries.touched(); !touched.isEmpty()) {
         qCritical() << "A test reached past CLAUDE_CONFIG_DIR or CODEX_HOME to HOME's sign-ins:" << touched;
         result = 1;
     }
 #endif
-    return matched ? result : 1;
+    return result;
 }

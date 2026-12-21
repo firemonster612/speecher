@@ -2562,10 +2562,6 @@ private:
     std::unique_ptr<FakeKeyring> m_keyring;
 };
 
-int runCustomEndpointsTests(int argc, char **argv)
-{
-    CustomEndpointsTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(custom_endpoints, CustomEndpointsTests)
 
 #include "test_custom_endpoints.moc"

@@ -382,10 +382,6 @@ private slots:
 
 } // namespace
 
-int runMacPlatformTests(int argc, char **argv)
-{
-    MacPlatformTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(mac_platform, MacPlatformTests)
 
 #include "test_mac_platform.moc"

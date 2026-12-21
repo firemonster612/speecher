@@ -715,10 +715,6 @@ private slots:
 #endif
 };
 
-int runQuickSystemTests(int argc, char **argv)
-{
-    QuickSystemTests suite;
-    return runTestSuite(&suite, argc, argv);
-}
+SPEECHER_TEST_SUITE(quick_system, QuickSystemTests)
 
 #include "test_quick_system.moc"

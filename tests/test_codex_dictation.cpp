@@ -910,10 +910,6 @@ private slots:
 #endif
 };
 
-int runCodexDictationTests(int argc, char **argv)
-{
-    CodexDictationTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(codex_dictation, CodexDictationTests)
 
 #include "test_codex_dictation.moc"

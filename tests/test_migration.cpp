@@ -927,10 +927,6 @@ private:
     }
 };
 
-int runMigrationTests(int argc, char **argv)
-{
-    MigrationTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(migration, MigrationTests)
 
 #include "test_migration.moc"

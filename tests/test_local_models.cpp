@@ -1414,10 +1414,6 @@ private slots:
 
 } // namespace
 
-int runLocalModelsTests(int argc, char **argv)
-{
-    LocalModelsTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(local_models, LocalModelsTests)
 
 #include "test_local_models.moc"

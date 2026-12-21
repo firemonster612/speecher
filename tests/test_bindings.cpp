@@ -182,10 +182,6 @@ private slots:
     }
 };
 
-int runBindingsTests(int argc, char **argv)
-{
-    BindingsTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(bindings, BindingsTests)
 
 #include "test_bindings.moc"

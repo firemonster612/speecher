@@ -778,10 +778,6 @@ private slots:
     }
 };
 
-int runGptLiveTests(int argc, char **argv)
-{
-    GptLiveTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(gpt_live, GptLiveTests)
 
 #include "test_gpt_live.moc"

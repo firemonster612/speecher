@@ -1453,10 +1453,6 @@ private slots:
     }
 };
 
-int runSettingsTests(int argc, char **argv)
-{
-    SettingsTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(settings, SettingsTests)
 
 #include "test_settings.moc"

@@ -4148,10 +4148,6 @@ private slots:
     }
 };
 
-int runPlatformCompositionTests(int argc, char **argv)
-{
-    PlatformCompositionTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(platform_composition, PlatformCompositionTests)
 
 #include "test_platform_composition.moc"

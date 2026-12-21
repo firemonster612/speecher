@@ -376,8 +376,4 @@ private slots:
 
 #include "test_keywatch.moc"
 
-int runKeywatchTests(int argc, char **argv)
-{
-    KeywatchTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(keywatch, KeywatchTests)

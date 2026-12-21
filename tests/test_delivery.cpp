@@ -2699,10 +2699,6 @@ fi
 #endif // SPEECHER_WITH_WAYLAND
 };
 
-int runDeliveryTests(int argc, char **argv)
-{
-    DeliveryTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(delivery, DeliveryTests)
 
 #include "test_delivery.moc"

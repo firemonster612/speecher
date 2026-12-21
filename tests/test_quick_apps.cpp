@@ -186,10 +186,6 @@ private slots:
     }
 };
 
-int runQuickAppsTests(int argc, char **argv)
-{
-    QuickAppsTests suite;
-    return runTestSuite(&suite, argc, argv);
-}
+SPEECHER_TEST_SUITE(quick_apps, QuickAppsTests)
 
 #include "test_quick_apps.moc"

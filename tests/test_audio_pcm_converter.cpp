@@ -258,10 +258,6 @@ private slots:
 
 } // namespace
 
-int runAudioPcmConverterTests(int argc, char **argv)
-{
-    AudioPcmConverterTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(audio_pcm_converter, AudioPcmConverterTests)
 
 #include "test_audio_pcm_converter.moc"
