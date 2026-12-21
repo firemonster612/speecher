@@ -18,7 +18,7 @@ function Invoke-AsUser([string]$Line, [switch]$NoWait) {
     $id = [guid]::NewGuid().ToString('N').Substring(0, 8)
     $script = "$Run\task-$id.cmd"
     $out = "$Run\task-$id.out"
-    Set-Content $script -Encoding ascii -Value "@echo off`r`nset SPEECHER_INSTANCE=$Name`r`n$Line > `"$out`" 2>&1`r`nexit /b %ERRORLEVEL%"
+    Set-Content $script -Encoding ascii -Value "@echo off`r`nset SPEECHER_INSTANCE=$Name`r`nset CLAUDE_CONFIG_DIR=$Run\claude`r`nset CODEX_HOME=$Run\codex`r`n$Line > `"$out`" 2>&1`r`nexit /b %ERRORLEVEL%"
     $task = "spe-$Name-$id"
     $action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c `"$script`""
     $principal = New-ScheduledTaskPrincipal -UserId $User -LogonType Interactive
@@ -31,6 +31,9 @@ function Invoke-AsUser([string]$Line, [switch]$NoWait) {
     Unregister-ScheduledTask $task -Confirm:$false
     if (Test-Path $out) { Get-Content $out }
 }
+
+# Whether the daemon answers. status can't tell: it prints idle when none runs.
+function Test-Answers { [bool](@(Invoke-AsUser "`"$App\speecher.com`" history --json --limit 1") -match '^\[') }
 
 function Get-AppPids { @(Get-Process speecher -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$App\speecher.exe" } | ForEach-Object Id) }
 
@@ -58,8 +61,7 @@ switch ($args[0]) {
         for ($i = 0; $i -lt 60; $i++) {
             Start-Sleep 1
             $new = @(Get-AppPids | Where-Object { $_ -notin $before })
-            # Not status, which prints idle when no Speecher runs.
-            if ($new -and (Invoke-AsUser "`"$App\speecher.com`" history --json --limit 1") -match '^\[') {
+            if ($new -and (Test-Answers)) {
                 Set-Content "$Run\pids" ($new -join ' ')
                 "spe-$Name ready (pid $($new -join ' '))"; exit 0
             }
@@ -73,6 +75,7 @@ switch ($args[0]) {
             if (-not $proc) { throw "FAIL: pid $id is gone" }
             "pid $id session $($proc.SessionId) $($proc.Path)"
         }
+        if (-not (Test-Answers)) { throw "FAIL: spe-$Name runs but does not answer" }
         Invoke-AsUser "`"$App\speecher.com`" --version"
         Invoke-AsUser "`"$App\speecher.com`" status"
         reg query "HKU\$((New-Object Security.Principal.NTAccount $User).Translate([Security.Principal.SecurityIdentifier]).Value)\Software\io.github.firemonster612\speecher-$Name\app" /v setupCompleted

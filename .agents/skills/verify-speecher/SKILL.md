@@ -40,7 +40,7 @@ $S doctor         # check the build, state and stub before driving
 
 `up` prints `spe-verify ready` once the daemon answers and, without `--daemon`, the main window has painted. It fails after 30 s and names the logs. It wipes `/tmp/spe-<name>` first, so every launch starts from the baseline.
 
-- The instance gets a throwaway `HOME`, or it would read your own `~/.claude` and `~/.codex` sign-ins.
+- The instance gets Claude and Codex homes of its own, on every platform, so it can't use your sign-ins. On Linux its `HOME` is a throwaway too.
 - `SPE_INI` adds seed settings: `SPE_INI=$'[ui]\ntheme=dark' $S up`. Keys are in `src/core/settings/SettingsKeys.h`.
 - The `e2e-stub` providers turn every dictation and file into `The quick brown fox jumps over the lazy dog and keeps going.`
 - Run two instances side by side with `SPE_NAME=b $S up`, and the same `SPE_NAME` on every later call.

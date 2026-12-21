@@ -86,7 +86,7 @@ SLEEP = re.compile(r"QThread::[mu]?sleep\b|\bsleep_(?:for|until)\b|(?<![\w:])usl
 BLOCKING_PROCESSES = ("src/app/CliClient.cpp", "src/setup/HelperCommands.h")
 SUPPRESSION = re.compile(r"\bQ_UNUSED\s*\(|diagnostic\s+ignored")
 NOLINT = re.compile(r"\bNOLINT\w*")
-SINGLE_SHOT = re.compile(r"\bQTimer::singleShot\(")
+SINGLE_SHOT = re.compile(r"\bQTimer::singleShot\s*\(")
 KEYRING_ENV = re.compile(r"SPEECHER_TEST_KEYRING_\w*")
 
 
@@ -163,8 +163,8 @@ def unstoppable_timers(root):
         code = strip_comments(text)
         for m in SINGLE_SHOT.finditer(code):
             delay, *rest = [arg for arg in arguments(code, m.end()) if not arg.startswith("Qt::")]
-            if delay != "0" and (len(rest) == 1 or rest[0] == "this"):
-                yield rel, code.count("\n", 0, m.start()) + 1, f"singleShot({delay}, ...) on {'this' if len(rest) > 1 else 'nothing'}"
+            if delay != "0" and (len(rest) == 1 or rest[0] in ("this", "nullptr")):
+                yield rel, code.count("\n", 0, m.start()) + 1, f"singleShot({delay}, ...) on {'this' if rest[0] == 'this' else 'nothing'}"
 
 
 MAX_LINES = {"src": 1000, "tests": 1500, "android": 1000, "cmake": 300, "scripts": 500}
@@ -191,7 +191,7 @@ def dead_files(root):
         includers[name].add(rel)
     words = defaultdict(set)
     for rel, text in code.items():
-        for word in set(re.findall(r"\w+", text)):
+        for word in set(re.findall(r"\w+", strip_comments(text))):
             words[word].add(rel)
     for rel in code:
         path = Path(rel)
@@ -336,12 +336,13 @@ CASES = [
     ("no-unstoppable-timer", {"src/core/Core.cpp": "void f() { QTimer::singleShot(ms(a, b),\n Qt::PreciseTimer, this, g); }\n"}, None),
     ("no-unstoppable-timer", {"src/core/Core.cpp": "void f() { QTimer::singleShot(5, [] {}); }\n"}, None),
     ("no-unstoppable-timer", {"src/core/Core.cpp": "void f() { QTimer::singleShot(5, doWork); }\n"}, None),
+    ("no-unstoppable-timer", {"src/core/Core.cpp": "void f() { QTimer::singleShot (5, nullptr, g); }\n"}, None),
     ("file-size", {"src/core/Core.cpp": "\n" * 1001}, None),
     ("dead-files", {"src/core/Unbuilt.cpp": ""}, None),
     ("dead-files", {"src/core/Targets.cpp": ""}, None),
     ("dead-files", {"tests/test_unbuilt.cpp": ""}, None),
     ("dead-files", {"src/core/Unused.h": ""}, None),
-    ("dead-files", {f"{QML}/Speecher/App/Unused.qml": "Item {}\n"}, None),
+    ("dead-files", {f"{QML}/Speecher/App/Unused.qml": "Item {}\n", "src/core/Core.cpp": "// Unused\n"}, None),
     ("no-test-keyring-env", {"tests/A.cpp": 'qputenv("SPEECHER_TEST_KEYRING_FAIL", "1");\n'}, None),
     ("formal-sync", {"formal/manifest.json": None}, None),
     ("formal-sync", {"formal/manifest.json": ""}, None),
@@ -357,7 +358,7 @@ CASES = [
 CLEAN = {
     "cmake/Targets.cmake": "# src/core/Unbuilt.cpp\nset(SPEECHER_TEST_SUITES built)\nadd_library(Targets src/app/A.cpp src/core/A.cpp src/output/A.cpp tests/A.cpp "
                              "src/core/Core.cpp src/output/Covered.cpp tests/Keyring.cpp)\n",
-    f"{QML}/names.js": "// A Badge ClientWindow Ease EaseColor Page\n",
+    f"{QML}/names.js": "[A, Badge, ClientWindow, Ease, EaseColor, Page]\n",
     f"{CONTROLS}/icons.js": 'var codes = {\n    "check": 0xe06c,\n};\n',
     f"{CONTROLS}/brands.js": 'var paths = {\n    openai: ["M0"],\n};\n',
     f"{CONTROLS}/Ease.qml": "NumberAnimation {}\n",

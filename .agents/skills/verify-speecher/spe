@@ -55,7 +55,7 @@ write_env() {
     printf '%s\n' "XDG_RUNTIME_DIR=$RUN/run" QT_QPA_PLATFORM=offscreen >> "$ENV_FILE"
   fi
   if [[ -z "$MAC" ]]; then
-    # A throwaway HOME, or the instance reads the real ~/.claude and ~/.codex logins.
+    # A throwaway HOME, so nothing the app writes there reaches the real one.
     cat >> "$ENV_FILE" <<EOF
 HOME=$RUN/home
 XDG_CONFIG_HOME=$RUN/config
@@ -68,6 +68,8 @@ EOF
   fi
   cat >> "$ENV_FILE" <<EOF
 SPEECHER_INSTANCE=$NAME
+CLAUDE_CONFIG_DIR=$RUN/claude
+CODEX_HOME=$RUN/codex
 TMPDIR=$RUN/tmp
 SPEECHER_E2E_STUB=1
 SPEECHER_E2E_SKIP_MIC_GATE=1

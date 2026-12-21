@@ -60,6 +60,8 @@ CodexDictationClient::CodexDictationClient(QObject *parent, [[maybe_unused]] int
             this, &CodexDictationClient::handleTextMessage);
     connect(&m_socket, &QWebSocket::disconnected, this, [this] {
         m_connectionTimer.stop();
+        m_closeTimer.stop();
+        m_keepAliveTimer.stop();
         if (m_state == State::Streaming) {
             m_state = State::Ended;
             releaseFinals(true);

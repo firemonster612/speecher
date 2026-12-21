@@ -27,7 +27,7 @@ Start with the [baseline](README.md). Use the desktop for clicks. On Linux, sele
 | Check the build | Choose About, then What's new | About shows the version and update channel. What's new has a Back to About link. |
 | Return | From What's new, press Escape twice | The first press returns to About. The second closes Settings and reveals Vocabulary. |
 | Search | Press Ctrl+K or Cmd+K on macOS, search for Theme and open that result | Settings opens at Theme in General. |
-| Close Main | Close the window, then run `$S cli status` | Speecher still answers. |
+| Close Main | Close the window, then run `$S doctor` | It still passes: the daemon answers without a window. |
 
 For a second capture on Linux, leave the first instance running and use a separate name.
 

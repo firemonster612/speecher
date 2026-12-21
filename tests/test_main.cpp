@@ -47,9 +47,6 @@ int main(int argc, char **argv)
     argv[2] = argv[0];
     argc -= 2;
     argv += 2;
-    if (background) {
-        return run(argc, argv);
-    }
     // Default settings list Quick cleanup as a backup; no suite downloads it
     // from GitHub unless it asks to.
     qputenv("SPEECHER_TEST_NO_QUICK_CLEANUP_DOWNLOAD", "1");
@@ -119,9 +116,12 @@ int main(int argc, char **argv)
         return 1;
     }
 #endif
+    QStandardPaths::setTestModeEnabled(true);
+    if (background) {
+        return run(argc, argv);
+    }
     speecher::QuickFrontEnd::configureQmlEngine();
     QApplication app(argc, argv);
-    QStandardPaths::setTestModeEnabled(true);
 #ifndef Q_OS_WIN
     // Refuse to run mutating suites if the production store ignores isolation.
     speecher::SettingsStore isolatedSettings;

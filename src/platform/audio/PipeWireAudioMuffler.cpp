@@ -616,13 +616,12 @@ void PipeWireAudioMuffler::unmuffle()
     if (!m_pipewire) {
         return;
     }
-    const bool waiting = m_pipewire->unmuffle();
-    dispatch();
-    if (!waiting) {
-        return;
-    }
     // A stream WirePlumber never moves off the filter would keep it forever.
-    m_unloadBackstop.start();
+    // Started first: dispatch() may find the connection lost, which stops it.
+    if (m_pipewire->unmuffle()) {
+        m_unloadBackstop.start();
+    }
+    dispatch();
 }
 
 void PipeWireAudioMuffler::dispatch()

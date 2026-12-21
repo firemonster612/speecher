@@ -37,6 +37,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # The desktop job that also runs these skips changes to android/ alone.
+      - name: Repo lints
+        working-directory: .
+        run: python3 scripts/check_repo.py
+
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
