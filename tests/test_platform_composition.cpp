@@ -691,6 +691,11 @@ class PlatformCompositionTests : public QObject {
     Q_OBJECT
 
 private slots:
+    void init()
+    {
+        SettingsStore().raw().clear();
+    }
+
     void shortcutReleaseWhilePermissionPending_data()
     {
         QTest::addColumn<bool>("hold");
@@ -703,10 +708,6 @@ private slots:
         QFETCH(bool, hold);
         const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
         ApplicationController controller(true, platform);
-        const bool setupCompleted = controller.settings()->dictationSnapshot().setupCompleted;
-        const auto restore = qScopeGuard([&] {
-            controller.settings()->edit([&](AppSettings &draft) { draft.setupCompleted = setupCompleted; return true; });
-        });
         controller.settings()->edit([](AppSettings &draft) { draft.setupCompleted = true; return true; });
         emit platform->binder->activated();
         QVERIFY(platform->microphoneAnswer);
@@ -748,17 +749,6 @@ private slots:
         platform->audioInputs = [](QObject *parent) { return new FakeAudioInput(parent); };
         ApplicationController controller(true, platform);
         SettingsStore *settings = controller.settings();
-        const bool setupCompleted = settings->dictationSnapshot().setupCompleted;
-        const ShortcutActivationMode mode = settings->dictationSnapshot().shortcutActivationMode;
-        const QString refinementProvider = settings->dictationSnapshot().refinement.services.main();
-        const auto restore = qScopeGuard([&] {
-            settings->edit([&](AppSettings &draft) {
-                draft.setupCompleted = setupCompleted;
-                draft.shortcutActivationMode = mode;
-                draft.refinement.services.order = {refinementProvider};
-                return true;
-            });
-        });
         settings->edit([](AppSettings &draft) {
             draft.setupCompleted = true;
             draft.shortcutActivationMode = ShortcutActivationMode::PushToTalk;
@@ -824,11 +814,7 @@ private slots:
         platform->audioInputs = [](QObject *parent) { return new FakeAudioInput(parent); };
         ApplicationController controller(true, platform);
         SettingsStore *settings = controller.settings();
-        const bool setupCompleted = settings->dictationSnapshot().setupCompleted;
-        const auto restore = qScopeGuard([&] {
-            settings->edit([&](AppSettings &draft) { draft.setupCompleted = setupCompleted; return true; });
-            DictationSession::setPopupPaintFallbackMs(50);
-        });
+        const auto restore = qScopeGuard([] { DictationSession::setPopupPaintFallbackMs(50); });
         settings->edit([](AppSettings &draft) { draft.setupCompleted = true; return true; });
         FakeSpeechTranscriber *speech = nullptr;
         registerFakeSpeechProvider(*controller.providerRegistry(), &speech);
@@ -847,10 +833,6 @@ private slots:
     {
         const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
         ApplicationController controller(true, platform);
-        const bool setupCompleted = controller.settings()->dictationSnapshot().setupCompleted;
-        const auto restore = qScopeGuard([&] {
-            controller.settings()->edit([&](AppSettings &draft) { draft.setupCompleted = setupCompleted; return true; });
-        });
         controller.settings()->edit([](AppSettings &draft) { draft.setupCompleted = true; return true; });
         QTemporaryDir dir;
         const QString audio = dir.filePath(QStringLiteral("silence.wav"));
@@ -883,10 +865,6 @@ private slots:
     {
         const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
         ApplicationController controller(true, platform);
-        const bool setupCompleted = controller.settings()->dictationSnapshot().setupCompleted;
-        const auto restore = qScopeGuard([&] {
-            controller.settings()->edit([&](AppSettings &draft) { draft.setupCompleted = setupCompleted; return true; });
-        });
         controller.settings()->edit([](AppSettings &draft) { draft.setupCompleted = false; return true; });
 
         controller.startListening();
@@ -906,10 +884,6 @@ private slots:
         const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
         platform->audioInputs = [](QObject *parent) { return new test::FakeAudioInput(parent); };
         ApplicationController controller(true, platform);
-        const bool setupCompleted = controller.settings()->dictationSnapshot().setupCompleted;
-        const auto restore = qScopeGuard([&] {
-            controller.settings()->edit([&](AppSettings &draft) { draft.setupCompleted = setupCompleted; return true; });
-        });
         controller.settings()->edit([](AppSettings &draft) {
             draft.setupCompleted = true;
             draft.speech.services.order = {QStringLiteral("codex")};
@@ -953,15 +927,6 @@ private slots:
         QFETCH(bool, keepsDictating);
         const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
         ApplicationController controller(true, platform);
-        const bool setupCompleted = controller.settings()->dictationSnapshot().setupCompleted;
-        const ShortcutActivationMode mode = controller.settings()->dictationSnapshot().shortcutActivationMode;
-        const auto restore = qScopeGuard([&] {
-            controller.settings()->edit([&](AppSettings &draft) {
-                draft.setupCompleted = setupCompleted;
-                draft.shortcutActivationMode = mode;
-                return true;
-            });
-        });
         controller.settings()->edit([](AppSettings &draft) {
             draft.setupCompleted = true;
             draft.shortcutActivationMode = ShortcutActivationMode::Hybrid;
@@ -1026,10 +991,6 @@ private slots:
     void pushToTalkOnAKeyWithoutReleaseToggles()
     {
         SettingsStore settings;
-        const ShortcutActivationMode mode = settings.dictationSnapshot().shortcutActivationMode;
-        const auto restore = qScopeGuard([&] {
-            settings.edit([&](AppSettings &draft) { draft.shortcutActivationMode = mode; return true; });
-        });
         settings.edit([](AppSettings &draft) {
             draft.shortcutActivationMode = ShortcutActivationMode::PushToTalk;
             return true;
@@ -1056,10 +1017,6 @@ private slots:
     {
         const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
         ApplicationController controller(true, platform);
-        const bool setupCompleted = controller.settings()->dictationSnapshot().setupCompleted;
-        const auto restore = qScopeGuard([&] {
-            controller.settings()->edit([&](AppSettings &draft) { draft.setupCompleted = setupCompleted; return true; });
-        });
         controller.settings()->edit([](AppSettings &draft) { draft.setupCompleted = true; return true; });
 
         // A completed tap teaches the controller that releases arrive here.
@@ -1096,10 +1053,6 @@ private slots:
     {
         const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
         ApplicationController controller(true, platform);
-        const bool setupCompleted = controller.settings()->dictationSnapshot().setupCompleted;
-        const auto restore = qScopeGuard([&] {
-            controller.settings()->edit([&](AppSettings &draft) { draft.setupCompleted = setupCompleted; return true; });
-        });
         controller.settings()->edit([](AppSettings &draft) { draft.setupCompleted = true; return true; });
         emit platform->binder->activated();
         QVERIFY(platform->microphoneAnswer);
@@ -1115,15 +1068,6 @@ private slots:
     {
         const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
         ApplicationController controller(true, platform);
-        const bool setupCompleted = controller.settings()->dictationSnapshot().setupCompleted;
-        const ShortcutActivationMode mode = controller.settings()->dictationSnapshot().shortcutActivationMode;
-        const auto restore = qScopeGuard([&] {
-            controller.settings()->edit([&](AppSettings &draft) {
-                draft.setupCompleted = setupCompleted;
-                draft.shortcutActivationMode = mode;
-                return true;
-            });
-        });
         controller.settings()->edit([](AppSettings &draft) {
             draft.setupCompleted = true;
             draft.shortcutActivationMode = ShortcutActivationMode::PushToTalk;
@@ -1148,15 +1092,6 @@ private slots:
     {
         const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
         ApplicationController controller(true, platform);
-        const bool setupCompleted = controller.settings()->dictationSnapshot().setupCompleted;
-        const ShortcutActivationMode mode = controller.settings()->dictationSnapshot().shortcutActivationMode;
-        const auto restore = qScopeGuard([&] {
-            controller.settings()->edit([&](AppSettings &draft) {
-                draft.setupCompleted = setupCompleted;
-                draft.shortcutActivationMode = mode;
-                return true;
-            });
-        });
         controller.settings()->edit([](AppSettings &draft) {
             draft.setupCompleted = true;
             draft.shortcutActivationMode = ShortcutActivationMode::Toggle;
@@ -1180,10 +1115,6 @@ private slots:
     {
         const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
         ApplicationController controller(true, platform);
-        const bool setupCompleted = controller.settings()->dictationSnapshot().setupCompleted;
-        const auto restore = qScopeGuard([&] {
-            controller.settings()->edit([&](AppSettings &draft) { draft.setupCompleted = setupCompleted; return true; });
-        });
         controller.settings()->edit([](AppSettings &draft) { draft.setupCompleted = true; return true; });
         controller.startListening();
         QVERIFY(platform->microphoneAnswer);
@@ -1198,15 +1129,6 @@ private slots:
     {
         const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
         ApplicationController controller(true, platform);
-        const bool setupCompleted = controller.settings()->dictationSnapshot().setupCompleted;
-        const ShortcutActivationMode mode = controller.settings()->dictationSnapshot().shortcutActivationMode;
-        const auto restore = qScopeGuard([&] {
-            controller.settings()->edit([&](AppSettings &draft) {
-                draft.setupCompleted = setupCompleted;
-                draft.shortcutActivationMode = mode;
-                return true;
-            });
-        });
         controller.settings()->edit([](AppSettings &draft) {
             draft.setupCompleted = true;
             draft.shortcutActivationMode = ShortcutActivationMode::PushToTalk;
@@ -1528,10 +1450,6 @@ private slots:
     {
         const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
         ApplicationController controller(true, platform);
-        const bool setupCompleted = controller.settings()->dictationSnapshot().setupCompleted;
-        const auto restore = qScopeGuard([&] {
-            controller.settings()->edit([&](AppSettings &draft) { draft.setupCompleted = setupCompleted; return true; });
-        });
         controller.settings()->edit([](AppSettings &draft) { draft.setupCompleted = true; return true; });
         QVERIFY(!platform->cancelBinder->armed);
         QVERIFY(!platform->pauseBinder->armed);
@@ -1599,7 +1517,6 @@ private slots:
     void cancelShortcutPersistsUnderItsOwnKey()
     {
         SettingsStore settings;
-        settings.raw().remove(QStringLiteral("shortcuts/toggleDictation"));
         const GlobalShortcutAction cancel = GlobalShortcutBinder::actionFor(GlobalShortcutRole::Cancel);
         const ShortcutBinding f13 = ShortcutBinding::singleKey(QStringLiteral("F13"));
 
@@ -1662,8 +1579,6 @@ private slots:
     void clearedHotKeyStaysClearedAfterRestart()
     {
         SettingsStore settings;
-        settings.raw().remove(QStringLiteral("shortcuts/toggleDictation"));
-        const auto forget = qScopeGuard([&] { settings.raw().remove(QStringLiteral("shortcuts/toggleDictation")); });
         const GlobalShortcutAction dictation = GlobalShortcutBinder::actionFor(GlobalShortcutRole::Dictation);
 
         FakeHotKeyShortcutBinder first(&settings, dictation);
@@ -2253,8 +2168,6 @@ private slots:
     void completedProfileNamesPickTheirProfile()
     {
         SettingsStore settings;
-        settings.raw().clear();
-        const auto restoreSettings = qScopeGuard([&settings] { settings.raw().clear(); });
         AppSettings draft = settings.snapshot();
         for (const auto &[id, name] : {std::pair{QStringLiteral("custom_stand_up"), QStringLiteral("Stand up")},
                                        std::pair{QStringLiteral("custom_standup"), QStringLiteral("Stand-up")},
@@ -2357,8 +2270,6 @@ private slots:
         }
         const QString script = printedBy({QStringLiteral("completions"), QStringLiteral("zsh")});
         SettingsStore settings;
-        settings.raw().clear();
-        const auto restoreSettings = qScopeGuard([&settings] { settings.raw().clear(); });
         AppSettings draft = settings.snapshot();
         draft.refinement.writingProfiles.append({QStringLiteral("custom_stand_up"), QStringLiteral("balanced"),
                                                  QStringLiteral("none"), {}, QStringLiteral("Stand up")});
@@ -2406,7 +2317,6 @@ private slots:
     void toggleAndStartTakeAWritingProfile()
     {
         SettingsStore settings;
-        settings.raw().clear();
         AppSettings draft = settings.snapshot();
         // Created as "Stand up", since renamed.
         draft.refinement.writingProfiles.append({QStringLiteral("custom_stand_up"), QStringLiteral("balanced"),
@@ -2454,7 +2364,6 @@ private slots:
             QCOMPARE(refused.mode, LaunchMode::Exit);
             QCOMPARE(refused.exitCode, 2);
         }
-        settings.raw().clear();
     }
 
     // Every argument after `vocabulary add` is a term; none is a dictation option.
