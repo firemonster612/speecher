@@ -187,6 +187,27 @@ private slots:
         QVERIFY(backendGone);
     }
 
+    // A blind paste has no focus check to stop it, so once the deadline has
+    // answered the delivery, the gate alone keeps its keys from going out.
+    void aBlindPasteAnsweredAtTheDeadlinePressesNoKeys()
+    {
+        DeliveryBackend::PasteGate heldGate;
+        TextDelivery delivery(scripted([&heldGate](const DeliveryBackend::PasteGate &clearToInject,
+                                                   std::function<void(const DeliveryBackend::Outcome &)>) {
+            heldGate = clearToInject;
+        }));
+        delivery.setAnswerDeadlineMs(20);
+        std::optional<bool> clear;
+        connect(&delivery, &TextDeliveryAdapter::delivered, this, [&] {
+            QVERIFY(heldGate);
+            heldGate([&clear](bool given) { clear = given; });
+        });
+
+        delivery.deliver(pasteOnly(), helloContent(), {}, {});
+        QTRY_VERIFY(clear.has_value());
+        QVERIFY(!*clear);
+    }
+
     void aDeadlineWhileAFocusCheckWaitsPressesNoKeys_data()
     {
         QTest::addColumn<int>("waitingCheck");
