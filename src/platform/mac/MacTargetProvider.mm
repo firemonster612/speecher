@@ -1,6 +1,7 @@
 #include "platform/mac/MacTargetProvider.h"
 
 #include "platform/mac/MacCorrectionObserver.h"
+#include "platform/mac/MacPastePolicy.h"
 
 #include <QTimer>
 
@@ -418,9 +419,7 @@ Target MacTargetProvider::captureNow()
     target.processId = frontmost.processIdentifier;
     m_windowId = singleOwnedWindow(frontmost.processIdentifier);
     target.windowTitle = focusedWindowTitle(frontmost.processIdentifier);
-    // A password field grabs secure event input, which also blocks the CGEvent
-    // paste, so delivery has to fall back to the clipboard.
-    target.secure = IsSecureEventInputEnabled();
+    target.secure = mac::frontAppHoldsSecureInput();
 
     AXUIElementRef focused = copyFocusedElement();
     if (focused) {
@@ -431,6 +430,8 @@ Target MacTargetProvider::captureNow()
         // A web page or other read-only text reports its selection but takes
         // no replacement for it.
         target.editable = takesTyping(focused);
+        target.secure = target.secure
+            || stringAttribute(focused, kAXSubroleAttribute) == u"AXSecureTextField";
         if (!target.secure) {
             const std::optional<CFRange> selectedRange = rangeAttribute(
                 focused, kAXSelectedTextRangeAttribute);
@@ -528,7 +529,7 @@ bool MacTargetProvider::insertText(const Target &target, const QString &plainTex
 bool MacTargetProvider::preparePaste(const Target &target)
 {
     m_insertionBaseline.reset();
-    if (target.secure || IsSecureEventInputEnabled()) return false;
+    if (target.secure || mac::frontAppHoldsSecureInput()) return false;
     // Shared delivery permits a global paste rule without an identified target.
     // Keep that fallback, but never claim verification without a baseline.
     if (!target.hasIdentity()) return true;

@@ -1,5 +1,6 @@
 #include "output/mac/MacPasteDelivery.h"
 #include "platform/mac/MacKeyCode.h"
+#include "platform/mac/MacPastePolicy.h"
 
 #import <ApplicationServices/ApplicationServices.h>
 #import <Carbon/Carbon.h>
@@ -11,6 +12,37 @@ QString accessibilityRequiredMessage()
 {
     return QStringLiteral(
         "Grant Speecher Accessibility access in System Settings before it can send keystrokes");
+}
+
+id attribute(AXUIElementRef element, CFStringRef name)
+{
+    CFTypeRef value = nullptr;
+    if (!element || AXUIElementCopyAttributeValue(element, name, &value) != kAXErrorSuccess) {
+        return nil;
+    }
+    return [(id)value autorelease];
+}
+
+AXUIElementRef pasteItem(pid_t pid)
+{
+    AXUIElementRef app = AXUIElementCreateApplication(pid);
+    if (!app) return nullptr;
+    auto bar = (AXUIElementRef)attribute(app, kAXMenuBarAttribute);
+    CFRelease(app);
+    for (id heading in attribute(bar, kAXChildrenAttribute)) {
+        for (id menu in attribute((AXUIElementRef)heading, kAXChildrenAttribute)) {
+            for (id item in attribute((AXUIElementRef)menu, kAXChildrenAttribute)) {
+                auto command = (AXUIElementRef)item;
+                NSString *key = attribute(command, kAXMenuItemCmdCharAttribute);
+                if (!key.length) continue;
+                if (mac::pasteCommand(key, attribute(command, kAXMenuItemCmdModifiersAttribute),
+                                      attribute(command, kAXEnabledAttribute))) {
+                    return command;
+                }
+            }
+        }
+    }
+    return nullptr;
 }
 
 bool postKeyStroke(CGKeyCode keyCode, CGEventFlags flags, QString *error)
@@ -50,8 +82,10 @@ bool MacPasteDelivery::isAvailable()
     return AXIsProcessTrusted();
 }
 
-bool MacPasteDelivery::paste(const std::function<bool()> &clearToInject, QString *error)
+bool MacPasteDelivery::paste(const std::function<bool()> &clearToInject, QString *error,
+                             bool *inputSent)
 {
+    if (inputSent) *inputSent = false;
     if (!isAvailable()) {
         if (error) {
             *error = accessibilityRequiredMessage();
@@ -59,10 +93,23 @@ bool MacPasteDelivery::paste(const std::function<bool()> &clearToInject, QString
         return false;
     }
     if (IsSecureEventInputEnabled()) {
-        if (error) {
-            *error = QStringLiteral("Could not paste because secure input is active");
+        // Never post keys under Secure Event Input. When another app holds it,
+        // ask the front app to paste through its own menu instead.
+        const pid_t pid = NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
+        AXUIElementRef item = mac::frontAppHoldsSecureInput() ? nullptr : pasteItem(pid);
+        if (!item) {
+            if (error) *error = QStringLiteral("Could not paste because secure input is active");
+            return false;
         }
-        return false;
+        if (clearToInject && !clearToInject()) {
+            if (error) *error = QStringLiteral("The active window changed or could not be verified");
+            return false;
+        }
+        // An unanswered press may still have pasted.
+        const AXError result = AXUIElementPerformAction(item, kAXPressAction);
+        if (inputSent) *inputSent = result == kAXErrorSuccess || result == kAXErrorCannotComplete;
+        if (result != kAXErrorSuccess && error) *error = QStringLiteral("The app's Paste command did not answer");
+        return result == kAXErrorSuccess;
     }
     // macOS has one paste chord: Terminal.app and every other terminal take
     // Cmd+V, so PasteKeyCombo::WithShift needs no keystroke of its own here.
@@ -80,7 +127,9 @@ bool MacPasteDelivery::paste(const std::function<bool()> &clearToInject, QString
         }
         return false;
     }
-    return postKeyStroke(*keyCode, kCGEventFlagMaskCommand, error);
+    const bool posted = postKeyStroke(*keyCode, kCGEventFlagMaskCommand, error);
+    if (inputSent) *inputSent = posted;
+    return posted;
 }
 
 } // namespace speecher

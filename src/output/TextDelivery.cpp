@@ -84,9 +84,9 @@ public:
                  std::function<void(const Outcome &)> done) override
     {
         Outcome outcome;
-        outcome.ok = MacPasteDelivery().paste(askedNow(clearToInject), &outcome.error);
-        // paste posts both key events or neither, so a failure sent nothing.
-        outcome.noInputSent = !outcome.ok;
+        bool inputSent = false;
+        outcome.ok = MacPasteDelivery().paste(askedNow(clearToInject), &outcome.error, &inputSent);
+        outcome.noInputSent = !inputSent;
         done(outcome);
     }
 };

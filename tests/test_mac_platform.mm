@@ -3,6 +3,7 @@
 
 #include "app/PlatformComposition.h"
 #include "platform/PopupSurface.h"
+#include "platform/mac/MacPastePolicy.h"
 #include "platform/mac/MacPopupPositioner.h"
 #include "platform/mac/MacSystemAudioCapture.h"
 #include "platform/mac/MacSystemAudioInput.h"
@@ -150,6 +151,17 @@ class MacPlatformTests final : public QObject {
     Q_OBJECT
 
 private slots:
+    void pasteMenuRequiresAnEnabledUnmodifiedCommandV()
+    {
+        QVERIFY(mac::pasteCommand(@"v", @0, @YES));
+        QVERIFY(mac::pasteCommand(@"V", @0, @YES));
+        QVERIFY(!mac::pasteCommand(@"V", nil, @YES));
+        QVERIFY(!mac::pasteCommand(@"V", @(kAXMenuItemModifierShift), @YES));
+        QVERIFY(!mac::pasteCommand(@"V", @(kAXMenuItemModifierNoCommand), @YES));
+        QVERIFY(!mac::pasteCommand(@"V", @0, @NO));
+        QVERIFY(!mac::pasteCommand(@"X", @0, @YES));
+    }
+
     void popupReturnsWhenAppKitOrdersItOutBehindQt()
     {
         if (QGuiApplication::platformName() != QLatin1String("cocoa")) {
