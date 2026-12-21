@@ -35,7 +35,7 @@ Preconditions: baseline.
 | Stop | `$S cli toggle` (or `stop`), then poll `$S cli status` until `idle` | `stopping`, then `idle` in about 5 s offscreen, about 10 s on an Intel macOS VM |
 | Read back | `$S cli last` | `The quick brown fox jumps over the lazy dog and keeps going.`, exit 0 |
 | Check [History](history.md) | `$S cli history --kind dictation --limit 1 --json` | The text matches `last`. Expect `copied` offscreen or `delivered` after a successful paste. |
-| Cancel | `$S cli start; sleep 0.6; $S cli cancel` | `$S cli status` prints `idle`; `last` is unchanged |
+| Cancel | `$S cli start; sleep 0.6; $S cli cancel` | `$S cli status` prints `idle`; `$S cli history` gains no entry |
 | JSON status | `$S cli status --json` | `{"recording":false,"state":"idle"}` |
 | Log | `$S log \| grep -E 'state changed\|deliverFinal'` | `starting`, `listening`, `stopping`, `refining`, `delivering`, `idle`, and `deliverFinal length= 60` |
 
@@ -61,6 +61,7 @@ Use a fresh screenshot to locate the tray menu on the current desktop.
 
 ## Gotchas
 
+- After a cancel, `last` prints the words heard before it, not the previous dictation's.
 - `deliverFinal` means delivery started. Confirm a paste in the focused field and check History for `delivered`. With no target, the offscreen run reports `copied`.
 - `target captured app=plasmashell` means the click missed the target, and nothing pastes.
 - The tray menu isn't in the accessibility tree. Its rows sit just above the icon; screenshot before clicking.

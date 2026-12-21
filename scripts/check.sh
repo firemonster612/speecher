@@ -3,6 +3,7 @@
 # repo lints, strict-warnings build, ctest (qmllint included), TLA+ models.
 #
 #   BUILD_DIR=build            build directory, reused across runs
+#   CMAKE_BUILD_PARALLEL_LEVEL compile jobs, at up to 1 GB each (default: one per core)
 #   CHECK_REQUIRE_FORMAL=1     fail instead of skipping the TLA+ models without java
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -19,7 +20,7 @@ args=(-DSPEECHER_BUILD_TESTS=ON -DSPEECHER_STRICT_WARNINGS=ON)
 [[ -f $build/CMakeCache.txt ]] || args+=(-G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo)
 [[ $(uname -s) == Darwin ]] && args+=("-DCMAKE_PREFIX_PATH=$(brew --prefix qt);$(brew --prefix qtkeychain)")
 cmake -S . -B "$build" "${args[@]}" > /dev/null
-cmake --build "$build" --parallel
+cmake --build "$build" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-$(getconf _NPROCESSORS_ONLN)}"
 
 step "ctest"
 QT_QPA_PLATFORM=offscreen ctest --test-dir "$build" --parallel "$(getconf _NPROCESSORS_ONLN)" --output-on-failure
