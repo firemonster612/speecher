@@ -49,7 +49,10 @@ set(SPEECHER_TEST_SUITES
   insights
   history_store
   history_import
-  provider_auth
+  claude_credentials
+  cliproxy_credentials
+  openai_auth
+  provider_sign_in
   claude_voice
   codex_dictation
   audio_pcm_converter
