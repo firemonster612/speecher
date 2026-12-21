@@ -117,8 +117,17 @@ int main(int argc, char **argv)
     }
 #endif
     QStandardPaths::setTestModeEnabled(true);
+    const auto finish = [&](int result) {
+#ifdef Q_OS_LINUX
+        if (const QStringList touched = canaries.touched(); !touched.isEmpty()) {
+            qCritical() << "A test reached past CLAUDE_CONFIG_DIR or CODEX_HOME to HOME's sign-ins:" << touched;
+            return 1;
+        }
+#endif
+        return result;
+    };
     if (background) {
-        return run(argc, argv);
+        return finish(run(argc, argv));
     }
     speecher::QuickFrontEnd::configureQmlEngine();
     QApplication app(argc, argv);
@@ -135,12 +144,5 @@ int main(int argc, char **argv)
     // suites run in parallel without sharing models, Insights logs or caches.
     QCoreApplication::setApplicationName(QCoreApplication::applicationName() + QLatin1Char('-')
                                          + QString::fromLatin1(suite));
-    int result = run(argc, argv);
-#ifdef Q_OS_LINUX
-    if (const QStringList touched = canaries.touched(); !touched.isEmpty()) {
-        qCritical() << "A test reached past CLAUDE_CONFIG_DIR or CODEX_HOME to HOME's sign-ins:" << touched;
-        result = 1;
-    }
-#endif
-    return result;
+    return finish(run(argc, argv));
 }

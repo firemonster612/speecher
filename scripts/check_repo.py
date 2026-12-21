@@ -184,19 +184,21 @@ def dead_files(root):
     built = set(re.findall(r"(?:src|tests)/[\w/.-]+", build.replace("${SPEECHER_QUICK_DIR}", "src/frontend/quick")))
     suites = " ".join(re.findall(r"\((?:APPEND )?SPEECHER_TEST_SUITES\s([^)]*)\)", build)).split()
     built |= {f"tests/test_{suite}.cpp" for suite in suites}
-    code = {rel: text for top in ("src", "tests") for rel, text in files(root, top, CPP_EXTS | QML_EXTS)}
+    code = {rel: strip_comments(text) for top in ("src", "tests") for rel, text in files(root, top, CPP_EXTS | QML_EXTS)}
     included = {(rel, Path(m[1]).name) for rel, text in code.items() for m in map(INCLUDE.match, text.split("\n")) if m}
     includers = defaultdict(set)
     for rel, name in included:
         includers[name].add(rel)
     words = defaultdict(set)
     for rel, text in code.items():
-        for word in set(re.findall(r"\w+", strip_comments(text))):
+        for word in set(re.findall(r"\w+", text)):
             words[word].add(rel)
     for rel in code:
         path = Path(rel)
-        if path.suffix == ".h":
-            dead = not includers[path.name] - {rel}
+        if path.suffix in (".h", ".hpp"):
+            # Its own source doesn't count; QML may be what uses a QML_ELEMENT.
+            own = {str(path.with_suffix(ext)) for ext in CPP_EXTS}
+            dead = "QML_ELEMENT" not in code[rel] and not includers[path.name] - own
         elif path.suffix == ".qml":
             dead = rel.startswith(QML) and not words[path.stem] - {rel}
         elif path.suffix in CPP_EXTS:
@@ -341,7 +343,8 @@ CASES = [
     ("dead-files", {"src/core/Unbuilt.cpp": ""}, None),
     ("dead-files", {"src/core/Targets.cpp": ""}, None),
     ("dead-files", {"tests/test_unbuilt.cpp": ""}, None),
-    ("dead-files", {"src/core/Unused.h": ""}, None),
+    ("dead-files", {"src/core/Unused.h": "", "src/core/Core.cpp": '/*\n#include "Unused.h"\n*/\n'}, None),
+    ("dead-files", {"src/core/A.h": "", "src/core/A.cpp": '#include "core/A.h"\n'}, None),
     ("dead-files", {f"{QML}/Speecher/App/Unused.qml": "Item {}\n", "src/core/Core.cpp": "// Unused\n"}, None),
     ("no-test-keyring-env", {"tests/A.cpp": 'qputenv("SPEECHER_TEST_KEYRING_FAIL", "1");\n'}, None),
     ("formal-sync", {"formal/manifest.json": None}, None),

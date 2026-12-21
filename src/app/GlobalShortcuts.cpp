@@ -37,9 +37,7 @@ GlobalShortcuts::GlobalShortcuts(const PlatformComposition &platform, SettingsSt
         m_binders.append(binder);
         connect(binder, &GlobalShortcutBinder::activated, this, [this, role] { emit pressed(role); });
         connect(binder, &GlobalShortcutBinder::bindingChanged, this, [this, role] {
-            if (role != GlobalShortcutRole::Dictation) {
-                holdSessionKeys();
-            }
+            holdSessionKeys();
             emit bindingChanged(role);
         });
         connect(binder, &GlobalShortcutBinder::supportChanged, this, &GlobalShortcuts::supportChanged);

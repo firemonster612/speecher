@@ -98,6 +98,7 @@ WinCaptureInput::WinCaptureInput(CaptureWording wording, StreamFactory createStr
     , m_createStream(std::move(createStream))
 {
     m_postRoll.setSingleShot(true);
+    m_postRoll.setTimerType(Qt::PreciseTimer);
     m_postRoll.setInterval(postRollMs);
     connect(&m_postRoll, &QTimer::timeout, this, [this] {
         endCapture();

@@ -63,7 +63,7 @@ PATH="$HOME/venv/bin:$PATH" $S build && $S up && $S doctor
 
 1. Download `windows-release` from a `release.yml` run whose head SHA is the commit under test: `gh run download <id> -n windows-release`.
 2. Copy the installer and `windows/spe.ps1` (to `C:\spe\spe.ps1`) onto the VM. Set `$env:SPE_USER` when the desktop user isn't `admin`; that user must be logged in.
-3. `& C:\spe\spe.ps1 install <installer>`, then `up`, then `doctor`. Check the printed `+g<sha>` against the commit.
+3. `& C:\spe\spe.ps1 install <installer>`, then `up`, then `doctor`, which prints the version. Check its `+g<sha>` against the commit.
 
 Drive features that need no provider: vocabulary, settings pages, search, appearance.
 

@@ -749,7 +749,7 @@ void DictationSession::failSession(const QString &message, const PopupErrorActio
 void DictationSession::beginRefinement()
 {
     if (m_state != DictationState::Stopping) {
-        qInfo() << "beginRefinement skipped stale generation";
+        qInfo().noquote() << "beginRefinement skipped state=" + stateName();
         return;
     }
     if (m_transcript->isEmpty()) {

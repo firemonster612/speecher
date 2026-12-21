@@ -653,6 +653,8 @@ private:
             return;
         }
         m_grace.setSingleShot(true);
+        // Coarse timers fire up to 5% early, while the app may yet read the words.
+        m_grace.setTimerType(Qt::PreciseTimer);
         connect(&m_grace, &QTimer::timeout, this, [giveBack = whileRunning([this, answer] {
             m_previousClipboard.restore(this, whileRunning(answer));
         })] { giveBack(); });

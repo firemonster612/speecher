@@ -119,6 +119,20 @@ private slots:
 
     // While a selection edit waits for review, holding the Global Shortcut in
     // push-to-talk mode dictates a follow-up once the hold delay passes.
+    // The review names the dictation shortcut as what dictates a follow-up.
+    void changingTheDictationShortcutRenamesTheReviewsFollowUpKeys()
+    {
+        const FakePlatformComposition platform(platformComposition());
+        SettingsStore settings;
+        GlobalShortcuts shortcuts(platform, &settings, nullptr);
+        QString followUp;
+        connect(&shortcuts, &GlobalShortcuts::reviewKeysChanged, this,
+                [&followUp](const ReviewKeys &keys) { followUp = keys.followUp; });
+        const ShortcutBinding keys(QKeySequence(Qt::CTRL | Qt::Key_K));
+        QVERIFY(shortcuts.setShortcut(GlobalShortcutRole::Dictation, keys));
+        QCOMPARE(followUp, keys.displayText());
+    }
+
     void pushToTalkDictatesAFollowUpToAReview()
     {
         const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());

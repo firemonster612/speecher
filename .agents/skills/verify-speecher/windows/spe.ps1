@@ -46,7 +46,7 @@ switch ($args[0]) {
         $p.WaitForExit()
         if ($p.ExitCode -ne 0) { throw "installer exited with $($p.ExitCode)" }
         icacls $Root /grant "${User}:(OI)(CI)F" | Out-Null
-        & "$App\speecher.com" --version
+        "installed; doctor prints the version"
     }
     'up' {
         if (Test-Path "$Run\pids") { throw "spe-$Name is already up (pids $(Get-Content "$Run\pids"))" }
@@ -61,12 +61,14 @@ switch ($args[0]) {
         for ($i = 0; $i -lt 60; $i++) {
             Start-Sleep 1
             $new = @(Get-AppPids | Where-Object { $_ -notin $before })
-            if ($new -and (Test-Answers)) {
-                Set-Content "$Run\pids" ($new -join ' ')
+            if (-not $new) { continue }
+            # Before it answers, so that down can stop one that never does.
+            Set-Content "$Run\pids" ($new -join ' ')
+            if (Test-Answers) {
                 "spe-$Name ready (pid $($new -join ' '))"; exit 0
             }
         }
-        throw "spe-$Name did not answer within 60 s"
+        throw "spe-$Name did not answer within 60 s; run down to stop it"
     }
     'doctor' {
         if (-not (Test-Path "$Run\pids")) { throw "spe-$Name is not up" }

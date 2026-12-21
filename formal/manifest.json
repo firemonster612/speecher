@@ -6,7 +6,7 @@
       "cfg": "TextDeliveryClipboard.cfg",
       "covered-files": {
         "src/output/TextDelivery.h": "887d3cd14c5a8660d6bbb6d8614c6c025f42def67ee3224516f23caf8d92a71d",
-        "src/output/TextDelivery.cpp": "c11a459a96d33a0fddd2e6e377122d90af4c4c14e48e0cdcb087630b06a8b421",
+        "src/output/TextDelivery.cpp": "8f002b490a510358dc9c97053f8bdf5c7bcf9df1f4c65320165b0efa373a0510",
         "src/output/ClipboardDelivery.h": "32c7e42db8b633c68894d7f846023191a6b8d3b53b8f658807b4bdd59f2a66f6",
         "src/output/ClipboardDelivery.cpp": "1bb95c3e6fb68d1b9114c223b8b3701906bf9431b8b93a483bfdd82f78574af9",
         "src/output/QtClipboardDelivery.cpp": "6256e01a6ce812248b2b8d60442d3bb902604db8e5599fd8ed5f2ddf560db571",
@@ -20,7 +20,7 @@
       "cfg": "DictationSession.cfg",
       "covered-files": {
         "src/dictation/DictationSession.h": "644ae16d3720353d4753e569cf51b793dcaf97c5295fe3343cb0fceb6a73632e",
-        "src/dictation/DictationSession.cpp": "fce5a3905c9c5366e259be436d7df8675e3c806132b1907332b1a226dc660b18",
+        "src/dictation/DictationSession.cpp": "3befda95e00ca03d48c26063ea62f1e12bf090eed78ccadfc41d4aeb4411dfcd",
         "src/dictation/SessionTarget.h": "aa2cb87a37c46802357740b4cd69f890e1c9c9c3f49c9bb7a429b2ee37f40cd1",
         "src/dictation/SessionTarget.cpp": "c48a6923e8db723bd3859f68edd32dde6a4d21ab02aeb8218e26b0b39c4d8df0",
         "src/dictation/SessionSound.h": "dfd7c39a2030276d49891de8c4546d50ac6de5efd9d0a1bb8b0a1daf48fd5a75",
