@@ -1,0 +1,74 @@
+# Meetings
+
+Status: accepted, 2026-12-21. Amends
+[0012](0012-settings-in-a-dialog-and-three-pages.md): Recordings becomes
+Meetings, and Models sets the models meetings use. Amends
+[0006](0006-local-models-and-custom-endpoints.md): more than one Local Model
+may be loaded at once.
+
+## Context
+
+A Recording wrote a call to a file as `me` and `them`. Its page was mostly
+settings, it said little while it ran, it could not tell the people on the
+other side apart, and it had to be started by hand.
+
+## Decision
+
+**Meetings replaces Recordings** wherever people see it: the sidebar, the
+wording and the CLI (`speecher meetings`). A Recording is still what the code
+calls capturing one, and saved settings and History keep their keys, so
+nothing needs migrating. The page opens on the meetings, newest first. Older
+recordings are listed there as You and Them, and meetings stay in History.
+The person names a meeting before, during or after it. Its files keep the
+name they started with, so a path handed to an agent keeps working.
+
+**Two passes.** One model writes while people talk; another goes over the
+whole call afterwards and replaces the words. Speaker names, corrections and
+the file's path stay, and a file the person edited is left alone. The second
+pass runs at low priority and waits for dictation and for another meeting.
+It can be turned off.
+
+**Local by default.** Both passes start on this computer, whatever dictation
+uses, and each can be changed on its own, to a cloud model too. Start asks
+for a model that isn't downloaded; it never uses the cloud in its place. The
+default for the first pass follows the Spoken language.
+
+**Models is the only place that sets a model.** A speech model's button
+reads "Use for…" and offers Dictation, Meetings during the call and Meetings
+after the call. Meetings says which models will run and whether audio leaves
+the computer, and links there.
+
+**Who is speaking is always worked out on this computer.** Nemotron 3
+Diarization runs in transcribe.cpp, on the call's audio, and the microphone
+is You. Utterances are cut where the speaker changes, so this works with any
+speech service. A room with one microphone runs it on the microphone. There
+is no setting that sends this to a service.
+
+**Voices are remembered** for people the person named or confirmed, as
+embeddings encrypted on this computer, each with the model that made it. A
+sure match is named; a likely one is a question until it is answered. A
+person can be forgotten, and the whole feature turned off.
+
+**The files can be read while they are written.** The transcript takes each
+line as it ends. The audio is one stereo file, You on the left and the call
+on the right, as AAC in ADTS (`.aac`), which has no index to write at the
+end. M4A cannot be opened until it is finished, and is lost in a crash.
+Qt's backend has no Opus encoder, and buffers a file it opens itself by
+256 KB, so Speecher hands it an unbuffered file of its own.
+
+**Calls are noticed by which app holds the microphone**, never by listening.
+Each app is Ask, Record by itself or Ignore, and starts on Ask.
+
+**Left out:** the notice about telling people they are recorded, summaries,
+notes, and titles taken from a calendar.
+
+## Consequences
+
+- `me` and `them` in a transcript become `me` and names. Scripts that look
+  for `them:` need updating.
+- Keeping the audio is now on unless the person turned it off.
+- Dictation and a meeting may use different Local Models at the same time,
+  which takes the memory of both.
+- NPUs are reached differently on each system and vendor, and transcribe.cpp
+  uses none of them. They need an engine of their own behind the same
+  interface, on Linux, macOS and Windows.

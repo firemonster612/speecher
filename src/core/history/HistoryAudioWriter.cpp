@@ -74,25 +74,47 @@ QAudioFormat HistoryAudioWriter::pcmFormat(int channels)
 }
 
 HistoryAudioWriter::HistoryAudioWriter(const QString &folder, QObject *parent)
-    : HistoryAudioWriter(ownersOnly(folder), QUuid::createUuid().toString(QUuid::WithoutBraces), 1, parent)
+    : HistoryAudioWriter(ownersOnly(folder), QUuid::createUuid().toString(QUuid::WithoutBraces), 1, false, parent)
 {
 }
 
 HistoryAudioWriter::HistoryAudioWriter(const QString &folder, const QString &stem, int channels, QObject *parent)
+    : HistoryAudioWriter(folder, stem, channels, true, parent)
+{
+}
+
+HistoryAudioWriter::HistoryAudioWriter(const QString &folder, const QString &stem, int channels, bool readable,
+                                       QObject *parent)
     : QObject(parent)
     , m_folder(folder)
     , m_channels(channels)
+    , m_readable(readable)
     , m_encoded(encodesAac())
 {
     QDir().mkpath(folder);
-    m_name = stem + (m_encoded ? QStringLiteral(".m4a") : QStringLiteral(".wav"));
-    if (!m_encoded) {
-        m_wav = new QFile(partPath(), this);
-        if (!m_wav->open(QIODevice::WriteOnly) || m_wav->write(wavHeader(0, quint16(m_channels))) != 44) {
-            m_error = m_wav->errorString();
-            qWarning().noquote() << "history audio could not be written path=" + partPath() << m_error;
+    // ADTS has no index to write at the end, so it plays as it grows; M4A
+    // doesn't open until it is finished.
+    m_name = stem
+        + (!m_encoded       ? QStringLiteral(".wav")
+               : m_readable ? QStringLiteral(".aac")
+                            : QStringLiteral(".m4a"));
+    if (m_readable || !m_encoded) {
+        // Unbuffered: the media backend holds 256 KB back from a file it
+        // opens itself, half a minute of a call.
+        m_file = new QFile(writingPath(), this);
+        QIODevice::OpenMode mode = QIODevice::WriteOnly | QIODevice::Unbuffered;
+        if (m_readable) {
+            mode |= QIODevice::NewOnly;
         }
-        m_wav->setPermissions(QFile::ReadOwner | QFile::WriteOwner);
+        m_opened = m_file->open(mode);
+        if (!m_opened || (!m_encoded && !writeWavHeader())) {
+            m_error = m_file->errorString();
+            qWarning().noquote() << "history audio could not be written path=" + writingPath() << m_error;
+            return;
+        }
+        m_file->setPermissions(QFile::ReadOwner | QFile::WriteOwner);
+    }
+    if (!m_encoded) {
         return;
     }
     m_session = new QMediaCaptureSession(this);
@@ -100,13 +122,17 @@ HistoryAudioWriter::HistoryAudioWriter(const QString &folder, const QString &ste
     m_recorder = new QMediaRecorder(this);
     m_session->setAudioBufferInput(m_input);
     m_session->setRecorder(m_recorder);
-    QMediaFormat format(QMediaFormat::MPEG4);
+    QMediaFormat format(m_readable ? QMediaFormat::AAC : QMediaFormat::MPEG4);
     format.setAudioCodec(QMediaFormat::AudioCodec::AAC);
     m_recorder->setMediaFormat(format);
     m_recorder->setAudioBitRate(aacBitRate);
     m_recorder->setAudioChannelCount(m_channels);
     m_recorder->setAudioSampleRate(sampleRate);
-    m_recorder->setOutputLocation(QUrl::fromLocalFile(partPath()));
+    if (m_file) {
+        m_recorder->setOutputDevice(m_file);
+    } else {
+        m_recorder->setOutputLocation(QUrl::fromLocalFile(writingPath()));
+    }
     // The empty buffer finish() sends ends the recording.
     m_recorder->setAutoStop(true);
     connect(m_input, &QAudioBufferInput::readyToSendAudioBuffer, this, &HistoryAudioWriter::sendPending);
@@ -130,19 +156,28 @@ HistoryAudioWriter::~HistoryAudioWriter()
         m_recorder->stop();
     }
     // The encoder and the file let go of it first: Windows won't delete a
-    // file still open. Whatever didn't get its name was never finished.
+    // file still open. Whatever wasn't finished goes.
     delete m_session;
     delete m_recorder;
     delete m_input;
-    if (m_wav) {
-        m_wav->close();
+    if (m_file) {
+        m_file->close();
     }
-    QFile::remove(partPath());
+    if (!m_kept && (!m_file || m_opened)) {
+        QFile::remove(writingPath());
+    }
 }
 
-QString HistoryAudioWriter::partPath() const
+QString HistoryAudioWriter::writingPath() const
 {
-    return QDir(m_folder).filePath(m_name + QStringLiteral(".part"));
+    return QDir(m_folder).filePath(m_readable ? m_name : m_name + QStringLiteral(".part"));
+}
+
+// Leaves the file at its end.
+bool HistoryAudioWriter::writeWavHeader()
+{
+    const quint32 bytes = quint32(m_samples * bytesPerSample * m_channels);
+    return m_file->seek(0) && m_file->write(wavHeader(bytes, quint16(m_channels))) == 44 && m_file->seek(44 + bytes);
 }
 
 void HistoryAudioWriter::write(const QByteArray &pcm)
@@ -151,10 +186,14 @@ void HistoryAudioWriter::write(const QByteArray &pcm)
         return;
     }
     m_samples += pcm.size() / (bytesPerSample * m_channels);
-    if (m_wav) {
-        if (m_wav->write(pcm) != pcm.size() && m_error.isEmpty()) {
-            m_error = m_wav->errorString();
+    if (!m_encoded) {
+        // The header follows a readable file's length, as a player goes by it.
+        if (m_error.isEmpty() && (m_file->write(pcm) != pcm.size() || (m_readable && !writeWavHeader()))) {
+            m_error = m_file->errorString();
         }
+        return;
+    }
+    if (!m_recorder) {
         return;
     }
     m_pending.append(pcm);
@@ -186,16 +225,14 @@ QString HistoryAudioWriter::finish()
         finishEncoding({});
         return {};
     }
-    if (!m_wav) {
+    if (m_recorder) {
         sendPending();
         return m_name;
     }
-    if (m_error.isEmpty()
-        && (!m_wav->seek(0)
-            || m_wav->write(wavHeader(quint32(m_samples * bytesPerSample * m_channels), quint16(m_channels))) != 44)) {
-        m_error = m_wav->errorString();
+    if (m_error.isEmpty() && !writeWavHeader()) {
+        m_error = m_file->errorString();
     }
-    m_wav->close();
+    m_file->close();
     finishEncoding(m_error);
     return m_error.isEmpty() ? m_name : QString();
 }
@@ -211,11 +248,12 @@ void HistoryAudioWriter::finishEncoding(const QString &error)
     QString name = m_samples > 0 && error.isEmpty() ? m_name : QString();
     QString failure = m_samples > 0 ? error : QString();
     const QString path = QDir(m_folder).filePath(m_name);
-    if (!name.isEmpty() && !QFile::rename(partPath(), path)) {
+    if (!name.isEmpty() && !m_readable && !QFile::rename(writingPath(), path)) {
         failure = QStringLiteral("it couldn't be saved as ") + path;
         qWarning().noquote() << "history audio could not be named path=" + path;
         name.clear();
     }
+    m_kept = !name.isEmpty();
     emit finished(name, failure);
     goWhenStopped();
 }

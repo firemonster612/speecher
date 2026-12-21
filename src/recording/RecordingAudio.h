@@ -42,8 +42,8 @@ private:
     qint64 m_taken = 0;
 };
 
-// The stereo file of one recording, <transcript's name>.m4a (or .wav) beside
-// it, written as the two sides are heard.
+// The stereo file of one recording, <transcript's name>.aac (or .wav) beside
+// it, written as the two sides are heard and playable meanwhile.
 class RecordingAudio : public QObject {
     Q_OBJECT
 
