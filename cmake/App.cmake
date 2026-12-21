@@ -4,6 +4,7 @@ set(SPEECHER_APP_SOURCES
   src/app/ApplicationController.cpp
   src/app/LocalSetup.cpp
   src/app/NetworkReachability.cpp
+  src/app/GlobalShortcuts.cpp
   src/app/HistoryKeeper.cpp
   src/app/PasteAgain.cpp
   src/app/RefineAgain.cpp

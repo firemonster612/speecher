@@ -47,19 +47,20 @@ public:
     // text, unless one this run is newer; while it doesn't, the last one
     // this run. Never one into a password field. Empty when there's none.
     QString pasteAgainText() const;
+    // What History recorded of the last delivered transcript, while Home
+    // shows it.
+    const std::optional<DictationRecord> &lastRecord() const;
     // Clears the words and audio of what finished in [from, to) (an invalid
     // bound is open), and with withStats the entries, and for everything the
     // apps dictated into too. False when a file refused it.
     bool clear(const QDateTime &from, const QDateTime &to, bool withStats);
 
 signals:
-    // A delivered dictation History kept, as its stats record it.
-    void dictationKept(const DictationRecord &record);
-    // Everything was cleared, the apps dictated into included.
-    void everythingCleared();
+    void lastRecordChanged();
 
 private:
     void keepDictation(const HistoryEntry &entry, bool intoPasswordField);
+    void forgetLastRecord();
     // A file the Transcribe page finished, as an entry of kind File.
     void keepFile(const TranscribeFileResult &result);
     // A Recording is a History Entry while it runs: added as it starts, a
@@ -83,6 +84,7 @@ private:
     // The last dictation this run, for Paste Again: nullopt before the
     // first, empty for one into a password field.
     std::optional<QString> m_pasteAgainText;
+    std::optional<DictationRecord> m_lastRecord;
 };
 
 } // namespace speecher
