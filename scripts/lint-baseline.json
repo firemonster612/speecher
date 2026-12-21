@@ -1,16 +1,1 @@
-{
-  "no-suppressions": {
-    "src/app/CommandLine.cpp": 1
-  },
-  "no-unstoppable-timer": {
-    "src/app/ApplicationController.cpp": 2,
-    "src/dictation/DictationSession.cpp": 2
-  },
-  "file-size": {
-    "src/app/ApplicationController.cpp": 1,
-    "src/app/CommandLine.cpp": 1,
-    "src/core/history/HistoryStore.cpp": 1,
-    "src/dictation/DictationSession.cpp": 1,
-    "src/platform/atspi/AtSpiTargetSnapshot.cpp": 1
-  }
-}
+{}

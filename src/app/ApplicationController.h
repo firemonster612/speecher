@@ -6,6 +6,7 @@
 
 #include <QDate>
 #include <QObject>
+#include <QTimer>
 
 #include "app/PlatformComposition.h"
 #include "app/SingleInstanceIpc.h"
@@ -26,7 +27,7 @@ class FileTranscriptionSession;
 class Accounts;
 class TranscribeQueue;
 class AudioInput;
-class SessionKeyGrab;
+class GlobalShortcuts;
 class ShortcutGesture;
 class HistoryKeeper;
 class HistoryStore;
@@ -164,26 +165,7 @@ public:
     QString lastTranscript() const;
     QString outputSummary() const;
     AccessibilityMonitor *accessibility() const;
-    // Each Global Shortcut question and change names the shortcut it is about:
-    // the one that toggles dictation unless it says otherwise.
-    bool globalShortcutsSupported(GlobalShortcutRole role = GlobalShortcutRole::Dictation) const;
-    bool globalShortcutSupportKnown(GlobalShortcutRole role = GlobalShortcutRole::Dictation) const;
-    bool globalShortcutUsesDesktopChooser(GlobalShortcutRole role = GlobalShortcutRole::Dictation) const;
-    ShortcutBinding globalShortcut(GlobalShortcutRole role = GlobalShortcutRole::Dictation) const;
-    QString globalShortcutDisplay(GlobalShortcutRole role = GlobalShortcutRole::Dictation) const;
-    // Refuses another Global Shortcut's binding; an empty one clears it.
-    bool setGlobalShortcut(const ShortcutBinding &shortcut,
-                           QString *error = nullptr,
-                           GlobalShortcutRole role = GlobalShortcutRole::Dictation);
-    // Lets a shortcut recorder see the bound combinations, and Escape, as key
-    // events.
-    void suspendGlobalShortcut();
-    // The error of a shortcut that could not be taken back, and in failedRole
-    // which one it was, so the front end shows it under that shortcut's row.
-    QString resumeGlobalShortcut(GlobalShortcutRole *failedRole = nullptr);
-    void registerGlobalShortcut(GlobalShortcutRole role = GlobalShortcutRole::Dictation);
-    // Forgets the desktop's registration of the shortcut, where it keeps one.
-    bool removeGlobalShortcutRegistration(QString *error = nullptr, GlobalShortcutRole role = GlobalShortcutRole::Dictation);
+    GlobalShortcuts *shortcuts() const;
 
     void showMainWindow();
     // What a plain launch shows. Files opened during startup, before anyone
@@ -261,18 +243,13 @@ signals:
 
 private:
     bool cancelRecordingStart();
-    void forgetLastRecord();
     void notifyModelReady(const QString &modelId);
     void startWithMicrophone(std::function<void()> start);
     void runDeferredStartup();
     bool ensureSetupCompleted();
     // A dictation is under way, or a start waits for the microphone grant.
     bool sessionActive() const;
-    GlobalShortcutBinder *shortcutBinder(GlobalShortcutRole role) const;
-    // Arms the Cancel and Pause Shortcuts while their action applies, and
-    // takes Escape while a session can be cancelled, nothing records keys and
-    // neither of them is Escape.
-    void updateSessionShortcuts();
+    void shortcutPressed(GlobalShortcutRole role);
     void dropPendingStart();
 
     bool m_popupOnly = false;
@@ -296,29 +273,22 @@ private:
     // Files opened before setup was complete.
     QStringList m_pendingTranscribeFiles;
     bool m_filesOpened = false;
-    // The main window is up only because a plain launch shows it.
-    bool m_mainWindowByDefault = false;
+    // Runs while the main window is up only because a plain launch shows it.
+    QTimer m_defaultMainWindow;
     UpdateController *m_updates = nullptr;
     HistoryStore *m_history = nullptr;
     HistoryKeeper *m_historyKeeper = nullptr;
     SeenApps *m_seenApps = nullptr;
-    std::optional<DictationRecord> m_lastRecord;
     QString m_lastTranscript;
     QDate m_insightsToday;
-    GlobalShortcutBinder *m_shortcutBinder = nullptr;
-    GlobalShortcutBinder *m_cancelShortcutBinder = nullptr;
-    GlobalShortcutBinder *m_pauseShortcutBinder = nullptr;
-    GlobalShortcutBinder *m_pasteAgainShortcutBinder = nullptr;
-    GlobalShortcutBinder *m_recordingShortcutBinder = nullptr;
+    GlobalShortcuts *m_shortcuts = nullptr;
     PasteAgain *m_pasteAgain = nullptr;
-    SessionKeyGrab *m_sessionKeyGrab = nullptr;
-    int m_shortcutSuspensions = 0;
     IpcCommandHandler *m_ipcCommands = nullptr;
     ShortcutGesture *m_shortcutGesture = nullptr;
     WhatsNewTracker *m_whatsNew = nullptr;
     AccessibilityMonitor *m_accessibility = nullptr;
-    bool m_deferredStartupScheduled = false;
-    bool m_deferredStartupDone = false;
+    // Runs until the front end is ready, or startup goes on without it.
+    QTimer m_frontEndWait;
     quint64 m_microphoneStartGeneration = 0;
     bool m_microphoneStartPending = false;
     // A recording start waiting for the microphone, and which one may go on.

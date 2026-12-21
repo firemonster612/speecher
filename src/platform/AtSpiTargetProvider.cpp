@@ -4,30 +4,14 @@
 
 #include "platform/InsertionBaseline.h"
 #include "platform/KWinActiveWindow.h"
+#include "platform/TargetProcess.h"
 #include "platform/atspi/AtSpiAccess.h"
 #include "platform/atspi/AtSpiCorrectionObserver.h"
 #include "platform/atspi/AtSpiTargetSnapshot.h"
 
-#include <QFile>
 #include <QPointer>
 
 namespace speecher {
-
-namespace {
-
-QString processNameForPid(qint64 pid)
-{
-    if (pid <= 0) {
-        return {};
-    }
-    QFile comm(QStringLiteral("/proc/%1/comm").arg(pid));
-    if (!comm.open(QIODevice::ReadOnly)) {
-        return {};
-    }
-    return QString::fromUtf8(comm.readAll()).trimmed();
-}
-
-} // namespace
 
 AtSpiTargetProvider::AtSpiTargetProvider(QObject *parent)
     : TargetProvider(parent)
@@ -84,7 +68,7 @@ void AtSpiTargetProvider::compositorFallbackTarget(std::function<void(const Targ
         target.windowTitle = window->caption;
         target.processName = !window->resourceName.isEmpty()
             ? window->resourceName
-            : processNameForPid(window->processId);
+            : processName(window->processId);
         target.processId = window->processId;
         target.compositorWindowId = window->internalId;
         target.compositorActive = true;

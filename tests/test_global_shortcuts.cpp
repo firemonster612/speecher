@@ -2,6 +2,7 @@
 #include "common/fake_platform.h"
 
 #include "app/ApplicationController.h"
+#include "app/GlobalShortcuts.h"
 #include "app/ShortcutGesture.h"
 #include "app/ShortcutSuspendingDelivery.h"
 #include "core/SettingsStore.h"
@@ -441,17 +442,17 @@ private slots:
         const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
         ApplicationController controller(true, platform);
         const ShortcutBinding keys(QKeySequence(Qt::META | Qt::ALT | Qt::Key_C));
-        QVERIFY(controller.setGlobalShortcut(keys));
+        QVERIFY(controller.shortcuts()->setShortcut(GlobalShortcutRole::Dictation, keys));
         QString error;
-        QVERIFY(!controller.setGlobalShortcut(keys, &error, GlobalShortcutRole::Cancel));
+        QVERIFY(!controller.shortcuts()->setShortcut(GlobalShortcutRole::Cancel, keys, &error));
         QCOMPARE(error, QStringLiteral("That is already the Global Shortcut for dictation."));
-        QVERIFY(controller.globalShortcut(GlobalShortcutRole::Cancel).isEmpty());
+        QVERIFY(controller.shortcuts()->binder(GlobalShortcutRole::Cancel)->shortcut().isEmpty());
 
         const ShortcutBinding c{QKeySequence(Qt::Key_C)};
-        QVERIFY(controller.setGlobalShortcut(c, nullptr, GlobalShortcutRole::Cancel));
-        QVERIFY(!controller.setGlobalShortcut(c, &error, GlobalShortcutRole::Pause));
+        QVERIFY(controller.shortcuts()->setShortcut(GlobalShortcutRole::Cancel, c));
+        QVERIFY(!controller.shortcuts()->setShortcut(GlobalShortcutRole::Pause, c, &error));
         QCOMPARE(error, QStringLiteral("That is already the Cancel Shortcut."));
-        QVERIFY(controller.globalShortcut(GlobalShortcutRole::Pause).isEmpty());
+        QVERIFY(controller.shortcuts()->binder(GlobalShortcutRole::Pause)->shortcut().isEmpty());
     }
 
     // The Cancel and Pause Shortcuts hold their keys only while a Dictation
@@ -486,20 +487,20 @@ private slots:
         ApplicationController controller(true, platform);
         GlobalShortcutRole failed = GlobalShortcutRole::Dictation;
         platform->cancelBinder->resumeError = QStringLiteral("cancel taken");
-        controller.suspendGlobalShortcut();
-        QCOMPARE(controller.resumeGlobalShortcut(&failed), QStringLiteral("cancel taken"));
+        controller.shortcuts()->suspend();
+        QCOMPARE(controller.shortcuts()->resume(&failed), QStringLiteral("cancel taken"));
         QCOMPARE(int(failed), int(GlobalShortcutRole::Cancel));
 
         platform->binder->resumeError = QStringLiteral("dictation taken");
-        controller.suspendGlobalShortcut();
-        QCOMPARE(controller.resumeGlobalShortcut(&failed), QStringLiteral("dictation taken"));
+        controller.shortcuts()->suspend();
+        QCOMPARE(controller.shortcuts()->resume(&failed), QStringLiteral("dictation taken"));
         QCOMPARE(int(failed), int(GlobalShortcutRole::Dictation));
 
         platform->binder->resumeError.clear();
         platform->cancelBinder->resumeError.clear();
         platform->pauseBinder->resumeError = QStringLiteral("pause taken");
-        controller.suspendGlobalShortcut();
-        QCOMPARE(controller.resumeGlobalShortcut(&failed), QStringLiteral("pause taken"));
+        controller.shortcuts()->suspend();
+        QCOMPARE(controller.shortcuts()->resume(&failed), QStringLiteral("pause taken"));
         QCOMPARE(int(failed), int(GlobalShortcutRole::Pause));
     }
 

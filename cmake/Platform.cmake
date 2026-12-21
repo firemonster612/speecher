@@ -52,11 +52,13 @@ set(SPEECHER_PLATFORM_LINUX_SOURCES
   src/platform/PortalScreenshotContextProvider.cpp
   src/platform/PortalGlobalShortcutBinder.cpp
   src/platform/KWinBlurBackdrop.cpp
+  src/platform/TargetProcess.cpp
   src/platform/WaylandLayerShell.cpp
   src/platform/X11KeyGrabShortcutBinder.cpp
   src/platform/XInput2ShortcutBinder.cpp
   src/platform/atspi/AtSpiAccess.cpp
   src/platform/atspi/AtSpiCorrectionObserver.cpp
+  src/platform/atspi/AtSpiFocus.cpp
   src/platform/atspi/AtSpiTargetSnapshot.cpp
 )
 

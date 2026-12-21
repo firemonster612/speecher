@@ -1,0 +1,40 @@
+#pragma once
+
+// The SQL History's store and its search index share.
+
+#include <QDateTime>
+#include <QString>
+#include <QStringList>
+#include <QVariant>
+
+namespace speecher::historysql {
+
+// Columns are named with their table, since a search joins the index, whose
+// columns share their names.
+// What every question leaves out: entries waiting on an Undo.
+inline const QString visible = QStringLiteral("entries.deleted_at IS NULL");
+// What the list shows: entries with words to find. Recordings keep theirs.
+inline const QString listed =
+    visible + QStringLiteral(" AND (entries.text IS NOT NULL OR entries.kind = 'recording')");
+
+// Runs one statement on a named connection, logging why it failed.
+bool run(const QString &connection, const QString &statement);
+
+// A WHERE clause and its values, built up a condition at a time, over the
+// entries alone or, for a search the index answers, joined to it.
+struct Where {
+    QStringList conditions;
+    QVariantList values;
+    bool joinsIndex = false;
+
+    void add(const QString &condition, const QVariantList &conditionValues = {});
+    // Finished in [from, to); an invalid bound is open.
+    void addRange(const QDateTime &from, const QDateTime &to);
+    QString sql() const;
+    QString from() const;
+    // Newest first. Ordered by the index's rowid where it is joined, so it
+    // hands over its matches newest first and stops at the page's end.
+    QString newestFirst() const;
+};
+
+} // namespace speecher::historysql

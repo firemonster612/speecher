@@ -1,10 +1,11 @@
 ------------------------------ MODULE DictationSession ------------------------------
 (***************************************************************************)
-(* DictationSession's state machine (src/dictation/DictationSession.cpp):  *)
-(* DictationState, the Microphone sub-state and the AudioInput under it,   *)
-(* m_microphoneHeld, the audio muffler and paused media, EditReview with   *)
-(* follow-up dictation, m_generation, and the delivery it hands to         *)
-(* TextDelivery.                                                           *)
+(* DictationSession's state machine (src/dictation/DictationSession.cpp)   *)
+(* and the owners it keeps its parts in: SessionTarget (waiting for the    *)
+(* popup, finding the Target, checking the selection), SessionSound (the   *)
+(* microphone sub-state and the AudioInput under it, the audio muffler and *)
+(* paused media), DictationRefinement, SessionDelivery (the delivery it    *)
+(* hands to TextDelivery) and EditReview with follow-up dictation.         *)
 (*                                                                         *)
 (* The session is one record, s. Each C++ method is an operator from       *)
 (* record to record, so a handler reads as the code does: what it calls,   *)
@@ -12,7 +13,7 @@
 (* stopListening, togglePause, cancel, cancelForShutdown,                  *)
 (* replaceSelection) or one callback (popup painted or its fallback timer, *)
 (* target captured, AudioInput, DictationSpeech, RefinementChain, the      *)
-(* delivery's answer, the completion timer, Replace's selection check).    *)
+(* delivery's answer, the receipt timer, Replace's selection check).       *)
 (*                                                                         *)
 (* Left out: handlers of the session's own signals that re-enter it (the   *)
 (* m_step checks after an emit). Each entry point runs to completion.      *)
@@ -43,22 +44,22 @@ ChainPhases == {"Idle", "Walking", "Refining"}
 
 VARIABLE s
 
-\* Fields, by the member they stand for:
-\*   state m_state; mic m_microphone; micHeld m_microphoneHeld;
-\*   muffled the AudioMuffler; mediaPaused the MediaController;
-\*   dev the AudioInput; gen m_generation;
-\*   contGen m_continuedStartupGeneration; settings m_sessionSettings set;
+\* Fields, by the member they stand for (DictationSession's unless named):
+\*   state m_state; micHeld m_microphoneHeld;
+\*   mic SessionSound::m_microphone, over dev the AudioInput;
+\*   muffled its AudioMuffler; mediaPaused its MediaController;
+\*   gen SessionTarget::m_generation; popupWait its m_popupWait is active;
+\*   popups the popup-painted answers still to come, by generation;
+\*   captures TargetProvider::capture answers still to come, by generation;
+\*   replaces Replace's selection checks still to come;
+\*   settings m_sessionSettings set;
 \*   speech DictationSpeech's phase; words the transcript is not empty;
-\*   chain RefinementChain; chainGen the generation it was run for;
-\*   refGen m_refinementGeneration; targetSel m_target has a selection;
-\*   editsSel m_transcriptPipeline.editsSelection;
+\*   chain DictationRefinement's RefinementChain; chainGen the generation it
+\*   was run for;
+\*   targetSel m_target has a selection, which a refinement then edits;
 \*   reviewUp / followingUp EditReview; revision counts its revisions;
-\*   unanswered m_unansweredDeliveries;
-\*   awaitFresh m_awaitedDelivery.step is still m_step;
-\*   timer m_completionTimer is active;
-\*   popups the popup-painted answers and fallback timers still to come;
-\*   captures TargetProvider::capture answers still to come;
-\*   replaces Replace's selection checks still to come.
+\*   unanswered SessionDelivery::m_unanswered; awaiting its m_awaited is set;
+\*   timer m_receiptTimer is active.
 \* History, read only by the properties:
 \*   run the generation the session started with (startSession);
 \*   reviewRun the run whose edit is under review;
@@ -69,11 +70,11 @@ VARIABLE s
 
 Init ==
     s = [state |-> "Idle", mic |-> "Off", micHeld |-> FALSE, muffled |-> FALSE,
-         mediaPaused |-> FALSE, dev |-> "off", gen |-> 0, contGen |-> 0,
+         mediaPaused |-> FALSE, dev |-> "off", gen |-> 0, popupWait |-> FALSE,
          settings |-> FALSE, speech |-> "Idle", words |-> FALSE,
-         chain |-> "Idle", chainGen |-> 0, refGen |-> 0, targetSel |-> FALSE,
-         editsSel |-> FALSE, reviewUp |-> FALSE, followingUp |-> FALSE,
-         revision |-> 0, unanswered |-> 0, awaitFresh |-> FALSE, timer |-> FALSE,
+         chain |-> "Idle", chainGen |-> 0, targetSel |-> FALSE,
+         reviewUp |-> FALSE, followingUp |-> FALSE,
+         revision |-> 0, unanswered |-> 0, awaiting |-> FALSE, timer |-> FALSE,
          popups |-> {}, captures |-> {}, replaces |-> {},
          run |-> 0, reviewRun |-> 0, awaitRun |-> 0, cancelled |-> {},
          emitted |-> {}, badDeref |-> FALSE]
@@ -86,10 +87,9 @@ TypeOK ==
     /\ s.dev \in Devices
     /\ s.speech \in SpeechPhases
     /\ s.chain \in ChainPhases
-    /\ s.gen \in Gens /\ s.contGen \in Gens /\ s.refGen \in Gens
-    /\ s.chainGen \in Gens
-    /\ s.popups \subseteq [g : Gens, k : {1, 2}]
-    /\ s.captures \subseteq [g : Gens, fresh : BOOLEAN]
+    /\ s.gen \in Gens /\ s.chainGen \in Gens
+    /\ s.popups \subseteq Gens
+    /\ s.captures \subseteq Gens
     /\ s.replaces \subseteq [n : {1, 2}, fresh : BOOLEAN]
     /\ s.unanswered \in 0..3
     /\ s.cancelled \subseteq Gens /\ s.emitted \subseteq Gens
@@ -99,9 +99,7 @@ TypeOK ==
 
 \* Every setState() bumps m_step: what waits on the old step is stale.
 Tick(t) ==
-    [t EXCEPT !.captures = {[c EXCEPT !.fresh = FALSE] : c \in t.captures},
-              !.replaces = {[x EXCEPT !.fresh = FALSE] : x \in t.replaces},
-              !.awaitFresh = FALSE]
+    [t EXCEPT !.replaces = {[x EXCEPT !.fresh = FALSE] : x \in t.replaces}]
 
 Held(t) == t.mic # "Off" \/ t.state \in {"Starting", "Listening"}
 
@@ -112,10 +110,9 @@ SetStatePlain(t, st) == UpdateMicrophoneHeld([Tick(t) EXCEPT !.state = st])
 
 EnterReview(t) == SetStatePlain(t, "Reviewing")
 
-\* The revision under review comes back: its Target, settings and pipeline.
+\* The revision under review comes back: its Target and settings.
 ReturnToReview(t) ==
-    EnterReview([t EXCEPT !.followingUp = FALSE, !.refGen = 0, !.settings = TRUE,
-                          !.targetSel = TRUE, !.editsSel = TRUE])
+    EnterReview([t EXCEPT !.followingUp = FALSE, !.settings = TRUE, !.targetSel = TRUE])
 
 \* A follow-up that fails goes back to its review rather than to Error.
 SetState(t, st) ==
@@ -140,18 +137,20 @@ SpeechProceed(t) ==
 ReleaseRefiner(t) ==
     [t EXCEPT !.chain = IF t.chain = "Refining" THEN "Idle" ELSE t.chain]
 
-ForgetSession(t) == [t EXCEPT !.settings = FALSE, !.targetSel = FALSE, !.editsSel = FALSE]
+ForgetSession(t) == [t EXCEPT !.settings = FALSE, !.targetSel = FALSE]
 
 \* Every completion still to come goes stale; nothing is delivered.
 Discard(t) ==
     LET d == ForgetSession(
-               [SpeechCancel(AbortMicrophone([t EXCEPT !.gen = t.gen + 1]))
-                EXCEPT !.chain = "Idle", !.refGen = 0, !.timer = FALSE])
+               [SpeechCancel(AbortMicrophone([t EXCEPT !.gen = t.gen + 1, !.popupWait = FALSE]))
+                EXCEPT !.chain = "Idle", !.awaiting = FALSE, !.timer = FALSE])
     IN RestoreOtherAudio(d)
 
-\* m_refinementChain->run's activeStep: a refiner's answer counts only while
-\* this is true.
-ActiveStep(t) == t.state = "Refining" /\ t.refGen = t.gen
+EndSilently(t) == SetState(Discard(t), "Idle")
+
+\* The activeStep given to DictationRefinement::run: a refiner's answer counts
+\* only while this is true.
+ActiveStep(t) == t.state = "Refining"
 
 -----------------------------------------------------------------------------
 (* Failing, delivering, reviewing                                          *)
@@ -162,14 +161,14 @@ FailSession(t) ==
     IN SetState(RestoreOtherAudio([b EXCEPT !.settings = FALSE]), "Error")
 
 FailSelectionEdit(t) ==
-    FailSession([t EXCEPT !.refGen = 0, !.targetSel = FALSE, !.editsSel = FALSE])
+    FailSession([t EXCEPT !.targetSel = FALSE])
 
 \* content is the run whose words go out.
 DeliverFinal(t, content) ==
     IF ~t.settings
     THEN FailSession(t)
-    ELSE LET d == SetState([t EXCEPT !.refGen = 0], "Delivering")
-         IN [d EXCEPT !.awaitFresh = TRUE, !.awaitRun = content,
+    ELSE LET d == SetState(t, "Delivering")
+         IN [d EXCEPT !.awaiting = TRUE, !.awaitRun = content,
                       !.unanswered = d.unanswered + 1]
 
 \* reviseSelectionEdit reads *m_sessionSettings.
@@ -177,7 +176,8 @@ Revise(t) ==
     [t EXCEPT !.revision = t.revision + 1, !.reviewUp = TRUE, !.followingUp = FALSE,
               !.reviewRun = t.run, !.badDeref = t.badDeref \/ ~t.settings]
 
-\* checkSelectionUnchanged asks the Target; its answer comes later.
+\* SessionTarget::checkSelectionUnchanged asks the Target; its answer comes
+\* later.
 ReplaceWithRevision(t) ==
     [t EXCEPT !.replaces =
         t.replaces \cup {[n |-> IF \E x \in t.replaces : x.n = 1 THEN 2 ELSE 1,
@@ -187,29 +187,28 @@ DeliverRevision(t) ==
     DeliverFinal([t EXCEPT !.reviewUp = FALSE, !.followingUp = FALSE], t.reviewRun)
 
 FinishRefinement(t, refined, reviewOn) ==
-    IF refined /\ t.editsSel /\ reviewOn
-    THEN EnterReview([Revise(t) EXCEPT !.refGen = 0])
+    IF refined /\ t.targetSel /\ reviewOn
+    THEN EnterReview(Revise(t))
     ELSE IF refined /\ t.followingUp
-    THEN ReplaceWithRevision(SetState([Revise(t) EXCEPT !.refGen = 0], "Reviewing"))
+    THEN ReplaceWithRevision(SetState(Revise(t), "Reviewing"))
     ELSE IF refined
     THEN DeliverFinal(t, t.run)
-    ELSE IF t.editsSel
+    ELSE IF t.targetSel
     THEN FailSelectionEdit(t)
     ELSE DeliverFinal(t, t.run)
 
 EnterRefining(t) ==
     IF t.state = "Refining" THEN t
-    ELSE SetState([t EXCEPT !.refGen = t.gen], "Refining")
+    ELSE SetState(t, "Refining")
 
 \* skip: refinement is off, speech already cleaned up, or bindings alone do.
-BeginRefinement(t, g, skip) ==
-    IF g # t.gen \/ t.state # "Stopping" THEN t
+BeginRefinement(t, skip) ==
+    IF t.state # "Stopping" THEN t
     ELSE IF ~t.words \/ ~t.settings THEN FailSession(t)
-    ELSE LET p == [t EXCEPT !.editsSel = t.targetSel \/ t.followingUp]
-         IN IF skip
-            THEN IF p.editsSel THEN FailSelectionEdit(ReleaseRefiner(p))
-                 ELSE DeliverFinal(ReleaseRefiner(p), p.run)
-            ELSE [p EXCEPT !.chain = "Walking", !.chainGen = p.gen]
+    ELSE IF skip
+    THEN IF t.targetSel THEN FailSelectionEdit(ReleaseRefiner(t))
+         ELSE DeliverFinal(ReleaseRefiner(t), t.run)
+    ELSE [t EXCEPT !.chain = "Walking", !.chainGen = t.gen]
 
 -----------------------------------------------------------------------------
 (* The microphone                                                          *)
@@ -250,15 +249,16 @@ StopListening(t) ==
     IF t.followingUp /\ t.state \in {"Starting", "Refining"}
     THEN CancelFollowUp(t)
     ELSE IF t.state = "Error"
-    THEN SetState([t EXCEPT !.gen = t.gen + 1], "Idle")
+    THEN SetState(t, "Idle")
     ELSE IF t.state = "Refining"
-    THEN LET a == [t EXCEPT !.refGen = 0, !.chain = "Idle"]
-         IN IF a.editsSel THEN SetState(ForgetSession(a), "Idle")
+    THEN LET a == [t EXCEPT !.chain = "Idle"]
+         IN IF a.targetSel
+            THEN EndSilently([a EXCEPT !.cancelled = t.cancelled \cup {t.run}])
             ELSE DeliverFinal(a, a.run)
     ELSE IF t.state = "Paused"
     THEN SpeechProceed(RestoreOtherAudio(SetState(SpeechStop(t), "Stopping")))
     ELSE IF t.state = "Starting"
-    THEN SetState(Discard([t EXCEPT !.cancelled = t.cancelled \cup {t.run}]), "Idle")
+    THEN EndSilently([t EXCEPT !.cancelled = t.cancelled \cup {t.run}])
     ELSE IF t.state # "Listening"
     THEN t
     ELSE StopMicrophone(SetState(SpeechStop(t), "Stopping"), "Stopping")
@@ -267,21 +267,20 @@ Cancel(t) ==
     IF t.state \in {"Idle", "Delivering"} THEN t
     ELSE IF t.state = "Error" THEN StopListening(t)
     ELSE IF t.state = "Reviewing"
-    THEN SetState(Discard([t EXCEPT !.reviewUp = FALSE, !.followingUp = FALSE,
-                                    !.cancelled = t.cancelled \cup {t.run, t.reviewRun}]),
-                  "Idle")
+    THEN EndSilently([t EXCEPT !.reviewUp = FALSE, !.followingUp = FALSE,
+                               !.cancelled = t.cancelled \cup {t.run, t.reviewRun}])
     ELSE IF t.followingUp
     THEN CancelFollowUp(t)
-    ELSE SetState(Discard([t EXCEPT !.cancelled = t.cancelled \cup {t.run}]), "Idle")
+    \* The popup says it was cancelled until the receipt timer.
+    ELSE [EndSilently([t EXCEPT !.cancelled = t.cancelled \cup {t.run}]) EXCEPT !.timer = TRUE]
 
 CancelForShutdown(t) ==
     IF t.state = "Idle" THEN t
-    ELSE SetState(Discard(
+    ELSE EndSilently(
             [t EXCEPT !.reviewUp = FALSE, !.followingUp = FALSE,
                       !.cancelled = t.cancelled \cup {t.run}
                                     \cup (IF t.reviewUp THEN {t.reviewRun} ELSE {})
-                                    \cup (IF t.state = "Delivering" THEN {t.awaitRun} ELSE {})]),
-         "Idle")
+                                    \cup (IF t.state = "Delivering" THEN {t.awaitRun} ELSE {})])
 
 -----------------------------------------------------------------------------
 (* Speech failures                                                         *)
@@ -292,9 +291,9 @@ EndSpeechAfterFailure(t, skip) ==
        THEN IF hearing
             THEN LET a == RestoreOtherAudio(
                             SetState(AbortMicrophone(SpeechCancel(t)), "Stopping"))
-                 IN BeginRefinement(a, a.gen, skip)
+                 IN BeginRefinement(a, skip)
             ELSE LET a == IF t.mic # "Off" THEN RestoreOtherAudio(AbortMicrophone(t)) ELSE t
-                 IN BeginRefinement(a, a.gen, skip)
+                 IN BeginRefinement(a, skip)
        ELSE FailSession(SpeechCancel(t))
 
 SpeechChainExhausted(t, skip) ==
@@ -315,19 +314,23 @@ MicrophoneFailed(t, heard) ==
 
 \* providersOk: selectProviders found the speech provider and the Spoken
 \* Language; otherwise the start fails.
-ContinueStartupWithTarget(t, sel, providersOk) ==
-    LET a == [t EXCEPT !.targetSel = sel]
+\* continueStartup reads *m_sessionSettings.
+ContinueStartup(t, sel, providersOk) ==
+    LET a == [t EXCEPT !.targetSel = sel, !.badDeref = t.badDeref \/ ~t.settings]
     IN IF ~providersOk THEN FailSession(a)
        ELSE [a EXCEPT !.mediaPaused = TRUE, !.speech = "Preparing"]
 
-ContinueStartupAfterPopup(t, g, providersOk) ==
-    IF g # t.gen \/ g = t.contGen \/ t.state # "Starting" \/ ~t.settings
-    THEN t
-    ELSE LET a == [t EXCEPT !.contGen = g]
-         IN IF a.followingUp
-            \* A follow-up edits the review's selection: no new capture.
-            THEN ContinueStartupWithTarget(a, TRUE, providersOk)
-            ELSE [a EXCEPT !.captures = a.captures \cup {[g |-> g, fresh |-> TRUE]}]
+\* SessionTarget::look.
+Look(t, providersOk) ==
+    LET a == [t EXCEPT !.popupWait = FALSE]
+    IN IF a.followingUp
+       \* A follow-up edits the review's selection: no new capture.
+       THEN ContinueStartup(a, TRUE, providersOk)
+       ELSE [a EXCEPT !.captures = a.captures \cup {a.gen}]
+
+\* SessionTarget::popupPresented.
+PopupPresented(t, g, providersOk) ==
+    IF g # t.gen \/ ~t.popupWait THEN t ELSE Look(t, providersOk)
 
 StartSessionBody(t) ==
     LET followUp == t.state = "Reviewing" /\ t.followingUp
@@ -339,7 +342,7 @@ StartSessionBody(t) ==
                                !.settings = TRUE, !.targetSel = FALSE, !.chain = "Idle",
                                !.words = FALSE, !.run = g]
                 b == SetState(a, "Starting")
-            IN [b EXCEPT !.popups = b.popups \cup {[g |-> g, k |-> 1], [g |-> g, k |-> 2]}]
+            IN [b EXCEPT !.popups = b.popups \cup {g}, !.popupWait = TRUE]
 
 \* While an edit is reviewed, a start dictates a follow-up to it.
 StartSession(t) ==
@@ -373,11 +376,10 @@ ReplaceSelection(t) ==
 FinishDelivery(t, ok) ==
     IF t.unanswered > 1
     THEN [t EXCEPT !.unanswered = t.unanswered - 1]
-    ELSE LET a == [t EXCEPT !.unanswered = 0, !.awaitFresh = FALSE]
-         IN IF ~t.awaitFresh
+    ELSE LET a == [t EXCEPT !.unanswered = 0, !.awaiting = FALSE]
+         IN IF ~t.awaiting
             THEN a
-            ELSE LET b == [a EXCEPT !.settings = FALSE, !.targetSel = FALSE,
-                                    !.badDeref = a.badDeref \/ (ok /\ ~a.settings)]
+            ELSE LET b == ForgetSession(a)
                  IN IF ok THEN [b EXCEPT !.emitted = b.emitted \cup {t.awaitRun}, !.timer = TRUE]
                     ELSE SetState(b, "Error")
 
@@ -393,15 +395,18 @@ UserStep ==
     \/ /\ Cardinality(s.replaces) < 2
        /\ s' = ReplaceSelection(s)
 
-PopupFires(p) ==
+PopupPaints(g) ==
     \E providersOk \in BOOLEAN :
-        s' = ContinueStartupAfterPopup([s EXCEPT !.popups = s.popups \ {p}], p.g, providersOk)
+        s' = PopupPresented([s EXCEPT !.popups = s.popups \ {g}], g, providersOk)
 
-CaptureAnswers(c) ==
+PopupWaitEnds ==
+    /\ s.popupWait
+    /\ \E providersOk \in BOOLEAN : s' = Look(s, providersOk)
+
+CaptureAnswers(g) ==
     \E sel, providersOk \in BOOLEAN :
-        LET a == [s EXCEPT !.captures = s.captures \ {c}]
-        IN s' = IF c.g = a.gen /\ c.fresh THEN ContinueStartupWithTarget(a, sel, providersOk)
-                ELSE a
+        LET a == [s EXCEPT !.captures = s.captures \ {g}]
+        IN s' = IF g = a.gen THEN ContinueStartup(a, sel, providersOk) ELSE a
 
 ReplaceAnswers(x) ==
     LET a == [s EXCEPT !.replaces = s.replaces \ {x}]
@@ -417,7 +422,7 @@ SpeechStep ==
                  /\ s' = [s EXCEPT !.words = TRUE]
               \/ s' = EndSpeechAfterFailure([s EXCEPT !.speech = "Idle"], skip)
         \/ /\ s.speech = "Finishing"
-           /\ LET a == [s EXCEPT !.speech = "Idle"] IN s' = BeginRefinement(a, a.gen, skip)
+           /\ LET a == [s EXCEPT !.speech = "Idle"] IN s' = BeginRefinement(a, skip)
 
 AudioStep ==
     \/ /\ s.dev = "starting"
@@ -438,7 +443,7 @@ ChainStep ==
        /\ \/ s' = EnterRefining(s)
           \/ s' = [EnterRefining(s) EXCEPT !.chain = "Refining"]
           \/ LET a == [s EXCEPT !.chain = "Idle"]
-             IN s' = IF a.editsSel THEN FailSelectionEdit(a) ELSE DeliverFinal(a, a.run)
+             IN s' = IF a.targetSel THEN FailSelectionEdit(a) ELSE DeliverFinal(a, a.run)
     \/ ChainCompletes
     \* A refiner fails and the chain walks on to the next.
     \/ /\ s.chain = "Refining"
@@ -454,8 +459,9 @@ DeliveryStep ==
 
 Next ==
     \/ UserStep
-    \/ \E p \in s.popups : PopupFires(p)
-    \/ \E c \in s.captures : CaptureAnswers(c)
+    \/ \E g \in s.popups : PopupPaints(g)
+    \/ PopupWaitEnds
+    \/ \E g \in s.captures : CaptureAnswers(g)
     \/ \E x \in s.replaces : ReplaceAnswers(x)
     \/ SpeechStep
     \/ AudioStep
@@ -491,6 +497,15 @@ ReviewConsistent ==
     /\ s.followingUp => s.reviewUp
     /\ s.state = "Reviewing" => s.reviewUp /\ ~s.followingUp
 
+\* The Target is looked for only while a start waits for it, so what finds it
+\* need not check.
+TargetSoughtOnlyWhileStarting ==
+    s.popupWait \/ s.gen \in s.captures => s.state = "Starting" /\ s.settings
+
+\* Only the words under way await an answer.
+AwaitsOnlyWhileDelivering ==
+    s.awaiting => s.state = "Delivering" /\ s.unanswered > 0 /\ ~s.timer
+
 \* No path reads m_sessionSettings after it was reset.
 SettingsPresentWhenRead == ~s.badDeref
 
@@ -505,17 +520,17 @@ CancelNeverDelivers ==
 \* An answer that carries an older generation than the session's changes
 \* nothing but its own bookkeeping.
 StaleCallbackIgnored ==
-    [][/\ \A p \in s.popups :
-            PopupFires(p) /\ p.g < s.gen => s' = [s EXCEPT !.popups = s.popups \ {p}]
-       /\ \A c \in s.captures :
-            CaptureAnswers(c) /\ c.g < s.gen => s' = [s EXCEPT !.captures = s.captures \ {c}]
+    [][/\ \A g \in s.popups :
+            PopupPaints(g) /\ g < s.gen => s' = [s EXCEPT !.popups = s.popups \ {g}]
+       /\ \A g \in s.captures :
+            CaptureAnswers(g) /\ g < s.gen => s' = [s EXCEPT !.captures = s.captures \ {g}]
        /\ ChainCompletes /\ s.chainGen < s.gen => s' = [s EXCEPT !.chain = "Idle"]]_s
 
 \* The review as it was, with nothing of the follow-up left running.
 Recovered(t, u) ==
     /\ u.state = "Reviewing" /\ u.reviewUp
     /\ u.revision = t.revision /\ u.reviewRun = t.reviewRun
-    /\ u.settings /\ u.targetSel /\ u.editsSel
+    /\ u.settings /\ u.targetSel
     /\ u.mic = "Off" /\ u.dev = "off" /\ ~u.micHeld
     /\ ~u.muffled /\ ~u.mediaPaused
     /\ u.speech = "Idle" /\ u.chain = "Idle"

@@ -3,6 +3,7 @@
 #include "app/AccessibilityMonitor.h"
 #include "app/Accounts.h"
 #include "app/AppFrontEnd.h"
+#include "app/GlobalShortcuts.h"
 #include "app/HistoryKeeper.h"
 #include "app/IpcCommandHandler.h"
 #include "app/LocalSetup.h"
@@ -34,7 +35,6 @@
 #include "providers/ProviderRegistry.h"
 #include "recording/RecordingPresentation.h"
 #include "recording/RecordingSession.h"
-#include "platform/SessionKeyGrab.h"
 #include "platform/GlobalShortcutBinder.h"
 #include "transcribe/FileTranscriptionSession.h"
 #include "transcribe/TranscribeQueue.h"
@@ -44,12 +44,10 @@
 #include <QEventLoop>
 #include <QGuiApplication>
 #include <QStandardPaths>
-#include <QTimer>
 #ifdef Q_OS_MACOS
 #include <QPermissions>
 #endif
 
-#include <algorithm>
 #include <utility>
 
 namespace speecher {
@@ -68,24 +66,6 @@ QString microphoneAccessOffText()
 {
     return QStringLiteral("Microphone access is off. Allow Speecher under Privacy & Security > "
                           "Microphone, then try again.");
-}
-
-// Why a Global Shortcut cannot take the binding another one already has.
-QString shortcutTakenText(GlobalShortcutRole takenBy)
-{
-    switch (takenBy) {
-    case GlobalShortcutRole::Cancel:
-        return QStringLiteral("That is already the Cancel Shortcut.");
-    case GlobalShortcutRole::Pause:
-        return QStringLiteral("That is already the Pause Shortcut.");
-    case GlobalShortcutRole::PasteAgain:
-        return QStringLiteral("That is already the Paste again shortcut.");
-    case GlobalShortcutRole::Recording:
-        return QStringLiteral("That is already the Recording Shortcut.");
-    case GlobalShortcutRole::Dictation:
-        break;
-    }
-    return QStringLiteral("That is already the Global Shortcut for dictation.");
 }
 
 // Where recordings, History and Local Models are kept.
@@ -107,14 +87,7 @@ ApplicationController::ApplicationController(bool popupOnly,
     , m_secrets(m_settings->secrets())
     , m_providers(new ProviderRegistry(this))
     , m_localModels(new LocalModelStore(this))
-    , m_shortcutBinder(m_platform->createGlobalShortcutBinder(GlobalShortcutRole::Dictation, m_settings, this))
-    , m_cancelShortcutBinder(m_platform->createGlobalShortcutBinder(GlobalShortcutRole::Cancel, m_settings, this))
-    , m_pauseShortcutBinder(m_platform->createGlobalShortcutBinder(GlobalShortcutRole::Pause, m_settings, this))
-    , m_pasteAgainShortcutBinder(
-          m_platform->createGlobalShortcutBinder(GlobalShortcutRole::PasteAgain, m_settings, this))
-    , m_recordingShortcutBinder(
-          m_platform->createGlobalShortcutBinder(GlobalShortcutRole::Recording, m_settings, this))
-    , m_sessionKeyGrab(m_platform->createSessionKeyGrab(this))
+    , m_shortcuts(new GlobalShortcuts(*m_platform, m_settings, this))
     , m_shortcutGesture(new ShortcutGesture(*m_settings, [this] { return sessionActive(); }, this))
     , m_whatsNew(new WhatsNewTracker(*m_settings, this))
 {
@@ -124,55 +97,21 @@ ApplicationController::ApplicationController(bool popupOnly,
             [this](bool enabled, QString *error) { return m_platform->setLaunchAtLogin(enabled, error); });
         m_settings->reconcileLaunchAtLogin();
     }
-    connect(m_shortcutBinder, &GlobalShortcutBinder::activated, m_shortcutGesture, &ShortcutGesture::press);
-    connect(m_shortcutBinder, &GlobalShortcutBinder::deactivated, m_shortcutGesture, &ShortcutGesture::release);
+    connect(m_shortcuts, &GlobalShortcuts::pressed, this, &ApplicationController::shortcutPressed);
+    connect(m_shortcuts, &GlobalShortcuts::released, m_shortcutGesture, &ShortcutGesture::release);
+    connect(m_shortcuts, &GlobalShortcuts::replacePressed, this, [this] { m_session->replaceSelection(); });
     connect(m_shortcutGesture, &ShortcutGesture::toggleRequested, this, &ApplicationController::toggle);
     connect(m_shortcutGesture, &ShortcutGesture::startRequested, this, &ApplicationController::startListening);
     connect(m_shortcutGesture, &ShortcutGesture::stopRequested, this, &ApplicationController::stopListening);
-    connect(m_shortcutBinder, &GlobalShortcutBinder::bindingChanged, this, [this] {
-        m_shortcutGesture->forget();
+    connect(m_shortcuts, &GlobalShortcuts::bindingChanged, this, [this](GlobalShortcutRole role) {
+        if (role == GlobalShortcutRole::Dictation) {
+            m_shortcutGesture->forget();
+        }
         emit globalShortcutChanged();
     });
-    connect(m_shortcutBinder,
-            &GlobalShortcutBinder::supportChanged,
-            this,
-            &ApplicationController::globalShortcutSupportChanged);
-    connect(m_shortcutBinder,
-            &GlobalShortcutBinder::registrationFinished,
-            this,
-            [this](bool bound, const QString &detail) {
-                emit globalShortcutRegistrationFinished(bound, detail, GlobalShortcutRole::Dictation);
-            });
-    // The Cancel and Pause Shortcuts act on press only; their release means
-    // nothing. Outside a Dictation Session both do nothing.
-    connect(m_cancelShortcutBinder, &GlobalShortcutBinder::activated, this, &ApplicationController::cancel);
-    connect(m_pasteAgainShortcutBinder, &GlobalShortcutBinder::activated, this, [this] { pasteAgain(); });
-    connect(m_recordingShortcutBinder, &GlobalShortcutBinder::activated, this, &ApplicationController::toggleRecording);
-    for (const GlobalShortcutRole role : {GlobalShortcutRole::Cancel, GlobalShortcutRole::Pause,
-                                          GlobalShortcutRole::PasteAgain, GlobalShortcutRole::Recording}) {
-        GlobalShortcutBinder *binder = shortcutBinder(role);
-        connect(binder, &GlobalShortcutBinder::bindingChanged, this, [this] {
-            updateSessionShortcuts();
-            emit globalShortcutChanged();
-        });
-        connect(binder, &GlobalShortcutBinder::supportChanged,
-                this, &ApplicationController::globalShortcutSupportChanged);
-        connect(binder,
-                &GlobalShortcutBinder::registrationFinished,
-                this,
-                [this, role](bool bound, const QString &detail) {
-                    emit globalShortcutRegistrationFinished(bound, detail, role);
-                });
-    }
-    if (m_sessionKeyGrab) {
-        connect(m_sessionKeyGrab, &SessionKeyGrab::pressed, this, [this](SessionKeyGrab::Key key) {
-            if (key == SessionKeyGrab::Key::Enter) {
-                m_session->replaceSelection();
-            } else {
-                cancel();
-            }
-        });
-    }
+    connect(m_shortcuts, &GlobalShortcuts::supportChanged, this, &ApplicationController::globalShortcutSupportChanged);
+    connect(m_shortcuts, &GlobalShortcuts::registrationFinished,
+            this, &ApplicationController::globalShortcutRegistrationFinished);
     m_secrets->migrateSettingsFallbacks();
     m_secrets->prefetch();
     registerProviders(*m_providers, m_secrets, m_localModels);
@@ -203,9 +142,7 @@ ApplicationController::ApplicationController(bool popupOnly,
                                      targetProvider,
                                      new ShortcutSuspendingDelivery(
                                          m_platform->createTextDelivery(targetProvider, this),
-                                         {m_shortcutBinder, m_cancelShortcutBinder, m_pauseShortcutBinder,
-                                          m_pasteAgainShortcutBinder, m_recordingShortcutBinder},
-                                         this),
+                                         m_shortcuts->binders(), this),
                                      m_providers,
                                      this);
     connect(m_session, &DictationSession::pasted, m_screenLearning, &ScreenLearning::observe);
@@ -214,9 +151,7 @@ ApplicationController::ApplicationController(bool popupOnly,
     m_pasteAgain = new PasteAgain(*m_settings, targetProvider,
                                   new ShortcutSuspendingDelivery(
                                       m_platform->createTextDelivery(targetProvider, this),
-                                      {m_shortcutBinder, m_cancelShortcutBinder, m_pauseShortcutBinder,
-                                       m_pasteAgainShortcutBinder, m_recordingShortcutBinder},
-                                      this),
+                                      m_shortcuts->binders(), this),
                                   this);
     connect(m_pasteAgain, &PasteAgain::finished, this, [this](bool ok, const QString &message) {
         if (!ok && m_frontEnd) {
@@ -297,22 +232,12 @@ ApplicationController::ApplicationController(bool popupOnly,
         QDate::fromString(qEnvironmentVariable("SPEECHER_INSIGHTS_TODAY"), Qt::ISODate);
     m_historyKeeper = new HistoryKeeper(*m_history, *m_seenApps, *m_settings, *m_session, *m_fileTranscription,
                                         *m_recording, seeded, this);
-    connect(m_historyKeeper, &HistoryKeeper::dictationKept, this, [this](const DictationRecord &record) {
-        m_lastRecord = record;
-        emit lastRecordChanged();
-    });
-    connect(m_historyKeeper, &HistoryKeeper::everythingCleared, this, &ApplicationController::forgetLastRecord);
-    // The record describes the transcript Home shows, so it goes whenever
-    // that transcript does: a new session starting (which drops the last
-    // transcript, delivered or not) and a delivery. The session reports a
-    // delivery first, then (while History keeps it) its entry.
+    connect(m_historyKeeper, &HistoryKeeper::lastRecordChanged, this, &ApplicationController::lastRecordChanged);
     connect(m_session, &DictationSession::stateChanged, this, [this] {
         if (m_session->state() == DictationState::Starting) {
             m_screenLearning->finish();
-            forgetLastRecord();
         }
     });
-    connect(m_session, &DictationSession::transcriptDelivered, this, &ApplicationController::forgetLastRecord);
 
     m_ipcCommands = new IpcCommandHandler(*this, *m_recording,
                                           ipc ? std::move(ipc) : std::make_unique<SingleInstanceIpc>(m_platform), this);
@@ -320,8 +245,11 @@ ApplicationController::ApplicationController(bool popupOnly,
     // before them.
     connect(m_recording, &RecordingSession::stopped, m_updates, &UpdateController::resumePendingRestart);
     connect(m_session, &DictationSession::stateChanged, this, &ApplicationController::stateChanged);
-    connect(m_pauseShortcutBinder, &GlobalShortcutBinder::activated, m_session, &DictationSession::togglePause);
-    connect(m_session, &DictationSession::stateChanged, this, &ApplicationController::updateSessionShortcuts);
+    // Asked of the session, not taken from the signal: an earlier handler may
+    // have moved the session on.
+    connect(m_session, &DictationSession::stateChanged, this,
+            [this] { m_shortcuts->followSession(m_session->state(), m_session->reviewUp()); });
+    connect(m_shortcuts, &GlobalShortcuts::reviewKeysChanged, m_session, &DictationSession::setReviewKeys);
 #ifdef Q_OS_MACOS
     connect(m_session, &DictationSession::stateChanged, this, [this](DictationState state) {
         if (state != DictationState::Listening) {
@@ -366,7 +294,10 @@ ApplicationController::ApplicationController(bool popupOnly,
     m_accessibility = new AccessibilityMonitor(*m_platform, this);
     // A process that never shows a window still has to warm up, so the wait for
     // the front end is capped rather than open-ended.
-    QTimer::singleShot(2000, this, &ApplicationController::runDeferredStartup);
+    m_frontEndWait.setSingleShot(true);
+    connect(&m_frontEndWait, &QTimer::timeout, this, &ApplicationController::runDeferredStartup);
+    m_frontEndWait.start(2000);
+    m_defaultMainWindow.setSingleShot(true);
 }
 
 void ApplicationController::setFrontEnd(AppFrontEnd *frontEnd)
@@ -547,20 +478,12 @@ QDate ApplicationController::insightsToday() const
 
 const std::optional<DictationRecord> &ApplicationController::lastRecord() const
 {
-    return m_lastRecord;
+    return m_historyKeeper->lastRecord();
 }
 
 bool ApplicationController::clearHistory(const QDateTime &from, const QDateTime &to, bool withStats)
 {
     return m_historyKeeper->clear(from, to, withStats);
-}
-
-void ApplicationController::forgetLastRecord()
-{
-    if (m_lastRecord) {
-        m_lastRecord.reset();
-        emit lastRecordChanged();
-    }
 }
 
 bool ApplicationController::popupOnly() const
@@ -570,19 +493,15 @@ bool ApplicationController::popupOnly() const
 
 void ApplicationController::frontEndReady()
 {
-    if (m_deferredStartupScheduled) {
+    if (!m_frontEndWait.isActive()) {
         return;
     }
-    m_deferredStartupScheduled = true;
+    m_frontEndWait.stop();
     QTimer::singleShot(0, this, &ApplicationController::runDeferredStartup);
 }
 
 void ApplicationController::runDeferredStartup()
 {
-    if (m_deferredStartupDone) {
-        return;
-    }
-    m_deferredStartupDone = true;
     // Opening the input device is what makes macOS raise the microphone prompt,
     // and a prompt nobody asked for at launch reads as an ambush. Warm up only
     // once the grant already exists; the first dictation asks for it properly.
@@ -594,7 +513,7 @@ void ApplicationController::runDeferredStartup()
     m_audio->warmUp();
 #endif
     for (const GlobalShortcutRole role : globalShortcutRoles) {
-        shortcutBinder(role)->bind();
+        m_shortcuts->binder(role)->bind();
     }
     m_accessibility->checkAtStartup();
 }
@@ -696,134 +615,9 @@ AccessibilityMonitor *ApplicationController::accessibility() const
     return m_accessibility;
 }
 
-GlobalShortcutBinder *ApplicationController::shortcutBinder(GlobalShortcutRole role) const
+GlobalShortcuts *ApplicationController::shortcuts() const
 {
-    switch (role) {
-    case GlobalShortcutRole::Cancel:
-        return m_cancelShortcutBinder;
-    case GlobalShortcutRole::Pause:
-        return m_pauseShortcutBinder;
-    case GlobalShortcutRole::PasteAgain:
-        return m_pasteAgainShortcutBinder;
-    case GlobalShortcutRole::Recording:
-        return m_recordingShortcutBinder;
-    case GlobalShortcutRole::Dictation:
-        break;
-    }
-    return m_shortcutBinder;
-}
-
-bool ApplicationController::globalShortcutsSupported(GlobalShortcutRole role) const
-{
-    return shortcutBinder(role)->supported();
-}
-
-bool ApplicationController::globalShortcutSupportKnown(GlobalShortcutRole role) const
-{
-    return shortcutBinder(role)->supportKnown();
-}
-
-bool ApplicationController::globalShortcutUsesDesktopChooser(GlobalShortcutRole role) const
-{
-    return shortcutBinder(role)->usesDesktopShortcutChooser();
-}
-
-ShortcutBinding ApplicationController::globalShortcut(GlobalShortcutRole role) const
-{
-    return shortcutBinder(role)->shortcut();
-}
-
-QString ApplicationController::globalShortcutDisplay(GlobalShortcutRole role) const
-{
-    return shortcutBinder(role)->shortcutDisplay();
-}
-
-bool ApplicationController::setGlobalShortcut(const ShortcutBinding &shortcut,
-                                              QString *error,
-                                              GlobalShortcutRole role)
-{
-#ifdef SPEECHER_E2E_HOOKS
-    // E2E-build-only hook: a registration the desktop refuses, so the setup
-    // assistant's shortcut gate can be seen holding on any runner.
-    if (qEnvironmentVariableIntValue("SPEECHER_E2E_REFUSE_SHORTCUT") == 1) {
-        if (error) {
-            *error = QStringLiteral("Another application already owns %1").arg(shortcut.displayText());
-        }
-        return false;
-    }
-#endif
-    for (const GlobalShortcutRole other : globalShortcutRoles) {
-        if (other != role && !shortcut.isEmpty() && shortcut.overlaps(globalShortcut(other))) {
-            if (error) {
-                *error = shortcutTakenText(other);
-            }
-            return false;
-        }
-    }
-    return shortcutBinder(role)->setShortcut(shortcut, error);
-}
-
-void ApplicationController::suspendGlobalShortcut()
-{
-    ++m_shortcutSuspensions;
-    for (const GlobalShortcutRole role : globalShortcutRoles) {
-        shortcutBinder(role)->suspend();
-    }
-    updateSessionShortcuts();
-}
-
-QString ApplicationController::resumeGlobalShortcut(GlobalShortcutRole *failedRole)
-{
-    m_shortcutSuspensions = std::max(0, m_shortcutSuspensions - 1);
-    // A settings page shows one problem at a time: the first role's, in the
-    // order the roles are listed, so the dictation shortcut's wins.
-    QString firstError;
-    for (const GlobalShortcutRole role : globalShortcutRoles) {
-        const QString error = shortcutBinder(role)->resume();
-        if (firstError.isEmpty() && !error.isEmpty()) {
-            firstError = error;
-            if (failedRole) {
-                *failedRole = role;
-            }
-        }
-    }
-    updateSessionShortcuts();
-    return firstError;
-}
-
-// The Cancel and Pause Shortcuts hold their keys only while their action
-// applies; sessionKeysWanted decides Escape and Enter.
-void ApplicationController::updateSessionShortcuts()
-{
-    if (!m_session) {
-        return;
-    }
-    const DictationState state = m_session->state();
-    const ShortcutBinding cancelShortcut = globalShortcut(GlobalShortcutRole::Cancel);
-    const SessionKeys wanted = sessionKeysWanted(state, m_session->reviewUp(), m_platform->escapeCancelsDictation(),
-                                                 cancelShortcut,
-                                                 globalShortcut(GlobalShortcutRole::Pause),
-                                                 m_shortcutSuspensions > 0);
-    bool escapeHeld = false;
-    bool enterHeld = false;
-    if (m_sessionKeyGrab) {
-        escapeHeld = m_sessionKeyGrab->setGrabbed(SessionKeyGrab::Key::Escape, wanted.escape);
-        enterHeld = m_sessionKeyGrab->setGrabbed(SessionKeyGrab::Key::Enter, wanted.enter);
-    }
-    m_cancelShortcutBinder->setArmed(dictationCancelable(state));
-    m_pauseShortcutBinder->setArmed(dictationPausable(state));
-    m_session->setReviewKeys(reviewKeysFor(escapeHeld, enterHeld, globalShortcutDisplay(GlobalShortcutRole::Cancel),
-                                           globalShortcutDisplay()));
-}
-
-void ApplicationController::registerGlobalShortcut(GlobalShortcutRole role)
-{
-    shortcutBinder(role)->registerShortcut();
-}
-
-bool ApplicationController::removeGlobalShortcutRegistration(QString *error, GlobalShortcutRole role)
-{
-    return shortcutBinder(role)->removeRegistration(error);
+    return m_shortcuts;
 }
 
 IpcCommandHandler *ApplicationController::ipcCommands() const
@@ -833,7 +627,7 @@ IpcCommandHandler *ApplicationController::ipcCommands() const
 
 void ApplicationController::showMainWindow()
 {
-    m_mainWindowByDefault = false;
+    m_defaultMainWindow.stop();
     if (m_frontEnd) {
         m_frontEnd->showMainWindow();
     }
@@ -842,10 +636,9 @@ void ApplicationController::showMainWindow()
 void ApplicationController::showDefaultMainWindow()
 {
     showMainWindow();
-    m_mainWindowByDefault = true;
     // Finder's open event lands within moments of launch; after this long a
     // file opened is a new request, and the window someone may be using stays.
-    QTimer::singleShot(defaultMainWindowGraceMs, this, [this] { m_mainWindowByDefault = false; });
+    m_defaultMainWindow.start(defaultMainWindowGraceMs);
 }
 
 void ApplicationController::reopenMainWindowAfterUpdate()
@@ -860,7 +653,7 @@ void ApplicationController::reopenMainWindowAfterUpdate()
 
 void ApplicationController::showSettingsWindow()
 {
-    m_mainWindowByDefault = false;
+    m_defaultMainWindow.stop();
     if (m_frontEnd) {
         m_frontEnd->showSettingsWindow();
     }
@@ -889,7 +682,8 @@ void ApplicationController::showTranscribeFiles(const QStringList &paths)
     if (!m_frontEnd) {
         return;
     }
-    if (std::exchange(m_mainWindowByDefault, false)) {
+    if (m_defaultMainWindow.isActive()) {
+        m_defaultMainWindow.stop();
         m_frontEnd->hideMainWindow();
     }
     m_frontEnd->showTranscribeFiles(paths);
@@ -944,6 +738,27 @@ void ApplicationController::startWithMicrophone(std::function<void()> start)
             m_frontEnd->showDictationError(microphoneAccessOffText(), {ErrorFix::MicrophonePermission});
         }
     });
+}
+
+void ApplicationController::shortcutPressed(GlobalShortcutRole role)
+{
+    switch (role) {
+    case GlobalShortcutRole::Dictation:
+        m_shortcutGesture->press();
+        break;
+    case GlobalShortcutRole::Cancel:
+        cancel();
+        break;
+    case GlobalShortcutRole::Pause:
+        m_session->togglePause();
+        break;
+    case GlobalShortcutRole::PasteAgain:
+        pasteAgain();
+        break;
+    case GlobalShortcutRole::Recording:
+        toggleRecording();
+        break;
+    }
 }
 
 bool ApplicationController::sessionActive() const
@@ -1064,9 +879,10 @@ ApplicationController::~ApplicationController()
     // the session below makes some; cut the IPC off from them first.
     disconnect(m_session, nullptr, m_ipcCommands, nullptr);
     disconnect(m_recording, nullptr, m_ipcCommands, nullptr);
-    // The gesture asks the session whether one is active; no binder may reach
-    // it once the session is gone.
-    disconnect(m_shortcutBinder, nullptr, m_shortcutGesture, nullptr);
+    // The gesture asks the session whether one is active, and the other
+    // shortcuts act on it; none may reach either once the session is gone.
+    disconnect(m_shortcuts, nullptr, m_shortcutGesture, nullptr);
+    disconnect(m_shortcuts, nullptr, this, nullptr);
     delete m_updates;
     m_updates = nullptr;
     delete m_recording;

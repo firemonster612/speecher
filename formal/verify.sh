@@ -150,14 +150,14 @@ PYTHON
   mutant DictationSession IdleOrErrorReleasesResources \
     'IN RestoreOtherAudio(d)' \
     'IN d'
-  # finishDelivery drops its m_step check.
+  # SessionDelivery::answer drops its m_awaited check.
   mutant DictationSession CancelNeverDelivers \
-    'IN IF ~t.awaitFresh' \
+    'IN IF ~t.awaiting' \
     'IN IF FALSE'
-  # continueStartupAfterPopup drops its generation check.
+  # SessionTarget::popupPresented drops its generation check.
   mutant DictationSession StaleCallbackIgnored \
-    'IF g # t.gen \/ g = t.contGen' \
-    'IF g = t.contGen'
+    'IF g # t.gen \/ ~t.popupWait' \
+    'IF ~t.popupWait'
   # Cancelling a follow-up goes back to the review without discarding it.
   mutant DictationSession FollowUpRecovery \
     'IN ReturnToReview(d)' \

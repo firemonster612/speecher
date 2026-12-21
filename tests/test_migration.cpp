@@ -17,6 +17,7 @@
 #include "common/test_suites.h"
 
 #include "app/ApplicationController.h"
+#include "app/GlobalShortcuts.h"
 #include "core/ChatGptProfile.h"
 #include "core/ProviderChain.h"
 #include "core/history/HistoryStore.h"
@@ -162,7 +163,7 @@ QVariant readField(ApplicationController &controller, const QString &name)
         {QStringLiteral("openAiModel"), [&] { return settings.refinement.services.choice(QStringLiteral("openai")).model; }},
         {QStringLiteral("anthropicModel"), [&] { return settings.refinement.services.choice(QStringLiteral("anthropic")).model; }},
         {QStringLiteral("savedShortcut"), [&] { return store.raw().value(SettingsKeys::GlobalShortcut); }},
-        {QStringLiteral("shortcut"), [&] { return controller.globalShortcut().toString(); }},
+        {QStringLiteral("shortcut"), [&] { return controller.shortcuts()->binder()->shortcut().toString(); }},
         {QStringLiteral("theme"), [&] { return settings.ui.theme; }},
         {QStringLiteral("workCleanup"),
          [&] { return cleanupLevelOf(profile(settings, WritingProfile::Work), settings.refinement.cleanupLevel); }},

@@ -3,6 +3,7 @@
 
 #include "app/AccessibilityMonitor.h"
 #include "app/ApplicationController.h"
+#include "app/GlobalShortcuts.h"
 #include "app/PlatformComposition.h"
 #include "app/ScreenLearning.h"
 #include "core/DeliverySteps.h"
@@ -102,13 +103,13 @@ std::optional<QVariantMap> screenRecordingCheck(const ApplicationController *con
 
 QVariantMap shortcutCheck(const ApplicationController *controller)
 {
-    if (!controller->globalShortcutSupportKnown()) {
+    if (!controller->shortcuts()->binder()->supportKnown()) {
         return checkEntry(shortcutsId, "working", "checking");
     }
-    if (!controller->globalShortcutsSupported()) {
+    if (!controller->shortcuts()->binder()->supported()) {
         return checkEntry(shortcutsId, "off", "unsupported");
     }
-    if (controller->globalShortcutDisplay().isEmpty()) {
+    if (controller->shortcuts()->binder()->shortcutDisplay().isEmpty()) {
         return checkEntry(shortcutsId, "attention", "notSet");
     }
     return checkEntry(shortcutsId, "ok", "registered");
@@ -387,7 +388,7 @@ bool QuickSystem::hasVirtualKeyboard() const
 
 bool QuickSystem::hasGlobalShortcuts() const
 {
-    return !m_controller->globalShortcutSupportKnown() || m_controller->globalShortcutsSupported();
+    return !m_controller->shortcuts()->binder()->supportKnown() || m_controller->shortcuts()->binder()->supported();
 }
 
 bool QuickSystem::canOpenShortcutSettings() const

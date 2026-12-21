@@ -6,6 +6,7 @@
 
 #include "core/history/HistoryEntry.h"
 #include "core/history/HistoryPolicy.h"
+#include "core/history/HistorySearchIndex.h"
 
 #include <QList>
 #include <QObject>
@@ -123,9 +124,8 @@ signals:
     void changed();
 
 private:
-    bool exec(const QString &sql) const;
-    void createSchema();
-    void prepareSearchIndex();
+    // False when the file is left without its schema.
+    bool createSchema();
     // Deletes the audio files of the entries condition finds, returning the
     // ids of those whose file wouldn't go.
     QList<qint64> deleteAudioWhere(const QString &condition, const QVariantList &values);
@@ -144,11 +144,8 @@ private:
 
     QString m_connection;
     QString m_audioFolder;
-    bool m_open = false;
-    bool m_trigram = false;
-    // The index removes deleted text from its segments as it goes (FTS5's
-    // secure-delete, SQLite 3.42 and later).
-    bool m_secureIndexDelete = false;
+    // Only once the file is open with its schema.
+    std::optional<HistorySearchIndex> m_index;
     mutable std::optional<QList<DictationRecord>> m_records;
 };
 

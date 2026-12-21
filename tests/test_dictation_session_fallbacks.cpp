@@ -827,6 +827,21 @@ private slots:
         QCOMPARE(rig.delivery.lastText, QStringLiteral("paused words resumed words"));
     }
 
+    // "Canceled" hides itself after a while, but not from under a dictation
+    // started meanwhile.
+    void aCancelledMessageNeverHidesTheNextDictation()
+    {
+        ChainRig rig({QStringLiteral("claude")});
+        rig.settings.edit([](AppSettings &draft) { draft.output.completionStatusDurationMs = 50; return true; });
+        rig.listen();
+        rig.session->cancel();
+        QSignalSpy hidden(rig.session.get(), &DictationSession::popupHideRequested);
+        rig.listen();
+        QTest::qWait(150);
+        QCOMPARE(hidden.count(), 0);
+        QCOMPARE(rig.session->state(), DictationState::Listening);
+    }
+
     // Stopped while the next provider prepares: it gets what was heard, then
     // refinement runs once. Cancelled instead: its preparation never applies
     // and nothing is delivered.

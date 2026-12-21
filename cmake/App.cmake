@@ -4,6 +4,7 @@ set(SPEECHER_APP_SOURCES
   src/app/ApplicationController.cpp
   src/app/LocalSetup.cpp
   src/app/NetworkReachability.cpp
+  src/app/GlobalShortcuts.cpp
   src/app/HistoryKeeper.cpp
   src/app/PasteAgain.cpp
   src/app/RefineAgain.cpp
@@ -12,6 +13,8 @@ set(SPEECHER_APP_SOURCES
   src/app/ScreenLearning.cpp
   src/app/ProviderAvailability.cpp
   src/app/CliClient.cpp
+  src/app/CliCommands.cpp
+  src/app/CliNames.cpp
   src/app/CommandLine.cpp
   src/app/CompositionEchoCanceller.cpp
   src/app/CompositionSockets.cpp

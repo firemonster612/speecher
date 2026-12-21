@@ -3,6 +3,7 @@
 #include "common/test_system_singletons.h"
 
 #include "app/ApplicationController.h"
+#include "app/GlobalShortcuts.h"
 #include "core/SettingsStore.h"
 #include "frontend/quick/host/QuickAccounts.h"
 #include "frontend/quick/host/QuickAudio.h"
@@ -123,7 +124,7 @@ private slots:
         QVERIFY(!shortcutStep().value(QStringLiteral("done")).toBool());
 
         record();
-        QCOMPARE(controller.globalShortcut(), ShortcutBinding(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_D)));
+        QCOMPARE(controller.shortcuts()->binder()->shortcut(), ShortcutBinding(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_D)));
         QCOMPARE(settings.values().value(QStringLiteral("globalShortcut")).toStringList(),
                  (QStringList{QStringLiteral("Ctrl"), QStringLiteral("Alt"), QStringLiteral("D")}));
         QTRY_VERIFY(shortcutStep().value(QStringLiteral("done")).toBool());
@@ -140,7 +141,7 @@ private slots:
         QuickSettings settings(&controller);
         // The shortcut row reads System for whether the desktop gives shortcuts.
         test::SystemSingletons system(&controller);
-        QVERIFY(controller.setGlobalShortcut(QKeySequence(Qt::CTRL | Qt::Key_K)));
+        QVERIFY(controller.shortcuts()->setShortcut(GlobalShortcutRole::Dictation, QKeySequence(Qt::CTRL | Qt::Key_K)));
         QuickNavigation navigation(nullptr);
         QQmlEngine engine;
         const std::unique_ptr<QQuickWindow> window = schemaRowWindow(engine, QStringLiteral("globalShortcut"));
@@ -153,7 +154,7 @@ private slots:
         QVERIFY(!field->property("listening").toBool());
         QTest::keyClick(window.get(), Qt::Key_D, Qt::ControlModifier | Qt::AltModifier);
         QCOMPARE(platform->binder->suspendCount, 0);
-        QCOMPARE(controller.globalShortcut(), ShortcutBinding(QKeySequence(Qt::CTRL | Qt::Key_K)));
+        QCOMPARE(controller.shortcuts()->binder()->shortcut(), ShortcutBinding(QKeySequence(Qt::CTRL | Qt::Key_K)));
     }
 
     // While a row records, every Global Shortcut lets go of its keys, so the
@@ -239,7 +240,7 @@ private slots:
         platform->binder->publishRegistrationResult(false, refused);
         QCOMPARE(row->property("help").toString(), refused);
         platform->binder->setShortcutError.clear();
-        QVERIFY(controller.setGlobalShortcut(QKeySequence(Qt::CTRL | Qt::Key_K)));
+        QVERIFY(controller.shortcuts()->setShortcut(GlobalShortcutRole::Dictation, QKeySequence(Qt::CTRL | Qt::Key_K)));
         QCOMPARE(row->property("help").toString(), help);
     }
 
@@ -268,17 +269,17 @@ private slots:
         QVERIFY(field->property("listening").toBool());
         sendKey(window.get(), QEvent::KeyRelease, Qt::Key_AltGr, rightAlt);
         QVERIFY(!field->property("listening").toBool());
-        QCOMPARE(controller.globalShortcut(), ShortcutBinding::singleKey(QStringLiteral("AltRight")));
+        QCOMPARE(controller.shortcuts()->binder()->shortcut(), ShortcutBinding::singleKey(QStringLiteral("AltRight")));
 
         startListening(window.get(), field);
         sendKey(window.get(), QEvent::KeyPress, Qt::Key_Control, leftCtrl);
         sendKey(window.get(), QEvent::KeyPress, Qt::Key_Control, rightCtrl);
         sendKey(window.get(), QEvent::KeyRelease, Qt::Key_Control, leftCtrl);
         QVERIFY(field->property("listening").toBool());
-        QCOMPARE(controller.globalShortcut(), ShortcutBinding::singleKey(QStringLiteral("AltRight")));
+        QCOMPARE(controller.shortcuts()->binder()->shortcut(), ShortcutBinding::singleKey(QStringLiteral("AltRight")));
         sendKey(window.get(), QEvent::KeyRelease, Qt::Key_Control, rightCtrl);
         QVERIFY(!field->property("listening").toBool());
-        QCOMPARE(controller.globalShortcut(), ShortcutBinding::singleKey(QStringLiteral("ControlRight")));
+        QCOMPARE(controller.shortcuts()->binder()->shortcut(), ShortcutBinding::singleKey(QStringLiteral("ControlRight")));
     }
 
     // Shift and Left Ctrl, which typing presses all the time, are refused on
@@ -308,7 +309,7 @@ private slots:
         // The shortcut row reads System for whether the desktop gives shortcuts.
         test::SystemSingletons system(&controller);
         const ShortcutBinding saved(QKeySequence(Qt::CTRL | Qt::Key_K));
-        QVERIFY(controller.setGlobalShortcut(saved));
+        QVERIFY(controller.shortcuts()->setShortcut(GlobalShortcutRole::Dictation, saved));
         QuickNavigation navigation(nullptr);
         QQmlEngine engine;
         const std::unique_ptr<QQuickWindow> window = schemaRowWindow(engine, QStringLiteral("globalShortcut"));
@@ -323,7 +324,7 @@ private slots:
         sendKey(window.get(), QEvent::KeyRelease, Qt::Key(key), evdev);
 
         QCOMPARE(field->property("listening").toBool(), refused);
-        QCOMPARE(controller.globalShortcut(), refused ? saved : alone);
+        QCOMPARE(controller.shortcuts()->binder()->shortcut(), refused ? saved : alone);
         if (refused) {
             QCOMPARE(row->property("help").toString(), singleKeyRecordingRefusal(alone));
         }
@@ -337,7 +338,7 @@ private slots:
         const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
         ApplicationController controller(true, platform);
         QuickSettings settings(&controller);
-        QVERIFY(controller.setGlobalShortcut(GlobalShortcutBinder::defaultShortcut()));
+        QVERIFY(controller.shortcuts()->setShortcut(GlobalShortcutRole::Dictation, GlobalShortcutBinder::defaultShortcut()));
         const auto shown = [&] {
             return settings.values().value(QStringLiteral("globalShortcut")).toStringList();
         };

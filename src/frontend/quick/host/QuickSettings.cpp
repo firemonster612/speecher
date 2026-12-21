@@ -1,6 +1,7 @@
 #include "frontend/quick/host/QuickSettings.h"
 
 #include "app/ApplicationController.h"
+#include "app/GlobalShortcuts.h"
 #include "app/LocalSetup.h"
 #include "core/CloudSpeechServices.h"
 #include "core/EndpointSettings.h"
@@ -602,7 +603,7 @@ void QuickSettings::act(const QString &id)
     }
     if (desktopPicksKeys(id)) {
         setError(id, {});
-        m_controller->registerGlobalShortcut(findRow(shortcutRows, id)->role);
+        m_controller->shortcuts()->binder(findRow(shortcutRows, id)->role)->registerShortcut();
         return;
     }
     qWarning().noquote() << "Settings.act:" << id << "is not an action the UI runs yet";
@@ -616,7 +617,7 @@ void QuickSettings::completeSetup()
 bool QuickSettings::desktopPicksKeys(const QString &id) const
 {
     const ShortcutRow *shortcut = findRow(shortcutRows, id);
-    return shortcut && m_controller->globalShortcutUsesDesktopChooser(shortcut->role);
+    return shortcut && m_controller->shortcuts()->binder(shortcut->role)->usesDesktopShortcutChooser();
 }
 
 void QuickSettings::startRecordingShortcut(const QString &id)
@@ -626,7 +627,7 @@ void QuickSettings::startRecordingShortcut(const QString &id)
     const bool suspended = !m_recordingShortcut.isEmpty();
     m_recordingShortcut = id;
     if (!suspended) {
-        m_controller->suspendGlobalShortcut();
+        m_controller->shortcuts()->suspend();
         QCoreApplication::instance()->installEventFilter(this);
     }
 }
@@ -640,7 +641,7 @@ void QuickSettings::stopRecordingShortcut(const QString &id)
     QCoreApplication::instance()->removeEventFilter(this);
     m_lastKeyCode.clear();
     GlobalShortcutRole failedRole = GlobalShortcutRole::Dictation;
-    const QString error = m_controller->resumeGlobalShortcut(&failedRole);
+    const QString error = m_controller->shortcuts()->resume(&failedRole);
     if (!error.isEmpty()) {
         setError(shortcutRowId(failedRole), error);
     }
@@ -681,7 +682,7 @@ void QuickSettings::setShortcut(const QString &id, GlobalShortcutRole role, cons
         return;
     }
     QString error;
-    const bool bound = m_controller->setGlobalShortcut(binding, &error, role);
+    const bool bound = m_controller->shortcuts()->setShortcut(role, binding, &error);
     setError(id, bound ? QString() : error);
 }
 
@@ -710,7 +711,7 @@ void QuickSettings::refresh()
         const QString id = QLatin1String(row.id);
         // The display, not the binding: where the desktop picks the keys (the
         // portal), the binding is a stand-in and only the display is real.
-        const QStringList keys = shortcutKeys(m_controller->globalShortcutDisplay(row.role));
+        const QStringList keys = shortcutKeys(m_controller->shortcuts()->binder(row.role)->shortcutDisplay());
         // A refusal was about the keys the row showed; keys changed from
         // anywhere else, such as the CLI, leave it stale.
         if (keys != m_values.value(id).toStringList()) {

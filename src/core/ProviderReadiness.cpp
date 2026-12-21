@@ -259,6 +259,20 @@ QList<QStringList> providerReportTable(const QList<ProviderReport> &reports)
     return rows;
 }
 
+bool failedOffline(ProviderRole role, const QString &providerId, ProviderFailureKind kind,
+                   const AppSettings &settings, Reachability reachability)
+{
+    return (kind == ProviderFailureKind::Network || kind == ProviderFailureKind::Timeout)
+        && reachability == Reachability::Offline && needsInternet(role, providerId, settings);
+}
+
+bool signInDescribes(const QString &providerId, const AccountSettings &accounts, const AccountSettings &saved)
+{
+    const bool chatGpt =
+        providerId == providerKey(ProviderId::Codex) || providerId == providerKey(ProviderId::AstraPlan);
+    return !chatGpt || sameChatGptSignIn(accounts, saved);
+}
+
 bool providerSignsIn(const QString &providerId)
 {
     const std::optional<ProviderId> provider = parseProviderId(providerId);
