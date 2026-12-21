@@ -51,7 +51,6 @@
   "file-size": {
     "src/app/ApplicationController.cpp": 1,
     "src/app/CommandLine.cpp": 1,
-    "src/core/history/HistoryStore.cpp": 1,
     "src/dictation/DictationSession.cpp": 1,
     "tests/test_custom_endpoints.cpp": 1,
     "tests/test_delivery.cpp": 1,
