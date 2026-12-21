@@ -2,13 +2,18 @@
 #include "common/delivery_waits.h"
 
 #include "app/PlatformComposition.h"
+#include "platform/PopupSurface.h"
+#include "platform/mac/MacPopupPositioner.h"
 #include "platform/mac/MacSystemAudioCapture.h"
 #include "platform/mac/MacSystemAudioInput.h"
 #include "platform/mac/MacTargetProvider.h"
 
+#include <QGuiApplication>
 #include <QScopeGuard>
 #include <QTest>
+#include <QWindow>
 
+#import <AppKit/AppKit.h>
 #import <CoreMedia/CoreMedia.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 
@@ -145,6 +150,55 @@ class MacPlatformTests final : public QObject {
     Q_OBJECT
 
 private slots:
+    void popupReturnsWhenAppKitOrdersItOutBehindQt()
+    {
+        if (QGuiApplication::platformName() != QLatin1String("cocoa")) {
+            QSKIP("Needs a native AppKit panel");
+        }
+        struct Surface final : PopupSurface {
+            QWindow window;
+            QSize preferredSize() const override { return {8, 8}; }
+            void resizeTo(const QSize &size) override { window.resize(size); }
+            void moveTo(const QPoint &point) override { window.setPosition(point); }
+            QWindow *nativeWindow() override
+            {
+                window.create();
+                return &window;
+            }
+        } surface;
+        surface.window.setFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint
+                                | Qt::WindowDoesNotAcceptFocus);
+        MacPopupPositioner positioner;
+        positioner.configurePopup(surface);
+        NSView *view = (__bridge NSView *)reinterpret_cast<void *>(surface.window.winId());
+        NSWindow *panel = view.window;
+        QVERIFY(panel);
+        QVERIFY(!panel.canHide);
+        positioner.positionBottomCenter(surface);
+        surface.window.show();
+        QCoreApplication::processEvents();
+        QVERIFY(panel.visible);
+        // The panel can also lose its Spaces policy without a new Qt surface.
+        panel.collectionBehavior = NSWindowCollectionBehaviorMoveToActiveSpace
+            | NSWindowCollectionBehaviorFullScreenAuxiliary;
+        positioner.positionBottomCenter(surface);
+        QTRY_VERIFY(panel.collectionBehavior & NSWindowCollectionBehaviorCanJoinAllSpaces);
+        QVERIFY(!(panel.collectionBehavior & NSWindowCollectionBehaviorMoveToActiveSpace));
+
+        [panel orderOut:nil];
+        QVERIFY(surface.window.isVisible());
+        QVERIFY(!panel.visible);
+        positioner.positionBottomCenter(surface);
+        surface.window.show();
+        QTRY_VERIFY(panel.visible && panel.onActiveSpace);
+        QVERIFY(!panel.keyWindow);
+
+        positioner.positionBottomCenter(surface);
+        surface.window.hide();
+        QCoreApplication::processEvents();
+        QVERIFY(!panel.visible);
+    }
+
     void echoCancellationStartsWithoutAWarning()
     {
 #ifndef SPEECHER_WITH_WEBRTC_AEC
