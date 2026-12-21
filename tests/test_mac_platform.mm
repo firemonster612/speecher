@@ -183,6 +183,16 @@ private slots:
         QVERIFY(mac::frontAppOrUnknown(session, users, 42));
     }
 
+    void firstCaptureOnlyWaitsForTheRestOfTheTreeStartup()
+    {
+        QCOMPARE(mac::accessibilityTreeWaitMs(0), 250);
+        QCOMPARE(mac::accessibilityTreeWaitMs(250), 750);
+        QCOMPARE(mac::accessibilityTreeWaitMs(1000), 1500);
+        QCOMPARE(mac::accessibilityTreeWaitMs(2400), 100);
+        QCOMPARE(mac::accessibilityTreeWaitMs(2500), 0);
+        QCOMPARE(mac::accessibilityTreeWaitMs(7000), 0);
+    }
+
     void pasteMenuRequiresAnEnabledUnmodifiedCommandV()
     {
         QVERIFY(mac::pasteCommand(@"v", @0, @YES));

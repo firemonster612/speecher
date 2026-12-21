@@ -17,6 +17,7 @@
 #include "app/WhatsNewTracker.h"
 #ifdef Q_OS_MACOS
 #include "app/MacSparkleUpdater.h"
+#include "platform/mac/MacTargetProvider.h"
 #elif defined(Q_OS_WIN)
 #include "app/WindowsInstallerUpdater.h"
 #else
@@ -597,6 +598,23 @@ void ApplicationController::runDeferredStartup()
         shortcutBinder(role)->bind();
     }
     m_accessibility->checkAtStartup();
+    const AppSettings settings = m_settings->dictationSnapshot();
+    if (!settings.setupCompleted || m_session->state() != DictationState::Idle) return;
+
+    // Astra checks the account and audio model before the mic can open.
+    // Start the shared helper now. The normal preparation job joins an
+    // in-flight warm-up or retries a failed one at dictation time.
+    const QString service = settings.speech.services.main();
+    if (service == providerKey(ProviderId::AstraPlan) && m_reachability->reachability() != Reachability::Offline) {
+        if (auto *astra = m_providers->speechProvider(service)) {
+            astra->prepare(settings.speech, settings.accounts);
+        }
+    }
+#ifdef Q_OS_MACOS
+    if (auto *targets = qobject_cast<MacTargetProvider *>(m_targetProvider)) {
+        targets->warmUp();
+    }
+#endif
 }
 
 SettingsStore *ApplicationController::settings() const
