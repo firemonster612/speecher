@@ -3,6 +3,8 @@
 #include "dictation/DictationPorts.h"
 #include "platform/InsertionBaseline.h"
 
+#include <QElapsedTimer>
+#include <QHash>
 #include <QPointer>
 #include <QSet>
 #include <QString>
@@ -14,6 +16,9 @@ namespace speecher {
 
 namespace mac {
 class CorrectionObserver;
+// Remaining time to the next accessibility retry, or zero once the
+// tree has had its full startup budget.
+int accessibilityTreeWaitMs(qint64 elapsedMs);
 }
 
 // Identifies the frontmost application through NSWorkspace, then reaches for its
@@ -27,10 +32,10 @@ public:
     explicit MacTargetProvider(QObject *parent = nullptr);
     ~MacTargetProvider() override;
 
-    // Answers at once, except when the control's text can't be read in a
-    // Chromium or Electron app not yet asked for its accessibility tree: that
-    // capture asks, then looks again for up to 2.5 s while the tree builds and
-    // the control keeps focus.
+    void warmUp();
+
+    // A Chromium app may still be building its accessibility tree. Wait
+    // only for the remaining part of its 2.5 s budget while focus holds.
     void capture(QObject *context, std::function<void(const Target &)> done) override;
     bool stillFocused(const Target &target) override;
     bool canInsertText(const Target &target) override;
@@ -44,10 +49,11 @@ public:
 
 private:
     Target captureNow();
-    bool requestAccessibilityTree(qint64 processId);
+    void stopWarmUp();
+    void requestAccessibilityTree(qint64 processId);
     // window is the AX window the dictation started in, null when the app
     // had none to give; the looks stay with it.
-    void lookAgain(QPointer<QObject> context, const Target &target, std::size_t look,
+    void lookAgain(QPointer<QObject> context, const Target &target, int wait,
                    std::shared_ptr<const void> window, std::function<void(const Target &)> done);
     void releaseFocusedElement();
     void observeCorrections(const CorrectionWindow &window);
@@ -63,9 +69,10 @@ private:
     // now belongs to a later capture, even one of the same control.
     quint64 m_captures = 0;
     bool m_correctionObservationEnabled = true;
+    void *m_activationObserver = nullptr;
     // Apps already asked for their accessibility tree, and of those, the ones
     // whose AXEnhancedUserInterface Speecher turned on and turns off again.
-    QSet<qint64> m_treeRequested;
+    QHash<qint64, QElapsedTimer> m_treeRequested;
     QSet<qint64> m_enhancedInterfaceEnabled;
 };
 

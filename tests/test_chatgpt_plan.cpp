@@ -153,7 +153,20 @@ for line in sys.stdin:
         QSignalSpy finals(&transcriber, &SpeechTranscriber::finalTranscript);
         QSignalSpy whole(&transcriber, &SpeechTranscriber::attemptTranscript);
         QSignalSpy failed(&transcriber, &SpeechTranscriber::failed);
+        // A shortcut arriving during deferred startup joins the same helper.
+        // No turn starts until there is audio to send.
         QVERIFY(!transcriber.prepare(settings, {}));
+        PreparationRunner first;
+        QSignalSpy ready(&first, &PreparationRunner::speechPrepared);
+        first.prepareSpeech(transcriber.createPrepareJob(settings, {}), {});
+        QTRY_COMPARE(ready.size(), 1);
+        QVERIFY(!ready.first().first().value<std::optional<ProviderFailure>>());
+        const auto log = [&] {
+            QFile file(cli.fileName() + QStringLiteral(".log"));
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const QByteArray startup("initialize\ninitialized\naccount/read\nmodel/list\nmodel/list\n");
+        QCOMPARE(log(), startup);
 
         const QByteArray pcm(320, '\1');
         transcriber.startAttempt(1, settings, {.cutIntoUtterances = true});
@@ -185,12 +198,7 @@ for line in sys.stdin:
         QCOMPARE(whole.first().at(1).toString(), QStringLiteral("Speecher."));
         QVERIFY(failed.isEmpty());
 
-        const auto log = [&] {
-            QFile file(cli.fileName() + QStringLiteral(".log"));
-            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
-        };
         const QByteArray turnRequests("thread/start\nturn/start\nthread/unsubscribe\n");
-        const QByteArray startup("initialize\ninitialized\naccount/read\nmodel/list\nmodel/list\n");
         QTRY_COMPARE(log(), startup + turnRequests.repeated(3));
 
         QFile textOnly(cli.fileName() + QStringLiteral(".text-only"));
