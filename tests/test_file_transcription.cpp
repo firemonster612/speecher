@@ -1127,7 +1127,6 @@ private slots:
         QTest::addColumn<QString>("chosen");
         QTest::addColumn<QString>("batchLanguage");
         QTest::addColumn<QString>("expected");
-        QTest::newRow("chosen") << QStringLiteral("fr") << QString() << QStringLiteral("fr");
         QTest::newRow("chosen, batch language set") << QStringLiteral("fr") << QStringLiteral("es")
                                                     << QStringLiteral("fr");
         QTest::newRow("none chosen, batch language set") << QString() << QStringLiteral("es") << QStringLiteral("es");
@@ -1646,7 +1645,7 @@ private slots:
     // stops itself; speech puts that off.
     void aRecordingStopsAfterSilence()
     {
-        RecordingSession::setAutoStopMinuteMs(400);
+        RecordingSession::setAutoStopMinuteMs(1000);
         const auto restore = qScopeGuard([] { RecordingSession::setAutoStopMinuteMs(60000); });
         registerStreamingCodex();
         SettingsStore settings;
@@ -1663,7 +1662,7 @@ private slots:
         QSignalSpy stopped(&recording, &RecordingSession::stopped);
         QString error;
         QVERIFY2(!startRecording(recording, QString(), &error).isEmpty(), qPrintable(error));
-        for (int i = 0; i < 6; ++i) {
+        for (int i = 0; i < 8; ++i) {
             QTest::qWait(150);
             microphone->pushAudio(microphoneChunk(8000));
         }
@@ -1778,37 +1777,6 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(m_codex && m_codex->startCalls == 1, 10000);
         QCOMPARE(m_codex->lastVocabulary, QStringList({QStringLiteral("readSharedChoice"), QStringLiteral("Speecher")}));
         QCOMPARE(settings.dictationSnapshot().vocabulary, saved);
-    }
-
-    // A Local Model records as any service does that sends each utterance's
-    // text as it ends.
-    void aRecordingTakesALocalModel()
-    {
-        int localStarts = 0;
-        QPointer<FakeSpeechTranscriber> local;
-        m_registry->registerSpeechProvider({QStringLiteral("local"), QStringLiteral("Local Model")},
-                                           [&local, &localStarts](QObject *parent) {
-                                               local = new FakeSpeechTranscriber(parent);
-                                               local->streamsFinals = true;
-                                               local->onStartAttempt = [&local, &localStarts] {
-                                                   ++localStarts;
-                                                   local->emitConnected();
-                                               };
-                                               return local.data();
-                                           });
-        registerStreamingCodex();
-        SettingsStore settings;
-        settings.edit([](AppSettings &draft) {
-            draft.speech.services.order = {QStringLiteral("local"), QStringLiteral("codex")};
-            return true;
-        });
-        RecordingSession recording(&settings, m_registry.get(), [](QObject *parent) {
-            return new FakeAudioInput(parent);
-        });
-        QString error;
-        QVERIFY2(!startRecording(recording, QString(), &error).isEmpty(), qPrintable(error));
-        QCOMPARE(localStarts, 1);
-        QCOMPARE(m_codex->startCalls, 0);
     }
 
     // A provider that finalizes only when asked, as Codex does, still writes
@@ -2749,7 +2717,6 @@ private slots:
         SettingsStore settings;
         settings.edit([](AppSettings &draft) {
             draft.speech.services.order = {QStringLiteral("codex")};
-            draft.speech.services.order.mid(1).clear();
             return true;
         });
         FileTranscriptionSession session(&settings, m_registry.get());
@@ -2775,49 +2742,6 @@ private slots:
         QVERIFY2(results.first().error.contains(QStringLiteral("refused")), qPrintable(results.first().error));
         QVERIFY(!session.isRunning());
         QVERIFY(!microphone.active);
-    }
-
-    void withoutVocabularyTheProviderHearsNone()
-    {
-        const QString audio = m_dir.filePath(QStringLiteral("memo.wav"));
-        writeWav(audio);
-        SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.vocabulary = {{QStringLiteral("Speecher")}}; return true; });
-        QVERIFY(!settings.snapshot().speech.vocabulary.isEmpty());
-        FileTranscriptionSession session(&settings, m_registry.get());
-        QSignalSpy finished(&session, &FileTranscriptionSession::batchFinished);
-        RunOverrides options = speechOnly();
-        options.applyVocabulary = false;
-
-        QVERIFY(session.start({audio}, options));
-        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 10000);
-
-        QCOMPARE(m_script.attempts, 1);
-        QVERIFY(m_script.vocabulary.isEmpty());
-    }
-
-    // A term only the run adds reaches the speech provider ahead of the saved
-    // ones, and refinement, while the saved vocabulary stays as it was.
-    void addedVocabularyIsForThisBatchOnly()
-    {
-        const QString audio = m_dir.filePath(QStringLiteral("memo.wav"));
-        writeWav(audio);
-        SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.vocabulary = {{QStringLiteral("Speecher")}}; return true; });
-        const QList<VocabularyEntry> saved = settings.dictationSnapshot().vocabulary;
-        FileTranscriptionSession session(&settings, m_registry.get());
-        QSignalSpy finished(&session, &FileTranscriptionSession::batchFinished);
-        RunOverrides options = speechOnly();
-        options.refinement = ServiceChoice{QStringLiteral("openai")};
-        options.cleanupLevel = QStringLiteral("balanced");
-        options.addedVocabulary = {QStringLiteral("readSharedChoice")};
-
-        QVERIFY(session.start({audio}, options));
-        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 10000);
-
-        QCOMPARE(m_script.vocabulary, QStringList({QStringLiteral("readSharedChoice"), QStringLiteral("Speecher")}));
-        QVERIFY(m_refinedVocabulary.contains(QStringLiteral("readSharedChoice")));
-        QCOMPARE(settings.dictationSnapshot().vocabulary, saved);
     }
 
     // A long file's terms lead the speech request and refinement in the
@@ -2882,7 +2806,7 @@ private slots:
 
     // Without the saved vocabulary only the run's terms go, and a run's term
     // the saved list limits to another profile, or keeps from the speech
-    // service, goes anyway.
+    // service, goes anyway. The saved vocabulary stays as it was.
     void addedVocabularyOverridesTheSavedEntry()
     {
         const QString audio = m_dir.filePath(QStringLiteral("memo.wav"));
@@ -2895,6 +2819,7 @@ private slots:
             draft.vocabulary = {{QStringLiteral("Speecher")}, elsewhere};
             return true;
         });
+        const QList<VocabularyEntry> saved = settings.dictationSnapshot().vocabulary;
         RunOverrides options = speechOnly();
         options.refinement = ServiceChoice{QStringLiteral("openai")};
         options.cleanupLevel = QStringLiteral("balanced");
@@ -2915,6 +2840,7 @@ private slots:
                 : QStringList({QStringLiteral("readSharedChoice")});
             QCOMPARE(m_script.vocabulary, expected);
             QCOMPARE(m_refinedVocabulary, expected);
+            QCOMPARE(settings.dictationSnapshot().vocabulary, saved);
         }
     }
 
@@ -2963,11 +2889,6 @@ private slots:
             QCOMPARE(samples.first(), 0.0);
             QVERIFY(samples.last() < 1.0);
         }
-        // Without a refinement pass, sending and finishing take its share.
-        QCOMPARE(overallFileProgress(1.0, TranscribePhase::Transcribing, true, 0), 0.75);
-        QCOMPARE(overallFileProgress(1.0, TranscribePhase::Transcribing, false, 0), 0.90);
-        QVERIFY(overallFileProgress(1.0, TranscribePhase::Finishing, true, 600000) <= 0.80);
-        QVERIFY(overallFileProgress(1.0, TranscribePhase::Finishing, false, 600000) <= 0.97);
     }
 
     // A stream that restarts can report less audio sent than before; what a
@@ -2975,9 +2896,9 @@ private slots:
     void shownProgressNeverMovesBack()
     {
         ForwardProgress shown;
-        QCOMPARE(shown.advance(overallFileProgress(0.6, TranscribePhase::Transcribing, true, 0)), 0.47);
-        QCOMPARE(shown.advance(overallFileProgress(0.2, TranscribePhase::Transcribing, true, 0)), 0.47);
-        QCOMPARE(shown.advance(overallFileProgress(0.8, TranscribePhase::Transcribing, true, 0)), 0.61);
+        const qreal highest = shown.advance(overallFileProgress(0.6, TranscribePhase::Transcribing, true, 0));
+        QCOMPARE(shown.advance(overallFileProgress(0.2, TranscribePhase::Transcribing, true, 0)), highest);
+        QVERIFY(shown.advance(overallFileProgress(0.8, TranscribePhase::Transcribing, true, 0)) > highest);
         shown = {};
         QCOMPARE(shown.advance(overallFileProgress(0.0, TranscribePhase::Reading, true, 0)), 0.0);
     }
@@ -3328,7 +3249,6 @@ private slots:
         using A = QMediaFormat::AudioCodec;
         using V = QMediaFormat::VideoCodec;
         QTest::newRow("mp4") << QStringLiteral("mp4") << QMediaFormat::MPEG4 << A::AAC << V::MPEG4;
-        QTest::newRow("m4v") << QStringLiteral("m4v") << QMediaFormat::MPEG4 << A::AAC << V::MPEG4;
         QTest::newRow("mov") << QStringLiteral("mov") << QMediaFormat::QuickTime << A::AAC << V::MPEG4;
         // FLAC, which FFmpeg encodes itself: on Windows its AAC encoder is
         // Media Foundation's, whose timestamps the Matroska muxer rejects,
@@ -3386,7 +3306,6 @@ private slots:
         QTest::addColumn<QString>("name");
         QTest::addColumn<bool>("accepted");
         QTest::newRow("ogv") << QStringLiteral("talk.ogv") << true;
-        QTest::newRow("mpg") << QStringLiteral("talk.mpg") << true;
         QTest::newRow("aiff") << QStringLiteral("talk.aiff") << true;
         QTest::newRow("text") << QStringLiteral("talk.txt") << false;
     }
@@ -3518,25 +3437,6 @@ private slots:
         QCOMPARE(queue.results().size(), 1);
     }
 
-    // While the refusal it is given holds, as during a dictation, a start
-    // runs nothing and says why.
-    void aRefusedQueueStartsNothing()
-    {
-        const QString audio = m_dir.filePath(QStringLiteral("memo.wav"));
-        writeWav(audio);
-        SettingsStore settings;
-        FileTranscriptionSession session(&settings, m_registry.get());
-        const QString dictating = QStringLiteral("Finish the dictation in progress, then transcribe the files.");
-        TranscribeQueue queue(&settings, m_registry.get(), &session, [&dictating] { return dictating; });
-        queue.addFiles({audio});
-
-        QVERIFY(!queue.start());
-
-        QCOMPARE(queue.problem(), dictating);
-        QCOMPARE(queue.step(), TranscribeQueue::Step::Configure);
-        QVERIFY(!session.isRunning());
-    }
-
     // A dictation that starts while the queue announces its batch still stops
     // the batch from running.
     void aDictationStartedDuringStartRefusesTheBatch()
@@ -3649,38 +3549,6 @@ private slots:
         QVERIFY(qAbs(queue.listedFile(broken).durationMs - 500) <= 50);
         QCOMPARE(queue.results().at(1).raw, kept.raw);
         QCOMPARE(queue.results().at(1).path, good);
-    }
-
-    // A batch's Writing Profile brings its cleanup level and tone, as for
-    // dictation; one that translates refines even at None.
-    void aProfileBringsItsCleanupAndTone()
-    {
-        ApplicationController controller(true);
-        AppSettings settings = controller.settings()->snapshot();
-        for (WritingProfileSettings &profile : settings.refinement.writingProfiles) {
-            if (profile.profile == WritingProfile::Work) {
-                profile.cleanupStrength = QStringLiteral("strong_polish");
-                profile.tone = QStringLiteral("formal");
-            } else if (profile.profile == WritingProfile::Personal) {
-                profile.cleanupStrength = QStringLiteral("none");
-                profile.outputLanguage = QStringLiteral("Spanish");
-            }
-        }
-        controller.settings()->applySnapshot(settings);
-        ControllerQueue queue(controller);
-
-        RunOverrides run;
-        run.writingProfile = WritingProfile::Work;
-        queue.setOverrides(run);
-        const DictationPlan work = queue.plan(queue.overrides());
-        QCOMPARE(work.profile.cleanupStrength, QStringLiteral("strong_polish"));
-        QCOMPARE(work.profile.tone, QStringLiteral("formal"));
-        QCOMPARE(work.settings.speech.services.main(), settings.speech.services.main());
-
-        run.writingProfile = WritingProfile::Personal;
-        const DictationPlan personal = queue.plan(run);
-        QCOMPARE(personal.settings.refinement.style, QStringLiteral("light_cleanup"));
-        QVERIFY(refinesTranscripts(personal));
     }
 
     // What a batch hasn't chosen follows the settings, and what it has

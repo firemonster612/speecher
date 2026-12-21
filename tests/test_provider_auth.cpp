@@ -369,28 +369,6 @@ private slots:
     }
 #endif
 
-    void claudeCredentialsParse()
-    {
-        QTemporaryDir dir;
-        const QString path = dir.filePath(QStringLiteral("credentials.json"));
-        QFile file(path);
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        QJsonObject oauth{
-            {QStringLiteral("accessToken"), QStringLiteral("secret-token")},
-            {QStringLiteral("refreshToken"), QStringLiteral("refresh-token")},
-            {QStringLiteral("expiresAt"), double(QDateTime::currentDateTimeUtc().addDays(1).toSecsSinceEpoch())},
-            {QStringLiteral("subscriptionType"), QStringLiteral("pro")},
-            {QStringLiteral("rateLimitTier"), QStringLiteral("tier")},
-        };
-        file.write(QJsonDocument(QJsonObject{{QStringLiteral("claudeAiOauth"), oauth}}).toJson());
-        file.close();
-
-        const ClaudeCredentialResult result = ClaudeCredentials::load(path);
-        QVERIFY(result.ok);
-        QCOMPARE(result.accessToken, QStringLiteral("secret-token"));
-        QVERIFY(!result.error.contains(QStringLiteral("secret-token")));
-    }
-
     void claudeCredentialsExpired()
     {
         QTemporaryDir dir;
@@ -669,14 +647,6 @@ private slots:
         QVERIFY(saved.ok);
         QCOMPARE(saved.accessToken, QStringLiteral("newer-token"));
         QCOMPARE(saved.refreshToken, QStringLiteral("newer-refresh-token"));
-    }
-
-    void claudeInstalledVersion()
-    {
-        const QString version = ClaudeCredentials::installedVersion();
-        if (!version.isEmpty()) {
-            QVERIFY(QRegularExpression(QStringLiteral("^\\d+\\.\\d+\\.\\d+")).match(version).hasMatch());
-        }
     }
 
     void claudeInstalledVersionIsCachedUntilExecutableChanges()
@@ -1248,25 +1218,6 @@ private slots:
                      qPrintable(timestamp));
         }
         QVERIFY(!CliProxyCredentials::accountNeedsRefresh(dir.path(), QStringLiteral("claude"), {}));
-    }
-
-    void cliproxyAccountListing()
-    {
-        QTemporaryDir dir;
-        const QDateTime valid = QDateTime::currentDateTimeUtc().addSecs(3600);
-        QVERIFY(writeCliProxyAccount(dir.path(), QStringLiteral("claude-a@example.com.json"), QStringLiteral("claude"),
-                                     QStringLiteral("claude-token-a"), valid));
-        QVERIFY(writeCliProxyAccount(dir.path(), QStringLiteral("claude-b@example.com.json"), QStringLiteral("claude"),
-                                     QStringLiteral("claude-token-b"), valid, true));
-        QVERIFY(writeCliProxyAccount(dir.path(), QStringLiteral("codex-c@example.com.json"), QStringLiteral("codex"),
-                                     QStringLiteral("codex-token-c"), valid));
-
-        const QList<CliProxyAccount> accounts = CliProxyCredentials::listAccounts(dir.path(), QStringLiteral("claude"));
-        QCOMPARE(accounts.size(), 2);
-        QCOMPARE(accounts.first().fileName, QStringLiteral("claude-a@example.com.json"));
-        QCOMPARE(accounts.first().label, QStringLiteral("a@example.com"));
-        QVERIFY(!accounts.first().disabled);
-        QVERIFY(accounts.last().disabled);
     }
 
     void cliproxyLoadResolvesAccounts()

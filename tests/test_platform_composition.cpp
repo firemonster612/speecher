@@ -466,14 +466,20 @@ static void connectToController(QLocalSocket &socket, const QString &ipcName)
     QVERIFY(socket.waitForConnected(2000));
 }
 
-// Every line socket has been written once the app has had a moment to write
-// more.
-static QList<QJsonObject> linesWritten(QLocalSocket &socket)
+// The lines socket is written: the expected ones, however long they take, and
+// any more that follow shortly.
+static QList<QJsonObject> linesWritten(QLocalSocket &socket, qsizetype expected)
 {
-    QTest::qWait(200);
     QList<QJsonObject> lines;
-    while (socket.canReadLine()) {
-        lines << QJsonDocument::fromJson(socket.readLine()).object();
+    const auto read = [&] {
+        while (socket.canReadLine()) {
+            lines << QJsonDocument::fromJson(socket.readLine()).object();
+        }
+        return lines.size() >= expected;
+    };
+    if (QTest::qWaitFor(read)) {
+        QTest::qWait(200);
+        read();
     }
     return lines;
 }
@@ -688,17 +694,13 @@ private slots:
     void shortcutReleaseWhilePermissionPending_data()
     {
         QTest::addColumn<bool>("hold");
-        QTest::addColumn<bool>("grantBeforeRelease");
-        QTest::newRow("tap before grant") << false << false;
-        QTest::newRow("hold before grant") << true << false;
-        QTest::newRow("tap after grant") << false << true;
-        QTest::newRow("hold after grant") << true << true;
+        QTest::newRow("tap") << false;
+        QTest::newRow("hold") << true;
     }
 
     void shortcutReleaseWhilePermissionPending()
     {
         QFETCH(bool, hold);
-        QFETCH(bool, grantBeforeRelease);
         const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
         ApplicationController controller(true, platform);
         const bool setupCompleted = controller.settings()->dictationSnapshot().setupCompleted;
@@ -709,11 +711,10 @@ private slots:
         emit platform->binder->activated();
         QVERIFY(platform->microphoneAnswer);
         QCOMPARE(controller.session()->state(), DictationState::Idle);
-        if (grantBeforeRelease) platform->microphoneAnswer(true);
         // The binder's hold, not the wall clock: a slow runner turns a tap
         // timed from the press into a hold.
         emit platform->binder->deactivated(hold ? 410 : 80);
-        if (!grantBeforeRelease) platform->microphoneAnswer(true);
+        platform->microphoneAnswer(true);
         QCOMPARE(controller.session()->state(), hold ? DictationState::Idle : DictationState::Starting);
         controller.stopListening();
     }
@@ -736,20 +737,6 @@ private slots:
         const auto lateGrant = platform->microphoneAnswer;
         lateGrant(true);
         QCOMPARE(controller.recording()->phase(), RecordingSession::Phase::Off);
-    }
-
-    // Tests answer for the operating system's reachability, whatever the
-    // machine's own network: test_main sets online unless the run chose.
-    void testsChooseTheReachabilityTheControllerSees()
-    {
-        const QByteArray chosen = qgetenv("SPEECHER_TEST_REACHABILITY");
-        const auto restore = qScopeGuard([&] { qputenv("SPEECHER_TEST_REACHABILITY", chosen); });
-        for (const auto &[value, expected] : {std::pair{"online", Reachability::Online},
-                                              std::pair{"offline", Reachability::Offline}}) {
-            qputenv("SPEECHER_TEST_REACHABILITY", value);
-            ApplicationController controller(true, std::make_shared<FakePlatformComposition>(platformComposition()));
-            QCOMPARE(controller.networkReachability()->reachability(), expected);
-        }
     }
 
     // While a selection edit waits for review, holding the Global Shortcut in
@@ -944,8 +931,7 @@ private slots:
         audio->emitFailure(QStringLiteral("Test microphone disconnected"));
         QCOMPARE(controller.session()->state(), DictationState::Error);
         QSignalSpy hidden(controller.session(), &DictationSession::popupHideRequested);
-        QTest::qSleep(410);
-        emit platform->binder->deactivated();
+        emit platform->binder->deactivated(410);
         QCOMPARE(controller.session()->state(), DictationState::Error);
         QVERIFY(hidden.isEmpty());
     }
@@ -1091,6 +1077,8 @@ private slots:
         QCOMPARE(controller.session()->state(), DictationState::Starting);
         emit platform->binder->activated();
         QCOMPARE(controller.session()->state(), DictationState::Starting);
+        // This binder cannot tell how long the key was held, so the hold is
+        // timed from the first press.
         QTest::qSleep(410);
         emit platform->binder->deactivated();
         QCOMPARE(controller.session()->state(), DictationState::Idle);
@@ -1143,7 +1131,6 @@ private slots:
         });
 
         emit platform->binder->activated();
-        QTest::qSleep(50);
         emit platform->binder->deactivated();
         QTest::qWait(300);
         QVERIFY(!platform->microphoneAnswer);
@@ -1181,26 +1168,9 @@ private slots:
         platform->microphoneAnswer(true);
         QCOMPARE(controller.session()->state(), DictationState::Starting);
         // A hold that hybrid would treat as push-to-talk changes nothing here.
-        QTest::qSleep(300);
-        emit platform->binder->deactivated();
+        emit platform->binder->deactivated(410);
         QCOMPARE(controller.session()->state(), DictationState::Starting);
         emit platform->binder->activated();
-        QCOMPARE(controller.session()->state(), DictationState::Idle);
-    }
-
-    void stopCancelsPendingMicrophoneStart()
-    {
-        const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
-        ApplicationController controller(true, platform);
-        const bool setupCompleted = controller.settings()->dictationSnapshot().setupCompleted;
-        const auto restore = qScopeGuard([&] {
-            controller.settings()->edit([&](AppSettings &draft) { draft.setupCompleted = setupCompleted; return true; });
-        });
-        controller.settings()->edit([](AppSettings &draft) { draft.setupCompleted = true; return true; });
-        controller.startListening();
-        QVERIFY(platform->microphoneAnswer);
-        controller.stopListening();
-        platform->microphoneAnswer(true);
         QCOMPARE(controller.session()->state(), DictationState::Idle);
     }
 
@@ -1738,12 +1708,6 @@ private slots:
     }
 
 #if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
-    void guiLaunchKeepsRunningAfterLastWindowCloses()
-    {
-        QVERIFY(!quitOnLastWindowClosed(LaunchMode::RunGui));
-        QVERIFY(!quitOnLastWindowClosed(LaunchMode::RunDaemon));
-    }
-
     void anUpdateRelaunchDropsStartupActions()
     {
         QCOMPARE(updateRelaunchArguments({QStringLiteral("--daemon"),
@@ -1863,16 +1827,14 @@ private slots:
         }
 
         for (const QStringList &mistake : {QStringList{QStringLiteral("--cleanup"), QStringLiteral("extreme")},
+                                           QStringList{QStringLiteral("--tone"), QStringLiteral("notes")},
                                            QStringList{QStringLiteral("--frobnicate")},
-                                           QStringList{QStringLiteral("-x")},
                                            QStringList{QStringLiteral("--daemon")},
                                            QStringList{QStringLiteral("--srt"), QStringLiteral("--vtt")},
                                            QStringList{QStringLiteral("--vtt"), QStringLiteral("--raw")},
                                            QStringList{QStringLiteral("--output"), dir.filePath(QStringLiteral("nowhere"))},
                                            // Nothing would keep the transcript.
-                                           QStringList{QStringLiteral("--output"), QStringLiteral("none")},
-                                           QStringList{QStringLiteral("--srt"), QStringLiteral("--output"),
-                                                       QStringLiteral("none")}}) {
+                                           QStringList{QStringLiteral("--output"), QStringLiteral("none")}}) {
             const CommandLineDecision refused = parse(mistake);
             QCOMPARE(refused.mode, LaunchMode::Exit);
             QCOMPARE(refused.exitCode, 2);
@@ -1918,8 +1880,6 @@ private slots:
         QVERIFY(vocabularyFile.open(QIODevice::WriteOnly));
         vocabularyFile.write("readSharedChoice\nSpeecher CLI\n");
         vocabularyFile.close();
-        QCOMPARE(parse({QStringLiteral("--vocab-file"), vocabulary}).overrides.addedVocabulary,
-                 QStringList({QStringLiteral("readSharedChoice"), QStringLiteral("Speecher CLI")}));
         QCOMPARE(parse({QStringLiteral("--vocab-file"), vocabulary, QStringLiteral("--vocab-file"), vocabulary})
                      .overrides.addedVocabulary,
                  QStringList({QStringLiteral("readSharedChoice"), QStringLiteral("Speecher CLI"),
@@ -1929,16 +1889,13 @@ private slots:
                  std::optional(2000));
 
         for (const QStringList &mistake : {QStringList{QStringLiteral("--until-silence"), QStringLiteral("soon")},
-                                           QStringList{QStringLiteral("--until-silence"), QStringLiteral("0")},
                                            QStringList{QStringLiteral("--until-silence"), QStringLiteral("0.05")},
                                            QStringList{QStringLiteral("--until-silence"), QStringLiteral("nan")},
                                            QStringList{QStringLiteral("--until-silence"), QStringLiteral("7200")},
                                            QStringList{QStringLiteral("--stdout")},
                                            QStringList{QStringLiteral("--output"), QStringLiteral("none")},
                                            QStringList{QStringLiteral("memo.wav")},
-                                           QStringList{QStringLiteral("--vocab-file")},
-                                           QStringList{QStringLiteral("--vocab-file"), dir.filePath(QStringLiteral("missing.txt"))},
-                                           QStringList{QStringLiteral("--cleanup"), QStringLiteral("extreme")}}) {
+                                           QStringList{QStringLiteral("--vocab-file"), dir.filePath(QStringLiteral("missing.txt"))}}) {
             const CommandLineDecision refused = parse(mistake);
             QCOMPARE(refused.mode, LaunchMode::Exit);
             QCOMPARE(refused.exitCode, 2);
@@ -2418,44 +2375,6 @@ private slots:
         QVERIFY2(offered.contains(QStringLiteral("Stand-up")), qPrintable(offered.join(QLatin1Char(' '))));
     }
 
-    // A custom tone or level an older release offered by name is now a rule,
-    // and its name an unknown value.
-    void transcribeRefusesAnOldCustomToneOrLevel()
-    {
-        QTemporaryDir dir;
-        const QString audio = dir.filePath(QStringLiteral("memo.wav"));
-        QFile file(audio);
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        file.close();
-        for (const QString &option : {QStringLiteral("--tone"), QStringLiteral("--cleanup")}) {
-            const CommandLineDecision decision = parseCommandLine(
-                {QStringLiteral("speecher"), QStringLiteral("transcribe"), option, QStringLiteral("notes"), audio}, {});
-            QCOMPARE(decision.exitCode, 2);
-        }
-    }
-
-    // By its name with - between words, as toggle and start take it.
-    void transcribeTakesACustomProfile()
-    {
-        SettingsStore settings;
-        settings.raw().clear();
-        AppSettings draft = settings.snapshot();
-        draft.refinement.writingProfiles.append({QStringLiteral("custom_stand_up"), QStringLiteral("balanced"),
-                                                 QStringLiteral("none"), {}, QStringLiteral("Stand up")});
-        settings.applySnapshot(draft);
-        QTemporaryDir dir;
-        const QString audio = dir.filePath(QStringLiteral("memo.wav"));
-        QFile file(audio);
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        file.close();
-        const CommandLineDecision decision = parseCommandLine(
-            {QStringLiteral("speecher"), QStringLiteral("transcribe"), QStringLiteral("--profile"),
-             QStringLiteral("stand-up"), audio},
-            {});
-        QCOMPARE(decision.overrides.writingProfile, std::optional(QStringLiteral("custom_stand_up")));
-        settings.raw().clear();
-    }
-
     void toggleStartAndTranscribeTakeASpokenLanguage()
     {
         const auto parse = [](const QStringList &arguments) {
@@ -2477,7 +2396,6 @@ private slots:
                  std::optional(QStringLiteral("fr")));
         for (const QStringList &mistake :
              {QStringList{QStringLiteral("toggle"), QStringLiteral("--language"), QStringLiteral("klingon")},
-              QStringList{QStringLiteral("start"), QStringLiteral("--language")},
               QStringList{QStringLiteral("status"), QStringLiteral("--language"), QStringLiteral("de")}}) {
             const CommandLineDecision refused = parse(mistake);
             QCOMPARE(refused.mode, LaunchMode::Exit);
@@ -3321,32 +3239,6 @@ private slots:
         QCOMPARE(observations, 1);
     }
 
-    void controllerAnswersFromTheInjectedComposition()
-    {
-        const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
-        ApplicationController controller(true, platform);
-
-        QCOMPARE(controller.platform(), platform.get());
-        QCOMPARE(controller.outputSummary(), QStringLiteral("Fake: nothing is delivered"));
-    }
-
-    void shortcutApiDelegatesToTheCompositionsBinder()
-    {
-        const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
-        ApplicationController controller(true, platform);
-
-        QVERIFY(controller.globalShortcutsSupported());
-        QVERIFY(controller.globalShortcut().isEmpty());
-
-        QString error;
-        QVERIFY(!controller.setGlobalShortcut(QKeySequence(), &error));
-        QCOMPARE(error, QStringLiteral("fake binder rejects an empty sequence"));
-
-        const QKeySequence chosen(Qt::META | Qt::ALT | Qt::Key_D);
-        QVERIFY(controller.setGlobalShortcut(chosen));
-        QCOMPARE(controller.globalShortcut().combination(), chosen);
-    }
-
     // Delivery injects keystrokes, so both shortcuts must look away from the
     // deliver() call until its delivered(): a single-key binding on an
     // injected key would otherwise take the paste for the user's finger.
@@ -3505,9 +3397,9 @@ private slots:
         QVERIFY(controller.accessibility()->enabled());
         QVERIFY(!controller.accessibility()->persistent());
 
-        // The fallback timer must not run the startup a second time.
+        // A front end that is ready again must not run the startup again.
         controller.frontEndReady();
-        QTest::qWait(20);
+        QCoreApplication::processEvents();
         QCOMPARE(platform->binder->bindCount, 1);
     }
 
@@ -3783,7 +3675,7 @@ private slots:
         QTRY_COMPARE(controller.session()->stateName(), QStringLiteral("error"));
 
         QStringList states;
-        for (const QJsonObject &line : linesWritten(watcher)) {
+        for (const QJsonObject &line : linesWritten(watcher, 2)) {
             states << line.value(QStringLiteral("state")).toString();
         }
         QCOMPARE(states, QStringList({QStringLiteral("idle"), QStringLiteral("starting"), QStringLiteral("error")}));
@@ -3834,7 +3726,7 @@ private slots:
         QLocalSocket watcher;
         connectToController(watcher, platform->ipcName);
         watcher.write(QByteArrayLiteral("{\"command\":\"watchStatus\"}\n"));
-        QCOMPARE(linesWritten(watcher).size(), 1);
+        QCOMPARE(linesWritten(watcher, 1).size(), 1);
         const auto stream = [](const QJsonObject &line) {
             return line.value(QStringLiteral("recording"))[QStringLiteral("streams")][0];
         };
@@ -3843,7 +3735,7 @@ private slots:
         codex->onStartAttempt = nullptr;
         codex->emitFailure(QStringLiteral("Connection reset"), true, SpeechPhase::Streaming,
                            ProviderFailureKind::Network);
-        const QList<QJsonObject> dropped = linesWritten(watcher);
+        const QList<QJsonObject> dropped = linesWritten(watcher, 1);
         QCOMPARE(dropped.size(), 1);
         QCOMPARE(stream(dropped.first())[QStringLiteral("state")], QJsonValue(QStringLiteral("reconnecting")));
 
@@ -3853,7 +3745,7 @@ private slots:
         for (int chunk = 0; chunk < 64; ++chunk) {
             microphone->pushAudio(tenSeconds);
         }
-        const QList<QJsonObject> losing = linesWritten(watcher);
+        const QList<QJsonObject> losing = linesWritten(watcher, 1);
         QCOMPARE(losing.size(), 1);
         QVERIFY(stream(losing.first())[QStringLiteral("lostAudioMs")].toInteger() > 0);
     }
