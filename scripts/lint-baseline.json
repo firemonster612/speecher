@@ -54,7 +54,6 @@
     "src/core/history/HistoryStore.cpp": 1,
     "src/dictation/DictationSession.cpp": 1,
     "src/platform/atspi/AtSpiTargetSnapshot.cpp": 1,
-    "tests/test_custom_endpoints.cpp": 1,
     "tests/test_dictation_session_lifecycle.cpp": 1,
     "tests/test_file_transcription.cpp": 1,
     "tests/test_platform_composition.cpp": 1,

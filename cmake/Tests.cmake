@@ -52,7 +52,12 @@ set(SPEECHER_TEST_SUITES
   insertion_baseline
   echo_canceller
   local_models
-  custom_endpoints
+  speech_endpoint
+  refinement_endpoint
+  local_runner
+  endpoint_settings
+  secret_store
+  secret_removal
   cloud_speech
   file_transcription
   gpt_live
@@ -145,9 +150,9 @@ endif()
 # The live checks play through the sound server and switch its default
 # output, and use the session's clipboard and accessibility bus.
 set_tests_properties(speecher_platform_live PROPERTIES RUN_SERIAL TRUE)
-# A timing check that needs the computer to itself: custom_endpoints'
+# A timing check that needs the computer to itself: speech_endpoint's
 # 300 ms inactivity limit fed every 150 ms.
-set_tests_properties(speecher_custom_endpoints PROPERTIES RUN_SERIAL TRUE)
+set_tests_properties(speecher_speech_endpoint PROPERTIES RUN_SERIAL TRUE)
 if(APPLE OR WIN32)
   # A dictation through the real platform takes Escape and Enter, and
   # Windows' own suite more keys, as hot keys only one process at a time
