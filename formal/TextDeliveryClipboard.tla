@@ -306,7 +306,9 @@ FocusGate(r) ==
 \* DeliveryBackend::deliver answers. "refused": the last-moment gate said no
 \* or the backend failed before asking it; "ok": the keys went out;
 \* "noInput": the gate cleared them but the backend knows none was sent;
-\* "partialKeys": some may have gone.
+\* "partialKeys": some may have gone. The macOS Paste menu uses the
+\* same transitions: focus loss before AXPress is refused, success goes
+\* to verifyPaste, and an unanswered AXPress may already have pasted.
 Backend(r) ==
     /\ pc[r] = "backend"
     /\ \/ /\ Goto(r, "verifyPaste") /\ partial' = partial

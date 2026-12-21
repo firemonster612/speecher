@@ -7,6 +7,7 @@
 #endif
 #ifdef SPEECHER_WITH_MAC
 #include "output/mac/MacPasteDelivery.h"
+#include "platform/mac/MacTargetProvider.h"
 #endif
 #ifdef SPEECHER_WITH_WIN
 #include "output/win/WinPasteDelivery.h"
@@ -79,16 +80,21 @@ std::function<bool()> askedNow(const DeliveryBackend::PasteGate &gate)
 #ifdef SPEECHER_WITH_MAC
 class MacPasteBackend final : public DeliveryBackend {
 public:
+    explicit MacPasteBackend(MacTargetProvider *provider) : m_provider(provider) {}
+
     void deliver(const DeliveryContent &,
                  const PasteGate &clearToInject,
                  std::function<void(const Outcome &)> done) override
     {
         Outcome outcome;
-        outcome.ok = MacPasteDelivery().paste(askedNow(clearToInject), &outcome.error);
-        // paste posts both key events or neither, so a failure sent nothing.
-        outcome.noInputSent = !outcome.ok;
+        bool inputSent = false;
+        outcome.ok = MacPasteDelivery().paste(askedNow(clearToInject), &outcome.error, m_provider, &inputSent);
+        outcome.noInputSent = !inputSent;
         done(outcome);
     }
+
+private:
+    MacTargetProvider *m_provider;
 };
 #endif // SPEECHER_WITH_MAC
 
@@ -196,11 +202,11 @@ TextDelivery::TextDelivery(BackendFactory backendFactory,
 
 void TextDelivery::useDefaultBackendFactory()
 {
-    m_backendFactory = [](const QString &method,
-                          const OutputSettings &settings,
-                          PasteKeyCombo keys) -> std::unique_ptr<DeliveryBackend> {
+    m_backendFactory = [provider = m_targetProvider](const QString &method,
+                                                     const OutputSettings &,
+                                                     PasteKeyCombo keys) -> std::unique_ptr<DeliveryBackend> {
+        Q_UNUSED(provider)
         Q_UNUSED(method)
-        Q_UNUSED(settings)
         Q_UNUSED(keys)
 #ifdef SPEECHER_WITH_WAYLAND
         if (method == QString::fromLatin1(PasteKeys::Ydotool)) {
@@ -209,7 +215,7 @@ void TextDelivery::useDefaultBackendFactory()
 #endif
 #ifdef SPEECHER_WITH_MAC
         if (method == QString::fromLatin1(PasteKeys::MacPaste)) {
-            return std::make_unique<MacPasteBackend>();
+            return std::make_unique<MacPasteBackend>(qobject_cast<MacTargetProvider *>(provider));
         }
 #endif
 #ifdef SPEECHER_WITH_WIN

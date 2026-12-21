@@ -2,6 +2,7 @@
 #include "common/delivery_waits.h"
 
 #include "app/PlatformComposition.h"
+#include "platform/mac/MacPastePolicy.h"
 #include "platform/mac/MacSystemAudioCapture.h"
 #include "platform/mac/MacSystemAudioInput.h"
 #include "platform/mac/MacTargetProvider.h"
@@ -145,6 +146,27 @@ class MacPlatformTests final : public QObject {
     Q_OBJECT
 
 private slots:
+    void secureInputInAnotherAppStillAllowsTheFocusedEditor()
+    {
+        QVERIFY(mac::ordinaryEditor(u"AXTextArea", u"", true, 42, 42));
+        QVERIFY(!mac::ordinaryEditor(u"AXTextArea", u"AXSecureTextField", true, 42, 42));
+        QVERIFY(!mac::ordinaryEditor(u"AXTextField", u"", true, 42, 42));
+        QVERIFY(!mac::ordinaryEditor(u"AXTextArea", u"", false, 42, 42));
+        QVERIFY(!mac::ordinaryEditor(u"AXTextArea", u"", true, 42, 43));
+        QVERIFY(!mac::ordinaryEditor(u"AXTextArea", u"", true, 0, 0));
+    }
+
+    void pasteMenuRequiresAnEnabledUnmodifiedCommandV()
+    {
+        QVERIFY(mac::pasteCommand(@"v", @0, @YES));
+        QVERIFY(mac::pasteCommand(@"V", @0, @YES));
+        QVERIFY(!mac::pasteCommand(@"V", nil, @YES));
+        QVERIFY(!mac::pasteCommand(@"V", @(kAXMenuItemModifierShift), @YES));
+        QVERIFY(!mac::pasteCommand(@"V", @(kAXMenuItemModifierNoCommand), @YES));
+        QVERIFY(!mac::pasteCommand(@"V", @0, @NO));
+        QVERIFY(!mac::pasteCommand(@"X", @0, @YES));
+    }
+
     void echoCancellationStartsWithoutAWarning()
     {
 #ifndef SPEECHER_WITH_WEBRTC_AEC

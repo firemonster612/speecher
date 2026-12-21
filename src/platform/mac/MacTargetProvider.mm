@@ -1,6 +1,7 @@
 #include "platform/mac/MacTargetProvider.h"
 
 #include "platform/mac/MacCorrectionObserver.h"
+#include "platform/mac/MacPastePolicy.h"
 
 #include <QTimer>
 
@@ -275,6 +276,13 @@ bool takesTyping(AXUIElementRef element)
     return selectedTextIsSettable(element);
 }
 
+bool ordinaryEditor(AXUIElementRef element, pid_t pid, const QString &role, const QString &subrole, bool editable)
+{
+    pid_t owner = 0;
+    return element && AXUIElementGetPid(element, &owner) == kAXErrorSuccess
+        && mac::ordinaryEditor(role, subrole, editable, owner, pid);
+}
+
 // Whether the app with processId is the one in front.
 bool isFrontmost(qint64 processId)
 {
@@ -418,8 +426,7 @@ Target MacTargetProvider::captureNow()
     target.processId = frontmost.processIdentifier;
     m_windowId = singleOwnedWindow(frontmost.processIdentifier);
     target.windowTitle = focusedWindowTitle(frontmost.processIdentifier);
-    // A password field grabs secure event input, which also blocks the CGEvent
-    // paste, so delivery has to fall back to the clipboard.
+    // Without a focused control, err on the side of keeping its text private.
     target.secure = IsSecureEventInputEnabled();
 
     AXUIElementRef focused = copyFocusedElement();
@@ -431,6 +438,10 @@ Target MacTargetProvider::captureNow()
         // A web page or other read-only text reports its selection but takes
         // no replacement for it.
         target.editable = takesTyping(focused);
+        const QString subrole = stringAttribute(focused, kAXSubroleAttribute);
+        target.secure = subrole == u"AXSecureTextField"
+            || (target.secure && !ordinaryEditor(focused, frontmost.processIdentifier,
+                                                 target.role, subrole, target.editable));
         if (!target.secure) {
             const std::optional<CFRange> selectedRange = rangeAttribute(
                 focused, kAXSelectedTextRangeAttribute);
@@ -482,7 +493,7 @@ bool MacTargetProvider::canInsertText(const Target &target)
     // Electron answer the write with success while VS Code's editor and T3
     // Code's composer show nothing of it, so every app that bundles Chromium
     // gets the paste keys.
-    return !target.secure
+    return !target.secure && !IsSecureEventInputEnabled()
         && !bundlesChromium(static_cast<pid_t>(target.processId))
         && stillFocused(target)
         && selectedTextOffset(element).has_value()
@@ -525,10 +536,23 @@ bool MacTargetProvider::insertText(const Target &target, const QString &plainTex
     return true;
 }
 
+qint64 MacTargetProvider::focusedEditorProcess() const
+{
+    const auto element = static_cast<AXUIElementRef>(m_focusedElement);
+    const pid_t pid = NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
+    if (!isFocusedElement(element)) return 0;
+    const QString role = stringAttribute(element, kAXRoleAttribute);
+    const QString subrole = stringAttribute(element, kAXSubroleAttribute);
+    return ordinaryEditor(element, pid, role, subrole, takesTyping(element)) ? pid : 0;
+}
+
 bool MacTargetProvider::preparePaste(const Target &target)
 {
     m_insertionBaseline.reset();
-    if (target.secure || IsSecureEventInputEnabled()) return false;
+    if (target.secure) return false;
+    if (IsSecureEventInputEnabled() && (!target.processId || focusedEditorProcess() != target.processId)) {
+        return false;
+    }
     // Shared delivery permits a global paste rule without an identified target.
     // Keep that fallback, but never claim verification without a baseline.
     if (!target.hasIdentity()) return true;
