@@ -5,8 +5,6 @@
 
 #include <QTimer>
 
-#include <array>
-
 #import <AppKit/AppKit.h>
 #import <ApplicationServices/ApplicationServices.h>
 #import <Carbon/Carbon.h>
@@ -18,11 +16,6 @@
 namespace speecher {
 namespace {
 
-// Chromium and Electron build their accessibility tree only once an assistive
-// app asks for it, and build it in the background: when, after asking, a
-// capture looks at the app again. Electron apps such as VS Code show their
-// text within about 50 ms; Chrome takes about 2 s.
-constexpr std::array<int, 3> accessibilityTreeLooksMs = {250, 1000, 2500};
 // Electron's request for the tree, and Chromium's.
 const CFStringRef manualAccessibilityAttribute = CFSTR("AXManualAccessibility");
 const CFStringRef enhancedUserInterfaceAttribute = CFSTR("AXEnhancedUserInterface");
@@ -285,6 +278,16 @@ bool isFrontmost(qint64 processId)
 
 } // namespace
 
+int mac::accessibilityTreeWaitMs(qint64 elapsedMs)
+{
+    // Electron editors can be ready after 50 ms, Chrome takes about 2 s.
+    // Count from the request, even if it preceded the shortcut.
+    for (const int deadline : {250, 1000, 2500}) {
+        if (deadline > elapsedMs) return deadline - int(elapsedMs);
+    }
+    return 0;
+}
+
 MacTargetProvider::MacTargetProvider(QObject *parent)
     : TargetProvider(parent)
 {
@@ -292,6 +295,7 @@ MacTargetProvider::MacTargetProvider(QObject *parent)
 
 MacTargetProvider::~MacTargetProvider()
 {
+    stopWarmUp();
     releaseFocusedElement();
     // AXEnhancedUserInterface slows window managers such as Rectangle and
     // Magnet, and the app's own animations, so it goes when Speecher does.
@@ -303,20 +307,43 @@ MacTargetProvider::~MacTargetProvider()
     }
 }
 
-// Asks a Chromium or Electron app, once, to build its accessibility tree, and
-// says whether this call asked. Other apps are not asked, so a capture in
-// them never waits. The tree stays on for the app's life.
-bool MacTargetProvider::requestAccessibilityTree(qint64 processId)
+// The app in front at launch may be Speecher itself. Until the first
+// capture, give Chromium a head start as it comes to the front. Request
+// the tree only, without reading any window, selection or text.
+void MacTargetProvider::warmUp()
+{
+    if (m_activationObserver || !AXIsProcessTrusted()) return;
+    NSWorkspace *workspace = NSWorkspace.sharedWorkspace;
+    const QPointer<MacTargetProvider> self(this);
+    m_activationObserver = [workspace.notificationCenter
+        addObserverForName:NSWorkspaceDidActivateApplicationNotification object:nil
+        queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *notification) {
+            NSRunningApplication *app = notification.userInfo[NSWorkspaceApplicationKey];
+            if (self && self->m_activationObserver) self->requestAccessibilityTree(app.processIdentifier);
+        }];
+    requestAccessibilityTree(workspace.frontmostApplication.processIdentifier);
+}
+
+void MacTargetProvider::stopWarmUp()
+{
+    if (m_activationObserver) {
+        [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:(id)m_activationObserver];
+        m_activationObserver = nullptr;
+    }
+}
+
+// Ask once per Chromium or Electron process. Other apps never wait.
+void MacTargetProvider::requestAccessibilityTree(qint64 processId)
 {
     if (processId <= 0 || !AXIsProcessTrusted() || m_treeRequested.contains(processId)
         || !bundlesChromium(static_cast<pid_t>(processId))) {
-        return false;
+        return;
     }
     AXUIElementRef application = AXUIElementCreateApplication(static_cast<pid_t>(processId));
     if (!application) {
-        return false;
+        return;
     }
-    m_treeRequested.insert(processId);
+    m_treeRequested[processId].start();
     AXUIElementSetAttributeValue(application, manualAccessibilityAttribute, kCFBooleanTrue);
     // VoiceOver may have turned it on already; then it is not Speecher's to
     // turn off.
@@ -333,7 +360,6 @@ bool MacTargetProvider::requestAccessibilityTree(qint64 processId)
         m_enhancedInterfaceEnabled.insert(processId);
     }
     CFRelease(application);
-    return true;
 }
 
 void MacTargetProvider::releaseFocusedElement()
@@ -353,8 +379,12 @@ void MacTargetProvider::releaseFocusedElement()
 
 void MacTargetProvider::capture(QObject *context, std::function<void(const Target &)> done)
 {
+    stopWarmUp();
     const Target target = captureNow();
-    if (target.nearbyTextRead || !requestAccessibilityTree(target.processId)) {
+    if (!target.nearbyTextRead) requestAccessibilityTree(target.processId);
+    const auto requested = m_treeRequested.constFind(target.processId);
+    const int wait = requested == m_treeRequested.cend() ? 0 : mac::accessibilityTreeWaitMs(requested->elapsed());
+    if (target.nearbyTextRead || !wait) {
         done(target);
         return;
     }
@@ -362,17 +392,16 @@ void MacTargetProvider::capture(QObject *context, std::function<void(const Targe
                                              [](const void *window) {
                                                  if (window) CFRelease(static_cast<AXUIElementRef>(window));
                                              });
-    lookAgain(context, target, 0, window, std::move(done));
+    lookAgain(context, target, wait, window, std::move(done));
 }
 
 // Answers with the first look that reads the control's text, or the last.
 // Once another app or window comes to the front, it answers with what it had.
-void MacTargetProvider::lookAgain(QPointer<QObject> context, const Target &target, std::size_t look,
+void MacTargetProvider::lookAgain(QPointer<QObject> context, const Target &target, int wait,
                                   std::shared_ptr<const void> window, std::function<void(const Target &)> done)
 {
     const quint64 capture = m_captures;
-    const int wait = accessibilityTreeLooksMs[look] - (look > 0 ? accessibilityTreeLooksMs[look - 1] : 0);
-    QTimer::singleShot(wait, this, [this, capture, target, context, look, window, done = std::move(done)] {
+    QTimer::singleShot(wait, Qt::PreciseTimer, this, [this, capture, target, context, window, done = std::move(done)] {
         if (!context) {
             return;
         }
@@ -388,11 +417,12 @@ void MacTargetProvider::lookAgain(QPointer<QObject> context, const Target &targe
             return;
         }
         const Target again = captureNow();
-        if (again.nearbyTextRead || look + 1 == accessibilityTreeLooksMs.size()) {
+        const int next = mac::accessibilityTreeWaitMs(m_treeRequested.value(target.processId).elapsed());
+        if (again.nearbyTextRead || !next) {
             done(again);
             return;
         }
-        lookAgain(context, again, look + 1, window, done);
+        lookAgain(context, again, next, window, done);
     });
 }
 
