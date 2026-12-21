@@ -8,7 +8,6 @@
     "src/setup/HelperCommands.h": 1
   },
   "no-suppressions": {
-    "src/app/CommandLine.cpp": 1,
     "src/app/CompositionSockets.cpp": 1,
     "src/app/LinuxComposition.cpp": 2,
     "src/app/LiveCommand.cpp": 4,
@@ -50,7 +49,6 @@
   },
   "file-size": {
     "src/app/ApplicationController.cpp": 1,
-    "src/app/CommandLine.cpp": 1,
     "src/dictation/DictationSession.cpp": 1,
     "tests/test_custom_endpoints.cpp": 1,
     "tests/test_delivery.cpp": 1,

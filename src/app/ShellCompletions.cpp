@@ -1,6 +1,12 @@
 #include "app/ShellCompletions.h"
 
+#include "app/CliCommands.h"
+#include "app/CliNames.h"
+
 #include <QMap>
+
+#include <iostream>
+#include <optional>
 
 namespace speecher {
 namespace {
@@ -301,8 +307,8 @@ QString fishScript(const CliOptions &options, const QList<CliCommand> &commands)
     return lines.join(QLatin1Char('\n')) + QLatin1Char('\n');
 }
 
-} // namespace
-
+// The script that completes commands and options in shell, one of
+// kCompletionShells, or empty for any other.
 QString completionScript(const QString &shell, const CliOptions &options, const QList<CliCommand> &documented)
 {
     const QList<CliCommand> commands = completedCommands(documented);
@@ -316,6 +322,47 @@ QString completionScript(const QString &shell, const CliOptions &options, const 
         return fishScript(options, commands);
     }
     return {};
+}
+
+// The names `completions --list` prints for one of the lists a completion
+// script reads while completing, or nothing for another list.
+std::optional<QStringList> completionList(const QString &list)
+{
+    if (list == kCompletionProfiles) {
+        return writingProfileCompletions();
+    }
+    if (list == kCompletionTones) {
+        return cliNames(toneNames());
+    }
+    if (list == kCompletionCleanupLevels) {
+        return cliNames(cleanupNames());
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
+QString printCompletions(const QStringList &arguments)
+{
+    if (arguments.size() == 1 && kCompletionShells.contains(arguments.first())) {
+        std::cout << completionScript(arguments.first(), cliOptions(completionChoices()), cliCommands())
+                         .toStdString();
+        return {};
+    }
+    const std::optional<QStringList> names = arguments.size() == 2 && arguments.first() == QStringLiteral("--list")
+        ? completionList(arguments.last())
+        : std::nullopt;
+    if (names) {
+        for (const QString &name : *names) {
+            std::cout << name.toStdString() << "\n";
+        }
+        return {};
+    }
+    const QString shells = kCompletionShells.mid(0, kCompletionShells.size() - 1).join(QStringLiteral(", "))
+        + QStringLiteral(" or ") + kCompletionShells.last();
+    return arguments.isEmpty() ? QStringLiteral("completions needs a shell: %1").arg(shells)
+                               : QStringLiteral("Unknown completions argument: %1 (expected %2)")
+                                     .arg(arguments.join(QLatin1Char(' ')), shells);
 }
 
 } // namespace speecher

@@ -12,6 +12,8 @@ set(SPEECHER_APP_SOURCES
   src/app/ScreenLearning.cpp
   src/app/ProviderAvailability.cpp
   src/app/CliClient.cpp
+  src/app/CliCommands.cpp
+  src/app/CliNames.cpp
   src/app/CommandLine.cpp
   src/app/CompositionEchoCanceller.cpp
   src/app/CompositionSockets.cpp
