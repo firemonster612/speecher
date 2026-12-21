@@ -113,10 +113,9 @@ void ClipboardDelivery::copyWayland(const DeliveryContent &content,
 #endif
 
 void ClipboardDelivery::copyQt(const DeliveryContent &content,
-                               QObject *context,
+                               QObject *,
                                std::function<void(const ClipboardCopied &)> done)
 {
-    Q_UNUSED(context)
     QString error;
     const bool ok = m_qtClipboard.copy(content, &error);
     done({ok, ok && content.html.has_value(), error});
@@ -137,18 +136,17 @@ bool ClipboardDelivery::canSnapshot() const
     return systemClipboard() != nullptr;
 }
 
-bool ClipboardDelivery::canRestore(const ClipboardSnapshot &snapshot) const
+bool ClipboardDelivery::canRestore([[maybe_unused]] const ClipboardSnapshot &snapshot) const
 {
 #ifdef SPEECHER_WITH_WAYLAND
     if (WlClipboardDelivery::isWaylandSession()) {
         return WlClipboardDelivery::canRestore(snapshot);
     }
 #endif
-    Q_UNUSED(snapshot)
     return true;
 }
 
-void ClipboardDelivery::capture(QObject *context, std::function<void(const ClipboardCaptured &)> done)
+void ClipboardDelivery::capture([[maybe_unused]] QObject *context, std::function<void(const ClipboardCaptured &)> done)
 {
 #ifdef SPEECHER_WITH_WAYLAND
     if (WlClipboardDelivery::isWaylandSession()) {
@@ -156,7 +154,6 @@ void ClipboardDelivery::capture(QObject *context, std::function<void(const Clipb
         return;
     }
 #endif
-    Q_UNUSED(context)
     ClipboardCaptured captured;
     captured.ok = captureQtClipboard(&captured.snapshot, &captured.error);
     done(captured);
@@ -164,7 +161,7 @@ void ClipboardDelivery::capture(QObject *context, std::function<void(const Clipb
 
 void ClipboardDelivery::restore(const ClipboardSnapshot &snapshot,
                                 bool preserveNewCopy,
-                                QObject *context,
+                                [[maybe_unused]] QObject *context,
                                 std::function<void(const ClipboardRestored &)> done)
 {
 #ifdef SPEECHER_WITH_WAYLAND
@@ -177,7 +174,6 @@ void ClipboardDelivery::restore(const ClipboardSnapshot &snapshot,
         return;
     }
 #endif
-    Q_UNUSED(context)
     if (preserveNewCopy && !m_qtClipboard.ownsClipboardContent()) {
         // Keeping another application's newer copy satisfies automatic restore.
         done({true, true, {}});

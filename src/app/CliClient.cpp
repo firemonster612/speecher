@@ -27,7 +27,7 @@ constexpr int kRecordStartTimeoutMs = 60000;
 constexpr int kRecordStopTimeoutMs = kLongestRecordingStopMs + 5000;
 // How long record start waits for the Speecher it started to answer.
 constexpr int kDaemonStartTimeoutMs = 10000;
-constexpr int kDaemonPollMs = 100;
+constexpr int kDaemonPollMs = 25;
 // How often status --watch looks for a Speecher to start while none runs.
 constexpr int kWatchConnectRetryMs = 2000;
 
@@ -334,20 +334,13 @@ int runRecordCommand(const CommandLineDecision &decision,
     }
     IpcResponse response;
     QString ipcError;
-    const auto send = [&] {
-        return SingleInstanceIpc::sendRequest(request, &response, timeoutMs, platform, &ipcError);
-    };
-    IpcCommandResult result = send();
+    IpcCommandResult result = SingleInstanceIpc::sendRequest(request, &response, timeoutMs, platform, &ipcError);
     if (result == IpcCommandResult::Unavailable && start) {
         if (!startDetachedDaemon(platform.get())) {
             std::cerr << "Could not start speecher daemon\n";
             return 1;
         }
-        QDeadlineTimer deadline(kDaemonStartTimeoutMs);
-        while (result == IpcCommandResult::Unavailable && !deadline.hasExpired()) {
-            QThread::msleep(kDaemonPollMs);
-            result = send();
-        }
+        result = sendRequestOnceListening(request, &response, kDaemonStartTimeoutMs, timeoutMs, platform, &ipcError);
     }
     if (result == IpcCommandResult::Unavailable) {
         if (command == IpcCommand::RecordStatus) {
@@ -445,6 +438,20 @@ int runCliCommand(const CommandLineDecision &decision,
         return 1;
     }
     return 0;
+}
+
+IpcCommandResult sendRequestOnceListening(const IpcRequest &request, IpcResponse *response, int waitMs, int timeoutMs,
+                                          const std::shared_ptr<const SingleInstancePlatform> &platform,
+                                          QString *error)
+{
+    const QDeadlineTimer deadline(waitMs);
+    IpcCommandResult result;
+    while ((result = SingleInstanceIpc::sendRequest(request, response, timeoutMs, platform, error))
+               == IpcCommandResult::Unavailable
+           && !deadline.hasExpired()) {
+        QThread::msleep(kDaemonPollMs);
+    }
+    return result;
 }
 
 } // namespace speecher

@@ -470,7 +470,6 @@ QString SettingsStore::resolveProviderSecrets(AppSettings &settings, ProviderRol
 // Preserve unread state in the draft even if prefetch completes before save.
 AppSettings SettingsStore::snapshotReading(bool waitForKeyring) const
 {
-    ++m_snapshotsRead;
     AppSettings settings = SettingsCodecs::snapshot();
     const auto read = [this, &settings, waitForKeyring](SecretStore::Secret secret) {
         const QString value = waitForKeyring ? m_secrets->secret(secret) : m_secrets->cachedSecret(secret);
@@ -562,9 +561,6 @@ bool SettingsStore::applySnapshot(AppSettings draft, const AppSettings &previous
     }
     if (saved.updates != previous.updates) {
         emit updateSettingsChanged();
-    }
-    if (saved.correctionLearningEnabled != previous.correctionLearningEnabled) {
-        emit correctionLearningEnabledChanged(saved.correctionLearningEnabled);
     }
     emit snapshotApplied(previous);
     return true;

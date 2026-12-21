@@ -69,11 +69,10 @@ QVariantMap microphoneCheck(const PlatformComposition *platform)
     return checkEntry(microphoneId, "ok", "allowed");
 }
 
-QVariantMap accessibilityCheck(const ApplicationController *controller)
+QVariantMap accessibilityCheck([[maybe_unused]] const ApplicationController *controller)
 {
 #ifdef Q_OS_WIN
     // UI Automation needs no permission, so there is nothing to check.
-    Q_UNUSED(controller);
     return checkEntry(accessibilityId, "ok", "notNeeded");
 #else
     if (!controller->accessibility()->supported()) {

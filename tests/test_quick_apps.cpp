@@ -107,6 +107,23 @@ private slots:
         QCOMPARE(failed.count(), 0);
     }
 
+    // Cancelled while the other app's window settles, the capture neither
+    // fails later nor captures early for one started since.
+    void cancellingWhileTheWindowSettlesEndsThatCapture()
+    {
+        Capture fixture({.tickMs = 5, .waitTicks = 1000, .settleMs = 50});
+        fixture.inFront = false;
+        QSignalSpy failed(&fixture.capture, &AppCapture::failed);
+        fixture.capture.start(0);
+        QTest::qWait(25);
+        fixture.capture.cancel();
+        fixture.capture.start(1000);
+        QTest::qWait(100);
+        QCOMPARE(fixture.provider.captureCalls, 0);
+        QCOMPARE(failed.count(), 0);
+        QVERIFY(fixture.capture.waiting());
+    }
+
     void customTypeRecordsAndEditsUseTheirIds()
     {
         ApplicationController controller(true);

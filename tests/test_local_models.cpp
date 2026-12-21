@@ -494,8 +494,11 @@ private slots:
         QCOMPARE(setup.speechModelChoice(probed).id, setup.suggestedModel(probed).id);
         QVERIFY(!settings.dictationSnapshot().speech.local.modelChosen);
 #endif
-        setup.chooseSpeechModel("cohere");
-        QVERIFY(settings.dictationSnapshot().speech.local.modelChosen);
+        settings.edit([](AppSettings &draft) {
+            localModelId(draft.speech) = "cohere";
+            draft.speech.local.modelChosen = true;
+            return true;
+        });
         setup.initializeSpeechModel();
         QCOMPARE(setup.speechModelChoice(settings.dictationSnapshot()).id, QString("cohere"));
         const auto &model = *findLocalModel("cohere");

@@ -372,8 +372,9 @@ void MacTargetProvider::lookAgain(QPointer<QObject> context, const Target &targe
 {
     const quint64 capture = m_captures;
     const int wait = accessibilityTreeLooksMs[look] - (look > 0 ? accessibilityTreeLooksMs[look - 1] : 0);
-    QTimer::singleShot(wait, this, [this, capture, target, context, look, window, done = std::move(done)] {
-        if (!context) {
+    QTimer::singleShot(wait, context.data(), [this, self = QPointer(this), capture, target, context, look, window,
+                                              done = std::move(done)] {
+        if (!self) {
             return;
         }
         // A later capture tracks its own control, which another look here

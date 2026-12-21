@@ -229,6 +229,17 @@ private slots:
         QCOMPARE(keywatch::permittedKeyById(altRight->id)->evdev, quint16(100));
     }
 
+    // The daemon repeats these pairs inside its privileged boundary. One that
+    // disagreed would watch another key than the one the user recorded.
+    void allowlistNamesTheSameKeysAsTheShortcutVocabulary()
+    {
+        for (const keywatch::PermittedKey &permitted : keywatch::permittedKeys) {
+            const PhysicalKey *key = physicalKey(QString::fromLatin1(permitted.code));
+            QVERIFY2(key, permitted.code.data());
+            QCOMPARE(int(permitted.evdev), key->evdev);
+        }
+    }
+
     // The helper refusing a replacement key leaves the shortcut on the old
     // key, so the old key has to stay watched, not just look bound. Events
     // carry the daemon's timestamps, so a release this binder reads late

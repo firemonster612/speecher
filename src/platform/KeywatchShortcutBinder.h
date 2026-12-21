@@ -3,8 +3,9 @@
 #include "platform/SingleKeyShortcutBinder.h"
 #include "setup/KeywatchProtocol.h"
 
+#include <QTimer>
+
 class QLocalSocket;
-class QTimer;
 
 namespace speecher {
 
@@ -42,7 +43,7 @@ private:
     QTimer *m_recoveryPoll = nullptr;
     quint8 m_keyId = 0;
     bool m_replied = false;
-    bool m_reconnectPending = false;
+    QTimer m_reconnect;
     // The helper watches one key per person and our other Global Shortcut
     // holds it. Retrying cannot succeed until that one lets its key go.
     bool m_helperBusy = false;

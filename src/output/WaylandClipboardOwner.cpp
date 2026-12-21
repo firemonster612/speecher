@@ -105,7 +105,9 @@ public:
             }
         });
         connect(m_process, &QProcess::finished, this, &OwnerStart::failWithHelperError);
-        QTimer::singleShot(ownerReadyTimeoutMs, this, &OwnerStart::failWithHelperError);
+        m_readyTimeout.setSingleShot(true);
+        connect(&m_readyTimeout, &QTimer::timeout, this, &OwnerStart::failWithHelperError);
+        m_readyTimeout.start(ownerReadyTimeoutMs);
         m_process->start(helper);
     }
 
@@ -144,9 +146,9 @@ private:
         answer(false, error);
     }
 
-    // Once: a timer can still fire before this is deleted.
     void answer(bool published, const QString &error)
     {
+        m_readyTimeout.stop();
         const auto done = std::exchange(m_done, {});
         deleteLater();
         disconnect(m_process, nullptr, this, nullptr);
@@ -159,6 +161,7 @@ private:
     bool m_publishesSelection;
     QPointer<QObject> m_context;
     std::function<void(bool, const QString &)> m_done;
+    QTimer m_readyTimeout;
 };
 
 } // namespace
@@ -168,11 +171,10 @@ void start(const QString &helper,
            QObject *context,
            std::function<void(bool published, const QString &error)> done)
 {
-    static const bool cleanupRegistered = [] {
+    [[maybe_unused]] static const bool cleanupRegistered = [] {
         qAddPostRoutine(stopActiveClipboardOwner);
         return true;
     }();
-    Q_UNUSED(cleanupRegistered);
 
     new OwnerStart(helper, parts, context, std::move(done));
 }

@@ -115,7 +115,6 @@ public:
     // Saves the hardware default once known, without marking a user choice.
     // The hardware probe settles deferred initialization for every front end.
     void initializeSpeechModel();
-    void chooseSpeechModel(const QString &id);
     const LocalModel &speechModelChoice(const AppSettings &settings) const;
     void initializeRunner();
     RunnerChoice runnerChoice(const AppSettings &settings) const;

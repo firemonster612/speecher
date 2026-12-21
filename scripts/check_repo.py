@@ -82,6 +82,8 @@ BACKEND_IMPORT = re.compile(r"^\s*import\s+Speecher\.Backend\b")
 FORBIDDEN_IMPORT = re.compile(r"^\s*\.?import\s+(?:QtQuick\.Controls|org\.kde\.kirigami)\b")
 FONT_OVERRIDE = re.compile(r"(?:^|[{;])\s*font(?:\.(?:pixelSize|pointSize|weight|bold|family)\s*:|\s*\{)")
 SLEEP = re.compile(r"QThread::[mu]?sleep\b|\bsleep_(?:for|until)\b|(?<![\w:])usleep\s*\(")
+# The command-line client and the privileged setup helpers: processes with no event loop to block.
+BLOCKING_PROCESSES = ("src/app/CliClient.cpp", "src/setup/HelperCommands.h")
 SUPPRESSION = re.compile(r"\bQ_UNUSED\s*\(|diagnostic\s+ignored")
 NOLINT = re.compile(r"\bNOLINT\w*")
 SINGLE_SHOT = re.compile(r"\bQTimer::singleShot\(")
@@ -260,8 +262,9 @@ RULES = {
         f"use a name from {CONTROLS}/icons.js or brands.js, or add the Lucide entry from lucide-static's "
         "font/info.json to icons.js"),
     "no-raw-sleep": (
-        lambda root: grep(root, "src", CPP_EXTS, SLEEP),
-        "wait on an event (signal, QTimer, QEventLoop with a timeout) instead of blocking the thread"),
+        lambda root: grep(root, "src", CPP_EXTS, SLEEP, skip=BLOCKING_PROCESSES),
+        "wait on an event (signal, QTimer, QEventLoop with a timeout) instead of blocking the thread. To reach a "
+        "Speecher that is starting, call sendRequestOnceListening"),
     "no-suppressions": (
         suppressions,
         "fix the warning. Omit unused parameter names. Objective-C methods in .mm files require names, "

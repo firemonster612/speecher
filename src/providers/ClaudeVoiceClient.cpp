@@ -35,6 +35,24 @@ ClaudeVoiceClient::ClaudeVoiceClient(QObject *parent, int connectionTimeoutMs)
             m_socket.abort();
         }
     });
+    m_stopTimer.setSingleShot(true);
+    m_stopTimer.setInterval(5000);
+    connect(&m_stopTimer, &QTimer::timeout, this, [this] {
+        if (m_state == State::StopPending) {
+            fail(QStringLiteral("Claude voice stream did not become ready for finalization"),
+                 true,
+                 SpeechPhase::Connect,
+                 ProviderFailureKind::Timeout);
+        } else if (m_state == State::Finalizing) {
+            fail(QStringLiteral("Claude voice stream timed out while waiting for the final transcript"),
+                 true,
+                 SpeechPhase::Finalize,
+                 ProviderFailureKind::Timeout);
+        } else {
+            return;
+        }
+        m_socket.abort();
+    });
     m_keepAliveTimer.setInterval(8000);
     connect(&m_keepAliveTimer, &QTimer::timeout, this, [this] {
         if (m_socket.state() == QAbstractSocket::ConnectedState) {
@@ -94,10 +112,10 @@ ClaudeVoiceClient::ClaudeVoiceClient(QObject *parent, int connectionTimeoutMs)
 #endif
 }
 
-void ClaudeVoiceClient::start(const QUrl &url,
-                              const QString &accessToken,
-                              const QStringList &vocabulary,
-                              const QString &spokenLanguage)
+void ClaudeVoiceClient::start([[maybe_unused]] const QUrl &url,
+                              [[maybe_unused]] const QString &accessToken,
+                              [[maybe_unused]] const QStringList &vocabulary,
+                              [[maybe_unused]] const QString &spokenLanguage)
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
     QUrl streamUrl(url);
@@ -106,7 +124,7 @@ void ClaudeVoiceClient::start(const QUrl &url,
     m_lastInterim.clear();
     m_state = State::Connecting;
     clearPendingAudio();
-    ++m_sessionId;
+    m_stopTimer.stop();
     QNetworkRequest request(streamUrl);
     request.setRawHeader("Authorization", "Bearer " + accessToken.toUtf8());
     const QString claudeVersion = ClaudeCredentials::installedVersion();
@@ -124,10 +142,6 @@ void ClaudeVoiceClient::start(const QUrl &url,
     m_socket.open(request);
     m_connectionTimer.start(m_connectionTimeoutMs);
 #else
-    Q_UNUSED(url)
-    Q_UNUSED(accessToken)
-    Q_UNUSED(vocabulary)
-    Q_UNUSED(spokenLanguage)
     emit failed(QStringLiteral("Qt WebSockets support was not built; install Qt6 WebSockets development files and rebuild"),
                 false,
                 SpeechPhase::Protocol,
@@ -135,7 +149,7 @@ void ClaudeVoiceClient::start(const QUrl &url,
 #endif
 }
 
-void ClaudeVoiceClient::sendAudio(const QByteArray &pcm)
+void ClaudeVoiceClient::sendAudio([[maybe_unused]] const QByteArray &pcm)
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
     if (m_state == State::Streaming) {
@@ -143,8 +157,6 @@ void ClaudeVoiceClient::sendAudio(const QByteArray &pcm)
     } else if (canQueueAudio(m_state)) {
         queueAudio(pcm);
     }
-#else
-    Q_UNUSED(pcm)
 #endif
 }
 
@@ -155,16 +167,7 @@ void ClaudeVoiceClient::stop()
         requestFinalization();
     } else if (canQueueAudio(m_state)) {
         m_state = State::StopPending;
-        const quint64 sessionId = m_sessionId;
-        QTimer::singleShot(5000, this, [this, sessionId] {
-            if (sessionId == m_sessionId && m_state == State::StopPending) {
-                fail(QStringLiteral("Claude voice stream did not become ready for finalization"),
-                     true,
-                     SpeechPhase::Connect,
-                     ProviderFailureKind::Timeout);
-                m_socket.abort();
-            }
-        });
+        m_stopTimer.start();
         if (m_socket.state() == QAbstractSocket::UnconnectedState) {
             fail(QStringLiteral("Claude voice stream closed before input could be finalized"),
                  true,
@@ -187,7 +190,7 @@ void ClaudeVoiceClient::cancel()
 #endif
 }
 
-void ClaudeVoiceClient::queueAudio(const QByteArray &pcm)
+void ClaudeVoiceClient::queueAudio([[maybe_unused]] const QByteArray &pcm)
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
     if (pcm.isEmpty()) {
@@ -205,8 +208,6 @@ void ClaudeVoiceClient::queueAudio(const QByteArray &pcm)
 
     m_pendingAudio.append(pcm);
     m_pendingAudioBytes += pcm.size();
-#else
-    Q_UNUSED(pcm)
 #endif
 }
 
@@ -239,16 +240,7 @@ void ClaudeVoiceClient::requestFinalization()
     m_state = State::Finalizing;
     qInfo() << "claude finalize requested";
     m_socket.sendTextMessage(QStringLiteral("{\"type\":\"CloseStream\"}"));
-    const quint64 sessionId = m_sessionId;
-    QTimer::singleShot(5000, this, [this, sessionId] {
-        if (sessionId == m_sessionId && m_state == State::Finalizing) {
-            fail(QStringLiteral("Claude voice stream timed out while waiting for the final transcript"),
-                 true,
-                 SpeechPhase::Finalize,
-                 ProviderFailureKind::Timeout);
-            m_socket.abort();
-        }
-    });
+    m_stopTimer.start();
 #endif
 }
 
@@ -265,7 +257,7 @@ void ClaudeVoiceClient::fail(const QString &message, bool retryable, SpeechPhase
     emit failed(message, retryable, phase, kind);
 }
 
-void ClaudeVoiceClient::handleTextMessage(const QString &message)
+void ClaudeVoiceClient::handleTextMessage([[maybe_unused]] const QString &message)
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
     if (m_state == State::Ended) return;
@@ -326,8 +318,6 @@ void ClaudeVoiceClient::handleTextMessage(const QString &message)
     qInfo() << "claude partial transcript length=" << text.size();
     m_lastInterim = text;
     emit partialTranscript(text);
-#else
-    Q_UNUSED(message)
 #endif
 }
 

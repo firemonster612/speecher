@@ -96,8 +96,13 @@ WinCaptureInput::WinCaptureInput(CaptureWording wording, StreamFactory createStr
     : AudioInput(parent)
     , m_wording(wording)
     , m_createStream(std::move(createStream))
-    , m_postRollMs(postRollMs)
 {
+    m_postRoll.setSingleShot(true);
+    m_postRoll.setInterval(postRollMs);
+    connect(&m_postRoll, &QTimer::timeout, this, [this] {
+        endCapture();
+        reportStopped();
+    });
 }
 
 WinCaptureInput::~WinCaptureInput()
@@ -146,19 +151,7 @@ void WinCaptureInput::stop()
         return;
     }
     m_stopping = true;
-    const quint64 generation = m_generation;
-    const auto finish = [this, generation] {
-        if (generation != m_generation) {
-            return;
-        }
-        endCapture();
-        reportStopped();
-    };
-    if (m_postRollMs > 0) {
-        QTimer::singleShot(m_postRollMs, this, finish);
-    } else {
-        reportLater(finish);
-    }
+    m_postRoll.start();
 }
 
 void WinCaptureInput::abort()
@@ -270,6 +263,7 @@ void WinCaptureInput::endCapture()
         CloseHandle(m_stopEvent);
         m_stopEvent = nullptr;
     }
+    m_postRoll.stop();
     // Also once the thread has ended, as the last drain is still reporting.
     ++m_generation;
     m_open = false;

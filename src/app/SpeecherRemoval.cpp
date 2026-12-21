@@ -45,10 +45,9 @@ void record(QList<RemovalStep> &steps, Part part, const std::function<bool(QStri
 
 } // namespace
 
-std::optional<SpeecherRemoval::Steps> SpeecherRemoval::onThisComputer(ApplicationController *controller)
+std::optional<SpeecherRemoval::Steps> SpeecherRemoval::onThisComputer([[maybe_unused]] ApplicationController *controller)
 {
 #ifndef Q_OS_LINUX
-    Q_UNUSED(controller);
     return std::nullopt;
 #else
     Steps steps;

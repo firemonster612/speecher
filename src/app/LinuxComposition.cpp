@@ -126,12 +126,11 @@ bool LinuxComposition::recordsSystemAudio() const
 #endif
 }
 
-AudioInput *LinuxComposition::createSystemAudioInput(QObject *parent) const
+AudioInput *LinuxComposition::createSystemAudioInput([[maybe_unused]] QObject *parent) const
 {
 #ifdef SPEECHER_WITH_PULSE
     return new PulseSystemAudioInput(parent);
 #else
-    Q_UNUSED(parent);
     return nullptr;
 #endif
 }
@@ -146,12 +145,11 @@ MediaController *LinuxComposition::createMediaController(QObject *parent) const
     return new MediaPauseController(parent);
 }
 
-AudioMuffler *LinuxComposition::createAudioMuffler(QObject *parent) const
+AudioMuffler *LinuxComposition::createAudioMuffler([[maybe_unused]] QObject *parent) const
 {
 #ifdef SPEECHER_WITH_PIPEWIRE
     return new PipeWireAudioMuffler(parent);
 #else
-    Q_UNUSED(parent);
     return nullptr;
 #endif
 }

@@ -196,12 +196,9 @@ TextDelivery::TextDelivery(BackendFactory backendFactory,
 
 void TextDelivery::useDefaultBackendFactory()
 {
-    m_backendFactory = [](const QString &method,
-                          const OutputSettings &settings,
-                          PasteKeyCombo keys) -> std::unique_ptr<DeliveryBackend> {
-        Q_UNUSED(method)
-        Q_UNUSED(settings)
-        Q_UNUSED(keys)
+    m_backendFactory = []([[maybe_unused]] const QString &method,
+                          const OutputSettings &,
+                          [[maybe_unused]] PasteKeyCombo keys) -> std::unique_ptr<DeliveryBackend> {
 #ifdef SPEECHER_WITH_WAYLAND
         if (method == QString::fromLatin1(PasteKeys::Ydotool)) {
             return std::make_unique<YdotoolBackend>(keys);
@@ -655,9 +652,11 @@ private:
             m_previousClipboard.restore(this, whileRunning(answer));
             return;
         }
-        QTimer::singleShot(unconfirmedPasteGraceMs, this, whileRunning([this, answer] {
+        m_grace.setSingleShot(true);
+        connect(&m_grace, &QTimer::timeout, this, [giveBack = whileRunning([this, answer] {
             m_previousClipboard.restore(this, whileRunning(answer));
-        }));
+        })] { giveBack(); });
+        m_grace.start(unconfirmedPasteGraceMs);
     }
 
     QString copiedMessage() const
@@ -730,6 +729,7 @@ private:
     const Request m_request;
     PreviousClipboard m_previousClipboard;
     std::function<void(const DeliveryResult &)> m_done;
+    QTimer m_grace;
     PlanChoice m_choice;
     TargetProvider::FocusMatch m_focus = TargetProvider::FocusMatch::Different;
     bool m_targetFocused = false;
@@ -816,13 +816,11 @@ void TextDelivery::answer(const DeliveryResult &result)
     emit delivered(result);
 }
 
-QString TextDelivery::pressMethod(const OutputSettings &settings)
+QString TextDelivery::pressMethod([[maybe_unused]] const OutputSettings &settings)
 {
 #if defined(SPEECHER_WITH_MAC)
-    Q_UNUSED(settings)
     return QString::fromLatin1(PasteKeys::MacPaste);
 #elif defined(SPEECHER_WITH_WIN)
-    Q_UNUSED(settings)
     return QString::fromLatin1(PasteKeys::WinPaste);
 #else
     return settings.ydotoolEnabled ? QString::fromLatin1(PasteKeys::Ydotool) : QString();

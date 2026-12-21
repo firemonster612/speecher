@@ -573,6 +573,12 @@ struct PipeWireAudioMuffler::Connection {
 PipeWireAudioMuffler::PipeWireAudioMuffler(QObject *parent)
     : AudioMuffler(parent)
 {
+    m_unloadBackstop.setSingleShot(true);
+    m_unloadBackstop.setInterval(kUnloadBackstopMs);
+    connect(&m_unloadBackstop, &QTimer::timeout, this, [this] {
+        m_pipewire->destroyFilter();
+        dispatch();
+    });
 }
 
 PipeWireAudioMuffler::~PipeWireAudioMuffler()
@@ -590,6 +596,7 @@ PipeWireAudioMuffler::~PipeWireAudioMuffler()
 
 void PipeWireAudioMuffler::muffle()
 {
+    m_unloadBackstop.stop();
     if (!m_pipewire) {
         auto pipewire = std::make_unique<Connection>();
         if (!pipewire->open()) {
@@ -615,12 +622,7 @@ void PipeWireAudioMuffler::unmuffle()
         return;
     }
     // A stream WirePlumber never moves off the filter would keep it forever.
-    QTimer::singleShot(kUnloadBackstopMs, this, [this, unmuffles = ++m_unmuffles] {
-        if (m_pipewire && unmuffles == m_unmuffles && !m_pipewire->muffled) {
-            m_pipewire->destroyFilter();
-            dispatch();
-        }
-    });
+    m_unloadBackstop.start();
 }
 
 void PipeWireAudioMuffler::dispatch()
@@ -637,6 +639,7 @@ void PipeWireAudioMuffler::dispatch()
 
 void PipeWireAudioMuffler::disconnectPipeWire()
 {
+    m_unloadBackstop.stop();
     delete m_notifier;
     m_notifier = nullptr;
     m_pipewire.reset();

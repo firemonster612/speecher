@@ -67,11 +67,9 @@ public:
     // Whether the sign-in is due to renew. Asked on the GUI thread, so it
     // reads no credentials: it answers from what a preparation last read.
     virtual bool requiresRefresh(const SpeechSettings &settings, const AccountSettings &accounts) const = 0;
-    virtual std::optional<PreparationJob> createPrepareJob(const SpeechSettings &settings,
-                                                           const AccountSettings &accounts)
+    virtual std::optional<PreparationJob> createPrepareJob(const SpeechSettings &,
+                                                           const AccountSettings &)
     {
-        Q_UNUSED(settings);
-        Q_UNUSED(accounts);
         return std::nullopt;
     }
     // A failure sends a Dictation Session on to the next provider whatever its
@@ -88,9 +86,8 @@ public:
     // Whether finalTranscript arrives while the audio still streams, an
     // utterance at a time, by itself or at each endUtterance(), rather than
     // all at the end. A recording needs it.
-    virtual bool streamsFinalText(const SpeechSettings &settings) const
+    virtual bool streamsFinalText(const SpeechSettings &) const
     {
-        Q_UNUSED(settings);
         return false;
     }
     virtual void startAttempt(quint64 attemptId, const SpeechSettings &settings,
@@ -101,11 +98,11 @@ public:
     // Finalizes the utterance heard so far while the stream carries on, for a
     // provider that does not end one at a silence by itself. Providers that do
     // ignore it.
-    virtual void endUtterance(quint64 attemptId) { Q_UNUSED(attemptId) }
+    virtual void endUtterance(quint64) {}
     // With SpeechAttemptOptions::cutIntoUtterances, the audio from here on is the
     // next utterance, and what came since the last ended was quiet. Providers
     // that take the quiet too ignore it.
-    virtual void beginUtterance(quint64 attemptId) { Q_UNUSED(attemptId) }
+    virtual void beginUtterance(quint64) {}
 
 signals:
     // Optional: the service accepted the attempt's stream, so audio sent from

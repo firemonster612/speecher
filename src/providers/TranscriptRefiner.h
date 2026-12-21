@@ -21,11 +21,9 @@ public:
     // As SpeechTranscriber's, these and refine() take the accounts a provider
     // that signs in reads its credentials from. A sign-in that expires renews
     // in the refresh job, whose showRefreshIndicator says it is due.
-    virtual std::optional<PreparationJob> createRefreshJob(const RefinementSettings &settings,
-                                                           const AccountSettings &accounts)
+    virtual std::optional<PreparationJob> createRefreshJob(const RefinementSettings &,
+                                                           const AccountSettings &)
     {
-        Q_UNUSED(settings);
-        Q_UNUSED(accounts);
         return std::nullopt;
     }
     virtual std::optional<ProviderFailure> prepare(const RefinementSettings &settings,

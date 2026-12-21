@@ -523,8 +523,9 @@ int runLiveSession(const LiveOptions &options, GptLiveSession &session, const QS
     return exitCode;
 }
 
-int runLiveCommand(const LiveOptions &options, SettingsStore *settings,
-                   const std::shared_ptr<const PlatformComposition> &platform, std::ostream &out, std::ostream &err)
+int runLiveCommand([[maybe_unused]] const LiveOptions &options, [[maybe_unused]] SettingsStore *settings,
+                   [[maybe_unused]] const std::shared_ptr<const PlatformComposition> &platform,
+                   [[maybe_unused]] std::ostream &out, std::ostream &err)
 {
 #ifdef SPEECHER_WITH_GPT_LIVE
     const OpenAiAuth auth = OpenAiAuthProvider::forChatGptSignIn(settings->dictationSnapshot().accounts).resolve();
@@ -546,10 +547,6 @@ int runLiveCommand(const LiveOptions &options, SettingsStore *settings,
     GptLiveCall call;
     return runLiveSession(options, call, auth.bearerToken, auth.accountId, stdinReader(), out, err, echo.get());
 #else
-    Q_UNUSED(options);
-    Q_UNUSED(settings);
-    Q_UNUSED(platform);
-    Q_UNUSED(out);
     err << "This Speecher was built without GPT-Live, so it has no speecher live.\n";
     return 1;
 #endif

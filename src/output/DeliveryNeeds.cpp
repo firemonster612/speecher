@@ -50,12 +50,11 @@ QStringList deliveryNeeds(DeliveryStep step, const DeliverySteps &steps, bool wa
     return {};
 }
 
-bool clipboardHelperReady(const QString &need)
+bool clipboardHelperReady([[maybe_unused]] const QString &need)
 {
 #ifdef SPEECHER_WITH_WAYLAND
     return need == DeliveryNeed::ClipboardSave ? WlClipboardDelivery::canSnapshot() : WlClipboardDelivery::isAvailable();
 #else
-    Q_UNUSED(need)
     return true;
 #endif
 }

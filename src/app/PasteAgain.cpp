@@ -28,16 +28,15 @@ PasteAgain::PasteAgain(SettingsStore &settings, TargetProvider *targets, TextDel
         m_waitedMs += pollMs;
         if (QGuiApplication::applicationState() != Qt::ApplicationActive) {
             m_waitForFocus.stop();
-            QTimer::singleShot(settleMs, this, [this, generation = m_generation] {
-                if (generation == m_generation) {
-                    captureAndDeliver();
-                }
-            });
+            m_settle.start();
         } else if (m_waitedMs >= focusWaitMs) {
             m_waitForFocus.stop();
             copyInstead();
         }
     });
+    m_settle.setSingleShot(true);
+    m_settle.setInterval(settleMs);
+    connect(&m_settle, &QTimer::timeout, this, &PasteAgain::captureAndDeliver);
     connect(m_delivery, &TextDeliveryAdapter::delivered, this, [this](const DeliveryResult &result) {
         emit finished(result.ok, result.message);
     });
@@ -46,6 +45,8 @@ PasteAgain::PasteAgain(SettingsStore &settings, TargetProvider *targets, TextDel
 void PasteAgain::paste(const QString &text)
 {
     ++m_generation;
+    m_waitForFocus.stop();
+    m_settle.stop();
     m_text = text;
     m_waitedMs = 0;
     if (QGuiApplication::applicationState() == Qt::ApplicationActive) {

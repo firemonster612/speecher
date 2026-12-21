@@ -55,12 +55,13 @@ private:
 #endif
     QTimer m_keepAliveTimer;
     QTimer m_connectionTimer;
+    // From stop() until the stream has finalized.
+    QTimer m_stopTimer;
     QList<QByteArray> m_pendingAudio;
     QString m_lastInterim;
     qsizetype m_pendingAudioBytes = 0;
     State m_state = State::Idle;
     bool m_debugSchema = false;
-    quint64 m_sessionId = 0;
     int m_connectionTimeoutMs = 10000;
 };
 

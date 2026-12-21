@@ -52,9 +52,8 @@ signals:
     // waiting or the countdown changed.
     void changed();
     void captured(const Target &target);
-    // No other app came to the front in time, the provider can't capture,
-    // a dictation is under way, or the capture was cancelled while the
-    // window settled.
+    // No other app came to the front in time, the provider can't capture, or
+    // a dictation is under way.
     void failed();
 
 private:
@@ -68,6 +67,7 @@ private:
     std::function<bool()> m_inFront;
     AppCaptureTiming m_timing;
     QTimer m_tick;
+    QTimer m_settle;
     bool m_waiting = false;
     int m_countdown = 0;
 };

@@ -126,17 +126,12 @@ public:
     using SettingsCodecs::setYdotoolEnabled;
 
     SettingsFile &raw();
-    // How many snapshots this store has read from the file. Each decodes
-    // every setting, the Vocabulary included, so tests bound how many a
-    // page asks for.
-    quint64 snapshotsRead() const { return m_snapshotsRead; }
 
 signals:
     // After applySnapshot, with what dictationSnapshot read just before it.
     void snapshotApplied(const AppSettings &previous);
     // Before snapshotApplied, when the save changed these settings.
     void audioCaptureSettingsChanged(const AudioCaptureSettings &settings);
-    void correctionLearningEnabledChanged(bool enabled);
     // After recordCorrectionEvidence saved a learned correction.
     void learnedCorrectionsChanged();
     // Before snapshotApplied, when the save changed the update settings.
@@ -158,7 +153,6 @@ private:
 
     LaunchAtLoginReconciler m_reconcileLaunchAtLogin;
     SecretStore *m_secrets = nullptr;
-    mutable quint64 m_snapshotsRead = 0;
 };
 
 } // namespace speecher

@@ -62,7 +62,8 @@ static bool finishKeychainTool(QProcess &process, const QString &failure, QStrin
 }
 #endif
 
-QByteArray readNativeCredential(const QByteArray &service, const QByteArray &account, QString *error)
+QByteArray readNativeCredential([[maybe_unused]] const QByteArray &service, [[maybe_unused]] const QByteArray &account,
+                                QString *error)
 {
 #ifdef Q_OS_MACOS
     // QProcess normalizes argv to NFD on macOS. Stdin preserves the exact
@@ -103,37 +104,29 @@ QByteArray readNativeCredential(const QByteArray &service, const QByteArray &acc
     }
     return value.toUtf8();
 #else
-    Q_UNUSED(service);
-    Q_UNUSED(account);
     *error = QStringLiteral("Native credential storage is unavailable on this platform");
     return {};
 #endif
 }
 
-bool canWriteNativeCredential(const QByteArray &service, const QByteArray &account,
-                              const QByteArray &bytes, QString *error)
+bool canWriteNativeCredential([[maybe_unused]] const QByteArray &service, [[maybe_unused]] const QByteArray &account,
+                              [[maybe_unused]] const QByteArray &bytes, [[maybe_unused]] QString *error)
 {
 #ifdef Q_OS_MACOS
     return !keychainCommand("add-generic-password -U", service, account, "-X " + bytes.toHex(), error).isEmpty();
 #elif defined(Q_OS_WIN)
-    Q_UNUSED(service);
-    Q_UNUSED(account);
     if (QString::fromUtf8(bytes).size() * sizeof(ushort) > CRED_MAX_CREDENTIAL_BLOB_SIZE) {
         *error = QStringLiteral("Windows Credential Manager login is too large for automatic refresh; run codex login");
         return false;
     }
     return true;
 #else
-    Q_UNUSED(service);
-    Q_UNUSED(account);
-    Q_UNUSED(bytes);
-    Q_UNUSED(error);
     return true;
 #endif
 }
 
-bool writeNativeCredential(const QByteArray &service, const QByteArray &account,
-                           const QByteArray &bytes, QString *error)
+bool writeNativeCredential([[maybe_unused]] const QByteArray &service, [[maybe_unused]] const QByteArray &account,
+                           [[maybe_unused]] const QByteArray &bytes, QString *error)
 {
 #ifdef Q_OS_MACOS
     const QByteArray command = keychainCommand("add-generic-password -U", service, account, "-X " + bytes.toHex(), error);
@@ -174,9 +167,6 @@ bool writeNativeCredential(const QByteArray &service, const QByteArray &account,
     if (!saved) *error = QStringLiteral("Could not save refreshed Windows Credential Manager login (%1)").arg(status);
     return saved;
 #else
-    Q_UNUSED(service);
-    Q_UNUSED(account);
-    Q_UNUSED(bytes);
     *error = QStringLiteral("Native credential storage is unavailable on this platform");
     return false;
 #endif

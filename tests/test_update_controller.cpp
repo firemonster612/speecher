@@ -52,7 +52,9 @@ public:
 
     static void passHandshakeDeadline(AppImageUpdater &updater)
     {
-        updater.abandonRestart();
+        if (updater.m_restartHandshake.isActive()) {
+            updater.abandonRestart();
+        }
     }
 
     static QProcessEnvironment restartEnvironment(const QStringList &arguments,

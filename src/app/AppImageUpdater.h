@@ -3,6 +3,7 @@
 #include "app/ManifestUpdater.h"
 
 #include <QProcessEnvironment>
+#include <QTimer>
 
 class QLocalServer;
 
@@ -55,9 +56,9 @@ private:
     std::optional<AppImageFileIdentity> m_appImageIdentity;
     QString m_appImagePath;
     QLocalServer *m_restartServer = nullptr;
-    // Whether the replacement connected to m_restartServer, which then stays
+    // Runs until the replacement connects to m_restartServer, which then stays
     // until the application goes.
-    bool m_replacementConnected = false;
+    QTimer m_restartHandshake;
 };
 
 } // namespace speecher

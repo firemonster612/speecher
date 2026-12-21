@@ -24,11 +24,10 @@ const QString repository = QStringLiteral("https://github.com/firemonster612/spe
 
 void ensureResourcesInitialized()
 {
-    static const bool initialized = [] {
+    [[maybe_unused]] static const bool initialized = [] {
         initializeReleaseNotesResources();
         return true;
     }();
-    Q_UNUSED(initialized);
 }
 
 QString thisPlatform()

@@ -1,52 +1,10 @@
 {
-  "layer-boundaries": {
-    "src/core/ShortcutBinding.cpp": 1
-  },
-  "no-raw-sleep": {
-    "src/app/CliClient.cpp": 2,
-    "src/app/main.cpp": 1,
-    "src/setup/HelperCommands.h": 1
-  },
   "no-suppressions": {
-    "src/app/CommandLine.cpp": 1,
-    "src/app/CompositionSockets.cpp": 1,
-    "src/app/LinuxComposition.cpp": 2,
-    "src/app/LiveCommand.cpp": 4,
-    "src/app/LocalSetup.cpp": 1,
-    "src/app/PlatformComposition.h": 12,
-    "src/app/ProviderSetup.cpp": 1,
-    "src/app/SpeecherRemoval.cpp": 1,
-    "src/app/WindowsComposition.cpp": 3,
-    "src/core/ReleaseNotes.cpp": 1,
-    "src/core/settings/SettingsFile.cpp": 3,
-    "src/dictation/DictationPorts.h": 14,
-    "src/frontend/quick/host/QuickSystem.cpp": 1,
-    "src/output/ClipboardDelivery.cpp": 4,
-    "src/output/DeliveryNeeds.cpp": 1,
-    "src/output/TextDelivery.cpp": 5,
-    "src/output/WaylandClipboardOwner.cpp": 1,
-    "src/providers/ClaudeVoiceClient.cpp": 7,
-    "src/providers/CodexDictationClient.cpp": 9,
-    "src/providers/NativeCredentialStorage.cpp": 11,
-    "src/providers/SpeechTranscriber.h": 5,
-    "src/providers/TranscriptRefiner.h": 2
+    "src/app/CommandLine.cpp": 1
   },
   "no-unstoppable-timer": {
-    "src/app/AppImageUpdater.cpp": 1,
     "src/app/ApplicationController.cpp": 2,
-    "src/app/PasteAgain.cpp": 1,
-    "src/dictation/DictationSession.cpp": 2,
-    "src/frontend/quick/host/AppCapture.cpp": 1,
-    "src/output/ProcessRunner.cpp": 1,
-    "src/output/TextDelivery.cpp": 1,
-    "src/output/WaylandClipboardOwner.cpp": 1,
-    "src/platform/KeywatchShortcutBinder.cpp": 1,
-    "src/platform/audio/PipeWireAudioMuffler.cpp": 1,
-    "src/platform/mac/MacTargetProvider.mm": 1,
-    "src/platform/win/WinCaptureInput.cpp": 1,
-    "src/providers/ClaudeVoiceClient.cpp": 2,
-    "src/providers/CodexDictationClient.cpp": 1,
-    "src/providers/E2EProviders.cpp": 4
+    "src/dictation/DictationSession.cpp": 2
   },
   "file-size": {
     "src/app/ApplicationController.cpp": 1,

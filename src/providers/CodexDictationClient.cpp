@@ -35,6 +35,17 @@ CodexDictationClient::CodexDictationClient(QObject *parent, int closeTimeoutMs, 
             m_socket.abort();
         }
     });
+    m_connectionTimer.setSingleShot(true);
+    m_connectionTimer.setInterval(10000);
+    connect(&m_connectionTimer, &QTimer::timeout, this, [this] {
+        if (awaitingConnection(m_state)) {
+            fail(QStringLiteral("Codex dictation stream timed out before session.start completed"),
+                 true,
+                 SpeechPhase::Connect,
+                 ProviderFailureKind::Timeout);
+            m_socket.abort();
+        }
+    });
     m_keepAliveTimer.setSingleShot(true);
     m_keepAliveTimer.setInterval(keepAliveMs);
     connect(&m_keepAliveTimer, &QTimer::timeout, this, [this] {
@@ -68,16 +79,13 @@ CodexDictationClient::CodexDictationClient(QObject *parent, int closeTimeoutMs, 
                  failure->phase != SpeechPhase::Authentication, failure->phase, failure->kind);
         }
     });
-#else
-    Q_UNUSED(closeTimeoutMs)
-    Q_UNUSED(keepAliveMs)
 #endif
 }
 
-void CodexDictationClient::start(const QUrl &url,
-                                 const QString &accessToken,
-                                 int sampleRateHz,
-                                 const QString &spokenLanguage)
+void CodexDictationClient::start([[maybe_unused]] const QUrl &url,
+                                 [[maybe_unused]] const QString &accessToken,
+                                 [[maybe_unused]] int sampleRateHz,
+                                 [[maybe_unused]] const QString &spokenLanguage)
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
     m_pendingAudio.clear();
@@ -87,7 +95,6 @@ void CodexDictationClient::start(const QUrl &url,
     m_state = State::Connecting;
     m_closeTimer.stop();
     m_keepAliveTimer.stop();
-    ++m_sessionId;
 
     m_sampleRateHz = sampleRateHz;
     m_language = requestedSpokenLanguage(spokenLanguage);
@@ -98,22 +105,8 @@ void CodexDictationClient::start(const QUrl &url,
     request.setHeader(QNetworkRequest::UserAgentHeader,
                       QString::fromLatin1(codexBrowserUserAgent));
     m_socket.open(request, options);
-
-    const quint64 sessionId = m_sessionId;
-    QTimer::singleShot(10000, this, [this, sessionId] {
-        if (sessionId == m_sessionId && awaitingConnection(m_state)) {
-            fail(QStringLiteral("Codex dictation stream timed out before session.start completed"),
-                 true,
-                 SpeechPhase::Connect,
-                 ProviderFailureKind::Timeout);
-            m_socket.abort();
-        }
-    });
+    m_connectionTimer.start();
 #else
-    Q_UNUSED(url)
-    Q_UNUSED(accessToken)
-    Q_UNUSED(sampleRateHz)
-    Q_UNUSED(spokenLanguage)
     emit failed(QStringLiteral("Qt WebSockets support was not built; install Qt6 WebSockets development files and rebuild"),
                 false,
                 SpeechPhase::Protocol,
@@ -152,7 +145,7 @@ void CodexDictationClient::sendSessionStart()
 #endif
 }
 
-void CodexDictationClient::sendAudio(const QByteArray &pcm)
+void CodexDictationClient::sendAudio([[maybe_unused]] const QByteArray &pcm)
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
     if (pcm.isEmpty()) return;
@@ -161,12 +154,10 @@ void CodexDictationClient::sendAudio(const QByteArray &pcm)
     } else if (m_state == State::Streaming) {
         sendAudioMessage(pcm);
     }
-#else
-    Q_UNUSED(pcm)
 #endif
 }
 
-void CodexDictationClient::sendAudioMessage(const QByteArray &pcm)
+void CodexDictationClient::sendAudioMessage([[maybe_unused]] const QByteArray &pcm)
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
     m_socket.sendTextMessage(QString::fromUtf8(QJsonDocument(QJsonObject{
@@ -174,8 +165,6 @@ void CodexDictationClient::sendAudioMessage(const QByteArray &pcm)
         {QStringLiteral("audio"), QString::fromLatin1(pcm.toBase64())},
     }).toJson(QJsonDocument::Compact)));
     m_keepAliveTimer.start();
-#else
-    Q_UNUSED(pcm)
 #endif
 }
 
@@ -262,7 +251,7 @@ void CodexDictationClient::cancel()
 #endif
 }
 
-void CodexDictationClient::handleTextMessage(const QString &message)
+void CodexDictationClient::handleTextMessage([[maybe_unused]] const QString &message)
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
     if (m_state == State::Ended) return;
@@ -358,8 +347,6 @@ void CodexDictationClient::handleTextMessage(const QString &message)
              authentication ? ProviderFailureKind::Authentication : kind);
         m_socket.close();
     }
-#else
-    Q_UNUSED(message)
 #endif
 }
 
