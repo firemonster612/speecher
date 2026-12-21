@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// Cases from the desktop's tests/test_settings.cpp, test_platform_composition.cpp,
+// Cases from the desktop's tests/test_settings.cpp, test_correction_learning.cpp,
 // test_delivery.cpp and test_vocabulary.cpp.
 class LearnedCorrectionsTest {
     @Test
