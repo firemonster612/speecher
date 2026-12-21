@@ -35,7 +35,12 @@ set(SPEECHER_TEST_SUITES
   delivery_clipboard
   transcript_pipeline
   screenshot_image
+  dictation_presentation
+  preparation_runner
   dictation_session_lifecycle
+  dictation_session_pause
+  dictation_session_history
+  dictation_session_ending
   dictation_session_refinement
   dictation_session_fallbacks
   refinement_prompt
