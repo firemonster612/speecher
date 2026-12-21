@@ -52,6 +52,12 @@ set(SPEECHER_TEST_SUITES
   custom_endpoints
   cloud_speech
   file_transcription
+  file_transcription_fallbacks
+  transcribe_queue
+  headless_transcribe
+  subtitles
+  recording_session
+  recording_files
   gpt_live
 )
 if(SPEECHER_WITH_QUICK_CLEANUP)
