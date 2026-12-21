@@ -32,6 +32,9 @@ set(SPEECHER_TEST_SUITES
   platform_live
   single_instance_ipc
   delivery
+  delivery_clipboard
+  transcript_pipeline
+  screenshot_image
   dictation_session_lifecycle
   dictation_session_refinement
   dictation_session_fallbacks
@@ -58,7 +61,7 @@ if(SPEECHER_WITH_QUICK_CLEANUP)
   list(APPEND SPEECHER_TEST_SUITES quick_cleanup)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  list(APPEND SPEECHER_TEST_SUITES keywatch helper_install)
+  list(APPEND SPEECHER_TEST_SUITES keywatch helper_install ydotool)
 endif()
 if(UNIX)
   list(APPEND SPEECHER_TEST_SUITES update_controller)

@@ -1,8 +1,11 @@
 #include "common/test_suites.h"
 
 #include "output/HelperInstall.h"
+#include "output/HelperPath.h"
 #include "setup/HelperCommands.h"
+#include "setup/YdotoolSetupTransaction.h"
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QScopeGuard>
@@ -212,6 +215,62 @@ private slots:
         QVERIFY(error.empty());
         QCOMPARE(helpers::targetUser(uid.c_str(), "someone-else", error), std::string());
         QVERIFY2(error.find("someone-else") != std::string::npos, error.c_str());
+    }
+
+    void ydotoolSetupFailureReportsCompletedChanges()
+    {
+        YdotoolSetupTransaction transaction;
+        transaction.record("wrote /etc/modules-load.d/speecher-uinput.conf");
+        transaction.record("added efox to speecher-uinput");
+        std::string error = "Could not write udev rule";
+
+        transaction.appendToError(error);
+
+        QCOMPARE(QString::fromStdString(error),
+                 QStringLiteral("Could not write udev rule\nChanges left behind:\n"
+                                "- wrote /etc/modules-load.d/speecher-uinput.conf\n"
+                                "- added efox to speecher-uinput"));
+    }
+
+    void helperPathPrefersSiblingThenLibexecThenInstalled()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString applicationDir = dir.filePath(QStringLiteral("bin"));
+        const QString sibling = applicationDir + QStringLiteral("/helper");
+        const QString bundled = dir.filePath(QStringLiteral("libexec/speecher/helper"));
+        const QString installed = QStringLiteral("/usr/libexec/speecher/helper");
+        QVERIFY(QDir().mkpath(QFileInfo(sibling).dir().path()));
+        QVERIFY(QDir().mkpath(QFileInfo(bundled).dir().path()));
+
+        QCOMPARE(resolvedHelperPath("/usr/libexec/speecher/helper", applicationDir), installed);
+
+        QFile bundledFile(bundled);
+        QVERIFY(bundledFile.open(QIODevice::WriteOnly));
+        bundledFile.close();
+        QVERIFY(QFile::setPermissions(bundled,
+                                      QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                          | QFileDevice::ExeOwner));
+        QCOMPARE(resolvedHelperPath("/usr/libexec/speecher/helper", applicationDir),
+                 QFileInfo(bundled).canonicalFilePath());
+
+        QFile siblingFile(sibling);
+        QVERIFY(siblingFile.open(QIODevice::WriteOnly));
+        siblingFile.close();
+        QCOMPARE(resolvedHelperPath("/usr/libexec/speecher/helper", applicationDir),
+                 QFileInfo(bundled).canonicalFilePath());
+        QVERIFY(QFile::setPermissions(sibling,
+                                      QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                          | QFileDevice::ExeOwner));
+        QCOMPARE(resolvedHelperPath("/usr/libexec/speecher/helper", applicationDir),
+                 QFileInfo(sibling).canonicalFilePath());
+
+        QVERIFY(QFile::remove(sibling));
+        QCOMPARE(resolvedHelperPath("/usr/libexec/speecher/helper", applicationDir),
+                 QFileInfo(bundled).canonicalFilePath());
+
+        QVERIFY(QFile::remove(bundled));
+        QCOMPARE(resolvedHelperPath("/usr/libexec/speecher/helper", applicationDir), installed);
     }
 };
 
