@@ -41,7 +41,7 @@ write_env() {
     # The build uses its install rpath (Contents/Frameworks, filled only by
     # macdeployqt), so against aqt's Qt the frameworks must come from here.
     # Settings live in $DOMAIN, not under $RUN.
-    echo "DYLD_FRAMEWORK_PATH=$QT/lib" >> "$ENV_FILE"
+    printf 'DYLD_FRAMEWORK_PATH=%q\n' "$QT/lib" >> "$ENV_FILE"
   elif [[ -n "${SPE_DESKTOP:-}" ]]; then
     # Join the running Plasma session (display, D-Bus, runtime dir), so the
     # tray, global shortcuts and the accessibility tree see the app.

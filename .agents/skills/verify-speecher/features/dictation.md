@@ -57,7 +57,7 @@ Use a fresh screenshot to locate the tray menu on the current desktop.
 | --- | --- | --- |
 | Tray start | right-click the microphone icon in the panel, screenshot, click the `Start dictation` row by pixel | `$S cli status` prints `listening`; the menu then reads `Stop dictation` |
 | Tray stop | right-click again, click the same row | status passes `refining` and ends `idle` |
-| Shortcut | launch with `SPE_INI=$'[shortcuts]\ntoggleDictation=Meta+Alt+D'`, focus the target, press Super+Alt+D, wait, press again | `listening` after the first press, the sentence in the target after the second |
+| Shortcut | set a dictation shortcut in Settings → Shortcuts, focus the target, press it, wait, press again | `listening` after the first press, the sentence in the target after the second |
 
 ## Gotchas
 
@@ -65,7 +65,7 @@ Use a fresh screenshot to locate the tray menu on the current desktop.
 - `deliverFinal` means delivery started. Confirm a paste in the focused field and check History for `delivered`. With no target, the offscreen run reports `copied`.
 - `target captured app=plasmashell` means the click missed the target, and nothing pastes.
 - The tray menu isn't in the accessibility tree. Its rows sit just above the icon; screenshot before clicking.
-- There is no global shortcut by default; the setup assistant normally asks for one. Seed it with `SPE_INI`. Plasma keeps keys it saved on an earlier run over the seed, so check Settings → Shortcuts for the ones in force.
+- `SPE_INI` can't choose the keys on Plasma: KDE's saved ones win, and Speecher's default applies when it has none. Settings → Shortcuts shows the ones in force.
 - The stub refiner ignores the text before the cursor, so a second dictation into the same field joins without a space (`going.The quick`). That is the stub, not a spacing bug.
 - `speecher listen` runs in the CLI process and never ends on its own with the stub's silent audio. Use `timeout -s INT --preserve-status 3 $S cli listen`.
 - `--format`, `--profile` and `--language` work only with `toggle` and `start`.

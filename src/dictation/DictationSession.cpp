@@ -399,13 +399,12 @@ void DictationSession::noteProviderIssue(ProviderRole role,
 
 void DictationSession::noteSignIn(const QString &providerId, bool signedIn)
 {
-    if (m_sessionSettings
-        && !signInDescribes(providerId, m_sessionSettings->accounts, m_settings->dictationSnapshot().accounts)) {
+    if (!providerSignsIn(providerId)
+        || (m_sessionSettings
+            && !signInDescribes(providerId, m_sessionSettings->accounts, m_settings->dictationSnapshot().accounts))) {
         return;
     }
-    if (providerSignsIn(providerId)) {
-        emit providerSignInObserved(providerId, signedIn);
-    }
+    emit providerSignInObserved(providerId, signedIn);
 }
 
 void DictationSession::setReviewKeys(const ReviewKeys &keys)

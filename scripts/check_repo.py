@@ -162,9 +162,12 @@ def unstoppable_timers(root):
     for rel, text in files(root, "src", CPP_EXTS):
         code = strip_comments(text)
         for m in SINGLE_SHOT.finditer(code):
-            delay, *rest = [arg for arg in arguments(code, m.end()) if not arg.startswith("Qt::")]
-            if delay != "0" and (len(rest) == 1 or rest[0] in ("this", "nullptr")):
-                yield rel, code.count("\n", 0, m.start()) + 1, f"singleShot({delay}, ...) on {'this' if rest[0] == 'this' else 'nothing'}"
+            # (delay, [timer type,] [receiver,] slot)
+            args = arguments(code, m.end())
+            typed = len(args) == 4 or args[1].startswith("Qt::")
+            receiver = "nothing" if len(args) == 2 + typed else args[1 + typed]
+            if args[0] != "0" and receiver in ("this", "nullptr", "nothing"):
+                yield rel, code.count("\n", 0, m.start()) + 1, f"singleShot({args[0]}, ...) on {receiver}"
 
 
 MAX_LINES = {"src": 1000, "tests": 1500, "android": 1000, "cmake": 300, "scripts": 500}
@@ -339,6 +342,8 @@ CASES = [
     ("no-unstoppable-timer", {"src/core/Core.cpp": "void f() { QTimer::singleShot(5, [] {}); }\n"}, None),
     ("no-unstoppable-timer", {"src/core/Core.cpp": "void f() { QTimer::singleShot(5, doWork); }\n"}, None),
     ("no-unstoppable-timer", {"src/core/Core.cpp": "void f() { QTimer::singleShot (5, nullptr, g); }\n"}, None),
+    ("no-unstoppable-timer", {"src/core/Core.cpp": "void f() { QTimer::singleShot(5, type, this, g); }\n"}, None),
+    ("no-unstoppable-timer", {"src/core/Core.cpp": "void f() { QTimer::singleShot(5, Qt::PreciseTimer, g); }\n"}, None),
     ("file-size", {"src/core/Core.cpp": "\n" * 1001}, None),
     ("dead-files", {"src/core/Unbuilt.cpp": ""}, None),
     ("dead-files", {"src/core/Targets.cpp": ""}, None),
