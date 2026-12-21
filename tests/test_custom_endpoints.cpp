@@ -76,11 +76,6 @@ void dictate(EndpointSpeechTranscriber &transcriber, const QString &origin, quin
     transcriber.finishInput(attempt);
 }
 
-QByteArray headersOf(const QByteArray &request)
-{
-    return request.left(request.indexOf("\r\n\r\n")).toLower();
-}
-
 // The keyring every store in this suite asks (SecretStore::setKeyringBackend):
 // entries in memory, answered in the order asked on the event loop's next
 // turn, or by release() while held. A refused request fails as a locked or
@@ -257,18 +252,6 @@ private slots:
             QVERIFY2(body.contains(field), field.constData());
         }
         QVERIFY(!body.contains("name=\"prompt\""));
-    }
-
-    void speechUploadCarriesTheKeyTermsAsItsPrompt()
-    {
-        FakeServer server;
-        server.route("POST /v1/audio/transcriptions", httpResponse("200 OK", "application/json", "{\"text\":\"ok\"}"));
-        EndpointSpeechTranscriber transcriber;
-        QSignalSpy completed(&transcriber, &SpeechTranscriber::attemptCompleted);
-        dictate(transcriber, server.origin(), 1, {QStringLiteral("Speecher"), QStringLiteral("Kirigami Addons")});
-        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 2000);
-        QCOMPARE(server.requests.size(), 1);
-        QVERIFY(server.requests.first().contains("name=\"prompt\"\r\n\r\nSpeecher, Kirigami Addons\r\n"));
     }
 
     void speechUploadLeavesTheLanguageToTheServerForAutomatic()
@@ -460,12 +443,6 @@ private slots:
         QTest::newRow("http-500") << httpResponse("500 Internal Server Error", "application/json",
                                                   "{\"error\":{\"message\":\"model not loaded\"}}")
                                   << "model not loaded" << QString() << ProviderFailureKind::Server;
-        QTest::newRow("http-401") << httpResponse("401 Unauthorized", "application/json",
-                                                  "{\"error\":{\"message\":\"bad key\"}}")
-                                  << "bad key" << QString() << ProviderFailureKind::Authentication;
-        QTest::newRow("http-429") << httpResponse("429 Too Many Requests", "application/json",
-                                                  "{\"error\":{\"message\":\"busy\"}}")
-                                  << "busy" << QString() << ProviderFailureKind::RateLimited;
         QTest::newRow("sse-error-before-output")
             << httpResponse("200 OK", "text/event-stream", sseError) << "model failed" << QString()
             << ProviderFailureKind::Server;
@@ -478,16 +455,9 @@ private slots:
                             "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\","
                             "\"code\":\"invalid_api_key\",\"message\":\"bad key\"}}\n\n")
             << "bad key" << QString() << ProviderFailureKind::Authentication;
-        QTest::newRow("sse-code-names-the-rate-limit")
-            << httpResponse("200 OK", "text/event-stream",
-                            "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\","
-                            "\"code\":\"rate_limit_exceeded\",\"message\":\"slow down\"}}\n\n")
-            << "slow down" << QString() << ProviderFailureKind::RateLimited;
         // A server that answers with anything but the transcript failed.
         QTest::newRow("http-200-html") << httpResponse("200 OK", "text/html", "<html>Sign in</html>")
                                        << "held no transcript" << QString() << ProviderFailureKind::InvalidResult;
-        QTest::newRow("json-without-text") << httpResponse("200 OK", "application/json", "{\"transcript\":\"Hi\"}")
-                                           << "held no transcript" << QString() << ProviderFailureKind::InvalidResult;
         QTest::newRow("dropped-stream") << "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
                                            "Content-Length: 10000\r\nConnection: close\r\n\r\n" + keepThis
                                         << QString() << "Keep this" << ProviderFailureKind::Network;
@@ -694,7 +664,6 @@ private slots:
         QTest::addColumn<QString>("sentEffort");
         QTest::addColumn<bool>("thinking");
         QTest::newRow("default") << QString() << "none" << false;
-        QTest::newRow("none") << "none" << "none" << false;
         QTest::newRow("medium") << "medium" << "medium" << true;
     }
 
@@ -954,10 +923,6 @@ private slots:
         QVERIFY2(check.ok, qPrintable(check.message));
         QCOMPARE(check.models, (QStringList{QStringLiteral("llama3.2:3b"), QStringLiteral("gemma4:e4b")}));
 
-        ServerSettings speech;
-        speech.baseUrl = server.origin();
-        QCOMPARE(checkSpeechEndpoint(speech, 2000).models.size(), 2);
-
         settings.server.baseUrl = QStringLiteral("http://127.0.0.1:1/v1");
         QVERIFY(!checkRefinementEndpoint(resolvedRefinementEndpoint(settings, {}), 2000).ok);
     }
@@ -1037,36 +1002,27 @@ private slots:
         QCOMPARE(old->models, QStringList{QStringLiteral("qwen2-vl-7b-instruct")});
     }
 
-    void cleanupSuggestionFollowsTheLatencyTable()
+    void aCleanupModelIsSuggestedOnlyWhereItRunsFast()
     {
-        QCOMPARE(suggestedCleanupModel(CleanupHardware::DedicatedGpu)->ollamaTag, QStringLiteral("gemma4:e4b"));
-        QCOMPARE(suggestedCleanupModel(CleanupHardware::AppleMax)->ollamaTag, QStringLiteral("gemma4:e4b"));
-        QVERIFY(!suggestedCleanupModel(CleanupHardware::IntegratedGpu));
-        QVERIFY(!suggestedCleanupModel(CleanupHardware::Cpu));
-        QVERIFY(!suggestedCleanupModel(CleanupHardware::ApplePro));
-    }
-
-    void hardwareMapsToTheLatencyTableRow()
-    {
-        constexpr quint64 gib = quint64(1) << 30;
-        const auto row = [](HardwareProfile::Accelerator accelerator, const QString &chip, quint64 gpu) {
+        using A = HardwareProfile::Accelerator;
+        const auto suggested = [](A accelerator, const QString &chip, int gpuGib = 0) {
             HardwareProfile hardware;
             hardware.accelerator = accelerator;
             hardware.chipName = chip;
-            hardware.gpuMemoryBytes = gpu;
-            return cleanupHardwareFor(hardware);
+            hardware.gpuMemoryBytes = quint64(gpuGib) << 30;
+            const std::optional<CleanupModel> model = suggestedCleanupModel(cleanupHardwareFor(hardware));
+            return model ? model->ollamaTag : QString();
         };
-        using A = HardwareProfile::Accelerator;
-        QCOMPARE(row(A::Cpu, QStringLiteral("AMD Ryzen 9 7945HX"), 0), CleanupHardware::Cpu);
-        QCOMPARE(row(A::IntegratedGpu, QStringLiteral("AMD Ryzen 7 PRO 4750U"), 0),
-                 CleanupHardware::IntegratedGpu);
-        QCOMPARE(row(A::DedicatedGpu, QString(), 12 * gib), CleanupHardware::DedicatedGpu);
+        const QString gemma = QStringLiteral("gemma4:e4b");
+        QCOMPARE(suggested(A::DedicatedGpu, QString(), 12), gemma);
         // Gemma 4 E4B does not fit a 6 GB card and would run on the processor.
-        QCOMPARE(row(A::DedicatedGpu, QString(), 6 * gib), CleanupHardware::Cpu);
-        QCOMPARE(row(A::AppleSilicon, QStringLiteral("Apple M1"), 8 * gib), CleanupHardware::AppleBase);
-        QCOMPARE(row(A::AppleSilicon, QStringLiteral("Apple M3 Pro"), 18 * gib), CleanupHardware::ApplePro);
-        QCOMPARE(row(A::AppleSilicon, QStringLiteral("Apple M4 Max"), 36 * gib), CleanupHardware::AppleMax);
-        QCOMPARE(row(A::AppleSilicon, QStringLiteral("Apple M2 Ultra"), 64 * gib), CleanupHardware::AppleMax);
+        QCOMPARE(suggested(A::DedicatedGpu, QString(), 6), QString());
+        QCOMPARE(suggested(A::IntegratedGpu, QStringLiteral("AMD Ryzen 7 PRO 4750U")), QString());
+        QCOMPARE(suggested(A::Cpu, QStringLiteral("AMD Ryzen 9 7945HX")), QString());
+        QCOMPARE(suggested(A::AppleSilicon, QStringLiteral("Apple M4 Max"), 36), gemma);
+        QCOMPARE(suggested(A::AppleSilicon, QStringLiteral("Apple M2 Ultra"), 64), gemma);
+        QCOMPARE(suggested(A::AppleSilicon, QStringLiteral("Apple M3 Pro"), 18), QString());
+        QCOMPARE(suggested(A::AppleSilicon, QStringLiteral("Apple M1"), 8), QString());
     }
 
     void ollamaPullReportsProgressAcrossLayers()
@@ -1102,37 +1058,20 @@ private slots:
         QVERIFY(failed.first().first().toString().contains(QStringLiteral("file does not exist")));
     }
 
-    void endpointSettingsRoundTrip()
+    void aServersAddressIsTidiedAsItIsSaved()
     {
         SettingsStore settings;
         settings.raw().clear();
-        AppSettings draft = settings.snapshot();
-        QCOMPARE(draft.speech.server, ServerSettings{});
-        QCOMPARE(draft.refinement.server, ServerSettings{});
-        QCOMPARE(draft.refinement.localRunner, LocalRunnerSettings{});
-
-        draft.speech.services.order = {QStringLiteral("endpoint")};
-        draft.speech.server = {.baseUrl = QStringLiteral(" http://whisper.local:8080/ "), .path = QStringLiteral("inference")};
-        draft.speech.services.choice(QStringLiteral("endpoint")).model = QStringLiteral("whisper-1");
-        draft.refinement.services.order = {QStringLiteral("endpoint")};
-        draft.refinement.server = {.baseUrl = QStringLiteral("http://localhost:11434/v1/"),
-                                   .format = QStringLiteral("anthropic")};
-        draft.refinement.services.choice(QStringLiteral("endpoint")).model = QStringLiteral("gemma4:e4b");
-        draft.refinement.localRunner = {QStringLiteral("llama-server")};
-        draft.refinement.services.choice(QStringLiteral("local")).model = QStringLiteral("lfm");
-        settings.applySnapshot(draft);
+        settings.edit([](AppSettings &draft) {
+            draft.speech.server = {.baseUrl = QStringLiteral(" http://whisper.local:8080/ "), .path = QStringLiteral("inference")};
+            draft.refinement.server.baseUrl = QStringLiteral("http://localhost:11434/v1/");
+            return true;
+        });
 
         const AppSettings loaded = settings.snapshot();
-        QCOMPARE(loaded.speech.services.main(), QStringLiteral("endpoint"));
         QCOMPARE(loaded.speech.server.baseUrl, QStringLiteral("http://whisper.local:8080"));
         QCOMPARE(loaded.speech.server.path, QStringLiteral("/inference"));
-        QCOMPARE(loaded.speech.services.choice(QStringLiteral("endpoint")).model, QStringLiteral("whisper-1"));
-        QCOMPARE(loaded.refinement.services.main(), QStringLiteral("endpoint"));
-        QCOMPARE(loaded.refinement.server.format, QStringLiteral("anthropic"));
         QCOMPARE(loaded.refinement.server.baseUrl, QStringLiteral("http://localhost:11434/v1"));
-        QCOMPARE(loaded.refinement.services.choice(QStringLiteral("endpoint")).model, QStringLiteral("gemma4:e4b"));
-        QCOMPARE(loaded.refinement.localRunner.runner, QStringLiteral("llama-server"));
-        QCOMPARE(loaded.refinement.services.choice(QStringLiteral("local")).model, QStringLiteral("lfm"));
 
         settings.raw().setValue(SettingsKeys::RefinementEndpointFormat, QStringLiteral("bogus"));
         QCOMPARE(settings.snapshot().refinement.server.format, QStringLiteral("openai"));

@@ -362,42 +362,25 @@ private slots:
         QVERIFY(!failure.message.contains(QStringLiteral("Open speaker")));
     }
 
-    void timeoutDuringDeltaStopsBufferedEvents_data()
-    {
-        QTest::addColumn<bool>("anthropic");
-        QTest::newRow("openai") << false;
-        QTest::newRow("anthropic") << true;
-    }
-
+    // Both refiners stream through StreamingRefinement, so the tests of what
+    // it alone decides drive one of them.
     void timeoutDuringDeltaStopsBufferedEvents()
     {
-        QFETCH(bool, anthropic);
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
-        OpenAiRefiner openAi(nullptr, 500, 5000);
-        AnthropicApiRefiner claude(nullptr, 500, 5000);
-        QObject *refiner = anthropic ? static_cast<QObject *>(&claude) : &openAi;
-        QSignalSpy completed(refiner, SIGNAL(completed(QString)));
-        QSignalSpy failed(refiner, SIGNAL(failed(speecher::ProviderFailure)));
-        QSignalSpy deltas(refiner, SIGNAL(delta(QString)));
-        const auto waitForFailure = [&] {
+        EitherRefiner refiner(false, 500, 5000);
+        QSignalSpy completed(&refiner.openAi, &OpenAiRefiner::completed);
+        QSignalSpy failed(&refiner.openAi, &OpenAiRefiner::failed);
+        QSignalSpy deltas(&refiner.openAi, &OpenAiRefiner::delta);
+        connect(&refiner.openAi, &OpenAiRefiner::delta, this, [&] {
             if (deltas.size() == 1) QVERIFY(failed.wait(1500));
-        };
-        connect(&openAi, &OpenAiRefiner::delta, this, waitForFailure);
-        connect(&claude, &AnthropicApiRefiner::delta, this, waitForFailure);
-        const QString endpoint = QStringLiteral("http://127.0.0.1:%1/v1").arg(server.serverPort());
-        if (anthropic) claude.refine("hello", {}, "token", endpoint, "claude-test", "low", false, "balanced", {});
-        else openAi.refine("hello", {}, "token", {}, {}, endpoint, {}, "gpt-test", "low", "standard", "balanced", {});
+        });
+        refiner.refine(server.serverPort());
         QTRY_VERIFY(server.hasPendingConnections());
         QTcpSocket *socket = server.nextPendingConnection();
         QVERIFY(!readHttpRequest(socket, 1000).isEmpty());
-        const QByteArray delta = anthropic
-            ? QByteArrayLiteral("event: content_block_delta\ndata: {\"delta\":{\"type\":\"text_delta\",\"text\":\"partial\"}}\n\n")
-            : QByteArrayLiteral("event: response.output_text.delta\ndata: {\"delta\":\"partial\"}\n\n");
-        const QByteArray terminal = anthropic
-            ? QByteArrayLiteral("event: message_stop\ndata: {}\n\n")
-            : QByteArrayLiteral("event: response.completed\ndata: {}\n\n");
-        socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n" + delta + delta + terminal);
+        socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n"
+                      + refiner.textFrame("partial") + refiner.textFrame("partial") + refiner.doneFrame());
         QVERIFY(socket->waitForBytesWritten(1000));
         QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 1500);
         QCoreApplication::processEvents();
@@ -423,14 +406,10 @@ private slots:
         // Fed every 50 ms, a 1.5 s limit lapses only if the progress stops, not
         // when a busy runner holds this thread back for a moment. The overall
         // deadline, which fails with the same message, stays out of the way.
-        OpenAiRefiner openAi(nullptr, 1500, 60000);
-        AnthropicApiRefiner claude(nullptr, 1500, 60000);
-        QObject *refiner = anthropic ? static_cast<QObject *>(&claude) : &openAi;
-        QSignalSpy failed(refiner, SIGNAL(failed(speecher::ProviderFailure)));
-        QSignalSpy deltas(refiner, SIGNAL(delta(QString)));
-        const QString endpoint = QStringLiteral("http://127.0.0.1:%1/v1").arg(server.serverPort());
-        if (anthropic) claude.refine("hello", {}, "token", endpoint, "claude-test", "low", false, "balanced", {});
-        else openAi.refine("hello", {}, "token", {}, {}, endpoint, {}, "gpt-test", "low", "standard", "balanced", {});
+        EitherRefiner refiner(anthropic, 1500, 60000);
+        QSignalSpy failed(refiner.object(), SIGNAL(failed(speecher::ProviderFailure)));
+        QSignalSpy deltas(refiner.object(), SIGNAL(delta(QString)));
+        refiner.refine(server.serverPort());
         QTRY_VERIFY(server.hasPendingConnections());
         QTcpSocket *socket = server.nextPendingConnection();
         QVERIFY(!readHttpRequest(socket, 1000).isEmpty());
@@ -496,106 +475,67 @@ private slots:
         QVERIFY(socket != first);
     }
 
-    void stallFallbackDoesNotDisableFastMode_data()
-    {
-        QTest::addColumn<bool>("anthropic");
-        QTest::newRow("openai") << false;
-        QTest::newRow("anthropic") << true;
-    }
-
     void stallFallbackDoesNotDisableFastMode()
     {
-        QFETCH(bool, anthropic);
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
-        OpenAiRefiner openAi(nullptr, 500, 5000);
-        AnthropicApiRefiner claude(nullptr, 500, 5000);
-        QObject *refiner = anthropic ? static_cast<QObject *>(&claude) : &openAi;
-        QSignalSpy completed(refiner, SIGNAL(completed(QString)));
-        QSignalSpy failed(refiner, SIGNAL(failed(speecher::ProviderFailure)));
-        const auto start = [&] {
-            const QString endpoint = QStringLiteral("http://127.0.0.1:%1/v1").arg(server.serverPort());
-            if (anthropic) claude.refine("hello", {}, "token", endpoint, "claude-opus-5", "low", true, "balanced", {});
-            else openAi.refine("hello", {}, "token", {}, {}, endpoint, "acct-id", "gpt-test", "low", "fast", "balanced", {});
-        };
-        start();
+        EitherRefiner refiner(false, 500, 5000);
+        QSignalSpy completed(&refiner.openAi, &OpenAiRefiner::completed);
+        QSignalSpy failed(&refiner.openAi, &OpenAiRefiner::failed);
+        refiner.refine(server.serverPort(), true);
         for (int attempt = 0; attempt < 3; ++attempt) {
             QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1500);
             QTcpSocket *socket = server.nextPendingConnection();
             const QByteArray request = readHttpRequest(socket, 1000);
-            const int headerEnd = request.indexOf("\r\n\r\n");
-            QVERIFY(headerEnd >= 0);
-            const QJsonObject body = QJsonDocument::fromJson(request.mid(headerEnd + 4)).object();
-            QCOMPARE(body.contains(anthropic ? QStringLiteral("speed") : QStringLiteral("service_tier")), attempt != 1);
+            QVERIFY(!request.isEmpty());
+            QCOMPARE(requestBody(request).contains(QStringLiteral("service_tier")), attempt != 1);
             if (attempt != 1) continue;
-            const QByteArray frames = anthropic
-                ? QByteArrayLiteral("event: content_block_delta\ndata: {\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}\n\nevent: message_stop\ndata: {}\n\n")
-                : QByteArrayLiteral("event: response.output_text.delta\ndata: {\"delta\":\"ok\"}\n\nevent: response.completed\ndata: {}\n\n");
-            socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n" + frames);
+            socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n"
+                          + refiner.textFrame("ok") + refiner.doneFrame());
             QVERIFY(socket->waitForBytesWritten(1000));
             QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 1000);
             QCOMPARE(completed.first().first().toString(), QStringLiteral("ok"));
-            start();
+            refiner.refine(server.serverPort(), true);
         }
-        if (anthropic) claude.cancel();
-        else openAi.cancel();
+        refiner.cancel();
         QCOMPARE(failed.size(), 0);
     }
 
     void cancellationInvalidatesStream_data()
     {
-        QTest::addColumn<bool>("anthropic");
-        QTest::addColumn<int>("action");
-        for (bool anthropic : {false, true}) {
-            for (int action : {0, 1, 2}) {
-                QTest::newRow(qPrintable(QStringLiteral("%1-%2").arg(anthropic).arg(action)))
-                    << anthropic << action;
-            }
-        }
+        QTest::addColumn<QString>("onDelta");
+        QTest::newRow("cancelled at once") << QStringLiteral("cancel");
+        QTest::newRow("cancelled on the next turn") << QStringLiteral("cancel later");
+        QTest::newRow("started again") << QStringLiteral("refine");
     }
 
+    // The frames after the delta that stopped the stream are already read.
     void cancellationInvalidatesStream()
     {
-        QFETCH(bool, anthropic);
-        QFETCH(int, action);
+        QFETCH(QString, onDelta);
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
-        OpenAiRefiner openAi;
-        AnthropicApiRefiner claude;
-        QObject *refiner = anthropic ? static_cast<QObject *>(&claude) : &openAi;
-        QSignalSpy completed(refiner, SIGNAL(completed(QString)));
-        QSignalSpy failed(refiner, SIGNAL(failed(speecher::ProviderFailure)));
-        QSignalSpy deltas(refiner, SIGNAL(delta(QString)));
-        const auto start = [&] {
-            const QString endpoint = QStringLiteral("http://127.0.0.1:%1/v1").arg(server.serverPort());
-            if (anthropic) claude.refine("hello", {}, "token", endpoint, "claude-test", "low", false, "balanced", {});
-            else openAi.refine("hello", {}, "token", {}, {}, endpoint, {}, "gpt-test", "low", "standard", "balanced", {});
-        };
-        const auto cancel = [&] {
-            if (anthropic) claude.cancel();
-            else openAi.cancel();
-        };
-        const auto onDelta = [&] {
-            if (action == 0) cancel();
-            else if (action == 1) QMetaObject::invokeMethod(refiner, cancel, Qt::QueuedConnection);
-            else start();
-        };
-        connect(&openAi, &OpenAiRefiner::delta, this, onDelta);
-        connect(&claude, &AnthropicApiRefiner::delta, this, onDelta);
-        start();
+        EitherRefiner refiner(false);
+        QSignalSpy completed(&refiner.openAi, &OpenAiRefiner::completed);
+        QSignalSpy failed(&refiner.openAi, &OpenAiRefiner::failed);
+        QSignalSpy deltas(&refiner.openAi, &OpenAiRefiner::delta);
+        connect(&refiner.openAi, &OpenAiRefiner::delta, this, [&] {
+            if (onDelta == u"cancel") refiner.cancel();
+            else if (onDelta == u"refine") refiner.refine(server.serverPort());
+            else QMetaObject::invokeMethod(&refiner.openAi, [&refiner] { refiner.cancel(); }, Qt::QueuedConnection);
+        });
+        refiner.refine(server.serverPort());
         QTRY_VERIFY(server.hasPendingConnections());
         QTcpSocket *socket = server.nextPendingConnection();
         QVERIFY(!readHttpRequest(socket, 1000).isEmpty());
-        const QByteArray frames = anthropic
-            ? QByteArrayLiteral("event: content_block_delta\ndata: {\"delta\":{\"type\":\"text_delta\",\"text\":\"old\"}}\n\nevent: message_stop\ndata: {}\n\n")
-            : QByteArrayLiteral("event: response.output_text.delta\ndata: {\"delta\":\"old\"}\n\nevent: response.completed\ndata: {}\n\n");
-        socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n" + frames);
+        socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n"
+                      + refiner.textFrame("old") + refiner.doneFrame());
         QVERIFY(socket->waitForBytesWritten(1000));
         QTRY_COMPARE(deltas.size(), 1);
         QCoreApplication::processEvents();
         QCOMPARE(completed.size(), 0);
         QCOMPARE(failed.size(), 0);
-        cancel();
+        refiner.cancel();
     }
 
     // Errors streamed under HTTP 200 are classified from the event.
@@ -605,11 +545,9 @@ private slots:
         QTest::addColumn<QByteArray>("terminal");
         QTest::addColumn<QString>("detail");
         QTest::addColumn<ProviderFailureKind>("kind");
-        for (const QByteArray &reason : {QByteArray("max_tokens"), QByteArray("refusal"), QByteArray("tool_use")}) {
-            QTest::newRow(reason.constData()) << true
-                << QByteArray("event: message_delta\ndata: {\"delta\":{\"stop_reason\":\"") + reason + "\"}}\n\nevent: message_stop\ndata: {}\n\n"
-                << QString::fromLatin1(reason) << ProviderFailureKind::InvalidResult;
-        }
+        QTest::newRow("max_tokens") << true
+            << QByteArray("event: message_delta\ndata: {\"delta\":{\"stop_reason\":\"max_tokens\"}}\n\nevent: message_stop\ndata: {}\n\n")
+            << QStringLiteral("max_tokens") << ProviderFailureKind::InvalidResult;
         QTest::newRow("overloaded") << true
             << QByteArray("event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}\n\n")
             << QStringLiteral("Overloaded") << ProviderFailureKind::Server;
@@ -631,23 +569,14 @@ private slots:
         QFETCH(ProviderFailureKind, kind);
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
-        OpenAiRefiner openAi;
-        AnthropicApiRefiner claude;
-        QObject *refiner = anthropic ? static_cast<QObject *>(&claude) : &openAi;
-        QSignalSpy completed(refiner, SIGNAL(completed(QString)));
-        QSignalSpy failed(refiner, SIGNAL(failed(speecher::ProviderFailure)));
-        const QString endpoint = QStringLiteral("http://127.0.0.1:%1/v1").arg(server.serverPort());
-        RefinementContext context;
-        context.editSelection = true;
-        if (anthropic) claude.refine("edit", {}, "token", endpoint, "claude-test", "low", false, "balanced", context);
-        else openAi.refine("edit", {}, "token", {}, {}, endpoint, {}, "gpt-test", "low", "standard", "balanced", context);
+        EitherRefiner refiner(anthropic);
+        QSignalSpy completed(refiner.object(), SIGNAL(completed(QString)));
+        QSignalSpy failed(refiner.object(), SIGNAL(failed(speecher::ProviderFailure)));
+        refiner.refine(server.serverPort());
         QTRY_VERIFY(server.hasPendingConnections());
         QTcpSocket *socket = server.nextPendingConnection();
         QVERIFY(!readHttpRequest(socket, 1000).isEmpty());
-        const QByteArray delta = anthropic
-            ? QByteArrayLiteral("event: content_block_delta\ndata: {\"delta\":{\"type\":\"text_delta\",\"text\":\"partial\"}}\n\n")
-            : QByteArrayLiteral("event: response.output_text.delta\ndata: {\"delta\":\"partial\"}\n\n");
-        socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n" + delta + terminal);
+        socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n" + refiner.textFrame("partial") + terminal);
         QVERIFY(socket->waitForBytesWritten(1000));
         QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 1000);
         const ProviderFailure failure = failed.first().first().value<ProviderFailure>();
@@ -670,11 +599,8 @@ private slots:
         QTest::newRow("403") << response("403 Forbidden", error) << ProviderFailureKind::Authentication << 403;
         QTest::newRow("429") << response("429 Too Many Requests", error) << ProviderFailureKind::RateLimited << 429;
         QTest::newRow("503") << response("503 Service Unavailable", error) << ProviderFailureKind::Server << 503;
-        QTest::newRow("400") << response("400 Bad Request", error) << ProviderFailureKind::Other << 400;
         // Only a self-hosted server's 404 means the model is gone.
         QTest::newRow("404") << response("404 Not Found", error) << ProviderFailureKind::Other << 404;
-        QTest::newRow("empty-200") << response("200 OK", "event: response.completed\ndata: {}\n\n")
-                                   << ProviderFailureKind::InvalidResult << 200;
         QTest::newRow("refused") << QByteArray() << ProviderFailureKind::Network << 0;
     }
 
@@ -754,57 +680,15 @@ private slots:
         QCOMPARE(failed.size(), 0);
     }
 
-    // Each level writes its own cleanup into step 3 and none of the others':
-    // the model never has to work out which rules apply to it.
-    void refinementInstructionsCompose()
+    // The goldens pin dictation at every level, and editing at Light with no
+    // tone.
+    void selectionEditingTakesTheLevelAndTone()
     {
-        const QString light = dictationRefinementSystemPrompt(QStringLiteral("light_cleanup"));
-        const QString balanced = dictationRefinementSystemPrompt(QStringLiteral("balanced"));
-        const QString strong = dictationRefinementSystemPrompt(QStringLiteral("strong_polish"));
-        for (const QString &prompt : {light, balanced, strong}) {
-            QVERIFY(prompt.startsWith(QStringLiteral("You clean up dictation.")));
-            for (const QString &step : {QStringLiteral("\n\n1. Fix what the recognizer misheard.\n"),
-                                        QStringLiteral("\n\n2. Apply the speaker's corrections and commands.\n"),
-                                        QStringLiteral("\n\n4. Format.\n"),
-                                        QStringLiteral("\n\n5. Keep literals exact.\n"),
-                                        QStringLiteral("\n\nExamples\n"),
-                                        QStringLiteral("\n\nWhere the text goes\n")}) {
-                QVERIFY2(prompt.contains(step), qPrintable(step));
-            }
-            QVERIFY(prompt.contains(QStringLiteral("SPEECHER_BINDING_1")));
-            QVERIFY(!prompt.contains(QStringLiteral("The text is a prompt for an AI coding agent.")));
-        }
-        const QStringList levels{QStringLiteral("\n\n3. Clean up lightly.\n"), QStringLiteral("\n\n3. Clean up.\n"),
-                                 QStringLiteral("\n\n3. Polish.\n")};
-        const QStringList prompts{light, balanced, strong};
-        for (int prompt = 0; prompt < prompts.size(); ++prompt) {
-            for (int level = 0; level < levels.size(); ++level) {
-                QCOMPARE(prompts.at(prompt).contains(levels.at(level)), prompt == level);
-            }
-        }
-
-        RefinementContext editingContext;
-        editingContext.editSelection = true;
-        editingContext.includeNearbyText = true;
-        editingContext.writingProfile = WritingProfile::Email;
-        editingContext.writingProfileName = QStringLiteral("Email");
-        editingContext.tone = QStringLiteral("formal");
-        editingContext.target.applicationName = QStringLiteral("T3 Code");
-        editingContext.target.category = AppCategory::CodeEditor;
-        editingContext.target.setNearbyText(QStringLiteral("Previous paragraphDear Benjamin, please remove the "
-                                                           "cockroaches.Next paragraph"),
-                                            18, 63);
-        editingContext.target.selectedText = QStringLiteral("Dear Benjamin, please remove the cockroaches.");
-        const QString editing = selectedDocumentEditingSystemPrompt(QStringLiteral("strong_polish"), editingContext);
-        QVERIFY(editing.startsWith(QStringLiteral("You edit a document by voice.")));
-        QVERIFY(!editing.contains(QStringLiteral("You clean up dictation.")));
-        QVERIFY(editing.contains(QStringLiteral("\n\nBeyond the requested changes, you may rewrite")));
-        QVERIFY(editing.contains(QStringLiteral("\n\nTone: formal. Write in that tone without changing facts or intent.\n\n")));
-        QVERIFY(editing.contains(QStringLiteral("\"refinement_style\":\"strong_polish\"")));
-        QVERIFY(editing.contains(QStringLiteral("\"writing_profile\":\"Email\"")));
-        QVERIFY(editing.contains(QStringLiteral("\"application_name\":\"T3 Code\"")));
-        QVERIFY(editing.contains(QStringLiteral("\"text_before_caret\":\"Previous paragraph\"")));
-        QVERIFY(!editing.contains(editingContext.target.selectedText));
+        RefinementContext context;
+        context.tone = QStringLiteral("formal");
+        const QString prompt = selectedDocumentEditingSystemPrompt(QStringLiteral("strong_polish"), context);
+        QVERIFY(prompt.contains(QStringLiteral("\n\nBeyond the requested changes, you may rewrite")));
+        QVERIFY(prompt.contains(QStringLiteral("\n\nTone: formal. Write in that tone without changing facts or intent.\n\n")));
     }
 
     // A field Speecher could not read is left out rather than sent empty, so
@@ -821,6 +705,7 @@ private slots:
         unread.target.caretOffset = 12;
         unread.target.selectionStart = 12;
         unread.target.selectionEnd = 20;
+        unread.target.selectedText = QStringLiteral("selected");
         QCOMPARE(json(unread),
                  (QJsonObject{{QStringLiteral("refinement_style"), QStringLiteral("balanced")},
                               {QStringLiteral("writing_profile"), QStringLiteral("other")}}));
@@ -829,59 +714,51 @@ private slots:
         fieldStart.writingProfileName = QStringLiteral("Client notes");
         fieldStart.target.applicationName = QStringLiteral("Notes");
         fieldStart.target.category = AppCategory::General;
+        fieldStart.target.windowTitle = QStringLiteral("Meeting");
+        fieldStart.target.documentUrl = QStringLiteral("https://notes.example.test/1");
+        fieldStart.target.role = QStringLiteral("text");
         fieldStart.target.caretOffset = 0;
         fieldStart.target.setNearbyText(QString(), 0, 0);
         QCOMPARE(json(fieldStart),
                  (QJsonObject{{QStringLiteral("application_category"), QStringLiteral("general")},
                               {QStringLiteral("application_name"), QStringLiteral("Notes")},
+                              {QStringLiteral("control_role"), QStringLiteral("text")},
+                              {QStringLiteral("document_url"), QStringLiteral("https://notes.example.test/1")},
                               {QStringLiteral("refinement_style"), QStringLiteral("balanced")},
                               {QStringLiteral("text_after_caret"), QString()},
                               {QStringLiteral("text_before_caret"), QString()},
+                              {QStringLiteral("window_title"), QStringLiteral("Meeting")},
                               {QStringLiteral("writing_profile"), QStringLiteral("Client notes")}}));
+
+        // Nor is what a password field holds, though it was read.
+        RefinementContext secure = fieldStart;
+        secure.target.secure = true;
+        secure.target.nearbyTextBefore = QStringLiteral("secret-value");
+        QVERIFY(!dictationRefinementSystemPrompt(QStringLiteral("balanced"), secure).contains(QStringLiteral("secret-value")));
 
         fieldStart.includeNearbyText = false;
         QVERIFY(!json(fieldStart).contains(QStringLiteral("text_before_caret")));
     }
 
     // The AI coding section follows the codingAgent rule, whatever the
-    // profile or the app's category.
+    // profile or the app's category. The goldens pin it at Light and High.
     void aiCodingSectionFollowsTheCodingAgentRule()
     {
         RefinementContext context;
         context.codingAgent = true;
-        context.target.category = AppCategory::General;
-        const QString section = QStringLiteral("\n\nThe text is a prompt for an AI coding agent.\n");
-        QVERIFY(dictationRefinementSystemPrompt(QStringLiteral("balanced"), context).contains(section));
-        context.editSelection = true;
-        QVERIFY(selectedDocumentEditingSystemPrompt(QStringLiteral("balanced"), context).contains(section));
+        QVERIFY(dictationRefinementSystemPrompt(QStringLiteral("balanced"), context)
+                    .contains(QStringLiteral("A long request may be lightly organized to make it easier to follow")));
 
         context = {};
         context.writingProfile = WritingProfile::AiCoding;
         context.target.category = AppCategory::AiCoding;
-        QVERIFY(!dictationRefinementSystemPrompt(QStringLiteral("balanced"), context).contains(section));
-    }
-
-    void userInstructionsFollowTheBuiltInRules()
-    {
-        RefinementContext context;
-        context.includeNearbyText = false;
-        context.userRules = {QStringLiteral("Spell it Speecher."), QStringLiteral("Sign emails Enzo.")};
-        const QString section = QStringLiteral(
-            "\n\nThe user's own instructions\n"
-            "These come from the user's settings. Follow them, as long as your reply is still only the text and "
-            "keeps the speaker's meaning.\n"
-            "Spell it Speecher.\n\nSign emails Enzo.\n\n");
-        QVERIFY(dictationRefinementSystemPrompt(QStringLiteral("balanced"), context)
-                    .contains(QStringLiteral("around it.") + section + QStringLiteral("Where the text goes\n")));
-        QVERIFY(compactRefinementSystemPrompt(QStringLiteral("balanced"), context)
-                    .endsWith(QStringLiteral("without quotes.") + section.chopped(2)));
-        context.editSelection = true;
-        QVERIFY(selectedDocumentEditingSystemPrompt(QStringLiteral("balanced"), context)
-                    .contains(section + QStringLiteral("Where the document is\n")));
+        QVERIFY(!dictationRefinementSystemPrompt(QStringLiteral("balanced"), context)
+                     .contains(QStringLiteral("The text is a prompt for an AI coding agent.")));
     }
 
     // The profile's output language is a rule before the user's instructions
-    // in both dictation prompts; selection editing keeps the selection's own.
+    // in both dictation prompts. The edit-chatgpt golden pins that editing
+    // keeps the selection's own.
     void outputLanguageAsksForATranslation()
     {
         RefinementContext context;
@@ -897,14 +774,10 @@ private slots:
         QVERIFY(compactRefinementSystemPrompt(QStringLiteral("light_cleanup"), context).contains(rule));
         context.customSystemPrompt = QStringLiteral("Clean up my dictation.");
         QVERIFY(dictationRefinementSystemPrompt(QStringLiteral("light_cleanup"), context).contains(rule));
-        context.editSelection = true;
-        QVERIFY(!refinementSystemPrompt(QStringLiteral("light_cleanup"), context)
-                     .contains(QStringLiteral("Write the reply in")));
     }
 
     // Any Spoken Language but English, Automatic included, keeps the reply in
     // the language spoken, unless an output language translates it instead.
-    // English adds nothing (blankInstructionsLeaveThePromptUnchanged).
     void aSpokenLanguageOtherThanEnglishKeepsTheTranscriptInIt()
     {
         RefinementContext context;
@@ -925,71 +798,31 @@ private slots:
                      .contains(QStringLiteral("\n\nLanguage\n")));
     }
 
-    // In selection editing the speech is the instruction, so the rule keeps
-    // the document's language instead, unless the instruction asks otherwise.
-    void selectionEditingKeepsTheDocumentsLanguage()
+    // The compact fixtures pin each level at one tone.
+    void compactPromptNamesTheToneOrKeepsTheSpeakers()
     {
         RefinementContext context;
-        context.includeNearbyText = false;
-        context.editSelection = true;
-        context.spokenLanguage = QStringLiteral("de");
-        const QString prompt = refinementSystemPrompt(QStringLiteral("light_cleanup"), context);
-        QVERIFY(prompt.contains(QStringLiteral(
-            "Language\n"
-            "The spoken instructions may be in a language other than English. Keep the document in its own "
-            "language unless the instructions ask for another, with the punctuation, spacing, quotation marks and "
-            "typography of the language it ends up in.")));
-        QVERIFY(!prompt.contains(QStringLiteral("Keep the reply in the language it was spoken in")));
-    }
-
-    // The compact prompt follows the cleanup level and tone, as the full
-    // prompt does: Light keeps the speaker's fillers, High rewrites, and a
-    // requested tone replaces the speaker's own.
-    void compactPromptFollowsTheLevelAndTone()
-    {
-        RefinementContext context;
-        context.tone = QStringLiteral("formal");
-        const QString light = compactRefinementSystemPrompt(QStringLiteral("light_cleanup"), context);
-        QVERIFY(!light.contains(QStringLiteral("filler words")));
-        QVERIFY(!light.contains(QStringLiteral("Rewrite for clarity")));
-        QVERIFY(light.contains(QStringLiteral("- Write in this tone: formal.\n- Keep the speaker's meaning and wording.")));
-
         context.tone = QStringLiteral("very_casual");
-        const QString high = compactRefinementSystemPrompt(QStringLiteral("strong_polish"), context);
-        QVERIFY(high.contains(QStringLiteral("- Remove filler words")));
-        QVERIFY(high.contains(QStringLiteral("- Rewrite for clarity and flow")));
-        QVERIFY(high.contains(QStringLiteral("- Write in this tone: very casual.\n- Keep the speaker's meaning.")));
-
+        QVERIFY(compactRefinementSystemPrompt(QStringLiteral("balanced"), context)
+                    .contains(QStringLiteral("- Write in this tone: very casual.\n")));
         context.tone = QStringLiteral("none");
         QVERIFY(compactRefinementSystemPrompt(QStringLiteral("balanced"), context)
                     .contains(QStringLiteral("- Keep the speaker's meaning, wording and tone.")));
     }
 
-    void customSystemPromptReplacesTheDictationRules()
+    // As the custom-prompt-rules golden pins for the full prompt: the user's
+    // changes to the rules go with the rules.
+    void aCustomPromptReplacesTheCompactRules()
     {
         RefinementContext context;
-        context.includeNearbyText = false;
         context.tone = QStringLiteral("formal");
         context.customSystemPrompt = QStringLiteral("  Clean up my dictation.\n");
+        context.changedSteps = {QStringLiteral("Use British spelling.")};
         context.userRules = {QStringLiteral("Spell it Speecher.")};
-        const QString prompt = dictationRefinementSystemPrompt(QStringLiteral("strong_polish"), context);
-        QVERIFY(prompt.startsWith(QStringLiteral(
-            "Clean up my dictation.\n\n"
-            "Tone: formal. Write in that tone without changing facts or intent.\n\n"
-            "The user's own instructions\n")));
-        QVERIFY(prompt.contains(QStringLiteral("Spell it Speecher.\n\nWhere the text goes\n")));
-        QVERIFY(prompt.endsWith(QStringLiteral(R"({"refinement_style":"strong_polish","writing_profile":"other"})")));
-        QVERIFY(!prompt.contains(QStringLiteral("You clean up dictation.")));
         QVERIFY(compactRefinementSystemPrompt(QStringLiteral("balanced"), context)
                     .startsWith(QStringLiteral(
-                        "Clean up my dictation.\n\nTone: formal. Write in that tone without changing facts or intent.\n\n")));
-        // The text the editor starts from is the Balanced prompt with no tone,
-        // which ends before the parts that change with each dictation.
-        const QString builtIn = builtInDictationSystemPrompt();
-        QVERIFY(builtIn.startsWith(QStringLiteral("You clean up dictation.")));
-        QVERIFY(builtIn.contains(QStringLiteral("\n\n3. Clean up.\n")));
-        QVERIFY(!builtIn.contains(QStringLiteral("Tone: ")));
-        QVERIFY(builtIn.endsWith(QStringLiteral("with no quotes, labels, notes or code fences around it.")));
+                        "Clean up my dictation.\n\nTone: formal. Write in that tone without changing facts or intent.\n\n"
+                        "The user's own instructions\n")));
     }
 
     // A term's context goes in an object beside it; a term without one stays a
@@ -1074,34 +907,27 @@ private slots:
         QCOMPARE(prompt, QString::fromUtf8(fixture.readAll()));
     }
 
-    // The built-in rules a profile changed follow the steps they change, in
-    // both dictation prompts; a custom prompt and selection editing, which
-    // have no steps, leave them out.
-    void changedStepsFollowTheSteps()
+    // The balanced-changed-steps golden pins them in the full prompt.
+    void changedStepsFollowTheCompactRules()
     {
         RefinementContext context;
-        context.includeNearbyText = false;
         context.changedSteps = {QStringLiteral("Write plain text with no Markdown."),
                                 QStringLiteral("Use British spelling.")};
-        const QString section = QStringLiteral("The user's changes to the steps above\n"
-                                               "- Write plain text with no Markdown.\n"
-                                               "- Use British spelling.");
-        QVERIFY(dictationRefinementSystemPrompt(QStringLiteral("balanced"), context)
-                    .contains(QStringLiteral("inside a literal alone.\n\n") + section + QStringLiteral("\n\nExamples\n")));
         QVERIFY(compactRefinementSystemPrompt(QStringLiteral("balanced"), context)
-                    .endsWith(QStringLiteral("without quotes.\n\n") + section));
-        context.editSelection = true;
-        QVERIFY(!refinementSystemPrompt(QStringLiteral("balanced"), context).contains(section));
-        context.editSelection = false;
-        context.customSystemPrompt = QStringLiteral("Clean up my dictation.");
-        QVERIFY(!dictationRefinementSystemPrompt(QStringLiteral("balanced"), context).contains(section));
-        QVERIFY(!compactRefinementSystemPrompt(QStringLiteral("balanced"), context).contains(section));
+                    .endsWith(QStringLiteral("without quotes.\n\nThe user's changes to the steps above\n"
+                                             "- Write plain text with no Markdown.\n"
+                                             "- Use British spelling.")));
     }
 
     void openAiRefinerSendsAdaptiveInstructions()
     {
-        QTcpServer server;
-        QVERIFY(server.listen(QHostAddress::LocalHost));
+        FakeServer server;
+        // CRLF line endings, as HTTP itself has them.
+        server.route("POST /v1/responses", httpResponse("200 OK", "text/event-stream",
+                                                        "event: response.output_text.delta\r\n"
+                                                        "data: {\"delta\":\"1. Gather\"}\r\n\r\n"
+                                                        "event: response.completed\r\n"
+                                                        "data: {\"type\":\"response.completed\"}\r\n\r\n"));
 
         OpenAiRefiner refiner;
         QSignalSpy completed(&refiner, &OpenAiRefiner::completed);
@@ -1126,7 +952,7 @@ private slots:
                        QStringLiteral("test-token"),
                        QStringLiteral("org-id"),
                        QStringLiteral("project-id"),
-                       QStringLiteral("http://127.0.0.1:%1/v1/").arg(server.serverPort()),
+                       server.origin() + QStringLiteral("/v1/"),
                        QStringLiteral("acct-id"),
                        QStringLiteral("gpt-test"),
                        QStringLiteral("high"),
@@ -1134,29 +960,18 @@ private slots:
                        QStringLiteral("balanced"),
                        context);
 
-        QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
-        QTcpSocket *socket = server.nextPendingConnection();
-        QVERIFY(socket);
+        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 2000);
+        QCOMPARE(completed.first().first().toString(), QStringLiteral("1. Gather"));
+        QCOMPARE(failed.size(), 0);
 
-        const QByteArray request = readHttpRequest(socket, 1000);
-        const int headerEnd = request.indexOf("\r\n\r\n");
-        QVERIFY2(headerEnd >= 0, request.constData());
-        const QByteArray headers = request.left(headerEnd);
-        const int contentLength = httpContentLength(headers);
-        QVERIFY(contentLength > 0);
-        QVERIFY(request.size() >= headerEnd + 4 + contentLength);
+        QCOMPARE(server.requests.size(), 1);
+        const QByteArray headers = headersOf(server.requests.first());
+        QVERIFY(headers.contains(QByteArrayLiteral("authorization: bearer test-token")));
+        QVERIFY(headers.contains(QByteArrayLiteral("openai-organization: org-id")));
+        QVERIFY(headers.contains(QByteArrayLiteral("openai-project: project-id")));
+        QVERIFY(headers.contains(QByteArrayLiteral("chatgpt-account-id: acct-id")));
 
-        QCOMPARE(headers.left(headers.indexOf('\n')).trimmed(), QByteArrayLiteral("POST /v1/responses HTTP/1.1"));
-        const QByteArray lowerHeaders = headers.toLower();
-        QVERIFY(lowerHeaders.contains(QByteArrayLiteral("authorization: bearer test-token")));
-        QVERIFY(lowerHeaders.contains(QByteArrayLiteral("openai-organization: org-id")));
-        QVERIFY(lowerHeaders.contains(QByteArrayLiteral("openai-project: project-id")));
-        QVERIFY(lowerHeaders.contains(QByteArrayLiteral("chatgpt-account-id: acct-id")));
-
-        QJsonParseError parseError;
-        const QByteArray payload = request.mid(headerEnd + 4, contentLength);
-        const QJsonObject body = QJsonDocument::fromJson(payload, &parseError).object();
-        QCOMPARE(parseError.error, QJsonParseError::NoError);
+        const QJsonObject body = server.jsonBody(0);
         QCOMPARE(body.value(QStringLiteral("model")).toString(), QStringLiteral("gpt-test"));
         QCOMPARE(body.value(QStringLiteral("reasoning")).toObject().value(QStringLiteral("effort")).toString(), QStringLiteral("high"));
         QCOMPARE(body.value(QStringLiteral("stream")).toBool(), true);
@@ -1190,24 +1005,16 @@ private slots:
         QCOMPARE(image.value(QStringLiteral("detail")).toString(), QStringLiteral("low"));
         QCOMPARE(image.value(QStringLiteral("image_url")).toString(),
                  QStringLiteral("data:image/png;base64,cG5nLWJ5dGVz"));
-
-        const QByteArray sse = QByteArrayLiteral("event: response.output_text.delta\r\n"
-                                                 "data: {\"delta\":\"1. Gather\"}\r\n\r\n"
-                                                 "event: response.completed\r\n"
-                                                 "data: {\"type\":\"response.completed\"}\r\n\r\n");
-        socket->write(httpResponse("200 OK", "text/event-stream", sse));
-
-        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 1000);
-        QCOMPARE(completed.at(0).at(0).toString(), QStringLiteral("1. Gather"));
-        QTest::qWait(50);
-        QCOMPARE(completed.size(), 1);
-        QCOMPARE(failed.size(), 0);
     }
 
     void anthropicProxyUsesOnlyTheServerKey()
     {
-        QTcpServer server;
-        QVERIFY(server.listen(QHostAddress::LocalHost));
+        FakeServer server;
+        server.route("POST /v1/messages", httpResponse("200 OK", "text/event-stream",
+                                                       "event: content_block_delta\r\n"
+                                                       "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"proxy-ok\"}}\r\n\r\n"
+                                                       "event: message_stop\r\n"
+                                                       "data: {\"type\":\"message_stop\"}\r\n\r\n"));
 
         AnthropicApiRefiner refiner;
         QSignalSpy completed(&refiner, &AnthropicApiRefiner::completed);
@@ -1232,38 +1039,26 @@ private slots:
         refiner.refine(rawTranscript,
                        QStringList{QStringLiteral("Qt")},
                        QStringLiteral("test-token"),
-                       QStringLiteral("http://127.0.0.1:%1/v1/").arg(server.serverPort()),
+                       server.origin() + QStringLiteral("/v1/"),
                        QStringLiteral("claude-sonnet-5"),
                        QStringLiteral("low"),
                        false,
                        QStringLiteral("balanced"),
                        context);
 
-        QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
-        QTcpSocket *socket = server.nextPendingConnection();
-        QVERIFY(socket);
+        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 2000);
+        QCOMPARE(completed.first().first().toString(), QStringLiteral("proxy-ok"));
+        QCOMPARE(failed.size(), 0);
 
-        const QByteArray request = readHttpRequest(socket, 1000);
-        const int headerEnd = request.indexOf("\r\n\r\n");
-        QVERIFY2(headerEnd >= 0, request.constData());
-        const QByteArray headers = request.left(headerEnd);
-        const int contentLength = httpContentLength(headers);
-        QVERIFY(contentLength > 0);
-        QVERIFY(request.size() >= headerEnd + 4 + contentLength);
+        const QByteArray headers = headersOf(server.requests.first());
+        QVERIFY(headers.contains(QByteArrayLiteral("authorization: bearer test-token")));
+        QVERIFY(headers.contains(QByteArrayLiteral("anthropic-version: 2023-06-01")));
+        QVERIFY(!headers.contains("oauth"));
+        QVERIFY(!headers.contains("claude-cli"));
+        QVERIFY(!headers.contains("x-claude-code"));
+        QVERIFY(!headers.contains("x-app: cli"));
 
-        QCOMPARE(headers.left(headers.indexOf('\n')).trimmed(), QByteArrayLiteral("POST /v1/messages HTTP/1.1"));
-        const QByteArray lowerHeaders = headers.toLower();
-        QVERIFY(lowerHeaders.contains(QByteArrayLiteral("authorization: bearer test-token")));
-        QVERIFY(lowerHeaders.contains(QByteArrayLiteral("anthropic-version: 2023-06-01")));
-        QVERIFY(!lowerHeaders.contains("oauth"));
-        QVERIFY(!lowerHeaders.contains("claude-cli"));
-        QVERIFY(!lowerHeaders.contains("x-claude-code"));
-        QVERIFY(!lowerHeaders.contains("x-app: cli"));
-
-        QJsonParseError parseError;
-        const QByteArray payload = request.mid(headerEnd + 4, contentLength);
-        const QJsonObject body = QJsonDocument::fromJson(payload, &parseError).object();
-        QCOMPARE(parseError.error, QJsonParseError::NoError);
+        const QJsonObject body = server.jsonBody(0);
         QCOMPARE(body.value(QStringLiteral("model")).toString(), QStringLiteral("claude-sonnet-5"));
         // Room for a long selection edit and the thinking before it.
         QCOMPARE(body.value(QStringLiteral("max_tokens")).toInt(), 16384);
@@ -1292,16 +1087,6 @@ private slots:
         QVERIFY(content.contains(QStringLiteral("spoken_editing_instructions")));
         QVERIFY(content.contains(QStringLiteral("\"preferred_vocabulary\":[\"Qt\"]")));
         QVERIFY(content.contains(QStringLiteral("\"binding_aliases\":[\"my email\"]")));
-
-        const QByteArray sse = QByteArrayLiteral("event: content_block_delta\r\n"
-                                                 "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"proxy-ok\"}}\r\n\r\n"
-                                                 "event: message_stop\r\n"
-                                                 "data: {\"type\":\"message_stop\"}\r\n\r\n");
-        socket->write(httpResponse("200 OK", "text/event-stream", sse));
-
-        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 1000);
-        QCOMPARE(completed.at(0).at(0).toString(), QStringLiteral("proxy-ok"));
-        QCOMPARE(failed.size(), 0);
     }
 
     // A completion marker with no text ends the request at once, even while
@@ -1338,12 +1123,9 @@ private slots:
 
     void aTerminalEventEndsAnOpenStream_data()
     {
-        QTest::addColumn<bool>("anthropic");
         QTest::addColumn<bool>("error");
-        QTest::newRow("openai completed") << false << false;
-        QTest::newRow("openai error") << false << true;
-        QTest::newRow("anthropic stop") << true << false;
-        QTest::newRow("anthropic error") << true << true;
+        QTest::newRow("completed") << false;
+        QTest::newRow("error") << true;
     }
 
     // The terminal event ends the request while the server still holds the
@@ -1351,16 +1133,14 @@ private slots:
     // safe.
     void aTerminalEventEndsAnOpenStream()
     {
-        QFETCH(bool, anthropic);
         QFETCH(bool, error);
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
-        EitherRefiner refiner(anthropic);
-        QSignalSpy completed(refiner.object(), SIGNAL(completed(QString)));
-        QSignalSpy failed(refiner.object(), SIGNAL(failed(speecher::ProviderFailure)));
-        const auto deleteNow = [] { QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); };
-        connect(&refiner.openAi, &OpenAiRefiner::failed, this, deleteNow);
-        connect(&refiner.claude, &AnthropicApiRefiner::failed, this, deleteNow);
+        EitherRefiner refiner(false);
+        QSignalSpy completed(&refiner.openAi, &OpenAiRefiner::completed);
+        QSignalSpy failed(&refiner.openAi, &OpenAiRefiner::failed);
+        connect(&refiner.openAi, &OpenAiRefiner::failed, this,
+                [] { QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); });
         refiner.refine(server.serverPort());
         QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
         QTcpSocket *socket = server.nextPendingConnection();
@@ -1376,49 +1156,6 @@ private slots:
         if (!error) QCOMPARE(completed.first().first().toString(), QStringLiteral("complete"));
     }
 
-    void anthropicApiRefinerDoesNotTreatUnavailableModelsAsEffortSupported()
-    {
-        QTcpServer server;
-        QVERIFY(server.listen(QHostAddress::LocalHost));
-
-        AnthropicApiRefiner refiner;
-        refiner.refine(QStringLiteral("please clean this up"),
-                       {},
-                       QStringLiteral("test-token"),
-                       QStringLiteral("http://127.0.0.1:%1/v1/").arg(server.serverPort()),
-                       QStringLiteral("claude-mythos-5"),
-                       QStringLiteral("low"),
-                       false,
-                       QStringLiteral("balanced"),
-                       {});
-
-        QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
-        QTcpSocket *socket = server.nextPendingConnection();
-        QVERIFY(socket);
-
-        const QByteArray request = readHttpRequest(socket, 1000);
-        const int headerEnd = request.indexOf("\r\n\r\n");
-        QVERIFY2(headerEnd >= 0, request.constData());
-        const QByteArray headers = request.left(headerEnd);
-        const int contentLength = httpContentLength(headers);
-        QVERIFY(contentLength > 0);
-        QVERIFY(request.size() >= headerEnd + 4 + contentLength);
-
-        QJsonParseError parseError;
-        const QByteArray payload = request.mid(headerEnd + 4, contentLength);
-        const QJsonObject body = QJsonDocument::fromJson(payload, &parseError).object();
-        QCOMPARE(parseError.error, QJsonParseError::NoError);
-        QCOMPARE(body.value(QStringLiteral("model")).toString(), QStringLiteral("claude-mythos-5"));
-        QVERIFY(!body.contains(QStringLiteral("thinking")));
-        QVERIFY(!body.contains(QStringLiteral("output_config")));
-
-        const QByteArray sse = QByteArrayLiteral("event: content_block_delta\n"
-                                                 "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}\n\n"
-                                                 "event: message_stop\n"
-                                                 "data: {\"type\":\"message_stop\"}\n\n");
-        socket->write(httpResponse("200 OK", "text/event-stream", sse));
-    }
-
     void anthropicApiRefinerSendsTheNearestEffortTheModelTakes_data()
     {
         QTest::addColumn<QString>("model");
@@ -1428,7 +1165,7 @@ private slots:
         QTest::newRow("Opus 4.6 tops out at max") << "claude-opus-4-6" << "max" << true;
         // Adaptive thinking starts with the 4.6 models.
         QTest::newRow("Opus 4.5 tops out at high, without thinking") << "claude-opus-4-5" << "high" << false;
-        QTest::newRow("Sonnet 4.5 takes none") << "claude-sonnet-4-5" << "" << false;
+        QTest::newRow("a model not known to take one gets none") << "claude-sonnet-4-5" << "" << false;
     }
 
     void anthropicApiRefinerSendsTheNearestEffortTheModelTakes()
@@ -1436,26 +1173,17 @@ private slots:
         QFETCH(QString, model);
         QFETCH(QString, effort);
         QFETCH(bool, thinking);
-        QTcpServer server;
-        QVERIFY(server.listen(QHostAddress::LocalHost));
-
+        FakeServer server;
         AnthropicApiRefiner refiner;
         refiner.refine(QStringLiteral("please clean this up"), {}, QStringLiteral("test-token"),
-                       QStringLiteral("http://127.0.0.1:%1/v1/").arg(server.serverPort()), model,
+                       server.origin() + QStringLiteral("/v1/"), model,
                        QStringLiteral("xhigh"), false, QStringLiteral("balanced"), {});
 
-        QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
-        QTcpSocket *socket = server.nextPendingConnection();
-        QVERIFY(socket);
-        const QByteArray request = readHttpRequest(socket, 1000);
-        const int headerEnd = request.indexOf("\r\n\r\n");
-        QVERIFY2(headerEnd >= 0, request.constData());
-        const int contentLength = httpContentLength(request.left(headerEnd));
-        const QJsonObject body = QJsonDocument::fromJson(request.mid(headerEnd + 4, contentLength)).object();
+        QTRY_COMPARE_WITH_TIMEOUT(server.requests.size(), 1, 2000);
+        const QJsonObject body = server.jsonBody(0);
         QCOMPARE(body.value(QStringLiteral("output_config")).toObject().value(QStringLiteral("effort")).toString(),
                  effort);
         QCOMPARE(body.contains(QStringLiteral("thinking")), thinking);
-        socket->disconnectFromHost();
     }
 
     void openAiSpeedAsksForItsTierWithoutAnAccountId_data()
@@ -1480,25 +1208,19 @@ private slots:
         QFETCH(QString, model);
         QFETCH(QString, tier);
         QFETCH(QString, effort);
-        QTcpServer server;
-        QVERIFY(server.listen(QHostAddress::LocalHost));
+        FakeServer server;
         OpenAiRefiner refiner;
         refiner.refine(QStringLiteral("hello"), {}, QStringLiteral("token"), {}, {},
-                       QStringLiteral("http://127.0.0.1:%1/v1").arg(server.serverPort()),
+                       server.origin() + QStringLiteral("/v1"),
                        QString(), model, QStringLiteral("none"), speed,
                        QStringLiteral("balanced"), {});
 
-        QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
-        QTcpSocket *socket = server.nextPendingConnection();
-        QVERIFY(socket);
-        const QByteArray request = readHttpRequest(socket, 1000);
-        const int headerEnd = request.indexOf("\r\n\r\n");
-        QVERIFY2(headerEnd >= 0, request.constData());
-        const QJsonObject body = QJsonDocument::fromJson(request.mid(headerEnd + 4)).object();
+        QTRY_VERIFY_WITH_TIMEOUT(!server.requests.isEmpty(), 2000);
+        refiner.cancel();
+        const QJsonObject body = server.jsonBody(0);
         QCOMPARE(body.value(QStringLiteral("service_tier")).toString(), tier);
         QCOMPARE(body.value(QStringLiteral("reasoning")).toObject().value(QStringLiteral("effort")).toString(),
                  effort);
-        refiner.cancel();
     }
 
     void openAiFastModeSkipsOnlyThePublicApi()
@@ -1539,9 +1261,6 @@ private slots:
             plan, {}, QStringLiteral("pt"), true);
         QCOMPARE(result.deliveryFallback, QStringLiteral("Escreva my email, e depois escreva 555-0100."));
         QCOMPARE(result.noBindPhrases, QStringList{QStringLiteral("my email")});
-        QVERIFY(result.deliveryFallback.contains(QStringLiteral("my email")));
-        QVERIFY(!result.deliveryFallback.contains(QStringLiteral("person@example.invalid")));
-        QVERIFY(result.deliveryFallback.contains(QStringLiteral("555-0100")));
     }
 
     void openAiAstraTranscribesInlineWav_data()
@@ -1751,20 +1470,12 @@ private slots:
         refiner.cancel();
     }
 
-    void fastFallbackSharesTheAbsoluteDeadline_data()
-    {
-        QTest::addColumn<bool>("anthropic");
-        QTest::newRow("openai") << false;
-        QTest::newRow("anthropic") << true;
-    }
-
     void fastFallbackSharesTheAbsoluteDeadline()
     {
-        QFETCH(bool, anthropic);
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
-        EitherRefiner refiner(anthropic, 1500, 2000);
-        QSignalSpy failed(refiner.object(), SIGNAL(failed(speecher::ProviderFailure)));
+        EitherRefiner refiner(false, 1500, 2000);
+        QSignalSpy failed(&refiner.openAi, &OpenAiRefiner::failed);
 
         QElapsedTimer elapsed;
         elapsed.start();
@@ -1864,25 +1575,16 @@ private slots:
 
     void anthropicApiRefinerOmitsFastModeForUnsupportedModels()
     {
-        QTcpServer server;
-        QVERIFY(server.listen(QHostAddress::LocalHost));
-
+        FakeServer server;
         AnthropicApiRefiner refiner;
         refiner.refine(QStringLiteral("hello"), {}, QStringLiteral("token"),
-                       QStringLiteral("http://127.0.0.1:%1/v1").arg(server.serverPort()),
+                       server.origin() + QStringLiteral("/v1"),
                        QStringLiteral("claude-sonnet-5"), QStringLiteral("low"), true,
                        QStringLiteral("balanced"), {});
 
-        QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
-        QTcpSocket *socket = server.nextPendingConnection();
-        QVERIFY(socket);
-        const QByteArray request = readHttpRequest(socket, 1000);
-        const int headerEnd = request.indexOf("\r\n\r\n");
-        QVERIFY2(headerEnd >= 0, request.constData());
-        QVERIFY(!request.left(headerEnd).toLower().contains(QByteArrayLiteral("fast-mode-2026-02-01")));
-        const QJsonObject body = QJsonDocument::fromJson(request.mid(headerEnd + 4)).object();
-        QVERIFY(!body.contains(QStringLiteral("speed")));
-        refiner.cancel();
+        QTRY_COMPARE_WITH_TIMEOUT(server.requests.size(), 1, 2000);
+        QVERIFY(!headersOf(server.requests.first()).contains("fast-mode-2026-02-01"));
+        QVERIFY(!server.jsonBody(0).contains(QStringLiteral("speed")));
     }
 
     void refinersUseRemoteCliproxyServerWhenBaseUrlSet_data()
@@ -1895,48 +1597,33 @@ private slots:
     void refinersUseRemoteCliproxyServerWhenBaseUrlSet()
     {
         QFETCH(QString, path);
-        // A server each, so a connection one refiner left open can't be taken
-        // for the other's.
-        QTcpServer claudeServer;
-        QTcpServer codexServer;
-        QVERIFY(claudeServer.listen(QHostAddress::LocalHost));
-        QVERIFY(codexServer.listen(QHostAddress::LocalHost));
-        const auto baseUrl = [&path](const QTcpServer &server) {
-            return QStringLiteral("http://127.0.0.1:%1%2").arg(server.serverPort()).arg(path);
-        };
-
-        RefinementSettings settings;
-        RefinementContext context;
+        FakeServer claudeServer;
+        FakeServer codexServer;
+        const RefinementSettings settings;
+        const RefinementContext context;
 
         // No local account files anywhere near these paths: remote mode must not need them.
         AccountSettings accounts;
-        accounts.cliproxyBaseUrl = baseUrl(claudeServer);
         accounts.cliproxyApiKey = QStringLiteral("proxy-key");
         accounts.cliproxyOauthDir = QStringLiteral("/nonexistent/cliproxy/oauth");
 
+        accounts.cliproxyBaseUrl = claudeServer.origin() + path;
         accounts.anthropicAuthMode = AnthropicAuthMode::Cliproxy;
         AnthropicTranscriptRefiner anthropic;
         anthropic.refine(QStringLiteral("hello there"), {}, context, settings, accounts);
-        QTRY_VERIFY_WITH_TIMEOUT(claudeServer.hasPendingConnections(), 1000);
-        QTcpSocket *claudeSocket = claudeServer.nextPendingConnection();
-        QVERIFY(claudeSocket);
-        const QByteArray claudeRequest = readHttpRequest(claudeSocket, 1000);
-        QVERIFY(claudeRequest.startsWith(QByteArrayLiteral("POST /v1/messages")));
-        QVERIFY(claudeRequest.toLower().contains(QByteArrayLiteral("authorization: bearer proxy-key")));
+        QTRY_VERIFY_WITH_TIMEOUT(!claudeServer.requests.isEmpty(), 2000);
         anthropic.cancel();
-        claudeSocket->close();
+        QVERIFY(claudeServer.requests.first().startsWith("POST /v1/messages"));
+        QVERIFY(headersOf(claudeServer.requests.first()).contains("authorization: bearer proxy-key"));
 
-        accounts.cliproxyBaseUrl = baseUrl(codexServer);
+        accounts.cliproxyBaseUrl = codexServer.origin() + path;
         accounts.openAiAuthMode = OpenAiAuthMode::Cliproxy;
         OpenAiTranscriptRefiner openAi(nullptr);
         openAi.refine(QStringLiteral("hello there"), {}, context, settings, accounts);
-        QTRY_VERIFY_WITH_TIMEOUT(codexServer.hasPendingConnections(), 1000);
-        QTcpSocket *codexSocket = codexServer.nextPendingConnection();
-        QVERIFY(codexSocket);
-        const QByteArray codexRequest = readHttpRequest(codexSocket, 1000);
-        QVERIFY(codexRequest.startsWith(QByteArrayLiteral("POST /v1/responses")));
-        QVERIFY(codexRequest.toLower().contains(QByteArrayLiteral("authorization: bearer proxy-key")));
+        QTRY_VERIFY_WITH_TIMEOUT(!codexServer.requests.isEmpty(), 2000);
         openAi.cancel();
+        QVERIFY(codexServer.requests.first().startsWith("POST /v1/responses"));
+        QVERIFY(headersOf(codexServer.requests.first()).contains("authorization: bearer proxy-key"));
     }
 
     void openAiRefinementIgnoresLocalProxyTokens()

@@ -82,6 +82,12 @@ inline QByteArray httpResponse(const QByteArray &status, const QByteArray &conte
         + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
 }
 
+// A request's request line and headers, in lower case.
+inline QByteArray headersOf(const QByteArray &request)
+{
+    return request.left(request.indexOf("\r\n\r\n")).toLower();
+}
+
 // Answers each request with the route's canned response and records the
 // requests it saw. It never blocks the GUI thread: Qt's HTTP thread gets an
 // upload's body from this thread, so a blocking read here stalls the request

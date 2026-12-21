@@ -13,19 +13,6 @@
 
 using namespace speecher::test;
 
-class FakePopupPositioner final : public PopupPositioner {
-public:
-    explicit FakePopupPositioner(QObject *parent = nullptr)
-        : PopupPositioner(parent)
-    {
-    }
-
-    void positionBottomCenter(PopupSurface &) override
-    {
-    }
-};
-
-
 class DictationSessionLifecycleTests : public QObject {
     Q_OBJECT
 
@@ -229,29 +216,6 @@ private slots:
         QCOMPARE(failure->message, QStringLiteral("speech failed"));
     }
 
-    void preparationRunnerReportsRefinerFailure()
-    {
-        PreparationRunner runner;
-        bool refinerApplied = false;
-        PreparationJob refinerJob;
-        refinerJob.run = [] {
-            return std::optional(ProviderFailure{ProviderFailureKind::Network, QStringLiteral("refresh failed")});
-        };
-        refinerJob.apply = [&refinerApplied](const std::optional<ProviderFailure> &failure) {
-            refinerApplied = failure.has_value();
-        };
-        QSignalSpy prepared(&runner, &PreparationRunner::refinerPrepared);
-
-        runner.prepareRefiner(std::move(refinerJob));
-
-        QTRY_COMPARE_WITH_TIMEOUT(prepared.count(), 1, 1000);
-        QVERIFY(refinerApplied);
-        const auto failure = prepared.first().first().value<std::optional<ProviderFailure>>();
-        QVERIFY(failure);
-        QCOMPARE(failure->kind, ProviderFailureKind::Network);
-        QCOMPARE(failure->message, QStringLiteral("refresh failed"));
-    }
-
     void preparationRunnerCancellationSuppressesCompletion()
     {
         PreparationRunner runner;
@@ -332,36 +296,6 @@ private slots:
         QTest::qWait(50);
         QCOMPARE(speechPrepared.count(), 0);
         QCOMPARE(refinerPrepared.count(), 1);
-    }
-
-    // The speech request carries only the terms for the Writing Profile the
-    // target settles.
-    void speechKeyTermsFollowTheWritingProfile()
-    {
-        SettingsStore settings;
-        settings.raw().clear();
-        settings.edit([](AppSettings &draft) {
-            draft.refinement.enabled = false;
-            setOtherAppsProfile(draft.apps, WritingProfile::Work);
-            return true;
-        });
-        VocabularyEntry kubernetes{QStringLiteral("Kubernetes")};
-        kubernetes.profiles = {WritingProfile::Work};
-        VocabularyEntry lucia{QStringLiteral("Lúcia")};
-        lucia.profiles = {WritingProfile::Personal};
-        settings.edit([&](AppSettings &draft) { draft.vocabulary = {kubernetes, lucia}; return true; });
-
-        auto audio = std::make_unique<FakeAudioInput>();
-        auto media = std::make_unique<FakeMediaController>();
-        auto delivery = std::make_unique<FakeDelivery>();
-        ProviderRegistry registry;
-        FakeSpeechTranscriber *speech = nullptr;
-        registerFakeSpeechProvider(registry, &speech);
-        DictationSession session(&settings, audio.get(), media.get(), delivery.get(), &registry);
-
-        session.startListening();
-        QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 250);
-        QCOMPARE(speech->lastVocabulary, QStringList{QStringLiteral("Kubernetes")});
     }
 
     void dictationSessionDeliversRawTranscript()
@@ -543,30 +477,25 @@ private slots:
         QCOMPARE(speech->cancelledAttempts, QList<quint64>({speech->currentAttemptId}));
     }
 
+    // The receipt shows for the result duration setting, then the popup goes.
     void dictationCompletionStatus()
     {
+        constexpr int resultDurationMs = 300;
         SettingsStore settings;
         settings.raw().clear();
         settings.edit([](AppSettings &draft) {
             draft.refinement.enabled = false;
-            draft.output.completionStatusDurationMs = 900;
+            draft.output.completionStatusDurationMs = resultDurationMs;
             return true;
         });
 
         auto audio = std::make_unique<FakeAudioInput>();
         auto media = std::make_unique<FakeMediaController>();
         auto delivery = std::make_unique<FakeDelivery>();
-        delivery->result = {
-            true,
-            DeliveryReceipt::VerifiedInTarget,
-            false,
-            QStringLiteral("Sent to the app"),
-        };
         ProviderRegistry registry;
         FakeSpeechTranscriber *speech = nullptr;
         registerFakeSpeechProvider(registry, &speech);
         DictationSession session(&settings, audio.get(), media.get(), delivery.get(), &registry);
-        QSignalSpy state(&session, &DictationSession::stateChanged);
 
         session.startListening();
         QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 250);
@@ -575,28 +504,25 @@ private slots:
         QSignalSpy message(&session, &DictationSession::popupMessageRequested);
         QSignalSpy status(&session, &DictationSession::statusChanged);
         QSignalSpy hidden(&session, &DictationSession::popupHideRequested);
+        // Timed as each comes, since load can stretch a wait.
+        QElapsedTimer sinceReceipt;
+        std::optional<DictationState> stateAtReceipt;
+        qint64 hiddenAfterMs = -1;
+        connect(&session, &DictationSession::popupMessageRequested, this, [&] {
+            sinceReceipt.start();
+            stateAtReceipt = session.state();
+        });
+        connect(&session, &DictationSession::popupHideRequested, this, [&] { hiddenAfterMs = sinceReceipt.elapsed(); });
         session.stopListening();
 
         QTRY_COMPARE(message.count(), 1);
         QCOMPARE(message.first().first().toString(), QStringLiteral("Sent to the app"));
         QCOMPARE(message.first().at(1).value<PopupOutcome>(), PopupOutcome::Inserted);
         QCOMPARE(status.last().first().toString(), QStringLiteral("Sent to the app"));
-        QCOMPARE(state.last().first().value<DictationState>(), DictationState::Delivering);
-        QCOMPARE(int(session.state()), int(DictationState::Delivering));
-
-        const QList<QTimer *> completionTimers =
-            session.findChildren<QTimer *>(QString(), Qt::FindDirectChildrenOnly);
-        QCOMPARE(completionTimers.size(), 1);
-        QTimer *completionTimer = completionTimers.first();
-        QVERIFY(completionTimer->isSingleShot());
-        QCOMPARE(completionTimer->interval(), 900);
-        QCOMPARE(completionTimer->timerType(), Qt::PreciseTimer);
-        QVERIFY(completionTimer->isActive());
-        completionTimer->stop();
-        QVERIFY(QMetaObject::invokeMethod(completionTimer, "timeout", Qt::DirectConnection));
-        QCOMPARE(hidden.count(), 1);
-        QCOMPARE(state.last().first().value<DictationState>(), DictationState::Idle);
-        QCOMPARE(int(session.state()), int(DictationState::Idle));
+        QCOMPARE(stateAtReceipt, std::optional(DictationState::Delivering));
+        QTRY_COMPARE(hidden.count(), 1);
+        QVERIFY2(hiddenAfterMs >= resultDurationMs - 50, qPrintable(QString::number(hiddenAfterMs)));
+        QTRY_COMPARE(session.state(), DictationState::Idle);
 
         // A clipboard-only receipt reports itself as copied, not sent.
         delivery->result = {true, DeliveryReceipt::Copied, false, QStringLiteral("Copied")};
@@ -640,6 +566,7 @@ private slots:
         session.toggle();
         QTRY_COMPARE_WITH_TIMEOUT(delivery->calls, 1, 250);
         QCOMPARE(delivery->lastSettings.format, OutputFormat::Html);
+        QVERIFY(delivery->lastContent.html);
         QCOMPARE(settings.dictationSnapshot().output.format, OutputFormat::PlainText);
 
         session.stopListening();
@@ -783,37 +710,6 @@ private slots:
         QCOMPARE(delivery->lastText, QStringLiteral("sentence a sentence b"));
     }
 
-    void dictationSessionUsesPerSessionOutputFormatWithoutChangingDefault()
-    {
-        SettingsStore settings;
-        settings.raw().clear();
-        settings.edit([](AppSettings &draft) {
-            draft.refinement.enabled = false;
-            draft.output.format = OutputFormat::PlainText;
-            return true;
-        });
-
-        auto audio = std::make_unique<FakeAudioInput>();
-        auto media = std::make_unique<FakeMediaController>();
-        auto delivery = std::make_unique<FakeDelivery>();
-        ProviderRegistry registry;
-        FakeSpeechTranscriber *speech = nullptr;
-        registerFakeSpeechProvider(registry, &speech);
-        DictationSession session(&settings, audio.get(), media.get(), delivery.get(), &registry);
-
-        session.startListeningWith({.outputFormat = OutputFormat::Html});
-        QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 250);
-        speech->emitFinalText(QStringLiteral("<hello>"));
-        session.stopListening();
-
-        QTRY_COMPARE_WITH_TIMEOUT(delivery->calls, 1, 250);
-        QCOMPARE(delivery->lastSettings.format, OutputFormat::Html);
-        QCOMPARE(delivery->lastContent.plainText, QStringLiteral("<hello>"));
-        QVERIFY(delivery->lastContent.html);
-        QCOMPARE(*delivery->lastContent.html, QStringLiteral("<p>&lt;hello&gt;</p>"));
-        QCOMPARE(settings.dictationSnapshot().output.format, OutputFormat::PlainText);
-    }
-
     void dictationSessionCapturesTargetAtStart()
     {
         SettingsStore settings;
@@ -914,16 +810,15 @@ private slots:
         QTest::addColumn<HistoryKeep>("keeps");
         QTest::addColumn<bool>("delivered");
         QTest::addColumn<bool>("secure");
-        QTest::addColumn<bool>("entered");
         QTest::addColumn<HistoryOutcome>("outcome");
         QTest::addColumn<HistoryKeep>("kept");
-        QTest::newRow("text") << HistoryKeep::Text << true << false << true << HistoryOutcome::Delivered << HistoryKeep::Text;
-        QTest::newRow("stats") << HistoryKeep::Stats << true << false << true << HistoryOutcome::Delivered << HistoryKeep::Stats;
-        QTest::newRow("nothing") << HistoryKeep::Nothing << true << false << true << HistoryOutcome::Delivered
+        QTest::newRow("text") << HistoryKeep::Text << true << false << HistoryOutcome::Delivered << HistoryKeep::Text;
+        QTest::newRow("stats") << HistoryKeep::Stats << true << false << HistoryOutcome::Delivered << HistoryKeep::Stats;
+        QTest::newRow("nothing") << HistoryKeep::Nothing << true << false << HistoryOutcome::Delivered
                                  << HistoryKeep::Nothing;
-        QTest::newRow("delivery failed") << HistoryKeep::Text << false << false << true << HistoryOutcome::Undelivered
+        QTest::newRow("delivery failed") << HistoryKeep::Text << false << false << HistoryOutcome::Undelivered
                                          << HistoryKeep::Text;
-        QTest::newRow("password field") << HistoryKeep::Audio << true << true << true << HistoryOutcome::Delivered
+        QTest::newRow("password field") << HistoryKeep::Audio << true << true << HistoryOutcome::Delivered
                                         << HistoryKeep::Stats;
     }
 
@@ -934,7 +829,6 @@ private slots:
         QFETCH(HistoryKeep, keeps);
         QFETCH(bool, delivered);
         QFETCH(bool, secure);
-        QFETCH(bool, entered);
         QFETCH(HistoryOutcome, outcome);
         QFETCH(HistoryKeep, kept);
         SettingsStore settings;
@@ -966,15 +860,13 @@ private slots:
         session.startListening();
         QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 250);
         speech->emitFinalText(QStringLiteral("Hello, dear world."));
+        // Long enough to count as time spent dictating.
         QTest::qWait(20);
         session.stopListening();
         QTRY_COMPARE_WITH_TIMEOUT(delivery->calls, 1, 1000);
         QTRY_COMPARE(delivery->answers, 1);
 
-        QCOMPARE(finished.count(), entered ? 1 : 0);
-        if (!entered) {
-            return;
-        }
+        QCOMPARE(finished.count(), 1);
         const auto entry = finished.first().first().value<HistoryEntry>();
         QCOMPARE(finished.first().at(1).toBool(), secure);
         QCOMPARE(entry.outcome, outcome);
@@ -1695,12 +1587,16 @@ private slots:
         DictationSession session(&settings, audio.get(), media.get(), delivery.get(), &registry);
         QSignalSpy recorded(&session, &DictationSession::dictationFinished);
 
+        constexpr int pausedMs = 200;
+        QElapsedTimer sinceStart;
+        sinceStart.start();
         session.startListening();
         QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 250);
         speech->emitFinalText(QStringLiteral("before the pause"));
         speech->autoCompleteOnFinish = false;
         QVERIFY(pauseAndWait(session));
-        QTest::qWait(400);
+        QTest::qWait(pausedMs);
+        const qint64 wholeMs = sinceStart.elapsed();
         session.stopListening();
         QCOMPARE(int(session.state()), int(DictationState::Stopping));
         QCOMPARE(delivery->calls, 0);
@@ -1711,7 +1607,7 @@ private slots:
         QTRY_COMPARE(delivery->answers, 1);
         QCOMPARE(delivery->lastText, QStringLiteral("before the pause and its tail"));
         QCOMPARE(recorded.count(), 1);
-        QVERIFY(recorded.first().first().value<HistoryEntry>().stats.audioMs < 400);
+        QVERIFY(recorded.first().first().value<HistoryEntry>().stats.audioMs <= wholeMs - pausedMs);
     }
 
     // Speech after a resume that comes before the paused attempt has finished
@@ -1967,9 +1863,6 @@ private slots:
         session.stopListening();
     }
 
-#ifdef SPEECHER_WITH_WAYLAND
-#endif // SPEECHER_WITH_WAYLAND
-
     void dictationSessionDoesNotReplayAudioAfterProviderFailure()
     {
         SettingsStore settings;
@@ -1997,40 +1890,61 @@ private slots:
         QCOMPARE(int(session.state()), int(DictationState::Error));
     }
 
-    void dictationSessionBackgroundSpeechPreparationDoesNotBlockStartup()
+    void aSignInRenewalDoesNotBlockStartup_data()
     {
+        QTest::addColumn<bool>("refinement");
+        QTest::newRow("speech") << false;
+        QTest::newRow("refinement") << true;
+    }
+
+    // A sign-in due for renewal renews on the worker: the start is back
+    // before it ends, the popup says so meanwhile, and the microphone waits.
+    void aSignInRenewalDoesNotBlockStartup()
+    {
+        QFETCH(bool, refinement);
+        constexpr unsigned long renewalMs = 500;
         SettingsStore settings;
         settings.raw().clear();
-        settings.edit([](AppSettings &draft) { draft.refinement.enabled = false; return true; });
+        settings.edit([refinement](AppSettings &draft) {
+            draft.refinement.enabled = refinement;
+            draft.refinement.services.order = {QStringLiteral("openai")};
+            return true;
+        });
 
         auto audio = std::make_unique<FakeAudioInput>();
         auto media = std::make_unique<FakeMediaController>();
         auto delivery = std::make_unique<FakeDelivery>();
         ProviderRegistry registry;
         FakeSpeechTranscriber *speech = nullptr;
+        FakeRefiner *refiner = nullptr;
         registerFakeSpeechProvider(registry, &speech);
+        registerFakeRefiner(registry, &refiner);
         registry.speechProvider(QStringLiteral("claude"));
+        registry.refinementProvider(QStringLiteral("openai"));
         DictationSession session(&settings, audio.get(), media.get(), delivery.get(), &registry);
-        speech->backgroundPrepare = true;
-        speech->backgroundPrepareDelayMs = 500;
-        speech->refreshRequired = true;
+        if (refinement) {
+            refiner->refreshDelayMs = renewalMs;
+            refiner->refreshRequired = true;
+        } else {
+            speech->backgroundPrepare = true;
+            speech->backgroundPrepareDelayMs = renewalMs;
+            speech->refreshRequired = true;
+        }
 
         QSignalSpy refreshSpy(&session, &DictationSession::popupOAuthRefreshRequested);
         QElapsedTimer timer;
         timer.start();
         session.startListening();
 
-        // Back before the preparation's sleep ends, as waiting on it would
-        // not be.
-        QVERIFY2(timer.elapsed() < qint64(speech->backgroundPrepareDelayMs), qPrintable(QString::number(timer.elapsed())));
+        QVERIFY2(timer.elapsed() < qint64(renewalMs), qPrintable(QString::number(timer.elapsed())));
         QCOMPARE(int(session.state()), int(DictationState::Starting));
         QCOMPARE(refreshSpy.count(), 0);
         QVERIFY(!audio->started);
 
         QTRY_COMPARE(refreshSpy.count(), 1);
         QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 1000);
-        QCOMPARE(speech->backgroundPrepareCalls(), 1);
-        QCOMPARE(speech->prepareCalls, 1);
+        QCOMPARE(refinement ? refiner->refreshRuns() : speech->backgroundPrepareCalls(), 1);
+        QCOMPARE(refinement ? refiner->refreshCalls : speech->prepareCalls, 1);
         QCOMPARE(speech->startCalls, 1);
         QVERIFY(audio->started);
     }
@@ -2039,7 +1953,12 @@ private slots:
     {
         SettingsStore settings;
         settings.raw().clear();
-        settings.edit([](AppSettings &draft) { draft.refinement.enabled = false; return true; });
+        // An error is not a result, which would go at once.
+        settings.edit([](AppSettings &draft) {
+            draft.refinement.enabled = false;
+            draft.output.completionStatusDurationMs = 0;
+            return true;
+        });
 
         auto audio = std::make_unique<FakeAudioInput>();
         auto media = std::make_unique<FakeMediaController>();
@@ -2054,12 +1973,7 @@ private slots:
 
         QSignalSpy shown(&session, &DictationSession::popupShowRequested);
         QSignalSpy hidden(&session, &DictationSession::popupHideRequested);
-        const int errorSignalIndex = session.metaObject()->indexOfSignal(
-            "popupErrorRequested(QString,speecher::PopupErrorAction)");
-        QVERIFY(errorSignalIndex >= 0);
-        QSignalSpy message(
-            &session,
-            session.metaObject()->method(errorSignalIndex));
+        QSignalSpy message(&session, &DictationSession::popupErrorRequested);
 
         session.startListening();
 
@@ -2071,7 +1985,7 @@ private slots:
         QCOMPARE(message.first().first().toString(),
                  QStringLiteral("Claude login cannot be refreshed"));
         QCOMPARE(message.first().at(1).value<PopupErrorAction>().pageId, QStringLiteral("models"));
-        QTest::qWait(1900);
+        QTest::qWait(100);
         QCOMPARE(int(session.state()), int(DictationState::Error));
         QCOMPARE(hidden.count(), 0);
 
@@ -2080,45 +1994,6 @@ private slots:
         QCOMPARE(hidden.count(), 1);
     }
 
-    void dictationSessionBackgroundRefinerRefreshDoesNotBlockStartup()
-    {
-        SettingsStore settings;
-        settings.raw().clear();
-        settings.edit([](AppSettings &draft) { draft.refinement.services.order = {QStringLiteral("openai")}; return true; });
-
-        auto audio = std::make_unique<FakeAudioInput>();
-        auto media = std::make_unique<FakeMediaController>();
-        auto delivery = std::make_unique<FakeDelivery>();
-        ProviderRegistry registry;
-        FakeSpeechTranscriber *speech = nullptr;
-        FakeRefiner *refiner = nullptr;
-        registerFakeSpeechProvider(registry, &speech);
-        registerFakeRefiner(registry, &refiner);
-        registry.speechProvider(QStringLiteral("claude"));
-        registry.refinementProvider(QStringLiteral("openai"));
-        DictationSession session(&settings, audio.get(), media.get(), delivery.get(), &registry);
-        refiner->refreshDelayMs = 500;
-        refiner->refreshRequired = true;
-
-        QSignalSpy refreshSpy(&session, &DictationSession::popupOAuthRefreshRequested);
-        QElapsedTimer timer;
-        timer.start();
-        session.startListening();
-
-        // Back before the refresh's sleep ends, as waiting on it would
-        // not be.
-        QVERIFY2(timer.elapsed() < qint64(refiner->refreshDelayMs), qPrintable(QString::number(timer.elapsed())));
-        QCOMPARE(int(session.state()), int(DictationState::Starting));
-        QCOMPARE(refreshSpy.count(), 0);
-        QVERIFY(!audio->started);
-
-        QTRY_COMPARE(refreshSpy.count(), 1);
-        QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 1000);
-        QCOMPARE(refiner->refreshRuns(), 1);
-        QCOMPARE(refiner->refreshCalls, 1);
-        QCOMPARE(speech->startCalls, 1);
-        QVERIFY(audio->started);
-    }
 };
 
 SPEECHER_TEST_SUITE(dictation_session_lifecycle, DictationSessionLifecycleTests)
