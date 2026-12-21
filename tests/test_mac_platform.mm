@@ -146,16 +146,6 @@ class MacPlatformTests final : public QObject {
     Q_OBJECT
 
 private slots:
-    void secureInputInAnotherAppStillAllowsTheFocusedEditor()
-    {
-        QVERIFY(mac::ordinaryEditor(u"AXTextArea", u"", true, 42, 42));
-        QVERIFY(!mac::ordinaryEditor(u"AXTextArea", u"AXSecureTextField", true, 42, 42));
-        QVERIFY(!mac::ordinaryEditor(u"AXTextField", u"", true, 42, 42));
-        QVERIFY(!mac::ordinaryEditor(u"AXTextArea", u"", false, 42, 42));
-        QVERIFY(!mac::ordinaryEditor(u"AXTextArea", u"", true, 42, 43));
-        QVERIFY(!mac::ordinaryEditor(u"AXTextArea", u"", true, 0, 0));
-    }
-
     void pasteMenuRequiresAnEnabledUnmodifiedCommandV()
     {
         QVERIFY(mac::pasteCommand(@"v", @0, @YES));

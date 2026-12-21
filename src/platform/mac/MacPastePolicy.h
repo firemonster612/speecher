@@ -1,19 +1,25 @@
 #pragma once
 
-#include <QStringView>
-
+#import <AppKit/AppKit.h>
 #import <ApplicationServices/ApplicationServices.h>
-#import <Foundation/Foundation.h>
+#import <Carbon/Carbon.h>
 
 namespace speecher::mac {
 
-// Secure Event Input is session-wide. loginwindow can keep it enabled while
-// an unrelated editor has focus. A password field, an unknown control and
-// an element owned by a different process must still fail closed.
-inline bool ordinaryEditor(QStringView role, QStringView subrole, bool editable, pid_t owner, pid_t frontmost)
+// Secure Event Input is session-wide: loginwindow can hold it while an
+// unrelated editor is in front. Only the app that holds it is typing a
+// secret. An unknown holder counts as the front app.
+inline bool frontAppHoldsSecureInput()
 {
-    return frontmost > 0 && owner == frontmost && editable && role == u"AXTextArea"
-        && subrole != u"AXSecureTextField";
+    if (!IsSecureEventInputEnabled()) return false;
+    CFDictionaryRef session = CGSessionCopyCurrentDictionary();
+    if (!session) return true;
+    const auto holder = static_cast<CFNumberRef>(
+        CFDictionaryGetValue(session, CFSTR("kCGSSessionSecureInputPID")));
+    pid_t pid = 0;
+    const bool known = holder && CFNumberGetValue(holder, kCFNumberIntType, &pid);
+    CFRelease(session);
+    return !known || pid == NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
 }
 
 // The label is localized. AXMenuItemCmdModifiers omits Command and

@@ -6,7 +6,7 @@
       "cfg": "TextDeliveryClipboard.cfg",
       "covered-files": {
         "src/output/TextDelivery.h": "887d3cd14c5a8660d6bbb6d8614c6c025f42def67ee3224516f23caf8d92a71d",
-        "src/output/TextDelivery.cpp": "fb18ac6e4ab3a78c8a034942b17c131bc20cb21273f15ad84ff5b57c5bb426c0",
+        "src/output/TextDelivery.cpp": "7da7bb86efcf93ec05cb1072c443b347c9110c2e00bef88724c77b73346fe06b",
         "src/output/ClipboardDelivery.h": "32c7e42db8b633c68894d7f846023191a6b8d3b53b8f658807b4bdd59f2a66f6",
         "src/output/ClipboardDelivery.cpp": "99337a1f07a525cc8598c4d2d01a43fa602faafd55043e75093be3fb0af1f4ef",
         "src/output/QtClipboardDelivery.cpp": "6256e01a6ce812248b2b8d60442d3bb902604db8e5599fd8ed5f2ddf560db571",

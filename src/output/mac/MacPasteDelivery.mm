@@ -1,7 +1,6 @@
 #include "output/mac/MacPasteDelivery.h"
 #include "platform/mac/MacKeyCode.h"
 #include "platform/mac/MacPastePolicy.h"
-#include "platform/mac/MacTargetProvider.h"
 
 #import <ApplicationServices/ApplicationServices.h>
 #import <Carbon/Carbon.h>
@@ -84,7 +83,7 @@ bool MacPasteDelivery::isAvailable()
 }
 
 bool MacPasteDelivery::paste(const std::function<bool()> &clearToInject, QString *error,
-                             MacTargetProvider *provider, bool *inputSent)
+                             bool *inputSent)
 {
     if (inputSent) *inputSent = false;
     if (!isAvailable()) {
@@ -94,17 +93,23 @@ bool MacPasteDelivery::paste(const std::function<bool()> &clearToInject, QString
         return false;
     }
     if (IsSecureEventInputEnabled()) {
-        // Never post keys under Secure Event Input. Ask the original editor's
-        // app to paste, checking the same control again after menu traversal.
-        const pid_t pid = provider ? provider->focusedEditorProcess() : 0;
-        AXUIElementRef item = pid ? pasteItem(pid) : nullptr;
-        if (item && provider->focusedEditorProcess() == pid && clearToInject && clearToInject()) {
-            const AXError result = AXUIElementPerformAction(item, kAXPressAction);
-            if (inputSent) *inputSent = result == kAXErrorSuccess || result == kAXErrorCannotComplete;
-            if (result == kAXErrorSuccess) return true;
+        // Never post keys under Secure Event Input. When another app holds it,
+        // ask the front app to paste through its own menu instead.
+        const pid_t pid = NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
+        AXUIElementRef item = mac::frontAppHoldsSecureInput() ? nullptr : pasteItem(pid);
+        if (!item) {
+            if (error) *error = QStringLiteral("Could not paste because secure input is active");
+            return false;
         }
-        if (error) *error = QStringLiteral("Could not use the app's Paste command during secure input");
-        return false;
+        if (clearToInject && !clearToInject()) {
+            if (error) *error = QStringLiteral("The active window changed or could not be verified");
+            return false;
+        }
+        // An unanswered press may still have pasted.
+        const AXError result = AXUIElementPerformAction(item, kAXPressAction);
+        if (inputSent) *inputSent = result == kAXErrorSuccess || result == kAXErrorCannotComplete;
+        if (result != kAXErrorSuccess && error) *error = QStringLiteral("The app's Paste command did not answer");
+        return result == kAXErrorSuccess;
     }
     // macOS has one paste chord: Terminal.app and every other terminal take
     // Cmd+V, so PasteKeyCombo::WithShift needs no keystroke of its own here.

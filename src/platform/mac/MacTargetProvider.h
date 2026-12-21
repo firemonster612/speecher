@@ -35,8 +35,6 @@ public:
     bool stillFocused(const Target &target) override;
     bool canInsertText(const Target &target) override;
     bool insertText(const Target &target, const QString &plainText, QString *error = nullptr) override;
-    // A verified, still-focused multiline editor for the app's Paste menu.
-    qint64 focusedEditorProcess() const;
     bool preparePaste(const Target &target) override;
     void verifyInsertion(const Target &target,
                          const QString &plainText,
