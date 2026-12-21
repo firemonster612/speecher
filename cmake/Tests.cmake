@@ -38,7 +38,12 @@ set(SPEECHER_TEST_SUITES
   dictation_session_lifecycle
   dictation_session_refinement
   dictation_session_fallbacks
-  refiners
+  refinement_prompt
+  streaming_refinement
+  screen_learning
+  openai_refiner
+  anthropic_refiner
+  refiner_auth
   vocabulary
   phone_transfer
   insights
@@ -69,7 +74,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   list(APPEND SPEECHER_TEST_SUITES keywatch helper_install ydotool)
 endif()
 if(UNIX)
-  list(APPEND SPEECHER_TEST_SUITES update_controller)
+  list(APPEND SPEECHER_TEST_SUITES update_controller chatgpt_plan)
 endif()
 if(WIN32)
   list(APPEND SPEECHER_TEST_SUITES win_platform)

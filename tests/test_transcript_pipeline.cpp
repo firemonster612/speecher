@@ -429,6 +429,39 @@ private slots:
                      dictation, QStringLiteral("Rename the SPEECHER_BINDING_0 placeholder.")),
                  std::nullopt);
     }
+
+    void audioCleanupPreservesNoBindForLocalBinding()
+    {
+        const auto style = QStringLiteral("strong_polish");
+        RefinementContext context;
+        context.bindingVocabulary = {QStringLiteral("my email"), QStringLiteral("my phone")};
+        context.outputLanguage = QStringLiteral("Portuguese");
+        const auto directive = QStringLiteral("don't bind that");
+        const auto dropRequest = QStringLiteral("drop that request and keep the phrase as ordinary text");
+
+        const auto audio = audioTranscriptionSystemPrompt(style, context, true);
+        QVERIFY(audio.contains(QStringLiteral("put \"%1\" immediately after it").arg(directive)));
+        QVERIFY(audio.contains(QStringLiteral("Keep those words in English")));
+        QVERIFY(!audio.contains(dropRequest));
+        const auto text = dictationRefinementSystemPrompt(style, context);
+        QVERIFY(text.contains(dropRequest));
+        QVERIFY(!text.contains(directive));
+        QVERIFY(!audioTranscriptionSystemPrompt(style, context, false).contains(directive));
+
+        context.customSystemPrompt = QStringLiteral("Keep it brief.");
+        QVERIFY(audioTranscriptionSystemPrompt(style, context, true).contains(directive));
+
+        DictationPlan plan;
+        plan.settings.vocabulary = {
+            replacementEntry(QStringLiteral("my email"), QStringLiteral("person@example.invalid")),
+            replacementEntry(QStringLiteral("my phone"), QStringLiteral("555-0100")),
+        };
+        const auto result = TranscriptPipeline::prepare(
+            QStringLiteral("Escreva my email, %1, e depois escreva my phone.").arg(directive),
+            plan, {}, QStringLiteral("pt"), true);
+        QCOMPARE(result.deliveryFallback, QStringLiteral("Escreva my email, e depois escreva 555-0100."));
+        QCOMPARE(result.noBindPhrases, QStringList{QStringLiteral("my email")});
+    }
 };
 
 SPEECHER_TEST_SUITE(transcript_pipeline, TranscriptPipelineTests)
