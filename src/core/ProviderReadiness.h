@@ -28,6 +28,10 @@ inline bool sameChatGptSignIn(const AccountSettings &a, const AccountSettings &b
             || (a.cliproxyOauthDir == b.cliproxyOauthDir && a.openAiCliproxyAccount == b.openAiCliproxyAccount));
 }
 
+// Whether providerId's sign-in, seen with accounts, says anything of the one
+// saved now.
+bool signInDescribes(const QString &providerId, const AccountSettings &accounts, const AccountSettings &saved);
+
 // Whether this computer can reach the internet, as the operating system says.
 // Unknown, where it cannot say, never counts as offline.
 enum class Reachability { Unknown, Offline, Online };
@@ -175,6 +179,11 @@ QList<QStringList> providerReportTable(const QList<ProviderReport> &reports);
 // Whether a provider needs the internet to work: one that signs in, or a
 // server or cloud service that isn't on this computer or its network.
 bool needsInternet(ProviderRole role, const QString &providerId, const AppSettings &settings);
+// Whether a provider's failure may be put down to having no internet: only one
+// to connect, or a pass over, while the system says it is offline, of a
+// provider that needs the internet.
+bool failedOffline(ProviderRole role, const QString &providerId, ProviderFailureKind kind,
+                   const AppSettings &settings, Reachability reachability);
 // Why a provider that needs the internet is passed over while offline.
 ProviderFailure noInternetFailure();
 

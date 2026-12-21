@@ -9,21 +9,21 @@
 #include "dictation/EditReview.h"
 #include "dictation/PopupPresentation.h"
 #include "dictation/SelectionEditPresentation.h"
+#include "dictation/SessionDelivery.h"
+#include "dictation/SessionReceipt.h"
 #include "dictation/TranscriptPipeline.h"
 
 #include <QElapsedTimer>
-#include <QHash>
-#include <QPointer>
+#include <QTimer>
 
 #include <optional>
 
-class QTimer;
-
 namespace speecher {
 
-class HistoryAudioWriter;
+class DictationRefinement;
 class ProviderRegistry;
-class RefinementChain;
+class SessionSound;
+class SessionTarget;
 class SettingsStore;
 class TranscriptState;
 
@@ -61,7 +61,7 @@ public:
     void setScreenshotContextProvider(ScreenshotContextProvider *provider);
     // Where the platform can muffle other apps' audio; none leaves it alone.
     void setAudioMuffler(AudioMuffler *muffler);
-    bool canMuffleAudio() const { return m_audioMuffler; }
+    bool canMuffleAudio() const;
     // Whether the system says it can reach the internet. Only an outcome's
     // wording uses it: every provider in a chain is still tried.
     void setReachability(Reachability reachability);
@@ -154,116 +154,73 @@ signals:
     void listeningChanged(bool listening);
 
 private:
-    static int s_popupPaintFallbackMs;
-
     // Returns the step it took: a caller that runs code which can reach a
     // handler, this announcement's included, compares it with m_step after.
     quint64 setState(DictationState state, const QString &message = {}, const PopupErrorAction &fix = {});
     using Stage = ProviderAttemptIssue::Stage;
-    void continueStartupAfterPopup(quint64 generation);
     // The rest of the start, once the Target is known.
-    void continueStartupWithTarget(quint64 generation, const Target &target);
+    void continueStartup(const Target &target);
     bool selectProviders();
     void speechChainExhausted(const SpeechFailure &switchFailure);
     void noteProviderIssue(ProviderRole role, const QString &providerId, Stage stage, const ProviderFailure &failure);
-    bool offlineFor(ProviderRole role, const QString &providerId) const;
     void noteSignIn(const QString &providerId, bool signedIn);
-    void noteRan(ProviderRole role, const QString &providerId);
-    ProviderLabels providerLabels() const;
     void failStartup(const QString &message, const PopupErrorAction &fix);
     void failSession(const QString &message, const PopupErrorAction &fix = {});
-    void beginRefinement(quint64 generation);
-    void startRefiner();
-    // False when a handler of Refining moved the session on.
-    bool enterRefining();
-    void refinementFailed(const QString &providerId, Stage stage, const ProviderFailure &failure, bool canFallback);
-    void previewRefinement(const QString &text);
-    void finishRefinement(const std::optional<QString> &refined);
-    void deliverWithoutRefinement();
-    void failSelectionEdit(const QString &message);
-    void reviewSelectionEdit(const QString &revised);
+    void beginRefinement();
+    void enterRefining();
+    void finishRefinement(const QString &refined);
     void reviseSelectionEdit(const QString &revised);
     void replaceWithRevision();
     void startFollowUp();
     void returnToReview();
     void enterReview();
-    void emitReview();
-    // done hears whether the selection the edit was made from is still the
-    // focused one, as it was; false once the session moved past step.
-    void checkSelectionUnchanged(quint64 step, std::function<void(bool)> done);
     // Ends the review, delivering the revision or, when the selection moved,
     // leaving it on the clipboard.
     void deliverRevision(bool selectionUnchanged);
     void endSpeechAfterFailure(const SpeechFailure &failure);
-    // The microphone, which starts and stops in the background.
-    enum class Microphone {
-        Off,
-        Starting,
-        On,
-        // Stopping for a pause, which the session shows once it has stopped.
-        Pausing,
-        // Stopping for a stop; the speech proceeds once it has stopped.
-        Stopping,
-    };
-    void startMicrophone();
-    void stopMicrophone(Microphone stopping);
-    void abortMicrophone();
     void microphoneStarted();
+    void microphonePaused();
     void microphoneStopped();
-    void microphoneFailed(const QString &message);
+    void microphoneFailed(const QString &message, bool starting);
     void updateMicrophoneHeld();
     void updateListening();
     // note follows the receipt, such as why an edit went to the clipboard.
     // spokenWords is what Insights records for a reviewed edit, whose
     // instructions are the words spoken; otherwise the text's own.
     void deliverFinal(const QString &text, const QString &note = {}, std::optional<int> spokenWords = {});
-    // The receipt, the record and the popup's outcome, once the delivery
-    // deliverFinal asked for says what became of the words.
-    void finishDelivery(const DeliveryResult &result);
-    // What History may keep of the session finishing now; read before the
-    // session forgets its settings and Target.
-    HistoryKeep historyKeepNow() const;
+    // The receipt and the popup's outcome, once the delivery deliverFinal
+    // asked for says what became of the words.
+    void finishDelivery(const DeliveryResult &result, const SessionDelivery::Words &words, const HistoryEntry &entry);
     void discard();
+    // Discards the session and takes the popup down with nothing to say.
+    void endSilently();
     void forgetSession();
-    void clearScreenshotContext();
-    // Plays what a pause stopped and lifts the muffle.
-    void restoreOtherAudio();
-    void toggleSession(const RunOverrides &overrides);
-    void startSession(const RunOverrides &overrides);
+
     SettingsStore *m_settings = nullptr;
     // The live UI settings, which apply the moment a save changes them,
     // mid-session too. Kept here so previews and streamed refinement never
     // read a whole snapshot per word.
     UiSettings m_ui;
-    AudioInput *m_audio = nullptr;
-    MediaController *m_mediaController = nullptr;
-    AudioMuffler *m_audioMuffler = nullptr;
-    TargetProvider *m_targetProvider = nullptr;
-    ScreenshotContextProvider *m_screenshotProvider = nullptr;
-    TextDeliveryAdapter *m_delivery = nullptr;
     ProviderRegistry *m_providers = nullptr;
     TranscriptState *m_transcript = nullptr;
     // The session's speech, through the registry's transcribers.
     DictationSpeech *m_speech = nullptr;
-    RefinementChain *m_refinementChain = nullptr;
-    QTimer *m_completionTimer = nullptr;
+    DictationRefinement *m_refinement = nullptr;
+    SessionSound *m_sound = nullptr;
+    SessionTarget *m_targets = nullptr;
+    SessionDelivery *m_delivery = nullptr;
+    // The popup shows how the session ended: the receipt of a delivery, still
+    // Delivering, or that it was cancelled. The next session takes it over.
+    QTimer m_receiptTimer{this};
     DictationState m_state = DictationState::Idle;
     QString m_lastMessage;
-    QString m_speechWarning;
     QString m_lastTranscript;
     EditReview m_review;
-    TranscriptPipelineResult m_transcriptPipeline;
-    // Two counters say whether the session moved on. m_step answers it for
-    // code that just ran something synchronous, such as an emit or a call
-    // into a provider: every stop, cancel and failure goes through
-    // setState(), so a changed m_step means a handler moved the session on.
-    // m_generation, which moves on as a session starts and as one is
-    // discarded, is for what answers later: timers, a popup that was
-    // painted, a screenshot, a refiner's revision.
-    quint64 m_generation = 0;
-    // Bumped by every setState(), even to the same state.
+    // Bumped by every setState(), even to the same state. Code that just ran
+    // something synchronous, such as an emit or a call into a provider, and
+    // answers that come later compare it to see whether the session moved on:
+    // every stop, cancel and failure goes through setState().
     quint64 m_step = 0;
-    quint64 m_continuedStartupGeneration = 0;
     // The settings the session runs with: the saved ones until the Target is
     // known, then its plan's, as the chains read their keys into them.
     std::optional<AppSettings> m_sessionSettings;
@@ -272,51 +229,16 @@ private:
     // What it runs with, once the Target is known.
     DictationPlan m_plan;
     Target m_target;
-    QByteArray m_screenshotData;
-    QString m_screenshotMediaType;
-    quint64 m_screenshotCaptureGeneration = 0;
-    quint64 m_refinementGeneration = 0;
-    QString m_refinementStream;
-    // The pipeline's bound values by placeholder, for the refinement preview.
-    QHash<QString, QString> m_previewReplacements;
     bool m_heardSpeech = false;
     // From Listening to Stopping: the audio a Dictation Session transcribed.
     QElapsedTimer m_listeningClock;
     int m_listeningMs = 0;
-    // The raw transcript is delivered in place of a refinement that was
-    // asked for.
-    bool m_usedRawTranscript = false;
     bool m_transcriptIncludesCleanedSpeech = false;
-    ProviderHistory m_providerHistory;
-    // What the last deliverFinal knew that its delivery's result needs.
-    struct AwaitedDelivery {
-        quint64 step = 0;
-        QString text;
-        QString note;
-        int words = 0;
-        QString appName;
-        QString applicationId;
-        QString profile;
-        QString profileName;
-        int completionStatusDurationMs = 0;
-    };
-    AwaitedDelivery m_awaitedDelivery;
-    // Offers History the delivery as an entry; raw is the Raw Transcript.
-    void recordHistory(const AwaitedDelivery &delivery, HistoryKeep keep, HistoryOutcome outcome,
-                       const std::optional<QString> &raw, bool intoPasswordField);
-    // The audio this session tees to History, from when its Target settles
-    // while it keeps audio; the writer deletes itself once done.
-    QPointer<HistoryAudioWriter> m_historyAudio;
-    QString m_historyAudioFolder;
-    void openHistoryAudio();
-    void discardHistoryAudio();
-    // Deliveries asked for and not yet answered, a dropped one's included.
-    int m_unansweredDeliveries = 0;
+    SessionReceipt m_receipt;
+    // Follows the receipt of the delivery under way.
+    QString m_deliveryNote;
     // What the system last said about the internet.
     Reachability m_reachability = Reachability::Unknown;
-    // Every end of a session, cancel, failure or shutdown, aborts it before
-    // the session announces the end, so a start never waits for it.
-    Microphone m_microphone = Microphone::Off;
     bool m_microphoneHeld = false;
     bool m_listening = false;
 };

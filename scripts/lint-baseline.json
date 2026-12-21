@@ -33,7 +33,6 @@
   "no-unstoppable-timer": {
     "src/app/AppImageUpdater.cpp": 1,
     "src/app/PasteAgain.cpp": 1,
-    "src/dictation/DictationSession.cpp": 2,
     "src/frontend/quick/host/AppCapture.cpp": 1,
     "src/output/ProcessRunner.cpp": 1,
     "src/output/TextDelivery.cpp": 1,
@@ -47,7 +46,6 @@
     "src/providers/E2EProviders.cpp": 4
   },
   "file-size": {
-    "src/dictation/DictationSession.cpp": 1,
     "tests/test_custom_endpoints.cpp": 1,
     "tests/test_delivery.cpp": 1,
     "tests/test_dictation_session_lifecycle.cpp": 1,
