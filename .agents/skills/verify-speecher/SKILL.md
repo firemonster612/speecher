@@ -65,7 +65,7 @@ PATH="$HOME/venv/bin:$PATH" $S build && $S up && $S doctor
 2. Copy the installer and `windows/spe.ps1` (to `C:\spe\spe.ps1`) onto the VM. Set `$env:SPE_USER` when the desktop user isn't `admin`; that user must be logged in.
 3. `& C:\spe\spe.ps1 install <installer>`, then `up`, then `doctor`, which prints the version. Check its `+g<sha>` against the commit.
 
-Drive features that need no provider: vocabulary, settings pages, search, appearance.
+Start one instance at a time: `up` takes any Speecher that appears while it waits for its own. Drive features that need no provider: vocabulary, settings pages, search, appearance.
 
 ### CI routes
 
@@ -97,7 +97,7 @@ Capture the action, the resulting state and the side effect in settings or the t
 
 ## Cleanup
 
-`$S down` (or `spe.ps1 down`) stops the process group recorded at `up`, copies the log to evidence and removes the instance's data. Run it after failed attempts too.
+`$S down` (or `spe.ps1 down`) stops what `up` recorded and removes the instance's data. `$S down` copies the log to evidence first; on Windows, copy what you need yourself. Run it after failed attempts too.
 
 ## Known traps
 

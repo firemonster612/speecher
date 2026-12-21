@@ -120,6 +120,7 @@ private slots:
         const QJsonObject body = server.jsonBody(0);
         QCOMPARE(body.value(QStringLiteral("output_config")).toObject().value(QStringLiteral("effort")).toString(),
                  effort);
+        QCOMPARE(body.contains(QStringLiteral("output_config")), !effort.isEmpty());
         QCOMPARE(body.contains(QStringLiteral("thinking")), thinking);
     }
 

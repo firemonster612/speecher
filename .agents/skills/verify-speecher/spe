@@ -149,7 +149,8 @@ up)
   [[ -z "$MAC" && -z "${SPE_DESKTOP:-}" ]] && launch=(dbus-run-session --)
   if [[ -n "$MAC" ]]; then
     # macOS has no setsid(1); perl's setsid gives the same single process group.
-    perl -e 'use POSIX; POSIX::setsid(); exec @ARGV' "$BIN" "$@" > "$RUN/app.out" 2>&1 < /dev/null &
+    # System Integrity Protection drops DYLD_* on the way into perl, so it sets it.
+    perl -e 'use POSIX; POSIX::setsid(); $ENV{DYLD_FRAMEWORK_PATH} = shift; exec @ARGV' "$QT/lib" "$BIN" "$@" > "$RUN/app.out" 2>&1 < /dev/null &
   else
     setsid "${launch[@]}" "$BIN" "$@" > "$RUN/app.out" 2>&1 < /dev/null &
   fi

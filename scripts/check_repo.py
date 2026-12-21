@@ -197,7 +197,7 @@ def dead_files(root):
         path = Path(rel)
         if path.suffix in (".h", ".hpp"):
             # Its own source doesn't count; QML may be what uses a QML_ELEMENT.
-            own = {str(path.with_suffix(ext)) for ext in CPP_EXTS}
+            own = {path.with_suffix(ext).as_posix() for ext in CPP_EXTS}
             dead = "QML_ELEMENT" not in code[rel] and not includers[path.name] - own
         elif path.suffix == ".qml":
             dead = rel.startswith(QML) and not words[path.stem] - {rel}

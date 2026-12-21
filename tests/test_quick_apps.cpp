@@ -112,19 +112,29 @@ private slots:
 
     // Cancelled while the other app's window settles, the capture neither
     // fails later nor captures early for one started since.
+    void cancellingWhileTheWindowSettlesEndsThatCapture_data()
+    {
+        QTest::addColumn<bool>("startsAnother");
+        QTest::newRow("cancelled for good") << false;
+        QTest::newRow("another started since") << true;
+    }
+
     void cancellingWhileTheWindowSettlesEndsThatCapture()
     {
+        QFETCH(bool, startsAnother);
         Capture fixture({.tickMs = 5, .waitTicks = 1000, .settleMs = 50});
         fixture.inFront = false;
         QSignalSpy failed(&fixture.capture, &AppCapture::failed);
         fixture.capture.start(0);
         QTest::qWait(25);
         fixture.capture.cancel();
-        fixture.capture.start(1000);
+        if (startsAnother) {
+            fixture.capture.start(1000);
+        }
         QTest::qWait(100);
         QCOMPARE(fixture.provider.captureCalls, 0);
         QCOMPARE(failed.count(), 0);
-        QVERIFY(fixture.capture.waiting());
+        QCOMPARE(fixture.capture.waiting(), startsAnother);
     }
 
     void customTypeRecordsAndEditsUseTheirIds()
