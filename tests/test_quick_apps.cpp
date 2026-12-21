@@ -91,7 +91,8 @@ private slots:
         QCOMPARE(fixture.provider.captureCalls, 0);
     }
 
-    // A capture the provider answers after a cancel answers nothing.
+    // A capture the provider answers after a cancel answers nothing, not even
+    // one started since.
     void aCancelledCaptureAnswersNothing()
     {
         Capture fixture;
@@ -102,8 +103,10 @@ private slots:
         QTRY_COMPARE(fixture.provider.captureCalls, 1);
         fixture.capture.cancel();
         QVERIFY(!fixture.capture.waiting());
+        fixture.capture.start(1000);
         fixture.provider.answerCapture();
         QVERIFY(fixture.captured.isEmpty());
+        QVERIFY(fixture.capture.waiting());
         QCOMPARE(failed.count(), 0);
     }
 

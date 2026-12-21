@@ -61,7 +61,6 @@ void registerProviders(ProviderRegistry &registry, SecretStore *secrets, [[maybe
         [localModels, worker = std::make_shared<LocalSpeechWorker>()](QObject *parent) {
             return new LocalSpeechTranscriber(*localModels, worker, parent);
         });
-#else
 #endif
     registry.registerRefinementProvider(
         {providerKey(ProviderId::OpenAi), QStringLiteral("ChatGPT"), true},

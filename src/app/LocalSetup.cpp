@@ -494,7 +494,6 @@ void LocalSetup::runSpeedTest([[maybe_unused]] const QString &modelId)
     m_speedTestErrors.remove(modelId);
     emit changed();
     local->runSpeedTest(modelId, m_speedTestRunsOn);
-#else
 #endif
 }
 

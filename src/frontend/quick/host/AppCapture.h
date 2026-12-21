@@ -70,6 +70,8 @@ private:
     QTimer m_settle;
     bool m_waiting = false;
     int m_countdown = 0;
+    // Moves on with each start, so an answer asked for before it is dropped.
+    quint64 m_generation = 0;
 };
 
 } // namespace speecher

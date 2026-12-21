@@ -120,6 +120,9 @@ w.writeframes(bytes(32000)); w.close()' "$RUN/mic.wav"
 # Checks the whole group: the app can outlive the dbus-run-session leader.
 running() { [[ -f "$RUN/pgid" ]] && kill -0 -- "-$(cat "$RUN/pgid")" 2>/dev/null; }
 
+# Whether the daemon answers. `status` can't tell: it prints idle when none runs.
+answers() { [[ "$("$BIN" history --json --limit 1 2> /dev/null)" == "["* ]]; }
+
 case "${1:-}" in
 build)
   extra=()
@@ -153,7 +156,7 @@ up)
   # grab is saved: a `settings` sent before that first show gets no grab.
   window=1; [[ " $* " == *" --daemon "* ]] && window=0
   for _ in $(seq 150); do
-    if "$BIN" status > /dev/null 2>&1 && { (( ! window )) || [[ -s "$RUN/main.png" ]]; }; then
+    if answers && { (( ! window )) || [[ -s "$RUN/main.png" ]]; }; then
       echo "spe-$NAME ready ($RUN)"; exit 0
     fi
     running || break
@@ -165,6 +168,7 @@ up)
 doctor)
   running || { echo "FAIL: spe-$NAME is not running" >&2; exit 1; }
   instance_env
+  answers || { echo "FAIL: spe-$NAME runs but does not answer; see $LOG" >&2; exit 1; }
   "$BIN" --version
   printf 'state: '; "$BIN" status
   "$BIN" providers | grep -Eq '^Speech .*e2e-stub .* Yes *$' \

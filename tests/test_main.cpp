@@ -34,11 +34,11 @@ int main(int argc, char **argv)
 #ifdef SPEECHER_WITH_WAYLAND
     // Exercise the background Wayland clipboard path without Qt's offscreen
     // clipboard taking precedence over the command-line clipboard helpers.
-    if (argc > 2 && QByteArray(argv[1]) == "--t4-wayland") {
-        return testSuites().value(argv[2])(argc - 2, argv + 2);
-    }
+    const bool background = argc > 2 && QByteArray(argv[1]) == "--t4-wayland";
+#else
+    const bool background = false;
 #endif
-    const QByteArray suite = argc > 2 && QByteArray(argv[1]) == "--suite" ? argv[2] : "";
+    const QByteArray suite = argc > 2 && (background || QByteArray(argv[1]) == "--suite") ? argv[2] : "";
     const auto run = testSuites().value(suite);
     if (!run) {
         qCritical() << "Usage: speecher_tests --suite <name> [QTest arguments]. Suites:" << testSuites().keys();
@@ -47,6 +47,9 @@ int main(int argc, char **argv)
     argv[2] = argv[0];
     argc -= 2;
     argv += 2;
+    if (background) {
+        return run(argc, argv);
+    }
     // Default settings list Quick cleanup as a backup; no suite downloads it
     // from GitHub unless it asks to.
     qputenv("SPEECHER_TEST_NO_QUICK_CLEANUP_DOWNLOAD", "1");

@@ -77,6 +77,7 @@ ClaudeVoiceClient::ClaudeVoiceClient(QObject *parent, int connectionTimeoutMs)
     });
     connect(&m_socket, &QWebSocket::disconnected, this, [this] {
         m_connectionTimer.stop();
+        m_stopTimer.stop();
         m_keepAliveTimer.stop();
         clearPendingAudio();
         qInfo() << "claude websocket disconnected closeCode=" << m_socket.closeCode();
@@ -185,6 +186,7 @@ void ClaudeVoiceClient::cancel()
     m_state = State::Ended;
     clearPendingAudio();
     m_connectionTimer.stop();
+    m_stopTimer.stop();
     m_keepAliveTimer.stop();
     m_socket.abort();
 #endif
@@ -252,6 +254,7 @@ void ClaudeVoiceClient::fail(const QString &message, bool retryable, SpeechPhase
     }
     m_state = State::Ended;
     m_connectionTimer.stop();
+    m_stopTimer.stop();
     m_keepAliveTimer.stop();
     clearPendingAudio();
     emit failed(message, retryable, phase, kind);

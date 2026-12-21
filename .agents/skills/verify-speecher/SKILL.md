@@ -38,7 +38,7 @@ $S up             # instance "verify", main window open offscreen; --daemon open
 $S doctor         # check the build, state and stub before driving
 ```
 
-`up` prints `spe-verify ready` once `speecher status` answers and, without `--daemon`, the main window has painted. It fails after 30 s and names the logs. It wipes `/tmp/spe-<name>` first, so every launch starts from the baseline.
+`up` prints `spe-verify ready` once the daemon answers and, without `--daemon`, the main window has painted. It fails after 30 s and names the logs. It wipes `/tmp/spe-<name>` first, so every launch starts from the baseline.
 
 - The instance gets a throwaway `HOME`, or it would read your own `~/.claude` and `~/.codex` sign-ins.
 - `SPE_INI` adds seed settings: `SPE_INI=$'[ui]\ntheme=dark' $S up`. Keys are in `src/core/settings/SettingsKeys.h`.
@@ -101,6 +101,7 @@ Capture the action, the resulting state and the side effect in settings or the t
 
 ## Known traps
 
+- **`speecher status` prints `idle` when nothing runs.** Use `doctor` to tell whether the instance is up.
 - **The app outlives `dbus-run-session`.** `spe down` kills the whole group; killing the wrapper by hand leaves the daemon running.
 - **A window command with no display aborts silently** with exit 134. `$S cli` sets offscreen; set `QT_QPA_PLATFORM` if you call the binary directly.
 - **macOS dev builds use the install rpath**, so they need `DYLD_FRAMEWORK_PATH`, which `spe` sets. A dyld crash leaves a system dialog over the next run; click Ignore.

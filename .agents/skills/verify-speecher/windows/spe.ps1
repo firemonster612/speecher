@@ -58,7 +58,8 @@ switch ($args[0]) {
         for ($i = 0; $i -lt 60; $i++) {
             Start-Sleep 1
             $new = @(Get-AppPids | Where-Object { $_ -notin $before })
-            if ($new -and (Invoke-AsUser "`"$App\speecher.com`" status") -match '^idle|^listening') {
+            # Not status, which prints idle when no Speecher runs.
+            if ($new -and (Invoke-AsUser "`"$App\speecher.com`" history --json --limit 1") -match '^\[') {
                 Set-Content "$Run\pids" ($new -join ' ')
                 "spe-$Name ready (pid $($new -join ' '))"; exit 0
             }

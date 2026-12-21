@@ -50,11 +50,14 @@ public:
         return updater.m_restartServer;
     }
 
-    static void passHandshakeDeadline(AppImageUpdater &updater)
+    // Brings the deadline forward and waits it out; one already called off
+    // stays so.
+    static bool passHandshakeDeadline(AppImageUpdater &updater)
     {
         if (updater.m_restartHandshake.isActive()) {
-            updater.abandonRestart();
+            updater.m_restartHandshake.start(0);
         }
+        return QTest::qWaitFor([&updater] { return !updater.m_restartHandshake.isActive(); }, 1000);
     }
 
     static QProcessEnvironment restartEnvironment(const QStringList &arguments,
@@ -847,8 +850,6 @@ private slots:
         QCOMPARE(updater.restartCount, 0);
     }
 
-#ifndef Q_OS_MACOS
-#endif
 
 #ifdef Q_OS_LINUX
     void restartPreservesAppImageExtractAndRunMode()
@@ -917,7 +918,7 @@ private slots:
         replacement.connectToServer(server->fullServerName());
         QTRY_VERIFY(server->findChild<QLocalSocket *>());
 
-        AppImageUpdaterTestAccess::passHandshakeDeadline(updater);
+        QVERIFY(AppImageUpdaterTestAccess::passHandshakeDeadline(updater));
 
         QVERIFY(server);
         QCOMPARE(AppImageUpdaterTestAccess::restartServer(updater), server.data());
@@ -938,7 +939,7 @@ private slots:
         AppImageUpdater updater(&context.settings);
         AppImageUpdaterTestAccess::restartAppImage(updater);
 
-        AppImageUpdaterTestAccess::passHandshakeDeadline(updater);
+        QVERIFY(AppImageUpdaterTestAccess::passHandshakeDeadline(updater));
 
         QVERIFY(!AppImageUpdaterTestAccess::restartServer(updater));
         QCOMPARE(updater.state(), UpdateController::State::ReadyToRestart);

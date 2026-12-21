@@ -24,8 +24,6 @@
 #endif
 
 #include <QApplication>
-#ifdef Q_OS_WIN
-#endif
 #include <QDir>
 #include <QEventLoop>
 #include <QIcon>

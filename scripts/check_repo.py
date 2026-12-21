@@ -162,10 +162,9 @@ def unstoppable_timers(root):
     for rel, text in files(root, "src", CPP_EXTS):
         code = strip_comments(text)
         for m in SINGLE_SHOT.finditer(code):
-            delay, *rest = arguments(code, m.end())
-            context = next(arg for arg in rest if not arg.startswith("Qt::"))
-            if delay != "0" and (context == "this" or context.startswith("[")):
-                yield rel, code.count("\n", 0, m.start()) + 1, f"singleShot({delay}, {context.split('(')[0]}"
+            delay, *rest = [arg for arg in arguments(code, m.end()) if not arg.startswith("Qt::")]
+            if delay != "0" and (len(rest) == 1 or rest[0] == "this"):
+                yield rel, code.count("\n", 0, m.start()) + 1, f"singleShot({delay}, ...) on {'this' if len(rest) > 1 else 'nothing'}"
 
 
 MAX_LINES = {"src": 1000, "tests": 1500, "android": 1000, "cmake": 300, "scripts": 500}
@@ -181,7 +180,10 @@ def file_size(root):
 
 def dead_files(root):
     """Sources no target builds, headers nothing includes, QML components nothing names."""
-    build = "".join(text for _, text in files(root, "cmake", {".cmake"}))
+    build = "".join(re.sub(r"#[^\n]*", "", text) for _, text in files(root, "cmake", {".cmake"}))
+    built = set(re.findall(r"(?:src|tests)/[\w/.-]+", build.replace("${SPEECHER_QUICK_DIR}", "src/frontend/quick")))
+    suites = " ".join(re.findall(r"\((?:APPEND )?SPEECHER_TEST_SUITES\s([^)]*)\)", build)).split()
+    built |= {f"tests/test_{suite}.cpp" for suite in suites}
     code = {rel: text for top in ("src", "tests") for rel, text in files(root, top, CPP_EXTS | QML_EXTS)}
     included = {(rel, Path(m[1]).name) for rel, text in code.items() for m in map(INCLUDE.match, text.split("\n")) if m}
     includers = defaultdict(set)
@@ -198,8 +200,7 @@ def dead_files(root):
         elif path.suffix == ".qml":
             dead = rel.startswith(QML) and not words[path.stem] - {rel}
         elif path.suffix in CPP_EXTS:
-            # A suite is listed as <name> for tests/test_<name>.cpp.
-            dead = not re.search(rf"\b(?:{path.stem}|{path.stem.removeprefix('test_')})\b", build)
+            dead = rel not in built
         else:
             continue
         if dead:
@@ -334,8 +335,10 @@ CASES = [
     ("no-unstoppable-timer", {"src/core/Core.cpp": "void f() { QTimer::singleShot(5, this, [] {}); }\n"}, None),
     ("no-unstoppable-timer", {"src/core/Core.cpp": "void f() { QTimer::singleShot(ms(a, b),\n Qt::PreciseTimer, this, g); }\n"}, None),
     ("no-unstoppable-timer", {"src/core/Core.cpp": "void f() { QTimer::singleShot(5, [] {}); }\n"}, None),
+    ("no-unstoppable-timer", {"src/core/Core.cpp": "void f() { QTimer::singleShot(5, doWork); }\n"}, None),
     ("file-size", {"src/core/Core.cpp": "\n" * 1001}, None),
     ("dead-files", {"src/core/Unbuilt.cpp": ""}, None),
+    ("dead-files", {"src/core/Targets.cpp": ""}, None),
     ("dead-files", {"tests/test_unbuilt.cpp": ""}, None),
     ("dead-files", {"src/core/Unused.h": ""}, None),
     ("dead-files", {f"{QML}/Speecher/App/Unused.qml": "Item {}\n"}, None),
@@ -352,7 +355,8 @@ CASES = [
 
 # Everything here is allowed; the clean fixture must pass with it.
 CLEAN = {
-    "cmake/Targets.cmake": "add_library(all src/core/A.cpp src/core/Core.cpp src/output/Covered.cpp tests/Keyring.cpp)\n",
+    "cmake/Targets.cmake": "# src/core/Unbuilt.cpp\nset(SPEECHER_TEST_SUITES built)\nadd_library(Targets src/app/A.cpp src/core/A.cpp src/output/A.cpp tests/A.cpp "
+                             "src/core/Core.cpp src/output/Covered.cpp tests/Keyring.cpp)\n",
     f"{QML}/names.js": "// A Badge ClientWindow Ease EaseColor Page\n",
     f"{CONTROLS}/icons.js": 'var codes = {\n    "check": 0xe06c,\n};\n',
     f"{CONTROLS}/brands.js": 'var paths = {\n    openai: ["M0"],\n};\n',
@@ -365,6 +369,7 @@ CLEAN = {
     "src/core/Core.cpp": '#include "core/Other.h"\n#include <QTimer>\n// never QThread::msleep\n'
                          'void f() { QTimer::singleShot(0, this, g); QTimer::singleShot(5, reply, [this] {}); }\n',
     "src/output/Covered.cpp": "int original;\n",
+    "tests/test_built.cpp": "",
     "tests/Keyring.cpp": "SecretStore::setKeyringBackend(&fake);\n",
 }
 

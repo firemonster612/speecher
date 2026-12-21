@@ -74,6 +74,8 @@ AppImageUpdater::AppImageUpdater(SettingsStore *settings,
                       parent)
 {
     m_appImagePath = currentAppImagePath();
+    m_restartHandshake.setSingleShot(true);
+    connect(&m_restartHandshake, &QTimer::timeout, this, &AppImageUpdater::abandonRestart);
 }
 
 // Read fresh rather than kept from construction: the setup assistant can move

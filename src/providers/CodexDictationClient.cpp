@@ -16,7 +16,8 @@
 
 namespace speecher {
 
-CodexDictationClient::CodexDictationClient(QObject *parent, int closeTimeoutMs, int keepAliveMs)
+CodexDictationClient::CodexDictationClient(QObject *parent, [[maybe_unused]] int closeTimeoutMs,
+                                           [[maybe_unused]] int keepAliveMs)
     : QObject(parent)
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
@@ -58,6 +59,7 @@ CodexDictationClient::CodexDictationClient(QObject *parent, int closeTimeoutMs, 
     connect(&m_socket, &QWebSocket::textMessageReceived,
             this, &CodexDictationClient::handleTextMessage);
     connect(&m_socket, &QWebSocket::disconnected, this, [this] {
+        m_connectionTimer.stop();
         if (m_state == State::Streaming) {
             m_state = State::Ended;
             releaseFinals(true);
@@ -244,6 +246,7 @@ void CodexDictationClient::cancel()
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
     m_state = State::Ended;
+    m_connectionTimer.stop();
     m_closeTimer.stop();
     m_keepAliveTimer.stop();
     m_pendingAudio.clear();
@@ -270,6 +273,7 @@ void CodexDictationClient::handleTextMessage([[maybe_unused]] const QString &mes
     const QString type = event.value(QStringLiteral("type")).toString();
     if (type == QStringLiteral("session.started")) {
         if (!awaitingConnection(m_state)) return;
+        m_connectionTimer.stop();
         if (m_state == State::Connecting) m_state = State::Streaming;
         m_keepAliveTimer.start();
         flushPendingAudio();

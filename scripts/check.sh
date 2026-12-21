@@ -13,6 +13,7 @@ step() { printf '\n== %s\n' "$*"; }
 
 step "repo lints"
 python3 scripts/check_repo.py
+python3 scripts/check_repo.py --self-test > /dev/null || python3 scripts/check_repo.py --self-test
 
 step "configure and build $build"
 args=(-DSPEECHER_BUILD_TESTS=ON -DSPEECHER_STRICT_WARNINGS=ON)
@@ -27,7 +28,7 @@ QT_QPA_PLATFORM=offscreen ctest --test-dir "$build" --parallel "$(getconf _NPROC
 
 step "formal models"
 if command -v java > /dev/null; then
-  ./formal/verify.sh
+  ./formal/verify.sh --mutation-check
 elif [[ ${CHECK_REQUIRE_FORMAL-} == 1 ]]; then
   echo "java is required for ./formal/verify.sh (CHECK_REQUIRE_FORMAL=1)" >&2
   exit 1

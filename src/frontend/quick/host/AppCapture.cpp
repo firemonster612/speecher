@@ -24,6 +24,7 @@ AppCapture::AppCapture(TargetProvider *provider, std::function<bool()> busy, std
 
 void AppCapture::start(int seconds)
 {
+    ++m_generation;
     m_settle.stop();
     m_countdown = std::max(0, seconds);
     m_waiting = true;
@@ -66,8 +67,8 @@ void AppCapture::captureFront()
         emit failed();
         return;
     }
-    m_provider->capture(this, [this](const Target &target) {
-        if (!m_waiting) {
+    m_provider->capture(this, [this, generation = m_generation](const Target &target) {
+        if (!m_waiting || generation != m_generation) {
             return;
         }
         finish();
