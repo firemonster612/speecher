@@ -94,7 +94,6 @@ fun Settings(
             val isSignedIn = provider in signedIn
             val ended = isSignedIn && provider in sessionEnded
             ListItem(
-                headlineContent = { Text(provider.label) },
                 supportingContent = {
                     Text(
                         when {
@@ -112,7 +111,9 @@ fun Settings(
                     }
                 },
                 colors = rowColors(),
-            )
+            ) {
+                Text(provider.label)
+            }
         }
         signingIn?.let { PasteCode(it, onPasteCode, Modifier.padding(horizontal = 16.dp)) }
 
@@ -173,21 +174,23 @@ fun Settings(
 
         Section("App")
         ListItem(
-            headlineContent = { Text("Setup assistant") },
             supportingContent = { Text("Go through the first-run steps again.") },
             trailingContent = { Chevron() },
             modifier = Modifier.clickable(onClick = onRunSetup),
             colors = rowColors(),
-        )
+        ) {
+            Text("Setup assistant")
+        }
         ListItem(
-            headlineContent = { Text("Import from computer") },
             supportingContent = {
                 Text("Scan the code Speecher shows under General on your computer.")
             },
             trailingContent = { Chevron() },
             modifier = Modifier.clickable(onClick = onImportFromComputer),
             colors = rowColors(),
-        )
+        ) {
+            Text("Import from computer")
+        }
 
         UpdatesSection(settings, onChange, updateState, onCheckForUpdates, onOpenWhatsNew)
     }
@@ -282,12 +285,13 @@ private fun panelSummary(settings: SpeecherSettings): String =
 @Composable
 private fun PageRow(page: SettingsPage, summary: String, onOpen: (SettingsPage) -> Unit) {
     ListItem(
-        headlineContent = { Text(page.title) },
         supportingContent = { Text(summary) },
         trailingContent = { Chevron() },
         modifier = Modifier.clickable { onOpen(page) },
         colors = rowColors(),
-    )
+    ) {
+        Text(page.title)
+    }
 }
 
 @Composable
@@ -302,30 +306,33 @@ private fun RefinementContextSettings(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     ListItem(
-        headlineContent = { Text("Text around the cursor") },
         supportingContent = { Text("Sends the field's placeholder and the text near the cursor.") },
         trailingContent = {
             Switch(settings.useTargetContext, { onChange(settings.copy(useTargetContext = it)) })
         },
         colors = rowColors(),
-    )
+    ) {
+        Text("Text around the cursor")
+    }
     if (!settings.useTargetContext) return
     ListItem(
-        headlineContent = { Text("Screen text") },
         supportingContent = { Text("Sends the visible text of the app you're dictating into.") },
         trailingContent = {
             Switch(settings.includeScreenText, { onChange(settings.copy(includeScreenText = it)) })
         },
         colors = rowColors(),
-    )
+    ) {
+        Text("Screen text")
+    }
     ListItem(
-        headlineContent = { Text("Screenshot") },
         supportingContent = { Text("Sends a picture of that app. Needs a vision model.") },
         trailingContent = {
             Switch(settings.includeScreenshot, { onChange(settings.copy(includeScreenshot = it)) })
         },
         colors = rowColors(),
-    )
+    ) {
+        Text("Screenshot")
+    }
 }
 
 @Composable
@@ -344,21 +351,23 @@ private fun DictationPanelSettings(
 
     Section("Dictation button")
     ListItem(
-        headlineContent = { Text("Dock on the keyboard's mic key") },
         supportingContent = { Text("Dragging the button moves it until the keyboard closes.") },
         trailingContent = {
             Switch(settings.chipDockOnMic, { onChange(settings.copy(chipDockOnMic = it)) })
         },
         colors = rowColors(),
-    )
+    ) {
+        Text("Dock on the keyboard's mic key")
+    }
     if (!settings.chipDockOnMic) {
         ListItem(
-            headlineContent = { Text("Button position") },
             supportingContent = { Text(if (settings.chipOffsetX == null) "Default" else "Saved") },
             trailingContent = { Chevron() },
             modifier = Modifier.clickable(onClick = onSetChipPosition),
             colors = rowColors(),
-        )
+        ) {
+            Text("Button position")
+        }
     }
 
     Section("While dictating")

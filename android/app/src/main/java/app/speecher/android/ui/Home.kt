@@ -89,7 +89,6 @@ fun Home(
             WhatsNewCard(whatsNewVersion, onOpenWhatsNew, onDismissWhatsNew)
         }
         ListItem(
-            headlineContent = { Text("Settings") },
             supportingContent = {
                 val transcribing =
                     "Transcribing with " +
@@ -107,24 +106,26 @@ fun Home(
             },
             trailingContent = { Chevron() },
             modifier = Modifier.clickable(onClick = onOpenSettings),
-        )
+        ) {
+            Text("Settings")
+        }
         ListItem(
-            headlineContent = { Text("Insights") },
             supportingContent = {
                 Text(if (settings.insightsEnabled) "Words, dictations and speaking pace" else "Off")
             },
             trailingContent = { Chevron() },
             modifier = Modifier.clickable(onClick = onOpenInsights),
-        )
+        ) {
+            Text("Insights")
+        }
         if (latest != null) {
             Section("Latest transcript")
             ListItem(
-                headlineContent = {
-                    Text(latest.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                },
                 supportingContent = { Text(latestTranscriptSummary(latest)) },
                 trailingContent = { CopyTranscriptButton(latest.text) },
-            )
+            ) {
+                Text(latest.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
         }
         Section("Status")
         AccountRow(status, onOpenSetup, onSignIn)
@@ -195,7 +196,6 @@ private fun AccountRow(
 private fun StatusRow(title: String, value: String, done: Boolean, onClick: (() -> Unit)?) {
     val colors = MaterialTheme.colorScheme
     ListItem(
-        headlineContent = { Text(title) },
         supportingContent = { Text(value) },
         leadingContent = {
             Icon(
@@ -206,7 +206,9 @@ private fun StatusRow(title: String, value: String, done: Boolean, onClick: (() 
         },
         trailingContent = onClick?.let { { Chevron() } },
         modifier = if (onClick == null) Modifier else Modifier.clickable(onClick = onClick),
-    )
+    ) {
+        Text(title)
+    }
 }
 
 /** An update on offer, on its way in, or refused, with what can be done about it. */

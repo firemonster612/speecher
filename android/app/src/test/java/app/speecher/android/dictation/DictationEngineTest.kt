@@ -181,12 +181,10 @@ class DictationEngineTest {
                     speak(SpeechEvent.Failed(ProviderFailureKind.Authentication, "HTTP 401"))
                 },
                 // No sign-in.
-                failure(
-                    {
-                        connectFailure =
-                            ProviderFailure(ProviderFailureKind.Unavailable, "Not signed in")
-                    },
-                ),
+                failure({
+                    connectFailure =
+                        ProviderFailure(ProviderFailureKind.Unavailable, "Not signed in")
+                }),
                 failure({ connectFailure = CannotListen(language) }),
                 // Not as the provider's failure.
                 failure({ microphoneFailure = IllegalStateException("Microphone unavailable") }),

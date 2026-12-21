@@ -269,7 +269,7 @@ private class LoopbackListener(port: Int) : AutoCloseable {
         }
         // Some network stacks have no IPv6; the browser then uses 127.0.0.1. Another app holding
         // ::1 could only stall the sign-in: its code is useless without this attempt's verifier.
-        runCatching { listen(InetAddress.getByName("::1"), port) }
+        val _ = runCatching { listen(InetAddress.getByName("::1"), port) }
     }
 
     val isOpen: Boolean

@@ -7,28 +7,35 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.editableText
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import app.speecher.android.KEY_NEEDS_LOCAL_NETWORK
 import app.speecher.android.auth.ApiKey
@@ -42,6 +49,7 @@ import app.speecher.android.sharedHttp
 import app.speecher.protocol.EndpointCheck
 import app.speecher.protocol.checkSpeechEndpoint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -138,7 +146,6 @@ private fun EndpointField(
     description: String,
     value: String,
     keyboard: KeyboardType,
-    secret: Boolean = false,
     onValueChange: (String) -> Unit,
 ) {
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -148,8 +155,6 @@ private fun EndpointField(
             onValueChange,
             Modifier.fillMaxWidth(),
             singleLine = true,
-            visualTransformation =
-                if (secret) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = keyboard),
         )
     }
@@ -174,15 +179,27 @@ internal fun ApiKeyField(slot: ApiKey, key: String, onKeyChange: (String) -> Uni
     val context = LocalContext.current
     val store = remember(context) { TokenStore(context) }
     var saveFailed by remember { mutableStateOf(false) }
-    EndpointField(
-        "API key",
-        "Optional. Stored encrypted on this phone.",
-        key,
-        KeyboardType.Password,
-        secret = true,
-    ) {
-        saveFailed = runCatching { store.saveApiKey(slot, it) }.isFailure
-        onKeyChange(it)
+    // Not rememberTextFieldState, which would put the key in the saved instance state.
+    val field = remember { TextFieldState(key) }
+    val keyChanged by rememberUpdatedState(onKeyChange)
+    LaunchedEffect(field, slot) {
+        snapshotFlow { field.text.toString() }
+            .drop(1)
+            .collect {
+                saveFailed = runCatching { store.saveApiKey(slot, it) }.isFailure
+                keyChanged(it)
+            }
+    }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        FieldHeading("API key", "Optional. Stored encrypted on this phone.")
+        OutlinedSecureTextField(
+            field,
+            // The field itself hands accessibility services the key; they get what it shows.
+            Modifier.fillMaxWidth().semantics {
+                editableText = AnnotatedString("•".repeat(field.text.length))
+            },
+            textObfuscationMode = TextObfuscationMode.Hidden,
+        )
     }
     if (saveFailed) {
         Text(
@@ -233,9 +250,10 @@ internal fun ModelField(model: String, models: List<String>, onModelChange: (Str
 @Composable
 internal fun ConnectionTest(verdict: String, onTest: () -> Unit) {
     ListItem(
-        headlineContent = { Text("Connection") },
         supportingContent = { Text(verdict) },
         trailingContent = { FilledTonalButton(onTest) { Text("Test connection") } },
         colors = rowColors(),
-    )
+    ) {
+        Text("Connection")
+    }
 }

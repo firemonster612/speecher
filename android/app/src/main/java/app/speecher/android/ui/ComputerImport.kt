@@ -294,11 +294,12 @@ private fun Group(
 @Composable
 private fun ChangeRow(headline: String, supporting: String, tag: String, tagColor: Color) {
     ListItem(
-        headlineContent = { Text(headline) },
         supportingContent = { Text(supporting, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         trailingContent = { Tag(tag, tagColor) },
         colors = rowColors(),
-    )
+    ) {
+        Text(headline)
+    }
 }
 
 private fun gets(n: Int) = if (n == 1) "1 gets" else "$n get"

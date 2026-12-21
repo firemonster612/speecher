@@ -73,7 +73,6 @@ fun Insights(
     )
     Section("Insights settings")
     ListItem(
-        headlineContent = { Text("Keep insights about your dictation") },
         supportingContent = {
             Text("Word counts, times and app names, never text or audio. Stays on this phone.")
         },
@@ -81,7 +80,9 @@ fun Insights(
             Switch(settings.insightsEnabled, { onChange(settings.copy(insightsEnabled = it)) })
         },
         colors = rowColors(),
-    )
+    ) {
+        Text("Keep insights about your dictation")
+    }
     ClearHistory(onClear, clearFailed)
 }
 
@@ -204,11 +205,12 @@ private fun Tile(tile: InsightTile, modifier: Modifier) {
 private fun ClearHistory(onClear: () -> Unit, failed: Boolean) {
     var confirming by rememberSaveable { mutableStateOf(false) }
     ListItem(
-        headlineContent = { Text("Clear insights history") },
         supportingContent = { Text("Delete every recorded dictation from this phone.") },
         modifier = Modifier.clickable { confirming = true },
         colors = rowColors(),
-    )
+    ) {
+        Text("Clear insights history")
+    }
     if (failed && !confirming) {
         Text(
             "Speecher couldn't delete the insights history. Try again.",
@@ -228,12 +230,10 @@ private fun ClearHistory(onClear: () -> Unit, failed: Boolean) {
     }
     Row(Modifier.padding(horizontal = 4.dp)) {
         TextButton({ confirming = false }) { Text("Cancel") }
-        TextButton(
-            {
-                confirming = false
-                onClear()
-            },
-        ) {
+        TextButton({
+            confirming = false
+            onClear()
+        }) {
             Text("Delete history")
         }
     }

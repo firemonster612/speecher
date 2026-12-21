@@ -47,10 +47,11 @@ private fun rememberMicrophoneTest(): MicrophoneTest {
 @Composable
 internal fun MicrophoneTestRow(test: MicrophoneTest = rememberMicrophoneTest()) {
     ListItem(
-        headlineContent = { Text("Test microphone") },
         supportingContent = { MicrophoneTestControls(test) },
         colors = rowColors(),
-    )
+    ) {
+        Text("Test microphone")
+    }
 }
 
 /** What the test is for, a level meter beside its button, and what it has found. */

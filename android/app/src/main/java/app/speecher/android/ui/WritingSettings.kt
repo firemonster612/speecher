@@ -20,7 +20,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -211,7 +210,6 @@ private fun RuleSwitches(
     @Composable
     fun RuleRow(id: String, label: String, enabled: Boolean, help: String = "") {
         ListItem(
-            headlineContent = { Text(label) },
             supportingContent = help.takeIf(String::isNotBlank)?.let { { Text(it) } },
             trailingContent = {
                 Switch(
@@ -221,7 +219,9 @@ private fun RuleSwitches(
                 )
             },
             colors = rowColors(),
-        )
+        ) {
+            Text(label)
+        }
     }
     // A blank custom prompt leaves the built-in rules in place, as dictationSystemPrompt does.
     val customPrompt =
@@ -256,7 +256,6 @@ internal fun YourRuleSettings(settings: SpeecherSettings, onChange: (SpeecherSet
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     rules.forEach { rule ->
         ListItem(
-            headlineContent = { Text(rule.name) },
             supportingContent = {
                 Text(
                     listOf(rule.instruction.trim(), ruleReach(settings, rule))
@@ -274,7 +273,9 @@ internal fun YourRuleSettings(settings: SpeecherSettings, onChange: (SpeecherSet
             },
             modifier = Modifier.clickable { editing = rule.id },
             colors = rowColors(),
-        )
+        ) {
+            Text(rule.name)
+        }
     }
     rules
         .firstOrNull { it.id == editing }
@@ -340,9 +341,10 @@ private fun RuleForm(
         maxLines = 6,
     )
     ListItem(
-        headlineContent = { Text("On in every profile") },
         trailingContent = { Switch(everyProfile, { everyProfile = it }) },
-    )
+    ) {
+        Text("On in every profile")
+    }
     SheetActions(nameFree(name, taken), close, confirm) {
         onSave(RefinementRule(rule.id, name.trim(), instruction.trim(), everyProfile))
         close()
@@ -392,7 +394,6 @@ internal fun CustomPromptSettings(
     onChange: (SpeecherSettings) -> Unit,
 ) {
     ListItem(
-        headlineContent = { Text("Custom system prompt") },
         supportingContent = {
             Text(
                 "Replaces the built-in dictation rules and cleanup levels with your own prompt. " +
@@ -406,7 +407,9 @@ internal fun CustomPromptSettings(
             )
         },
         colors = rowColors(),
-    )
+    ) {
+        Text("Custom system prompt")
+    }
     if (!settings.customSystemPromptEnabled) return
     OutlinedTextField(
         settings.customSystemPrompt.ifEmpty { builtInDictationSystemPrompt },
@@ -439,7 +442,7 @@ private fun PageIntro(text: String) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FormSheet(title: String, close: () -> Unit, form: @Composable ColumnScope.() -> Unit) {
-    ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(true)) {
+    ModalBottomSheet(close, sheetState = rememberFullSheetState()) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -522,10 +525,11 @@ private fun BuiltInRules(profiles: Map<WritingProfile, String>) {
     if (shown) {
         builtInRules.forEach { rule ->
             ListItem(
-                headlineContent = { Text(rule.match) },
                 supportingContent = { Text(ruleSummary(rule, profiles)) },
                 colors = rowColors(),
-            )
+            ) {
+                Text(rule.match)
+            }
         }
     }
 }
