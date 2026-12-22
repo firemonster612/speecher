@@ -23,12 +23,14 @@ public slots:
     void clear();
     void setPartial(const QString &partial);
     void commitFinal(const QString &finalText);
+    // Keeps the text's line breaks.
     void replaceFinals(const QString &text);
     // Text from here on comes from a new speech attempt, listening for
     // spokenLanguage: the text so far stays when the attempt sends its whole
     // transcript.
     void startAttempt(const QString &spokenLanguage);
-    // The current attempt's whole transcript, in place of what it sent before.
+    // The current attempt's whole transcript, in place of what it sent before,
+    // with its line breaks.
     void replaceAttemptFinals(const QString &attemptText);
 
 signals:

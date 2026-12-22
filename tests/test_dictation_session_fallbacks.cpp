@@ -538,6 +538,44 @@ private slots:
         QCOMPARE(entry.rawText, cleanup ? std::nullopt : std::optional<QString>(speechText));
     }
 
+    // Astra's one-pass cleanup is finished text, laid out in lines. A raw
+    // transcript's line breaks are only where the service cut it.
+    void onlyCleanedUpSpeechKeepsItsLineBreaks_data()
+    {
+        QTest::addColumn<bool>("cleanup");
+        QTest::addColumn<QString>("delivered");
+        QTest::newRow("cleaned up") << true << "To buy:\n- milk\n- eggs\n\nThanks.\n- bread";
+        QTest::newRow("raw") << false << "To buy: - milk - eggs Thanks. - bread";
+    }
+
+    void onlyCleanedUpSpeechKeepsItsLineBreaks()
+    {
+        QFETCH(bool, cleanup);
+        QFETCH(QString, delivered);
+        const QString astraId = QStringLiteral("chatgpt-astra");
+        const QString refinerId = QStringLiteral("openai");
+        ChainRig rig({astraId}, {cleanup ? refinerId : kNoRefinementProvider});
+        rig.settings.edit([&](AppSettings &draft) {
+            draft.refinement.services.choice(refinerId).model = QStringLiteral("gpt-6.3-astra");
+            return true;
+        });
+        auto *astra = rig.speech[astraId];
+        astra->onFinishInput = [astra] {
+            astra->emitAttemptText(astra->startCalls == 1 ? QStringLiteral("To buy:\n- milk\n- eggs\n\nThanks.")
+                                                          : QStringLiteral("- bread"));
+        };
+        rig.listen();
+        rig.session->pause();
+        QTRY_COMPARE(astra->stopCalls, 1);
+        rig.session->resume();
+        QCOMPARE(astra->startCalls, 2);
+        rig.audio.pushAudio(QByteArray(640, '\0'));
+        rig.session->stopListening();
+
+        QTRY_COMPARE(rig.delivery.calls, 1);
+        QCOMPARE(rig.delivery.lastText, delivered);
+    }
+
     // The session and fallbackProblem() decide a language skip the same way,
     // from the provider's own language list: Claude Voice can't listen for
     // Afrikaans, which ChatGPT Codex and a Custom Endpoint can.
