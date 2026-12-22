@@ -127,34 +127,38 @@ internal fun UpdatesSection(
         onChange(settings.copy(updateChannel = it))
     }
     ListItem(
-        headlineContent = { Text("Check for updates automatically") },
         trailingContent = {
             Switch(settings.autoCheckUpdates, { onChange(settings.copy(autoCheckUpdates = it)) })
         },
         colors = rowColors(),
-    )
+    ) {
+        Text("Check for updates automatically")
+    }
     if (settings.autoCheckUpdates) UpdateCheckRow(settings, onChange)
     val row = checkRow(updateState, settings.updateChannel)
     ListItem(
-        headlineContent = { Text("Check for updates") },
         supportingContent = { Text(row.help) },
         trailingContent = { TextButton(onCheckRow, enabled = row.enabled) { Text(row.caption) } },
         colors = rowColors(),
-    )
+    ) {
+        Text("Check for updates")
+    }
     ListItem(
-        headlineContent = { Text("Current version") },
         trailingContent = {
             Text(BuildConfig.VERSION_NAME, style = MaterialTheme.typography.bodyLarge)
         },
         colors = rowColors(),
-    )
+    ) {
+        Text("Current version")
+    }
     ListItem(
-        headlineContent = { Text("What's New") },
         supportingContent = { Text("Release notes for this version.") },
         trailingContent = { Chevron() },
         modifier = Modifier.clickable(onClick = onOpenWhatsNew),
         colors = rowColors(),
-    )
+    ) {
+        Text("What's New")
+    }
 }
 
 /** How often automatic checks run: a preset from the menu, or Custom… to enter any interval. */

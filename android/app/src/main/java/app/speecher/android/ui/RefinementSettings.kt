@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -58,13 +59,14 @@ internal fun RefinementSettings(
     onSignIn: (Provider) -> Unit,
 ) {
     ListItem(
-        headlineContent = { Text("Offer Insert refined") },
         supportingContent = { Text("Cleans up filler words and punctuation before inserting.") },
         trailingContent = {
             Switch(settings.refinementEnabled, { onChange(settings.copy(refinementEnabled = it)) })
         },
         colors = rowColors(),
-    )
+    ) {
+        Text("Offer Insert refined")
+    }
     if (!settings.refinementEnabled) return
     ProviderPicker("Provider", settings.refinementProvider.account, signedIn, onSignIn) {
         onChange(settings.copy(refinementProvider = it.cleanup))
@@ -109,7 +111,6 @@ internal fun RefinementSettings(
         }
     } else {
         ListItem(
-            headlineContent = { Text("Fast mode") },
             supportingContent = {
                 Text(
                     if (modelSupportsFastMode(choice.model))
@@ -121,7 +122,9 @@ internal fun RefinementSettings(
                 Switch(settings.claudeFastMode, { onChange(settings.copy(claudeFastMode = it)) })
             },
             colors = rowColors(),
-        )
+        ) {
+            Text("Fast mode")
+        }
     }
     DropdownRow(
         "Fallback profile",

@@ -25,7 +25,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -244,7 +243,7 @@ private fun DictationButtonSteps(onOpenAppInfo: () -> Unit, onOpenChipSettings: 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SignInStepsSheet(provider: Provider, onOpen: () -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(true)) {
+    ModalBottomSheet(onDismiss, sheetState = rememberFullSheetState()) {
         SignInSteps(provider, onOpen, onDismiss)
     }
 }

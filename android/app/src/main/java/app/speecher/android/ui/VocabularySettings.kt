@@ -34,7 +34,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -107,15 +106,15 @@ internal fun VocabularySettings(settings: SpeecherSettings, onChange: (SpeecherS
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     if (settings.vocabulary.isEmpty())
         ListItem(
-            headlineContent = { Text("No vocabulary terms") },
             supportingContent = {
                 Text("Add names and words the speech service should spell your way.")
             },
             colors = rowColors(),
-        )
+        ) {
+            Text("No vocabulary terms")
+        }
     settings.vocabulary.forEach { word ->
         ListItem(
-            headlineContent = { Text(word.term) },
             supportingContent = {
                 Column {
                     if (word.context.isNotEmpty())
@@ -161,7 +160,9 @@ internal fun VocabularySettings(settings: SpeecherSettings, onChange: (SpeecherS
             },
             modifier = Modifier.height(IntrinsicSize.Min).clickable { editing = word.term },
             colors = rowColors(),
-        )
+        ) {
+            Text(word.term)
+        }
     }
     var importError by rememberSaveable { mutableStateOf<String?>(null) }
     val resolver = LocalContext.current.contentResolver
@@ -193,12 +194,10 @@ internal fun VocabularySettings(settings: SpeecherSettings, onChange: (SpeecherS
     Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalButton({ editing = "" }) { Text("Add") }
         // Any type, as a CSV file often comes labelled as something else; the parser decides.
-        OutlinedButton(
-            {
-                importError = null
-                import.launch(arrayOf("*/*"))
-            },
-        ) {
+        OutlinedButton({
+            importError = null
+            import.launch(arrayOf("*/*"))
+        }) {
             Text("Import CSV…")
         }
     }
@@ -213,10 +212,11 @@ internal fun VocabularySettings(settings: SpeecherSettings, onChange: (SpeecherS
         }
     }
     ListItem(
-        headlineContent = { Text("Limit") },
         supportingContent = { Text(vocabularyLimit(settings)) },
         colors = rowColors(),
-    )
+    ) {
+        Text("Limit")
+    }
     editing?.let { term ->
         WordEditor(
             settings.vocabulary.firstOrNull { it.term == term } ?: VocabularyWord(""),
@@ -270,7 +270,7 @@ private fun IconSlot(icon: Int?, description: String, faint: Boolean = false) {
             Icon(
                 painterResource(icon),
                 contentDescription = description,
-                tint = if (faint) colors.disabledLeadingIconColor else colors.headlineColor,
+                tint = if (faint) colors.disabledLeadingContentColor else colors.contentColor,
             )
         }
     }
@@ -297,7 +297,7 @@ private fun WordEditor(
     var limited by rememberSaveable { mutableStateOf(word.profiles.isNotEmpty()) }
     var chosen by remember { mutableStateOf(word.profiles) }
     val duplicate = term.trim() != word.term && taken.any { sameTerm(it, term.trim()) }
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(true)) {
+    ModalBottomSheet(onDismiss, sheetState = rememberFullSheetState()) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),

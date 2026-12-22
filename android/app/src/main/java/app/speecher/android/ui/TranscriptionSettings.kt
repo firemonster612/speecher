@@ -65,16 +65,16 @@ internal fun TranscriptionSettings(
         )
     }
     ListItem(
-        headlineContent = { Text("Keep screen on") },
         supportingContent = { Text("Stops the screen turning off while you dictate.") },
         trailingContent = {
             Switch(settings.keepScreenOn, { onChange(settings.copy(keepScreenOn = it)) })
         },
         colors = rowColors(),
-    )
+    ) {
+        Text("Keep screen on")
+    }
     if (provider.hasBatchTranscription) {
         ListItem(
-            headlineContent = { Text("Extra transcription pass") },
             supportingContent = {
                 Text(
                     "Transcribes the whole recording again before inserting. More accurate, slower.",
@@ -87,7 +87,9 @@ internal fun TranscriptionSettings(
                 )
             },
             colors = rowColors(),
-        )
+        ) {
+            Text("Extra transcription pass")
+        }
     }
     if (provider == SpeechProvider.Endpoint) SpeechEndpointSettings(settings, onChange)
     Section("Microphone")

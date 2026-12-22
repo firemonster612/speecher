@@ -20,7 +20,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -94,21 +93,21 @@ internal fun ReplacementSettings(settings: SpeecherSettings, onChange: (Speecher
     )
     if (settings.replacements.isEmpty()) {
         ListItem(
-            headlineContent = { Text("No replacements or snippets") },
             supportingContent = {
                 Text("Add a spoken phrase and the exact text to put in its place.")
             },
             colors = rowColors(),
-        )
+        ) {
+            Text("No replacements or snippets")
+        }
     }
     settings.replacements.forEach { rule ->
         ListItem(
-            headlineContent = { Text(rule.phrase) },
             supportingContent = { Text(rule.text, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             trailingContent = {
-                IconButton(
-                    { onChange(settings.copy(replacements = settings.replacements - rule)) },
-                ) {
+                IconButton({
+                    onChange(settings.copy(replacements = settings.replacements - rule))
+                }) {
                     Icon(
                         painterResource(R.drawable.ic_close),
                         contentDescription = "Remove ${rule.phrase}",
@@ -117,7 +116,9 @@ internal fun ReplacementSettings(settings: SpeecherSettings, onChange: (Speecher
             },
             modifier = Modifier.clickable { editing = rule },
             colors = rowColors(),
-        )
+        ) {
+            Text(rule.phrase)
+        }
     }
     Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalButton({ editing = Replacement("", "") }) { Text("Add replacement") }
@@ -175,7 +176,7 @@ private fun ReplacementEditor(
     val normalized = normalizedPhrase(phrase)
     val duplicate =
         normalized.isNotEmpty() && others.any { normalizedPhrase(it.phrase) == normalized }
-    ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(true)) {
+    ModalBottomSheet(onDismiss, sheetState = rememberFullSheetState()) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),

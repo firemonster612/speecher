@@ -43,12 +43,6 @@ internal fun CorrectionSettings(
     val store = SettingsStore(LocalContext.current)
     val colors = rowColors()
     ListItem(
-        headlineContent = {
-            Text(
-                "Learn corrections",
-                color = if (chipEnabled) colors.headlineColor else colors.disabledHeadlineColor,
-            )
-        },
         supportingContent = {
             Column {
                 Text(
@@ -72,7 +66,12 @@ internal fun CorrectionSettings(
             )
         },
         colors = colors,
-    )
+    ) {
+        Text(
+            "Learn corrections",
+            color = if (chipEnabled) colors.contentColor else colors.disabledContentColor,
+        )
+    }
     Text(
         "Turn a correction off to stop using it.",
         Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -81,7 +80,6 @@ internal fun CorrectionSettings(
     )
     if (settings.learnedCorrections.isEmpty())
         ListItem(
-            headlineContent = { Text("No learned corrections yet") },
             supportingContent = {
                 Text(
                     "When you fix a dictated word the same way more than once, the correction " +
@@ -89,7 +87,9 @@ internal fun CorrectionSettings(
                 )
             },
             colors = colors,
-        )
+        ) {
+            Text("No learned corrections yet")
+        }
     val packages = LocalContext.current.packageManager
     settings.learnedCorrections.forEach { correction ->
         val app =
@@ -101,7 +101,6 @@ internal fun CorrectionSettings(
                     }
             }
         ListItem(
-            headlineContent = { Text(correction.corrected) },
             supportingContent = {
                 Column {
                     Text("Heard “${correction.original}” · $app")
@@ -123,13 +122,11 @@ internal fun CorrectionSettings(
                             }
                         },
                     )
-                    IconButton(
-                        {
-                            store.editCorrections { stored ->
-                                stored.filter { it.id != correction.id }
-                            }
-                        },
-                    ) {
+                    IconButton({
+                        store.editCorrections { stored ->
+                            stored.filter { it.id != correction.id }
+                        }
+                    }) {
                         Icon(
                             painterResource(R.drawable.ic_close),
                             contentDescription = "Remove ${correction.corrected}",
@@ -138,7 +135,9 @@ internal fun CorrectionSettings(
                 }
             },
             colors = colors,
-        )
+        ) {
+            Text(correction.corrected)
+        }
     }
     // The newest is first, so undoing the last correction learned removes the top one.
     OutlinedButton(

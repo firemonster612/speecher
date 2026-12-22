@@ -562,14 +562,12 @@ internal fun CopyTranscriptButton(text: String) {
         delay(COPIED_FEEDBACK_MILLIS)
         copied = false
     }
-    IconButton(
-        {
-            scope.launch {
-                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Transcript", text)))
-            }
-            copied = true
-        },
-    ) {
+    IconButton({
+        scope.launch {
+            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Transcript", text)))
+        }
+        copied = true
+    }) {
         Icon(
             painterResource(if (copied) R.drawable.ic_check else R.drawable.ic_copy),
             contentDescription = if (copied) "Copied" else "Copy transcript",
