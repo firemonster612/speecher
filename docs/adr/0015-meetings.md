@@ -95,4 +95,11 @@ notes, and titles taken from a calendar.
   which takes the memory of both.
 - NPUs are reached differently on each system and vendor, and transcribe.cpp
   uses none of them. They need an engine of their own behind the same
-  interface, on Linux, macOS and Windows.
+  interface, on Linux, macOS and Windows. AMD's on Linux comes first:
+  FastFlowLM's engine runs Parakeet v3, and Speecher hands the NPU the matrix
+  products of Nemotron 3 Diarization, with attention on the processor.
+  Automatic keeps diarization on a graphics card where there is one. Measured
+  on a Ryzen AI laptop at a call's pace, on battery and in power saver,
+  diarization and speech together on the NPU took about one processor core and
+  stayed within 0.8 s of the call, and under 0.3% of the speech went to
+  someone else than on the processor.

@@ -1,11 +1,14 @@
 #include "AmdNpu.h"
 
+#include "NpuLock.h"
+
 #include "npu_utils/npu_utils.hpp"
 
 #include "models/parakeet_tdt/parakeet_tdt_npu.hpp"
 
 #include <exception>
 #include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 
@@ -26,6 +29,7 @@ void say(const char *message, char *error, size_t errorSize)
 
 SpeecherNpu *speecher_npu_open(const char *modelDir, const char *kernelDir, char *error, size_t errorSize)
 {
+    const std::lock_guard lock(speecher::npu::npuLock());
     try {
         auto npu = std::make_unique<SpeecherNpu>();
         npu->engine = std::make_unique<parakeet_tdt_npu>(&npu->manager, modelDir, kernelDir);
@@ -43,6 +47,7 @@ SpeecherNpu *speecher_npu_open(const char *modelDir, const char *kernelDir, char
 int speecher_npu_transcribe(SpeecherNpu *npu, const float *pcm, size_t samples, int (*aborted)(void *context),
                             void (*text)(void *context, const char *utf8), void *context, char *error, size_t errorSize)
 {
+    const std::lock_guard lock(speecher::npu::npuLock());
     try {
         bool stopped = false;
         npu->engine->transcribe(
@@ -58,5 +63,6 @@ int speecher_npu_transcribe(SpeecherNpu *npu, const float *pcm, size_t samples, 
 
 void speecher_npu_close(SpeecherNpu *npu)
 {
+    const std::lock_guard lock(speecher::npu::npuLock());
     delete npu;
 }

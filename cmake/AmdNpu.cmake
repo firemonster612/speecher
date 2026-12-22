@@ -1,5 +1,5 @@
-# Speech on AMD Ryzen AI NPUs (XDNA 2): FastFlowLM's Parakeet engine and NPU
-# programs, on AMD's HRX runtime, which needs nothing installed beside the
+# Models on AMD Ryzen AI NPUs (XDNA 2): FastFlowLM's Parakeet engine, and
+# Nemotron 3 Diarization with its matrix program, on AMD's HRX runtime, which needs nothing installed beside the
 # kernel's own driver. All MIT or Apache 2.0. Only the files used are fetched, as
 # the whole repository is 700 MB.
 include(FetchContent)
@@ -24,9 +24,11 @@ set(flm_files
     "875bfc6508bfbdb8774ac32041e146d3263277fcf845206f214144a03275ee5c flm-dev-kit/FLM_DLL/include/npu_utils/npu_utils.hpp"
     "8dee6d2eb0c05223b119e66c6674ddd2e1e18d96a19d65077b86d1e932059988 flm-dev-kit/FLM_DLL/include/npu_utils/runtime_wait.hpp"
     "1bb5895d3f7b19af472694640adf2270ac39829a5305d16e6efb626bc97682d6 flm-dev-kit/FLM_DLL/include/utils/debug_utils.hpp"
+    "f8f6696948a582eea7a1452f29dcdfe913cbc7ff6f16656028bb6646d779f08c flm-dev-kit/FLM_Xclbin/bfp16_gemm/host/seq_gen.hpp"
     "685958ade7d0c0db26efbe69d5d43df90215680e13499f43baa2a539e26d21b1 src/lib/hrx/libparakeet_tdt_npu.so"
     "1e60c8d848102b7a2baad0a9236d51a0907cead076629590be456c5659d4212a src/xclbins/Parakeet-TDT-0.6B-v3-NPU2/block_fused.xclbin"
     "feb0125a7d30d68ce586ce221e2abd7a7db701d2fc97821066a3084e12e94825 src/xclbins/Parakeet-TDT-0.6B-v3-NPU2/dec_loop_v3.xclbin"
+    "4b11dcc34346b7769f5b6a727aa0cd604c8a1dc7634bc487b4048231ad9a9392 src/xclbins/Cohere-Transcribe-2.0-Nano-NPU2/audio_gemm.xclbin"
     "95d96fdae3e10ccea85bffed21e72fbad098ab7a016c67129d2ba7d5d375825a THIRD_PARTY_NOTICES.txt"
 )
 # The model's small files; its weights are a download of the person's.
@@ -70,7 +72,15 @@ foreach(path src/xclbins/Parakeet-TDT-0.6B-v3-NPU2/block_fused.xclbin src/xclbin
   file(COPY_FILE "${flm_dir}/${path}" "${npu_data}/${name}" ONLY_IF_DIFFERENT)
 endforeach()
 
-add_library(speecher-npu MODULE src/npu/AmdNpu.cpp src/npu/AmdNpu.h)
+set(npu_diarization "${CMAKE_BINARY_DIR}/npu/diarization")
+file(MAKE_DIRECTORY "${npu_diarization}")
+file(COPY_FILE "${flm_dir}/src/xclbins/Cohere-Transcribe-2.0-Nano-NPU2/audio_gemm.xclbin" "${npu_diarization}/matrix.xclbin"
+  ONLY_IF_DIFFERENT)
+
+find_package(OpenMP REQUIRED COMPONENTS CXX)
+add_library(speecher-npu MODULE
+  src/npu/AmdNpu.cpp src/npu/AmdNpu.h src/npu/AmdNpuDiarizer.cpp src/npu/Bfp16.h src/npu/Diarizer.h
+  src/npu/NpuLock.h)
 set_target_properties(speecher-npu PROPERTIES
   AUTOMOC OFF AUTORCC OFF AUTOUIC OFF
   LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
@@ -79,8 +89,8 @@ target_compile_definitions(speecher-npu PRIVATE FLM_USE_HRX=1)
 # Every computer with this NPU has these, and only they load the module.
 target_compile_options(speecher-npu PRIVATE -mavx512f -mavx512bw -mavx512vl -mavx512dq -mavx512bf16 -mfma)
 target_include_directories(speecher-npu SYSTEM PRIVATE
-  "${flm_dir}/flm-dev-kit/FLM_DLL/include" "${flm_dir}/include" "${hrx_SOURCE_DIR}/include" "${hrx_SOURCE_DIR}/include/hrx")
-target_link_libraries(speecher-npu PRIVATE ${npu_libraries})
+  "${flm_dir}/flm-dev-kit/FLM_DLL/include" "${flm_dir}/flm-dev-kit/FLM_Xclbin" "${flm_dir}/include" "${hrx_SOURCE_DIR}/include" "${hrx_SOURCE_DIR}/include/hrx")
+target_link_libraries(speecher-npu PRIVATE ${npu_libraries} ggml-base OpenMP::OpenMP_CXX)
 
 install(TARGETS speecher-npu LIBRARY DESTINATION "${SPEECHER_LOCAL_SPEECH_INSTALL_DIR}")
 install(PROGRAMS ${npu_libraries} DESTINATION "${SPEECHER_LOCAL_SPEECH_INSTALL_DIR}")

@@ -1,0 +1,208 @@
+diff --git a/include/transcribe/nemotron3_diar.h b/include/transcribe/nemotron3_diar.h
+--- a/include/transcribe/nemotron3_diar.h
++++ b/include/transcribe/nemotron3_diar.h
+@@ -63,6 +63,26 @@
+ /* Fills ext.size/kind and preset = DEFAULT. */
+ TRANSCRIBE_API void transcribe_nemotron3_diar_diarize_ext_init(struct transcribe_nemotron3_diar_diarize_ext * ext);
+ 
++/*
++ * Computes the network for one chunk elsewhere, such as on an NPU. mel holds
++ * `added` rows of 8 stacked mel frames, previous the `earlier` embeddings of
++ * the speaker cache and FIFO. Fills embeddings, one per added row, and
++ * probabilities, one per speaker for each 10 ms of all the rows. False hands
++ * this chunk and all later ones back to the model's backend.
++ */
++typedef bool (*transcribe_nemotron3_diar_step)(void *        context,
++                                               const float * mel,
++                                               int           added,
++                                               const float * previous,
++                                               int           earlier,
++                                               float *       embeddings,
++                                               float *       probabilities);
++
++/* The session must be one of a Nemotron-3-Diarization model. */
++TRANSCRIBE_API void transcribe_nemotron3_diar_set_step(struct transcribe_diarize_session * session,
++                                                       transcribe_nemotron3_diar_step      step,
++                                                       void *                              context);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/arch/nemotron3_diar/model.cpp b/src/arch/nemotron3_diar/model.cpp
+--- a/src/arch/nemotron3_diar/model.cpp
++++ b/src/arch/nemotron3_diar/model.cpp
+@@ -342,26 +342,15 @@
+     return true;
+ }
+ 
+-// One chunk for utterances sharing a step geometry (S, F, T_diar, lc, rc),
+-// stacked on the ggml batch axis; callers pass one.
+-transcribe_status run_step(Nemotron3DiarSession *           pc,
+-                           Nemotron3DiarModel *             pm,
+-                           const std::vector<Utterance *> & group,
+-                           const std::vector<ChunkGeom> &   geo,
+-                           bool                             dump_encoder) {
+-    const Nemotron3DiarHParams & hp  = pm->hparams;
+-    const Nemotron3DiarWeights & w   = pm->weights;
+-    const int                    d   = hp.enc_d_model;
+-    const int                    sub = hp.enc_subsampling_factor;
+-    const int                    nm  = hp.fe_num_mels;
+-    const int                    ns  = hp.max_speakers;
+-    const int                    up  = hp.upsample_factor;
+-    const int                    Bn  = static_cast<int>(group.size());
+-    const int                    S   = group[0]->st.spkcache_n;
+-    const int                    F   = group[0]->st.fifo_n;
+-    const int                    Td  = geo[0].T_diar;
+-    const int                    Tc  = S + F + Td;
+-
++// Runs the graph for the step's inputs, step_mel and step_prev, into step_embs
++// and step_hi, which are sized already.
++transcribe_status compute_step(Nemotron3DiarSession * pc,
++                               Nemotron3DiarModel *   pm,
++                               int                    n_prev,
++                               int                    Td,
++                               int                    Bn,
++                               bool                   dump_encoder) {
++    const int Tc = n_prev + Td;
+     if (pc->compute_ctx != nullptr) {
+         ggml_free(pc->compute_ctx);
+         pc->compute_ctx = nullptr;
+@@ -371,7 +360,7 @@
+     if (pc->compute_ctx == nullptr) {
+         return TRANSCRIBE_ERR_BACKEND;
+     }
+-    StepBuild sb = build_step_graph(pc->compute_ctx, hp, w, S + F, Td, Bn, dump_encoder, pm->use_flash);
++    StepBuild sb = build_step_graph(pc->compute_ctx, pm->hparams, pm->weights, n_prev, Td, Bn, dump_encoder, pm->use_flash);
+     if (dump_encoder) {
+         for (auto & lo : sb.layer_out) {
+             ggml_build_forward_expand(sb.graph, lo.second);
+@@ -392,33 +381,17 @@
+         return TRANSCRIBE_ERR_BACKEND;
+     }
+ 
+-    // Inputs: stacked chunk mel (zero-padded to a multiple of sub, like
+-    // FeatureStacking's F.pad), previous cache/FIFO embeddings, positions.
+-    const size_t row = static_cast<size_t>(sub) * nm;
+-    pc->step_mel.assign(row * Td * Bn, 0.0f);
+-    for (int b = 0; b < Bn; ++b) {
+-        const Utterance & u = *group[static_cast<size_t>(b)];
+-        const int64_t     M = geo[static_cast<size_t>(b)].win_hi - geo[static_cast<size_t>(b)].win_lo;
+-        const float * src = u.mel_tm.data() + static_cast<size_t>(geo[static_cast<size_t>(b)].win_lo - u.mel_base) * nm;
+-        std::copy(src, src + static_cast<size_t>(M) * nm, pc->step_mel.begin() + row * Td * b);
+-    }
+-    ggml_backend_tensor_set(sb.mel_in, pc->step_mel.data(), 0, pc->step_mel.size() * sizeof(float));
+-    if (sb.prev_in != nullptr) {
+-        pc->step_prev.resize(static_cast<size_t>(S + F) * d * Bn);
+-        for (int b = 0; b < Bn; ++b) {
+-            const StreamState & st  = group[static_cast<size_t>(b)]->st;
+-            float *             dst = pc->step_prev.data() + static_cast<size_t>(S + F) * d * b;
+-            std::copy(st.spkcache.begin(), st.spkcache.begin() + static_cast<size_t>(S) * d, dst);
+-            std::copy(st.fifo.begin(), st.fifo.begin() + static_cast<size_t>(F) * d, dst + static_cast<size_t>(S) * d);
+-        }
+-        ggml_backend_tensor_set(sb.prev_in, pc->step_prev.data(), 0, pc->step_prev.size() * sizeof(float));
+-    }
+     pc->positions.resize(static_cast<size_t>(Tc));
+     for (int i = 0; i < Tc; ++i) {
+         pc->positions[static_cast<size_t>(i)] = i;
+     }
+     ggml_backend_tensor_set(sb.positions, pc->positions.data(), 0, pc->positions.size() * sizeof(int32_t));
+ 
++    ggml_backend_tensor_set(sb.mel_in, pc->step_mel.data(), 0, pc->step_mel.size() * sizeof(float));
++    if (sb.prev_in != nullptr) {
++        ggml_backend_tensor_set(sb.prev_in, pc->step_prev.data(), 0, pc->step_prev.size() * sizeof(float));
++    }
++
+     transcribe::configure_sched_n_threads(pc->sched, pc->n_threads);
+     if (ggml_backend_sched_graph_compute(pc->sched, sb.graph) != GGML_STATUS_SUCCESS) {
+         log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "nemotron3_diar: step compute failed");
+@@ -440,11 +413,63 @@
+         transcribe::debug::dump_tensor("diar.logits", sb.logits, "encoder");
+     }
+ 
+-    pc->step_embs.resize(static_cast<size_t>(Td) * d * Bn);
+     ggml_backend_tensor_get(sb.embs, pc->step_embs.data(), 0, pc->step_embs.size() * sizeof(float));
++    ggml_backend_tensor_get(sb.probs, pc->step_hi.data(), 0, pc->step_hi.size() * sizeof(float));
++    return TRANSCRIBE_OK;
++}
++
++// One chunk for utterances sharing a step geometry (S, F, T_diar, lc, rc),
++// stacked on the ggml batch axis; callers pass one.
++transcribe_status run_step(Nemotron3DiarSession *           pc,
++                           Nemotron3DiarModel *             pm,
++                           const std::vector<Utterance *> & group,
++                           const std::vector<ChunkGeom> &   geo,
++                           bool                             dump_encoder) {
++    const Nemotron3DiarHParams & hp  = pm->hparams;
++    const int                    d   = hp.enc_d_model;
++    const int                    sub = hp.enc_subsampling_factor;
++    const int                    nm  = hp.fe_num_mels;
++    const int                    ns  = hp.max_speakers;
++    const int                    up  = hp.upsample_factor;
++    const int                    Bn  = static_cast<int>(group.size());
++    const int                    S   = group[0]->st.spkcache_n;
++    const int                    F   = group[0]->st.fifo_n;
++    const int                    Td  = geo[0].T_diar;
++    const int                    Tc  = S + F + Td;
++
++    // Inputs: stacked chunk mel (zero-padded to a multiple of sub, like
++    // FeatureStacking's F.pad), previous cache/FIFO embeddings, positions.
++    const size_t row = static_cast<size_t>(sub) * nm;
++    pc->step_mel.assign(row * Td * Bn, 0.0f);
++    for (int b = 0; b < Bn; ++b) {
++        const Utterance & u = *group[static_cast<size_t>(b)];
++        const int64_t     M = geo[static_cast<size_t>(b)].win_hi - geo[static_cast<size_t>(b)].win_lo;
++        const float * src = u.mel_tm.data() + static_cast<size_t>(geo[static_cast<size_t>(b)].win_lo - u.mel_base) * nm;
++        std::copy(src, src + static_cast<size_t>(M) * nm, pc->step_mel.begin() + row * Td * b);
++    }
++    if (S + F > 0) {
++        pc->step_prev.resize(static_cast<size_t>(S + F) * d * Bn);
++        for (int b = 0; b < Bn; ++b) {
++            const StreamState & st  = group[static_cast<size_t>(b)]->st;
++            float *             dst = pc->step_prev.data() + static_cast<size_t>(S + F) * d * b;
++            std::copy(st.spkcache.begin(), st.spkcache.begin() + static_cast<size_t>(S) * d, dst);
++            std::copy(st.fifo.begin(), st.fifo.begin() + static_cast<size_t>(F) * d, dst + static_cast<size_t>(S) * d);
++        }
++    }
++    pc->step_embs.resize(static_cast<size_t>(Td) * d * Bn);
+     const size_t hi_per = static_cast<size_t>(up) * Tc * ns;
+     pc->step_hi.resize(hi_per * Bn);
+-    ggml_backend_tensor_get(sb.probs, pc->step_hi.data(), 0, pc->step_hi.size() * sizeof(float));
++    if (pc->step != nullptr && Bn == 1 && !dump_encoder &&
++        !pc->step(pc->step_context, pc->step_mel.data(), Td, pc->step_prev.data(), S + F, pc->step_embs.data(),
++                  pc->step_hi.data())) {
++        log_msg(TRANSCRIBE_LOG_LEVEL_WARN, "nemotron3_diar: the step callback failed, going on without it");
++        pc->step = nullptr;
++    }
++    if (pc->step == nullptr || Bn != 1 || dump_encoder) {
++        if (const transcribe_status st = compute_step(pc, pm, S + F, Td, Bn, dump_encoder); st != TRANSCRIBE_OK) {
++            return st;
++        }
++    }
+ 
+     // Host update per utterance.
+     std::vector<float> embs_b, pooled(static_cast<size_t>(Tc) * ns);
+@@ -975,3 +1000,11 @@
+     p->ext.kind = TRANSCRIBE_EXT_KIND_NEMOTRON3_DIAR_DIARIZE;
+     p->preset   = TRANSCRIBE_NEMOTRON3_DIAR_PRESET_DEFAULT;
+ }
++
++extern "C" void transcribe_nemotron3_diar_set_step(struct transcribe_diarize_session * session,
++                                                   transcribe_nemotron3_diar_step      step,
++                                                   void *                              context) {
++    auto * pc        = static_cast<transcribe::nemotron3_diar::Nemotron3DiarSession *>(session);
++    pc->step         = step;
++    pc->step_context = context;
++}
+diff --git a/src/arch/nemotron3_diar/nemotron3_diar.h b/src/arch/nemotron3_diar/nemotron3_diar.h
+--- a/src/arch/nemotron3_diar/nemotron3_diar.h
++++ b/src/arch/nemotron3_diar/nemotron3_diar.h
+@@ -161,6 +161,9 @@
+     std::vector<float> seg_mel;
+     std::vector<float> dump_probs;  // whole-stream diar.probs, only while dumping
+ 
++    transcribe_nemotron3_diar_step step         = nullptr;
++    void *                         step_context = nullptr;
++
+     Nemotron3DiarSession() = default;
+     ~Nemotron3DiarSession() override;
+ };

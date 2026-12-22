@@ -219,7 +219,13 @@ public:
     const QStringList &languages() const { return m_languages; }
 
 private:
+    // Whether the model tells speakers apart and does so on the NPU: where that
+    // is chosen, or on Automatic without a graphics card.
+    bool belongsOnNpu(const LocalRunsOn &runsOn) const;
+
     transcribe_model *m_model = nullptr;
+    // Null where the model runs on m_model's own device.
+    std::unique_ptr<NpuDiarizer> m_npuDiarizer;
     bool m_streams = false;
     bool m_timesSegments = false;
     // The model can leave out fillers, repetitions and false starts (Cohere
@@ -298,7 +304,28 @@ LocalSpeechEngine::LoadResult TranscribeEngine::load(const QString &modelPath, c
     for (int index = 0; knowsCapabilities && index < capabilities.n_languages; ++index) {
         m_languages.append(QString::fromUtf8(capabilities.languages[index]));
     }
+    if (belongsOnNpu(runsOn)) {
+        m_npuDiarizer = std::make_unique<NpuDiarizer>();
+        if (QString why; !m_npuDiarizer->load(modelPath, &why)) {
+            qWarning().noquote() << why;
+            m_npuDiarizer.reset();
+        }
+    }
     return LoadResult::Loaded;
+}
+
+bool TranscribeEngine::belongsOnNpu(const LocalRunsOn &runsOn) const
+{
+    if (!npuRunsSpeech()
+        || !transcribe_model_accepts_ext_kind(m_model, TRANSCRIBE_EXT_SLOT_DIARIZE_RUN,
+                                              TRANSCRIBE_EXT_KIND_NEMOTRON3_DIAR_DIARIZE)) {
+        return false;
+    }
+    transcribe_device_info info;
+    transcribe_device_info_init(&info);
+    const bool onCpu = transcribe_device_get_info(transcribe_model_device(m_model), &info) == TRANSCRIBE_OK
+        && info.device_type == TRANSCRIBE_DEVICE_TYPE_CPU;
+    return runsOn.backend == QStringLiteral("npu") || (runsOn.backend == QStringLiteral("auto") && onCpu);
 }
 
 bool TranscribeEngine::hasRoomFor(const QString &modelPath, const LocalRunsOn &runsOn) const
@@ -320,6 +347,9 @@ bool TranscribeEngine::hasRoomFor(const QString &modelPath, const LocalRunsOn &r
 
 QString TranscribeEngine::runsOnDescription() const
 {
+    if (m_npuDiarizer) {
+        return npuDevice().description;
+    }
     transcribe_device_info info;
     transcribe_device_info_init(&info);
     const transcribe_device_t device = transcribe_model_device(m_model);
@@ -346,6 +376,9 @@ TranscribeEngine::openSpeakerSession(std::function<bool()> shouldAbort, QString 
     transcribe_diarize_session *session = nullptr;
     if (!succeeded(transcribe_diarize_session_init(m_model, nullptr, &session), error)) {
         return nullptr;
+    }
+    if (m_npuDiarizer) {
+        m_npuDiarizer->attachTo(session);
     }
     return std::make_unique<DiarizeSession>(session, std::move(shouldAbort));
 }

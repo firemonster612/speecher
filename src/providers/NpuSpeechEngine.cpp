@@ -9,6 +9,8 @@
 #include <QFileInfo>
 #include <QLibrary>
 
+#include <transcribe/nemotron3_diar.h>
+
 #include <algorithm>
 #include <array>
 #include <vector>
@@ -42,6 +44,13 @@ QString kernelFolder()
     return installed({QStringLiteral("npu/parakeet-v3"), QStringLiteral("../share/speecher/npu/parakeet-v3")});
 }
 
+// The NPU's program for diarization's matrix products.
+QString matrixKernel()
+{
+    return installed({QStringLiteral("npu/diarization/matrix.xclbin"),
+                      QStringLiteral("../share/speecher/npu/diarization/matrix.xclbin")});
+}
+
 QByteArray fileText(const QString &path)
 {
     QFile file(path);
@@ -64,22 +73,34 @@ struct Module {
     decltype(&speecher_npu_open) open = nullptr;
     decltype(&speecher_npu_transcribe) transcribe = nullptr;
     decltype(&speecher_npu_close) close = nullptr;
+    decltype(&speecher_npu_diarizer_open) openDiarizer = nullptr;
+    decltype(&speecher_npu_diarizer_step) diarizerStep = nullptr;
+    decltype(&speecher_npu_diarizer_close) closeDiarizer = nullptr;
     QString error;
 };
 
 const Module &module()
 {
     static const Module loaded = [] {
-        // The engine reads these as it starts.
+        // The engine and OpenMP read these as they start. By default OpenMP's
+        // threads keep their cores busy while the NPU works.
         qputenv("PARAKEET_ENCODER", "npu");
         qputenv("PARAKEET_THREADS", kThreads);
+        qputenv("OMP_WAIT_POLICY", "passive");
         QLibrary library(modulePath());
         Module functions;
         functions.open = reinterpret_cast<decltype(functions.open)>(library.resolve("speecher_npu_open"));
         functions.transcribe =
             reinterpret_cast<decltype(functions.transcribe)>(library.resolve("speecher_npu_transcribe"));
         functions.close = reinterpret_cast<decltype(functions.close)>(library.resolve("speecher_npu_close"));
-        if (!functions.open || !functions.transcribe || !functions.close) {
+        functions.openDiarizer =
+            reinterpret_cast<decltype(functions.openDiarizer)>(library.resolve("speecher_npu_diarizer_open"));
+        functions.diarizerStep =
+            reinterpret_cast<decltype(functions.diarizerStep)>(library.resolve("speecher_npu_diarizer_step"));
+        functions.closeDiarizer =
+            reinterpret_cast<decltype(functions.closeDiarizer)>(library.resolve("speecher_npu_diarizer_close"));
+        if (!functions.open || !functions.transcribe || !functions.close || !functions.openDiarizer
+            || !functions.diarizerStep || !functions.closeDiarizer) {
             functions.error = library.errorString();
         }
         return functions;
@@ -212,6 +233,33 @@ bool isNpuModel(const QString &modelPath)
 std::unique_ptr<LocalSpeechEngine> createNpuSpeechEngine()
 {
     return std::make_unique<NpuSpeechEngine>();
+}
+
+NpuDiarizer::~NpuDiarizer()
+{
+    if (m_diarizer) {
+        module().closeDiarizer(m_diarizer);
+    }
+}
+
+bool NpuDiarizer::load(const QString &modelPath, QString *error)
+{
+    QString why = module().error;
+    if (why.isEmpty()) {
+        std::array<char, 512> message{};
+        m_diarizer = module().openDiarizer(QFile::encodeName(modelPath).constData(),
+                                           QFile::encodeName(matrixKernel()).constData(), message.data(), message.size());
+        why = QString::fromUtf8(message.data());
+    }
+    if (!m_diarizer) {
+        *error = QStringLiteral("The NPU can't tell speakers apart: %1.").arg(why);
+    }
+    return m_diarizer;
+}
+
+void NpuDiarizer::attachTo(transcribe_diarize_session *session) const
+{
+    transcribe_nemotron3_diar_set_step(session, module().diarizerStep, m_diarizer);
 }
 
 } // namespace speecher
