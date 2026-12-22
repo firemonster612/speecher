@@ -149,9 +149,8 @@ void SecondPasses::run()
         }
         const QList<HistoryLine> live = m_history.lines(m_current);
         const bool nothingHeard = std::ranges::all_of(heard, &QString::isEmpty, &HeardPart::text);
-        // A file the person changed is theirs, so it stays as it is.
-        if (!nothingHeard && !m_history.replaceRecording(m_current, secondPassLines(live, heard))) {
-            qInfo() << "second pass left a transcript that was changed as it is";
+        if (!nothingHeard && !replaceLines(secondPassLines(live, heard))) {
+            return;
         }
         // It may tell more people apart than the call did.
         m_voices.linesChanged(m_current);
@@ -161,6 +160,21 @@ void SecondPasses::run()
     giveWay();
     m_pass->start();
     emit progressChanged();
+}
+
+bool SecondPasses::replaceLines(const QList<HistoryLine> &lines)
+{
+    switch (m_history.replaceRecording(m_current, lines)) {
+    case HistoryStore::Replaced::Failed:
+        fail(QStringLiteral("The transcript couldn't be saved."));
+        return false;
+    case HistoryStore::Replaced::Edited:
+        qInfo() << "second pass left a transcript that was changed as it is";
+        return true;
+    case HistoryStore::Replaced::Done:
+        return true;
+    }
+    Q_UNREACHABLE_RETURN(false);
 }
 
 void SecondPasses::cleanUp()
@@ -179,7 +193,9 @@ void SecondPasses::cleanUp()
                     line.text = texts.at(i);
                 }
             }
-            m_history.replaceRecording(m_current, lines);
+            if (!replaceLines(lines)) {
+                return;
+            }
         }
         end({});
     });

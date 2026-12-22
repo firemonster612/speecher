@@ -105,8 +105,9 @@ public:
     // The Recordings whose second pass waits, the oldest first.
     QList<qint64> waitingSecondPasses() const;
     // Gives a finished Recording other lines, here and in its file, unless the
-    // person changed the file. False when they did, or the file refused it.
-    bool replaceRecording(qint64 id, const QList<HistoryLine> &lines);
+    // person edited the file. Failed: the file or History refused them.
+    enum class Replaced { Done, Edited, Failed };
+    Replaced replaceRecording(qint64 id, const QList<HistoryLine> &lines);
 
     // Deletes an entry and its lines at once, leaving its files, for a
     // Recording, whose transcript and audio the person chooses to keep or not.

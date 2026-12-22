@@ -38,7 +38,7 @@ public:
     // delivers it.
     void write(const QByteArray &pcm);
     // Ends the file and returns the name it takes, relative to the folder;
-    // empty when nothing was heard or it couldn't be written. An encoder may
+    // empty when it heard nothing or it couldn't be written. An encoder may
     // still be writing: finished says how that went.
     QString finish();
     // Throws the audio away, and the writer with it, with no finished.
@@ -50,7 +50,8 @@ public:
 signals:
     // Once, after finish() or a failure on the way: the file's name once it
     // has it, or empty with why it couldn't be written (empty too when
-    // nothing was heard). The writer deletes itself after.
+    // nothing was heard). One that went on has its name whatever happens. The
+    // writer deletes itself after.
     void finished(const QString &name, const QString &error);
 
 private:

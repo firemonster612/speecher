@@ -50,6 +50,7 @@ private:
     // The lines a service has now are those from m_from up to m_to.
     qsizetype m_from = 0;
     qsizetype m_to = 0;
+    bool m_asked = false;
     bool m_anyCame = false;
     // Why the last service tried could not do it.
     QString m_lastFailure;

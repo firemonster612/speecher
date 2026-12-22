@@ -107,13 +107,14 @@ void MeetingCleanup::next()
     }
     emit progressChanged();
     if (numbered.isEmpty()) {
-        if (m_anyCame || m_lines.isEmpty()) {
+        if (m_anyCame || !m_asked) {
             emit finished(m_texts);
         } else {
             emit failed(QStringLiteral("The cleanup service didn't answer with the meeting's lines."));
         }
         return;
     }
+    m_asked = true;
     m_pipeline.refinementInput = numbered.join(QLatin1Char('\n'));
     m_chain->run(m_plan, m_pipeline);
 }

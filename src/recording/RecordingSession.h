@@ -301,7 +301,7 @@ private:
     bool m_dictationMarked = false;
     RecordingTranscript m_transcript;
     QString m_title;
-    // Both sides' audio, while Keep the call's audio is on.
+    // Both sides' audio, where the person keeps it or a second pass hears it.
     RecordingAudio *m_audio = nullptr;
     // Runs from the last speech either stream heard until it stops the
     // recording.

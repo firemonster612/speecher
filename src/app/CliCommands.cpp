@@ -120,12 +120,14 @@ Check which speech and refinement services can work:
 
 Record a meeting into files, in the running Speecher (started if needed):
   speecher meetings start [--to <file>] [--name <title>] [--mic-only] [--vocab-file <path>]
-                           record the microphone as "me" and system audio
-                           as "them", and print the file's path once the
+                           record the microphone as "me" and the call as
+                           "Speaker 1" and so on, by name where Speecher
+                           knows the voice, or as "them" where it can't tell
+                           people apart, and print the file's path once the
                            speech provider is connected, or exit with
                            status 1 and no file;
                            each utterance is appended as one line,
-                           "[hh:mm:ss] me: text" or "[hh:mm:ss] them: text"
+                           "[hh:mm:ss] me: text" or "[hh:mm:ss] Speaker 1: text"
                            (default file: <name>-<yyyy-mm-dd-hhmm>.md, or
                            .txt, in the folder Meetings saves to)
   --name <title>           the meeting's name, and its files'

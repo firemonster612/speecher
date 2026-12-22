@@ -422,36 +422,39 @@ QList<qint64> HistoryStore::waitingSecondPasses() const
     return waiting;
 }
 
-bool HistoryStore::replaceRecording(qint64 id, const QList<HistoryLine> &lines)
+HistoryStore::Replaced HistoryStore::replaceRecording(qint64 id, const QList<HistoryLine> &lines)
 {
     const std::optional<HistoryEntry> found = entry(id);
     QSqlQuery stored(QSqlDatabase::database(m_connection));
     stored.prepare(QStringLiteral("SELECT transcript_mtime FROM entries WHERE id = ? AND finished_at IS NOT NULL"));
     stored.addBindValue(id);
     if (!found || !stored.exec() || !stored.next()) {
-        return false;
+        return Replaced::Failed;
     }
     const QString path = found->transcriptPath;
     if (QFile::exists(path)) {
         QSaveFile file(path);
-        if (stored.value(0) != changedAt(path) || !file.open(QIODevice::WriteOnly)) {
-            return false;
+        if (stored.value(0) != changedAt(path)) {
+            return Replaced::Edited;
+        }
+        if (!file.open(QIODevice::WriteOnly)) {
+            return Replaced::Failed;
         }
         for (const HistoryLine &line : lines) {
             file.write(transcriptLineText(line).toUtf8() + '\n');
         }
         if (!file.commit()) {
-            return false;
+            return Replaced::Failed;
         }
     }
     QSqlDatabase db = QSqlDatabase::database(m_connection);
     db.transaction();
     if (!replaceLines(id, lines) || !keepFileTime(id, changedAt(path)) || !db.commit()) {
         db.rollback();
-        return false;
+        return Replaced::Failed;
     }
     emit changed();
-    return true;
+    return Replaced::Done;
 }
 
 } // namespace speecher

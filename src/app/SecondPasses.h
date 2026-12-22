@@ -54,6 +54,9 @@ private:
     // waiting.
     bool canGoOn(const HistorySecondPass &pass) const;
     void run();
+    // Gives m_current lines, unless the person edited its file, which then is
+    // theirs. False when they couldn't be saved, which ended it.
+    bool replaceLines(const QList<HistoryLine> &lines);
     void cleanUp();
     void end(const HistorySecondPass &left);
     // The words are written, so only cleaning them up may be left.

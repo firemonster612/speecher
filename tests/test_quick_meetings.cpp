@@ -673,6 +673,41 @@ private slots:
         QVERIFY(!call.audio);
     }
 
+    // Audio the person no longer keeps goes, even where they turned it off
+    // before the meeting went on.
+    void aMeetingsAudioGoesWhereItGoesOnWithoutAny()
+    {
+        FakeCall call(true);
+        ApplicationController &controller = call.controller;
+        HistoryStore &history = *controller.history();
+        const auto start = [&](const RecordingRequest &request) {
+            std::optional<QString> outcome;
+            controller.recording()->start(request, [&outcome](const QString &error) { outcome = error; });
+            QTRY_COMPARE(outcome, std::optional(QString()));
+        };
+        const auto stop = [&] {
+            controller.recording()->stop();
+            QTRY_VERIFY(!controller.recording()->isRecording());
+        };
+        start({.path = call.folder.filePath(QStringLiteral("sync.md"))});
+        const qint64 id = controller.recordingHistoryId();
+        call.say(QStringLiteral("Before it closed."));
+        stop();
+        const QString audio = history.audioFile(*history.entry(id));
+        QVERIFY(QFile::exists(audio));
+        history.setSecondPass(id, {.state = HistorySecondPass::State::Interrupted});
+        controller.settings()->edit([](AppSettings &draft) {
+            draft.recording.keepAudio = false;
+            draft.recording.secondPass = false;
+            return true;
+        });
+        start(*goOnRequest(history, id));
+        stop();
+        QTRY_COMPARE(history.entry(id)->secondPass.state, HistorySecondPass::State::None);
+        QCOMPARE(history.entry(id)->audioPath, QString());
+        QVERIFY(!QFile::exists(audio));
+    }
+
     // The pill says who talks and the end of what was last written, opens to the
     // last three lines with the file's path and Pause, and once the meeting
     // stops leads to it.

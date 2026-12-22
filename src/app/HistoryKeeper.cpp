@@ -151,10 +151,13 @@ void HistoryKeeper::keepRecordings()
         if (!keepsAudio) {
             end.audioError.clear();
         }
-        m_history.finishRecording(m_recordingEntry, QDateTime::currentDateTime(), status.durationMs, end,
-                                  status.audioPath);
+        // One that went on without any still has the audio from before.
+        const QString audioPath = status.audioPath.isEmpty() && m_recording.goesOn()
+            ? m_history.entry(m_recordingEntry).value_or(HistoryEntry{}).audioPath
+            : status.audioPath;
+        m_history.finishRecording(m_recordingEntry, QDateTime::currentDateTime(), status.durationMs, end, audioPath);
         // Without audio, only cleaning up the words can be left.
-        const bool cleaning = status.audioPath.isEmpty();
+        const bool cleaning = audioPath.isEmpty();
         m_history.setSecondPass(m_recordingEntry, cleaning && !m_settings.dictationSnapshot().recording.cleanUp
                                                       ? HistorySecondPass{}
                                                       : HistorySecondPass{.state = HistorySecondPass::State::Waiting,

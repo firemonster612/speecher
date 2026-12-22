@@ -1,8 +1,8 @@
 #pragma once
 
-// A Recording's audio, kept while Keep the call's audio is on: both sides in
-// one stereo file beside the transcript, me on the left and them on the
-// right, each placed on the recording's clock so one file plays both in step.
+// A Recording's audio, for the person or its second pass: both sides in one
+// stereo file beside the transcript, me on the left and them on the right, each
+// placed on the recording's clock so one file plays both in step.
 
 #include <QByteArray>
 #include <QObject>

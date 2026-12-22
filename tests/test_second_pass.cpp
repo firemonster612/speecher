@@ -7,6 +7,7 @@
 #include "core/history/HistoryStore.h"
 #include "providers/ProviderRegistry.h"
 #include "providers/SpeechAudio.h"
+#include "recording/RecordingPresentation.h"
 #include "recording/SecondPass.h"
 
 #include <QSignalSpy>
@@ -56,6 +57,22 @@ void registerListener(ProviderRegistry &registry, QPointer<FakeSpeechTranscriber
         }
         return codex;
     });
+}
+
+// A call that ended after four seconds and waits for pass.
+qint64 finishedCall(HistoryStore &history, const QString &audio, const HistorySecondPass &pass,
+                    const QString &transcript = {}, const QString &said = QStringLiteral("uses a coat"))
+{
+    HistoryEntry entry;
+    entry.kind = HistoryKind::Recording;
+    entry.startedAt = QDateTime::currentDateTime();
+    entry.transcriptPath = transcript;
+    entry.kept = HistoryKeep::Text;
+    const qint64 id = history.add(entry);
+    history.appendLine(id, line(QStringLiteral("Priya"), said, 1000, 2000));
+    history.finishRecording(id, QDateTime::currentDateTime(), 4000, {}, audio);
+    history.setSecondPass(id, pass);
+    return id;
 }
 
 AppSettings listeningWith(const QString &service)
@@ -459,26 +476,15 @@ private slots:
         registerListener(*controller.providerRegistry());
         controller.providerRegistry()->registerSpeakerTracker({});
         HistoryStore &history = *controller.history();
-        const auto finished = [&](const HistorySecondPass &pass) {
-            HistoryEntry entry;
-            entry.kind = HistoryKind::Recording;
-            entry.startedAt = QDateTime::currentDateTime();
-            entry.kept = HistoryKeep::Text;
-            const qint64 id = history.add(entry);
-            history.appendLine(id, line(QStringLiteral("Priya"), QStringLiteral("uses a coat"), 1000, 2000));
-            history.finishRecording(id, QDateTime::currentDateTime(), 4000, {}, audio);
-            history.setSecondPass(id, pass);
-            return id;
-        };
         const auto state = [&](qint64 id) { return history.entry(id)->secondPass.state; };
-        const qint64 first = finished({.state = HistorySecondPass::State::Waiting});
+        const qint64 first = finishedCall(history, audio, {.state = HistorySecondPass::State::Waiting});
         QTest::qWait(200);
         QCOMPARE(state(first), HistorySecondPass::State::Waiting);
         choose({kCodex});
         QTRY_COMPARE_WITH_TIMEOUT(state(first), HistorySecondPass::State::None, 5000);
 
-        const qint64 here = finished({.state = HistorySecondPass::State::Waiting, .onThisComputer = true});
-        const qint64 later = finished({.state = HistorySecondPass::State::Waiting});
+        const qint64 here = finishedCall(history, audio, {.state = HistorySecondPass::State::Waiting, .onThisComputer = true});
+        const qint64 later = finishedCall(history, audio, {.state = HistorySecondPass::State::Waiting});
         QTRY_COMPARE_WITH_TIMEOUT(state(later), HistorySecondPass::State::None, 5000);
         QCOMPARE(state(here), HistorySecondPass::State::Waiting);
         for (const qint64 id : {first, here, later}) {
@@ -503,17 +509,34 @@ private slots:
             return tracker.data();
         });
         HistoryStore &history = *controller->history();
-        HistoryEntry entry;
-        entry.kind = HistoryKind::Recording;
-        entry.startedAt = QDateTime::currentDateTime();
-        entry.kept = HistoryKeep::Text;
-        const qint64 id = history.add(entry);
-        history.finishRecording(id, QDateTime::currentDateTime(), 4000, {}, audio);
-        history.setSecondPass(id, {.state = HistorySecondPass::State::Waiting});
+        const qint64 id = finishedCall(history, audio, {.state = HistorySecondPass::State::Waiting});
         QTRY_VERIFY(tracker);
         history.remove(id);
         controller.reset();
         QVERIFY(!tracker);
+    }
+
+    // Words the transcript refuses are no edit of the person's: the audio stays
+    // for Try again.
+    void wordsThatCannotBeSavedKeepTheAudio()
+    {
+        const QTemporaryDir folder;
+        const QString audio = folder.filePath(QStringLiteral("call.wav"));
+        writeCall(audio, 4000, {{1, 1000, 2000}});
+        // Nothing can be written over a folder.
+        const QString transcript = folder.filePath(QStringLiteral("call.md"));
+        QVERIFY(QDir().mkpath(transcript));
+        ApplicationController controller(true, std::make_shared<FakePlatformComposition>(platformComposition()));
+        controller.settings()->edit([](AppSettings &draft) { draft.recording.second = ServiceChoice{kCodex}; return true; });
+        registerListener(*controller.providerRegistry());
+        controller.providerRegistry()->registerSpeakerTracker({});
+        HistoryStore &history = *controller.history();
+        const qint64 id = finishedCall(history, audio, {.state = HistorySecondPass::State::Waiting, .deletesAudio = true}, transcript);
+        QTRY_VERIFY(history.entry(id)->secondPass.state != HistorySecondPass::State::Waiting);
+        QCOMPARE(history.entry(id)->secondPass.state, HistorySecondPass::State::Failed);
+        QVERIFY(!history.entry(id)->secondPass.problem.isEmpty());
+        QVERIFY(QFile::exists(audio));
+        history.remove(id);
     }
 
     // A finished meeting that waits is gone over: its file and History get the
@@ -675,6 +698,13 @@ private slots:
         QVERIFY(history.lines(id).at(1).asSpoken.isEmpty());
         QVERIFY(readFile(path).startsWith(QStringLiteral("[00:00:02] Dana: So we ship on Tuesday.\n")));
         history.remove(id);
+
+        // Nobody said anything, so there is nothing to clean up.
+        const qint64 quiet = finishedCall(history, {}, {.state = HistorySecondPass::State::Waiting, .cleaning = true}, {},
+                                          recordingDictatingText());
+        QTRY_VERIFY(history.entry(quiet)->secondPass.state != HistorySecondPass::State::Waiting);
+        QCOMPARE(history.entry(quiet)->secondPass.state, HistorySecondPass::State::None);
+        history.remove(quiet);
     }
 };
 
