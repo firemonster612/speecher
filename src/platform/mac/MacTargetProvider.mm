@@ -332,7 +332,8 @@ void MacTargetProvider::stopWarmUp()
     }
 }
 
-// Ask once per Chromium or Electron process. Other apps never wait.
+// Ask each Chromium or Electron process one time, as soon as it can answer.
+// Other apps never wait.
 void MacTargetProvider::requestAccessibilityTree(qint64 processId)
 {
     if (processId <= 0 || !AXIsProcessTrusted() || m_treeRequested.contains(processId)
@@ -343,16 +344,23 @@ void MacTargetProvider::requestAccessibilityTree(qint64 processId)
     if (!application) {
         return;
     }
-    m_treeRequested[processId].start();
-    AXUIElementSetAttributeValue(application, manualAccessibilityAttribute, kCFBooleanTrue);
+    // A frozen app would hold up Speecher for the default 1.5 s per call.
+    AXUIElementSetMessagingTimeout(application, 0.25F);
     // VoiceOver may have turned it on already; then it is not Speecher's to
     // turn off.
     CFTypeRef enhanced = nullptr;
-    AXUIElementCopyAttributeValue(application, enhancedUserInterfaceAttribute, &enhanced);
+    if (AXUIElementCopyAttributeValue(application, enhancedUserInterfaceAttribute, &enhanced)
+        == kAXErrorCannotComplete) {
+        // Still launching, or frozen. The next activation or capture asks again.
+        CFRelease(application);
+        return;
+    }
     const bool alreadyEnhanced = enhanced && CFEqual(enhanced, kCFBooleanTrue);
     if (enhanced) {
         CFRelease(enhanced);
     }
+    m_treeRequested[processId].start();
+    AXUIElementSetAttributeValue(application, manualAccessibilityAttribute, kCFBooleanTrue);
     // Chrome answers kAXErrorNotImplemented while the setting takes effect,
     // so whatever the answer, it is Speecher's to turn off.
     if (!alreadyEnhanced) {
