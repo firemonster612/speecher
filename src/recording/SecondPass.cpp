@@ -31,8 +31,6 @@ constexpr qint64 kMarginMs = 300;
 constexpr qint64 kTrackAheadMs = 120000;
 // How much of a part someone's line has to cover for it to be theirs.
 constexpr double kLeastShare = 0.3;
-// The same for the microphone's owner, who may only have talked over it.
-constexpr double kLeastMineShare = 0.9;
 
 qsizetype bytesAt(qint64 ms)
 {
@@ -106,22 +104,28 @@ QList<HistoryLine> secondPassLines(const QList<HistoryLine> &live, const QList<H
     const QString room = recordingRoomSpeaker();
     const QString them = std::ranges::any_of(live, [&](const HistoryLine &line) { return line.speaker == room; })
         ? room : recordingSystemAudioSpeaker();
-    // How long each name's lines cover part; nobody's name counts for nobody.
+    // Talking over someone doesn't make them me, so what the microphone heard
+    // names nobody else; other lines of mine are a voice the person said is them.
+    const auto saidIntoMicrophone = [&](const HistoryLine &line) {
+        qint64 ms = 0;
+        for (const HeardPart &part : heard) {
+            ms += part.mine ? overlapMs(line, part) : 0;
+        }
+        return line.speaker == me && ms * 2 >= line.endMs - line.startMs;
+    };
+    QList<HistoryLine> naming;
+    std::ranges::copy_if(live, std::back_inserter(naming), [&](const HistoryLine &line) {
+        return line.startMs >= 0 && line.speaker != them && !saidIntoMicrophone(line);
+    });
+    // Whose lines cover the most of part, if they cover enough of it.
     const auto nameDuring = [&](const HeardPart &part) {
         std::map<QString, qint64> covered;
-        for (const HistoryLine &line : live) {
-            if (line.startMs >= 0 && line.speaker != them) {
-                covered[line.speaker] += overlapMs(line, part);
-            }
+        for (const HistoryLine &line : std::as_const(naming)) {
+            covered[line.speaker] += overlapMs(line, part);
         }
-        const double lengthMs = std::max<qint64>(1, part.endMs - part.startMs);
-        const double mineMs = covered[me];
-        covered.erase(me);
         const auto most = std::ranges::max_element(covered, {}, [](const auto &name) { return name.second; });
-        if (most != covered.end() && most->second >= kLeastShare * lengthMs) {
-            return most->first;
-        }
-        return mineMs >= kLeastMineShare * lengthMs ? me : QString();
+        const double leastMs = kLeastShare * std::max<qint64>(1, part.endMs - part.startMs);
+        return most != covered.end() && most->second >= leastMs ? most->first : QString();
     };
     QStringList names;
     // For each speaker the pass told apart, how long they spoke under each name.

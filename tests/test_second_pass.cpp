@@ -132,6 +132,35 @@ private slots:
                  QStringLiteral("Speaker 2"));
     }
 
+    // What someone on the call says while the microphone's owner talks stays
+    // theirs, and "me" goes on only where the person said a voice there is them.
+    void talkingOverSomeoneIsNotBeingThem_data()
+    {
+        QTest::addColumn<QString>("live");
+        QTest::addColumn<QString>("after");
+        QTest::newRow("told apart") << "Speaker 1" << "Speaker 1";
+        QTest::newRow("the call as one") << "them" << "Speaker 1";
+        QTest::newRow("said to be me") << "me" << "me";
+    }
+    void talkingOverSomeoneIsNotBeingThem()
+    {
+        QFETCH(QString, live);
+        QFETCH(QString, after);
+        const QList<HeardPart> heard{
+            {.startMs = 0, .endMs = 5000, .speaker = 1, .text = QStringLiteral("So that is the plan.")},
+            {.mine = true, .startMs = 6000, .endMs = 10000, .text = QStringLiteral("I would start on Monday.")},
+            {.startMs = 7000, .endMs = 7600, .speaker = 1, .text = QStringLiteral("Mm-hm.")},
+        };
+        const QList<HistoryLine> lines = secondPassLines(
+            {line(live, QStringLiteral("so that is a plan"), 0, 5000),
+             line(QStringLiteral("me"), QStringLiteral("I would start Monday"), 6000, 10000)}, heard);
+        QCOMPARE(lines.size(), 3);
+        QCOMPARE(lines.at(0).speaker, after);
+        QCOMPARE(lines.at(1).text, QStringLiteral("Mm-hm."));
+        QCOMPARE(lines.at(1).speaker, after);
+        QCOMPARE(lines.at(2).speaker, QStringLiteral("me"));
+    }
+
     // The audio file goes to the model a stretch at a time, each from the side
     // it was said on and cut where the speaker changes.
     void eachStretchIsHeardOnItsOwn()
