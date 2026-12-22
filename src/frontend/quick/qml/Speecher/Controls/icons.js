@@ -168,6 +168,7 @@ var codes = {
     "undo-2": 0xe2a1,
     "upload": 0xe19e,
     "user": 0xe19f,
+    "users": 0xe1a4,
     "video": 0xe1a5,
     "view": 0xe1a7,
     "waypoints": 0xe542,

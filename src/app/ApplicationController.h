@@ -77,7 +77,7 @@ public:
     TranscribeQueue *transcribeQueue();
     // Why a batch cannot start now, or empty when it can.
     QString fileTranscriptionRefusal() const;
-    // A recording, started from the Recordings page, the tray, the Recording
+    // A recording, started from the Meetings page, the tray, the Recording
     // Shortcut or `speecher meetings`, runs beside dictation and file
     // transcription with a microphone input of its own.
     bool isRecording() const;

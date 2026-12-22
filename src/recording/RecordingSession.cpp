@@ -528,6 +528,14 @@ void RecordingSession::listeningFinished(Stream &stream)
     }
 }
 
+void RecordingSession::setTitle(const QString &title)
+{
+    if (title != m_title) {
+        m_title = title;
+        emit titleChanged();
+    }
+}
+
 void RecordingSession::discard()
 {
     if (m_phase != Phase::Recording) {

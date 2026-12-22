@@ -320,7 +320,7 @@ const SettingRow settingRows[] = {
      [](AppSettings &s, const QVariant &v) { s.history.textDays = qMax(0, v.toInt()); }},
     {"historyAudioDays", [](const AppSettings &s) { return QVariant(QString::number(s.history.audioDays)); },
      [](AppSettings &s, const QVariant &v) { s.history.audioDays = qMax(-1, v.toInt()); }},
-    // The Recordings page's rows. The service is { service, model }, or
+    // The Meetings page's rows. The service is { service, model }, or
     // empty for the Service Order's; minutes are option ids.
     {"recordingSources", [](const AppSettings &s) { return QVariant(s.recording.systemAudio ? "both" : "mic"); },
      [](AppSettings &s, const QVariant &v) { s.recording.systemAudio = v.toString() != QLatin1String("mic"); }},

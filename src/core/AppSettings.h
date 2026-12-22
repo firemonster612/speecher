@@ -530,7 +530,7 @@ struct UpdateSettings {
 enum class RecordingFormat { Markdown, PlainText };
 
 // How a Recording runs when nothing it is started with says otherwise: the
-// Recordings page's settings.
+// Meetings page's settings.
 struct RecordingSettings {
     // System audio as "them" beside the microphone, where Speecher captures
     // it; `meetings start --mic-only` wins over it.
@@ -545,7 +545,7 @@ struct RecordingSettings {
     QString folder;
     RecordingFormat format = RecordingFormat::Markdown;
     // Both sides' audio in one stereo file beside the transcript.
-    bool keepAudio = false;
+    bool keepAudio = true;
     // Stop once neither side has spoken for this long; 0: never.
     int autoStopMinutes = 30;
     // The popup's recording pill while a recording runs.

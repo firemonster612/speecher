@@ -163,7 +163,7 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   same for both (Play with Stop and the position, Copy, Open transcript,
   Show in folder, Delete), a file's paragraphs or a Recording's lines in a
   `TranscriptReader` (Find, words that can be selected, play from a line),
-  which Recordings' live view shares. A Recording's `ending` is worded as
+  which Meetings' live view shares. A Recording's `ending` is worded as
   what it missed; `exportEntry` writes it as md, txt or JSON and
   `removeRecording(id, withFiles)` deletes it at once, after its own
   question, or returns the files that wouldn't go and keeps it. A file
@@ -186,14 +186,14 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   and the format). `start(title)`, `stop()` and `confirmConsent()` act;
   `running` is the plan the recording running started with, which later
   changes leave alone; `stop()` while starting cancels it.
-  Transcribe files and Recordings share `pages/transcripts/`: `RunWith`
+  Transcribe files and Meetings share `pages/transcripts/`: `RunWith`
   (the Writing Profile, "Same as your settings (…)", then what the run
   changes of it in a fold, saying what its rows follow, then each
   service's status with its Fix) and `SaveTranscripts` (where, the folder,
   the file format). Record names each thing in its way with its own fix
   (the microphone, a speech service that can record); it doesn't wait for
   the rest of setup.
-  `pages/recordings/RecordingWords.js` words it. The popup's pill and Home's row read it too.
+  `pages/meetings/MeetingWords.js` words it. The popup's pill and Home's row read it too.
 - `Apps` is core's Apps and App Types (`core/Apps`) as Writing's Your apps
   shows them: each App with what it sets (its type, profile, steps, paste keys and
   History choice), what core makes of it (`effective`) and
@@ -584,7 +584,7 @@ Choosing:
   Speecher Keeps, its days and Clear history itself, lists the Apps and App
   Types whose History choice keeps less (`AppsGroup`, read-only, each
   opening its row on Writing, where the editor's History row changes it, as
-  Pasting lists the apps that paste differently), and links to Recordings,
+  Pasting lists the apps that paste differently), and links to Meetings,
   the last dictation, what cleanup sees (Writing) and learning from edits
   (Vocabulary), each saying how it is set there. A link row never copies
   the control it leads to.
@@ -684,9 +684,9 @@ Layout:
   strip lies over it; the 14 px shadow room around a framed window goes when it is
   maximized and is not padding.
 - The sidebar is one flat list with no headings and no subpages: Home,
-  History, Transcribe files and Recordings, the pages for what was said,
+  History, Transcribe files and Meetings, the pages for what was said,
   then a small gap and Writing, Vocabulary and Models, the pages that set
-  dictation up (`NavList`, `gapAfter: "recordings"`). At its foot are the
+  dictation up (`NavList`, `gapAfter: "meetings"`). At its foot are the
   update note while an update waits, the speech model in use with its state
   line (`DictationStatus`), which opens what fixes it (`fixPage`, `fixRow`,
   a service's panel on Models when a service is the problem), and Settings,
@@ -934,7 +934,7 @@ In Speecher.App, besides SchemaRow:
 - `ServiceOrderSection { role }`: a ServiceOrderList under the order row's label and help, as setup's speech and cleanup steps show it.
 - `ModelText.hasFix(service, signInInDoubt)`: whether a Fix for the service has a panel on Models to open, which ServiceStatus, ServiceOrderList and Home's readiness ask alike.
 - `AppsGroup { rowId; entries; detailOf; changeActivated() }` (pages/apps): the Apps and App Types a dialog page lists under a row's label (Pasting's apps that paste differently, Privacy & data's apps that keep less), each an `AppLinkRow` opening its row on Writing, or one quiet line and a link to Writing when there are none; `Schema.apps.typeLink` and `appLink` make its entries.
-- `ServiceStatus { role; serviceId }`: under Run with (Transcribe files and Recordings), what a service the batch runs with still needs and how to sign in, with Check again and Fix; folded away while it is ready and before the first check answers.
+- `ServiceStatus { role; serviceId }`: under Run with (Transcribe files and Meetings), what a service the batch runs with still needs and how to sign in, with Check again and Fix; folded away while it is ready and before the first check answers.
 - `FixSheet { openFor(role, serviceId) }`: the part of a service's panel on Models that fixes it (ChatGPT's or Claude's sign-in, This computer's part for the job, or the job's server) in a modal sheet over the page, with Open Models (Open This computer for its part), which opens the panel and leads back to setup when opened from there.
 - `ShortcutRecorder { rowId }`: a shortcut setting's ShortcutField wired to Settings, for the shortcut rows on Shortcuts, Home's Your setup and setup's hero.
 - `Usable.usable(spec)`: whether a row can be used now, by its schema `usableWhen` (blur, accessibility, automaticDownloads, screenshotReader). SchemaRow and search both read it; a page doesn't disable a row by its own logic.

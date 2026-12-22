@@ -289,9 +289,10 @@ void QuickHistory::fetchMore()
     m_results.append(resultPage(query));
 }
 
-QVariantList QuickHistory::recent(const QString &kind, int limit) const
+QVariantList QuickHistory::recent(const QString &kind, int limit, const QString &text) const
 {
     HistoryQuery query;
+    query.text = text;
     query.limit = limit;
     if (const std::optional<HistoryKind> named = historyKindFromName(kind)) {
         query.kinds = {*named};
@@ -435,6 +436,21 @@ void QuickHistory::copy(qint64 id, bool raw)
         return;
     }
     QGuiApplication::clipboard()->setText(textOf(found, raw));
+}
+
+void QuickHistory::rename(qint64 id, const QString &title)
+{
+    const QString name = title.trimmed();
+    if (m_controller->history()->setTitle(id, name) && id == m_controller->recordingHistoryId()) {
+        m_controller->recording()->setTitle(name);
+    }
+}
+
+void QuickHistory::copyPath(qint64 id) const
+{
+    if (const std::optional<HistoryEntry> found = m_controller->history()->entry(id)) {
+        QGuiApplication::clipboard()->setText(QDir::toNativeSeparators(found->transcriptPath));
+    }
 }
 
 void QuickHistory::pasteAgain(qint64 id, bool raw)

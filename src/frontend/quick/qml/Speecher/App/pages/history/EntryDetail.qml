@@ -8,7 +8,7 @@ import "HistoryWords.js" as T
 
 // An opened dictation's actions, under its row: Refined or As spoken where
 // they differ, then Copy, Paste again, Play with where it is, Refine again
-// and Delete. Files and Recordings open in EntryReader instead.
+// and Delete. Files and meetings open in EntryReader instead.
 Item {
     id: root
     required property var entry

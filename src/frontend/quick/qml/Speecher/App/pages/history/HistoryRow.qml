@@ -29,7 +29,7 @@ Column {
     readonly property var whole: open ? History.entry(entry.id) : ({})
     readonly property bool playing: History.playing.id === entry.id
     readonly property bool recording: entry.kind === "recording"
-    // Files and Recordings open in the reader; dictations in place.
+    // Files and meetings open in the reader; dictations in place.
     readonly property bool opensReader: recording || entry.kind === "file"
     readonly property alias rowItem: row
     signal toggled()

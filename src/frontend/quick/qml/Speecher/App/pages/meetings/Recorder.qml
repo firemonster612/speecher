@@ -6,9 +6,10 @@ import Speecher.Controls
 import Speecher.Backend
 import Speecher.Wording
 import Speecher.App
-import "RecordingWords.js" as T
+import "../history"
+import "MeetingWords.js" as T
 
-// The recorder at the top of Recordings. Idle: a name, Record and what it
+// The recorder at the top of Meetings. Idle: a name, Record and what it
 // will do, then each thing in its way with its own fix, whether or not
 // setup has finished: the microphone, a speech service that can record,
 // and setup itself, which Record waits for. The service's sign-in shows
@@ -73,7 +74,7 @@ Section {
                     anchors.right: parent.right
                     anchors.rightMargin: Theme.rowInset
                     anchors.verticalCenter: parent.verticalCenter
-                    text: recorder.t.record
+                    text: recorder.t.start
                     variant: "primary"
                     enabled: recorder.canRecord
                     tooltip: recorder.blocker
@@ -135,11 +136,12 @@ Section {
                         variant: "label"
                         anchors.verticalCenter: parent.verticalCenter
                     }
-                    Txt {
-                        text: Recording.title
-                        strong: true
-                        elide: Text.ElideRight
-                        width: Math.min(implicitWidth, parent.width - status.width - clock.implicitWidth - Theme.space3 * 2)
+                    MeetingName {
+                        visible: recorder.phase !== "starting"
+                        entryId: Recording.lastEntry
+                        title: Recording.title
+                        standIn: recorder.t.nameIt
+                        width: parent.width - status.width - clock.implicitWidth - Theme.space3 * 2
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     MorphText {

@@ -87,6 +87,9 @@ public:
     // Sets a dictation's, edit's or file's Refined Transcript, keeping its raw
     // one, as Refine again's Keep this does. False for an entry without text.
     bool setText(qint64 id, const QString &text);
+    // Names a Recording, running or finished; its files keep the name they
+    // started with. False for any other entry.
+    bool setTitle(qint64 id, const QString &title);
 
     // Deletes an entry and its lines at once, leaving its files, for a
     // Recording, whose transcript and audio the person chooses to keep or not.

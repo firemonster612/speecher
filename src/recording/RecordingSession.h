@@ -124,6 +124,8 @@ public:
     // Ends the recording at once and removes its file, for a start whose
     // caller stopped waiting and so took it for a failure.
     void discard();
+    // Names the recording running; its file keeps the name it started with.
+    void setTitle(const QString &title);
     // While a dictation holds the microphone, the microphone's stream sends
     // silence and shows paused; system audio records on.
     void setDictating(bool dictating);
@@ -138,6 +140,7 @@ public:
 signals:
     void recordingChanged(bool recording);
     void phaseChanged();
+    void titleChanged();
     // The recording runs, writing to path; title is its name, or empty.
     void started(const QString &path, const QString &title);
     // A line the file took: when its text was finalised, from the start, who

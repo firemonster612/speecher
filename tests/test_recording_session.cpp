@@ -848,6 +848,26 @@ private slots:
                  QStringLiteral("Echo cancellation is off: the driver has none."));
     }
 
+    // A meeting is named while it runs, and its file stays where whoever is
+    // reading it expects it.
+    void aRunningRecordingIsRenamedAndKeepsItsFile()
+    {
+        registerStreamingCodex();
+        SettingsStore settings;
+        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
+        RecordingSession recording(&settings, m_registry.get(), [](QObject *parent) { return new FakeAudioInput(parent); });
+        QString error;
+        const QString path = startRecording(recording, QString(), &error);
+        QVERIFY2(!path.isEmpty(), qPrintable(error));
+        QSignalSpy renamed(&recording, &RecordingSession::titleChanged);
+        recording.setTitle(QStringLiteral("Checkout redesign"));
+        recording.setTitle(QStringLiteral("Checkout redesign"));
+        QCOMPARE(renamed.count(), 1);
+        QCOMPARE(recording.status().title, QStringLiteral("Checkout redesign"));
+        QCOMPARE(recording.status().path, path);
+        QVERIFY(QFile::exists(path));
+    }
+
     // While a dictation has the microphone, its stream sends silence and
     // shows paused, and system audio records on; each dictation that listens
     // writes one line saying so. As on Windows, where the system cancels the

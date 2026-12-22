@@ -30,7 +30,7 @@ var rows = [
       label: "Paste again", help: "Pastes your last dictation again into the app you're in.",
       keywords: "repeat last dictation transcript history paste", needs: "hasGlobalShortcuts" },
     // Set here with the other shortcuts, so their keys are checked in one
-    // list; Recordings shows it read-only (setOn, change).
+    // list; Meetings shows it read-only (setOn, change).
     { id: "recordingShortcut", page: "shortcuts", section: "", kind: "shortcut",
       label: "Record a call",
       help: "Starts a recording with your saved choices, or stops the one running, from any app.",
@@ -59,7 +59,7 @@ var rows = [
       keywords: "command line cli stop cancel toggle finish paste again keybinding" },
     { id: "recordCommands", page: "shortcuts", fold: "shortcutCommands", section: "", kind: "custom",
       label: "Record a call",
-      help: "Bind these too: the first starts a recording with your choices on Recordings, and the second stops it and saves the transcript.",
+      help: "Bind these too: the first starts a recording with your choices on Meetings, and the second stops it and saves the transcript.",
       commands: ["speecher meetings start", "speecher meetings stop"],
       keywords: "command line cli record call meeting recording start stop keybinding", needs: "!hasGlobalShortcuts" }
 ];

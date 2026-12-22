@@ -56,7 +56,7 @@ const char *const schemaStatements[] = {
          deleted_at INTEGER))",
     "CREATE INDEX entries_time ON entries(finished_at DESC, id DESC)",
     "CREATE INDEX entries_app ON entries(app_name)",
-    // A Recording's lines, which Recordings fills.
+    // A Recording's lines, which Meetings fills.
     R"(CREATE TABLE lines (
          id INTEGER PRIMARY KEY,
          entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
@@ -709,6 +709,20 @@ bool HistoryStore::setText(qint64 id, const QString &text)
                    + clearedKinds);
     update.addBindValue(text);
     update.addBindValue(id);
+    if (!m_index || !update.exec() || update.numRowsAffected() == 0) {
+        return false;
+    }
+    emit changed();
+    return true;
+}
+
+bool HistoryStore::setTitle(qint64 id, const QString &title)
+{
+    QSqlQuery update(QSqlDatabase::database(m_connection));
+    update.prepare(QStringLiteral("UPDATE entries SET title = ? WHERE id = ? AND kind = ?"));
+    update.addBindValue(nonEmpty(title));
+    update.addBindValue(id);
+    update.addBindValue(historyKindName(HistoryKind::Recording));
     if (!m_index || !update.exec() || update.numRowsAffected() == 0) {
         return false;
     }

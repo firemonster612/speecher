@@ -117,14 +117,15 @@ public:
 
     // The next page of the query's entries.
     Q_INVOKABLE void fetchMore();
-    // The newest entries of a kind (dictation, file, recording), as results
-    // hold them, whatever the query: Recordings' Recent recordings. Ask
+    // The newest entries of a kind (dictation, file, recording) that hold
+    // every word of text, or all of them for none, as results
+    // hold them, whatever the query: Meetings' list. Ask
     // again on changed.
-    Q_INVOKABLE QVariantList recent(const QString &kind, int limit) const;
+    Q_INVOKABLE QVariantList recent(const QString &kind, int limit, const QString &text = {}) const;
     // One entry in full: what a result holds, with raw (the Raw
     // Transcript), speech and refinement (the services that ran, by id),
     // sourcePath and sourceUrl, and a Recording's lines ([{ atMs, speaker,
-    // text }]), inRecordingsFolder (its file is in the folder Recordings
+    // text }]), inRecordingsFolder (its file is in the folder Meetings
     // saves to) and fileDiverges (its file was changed into something
     // History can't read as lines). A Recording's lines are first taken
     // again from its file where that was edited. Empty for one that's gone.
@@ -137,6 +138,11 @@ public:
     // lines as its plain text export has them.
     Q_INVOKABLE void copy(qint64 id, bool raw);
     Q_INVOKABLE void pasteAgain(qint64 id, bool raw);
+    // Names a Recording, running or finished; empty takes its name away.
+    Q_INVOKABLE void rename(qint64 id, const QString &title);
+    // The path of an entry's transcript file on the clipboard, for a script or
+    // an agent to read, while a Recording runs too.
+    Q_INVOKABLE void copyPath(qint64 id) const;
     // Hides the entry at once; undo(token) brings it back until undoMs
     // passes. Returns the token, or -1 when nothing went.
     Q_INVOKABLE int remove(qint64 id);

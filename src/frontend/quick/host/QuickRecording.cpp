@@ -46,11 +46,13 @@ QuickRecording::QuickRecording(ApplicationController *controller, QObject *paren
         }
         (now == u"recording" || now == u"stopping") ? m_clock.start() : m_clock.stop();
         emit stateChanged();
+        emit titleChanged();
         emit elapsedChanged();
         emit problemsChanged();
     };
     connect(recording, &RecordingSession::phaseChanged, this, phaseChanged);
     connect(controller, &ApplicationController::recordingStartPendingChanged, this, phaseChanged);
+    connect(recording, &RecordingSession::titleChanged, this, &QuickRecording::titleChanged);
     connect(recording, &RecordingSession::problemChanged, this, &QuickRecording::problemsChanged);
     connect(recording, &RecordingSession::lineWritten, this,
             [this](qint64 atMs, const QString &speaker, const QString &text) {

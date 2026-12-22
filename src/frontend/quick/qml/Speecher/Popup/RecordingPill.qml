@@ -10,7 +10,7 @@ import Speecher.Wording
 // Connecting… while it starts, a warning dot while a stream needs attention,
 // Finishing… while the last lines are written, then Saved with Open, which
 // opens it in History, until the result's time is up. Clicking its words
-// opens Recordings. It words itself (t).
+// opens Meetings. It words itself (t).
 Item {
     id: pill
 
@@ -109,7 +109,7 @@ Item {
                 variant: "label"
                 strong: true
                 anchors.verticalCenter: parent.verticalCenter
-                TapHandler { onTapped: Navigation.openInMain("recordings") }
+                TapHandler { onTapped: Navigation.openInMain("meetings") }
             }
             CircleButton {
                 visible: !pill.saved

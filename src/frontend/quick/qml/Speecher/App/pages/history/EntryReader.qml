@@ -28,6 +28,8 @@ Column {
     // The line to show first, by its time; -1 for the start.
     property real startAt: -1
     property string find
+    // What the way back says.
+    property string backText: T.text.back
     // Find in its lines.
     readonly property alias findField: lines.findField
     property bool askDelete: false
@@ -73,11 +75,19 @@ Column {
     spacing: Theme.space3
     width: parent ? parent.width : implicitWidth
 
-    TextLink { text: T.text.back; iconName: "arrow-left"; onActivated: root.closed() }
+    TextLink { text: root.backText; iconName: "arrow-left"; onActivated: root.closed() }
+
+    MeetingName {
+        visible: root.recording
+        width: parent.width
+        entryId: root.entryId
+        title: root.recording ? root.entry.title : ""
+        standIn: root.recording ? T.recordingTitle(root.entry) : ""
+    }
 
     Section {
         width: parent.width
-        title: root.entryId <= 0 ? "" : root.recording ? T.recordingTitle(root.entry) : T.fileName(root.entry)
+        title: root.entryId <= 0 || root.recording ? "" : T.fileName(root.entry)
         caption: root.entryId > 0 ? T.readerDetail(root.entry, Insights.today, root.home) : ""
 
         Item {
@@ -147,6 +157,17 @@ Column {
                     size: "small"
                     enabled: !root.entry.fileMissing
                     onClicked: History.openFile(root.entryId)
+                }
+                Button {
+                    objectName: "copyPath"
+                    visible: !!root.entry.transcriptPath && !root.entry.fileMissing
+                    text: T.text.copyPath
+                    iconName: "copy"
+                    size: "small"
+                    onClicked: {
+                        History.copyPath(root.entryId)
+                        Toaster.show(T.text.pathCopied, { icon: "copy" })
+                    }
                 }
                 Button { text: T.text.showInFolder; iconName: "folder-open"; size: "small"; onClicked: History.showInFolder(root.entryId) }
                 Button {

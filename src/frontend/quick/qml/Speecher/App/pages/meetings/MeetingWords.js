@@ -1,4 +1,4 @@
-// The Recordings page's wording: what the Recording singleton carries, in
+// The Meetings page's wording: what the Recording singleton carries, in
 // words. Core's own messages (a
 // refusal, a failed start, echo and write problems) come through as they are.
 .pragma library
@@ -7,7 +7,8 @@
 var text = {
     name: "Name",
     namePlaceholder: "Weekly sync",
-    record: "Record",
+    start: "Start",
+    nameIt: "Name this meeting",
     stop: "Stop",
     open: "Open",
     connecting: "Connecting…",
@@ -17,18 +18,25 @@ var text = {
     openSpeech: "Open Models",
     openMicrophone: "Open Audio",
     cancel: "Cancel",
-    changes: "Change for recordings",
-    changesHelp: "The speech service recordings try first. Dictation keeps its own.",
+    changes: "Change for meetings",
+    changesHelp: "The speech service meetings try first. Dictation keeps its own.",
     transcript: "Transcript, as it's written",
     following: "Following",
     jumpToLatest: "Jump to latest",
     openTranscript: "Open transcript",
     subtitleMicOnly: "Record a call to a transcript file from your microphone, as me.",
-    allInHistory: "All recordings in History",
-    noRecordings: "Recordings you make show here.",
+    settings: "Meeting settings",
+    back: "All meetings",
+    yours: "Your meetings",
+    search: "Search what was said",
+    clearSearch: "Clear search",
+    none: "Meetings you record show here.",
+    noMatch: "No meeting matches.",
+    copyPath: "Copy path",
+    pathCopied: "Path copied",
     sameAsSpeech: "Speech to text",
     noneCanRecord: "none can record",
-    nextRecording: "For the next recording.",
+    nextRecording: "For the next meeting.",
     callAudioStopped: "Call audio stopped"
 }
 
@@ -69,7 +77,7 @@ function summary(plan, serviceLabel, home) {
 // "GPT Live Transcribe, Claude and This computer can record calls."
 function serviceHelp(can, cannot) {
     const list = names => names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0]
-    const yes = can.length ? list(can) + " can record calls." : "No speech service you use can record calls."
+    const yes = can.length ? list(can) + " can record calls." : "No speech service you use can record meetings."
     return cannot.length ? yes + " " + list(cannot) + " can't yet." : yes
 }
 

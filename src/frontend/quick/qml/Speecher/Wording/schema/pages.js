@@ -1,7 +1,7 @@
 .pragma library
 
 // The app's pages. Main's sidebar lists those without dialog, in order: the
-// pages for what was said (Home, History, Transcribe files, Recordings),
+// pages for what was said (Home, History, Transcribe files, Meetings),
 // then the pages that set dictation up. Settings opens a dialog over the
 // window that lists the pages with dialog: true, in order. subtitle is the
 // line of explanation under a page's title.
@@ -20,9 +20,9 @@ var pages = [
     { id: "transcribe", title: "Transcribe files", icon: "file-audio", file: "TranscribePage.qml",
       subtitle: "Turn meetings, interviews and voice memos into text, cleaned up the way your dictation is.",
       keywords: "audio file recording meeting podcast export" },
-    { id: "recordings", title: "Recordings", icon: "circle-dot", file: "RecordingsPage.qml",
-      subtitle: "Record a call to a transcript file: your microphone as me, everything your computer plays as them.",
-      keywords: "record call meeting minutes interview transcript system audio speakers" },
+    { id: "meetings", title: "Meetings", icon: "users", file: "MeetingsPage.qml",
+      subtitle: "Record a call and read what everyone says as they say it.",
+      keywords: "recordings record call meeting minutes interview transcript system audio speakers" },
 
     { id: "writing", title: "Writing", icon: "pen-line", file: "WritingPage.qml",
       subtitle: "How Speecher cleans up your words before pasting them, and which apps write which way.",

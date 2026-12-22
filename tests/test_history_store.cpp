@@ -111,6 +111,38 @@ private slots:
         QCOMPARE(entry.kept, HistoryKeep::Text);
     }
 
+    // A meeting can be named while it runs and after, and search finds it by
+    // its new name; its files, and entries of any other kind, are left alone.
+    void aRecordingIsRenamed()
+    {
+        HistoryStore store(QStringLiteral(":memory:"), m_dir.path());
+        HistoryEntry meeting;
+        meeting.kind = HistoryKind::Recording;
+        meeting.startedAt = QDateTime::currentDateTime();
+        meeting.title = QStringLiteral("Slack huddle");
+        meeting.transcriptPath = m_dir.filePath(QStringLiteral("slack-huddle.md"));
+        meeting.kept = HistoryKeep::Text;
+        const qint64 id = store.add(meeting);
+        QSignalSpy changed(&store, &HistoryStore::changed);
+        QVERIFY(store.setTitle(id, QStringLiteral("Checkout redesign")));
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(store.entry(id)->title, QStringLiteral("Checkout redesign"));
+        QCOMPARE(store.entry(id)->transcriptPath, meeting.transcriptPath);
+        QVERIFY(store.finishRecording(id, QDateTime::currentDateTime(), 1000, {}, {}));
+        QCOMPARE(store.count({.text = QStringLiteral("checkout")}), 1);
+        QCOMPARE(store.count({.text = QStringLiteral("huddle")}), 0);
+
+        HistoryEntry file;
+        file.kind = HistoryKind::File;
+        file.startedAt = file.stats.finishedAt = QDateTime::currentDateTime();
+        file.title = QStringLiteral("memo.wav");
+        file.text = QStringLiteral("Words.");
+        file.kept = HistoryKeep::Text;
+        const qint64 fileId = store.add(file);
+        QVERIFY(!store.setTitle(fileId, QStringLiteral("Other")));
+        QCOMPARE(store.entry(fileId)->title, QStringLiteral("memo.wav"));
+    }
+
     // A file from before Recordings kept how they ended opens, and keeps it
     // from then on.
     void aVersionOneFileUpgrades()

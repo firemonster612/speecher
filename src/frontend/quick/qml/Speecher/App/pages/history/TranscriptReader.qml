@@ -9,7 +9,7 @@ import "HistoryWords.js" as W
 // A transcript's lines, a row each: for a Recording, when its text was
 // finalised, who said it and what, me in stronger ink than them; for a
 // file (timed false), its paragraphs alone. Used by History's reader and
-// by Recordings while a recording runs. A line's words can be selected and
+// by Meetings while a recording runs. A line's words can be selected and
 // copied. Find highlights the lines that hold any
 // part of it, parted as History's search parts it (quoted phrases whole),
 // and steps through them with Return and Shift+Return. live follows new lines

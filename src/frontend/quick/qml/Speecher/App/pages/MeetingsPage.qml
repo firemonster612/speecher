@@ -1,0 +1,281 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import Speecher.Theme
+import Speecher.Controls
+import Speecher.Backend
+import Speecher.Wording
+import Speecher.App
+import "meetings"
+import "history"
+import "transcripts"
+import "history/HistoryWords.js" as H
+import "meetings/MeetingWords.js" as T
+
+// Meetings: the recorder, while one runs its transcript as it is written,
+// then every meeting, newest first, a card a day, with a search over what was
+// said. A meeting opens in EntryReader and Meeting settings in the list's
+// place, each with the way back; "meeting:<id>" opens one from a link, and a
+// link to a setting opens the settings first. While one runs, the settings
+// are for the next.
+Page {
+    id: page
+    title: Schema.page("meetings").title
+
+    readonly property var t: T.text
+    readonly property bool running: Recording.state !== "off"
+    // The meetings the search finds, a day each, read again as History changes.
+    readonly property int listed: 200
+    readonly property var days: {
+        void _changes
+        const days = []
+        for (const entry of History.recent("recording", listed, search.text)) {
+            if (!days.length || days[days.length - 1].id !== entry.day) days.push({ id: entry.day, entries: [] })
+            days[days.length - 1].entries.push(entry)
+        }
+        return days
+    }
+    property int _changes: 0
+    Connections { target: History; function onChanged() { ++page._changes } }
+    // The meeting open in the reader, 0 for none, and the line it opened at.
+    property real readingId: 0
+    property real readAt: -1
+    property bool inSettings: false
+
+    function read(id, atMs) {
+        inSettings = false
+        readAt = atMs
+        readingId = id
+    }
+    function _land(rowId) {
+        if (rowId.startsWith("meeting:")) {
+            read(Number(rowId.slice("meeting:".length)), -1)
+            Navigation.pendingRow = ""
+        } else if (Schema.row(rowId)?.page === "meetings") {
+            readingId = 0
+            inSettings = !["recordingControl", "meetingList"].includes(rowId)
+        }
+    }
+    Connections { target: page.showing ? Navigation : null; function onPendingRowChanged() { page._land(Navigation.pendingRow) } }
+    // The speech services that can record, and those that can't.
+    readonly property var canRecord: Models.speechServices.filter(s => Recording.plan.canRecord.includes(s.id))
+    readonly property var cannotRecord: Models.speechServices.filter(s => !canRecord.some(c => c.id === s.id))
+    // The speech service row's "Same as", naming the service a recording
+    // takes unless one is chosen.
+    readonly property string inheritedServiceText: Words.sameAs(t.sameAsSpeech, Recording.plan.inheritedService
+                                                       ? Models.service(Recording.plan.inheritedService).label : t.noneCanRecord)
+    readonly property var chosenService: Settings.values.recordingService || {}
+    readonly property string nextRecording: running ? T.text.nextRecording : ""
+    // Call audio is recorded only where both sources are chosen and this
+    // computer can capture them; the page's words follow.
+    readonly property bool micOnly: Recording.plan.sources !== "both"
+    findField: readingId ? reader.findField : inSettings ? null : transcript.open ? liveLines.findField : search
+    objectName: "meetingsPage"
+    subtitle: micOnly ? page.t.subtitleMicOnly : Schema.page("meetings").subtitle
+
+    // The service's status under Run with says whether it is signed in.
+    onOpened: { _land(Navigation.pendingRow); ModelText.checkUnknownSignIns() }
+    Component.onCompleted: Recording.lines.forEach(line => lines.append(line))
+    Connections {
+        target: Recording
+        function onLineAdded(line) { lines.append(line) }
+        function onStateChanged() { if (Recording.state === "starting") lines.clear() }
+    }
+    ListModel { id: lines }
+
+    headerActions: Button {
+        objectName: "meetingSettings"
+        text: page.t.settings
+        iconName: "settings-2"
+        visible: !page.inSettings
+        onClicked: { page.readingId = 0; page.inSettings = true }
+    }
+
+    Switcher {
+        width: parent.width
+        currentIndex: page.inSettings ? 1 : page.readingId > 0 ? 2 : 0
+
+        Column {
+            spacing: Theme.sectionGap
+            Recorder { width: parent.width }
+
+            // The transcript as it is written, following the newest line.
+            Reveal {
+                id: transcript
+                open: Recording.state === "recording" || Recording.state === "stopping"
+                Section {
+                    width: parent.width
+                    title: page.t.transcript
+                    actions: [
+                        Button {
+                            objectName: "liveCopyPath"
+                            text: page.t.copyPath
+                            iconName: "copy"
+                            size: "small"
+                            onClicked: { History.copyPath(Recording.lastEntry); Toaster.show(page.t.pathCopied, { icon: "copy" }) }
+                        },
+                        Button { text: page.t.openTranscript; iconName: "external-link"; size: "small"; onClicked: Qt.openUrlExternally("file://" + Recording.path) }
+                    ]
+                    TranscriptReader {
+                        id: liveLines
+                        topPadding: Theme.space3
+                        bottomPadding: Theme.space3
+                        model: lines
+                        live: true
+                        maxHeight: 320
+                    }
+                }
+            }
+
+            Column {
+                id: meetings
+                width: parent.width
+                spacing: Theme.space3
+                SearchLanding { rowIds: ["meetingList"]; target: meetings; onLanded: search.forceActiveFocus() }
+                Item {
+                    width: parent.width
+                    implicitHeight: search.implicitHeight
+                    Txt { x: 2; text: page.t.yours; variant: "heading"; anchors.verticalCenter: parent.verticalCenter }
+                    SearchField {
+                        id: search
+                        objectName: "meetingSearch"
+                        anchors.right: parent.right
+                        width: Math.min(Theme.fieldWidth, parent.width / 2)
+                        placeholderText: page.t.search
+                        clearText: page.t.clearSearch
+                    }
+                }
+                RowList {
+                    id: dayList
+                    values: page.days
+                    spacing: Theme.space4
+                    delegate: Section {
+                        id: day
+                        required property string key
+                        readonly property var of: dayList.entry(key)
+                        width: dayList.width
+                        caption: H.dayHeading(key, Insights.today)
+                        RowList {
+                            id: dayRows
+                            values: day.of ? day.of.entries : []
+                            delegate: HistoryRow {
+                                required property string key
+                                required property int index
+                                entry: dayRows.entry(key)
+                                first: index === 0
+                                // The one running is on this page already.
+                                onReadRequested: atMs => { if (!entry.live) page.read(entry.id, atMs) }
+                                onDeleteRequested: { if (!entry.live) { page.read(entry.id, -1); reader.askDelete = true } }
+                            }
+                        }
+                    }
+                }
+                Reveal {
+                    open: page.days.length === 0
+                    Card { width: parent.width; EmptyState { width: parent.width; compact: true; text: search.text ? page.t.noMatch : page.t.none } }
+                }
+            }
+        }
+
+        Column {
+            spacing: Theme.sectionGap
+            TextLink { objectName: "settingsBack"; text: page.t.back; iconName: "arrow-left"; onActivated: page.inSettings = false }
+            RunWith {
+                id: runWith
+                caption: page.nextRecording
+                profileId: Settings.values.recordingProfile || ""
+                inheritedProfile: Recording.plan.inheritedProfile || ""
+                profileHelp: Schema.row("recordingProfile").help
+                changesTitle: page.t.changes
+                changesHelp: page.t.changesHelp
+                changes: page.chosenService.service ? 1 : 0
+                // The fold holds only the speech service, which follows Speech to
+                // text, not the profile.
+                sameText: page.inheritedServiceText
+                speechService: Recording.plan.service || ""
+                onProfileChosen: id => Settings.set("recordingProfile", id)
+
+                SettingRow {
+                    id: serviceRow
+                    title: Schema.row("recordingService").label
+                    help: T.serviceHelp(page.canRecord.map(s => s.label), page.cannotRecord.map(s => s.label))
+                    SearchLanding {
+                        rowIds: ["recordingService"]
+                        target: serviceRow
+                        onLanded: { runWith.openChanges(); serviceRow.highlight() }
+                    }
+                    InheritSelect {
+                        inheritedText: page.inheritedServiceText
+                        choices: page.canRecord.map(s => ({ id: s.id, label: s.label }))
+                        currentId: page.chosenService.service || ""
+                        onChosen: id => Settings.set("recordingService", id ? { service: id, model: "" } : {})
+                    }
+                }
+            }
+
+            SearchLanding { rowIds: ["recordingProfile"]; target: runWith }
+
+            SaveTranscripts {
+                caption: page.nextRecording
+                folder: Recording.plan.folder
+                folderUrl: Recording.plan.folderUrl
+                folderRowId: "recordingFolder"
+                formats: Schema.row("recordingFormat").options
+                format: Settings.values.recordingFormat
+                formatHelp: Schema.row("recordingFormat").help
+                formatRowId: "recordingFormat"
+                onFolderChosen: folder => Recording.setFolder(folder)
+                onFormatChosen: id => Settings.set("recordingFormat", id)
+                SchemaRow {
+                    rowId: "recordingKeepAudio"
+                    note: page.micOnly ? spec.micOnlyHelp : spec.help
+                }
+            }
+
+            Section {
+                title: Schema.row("recordingSources").section
+                caption: page.nextRecording
+                SchemaRow {
+                    rowId: "recordingSources"
+                    // Where this computer can't capture what it plays, the row
+                    // stays at Microphone only and says why.
+                    enabled: Recording.canRecordCallAudio
+                    value: Recording.canRecordCallAudio ? Settings.values.recordingSources : "mic"
+                    note: Recording.canRecordCallAudio ? spec.help : spec.fixedHelp
+                }
+                // Its help says what counts as speaking, with a link to where that
+                // is set, which stays usable while this is on.
+                SchemaRow {
+                    rowId: "recordingAutoStop"
+                    note: T.autoStopHelp(spec.help, Schema.valueLabel(Schema.row("vadThresholdPercent"), Settings.values.vadThresholdPercent))
+                    helpLink: Schema.row("vadThresholdPercent").label
+                    onHelpLinkActivated: Navigation.follow("audio", "vadThresholdPercent")
+                }
+                // The shortcut is set in Settings › Shortcuts with the others; this says
+                // which it is.
+                SettingRow {
+                    id: shortcutLine
+                    readonly property var spec: Schema.row("recordingShortcut")
+                    readonly property var keys: Settings.values.recordingShortcut || []
+                    shown: !!System.hasGlobalShortcuts
+                    title: spec.label
+                    help: keys.length ? spec.setOn : spec.notSet
+                    Row {
+                        spacing: Theme.space3
+                        KeyCombo { visible: shortcutLine.keys.length > 0; keys: shortcutLine.keys; anchors.verticalCenter: parent.verticalCenter }
+                        Button { text: shortcutLine.spec.change; size: "small"; onClicked: Navigation.follow("shortcuts", "recordingShortcut") }
+                    }
+                }
+            }
+        }
+
+        EntryReader {
+            id: reader
+            objectName: "meetingReader"
+            entryId: page.readingId
+            startAt: page.readAt
+            find: search.text
+            backText: page.t.back
+            onClosed: page.readingId = 0
+        }
+    }
+}

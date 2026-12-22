@@ -11,7 +11,7 @@ import "history/HistoryWords.js" as T
 // Everything History kept, newest first, under Home: a search with filters,
 // then a card of entries a day. A dictation opens in place; a file or a
 // Recording opens in EntryReader, in the list's place ("recording:<id>"
-// opens one from a link); a Recording still running opens Recordings. "historyKind:<kind>" opens it
+// opens one from a link); a Recording still running opens Meetings. "historyKind:<kind>" opens it
 // filtered to a kind. Clear… deletes a span of dictations and files, as
 // Privacy & data's Clear history does. With nothing to list it says why:
 // History keeps nothing or only stats, nothing kept yet, or nothing
@@ -68,7 +68,7 @@ Page {
     // entry: the one listed, or else History.entry(id) reads it.
     function read(id, atMs, entry) {
         if ((entry || History.entry(id)).live) {
-            Navigation.follow("recordings", "recordingControl")
+            Navigation.follow("meetings", "recordingControl")
             return
         }
         readAt = atMs

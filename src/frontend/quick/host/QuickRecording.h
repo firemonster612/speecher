@@ -14,7 +14,7 @@ namespace speecher {
 class ApplicationController;
 
 // The UI's Recording singleton: the recording running, started from the
-// Recordings page, the tray, the Recording Shortcut or `speecher meetings`
+// Meetings page, the tray, the Recording Shortcut or `speecher meetings`
 // alike (its phase, name, file, time, streams and their levels, its lines as
 // the file takes them, and what went wrong), what Record would run with now
 // and why it can't, and starting and stopping one. Data only;
@@ -26,7 +26,7 @@ class QuickRecording final : public QObject, public HostSingleton<QuickRecording
     // off, starting, recording or stopping.
     Q_PROPERTY(QString state READ state NOTIFY stateChanged)
     // The running recording's name (empty without one) and file.
-    Q_PROPERTY(QString title READ title NOTIFY stateChanged)
+    Q_PROPERTY(QString title READ title NOTIFY titleChanged)
     Q_PROPERTY(QString path READ path NOTIFY stateChanged)
     // How long it has run, ticking each second.
     Q_PROPERTY(qint64 elapsedMs READ elapsedMs NOTIFY elapsedChanged)
@@ -94,6 +94,7 @@ public:
 
 signals:
     void stateChanged();
+    void titleChanged();
     void elapsedChanged();
     void problemsChanged();
     void levelsChanged();

@@ -11,7 +11,7 @@ var text = {
         { id: "7d", label: "Last 7 days" },
         { id: "all", label: "All dictations and files" }
     ],
-    clearDetail: "Their text and audio are deleted from this computer. Audio files you transcribed and their saved transcripts stay where they are, and so do recordings. Home keeps counting them unless you check below.",
+    clearDetail: "Their text and audio are deleted from this computer. Audio files you transcribed and their saved transcripts stay where they are, and so do meetings. Home keeps counting them unless you check below.",
     alsoStats: "Also delete their stats",
     clearConfirm: "Delete",
     nothingToClear: "Nothing to clear",
@@ -22,7 +22,7 @@ var text = {
         { id: "all", label: "All" },
         { id: "dictation", label: "Dictations" },
         { id: "file", label: "Files" },
-        { id: "recording", label: "Recordings" }
+        { id: "recording", label: "Meetings" }
     ],
     anyApp: "Any app",
     anyProfile: "Any profile",
@@ -37,7 +37,7 @@ var text = {
     clearFilters: "Clear filters",
 
     offTitle: "History is off",
-    offText: "Speecher keeps nothing about your dictations or files. Recordings you start still keep their transcripts here.",
+    offText: "Speecher keeps nothing about your dictations or files. Meetings you record still keep their transcripts here.",
     statsTitle: "Speecher keeps stats, not words",
     statsText: "Home counts your dictations. Keep their text to find and copy them here.",
     keepText: "Keep text",
@@ -58,6 +58,7 @@ var text = {
     delete_: "Delete",
     more: "More",
     file: "File",
+    meeting: "Meeting",
 
     recording: "Recording",
     open: "Open",
@@ -66,6 +67,9 @@ var text = {
     keepThis: "Keep this",
     refineFailed: "Couldn't refine it again.",
     openTranscript: "Open transcript",
+    copyPath: "Copy path",
+    pathCopied: "Path copied",
+    rename: "Rename",
     transcribeAgain: "Transcribe again",
     locate: "Locate…",
     locateDialog: "Locate the audio file",
@@ -81,13 +85,13 @@ var text = {
         { id: "txt", label: "Plain text" },
         { id: "json", label: "JSON" }
     ],
-    exportDialog: "Export recording",
+    exportDialog: "Export meeting",
     exported: "Exported",
     showInFolder: "Show in folder",
     back: "All of History",
     fileMissing: "The saved transcript was moved or deleted. History still has its words.",
     fileDiverges: "The transcript file was changed into something other than its lines, so History shows them as they were recorded.",
-    deleteRecording: "Delete this recording?",
+    deleteRecording: "Delete this meeting?",
     deleteRecordingDetail: "Its transcript file stays unless you check below.",
     alsoDeleteFile: "Also delete the transcript file and its audio",
     tryAgain: "Try again",
@@ -147,7 +151,7 @@ function clearStayed(result) {
 // Why a Recording's files didn't go, and that it stays until they do.
 function filesStayed(files) {
     const names = files.map(f => f.split(/[\\/]/).pop())
-    return "Speecher couldn't delete " + _list(names) + ". The recording stays in History until "
+    return "Speecher couldn't delete " + _list(names) + ". The meeting stays in History until "
         + (files.length > 1 ? "they're" : "it's") + " gone, or you remove it from History only."
 }
 
@@ -170,9 +174,9 @@ function endingNotes(ending) {
     return notes
 }
 
-// A Recording's name: its own, or when it started, "Call at 10:00".
+// A Recording's name: its own, or when it started, "Meeting at 10:00".
 function recordingTitle(r) {
-    return r.title || "Call at " + Qt.formatTime(r.startedAt, "HH:mm")
+    return r.title || "Meeting at " + Qt.formatTime(r.startedAt, "HH:mm")
 }
 
 // "3 of 7", where Find is in a recording's matches.
@@ -185,7 +189,7 @@ function lineClock(ms) {
     return two(Math.floor(s / 3600)) + ":" + two(Math.floor(s / 60) % 60) + ":" + two(s % 60)
 }
 
-// The reader's line under its title. A Recording's: "Recording, Thursday
+// The reader's line under its title. A Recording's: "Meeting, Thursday
 // 10:00 to 10:42", and how it stopped where it wasn't by hand: ", stopped
 // after silence". A file's: where its audio is, when, how long, its words
 // and profile: "File in ~/Calls, Friday 17:20, 28 min, 4,102 words, Other".
@@ -201,7 +205,7 @@ function readerDetail(r, today, home) {
     }
     const span = Qt.formatTime(r.startedAt, "HH:mm") + (r.live ? "" : " to " + Qt.formatTime(r.finishedAt, "HH:mm"))
     const silence = r.ending && r.ending.reason === "silence" ? ", stopped after silence" : ""
-    return text.recording + ", " + day + " " + span + silence
+    return text.meeting + ", " + day + " " + span + silence
 }
 
 // "Speecher keeps it on this computer for 90 days, then deletes the words."
@@ -212,10 +216,10 @@ function keepTextDetail(textDays) {
 
 // The line under the page's title: what History keeps of dictations and
 // files now, then of recordings, which keep theirs until deleted.
-// "Dictations and files: text for 90 days, no audio. Recordings: until you
+// "Dictations and files: text for 90 days, no audio. Meetings: until you
 // delete them."
 function keeping(keeps, textDays, audioDays) {
-    const recordings = " Recordings: until you delete them."
+    const recordings = " Meetings: until you delete them."
     if (keeps === "nothing") return "Dictations and files: nothing new." + recordings
     if (keeps === "stats") return "Dictations and files: stats only, not your words." + recordings
     const textFor = textDays > 0 ? "for " + textDays + " days" : "until you delete it"
@@ -272,7 +276,7 @@ function duration(ms) {
 function detail(r) {
     if (r.kind === "recording") {
         const started = Qt.formatTime(r.startedAt, "HH:mm")
-        return r.live ? text.recording + ", " + started : [text.recording, started, duration(r.durationMs)].join(", ")
+        return r.live ? text.recording + ", " + started : [text.meeting, started, duration(r.durationMs)].join(", ")
     }
     const parts = [r.kind === "file" ? text.file : (r.app || "Unknown app")]
     parts.push(Qt.formatTime(r.finishedAt, "HH:mm"))

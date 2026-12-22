@@ -11,7 +11,7 @@ import "history/HistoryWords.js" as HistoryText
 // Privacy & data, in the Settings dialog: every choice about what Speecher
 // keeps or shares, each in one place. It edits What Speecher Keeps, its days
 // and Clear history itself, lists the Apps and App Types that keep less, and
-// says what is kept whatever that choice: how long Recordings stay, the last
+// says what is kept whatever that choice: how long meetings stay, the last
 // dictation, and what learning from edits and refinement see, each linking
 // to where it is set.
 Page {
@@ -127,7 +127,7 @@ Page {
             rowId: "historyRecordings"
             trailingText: Settings.values.recordingKeepAudio ? spec.withAudio : spec.until
             clickable: true
-            onClicked: Navigation.follow("recordings", "recordingKeepAudio")
+            onClicked: Navigation.follow("meetings", "recordingKeepAudio")
         }
         SchemaRow { rowId: "privacyLastText" }
         SchemaRow {

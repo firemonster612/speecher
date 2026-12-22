@@ -32,6 +32,7 @@ set(SPEECHER_TEST_SUITES
   quick_models
   quick_insights
   quick_history
+  quick_meetings
   quick_accounts
   quick_audio
   quick_library
@@ -194,7 +195,7 @@ if(APPLE OR WIN32)
   # Windows' own suite more keys, as hot keys only one process at a time
   # can hold. Linux tests reach no shortcut service.
   set(SPEECHER_HOT_KEY_SUITES capture_start global_shortcuts ipc_commands update_restart
-    quick_dictation quick_pages quick_updates)
+    quick_dictation quick_meetings quick_pages quick_updates)
   if(WIN32)
     list(APPEND SPEECHER_HOT_KEY_SUITES win_platform)
   endif()

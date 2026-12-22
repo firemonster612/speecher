@@ -3,7 +3,7 @@ import QtQuick
 import Speecher.Theme
 import Speecher.Controls
 import Speecher.Backend
-import "RecordingWords.js" as T
+import "MeetingWords.js" as T
 
 // A row per stream of the recording running, the microphone first: who it
 // is, its level, and its state in words. A stream that needs attention
