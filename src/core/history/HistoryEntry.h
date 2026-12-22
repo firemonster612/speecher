@@ -114,7 +114,7 @@ struct HistoryQuery {
     // appear as written.
     QString text{};
     // Empty: every kind.
-    QList<HistoryKind> kinds;
+    QList<HistoryKind> kinds{};
     // The app's name as entries record it; empty: any.
     QString app{};
     // A Writing Profile's id; empty: any.

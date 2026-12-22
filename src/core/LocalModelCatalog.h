@@ -25,8 +25,8 @@ enum class ModelRating {
 struct LocalModel {
     QString id;
     QString name;
-    QString huggingFaceRepo;
-    QString revision;
+    QString huggingFaceRepo{}; // empty with a downloadUrl
+    QString revision{};
     QString fileName;
     QString sha256;
     QString downloadUrl{}; // empty: the Hugging Face file from the fields above
