@@ -58,8 +58,8 @@ private:
 // The lines the pass leaves: heard's words under the names the lines written
 // during the call have, matched by when they were spoken. Someone the call's
 // lines never told apart is "Speaker n", with a number not taken. Lines nobody
-// spoke stay.
-QList<HistoryLine> secondPassLines(const QList<HistoryLine> &live, const QList<HeardPart> &heard);
+// spoke stay. Someone who only paused for a moment stays in one line.
+QList<HistoryLine> secondPassLines(const QList<HistoryLine> &live, QList<HeardPart> heard);
 
 // One pass over one file. Deleting it stops it.
 class SecondPass : public QObject {

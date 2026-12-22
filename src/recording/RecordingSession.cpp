@@ -641,8 +641,12 @@ void RecordingSession::extendStop()
 
 QString RecordingSession::speakerOf(const Stream &stream, qint64 startMs, qint64 endMs) const
 {
-    const std::optional<int> speaker =
-        isShared(stream) && m_speakers ? m_speakers->speakerBetween(startMs, endMs) : std::nullopt;
+    std::optional<int> speaker;
+    if (isShared(stream) && m_speakers) {
+        // A word too short to tell whose it is can only be theirs.
+        speaker = m_speakers->speakerBetween(startMs, endMs);
+        speaker = speaker ? speaker : m_speakers->onlySpeaker();
+    }
     return speaker ? nameOf(*speaker) : isShared(stream) ? m_callName : stream.status.speaker;
 }
 

@@ -142,6 +142,14 @@ std::optional<int> SpeakerAudio::speakerBetween(qint64 startMs, qint64 endMs) co
     return longest == parts.end() ? std::nullopt : longest->speaker;
 }
 
+std::optional<int> SpeakerAudio::onlySpeaker() const
+{
+    const bool one = !m_turns.isEmpty() && std::ranges::all_of(m_turns, [this](const SpeakerTurn &turn) {
+        return turn.speaker == m_turns.first().speaker;
+    });
+    return one ? std::optional(m_turns.first().speaker) : std::nullopt;
+}
+
 // Hours of turns come before the few that count.
 QList<SpokenPart> SpeakerAudio::partsBetween(qint64 startMs, qint64 endMs) const
 {

@@ -149,6 +149,27 @@ private slots:
                  QStringLiteral("Speaker 2"));
     }
 
+    // Words too short to tell whose they are belong to the only other person
+    // there, and someone who only paused goes on in the same line.
+    void onePersonOnTheCallIsOnePerson()
+    {
+        const QList<HeardPart> heard{
+            {.startMs = 0, .endMs = 240, .text = QStringLiteral("Hey.")},
+            {.startMs = 1500, .endMs = 4000, .speaker = 1, .text = QStringLiteral("Can you see")},
+            {.startMs = 5000, .endMs = 7000, .speaker = 1, .text = QStringLiteral("my screen?")},
+            {.mine = true, .startMs = 7100, .endMs = 7400, .text = QStringLiteral("Yes.")},
+            {.startMs = 7500, .endMs = 7700, .text = QStringLiteral("Good.")},
+            {.startMs = 9800, .endMs = 11000, .speaker = 1, .text = QStringLiteral("Then let's start.")},
+        };
+        QStringList lines;
+        for (const HistoryLine &said : secondPassLines({}, heard)) {
+            lines << QStringLiteral("%1-%2 %3: %4").arg(said.startMs).arg(said.endMs).arg(said.speaker, said.text);
+        }
+        QCOMPARE(lines, QStringList({QStringLiteral("0-7000 Speaker 1: Hey. Can you see my screen?"),
+                                     QStringLiteral("7100-7400 me: Yes."), QStringLiteral("7500-7700 Speaker 1: Good."),
+                                     QStringLiteral("9800-11000 Speaker 1: Then let's start.")}));
+    }
+
     // What someone on the call says while the microphone's owner talks stays
     // theirs, and "me" goes on only where the person said a voice there is them.
     void talkingOverSomeoneIsNotBeingThem_data()

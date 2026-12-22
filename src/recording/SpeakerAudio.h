@@ -39,6 +39,8 @@ public:
     std::optional<int> aloneBetween(qint64 startMs, qint64 endMs) const;
     // Who spoke most of what lies between, while anyone is known to have.
     std::optional<int> speakerBetween(qint64 startMs, qint64 endMs) const;
+    // The one person heard so far, if it is only one.
+    std::optional<int> onlySpeaker() const;
 
     // Every turn so far, on the clock of the audio heard, which is ahead of the
     // audio delivered.

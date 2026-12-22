@@ -1010,6 +1010,37 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(msAtEnds, (QList<qsizetype>{3800, 6800}), 5000);
     }
 
+    // A word too short to tell whose it is belongs to the only other person on
+    // the call.
+    void aShortWordIsTheOnlyOtherPersons()
+    {
+        registerStreamingCodex();
+        QPointer<FakeSpeakerTracker> tracker;
+        m_registry->registerSpeakerTracker([&](const LocalRunsOn &, SpeakerTracker::Mode, QObject *parent) {
+            return tracker = new FakeSpeakerTracker(parent);
+        });
+        SettingsStore settings;
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
+        QPointer<FakeAudioInput> systemAudio;
+        RecordingSession recording(
+            &settings, m_registry.get(), [](QObject *parent) { return new FakeAudioInput(parent); },
+            [&](QObject *parent) { return systemAudio = new FakeAudioInput(parent); });
+        QString error;
+        const QString path = startRecording(recording, QString(), &error);
+        QVERIFY2(!path.isEmpty(), qPrintable(error));
+        FakeSpeechTranscriber *them = streamingCodexes().at(1);
+        them->onEndUtterance = [&] { them->emitFinalText(QStringLiteral("Words.")); };
+        for (const auto &[chunks, level] : {std::pair(20, 4000), {20, 0}, {1, 4000}, {20, 0}}) {
+            for (int i = 0; i < chunks; ++i) {
+                systemAudio->pushAudio(microphoneChunk(qint16(level)));
+            }
+        }
+        tracker->settle({{0, 2000, 1}});
+        tracker->settle({{0, 2000, 1}, {20000, 20000, 1}});
+        QTRY_COMPARE_WITH_TIMEOUT(recordedLines(path),
+                                  QStringList({QStringLiteral("Speaker 1: Words."), QStringLiteral("Speaker 1: Words.")}), 5000);
+    }
+
     // A computer too slow to tell speakers apart as they talk stops trying, so
     // the call's words no longer wait for it.
     void aTrackerThatCannotKeepUpIsLetGo()

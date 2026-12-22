@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 #include <utility>
 
 namespace speecher {
@@ -32,6 +33,9 @@ constexpr qint64 kMarginMs = 300;
 // How much of the call the tracker is sent ahead of what it has settled.
 // In the background it settles half a minute at a time.
 constexpr qint64 kTrackAheadMs = 120000;
+// Someone who goes on this soon goes on in the same line, up to half a minute.
+constexpr qint64 kSameLineGapMs = 2000;
+constexpr qint64 kLongestLineMs = 30000;
 // How much of a part someone's line has to cover for it to be theirs.
 constexpr double kLeastShare = 0.3;
 
@@ -110,8 +114,20 @@ QList<HeardPart> UtteranceCutter::utterances(const QList<SpeakerTurn> &turns, co
     return found;
 }
 
-QList<HistoryLine> secondPassLines(const QList<HistoryLine> &live, const QList<HeardPart> &heard)
+QList<HistoryLine> secondPassLines(const QList<HistoryLine> &live, QList<HeardPart> heard)
 {
+    // A word too short to tell whose it is can only be theirs.
+    std::set<int> speakers;
+    for (const HeardPart &part : std::as_const(heard)) {
+        if (part.speaker) {
+            speakers.insert(*part.speaker);
+        }
+    }
+    for (HeardPart &part : heard) {
+        if (!part.mine && speakers.size() == 1) {
+            part.speaker = *speakers.begin();
+        }
+    }
     const QString me = recordingMicrophoneSpeaker();
     // Everyone else as one, whom nobody told apart.
     const QString room = recordingRoomSpeaker();
@@ -166,13 +182,22 @@ QList<HistoryLine> secondPassLines(const QList<HistoryLine> &live, const QList<H
 
     QList<HistoryLine> lines;
     std::ranges::copy_if(live, std::back_inserter(lines), [](const HistoryLine &line) { return line.startMs < 0; });
+    const HeardPart *lastPart = nullptr;
     for (qsizetype i = 0; i < heard.size(); ++i) {
         const HeardPart &part = heard.at(i);
         if (part.text.isEmpty()) {
             continue;
         }
         const QString name = !names.at(i).isEmpty() ? names.at(i) : part.speaker ? nameOf(*part.speaker) : them;
-        lines.append({part.endMs, name, part.text, part.startMs, part.endMs});
+        HistoryLine *last = lastPart && lastPart->mine == part.mine ? &lines.last() : nullptr;
+        lastPart = &part;
+        if (last && last->speaker == name && part.startMs - last->endMs < kSameLineGapMs
+            && part.endMs - last->startMs <= kLongestLineMs) {
+            last->text += QLatin1Char(' ') + part.text;
+            last->atMs = last->endMs = part.endMs;
+        } else {
+            lines.append({part.endMs, name, part.text, part.startMs, part.endMs});
+        }
     }
     std::ranges::stable_sort(lines, {}, &HistoryLine::atMs);
     return lines;
