@@ -27,6 +27,7 @@ class FileTranscriptionSession;
 class Accounts;
 class TranscribeQueue;
 class AudioInput;
+class CallDetector;
 class GlobalShortcuts;
 class ShortcutGesture;
 class HistoryKeeper;
@@ -95,6 +96,8 @@ public:
     // The tray's and the Recording Shortcut's: stops the recording running,
     // or starts one with the saved settings and no name.
     void toggleRecording();
+    // Notices calls; null where this platform can't.
+    CallDetector *calls() const;
     // The running or last recording's History Entry, 0 for none.
     qint64 recordingHistoryId() const;
     // Whether the setup assistant still has to run before dictation, recording
@@ -239,6 +242,10 @@ signals:
 
 private:
     bool cancelRecordingStart();
+    // A start no command line waits for: with the saved settings and no name,
+    // and a failure shows in the popup.
+    void startRecordingHere(std::function<void(bool recording)> done);
+    void createCalls();
     void notifyModelReady(const QString &modelId);
     void startWithMicrophone(std::function<void()> start);
     void runDeferredStartup();
@@ -266,6 +273,7 @@ private:
     FileTranscriptionSession *m_fileTranscription = nullptr;
     TranscribeQueue *m_transcribeQueue = nullptr;
     RecordingSession *m_recording = nullptr;
+    CallDetector *m_calls = nullptr;
     // Files opened before setup was complete.
     QStringList m_pendingTranscribeFiles;
     bool m_filesOpened = false;

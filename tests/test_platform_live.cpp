@@ -104,6 +104,55 @@ bool killSourceOutput(uint32_t index)
     return killed;
 }
 
+// Another program recording from a source.
+class RecordingProgram {
+public:
+    RecordingProgram(const char *binary, const QString &source, qint64 processId = 1)
+        : m_mainloop(pa_mainloop_new())
+    {
+        pa_proplist *properties = pa_proplist_new();
+        pa_proplist_sets(properties, PA_PROP_APPLICATION_PROCESS_BINARY, binary);
+        pa_proplist_sets(properties, PA_PROP_APPLICATION_PROCESS_ID, QByteArray::number(processId).constData());
+        m_context = pa_context_new_with_proplist(pa_mainloop_get_api(m_mainloop), "Chromium input", properties);
+        pa_proplist_free(properties);
+        pa_context_connect(m_context, nullptr, PA_CONTEXT_NOAUTOSPAWN, nullptr);
+        while (pa_context_get_state(m_context) != PA_CONTEXT_READY && run()) {
+        }
+        const pa_sample_spec format{PA_SAMPLE_S16LE, 16000, 1};
+        m_stream = pa_stream_new(m_context, "call", &format, nullptr);
+        pa_stream_connect_record(m_stream, source.toUtf8().constData(), nullptr, PA_STREAM_NOFLAGS);
+        while (pa_stream_get_state(m_stream) != PA_STREAM_READY && run()) {
+        }
+    }
+    ~RecordingProgram()
+    {
+        pa_stream_disconnect(m_stream);
+        pa_stream_unref(m_stream);
+        pa_context_disconnect(m_context);
+        pa_context_unref(m_context);
+        pa_mainloop_free(m_mainloop);
+    }
+    Q_DISABLE_COPY_MOVE(RecordingProgram)
+
+    void pause(bool paused)
+    {
+        pa_operation *operation = pa_stream_cork(m_stream, paused, nullptr, nullptr);
+        while (pa_operation_get_state(operation) == PA_OPERATION_RUNNING && run()) {
+        }
+        pa_operation_unref(operation);
+    }
+
+private:
+    bool run()
+    {
+        return PA_CONTEXT_IS_GOOD(pa_context_get_state(m_context)) && pa_mainloop_iterate(m_mainloop, 1, nullptr) >= 0;
+    }
+
+    pa_mainloop *m_mainloop;
+    pa_context *m_context;
+    pa_stream *m_stream;
+};
+
 class NullSinks {
 public:
     NullSinks()
@@ -251,6 +300,47 @@ private slots:
         QVERIFY(!test::startAndWait(*capture, &error));
         QCOMPARE(error, QStringLiteral("The sound server did not answer within 3 seconds."));
         QVERIFY(!capture->isActive());
+    }
+
+    void microphoneUsersAreWhoRecordsFromAMicrophone()
+    {
+        if (qEnvironmentVariable("SPEECHER_TEST_LIVE_PULSE") != QStringLiteral("1")) {
+            QSKIP("Live sound server check is opt-in");
+        }
+        NullSinks sinks;
+        QVERIFY(sinks.isReady());
+        // A microphone, as the sound server sees one: a source that is no
+        // output's monitor.
+        const QString microphone = QStringLiteral("speecher_test_%1_microphone").arg(QCoreApplication::applicationPid());
+        const std::optional<QString> module =
+            pactl({QStringLiteral("load-module"), QStringLiteral("module-remap-source"),
+                   QStringLiteral("source_name=") + microphone, QStringLiteral("master=") + sinks.firstMonitor});
+        QVERIFY(module);
+        const auto unload = qScopeGuard([&module] { pactl({QStringLiteral("unload-module"), *module}); });
+
+        const std::unique_ptr<MicrophoneUsers> watched(platformComposition()->createMicrophoneUsers(nullptr));
+        QSignalSpy changed(watched.get(), &MicrophoneUsers::changed);
+        const auto programs = [&watched] {
+            QStringList programs;
+            for (const MicrophoneUser &user : watched->users()) {
+                programs.append(user.id);
+            }
+            return programs;
+        };
+        watched->setWatching(true);
+        const RecordingProgram screenRecorder("obs", sinks.firstMonitor);
+        const RecordingProgram speecher("speecher", microphone, QCoreApplication::applicationPid());
+        const QStringList slack{QStringLiteral("slack")};
+        {
+            RecordingProgram call("slack", microphone);
+            QTRY_COMPARE(programs(), slack);
+            call.pause(true);
+            QTRY_COMPARE(programs(), QStringList());
+            call.pause(false);
+            QTRY_COMPARE(programs(), slack);
+        }
+        QTRY_COMPARE(programs(), QStringList());
+        QCOMPARE(changed.count(), 4);
     }
 
     void systemAudioCaptureFollowsDefaultOutput()

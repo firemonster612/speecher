@@ -325,12 +325,17 @@ void QuickFrontEnd::alert()
     QApplication::beep();
 }
 
+void QuickFrontEnd::notify(const QString &title, const QString &message, const QString &pageId)
+{
+    m_tray->showMessage(title, message, [this, pageId] { showPage(pageId); });
+}
+
 void QuickFrontEnd::notifyIfNoWindowShown(const QString &title, const QString &message, const QString &pageId)
 {
     if ((m_main && m_main->isVisible()) || (m_setup && m_setup->isVisible())) {
         return;
     }
-    m_tray->showMessage(title, message, [this, pageId] { showPage(pageId); });
+    notify(title, message, pageId);
 }
 
 QQuickWindow *QuickFrontEnd::createWindow(const QString &typeName)

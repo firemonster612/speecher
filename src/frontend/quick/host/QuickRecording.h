@@ -61,6 +61,10 @@ class QuickRecording final : public QObject, public HostSingleton<QuickRecording
     Q_PROPERTY(QVariantMap running READ running NOTIFY stateChanged)
     // Whether this computer captures what it plays, as "them".
     Q_PROPERTY(bool canRecordCallAudio READ canRecordCallAudio CONSTANT)
+    // The call going on now, recorded or not: { app (its id in Settings'
+    // recordingCallApps), name ("Slack huddle"), startedAt (a date) }, or
+    // empty.
+    Q_PROPERTY(QVariantMap call READ call NOTIFY callChanged)
     // The History Entry of the recording running or last run; 0 for none.
     Q_PROPERTY(qint64 lastEntry READ lastEntry NOTIFY stateChanged)
 
@@ -82,6 +86,7 @@ public:
     QVariantMap plan() const;
     QVariantMap running() const { return m_running; }
     bool canRecordCallAudio() const;
+    QVariantMap call() const;
     qint64 lastEntry() const;
 
     // Starts a recording named title (trimmed; empty for none) with the saved
@@ -100,6 +105,7 @@ signals:
     void levelsChanged();
     void problemChanged();
     void planChanged();
+    void callChanged();
     // { atMs, speaker, text }: a line the file just took.
     void lineAdded(const QVariantMap &line);
 

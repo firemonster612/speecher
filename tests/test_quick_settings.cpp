@@ -242,6 +242,38 @@ private slots:
         QCOMPARE(unlisted.value(QStringLiteral("unit")).toString(), QStringLiteral("minutes"));
     }
 
+    void callDetectionSaves()
+    {
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        const auto choices = [&settings] {
+            QStringList choices;
+            for (const QVariant &app : settings.values().value(QStringLiteral("recordingCallApps")).toList()) {
+                choices.append(app.toMap().value(QStringLiteral("app")).toString() + u'='
+                               + app.toMap().value(QStringLiteral("choice")).toString());
+            }
+            return choices.join(u' ');
+        };
+        QCOMPARE(settings.values().value(QStringLiteral("recordingDetectCalls")), QVariant(true));
+        QCOMPARE(settings.values().value(QStringLiteral("recordingCallEnd")), QVariant(QStringLiteral("stop")));
+        QCOMPARE(choices(), QStringLiteral("slack=ask teams=ask zoom=ask discord=ask meet=ask"));
+
+        settings.set(QStringLiteral("recordingDetectCalls"), false);
+        settings.set(QStringLiteral("recordingCallEnd"), QStringLiteral("keep"));
+        settings.set(QStringLiteral("recordingCallApps"),
+                     QVariantList{QVariantMap{{QStringLiteral("app"), QStringLiteral("zoom")},
+                                              {QStringLiteral("choice"), QStringLiteral("record")}}});
+        settings.set(QStringLiteral("recordingCallApps"),
+                     QVariantList{QVariantMap{{QStringLiteral("app"), QStringLiteral("meet")},
+                                              {QStringLiteral("choice"), QStringLiteral("ignore")}}});
+        QCOMPARE(choices(), QStringLiteral("slack=ask teams=ask zoom=record discord=ask meet=ignore"));
+        const RecordingSettings saved = SettingsStore().dictationSnapshot().recording;
+        QVERIFY(!saved.detectCalls);
+        QCOMPARE(saved.callEnd, CallEndChoice::Keep);
+        QCOMPARE(saved.callApps.value(QStringLiteral("zoom")), CallAppChoice::Record);
+        QCOMPARE(saved.callApps.value(QStringLiteral("meet")), CallAppChoice::Ignore);
+    }
+
     void rowsNotSavedYetAreRefused()
     {
         ApplicationController controller(true);

@@ -23,6 +23,7 @@ set(SPEECHER_APP_SOURCES
   src/app/IpcCommandHandler.cpp
   src/app/IpcMessages.cpp
   src/app/LogFile.cpp
+  src/app/MeetingCalls.cpp
   src/app/ManifestUpdater.cpp
   src/app/MicrophoneTest.cpp
   src/app/PlatformSelection.cpp
@@ -35,6 +36,7 @@ set(SPEECHER_APP_SOURCES
   src/app/SpeecherRemoval.cpp
   src/app/VirtualKeyboardSetup.cpp
   src/app/WhatsNewTracker.cpp
+  src/recording/CallDetector.cpp
   src/recording/RecordingAudio.cpp
   src/recording/RecordingPresentation.cpp
   src/recording/RecordingSession.cpp

@@ -9,6 +9,7 @@
 #include "dictation/DictationPlan.h"
 #include "frontend/quick/host/QmlValues.h"
 #include "providers/ProviderRegistry.h"
+#include "recording/CallDetector.h"
 #include "recording/RecordingPresentation.h"
 #include "recording/RecordingSession.h"
 
@@ -72,6 +73,9 @@ QuickRecording::QuickRecording(ApplicationController *controller, QObject *paren
         }
     });
     connect(controller->settings(), &SettingsStore::snapshotApplied, this, &QuickRecording::planChanged);
+    if (controller->calls()) {
+        connect(controller->calls(), &CallDetector::callChanged, this, &QuickRecording::callChanged);
+    }
 }
 
 QString QuickRecording::state() const
@@ -174,6 +178,16 @@ QVariantMap QuickRecording::plan() const
 bool QuickRecording::canRecordCallAudio() const
 {
     return m_controller->platform()->recordsSystemAudio();
+}
+
+QVariantMap QuickRecording::call() const
+{
+    const CallDetector *calls = m_controller->calls();
+    const std::optional<CallDetector::Call> call = calls ? calls->call() : std::nullopt;
+    return call ? QVariantMap{{QStringLiteral("app"), call->app},
+                              {QStringLiteral("name"), call->name},
+                              {QStringLiteral("startedAt"), call->startedAt}}
+                : QVariantMap();
 }
 
 qint64 QuickRecording::lastEntry() const

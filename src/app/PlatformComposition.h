@@ -4,6 +4,8 @@
 #include "dictation/DictationPorts.h"
 #include "platform/AccessibilityState.h"
 #include "platform/MicrophoneAccess.h"
+#include "platform/MicrophoneUsers.h"
+#include "platform/Notifier.h"
 
 #include <functional>
 #include <memory>
@@ -85,6 +87,13 @@ public:
     {
         return nullptr;
     }
+    // Which apps hold the microphone, for noticing calls; none where Speecher
+    // can't tell. A platform that has it has createNotifier too.
+    virtual MicrophoneUsers *createMicrophoneUsers(QObject *) const
+    {
+        return nullptr;
+    }
+    virtual Notifier *createNotifier(QObject *) const { return nullptr; }
     virtual TargetProvider *createTargetProvider(QObject *parent) const = 0;
     virtual ScreenshotContextProvider *createScreenshotContextProvider(QObject *parent) const = 0;
     virtual TextDeliveryAdapter *createTextDelivery(TargetProvider *targetProvider, QObject *parent) const = 0;

@@ -56,11 +56,14 @@ public:
     void hideMainWindow() override;
     // Settings are pages of the main window.
     void showSettingsWindow() override;
+    // pageId empty: the page Main is on.
+    void showPage(const QString &pageId) override;
     void showSetupAssistant(SetupAssistantPage page) override;
     // Opens the Transcribe page with these files added to its list.
     void showTranscribeFiles(const QStringList &paths) override;
     void showDictationError(const QString &message, const PopupErrorAction &fix = {}) override;
     void alert() override;
+    void notify(const QString &title, const QString &message, const QString &pageId) override;
     void notifyIfNoWindowShown(const QString &title, const QString &message, const QString &pageId) override;
 
 protected:
@@ -71,8 +74,6 @@ private:
     // Makes a window from Speecher.App, or logs why it could not.
     QQuickWindow *createWindow(const QString &typeName);
     void setupClosed();
-    // Main, on pageId, or on the page it is on when pageId is empty.
-    void showPage(const QString &pageId);
     // Main with the Settings dialog on About's What's new fold.
     void showWhatsNew();
 

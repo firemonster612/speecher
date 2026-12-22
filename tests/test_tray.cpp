@@ -34,6 +34,8 @@ public:
     void showTranscribeFiles(const QStringList &) override {}
     void showDictationError(const QString &, const PopupErrorAction &) override {}
     void alert() override {}
+    void showPage(const QString &) override {}
+    void notify(const QString &, const QString &, const QString &) override {}
     void notifyIfNoWindowShown(const QString &, const QString &, const QString &) override {}
 };
 

@@ -19,6 +19,7 @@ The sidebar lists Home, History, Transcribe files and Meetings, then Writing, Vo
 | [Main window](main-window.md) | Navigate the sidebar, open Settings, search, switch themes and check the build. |
 | [Vocabulary](vocabulary.md) | Add terms, reject duplicates and check both the saved entries and the page. |
 | [History](history.md) | Find a dictation by text, kind and date. Compare its delivery outcome with the page. |
+| [Noticing calls](calls.md) | A call app takes the microphone: the question, its buttons, and the recording's end. |
 
 Setup, Meetings and model management have no recipes yet.
 

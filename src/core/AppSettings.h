@@ -3,6 +3,7 @@
 #include "core/DeliverySteps.h"
 #include "core/OutputFormat.h"
 #include "core/Apps.h"
+#include "core/CallApps.h"
 #include "core/history/HistoryPolicy.h"
 #include "core/ProviderTable.h"
 #include "core/ServiceOrder.h"
@@ -553,6 +554,11 @@ struct RecordingSettings {
     int autoStopMinutes = 30;
     // The popup's recording pill while a recording runs.
     bool showPill = true;
+    // Notice when a call app takes the microphone.
+    bool detectCalls = true;
+    // By callApps() id; an app left out is Ask.
+    QMap<QString, CallAppChoice> callApps;
+    CallEndChoice callEnd = CallEndChoice::Stop;
 
     bool operator==(const RecordingSettings &other) const = default;
 };

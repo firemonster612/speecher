@@ -5,6 +5,7 @@
 #include "core/SettingsStore.h"
 #include "output/TextDelivery.h"
 #include "platform/AtSpiTargetProvider.h"
+#include "platform/DesktopNotifier.h"
 #include "platform/KGlobalAccelShortcutBinder.h"
 #include "platform/KeywatchShortcutBinder.h"
 #include "platform/LinuxDesktopIntegration.h"
@@ -22,6 +23,7 @@
 #include "platform/WaylandLayerShell.h"
 #include "platform/atspi/AtSpiAccess.h"
 #ifdef SPEECHER_WITH_PULSE
+#include "platform/audio/PulseMicrophoneUsers.h"
 #include "platform/audio/PulseSystemAudioInput.h"
 #endif
 #include "platform/audio/QtAudioInput.h"
@@ -152,6 +154,20 @@ AudioMuffler *LinuxComposition::createAudioMuffler([[maybe_unused]] QObject *par
 #else
     return nullptr;
 #endif
+}
+
+MicrophoneUsers *LinuxComposition::createMicrophoneUsers([[maybe_unused]] QObject *parent) const
+{
+#ifdef SPEECHER_WITH_PULSE
+    return new PulseMicrophoneUsers(parent);
+#else
+    return nullptr;
+#endif
+}
+
+Notifier *LinuxComposition::createNotifier(QObject *parent) const
+{
+    return new DesktopNotifier(parent);
 }
 
 TargetProvider *LinuxComposition::createTargetProvider(QObject *parent) const

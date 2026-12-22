@@ -21,6 +21,8 @@ public:
     MicrophoneAccess microphoneAccess() const override;
     void openMicrophoneSettings() const override;
     MediaController *createMediaController(QObject *parent) const override;
+    MicrophoneUsers *createMicrophoneUsers(QObject *parent) const override;
+    Notifier *createNotifier(QObject *parent) const override;
     TargetProvider *createTargetProvider(QObject *parent) const override;
     ScreenshotContextProvider *createScreenshotContextProvider(QObject *parent) const override;
     TextDeliveryAdapter *createTextDelivery(TargetProvider *targetProvider, QObject *parent) const override;

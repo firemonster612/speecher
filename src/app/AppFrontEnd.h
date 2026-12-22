@@ -26,6 +26,8 @@ public:
     // just after a plain launch put it up by default.
     virtual void hideMainWindow() = 0;
     virtual void showSettingsWindow() = 0;
+    // The main window on this page.
+    virtual void showPage(const QString &pageId) = 0;
     virtual void showSetupAssistant(SetupAssistantPage page) = 0;
 
     // Shows the file transcription surface with these files listed, not yet
@@ -39,10 +41,12 @@ public:
     // The system's attention sound.
     virtual void alert() = 0;
 
-    // A system notification for news that arrives while no Speecher window is
-    // on screen, such as a Local Model download finishing after setup closed.
-    // Clicking it opens the settings window on pageId. A UI with a window up
-    // already shows the news there and does nothing.
+    // A system notification without buttons. Clicking it opens pageId.
+    virtual void notify(const QString &title, const QString &message, const QString &pageId) = 0;
+
+    // The same for news that arrives while no Speecher window is on screen,
+    // such as a Local Model download finishing after setup closed. A UI with
+    // a window up already shows the news there and does nothing.
     virtual void notifyIfNoWindowShown(const QString &title, const QString &message, const QString &pageId) = 0;
 };
 

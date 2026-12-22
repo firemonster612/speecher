@@ -10,6 +10,8 @@ namespace speecher {
 
 // Empty when there is no such process.
 QString processName(qint64 processId);
+// Whether processId is ancestor, or was started by it, however far down.
+bool isProcessOrAncestor(qint64 ancestor, qint64 processId);
 // Whether another user, such as root, runs it.
 bool isForeignPrivilegedProcess(qint64 processId);
 // Whether it is a shell or an AI coding tool that a terminal runs.

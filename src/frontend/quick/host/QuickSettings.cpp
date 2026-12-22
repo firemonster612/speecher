@@ -354,6 +354,31 @@ const SettingRow settingRows[] = {
     {"recordingAutoStop", [](const AppSettings &s) { return QVariant(QString::number(s.recording.autoStopMinutes)); },
      [](AppSettings &s, const QVariant &v) { s.recording.autoStopMinutes = qMax(0, v.toInt()); }},
     FIELD_ROW("recordingPill", recording.showPill),
+    FIELD_ROW("recordingDetectCalls", recording.detectCalls),
+    // [{ app, name, choice (ask, record, ignore) }], every call app in the
+    // order to list them. A list set changes the apps it holds.
+    {"recordingCallApps",
+     [](const AppSettings &s) {
+         QVariantList apps;
+         for (const CallApp &app : callApps()) {
+             apps.append(QVariantMap{{QStringLiteral("app"), app.id},
+                                     {QStringLiteral("name"), app.name},
+                                     {QStringLiteral("choice"), callAppChoiceName(s.recording.callApps.value(app.id))}});
+         }
+         return QVariant(apps);
+     },
+     [](AppSettings &s, const QVariant &v) {
+         for (const QVariant &value : v.toList()) {
+             const QVariantMap entry = value.toMap();
+             const auto choice = callAppChoiceFromName(entry.value(QStringLiteral("choice")).toString());
+             if (choice) {
+                 s.recording.callApps.insert(entry.value(QStringLiteral("app")).toString(), *choice);
+             }
+         }
+     }},
+    // stop, ask or keep.
+    {"recordingCallEnd", [](const AppSettings &s) { return QVariant(callEndChoiceName(s.recording.callEnd)); },
+     [](AppSettings &s, const QVariant &v) { s.recording.callEnd = callEndChoiceFromName(v.toString()); }},
 
     {"updateChannel", [](const AppSettings &s) { return QVariant(updateChannelName(s.updates.channel)); },
      [](AppSettings &s, const QVariant &v) { s.updates.channel = updateChannelFromName(v.toString()); }},

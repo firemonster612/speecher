@@ -11,10 +11,12 @@
 #include "platform/win/WinCommunicationsAudioInput.h"
 #include "platform/win/WinGlobalShortcutBinder.h"
 #include "platform/win/WinMediaController.h"
+#include "platform/win/WinMicrophoneUsers.h"
 #include "platform/win/WinScreenshotContextProvider.h"
 #include "platform/win/WinSingleKeyShortcutBinder.h"
 #include "platform/win/WinSystemAudioInput.h"
 #include "platform/win/WinTargetProvider.h"
+#include "platform/win/WinToastNotifier.h"
 #include "platform/win/WinWindowBackdrop.h"
 
 #include <QCoreApplication>
@@ -181,6 +183,16 @@ void WindowsComposition::openMicrophoneSettings() const
 MediaController *WindowsComposition::createMediaController(QObject *parent) const
 {
     return new WinMediaController(parent);
+}
+
+MicrophoneUsers *WindowsComposition::createMicrophoneUsers(QObject *parent) const
+{
+    return new WinMicrophoneUsers(parent);
+}
+
+Notifier *WindowsComposition::createNotifier(QObject *parent) const
+{
+    return new WinToastNotifier(parent);
 }
 
 TargetProvider *WindowsComposition::createTargetProvider(QObject *parent) const

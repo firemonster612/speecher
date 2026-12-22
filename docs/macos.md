@@ -63,6 +63,7 @@ export PKG_CONFIG_PATH=~/webrtc-audio-processing/lib/pkgconfig
 | Accessibility | Synthetic Cmd+V paste into the frontmost app, and reading the focused control for direct insertion | Setup assistant; grant needs an app restart to take effect |
 | Automation (Music, Spotify, TV) | Optional pause/resume of playing media during dictation | First time media pause runs |
 | Screen & System Audio Recording | Optional target screenshots for refinement context, and the other side of a call for `speecher meetings` | First screenshot; Speecher refuses to capture without it rather than sending a wallpaper-only image. For recordings, the first `meetings start`; without it a recording keeps the microphone alone, with echo cancellation off |
+| Notifications | Asking whether to record a call, with buttons | The first call Speecher notices. Without it the question comes as a plain notification |
 
 ## After an update or rebuild
 

@@ -196,7 +196,10 @@ inline const QString UpdatesPendingWhatsNewVersion = QStringLiteral("updates/pen
 // JSON { service, model }, the same for the pass after the call, whether there
 // is one, the Writing Profile's id (empty: Other apps'), the
 // folder (empty: the default), format ("md" or "txt"), whether the audio is
-// kept, minutes of silence before it stops (0: never) and the popup's pill.
+// kept, minutes of silence before it stops (0: never), the popup's pill,
+// whether calls are noticed, each call app's choice as JSON { app: "ask",
+// "record" or "ignore" } (left out: "ask"), and what a call's end does to its
+// recording ("stop", "ask" or "keep").
 inline const QString RecordingSources = QStringLiteral("recording/sources");
 inline const QString RecordingFirst = QStringLiteral("recording/first");
 inline const QString RecordingSecond = QStringLiteral("recording/second");
@@ -207,6 +210,9 @@ inline const QString RecordingFormat = QStringLiteral("recording/format");
 inline const QString RecordingKeepAudio = QStringLiteral("recording/keepAudio");
 inline const QString RecordingAutoStopMinutes = QStringLiteral("recording/autoStopMinutes");
 inline const QString RecordingShowPill = QStringLiteral("recording/showPill");
+inline const QString RecordingDetectCalls = QStringLiteral("recording/detectCalls");
+inline const QString RecordingCallApps = QStringLiteral("recording/callApps");
+inline const QString RecordingCallEnd = QStringLiteral("recording/callEnd");
 inline const QString IdentityMigrationVersion = QStringLiteral("migration/identityVersion");
 inline const QString RefinementModelMigrationVersion = QStringLiteral("migration/refinementModelVersion");
 inline const QString DeliveryStepsMigrationVersion = QStringLiteral("migration/deliveryStepsVersion");

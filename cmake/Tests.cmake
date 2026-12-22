@@ -88,6 +88,7 @@ set(SPEECHER_TEST_SUITES
   subtitles
   recording_session
   recording_files
+  call_detector
   gpt_live
 )
 if(SPEECHER_WITH_QUICK_CLEANUP)

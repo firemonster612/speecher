@@ -49,6 +49,7 @@ set(SPEECHER_DOMAIN_SOURCES
   src/core/TranscriptState.cpp
   src/core/Target.cpp
   src/core/Apps.cpp
+  src/core/CallApps.cpp
   src/core/VocabularyLimit.cpp
   src/core/Vocabulary.cpp
   src/core/VocabularyEdits.cpp
