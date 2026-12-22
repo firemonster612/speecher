@@ -168,7 +168,7 @@ private slots:
             tracker->turns = {{3000, 5000, 1}, {5000, 7000, 2}};
             return mode == SpeakerTracker::Mode::Background ? tracker : nullptr;
         });
-        SecondPass pass(path, listeningWith(kCodex), &registry);
+        SecondPass pass(path, false, listeningWith(kCodex), &registry);
         QSignalSpy finished(&pass, &SecondPass::finished);
         QSignalSpy failed(&pass, &SecondPass::failed);
         pass.start();
@@ -184,6 +184,18 @@ private slots:
         QCOMPARE(heard.at(2).speaker, 2);
         QCOMPARE(heard.at(2).text, QStringLiteral("16 for 2600 ms"));
         QCOMPARE(pass.progress(), 1.0);
+
+        // One microphone for a room: its side is where everyone is.
+        const QString roomPath = folder.filePath(QStringLiteral("room.wav"));
+        writeCall(roomPath, 8000, {{0, 3000, 5000, 12000}});
+        SecondPass room(roomPath, true, listeningWith(kCodex), &registry);
+        QSignalSpy roomFinished(&room, &SecondPass::finished);
+        room.start();
+        QTRY_COMPARE_WITH_TIMEOUT(roomFinished.count(), 1, 10000);
+        const auto inRoom = roomFinished.first().first().value<QList<HeardPart>>();
+        QVERIFY(!inRoom.first().mine);
+        QCOMPARE(inRoom.first().speaker, 1);
+        QCOMPARE(inRoom.first().text, QStringLiteral("12 for 2600 ms"));
     }
 
     // A finished meeting that waits is gone over: its file and History get the

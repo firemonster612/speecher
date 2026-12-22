@@ -73,6 +73,8 @@ struct HistorySecondPass {
     bool onThisComputer = false;
     // The audio was only recorded for it, and goes once it is over.
     bool deletesAudio = false;
+    // One microphone heard everyone: its side is the call's.
+    bool room = false;
 
     bool operator==(const HistorySecondPass &other) const = default;
 };
@@ -171,7 +173,7 @@ std::optional<HistoryOutcome> historyOutcomeFromName(const QString &name);
 QJsonObject recordingEndJson(const RecordingEnd &end);
 RecordingEnd recordingEndFromJson(const QJsonObject &object);
 // The same for a HistorySecondPass: { state (waiting, failed), problem,
-// onThisComputer, deletesAudio }, empty for None.
+// onThisComputer, deletesAudio, room }, empty for None.
 QJsonObject secondPassJson(const HistorySecondPass &pass);
 HistorySecondPass secondPassFromJson(const QJsonObject &object);
 

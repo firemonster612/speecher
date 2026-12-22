@@ -13,6 +13,7 @@
 #include <QString>
 
 #include <array>
+#include <functional>
 #include <optional>
 
 namespace speecher {
@@ -65,8 +66,9 @@ class SecondPass : public QObject {
 
 public:
     // Writes with settings' speech service, and tells speakers apart where
-    // this computer can.
-    SecondPass(const QString &audioPath, const AppSettings &settings, ProviderRegistry *providers,
+    // this computer can. room: one microphone heard everyone, so its side is
+    // the call.
+    SecondPass(const QString &audioPath, bool room, const AppSettings &settings, ProviderRegistry *providers,
                QObject *parent = nullptr);
 
     void start();
@@ -82,7 +84,9 @@ signals:
     void failed(const QString &message);
 
 private:
-    void openFile();
+    // Opens the file and gives each buffer of it to hear, the microphone
+    // owner's side first.
+    void openFile(std::function<void(const QByteArray &mine, const QByteArray &call)> hear);
     void findParts();
     void trackSpeakers();
     void cutParts();
@@ -91,6 +95,7 @@ private:
     void fail(const QString &message);
 
     const QString m_audioPath;
+    const bool m_room;
     const AppSettings m_settings;
     ProviderRegistry *m_providers;
     StereoFile *m_file = nullptr;

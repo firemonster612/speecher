@@ -102,7 +102,10 @@ QList<HeardPart> UtteranceCutter::utterances(const QList<SpeakerTurn> &turns) co
 QList<HistoryLine> secondPassLines(const QList<HistoryLine> &live, const QList<HeardPart> &heard)
 {
     const QString me = recordingMicrophoneSpeaker();
-    const QString them = recordingSystemAudioSpeaker();
+    // Everyone else as one, whom nobody told apart.
+    const QString room = recordingRoomSpeaker();
+    const QString them = std::ranges::any_of(live, [&](const HistoryLine &line) { return line.speaker == room; })
+        ? room : recordingSystemAudioSpeaker();
     // How long each name's lines cover part; nobody's name counts for nobody.
     const auto nameDuring = [&](const HeardPart &part) {
         std::map<QString, qint64> covered;
@@ -158,10 +161,11 @@ QList<HistoryLine> secondPassLines(const QList<HistoryLine> &live, const QList<H
     return lines;
 }
 
-SecondPass::SecondPass(const QString &audioPath, const AppSettings &settings, ProviderRegistry *providers,
+SecondPass::SecondPass(const QString &audioPath, bool room, const AppSettings &settings, ProviderRegistry *providers,
                        QObject *parent)
     : QObject(parent)
     , m_audioPath(audioPath)
+    , m_room(room)
     , m_settings(settings)
     , m_providers(providers)
     , m_cutters{UtteranceCutter(settings.audio.vadThresholdPercent), UtteranceCutter(settings.audio.vadThresholdPercent)}
@@ -186,12 +190,15 @@ void SecondPass::start()
     findParts();
 }
 
-void SecondPass::openFile()
+void SecondPass::openFile(std::function<void(const QByteArray &mine, const QByteArray &call)> hear)
 {
     delete m_file;
     m_fileEnded = false;
     m_file = new StereoFile(m_audioPath, this);
     connect(m_file, &StereoFile::failed, this, &SecondPass::fail);
+    connect(m_file, &StereoFile::heard, this, [this, hear = std::move(hear)](const QByteArray &left, const QByteArray &right) {
+        m_room ? hear(right, left) : hear(left, right);
+    });
 }
 
 void SecondPass::trackSpeakers()
@@ -219,8 +226,7 @@ void SecondPass::trackSpeakers()
 // Reads the whole file once for where people speak, and who on the call.
 void SecondPass::findParts()
 {
-    openFile();
-    connect(m_file, &StereoFile::heard, this, [this, sentMs = qint64(0)](const QByteArray &mine, const QByteArray &call) mutable {
+    openFile([this, sentMs = qint64(0)](const QByteArray &mine, const QByteArray &call) mutable {
         m_cutters[0].add(mine);
         m_cutters[1].add(call);
         sentMs += call.size() * 1000 / kSpeechBytesPerSecond;
@@ -263,8 +269,7 @@ void SecondPass::cutParts()
 // Reads the file again, only as far as the part being written.
 void SecondPass::writeParts()
 {
-    openFile();
-    connect(m_file, &StereoFile::heard, this, [this](const QByteArray &mine, const QByteArray &call) {
+    openFile([this](const QByteArray &mine, const QByteArray &call) {
         m_audio[0] += mine;
         m_audio[1] += call;
         writeNext();

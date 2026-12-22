@@ -109,7 +109,7 @@ void HistoryKeeper::keepRecordings()
                                   status.audioPath);
         if (!status.audioPath.isEmpty()) {
             m_history.setSecondPass(m_recordingEntry,
-                                    {.state = HistorySecondPass::State::Waiting, .deletesAudio = !keepsAudio});
+                                    {.state = HistorySecondPass::State::Waiting, .deletesAudio = !keepsAudio, .room = status.room});
         }
     });
 }

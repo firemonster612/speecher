@@ -29,6 +29,11 @@ QString recordingSystemAudioSpeaker()
     return QStringLiteral("them");
 }
 
+QString recordingRoomSpeaker()
+{
+    return QStringLiteral("room");
+}
+
 QString recordingSpeakerName(int speaker)
 {
     return QStringLiteral("Speaker %1").arg(speaker);

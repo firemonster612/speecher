@@ -464,9 +464,11 @@ void QuickHistory::goOverAgain(qint64 id, bool onThisComputer)
 {
     const std::optional<HistoryEntry> found = m_controller->history()->entry(id);
     if (found) {
-        m_controller->history()->setSecondPass(id, {.state = HistorySecondPass::State::Waiting,
-                                                    .onThisComputer = onThisComputer,
-                                                    .deletesAudio = found->secondPass.deletesAudio});
+        HistorySecondPass again = found->secondPass;
+        again.state = HistorySecondPass::State::Waiting;
+        again.problem.clear();
+        again.onThisComputer = onThisComputer;
+        m_controller->history()->setSecondPass(id, again);
     }
 }
 

@@ -43,6 +43,9 @@ struct RecordingRequest {
     QStringList vocabulary{};
     // meetings start --mic-only, over RecordingSettings::systemAudio.
     bool microphoneOnly = false;
+    // Everyone is in one room and heard by the microphone, which is nobody's
+    // own: its speakers are told apart, and nothing else is recorded.
+    bool room = false;
 };
 
 // Someone in the recording, as its lines name them, and when they spoke, in
@@ -123,6 +126,10 @@ public:
     // While a dictation holds the microphone, the microphone's stream sends
     // silence and shows paused; system audio records on.
     void setDictating(bool dictating);
+    // While paused nothing is heard, and the recording's clock runs on. Nothing
+    // unless one records; its stop ends it.
+    void setPaused(bool paused);
+    bool isPaused() const { return m_paused; }
     // While a dictation listens, pauses and all. Each one that listens while
     // the recording runs, or already did when it started, writes one line
     // saying so.
@@ -140,6 +147,7 @@ signals:
     void started(const QString &path, const QString &title);
     // A line the file took.
     void lineWritten(const speecher::HistoryLine &line);
+    void pausedChanged();
     // Someone began, went on or stopped speaking.
     void speakersChanged();
     // A stream's input level, 0 to 1, at most 20 times a second each.
@@ -193,6 +201,9 @@ private:
     void finishStartOnceSettled();
     void stopSystemAudio();
     void listeningFinished(Stream &stream);
+    // Whether the stream hears several people: the call, or everyone in a room.
+    bool isShared(const Stream &stream) const;
+    void silenceInputs();
     void markDictation();
     void trackUtterance(Stream &stream, const QByteArray &pcm);
     void endUtterance(Stream &stream);
@@ -226,17 +237,20 @@ private:
     QPointer<RecordingMicrophone> m_microphone;
     // What system audio's stream reads, when the recording takes it.
     QPointer<RecordingSystemAudio> m_systemAudio;
-    // System audio with who speaks in it, where this computer can tell.
+    bool m_room = false;
+    // The shared stream's audio with who speaks in it, where this computer can
+    // tell.
     QPointer<SpeakerAudio> m_speakers;
-    // When system audio began, which its speakers' turns count from; -1 before.
+    // When that audio began, which its speakers' turns count from; -1 before.
     qint64 m_callStartMs = -1;
-    // The names given to the call's speakers, by number, and to the call as one.
+    // The names given to its speakers, by number, and to them all as one.
     QHash<int, QString> m_names;
     QString m_callName;
     // Why Speecher's echo canceller is off: it could not start, or system
     // audio stopped.
     QString m_echoCancellationWarning;
     bool m_dictating = false;
+    bool m_paused = false;
     // Whether the dictation listens, and whether its line is written.
     bool m_dictationListening = false;
     bool m_dictationMarked = false;

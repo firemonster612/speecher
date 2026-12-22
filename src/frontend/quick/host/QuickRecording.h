@@ -25,6 +25,8 @@ class QuickRecording final : public QObject, public HostSingleton<QuickRecording
     QML_SINGLETON
     // off, starting, recording or stopping.
     Q_PROPERTY(QString state READ state NOTIFY stateChanged)
+    // Whether the one recording is paused, hearing nothing.
+    Q_PROPERTY(bool paused READ paused WRITE setPaused NOTIFY pausedChanged)
     // The running recording's name (empty without one) and file.
     Q_PROPERTY(QString title READ title NOTIFY titleChanged)
     Q_PROPERTY(QString path READ path NOTIFY stateChanged)
@@ -75,6 +77,8 @@ public:
     explicit QuickRecording(ApplicationController *controller, QObject *parent = nullptr);
 
     QString state() const;
+    bool paused() const;
+    void setPaused(bool paused);
     QString title() const;
     QString path() const;
     qint64 elapsedMs() const;
@@ -94,8 +98,9 @@ public:
     qint64 lastEntry() const;
 
     // Starts a recording named title (trimmed; empty for none) with the saved
-    // settings; problem says why one didn't start.
-    Q_INVOKABLE void start(const QString &title);
+    // settings; problem says why one didn't start. room: one microphone hears
+    // everyone.
+    Q_INVOKABLE void start(const QString &title, bool room = false);
     // Stops the recording running, or cancels one still connecting.
     Q_INVOKABLE void stop();
     // The folder transcripts go in, as the folder chooser gives it.
@@ -103,6 +108,7 @@ public:
 
 signals:
     void stateChanged();
+    void pausedChanged();
     void titleChanged();
     void elapsedChanged();
     void problemsChanged();

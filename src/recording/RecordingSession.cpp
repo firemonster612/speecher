@@ -165,6 +165,7 @@ RecordingStatus RecordingSession::status() const
     RecordingStatus status{true, m_transcript.path(), m_clock.elapsed(), streams, m_unwrittenLines, m_writeError,
                            echoCancellationWarning};
     status.title = m_title;
+    status.room = m_room;
     status.stoppedAfterSilence = m_stoppedAfterSilence;
     return status;
 }
@@ -174,10 +175,13 @@ QList<RecordingSpeaker> RecordingSession::speakers() const
     if (!isRecording()) {
         return {};
     }
-    QList<RecordingSpeaker> speakers{{m_me.status.speaker, m_me.turns}};
+    QList<RecordingSpeaker> speakers;
+    if (!m_room) {
+        speakers.append({m_me.status.speaker, m_me.turns});
+    }
     if (!m_speakers || m_speakers->turns().isEmpty()) {
-        if (!m_them.turns.isEmpty()) {
-            speakers.append({m_callName, m_them.turns});
+        if (const QList<SpeakerTurn> &shared = (m_room ? m_me : m_them).turns; !shared.isEmpty()) {
+            speakers.append({m_callName, shared});
         }
         return speakers;
     }
@@ -223,7 +227,10 @@ void RecordingSession::start(const RecordingRequest &request, StartDone done)
         return;
     }
     m_title = request.title;
-    m_me.status = {recordingMicrophoneSpeaker()};
+    m_room = request.room;
+    m_paused = false;
+    m_callName = m_room ? recordingRoomSpeaker() : recordingSystemAudioSpeaker();
+    m_me.status = {m_room ? m_callName : recordingMicrophoneSpeaker()};
     m_them.status = {recordingSystemAudioSpeaker()};
     for (Stream *stream : {&m_me, &m_them}) {
         stream->turns.clear();
@@ -232,13 +239,12 @@ void RecordingSession::start(const RecordingRequest &request, StartDone done)
     }
     m_callStartMs = -1;
     m_names.clear();
-    m_callName = recordingSystemAudioSpeaker();
     m_unwrittenLines = 0;
     m_writeError.clear();
     m_echoCancellationWarning.clear();
     m_stoppedAfterSilence = false;
     m_finishing = false;
-    const bool microphoneOnly = request.microphoneOnly || !settings.recording.systemAudio;
+    const bool microphoneOnly = request.microphoneOnly || m_room || !settings.recording.systemAudio;
     AudioInput *systemAudio = !microphoneOnly && m_createSystemAudio ? m_createSystemAudio(this) : nullptr;
     m_systemAudio = systemAudio ? new RecordingSystemAudio(systemAudio, this) : nullptr;
     if (m_systemAudio) {
@@ -249,8 +255,13 @@ void RecordingSession::start(const RecordingRequest &request, StartDone done)
     if (m_systemAudio && m_createEchoCanceller) {
         canceller = m_createEchoCanceller(&m_echoCancellationWarning);
     }
-    m_microphone = new RecordingMicrophone(m_createMicrophone(this), m_systemAudio, std::move(canceller), this);
-    m_microphone->setSilenced(m_dictating);
+    AudioInput *microphone = m_createMicrophone(this);
+    if (m_room) {
+        // Its speakers are told apart by the clock of its audio.
+        microphone->keepSilence();
+    }
+    m_microphone = new RecordingMicrophone(microphone, m_systemAudio, std::move(canceller), this);
+    silenceInputs();
     m_me.connecting = true;
     m_them.connecting = m_systemAudio != nullptr;
     m_voiceThreshold = settings.audio.vadThresholdPercent;
@@ -260,14 +271,17 @@ void RecordingSession::start(const RecordingRequest &request, StartDone done)
     setPhase(Phase::Starting);
     m_startDone = std::move(done);
     m_clock.start();
-    startStream(m_me, m_microphone, m_microphone, streamSettings);
+    AudioInput *shared = m_room ? static_cast<AudioInput *>(m_microphone) : m_systemAudio;
+    SpeakerTracker *tracker =
+        shared ? m_providers->createSpeakerTracker(settings.speech.local.runsOn, SpeakerTracker::Mode::Live, this) : nullptr;
+    m_speakers = tracker ? new SpeakerAudio(shared, tracker, this) : nullptr;
+    if (m_speakers) {
+        connect(m_speakers, &SpeakerAudio::turnsChanged, this, &RecordingSession::speakersChanged);
+        shared = m_speakers;
+    }
+    startStream(m_me, m_microphone, m_room ? shared : m_microphone, streamSettings);
     if (m_systemAudio) {
-        SpeakerTracker *tracker = m_providers->createSpeakerTracker(settings.speech.local.runsOn, SpeakerTracker::Mode::Live, this);
-        m_speakers = tracker ? new SpeakerAudio(m_systemAudio, tracker, this) : nullptr;
-        if (m_speakers) {
-            connect(m_speakers, &SpeakerAudio::turnsChanged, this, &RecordingSession::speakersChanged);
-        }
-        startStream(m_them, m_systemAudio, m_speakers ? static_cast<AudioInput *>(m_speakers) : m_systemAudio, streamSettings);
+        startStream(m_them, m_systemAudio, shared, streamSettings);
     }
 }
 
@@ -281,7 +295,7 @@ void RecordingSession::startStream(Stream &stream, AudioInput *source, AudioInpu
         trackUtterance(stream, pcm);
     });
     connect(source, &AudioInput::audioChunk, this, [this, &stream](const QByteArray &pcm) {
-        if (&stream == &m_them && m_callStartMs < 0) {
+        if (isShared(stream) && m_callStartMs < 0) {
             m_callStartMs = m_clock.elapsed();
         }
         if (m_audio) {
@@ -415,9 +429,7 @@ void RecordingSession::setDictating(bool dictating)
         return;
     }
     m_dictating = dictating;
-    if (m_microphone) {
-        m_microphone->setSilenced(dictating);
-    }
+    silenceInputs();
     // While starting too: a stream that connected already shows it once the
     // recording runs.
     if (m_me.status.state != RecordingStreamStatus::State::Recording
@@ -428,6 +440,37 @@ void RecordingSession::setDictating(bool dictating)
     if (m_phase == Phase::Recording) {
         emit problemChanged();
     }
+}
+
+void RecordingSession::setPaused(bool paused)
+{
+    if (paused == m_paused || (paused && m_phase != Phase::Recording)) {
+        return;
+    }
+    m_paused = paused;
+    silenceInputs();
+    // A pause is no silence to stop after.
+    if (paused) {
+        m_silence.stop();
+    } else if (m_phase == Phase::Recording && m_silence.interval() > 0) {
+        m_silence.start();
+    }
+    emit pausedChanged();
+}
+
+void RecordingSession::silenceInputs()
+{
+    if (m_microphone) {
+        m_microphone->setSilenced(m_dictating || m_paused);
+    }
+    if (m_systemAudio) {
+        m_systemAudio->setSilenced(m_paused);
+    }
+}
+
+bool RecordingSession::isShared(const Stream &stream) const
+{
+    return &stream == (m_room ? &m_me : &m_them);
 }
 
 void RecordingSession::setDictationListening(bool listening)
@@ -486,7 +529,7 @@ void RecordingSession::trackUtterance(Stream &stream, const QByteArray &pcm)
     if (!stream.speech->isRunning()) {
         return;
     }
-    const bool toldApart = &stream == &m_them && m_speakers;
+    const bool toldApart = isShared(stream) && m_speakers;
     const qint64 chunkStartMs = stream.heardBytes * 1000 / kSpeechBytesPerSecond;
     stream.heardBytes += pcm.size();
     // The tracker knows a quiet voice from noise.
@@ -554,8 +597,8 @@ void RecordingSession::extendStop()
 QString RecordingSession::speakerOf(const Stream &stream, qint64 startMs, qint64 endMs) const
 {
     const std::optional<int> speaker =
-        &stream == &m_them && m_speakers ? m_speakers->speakerBetween(startMs, endMs) : std::nullopt;
-    return speaker ? nameOf(*speaker) : &stream == &m_them ? m_callName : stream.status.speaker;
+        isShared(stream) && m_speakers ? m_speakers->speakerBetween(startMs, endMs) : std::nullopt;
+    return speaker ? nameOf(*speaker) : isShared(stream) ? m_callName : stream.status.speaker;
 }
 
 QString RecordingSession::nameOf(int speaker) const
@@ -712,6 +755,7 @@ void RecordingSession::finish()
 
 void RecordingSession::settle(const RecordingStatus &last)
 {
+    setPaused(false);
     setPhase(Phase::Off);
     qInfo().noquote() << "recording stopped path=" + last.path;
     emit recordingChanged(false);

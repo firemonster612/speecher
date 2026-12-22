@@ -882,6 +882,62 @@ private slots:
         QCOMPARE(second.endMs - second.startMs, 2000);
     }
 
+    // In a room one microphone hears everyone: they are told apart in it, nobody
+    // is me, and the computer's own sound isn't recorded. Paused, nothing is
+    // heard until it goes on.
+    void aRoomIsHeardByOneMicrophoneAndPauses()
+    {
+        registerStreamingCodex();
+        QPointer<FakeSpeakerTracker> tracker;
+        m_registry->registerSpeakerTracker([&](const LocalRunsOn &, SpeakerTracker::Mode, QObject *parent) {
+            return tracker = new FakeSpeakerTracker(parent);
+        });
+        SettingsStore settings;
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
+        QPointer<FakeAudioInput> microphone;
+        bool heardComputer = false;
+        RecordingSession recording(
+            &settings, m_registry.get(), [&](QObject *parent) { return microphone = new FakeAudioInput(parent); },
+            [&](QObject *parent) { heardComputer = true; return new FakeAudioInput(parent); });
+        QSignalSpy stopped(&recording, &RecordingSession::stopped);
+        std::optional<QString> outcome;
+        const QTemporaryDir folder;
+        const QString path = folder.filePath(QStringLiteral("room.md"));
+        recording.start({.path = path, .room = true}, [&](const QString &error) { outcome = error; });
+        QTRY_VERIFY_WITH_TIMEOUT(outcome.has_value(), 5000);
+        QCOMPARE(*outcome, QString());
+        QVERIFY(!heardComputer);
+        QVERIFY(recording.speakers().isEmpty());
+        FakeSpeechTranscriber *room = streamingCodexes().first();
+        QList<int> loudest;
+        room->onEndUtterance = [&] {
+            const QByteArray heard = std::exchange(room->audioChunks, {}).join();
+            const auto *samples = reinterpret_cast<const qint16 *>(heard.constData());
+            loudest << *std::max_element(samples, samples + heard.size() / 2);
+            room->emitFinalText(QStringLiteral("Words %1.").arg(loudest.size()));
+        };
+        const auto hear = [&](int chunks, qint16 level) {
+            for (int i = 0; i < chunks; ++i) {
+                microphone->pushAudio(microphoneChunk(level));
+            }
+        };
+        hear(10, 4000);
+        hear(10, 0);
+        recording.setPaused(true);
+        QVERIFY(recording.isPaused());
+        hear(20, 9000);
+        recording.setPaused(false);
+        hear(10, 5000);
+        hear(20, 0);
+        tracker->settle({{0, 1000, 1}, {4000, 5000, 2}});
+        QTRY_COMPARE_WITH_TIMEOUT(loudest, (QList<int>{4000, 5000}), 5000);
+        QCOMPARE(recordedLines(path), QStringList({QStringLiteral("Speaker 1: Words 1."), QStringLiteral("Speaker 2: Words 2.")}));
+        QCOMPARE(recording.speakers().size(), 2);
+        recording.stop();
+        QTRY_COMPARE_WITH_TIMEOUT(stopped.count(), 1, 5000);
+        QVERIFY(stopped.first().first().value<RecordingStatus>().room);
+    }
+
     // The call comes in bursts, as its speakers are settled, and a wait for the
     // next one is no pause in the speech.
     void aWaitForTheSpeakersDoesNotEndAnUtterance()

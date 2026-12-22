@@ -34,11 +34,13 @@ Section {
     readonly property string microphoneProblem: !Health.passes(access) ? Health.status(access)
         : !Audio.hasMicrophones ? Schema.row("audioDevice").noneLabel
         : Microphones.deviceMissing ? Schema.row("audioDevice").missingLabel : ""
+    // Where the next meeting is: on a call, or one microphone for a room.
+    property bool inRoom: false
     // A start the page asked for, so a failure is shown where it was asked.
     property bool starting: false
 
     function record() {
-        Recording.start(name.text)
+        Recording.start(name.text, inRoom)
     }
 
     SearchLanding { rowIds: ["recordingControl"]; target: recorder; onLanded: if (recorder.idle) name.forceActiveFocus() }
@@ -64,10 +66,20 @@ Section {
                     objectName: "recordingName"
                     anchors.left: nameLabel.right
                     anchors.leftMargin: Theme.space3
-                    width: Math.min(Theme.fieldWidth, record.x - x - Theme.space3)
+                    width: Math.min(Theme.fieldWidth, place.x - x - Theme.space3)
                     placeholderText: recorder.t.namePlaceholder
                     anchors.verticalCenter: parent.verticalCenter
                     onAccepted: if (recorder.canRecord) recorder.record()
+                }
+                SegmentedControl {
+                    id: place
+                    objectName: "meetingPlace"
+                    anchors.right: record.left
+                    anchors.rightMargin: Theme.space3
+                    anchors.verticalCenter: parent.verticalCenter
+                    options: recorder.t.places
+                    currentId: recorder.inRoom ? "room" : "call"
+                    onActivated: id => recorder.inRoom = id === "room"
                 }
                 Button {
                     id: record
@@ -117,7 +129,8 @@ Section {
             }
             // A meeting can start without it, and then says "them".
             Reveal {
-                open: recorder.missing === "" && MeetingModels.missingSpeakers !== "" && Recording.plan.sources === "both"
+                open: recorder.missing === "" && MeetingModels.missingSpeakers !== ""
+                      && (recorder.inRoom || Recording.plan.sources === "both")
                 Notice {
                     objectName: "speakersDownload"
                     readonly property var progress: Models.downloads[MeetingModels.missingSpeakers]
@@ -158,13 +171,14 @@ Section {
                 implicitHeight: stop.implicitHeight + Theme.space4 * 2
                 Row {
                     x: Theme.rowInset
-                    width: stop.x - x - Theme.space3
+                    width: pause.x - x - Theme.space3
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: Theme.space3
                     StatusText {
                         id: status
-                        text: recorder.phase === "starting" ? recorder.t.connecting : recorder.t.recording
-                        tone: recorder.phase === "recording" ? "live" : "neutral"
+                        text: recorder.phase === "starting" ? recorder.t.connecting
+                            : Recording.paused ? recorder.t.paused : recorder.t.recording
+                        tone: recorder.phase === "recording" && !Recording.paused ? "live" : "neutral"
                         busy: recorder.phase === "starting"
                         variant: "label"
                         anchors.verticalCenter: parent.verticalCenter
@@ -188,6 +202,17 @@ Section {
                     }
                 }
                 Button {
+                    id: pause
+                    objectName: "pauseRecording"
+                    anchors.right: stop.left
+                    anchors.rightMargin: Theme.space2
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: recorder.phase === "recording"
+                    text: Recording.paused ? recorder.t.resume : recorder.t.pause
+                    iconName: Recording.paused ? "play" : "pause"
+                    onClicked: Recording.paused = !Recording.paused
+                }
+                Button {
                     id: stop
                     objectName: "stopRecording"
                     anchors.right: parent.right
@@ -207,7 +232,7 @@ Section {
                 width: parent.width - Theme.rowInset * 2
                 bottomPadding: Theme.space3
                 visible: !!Recording.running.service
-                text: T.runningSummary(Recording.running, Models.service(Recording.running.service || "").label)
+                text: Recording.paused ? recorder.t.nothingHeard : T.runningSummary(Recording.running, Models.service(Recording.running.service || "").label)
                 variant: "small"
                 tone: "secondary"
                 wrapMode: Text.WordWrap

@@ -108,7 +108,9 @@ public:
         , m_systemAudio(systemAudio)
     {
         m_systemAudio->setParent(this);
-        connect(m_systemAudio, &AudioInput::audioChunk, this, &AudioInput::audioChunk);
+        connect(m_systemAudio, &AudioInput::audioChunk, this, [this](const QByteArray &pcm) {
+            emit audioChunk(m_silenced ? QByteArray(pcm.size(), '\0') : pcm);
+        });
         connect(m_systemAudio, &AudioInput::levelChanged, this, &AudioInput::levelChanged);
         connect(m_systemAudio, &AudioInput::started, this, &AudioInput::started);
         connect(m_systemAudio, &AudioInput::stopped, this, &AudioInput::stopped);
@@ -135,6 +137,8 @@ public:
         }
     }
 
+    void setSilenced(bool silenced) { m_silenced = silenced; }
+
     // The stream is done with system audio; stopCapture() stops it.
     void abort() override { dropReports(); }
 
@@ -152,6 +156,7 @@ public:
 private:
     AudioInput *m_systemAudio;
     bool m_capturing = false;
+    bool m_silenced = false;
 };
 
 } // namespace speecher

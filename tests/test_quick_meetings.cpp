@@ -215,8 +215,11 @@ private slots:
         QTRY_COMPARE(names(), QStringList({QStringLiteral("Me"), QStringLiteral("Priya"), QStringLiteral("Speaker 2 talks")}));
         name(QStringLiteral("Speaker 2"), QStringLiteral("Priya"));
         QTRY_COMPARE(names(), QStringList({QStringLiteral("Me"), QStringLiteral("Priya talks")}));
+        QMetaObject::invokeMethod(findItem(main->contentItem(), QStringLiteral("pauseRecording")), "clicked");
+        QVERIFY(controller.recording()->isPaused());
         controller.recording()->stop();
         QTRY_VERIFY(!controller.recording()->isRecording());
+        QVERIFY(!controller.recording()->isPaused());
     }
 
     // On Models, Use for… gives a speech model one job and leaves the others

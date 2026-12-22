@@ -56,6 +56,8 @@ struct RecordingStatus {
     // or why it couldn't be saved.
     QString audioPath{};
     QString audioError{};
+    // Everyone was heard by one microphone: see RecordingRequest::room.
+    bool room = false;
     // Stop after silence ended it.
     bool stoppedAfterSilence = false;
 };

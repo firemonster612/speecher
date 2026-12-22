@@ -82,7 +82,7 @@ void SecondPasses::run(const HistoryEntry &entry)
         end({});
         return;
     }
-    m_pass.reset(new SecondPass(m_history.audioFile(entry), plan, &m_providers));
+    m_pass.reset(new SecondPass(m_history.audioFile(entry), m_asked.room, plan, &m_providers));
     connect(m_pass.get(), &SecondPass::progressChanged, this, &SecondPasses::progressChanged);
     connect(m_pass.get(), &SecondPass::failed, this, [this](const QString &message) {
         qWarning().noquote() << "second pass failed: " + message;

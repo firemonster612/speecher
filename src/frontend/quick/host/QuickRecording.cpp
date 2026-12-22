@@ -57,6 +57,7 @@ QuickRecording::QuickRecording(ApplicationController *controller, QObject *paren
     };
     connect(recording, &RecordingSession::phaseChanged, this, phaseChanged);
     connect(controller, &ApplicationController::recordingStartPendingChanged, this, phaseChanged);
+    connect(recording, &RecordingSession::pausedChanged, this, &QuickRecording::pausedChanged);
     connect(recording, &RecordingSession::titleChanged, this, &QuickRecording::titleChanged);
     connect(recording, &RecordingSession::problemChanged, this, &QuickRecording::problemsChanged);
     connect(recording, &RecordingSession::lineWritten, this,
@@ -241,9 +242,19 @@ qint64 QuickRecording::lastEntry() const
     return m_controller->recordingHistoryId();
 }
 
-void QuickRecording::start(const QString &title)
+bool QuickRecording::paused() const
 {
-    m_controller->startRecording({{}, title.trimmed()}, [](const QString &) {});
+    return m_controller->recording()->isPaused();
+}
+
+void QuickRecording::setPaused(bool paused)
+{
+    m_controller->recording()->setPaused(paused);
+}
+
+void QuickRecording::start(const QString &title, bool room)
+{
+    m_controller->startRecording({.title = title.trimmed(), .room = room}, [](const QString &) {});
 }
 
 void QuickRecording::stop()

@@ -11,6 +11,11 @@ var text = {
     startCall: "Start meeting recording",
     nameIt: "Name this meeting",
     stop: "Stop",
+    pause: "Pause",
+    resume: "Resume",
+    paused: "Paused",
+    nothingHeard: "Nothing is being heard.",
+    places: [{ id: "call", label: "On a call" }, { id: "room", label: "In the room" }],
     open: "Open",
     connecting: "Connecting…",
     finishing: "Finishing…",
@@ -64,11 +69,10 @@ function passNeeds(model, size) { return model + " goes over this call once it's
 function passFailed(model, problem) { return model + " couldn't go over this call: " + problem.replace(/\.$/, "") + ". The transcript from the call is still here." }
 
 // "me" and "them" as people say them.
-var speakers = { me: "Me", them: "Them" }
+var speakers = { me: "Me", them: "Them", room: "Everyone" }
 // Someone told apart, or the call as one, whom nobody has named.
-function unnamed(speaker) { return speaker === "them" || /^Speaker \d+$/.test(speaker) }
-function whoIs(speaker) { return unnamed(speaker) ? "Who is " + (speaker === "them" ? "this" : speaker) + "?" : speaker }
-
+function unnamed(speaker) { return speaker in speakers || /^Speaker \d+$/.test(speaker) }
+function whoIs(speaker) { return unnamed(speaker) ? "Who is " + (speaker in speakers ? "this" : speaker) + "?" : speaker }
 
 // A stream's state, with what it lost or why it stopped.
 function streamState(stream) {
