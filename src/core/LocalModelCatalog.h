@@ -39,10 +39,11 @@ struct LocalModel {
     bool streams = false;
     // transcribe.cpp's catalog/<variant>.json: the language codes the model
     // takes as a hint, and whether it detects the language when given none.
-    // detectsLanguage is false where it detects among only a few languages,
-    // so Automatic isn't offered with it.
+    // One that detects among only its own few isn't offered with Automatic,
+    // though a meeting may run it (SpeechSettings::detectAmongItsOwn).
     QStringList languages{};
     bool detectsLanguage = false;
+    bool detectsAmongItsOwn = false;
     // Languages it takes but is never suggested for, because another model
     // that takes them makes far fewer mistakes.
     QStringList notSuggestedFor{};
@@ -133,7 +134,8 @@ QString localModelLanguageHint(const QString &spokenLanguage, const QStringList 
 // listens for the Spoken Language, when any does.
 const LocalModel &suggestedLocalModel(const HardwareProfile &hardware, const QString &spokenLanguage);
 
-// The Local Models a meeting runs with unless others are chosen: a quick one
+// The Local Models a meeting runs with unless others are chosen: a quick one,
+// Parakeet wherever it takes the Spoken Language,
 // that writes as people talk, and one with fewer mistakes for the pass over the
 // whole call afterwards, empty where none takes the Spoken Language.
 QString defaultMeetingModel(const QString &spokenLanguage);

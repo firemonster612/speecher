@@ -75,8 +75,7 @@ const QList<LocalModel> catalog{
         .fleursEnglishWer = 4.05,
         .streams = false,
         .languages = languageCodes("en fr de it es pt el nl pl zh ja ko vi ar"),
-        // It detects only among its own 14, so Automatic stays with Whisper.
-        .detectsLanguage = false,
+        .detectsAmongItsOwn = true,
         .licence = QStringLiteral("Apache 2.0"),
         .m4MaxMetalSpeed = 0,
         .ryzen4750uVulkanSpeed = 30.18,
@@ -125,8 +124,7 @@ const QList<LocalModel> catalog{
         .artificialAnalysisWer = 4.5,
         .streams = false,
         .languages = languageCodes("bg hr cs da nl en et fi fr de el hu it lv lt mt pl pt ro ru sk sl es sv uk"),
-        // It detects only among its own 25, so Automatic stays with Whisper.
-        .detectsLanguage = false,
+        .detectsAmongItsOwn = true,
         // Over 5 points of FLEURS WER behind Whisper Large v3 Turbo.
         .notSuggestedFor = languageCodes("el da fi sv"),
         .licence = QStringLiteral("CC BY 4.0"),
@@ -240,7 +238,7 @@ const QList<LocalModel> catalog{
         .fleursEnglishWer = 3.27,
         .streams = false,
         .languages = languageCodes("en fr de it es pt el nl pl zh ja ko vi ar"),
-        .detectsLanguage = false,
+        .detectsAmongItsOwn = true,
         .licence = QStringLiteral("Apache 2.0"),
         .m4MaxMetalSpeed = 0,
         .ryzen4750uVulkanSpeed = 9.33,
@@ -502,15 +500,23 @@ const LocalModel &suggestedLocalModel(const HardwareProfile &hardware, const QSt
 
 QString defaultMeetingModel(const QString &spokenLanguage)
 {
+    if (spokenLanguage == QStringLiteral("en")) {
+        return QStringLiteral("parakeet");
+    }
+    const LocalModel &european = *findLocalModel(QStringLiteral("parakeet-v3"));
+    if (spokenLanguage == QLatin1String(kAutomaticSpokenLanguage) || european.languages.contains(spokenLanguage)) {
+        return european.id;
+    }
     // Whisper takes every language, but is several times slower.
-    const QString model = firstListeningFor(spokenLanguage, {QStringLiteral("parakeet"), QStringLiteral("parakeet-v3"),
-                                                             QStringLiteral("nemotron"), QStringLiteral("whisper-turbo")});
+    const QString model = firstListeningFor(spokenLanguage, {QStringLiteral("nemotron")});
     return model.isEmpty() ? QStringLiteral("whisper-turbo") : model;
 }
 
 QString defaultSecondPassModel(const QString &spokenLanguage)
 {
-    return firstListeningFor(spokenLanguage, {QStringLiteral("cohere-2"), QStringLiteral("qwen3-asr")});
+    const QString best = QStringLiteral("cohere-2");
+    return spokenLanguage == QLatin1String(kAutomaticSpokenLanguage)
+        ? best : firstListeningFor(spokenLanguage, {best, QStringLiteral("qwen3-asr")});
 }
 
 QString downloadSizeText(qint64 bytes)

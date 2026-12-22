@@ -363,6 +363,9 @@ struct SpeechSettings {
     // The Spoken Language the first service listens for: a language code,
     // or kAutomaticSpokenLanguage.
     QString language = QStringLiteral("en");
+    // Automatic also runs a Local Model that detects among only its own
+    // languages, as a meeting's plan does. Never saved.
+    bool detectAmongItsOwn = false;
     QStringList vocabulary{};
     QString claudeEndpointBase{};
     QString claudeVoicePath{};

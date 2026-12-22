@@ -198,6 +198,8 @@ AppSettings recordingPlan(const AppSettings &saved, const QStringList &addedVoca
     services.choice(choice.service) = mergedServiceChoice(services.choice(choice.service), choice);
     services.order = {choice.service};
     settings.speech.services = services;
+    settings.speech.detectAmongItsOwn = true;
+    settings.speech = withEnglishForAutomatic(settings.speech);
     if (!isChainProviderId(ProviderRole::Speech, choice.service)) {
         settings.speech.services.order.clear();
     }

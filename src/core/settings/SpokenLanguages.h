@@ -39,6 +39,9 @@ QString spokenLanguageProblem(const SpeechSettings &speech, const QString &servi
 // listensForSpokenLanguage() then turns down.
 SpeechSettings chainSpeechSettings(const SpeechSettings &speech, const QString &providerId);
 
+// speech, listening for English where its first service can't take Automatic.
+SpeechSettings withEnglishForAutomatic(const SpeechSettings &speech);
+
 // Every code some service or Local Model lists, and kAutomaticSpokenLanguage,
 // sorted: what `--language` accepts.
 QStringList knownSpokenLanguages();

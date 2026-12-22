@@ -31,10 +31,13 @@ It can be turned off.
 **Local by default.** Both passes start on this computer, whatever dictation
 uses, and each can be changed on its own, to a cloud model too. Start asks
 for a model that isn't downloaded; it never uses the cloud in its place. The
-default for the first pass follows the Spoken language.
+defaults follow the Spoken language: Parakeet 0.6B during the call for
+English and Parakeet v3 for its 25 languages and Automatic, then Cohere
+Transcribe 2, with others only for languages those don't take. On Automatic
+both detect among their own languages only.
 
 **Models is the only place that sets a model.** A speech model's button
-reads "Use for…" and offers Dictation, Meetings during the call and Meetings
+reads "Use for…" once it can run, and offers Dictation, Meetings during the call and Meetings
 after the call. Meetings says which models will run and whether audio leaves
 the computer, and links there.
 

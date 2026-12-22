@@ -8,6 +8,7 @@
 #include "core/OutputFormat.h"
 #include "core/ProviderChain.h"
 #include "core/ProviderTable.h"
+#include "core/settings/SpokenLanguages.h"
 #include "dictation/DictationPlan.h"
 #include "dictation/TranscriptPipeline.h"
 
@@ -534,11 +535,20 @@ private slots:
 
         settings.speech.language = QStringLiteral("de");
         QCOMPARE(recordingChoice(settings).model, QStringLiteral("parakeet-v3"));
-        // Parakeet v3 takes Swedish badly.
-        settings.speech.language = QStringLiteral("sv");
+        settings.speech.language = QStringLiteral("th");
         QCOMPARE(recordingChoice(settings).model, QStringLiteral("whisper-turbo"));
+
+        // Automatic runs the same models, which detect among their own
+        // languages; one that can't detect at all listens for English.
         settings.speech.language = QString::fromLatin1(kAutomaticSpokenLanguage);
-        QCOMPARE(recordingChoice(settings).model, QStringLiteral("whisper-turbo"));
+        const auto listensFor = [](const AppSettings &plan) {
+            return localModelId(plan.speech) + QLatin1Char(' ')
+                + (spokenLanguageProblem(plan.speech, {}).isEmpty() ? plan.speech.language : QStringLiteral("refused"));
+        };
+        QCOMPARE(listensFor(planRecording(settings, {}, anyService)), QStringLiteral("parakeet-v3 auto"));
+        QCOMPARE(listensFor(planSecondPass(settings, false)), QStringLiteral("cohere-2 auto"));
+        settings.recording.first = ServiceChoice{QStringLiteral("local"), QStringLiteral("parakeet")};
+        QCOMPARE(listensFor(planRecording(settings, {}, anyService)), QStringLiteral("parakeet en"));
 
         // Each half is chosen on its own, and the second can be off.
         settings.recording.first = ServiceChoice{QStringLiteral("codex")};
