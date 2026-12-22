@@ -18,10 +18,9 @@ class SecretStore;
 struct HeardVoice {
     qint64 meeting = 0;
     QDateTime at;
-    // Whether the person said it is them, so this meeting teaches their voice,
-    // which was only recognized otherwise.
+    // Whether the person said it is them, which was only recognized otherwise.
     bool learned = false;
-    // Without values until the meeting is over, or where they said too little.
+    // Without values where they said too little.
     VoicePrint print;
 
     bool operator==(const HeardVoice &) const = default;

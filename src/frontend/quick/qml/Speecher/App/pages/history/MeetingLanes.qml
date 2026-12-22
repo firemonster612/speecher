@@ -8,7 +8,8 @@ import "../meetings/MeetingWords.js" as M
 
 // Who spoke when in a finished meeting: a lane for everyone, the microphone
 // first, over the whole of it, with where its audio is while that plays. A
-// press picks a time. Folded away where no line says when it was spoken.
+// press picks a time. Whoever has no name yet, or one the person hasn't said is
+// right, has a button that asks. Folded away where no line says when it was spoken.
 Reveal {
     id: lanes
     objectName: "meetingLanes"
@@ -29,6 +30,8 @@ Reveal {
         const all = [...found.values()]
         return all.filter(s => s.speaker === "me").concat(all.filter(s => s.speaker !== "me"))
     }
+    readonly property var guesses: Voices.guesses[entry.id] || ({})
+    readonly property var asked: speakers.map(s => s.speaker).filter(s => s !== "me" && (M.unnamed(s) || guesses[s]))
     readonly property real spokenMs: speakers.reduce((sum, s) => sum + s.ms, 0)
     readonly property bool playing: History.playing.id === entry.id
 
@@ -46,7 +49,7 @@ Reveal {
             width: lanes.width
             number: index
             speaker: of.speaker
-            guess: Voices.guesses[lanes.entry.id]?.[speaker] ?? ""
+            guess: lanes.guesses[speaker] ?? ""
             turns: of.turns
             toMs: lanes.entry.durationMs || 1
             share: of.ms / Math.max(1, lanes.spokenMs)
@@ -69,12 +72,24 @@ Reveal {
         Txt { id: start; text: Words.clock(0); variant: "caption"; tone: "tertiary" }
         Txt { anchors.right: parent.right; text: Words.clock(lanes.entry.durationMs || 0); variant: "caption"; tone: "tertiary" }
     }
-    Txt {
+    Flow {
         x: Theme.rowInset
-        visible: lanes.speakers.some(s => s.speaker !== "me" && M.unnamed(s.speaker))
-        text: M.text.pressToName
-        variant: "small"
-        tone: "secondary"
+        width: parent.width - 2 * Theme.rowInset
+        visible: lanes.asked.length > 0
+        spacing: Theme.space2
+        topPadding: Theme.space1
         bottomPadding: Theme.space2
+        Repeater {
+            model: lanes.asked
+            Button {
+                id: ask
+                required property string modelData
+                objectName: "nameSpeaker"
+                text: lanes.guesses[modelData] ? M.isThis(lanes.guesses[modelData]) : M.nameThem(modelData)
+                iconName: "pencil"
+                size: "small"
+                onClicked: who.ask(ask, modelData, lanes.speakers.map(s => s.speaker))
+            }
+        }
     }
 }

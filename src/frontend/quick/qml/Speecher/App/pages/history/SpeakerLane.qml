@@ -34,6 +34,7 @@ Item {
         width: 132
         anchors.verticalCenter: parent.verticalCenter
         speaker: lane.speaker
+        pencil: true
         onActivated: lane.nameActivated(name)
         strong: lane.talking
         tone: lane.talking ? "primary" : "secondary"

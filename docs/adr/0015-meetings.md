@@ -65,9 +65,15 @@ recording.
 
 **Voices are remembered** for people the person named or confirmed, as
 embeddings encrypted on this computer, each with the model that made it. A
-sure match is named; a likely one is a question until it is answered. Only
-what the person said themselves teaches a voice, so a wrong guess can't
-spread. The model is 3D-Speaker's CAM++, on the processor. Measured on 26
+sure match is named; a likely one is a question until it is answered. Every
+meeting someone is in makes their voice better known: one the person
+confirmed always, and one Speecher only recognized while it is at least 0.65
+from the confirmed ones and 0.20 closer than to anyone else. A recognized one
+is never what another is compared with for that, so a wrong guess can't
+spread, and taking a name back takes back what rested on it. Over a dozen
+simulated meetings of the same people, this named 98 in 100 without a
+question, against 90 from the first meeting alone and 99.6 with every one
+confirmed; nobody was named or learned wrongly. The model is 3D-Speaker's CAM++, on the processor. Measured on 26
 people heard through call codecs and noise, a stranger never came closer
 than 0.52, so 0.60 names someone and 0.48 asks. The key is in the keyring
 with the API keys. A person can be forgotten, and the whole feature turned

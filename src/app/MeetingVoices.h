@@ -2,8 +2,9 @@
 
 // Knows the people in meetings by their voices: it learns whoever the person
 // names, from the meeting's audio once it is over, and names them in later
-// ones, as it is recorded and after. A voice that only may be theirs is a
-// question until the person answers. All of it on this computer.
+// ones, as it is recorded and after, learning more of them from each. A voice
+// that only may be theirs is a question until the person answers. All of it on
+// this computer.
 
 #include "app/VoiceStore.h"
 
@@ -36,15 +37,16 @@ public:
     bool on() const;
     const VoiceMemory &memory() const;
 
-    // Gives a meeting's lines by from, running or finished, to to. With
-    // remember, to is known in later meetings too. False when the meeting's
-    // file refused it.
+    // Gives a meeting's lines by from, running or finished, to to; the same
+    // name says it is them. With remember, to is known in later meetings too.
+    // False when the meeting's file refused it.
     bool nameSpeaker(qint64 meeting, const QString &from, const QString &to, bool remember);
     // The person changed who said some of a meeting's lines, so what it
     // taught is learned again.
     void linesChanged(qint64 meeting);
-    // speaker in the meeting isn't who they sound like.
-    void decline(qint64 meeting, const QString &speaker);
+    // speaker in the meeting isn't who they sound like. Returns their name
+    // now, a number again where Speecher had named them.
+    QString decline(qint64 meeting, const QString &speaker);
     void forget(const QString &name);
 
     // Learns and names the voices in a finished meeting's audio, unless it has

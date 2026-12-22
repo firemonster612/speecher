@@ -14,8 +14,8 @@
 namespace speecher {
 namespace {
 
-// The meetings a person's voice is known from: the latest, as voices and
-// microphones change.
+// The meetings a person's voice is known from, of those the person said and as
+// many of the others: the latest, as voices and microphones change.
 constexpr qsizetype kMostMeetings = 10;
 
 // Told apart, but by a number.
@@ -24,19 +24,63 @@ bool unnamed(const QString &speaker)
     return recordingSpeakerNumber(speaker) > 0;
 }
 
-// Notes that name is in the meeting; learned: because the person said so.
-void note(VoiceMemory &memory, const QString &name, qint64 meeting, const QDateTime &at, bool learned)
+// Notes that name is in the meeting; voice.learned: because the person said so.
+void note(VoiceMemory &memory, const QString &name, const HeardVoice &voice)
 {
     QList<HeardVoice> &heard = memory.people[name];
-    const auto there = std::ranges::find(heard, meeting, &HeardVoice::meeting);
-    if (there != heard.end()) {
-        there->learned = there->learned || learned;
-        return;
+    const auto there = std::ranges::find(heard, voice.meeting, &HeardVoice::meeting);
+    if (there == heard.end()) {
+        heard.append(voice);
+    } else {
+        there->learned = there->learned || voice.learned;
     }
-    heard.append({meeting, at, learned, {}});
-    if (heard.size() > kMostMeetings) {
-        heard.removeFirst();
+    if (std::ranges::count(heard, voice.learned, &HeardVoice::learned) > kMostMeetings) {
+        heard.erase(std::ranges::find(heard, voice.learned, &HeardVoice::learned));
     }
+}
+
+// name isn't in the meeting after all. Returns their voice in it. Nobody stays
+// whom the person never named.
+VoicePrint leave(VoiceMemory &memory, const QString &name, qint64 meeting)
+{
+    VoicePrint print;
+    const auto person = memory.people.find(name);
+    if (person == memory.people.end()) {
+        return print;
+    }
+    if (const auto there = std::ranges::find(*person, meeting, &HeardVoice::meeting); there != person->end()) {
+        print = there->print;
+        person->erase(there);
+    }
+    if (std::ranges::none_of(*person, &HeardVoice::learned)) {
+        memory.people.erase(person);
+    }
+    return print;
+}
+
+// Everyone's voice, from the meetings the person said they are in and those
+// they plainly sound the same in. Asked anew each time, so one that rests on a
+// name taken back no longer counts.
+QMap<QString, QList<VoicePrint>> knownVoices(const VoiceMemory &memory)
+{
+    QMap<QString, QList<VoicePrint>> said;
+    for (auto person = memory.people.cbegin(); person != memory.people.cend(); ++person) {
+        for (const HeardVoice &heard : person.value()) {
+            if (heard.learned) {
+                said[person.key()].append(heard.print);
+            }
+        }
+    }
+    QMap<QString, QList<VoicePrint>> known = said;
+    for (auto person = memory.people.cbegin(); person != memory.people.cend(); ++person) {
+        for (const HeardVoice &heard : person.value()) {
+            const std::optional<VoiceMatch> match = heard.learned ? std::nullopt : matchVoice(heard.print, said);
+            if (match && match->certain && match->name == person.key()) {
+                known[person.key()].append(heard.print);
+            }
+        }
+    }
+    return known;
 }
 
 void dropGuesses(VoiceMemory &memory, qint64 meeting, const QString &speaker)
@@ -87,20 +131,21 @@ const VoiceMemory &MeetingVoices::memory() const
 
 bool MeetingVoices::nameSpeaker(qint64 meeting, const QString &from, const QString &to, bool remember)
 {
-    if (!m_keeper.renameSpeaker(meeting, from, to)) {
+    if (from != to && !m_keeper.renameSpeaker(meeting, from, to)) {
         return false;
     }
     if (on()) {
         const QDateTime at = m_history.entry(meeting).value_or(HistoryEntry{}).startedAt;
         m_store.edit([&](VoiceMemory &memory) {
             dropGuesses(memory, meeting, from);
+            const VoicePrint print = from == to ? VoicePrint{} : leave(memory, from, meeting);
             if (to == recordingMicrophoneSpeaker() || to == recordingSystemAudioSpeaker()) {
                 return;
             }
             if (unnamed(to)) {
                 memory.guesses.append({meeting, to, from, true});
             } else if (remember || memory.people.contains(to)) {
-                note(memory, to, meeting, at, true);
+                note(memory, to, {meeting, at, true, print});
             }
         });
     }
@@ -117,13 +162,25 @@ void MeetingVoices::linesChanged(qint64 meeting)
     listen(meeting, this, [] {});
 }
 
-void MeetingVoices::decline(qint64 meeting, const QString &speaker)
+QString MeetingVoices::decline(qint64 meeting, const QString &speaker)
 {
+    if (memory().people.contains(speaker)) {
+        QSet<QString> there;
+        for (const HistoryLine &line : m_history.lines(meeting)) {
+            there.insert(line.speaker);
+        }
+        int number = 1;
+        while (there.contains(recordingSpeakerName(number))) {
+            ++number;
+        }
+        return nameSpeaker(meeting, speaker, recordingSpeakerName(number), false) ? recordingSpeakerName(number) : speaker;
+    }
     m_store.edit([&](VoiceMemory &memory) {
         for (VoiceGuess &guess : memory.guesses) {
             guess.declined = guess.declined || (guess.meeting == meeting && guess.speaker == speaker);
         }
     });
+    return speaker;
 }
 
 void MeetingVoices::forget(const QString &name)
@@ -193,17 +250,17 @@ void MeetingVoices::learn(qint64 meeting, const QMap<QString, VoicePrint> &voice
         there.insert(line.speaker);
     }
     m_store.edit([&](VoiceMemory &memory) {
-        for (auto person = memory.people.begin(); person != memory.people.end(); ++person) {
-            person->removeIf([&](const HeardVoice &heard) {
-                return heard.meeting == meeting && !there.contains(person.key());
-            });
-            for (HeardVoice &heard : *person) {
-                if (heard.meeting == meeting && heard.learned) {
-                    heard.print = voices.value(person.key());
+        for (const QString &name : memory.people.keys()) {
+            if (!there.contains(name)) {
+                leave(memory, name, meeting);
+                continue;
+            }
+            for (HeardVoice &heard : memory.people[name]) {
+                if (heard.meeting == meeting) {
+                    heard.print = voices.value(name);
                 }
             }
         }
-        memory.people.removeIf([](const auto &person) { return person.value().isEmpty(); });
     });
     for (auto voice = voices.cbegin(); voice != voices.cend(); ++voice) {
         recognize(meeting, voice.key(), voice.value());
@@ -215,13 +272,7 @@ void MeetingVoices::recognize(qint64 meeting, const QString &speaker, const Voic
     if (!on() || !unnamed(speaker) || !m_store.open()) {
         return;
     }
-    QMap<QString, QList<VoicePrint>> known;
-    for (auto person = memory().people.cbegin(); person != memory().people.cend(); ++person) {
-        for (const HeardVoice &heard : person.value()) {
-            known[person.key()].append(heard.print);
-        }
-    }
-    const std::optional<VoiceMatch> match = matchVoice(print, known);
+    const std::optional<VoiceMatch> match = matchVoice(print, knownVoices(memory()));
     if (!match) {
         m_store.edit([&](VoiceMemory &memory) { dropGuesses(memory, meeting, speaker); });
         return;
@@ -234,7 +285,7 @@ void MeetingVoices::recognize(qint64 meeting, const QString &speaker, const Voic
     m_store.edit([&](VoiceMemory &memory) {
         dropGuesses(memory, meeting, speaker);
         if (named) {
-            note(memory, match->name, meeting, at, false);
+            note(memory, match->name, {meeting, at, false, print});
         } else {
             memory.guesses.append({meeting, speaker, match->name, false});
         }

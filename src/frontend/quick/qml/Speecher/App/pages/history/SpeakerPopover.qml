@@ -8,7 +8,7 @@ import "../meetings/MeetingWords.js" as M
 
 // Who is this? A name for someone in a meeting, typed, or picked where they are
 // someone who already has lines, which makes the two one. Someone who sounds
-// like a person Speecher knows is asked about first.
+// like a person Speecher knows, or was named for it, is asked about first.
 MenuPopup {
     id: popover
     objectName: "speakerPopover"
@@ -25,13 +25,20 @@ MenuPopup {
 
     function ask(at, who, everyone, onLine) {
         parent = at
-        speaker = who
         line = onLine || null
-        said = M.unnamed(who) ? History.namesSaid(entryId) : []
+        askOf(who)
         others = everyone.filter((name, i) => name !== who && everyone.indexOf(name) === i)
-        field.text = M.unnamed(who) ? "" : who
         remember.checked = Voices.on
         open()
+    }
+    function askOf(who) {
+        speaker = who
+        said = M.unnamed(who) ? History.namesSaid(entryId) : []
+        field.text = M.unnamed(who) ? "" : who
+    }
+    function decline() {
+        line = null
+        askOf(Voices.decline(entryId, speaker))
     }
     function give(name) {
         close()
@@ -85,7 +92,7 @@ MenuPopup {
             visible: popover.guess.length > 0
             spacing: Theme.space2
             Button { objectName: "guessYes"; text: M.text.yes; variant: "primary"; onClicked: popover.give(popover.guess) }
-            Button { objectName: "guessNo"; text: M.text.no; onClicked: Voices.decline(popover.entryId, popover.speaker) }
+            Button { objectName: "guessNo"; text: M.text.no; onClicked: popover.decline() }
         }
         Row {
             width: parent.width

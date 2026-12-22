@@ -30,6 +30,8 @@ struct VoiceMatch {
     QString name;
     // Sure enough to name them; otherwise a question for the person.
     bool sure = false;
+    // So sure that it can teach their voice.
+    bool certain = false;
 };
 
 // Whose voice print is, among the prints known of each person; nothing where

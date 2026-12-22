@@ -50,20 +50,31 @@ QVariantMap QuickVoices::guesses() const
     if (!on()) {
         return guesses;
     }
-    for (const VoiceGuess &guess : m_controller->voices()->memory().guesses) {
+    const auto ask = [&guesses](qint64 meeting, const QString &speaker, const QString &name) {
+        const QString entry = QString::number(meeting);
+        QVariantMap there = guesses.value(entry).toMap();
+        there.insert(speaker, name);
+        guesses.insert(entry, there);
+    };
+    const VoiceMemory &memory = m_controller->voices()->memory();
+    for (const VoiceGuess &guess : memory.guesses) {
         if (!guess.declined) {
-            const QString entry = QString::number(guess.meeting);
-            QVariantMap there = guesses.value(entry).toMap();
-            there.insert(guess.speaker, guess.name);
-            guesses.insert(entry, there);
+            ask(guess.meeting, guess.speaker, guess.name);
+        }
+    }
+    for (auto person = memory.people.cbegin(); person != memory.people.cend(); ++person) {
+        for (const HeardVoice &heard : person.value()) {
+            if (!heard.learned) {
+                ask(heard.meeting, person.key(), person.key());
+            }
         }
     }
     return guesses;
 }
 
-void QuickVoices::decline(qint64 entry, const QString &speaker)
+QString QuickVoices::decline(qint64 entry, const QString &speaker)
 {
-    m_controller->voices()->decline(entry, speaker);
+    return m_controller->voices()->decline(entry, speaker);
 }
 
 void QuickVoices::forget(const QString &name)

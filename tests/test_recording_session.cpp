@@ -852,9 +852,7 @@ private slots:
     {
         registerStreamingCodex();
         QPointer<FakeSpeakerTracker> tracker;
-        m_registry->registerSpeakerTracker([&](const LocalRunsOn &, SpeakerTracker::Mode, QObject *parent) {
-            return tracker = new FakeSpeakerTracker(parent);
-        });
+        trackSpeakersWith(tracker);
         SettingsStore settings;
         settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         QPointer<FakeAudioInput> microphone;
@@ -919,9 +917,7 @@ private slots:
     {
         registerStreamingCodex();
         QPointer<FakeSpeakerTracker> tracker;
-        m_registry->registerSpeakerTracker([&](const LocalRunsOn &, SpeakerTracker::Mode, QObject *parent) {
-            return tracker = new FakeSpeakerTracker(parent);
-        });
+        trackSpeakersWith(tracker);
         SettingsStore settings;
         settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         QPointer<FakeAudioInput> microphone;
@@ -974,9 +970,7 @@ private slots:
     {
         registerStreamingCodex();
         QPointer<FakeSpeakerTracker> tracker;
-        m_registry->registerSpeakerTracker([&](const LocalRunsOn &, SpeakerTracker::Mode, QObject *parent) {
-            return tracker = new FakeSpeakerTracker(parent);
-        });
+        trackSpeakersWith(tracker);
         SettingsStore settings;
         settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         QPointer<FakeAudioInput> systemAudio;
@@ -1016,9 +1010,7 @@ private slots:
     {
         registerStreamingCodex();
         QPointer<FakeSpeakerTracker> tracker;
-        m_registry->registerSpeakerTracker([&](const LocalRunsOn &, SpeakerTracker::Mode, QObject *parent) {
-            return tracker = new FakeSpeakerTracker(parent);
-        });
+        trackSpeakersWith(tracker);
         SettingsStore settings;
         settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         QPointer<FakeAudioInput> systemAudio;
@@ -1030,15 +1022,11 @@ private slots:
         QVERIFY2(!path.isEmpty(), qPrintable(error));
         FakeSpeechTranscriber *them = streamingCodexes().at(1);
         them->onEndUtterance = [&] { them->emitFinalText(QStringLiteral("Words.")); };
-        for (const auto &[chunks, level] : {std::pair(20, 4000), {20, 0}, {1, 4000}, {20, 0}}) {
-            for (int i = 0; i < chunks; ++i) {
-                systemAudio->pushAudio(microphoneChunk(qint16(level)));
-            }
+        for (int chunk = 0; chunk < 61; ++chunk) {
+            systemAudio->pushAudio(microphoneChunk(chunk < 20 || chunk == 40 ? 4000 : 0));
         }
-        tracker->settle({{0, 2000, 1}});
         tracker->settle({{0, 2000, 1}, {20000, 20000, 1}});
-        QTRY_COMPARE_WITH_TIMEOUT(recordedLines(path),
-                                  QStringList({QStringLiteral("Speaker 1: Words."), QStringLiteral("Speaker 1: Words.")}), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(recordedLines(path), QStringList(2, QStringLiteral("Speaker 1: Words.")), 5000);
     }
 
     // A computer too slow to tell speakers apart as they talk stops trying, so
@@ -1047,9 +1035,7 @@ private slots:
     {
         registerStreamingCodex();
         QPointer<FakeSpeakerTracker> tracker;
-        m_registry->registerSpeakerTracker([&](const LocalRunsOn &, SpeakerTracker::Mode, QObject *parent) {
-            return tracker = new FakeSpeakerTracker(parent);
-        });
+        trackSpeakersWith(tracker);
         SettingsStore settings;
         settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         QPointer<FakeAudioInput> systemAudio;
@@ -1081,9 +1067,7 @@ private slots:
     {
         registerStreamingCodex();
         QPointer<FakeSpeakerTracker> tracker;
-        m_registry->registerSpeakerTracker([&](const LocalRunsOn &, SpeakerTracker::Mode, QObject *parent) {
-            return tracker = new FakeSpeakerTracker(parent);
-        });
+        trackSpeakersWith(tracker);
         SettingsStore settings;
         settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         QPointer<FakeAudioInput> systemAudio;
@@ -1474,6 +1458,14 @@ private:
                                            [](QObject *parent) { return new EndpointSpeechTranscriber(parent); });
         settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("endpoint")}; return true; });
         settings.raw().setValue(SettingsKeys::SpeechEndpointBaseUrl, server.origin());
+    }
+
+    // tracker is the one a recording made last.
+    void trackSpeakersWith(QPointer<FakeSpeakerTracker> &tracker)
+    {
+        m_registry->registerSpeakerTracker([&tracker](const LocalRunsOn &, SpeakerTracker::Mode, QObject *parent) {
+            return tracker = new FakeSpeakerTracker(parent);
+        });
     }
 
     // Starts recording into path, or the default file in m_dir, and waits for

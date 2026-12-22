@@ -4,6 +4,7 @@
 #include "common/transcription_fixtures.h"
 
 #include "app/ApplicationController.h"
+#include "app/MeetingVoices.h"
 #include "app/TrayIcon.h"
 #include "core/history/HistoryStore.h"
 #include "core/SettingsStore.h"
@@ -313,7 +314,7 @@ private slots:
 
         // The popover asked at a line, and the choice picked in it.
         const auto pick = [&](QQuickItem *asked, const char *choice, const QString &name) {
-            QMetaObject::invokeMethod(asked, "activated");
+            QMetaObject::invokeMethod(asked, asked->objectName() == QStringLiteral("nameSpeaker") ? "clicked" : "activated");
             QObject *popover = nullptr;
             for (QObject *one : reader->findChildren<QObject *>(QStringLiteral("speakerPopover"))) {
                 popover = one->property("opened").toBool() || one->property("visible").toBool() ? one : popover;
@@ -335,7 +336,17 @@ private slots:
         const QString me = QStringLiteral("me");
         const QString tomas = QStringLiteral("Tomas");
         const QString second = QStringLiteral("Speaker 2");
-        pick(named(lanes, "laneName").at(1), "namesSaid", tomas);
+        // A button for everyone without a name.
+        const auto asks = [&] {
+            QStringList found;
+            for (const QQuickItem *ask : named(lanes, "nameSpeaker")) {
+                found << ask->property("text").toString();
+            }
+            return found;
+        };
+        QTRY_COMPARE(asks(), QStringList({QStringLiteral("Name Speaker 1"), QStringLiteral("Name Speaker 2")}));
+        pick(named(lanes, "nameSpeaker").first(), "namesSaid", tomas);
+        QTRY_COMPARE(asks(), QStringList{QStringLiteral("Name Speaker 2")});
         QTRY_COMPARE(speakers(), QStringList({me, tomas, second}));
         QCOMPARE(said(), QStringList({tomas, me, tomas, second}));
         pick(named(reader, "lineSpeaker").at(2), "lineSaidBy", second);
@@ -416,6 +427,26 @@ private slots:
         controller.recording()->stop();
         QTRY_VERIFY(!controller.recording()->isRecording());
 
+        // Whoever it named by itself is asked about once the meeting is over.
+        const qint64 later = history.add(earlier);
+        history.appendLine(later, {7000, QStringLiteral("Speaker 1"), QStringLiteral("Hello again."), 0, 6500});
+        test::writeCall(folder.filePath(QStringLiteral("later.wav")), 7000, {{1, 0, 7000, 2800}});
+        QVERIFY(history.finishRecording(later, QDateTime::currentDateTime(), 7000, {}, folder.filePath(QStringLiteral("later.wav"))));
+        controller.voices()->listen(later, &controller, [] {});
+        QTRY_COMPARE(history.lines(later).first().speaker, QStringLiteral("Tomas"));
+        qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"))
+            ->goToRow(QStringLiteral("meetings"), QStringLiteral("meeting:%1").arg(later));
+        QQuickItem *finished = findItem(main->contentItem(), QStringLiteral("meetingLanes"));
+        QQuickItem *ask = nullptr;
+        QTRY_VERIFY((ask = findItem(finished, QStringLiteral("nameSpeaker"))));
+        QCOMPARE(ask->property("text").toString(), QStringLiteral("Is this Tomas?"));
+        QMetaObject::invokeMethod(ask, "clicked");
+        popover = finished->findChild<QObject *>(QStringLiteral("speakerPopover"));
+        QTRY_VERIFY(popover->property("opened").toBool());
+        QMetaObject::invokeMethod(findItem(popover->property("contentItem").value<QQuickItem *>(), QStringLiteral("guessYes")), "clicked");
+        QTRY_VERIFY(!findItem(finished, QStringLiteral("nameSpeaker")));
+        QVERIFY(controller.voices()->memory().people.value(QStringLiteral("Tomas")).last().learned);
+
         QMetaObject::invokeMethod(findItem(main->contentItem(), QStringLiteral("meetingSettings")), "clicked");
         QQuickItem *tomas = nullptr;
         QTRY_VERIFY((tomas = findItem(main->contentItem(), QStringLiteral("voiceOf_Tomas"))) && tomas->isVisible());
@@ -424,6 +455,7 @@ private slots:
         QCOMPARE(voices->people().size(), 1);
         voices->forget(QStringLiteral("Dana"));
         history.remove(before);
+        history.remove(later);
     }
 
     // Speecher closed during a meeting: the page asks, and going on writes into

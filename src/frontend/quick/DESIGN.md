@@ -200,8 +200,10 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   (`MeetingLanes`, where a press goes to that moment), over the
   `TranscriptReader`. A `SpeakerName` anywhere opens the `SpeakerPopover`:
   a name typed or picked from those said in the meeting, the same person as
-  someone else, or one line given to another. `Voices` is who Speecher knows
-  by voice: a guess shows as "Tomas?" everywhere the name would, and the
+  someone else, or one line given to another. A finished meeting has a button
+  for everyone without a name ("Name Speaker 1") and everyone Speecher named
+  by itself ("Is this Priya?"), which opens it too. `Voices` is who Speecher
+  knows by voice: a guess shows as "Tomas?" everywhere the name would, and the
   popover asks Yes or No first.
 - What a finished meeting still needs is a card over it: the second pass, how
   far it is, that it waits for a download or failed (`SecondPassCard`), and
@@ -404,11 +406,12 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   after the first frame of that dictation (a later show or a hide drops the
   answer), and hides itself once `PopupWindow.empty`, faded out, so the
   popup works whether or not Main was ever opened. While a recording runs
-  and Show a pill while recording a call (Popup) is on, it shows
+  and Show the meeting popup (Meeting settings) is on, it shows
   too, for the recording pill (`RecordingPill`), which stands in the
   capsule's place while no dictation is up: the time, who is talking and
   the end of what was last written, with Stop, and opened upward the last
-  three lines with Copy path and Pause. Once stopped it says Saved with
+  three lines with Copy path and Pause. Its eye hides it until the next
+  recording. Once stopped it says Saved with
   Copy path and Open for eight seconds, longer while the pointer rests on it.
   During a dictation `OfferChips` carries a chip with the time and Stop
   instead. The pill opens Main through `Navigation.openInMain`.

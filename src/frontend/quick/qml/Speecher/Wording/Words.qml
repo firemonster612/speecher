@@ -21,7 +21,7 @@ QtObject {
     // sides nobody named.
     readonly property var sides: ({ me: "Me", them: "Them", room: "Everyone" })
     // guess is who they sound like, not known for sure.
-    function speaker(name, guess) { return guess ? guess + "?" : sides[name] || name }
+    function speaker(name, guess) { return guess && guess !== name ? guess + "?" : sides[name] || name }
     // "42%", from 0.42
     function percent(fraction) { return Math.round(fraction * 100) + "%" }
     // "Slack, Linear and Notion"

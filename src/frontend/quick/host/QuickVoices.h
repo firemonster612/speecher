@@ -23,8 +23,9 @@ class QuickVoices final : public QObject, public HostSingleton<QuickVoices> {
     // (the last one they were heard in, its name; empty where it has none or
     // is deleted), at (when) }], by name.
     Q_PROPERTY(QVariantList people READ people NOTIFY changed)
-    // Who speakers without a name sound like, until the person answers, by
-    // History Entry: { 12: { "Speaker 2": "Tomas" } }.
+    // Who speakers may be, until the person answers, by History Entry: whom one
+    // without a name sounds like, and one Speecher named under that name:
+    // { 12: { "Speaker 2": "Tomas", "Priya": "Priya" } }.
     Q_PROPERTY(QVariantMap guesses READ guesses NOTIFY changed)
 
 public:
@@ -35,8 +36,9 @@ public:
     QVariantList people() const;
     QVariantMap guesses() const;
 
-    // speaker in the History Entry isn't who they sound like.
-    Q_INVOKABLE void decline(qint64 entry, const QString &speaker);
+    // speaker in the History Entry isn't who they sound like. Returns their
+    // name now.
+    Q_INVOKABLE QString decline(qint64 entry, const QString &speaker);
     Q_INVOKABLE void forget(const QString &name);
 
 signals:

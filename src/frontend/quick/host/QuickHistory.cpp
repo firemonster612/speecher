@@ -480,7 +480,7 @@ void QuickHistory::goOverAgain(qint64 id, bool onThisComputer)
 bool QuickHistory::renameSpeaker(qint64 id, const QString &from, const QString &name, bool remember)
 {
     const QString to = speakerNameFit(name);
-    return to.isEmpty() || to == from || m_controller->voices()->nameSpeaker(id, from, to, remember);
+    return to.isEmpty() || m_controller->voices()->nameSpeaker(id, from, to, remember);
 }
 
 bool QuickHistory::giveLine(qint64 id, const QVariantMap &line, const QString &name)

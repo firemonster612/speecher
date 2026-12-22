@@ -30,7 +30,9 @@ Shows who says what, with nothing sent anywhere. It needs a build without the st
 3. Seed `[stt] language=auto` and `[recording] first="{\"service\":\"local\",\"model\":\"nemotron\"}"`.
 4. `$S cli meetings start --to /tmp/call.md`, `paplay -d spk <build>/_deps/transcribe-src/samples/nemotron3-diar-8spk-mix.wav`, then `$S cli meetings stop`.
 
-To see a voice remembered, build with `-DSPEECHER_WITH_QUICK_CLEANUP=ON` (Rust) and link CAM++ into `models` as `campplus-voices.onnx` (`voiceModel()` in `src/core/LocalModelCatalog.cpp` has its address). Play two people for 10 s each, press a name in the live lanes, type one and keep Remember this voice on. Stop, then record a second call with other recordings of the same people: their names replace Speaker 1 and 2 after about 5 s of each, and Meeting settings › Speakers lists them.
+To see a voice remembered, build with `-DSPEECHER_WITH_QUICK_CLEANUP=ON` (Rust) and link CAM++ into `models` as `campplus-voices.onnx` (`voiceModel()` in `src/core/LocalModelCatalog.cpp` has its address). Play two people for 10 s each, press a name in the live lanes, type one and keep Remember this voice on. Stop, then record a second call with other recordings of the same people: their names replace Speaker 1 and 2 after about 5 s of each, and Meeting settings › Speakers lists them. Open the second meeting: "Is this <name>?" stands under the lanes for both. Yes takes the button away; No makes them a number again, with "Name Speaker 1" in its place.
+
+The eye on the popup's pill hides it until the next recording. Turning Show the meeting popup off and on in Meeting settings brings it back sooner.
 
 To see a crash, `kill -9` the app mid-call and start it again. Meetings offers Finish it and Keep recording.
 

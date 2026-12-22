@@ -194,10 +194,8 @@ private slots:
         meetings.listen(second);
         QCOMPARE(meetings.voices().memory().people.keys(), QStringList{kTomas});
         QCOMPARE(meetings.speakers(second), QStringList({kSpeaker1, kTomas, me}));
-        // Only recognized, so it teaches nothing.
-        QVERIFY(meetings.voices().memory().people.value(kTomas).last().print.values.isEmpty());
 
-        const qint64 third = meetings.add({{kSpeaker1, 7600}});
+        const qint64 third = meetings.add({{kSpeaker1, 8200}});
         meetings.listen(third);
         QCOMPARE(meetings.speakers(third), QStringList{kSpeaker1});
         QCOMPARE(meetings.voices().memory().guesses, (QList<VoiceGuess>{{third, kSpeaker1, kTomas, false}}));
@@ -214,6 +212,41 @@ private slots:
         meetings.voices().linesChanged(second);
         meetings.listen(second);
         QVERIFY(meetings.voices().memory().people.isEmpty());
+    }
+
+    // Every meeting they are plainly recognized in teaches more of their voice,
+    // one they are only just recognized in once the person says it is them, and
+    // a no undoes it. All of it goes with the name it rests on.
+    void aVoiceIsKnownBetterWithEveryMeeting()
+    {
+        Meetings meetings;
+        const auto hear = [&meetings](qint16 level) {
+            const qint64 id = meetings.add({{kSpeaker1, level}});
+            meetings.listen(id);
+            return id;
+        };
+        const auto who = [&meetings](qint64 id) { return meetings.speakers(id).first(); };
+        const qint64 first = meetings.add({{kSpeaker1, 2000}});
+        QVERIFY(meetings.voices().nameSpeaker(first, kSpeaker1, kTomas, true));
+        QTRY_VERIFY(meetings.knows(kTomas));
+        QCOMPARE(who(hear(7600)), kSpeaker1);
+        const qint64 plain = hear(5500);
+        QCOMPARE(who(plain), kTomas);
+        const qint64 barely = hear(7600);
+        QCOMPARE(who(barely), kTomas);
+        QCOMPARE(who(hear(9200)), kSpeaker1);
+        QVERIFY(meetings.voices().nameSpeaker(barely, kTomas, kTomas, true));
+        meetings.listen(barely);
+        const qint64 far = hear(9200);
+        QCOMPARE(who(far), kTomas);
+
+        QCOMPARE(meetings.voices().decline(far, kTomas), kSpeaker1);
+        meetings.listen(far);
+        QCOMPARE(who(far), kSpeaker1);
+        QVERIFY(meetings.voices().nameSpeaker(first, kTomas, kSpeaker1, true));
+        QVERIFY(meetings.voices().nameSpeaker(barely, kTomas, kSpeaker1, true));
+        QVERIFY(meetings.voices().memory().people.isEmpty());
+        QCOMPARE(who(hear(5500)), kSpeaker1);
     }
 
     // A name taken back takes back what it taught, and one given wrongly by

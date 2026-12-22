@@ -27,7 +27,6 @@ var text = {
     samePerson: "Same person as",
     namesSaid: "Names said in this meeting",
     onlyThisLine: "Only this line was said by",
-    pressToName: "Press a name to say who it is.",
     yes: "Yes",
     no: "No",
     rememberVoice: "Remember this voice",
@@ -88,6 +87,8 @@ function savedUpTo(meeting) {
 function unnamed(speaker) { return speaker in Wording.Words.sides || /^Speaker \d+$/.test(speaker) }
 function whoIs(speaker) { return unnamed(speaker) ? "Who is " + (speaker in Wording.Words.sides ? "this" : speaker) + "?" : speaker }
 
+// The button that asks who somebody unnamed is.
+function nameThem(speaker) { return "Name " + (speaker in Wording.Words.sides ? "them" : speaker) }
 function isThis(guess) { return "Is this " + guess + "?" }
 
 // When a person whose voice is remembered was last heard, on day.
