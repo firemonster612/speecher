@@ -151,6 +151,38 @@ class MacPlatformTests final : public QObject {
     Q_OBJECT
 
 private slots:
+    void secureInputOwnerComesFromTheMatchingConsoleLogin()
+    {
+        // Core Graphics follows the front app even while loginwindow holds
+        // Secure Event Input. Another signed-in user's record is irrelevant.
+        NSDictionary *session = @{@"CGSSessionUniqueSessionUUID": @"active",
+                                  @"kCGSSessionSecureInputPID": @42};
+        NSDictionary *other = @{@"CGSSessionUniqueSessionUUID": @"other",
+                                @"kCGSSessionOnConsoleKey": @YES, @"kCGSSessionSecureInputPID": @42};
+        NSMutableDictionary *login = [@{@"CGSSessionUniqueSessionUUID": @"active",
+                                        @"kCGSSessionOnConsoleKey": @YES,
+                                        @"kCGSSessionSecureInputPID": @17} mutableCopy];
+        NSArray *users = @[other, login];
+        QVERIFY(!mac::frontAppOrUnknown(session, users, 42));
+        QVERIFY(mac::frontAppOrUnknown(session, users, 17));
+        QVERIFY(mac::frontAppOrUnknown(session, users, 0));
+        QVERIFY(mac::frontAppOrUnknown(nil, users, 42));
+        QVERIFY(mac::frontAppOrUnknown(session, nil, 42));
+        QVERIFY(mac::frontAppOrUnknown(session, @[other], 42));
+        login[@"CGSSessionScreenIsLocked"] = @YES;
+        QVERIFY(mac::frontAppOrUnknown(session, users, 42));
+        login[@"CGSSessionScreenIsLocked"] = @NO;
+        login[@"kCGSSessionOnConsoleKey"] = @NO;
+        QVERIFY(mac::frontAppOrUnknown(session, users, 42));
+        login[@"kCGSSessionOnConsoleKey"] = @YES;
+        for (id invalid in @[@0, @(-1), @"17", NSNull.null]) {
+            login[@"kCGSSessionSecureInputPID"] = invalid;
+            QVERIFY(mac::frontAppOrUnknown(session, users, 42));
+        }
+        [login removeObjectForKey:@"kCGSSessionSecureInputPID"];
+        QVERIFY(mac::frontAppOrUnknown(session, users, 42));
+    }
+
     void firstCaptureOnlyWaitsForTheRestOfTheTreeStartup()
     {
         QCOMPARE(mac::accessibilityTreeWaitMs(0), 250);
