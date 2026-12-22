@@ -163,6 +163,8 @@ private slots:
             QVERIFY(db.open());
             QSqlQuery downgrade(db);
             QVERIFY(downgrade.exec(QStringLiteral("ALTER TABLE entries DROP COLUMN ending")));
+            QVERIFY(downgrade.exec(QStringLiteral("ALTER TABLE lines DROP COLUMN start_ms")));
+            QVERIFY(downgrade.exec(QStringLiteral("ALTER TABLE lines DROP COLUMN end_ms")));
             QVERIFY(downgrade.exec(QStringLiteral("PRAGMA user_version = 1")));
             db.close();
         }
@@ -172,6 +174,9 @@ private slots:
         end.reason = RecordingEnd::Reason::Silence;
         QVERIFY(store.finishRecording(id, kNow.addSecs(60), 60000, end, {}));
         QCOMPARE(store.entry(id)->end, end);
+        const HistoryLine line{2000, QStringLiteral("me"), QStringLiteral("Hello."), 500, 1200};
+        QVERIFY(store.appendLine(id, line));
+        QCOMPARE(store.lines(id), QList<HistoryLine>{line});
     }
 
     // An entry never holds more than it was allowed to keep.

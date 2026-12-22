@@ -1,6 +1,5 @@
 #include "recording/RecordingSession.h"
 
-#include "core/EchoCanceller.h"
 #include "core/SettingsStore.h"
 #include "core/history/HistoryEntry.h"
 #include "dictation/DictationPorts.h"
@@ -11,14 +10,12 @@
 #include "providers/SpeechAudio.h"
 #include "providers/SpeechTranscriber.h"
 #include "recording/RecordingAudio.h"
+#include "recording/RecordingInputs.h"
 #include "recording/RecordingPresentation.h"
 #include "recording/RecordingStream.h"
 #include "recording/SpeakerAudio.h"
 
 #include <QDebug>
-#include <QDir>
-#include <QFileInfo>
-#include <QStandardPaths>
 
 #include <algorithm>
 #include <map>
@@ -47,248 +44,6 @@ StreamsFinalText streamsFinalText(ProviderRegistry &providers)
         return provider && provider->streamsFinalText(speech);
     };
 }
-
-QString recordingFolder(const RecordingSettings &settings)
-{
-    return settings.folder.isEmpty()
-        ? QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)).filePath(QStringLiteral("Speecher"))
-        : settings.folder;
-}
-
-// Letters and digits of any script stay, lowered; every run of anything else
-// is one dash.
-QString recordingPath(const QString &folder, const QString &title, RecordingFormat format, const QDateTime &startedAt)
-{
-    QString name;
-    for (const QChar c : title.toLower()) {
-        if (c.isLetterOrNumber()) {
-            name += c;
-        } else if (!name.isEmpty() && !name.endsWith(QLatin1Char('-'))) {
-            name += QLatin1Char('-');
-        }
-    }
-    if (!name.isEmpty() && !name.endsWith(QLatin1Char('-'))) {
-        name += QLatin1Char('-');
-    }
-    name += startedAt.toString(QStringLiteral("yyyy-MM-dd-HHmm"));
-    return QDir(folder).filePath(name + (format == RecordingFormat::PlainText ? QStringLiteral(".txt")
-                                                                               : QStringLiteral(".md")));
-}
-
-// Opened NewOnly, so an existing file is never written to, and a name taken
-// by the time it opens moves on to the next. Unbuffered, so a line that could
-// not be written is not written after all with the next.
-bool RecordingTranscript::create(const QString &path, QString *error)
-{
-    const QFileInfo requested(path);
-    if (!QDir().mkpath(requested.absolutePath())) {
-        *error = recordingFileError(requested.absolutePath(), QStringLiteral("the folder could not be created"));
-        return false;
-    }
-    const QString stem = requested.completeBaseName();
-    const QString suffix = requested.suffix().isEmpty() ? QString() : QLatin1Char('.') + requested.suffix();
-    for (int copy = 1;; ++copy) {
-        const QString name = copy == 1 ? requested.fileName() : QStringLiteral("%1-%2%3").arg(stem).arg(copy).arg(suffix);
-        m_file.setFileName(requested.dir().filePath(name));
-        if (m_file.open(QIODevice::WriteOnly | QIODevice::NewOnly | QIODevice::Unbuffered)) {
-            return true;
-        }
-        if (!m_file.exists()) {
-            *error = recordingFileError(m_file.fileName(), m_file.errorString());
-            return false;
-        }
-    }
-}
-
-QString RecordingTranscript::path() const
-{
-    return m_file.fileName();
-}
-
-bool RecordingTranscript::append(qint64 elapsedMs, const QString &speaker, const QString &text, QString *error)
-{
-    if (!m_file.isOpen()) {
-        *error = recordingFileError(m_file.fileName(), QStringLiteral("part of an earlier line could not be removed"));
-        return false;
-    }
-    const QByteArray line = (transcriptLineText({elapsedMs, speaker, text.simplified()}) + QLatin1Char('\n')).toUtf8();
-    const qint64 end = m_file.pos();
-    if (m_file.write(line) != line.size() || !m_file.flush()) {
-        *error = recordingFileError(m_file.fileName(), m_file.errorString());
-        // What part of the line went in is cut off, so the next line does not
-        // run on from it; a file that cannot be cut takes no more lines.
-        if (!m_file.resize(end)) {
-            m_file.close();
-        }
-        return false;
-    }
-    return true;
-}
-
-// Unbuffered and never shorter than what it replaces for longer than one
-// write, so a reader following the file loses nothing.
-void RecordingTranscript::renameSpeaker(const QString &from, const QString &to)
-{
-    QFile written(m_file.fileName());
-    if (!m_file.isOpen() || !written.open(QIODevice::ReadOnly)) {
-        return;
-    }
-    const QByteArray before = written.readAll();
-    const QByteArray after = withSpeakerRenamed(before, from, to);
-    if (!m_file.seek(0) || m_file.write(after) != after.size()) {
-        m_file.seek(0);
-        m_file.write(before);
-    }
-    m_file.resize(m_file.pos());
-}
-
-void RecordingTranscript::close()
-{
-    m_file.close();
-}
-
-// The microphone as the recording's stream hears it: without what the
-// speakers play when there is an echo canceller, and silent while a dictation
-// has the microphone. The canceller takes the microphone whole, as Skip
-// silence would throw its alignment off. It holds audio back, so it is given
-// silence for the dictation rather than nothing: it stays lined up with
-// system audio, what it held from before the dictation still comes out, and
-// what it holds at the dictation's end is silence.
-class RecordingMicrophone final : public AudioInput {
-public:
-    RecordingMicrophone(AudioInput *microphone,
-                        AudioInput *systemAudio,
-                        std::unique_ptr<EchoCanceller> canceller,
-                        QObject *parent)
-        : AudioInput(parent)
-        , m_microphone(microphone)
-        , m_canceller(std::move(canceller))
-    {
-        m_microphone->setParent(this);
-        if (m_canceller) {
-            m_microphone->keepSilence();
-        }
-        connect(m_microphone, &AudioInput::audioChunk, this, [this](const QByteArray &pcm) {
-            const QByteArray heard = m_silenced ? QByteArray(pcm.size(), '\0') : pcm;
-            deliver(m_canceller ? m_canceller->process(heard) : heard);
-        });
-        connect(m_microphone, &AudioInput::levelChanged, this, &AudioInput::levelChanged);
-        connect(m_microphone, &AudioInput::started, this, &AudioInput::started);
-        connect(m_microphone, &AudioInput::stopped, this, [this] {
-            stopCancelling();
-            emit stopped();
-        });
-        // What the canceller held goes first, while the stream still takes it.
-        connect(m_microphone, &AudioInput::failed, this, [this](const QString &message) {
-            stopCancelling();
-            emit failed(message);
-        });
-        if (m_canceller && systemAudio) {
-            connect(systemAudio, &AudioInput::audioChunk, this, [this](const QByteArray &pcm) {
-                if (m_canceller) {
-                    m_canceller->addReference(pcm);
-                }
-            });
-        }
-    }
-
-    void start() override { m_microphone->start(); }
-
-    void stop() override { m_microphone->stop(); }
-
-    // What the canceller held goes too.
-    void abort() override
-    {
-        m_microphone->abort();
-        m_canceller.reset();
-    }
-
-    bool isActive() const override { return m_microphone->isActive(); }
-
-    QString echoCancellationWarning() const override { return m_microphone->echoCancellationWarning(); }
-
-    void setSilenced(bool silenced) { m_silenced = silenced; }
-
-    bool cancelsEcho() const { return m_canceller != nullptr; }
-
-    // The canceller gives back what it held, once, as nothing may go in
-    // after; the microphone's audio then passes as it comes.
-    void stopCancelling()
-    {
-        if (m_canceller) {
-            deliver(std::exchange(m_canceller, nullptr)->flush());
-        }
-    }
-
-private:
-    void deliver(const QByteArray &pcm)
-    {
-        if (!pcm.isEmpty()) {
-            emit audioChunk(pcm);
-        }
-    }
-
-    AudioInput *m_microphone;
-    std::unique_ptr<EchoCanceller> m_canceller;
-    bool m_silenced = false;
-};
-
-// System audio as the recording's "them" stream hears it. The recording, not
-// the stream, stops system audio, as it is also the echo canceller's
-// reference: a stream that ends on its own, as when its provider refuses a
-// second session, leaves the canceller cancelling.
-class RecordingSystemAudio final : public AudioInput {
-public:
-    RecordingSystemAudio(AudioInput *systemAudio, QObject *parent)
-        : AudioInput(parent)
-        , m_systemAudio(systemAudio)
-    {
-        m_systemAudio->setParent(this);
-        connect(m_systemAudio, &AudioInput::audioChunk, this, &AudioInput::audioChunk);
-        connect(m_systemAudio, &AudioInput::levelChanged, this, &AudioInput::levelChanged);
-        connect(m_systemAudio, &AudioInput::started, this, &AudioInput::started);
-        connect(m_systemAudio, &AudioInput::stopped, this, &AudioInput::stopped);
-        connect(m_systemAudio, &AudioInput::failed, this, [this](const QString &message) {
-            m_capturing = false;
-            emit failed(message);
-        });
-    }
-
-    void start() override
-    {
-        m_capturing = true;
-        m_systemAudio->start();
-    }
-
-    // The recording stops system audio once the microphone has, and its
-    // stream takes what it delivers as it stops.
-    void stop() override
-    {
-        if (std::exchange(m_capturing, false)) {
-            m_systemAudio->stop();
-        } else {
-            reportLater([this] { emit stopped(); });
-        }
-    }
-
-    // The stream is done with system audio; stopCapture() stops it.
-    void abort() override { dropReports(); }
-
-    // From start() until system audio fails or is stopped.
-    bool isActive() const override { return m_capturing; }
-
-    // Stops it at once, with nothing more for its stream, a stop under way
-    // too.
-    void stopCapture()
-    {
-        m_capturing = false;
-        m_systemAudio->abort();
-    }
-
-private:
-    AudioInput *m_systemAudio;
-    bool m_capturing = false;
-};
 
 RecordingSession::RecordingSession(SettingsStore *settings,
                                    ProviderRegistry *providers,
@@ -369,7 +124,8 @@ void RecordingSession::connectStream(Stream &stream)
         extendStop();
     });
     connect(stream.speech, &RecordingStream::textFinalized, this, [this, &stream](const QString &text, qint64 startMs, qint64 endMs) {
-        writeLine(speakerOf(stream, startMs, endMs), text);
+        const qint64 spokenMs = spokenAt(stream, startMs);
+        writeLine(speakerOf(stream, startMs, endMs), text, spokenMs, spokenMs + endMs - startMs);
         extendStop();
     });
     connect(stream.speech, &RecordingStream::finished, this,
@@ -469,8 +225,11 @@ void RecordingSession::start(const RecordingRequest &request, StartDone done)
     m_title = request.title;
     m_me.status = {recordingMicrophoneSpeaker()};
     m_them.status = {recordingSystemAudioSpeaker()};
-    m_me.turns.clear();
-    m_them.turns.clear();
+    for (Stream *stream : {&m_me, &m_them}) {
+        stream->turns.clear();
+        stream->begins.clear();
+        stream->heardBytes = 0;
+    }
     m_callStartMs = -1;
     m_names.clear();
     m_callName = recordingSystemAudioSpeaker();
@@ -727,6 +486,8 @@ void RecordingSession::trackUtterance(Stream &stream, const QByteArray &pcm)
         return;
     }
     const bool toldApart = &stream == &m_them && m_speakers;
+    const qint64 chunkStartMs = stream.heardBytes * 1000 / kSpeechBytesPerSecond;
+    stream.heardBytes += pcm.size();
     if (isVoiced(rmsForPcm16(pcm), m_voiceThreshold)) {
         if (m_silence.isActive()) {
             m_silence.start();
@@ -740,7 +501,8 @@ void RecordingSession::trackUtterance(Stream &stream, const QByteArray &pcm)
         }
         if (!std::exchange(stream.utteranceOpen, true)) {
             stream.speech->beginUtterance(pcm.size());
-            stream.utteranceStartMs = toldApart ? m_speakers->deliveredMs() - pcm.size() * 1000 / kSpeechBytesPerSecond : 0;
+            stream.utteranceStartMs = chunkStartMs;
+            stream.begins.append({chunkStartMs, toldApart ? m_callStartMs + chunkStartMs : nowMs});
         }
         stream.quietBytes = 0;
         if (!toldApart) {
@@ -798,7 +560,13 @@ QString RecordingSession::nameOf(int speaker) const
     return m_names.value(speaker, recordingSpeakerName(speaker));
 }
 
-void RecordingSession::writeLine(const QString &speaker, const QString &text)
+qint64 RecordingSession::spokenAt(const Stream &stream, qint64 audioMs)
+{
+    const auto after = std::ranges::upper_bound(stream.begins, audioMs, {}, &Stream::Begin::audioMs);
+    return after == stream.begins.begin() ? audioMs : std::prev(after)->atMs + audioMs - std::prev(after)->audioMs;
+}
+
+void RecordingSession::writeLine(const QString &speaker, const QString &text, qint64 startMs, qint64 endMs)
 {
     if (m_phase == Phase::Off || text.simplified().isEmpty()) {
         return;
@@ -813,7 +581,7 @@ void RecordingSession::writeLine(const QString &speaker, const QString &text)
         }
         return;
     }
-    emit lineWritten(atMs, speaker, text.simplified());
+    emit lineWritten({atMs, speaker, text.simplified(), startMs, endMs});
 }
 
 // Before a stop, the stream ended on its own: the provider failed in a way a

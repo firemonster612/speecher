@@ -194,8 +194,9 @@ private slots:
 
         m_codex->emitFinalText(QStringLiteral("  Can you\nhear me?  "));
         QCOMPARE(lines.size(), 1);
-        QCOMPARE(lines.first().at(1).toString(), QStringLiteral("me"));
-        QCOMPARE(lines.first().at(2).toString(), QStringLiteral("Can you hear me?"));
+        const auto line = lines.first().first().value<HistoryLine>();
+        QCOMPARE(line.speaker, QStringLiteral("me"));
+        QCOMPARE(line.text, QStringLiteral("Can you hear me?"));
         QCOMPARE(recordedTexts(path), QStringList{QStringLiteral("Can you hear me?")});
     }
 
@@ -833,6 +834,7 @@ private slots:
             [&](QObject *parent) { return microphone = new FakeAudioInput(parent); },
             [&](QObject *parent) { return systemAudio = new FakeAudioInput(parent); });
         QSignalSpy stopped(&recording, &RecordingSession::stopped);
+        QSignalSpy lines(&recording, &RecordingSession::lineWritten);
         QString error;
         const QString path = startRecording(recording, QString(), &error);
         QVERIFY2(!path.isEmpty(), qPrintable(error));
@@ -871,6 +873,13 @@ private slots:
         QCOMPARE(recordedLines(path), QStringList({QStringLiteral("Priya Raman: Who has the release?"),
                                                    QStringLiteral("Tomas: I do.")}));
         QCOMPARE(byteCount(them->audioChunks) / 32, 4000);
+        // Each line knows when it was spoken, however late its text came.
+        const auto first = lines.at(0).first().value<HistoryLine>();
+        const auto second = lines.at(1).first().value<HistoryLine>();
+        QCOMPARE(first.startMs, speakers.at(1).turns.first().startMs);
+        QCOMPARE(first.endMs - first.startMs, 2000);
+        QCOMPARE(second.startMs - first.startMs, 2000);
+        QCOMPARE(second.endMs - second.startMs, 2000);
     }
 
     // The call comes in bursts, as its speakers are settled, and a wait for the

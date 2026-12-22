@@ -85,12 +85,12 @@ void HistoryKeeper::keepRecordings()
         }
     });
     connect(&m_recording, &RecordingSession::lineWritten, this,
-            [this](qint64 atMs, const QString &speaker, const QString &text) {
+            [this](const HistoryLine &line) {
                 if (m_recording.phase() == RecordingSession::Phase::Starting) {
-                    m_startingRecordingLines.append({atMs, speaker, text});
+                    m_startingRecordingLines.append(line);
                     return;
                 }
-                m_history.appendLine(m_recordingEntry, {atMs, speaker, text});
+                m_history.appendLine(m_recordingEntry, line);
             });
     connect(&m_recording, &RecordingSession::phaseChanged, this, [this] {
         if (m_recording.phase() == RecordingSession::Phase::Off) {

@@ -60,8 +60,8 @@ QuickRecording::QuickRecording(ApplicationController *controller, QObject *paren
     connect(recording, &RecordingSession::titleChanged, this, &QuickRecording::titleChanged);
     connect(recording, &RecordingSession::problemChanged, this, &QuickRecording::problemsChanged);
     connect(recording, &RecordingSession::lineWritten, this,
-            [this](qint64 atMs, const QString &speaker, const QString &text) {
-                const QVariantMap line = lineRecord({atMs, speaker, text});
+            [this](const HistoryLine &said) {
+                const QVariantMap line = lineRecord(said);
                 m_lines.append(line);
                 emit lineAdded(line);
             });

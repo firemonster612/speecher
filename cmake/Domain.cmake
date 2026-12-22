@@ -10,6 +10,7 @@ set(SPEECHER_DOMAIN_SOURCES
   src/core/history/HistoryEntry.cpp
   src/core/history/HistoryImport.cpp
   src/core/history/HistoryPolicy.cpp
+  src/core/history/HistoryRecordings.cpp
   src/core/history/HistorySearchIndex.cpp
   src/core/history/HistorySql.cpp
   src/core/history/HistoryStore.cpp

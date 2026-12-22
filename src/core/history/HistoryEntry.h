@@ -114,6 +114,10 @@ struct HistoryLine {
     qint64 atMs = 0;
     QString speaker;
     QString text;
+    // When it was spoken; -1 for a line nobody spoke, which says what
+    // happened, and for one read back from the file.
+    qint64 startMs = -1;
+    qint64 endMs = -1;
 
     bool operator==(const HistoryLine &other) const = default;
 };
@@ -159,6 +163,7 @@ QString highlightHistoryMatches(const QString &text, const QStringList &terms);
 } // namespace speecher
 
 Q_DECLARE_METATYPE(speecher::HistoryEntry)
+Q_DECLARE_METATYPE(speecher::HistoryLine)
 Q_DECLARE_METATYPE(speecher::HistoryKind)
 Q_DECLARE_METATYPE(speecher::HistoryKeep)
 Q_DECLARE_METATYPE(speecher::HistoryOutcome)

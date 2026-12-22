@@ -4,11 +4,10 @@
 #include "core/SpeakerTurns.h"
 #include "dictation/DictationPlan.h"
 #include "recording/RecordingStatus.h"
+#include "recording/RecordingTranscript.h"
 
-#include <QDateTime>
 #include <QDeadlineTimer>
 #include <QElapsedTimer>
-#include <QFile>
 #include <QHash>
 #include <QObject>
 #include <QPointer>
@@ -33,13 +32,6 @@ class SettingsStore;
 // planRecording.
 StreamsFinalText streamsFinalText(ProviderRegistry &providers);
 
-// Where transcripts go: the folder chosen, or Documents/Speecher.
-QString recordingFolder(const RecordingSettings &settings);
-// A recording's file in folder when the command names none: its name made
-// fit for a file name, then when it started ("weekly-sync-2026-11-08-1000.md"),
-// or the time alone for one without a name.
-QString recordingPath(const QString &folder, const QString &title, RecordingFormat format, const QDateTime &startedAt);
-
 // What one recording is started with; the rest comes from RecordingSettings.
 struct RecordingRequest {
     // The file to write (meetings start --to), or empty for one in the
@@ -51,23 +43,6 @@ struct RecordingRequest {
     QStringList vocabulary{};
     // meetings start --mic-only, over RecordingSettings::systemAudio.
     bool microphoneOnly = false;
-};
-
-// A recording's transcript on disk: one "[hh:mm:ss] speaker: text" line per
-// utterance, appended and flushed as it comes, so `tail -f` follows it.
-class RecordingTranscript {
-public:
-    // Creates the file at path, or beside it as <name>-2.<suffix> and so on
-    // rather than open one that exists. False with error set when it cannot.
-    bool create(const QString &path, QString *error);
-    QString path() const;
-    bool append(qint64 elapsedMs, const QString &speaker, const QString &text, QString *error);
-    // Gives from's lines to to, in the same file, so what follows it goes on.
-    void renameSpeaker(const QString &from, const QString &to);
-    void close();
-
-private:
-    QFile m_file;
 };
 
 // Someone in the recording, as its lines name them, and when they spoke, in
@@ -163,9 +138,8 @@ signals:
     void speakerRenamed(const QString &from, const QString &to);
     // The recording runs, writing to path; title is its name, or empty.
     void started(const QString &path, const QString &title);
-    // A line the file took: when its text was finalised, from the start, who
-    // said it and what, on one line.
-    void lineWritten(qint64 atMs, const QString &speaker, const QString &text);
+    // A line the file took.
+    void lineWritten(const speecher::HistoryLine &line);
     // Someone began, went on or stopped speaking.
     void speakersChanged();
     // A stream's input level, 0 to 1, at most 20 times a second each.
@@ -194,6 +168,13 @@ private:
         qsizetype quietBytes = 0;
         // When speech was heard in it, for speakers().
         QList<SpeakerTurn> turns;
+        // Where in the audio it hears each utterance began, and when that was.
+        struct Begin {
+            qint64 audioMs;
+            qint64 atMs;
+        };
+        QList<Begin> begins;
+        qsizetype heardBytes = 0;
         // Audio heard since the open utterance began.
         qsizetype utteranceBytes = 0;
         // Where it began, on m_speakers' clock.
@@ -217,7 +198,10 @@ private:
     void endUtterance(Stream &stream);
     void forgetUtterance(Stream &stream);
     void extendStop();
-    void writeLine(const QString &speaker, const QString &text);
+    // startMs and endMs: when it was spoken, for a line someone did.
+    void writeLine(const QString &speaker, const QString &text, qint64 startMs = -1, qint64 endMs = -1);
+    // When the audio a stream heard at audioMs was spoken.
+    static qint64 spokenAt(const Stream &stream, qint64 audioMs);
     void handleStreamFinished(Stream &stream, const QString &error);
     void handleSystemAudioFailed();
     void stopCancellingEcho();
