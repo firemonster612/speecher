@@ -345,7 +345,7 @@ LocalSpeechEngine::LoadResult TranscribeEngine::load(const QString &modelPath, c
 bool TranscribeEngine::hasRoomFor(const QString &modelPath, const LocalRunsOn &runsOn) const
 {
     // The NPU has a copy of its own.
-    const int copies = runsOn.backend == QStringLiteral("npu") ? 2 : 1;
+    const int copies = runsOn.backend == QStringLiteral("npu") && hasNpu() ? 1 + npuCopies() : 1;
     const quint64 need = localModelMemoryBytes(QFileInfo(modelPath).size()) * copies;
     quint64 ram = 0;
     for (const Device &device : devices()) {

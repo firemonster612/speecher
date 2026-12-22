@@ -54,6 +54,10 @@ foreach ($Npu in "speecher-npu.dll", "hrx.dll", "npu") {
     Copy-Item (Join-Path $BuildDir $Npu) $AppDir -Recurse
 }
 Copy-Item (Join-Path $BuildDir "_deps\fastflowlm\THIRD_PARTY_NOTICES.txt") (Join-Path $AppDir "npu-licenses.txt")
+# And on an Intel Core Ultra NPU: the module and OpenVINO.
+foreach ($Npu in "speecher-npu-intel.dll", "openvino.dll", "openvino_intel_npu_plugin.dll", "tbb12.dll", "openvino-licenses.txt") {
+    Copy-Item (Join-Path $BuildDir $Npu) $AppDir
+}
 Copy-Item (Join-Path $BuildDir "transcribe.cpp-licenses.md") $AppDir
 Copy-Item (Join-Path $RootDir "THIRD_PARTY_NOTICES.md") $AppDir
 $QuickCleanupNotices = Join-Path $BuildDir "quick-cleanup-licenses.md"

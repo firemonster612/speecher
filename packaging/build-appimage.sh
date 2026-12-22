@@ -138,7 +138,7 @@ DESTDIR="$APPDIR_PATH" cmake --install "$BUILD_DIR" --prefix /usr
 echo "Stripping debug info"
 # Regular files only: strip rewrites a symlink into a second copy.
 find "$APPDIR_PATH/usr/bin/speecher" "$APPDIR_PATH/usr/lib" -type f \
-  \( -name speecher -o -name 'libtranscribe.so.*' -o -name 'libggml*.so*' \) \
+  \( -name speecher -o -name 'libtranscribe.so.*' -o -name 'libggml*.so*' -o -name 'libspeecher-npu*.so' \) \
   -exec strip --strip-debug {} +
 
 # Bundle the Qt the build actually linked against. The installed binary has no

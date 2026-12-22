@@ -73,8 +73,9 @@ if(MSVC)
 endif()
 find_package(OpenMP REQUIRED COMPONENTS CXX)
 add_library(speecher-npu MODULE
-  src/npu/AmdNpu.h src/npu/AmdNpuBackend.cpp src/npu/AmdNpuDiarizer.cpp src/npu/Bfp16.h src/npu/Diarizer.h
-  src/npu/Matrices.cpp src/npu/Matrices.h src/npu/NpuLock.h)
+  src/npu/AmdDiarizer.h src/npu/AmdDiarizerNetwork.cpp src/npu/AmdMatrices.cpp src/npu/Bfp16.h
+  src/npu/DiarizerNetwork.h src/npu/Gguf.h src/npu/Matrices.h src/npu/NpuBackend.cpp src/npu/NpuDiarizer.cpp
+  src/npu/NpuLock.h src/npu/NpuModule.h)
 set_target_properties(speecher-npu PROPERTIES
   AUTOMOC OFF AUTORCC OFF AUTOUIC OFF
   LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"

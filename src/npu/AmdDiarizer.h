@@ -1,5 +1,6 @@
 #pragma once
 
+#include "DiarizerNetwork.h"
 #include "Matrices.h"
 
 #include <immintrin.h>
@@ -16,16 +17,6 @@
 // with the products of its 31 transformer layers handed to the NPU. The rest,
 // attention first of all, runs on kThreads of the CPU.
 namespace speecher::npu {
-
-constexpr int kWidth = 512;
-constexpr int kHeads = 8;
-constexpr int kHeadWidth = kWidth / kHeads;
-constexpr int kHidden = 2048;
-constexpr int kLayers = 31;
-constexpr int kStackedMel = 1024;
-constexpr int kHeadSize = 192;
-constexpr int kUpsampling = 8;
-constexpr int kSpeakers = 8;
 
 // y = x * weight + bias for one of a layer's products.
 struct Product {
@@ -48,11 +39,6 @@ enum ProductKind { QueryKeyValue, AttentionOut, HiddenIn, HiddenOut };
 using Tensors = std::function<std::vector<float>(const std::string &name, size_t count)>;
 // Computes a layer's product for rows rows of x into y, both without gaps.
 using RunProduct = std::function<void(int layer, ProductKind kind, const float *x, int rows, float *y)>;
-
-inline std::string layerTensor(int layer, const char *name)
-{
-    return "enc.blocks." + std::to_string(layer) + "." + name;
-}
 
 class Diarizer {
 public:
@@ -83,9 +69,7 @@ public:
         m_upsample = std::move(flat);
     }
 
-    // mel: added rows of 8 mel frames each. previous: earlier rows' embeddings.
-    // embeddings gets the added rows', probabilities every speaker's for each of
-    // the 8 output frames of all rows.
+    // As DiarizerNetwork::step.
     void step(const float *mel, int added, const float *previous, int earlier, float *embeddings, float *probabilities)
     {
         const int rows = earlier + added;

@@ -1,4 +1,4 @@
-#include "AmdNpu.h"
+#include "NpuModule.h"
 
 #include "Matrices.h"
 #include "NpuLock.h"
@@ -47,9 +47,9 @@ bool canMultiply(const ggml_tensor *op)
     const int64_t rows = ggml_nrows(x);
     return isWeight(weight) && ggml_is_matrix(weight) && ggml_is_contiguous(weight)
         && (weight->type == GGML_TYPE_F32 || ggml_get_type_traits(weight->type)->to_float)
-        && x->type == GGML_TYPE_F32 && ggml_is_contiguous(x) && Matrices::takes(weight->ne[0])
-        // Rows are written 16 numbers at a time.
-        && weight->ne[1] % 16 == 0 && weight->ne[1] <= kMostOut && rows >= kLeastRows && rows * ggml_nelements(weight) >= kLeastWork;
+        && x->type == GGML_TYPE_F32 && ggml_is_contiguous(x)
+        && Matrices::takes(weight->ne[0], weight->ne[1]) && weight->ne[1] <= kMostOut
+        && rows >= kLeastRows && rows * ggml_nelements(weight) >= kLeastWork;
 }
 
 Matrices::Weights &held(Context &context, const ggml_tensor *weight)
@@ -97,7 +97,7 @@ const char *name(ggml_backend_dev_t)
 
 const char *description(ggml_backend_dev_t)
 {
-    return "AMD Ryzen AI NPU";
+    return Matrices::npu();
 }
 
 void memory(ggml_backend_dev_t, size_t *free, size_t *total)

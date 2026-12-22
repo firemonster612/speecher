@@ -166,6 +166,17 @@ private:
 
 } // namespace
 
+const char *Matrices::npu()
+{
+    return "AMD Ryzen AI NPU";
+}
+
+bool Matrices::takes(int64_t in, int64_t out)
+{
+    // Rows are written 16 numbers at a time.
+    return in % 128 == 0 && (in <= 3072 || in % 512 == 0) && out % 16 == 0;
+}
+
 std::shared_ptr<Matrices> Matrices::open(const std::string &kernelPath)
 {
     static std::weak_ptr<Matrices> opened;

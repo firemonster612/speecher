@@ -143,16 +143,17 @@ notes, and titles taken from a calendar.
   which takes the memory of both.
 - NPUs are reached differently on each system and vendor, and transcribe.cpp
   uses none of them, so each needs a module of its own, on Linux, macOS and
-  Windows. AMD's on Linux comes first. The NPU is a helper of the CPU in
-  transcribe.cpp, as BLAS is: it takes the large products with a model's
-  weights, by FastFlowLM's matrix program, and the CPU does the rest. So every
-  Local Model can use it from the file that is already there, live words and
-  word times too. FastFlowLM's own engines were the other way: each runs one
-  model, from a second download, without live words, and none of them runs
-  Parakeet 0.6B. With the NPU's number format imitated on the CPU, over a
-  few lines of a meeting, Parakeet 0.6B, both Cohere Transcribe 2, Whisper
-  Turbo and Qwen3-ASR wrote the same words as without it, and Parakeet v3 and
-  Nemotron all but one or two. The weights are in memory twice.
+  Windows. AMD's and Intel's, on Linux and Windows, come first. The NPU is a
+  helper of the CPU in transcribe.cpp, as BLAS is: it takes the large products
+  with a model's weights, on AMD's by FastFlowLM's matrix program, and the CPU
+  does the rest. So every Local Model can use it from the file that is already
+  there, live words and word times too. FastFlowLM's own engines were the other
+  way: each runs one model, from a second download, without live words, and
+  none of them runs Parakeet 0.6B. With the number format of AMD's NPU imitated
+  on the CPU, over a few lines of a meeting, Parakeet 0.6B, both Cohere
+  Transcribe 2, Whisper Turbo and Qwen3-ASR wrote the same words as without it,
+  and Parakeet v3 and Nemotron all but one or two. The weights are in memory
+  twice.
 - Diarization has its network written out for the NPU, with attention on the
   processor. Automatic uses the NPU before a graphics card here, unlike for
   speech: on the same laptop in power saver, the graphics chip fell 30
@@ -161,3 +162,14 @@ notes, and titles taken from a calendar.
   speech together on the NPU took about one processor core and stayed within
   0.8 s of the call, and under 0.3% of the speech went to someone else than
   on the processor. The speech there was FastFlowLM's Parakeet v3.
+- Intel's NPUs, of Core Ultra processors, take whole networks, compiled by
+  OpenVINO. So all of the diarization network runs there, attention too, built
+  in code from the model's file: ggml's own OpenVINO backend is made for
+  language models that write. The NPU needs fixed shapes, so the network has
+  two sizes, for a live call and for afterwards, and rows that aren't there yet
+  are masked. The compiler is the one in the NPU's driver, which keeps what it
+  compiled. OpenVINO's own would add 100 MB on Windows. OpenVINO comes from its
+  Python package, as Intel's archives have a license that isn't open source.
+  Checked on OpenVINO's CPU device only, not on an Intel NPU: over parts of four
+  AMI meetings, with the same weights, under 0.01% of the speech went to someone
+  else than in transcribe.cpp.

@@ -1,6 +1,6 @@
 #include "providers/Npu.h"
 
-#include "npu/AmdNpu.h"
+#include "npu/NpuModule.h"
 
 #include <QCoreApplication>
 #include <QDebug>
@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <iterator>
 
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -27,11 +28,77 @@ constexpr bool kBuiltWithNpu = true;
 #else
 constexpr bool kBuiltWithNpu = false;
 #endif
+
+// An NPU this build has a module for.
+struct Npu {
+    QString name;
+    QString module;
+    // As in a PCI id.
+    QString vendor;
+    QStringList devices;
+    // As npuCopies has it.
+    int copies;
+    // The module runs matrixKernel().
+    bool runsKernel;
+};
+const Npu kNpus[] = {
+    // XDNA 2, of Ryzen AI 300 and later.
+    {QStringLiteral("AMD Ryzen AI NPU"), QStringLiteral("speecher-npu"), QStringLiteral("1022"), {QStringLiteral("17f0")}, 1,
+     true},
+    // Meteor Lake, Arrow Lake, Lunar Lake, Panther Lake, Wildcat Lake and Nova Lake.
+    {QStringLiteral("Intel Core Ultra NPU"), QStringLiteral("speecher-npu-intel"), QStringLiteral("8086"),
+     {QStringLiteral("7d1d"), QStringLiteral("ad1d"), QStringLiteral("643e"), QStringLiteral("b03e"), QStringLiteral("fd3e"),
+      QStringLiteral("d71d")}, 2, false},
+};
+
 #ifdef Q_OS_WIN
-const QString kModuleName = QStringLiteral("speecher-npu.dll");
+
+// With its driver.
+bool isHere(const Npu &npu)
+{
+    constexpr ULONG present = CM_GETIDLIST_FILTER_ENUMERATOR | CM_GETIDLIST_FILTER_PRESENT;
+    ULONG length = 0;
+    if (CM_Get_Device_ID_List_SizeW(&length, L"PCI", present) != CR_SUCCESS) {
+        return false;
+    }
+    QString found(qsizetype(length), QChar());
+    return CM_Get_Device_ID_ListW(L"PCI", reinterpret_cast<wchar_t *>(found.data()), length, present) == CR_SUCCESS
+        && std::ranges::any_of(npu.devices, [&](const QString &device) {
+               return found.contains(QStringLiteral("VEN_%1&DEV_%2").arg(npu.vendor, device), Qt::CaseInsensitive);
+           });
+}
+
 #else
-const QString kModuleName = QStringLiteral("libspeecher-npu.so");
+
+QString fileText(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? QString::fromLatin1(file.readAll().trimmed()) : QString();
+}
+
+// And this person may use it.
+bool isHere(const Npu &npu)
+{
+    const QDir accelerators(QStringLiteral("/sys/class/accel"));
+    return std::ranges::any_of(accelerators.entryList({QStringLiteral("accel*")}), [&](const QString &name) {
+        const QFileInfo node(QStringLiteral("/dev/accel/") + name);
+        return fileText(accelerators.filePath(name + QStringLiteral("/device/vendor"))) == QStringLiteral("0x") + npu.vendor
+            && npu.devices.contains(fileText(accelerators.filePath(name + QStringLiteral("/device/device"))).mid(2))
+            && node.isReadable() && node.isWritable();
+    });
+}
+
 #endif
+
+// This computer's, or null.
+const Npu *presentNpu()
+{
+    static const Npu *present = [] {
+        const auto found = std::ranges::find_if(kNpus, isHere);
+        return found == std::end(kNpus) ? nullptr : &*found;
+    }();
+    return present;
+}
 
 // Beside the program in a build tree, else where the package installs it.
 QString installed(const QStringList &places)
@@ -41,53 +108,21 @@ QString installed(const QStringList &places)
     return found == places.end() ? QString() : program.absoluteFilePath(*found);
 }
 
-QString modulePath()
+QString modulePath(const Npu &npu)
 {
-    return installed({kModuleName, QStringLiteral("../lib/") + kModuleName, QStringLiteral("../lib64/") + kModuleName});
+#ifdef Q_OS_WIN
+    const QString file = npu.module + QStringLiteral(".dll");
+#else
+    const QString file = QStringLiteral("lib%1.so").arg(npu.module);
+#endif
+    return installed({file, QStringLiteral("../lib/") + file, QStringLiteral("../lib64/") + file});
 }
 
-// The NPU's program for matrix products.
+// AMD's program for matrix products.
 QString matrixKernel()
 {
     return installed({QStringLiteral("npu/matrix.xclbin"), QStringLiteral("../share/speecher/npu/matrix.xclbin")});
 }
-
-#ifdef Q_OS_WIN
-
-// AMD's XDNA 2 (Ryzen AI 300 and later), with its driver.
-bool hasRyzenAiNpu()
-{
-    constexpr ULONG present = CM_GETIDLIST_FILTER_ENUMERATOR | CM_GETIDLIST_FILTER_PRESENT;
-    ULONG length = 0;
-    if (CM_Get_Device_ID_List_SizeW(&length, L"PCI", present) != CR_SUCCESS) {
-        return false;
-    }
-    QString devices(qsizetype(length), QChar());
-    return CM_Get_Device_ID_ListW(L"PCI", reinterpret_cast<wchar_t *>(devices.data()), length, present) == CR_SUCCESS
-        && devices.contains(QStringLiteral("VEN_1022&DEV_17F0"), Qt::CaseInsensitive);
-}
-
-#else
-
-QByteArray fileText(const QString &path)
-{
-    QFile file(path);
-    return file.open(QIODevice::ReadOnly) ? file.readAll().trimmed() : QByteArray();
-}
-
-// AMD's XDNA 2 (Ryzen AI 300 and later), and this person may use it.
-bool hasRyzenAiNpu()
-{
-    const QDir devices(QStringLiteral("/sys/class/accel"));
-    return std::ranges::any_of(devices.entryList({QStringLiteral("accel*")}), [&devices](const QString &name) {
-        const QFileInfo node(QStringLiteral("/dev/accel/") + name);
-        return fileText(devices.filePath(name + QStringLiteral("/device/vendor"))) == "0x1022"
-            && fileText(devices.filePath(name + QStringLiteral("/device/device"))) == "0x17f0" && node.isReadable()
-            && node.isWritable();
-    });
-}
-
-#endif
 
 struct Module {
     decltype(&speecher_npu_register) registerDevice = nullptr;
@@ -103,7 +138,7 @@ const Module &module()
         // OpenMP reads it as it starts. By default its threads keep their cores
         // busy while the NPU works.
         qputenv("OMP_WAIT_POLICY", "passive");
-        QLibrary library(modulePath());
+        QLibrary library(modulePath(*presentNpu()));
         Module functions;
         functions.registerDevice =
             reinterpret_cast<decltype(functions.registerDevice)>(library.resolve("speecher_npu_register"));
@@ -115,6 +150,12 @@ const Module &module()
             reinterpret_cast<decltype(functions.closeDiarizer)>(library.resolve("speecher_npu_diarizer_close"));
         if (!functions.registerDevice || !functions.openDiarizer || !functions.diarizerStep || !functions.closeDiarizer) {
             functions.error = library.errorString();
+            return functions;
+        }
+        // Only Intel's has it, whose driver may be missing or too old.
+        const auto ready = reinterpret_cast<decltype(&speecher_npu_ready)>(library.resolve("speecher_npu_ready"));
+        if (std::array<char, 512> why{}; ready && !ready(why.data(), why.size())) {
+            functions.error = QString::fromUtf8(why.data());
         }
         return functions;
     }();
@@ -126,7 +167,8 @@ const Module &module()
 bool hasNpu()
 {
     static const bool has = [] {
-        if (!kBuiltWithNpu || !hasRyzenAiNpu() || modulePath().isEmpty() || matrixKernel().isEmpty()) {
+        const Npu *npu = presentNpu();
+        if (!kBuiltWithNpu || !npu || modulePath(*npu).isEmpty() || (npu->runsKernel && matrixKernel().isEmpty())) {
             return false;
         }
         if (!module().error.isEmpty()) {
@@ -139,7 +181,12 @@ bool hasNpu()
 
 LocalSpeechEngine::Device npuDevice()
 {
-    return {{}, QStringLiteral("AMD Ryzen AI NPU"), QStringLiteral("npu"), LocalSpeechEngine::Device::Type::Accelerator};
+    return {{}, presentNpu()->name, QStringLiteral("npu"), LocalSpeechEngine::Device::Type::Accelerator};
+}
+
+int npuCopies()
+{
+    return presentNpu()->copies;
 }
 
 void registerNpu()
