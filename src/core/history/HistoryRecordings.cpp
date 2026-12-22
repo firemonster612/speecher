@@ -334,9 +334,14 @@ bool HistoryStore::renameSpeaker(qint64 id, const QString &from, const QString &
         return false;
     }
     if (QFile file(found->transcriptPath); found->stats.finishedAt.isValid() && syncRecordingFile(id) && file.exists()) {
+        if (!file.open(QIODevice::ReadOnly)) {
+            return false;
+        }
+        const QByteArray lines = withSpeakerRenamed(file.readAll(), from, to, only);
+        // Windows won't replace a file still open.
+        file.close();
         QSaveFile renamed(file.fileName());
-        if (!file.open(QIODevice::ReadOnly) || !renamed.open(QIODevice::WriteOnly)
-            || renamed.write(withSpeakerRenamed(file.readAll(), from, to, only)) < 0 || !renamed.commit()) {
+        if (!renamed.open(QIODevice::WriteOnly) || renamed.write(lines) < 0 || !renamed.commit()) {
             return false;
         }
     }
