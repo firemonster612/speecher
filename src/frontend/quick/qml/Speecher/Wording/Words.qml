@@ -17,6 +17,10 @@ QtObject {
         const mmss = Math.floor(s / 60) % 60 + ":" + String(s % 60).padStart(2, "0")
         return s < 3600 ? mmss : Math.floor(s / 3600) + ":" + mmss.padStart(5, "0")
     }
+    // Who said a meeting's line, as people say it: a name, or one of the
+    // sides nobody named.
+    readonly property var sides: ({ me: "Me", them: "Them", room: "Everyone" })
+    function speaker(name) { return sides[name] || name }
     // "42%", from 0.42
     function percent(fraction) { return Math.round(fraction * 100) + "%" }
     // "Slack, Linear and Notion"

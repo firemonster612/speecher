@@ -77,11 +77,9 @@ function savedUpTo(meeting) {
         + Wording.Words.clock(meeting.durationMs || 0) + "."
 }
 
-// "me" and "them" as people say them.
-var speakers = { me: "Me", them: "Them", room: "Everyone" }
 // Someone told apart, or the call as one, whom nobody has named.
-function unnamed(speaker) { return speaker in speakers || /^Speaker \d+$/.test(speaker) }
-function whoIs(speaker) { return unnamed(speaker) ? "Who is " + (speaker in speakers ? "this" : speaker) + "?" : speaker }
+function unnamed(speaker) { return speaker in Wording.Words.sides || /^Speaker \d+$/.test(speaker) }
+function whoIs(speaker) { return unnamed(speaker) ? "Who is " + (speaker in Wording.Words.sides ? "this" : speaker) + "?" : speaker }
 
 // A stream's state, with what it lost or why it stopped.
 function streamState(stream) {

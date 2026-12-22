@@ -21,6 +21,63 @@ using speecher::test::findItem;
 using speecher::test::openWindow;
 using speecher::test::runSteps;
 
+namespace {
+
+// A call Speecher can record: fake microphone and call audio, a service that
+// writes what endUtterance says, and a tracker the test settles.
+struct FakeCall {
+    explicit FakeCall(bool keepAudio)
+        : platform(std::make_shared<test::FakePlatformComposition>(platformComposition()))
+        , controller(true, withAudio(platform, &audio))
+    {
+        controller.settings()->edit([&](AppSettings &draft) {
+            draft.recording.first = ServiceChoice{QStringLiteral("codex")};
+            draft.recording.folder = folder.path();
+            draft.recording.keepAudio = keepAudio;
+            return true;
+        });
+        controller.providerRegistry()->registerSpeechProvider(
+            {QStringLiteral("codex"), QStringLiteral("Codex")}, [this](QObject *parent) {
+                auto *codex = new test::FakeSpeechTranscriber(parent);
+                codex->providerId = QStringLiteral("codex");
+                codex->streamsFinals = true;
+                codex->onStartAttempt = [codex] { codex->emitConnected(); };
+                heard << codex;
+                return codex;
+            });
+        controller.providerRegistry()->registerSpeakerTracker([this](const LocalRunsOn &, SpeakerTracker::Mode, QObject *parent) {
+            return tracker = new test::FakeSpeakerTracker(parent);
+        });
+    }
+
+    static std::shared_ptr<test::FakePlatformComposition> withAudio(std::shared_ptr<test::FakePlatformComposition> platform,
+                                                                    QPointer<test::FakeAudioInput> *audio)
+    {
+        platform->audioInputs = [](QObject *parent) { return new test::FakeAudioInput(parent); };
+        platform->systemAudioInputs = [audio](QObject *parent) { return *audio = new test::FakeAudioInput(parent); };
+        return platform;
+    }
+
+    // Someone on the call says words for a second, then stops.
+    void say(const QString &words)
+    {
+        test::FakeSpeechTranscriber *them = heard.last();
+        them->onEndUtterance = [them, words] { them->emitFinalText(words); };
+        for (int chunk = 0; chunk < 30; ++chunk) {
+            audio->pushAudio(QByteArray(3200, chunk < 10 ? '\x20' : '\0'));
+        }
+    }
+
+    QTemporaryDir folder;
+    QPointer<test::FakeAudioInput> audio;
+    QPointer<test::FakeSpeakerTracker> tracker;
+    QList<QPointer<test::FakeSpeechTranscriber>> heard;
+    std::shared_ptr<test::FakePlatformComposition> platform;
+    ApplicationController controller;
+};
+
+} // namespace
+
 class QuickMeetingsTests : public QObject {
     Q_OBJECT
 
@@ -139,30 +196,8 @@ private slots:
     // name, the one talking now in stronger ink, the microphone first.
     void everyoneOnTheCallHasALane()
     {
-        QTemporaryDir folder;
-        QPointer<test::FakeAudioInput> call;
-        QPointer<test::FakeSpeakerTracker> tracker;
-        const auto platform = std::make_shared<test::FakePlatformComposition>(platformComposition());
-        platform->audioInputs = [](QObject *parent) { return new test::FakeAudioInput(parent); };
-        platform->systemAudioInputs = [&](QObject *parent) { return call = new test::FakeAudioInput(parent); };
-        ApplicationController controller(true, platform);
-        controller.settings()->edit([&](AppSettings &draft) {
-            draft.recording.first = ServiceChoice{QStringLiteral("codex")};
-            draft.recording.folder = folder.path();
-            draft.recording.keepAudio = false;
-            return true;
-        });
-        controller.providerRegistry()->registerSpeechProvider(
-            {QStringLiteral("codex"), QStringLiteral("Codex")}, [](QObject *parent) {
-                auto *codex = new test::FakeSpeechTranscriber(parent);
-                codex->providerId = QStringLiteral("codex");
-                codex->streamsFinals = true;
-                codex->onStartAttempt = [codex] { codex->emitConnected(); };
-                return codex;
-            });
-        controller.providerRegistry()->registerSpeakerTracker([&](const LocalRunsOn &, SpeakerTracker::Mode, QObject *parent) {
-            return tracker = new test::FakeSpeakerTracker(parent);
-        });
+        FakeCall call(false);
+        ApplicationController &controller = call.controller;
         TrayIcon tray(&controller);
         QuickFrontEnd ui(&controller, &tray);
         ui.showMainWindow();
@@ -188,9 +223,9 @@ private slots:
             return found;
         };
         QTRY_COMPARE(names(), QStringList({QStringLiteral("Me"), QStringLiteral("Them")}));
-        QVERIFY(tracker && call);
-        call->pushAudio(QByteArray(2000 * 32, '\0'));
-        tracker->settle({{0, 1000, 1}, {1000, 2000, 2, true}});
+        QVERIFY(call.tracker && call.audio);
+        call.audio->pushAudio(QByteArray(2000 * 32, '\0'));
+        call.tracker->settle({{0, 1000, 1}, {1000, 2000, 2, true}});
         QTRY_COMPARE(names(), QStringList({QStringLiteral("Me"), QStringLiteral("Speaker 1"), QStringLiteral("Speaker 2 talks")}));
 
         // A press on a name asks who it is, and a name already here makes the
@@ -227,32 +262,9 @@ private slots:
     // The next meeting ends one nobody answered for.
     void aMeetingSpeecherClosedDuringGoesOn()
     {
-        QTemporaryDir folder;
-        QPointer<test::FakeAudioInput> call;
-        QPointer<test::FakeSpeakerTracker> tracker;
-        QList<QPointer<test::FakeSpeechTranscriber>> heard;
-        const auto platform = std::make_shared<test::FakePlatformComposition>(platformComposition());
-        platform->audioInputs = [](QObject *parent) { return new test::FakeAudioInput(parent); };
-        platform->systemAudioInputs = [&](QObject *parent) { return call = new test::FakeAudioInput(parent); };
-        ApplicationController controller(true, platform);
-        controller.settings()->edit([&](AppSettings &draft) {
-            draft.recording.first = ServiceChoice{QStringLiteral("codex")};
-            draft.recording.folder = folder.path();
-            return true;
-        });
-        controller.providerRegistry()->registerSpeechProvider(
-            {QStringLiteral("codex"), QStringLiteral("Codex")}, [&heard](QObject *parent) {
-                auto *codex = new test::FakeSpeechTranscriber(parent);
-                codex->providerId = QStringLiteral("codex");
-                codex->streamsFinals = true;
-                codex->onStartAttempt = [codex] { codex->emitConnected(); };
-                heard << codex;
-                return codex;
-            });
-        controller.providerRegistry()->registerSpeakerTracker([&](const LocalRunsOn &, SpeakerTracker::Mode, QObject *parent) {
-            return tracker = new test::FakeSpeakerTracker(parent);
-        });
-        QFile transcript(folder.filePath(QStringLiteral("sync.md")));
+        FakeCall call(true);
+        ApplicationController &controller = call.controller;
+        QFile transcript(call.folder.filePath(QStringLiteral("sync.md")));
         QVERIFY(transcript.open(QIODevice::WriteOnly));
         const QByteArray before = "[00:01:10] Speaker 3: Before it closed.\n";
         transcript.write(before);
@@ -284,8 +296,8 @@ private slots:
         QTRY_VERIFY((card = findItem(main->contentItem(), QStringLiteral("interruptedMeeting"))));
         QTRY_VERIFY(card->property("open").toBool());
         QMetaObject::invokeMethod(findItem(card, QStringLiteral("goOnMeeting")), "clicked");
-        QTRY_VERIFY(platform->microphoneAnswer);
-        platform->microphoneAnswer(true);
+        QTRY_VERIFY(call.platform->microphoneAnswer);
+        call.platform->microphoneAnswer(true);
         QTRY_COMPARE(controller.recording()->phase(), RecordingSession::Phase::Recording);
         QVERIFY(!card->property("open").toBool());
         QCOMPARE(controller.recordingHistoryId(), id);
@@ -293,13 +305,9 @@ private slots:
         QCOMPARE(controller.recording()->status().title, QStringLiteral("Checkout redesign"));
         QVERIFY(controller.recording()->status().durationMs >= 70000);
 
-        QTRY_VERIFY(tracker && call);
-        test::FakeSpeechTranscriber *them = heard.last();
-        them->onEndUtterance = [them] { them->emitFinalText(QStringLiteral("And after.")); };
-        for (int chunk = 0; chunk < 30; ++chunk) {
-            call->pushAudio(QByteArray(3200, chunk < 10 ? '\x20' : '\0'));
-        }
-        tracker->settle({{0, 1000, 1}});
+        QTRY_VERIFY(call.tracker && call.audio);
+        call.say(QStringLiteral("And after."));
+        call.tracker->settle({{0, 1000, 1}});
         QTRY_COMPARE(history.lines(id).size(), 2);
         QCOMPARE(history.lines(id).last().speaker, QStringLiteral("Speaker 4"));
         QVERIFY(history.lines(id).last().startMs >= 70000);
@@ -313,10 +321,57 @@ private slots:
         history.setSecondPass(id, {.state = HistorySecondPass::State::Interrupted});
         QTRY_VERIFY(card->property("open").toBool());
         std::optional<QString> outcome;
-        controller.recording()->start({.path = folder.filePath(QStringLiteral("next.md"))},
+        controller.recording()->start({.path = call.folder.filePath(QStringLiteral("next.md"))},
                                       [&outcome](const QString &error) { outcome = error; });
         QTRY_COMPARE(outcome, std::optional(QString()));
         QCOMPARE(passOf(id), HistorySecondPass::State::Waiting);
+    }
+
+    // The pill says who talks and the end of what was last written, opens to the
+    // last three lines with the file's path and Pause, and once the meeting
+    // stops leads to it.
+    void thePillSaysWhoTalks()
+    {
+        FakeCall call(false);
+        ApplicationController &controller = call.controller;
+        controller.settings()->edit([](AppSettings &draft) { draft.recording.secondPass = false; return true; });
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        std::optional<QString> outcome;
+        controller.recording()->start({.title = QStringLiteral("Checkout redesign")}, [&outcome](const QString &error) { outcome = error; });
+        QTRY_COMPARE(outcome, std::optional(QString()));
+        QQuickWindow *window = openWindow("PopupWindow");
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QQuickItem *pill = findItem(window->contentItem(), QStringLiteral("recordingPill"));
+        const auto part = [pill](const char *name) { return findItem(pill, QString::fromLatin1(name)); };
+        const auto text = [&part](const char *name) { return part(name)->property("text").toString(); };
+        QTRY_COMPARE(text("pillSpeaker"), QStringLiteral("Listening…"));
+
+        call.say(QStringLiteral("The first thing is the checkout."));
+        call.tracker->settle({{0, 1000, 1, true}});
+        QTRY_COMPARE(text("pillWords"), QStringLiteral("The first thing is the checkout."));
+        QCOMPARE(text("pillSpeaker"), QStringLiteral("Speaker 1"));
+        QVERIFY(part("pillWords")->isVisible());
+        // Somebody else talks now, and nothing of theirs is written yet.
+        call.tracker->settle({{0, 1000, 1}, {2900, 3000, 2, true}});
+        QTRY_COMPARE(text("pillSpeaker"), QStringLiteral("Speaker 2"));
+        QVERIFY(!part("pillWords")->isVisible());
+
+        const qreal closed = pill->height();
+        QMetaObject::invokeMethod(part("pillExpand"), "clicked");
+        QTRY_VERIFY(pill->height() > closed + 40);
+        QCOMPARE(text("pillLine"), QStringLiteral("The first thing is the checkout."));
+        QMetaObject::invokeMethod(part("pillPause"), "clicked");
+        QVERIFY(controller.recording()->isPaused());
+        QMetaObject::invokeMethod(part("pillStop"), "clicked");
+        QTRY_COMPARE(text("recordingPillText"), QStringLiteral("Saved"));
+        QTRY_COMPARE(pill->height(), closed);
+        // It stays up while there is time to press them.
+        test::letSettle();
+        QVERIFY(pill->property("shown").toBool());
+        QMetaObject::invokeMethod(part("pillCopyPath"), "copied");
+        QVERIFY(QGuiApplication::clipboard()->text().contains(QStringLiteral("checkout-redesign")));
     }
 
     // On Models, Use for… gives a speech model one job and leaves the others

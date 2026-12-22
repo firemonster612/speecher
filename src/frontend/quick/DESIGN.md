@@ -394,9 +394,10 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   popup works whether or not Main was ever opened. While a recording runs
   and Show a pill while recording a call (Popup) is on, it shows
   too, for the recording pill (`RecordingPill`), which stands in the
-  capsule's place while no
-  dictation is up: Connecting…, the time with Stop, a stream that needs
-  attention, Finishing…, then Saved with Open for the result's time.
+  capsule's place while no dictation is up: the time, who is talking and
+  the end of what was last written, with Stop, and opened upward the last
+  three lines with Copy path and Pause. Once stopped it says Saved with
+  Copy path and Open for eight seconds, longer while the pointer rests on it.
   During a dictation `OfferChips` carries a chip with the time and Stop
   instead. The pill opens Main through `Navigation.openInMain`.
 - The popup window is larger than the capsule, so only the capsule (and the

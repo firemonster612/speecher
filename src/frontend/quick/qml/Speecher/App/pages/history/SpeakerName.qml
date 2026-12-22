@@ -1,6 +1,7 @@
 import QtQuick
 import Speecher.Theme
 import Speecher.Controls
+import Speecher.Wording
 import "../meetings/MeetingWords.js" as M
 
 // Who said something in a meeting. Anyone but the microphone's owner can be
@@ -31,7 +32,7 @@ Item {
         id: label
         width: parent.width
         elide: Text.ElideRight
-        text: M.speakers[name.speaker] || name.speaker
+        text: Words.speaker(name.speaker)
         font.underline: hover.hovered
         FocusRing { target: label; shown: focusVisible.shown }
     }

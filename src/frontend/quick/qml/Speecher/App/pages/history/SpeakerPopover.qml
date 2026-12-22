@@ -76,7 +76,7 @@ MenuPopup {
                     model: popover.others
                     Chip {
                         required property string modelData
-                        text: M.speakers[modelData] || modelData
+                        text: Words.speaker(modelData)
                         onClicked: popover.give(modelData)
                     }
                 }

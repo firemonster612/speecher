@@ -176,7 +176,7 @@ Item {
         height: implicitHeight
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: (popup.barHeight - height) / 2
+        anchors.bottomMargin: (popup.barHeight - barHeight) / 2
     }
 
     Item {

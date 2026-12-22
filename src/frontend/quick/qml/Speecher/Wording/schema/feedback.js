@@ -25,7 +25,7 @@ var rows = [
       keywords: "boring mode popup waveform level bars meter ridges range wave light animation plain simple calm" },
     { id: "recordingPill", page: "popup", section: "What you see while you dictate", kind: "toggle",
       label: "Show a pill while recording a call",
-      help: "A small pill with the time and Stop stays at the bottom of the screen while a recording runs. Screen shares show it too.",
+      help: "A small pill at the bottom of the screen shows who is talking, with Pause and Stop. Screen shares show it too.",
       keywords: "recording pill indicator overlay popup screen share visible call" },
     { id: "playSounds", page: "audio", section: "", kind: "toggle",
       label: "Play start and stop sounds", help: "A soft chime when dictation starts and stops.",
