@@ -1,6 +1,7 @@
 // The History page's wording: its states, filters and actions, and the lines
 // it builds from what History carries. Dates come as Dates.
 .pragma library
+.import Speecher.Wording 1.0 as Wording
 .import QtQml 2.15 as QtQml
 
 var text = {
@@ -78,7 +79,6 @@ var text = {
     previous: "Previous match",
     next: "Next match",
     playFromHere: "Play from here",
-    following: "Following",
     jumpToLatest: "Jump to latest",
     export_: "Export",
     exportFormats: [
@@ -164,7 +164,7 @@ function endingNotes(ending) {
     const notes = []
     const speaker = s => s === "me" ? "Your side" : s === "them" ? "The call audio" : s
     for (const stop of ending.streamStops || [])
-        notes.push(speaker(stop.speaker) + " stopped at " + lineClock(stop.atMs) + (stop.problem ? ": " + stop.problem.replace(/\.$/, "") : "") + ".")
+        notes.push(speaker(stop.speaker) + " stopped at " + Wording.Words.clock(stop.atMs) + (stop.problem ? ": " + stop.problem.replace(/\.$/, "") : "") + ".")
     if (ending.lostAudioMs > 0) notes.push(duration(ending.lostAudioMs) + " of audio was lost while a side reconnected.")
     if (ending.missedUtterances > 0)
         notes.push(ending.missedUtterances === 1 ? "1 sentence wasn't transcribed." : ending.missedUtterances + " sentences weren't transcribed.")
@@ -183,12 +183,9 @@ function recordingTitle(r) {
 // "3 of 7", where Find is in a recording's matches.
 function foundOf(at, count) { return count ? at + " of " + count : "No matches" }
 
-// A line's time from the recording's start, "00:12:31".
-function lineClock(ms) {
-    const s = Math.floor(ms / 1000)
-    const two = n => String(n).padStart(2, "0")
-    return two(Math.floor(s / 3600)) + ":" + two(Math.floor(s / 60) % 60) + ":" + two(s % 60)
-}
+// When a line was said, from the meeting's start: where they began, or when its
+// text came where nothing says.
+function saidAt(line) { return line.startMs >= 0 ? line.startMs : line.atMs }
 
 // The reader's line under its title. A Recording's: "Meeting, Thursday
 // 10:00 to 10:42", and how it stopped where it wasn't by hand: ", stopped
@@ -277,7 +274,7 @@ function duration(ms) {
 function detail(r) {
     if (r.kind === "recording") {
         const started = Qt.formatTime(r.startedAt, "HH:mm")
-        return r.live ? text.recording + ", " + started : [text.meeting, started, duration(r.durationMs)].join(", ")
+        return r.live ? text.meeting + ", " + started : [text.meeting, started, duration(r.durationMs)].join(", ")
     }
     const parts = [r.kind === "file" ? text.file : (r.app || "Unknown app")]
     parts.push(Qt.formatTime(r.finishedAt, "HH:mm"))

@@ -286,6 +286,7 @@ void RecordingSession::start(const RecordingRequest &request, StartDone done)
     }
     m_callStartMs = -1;
     m_names.clear();
+    m_wroteAsOne = false;
     m_unwrittenLines = 0;
     m_writeError.clear();
     m_echoCancellationWarning.clear();
@@ -325,7 +326,10 @@ void RecordingSession::start(const RecordingRequest &request, StartDone done)
                : nullptr;
     m_speakers = tracker ? new SpeakerAudio(shared, tracker, this) : nullptr;
     if (m_speakers) {
-        connect(m_speakers, &SpeakerAudio::turnsChanged, this, &RecordingSession::speakersChanged);
+        connect(m_speakers, &SpeakerAudio::turnsChanged, this, [this] {
+            nameFirstLines();
+            emit speakersChanged();
+        });
         shared = m_speakers;
         VoicePrinter *printer = settings.recording.rememberVoices ? m_providers->createVoicePrinter(this) : nullptr;
         if (printer) {
@@ -702,6 +706,15 @@ QString RecordingSession::nameOf(int speaker) const
     return m_names.value(speaker, recordingSpeakerName(speaker + (m_goesOn ? m_goesOn->speakers : 0)));
 }
 
+void RecordingSession::nameFirstLines()
+{
+    if (m_wroteAsOne && !m_speakers->turns().isEmpty()) {
+        m_wroteAsOne = false;
+        const std::optional<int> only = m_speakers->onlySpeaker();
+        renameSpeaker(m_callName, only ? nameOf(*only) : recordingUnsureSpeaker());
+    }
+}
+
 qint64 RecordingSession::spokenAt(const Stream &stream, qint64 audioMs)
 {
     const auto after = std::ranges::upper_bound(stream.begins, audioMs, {}, &Stream::Begin::audioMs);
@@ -723,6 +736,7 @@ void RecordingSession::writeLine(const QString &speaker, const QString &text, qi
         }
         return;
     }
+    m_wroteAsOne = m_wroteAsOne || (m_speakers && speaker == m_callName);
     emit lineWritten({atMs, speaker, text.simplified(), startMs, endMs});
 }
 

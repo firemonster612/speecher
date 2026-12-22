@@ -49,6 +49,8 @@ Page {
     property real readingId: 0
     property real readAt: -1
     property bool inSettings: false
+    // The page showed the meeting that is being stopped.
+    property bool _watched: false
 
     function read(id, atMs) {
         inSettings = false
@@ -77,17 +79,28 @@ Page {
     onOpened: { _land(Navigation.pendingRow); ModelText.checkUnknownSignIns() }
     function _fill() {
         lines.clear()
-        Recording.lines.forEach(line => lines.append(line))
+        Recording.lines.slice().sort((a, b) => H.saidAt(a) - H.saidAt(b)).forEach(line => lines.append(line))
     }
     Component.onCompleted: _fill()
     Connections {
         target: Recording
-        function onLineAdded(line) { lines.append(line) }
+        // By when it was said: the two sides' words don't come in that order.
+        function onLineAdded(line) {
+            let at = lines.count
+            while (at > 0 && H.saidAt(lines.get(at - 1)) > H.saidAt(line)) --at
+            lines.insert(at, line)
+        }
         function onSpeakerRenamed(from, to) {
             for (let i = 0; i < lines.count; ++i)
                 if (lines.get(i).speaker === from) lines.setProperty(i, "speaker", to)
         }
-        function onStateChanged() { if (Recording.state === "starting") page._fill() }
+        function onStateChanged() {
+            if (Recording.state === "starting") page._fill()
+            // Whoever watched it goes on to what became of it.
+            const ended = page._watched && Recording.state === "off"
+            page._watched = Recording.state === "stopping" && page.showing && !page.inSettings && page.readingId === 0
+            if (ended && History.entry(Recording.lastEntry).id) page.read(Recording.lastEntry, -1)
+        }
     }
     ListModel { id: lines }
 

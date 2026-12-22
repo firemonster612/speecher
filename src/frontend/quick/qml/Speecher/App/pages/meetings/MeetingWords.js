@@ -44,7 +44,6 @@ var text = {
     models: "Models",
     editProfile: "Edit profile",
     transcript: "Transcript, as it's written",
-    following: "Following",
     jumpToLatest: "Jump to latest",
     openTranscript: "Open transcript",
     subtitleMicOnly: "Record a call to a transcript file from your microphone, as me.",
@@ -74,6 +73,7 @@ var streamStates = {
 
 // Where the second pass over a finished meeting is.
 function passRuns(model) { return "Going over the call again with " + model + ". You can read and copy it now. Fixed words replace these when it's done." }
+function passAt(percent) { return "Going over it again, " + percent }
 function passNeeds(model, size) { return model + " goes over this call once it's downloaded, " + size + "." }
 var cleaning = "Cleaning up the transcript. You can read and copy it now."
 function cleaningFailed(problem) { return "The transcript wasn't cleaned up: " + problem.replace(/\.$/, "") + "." }
@@ -117,13 +117,13 @@ function writeProblem(count, error) {
 }
 
 // The line under a running recording's status: what it started with, which
-// changes below leave alone. "Heard by GPT Live Transcribe. Stops after 30 minutes of
-// silence."
-function runningSummary(running, serviceLabel) {
+// changes below leave alone. "Written by Parakeet 0.6B on this computer. Stops
+// after 30 minutes of silence."
+function runningSummary(running, model, here) {
     const stop = running.autoStopMinutes > 0
         ? " Stops after " + (running.autoStopMinutes === 60 ? "an hour" : running.autoStopMinutes + " minutes") + " of silence."
         : ""
-    return "Heard by " + serviceLabel + "." + stop
+    return "Written by " + model + (here ? " on this computer." : ".") + stop
 }
 
 // Stop after silence's help, with what counts as speaking and where that's

@@ -204,6 +204,34 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(recordedLines(path), QStringList(2, QStringLiteral("Speaker 1: Words.")), 5000);
     }
 
+    // What was written before the tracker knew anyone is the only other
+    // person's too, in the file as well.
+    void theFirstWordsAreTheOnlyOtherPersons()
+    {
+        registerStreamingCodex();
+        QPointer<FakeSpeakerTracker> tracker;
+        trackSpeakersWith(tracker);
+        SettingsStore settings;
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
+        QPointer<FakeAudioInput> systemAudio;
+        RecordingSession recording(
+            &settings, m_registry.get(), [](QObject *parent) { return new FakeAudioInput(parent); },
+            [&](QObject *parent) { return systemAudio = new FakeAudioInput(parent); });
+        QSignalSpy renamed(&recording, &RecordingSession::speakerRenamed);
+        QString error;
+        const QString path = startRecording(recording, QString(), &error);
+        QVERIFY2(!path.isEmpty(), qPrintable(error));
+        FakeSpeechTranscriber *them = streamingCodexes().at(1);
+        them->onEndUtterance = [&] { them->emitFinalText(QStringLiteral("Words.")); };
+        for (int chunk = 0; chunk < 80; ++chunk) {
+            systemAudio->pushAudio(microphoneChunk(chunk < 5 ? 4000 : 0));
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(recordedLines(path), QStringList{QStringLiteral("them: Words.")}, 5000);
+        tracker->settle({{0, 500, 1}});
+        QCOMPARE(recordedLines(path), QStringList{QStringLiteral("Speaker 1: Words.")});
+        QCOMPARE(renamed.first(), (QVariantList{QStringLiteral("them"), QStringLiteral("Speaker 1")}));
+    }
+
     // The call's words wait six seconds at most for a computer too slow to tell
     // speakers apart as they talk, and stay the only other person's meanwhile.
     void aTrackerThatFallsBehindHoldsNothingUp()

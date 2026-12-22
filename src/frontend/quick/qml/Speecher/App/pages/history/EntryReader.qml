@@ -53,6 +53,7 @@ Column {
     // A file's text a paragraph a line, as the reader shows lines.
     // A Recording's lines, each with the one it is of where that is not itself.
     readonly property var saidLines: (entry.lines || []).map(line => spoken && line.asSpoken ? Object.assign({}, line, { text: line.asSpoken, of: line }) : line)
+                                                   .sort((a, b) => T.saidAt(a) - T.saidAt(b))
     readonly property var paragraphs: ((spoken ? entry.raw : entry.text) || "").split(/\n+/).filter(p => p.trim().length > 0)
                                       .map(p => ({ atMs: 0, speaker: "", text: p }))
     signal closed()

@@ -238,7 +238,7 @@ Section {
                 width: parent.width - Theme.rowInset * 2
                 bottomPadding: Theme.space3
                 visible: !!Recording.running.service
-                text: Recording.paused ? recorder.t.nothingHeard : T.runningSummary(Recording.running, Models.service(Recording.running.service || "").label)
+                text: Recording.paused ? recorder.t.nothingHeard : T.runningSummary(Recording.running, MeetingModels.nameOf(Recording.running), MeetingModels.sentTo(Recording.running) === "")
                 variant: "small"
                 tone: "secondary"
                 wrapMode: Text.WordWrap

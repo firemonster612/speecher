@@ -5,6 +5,7 @@ import Speecher.Controls
 import Speecher.Backend
 import Speecher.Wording
 import "HistoryWords.js" as T
+import "../meetings/MeetingWords.js" as M
 
 // One History entry on its day's card: its words, three lines of them until
 // it opens, where and when, and how it ended where it didn't simply paste;
@@ -132,8 +133,8 @@ Column {
                 LinkedText {
                     required property var modelData
                     width: parent ? parent.width : 0
-                    plainText: T.lineClock(modelData.atMs) + " " + modelData.speaker + ": " + modelData.text
-                    link: T.lineClock(modelData.atMs)
+                    plainText: link + " " + Words.speaker(modelData.speaker, "") + ": " + modelData.text
+                    link: Words.clock(T.saidAt(modelData))
                     variant: "small"
                     onActivated: root.readRequested(modelData.atMs)
                 }
@@ -146,6 +147,13 @@ Column {
                 visible: root.entry.live
                 text: T.text.recording
                 tone: "live"
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            StatusText {
+                objectName: "goneOver"
+                visible: root.recording && History.secondPass.id === root.entry.id
+                text: visible ? M.passAt(Words.percent(History.secondPass.progress)) : ""
+                busy: visible
                 anchors.verticalCenter: parent.verticalCenter
             }
             Txt {

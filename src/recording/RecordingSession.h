@@ -219,6 +219,9 @@ private:
     void startStream(Stream &stream, AudioInput *source, AudioInput *input, const AppSettings &settings);
     QString speakerOf(const Stream &stream, qint64 startMs, qint64 endMs) const;
     QString nameOf(int speaker) const;
+    // Gives the lines written before anyone was told apart to whoever it can
+    // only have been.
+    void nameFirstLines();
     void handleStreamConnected(Stream &stream);
     void finishStartOnceSettled();
     void stopSystemAudio();
@@ -276,6 +279,8 @@ private:
     // The names given to its speakers, by number, and to them all as one.
     QHash<int, QString> m_names;
     QString m_callName;
+    // Lines went under m_callName before anyone was told apart.
+    bool m_wroteAsOne = false;
     // Why Speecher's echo canceller is off: it could not start, or system
     // audio stopped.
     QString m_echoCancellationWarning;

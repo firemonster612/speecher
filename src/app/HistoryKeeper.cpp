@@ -128,6 +128,12 @@ void HistoryKeeper::keepRecordings()
                 }
                 m_history.appendLine(m_recordingEntry, line);
             });
+    connect(&m_recording, &RecordingSession::speakerRenamed, this, [this](const QString &from, const QString &to) {
+        for (HistoryLine &line : m_startingRecordingLines) {
+            line.speaker = line.speaker == from ? to : line.speaker;
+        }
+        m_history.renameSpeaker(m_recordingEntry, from, to);
+    });
     connect(&m_recording, &RecordingSession::phaseChanged, this, [this] {
         if (m_recording.phase() == RecordingSession::Phase::Off) {
             m_startingRecordingLines.clear();

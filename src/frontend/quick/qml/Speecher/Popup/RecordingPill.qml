@@ -80,7 +80,7 @@ Item {
     }
 
     readonly property int barHeight: 40
-    readonly property real _wanted: phase === "recording" ? (open ? 460 : 400)
+    readonly property real _wanted: phase === "recording" ? 420
                                                           : 16 + state.implicitWidth + (actions.implicitWidth > 0 ? actions.implicitWidth + 24 : 16)
     implicitWidth: _wanted
     implicitHeight: barHeight + conversation.height

@@ -19,6 +19,17 @@
 #include <numeric>
 
 namespace speecher {
+namespace {
+
+// With when they began to say it, as the lines come in the order they end.
+QVariantMap runningLine(const HistoryLine &line)
+{
+    QVariantMap record = lineRecord(line);
+    record.insert(QStringLiteral("startMs"), line.startMs);
+    return record;
+}
+
+} // namespace
 
 QuickRecording::QuickRecording(ApplicationController *controller, QObject *parent)
     : QObject(parent)
@@ -63,7 +74,7 @@ QuickRecording::QuickRecording(ApplicationController *controller, QObject *paren
     connect(recording, &RecordingSession::problemChanged, this, &QuickRecording::problemsChanged);
     connect(recording, &RecordingSession::lineWritten, this,
             [this](const HistoryLine &said) {
-                const QVariantMap line = lineRecord(said);
+                const QVariantMap line = runningLine(said);
                 m_lines.append(line);
                 emit lineAdded(line);
             });
@@ -267,7 +278,7 @@ void QuickRecording::goOn(qint64 id)
         return;
     }
     for (const HistoryLine &line : history.lines(id)) {
-        m_earlierLines.append(lineRecord(line));
+        m_earlierLines.append(runningLine(line));
     }
     m_controller->startRecording(*request, [](const QString &) {});
 }

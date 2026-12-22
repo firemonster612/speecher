@@ -301,8 +301,12 @@ private slots:
         QTRY_VERIFY(!reader->property("following").toBool());
         wheel(-3);
         QTRY_VERIFY(reader->property("following").toBool());
+        // Whoever watched it sees what became of it once it ends.
+        QQuickItem *meetings = findItem(main->contentItem(), QStringLiteral("meetingsPage"));
+        QCOMPARE(meetings->property("readingId").toLongLong(), 0);
         call.controller.recording()->stop();
         QTRY_VERIFY(!call.controller.recording()->isRecording());
+        QTRY_COMPARE(meetings->property("readingId").toLongLong(), call.controller.recordingHistoryId());
     }
 
     // A finished meeting has everyone's lane, and a line can go to someone
