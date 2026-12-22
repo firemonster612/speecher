@@ -52,11 +52,6 @@ void dictate(SpeechTranscriber &transcriber, const SpeechSettings &speech, quint
     transcriber.finishInput(attempt);
 }
 
-QByteArray headersOf(const QByteArray &request)
-{
-    return request.left(request.indexOf("\r\n\r\n")).toLower();
-}
-
 QByteArray bodyOf(const QByteArray &request)
 {
     return request.mid(request.indexOf("\r\n\r\n") + 4);
@@ -1131,10 +1126,6 @@ private slots:
     }
 };
 
-int runCloudSpeechTests(int argc, char **argv)
-{
-    CloudSpeechTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(cloud_speech, CloudSpeechTests)
 
 #include "test_cloud_speech.moc"

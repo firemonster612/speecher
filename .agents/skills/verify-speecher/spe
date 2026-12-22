@@ -1,0 +1,232 @@
+#!/usr/bin/env bash
+# Build, launch, drive and tear down an isolated Speecher with stub providers (Linux, macOS).
+# Usage: spe build | up [speecher args] | doctor | cli <args> | shot <name> [command] | target | log | conf | down
+# Run it from inside a Speecher checkout, or set SPE_REPO to one.
+# SPE_NAME picks the instance (default verify); two names run side by side.
+# SPE_INI adds INI sections to the seeded settings at `up` (Linux), e.g. $'[ui]\ntheme=dark'.
+# SPE_DESKTOP=1 at `up` joins the running Plasma session instead of running offscreen (Linux, on a disposable VM).
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+ROOT="${SPE_REPO:-$(git rev-parse --show-toplevel 2>/dev/null)}" \
+  || { echo "run spe from inside a Speecher checkout, or set SPE_REPO" >&2; exit 1; }
+BUILD="${SPE_BUILD:-$ROOT/build-verify}"   # gitignored (/build-*/)
+NAME="${SPE_NAME:-verify}"
+RUN="/tmp/spe-$NAME"                       # short: a socket path has a ~104 byte limit
+EVIDENCE="${SPE_EVIDENCE:-/tmp/verify-speecher/evidence/$NAME}"   # outside $RUN, so it survives `down`
+ENV_FILE="$RUN/env"                        # written by `up`; the app and every CLI call run in it
+ORG=io.github.firemonster612
+
+if [[ "$(uname -s)" == Darwin ]]; then
+  MAC=1
+  QT="${SPE_QT:-$HOME/Qt/6.11.3/macos}"     # aqt's Qt; Homebrew has no Qt bottle for Intel macOS 26
+  BIN="$BUILD/speecher.app/Contents/MacOS/speecher"
+  DOMAIN="com.io-github-firemonster612.speecher-$NAME"   # QSettings' CFPreferences domain
+  LOG="$HOME/Library/Caches/$ORG/speecher-$NAME/speecher.log"
+else
+  MAC=
+  BIN="$BUILD/speecher"
+  CONF="$RUN/config/$ORG/speecher-$NAME.conf"
+  LOG="$RUN/cache/$ORG/speecher-$NAME/speecher.log"
+fi
+
+instance_env() {
+  [[ -f "$ENV_FILE" ]] || { echo "spe-$NAME is not up" >&2; exit 1; }
+  set -a; . "$ENV_FILE"; set +a
+}
+
+write_env() {
+  : > "$ENV_FILE"
+  if [[ -n "$MAC" ]]; then
+    # The build uses its install rpath (Contents/Frameworks, filled only by
+    # macdeployqt), so against aqt's Qt the frameworks must come from here.
+    # Settings live in $DOMAIN, not under $RUN.
+    printf 'DYLD_FRAMEWORK_PATH=%q\n' "$QT/lib" >> "$ENV_FILE"
+  elif [[ -n "${SPE_DESKTOP:-}" ]]; then
+    # Join the running Plasma session (display, D-Bus, runtime dir), so the
+    # tray, global shortcuts and the accessibility tree see the app.
+    local shell
+    shell="$(pgrep -u "$(id -u)" -x plasmashell | head -1)" || { echo "no plasmashell of this user to join; run spe as the desktop user" >&2; exit 1; }
+    tr '\0' '\n' < "/proc/$shell/environ" | grep -E \
+      '^(WAYLAND_DISPLAY|DISPLAY|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS|XDG_CURRENT_DESKTOP|XDG_SESSION_TYPE)=' >> "$ENV_FILE"
+    echo QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 >> "$ENV_FILE"
+  else
+    # With no display, a CLI command that opens a window aborts (exit 134) silently.
+    printf '%s\n' "XDG_RUNTIME_DIR=$RUN/run" QT_QPA_PLATFORM=offscreen >> "$ENV_FILE"
+  fi
+  if [[ -z "$MAC" ]]; then
+    # A throwaway HOME, so nothing the app writes there reaches the real one.
+    cat >> "$ENV_FILE" <<EOF
+HOME=$RUN/home
+XDG_CONFIG_HOME=$RUN/config
+XDG_DATA_HOME=$RUN/data
+XDG_CACHE_HOME=$RUN/cache
+XDG_STATE_HOME=$RUN/state
+QT_QUICK_BACKEND=software
+SPEECHER_AUDIO_WAV=$RUN/mic.wav
+EOF
+  fi
+  cat >> "$ENV_FILE" <<EOF
+SPEECHER_INSTANCE=$NAME
+CLAUDE_CONFIG_DIR=$RUN/claude
+CODEX_HOME=$RUN/codex
+TMPDIR=$RUN/tmp
+SPEECHER_E2E_STUB=1
+SPEECHER_E2E_SKIP_MIC_GATE=1
+SPEECHER_GRAB_MAIN_WINDOW=$RUN/main.png
+EOF
+}
+
+# A prefilled profile looks like an upgrade. Keep text for History and leave
+# lastRunVersion empty so What's new doesn't cover Home.
+seed() {
+  if [[ -n "$MAC" ]]; then
+    defaults delete "$DOMAIN" > /dev/null 2>&1 || true
+    defaults write "$DOMAIN" app.setupCompleted -bool true
+    defaults write "$DOMAIN" stt.provider e2e-stub
+    defaults write "$DOMAIN" refinement.provider e2e-stub
+    defaults write "$DOMAIN" audio.vadEnabled -bool false
+    defaults write "$DOMAIN" history.keeps -string text
+    defaults write "$DOMAIN" updates.autoCheck -bool false
+    defaults write "$DOMAIN" updates.lastRunVersion -string ""
+    return
+  fi
+  mkdir -p "$(dirname "$CONF")"
+  cat > "$CONF" <<'INI'
+[app]
+setupCompleted=true
+
+[stt]
+provider=e2e-stub
+
+[refinement]
+provider=e2e-stub
+
+[audio]
+vadEnabled=false
+
+[history]
+keeps=text
+
+[updates]
+autoCheck=false
+lastRunVersion=
+INI
+  printf '\n%s\n' "${SPE_INI:-}" >> "$CONF"
+  # Linux has no built-in stub microphone; the stub transcriber ignores the audio anyway.
+  python3 -c 'import sys,wave
+w=wave.open(sys.argv[1],"wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
+w.writeframes(bytes(32000)); w.close()' "$RUN/mic.wav"
+}
+
+# Checks the whole group: the app can outlive the dbus-run-session leader.
+running() { [[ -f "$RUN/pgid" ]] && kill -0 -- "-$(cat "$RUN/pgid")" 2>/dev/null; }
+
+# Whether the daemon answers. `status` can't tell: it prints idle when none runs.
+answers() { [[ "$("$BIN" history --json --limit 1 2> /dev/null)" == "["* ]]; }
+
+case "${1:-}" in
+build)
+  extra=()
+  [[ -n "$MAC" ]] && extra=(-DCMAKE_PREFIX_PATH="$QT")
+  cmake -S "$ROOT" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+    -DSPEECHER_E2E_HOOKS=ON -DSPEECHER_WITH_KDE=OFF -DSPEECHER_BUILD_TESTS=OFF "${extra[@]}"
+  cmake --build "$BUILD" --target speecher
+  ;;
+up)
+  shift
+  running && { echo "spe-$NAME is already up (pgid $(cat "$RUN/pgid"))" >&2; exit 1; }
+  [[ -x "$BIN" ]] || { echo "no build at $BIN; run spe build" >&2; exit 1; }
+  rm -rf "$RUN"
+  mkdir -p "$RUN"/{home,tmp,data,cache,state,run} "$EVIDENCE"
+  chmod 700 "$RUN/run"
+  seed
+  write_env
+  instance_env
+  # Offscreen, the app gets a private D-Bus. setsid puts everything this starts
+  # in one process group, so `down` ends exactly that.
+  launch=()
+  [[ -z "$MAC" && -z "${SPE_DESKTOP:-}" ]] && launch=(dbus-run-session --)
+  if [[ -n "$MAC" ]]; then
+    # macOS has no setsid(1); perl's setsid gives the same single process group.
+    # System Integrity Protection drops DYLD_* on the way into perl, so it sets it.
+    perl -e 'use POSIX; POSIX::setsid(); $ENV{DYLD_FRAMEWORK_PATH} = shift; exec @ARGV' "$QT/lib" "$BIN" "$@" > "$RUN/app.out" 2>&1 < /dev/null &
+  else
+    setsid "${launch[@]}" "$BIN" "$@" > "$RUN/app.out" 2>&1 < /dev/null &
+  fi
+  echo $! > "$RUN/pgid"
+  # Ready once the socket answers and, unless --daemon, the main window's first
+  # grab is saved: a `settings` sent before that first show gets no grab.
+  window=1; [[ " $* " == *" --daemon "* ]] && window=0
+  for _ in $(seq 150); do
+    if answers && { (( ! window )) || [[ -s "$RUN/main.png" ]]; }; then
+      echo "spe-$NAME ready ($RUN)"; exit 0
+    fi
+    running || break
+    sleep 0.2
+  done
+  echo "spe-$NAME did not answer in 30 s; see $RUN/app.out and $LOG" >&2
+  exit 1
+  ;;
+doctor)
+  running || { echo "FAIL: spe-$NAME is not running" >&2; exit 1; }
+  instance_env
+  answers || { echo "FAIL: spe-$NAME runs but does not answer; see $LOG" >&2; exit 1; }
+  "$BIN" --version
+  printf 'state: '; "$BIN" status
+  "$BIN" providers | grep -Eq '^Speech .*e2e-stub .* Yes *$' \
+    || { echo "FAIL: e2e-stub speech provider is not usable (built without SPEECHER_E2E_HOOKS?)" >&2; exit 1; }
+  echo "OK: spe-$NAME pgid $(cat "$RUN/pgid"), build $(date -r "$BIN" '+%F %T')"
+  ;;
+cli)
+  shift
+  instance_env
+  exec "$BIN" "$@"
+  ;;
+shot)
+  out="$EVIDENCE/${2:?usage: spe shot <name> [speecher command, default settings]}.png"
+  shift 2
+  rm -f "$RUN/main.png"
+  instance_env
+  "$BIN" "${@:-settings}" > /dev/null
+  for _ in $(seq 50); do [[ -s "$RUN/main.png" ]] && break; sleep 0.2; done
+  [[ -s "$RUN/main.png" ]] || { echo "no window grab; did the command show the main window?" >&2; exit 1; }
+  sleep 0.3
+  cp "$RUN/main.png" "$out" && echo "$out"
+  ;;
+target)
+  # A text box for dictation to paste into, on the instance's display (Linux desktop mode).
+  instance_env
+  qml="$(qmake6 -query QT_INSTALL_BINS)/qml"
+  setsid "$qml" "$HERE/paste-target.qml" > "$RUN/target.out" 2>&1 < /dev/null &
+  echo $! > "$RUN/target.pid"
+  echo "paste target pid $!"
+  ;;
+log)
+  grep -v 'window masks' "$LOG"
+  ;;
+conf)
+  if [[ -n "$MAC" ]]; then defaults read "$DOMAIN"; else cat "$CONF"; fi
+  ;;
+down)
+  [[ -f "$RUN/target.pid" ]] && kill -- "-$(cat "$RUN/target.pid")" 2>/dev/null || true
+  if running; then
+    kill -TERM -- "-$(cat "$RUN/pgid")" 2>/dev/null || true
+    for _ in $(seq 25); do running || break; sleep 0.2; done
+    running && kill -KILL -- "-$(cat "$RUN/pgid")" 2>/dev/null || true
+  fi
+  mkdir -p "$EVIDENCE"
+  [[ -f "$LOG" ]] && cp "$LOG" "$EVIDENCE/speecher.log" 2>/dev/null || true
+  if [[ -n "$MAC" ]]; then
+    defaults delete "$DOMAIN" > /dev/null 2>&1 || true
+    rm -f "$HOME/Library/Preferences/$DOMAIN.plist"
+    rm -rf "$HOME/Library/Caches/$ORG/speecher-$NAME" "$HOME/Library/Application Support/$ORG/speecher-$NAME"
+  fi
+  rm -rf "$RUN"
+  echo "spe-$NAME down; evidence in $EVIDENCE"
+  ;;
+*)
+  sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'
+  exit 2
+  ;;
+esac

@@ -50,8 +50,6 @@ struct BindingProcessingResult {
     QString placeholderText;
     bool canSkipRefinement = false;
     QList<BindingPlaceholder> placeholders;
-
-    bool hasMatches() const { return !placeholders.isEmpty(); }
 };
 
 struct BindingRestoreResult {

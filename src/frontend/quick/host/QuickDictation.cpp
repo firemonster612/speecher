@@ -1,6 +1,7 @@
 #include "frontend/quick/host/QuickDictation.h"
 
 #include "app/ApplicationController.h"
+#include "app/GlobalShortcuts.h"
 #include "dictation/DictationSession.h"
 #include "dictation/SelectionEditPresentation.h"
 #include "frontend/quick/host/QmlValues.h"
@@ -268,8 +269,8 @@ void QuickDictation::showConfiguredReviewKeys()
         return;
     }
     QVariantMap value = m_review;
-    value.insert(keyLists(reviewKeysFor(true, true, m_controller->globalShortcutDisplay(GlobalShortcutRole::Cancel),
-                                        m_controller->globalShortcutDisplay())));
+    value.insert(keyLists(reviewKeysFor(true, true, m_controller->shortcuts()->binder(GlobalShortcutRole::Cancel)->shortcutDisplay(),
+                                        m_controller->shortcuts()->binder()->shortcutDisplay())));
     update(m_review, value, &QuickDictationState::reviewChanged);
 }
 

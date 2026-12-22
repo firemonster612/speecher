@@ -5,6 +5,7 @@
 #include <QAudioFormat>
 #include <QList>
 #include <QMutex>
+#include <QTimer>
 
 #include <windows.h>
 #include <audioclient.h>
@@ -116,7 +117,7 @@ private:
 
     CaptureWording m_wording;
     StreamFactory m_createStream;
-    int m_postRollMs;
+    QTimer m_postRoll;
     std::thread m_thread;
     HANDLE m_stopEvent = nullptr;
     // The device opened, and a stop's post-roll runs.

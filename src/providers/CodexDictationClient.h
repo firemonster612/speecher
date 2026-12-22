@@ -82,6 +82,7 @@ private:
 
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
     QWebSocket m_socket;
+    QTimer m_connectionTimer;
     QTimer m_closeTimer;
     QTimer m_keepAliveTimer;
 #endif
@@ -98,7 +99,6 @@ private:
     State m_state = State::Idle;
     int m_sampleRateHz = 0;
     QString m_language;
-    quint64 m_sessionId = 0;
 };
 
 } // namespace speecher

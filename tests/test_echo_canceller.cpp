@@ -331,10 +331,6 @@ private slots:
 
 } // namespace
 
-int runEchoCancellerTests(int argc, char **argv)
-{
-    EchoCancellerTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(echo_canceller, EchoCancellerTests)
 
 #include "test_echo_canceller.moc"

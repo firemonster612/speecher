@@ -89,10 +89,6 @@ private slots:
 
 } // namespace
 
-int runInsertionBaselineTests(int argc, char **argv)
-{
-    InsertionBaselineTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(insertion_baseline, InsertionBaselineTests)
 
 #include "test_insertion_baseline.moc"

@@ -262,10 +262,6 @@ private slots:
     }
 };
 
-int runTrayTests(int argc, char **argv)
-{
-    TrayTests suite;
-    return runTestSuite(&suite, argc, argv);
-}
+SPEECHER_TEST_SUITE(tray, TrayTests)
 
 #include "test_tray.moc"

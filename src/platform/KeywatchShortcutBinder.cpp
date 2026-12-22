@@ -50,6 +50,12 @@ KeywatchShortcutBinder::KeywatchShortcutBinder(SettingsStore *settings,
             [this] { reconnectLater(reconnectDelayMs); });
     connect(m_socket, &QLocalSocket::errorOccurred, this,
             [this] { reconnectLater(reconnectDelayMs); });
+    m_reconnect.setSingleShot(true);
+    connect(&m_reconnect, &QTimer::timeout, this, [this] {
+        if (m_socket->state() == QLocalSocket::UnconnectedState) {
+            m_socket->connectToServer(m_socketPath);
+        }
+    });
     // supported() answers from the helper's last reply, which arrives after
     // the probe that asked for it, so each reply may change the answer.
     connect(KeywatchSetup::daemonAnswer(), &KeywatchDaemonAnswer::changed,
@@ -192,22 +198,17 @@ void KeywatchShortcutBinder::unwatch()
 {
     m_keyId = 0;
     m_replied = false;
+    m_reconnect.stop();
     m_socket->abort();
 }
 
 void KeywatchShortcutBinder::reconnectLater(int delayMs)
 {
-    if (m_keyId == 0 || m_reconnectPending) {
+    if (m_keyId == 0 || m_reconnect.isActive()) {
         return;
     }
     keyUp();
-    m_reconnectPending = true;
-    QTimer::singleShot(delayMs, this, [this] {
-        m_reconnectPending = false;
-        if (m_keyId != 0 && m_socket->state() == QLocalSocket::UnconnectedState) {
-            m_socket->connectToServer(m_socketPath);
-        }
-    });
+    m_reconnect.start(delayMs);
 }
 
 void KeywatchShortcutBinder::readFromDaemon()

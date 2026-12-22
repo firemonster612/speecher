@@ -54,9 +54,11 @@ public:
             }
             deleteLater();
         });
-        QTimer::singleShot(m_command.timeoutMs, this, [this] {
+        m_timeout.setSingleShot(true);
+        connect(&m_timeout, &QTimer::timeout, this, [this] {
             answer({false, {}, QStringLiteral("%1 timed out").arg(m_command.tool)});
         });
+        m_timeout.start(m_command.timeoutMs);
         m_running.start();
         m_process.start(m_command.executable, m_command.arguments);
     }
@@ -93,6 +95,7 @@ private:
         if (!m_done) {
             return;
         }
+        m_timeout.stop();
         const auto done = std::exchange(m_done, {});
         if (m_process.state() == QProcess::NotRunning) {
             deleteLater();
@@ -110,6 +113,7 @@ private:
     std::function<void(const ProcessResult &)> m_done;
     QByteArray m_output;
     QElapsedTimer m_running;
+    QTimer m_timeout;
 };
 
 } // namespace

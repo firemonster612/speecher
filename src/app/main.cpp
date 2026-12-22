@@ -24,10 +24,6 @@
 #endif
 
 #include <QApplication>
-#ifdef Q_OS_WIN
-#include <QDeadlineTimer>
-#include <QThread>
-#endif
 #include <QDir>
 #include <QEventLoop>
 #include <QIcon>
@@ -559,20 +555,10 @@ int main(int argc, char **argv)
 #ifdef Q_OS_WIN
         if (!daemon) {
             AllowSetForegroundWindow(ASFW_ANY);
-            auto result = SingleInstanceIpc::sendRequest(showRequest, &response);
             // The startup claim can precede the winning instance's pipe listener.
-            if (listened == IpcListenResult::AnotherInstance) {
-                QDeadlineTimer deadline(750);
-                while (result == IpcCommandResult::Unavailable && !deadline.hasExpired()) {
-                    QThread::msleep(25);
-                    const auto remaining = deadline.remainingTime();
-                    if (remaining <= 0) {
-                        break;
-                    }
-                    result = SingleInstanceIpc::sendRequest(showRequest, &response, int(remaining));
-                }
-            }
-            if (result == IpcCommandResult::Sent) {
+            const int waitMs = listened == IpcListenResult::AnotherInstance ? 750 : 0;
+            if (sendRequestOnceListening(showRequest, &response, waitMs, kIpcTimeoutMs, platform)
+                == IpcCommandResult::Sent) {
                 return answered();
             }
         }

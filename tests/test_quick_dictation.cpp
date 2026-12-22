@@ -591,10 +591,6 @@ private slots:
     }
 };
 
-int runQuickDictationTests(int argc, char **argv)
-{
-    QuickDictationTests suite;
-    return runTestSuite(&suite, argc, argv);
-}
+SPEECHER_TEST_SUITE(quick_dictation, QuickDictationTests)
 
 #include "test_quick_dictation.moc"

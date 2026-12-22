@@ -304,10 +304,6 @@ private slots:
 #endif
 };
 
-int runPlatformLiveTests(int argc, char **argv)
-{
-    PlatformLiveTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(platform_live, PlatformLiveTests)
 
 #include "test_platform_live.moc"

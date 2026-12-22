@@ -336,10 +336,6 @@ private slots:
     }
 };
 
-int runQuickAudioTests(int argc, char **argv)
-{
-    QuickAudioTests suite;
-    return runTestSuite(&suite, argc, argv);
-}
+SPEECHER_TEST_SUITE(quick_audio, QuickAudioTests)
 
 #include "test_quick_audio.moc"

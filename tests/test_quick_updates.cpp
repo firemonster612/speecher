@@ -377,10 +377,6 @@ private slots:
     }
 };
 
-int runQuickUpdatesTests(int argc, char **argv)
-{
-    QuickUpdatesTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(quick_updates, QuickUpdatesTests)
 
 #include "test_quick_updates.moc"

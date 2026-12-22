@@ -17,12 +17,11 @@ namespace {
 
 // Whether the settings live in a macOS preferences domain, which the
 // preferences daemon writes, rather than in a file of their own.
-bool inPreferencesDomain(const QSettings &settings)
+bool inPreferencesDomain([[maybe_unused]] const QSettings &settings)
 {
 #ifdef Q_OS_MACOS
     return settings.format() == QSettings::NativeFormat;
 #else
-    Q_UNUSED(settings);
     return false;
 #endif
 }
@@ -89,7 +88,7 @@ void writeOnly(QSettings &settings, const QVariantMap &kept)
 
 } // namespace
 
-bool makeSettingsPrivate(const QSettings &settings, QString *error)
+bool makeSettingsPrivate([[maybe_unused]] const QSettings &settings, [[maybe_unused]] QString *error)
 {
 #ifdef Q_OS_UNIX
     if (inPreferencesDomain(settings)) {
@@ -113,8 +112,6 @@ bool makeSettingsPrivate(const QSettings &settings, QString *error)
     }
     return refusal.isEmpty();
 #else
-    Q_UNUSED(settings);
-    Q_UNUSED(error);
     return true;
 #endif
 }

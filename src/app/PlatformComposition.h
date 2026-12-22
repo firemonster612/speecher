@@ -50,24 +50,21 @@ public:
     virtual bool recordsSystemAudio() const { return false; }
     // What the speakers play, from the default output, as 16 kHz mono s16 like
     // the microphone; none where Speecher cannot capture it.
-    virtual AudioInput *createSystemAudioInput(QObject *parent) const
+    virtual AudioInput *createSystemAudioInput(QObject *) const
     {
-        Q_UNUSED(parent);
         return nullptr;
     }
     // Takes system audio out of the microphone's for a Recording. None and no
     // warning where the system's own echo cancellation does it, and the
     // Recording's microphone says why it might not; none with why in warning
     // where Speecher's cannot start.
-    virtual std::unique_ptr<EchoCanceller> createEchoCanceller(QString *warning) const
+    virtual std::unique_ptr<EchoCanceller> createEchoCanceller(QString *) const
     {
-        Q_UNUSED(warning);
         return nullptr;
     }
     // Complete on the caller's thread, and never after context is destroyed.
-    virtual void requestMicrophoneAccess(QObject *context, std::function<void(bool)> completed) const
+    virtual void requestMicrophoneAccess(QObject *, std::function<void(bool)> completed) const
     {
-        Q_UNUSED(context);
         completed(true);
     }
     // What the privacy settings say now; asked each time, as the person can
@@ -84,9 +81,8 @@ public:
     virtual MediaController *createMediaController(QObject *parent) const = 0;
     // What muffles other apps while you dictate; none where the platform
     // can't, which leaves Muffle other audio out of Settings.
-    virtual AudioMuffler *createAudioMuffler(QObject *parent) const
+    virtual AudioMuffler *createAudioMuffler(QObject *) const
     {
-        Q_UNUSED(parent);
         return nullptr;
     }
     virtual TargetProvider *createTargetProvider(QObject *parent) const = 0;
@@ -95,16 +91,14 @@ public:
     virtual PopupPositioner *createPopupPositioner(QObject *parent) const = 0;
     // The compositor's blur behind a window's translucent part; none where
     // the platform has no such effect.
-    virtual WindowBackdrop *createWindowBackdrop(QObject *parent) const
+    virtual WindowBackdrop *createWindowBackdrop(QObject *) const
     {
-        Q_UNUSED(parent);
         return nullptr;
     }
     // The desktop's own colour scheme, followed as it changes: Plasma's;
     // none elsewhere, where the UI takes the platform palette's accent.
-    virtual DesktopColors *createDesktopColors(QObject *parent) const
+    virtual DesktopColors *createDesktopColors(QObject *) const
     {
-        Q_UNUSED(parent);
         return nullptr;
     }
     // A binder that keeps its binding in Speecher's settings does so through
@@ -114,9 +108,8 @@ public:
                                                              QObject *parent) const = 0;
     // Takes Escape and Enter while a Dictation Session needs them, on
     // platforms that can stop them reaching the focused app; none elsewhere.
-    virtual SessionKeyGrab *createSessionKeyGrab(QObject *parent) const
+    virtual SessionKeyGrab *createSessionKeyGrab(QObject *) const
     {
-        Q_UNUSED(parent);
         return nullptr;
     }
     // Whether Escape cancels through a whole Dictation Session, rather than
@@ -127,11 +120,9 @@ public:
     virtual QStringList shortcutSettingsCommand() const { return {}; }
 
     virtual AccessibilityState accessibilityState() const = 0;
-    virtual void watchAccessibilityChanges(QObject *context,
-                                           std::function<void()> refresh) const
+    virtual void watchAccessibilityChanges(QObject *,
+                                           std::function<void()>) const
     {
-        Q_UNUSED(context);
-        Q_UNUSED(refresh);
     }
     virtual bool requestAccessibility(QString *error = nullptr) const = 0;
     virtual bool enableAccessibilityPermanently(QString *error = nullptr) const = 0;
@@ -142,17 +133,14 @@ public:
     // any file enableAccessibilityPermanently wrote that is still there.
     // macOS and Windows keep nothing of Speecher's own.
     virtual bool canDisablePermanentAccessibility() const { return false; }
-    virtual bool disablePermanentAccessibility(QString *error = nullptr) const
+    virtual bool disablePermanentAccessibility(QString * = nullptr) const
     {
-        Q_UNUSED(error);
         return true;
     }
     // Whether setLaunchAtLogin starts Speecher at login: macOS and Windows.
     virtual bool canLaunchAtLogin() const { return false; }
-    virtual bool setLaunchAtLogin(bool enabled, QString *error = nullptr) const
+    virtual bool setLaunchAtLogin(bool, QString * = nullptr) const
     {
-        Q_UNUSED(enabled);
-        Q_UNUSED(error);
         return true;
     }
     virtual bool launchAtLoginEnabled() const { return false; }

@@ -547,10 +547,6 @@ private slots:
     }
 };
 
-int runQuickInsightsTests(int argc, char **argv)
-{
-    QuickInsightsTests suite;
-    return runTestSuite(&suite, argc, argv);
-}
+SPEECHER_TEST_SUITE(quick_insights, QuickInsightsTests)
 
 #include "test_quick_insights.moc"

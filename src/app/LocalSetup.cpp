@@ -475,7 +475,7 @@ std::optional<std::pair<qint64, qint64>> LocalSetup::downloadProgress(const QStr
     return m_progress.value(modelId);
 }
 
-void LocalSetup::runSpeedTest(const QString &modelId)
+void LocalSetup::runSpeedTest([[maybe_unused]] const QString &modelId)
 {
 #ifdef SPEECHER_WITH_LOCAL_SPEECH
     auto *local = qobject_cast<LocalSpeechTranscriber *>(m_providers.speechProvider(providerKey(ProviderId::Local)));
@@ -494,8 +494,6 @@ void LocalSetup::runSpeedTest(const QString &modelId)
     m_speedTestErrors.remove(modelId);
     emit changed();
     local->runSpeedTest(modelId, m_speedTestRunsOn);
-#else
-    Q_UNUSED(modelId);
 #endif
 }
 
@@ -522,17 +520,6 @@ void LocalSetup::initializeSpeechModel()
         return true;
     });
     m_settings.raw().setValue(SettingsKeys::LocalModelChosen, false);
-}
-
-void LocalSetup::chooseSpeechModel(const QString &id)
-{
-    if (!findLocalModel(id)) return;
-    m_settings.edit([&id](AppSettings &settings) {
-        localModelId(settings.speech) = id;
-        settings.speech.local.modelChosen = true;
-        return true;
-    });
-    emit changed();
 }
 
 RunnerChoice LocalSetup::runnerChoice(const AppSettings &settings) const

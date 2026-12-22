@@ -76,7 +76,7 @@ measured.
 
 How it is enforced: the prompt goldens in
 `android/protocol/src/test/resources/refinement-prompt/`, which
-`tests/test_refiners.cpp` and the Android protocol tests both compare.
+`tests/test_refinement_prompt.cpp` and the Android protocol tests both compare.
 `built-in`, `balanced-instructions`, `balanced-messages`, `light-unknown`
 and `strong-chatgpt` did not change in this work, and
 `tests/data/refinement-prompt-compact/` pins the Local Runner's compact

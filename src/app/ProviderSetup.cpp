@@ -26,7 +26,7 @@
 
 namespace speecher {
 
-void registerProviders(ProviderRegistry &registry, SecretStore *secrets, const LocalModelStore *localModels)
+void registerProviders(ProviderRegistry &registry, SecretStore *secrets, [[maybe_unused]] const LocalModelStore *localModels)
 {
 #ifdef SPEECHER_E2E_HOOKS
     // E2E-build-only hook: deterministic stub providers for the headless
@@ -61,8 +61,6 @@ void registerProviders(ProviderRegistry &registry, SecretStore *secrets, const L
         [localModels, worker = std::make_shared<LocalSpeechWorker>()](QObject *parent) {
             return new LocalSpeechTranscriber(*localModels, worker, parent);
         });
-#else
-    Q_UNUSED(localModels);
 #endif
     registry.registerRefinementProvider(
         {providerKey(ProviderId::OpenAi), QStringLiteral("ChatGPT"), true},

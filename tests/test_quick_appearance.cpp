@@ -826,10 +826,6 @@ private:
     }
 };
 
-int runQuickAppearanceTests(int argc, char **argv)
-{
-    QuickAppearanceTests suite;
-    return runTestSuite(&suite, argc, argv);
-}
+SPEECHER_TEST_SUITE(quick_appearance, QuickAppearanceTests)
 
 #include "test_quick_appearance.moc"

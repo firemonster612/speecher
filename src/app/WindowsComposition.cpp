@@ -47,7 +47,7 @@ bool consentDenied(const char *root, const char *key)
 }
 
 // The stub end-to-end tests stand in for the microphone, or none.
-AudioInput *stubAudioInput(QObject *parent)
+AudioInput *stubAudioInput([[maybe_unused]] QObject *parent)
 {
 #ifdef SPEECHER_E2E_HOOKS
     if (qEnvironmentVariableIntValue("SPEECHER_E2E_STUB") == 1
@@ -55,7 +55,6 @@ AudioInput *stubAudioInput(QObject *parent)
         return new E2EAudioInput(parent);
     }
 #endif
-    Q_UNUSED(parent);
     return nullptr;
 }
 
@@ -228,15 +227,13 @@ AccessibilityState WindowsComposition::accessibilityState() const
     return {true, true, true};
 }
 
-bool WindowsComposition::requestAccessibility(QString *error) const
+bool WindowsComposition::requestAccessibility(QString *) const
 {
-    Q_UNUSED(error);
     return true;
 }
 
-bool WindowsComposition::enableAccessibilityPermanently(QString *error) const
+bool WindowsComposition::enableAccessibilityPermanently(QString *) const
 {
-    Q_UNUSED(error);
     return true;
 }
 

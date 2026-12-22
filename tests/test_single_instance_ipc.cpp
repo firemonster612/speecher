@@ -1468,10 +1468,6 @@ private slots:
     }
 };
 
-int runSingleInstanceIpcTests(int argc, char **argv)
-{
-    SingleInstanceIpcTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(single_instance_ipc, SingleInstanceIpcTests)
 
 #include "test_single_instance_ipc.moc"

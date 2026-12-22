@@ -54,6 +54,8 @@ jobs:
               - '!CONTEXT.md'
               - '!README.md'
               - '!RESIDUALS.md'
+              - '!.agents/**'
+              - '!.claude/**'
               - '!src/frontend/quick/DESIGN.md'
               # docs/releases stays: the app builds its release notes from it.
               - '!docs/adr/**'
@@ -95,7 +97,7 @@ jobs:
         run: python3 scripts/check_repo.py --self-test
 
       - name: TLA+ models
-        run: ./formal/verify.sh
+        run: ./formal/verify.sh --mutation-check
 
   linux:
     needs: changes

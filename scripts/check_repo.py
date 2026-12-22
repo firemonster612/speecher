@@ -82,9 +82,11 @@ BACKEND_IMPORT = re.compile(r"^\s*import\s+Speecher\.Backend\b")
 FORBIDDEN_IMPORT = re.compile(r"^\s*\.?import\s+(?:QtQuick\.Controls|org\.kde\.kirigami)\b")
 FONT_OVERRIDE = re.compile(r"(?:^|[{;])\s*font(?:\.(?:pixelSize|pointSize|weight|bold|family)\s*:|\s*\{)")
 SLEEP = re.compile(r"QThread::[mu]?sleep\b|\bsleep_(?:for|until)\b|(?<![\w:])usleep\s*\(")
+# The command-line client and the privileged setup helpers: processes with no event loop to block.
+BLOCKING_PROCESSES = ("src/app/CliClient.cpp", "src/setup/HelperCommands.h")
 SUPPRESSION = re.compile(r"\bQ_UNUSED\s*\(|diagnostic\s+ignored")
 NOLINT = re.compile(r"\bNOLINT\w*")
-SINGLE_SHOT = re.compile(r"\bQTimer::singleShot\b")
+SINGLE_SHOT = re.compile(r"\bQTimer::singleShot\s*\(")
 KEYRING_ENV = re.compile(r"SPEECHER_TEST_KEYRING_\w*")
 
 
@@ -138,6 +140,76 @@ def icons_exist(root):
             for lit in LITERAL.finditer(rhs):
                 if not lit[1] and lit[2] and lit[2] not in known:
                     yield rel, code.count("\n", 0, pos) + 1, f'unknown icon "{lit[2]}"'
+
+
+def arguments(text, start):
+    """The top-level arguments of the call whose parenthesis is at start - 1."""
+    args, depth = [""], 1
+    for c in text[start:]:
+        depth += (c in "([{") - (c in ")]}")
+        if depth == 0:
+            break
+        if c == "," and depth == 1:
+            args.append("")
+        else:
+            args[-1] += c
+    return [arg.strip() for arg in args]
+
+
+def unstoppable_timers(root):
+    """Delayed single shots on `this` or on nothing. Zero-delay ones run on the next turn, and one bound to
+    another object goes with it."""
+    for rel, text in files(root, "src", CPP_EXTS):
+        code = strip_comments(text)
+        for m in SINGLE_SHOT.finditer(code):
+            # (delay, [timer type,] [receiver,] slot)
+            args = arguments(code, m.end())
+            typed = len(args) == 4 or args[1].startswith("Qt::")
+            receiver = "nothing" if len(args) == 2 + typed else args[1 + typed]
+            if args[0] != "0" and receiver in ("this", "nullptr", "nothing"):
+                yield rel, code.count("\n", 0, m.start()) + 1, f"singleShot({args[0]}, ...) on {receiver}"
+
+
+MAX_LINES = {"src": 1000, "tests": 1500, "android": 1000, "cmake": 300, "scripts": 500}
+SIZED_EXTS = CPP_EXTS | QML_EXTS | {".kt", ".py", ".sh", ".cmake"}
+
+
+def file_size(root):
+    for top, limit in MAX_LINES.items():
+        for rel, text in files(root, top, SIZED_EXTS):
+            if (n := text.count("\n")) > limit:
+                yield rel, 0, f"{n} lines, over the {limit} allowed in {top}/"
+
+
+def dead_files(root):
+    """Sources no target builds, headers nothing includes, QML components nothing names."""
+    build = "".join(re.sub(r"#[^\n]*", "", text) for _, text in files(root, "cmake", {".cmake"}))
+    built = set(re.findall(r"(?:src|tests)/[\w/.-]+", build.replace("${SPEECHER_QUICK_DIR}", "src/frontend/quick")))
+    suites = " ".join(re.findall(r"\((?:APPEND )?SPEECHER_TEST_SUITES\s([^)]*)\)", build)).split()
+    built |= {f"tests/test_{suite}.cpp" for suite in suites}
+    code = {rel: strip_comments(text) for top in ("src", "tests") for rel, text in files(root, top, CPP_EXTS | QML_EXTS)}
+    included = {(rel, Path(m[1]).name) for rel, text in code.items() for m in map(INCLUDE.match, text.split("\n")) if m}
+    includers = defaultdict(set)
+    for rel, name in included:
+        includers[name].add(rel)
+    words = defaultdict(set)
+    for rel, text in code.items():
+        for word in set(re.findall(r"\w+", text)):
+            words[word].add(rel)
+    for rel in code:
+        path = Path(rel)
+        if path.suffix in (".h", ".hpp"):
+            # Its own source doesn't count; QML may be what uses a QML_ELEMENT.
+            own = {path.with_suffix(ext).as_posix() for ext in CPP_EXTS}
+            dead = "QML_ELEMENT" not in code[rel] and not includers[path.name] - own
+        elif path.suffix == ".qml":
+            dead = rel.startswith(QML) and not words[path.stem] - {rel}
+        elif path.suffix in CPP_EXTS:
+            dead = rel not in built
+        else:
+            continue
+        if dead:
+            yield rel, 0, "nothing builds, includes or names this file"
 
 
 def formal_sync(root):
@@ -196,15 +268,23 @@ RULES = {
         f"use a name from {CONTROLS}/icons.js or brands.js, or add the Lucide entry from lucide-static's "
         "font/info.json to icons.js"),
     "no-raw-sleep": (
-        lambda root: grep(root, "src", CPP_EXTS, SLEEP),
-        "wait on an event (signal, QTimer, QEventLoop with a timeout) instead of blocking the thread"),
+        lambda root: grep(root, "src", CPP_EXTS, SLEEP, skip=BLOCKING_PROCESSES),
+        "wait on an event (signal, QTimer, QEventLoop with a timeout) instead of blocking the thread. To reach a "
+        "Speecher that is starting, call sendRequestOnceListening"),
     "no-suppressions": (
         suppressions,
         "fix the warning. Omit unused parameter names. Objective-C methods in .mm files require names, "
         "so use (void)param; instead of Q_UNUSED"),
-    "no-new-singleshot": (
-        lambda root: grep(root, "src", CPP_EXTS, SINGLE_SHOT),
-        "use a QTimer member (setSingleShot(true)) that is stopped on teardown and state changes"),
+    "no-unstoppable-timer": (
+        unstoppable_timers,
+        "a delayed shot on `this` still fires after the state it was started for. Use a QTimer member "
+        "(setSingleShot(true)) stopped on state changes, or bind the shot to the object that times out"),
+    "file-size": (
+        file_size,
+        "split it where its parts change for different reasons, or cut what nobody needs"),
+    "dead-files": (
+        dead_files,
+        "delete it, or add it to its target in cmake/ (a test suite's name to SPEECHER_TEST_SUITES)"),
     "no-test-keyring-env": (
         keyring_env,
         "inject a fake keyring with SecretStore::setKeyringBackend"),
@@ -257,7 +337,20 @@ CASES = [
     ("no-raw-sleep", {"src/app/A.cpp": "void f() { std::this_thread::sleep_for(1ms); }\n"}, None),
     ("no-suppressions", {"src/app/A.cpp": "void f(int a) { Q_UNUSED(a); }\n"}, None),
     ("no-suppressions", {"src/app/A.cpp": "int x; // NOLINT\n"}, None),
-    ("no-new-singleshot", {"src/app/A.cpp": "void f() { QTimer::singleShot(0, [] {}); }\n"}, None),
+    ("no-unstoppable-timer", {"src/core/Core.cpp": "void f() { QTimer::singleShot(5, this, [] {}); }\n"}, None),
+    ("no-unstoppable-timer", {"src/core/Core.cpp": "void f() { QTimer::singleShot(ms(a, b),\n Qt::PreciseTimer, this, g); }\n"}, None),
+    ("no-unstoppable-timer", {"src/core/Core.cpp": "void f() { QTimer::singleShot(5, [] {}); }\n"}, None),
+    ("no-unstoppable-timer", {"src/core/Core.cpp": "void f() { QTimer::singleShot(5, doWork); }\n"}, None),
+    ("no-unstoppable-timer", {"src/core/Core.cpp": "void f() { QTimer::singleShot (5, nullptr, g); }\n"}, None),
+    ("no-unstoppable-timer", {"src/core/Core.cpp": "void f() { QTimer::singleShot(5, type, this, g); }\n"}, None),
+    ("no-unstoppable-timer", {"src/core/Core.cpp": "void f() { QTimer::singleShot(5, Qt::PreciseTimer, g); }\n"}, None),
+    ("file-size", {"src/core/Core.cpp": "\n" * 1001}, None),
+    ("dead-files", {"src/core/Unbuilt.cpp": ""}, None),
+    ("dead-files", {"src/core/Targets.cpp": ""}, None),
+    ("dead-files", {"tests/test_unbuilt.cpp": ""}, None),
+    ("dead-files", {"src/core/Unused.h": "", "src/core/Core.cpp": '/*\n#include "Unused.h"\n*/\n'}, None),
+    ("dead-files", {"src/core/A.h": "", "src/core/A.cpp": '#include "core/A.h"\n'}, None),
+    ("dead-files", {f"{QML}/Speecher/App/Unused.qml": "Item {}\n", "src/core/Core.cpp": "// Unused\n"}, None),
     ("no-test-keyring-env", {"tests/A.cpp": 'qputenv("SPEECHER_TEST_KEYRING_FAIL", "1");\n'}, None),
     ("formal-sync", {"formal/manifest.json": None}, None),
     ("formal-sync", {"formal/manifest.json": ""}, None),
@@ -266,11 +359,14 @@ CASES = [
     ("formal-sync", {"src/output/Covered.cpp": None}, None),
     ("formal-sync", {"src/output/Covered.cpp": "int changed;\n"}, None),
     # A cap above the current count must fail, so the baseline only shrinks.
-    ("no-new-singleshot", {}, {"no-new-singleshot": {"src/app/Gone.cpp": 1}}),
+    ("no-raw-sleep", {}, {"no-raw-sleep": {"src/app/Gone.cpp": 1}}),
 ]
 
 # Everything here is allowed; the clean fixture must pass with it.
 CLEAN = {
+    "cmake/Targets.cmake": "# src/core/Unbuilt.cpp\nset(SPEECHER_TEST_SUITES built)\nadd_library(Targets src/app/A.cpp src/core/A.cpp src/output/A.cpp tests/A.cpp "
+                             "src/core/Core.cpp src/output/Covered.cpp tests/Keyring.cpp)\n",
+    f"{QML}/names.js": "[A, Badge, ClientWindow, Ease, EaseColor, Page]\n",
     f"{CONTROLS}/icons.js": 'var codes = {\n    "check": 0xe06c,\n};\n',
     f"{CONTROLS}/brands.js": 'var paths = {\n    openai: ["M0"],\n};\n',
     f"{CONTROLS}/Ease.qml": "NumberAnimation {}\n",
@@ -279,8 +375,10 @@ CLEAN = {
     f"{PAGES}/Page.qml": 'Text { id: note; font: Theme.textFont("body"); font.strikeout: true; y: note.font.pixelSize * 2; '
                          'color: Theme.accent; text: "#1 of 3"; icon: on ? "check" : "" }\n'
                          '// "#ff0000" in a comment, NumberAnimation in a comment\n',
-    "src/core/Core.cpp": '#include "core/Other.h"\n#include <QTimer>\n// never QThread::msleep or QTimer::singleShot\n',
+    "src/core/Core.cpp": '#include "core/Other.h"\n#include <QTimer>\n// never QThread::msleep\n'
+                         'void f() { QTimer::singleShot(0, this, g); QTimer::singleShot(5, reply, [this] {}); }\n',
     "src/output/Covered.cpp": "int original;\n",
+    "tests/test_built.cpp": "",
     "tests/Keyring.cpp": "SecretStore::setKeyringBackend(&fake);\n",
 }
 

@@ -14,8 +14,11 @@ Domain documentation uses the single-context layout. See `docs/agents/domain.md`
 
 ## Verification
 
-Run `make check` (`./scripts/check.sh`) before calling a desktop change done: repo
-lints, strict `-Wall -Wextra -Werror` build, `qmllint`, `ctest` and the TLA+ models.
+- Run `make check` before pushing a desktop change: repo lints, a strict build, `ctest` (with `qmllint`) and the TLA+ models. CI runs these on every desktop change, plus packaging and release checks. For `android/`, run `./gradlew check` there.
+- `scripts/check_repo.py` holds the repo rules, and each error names the fix. Don't add to `scripts/lint-baseline.json`.
+- `formal/` model-checks text delivery and the dictation session. When a file in `formal/manifest.json` changes, update its spec to match, run `./formal/verify.sh --mutation-check`, then update the hash. Property or unit tests don't replace it.
+- For a runtime or UI change, drive the real app with `.agents/skills/verify-speecher/SKILL.md`, and update its `features/` in the same PR when a user flow changes.
+- A new test suite is `tests/test_<name>.cpp` ending in `SPEECHER_TEST_SUITE`, plus its name in `cmake/Tests.cmake`.
 
 ## Architecture and UI changes
 

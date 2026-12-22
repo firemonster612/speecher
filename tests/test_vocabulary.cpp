@@ -760,10 +760,6 @@ private slots:
     }
 };
 
-int runVocabularyTests(int argc, char **argv)
-{
-    VocabularyTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(vocabulary, VocabularyTests)
 
 #include "test_vocabulary.moc"

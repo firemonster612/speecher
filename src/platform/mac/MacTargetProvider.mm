@@ -401,8 +401,9 @@ void MacTargetProvider::lookAgain(QPointer<QObject> context, const Target &targe
                                   std::shared_ptr<const void> window, std::function<void(const Target &)> done)
 {
     const quint64 capture = m_captures;
-    QTimer::singleShot(wait, Qt::PreciseTimer, this, [this, capture, target, context, window, done = std::move(done)] {
-        if (!context) {
+    QTimer::singleShot(wait, Qt::PreciseTimer, context.data(), [this, self = QPointer(this), capture, target, context,
+                                                               window, done = std::move(done)] {
+        if (!self) {
             return;
         }
         // A later capture tracks its own control, which another look here

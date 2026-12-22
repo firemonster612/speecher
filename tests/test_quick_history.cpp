@@ -435,10 +435,6 @@ private slots:
     }
 };
 
-int runQuickHistoryTests(int argc, char **argv)
-{
-    QuickHistoryTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(quick_history, QuickHistoryTests)
 
 #include "test_quick_history.moc"

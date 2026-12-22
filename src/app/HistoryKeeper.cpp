@@ -31,6 +31,16 @@ HistoryKeeper::HistoryKeeper(HistoryStore &history, SeenApps &seenApps, Settings
     , m_seeded(seeded)
 {
     connect(&session, &DictationSession::dictationFinished, this, &HistoryKeeper::keepDictation);
+    // The record describes the transcript Home shows, so it goes whenever
+    // that transcript does: a new session starting (which drops the last
+    // transcript, delivered or not) and a delivery. The session reports a
+    // delivery first, then (while History keeps it) its entry.
+    connect(&session, &DictationSession::stateChanged, this, [this] {
+        if (m_session.state() == DictationState::Starting) {
+            forgetLastRecord();
+        }
+    });
+    connect(&session, &DictationSession::transcriptDelivered, this, &HistoryKeeper::forgetLastRecord);
     connect(&files, &FileTranscriptionSession::fileFinished, this,
             [this](int, const TranscribeFileResult &result) { keepFile(result); });
     keepRecordings();
@@ -105,7 +115,21 @@ void HistoryKeeper::keepDictation(const HistoryEntry &entry, bool intoPasswordFi
         return;
     }
     m_seenApps.record(entry.stats);
-    emit dictationKept(entry.stats);
+    m_lastRecord = entry.stats;
+    emit lastRecordChanged();
+}
+
+const std::optional<DictationRecord> &HistoryKeeper::lastRecord() const
+{
+    return m_lastRecord;
+}
+
+void HistoryKeeper::forgetLastRecord()
+{
+    if (m_lastRecord) {
+        m_lastRecord.reset();
+        emit lastRecordChanged();
+    }
 }
 
 // Its text while History keeps text, never its audio, which stays in the
@@ -161,7 +185,7 @@ bool HistoryKeeper::clear(const QDateTime &from, const QDateTime &to, bool withS
         return false;
     }
     if (everything) {
-        emit everythingCleared();
+        forgetLastRecord();
         m_pasteAgainText.reset();
     }
     return true;

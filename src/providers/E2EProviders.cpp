@@ -2,6 +2,8 @@
 
 #include <QTimer>
 
+#include <memory>
+
 namespace speecher {
 namespace {
 
@@ -24,15 +26,12 @@ public:
     void startAttempt(quint64 attemptId, const SpeechSettings &, const SpeechAttemptOptions &) override
     {
         m_attemptId = attemptId;
-        m_finalSent = false;
+        m_attempt = std::make_unique<QObject>();
         const QStringList words = kRawSentence.split(QLatin1Char(' '));
         for (int i = 2; i <= words.size(); i += 2) {
             const QString partial = QStringList(words.mid(0, i)).join(QLatin1Char(' '));
-            QTimer::singleShot(100 * i, this, [this, attemptId, partial] {
-                if (attemptId == m_attemptId && !m_finalSent) {
-                    emit partialTranscript(attemptId, partial);
-                }
-            });
+            QTimer::singleShot(100 * i, m_attempt.get(),
+                               [this, attemptId, partial] { emit partialTranscript(attemptId, partial); });
         }
     }
 
@@ -41,14 +40,11 @@ public:
     // Finalisation takes long enough for the Transcribing… shimmer to be seen.
     void finishInput(quint64 attemptId) override
     {
-        if (attemptId != m_attemptId) {
+        if (attemptId != m_attemptId || !m_attempt) {
             return;
         }
-        QTimer::singleShot(900, this, [this, attemptId] {
-            if (attemptId != m_attemptId || m_finalSent) {
-                return;
-            }
-            m_finalSent = true;
+        QTimer::singleShot(900, m_attempt.get(), [this, attemptId] {
+            m_attempt.reset();
             emit finalTranscript(attemptId, kRawSentence);
             emit attemptCompleted(attemptId);
         });
@@ -58,12 +54,14 @@ public:
     {
         if (attemptId == m_attemptId) {
             m_attemptId = 0;
+            m_attempt.reset();
         }
     }
 
 private:
     quint64 m_attemptId = 0;
-    bool m_finalSent = false;
+    // What the attempt's timers belong to, gone once it ends.
+    std::unique_ptr<QObject> m_attempt;
 };
 
 class E2ETranscriptRefiner final : public TranscriptRefiner {
@@ -83,7 +81,7 @@ public:
                 const RefinementSettings &,
                 const AccountSettings &) override
     {
-        const quint64 generation = ++m_generation;
+        m_run = std::make_unique<QObject>();
         if (!context.learningFrames.isEmpty()) {
             emit failed({ProviderFailureKind::Unavailable, QStringLiteral("The test refiner cannot read screen learning images.")});
             return;
@@ -91,23 +89,16 @@ public:
         const QStringList words = kRefinedSentence.split(QLatin1Char(' '));
         for (int i = 0; i < words.size(); ++i) {
             const QString chunk = (i ? QStringLiteral(" ") : QString()) + words.at(i);
-            QTimer::singleShot(700 + 100 * i, this, [this, generation, chunk] {
-                if (generation == m_generation) {
-                    emit delta(chunk);
-                }
-            });
+            QTimer::singleShot(700 + 100 * i, m_run.get(), [this, chunk] { emit delta(chunk); });
         }
-        QTimer::singleShot(800 + 100 * words.size(), this, [this, generation] {
-            if (generation == m_generation) {
-                emit completed(kRefinedSentence);
-            }
-        });
+        QTimer::singleShot(800 + 100 * words.size(), m_run.get(), [this] { emit completed(kRefinedSentence); });
     }
 
-    void cancel() override { ++m_generation; }
+    void cancel() override { m_run.reset(); }
 
 private:
-    quint64 m_generation = 0;
+    // What the refinement's timers belong to, gone once it is cancelled.
+    std::unique_ptr<QObject> m_run;
 };
 
 } // namespace

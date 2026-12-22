@@ -2,6 +2,8 @@
 
 #include "dictation/DictationPorts.h"
 
+#include <QTimer>
+
 #include <memory>
 
 class QSocketNotifier;
@@ -42,7 +44,7 @@ private:
 
     std::unique_ptr<Connection> m_pipewire;
     QSocketNotifier *m_notifier = nullptr;
-    quint64 m_unmuffles = 0;
+    QTimer m_unloadBackstop;
 };
 
 } // namespace speecher

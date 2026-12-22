@@ -717,10 +717,6 @@ private:
     QByteArray m_openAiKey;
 };
 
-int runQuickAccountsTests(int argc, char **argv)
-{
-    QuickAccountsTests suite;
-    return runTestSuite(&suite, argc, argv);
-}
+SPEECHER_TEST_SUITE(quick_accounts, QuickAccountsTests)
 
 #include "test_quick_accounts.moc"

@@ -16,12 +16,14 @@
 #include <algorithm>
 
 namespace speecher {
+
+using historysql::Where;
+using historysql::listed;
+using historysql::visible;
+
 namespace {
 
 constexpr int schemaVersion = 3;
-// Search terms shorter than a trigram can't use the index; alone, they scan
-// only this many of the newest entries.
-constexpr int shortSearchWindow = 2000;
 constexpr qint64 msPerDay = 24LL * 60 * 60 * 1000;
 const QString memoryPath = QStringLiteral(":memory:");
 
@@ -71,12 +73,6 @@ const char *const schemaUpgrades[] = {
     "CREATE TABLE IF NOT EXISTS imports (source TEXT PRIMARY KEY)",
 };
 
-// Columns are named with their table, since a search joins the index, whose
-// columns share their names.
-// What every question leaves out: entries waiting on an Undo.
-const QString visible = QStringLiteral("entries.deleted_at IS NULL");
-// What the list shows: entries with words to find. Recordings keep theirs.
-const QString listed = visible + QStringLiteral(" AND (entries.text IS NOT NULL OR entries.kind = 'recording')");
 // Kinds that clearing and text retention apply to.
 const QString clearedKinds = QStringLiteral("entries.kind IN ('dictation', 'edit', 'file')");
 const QString columns = QStringLiteral(
@@ -223,100 +219,6 @@ HistoryEntry entryFrom(const QSqlQuery &row)
     return entry;
 }
 
-// A term as an FTS5 string, which the trigram tokenizer matches as a substring.
-QString ftsString(const QString &term)
-{
-    return QLatin1Char('"') + QString(term).replace(QLatin1Char('"'), QStringLiteral("\"\"")) + QLatin1Char('"');
-}
-
-// A WHERE clause and its values, built up a condition at a time, over the
-// entries alone or, for a search the index answers, joined to it.
-struct Where {
-    QStringList conditions;
-    QVariantList values;
-    bool joinsIndex = false;
-
-    void add(const QString &condition, const QVariantList &conditionValues = {})
-    {
-        conditions.append(condition);
-        values.append(conditionValues);
-    }
-    QString sql() const { return conditions.join(QStringLiteral(" AND ")); }
-    QString from() const
-    {
-        return joinsIndex ? QStringLiteral("entries_fts JOIN entries ON entries.id = entries_fts.rowid")
-                          : QStringLiteral("entries");
-    }
-    // Newest first. Ordered by the index's rowid where it is joined, so it
-    // hands over its matches newest first and stops at the page's end.
-    QString newestFirst() const
-    {
-        return joinsIndex ? QStringLiteral("entries_fts.rowid DESC") : QStringLiteral("entries.id DESC");
-    }
-};
-
-QString kindList(const QList<HistoryKind> &kinds)
-{
-    QStringList names;
-    for (const HistoryKind kind : kinds) {
-        names.append(QLatin1Char('\'') + historyKindName(kind) + QLatin1Char('\''));
-    }
-    return names.join(QStringLiteral(", "));
-}
-
-void addRange(Where &where, const QDateTime &from, const QDateTime &to)
-{
-    if (from.isValid()) {
-        where.add(QStringLiteral("entries.finished_at >= ?"), {from.toMSecsSinceEpoch()});
-    }
-    if (to.isValid()) {
-        where.add(QStringLiteral("entries.finished_at < ?"), {to.toMSecsSinceEpoch()});
-    }
-}
-
-// What a query asks of the listed entries, on every page.
-Where searchWhere(const HistoryQuery &query, bool trigram)
-{
-    Where where;
-    const QStringList terms = historySearchTerms(query.text);
-    QStringList indexed;
-    QStringList scanned;
-    for (const QString &term : terms) {
-        // The tokenizer counts characters, which a QString's size doesn't
-        // where one takes two UTF-16 units, as an emoji does.
-        (trigram && term.toUcs4().size() >= 3 ? indexed : scanned).append(term);
-    }
-    if (!indexed.isEmpty()) {
-        for (QString &term : indexed) {
-            term = ftsString(term);
-        }
-        where.joinsIndex = true;
-        where.add(QStringLiteral("entries_fts MATCH ?"), {indexed.join(QLatin1Char(' '))});
-    } else if (trigram && !scanned.isEmpty()) {
-        where.add(QStringLiteral("entries.id >= (SELECT min(id) FROM (SELECT entries.id FROM entries WHERE %1"
-                                 " ORDER BY entries.id DESC LIMIT %2))")
-                      .arg(listed, QString::number(shortSearchWindow)));
-    }
-    where.add(listed);
-    for (const QString &term : std::as_const(scanned)) {
-        where.add(QStringLiteral("instr(lower(coalesce(entries.text, '') || char(10) || coalesce(entries.raw_text, '')"
-                                 " || char(10) || coalesce(entries.app_name, '') || char(10)"
-                                 " || coalesce(entries.title, '')), ?) > 0"),
-                  {term});
-    }
-    if (!query.kinds.isEmpty()) {
-        where.add(QStringLiteral("entries.kind IN (%1)").arg(kindList(query.kinds)));
-    }
-    if (!query.app.isEmpty()) {
-        where.add(QStringLiteral("entries.app_name = ?"), {query.app});
-    }
-    if (!query.profile.isEmpty()) {
-        where.add(QStringLiteral("entries.profile = ?"), {query.profile});
-    }
-    addRange(where, query.from, query.to);
-    return where;
-}
-
 } // namespace
 
 HistoryStore::HistoryStore(const QString &databasePath, const QString &audioFolder, QObject *parent)
@@ -341,19 +243,19 @@ HistoryStore::HistoryStore(const QString &databasePath, const QString &audioFold
                              << "error=" + db.lastError().text();
         return;
     }
-    m_open = true;
     if (!inMemory) {
-        exec(QStringLiteral("PRAGMA journal_mode = WAL"));
-        exec(QStringLiteral("PRAGMA synchronous = NORMAL"));
+        historysql::run(m_connection, QStringLiteral("PRAGMA journal_mode = WAL"));
+        historysql::run(m_connection, QStringLiteral("PRAGMA synchronous = NORMAL"));
     }
     // Deleted text is overwritten in the file, not left in free pages.
-    exec(QStringLiteral("PRAGMA secure_delete = ON"));
-    exec(QStringLiteral("PRAGMA foreign_keys = ON"));
-    createSchema();
-    prepareSearchIndex();
+    historysql::run(m_connection, QStringLiteral("PRAGMA secure_delete = ON"));
+    historysql::run(m_connection, QStringLiteral("PRAGMA foreign_keys = ON"));
+    if (createSchema()) {
+        m_index.emplace(m_connection);
+    }
     purgeDeleted();
     qInfo().noquote() << "history store opened path=" + databasePath
-                      << "search=" + QString(m_trigram ? QStringLiteral("trigram") : QStringLiteral("instr"));
+                      << "search=" + QString(searchesByTrigram() ? QStringLiteral("trigram") : QStringLiteral("instr"));
 }
 
 HistoryStore::~HistoryStore()
@@ -368,12 +270,12 @@ HistoryStore::~HistoryStore()
 
 bool HistoryStore::isOpen() const
 {
-    return m_open;
+    return m_index.has_value();
 }
 
 bool HistoryStore::searchesByTrigram() const
 {
-    return m_trigram;
+    return m_index && m_index->usesTrigrams();
 }
 
 QString HistoryStore::audioFile(const HistoryEntry &entry) const
@@ -384,17 +286,7 @@ QString HistoryStore::audioFile(const HistoryEntry &entry) const
     return QDir::isAbsolutePath(entry.audioPath) ? entry.audioPath : QDir(m_audioFolder).filePath(entry.audioPath);
 }
 
-bool HistoryStore::exec(const QString &sql) const
-{
-    QSqlQuery query(QSqlDatabase::database(m_connection));
-    if (!query.exec(sql)) {
-        qWarning().noquote() << "history store statement failed:" << sql.left(80) << query.lastError().text();
-        return false;
-    }
-    return true;
-}
-
-void HistoryStore::createSchema()
+bool HistoryStore::createSchema()
 {
     QSqlQuery version(QSqlDatabase::database(m_connection));
     version.exec(QStringLiteral("PRAGMA user_version"));
@@ -403,7 +295,7 @@ void HistoryStore::createSchema()
         if (stored > schemaVersion) {
             qWarning().noquote() << "history store was written by a newer Speecher, version" << stored;
         }
-        return;
+        return true;
     }
     QStringList statements;
     if (stored == 0) {
@@ -417,93 +309,19 @@ void HistoryStore::createSchema()
     QSqlDatabase db = QSqlDatabase::database(m_connection);
     db.transaction();
     for (const QString &statement : std::as_const(statements)) {
-        if (!exec(statement)) {
+        if (!historysql::run(m_connection, statement)) {
             db.rollback();
-            m_open = false;
-            return;
+            return false;
         }
     }
-    exec(QStringLiteral("PRAGMA user_version = %1").arg(schemaVersion));
+    historysql::run(m_connection, QStringLiteral("PRAGMA user_version = %1").arg(schemaVersion));
     db.commit();
-}
-
-// The index lives in the file, but the triggers that keep it in step are made
-// for this connection only. An SQLite without the trigram tokenizer then
-// never touches the index, which it couldn't open, and marks it stale for the
-// next open that can.
-void HistoryStore::prepareSearchIndex()
-{
-    if (!m_open) {
-        return;
-    }
-    QSqlQuery probe(QSqlDatabase::database(m_connection));
-    // SPEECHER_HISTORY_WITHOUT_TRIGRAM=1 stands in for an SQLite without it,
-    // for tests of the scan.
-    m_trigram = qEnvironmentVariableIntValue("SPEECHER_HISTORY_WITHOUT_TRIGRAM") != 1
-        && probe.exec(QStringLiteral("CREATE VIRTUAL TABLE temp.trigram_probe USING fts5(x, tokenize = 'trigram')"));
-    if (!m_trigram) {
-        qInfo().noquote() << "history search scans without an index: SQLite has no FTS5 trigram tokenizer,"
-                          << probe.lastError().text();
-        exec(QStringLiteral("CREATE TABLE IF NOT EXISTS search_state (stale INTEGER)"));
-        exec(QStringLiteral("DELETE FROM search_state"));
-        exec(QStringLiteral("INSERT INTO search_state VALUES (1)"));
-        // An index an earlier open wrote would go on holding the words of
-        // entries deleted from here, so its segments and their terms go. The
-        // averages (1) and structure (10) records stay: without them the next
-        // open that can read the index finds it corrupt instead of rebuilding.
-        QSqlQuery index(QSqlDatabase::database(m_connection));
-        if (index.exec(QStringLiteral("SELECT 1 FROM sqlite_master WHERE name = 'entries_fts_idx'")) && index.next()) {
-            exec(QStringLiteral("DELETE FROM entries_fts_data WHERE id NOT IN (1, 10)"));
-            exec(QStringLiteral("DELETE FROM entries_fts_idx"));
-        }
-        return;
-    }
-    exec(QStringLiteral("DROP TABLE temp.trigram_probe"));
-    bool created = false;
-    {
-        QSqlQuery existing(QSqlDatabase::database(m_connection));
-        created = existing.exec(QStringLiteral("SELECT 1 FROM sqlite_master WHERE name = 'entries_fts'"))
-            && !existing.next();
-    }
-    exec(QStringLiteral("CREATE VIRTUAL TABLE IF NOT EXISTS entries_fts USING fts5(text, raw_text, app_name, title,"
-                        " content = 'entries', content_rowid = 'id', tokenize = 'trigram')"));
-    {
-        // Kept in the index's own config, so set again at each open in case
-        // an older SQLite wrote the index.
-        QSqlQuery secure(QSqlDatabase::database(m_connection));
-        m_secureIndexDelete =
-            secure.exec(QStringLiteral("INSERT INTO entries_fts(entries_fts, rank) VALUES ('secure-delete', 1)"));
-    }
-    const QString fields = QStringLiteral("text, raw_text, app_name, title");
-    exec(QStringLiteral("CREATE TEMP TRIGGER entries_fts_insert AFTER INSERT ON main.entries BEGIN"
-                        " INSERT INTO entries_fts(rowid, %1) VALUES (new.id, new.text, new.raw_text, new.app_name, new.title);"
-                        " END")
-             .arg(fields));
-    exec(QStringLiteral("CREATE TEMP TRIGGER entries_fts_delete AFTER DELETE ON main.entries BEGIN"
-                        " INSERT INTO entries_fts(entries_fts, rowid, %1)"
-                        " VALUES ('delete', old.id, old.text, old.raw_text, old.app_name, old.title);"
-                        " END")
-             .arg(fields));
-    exec(QStringLiteral("CREATE TEMP TRIGGER entries_fts_update AFTER UPDATE OF %1 ON main.entries BEGIN"
-                        " INSERT INTO entries_fts(entries_fts, rowid, %1)"
-                        " VALUES ('delete', old.id, old.text, old.raw_text, old.app_name, old.title);"
-                        " INSERT INTO entries_fts(rowid, %1) VALUES (new.id, new.text, new.raw_text, new.app_name, new.title);"
-                        " END")
-             .arg(fields));
-    bool wasStale = false;
-    {
-        QSqlQuery stale(QSqlDatabase::database(m_connection));
-        wasStale = stale.exec(QStringLiteral("SELECT stale FROM search_state")) && stale.next();
-    }
-    if (created || wasStale) {
-        exec(QStringLiteral("INSERT INTO entries_fts(entries_fts) VALUES ('rebuild')"));
-        exec(QStringLiteral("DROP TABLE IF EXISTS search_state"));
-    }
+    return true;
 }
 
 qint64 HistoryStore::add(const HistoryEntry &given)
 {
-    if (!m_open) {
+    if (!m_index) {
         return 0;
     }
     const HistoryEntry entry = withinKept(given);
@@ -554,12 +372,12 @@ bool HistoryStore::imported(const QString &source) const
     QSqlQuery select(QSqlDatabase::database(m_connection));
     select.prepare(QStringLiteral("SELECT 1 FROM imports WHERE source = ?"));
     select.addBindValue(source);
-    return m_open && select.exec() && select.next();
+    return m_index && select.exec() && select.next();
 }
 
 bool HistoryStore::addAllMarking(const QList<HistoryEntry> &entries, const QString &source)
 {
-    if (!m_open) {
+    if (!m_index) {
         return false;
     }
     // Oldest first, so the timeline's order, which is the order entries came
@@ -597,10 +415,10 @@ bool HistoryStore::addAllMarking(const QList<HistoryEntry> &entries, const QStri
 QList<HistoryHit> HistoryStore::search(const HistoryQuery &query) const
 {
     QList<HistoryHit> hits;
-    if (!m_open) {
+    if (!m_index) {
         return hits;
     }
-    Where where = searchWhere(query, m_trigram);
+    Where where = m_index->matching(query);
     if (query.beforeId > 0) {
         where.add(QStringLiteral("entries.id < ?"), {query.beforeId});
     }
@@ -626,13 +444,16 @@ QList<HistoryHit> HistoryStore::search(const HistoryQuery &query) const
 
 int HistoryStore::count(const HistoryQuery &query) const
 {
-    const Where where = searchWhere(query, m_trigram);
+    if (!m_index) {
+        return 0;
+    }
+    const Where where = m_index->matching(query);
     QSqlQuery select(QSqlDatabase::database(m_connection));
     select.prepare(QStringLiteral("SELECT count(*) FROM %1 WHERE %2").arg(where.from(), where.sql()));
     for (const QVariant &value : where.values) {
         select.addBindValue(value);
     }
-    return m_open && select.exec() && select.next() ? select.value(0).toInt() : 0;
+    return select.exec() && select.next() ? select.value(0).toInt() : 0;
 }
 
 std::optional<HistoryEntry> HistoryStore::entry(qint64 id) const
@@ -640,7 +461,7 @@ std::optional<HistoryEntry> HistoryStore::entry(qint64 id) const
     QSqlQuery select(QSqlDatabase::database(m_connection));
     select.prepare(QStringLiteral("SELECT %1 FROM entries WHERE id = ? AND %2").arg(columns, visible));
     select.addBindValue(id);
-    if (!m_open || !select.exec() || !select.next()) {
+    if (!m_index || !select.exec() || !select.next()) {
         return std::nullopt;
     }
     return entryFrom(select);
@@ -650,7 +471,7 @@ QStringList HistoryStore::appNames() const
 {
     QStringList names;
     QSqlQuery select(QSqlDatabase::database(m_connection));
-    if (m_open
+    if (m_index
         && select.exec(QStringLiteral("SELECT app_name FROM entries WHERE %1 AND entries.app_name IS NOT NULL"
                                       " GROUP BY app_name ORDER BY count(*) DESC, app_name")
                            .arg(listed))) {
@@ -665,7 +486,7 @@ QStringList HistoryStore::profiles() const
 {
     QStringList ids;
     QSqlQuery select(QSqlDatabase::database(m_connection));
-    if (m_open
+    if (m_index
         && select.exec(QStringLiteral("SELECT profile FROM entries WHERE %1 AND entries.profile IS NOT NULL"
                                       " GROUP BY profile ORDER BY count(*) DESC, profile")
                            .arg(listed))) {
@@ -683,7 +504,7 @@ bool HistoryStore::appendLine(qint64 entryId, const HistoryLine &line)
     for (const QVariant &value : QVariantList{entryId, line.atMs, line.speaker, line.text}) {
         insert.addBindValue(value);
     }
-    if (!m_open || !insert.exec()) {
+    if (!m_index || !insert.exec()) {
         qWarning().noquote() << "history could not keep a recording's line:" << insert.lastError().text();
         return false;
     }
@@ -696,7 +517,7 @@ QList<HistoryLine> HistoryStore::lines(qint64 entryId) const
     QSqlQuery select(QSqlDatabase::database(m_connection));
     select.prepare(QStringLiteral("SELECT at_ms, speaker, text FROM lines WHERE entry_id = ? ORDER BY id"));
     select.addBindValue(entryId);
-    if (!m_open || !select.exec()) {
+    if (!m_index || !select.exec()) {
         return found;
     }
     while (select.next()) {
@@ -724,7 +545,7 @@ bool HistoryStore::finishRecording(qint64 id, const QDateTime &finishedAt, qint6
                       changedAt(found ? found->transcriptPath : QString()), id}) {
         update.addBindValue(value);
     }
-    if (!m_open || !update.exec() || update.numRowsAffected() == 0) {
+    if (!m_index || !update.exec() || update.numRowsAffected() == 0) {
         qWarning().noquote() << "history could not finish a recording:" << update.lastError().text();
         return false;
     }
@@ -741,7 +562,7 @@ bool HistoryStore::syncRecordingFile(qint64 id)
         select.prepare(QStringLiteral("SELECT transcript_path, transcript_mtime FROM entries"
                                       " WHERE id = ? AND kind = 'recording' AND finished_at IS NOT NULL"));
         select.addBindValue(id);
-        if (!m_open || !select.exec() || !select.next()) {
+        if (!m_index || !select.exec() || !select.next()) {
             return true;
         }
         path = select.value(0).toString();
@@ -781,7 +602,7 @@ void HistoryStore::syncRecordingFiles()
     QList<qint64> changed;
     {
         QSqlQuery select(QSqlDatabase::database(m_connection));
-        if (!m_open
+        if (!m_index
             || !select.exec(QStringLiteral("SELECT id, transcript_path, transcript_mtime FROM entries"
                                            " WHERE kind = 'recording' AND finished_at IS NOT NULL"))) {
             return;
@@ -808,7 +629,7 @@ void HistoryStore::finishUnfinishedRecordings()
     QList<Unfinished> unfinished;
     {
         QSqlQuery select(QSqlDatabase::database(m_connection));
-        if (!m_open
+        if (!m_index
             || !select.exec(QStringLiteral("SELECT id, started_at, transcript_path FROM entries"
                                            " WHERE kind = 'recording' AND finished_at IS NULL"))) {
             return;
@@ -888,7 +709,7 @@ bool HistoryStore::setText(qint64 id, const QString &text)
                    + clearedKinds);
     update.addBindValue(text);
     update.addBindValue(id);
-    if (!m_open || !update.exec() || update.numRowsAffected() == 0) {
+    if (!m_index || !update.exec() || update.numRowsAffected() == 0) {
         return false;
     }
     emit changed();
@@ -900,7 +721,7 @@ bool HistoryStore::remove(qint64 id)
     QSqlQuery remove(QSqlDatabase::database(m_connection));
     remove.prepare(QStringLiteral("DELETE FROM entries WHERE id = ?"));
     remove.addBindValue(id);
-    if (!m_open || !remove.exec() || remove.numRowsAffected() == 0) {
+    if (!m_index || !remove.exec() || remove.numRowsAffected() == 0) {
         return false;
     }
     eraseDeletedText();
@@ -915,7 +736,7 @@ bool HistoryStore::markDeleted(qint64 id)
     update.prepare(QStringLiteral("UPDATE entries SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL"));
     update.addBindValue(QDateTime::currentMSecsSinceEpoch());
     update.addBindValue(id);
-    if (!m_open || !update.exec() || update.numRowsAffected() == 0) {
+    if (!m_index || !update.exec() || update.numRowsAffected() == 0) {
         return false;
     }
     forgetRecords();
@@ -928,7 +749,7 @@ bool HistoryStore::restore(qint64 id)
     QSqlQuery update(QSqlDatabase::database(m_connection));
     update.prepare(QStringLiteral("UPDATE entries SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL"));
     update.addBindValue(id);
-    if (!m_open || !update.exec() || update.numRowsAffected() == 0) {
+    if (!m_index || !update.exec() || update.numRowsAffected() == 0) {
         return false;
     }
     forgetRecords();
@@ -938,7 +759,7 @@ bool HistoryStore::restore(qint64 id)
 
 void HistoryStore::purgeDeleted()
 {
-    if (!m_open) {
+    if (!m_index) {
         return;
     }
     // An entry whose audio wouldn't go stays hidden, for the next purge.
@@ -958,23 +779,23 @@ int HistoryStore::countIn(const QDateTime &from, const QDateTime &to) const
     Where where;
     where.add(visible);
     where.add(clearedKinds);
-    addRange(where, from, to);
+    where.addRange(from, to);
     QSqlQuery select(QSqlDatabase::database(m_connection));
     select.prepare(QStringLiteral("SELECT count(*) FROM entries WHERE %1").arg(where.sql()));
     for (const QVariant &value : std::as_const(where.values)) {
         select.addBindValue(value);
     }
-    return m_open && select.exec() && select.next() ? select.value(0).toInt() : 0;
+    return m_index && select.exec() && select.next() ? select.value(0).toInt() : 0;
 }
 
 bool HistoryStore::clear(const QDateTime &from, const QDateTime &to, bool withStats)
 {
-    if (!m_open) {
+    if (!m_index) {
         return false;
     }
     Where where;
     where.add(clearedKinds);
-    addRange(where, from, to);
+    where.addRange(from, to);
     const QList<qint64> stayed = deleteAudioWhere(where.sql(), where.values);
     QSqlQuery change(QSqlDatabase::database(m_connection));
     change.prepare(withStats ? QStringLiteral("DELETE FROM entries WHERE %1%2").arg(where.sql(), except(stayed))
@@ -989,7 +810,7 @@ bool HistoryStore::clear(const QDateTime &from, const QDateTime &to, bool withSt
         return false;
     }
     if (!from.isValid() && !to.isValid()) {
-        exec(QStringLiteral("VACUUM"));
+        historysql::run(m_connection, QStringLiteral("VACUUM"));
     }
     eraseDeletedText();
     forgetRecords();
@@ -999,7 +820,7 @@ bool HistoryStore::clear(const QDateTime &from, const QDateTime &to, bool withSt
 
 void HistoryStore::prune(const QDateTime &now, const HistorySettings &settings)
 {
-    if (!m_open) {
+    if (!m_index) {
         return;
     }
     int changedRows = 0;
@@ -1056,7 +877,7 @@ const QList<DictationRecord> &HistoryStore::records() const
         "SELECT finished_at, utc_offset_s, audio_ms, words, app_name, profile, profile_name, speech, refinement"
         " FROM entries WHERE %1 AND kind IN ('dictation', 'edit') AND outcome IN ('delivered', 'copied')"
         " ORDER BY id");
-    if (!m_open || !select.exec(sql.arg(visible))) {
+    if (!m_index || !select.exec(sql.arg(visible))) {
         return *m_records;
     }
     while (select.next()) {
@@ -1097,13 +918,8 @@ QList<qint64> HistoryStore::deleteAudioWhere(const QString &condition, const QVa
 
 void HistoryStore::eraseDeletedText()
 {
-    // Without secure-delete, merging the segments drops what they held of
-    // the deleted text, and with secure_delete the pages that held it are
-    // overwritten.
-    if (m_trigram && !m_secureIndexDelete) {
-        exec(QStringLiteral("INSERT INTO entries_fts(entries_fts) VALUES ('optimize')"));
-    }
-    exec(QStringLiteral("PRAGMA wal_checkpoint(TRUNCATE)"));
+    m_index->eraseDeletedText();
+    historysql::run(m_connection, QStringLiteral("PRAGMA wal_checkpoint(TRUNCATE)"));
 }
 
 QStringList HistoryStore::deleteRecordingFiles(const HistoryEntry &entry) const

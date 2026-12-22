@@ -117,7 +117,7 @@ QString inRuntimeDirectory(const QString &name)
 }
 #endif
 
-bool peerIsThisUser(const QLocalSocket &socket)
+bool peerIsThisUser([[maybe_unused]] const QLocalSocket &socket)
 {
 #if defined(Q_OS_LINUX)
     ucred peer{};
@@ -129,7 +129,6 @@ bool peerIsThisUser(const QLocalSocket &socket)
     gid_t gid = 0;
     return getpeereid(int(socket.socketDescriptor()), &uid, &gid) == 0 && uid == getuid();
 #else
-    Q_UNUSED(socket);
     return true;
 #endif
 }

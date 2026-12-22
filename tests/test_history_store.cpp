@@ -755,10 +755,6 @@ private slots:
     }
 };
 
-int runHistoryStoreTests(int argc, char **argv)
-{
-    HistoryStoreTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(history_store, HistoryStoreTests)
 
 #include "test_history_store.moc"

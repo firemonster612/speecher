@@ -133,7 +133,7 @@ public key in its `Info.plist`
 what lets anyone ship an update, so generate it on a Mac you trust and put it
 straight into the repository secrets; never in a CI run, whose files can be
 downloaded. Use the `generate_keys` of the Sparkle that `make build` fetches,
-the version `CMakeLists.txt` pins:
+the version `cmake/Sparkle.cmake` pins:
 
 ```sh
 make build

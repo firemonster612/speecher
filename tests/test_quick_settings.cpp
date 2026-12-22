@@ -461,10 +461,6 @@ private slots:
     }
 };
 
-int runQuickSettingsTests(int argc, char **argv)
-{
-    QuickSettingsTests suite;
-    return runTestSuite(&suite, argc, argv);
-}
+SPEECHER_TEST_SUITE(quick_settings, QuickSettingsTests)
 
 #include "test_quick_settings.moc"

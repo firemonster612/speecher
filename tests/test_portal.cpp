@@ -407,8 +407,4 @@ private:
 
 #include "test_portal.moc"
 
-int runPortalTests(int argc, char **argv)
-{
-    PortalTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(portal, PortalTests)

@@ -308,10 +308,6 @@ private slots:
     }
 };
 
-int runProviderRegistryTests(int argc, char **argv)
-{
-    ProviderRegistryTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(provider_registry, ProviderRegistryTests)
 
 #include "test_provider_registry.moc"

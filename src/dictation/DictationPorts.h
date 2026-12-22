@@ -53,7 +53,7 @@ public:
     // Records from this device rather than the one the settings name, for an
     // input started once and then thrown away. Inputs that read no device,
     // such as a file standing in for the microphone, ignore it.
-    virtual void useDevice(const QString &deviceId) { Q_UNUSED(deviceId) }
+    virtual void useDevice(const QString &) {}
     // start(), stop() and abort() return at once, and no signal is emitted
     // from inside them, so a caller is never re-entered by its own call. A
     // signal's handler may call them, and the input then says nothing more
@@ -150,9 +150,8 @@ public:
     virtual void capture(QObject *context, std::function<void(const Target &)> done) = 0;
     // Whether the target still has focus, for a provider that knows at once;
     // focusMatch() answers from it unless the provider asks otherwise.
-    virtual bool stillFocused(const Target &target)
+    virtual bool stillFocused(const Target &)
     {
-        Q_UNUSED(target);
         return false;
     }
     // How the window in front now relates to the one dictation started in.
@@ -166,9 +165,8 @@ public:
         Different,
     };
     // Answers through done as capture() does.
-    virtual void focusMatch(const Target &target, QObject *context, std::function<void(FocusMatch)> done)
+    virtual void focusMatch(const Target &target, QObject *, std::function<void(FocusMatch)> done)
     {
-        Q_UNUSED(context);
         done(stillFocused(target) ? FocusMatch::Same : FocusMatch::Different);
     }
     // After delivery, edits have changed the text and caret. A missing
@@ -183,24 +181,18 @@ public:
     // if the window loses focus, moves or resizes, or cannot be watched,
     // possibly before this returns. Neither runs after
     // stopObservationGuard() or once context is gone.
-    virtual void guardObservation(const Target &target, QObject *context,
-                                  std::function<void(QRect)> armed, std::function<void()> invalidated)
+    virtual void guardObservation(const Target &, QObject *,
+                                  std::function<void(QRect)>, std::function<void()> invalidated)
     {
-        Q_UNUSED(target);
-        Q_UNUSED(context);
-        Q_UNUSED(armed);
         invalidated();
     }
     virtual void stopObservationGuard() {}
-    virtual bool canInsertText(const Target &target)
+    virtual bool canInsertText(const Target &)
     {
-        Q_UNUSED(target);
         return false;
     }
-    virtual bool insertText(const Target &target, const QString &plainText, QString *error = nullptr)
+    virtual bool insertText(const Target &, const QString &, QString *error = nullptr)
     {
-        Q_UNUSED(target);
-        Q_UNUSED(plainText);
         if (error) {
             *error = QStringLiteral("Direct text insertion is unavailable");
         }
@@ -208,27 +200,22 @@ public:
     }
     // Called immediately before synthetic paste so verification can distinguish
     // that edit from changes made while dictation was in progress.
-    virtual bool preparePaste(const Target &target)
+    virtual bool preparePaste(const Target &)
     {
-        Q_UNUSED(target);
         return true;
     }
     // Whether the inserted text shows in the Target. done runs once, unless
     // context is gone by then; the answer can take a few turns of the event
     // loop, giving the app time to show the text.
-    virtual void verifyInsertion(const Target &target,
-                                 const QString &plainText,
-                                 QObject *context,
+    virtual void verifyInsertion(const Target &,
+                                 const QString &,
+                                 QObject *,
                                  std::function<void(bool shown)> done)
     {
-        Q_UNUSED(target);
-        Q_UNUSED(plainText);
-        Q_UNUSED(context);
         done(false);
     }
-    virtual void setCorrectionObservationEnabled(bool enabled)
+    virtual void setCorrectionObservationEnabled(bool)
     {
-        Q_UNUSED(enabled);
     }
 
 signals:

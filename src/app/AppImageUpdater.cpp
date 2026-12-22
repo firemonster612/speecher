@@ -74,6 +74,8 @@ AppImageUpdater::AppImageUpdater(SettingsStore *settings,
                       parent)
 {
     m_appImagePath = currentAppImagePath();
+    m_restartHandshake.setSingleShot(true);
+    connect(&m_restartHandshake, &QTimer::timeout, this, &AppImageUpdater::abandonRestart);
 }
 
 // Read fresh rather than kept from construction: the setup assistant can move
@@ -267,7 +269,7 @@ void AppImageUpdater::restartApplication()
         if (!replacementConnected) {
             return;
         }
-        m_replacementConnected = true;
+        m_restartHandshake.stop();
         quitAfterKeySaves();
     });
 
@@ -287,7 +289,7 @@ void AppImageUpdater::restartApplication()
         return;
     }
     setState(State::Restarting);
-    QTimer::singleShot(restartHandshakeTimeoutMs, this, &AppImageUpdater::abandonRestart);
+    m_restartHandshake.start(restartHandshakeTimeoutMs);
 }
 
 // The handshake's deadline: a replacement that never connected failed to
@@ -295,9 +297,6 @@ void AppImageUpdater::restartApplication()
 // the key saves under way settle, so its server stays.
 void AppImageUpdater::abandonRestart()
 {
-    if (!m_restartServer || m_replacementConnected) {
-        return;
-    }
     delete m_restartServer;
     m_restartServer = nullptr;
     setState(State::ReadyToRestart,

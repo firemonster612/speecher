@@ -381,10 +381,6 @@ private slots:
 #endif
 };
 
-int runClaudeVoiceTests(int argc, char **argv)
-{
-    ClaudeVoiceTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(claude_voice, ClaudeVoiceTests)
 
 #include "test_claude_voice.moc"

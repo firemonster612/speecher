@@ -1469,10 +1469,6 @@ private slots:
     }
 };
 
-int runDictationSessionRefinementTests(int argc, char **argv)
-{
-    DictationSessionRefinementTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(dictation_session_refinement, DictationSessionRefinementTests)
 
 #include "test_dictation_session_refinement.moc"

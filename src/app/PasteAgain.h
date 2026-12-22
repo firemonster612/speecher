@@ -44,6 +44,7 @@ private:
     QString m_text;
     QTimer m_waitForFocus;
     int m_waitedMs = 0;
+    QTimer m_settle;
     quint64 m_generation = 0;
 };
 

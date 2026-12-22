@@ -48,7 +48,6 @@ gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus \
 FIXTURE_PID=$!
 sleep 1
 
-SPEECHER_TEST_ONLY_PLATFORM_LIVE=1 \
 SPEECHER_TEST_LIVE_ATSPI=1 \
 SPEECHER_TEST_LIVE_CLIPBOARD_FALLBACK=1 \
-  "$BUILD_DIR/speecher_tests"
+  "$BUILD_DIR/speecher_tests" --suite platform_live

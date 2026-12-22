@@ -1,6 +1,7 @@
 #include "app/SpeecherRemoval.h"
 
 #include "app/ApplicationController.h"
+#include "app/GlobalShortcuts.h"
 #include "core/SecretStore.h"
 #include "core/SettingsStore.h"
 #ifdef Q_OS_LINUX
@@ -45,10 +46,9 @@ void record(QList<RemovalStep> &steps, Part part, const std::function<bool(QStri
 
 } // namespace
 
-std::optional<SpeecherRemoval::Steps> SpeecherRemoval::onThisComputer(ApplicationController *controller)
+std::optional<SpeecherRemoval::Steps> SpeecherRemoval::onThisComputer([[maybe_unused]] ApplicationController *controller)
 {
 #ifndef Q_OS_LINUX
-    Q_UNUSED(controller);
     return std::nullopt;
 #else
     Steps steps;
@@ -58,7 +58,7 @@ std::optional<SpeecherRemoval::Steps> SpeecherRemoval::onThisComputer(Applicatio
         return removal;
     };
     steps.removeShortcutRegistration = [controller](QString *error) {
-        return controller->removeGlobalShortcutRegistration(error);
+        return controller->shortcuts()->binder()->removeRegistration(error);
     };
     // The helpers are separate root installations, shared by every account:
     // leaving one behind would leave a system service and a group membership

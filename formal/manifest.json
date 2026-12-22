@@ -6,12 +6,12 @@
       "cfg": "TextDeliveryClipboard.cfg",
       "covered-files": {
         "src/output/TextDelivery.h": "887d3cd14c5a8660d6bbb6d8614c6c025f42def67ee3224516f23caf8d92a71d",
-        "src/output/TextDelivery.cpp": "7da7bb86efcf93ec05cb1072c443b347c9110c2e00bef88724c77b73346fe06b",
+        "src/output/TextDelivery.cpp": "8f002b490a510358dc9c97053f8bdf5c7bcf9df1f4c65320165b0efa373a0510",
         "src/output/ClipboardDelivery.h": "32c7e42db8b633c68894d7f846023191a6b8d3b53b8f658807b4bdd59f2a66f6",
-        "src/output/ClipboardDelivery.cpp": "99337a1f07a525cc8598c4d2d01a43fa602faafd55043e75093be3fb0af1f4ef",
+        "src/output/ClipboardDelivery.cpp": "1bb95c3e6fb68d1b9114c223b8b3701906bf9431b8b93a483bfdd82f78574af9",
         "src/output/QtClipboardDelivery.cpp": "6256e01a6ce812248b2b8d60442d3bb902604db8e5599fd8ed5f2ddf560db571",
         "src/output/WlClipboardDelivery.cpp": "d6bf0a1f428c95ddc445b6dec53e8b9044d25822d86578cc0a3db98146781de8",
-        "src/output/WaylandClipboardOwner.cpp": "cc39de6f638183cc2015022c9f2f817bcc86245ef3e00c5e41eb8f4b5fd400ea"
+        "src/output/WaylandClipboardOwner.cpp": "c4023497f7130d86f8d517f646276089003b6ceaac235579917a5129a5b3a433"
       }
     },
     {
@@ -19,11 +19,19 @@
       "spec": "DictationSession.tla",
       "cfg": "DictationSession.cfg",
       "covered-files": {
-        "src/dictation/DictationSession.h": "30fcdd46a1ed148021ffcc360d4a9a622c3de0c10f1ecb62893542dca9c00d70",
-        "src/dictation/DictationSession.cpp": "41a360e4e9936739ab7264b7b2581b084da3dc4c239fc853dbb1ef369eb84f21",
-        "src/dictation/EditReview.h": "992a512f0517f3caf6904c20831761d69911bc0233ade53cff39f1d4344f61bd",
-        "src/dictation/EditReview.cpp": "3bc29b55549feb6691099ab168ba99002250fc8c915bd1f347c8dff12e94ad39",
-        "src/dictation/DictationPorts.h": "10ddbf55e8c9ed6a7e8f915deeaa2a4dd7592b2781b5820c8140b0b89d5b8a01",
+        "src/dictation/DictationSession.h": "644ae16d3720353d4753e569cf51b793dcaf97c5295fe3343cb0fceb6a73632e",
+        "src/dictation/DictationSession.cpp": "4468658bbafebb4ed4f7a66aedcb95f2a18c92c4f0f52a0af215797fcc8aaabb",
+        "src/dictation/SessionTarget.h": "aa2cb87a37c46802357740b4cd69f890e1c9c9c3f49c9bb7a429b2ee37f40cd1",
+        "src/dictation/SessionTarget.cpp": "c48a6923e8db723bd3859f68edd32dde6a4d21ab02aeb8218e26b0b39c4d8df0",
+        "src/dictation/SessionSound.h": "dfd7c39a2030276d49891de8c4546d50ac6de5efd9d0a1bb8b0a1daf48fd5a75",
+        "src/dictation/SessionSound.cpp": "e1d4e8a4fdb30efd052712ee5b95979686f5f288f765dc0b34bcc0bd8c020cf7",
+        "src/dictation/DictationRefinement.h": "980dc7e4e2b5693ce5e0434da2727802453976ceeeafc9df3ff8c33e6ce7ae45",
+        "src/dictation/DictationRefinement.cpp": "06e8ae7dd450e623b806c98cb356fbe2db50cfd724ac7939c9d55891b86e218c",
+        "src/dictation/SessionDelivery.h": "19f91b37112661e11a52d767c9298d25a0d37b5c4183f144dbdac627c7d02456",
+        "src/dictation/SessionDelivery.cpp": "cdb648eba05dbd8d0372f55834236958fbb3a1fa3c72bd9d6f9735b8b2ac75a4",
+        "src/dictation/EditReview.h": "db86e675e25ca35984778fdfd9f2f61febf11e25acd211466094bc801fcc985c",
+        "src/dictation/EditReview.cpp": "535c0a90a7113b784921d91c081fa55e9d5e03623eb2206d53e8a536bd7f7033",
+        "src/dictation/DictationPorts.h": "1c55d4c0bf413a43c542914a6723ba8abec2b14d26cd6d9f4f980b4a3a8a4418",
         "src/dictation/DictationSpeech.cpp": "3701507801f981ca5e0cb20f292e5b2d1dbee02caf1515a92b8135e6522347c2",
         "src/providers/RefinementChain.cpp": "19d8335a4b717aad7ff67cb58d312f9a09029c3cdf3cb23e6672aa3e251b0801"
       }

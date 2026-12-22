@@ -17,10 +17,15 @@ AppCapture::AppCapture(TargetProvider *provider, std::function<bool()> busy, std
 {
     m_tick.setInterval(m_timing.tickMs);
     connect(&m_tick, &QTimer::timeout, this, &AppCapture::tick);
+    m_settle.setSingleShot(true);
+    m_settle.setInterval(m_timing.settleMs);
+    connect(&m_settle, &QTimer::timeout, this, &AppCapture::captureFront);
 }
 
 void AppCapture::start(int seconds)
 {
+    ++m_generation;
+    m_settle.stop();
     m_countdown = std::max(0, seconds);
     m_waiting = true;
     emit changed();
@@ -30,6 +35,7 @@ void AppCapture::start(int seconds)
 void AppCapture::cancel()
 {
     m_tick.stop();
+    m_settle.stop();
     m_countdown = 0;
     m_waiting = false;
     emit changed();
@@ -45,7 +51,7 @@ void AppCapture::tick()
     // Past the countdown, as long as Speecher is still in front.
     if (!m_inFront()) {
         m_tick.stop();
-        QTimer::singleShot(m_timing.settleMs, this, &AppCapture::captureFront);
+        m_settle.start();
     } else if (--m_countdown < -m_timing.waitTicks) {
         m_tick.stop();
         finish();
@@ -56,13 +62,13 @@ void AppCapture::tick()
 void AppCapture::captureFront()
 {
     // Capturing drops what a dictation under way captured.
-    if (!m_waiting || !m_provider || m_busy()) {
+    if (!m_provider || m_busy()) {
         finish();
         emit failed();
         return;
     }
-    m_provider->capture(this, [this](const Target &target) {
-        if (!m_waiting) {
+    m_provider->capture(this, [this, generation = m_generation](const Target &target) {
+        if (!m_waiting || generation != m_generation) {
             return;
         }
         finish();

@@ -146,10 +146,6 @@ private slots:
 
 } // namespace
 
-int runSilenceGateTests(int argc, char **argv)
-{
-    SilenceGateTests tests;
-    return runTestSuite(&tests, argc, argv);
-}
+SPEECHER_TEST_SUITE(silence_gate, SilenceGateTests)
 
 #include "test_silence_gate.moc"

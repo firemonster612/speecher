@@ -91,7 +91,8 @@ private slots:
         QCOMPARE(fixture.provider.captureCalls, 0);
     }
 
-    // A capture the provider answers after a cancel answers nothing.
+    // A capture the provider answers after a cancel answers nothing, not even
+    // one started since.
     void aCancelledCaptureAnswersNothing()
     {
         Capture fixture;
@@ -102,9 +103,38 @@ private slots:
         QTRY_COMPARE(fixture.provider.captureCalls, 1);
         fixture.capture.cancel();
         QVERIFY(!fixture.capture.waiting());
+        fixture.capture.start(1000);
         fixture.provider.answerCapture();
         QVERIFY(fixture.captured.isEmpty());
+        QVERIFY(fixture.capture.waiting());
         QCOMPARE(failed.count(), 0);
+    }
+
+    // Cancelled while the other app's window settles, the capture neither
+    // fails later nor captures early for one started since.
+    void cancellingWhileTheWindowSettlesEndsThatCapture_data()
+    {
+        QTest::addColumn<bool>("startsAnother");
+        QTest::newRow("cancelled for good") << false;
+        QTest::newRow("another started since") << true;
+    }
+
+    void cancellingWhileTheWindowSettlesEndsThatCapture()
+    {
+        QFETCH(bool, startsAnother);
+        Capture fixture({.tickMs = 5, .waitTicks = 1000, .settleMs = 50});
+        fixture.inFront = false;
+        QSignalSpy failed(&fixture.capture, &AppCapture::failed);
+        fixture.capture.start(0);
+        QTest::qWait(25);
+        fixture.capture.cancel();
+        if (startsAnother) {
+            fixture.capture.start(1000);
+        }
+        QTest::qWait(100);
+        QCOMPARE(fixture.provider.captureCalls, 0);
+        QCOMPARE(failed.count(), 0);
+        QCOMPARE(fixture.capture.waiting(), startsAnother);
     }
 
     void customTypeRecordsAndEditsUseTheirIds()
@@ -186,10 +216,6 @@ private slots:
     }
 };
 
-int runQuickAppsTests(int argc, char **argv)
-{
-    QuickAppsTests suite;
-    return runTestSuite(&suite, argc, argv);
-}
+SPEECHER_TEST_SUITE(quick_apps, QuickAppsTests)
 
 #include "test_quick_apps.moc"
