@@ -150,13 +150,13 @@ std::optional<ServiceChoice> choiceOf(const QVariant &value)
                              : std::optional(ServiceChoice{service, map.value(QStringLiteral("model")).toString()});
 }
 
-// A row that is one AppSettings field, stored as QML hands it over.
 // A job's own place, by localRunsOnId; empty: where Local Models run.
 #define RUNS_ON_ROW(id, member)                                                                                         \
     {id, [](const AppSettings &s) { return QVariant(s.member ? localRunsOnId(*s.member) : QString()); },                \
      [](AppSettings &s, const QVariant &v) {                                                                            \
          s.member = v.toString().isEmpty() ? std::nullopt : std::optional(localRunsOnFromId(v.toString()));            \
      }}
+// A row that is one AppSettings field, stored as QML hands it over.
 #define FIELD_ROW(rowId, field)                                                     \
     {rowId, [](const AppSettings &s) { return QVariant::fromValue(s.field); },      \
      [](AppSettings &s, const QVariant &v) { s.field = v.value<std::remove_cvref_t<decltype(s.field)>>(); }}

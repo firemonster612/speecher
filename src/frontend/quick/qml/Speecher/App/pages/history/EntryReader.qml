@@ -50,10 +50,10 @@ Column {
     readonly property bool playing: entryId > 0 && History.playing.id === entryId
     readonly property var notes: recording ? T.endingNotes(entry.ending) : []
     readonly property string home: StandardPaths.writableLocation(StandardPaths.HomeLocation).toString().replace("file://", "")
-    // A file's text a paragraph a line, as the reader shows lines.
     // A Recording's lines, each with the one it is of where that is not itself.
     readonly property var saidLines: (entry.lines || []).map(line => spoken && line.asSpoken ? Object.assign({}, line, { text: line.asSpoken, of: line }) : line)
                                                    .sort((a, b) => T.saidAt(a) - T.saidAt(b))
+    // A file's text a paragraph a line, as the reader shows lines.
     readonly property var paragraphs: ((spoken ? entry.raw : entry.text) || "").split(/\n+/).filter(p => p.trim().length > 0)
                                       .map(p => ({ atMs: 0, speaker: "", text: p }))
     signal closed()

@@ -4,6 +4,7 @@
 #include "common/transcription_fixtures.h"
 
 #include "app/ApplicationController.h"
+#include "app/HistoryKeeper.h"
 #include "app/MeetingVoices.h"
 #include "app/TrayIcon.h"
 #include "core/history/HistoryStore.h"
@@ -646,6 +647,30 @@ private slots:
                                       [&outcome](const QString &error) { outcome = error; });
         QTRY_COMPARE(outcome, std::optional(QString()));
         QCOMPARE(passOf(id), HistorySecondPass::State::Waiting);
+    }
+
+    // One started for the microphone alone (meetings start --mic-only) hears
+    // no more than that when it goes on.
+    void aMeetingOfTheMicrophoneGoesOnWithoutTheCall()
+    {
+        FakeCall call(true);
+        ApplicationController &controller = call.controller;
+        const auto start = [&](const RecordingRequest &request) {
+            std::optional<QString> outcome;
+            controller.recording()->start(request, [&outcome](const QString &error) { outcome = error; });
+            QTRY_COMPARE(outcome, std::optional(QString()));
+        };
+        start({.path = call.folder.filePath(QStringLiteral("mine.md")), .microphoneOnly = true});
+        QVERIFY(!call.audio);
+        const qint64 id = controller.recordingHistoryId();
+        controller.recording()->stop();
+        QTRY_VERIFY(!controller.recording()->isRecording());
+        controller.history()->setSecondPass(id, {.state = HistorySecondPass::State::Interrupted});
+        const std::optional<RecordingRequest> request = goOnRequest(*controller.history(), id);
+        QVERIFY(request);
+        start(*request);
+        QCOMPARE(controller.recordingHistoryId(), id);
+        QVERIFY(!call.audio);
     }
 
     // The pill says who talks and the end of what was last written, opens to the

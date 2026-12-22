@@ -228,7 +228,6 @@ public:
     const QStringList &languages() const { return m_languages; }
 
 private:
-
     transcribe_model *m_model = nullptr;
     // The NPU helps the CPU: where that is chosen, or on Automatic without a
     // graphics card.

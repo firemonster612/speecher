@@ -252,14 +252,15 @@ QString HistoryAudioWriter::finish()
 }
 
 // Names the file, unless error says why it can't be, then says so once and
-// goes. Nothing heard is no file and no error.
+// goes. Nothing heard is no file and no error, but one that went on is there
+// either way.
 void HistoryAudioWriter::finishEncoding(const QString &error)
 {
     if (m_discarded) {
         return;
     }
     m_discarded = true;
-    QString name = m_samples > 0 && error.isEmpty() ? m_name : QString();
+    QString name = m_kept || (m_samples > 0 && error.isEmpty()) ? m_name : QString();
     QString failure = m_samples > 0 ? error : QString();
     const QString path = QDir(m_folder).filePath(m_name);
     if (!name.isEmpty() && !m_readable && !QFile::rename(writingPath(), path)) {

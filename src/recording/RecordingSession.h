@@ -111,6 +111,8 @@ public:
     bool isRecording() const;
     // Whether one microphone hears everyone, from the start on.
     bool inRoom() const { return m_room; }
+    // Whether it leaves the call's audio alone, from the start on.
+    bool microphoneOnly() const { return m_microphoneOnly; }
     Phase phase() const;
     RecordingStatus status() const;
     // Who has spoken, the microphone first, even before it has: the call as
@@ -278,6 +280,7 @@ private:
     // What system audio's stream reads, when the recording takes it.
     QPointer<RecordingSystemAudio> m_systemAudio;
     bool m_room = false;
+    bool m_microphoneOnly = false;
     // The shared stream's audio with who speaks in it, where this computer can
     // tell.
     QPointer<SpeakerAudio> m_speakers;

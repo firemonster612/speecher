@@ -285,8 +285,8 @@ void RecordingSession::start(const RecordingRequest &request, StartDone done)
     m_echoCancellationWarning.clear();
     m_stoppedAfterSilence = false;
     m_finishing = false;
-    const bool microphoneOnly = request.microphoneOnly || m_room || !settings.recording.systemAudio;
-    AudioInput *systemAudio = !microphoneOnly && m_createSystemAudio ? m_createSystemAudio(this) : nullptr;
+    m_microphoneOnly = request.microphoneOnly || m_room || !settings.recording.systemAudio;
+    AudioInput *systemAudio = !m_microphoneOnly && m_createSystemAudio ? m_createSystemAudio(this) : nullptr;
     m_systemAudio = systemAudio ? new RecordingSystemAudio(systemAudio, this) : nullptr;
     if (m_systemAudio) {
         // Before its stream's own connection, which stops the stream.

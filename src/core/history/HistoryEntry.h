@@ -105,6 +105,8 @@ struct HistoryEntry {
     HistoryKeep kept = HistoryKeep::Stats;
     // A Recording one microphone heard everyone of: its side is the call's.
     bool room = false;
+    // A Recording of the microphone alone, which it stays when it goes on.
+    bool microphoneOnly = false;
     // A finished Recording's end.
     RecordingEnd end;
     HistorySecondPass secondPass;

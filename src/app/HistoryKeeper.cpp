@@ -31,6 +31,7 @@ std::optional<RecordingRequest> goOnRequest(const HistoryStore &history, qint64 
     }
     return RecordingRequest{.path = found->transcriptPath,
                             .title = found->title,
+                            .microphoneOnly = found->microphoneOnly,
                             .room = found->room,
                             .goesOn = RecordingRequest::GoesOn{id, found->stats.audioMs, speakers}};
 }
@@ -118,6 +119,7 @@ void HistoryKeeper::keepRecordings()
         entry.transcriptPath = path;
         entry.kept = HistoryKeep::Text;
         entry.room = m_recording.inRoom();
+        entry.microphoneOnly = m_recording.microphoneOnly();
         m_recordingEntry = m_history.add(entry);
         m_history.setSecondPass(m_recordingEntry, pass);
         keepStartingLines();

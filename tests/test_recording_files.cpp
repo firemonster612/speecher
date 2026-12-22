@@ -220,6 +220,11 @@ private slots:
         QTest::qWait(50);
         QCOMPARE(readableAudio(path).bytes, whole.bytes);
 
+        // Going on and hearing nothing more keeps what there was.
+        RecordingAudio silent(transcript, true);
+        QCOMPARE(finished(silent), path);
+        QCOMPARE(readableAudio(path).bytes, whole.bytes);
+
         RecordingAudio after(transcript, true);
         hear(after, 5000, 6000);
         QCOMPARE(finished(after), path);

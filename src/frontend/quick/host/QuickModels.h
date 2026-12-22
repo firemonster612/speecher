@@ -82,11 +82,11 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
     // {chip, threads, memoryBytes, gpuMemoryBytes, gpu, gpuBackend}, the
     // graphics card being the first the probe found; empty until it answers.
     Q_PROPERTY(QVariantMap computer READ computer NOTIFY changed)
-    // [{id, label, available}]: Automatic, the CPU and the backends a card
-    // here reaches, and a saved one no card reaches, as unavailable.
     // Where a job can run, { id, label, available }: the CPU, and each
     // graphics card with each backend that reaches it.
     Q_PROPERTY(QVariantList runPlaces READ runPlaces NOTIFY changed)
+    // [{id, label, available}]: Automatic, the CPU and the backends a card
+    // here reaches, and a saved one no card reaches, as unavailable.
     Q_PROPERTY(QVariantList accelerationOptions READ accelerationOptions NOTIFY changed)
     // [{id, label}] the chosen acceleration can run on; label is empty for a
     // saved card that has gone away.
@@ -108,13 +108,13 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
     Q_PROPERTY(QVariantList catalog READ catalog NOTIFY changed)
     // Model ids with a finished download, in catalog order.
     Q_PROPERTY(QStringList downloaded READ downloaded NOTIFY changed)
-    // Quick cleanup's download, empty in a build without it. The id is used
-    // in downloads, download(), cancel() and remove(). deleteBlock says
-    // why the download must stay, or is empty when it can be deleted.
     // What tells the people on a call apart, { id, name, sizeBytes, problem (why
     // the last download failed, or empty) }, in downloaded and downloads like any
     // other; empty in a build without local speech.
     Q_PROPERTY(QVariantList speakerModels READ speakerModels NOTIFY downloadsChanged)
+    // Quick cleanup's download, empty in a build without it. The id is used
+    // in downloads, download(), cancel() and remove(). deleteBlock says
+    // why the download must stay, or is empty when it can be deleted.
     Q_PROPERTY(QVariantMap quickCleanup READ quickCleanup NOTIFY changed)
     // Model id to the fraction downloaded, for each download running,
     // Quick cleanup's included.

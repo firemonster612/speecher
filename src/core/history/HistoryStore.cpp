@@ -24,7 +24,7 @@ using historysql::visible;
 
 namespace {
 
-constexpr int schemaVersion = 8;
+constexpr int schemaVersion = 9;
 constexpr qint64 msPerDay = 24LL * 60 * 60 * 1000;
 const QString memoryPath = QStringLiteral(":memory:");
 
@@ -81,6 +81,8 @@ const char *const schemaUpgrades[] = {
     "ALTER TABLE lines ADD COLUMN as_spoken TEXT",
     // Whether one microphone heard everyone in a Recording.
     "ALTER TABLE entries ADD COLUMN room INTEGER NOT NULL DEFAULT 0",
+    // Whether a Recording is of the microphone alone.
+    "ALTER TABLE entries ADD COLUMN microphone_only INTEGER NOT NULL DEFAULT 0",
 };
 
 // Kinds that clearing and text retention apply to.
@@ -90,7 +92,7 @@ const QString columns = QStringLiteral(
     " entries.words, entries.app_name, entries.app_id, entries.profile, entries.profile_name, entries.speech,"
     " entries.refinement, entries.outcome, entries.title, entries.text, entries.raw_text, entries.audio_path,"
     " entries.source_path, entries.transcript_path, entries.kept, entries.ending,"
-    " entries.second_pass, entries.room");
+    " entries.second_pass, entries.room, entries.microphone_only");
 
 QVariant optionalText(const std::optional<QString> &text)
 {
@@ -181,6 +183,7 @@ HistoryEntry entryFrom(const QSqlQuery &row)
     entry.end = recordingEndFromJson(QJsonDocument::fromJson(row.value(21).toString().toUtf8()).object());
     entry.secondPass = secondPassFromJson(QJsonDocument::fromJson(row.value(22).toString().toUtf8()).object());
     entry.room = row.value(23).toBool();
+    entry.microphoneOnly = row.value(24).toBool();
     return entry;
 }
 
@@ -294,7 +297,7 @@ qint64 HistoryStore::add(const HistoryEntry &given)
     insert.prepare(QStringLiteral(
         "INSERT INTO entries (kind, started_at, finished_at, utc_offset_s, audio_ms, words, app_name, app_id, profile,"
         " profile_name, speech, refinement, outcome, title, text, raw_text, audio_path, source_path, transcript_path,"
-        " kept, room) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+        " kept, room, microphone_only) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
     const DictationRecord &stats = entry.stats;
     for (const QVariant &value : QVariantList{
              historyKindName(entry.kind), msOf(entry.startedAt), msOf(stats.finishedAt),
@@ -305,7 +308,8 @@ qint64 HistoryStore::add(const HistoryEntry &given)
              nonEmpty(stats.appName), nonEmpty(stats.applicationId), nonEmpty(stats.profile), nonEmpty(stats.profileName),
              listJson(stats.speechProviders), listJson(stats.refinementProviders), historyOutcomeName(entry.outcome),
              nonEmpty(entry.title), optionalText(entry.text), optionalText(entry.rawText), nonEmpty(entry.audioPath),
-             nonEmpty(entry.sourcePath), nonEmpty(entry.transcriptPath), historyKeepName(entry.kept), entry.room}) {
+             nonEmpty(entry.sourcePath), nonEmpty(entry.transcriptPath), historyKeepName(entry.kept), entry.room,
+             entry.microphoneOnly}) {
         insert.addBindValue(value);
     }
     if (!insert.exec()) {
