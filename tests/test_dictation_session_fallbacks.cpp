@@ -538,6 +538,45 @@ private slots:
         QCOMPARE(entry.rawText, cleanup ? std::nullopt : std::optional<QString>(speechText));
     }
 
+    // Astra's one-pass cleanup is finished text, laid out in lines. A raw
+    // transcript's line breaks are only where the service cut it.
+    void onlyCleanedUpSpeechKeepsItsLineBreaks_data()
+    {
+        QTest::addColumn<bool>("cleanup");
+        QTest::addColumn<QString>("delivered");
+        QTest::newRow("cleaned up") << true << "Hi Dana,\n\nTo buy:\n- milk\n- bread\n- jam";
+        QTest::newRow("raw") << false << "Hi Dana, To buy: - milk - bread - jam";
+    }
+
+    void onlyCleanedUpSpeechKeepsItsLineBreaks()
+    {
+        QFETCH(bool, cleanup);
+        QFETCH(QString, delivered);
+        const QString astraId = QStringLiteral("chatgpt-astra");
+        const QString refinerId = QStringLiteral("openai");
+        ChainRig rig({astraId}, {cleanup ? refinerId : kNoRefinementProvider});
+        rig.settings.edit([&](AppSettings &draft) {
+            draft.refinement.services.choice(refinerId).model = QStringLiteral("gpt-6.3-astra");
+            return true;
+        });
+        auto *astra = rig.speech[astraId];
+        const QStringList pieces{QStringLiteral("Hi Dana,\n\nTo buy:\n- milk"), QStringLiteral("- bread"),
+                                 QStringLiteral("- jam")};
+        astra->onFinishInput = [astra, pieces] { astra->emitAttemptText(pieces.at(astra->startCalls - 1)); };
+        rig.listen();
+        for (int paused = 1; paused < pieces.size(); ++paused) {
+            rig.session->pause();
+            QTRY_COMPARE(astra->stopCalls, paused);
+            rig.session->resume();
+            QCOMPARE(astra->startCalls, paused + 1);
+            rig.audio.pushAudio(QByteArray(640, '\0'));
+        }
+        rig.session->stopListening();
+
+        QTRY_COMPARE(rig.delivery.calls, 1);
+        QCOMPARE(rig.delivery.lastText, delivered);
+    }
+
     // The session and fallbackProblem() decide a language skip the same way,
     // from the provider's own language list: Claude Voice can't listen for
     // Afrikaans, which ChatGPT Codex and a Custom Endpoint can.
