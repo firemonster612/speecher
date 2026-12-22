@@ -13,7 +13,14 @@ QString TranscriptState::text() const
     if (const QString partial = m_partial.simplified(); !partial.isEmpty()) {
         parts << partial;
     }
-    return parts.join(' ');
+    QString joined = parts.value(0);
+    for (qsizetype i = 1; i < parts.size(); ++i) {
+        // Beside text laid out in lines, such as a list, a space would run
+        // one line into the next.
+        const bool inLines = parts.at(i - 1).contains(QLatin1Char('\n')) || parts.at(i).contains(QLatin1Char('\n'));
+        joined += QLatin1Char(inLines ? '\n' : ' ') + parts.at(i);
+    }
+    return joined;
 }
 
 QString TranscriptState::partial() const
@@ -62,17 +69,6 @@ void TranscriptState::commitFinal(const QString &finalText)
     emit changed(text());
 }
 
-void TranscriptState::replaceFinals(const QString &text)
-{
-    const QString trimmed = text.trimmed();
-    if (trimmed.isEmpty()) {
-        return;
-    }
-    m_finals = {trimmed};
-    m_partial.clear();
-    emit changed(this->text());
-}
-
 void TranscriptState::startAttempt(const QString &spokenLanguage)
 {
     m_attemptBase = text();
@@ -81,13 +77,18 @@ void TranscriptState::startAttempt(const QString &spokenLanguage)
 
 void TranscriptState::replaceAttemptFinals(const QString &attemptText)
 {
-    if (!attemptText.trimmed().isEmpty()) {
+    const QString attempt = attemptText.trimmed();
+    if (!attempt.isEmpty()) {
         m_heardLanguage = m_attemptLanguage;
     }
-    // Beside text laid out in lines, such as a list, a space would run the
-    // last line into the next.
-    const bool inLines = m_attemptBase.contains(QLatin1Char('\n')) || attemptText.contains(QLatin1Char('\n'));
-    replaceFinals(m_attemptBase + QLatin1Char(inLines ? '\n' : ' ') + attemptText);
+    QStringList finals{m_attemptBase, attempt};
+    finals.removeAll(QString());
+    if (finals.isEmpty()) {
+        return;
+    }
+    m_finals = finals;
+    m_partial.clear();
+    emit changed(text());
 }
 
 } // namespace speecher

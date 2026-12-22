@@ -23,8 +23,6 @@ public slots:
     void clear();
     void setPartial(const QString &partial);
     void commitFinal(const QString &finalText);
-    // Keeps the text's line breaks.
-    void replaceFinals(const QString &text);
     // Text from here on comes from a new speech attempt, listening for
     // spokenLanguage: the text so far stays when the attempt sends its whole
     // transcript.
