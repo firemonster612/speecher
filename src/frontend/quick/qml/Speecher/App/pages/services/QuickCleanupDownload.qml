@@ -46,24 +46,12 @@ Section {
             Item {
                 implicitWidth: progressRow.width
                 implicitHeight: get.height
-                Row {
+                DownloadProgress {
                     id: progressRow
                     x: parent.width - width
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: Theme.space2
-                    ProgressBar {
-                        width: 120
-                        value: section.progress || 0
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                    IconButton {
-                        objectName: "quickCleanupCancel"
-                        size: 22
-                        iconName: "x"
-                        tooltip: ModelsCatalog.words.cancelDownload
-                        anchors.verticalCenter: parent.verticalCenter
-                        onClicked: ModelChoice.cancelDownload("refinement", section.download.id)
-                    }
+                    value: section.progress || 0
+                    onCancelled: ModelChoice.cancelDownload("refinement", section.download.id)
                 }
             }
             Item {

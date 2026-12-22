@@ -82,6 +82,7 @@ public:
     Q_INVOKABLE void updateNow();
     // Downloads, installs and restarts in one go, for the popup's offer.
     Q_INVOKABLE void installAndRestart();
+    Q_INVOKABLE void cancelDownload();
     // Puts off the waiting restart until another version is offered.
     Q_INVOKABLE void later();
     // Dismisses the offer of this version, or acknowledges a failure.

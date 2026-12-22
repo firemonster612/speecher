@@ -28,6 +28,8 @@ QtObject {
         useFor: "Use for…",
         cantLive: "It can't write while people talk",
         notDownloaded: size => "Not downloaded yet, " + size,
+        downloadFailed: (name, problem) => name + " didn't download. " + problem,
+        speakersFailed: problem => "What tells people apart didn't download. " + problem,
         needsDownload: (name, size) => "Meetings need " + name + ", a " + size + " download.",
         downloading: percent => "Downloading, " + percent,
         gettingModel: (name, percent) => "Downloading " + name + ", " + percent,
@@ -65,17 +67,24 @@ QtObject {
     // What tells the people on a call apart, while it is still to download.
     readonly property var missingSpeakers: Models.speakerModels.filter(model => !Models.downloaded.includes(model.id))
     readonly property real speakersSize: missingSpeakers.reduce((sum, model) => sum + model.sizeBytes, 0)
-    // How much of that is here while it downloads, from 0; -1 while it doesn't.
+    // How much of all of it is here while any downloads, from 0; -1 while none does.
     readonly property real speakersProgress: missingSpeakers.some(model => Models.downloads[model.id] !== undefined)
-        ? missingSpeakers.reduce((sum, model) => sum + (Models.downloads[model.id] || 0) * model.sizeBytes, 0) / speakersSize : -1
+        ? Models.speakerModels.reduce((sum, model) => sum + model.sizeBytes * (Models.downloaded.includes(model.id) ? 1 : Models.downloads[model.id] || 0), 0)
+          / Models.speakerModels.reduce((sum, model) => sum + model.sizeBytes, 0) : -1
+    // Why it isn't here after a try, or "".
+    readonly property string speakersProblem: missingSpeakers.map(model => model.problem).find(problem => problem) || ""
     // Gets what Start waits for, and what tells people apart with it.
     function download() {
         for (const file of [missing(during), ...missingSpeakers.map(model => model.id)])
             if (file && Models.downloads[file] === undefined) Models.download(file)
     }
+    function cancelDownload() {
+        for (const file of [missing(during), ...missingSpeakers.map(model => model.id)])
+            if (file && Models.downloads[file] !== undefined) ModelChoice.cancelDownload("speech", file)
+    }
     function sizeOf(file) { return ModelText.size((ModelText.catalogModel(file) || { sizeBytes: 0 }).sizeBytes) }
 
-    // Chooses a model, and gets it where it isn't here yet: Start waits for it.
+    // Chooses a model that is here or whose service is ready.
     function choose(pass, service, model) {
         const row = pass === "during" ? "recordingService" : "recordingSecond"
         const before = Settings.values[row]
@@ -83,8 +92,6 @@ QtObject {
         const choice = { service: service, model: model }
         Settings.set(row, choice)
         if (pass === "after") Settings.set("recordingSecondPass", true)
-        const file = missing(choice)
-        if (file && Models.downloads[file] === undefined) Models.download(file)
         Toaster.show(pass === "during" ? t.nowDuring(nameOf(choice)) : t.nowAfter(nameOf(choice)), {
             actionText: Words.undo,
             action: () => { Settings.set(row, before); Settings.set("recordingSecondPass", passBefore) }

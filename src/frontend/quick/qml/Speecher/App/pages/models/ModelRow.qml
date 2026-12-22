@@ -9,9 +9,11 @@ import Speecher.App
 // One model in Models' catalog: its name and badges, ratings, languages
 // and download size, one action and a menu of the rest. Under the note,
 // each model in the order shows its own choices. Its place in the order
-// decides the action. The first reads In use, or Can't run with Fix. Any
-// other reads Use, or Download and use, or Check sign-in and use, a
-// download's progress while one runs. In a narrow row the name takes the
+// decides the action. A cleanup model reads In use, or Can't run with Fix,
+// or Use, or Download and use, or Check sign-in and use. A speech model has
+// several jobs, so it reads Use for… once it can run, and until then only what
+// it needs: Download, Sign in, Check sign-in or Set up. A download's progress
+// has Cancel beside it. In a narrow row the name takes the
 // whole width, the ratings go on the line under it, and the action under the
 // note. Its group decides which cells it shows and hands it the widest name
 // among its rows, from which every row goes narrow alike, so a group's rows
@@ -66,13 +68,18 @@ Item {
         if (job === "dictation") ModelChoice.choose(role, service, entry.model)
         else MeetingModels.choose(job, service, entry.model)
     }
+    // What a speech model needs before it can take a job.
+    readonly property bool unusable: severalJobs && need !== ""
+    readonly property bool signedOut: need === "signIn" && ModelText.serviceOf(role, service).state === "signedOut"
+    readonly property string problem: entry.download && !downloaded && !downloading ? ModelText.downloadProblem(entry.download) : ""
     readonly property bool cleanupOff: role === "refinement" && Settings.values.refinementEnabled === false
     readonly property string groupLabel: ModelText.groupLabel(role, service)
 
     // The one action, in the order a model moves through them.
     readonly property string action: downloading ? "progress"
         : waiting && pending.job === "chatGpt" ? "checking"
-        : browserLogin ? "button"
+        : unusable && need === "signIn" && ModelText.checkingSignIn(role, ModelText.serviceOf(role, service)) ? "checking"
+        : browserLogin || (unusable && !tooLarge) ? "button"
         : dictates && !runs && ModelText.firstCantRun(role) ? "cantRun"
         : !severalJobs && (dictates || runs) ? "inUse"
         : waiting && pending.job === "signIn" ? "checking"
@@ -83,10 +90,9 @@ Item {
     readonly property var menuItems: {
         const items = []
         if (chosen && place > 0) items.push({ id: "remove", label: t.removeBackup, icon: "x" })
-        if (!chosen && place > 0 && !tooLarge) items.push({ id: "setModel", label: t.useAsModel(groupLabel), icon: "replace" })
-        if (place < 0 && need !== "setUp" && !tooLarge) items.push({ id: "backup", label: t.addBackup, icon: "plus" })
-        if (entry.download && !downloaded && !downloading && !tooLarge) items.push({ id: "download", label: t.download, icon: "download" })
-        if (downloading) items.push({ id: "cancel", label: t.cancelDownload, icon: "circle-x" })
+        if (!chosen && place > 0 && !tooLarge && !unusable) items.push({ id: "setModel", label: t.useAsModel(groupLabel), icon: "replace" })
+        if (place < 0 && need !== "setUp" && !tooLarge && !unusable) items.push({ id: "backup", label: t.addBackup, icon: "plus" })
+        if (!severalJobs && entry.download && !downloaded && !downloading && !tooLarge) items.push({ id: "download", label: t.download, icon: "download" })
         if (entry.download && downloaded) {
             const quickCleanup = ModelText.isQuickCleanup(service)
             const help = quickCleanup ? ModelChoice.quickCleanupDeleteHelp : ""
@@ -100,10 +106,18 @@ Item {
         else if (id === "setModel") ModelChoice.setModel(role, service, entry.model)
         else if (id === "backup") ModelChoice.addBackup(role, service, entry.model)
         else if (id === "download") Models.download(entry.download)
-        else if (id === "cancel") entry.pull ? Models.cancelPull() : ModelChoice.cancelDownload(role, entry.download)
         else if (id === "delete") confirmingDelete = true
     }
     function act() {
+        if (unusable) {
+            if (need === "download") Models.download(entry.download)
+            else if (need === "signIn" && !signedOut) ModelText.checkSignIn(role, service)
+            else {
+                panelRequested()
+                if (browserLogin) Accounts.startChatGpt()
+            }
+            return
+        }
         if (need !== "setUp") return ModelChoice.choose(role, service, entry.model)
         panelRequested()
         if (!browserLogin) return
@@ -196,6 +210,15 @@ Item {
             tone: "secondary"
             wrapMode: Text.WordWrap
         }
+        Txt {
+            objectName: "modelProblem"
+            width: parent.width
+            visible: text.length > 0
+            text: row.problem
+            variant: "small"
+            tone: "warning"
+            wrapMode: Text.WordWrap
+        }
         Row {
             visible: row.jobs.length > 0
             width: parent.width
@@ -285,10 +308,15 @@ Item {
                     id: actionButton
                     objectName: "modelAction"
                     x: row.narrow ? 0 : parent.width - width
+                    anchors.verticalCenter: parent.verticalCenter
                     size: "small"
                     enabled: !row.browserLogin || !Accounts.chatGpt.busy
-                    readonly property bool asks: row.severalJobs && row.need !== "setUp"
-                    text: asks ? MeetingModels.t.useFor : row.browserLogin ? row.t.signInAndUse
+                    readonly property bool asks: row.severalJobs && !row.unusable
+                    text: asks ? MeetingModels.t.useFor
+                        : row.unusable ? row.need === "download" ? row.t.download
+                                       : row.browserLogin || row.signedOut ? row.t.signIn
+                                       : row.need === "signIn" ? row.t.checkSignIn : row.t.setUp
+                        : row.browserLogin ? row.t.signInAndUse
                         : row.need === "download" || row.need === "pull" ? row.t.downloadAndUse
                         : row.need === "signIn" ? row.t.checkAndUse
                         : row.need === "setUp" ? row.t.setUp : row.t.use
@@ -329,10 +357,21 @@ Item {
             }
             Column {
                 spacing: Theme.space1
-                topPadding: 4
-                // A plain line: it changes every tick, too often for
-                // MorphText's roll to settle.
-                Txt { text: Words.percent(row.progress || 0); variant: "mono"; tone: "secondary" }
+                Item {
+                    width: row._actionWidth
+                    height: cancel.height
+                    // A plain line: it changes every tick, too often for
+                    // MorphText's roll to settle.
+                    Txt { text: Words.percent(row.progress || 0); variant: "mono"; tone: "secondary"; anchors.verticalCenter: parent.verticalCenter }
+                    Button {
+                        id: cancel
+                        objectName: "modelCancel"
+                        anchors.right: parent.right
+                        size: "small"
+                        text: Words.cancel
+                        onClicked: row.entry.pull ? Models.cancelPull() : ModelChoice.cancelDownload(row.role, row.entry.download)
+                    }
+                }
                 ProgressBar { width: row._actionWidth; value: row.progress || 0 }
             }
             Item {

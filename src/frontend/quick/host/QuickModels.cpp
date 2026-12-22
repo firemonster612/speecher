@@ -257,7 +257,7 @@ QVariantMap quickCleanupEntry([[maybe_unused]] const LocalSetup &local, [[maybe_
         {QStringLiteral("id"), model.id},
         {QStringLiteral("sizeBytes"), double(model.sizeBytes)},
         {QStringLiteral("downloaded"), facts.quickCleanupInstalled},
-        {QStringLiteral("problem"), local.quickCleanupDownloadError()},
+        {QStringLiteral("problem"), local.downloadError(quickCleanupModel().id)},
         {QStringLiteral("deleteBlock"), deleteBlock},
     };
 #else
@@ -474,7 +474,8 @@ QVariantList QuickModels::speakerModels() const
     QVariantList models;
 #ifdef SPEECHER_WITH_LOCAL_SPEECH
     for (const LocalModel *model : speecher::speakerModels()) {
-        models.append(QVariantMap{{QStringLiteral("id"), model->id}, {QStringLiteral("sizeBytes"), double(model->sizeBytes)}});
+        models.append(QVariantMap{{QStringLiteral("id"), model->id}, {QStringLiteral("sizeBytes"), double(model->sizeBytes)},
+                                  {QStringLiteral("problem"), m_controller->localSetup()->downloadError(model->id)}});
     }
 #endif
     return models;

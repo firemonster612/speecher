@@ -162,12 +162,11 @@ Card {
                             variant: "mono"
                             tone: "secondary"
                         }
-                        IconButton {
+                        Button {
                             id: cancel
                             anchors.right: parent.right
-                            size: 22
-                            iconName: "x"
-                            tooltip: Words.cancel
+                            size: "small"
+                            text: Words.cancel
                             onClicked: Models.cancel(card.entry.id)
                         }
                     }

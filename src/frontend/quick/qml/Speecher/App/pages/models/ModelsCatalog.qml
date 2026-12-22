@@ -294,6 +294,8 @@ QtObject {
         downloadAndUse: "Download and use",
         checkAndUse: "Check sign-in and use",
         signInAndUse: "Sign in and use",
+        signIn: "Sign in",
+        checkSignIn: "Check sign-in",
         signInNeeded: "Sign-in required",
         firstInOrder: "First in order",
         cantRunShort: "Can't run",
@@ -303,7 +305,6 @@ QtObject {
         removeBackup: "Remove from backups",
         useAsModel: service => "Use as " + service + "'s model",
         download: "Download",
-        cancelDownload: "Cancel download",
         deleteDownload: "Delete download",
         // What a change to an order says, in its toast.
         nowInUse: name => name + " is in use.",

@@ -93,21 +93,10 @@ Column {
                 enabled: Models.offerPull
                 onClicked: Models.pullCleanupModel()
             }
-            Row {
-                spacing: Theme.space2
-                ProgressBar {
-                    width: 120
-                    value: Models.pull.totalBytes > 0 ? Models.pull.completedBytes / Models.pull.totalBytes : 0
-                    indeterminate: Models.pull.totalBytes <= 0
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-                IconButton {
-                    size: 22
-                    iconName: "x"
-                    tooltip: Words.cancel
-                    onClicked: Models.cancelPull()
-                    anchors.verticalCenter: parent.verticalCenter
-                }
+            DownloadProgress {
+                value: ModelText.pullFraction
+                indeterminate: Models.pull.totalBytes <= 0
+                onCancelled: Models.cancelPull()
             }
         }
     }

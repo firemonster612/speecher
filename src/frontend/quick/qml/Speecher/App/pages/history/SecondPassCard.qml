@@ -33,6 +33,7 @@ Reveal {
             text: card.failed ? M.passFailed(card.model, card.pass.problem)
                 : !card.needsModel ? M.passRuns(card.model)
                 : card.downloading !== undefined ? MeetingModels.t.gettingModel(card.model, Words.percent(card.downloading))
+                : ModelText.downloadProblem(card.missing) ? MeetingModels.t.downloadFailed(card.model, ModelText.downloadProblem(card.missing))
                 : M.passNeeds(card.model, MeetingModels.sizeOf(card.missing))
             Button {
                 objectName: "keepWords"
@@ -45,6 +46,12 @@ Reveal {
                 text: M.text.useThisComputer
                 size: "small"
                 onClicked: History.goOverAgain(card.entryId, true)
+            }
+            Button {
+                visible: card.needsModel && card.downloading !== undefined
+                text: Words.cancel
+                size: "small"
+                onClicked: ModelChoice.cancelDownload("speech", card.missing)
             }
             Button {
                 visible: card.failed || (card.needsModel && card.downloading === undefined)

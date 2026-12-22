@@ -573,6 +573,15 @@ private slots:
         QCOMPARE(inUse("meetingAfter"), QStringLiteral("Cohere Transcribe 2"));
         const QString dictation = inUse("speechOrderRow");
 
+        // A model that can't run yet offers what it needs, never a job.
+        const auto action = [models](const char *model) {
+            QQuickItem *row = findItem(models, QStringLiteral("modelRow_model:speech/") + QLatin1String(model));
+            return row ? findItem(row, QStringLiteral("modelAction"))->property("text").toString() : QString();
+        };
+        QCOMPARE(action("local/parakeet"), QStringLiteral("Download"));
+        QVERIFY2(action("claude").contains(QStringLiteral("ign in")) || action("claude").contains(QStringLiteral("sign-in")),
+                 qPrintable(action("claude")));
+
         useFor("claude", "during");
         QTRY_COMPARE(controller.settings()->snapshot().recording.first->service, QStringLiteral("claude"));
         QCOMPARE(inUse("meetingAfter"), QStringLiteral("Cohere Transcribe 2"));

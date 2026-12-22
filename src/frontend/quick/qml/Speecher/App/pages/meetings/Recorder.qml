@@ -119,12 +119,14 @@ Section {
                     objectName: "meetingDownload"
                     readonly property var progress: Models.downloads[recorder.missing]
                     readonly property string model: MeetingModels.nameOf(MeetingModels.during)
+                    readonly property string problem: ModelText.downloadProblem(recorder.missing)
                     text: progress !== undefined ? MeetingModels.t.gettingModel(model, Words.percent(progress))
-                                                 : MeetingModels.t.needsDownload(model, MeetingModels.sizeOf(recorder.missing))
+                        : problem ? MeetingModels.t.downloadFailed(model, problem)
+                        : MeetingModels.t.needsDownload(model, MeetingModels.sizeOf(recorder.missing))
                     tone: progress !== undefined ? "info" : "warning"
                     inset: Theme.rowInset
-                    actionText: progress !== undefined ? "" : MeetingModels.t.download
-                    onAction: MeetingModels.download()
+                    actionText: progress !== undefined ? Words.cancel : MeetingModels.t.download
+                    onAction: progress !== undefined ? MeetingModels.cancelDownload() : MeetingModels.download()
                 }
             }
             // A meeting can start without it, and then says "them".
@@ -134,12 +136,14 @@ Section {
                 Notice {
                     objectName: "speakersDownload"
                     readonly property real progress: MeetingModels.speakersProgress
+                    readonly property string problem: progress >= 0 ? "" : MeetingModels.speakersProblem
                     text: progress >= 0 ? MeetingModels.t.gettingSpeakers(Words.percent(progress))
-                                        : MeetingModels.t.needsSpeakers(ModelText.size(MeetingModels.speakersSize))
-                    tone: "info"
+                        : problem ? MeetingModels.t.speakersFailed(problem)
+                        : MeetingModels.t.needsSpeakers(ModelText.size(MeetingModels.speakersSize))
+                    tone: problem ? "warning" : "info"
                     inset: Theme.rowInset
-                    actionText: progress >= 0 ? "" : MeetingModels.t.download
-                    onAction: MeetingModels.download()
+                    actionText: progress >= 0 ? Words.cancel : MeetingModels.t.download
+                    onAction: progress >= 0 ? MeetingModels.cancelDownload() : MeetingModels.download()
                 }
             }
             Reveal {

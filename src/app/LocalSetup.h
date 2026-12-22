@@ -100,10 +100,11 @@ public:
     bool removeModel(const LocalModel &model);
     // Bytes received and total for a running download.
     std::optional<std::pair<qint64, qint64>> downloadProgress(const QString &modelId) const;
+    // Why the last download failed, or empty.
+    QString downloadError(const QString &modelId) const;
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
     void downloadQuickCleanup();
     bool removeQuickCleanup();
-    QString quickCleanupDownloadError() const;
 #endif
 
     // Runs on its own after every download that finishes. A request while

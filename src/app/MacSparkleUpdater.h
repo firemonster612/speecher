@@ -60,6 +60,7 @@ public slots:
     void checkForUpdates(UpdateChannel channel) override;
     void updateNow() override;
     void installAndRestart() override;
+    void cancelDownload() override;
     void dismissAvailableVersion() override;
 
 protected:

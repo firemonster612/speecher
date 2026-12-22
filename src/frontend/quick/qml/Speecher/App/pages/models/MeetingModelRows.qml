@@ -33,7 +33,7 @@ Column {
         title: off ? rows.t.off : MeetingModels.nameOf(choice)
         help: off ? rows.t.offNote
             : progress !== undefined ? rows.t.downloading(Words.percent(progress))
-            : file ? rows.t.notDownloaded(MeetingModels.sizeOf(file))
+            : file ? ModelText.downloadProblem(file) || rows.t.notDownloaded(MeetingModels.sizeOf(file))
             : stuck ? ModelText.status(ModelText.service(choice.service))
             : MeetingModels.sentTo(choice) ? rows.t.sends(MeetingModels.sentTo(choice)) : note
         SearchLanding { rowIds: [row.rowId]; target: row; onLanded: row.highlight() }
@@ -41,6 +41,11 @@ Column {
             id: slot
             spacing: 8
             Button { visible: row.file !== "" && row.progress === undefined; text: rows.t.download; size: "small"; onClicked: Models.download(row.file) }
+            DownloadProgress {
+                visible: row.progress !== undefined
+                value: row.progress || 0
+                onCancelled: ModelChoice.cancelDownload("speech", row.file)
+            }
             Button { visible: row.stuck; text: Words.fix; size: "small"; onClicked: rows.panelRequested(row.choice.service) }
         }
     }

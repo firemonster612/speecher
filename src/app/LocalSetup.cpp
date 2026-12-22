@@ -422,12 +422,12 @@ bool LocalSetup::removeQuickCleanup()
     emit changed();
     return removedArchive && removedFolder;
 }
-
-QString LocalSetup::quickCleanupDownloadError() const
-{
-    return m_downloadErrors.value(quickCleanupModel().id);
-}
 #endif
+
+QString LocalSetup::downloadError(const QString &modelId) const
+{
+    return m_downloadErrors.value(modelId);
+}
 
 void LocalSetup::cancelDownload(const QString &modelId)
 {
@@ -761,7 +761,7 @@ LiveFacts LocalSetup::liveFacts(const AppSettings &draft) const
     std::ranges::for_each(localModelCatalog(), addDownloaded);
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
     facts.quickCleanupInstalled = quickCleanupInstalled(quickCleanupModelDirectory(m_models.directory()));
-    facts.quickCleanupDownloadError = quickCleanupDownloadError();
+    facts.quickCleanupDownloadError = downloadError(quickCleanupModel().id);
 #endif
     facts.modelFolder = QStringLiteral("%1 · %2 used")
                             .arg(QDir::toNativeSeparators(m_models.directory()), downloadSizeText(used));

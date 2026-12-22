@@ -123,7 +123,11 @@ Section {
                     sideways: true
                     open: modelRow.downloading
                     anchors.verticalCenter: parent.verticalCenter
-                    ProgressBar { width: 64; value: Math.max(0, DictationStatus.downloadProgress) }
+                    DownloadProgress {
+                        barWidth: 64
+                        value: Math.max(0, DictationStatus.downloadProgress)
+                        onCancelled: ModelChoice.cancelDownload("speech", Models.localModelChoice)
+                    }
                 }
                 MorphText {
                     objectName: "homeSpeechModelState"

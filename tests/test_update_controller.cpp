@@ -730,6 +730,22 @@ private slots:
     }
 #endif
 
+    // The update stays on offer, and a restart asked for with it is off.
+    void aDownloadCanBeCancelled()
+    {
+        UpdateTestContext context;
+        TestManifestUpdater updater(&context.settings);
+        ManifestUpdaterTestAccess::setAvailableVersion(updater, QStringLiteral("0.1.1"), UpdateChannel::Stable);
+        updater.cancelDownload();
+        QCOMPARE(updater.state(), UpdateController::State::Idle);
+        ManifestUpdaterTestAccess::setState(updater, UpdateController::State::Downloading);
+        updater.installAndRestart();
+        updater.cancelDownload();
+        QCOMPARE(updater.state(), UpdateController::State::UpdateAvailable);
+        QCOMPARE(updater.availableVersion(), QStringLiteral("0.1.1"));
+        QCOMPARE(updater.downloadPercent(), 0);
+    }
+
     void restartWaitsWhileBusyAndResumesOnceIdle()
     {
         UpdateTestContext context;

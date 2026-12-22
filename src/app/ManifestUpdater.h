@@ -72,6 +72,7 @@ public slots:
     void checkForUpdates(UpdateChannel channel) override;
     void updateNow() override;
     void installAndRestart() override;
+    void cancelDownload() override;
     void dismissAvailableVersion() override;
 
 protected:
@@ -120,6 +121,7 @@ private:
     void writeDownloadedData();
     void finishDownload(QNetworkReply *reply);
     void clearDownload();
+    void stopTransfer();
     void restartNow();
 
     SettingsStore *m_settings;
