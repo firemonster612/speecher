@@ -107,6 +107,7 @@ Column {
     FontMetrics { id: nameFont; font: nameStyle.font }
     FontMetrics { id: tagFont; font: tagStyle.font }
 
+    SearchLanding { rowIds: group.computerSpeech ? ["localModelBrowser", "speechLocalModel"] : []; target: heading }
     // What This computer's ratings, speeds and fits are measured against.
     Txt {
         objectName: "computerRatedFor"

@@ -548,6 +548,10 @@ Choosing:
 - A row's button offers what its model needs before it can run: Download,
   Sign in, Check sign-in or Set up, and only then Use. Every download shows
   Cancel beside its progress (`DownloadProgress`, or a Notice's button).
+- A Local Model is listed once, as its row on Models. Details in the row's
+  menu opens its facts, pros and cons and speed test under it
+  (`ModelDetails`); This computer's panel has only the hardware, the runner
+  and storage.
 - A model with no job to choose it for (Quick cleanup's, and the two under
   Who's speaking that Meetings runs by itself) is a `DownloadRow`: what it is,
   Download, Cancel, and Delete download, never Use.
@@ -653,7 +657,7 @@ Press, hover, selection:
   shrink.
 - A card that opens is a `Card` whose header has the row wash and a chevron
   that turns over `Theme.base`; its body slides open. Opening never selects
-  it. `SettingRow { clickable }`, `Disclosure` and ModelCard work this way.
+  it. `SettingRow { clickable }` and `Disclosure` work this way.
 - A selection glides to the new item over `Theme.slow` springy. A selected
   card keeps its 1 px border and changes its colour and check.
 - A control that is disabled fades to `Theme.disabledOpacity`, easing. The

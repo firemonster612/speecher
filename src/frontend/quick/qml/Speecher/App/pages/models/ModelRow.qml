@@ -89,6 +89,7 @@ Item {
     // The menu: what else can be done with it here.
     readonly property var menuItems: {
         const items = []
+        if (entry.local) items.push({ id: "details", label: showingDetails ? t.hideDetails : t.details, icon: "info" })
         if (chosen && place > 0) items.push({ id: "remove", label: t.removeBackup, icon: "x" })
         if (!chosen && place > 0 && !tooLarge && !unusable) items.push({ id: "setModel", label: t.useAsModel(groupLabel), icon: "replace" })
         if (place < 0 && need !== "setUp" && !tooLarge && !unusable) items.push({ id: "backup", label: t.addBackup, icon: "plus" })
@@ -102,7 +103,8 @@ Item {
         return items
     }
     function picked(id) {
-        if (id === "remove") ModelChoice.removeBackup(role, service)
+        if (id === "details") showingDetails = !showingDetails
+        else if (id === "remove") ModelChoice.removeBackup(role, service)
         else if (id === "setModel") ModelChoice.setModel(role, service, entry.model)
         else if (id === "backup") ModelChoice.addBackup(role, service, entry.model)
         else if (id === "download") Models.download(entry.download)
@@ -125,6 +127,7 @@ Item {
         else ModelChoice.signInAndUse(role, service, entry.model)
     }
     property bool confirmingDelete: false
+    property bool showingDetails: false
 
     // The ratings, the action and the menu are always on the right. The
     // languages and size sit between them where there is room, and in a narrow
@@ -143,7 +146,7 @@ Item {
 
     // The name column, or the ratings beside it where they are taller.
     readonly property real _summaryHeight: Math.max(body.height, columns.ratings ? ratings.height : 0, actionSlot.height - Theme.space2)
-    readonly property real _contentHeight: _summaryHeight + controls.height
+    readonly property real _contentHeight: _summaryHeight + controls.height + details.height
 
     width: parent ? parent.width : 0
     implicitHeight: _contentHeight + Theme.space3 * 2 + confirm.height
@@ -209,7 +212,7 @@ Item {
             id: detailsSlot
             visible: row.narrow
             width: parent.width
-            height: details.height
+            height: cells.height
         }
         Txt {
             objectName: "modelProblem"
@@ -255,10 +258,22 @@ Item {
         }
     }
 
+    Reveal {
+        id: details
+        x: Theme.rowInset
+        y: controls.y + controls.height
+        width: controls.width
+        open: row.showingDetails
+        Deferred {
+            when: row.showingDetails
+            sourceComponent: ModelDetails { entry: row.entry.local }
+        }
+    }
+
     Item {
         id: ratings
         visible: row.columns.ratings
-        x: details.wideX - Theme.space3 - width
+        x: cells.wideX - Theme.space3 - width
         y: Theme.space3
         width: 164
         height: Math.max(bars.height, 20)
@@ -266,7 +281,7 @@ Item {
                      color: row.action === "inUse" || row.jobs.length > 0 ? Theme.accent : Theme.textSecondary }
     }
     Row {
-        id: details
+        id: cells
         // Where it starts in a wide row, and the ratings end in either.
         readonly property real wideX: row.width - Theme.rowInset - row._wideActionWidth - (row.narrow ? 0 : row.wideDetailsWidth)
         visible: row.hasDetails

@@ -74,16 +74,16 @@ var rows = [
       placeholder: "A key the server accepts",
       keywords: "cli proxy api secret token password" },
 
-    // This computer's panel: the Local Models speech can run, and the
-    // Local Runner cleanup runs on. Which model each job runs is its
+    // This computer: the Local Models speech can run, and the Local
+    // Runner cleanup runs on. Which model each job runs is its
     // order's choice. speechLocalModel is the downloaded models in a Fix
     // sheet.
-    { id: "speechLocalModel", page: "models", view: "speech", panel: "computer", section: "Speech models", kind: "custom",
+    { id: "speechLocalModel", page: "models", view: "speech", section: "Speech models", kind: "custom",
       label: "Speech to text",
       // %1 is the downloaded models' names.
       help: "Downloaded: %1. The order on Models picks the one to use.",
       emptyHelp: "No model is downloaded yet. Download one to dictate on this computer.",
-      actionLabel: "Open This computer", keywords: "local model whisper parakeet offline download this computer" },
+      actionLabel: "Open Models", keywords: "local model whisper parakeet offline download this computer" },
     { id: "localRunner", page: "models", view: "refinement", panel: "computer", section: "Cleanup on this computer", kind: "custom",
       label: "Runner", help: "The app on this computer that runs cleanup models. The order on Models picks the model.",
       placeholder: "Not selected",

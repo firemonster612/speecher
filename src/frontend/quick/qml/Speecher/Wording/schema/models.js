@@ -1,9 +1,9 @@
 .pragma library
 
-// Rows for This computer's panel on Models. The library, the acceleration, the
-// graphics card and the folder are custom: their state comes from Models.
+// Rows for This computer on Models, all but its models in its panel. The
+// acceleration, the graphics card and the folder are custom: their state comes from Models.
 var rows = [
-    { id: "localModelBrowser", page: "models", view: "speech", panel: "computer", section: "Speech models", kind: "custom",
+    { id: "localModelBrowser", page: "models", view: "speech", section: "Speech models", kind: "custom",
       label: "Speech models", help: "Models run on this computer, with no account and no network once downloaded.",
       // A build without transcribe.cpp (SPEECHER_WITH_LOCAL_SPEECH off)
       // has no Local Model service to run them.

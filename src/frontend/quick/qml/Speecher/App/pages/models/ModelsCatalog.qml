@@ -318,6 +318,8 @@ QtObject {
         useAsModel: service => "Use as " + service + "'s model",
         download: "Download",
         deleteDownload: "Delete download",
+        details: "Details",
+        hideDetails: "Hide details",
         downloadSize: bytes => ModelText.size(bytes) + " download.",
         downloaded: bytes => ModelText.size(bytes) + ", on this computer.",
         downloading: fraction => "Downloading, " + Words.percent(fraction),
