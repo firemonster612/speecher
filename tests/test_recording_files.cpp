@@ -28,6 +28,10 @@ QByteArray fileBytes(const QString &path)
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
 
+// AAC pads a file's ends, and ADTS doesn't say by how much. Apple's encoder
+// adds a quarter of a second, whatever the length.
+constexpr qint64 encoderPaddingMs = 300;
+
 struct DecodedAudio {
     qint64 ms = 0;
     int channels = 0;
@@ -145,7 +149,7 @@ private slots:
         QVERIFY(QFile::exists(path));
         const DecodedAudio decoded = decodedAudio(path);
         QCOMPARE(decoded.channels, 2);
-        QVERIFY2(std::abs(decoded.ms - 1000) < 150, qPrintable(QStringLiteral("decoded %1 ms").arg(decoded.ms)));
+        QVERIFY2(std::abs(decoded.ms - 1000) < encoderPaddingMs, qPrintable(QStringLiteral("decoded %1 ms").arg(decoded.ms)));
     }
 
     // The audio can be opened under its own name while the call runs, and what
@@ -202,7 +206,7 @@ private slots:
         QVERIFY(!path.isEmpty());
         QCOMPARE(readableAudioFile(m_dir.path(), QStringLiteral("again")), path);
         const ReadableAudio whole = readableAudio(path);
-        QVERIFY2(std::abs(whole.durationMs() - 2000) < 200, qPrintable(QString::number(whole.durationMs())));
+        QVERIFY2(std::abs(whole.durationMs() - 2000) < encoderPaddingMs, qPrintable(QString::number(whole.durationMs())));
         QCOMPARE(whole.bytes, QFileInfo(path).size());
         {
             QFile file(path);
@@ -221,7 +225,7 @@ private slots:
         QCOMPARE(finished(after), path);
         const DecodedAudio decoded = decodedAudio(path);
         QCOMPARE(decoded.channels, 2);
-        QVERIFY2(std::abs(decoded.ms - 6000) < 300, qPrintable(QStringLiteral("decoded %1 ms").arg(decoded.ms)));
+        QVERIFY2(std::abs(decoded.ms - 6000) < encoderPaddingMs, qPrintable(QStringLiteral("decoded %1 ms").arg(decoded.ms)));
     }
 
     // Audio that can't take its name says so, rather than a path with no
