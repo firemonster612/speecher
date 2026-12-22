@@ -132,7 +132,8 @@ struct HistoryQuery {
     bool operator==(const HistoryQuery &) const = default;
 };
 
-// One line of a Recording: when its text was finalised, from the start, who
+// One line of a Recording: when its text was finalised, from the start, or after
+// the second pass when they began to say it, who
 // said it (me, them) and what.
 struct HistoryLine {
     qint64 atMs = 0;

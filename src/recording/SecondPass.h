@@ -34,6 +34,8 @@ struct HeardPart {
     // Who on the call, where the speakers were told apart.
     std::optional<int> speaker{};
     QString text{};
+    // Heard by itself as the words around it skipped it, which it is once.
+    bool again = false;
 };
 
 // Finds where speech begins and ends in audio, as a recording does while it

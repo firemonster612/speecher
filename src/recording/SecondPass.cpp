@@ -210,9 +210,9 @@ QList<HistoryLine> secondPassLines(const QList<HistoryLine> &live, QList<HeardPa
         if (last && last->speaker == name && part.startMs - last->endMs < kSameLineGapMs
             && part.endMs - last->startMs <= kLongestLineMs) {
             last->text += QLatin1Char(' ') + part.text;
-            last->atMs = last->endMs = part.endMs;
+            last->endMs = part.endMs;
         } else {
-            lines.append({part.endMs, name, part.text, part.startMs, part.endMs});
+            lines.append({part.startMs, name, part.text, part.startMs, part.endMs});
         }
     }
     std::ranges::stable_sort(lines, {}, &HistoryLine::atMs);
@@ -240,14 +240,14 @@ QList<HeardPart> partsByWord(const HeardPart &utterance, const QString &text, co
         return before;
     };
     // What was said from one time to another, if no word of it was written.
-    const auto skipped = [&turns](qint64 startMs, qint64 endMs) {
+    const auto skipped = [&](qint64 startMs, qint64 endMs) {
         std::optional<HeardPart> part;
-        for (const SpeakerTurn &turn : turns) {
+        for (const SpeakerTurn &turn : utterance.again ? QList<SpeakerTurn>() : turns) {
             const qint64 from = std::max(startMs, turn.startMs);
             const qint64 to = std::min(endMs, turn.endMs);
             if (to - from >= kSkippedMs) {
-                part = part ? HeardPart{.startMs = std::min(part->startMs, from), .endMs = std::max(part->endMs, to)}
-                            : HeardPart{.startMs = from, .endMs = to, .speaker = turn.speaker};
+                part = part ? HeardPart{.startMs = std::min(part->startMs, from), .endMs = std::max(part->endMs, to), .again = true}
+                            : HeardPart{.startMs = from, .endMs = to, .speaker = turn.speaker, .again = true};
             }
         }
         return part;
@@ -509,7 +509,10 @@ void SecondPass::setWaiting(bool waiting)
 
 double SecondPass::progress() const
 {
-    return m_parts.isEmpty() ? 0 : double(m_next) / double(m_parts.size());
+    if (m_parts.isEmpty()) {
+        return 0;
+    }
+    return m_next == m_parts.size() ? 1 : double(m_parts.at(m_next).startMs) / double(std::max<qint64>(1, m_parts.last().endMs));
 }
 
 void SecondPass::fail(const QString &message)

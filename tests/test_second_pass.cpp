@@ -182,10 +182,10 @@ private slots:
         QCOMPARE(secondPassLines({{4000, QStringLiteral("Priya"), QStringLiteral("hi"), 3000, 4000},
                                   {9900, QStringLiteral("Someone"), QStringLiteral("bye"), 9000, 9900}},
                                  heard),
-                 (QList<HistoryLine>{{1000, QStringLiteral("Speaker 1"), QStringLiteral("Hello."), 0, 1000},
-                                     {4000, QStringLiteral("Priya"), QStringLiteral("Hi."), 3000, 4000},
-                                     {6100, QStringLiteral("Someone"), QStringLiteral("Mm."), 6000, 6100},
-                                     {9900, QStringLiteral("Speaker 2"), QStringLiteral("Bye."), 9000, 9900}}));
+                 (QList<HistoryLine>{{0, QStringLiteral("Speaker 1"), QStringLiteral("Hello."), 0, 1000},
+                                     {3000, QStringLiteral("Priya"), QStringLiteral("Hi."), 3000, 4000},
+                                     {6000, QStringLiteral("Someone"), QStringLiteral("Mm."), 6000, 6100},
+                                     {9000, QStringLiteral("Speaker 2"), QStringLiteral("Bye."), 9000, 9900}}));
     }
 
     // A quick reply in the middle of someone's sentence is whoever's said it,
@@ -206,6 +206,8 @@ private slots:
                                                        parts + QList<HeardPart>{{.startMs = 5000, .endMs = 6000, .speaker = 2,
                                                                                  .text = QStringLiteral("Hi.")}})) {
             said << QStringLiteral("%1-%2 %3: %4").arg(line.startMs).arg(line.endMs).arg(line.speaker, line.text);
+            // Its time is when they began to say it.
+            QCOMPARE(line.atMs, line.startMs);
         }
         QCOMPARE(said, QStringList({QStringLiteral("900-2300 Priya: So we ship on Monday,"),
                                     QStringLiteral("2480-2700 Tom: yeah."), QStringLiteral("2900-4000 Priya: And then we rest."),
@@ -238,9 +240,9 @@ private slots:
              line(QStringLiteral("me"), QStringLiteral("I would start Monday"), 6000, 10000)}, heard);
         QCOMPARE(lines.size(), 3);
         QCOMPARE(lines.at(0).speaker, after);
-        QCOMPARE(lines.at(1).text, QStringLiteral("Mm-hm."));
-        QCOMPARE(lines.at(1).speaker, after);
-        QCOMPARE(lines.at(2).speaker, QStringLiteral("me"));
+        QCOMPARE(lines.at(1).speaker, QStringLiteral("me"));
+        QCOMPARE(lines.at(2).text, QStringLiteral("Mm-hm."));
+        QCOMPARE(lines.at(2).speaker, after);
     }
 
     // The audio file goes to the model a stretch at a time, each from the side
@@ -304,7 +306,8 @@ private slots:
         }
         QCOMPARE(said, QStringList({QStringLiteral("0: Mine."), QStringLiteral("1: Ready?"), QStringLiteral("2: Yes.")}));
 
-        // One that skips what the second person said is asked for that alone.
+        // One that skips what the second person said is asked for that alone,
+        // once, though it answers with a word it hears just before.
         registry.registerSpeechProvider({kCodex, QStringLiteral("Codex")}, [](QObject *parent) {
             auto *skips = new FakeSpeechTranscriber(parent);
             skips->providerId = kCodex;
@@ -316,7 +319,9 @@ private slots:
             skips->onFinishInput = [skips] {
                 const qsizetype ms = skips->audioChunks.join().size() * 1000 / kSpeechBytesPerSecond;
                 const QString text = ms < 2000 ? QStringLiteral("Mine.") : ms < 4000 ? QStringLiteral("Yes.") : QStringLiteral("Ready?");
-                emit skips->attemptSegments(skips->currentAttemptId, {{300, ms < 2000 ? 1300 : 2000, text}});
+                emit skips->attemptSegments(skips->currentAttemptId,
+                                            {ms < 2000 ? TranscriptSegment{300, 1300, text}
+                                                 : ms < 4000 ? TranscriptSegment{0, 250, text} : TranscriptSegment{300, 2000, text}});
                 skips->emitFinalText(text);
             };
             return skips;
@@ -429,7 +434,7 @@ private slots:
         if (edited) {
             QCOMPARE(readFile(path), before + QStringLiteral("\n[00:00:03] Priya: and a hat"));
         } else {
-            QCOMPARE(readFile(path), QStringLiteral("[00:00:02] Priya: 8 for 1600 ms"));
+            QCOMPARE(readFile(path), QStringLiteral("[00:00:00] Priya: 8 for 1600 ms"));
             QCOMPARE(history.lines(id).first().speaker, QStringLiteral("Priya"));
             QVERIFY(history.syncRecordingFile(id));
             QCOMPARE(history.lines(id).first().startMs, 990);
