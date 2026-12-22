@@ -2,6 +2,9 @@
 
 #include "Bfp16.h"
 
+// npu_utils.hpp uses it and leaves it out, which MSVC refuses.
+#include <array>
+
 #include "npu_utils/npu_utils.hpp"
 
 #include "bfp16_gemm/host/seq_gen.hpp"

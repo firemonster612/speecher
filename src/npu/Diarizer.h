@@ -114,6 +114,16 @@ public:
     }
 
 private:
+    // Of count numbers, a multiple of 16, which part gives 16 at a time. Written
+    // out because MSVC ignores omp simd's reductions.
+    template<typename Part>
+    static float sum(int count, Part part)
+    {
+        __m512 total = _mm512_setzero_ps();
+        for (int i = 0; i < count; i += 16) total = _mm512_add_ps(total, part(i));
+        return _mm512_reduce_add_ps(total);
+    }
+
     struct Norm {
         Norm(const Tensors &tensors, const std::string &name)
             : weight(tensors(name + ".weight", kWidth))
@@ -126,13 +136,11 @@ private:
             for (int row = 0; row < rows; ++row) {
                 const float *x = in + size_t(row) * kWidth;
                 float *y = out + size_t(row) * kWidth;
-                float sum = 0;
-#pragma omp simd reduction(+ : sum)
-                for (int i = 0; i < kWidth; ++i) sum += x[i];
-                const float mean = sum / kWidth;
-                float squares = 0;
-#pragma omp simd reduction(+ : squares)
-                for (int i = 0; i < kWidth; ++i) squares += (x[i] - mean) * (x[i] - mean);
+                const float mean = sum(kWidth, [x](int i) { return _mm512_loadu_ps(x + i); }) / kWidth;
+                const float squares = sum(kWidth, [x, mean](int i) {
+                    const __m512 off = _mm512_sub_ps(_mm512_loadu_ps(x + i), _mm512_set1_ps(mean));
+                    return _mm512_mul_ps(off, off);
+                });
                 const float scale = 1.0f / std::sqrt(squares / kWidth + 1e-5f);
 #pragma omp simd
                 for (int i = 0; i < kWidth; ++i) y[i] = (x[i] - mean) * scale * weight[size_t(i)] + bias[size_t(i)];
@@ -159,10 +167,7 @@ private:
 
     static float dot(const float *a, const float *b, int count)
     {
-        float sum = 0;
-#pragma omp simd reduction(+ : sum)
-        for (int i = 0; i < count; ++i) sum += a[i] * b[i];
-        return sum;
+        return sum(count, [a, b](int i) { return _mm512_mul_ps(_mm512_loadu_ps(a + i), _mm512_loadu_ps(b + i)); });
     }
 
     static void multiply(const float *weight, const float *bias, int in, int out, const float *x, int rows, float *y)
