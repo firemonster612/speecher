@@ -212,6 +212,7 @@ if(APPLE)
   )
   target_link_libraries(speecher_platform PUBLIC
     "-framework AppKit"
+    "-framework IOKit"
     "-framework Carbon"
     "-framework ApplicationServices"
     "-framework CoreAudio"
