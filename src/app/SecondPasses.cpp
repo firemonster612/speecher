@@ -77,15 +77,32 @@ void SecondPasses::followHistory()
         m_cleanup.reset();
         emit progressChanged();
     }
-    if (const std::optional<HistoryEntry> next = m_history.entry(m_history.waitingSecondPass())) {
-        m_current = next->id;
-        m_asked = next->secondPass;
+    for (const qint64 id : m_history.waitingSecondPasses()) {
+        const HistorySecondPass pass = m_history.entry(id).value_or(HistoryEntry{}).secondPass;
+        if (!canGoOn(pass)) {
+            continue;
+        }
+        m_current = id;
+        m_asked = pass;
         if (m_asked.cleaning) {
             cleanUp();
-            return;
+        } else {
+            listenThen([this] { run(); });
         }
-        listenThen([this] { run(); });
+        return;
     }
+}
+
+bool SecondPasses::canGoOn(const HistorySecondPass &pass) const
+{
+    if (pass.cleaning) {
+        return true;
+    }
+    const AppSettings plan = planSecondPass(m_settings.dictationSnapshot(), pass.onThisComputer);
+    const LocalModel *model = plan.speech.services.order.value(0) == providerKey(ProviderId::Local)
+        ? findLocalModel(localModelId(plan.speech))
+        : nullptr;
+    return !model || m_localModels.isDownloaded(*model);
 }
 
 void SecondPasses::listenThen(std::function<void()> next)
@@ -101,13 +118,6 @@ void SecondPasses::run()
 {
     const HistoryEntry entry = m_history.entry(m_current).value_or(HistoryEntry{});
     const AppSettings plan = planSecondPass(m_settings.dictationSnapshot(), entry.secondPass.onThisComputer);
-    if (plan.speech.services.order.value(0) == providerKey(ProviderId::Local)) {
-        const LocalModel *model = findLocalModel(localModelId(plan.speech));
-        if (model && !m_localModels.isDownloaded(*model)) {
-            m_current = 0;
-            return;
-        }
-    }
     if (plan.speech.services.order.isEmpty() || entry.audioPath.isEmpty()) {
         endWords();
         return;

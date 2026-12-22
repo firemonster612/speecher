@@ -625,11 +625,11 @@ private slots:
         };
         const qint64 older = closedDuring(QStringLiteral("older"));
         const qint64 newest = closedDuring(QStringLiteral("newest"));
-        QCOMPARE(store.waitingSecondPass(), 0);
+        QCOMPARE(store.waitingSecondPasses(), QList<qint64>());
 
         store.finishUnfinishedRecordings();
 
-        QCOMPARE(store.waitingSecondPass(), older);
+        QCOMPARE(store.waitingSecondPasses(), QList<qint64>{older});
         const HistoryEntry closed = *store.entry(newest);
         QCOMPARE(closed.secondPass, (HistorySecondPass{.state = HistorySecondPass::State::Interrupted}));
         QVERIFY(closed.room);

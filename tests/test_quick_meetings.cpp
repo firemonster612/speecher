@@ -340,6 +340,10 @@ private slots:
         QVERIFY(names->giveLine(id, {{QStringLiteral("atMs"), 1000}, {QStringLiteral("speaker"), QStringLiteral("Someone")},
                                      {QStringLiteral("text"), QStringLiteral("Yes.")}}, QStringLiteral(" Ada: PM ")));
         QCOMPARE(history.lines(id).last().speaker, QStringLiteral("Ada PM"));
+        // A name of nothing changes nothing.
+        QVERIFY(names->giveLine(id, {{QStringLiteral("atMs"), 1000}, {QStringLiteral("speaker"), QStringLiteral("Ada PM")},
+                                     {QStringLiteral("text"), QStringLiteral("Yes.")}}, QStringLiteral(":")));
+        QCOMPARE(history.lines(id).last().speaker, QStringLiteral("Ada PM"));
         history.remove(id);
     }
 

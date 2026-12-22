@@ -499,9 +499,13 @@ bool QuickHistory::renameSpeaker(qint64 id, const QString &from, const QString &
 
 bool QuickHistory::giveLine(qint64 id, const QVariantMap &line, const QString &name)
 {
+    const QString to = speakerNameFit(name);
+    if (to.isEmpty()) {
+        return true;
+    }
     const HistoryLine said{line.value(QStringLiteral("atMs")).toLongLong(), line.value(QStringLiteral("speaker")).toString(),
                            line.value(QStringLiteral("text")).toString()};
-    const bool given = m_controller->history()->renameSpeaker(id, said.speaker, speakerNameFit(name), said);
+    const bool given = m_controller->history()->renameSpeaker(id, said.speaker, to, said);
     m_controller->voices()->linesChanged(id);
     return given;
 }

@@ -404,8 +404,9 @@ bool HistoryStore::setSecondPass(qint64 id, const HistorySecondPass &pass)
     return true;
 }
 
-qint64 HistoryStore::waitingSecondPass() const
+QList<qint64> HistoryStore::waitingSecondPasses() const
 {
+    QList<qint64> waiting;
     QSqlQuery select(QSqlDatabase::database(m_connection));
     if (m_index
         && select.exec(QStringLiteral("SELECT id, second_pass FROM entries"
@@ -414,11 +415,11 @@ qint64 HistoryStore::waitingSecondPass() const
         while (select.next()) {
             if (secondPassFromJson(QJsonDocument::fromJson(select.value(1).toString().toUtf8()).object()).state
                 == HistorySecondPass::State::Waiting) {
-                return select.value(0).toLongLong();
+                waiting.append(select.value(0).toLongLong());
             }
         }
     }
-    return 0;
+    return waiting;
 }
 
 bool HistoryStore::replaceRecording(qint64 id, const QList<HistoryLine> &lines)

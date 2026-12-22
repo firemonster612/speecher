@@ -13,11 +13,12 @@ Reveal {
     id: card
 
     property real entryId: 0
-    // { state, problem, cleaning } as an entry has it.
+    // { state, problem, onThisComputer, cleaning } as an entry has it.
     property var pass: ({})
 
-    readonly property string model: MeetingModels.nameOf(MeetingModels.after)
-    readonly property string missing: MeetingModels.missing(MeetingModels.after)
+    readonly property var choice: pass.onThisComputer ? MeetingModels.afterHere : MeetingModels.after
+    readonly property string model: MeetingModels.nameOf(choice)
+    readonly property string missing: MeetingModels.missing(choice)
     readonly property var downloading: Models.downloads[missing]
     readonly property bool failed: pass.state === "failed"
     readonly property bool cleaning: !!pass.cleaning
@@ -45,7 +46,7 @@ Reveal {
                 onClicked: History.keepWords(card.entryId)
             }
             Button {
-                visible: card.failed && !card.cleaning && MeetingModels.sentTo(MeetingModels.after) !== ""
+                visible: card.failed && !card.cleaning && MeetingModels.sentTo(card.choice) !== ""
                 text: M.text.useThisComputer
                 size: "small"
                 onClicked: History.goOverAgain(card.entryId, true)

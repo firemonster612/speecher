@@ -224,6 +224,7 @@ QVariantMap QuickRecording::plan() const
         {QStringLiteral("model"), during.model},
         {QStringLiteral("secondService"), after ? after->service : QString()},
         {QStringLiteral("secondModel"), after ? after->model : QString()},
+        {QStringLiteral("secondModelHere"), localModelId(planSecondPass(settings, true).speech)},
         {QStringLiteral("sources"),
          recording.systemAudio && canRecordCallAudio() ? QStringLiteral("both") : QStringLiteral("mic")},
         {QStringLiteral("profile"), recordingWritingProfile(settings)},

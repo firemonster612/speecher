@@ -189,23 +189,43 @@ private slots:
     }
 
     // What the pass hears nothing in keeps the words from the call, unless
-    // they are too short to be more than a sound.
+    // they are too short to be more than a sound. A live line goes on for the
+    // pause that ended it, and the pass's parts don't.
+    void whatThePassHearsNothingInStays_data()
+    {
+        QTest::addColumn<QList<HistoryLine>>("live");
+        QTest::addColumn<QList<HeardPart>>("heard");
+        QTest::addColumn<QStringList>("said");
+        const QString priya = QStringLiteral("Priya");
+        const QString me = QStringLiteral("me");
+        const HistoryLine asked = line(priya, QStringLiteral("shall we meet"), 0, 2800);
+        const HeardPart meet{.startMs = 0, .endMs = 2000, .speaker = 1, .text = QStringLiteral("Shall we meet?")};
+        const QString met = QStringLiteral("Priya: Shall we meet?");
+        QTest::newRow("their words") << QList<HistoryLine>{asked, line(priya, QStringLiteral("yeah Thursday works"), 5000, 7300)}
+                                     << QList<HeardPart>{meet, {.startMs = 5000, .endMs = 6500, .speaker = 1}}
+                                     << QStringList{met, QStringLiteral("Priya: yeah Thursday works")};
+        QTest::newRow("my words under theirs")
+            << QList<HistoryLine>{line(priya, QStringLiteral("shall we meet"), 0, 5800), line(me, QStringLiteral("no wait a moment"), 1000, 3000)}
+            << QList<HeardPart>{{.startMs = 0, .endMs = 5000, .speaker = 1, .text = QStringLiteral("Shall we meet?")},
+                                {.mine = true, .startMs = 1000, .endMs = 1700}}
+            << QStringList{met, QStringLiteral("me: no wait a moment")};
+        QTest::newRow("a short reply, written") << QList<HistoryLine>{asked, line(me, QStringLiteral("yes"), 2600, 4600)}
+                                                << QList<HeardPart>{meet, {.mine = true, .startMs = 2600, .endMs = 3100, .text = QStringLiteral("Yes.")}}
+                                                << QStringList{met, QStringLiteral("me: Yes.")};
+        QTest::newRow("a sound") << QList<HistoryLine>{asked, line(priya, QStringLiteral("um"), 9000, 10100)}
+                                 << QList<HeardPart>{meet, {.startMs = 9000, .endMs = 9300, .speaker = 1}} << QStringList{met};
+        QTest::newRow("the only other person's") << QList<HistoryLine>{asked, line(QStringLiteral("Speaker 2"), QStringLiteral("yeah Thursday works"), 5000, 7300)}
+                                                 << QList<HeardPart>{meet} << QStringList{met, QStringLiteral("Priya: yeah Thursday works")};
+    }
     void whatThePassHearsNothingInStays()
     {
-        const QList<HistoryLine> live{line(QStringLiteral("Priya"), QStringLiteral("shall we meet"), 0, 2000),
-                                      line(QStringLiteral("Priya"), QStringLiteral("yeah Thursday works"), 5000, 6500),
-                                      line(QStringLiteral("me"), QStringLiteral("so Thursday then"), 5200, 7000),
-                                      line(QStringLiteral("Priya"), QStringLiteral("um"), 9000, 9300)};
-        const QList<HeardPart> heard{{.startMs = 0, .endMs = 2000, .speaker = 1, .text = QStringLiteral("Shall we meet?")},
-                                     {.startMs = 5000, .endMs = 6500, .speaker = 1},
-                                     {.mine = true, .startMs = 5200, .endMs = 7000, .text = QStringLiteral("So, Thursday then.")},
-                                     {.startMs = 9000, .endMs = 9300, .speaker = 1}};
-        QStringList said;
+        QFETCH(QList<HistoryLine>, live);
+        QFETCH(QList<HeardPart>, heard);
+        QStringList written;
         for (const HistoryLine &line : secondPassLines(live, heard)) {
-            said << line.speaker + QStringLiteral(": ") + line.text;
+            written << line.speaker + QStringLiteral(": ") + line.text;
         }
-        QCOMPARE(said, QStringList({QStringLiteral("Priya: Shall we meet?"), QStringLiteral("Priya: yeah Thursday works"),
-                                    QStringLiteral("me: So, Thursday then.")}));
+        QTEST(written, "said");
     }
 
     // A quick reply in the middle of someone's sentence is whoever's said it,
@@ -407,6 +427,8 @@ private slots:
         silent->setWaiting(true);
         silent->start();
         QTRY_COMPARE_WITH_TIMEOUT(silentFinished.count(), 1, 5000);
+        silent->setWaiting(false);
+        QCOMPARE(silentFinished.count(), 1);
 
         const auto spoken = pass(QStringLiteral("spoken.wav"), {{1, 1000, 2000}});
         QSignalSpy spokenFinished(spoken.get(), &SecondPass::finished);
@@ -423,7 +445,8 @@ private slots:
         QCOMPARE(spokenFinished.first().first().value<QList<HeardPart>>().size(), 1);
     }
 
-    // One that waits for a model goes on with another the person chooses.
+    // One that waits for a model goes on with another the person chooses, and
+    // keeps nobody waiting behind it.
     void aWaitingPassFollowsTheChoiceOfModel()
     {
         const QTemporaryDir folder;
@@ -437,19 +460,31 @@ private slots:
         registerListener(*controller.providerRegistry());
         controller.providerRegistry()->registerSpeakerTracker({});
         HistoryStore &history = *controller.history();
-        HistoryEntry entry;
-        entry.kind = HistoryKind::Recording;
-        entry.startedAt = QDateTime::currentDateTime();
-        entry.kept = HistoryKeep::Text;
-        const qint64 id = history.add(entry);
-        history.appendLine(id, line(QStringLiteral("Priya"), QStringLiteral("uses a coat"), 1000, 2000));
-        QVERIFY(history.finishRecording(id, QDateTime::currentDateTime(), 4000, {}, audio));
-        QVERIFY(history.setSecondPass(id, {.state = HistorySecondPass::State::Waiting}));
+        const auto finished = [&](const HistorySecondPass &pass) {
+            HistoryEntry entry;
+            entry.kind = HistoryKind::Recording;
+            entry.startedAt = QDateTime::currentDateTime();
+            entry.kept = HistoryKeep::Text;
+            const qint64 id = history.add(entry);
+            history.appendLine(id, line(QStringLiteral("Priya"), QStringLiteral("uses a coat"), 1000, 2000));
+            history.finishRecording(id, QDateTime::currentDateTime(), 4000, {}, audio);
+            history.setSecondPass(id, pass);
+            return id;
+        };
+        const auto state = [&](qint64 id) { return history.entry(id)->secondPass.state; };
+        const qint64 first = finished({.state = HistorySecondPass::State::Waiting});
         QTest::qWait(200);
-        QCOMPARE(history.entry(id)->secondPass.state, HistorySecondPass::State::Waiting);
+        QCOMPARE(state(first), HistorySecondPass::State::Waiting);
         choose({kCodex});
-        QTRY_COMPARE_WITH_TIMEOUT(history.entry(id)->secondPass.state, HistorySecondPass::State::None, 5000);
-        history.remove(id);
+        QTRY_COMPARE_WITH_TIMEOUT(state(first), HistorySecondPass::State::None, 5000);
+
+        const qint64 here = finished({.state = HistorySecondPass::State::Waiting, .onThisComputer = true});
+        const qint64 later = finished({.state = HistorySecondPass::State::Waiting});
+        QTRY_COMPARE_WITH_TIMEOUT(state(later), HistorySecondPass::State::None, 5000);
+        QCOMPARE(state(here), HistorySecondPass::State::Waiting);
+        for (const qint64 id : {first, here, later}) {
+            history.remove(id);
+        }
     }
 
     // A finished meeting that waits is gone over: its file and History get the

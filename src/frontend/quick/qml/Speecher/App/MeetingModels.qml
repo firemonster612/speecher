@@ -13,6 +13,8 @@ QtObject {
 
     readonly property var during: ({ service: Recording.plan.service || "", model: Recording.plan.model || "" })
     readonly property var after: ({ service: Recording.plan.secondService || "", model: Recording.plan.secondModel || "" })
+    // What goes over a meeting the person had go on this computer.
+    readonly property var afterHere: ({ service: "local", model: Recording.plan.secondModelHere || "" })
 
     readonly property var t: ({
         dictation: "Dictation",

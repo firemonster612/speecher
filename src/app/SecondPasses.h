@@ -50,6 +50,9 @@ private:
     void followHistory();
     // Listens to m_current's voices, then goes on with it, unless it ended.
     void listenThen(std::function<void()> next);
+    // Whether what it needs is here: one that waits for a model keeps no other
+    // waiting.
+    bool canGoOn(const HistorySecondPass &pass) const;
     void run();
     void cleanUp();
     void end(const HistorySecondPass &left);

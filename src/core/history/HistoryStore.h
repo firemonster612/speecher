@@ -103,7 +103,7 @@ public:
     // audio kept only for it along; an edit to the file ends it.
     bool setSecondPass(qint64 id, const HistorySecondPass &pass);
     // The oldest Recording whose second pass waits, 0 for none.
-    qint64 waitingSecondPass() const;
+    QList<qint64> waitingSecondPasses() const;
     // Gives a finished Recording other lines, here and in its file, unless the
     // person changed the file. False when they did, or the file refused it.
     bool replaceRecording(qint64 id, const QList<HistoryLine> &lines);

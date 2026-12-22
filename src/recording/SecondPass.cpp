@@ -210,17 +210,28 @@ QList<HistoryLine> secondPassLines(const QList<HistoryLine> &live, QList<HeardPa
             lines.append({part.startMs, name, part.text, part.startMs, part.endMs});
         }
     }
-    // What the pass heard nothing in stays as the call has it.
+    // What the pass heard nothing in stays as the call has it, less the pause
+    // that ended it.
     for (HistoryLine line : live) {
-        const bool mine = saidIntoMicrophone(line);
-        const bool written = std::ranges::any_of(heard, [&](const HeardPart &part) {
-            return part.mine == mine && !part.text.isEmpty() && overlapMs(line, part) > 0;
-        });
-        if (line.startMs < 0 || line.endMs - line.startMs < kSkippedMs || written) {
+        line.endMs -= kUtterancePauseMs;
+        if (line.startMs < 0 || line.endMs - line.startMs < kSkippedMs) {
             continue;
         }
-        if (line.speaker == them && !speakers.empty()) {
-            line.speaker = speakers.size() == 1 ? nameOf(*speakers.begin()) : unsure;
+        const auto overlaps = [&](const HeardPart &part) { return overlapMs(line, part) > 0; };
+        // A line of mine the microphone heard nothing of is a voice the person
+        // said is them.
+        const bool mine = line.speaker == me
+            && std::ranges::any_of(heard, [&](const HeardPart &part) { return part.mine && overlaps(part); });
+        if (std::ranges::any_of(heard, [&](const HeardPart &part) {
+                return part.mine == mine && !part.text.isEmpty() && overlaps(part);
+            })) {
+            continue;
+        }
+        const bool nameless = line.speaker == them || line.speaker == unsure || recordingSpeakerNumber(line.speaker) > 0;
+        if (nameless && speakers.size() == 1) {
+            line.speaker = nameOf(*speakers.begin());
+        } else if (line.speaker == them && !speakers.empty()) {
+            line.speaker = unsure;
         }
         line.atMs = line.startMs;
         lines.append(line);
@@ -485,6 +496,7 @@ void SecondPass::writeNext()
         return;
     }
     if (m_next == m_parts.size()) {
+        m_cut = false;
         m_file->disconnect(this);
         std::ranges::stable_sort(m_parts, {}, &HeardPart::startMs);
         emit finished(m_parts);
