@@ -1,5 +1,6 @@
 #include "providers/AudioPieces.h"
 
+#include <QList>
 #include <QtEndian>
 
 #include <algorithm>
@@ -10,6 +11,9 @@ namespace {
 
 // Speech this short isn't cut further.
 constexpr qsizetype kShortestCutBytes = qsizetype(8) * kSpeechBytesPerSecond;
+// Nor is speech this short tried again without its start: from a second of
+// noise, Parakeet makes up a word.
+constexpr qsizetype kShortestRetryBytes = qsizetype(2) * kSpeechBytesPerSecond;
 // Quieter than this, the loudest 100 ms is no speech.
 constexpr float kSpeechRms = 0.01f;
 
@@ -68,6 +72,29 @@ std::optional<qsizetype> cutOfUnheardSpeech(QByteArrayView pcm)
         }
     }
     return loudest < kSpeechRms ? std::nullopt : std::optional(cut);
+}
+
+std::optional<qsizetype> startPastFirstPause(QByteArrayView pcm)
+{
+    if (pcm.size() < kShortestRetryBytes) {
+        return std::nullopt;
+    }
+    QList<float> levels;
+    for (qsizetype at = 0; at + kSpeechChunkBytes <= pcm.size(); at += kSpeechChunkBytes) {
+        levels.append(rmsOf(pcm.sliced(at, kSpeechChunkBytes)));
+    }
+    const float loudest = std::ranges::max(levels);
+    if (loudest < kSpeechRms) {
+        return std::nullopt;
+    }
+    const auto isQuiet = [&](float level) { return level <= loudest * kQuietShareOfLoudest; };
+    const auto spoken = std::find_if_not(levels.cbegin(), levels.cend(), isQuiet);
+    const auto pause = std::search_n(spoken, levels.cend(), 2, true, [&](float level, bool) { return isQuiet(level); });
+    if (pause - levels.cbegin() >= levels.size() / 2) {
+        return std::nullopt;
+    }
+    // The pause's last 100 ms stays in front of the speech.
+    return (std::find_if_not(pause, levels.cend(), isQuiet) - levels.cbegin() - 1) * kSpeechChunkBytes;
 }
 
 } // namespace speecher

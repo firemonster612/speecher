@@ -584,6 +584,34 @@ private slots:
         QVERIFY(!cutOfUnheardSpeech(QByteArray(20 * kSpeechBytesPerSecond, 0)));
     }
 
+    // A scrap of someone else's voice can leave a model hearing nothing of the
+    // short sentence after it.
+    void aShortSentenceIsTriedWithoutTheScrapInFront()
+    {
+        QTemporaryDir dir;
+        LocalModelStore store(dir.path(), QUrl());
+        QVERIFY(fakeDownload(store, QStringLiteral("moonshine-small")));
+        FakeModelCounts counts;
+        LocalSpeechTranscriber transcriber(store, fakeWorker(counts, false));
+        QSignalSpy finals(&transcriber, &SpeechTranscriber::finalTranscript);
+        QSignalSpy completed(&transcriber, &SpeechTranscriber::attemptCompleted);
+        transcriber.startAttempt(1, settingsFor(QStringLiteral("moonshine-small")), {.cutIntoUtterances = true});
+        transcriber.beginUtterance(1);
+        QStringList words;
+        for (int chunk = 0; chunk < 40; ++chunk) {
+            const qint16 word = chunk < 2 ? kOtherVoice : qint16(1000 + chunk);
+            const bool pause = chunk >= 2 && chunk < 7;
+            transcriber.sendAudio(1, pause ? quiet() : voiced(word));
+            if (chunk >= 7) {
+                words << QStringLiteral("w%1").arg(word);
+            }
+        }
+        transcriber.finishInput(1);
+        QVERIFY(completed.wait(10000));
+        QCOMPARE(texts(finals), QStringList{words.join(QLatin1Char(' '))});
+        QVERIFY(!startPastFirstPause(QByteArray(4 * kSpeechBytesPerSecond, 0)));
+    }
+
     // A recording's two sides load the model once, with a session each, and a
     // dictation with another model runs beside them on its own.
     void transcribersShareAModelAndRunBesideAnother()

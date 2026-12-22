@@ -362,7 +362,8 @@ std::optional<QString> LocalTranscriberWork::transcribeInPieces(const QByteArray
 
 // The piece that starts at start. Parakeet v3 may hear nothing at all in a
 // piece with two people's voices, so speech that comes back empty is cut in
-// two and each part tried.
+// two and each part tried. A short piece is tried without what comes before its
+// first pause.
 std::optional<QString> LocalTranscriberWork::transcribePiece(const QByteArray &piece, qsizetype start,
                                                              QList<TranscriptSegment> *segmentsOut, QString *error)
 {
@@ -371,12 +372,15 @@ std::optional<QString> LocalTranscriberWork::transcribePiece(const QByteArray &p
     const std::optional<QString> text = segmentsOut
         ? session.transcribeTimed(piece, m_attempt.spokenLanguage, &timed, error)
         : session.transcribe(piece, m_attempt.spokenLanguage, error);
-    const std::optional<qsizetype> cut = text && text->isEmpty() ? cutOfUnheardSpeech(piece) : std::nullopt;
-    if (cut) {
+    const bool unheard = text && text->isEmpty();
+    if (const std::optional<qsizetype> cut = unheard ? cutOfUnheardSpeech(piece) : std::nullopt) {
         const std::optional<QString> before = transcribePiece(piece.first(*cut), start, segmentsOut, error);
         const std::optional<QString> after =
             before ? transcribePiece(piece.sliced(*cut), start + *cut, segmentsOut, error) : std::nullopt;
         return after ? std::optional(joinPieceTexts(*before, *after)) : std::nullopt;
+    }
+    if (const std::optional<qsizetype> from = unheard ? startPastFirstPause(piece) : std::nullopt) {
+        return transcribePiece(piece.sliced(*from), start + *from, segmentsOut, error);
     }
     const qint64 startMs = start * 1000 / kSpeechBytesPerSecond;
     for (TranscriptSegment &segment : timed) {

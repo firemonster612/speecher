@@ -48,4 +48,9 @@ private:
 // be speech.
 std::optional<qsizetype> cutOfUnheardSpeech(QByteArrayView pcm);
 
+// Where speech goes on after the first pause in its first half, past a scrap of
+// someone else's voice. Nothing without such a pause, or for audio too short or
+// too quiet.
+std::optional<qsizetype> startPastFirstPause(QByteArrayView pcm);
+
 } // namespace speecher
