@@ -11,6 +11,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <vector>
 
 namespace speecher {
 
@@ -77,8 +78,9 @@ public:
         virtual std::optional<QString> finalize(QString *error) = 0;
     };
 
-    // transcribe.cpp's.
-    static std::unique_ptr<LocalSpeechEngine> create();
+    // The one that runs modelPath: transcribe.cpp's, or the NPU's for a file
+    // made for it.
+    static std::unique_ptr<LocalSpeechEngine> createFor(const QString &modelPath);
     virtual ~LocalSpeechEngine() = default;
 
     // Who has spoken in a run of audio so far.
@@ -122,6 +124,9 @@ public:
     // The same on a diarization model.
     virtual std::unique_ptr<SpeakerSession> openSpeakerSession(std::function<bool()> shouldAbort, QString *error) = 0;
 };
+
+// pcm16 as samples in [-1, 1].
+std::vector<float> floatPcm(const QByteArray &pcm16);
 
 // The Speed Test: seconds the session's model takes for 10 s of speech,
 // measured on a bundled clip after one untimed run of it.

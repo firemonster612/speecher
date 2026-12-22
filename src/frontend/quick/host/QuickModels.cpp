@@ -132,7 +132,7 @@ QVariantMap catalogEntry(const LocalModel &model, const LocalSetup &local, const
         {QStringLiteral("name"), model.name},
         {QStringLiteral("rating"), idOf(ratingIds, model.rating)},
         {QStringLiteral("bestFor"), model.bestFor},
-        {QStringLiteral("sizeBytes"), double(model.sizeBytes)},
+        {QStringLiteral("sizeBytes"), double(local.models().versionFor(model, local.runsOn()).sizeBytes)},
         {QStringLiteral("fit"), fitName(local.fit(model, settings.speech.local))},
         {QStringLiteral("werClear"), model.librispeechCleanWer},
         {QStringLiteral("werEveryday"), model.fleursEnglishWer},
@@ -370,7 +370,7 @@ void QuickModels::refresh()
     }
 
     QVariantList runPlaces;
-    for (const LocalRunPlace &place : localRunPlaces(facts.localGpus, settings.recording)) {
+    for (const LocalRunPlace &place : localRunPlaces(facts.localGpus, settings)) {
         runPlaces.append(QVariantMap{{QStringLiteral("id"), localRunsOnId(place.runsOn)},
                                      {QStringLiteral("label"), place.label},
                                      {QStringLiteral("available"), place.available}});

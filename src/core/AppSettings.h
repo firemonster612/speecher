@@ -257,13 +257,14 @@ struct LocalBackend {
     const char *kind;
     const char *name;
 };
-inline constexpr std::array<LocalBackend, 6> localBackends{{
+inline constexpr std::array<LocalBackend, 7> localBackends{{
     {"auto", "Automatic"},
     {"cpu", "CPU"},
     {"metal", "Metal"},
     {"vulkan", "Vulkan"},
     {"cuda", "CUDA"},
     {"rocm", "ROCm"},
+    {"npu", "NPU"},
 }};
 
 inline QString localBackendName(const QString &kind)
@@ -287,6 +288,13 @@ struct LocalRunsOn {
     bool operator==(const LocalRunsOn &other) const = default;
 };
 
+// Whether a model with a file for the NPU (LocalModel::npuFile) may use it.
+inline bool mayRunOnNpu(const LocalRunsOn &runsOn)
+{
+    return runsOn.backend == QStringLiteral("npu")
+        || (runsOn.backend == QStringLiteral("auto") && runsOn.deviceId.isEmpty());
+}
+
 // "auto", "cpu", "cuda:0000:01:00.0": how Runs on stores a choice.
 inline QString localRunsOnId(const LocalRunsOn &runsOn)
 {
@@ -309,6 +317,8 @@ inline QString localSpeedTestKey(const QString &modelId, const LocalRunsOn &runs
 // The Local Model is the "local" speech entry's model (ServiceChoice).
 struct LocalSpeechSettings {
     LocalRunsOn runsOn;
+    // Dictation's own place; unset: runsOn.
+    std::optional<LocalRunsOn> dictationRunsOn;
     // 0 keeps the model loaded until Speecher quits.
     int idleUnloadMinutes = 10;
     // localSpeedTestKey to the Speed Test's measured seconds for the bundled

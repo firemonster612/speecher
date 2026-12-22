@@ -36,14 +36,14 @@ RunnerChoice resolveRunnerChoice(const RunnerSelection &saved,
                                 const QList<DetectedRunner> &runners,
                                 const std::optional<CleanupModel> &suggestion);
 
-// One place a meeting's job can run.
+// One place a job can run.
 struct LocalRunPlace {
     LocalRunsOn runsOn;
     QString label;
     bool available = true;
 };
 // The CPU and every card here, then those chosen for a job that are gone.
-QList<LocalRunPlace> localRunPlaces(const QList<LocalGpu> &gpus, const RecordingSettings &recording);
+QList<LocalRunPlace> localRunPlaces(const QList<LocalGpu> &gpus, const AppSettings &settings);
 
 // The machine as a model placed by runsOn sees it, for fit: the CPU budgets
 // system RAM, a chosen card its own memory, and Automatic the probe's pick.
@@ -85,6 +85,9 @@ public:
                QObject *parent = nullptr);
 
     LocalModelStore &models() const;
+    // Where Local Models run, for the file to have: the NPU as soon as a job
+    // is put on it.
+    LocalRunsOn runsOn() const;
 
     // Starts the probe the first time; hardwareKnown() stays false until it
     // answers, and always in a build without local speech. Loading the speech

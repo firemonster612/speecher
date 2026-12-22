@@ -130,6 +130,12 @@ const QList<LocalModel> catalog{
         .licence = QStringLiteral("CC BY 4.0"),
         .m4MaxMetalSpeed = 215.45,
         .ryzen4750uVulkanSpeed = 25.84,
+        .npuFile = LocalModel::NpuFile{
+            QStringLiteral("FastFlowLM/Parakeet-TDT-0.6B-v3-NPU2"),
+            QStringLiteral("77208f6d44ce1f9bfa2462c52cfd6acaca773785"),
+            QStringLiteral("model.safetensors"),
+            QStringLiteral("1c2275c75dab54471db903801b4f4b7f725e86e2b1c2374aac1334868909e47a"),
+            1255024848},
         .rating = ModelRating::Situational,
         .bestFor = QStringLiteral("European languages without the wait"),
         .pros = {QStringLiteral("25 European languages"),

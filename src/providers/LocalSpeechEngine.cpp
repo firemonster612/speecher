@@ -1,4 +1,6 @@
 #include "providers/LocalSpeechEngine.h"
+
+#include "providers/NpuSpeechEngine.h"
 #include "core/LocalModelCatalog.h"
 #include "core/settings/SpokenLanguages.h"
 
@@ -79,6 +81,8 @@ LocalSpeechEngine::Device::Type deviceType(transcribe_device_type type)
 constexpr std::array<transcribe_backend_request, localBackends.size()> backendRequests{
     TRANSCRIBE_BACKEND_AUTO,   TRANSCRIBE_BACKEND_CPU,  TRANSCRIBE_BACKEND_METAL,
     TRANSCRIBE_BACKEND_VULKAN, TRANSCRIBE_BACKEND_CUDA, TRANSCRIBE_BACKEND_ROCM,
+    // A model with no file for the NPU runs where Automatic would put it.
+    TRANSCRIBE_BACKEND_AUTO,
 };
 
 std::optional<transcribe_backend_request> backendRequest(const QString &backend)
@@ -127,6 +131,8 @@ std::optional<quint64> linuxAvailableRam()
 }
 #endif
 
+} // namespace
+
 std::vector<float> floatPcm(const QByteArray &pcm16)
 {
     std::vector<float> samples(size_t(pcm16.size() / 2));
@@ -135,8 +141,6 @@ std::vector<float> floatPcm(const QByteArray &pcm16)
     }
     return samples;
 }
-
-} // namespace
 
 QString finalStreamText(const QString &committed, const QString &rawFinal)
 {
@@ -527,9 +531,9 @@ std::optional<QString> TranscribeSession::finalize(QString *error)
 
 } // namespace
 
-std::unique_ptr<LocalSpeechEngine> LocalSpeechEngine::create()
+std::unique_ptr<LocalSpeechEngine> LocalSpeechEngine::createFor(const QString &modelPath)
 {
-    return std::make_unique<TranscribeEngine>();
+    return isNpuModel(modelPath) ? createNpuSpeechEngine() : std::make_unique<TranscribeEngine>();
 }
 
 std::optional<double> speedTestSeconds(LocalSpeechEngine::Session &session, QString *error)

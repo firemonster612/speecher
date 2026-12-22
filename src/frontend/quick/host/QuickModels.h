@@ -84,7 +84,7 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
     Q_PROPERTY(QVariantMap computer READ computer NOTIFY changed)
     // [{id, label, available}]: Automatic, the CPU and the backends a card
     // here reaches, and a saved one no card reaches, as unavailable.
-    // Where a meeting's job can run, { id, label, available }: the CPU, and each
+    // Where a job can run, { id, label, available }: the CPU, and each
     // graphics card with each backend that reaches it.
     Q_PROPERTY(QVariantList runPlaces READ runPlaces NOTIFY changed)
     Q_PROPERTY(QVariantList accelerationOptions READ accelerationOptions NOTIFY changed)

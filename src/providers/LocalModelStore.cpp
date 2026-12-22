@@ -1,5 +1,9 @@
 #include "providers/LocalModelStore.h"
 
+#ifdef SPEECHER_WITH_LOCAL_SPEECH
+#include "providers/NpuSpeechEngine.h"
+#endif
+
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -21,6 +25,15 @@ QString defaultDirectory()
 {
     return QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))
         .filePath(QStringLiteral("models"));
+}
+
+bool thisComputersNpu()
+{
+#ifdef SPEECHER_WITH_LOCAL_SPEECH
+    return npuRunsSpeech();
+#else
+    return false;
+#endif
 }
 
 QString partPath(const QString &modelPath)
@@ -84,7 +97,7 @@ void LocalModelStore::Worker::start(const LocalModel &model, Installer installer
     download->serial = serial;
     download->file.setFileName(partPath(modelPath(model)));
     m_downloads[model.id] = std::move(owned);
-    if (!QDir().mkpath(m_directory)
+    if (!QDir().mkpath(QFileInfo(download->file).path())
         || !download->file.open(QIODevice::WriteOnly | QIODevice::Append)) {
         end(download, QStringLiteral("Speecher could not write to %1.").arg(m_directory));
         return;
@@ -262,13 +275,14 @@ void LocalModelStore::Worker::stop(const QString &modelId)
 }
 
 LocalModelStore::LocalModelStore(QObject *parent)
-    : LocalModelStore(defaultDirectory(), QUrl(QStringLiteral("https://huggingface.co")), parent)
+    : LocalModelStore(defaultDirectory(), QUrl(QStringLiteral("https://huggingface.co")), parent, thisComputersNpu())
 {
 }
 
-LocalModelStore::LocalModelStore(const QString &directory, const QUrl &server, QObject *parent)
+LocalModelStore::LocalModelStore(const QString &directory, const QUrl &server, QObject *parent, bool npu)
     : QObject(parent)
     , m_directory(directory)
+    , m_npu(npu)
     , m_worker(new Worker(this, directory, server))
 {
     m_thread.setObjectName(QStringLiteral("LocalModelStore"));
@@ -291,8 +305,24 @@ QString LocalModelStore::directory() const
     return m_directory;
 }
 
-QString LocalModelStore::modelPath(const LocalModel &model) const
+// In a folder of its own, where the engine puts the model's small files too.
+QString LocalModelStore::npuPath(const LocalModel &model) const
 {
+    return m_npu && model.npuFile
+        ? QDir(m_directory).filePath(model.id + QStringLiteral("-npu/") + model.npuFile->fileName) : QString();
+}
+
+bool LocalModelStore::hasNpuFile(const LocalModel &model) const
+{
+    const QString path = npuPath(model);
+    return !path.isEmpty() && QFileInfo(path).size() == model.npuFile->sizeBytes;
+}
+
+QString LocalModelStore::modelPath(const LocalModel &model, const LocalRunsOn &runsOn) const
+{
+    if (mayRunOnNpu(runsOn) && hasNpuFile(model)) {
+        return npuPath(model);
+    }
     const QString path = QDir(m_directory).filePath(model.fileName);
     if (!model.earlierFile || QFileInfo(path).size() == model.sizeBytes) {
         return path;
@@ -301,15 +331,42 @@ QString LocalModelStore::modelPath(const LocalModel &model) const
     return QFileInfo(earlier).size() == model.earlierFile->sizeBytes ? earlier : path;
 }
 
-bool LocalModelStore::isDownloaded(const LocalModel &model) const
+bool LocalModelStore::isDownloaded(const LocalModel &model, const LocalRunsOn &runsOn) const
 {
-    return downloadedBytes(model) > 0;
+    if (mayRunOnNpu(runsOn) && hasNpuFile(model)) {
+        return true;
+    }
+    const bool npuOnly = runsOn.backend == QStringLiteral("npu") && !npuPath(model).isEmpty();
+    return !npuOnly && fileBytes(model) > 0;
+}
+
+LocalModel LocalModelStore::versionFor(const LocalModel &model, const LocalRunsOn &runsOn) const
+{
+    const QString path = npuPath(model);
+    if (path.isEmpty() || !mayRunOnNpu(runsOn)) {
+        return model;
+    }
+    LocalModel version = model;
+    version.huggingFaceRepo = model.npuFile->huggingFaceRepo;
+    version.revision = model.npuFile->revision;
+    version.fileName = QDir(m_directory).relativeFilePath(path);
+    version.sha256 = model.npuFile->sha256;
+    version.sizeBytes = model.npuFile->sizeBytes;
+    version.downloadUrl = QStringLiteral("https://huggingface.co/%1/resolve/%2/%3")
+                              .arg(version.huggingFaceRepo, version.revision, model.npuFile->fileName);
+    version.earlierFile.reset();
+    return version;
+}
+
+qint64 LocalModelStore::fileBytes(const LocalModel &model) const
+{
+    const qint64 size = QFileInfo(modelPath(model, {QStringLiteral("cpu")})).size();
+    return size == model.sizeBytes || (model.earlierFile && size == model.earlierFile->sizeBytes) ? size : 0;
 }
 
 qint64 LocalModelStore::downloadedBytes(const LocalModel &model) const
 {
-    const qint64 size = QFileInfo(modelPath(model)).size();
-    return size == model.sizeBytes || (model.earlierFile && size == model.earlierFile->sizeBytes) ? size : 0;
+    return fileBytes(model) + (hasNpuFile(model) ? model.npuFile->sizeBytes : 0);
 }
 
 bool LocalModelStore::isDownloading(const QString &modelId) const
@@ -352,6 +409,9 @@ bool LocalModelStore::remove(const LocalModel &model)
     QStringList names{model.fileName};
     if (model.earlierFile) {
         names.append(model.earlierFile->fileName);
+    }
+    if (const QString npu = npuPath(model); !npu.isEmpty()) {
+        names.append(npu);
     }
     bool gone = true;
     for (const QString &name : std::as_const(names)) {

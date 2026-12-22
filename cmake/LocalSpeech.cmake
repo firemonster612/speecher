@@ -145,6 +145,16 @@ if(SPEECHER_WITH_LOCAL_SPEECH)
     )
   endif()
 
+  set(npu_default OFF)
+  if(SPEECHER_LOCAL_SPEECH_MODULES AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(npu_default ON)
+  endif()
+  option(SPEECHER_LOCAL_SPEECH_NPU "Run speech on AMD Ryzen AI NPUs" ${npu_default})
+  if(SPEECHER_LOCAL_SPEECH_NPU)
+    include(cmake/AmdNpu.cmake)
+    target_compile_definitions(speecher_providers PRIVATE SPEECHER_WITH_NPU=1)
+  endif()
+
   target_sources(speecher_providers PRIVATE
     src/providers/HardwareProbe.cpp
     src/providers/HardwareProbe.h
@@ -156,6 +166,8 @@ if(SPEECHER_WITH_LOCAL_SPEECH)
     src/providers/LocalSpeechTranscriber.h
     src/providers/LocalSpeechWorker.cpp
     src/providers/LocalSpeechWorker.h
+    src/providers/NpuSpeechEngine.cpp
+    src/providers/NpuSpeechEngine.h
   )
   target_compile_definitions(speecher_providers PUBLIC SPEECHER_WITH_LOCAL_SPEECH=1)
   target_link_libraries(speecher_providers PRIVATE transcribe)

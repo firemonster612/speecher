@@ -539,7 +539,7 @@ bool LocalSpeechTranscriber::requiresRefresh(const SpeechSettings &, const Accou
 std::optional<ProviderFailure> LocalSpeechTranscriber::prepare(const SpeechSettings &settings, const AccountSettings &)
 {
     QString error;
-    if (downloadedModelPath(localModelId(settings), &error).isEmpty()) {
+    if (downloadedModelPath(localModelId(settings), settings.local.runsOn, &error).isEmpty()) {
         return ProviderFailure{ProviderFailureKind::Unavailable, error};
     }
     return std::nullopt;
@@ -561,7 +561,7 @@ void LocalSpeechTranscriber::startAttempt(quint64 attemptId, const SpeechSetting
 {
     setLiveAttempt(attemptId, settings.local.idleUnloadMinutes);
     QString error;
-    const QString modelPath = downloadedModelPath(localModelId(settings), &error);
+    const QString modelPath = downloadedModelPath(localModelId(settings), settings.local.runsOn, &error);
     if (modelPath.isEmpty()) {
         QMetaObject::invokeMethod(this, [this, attemptId, error] {
             if (isLive(attemptId)) {
@@ -618,7 +618,7 @@ void LocalSpeechTranscriber::cancelAttempt(quint64 attemptId)
 void LocalSpeechTranscriber::runSpeedTest(const QString &modelId, const LocalRunsOn &runsOn)
 {
     QString error;
-    const QString modelPath = downloadedModelPath(modelId, &error);
+    const QString modelPath = downloadedModelPath(modelId, runsOn, &error);
     if (m_worker->attemptRunning()) {
         error = QStringLiteral("Finish dictating or recording, then test the speed again.");
     }
@@ -631,18 +631,20 @@ void LocalSpeechTranscriber::runSpeedTest(const QString &modelId, const LocalRun
     }, Qt::QueuedConnection);
 }
 
-QString LocalSpeechTranscriber::downloadedModelPath(const QString &modelId, QString *error) const
+QString LocalSpeechTranscriber::downloadedModelPath(const QString &modelId, const LocalRunsOn &runsOn,
+                                                    QString *error) const
 {
     const LocalModel *model = findLocalModel(modelId);
     if (!model) {
         *error = QStringLiteral("Choose a local model in Models › This computer.");
         return {};
     }
-    if (!m_store.isDownloaded(*model)) {
+    // A job put on the NPU makes do with the file there is.
+    if (!m_store.isDownloaded(*model, runsOn) && !m_store.isDownloaded(*model, {QStringLiteral("cpu")})) {
         *error = QStringLiteral("%1 is not downloaded yet. Download it in Models › This computer.").arg(model->name);
         return {};
     }
-    return m_store.modelPath(*model);
+    return m_store.modelPath(*model, runsOn);
 }
 
 bool LocalSpeechTranscriber::isLive(quint64 attemptId) const

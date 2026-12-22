@@ -87,7 +87,7 @@ void SecondPasses::run()
     const AppSettings plan = planSecondPass(m_settings.dictationSnapshot(), entry.secondPass.onThisComputer);
     if (plan.speech.services.order.value(0) == providerKey(ProviderId::Local)) {
         const LocalModel *model = findLocalModel(localModelId(plan.speech));
-        if (model && !m_localModels.isDownloaded(*model)) {
+        if (model && !m_localModels.isDownloaded(*model, plan.speech.local.runsOn)) {
             m_current = 0;
             return;
         }

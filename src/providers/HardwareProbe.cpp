@@ -1,5 +1,7 @@
 #include "providers/HardwareProbe.h"
 
+#include "providers/NpuSpeechEngine.h"
+
 #include <QThread>
 
 namespace speecher {
@@ -37,6 +39,9 @@ HardwareSummary probeHardware()
         case Device::Type::Accelerator:
             break;
         }
+    }
+    if (npuRunsSpeech()) {
+        summary.gpus.append(npuDevice());
     }
     if (dedicated) {
         // Metal is only built for Apple Silicon, whose GPU shares system RAM.

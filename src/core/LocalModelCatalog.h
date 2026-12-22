@@ -59,6 +59,15 @@ struct LocalModel {
         qint64 sizeBytes = 0;
     };
     std::optional<EarlierFile> earlierFile{};
+    // The model as an NPU runs it, a file of its own.
+    struct NpuFile {
+        QString huggingFaceRepo;
+        QString revision;
+        QString fileName;
+        QString sha256;
+        qint64 sizeBytes = 0;
+    };
+    std::optional<NpuFile> npuFile{};
     ModelRating rating = ModelRating::Good;
     // Who should pick it, in one short line: "Fewest mistakes if you can wait".
     QString bestFor{};

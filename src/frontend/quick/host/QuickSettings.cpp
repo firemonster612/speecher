@@ -151,7 +151,7 @@ std::optional<ServiceChoice> choiceOf(const QVariant &value)
 }
 
 // A row that is one AppSettings field, stored as QML hands it over.
-// A meeting's job's place, by localRunsOnId; empty: where Local Models run.
+// A job's own place, by localRunsOnId; empty: where Local Models run.
 #define RUNS_ON_ROW(id, member)                                                                                         \
     {id, [](const AppSettings &s) { return QVariant(s.member ? localRunsOnId(*s.member) : QString()); },                \
      [](AppSettings &s, const QVariant &v) {                                                                            \
@@ -321,6 +321,7 @@ const SettingRow settingRows[] = {
          s.speech.local.runsOn = localRunsOnFor(facts.localGpus, v.toString());
      }},
     FIELD_ROW("localGraphicsCard", speech.local.runsOn.deviceId),
+    RUNS_ON_ROW("dictationRunsOn", speech.local.dictationRunsOn),
 
     FIELD_ROW("themeControl", ui.theme),
     FIELD_ROW("colorScheme", ui.colorScheme),

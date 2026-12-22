@@ -107,6 +107,17 @@ bool SettingsCodecs::launchAtLogin() const
     return m_settings.value(SettingsKeys::LaunchAtLogin, defaultValue).toBool();
 }
 
+static std::optional<LocalRunsOn> jobRunsOn(const QSettings &settings, const QString &key)
+{
+    const QString id = settings.value(key).toString();
+    return id.isEmpty() ? std::nullopt : std::optional(localRunsOnFromId(id));
+}
+
+static void setJobRunsOn(QSettings &settings, const QString &key, const std::optional<LocalRunsOn> &runsOn)
+{
+    runsOn ? settings.setValue(key, localRunsOnId(*runsOn)) : settings.remove(key);
+}
+
 LocalSpeechSettings SettingsCodecs::localSpeechSettings() const
 {
     const LocalSpeechSettings defaults;
@@ -116,6 +127,7 @@ LocalSpeechSettings SettingsCodecs::localSpeechSettings() const
     // saved, and reads as Automatic on that card.
     settings.runsOn.backend = m_settings.value(SettingsKeys::LocalBackend, defaults.runsOn.backend).toString();
     settings.runsOn.deviceId = m_settings.value(SettingsKeys::LocalDevice, QString()).toString();
+    settings.dictationRunsOn = jobRunsOn(m_settings, SettingsKeys::LocalDictationRunsOn);
     settings.idleUnloadMinutes =
         std::max(0, m_settings.value(SettingsKeys::LocalIdleUnloadMinutes, defaults.idleUnloadMinutes).toInt());
     const QString speedTestPrefix = SettingsKeys::LocalSpeedTest + QLatin1Char('/');
@@ -140,6 +152,7 @@ void SettingsCodecs::setLocalSpeechSettings(const LocalSpeechSettings &value)
     m_settings.setValue(SettingsKeys::LocalModelChosen, value.modelChosen || previous.modelChosen);
     m_settings.setValue(SettingsKeys::LocalBackend, value.runsOn.backend);
     m_settings.setValue(SettingsKeys::LocalDevice, value.runsOn.deviceId);
+    setJobRunsOn(m_settings, SettingsKeys::LocalDictationRunsOn, value.dictationRunsOn);
     m_settings.setValue(SettingsKeys::LocalIdleUnloadMinutes, std::max(0, value.idleUnloadMinutes));
     m_settings.remove(SettingsKeys::LocalSpeedTest);
     m_settings.beginGroup(SettingsKeys::LocalSpeedTest);
@@ -412,17 +425,6 @@ static std::optional<ServiceChoice> meetingChoice(const QSettings &settings, con
         : std::nullopt;
 }
 
-static std::optional<LocalRunsOn> meetingRunsOn(const QSettings &settings, const QString &key)
-{
-    const QString id = settings.value(key).toString();
-    return id.isEmpty() ? std::nullopt : std::optional(localRunsOnFromId(id));
-}
-
-static void setMeetingRunsOn(QSettings &settings, const QString &key, const std::optional<LocalRunsOn> &runsOn)
-{
-    runsOn ? settings.setValue(key, localRunsOnId(*runsOn)) : settings.remove(key);
-}
-
 static void setMeetingChoice(QSettings &settings, const QString &key, const std::optional<ServiceChoice> &choice)
 {
     if (!choice) {
@@ -441,9 +443,9 @@ RecordingSettings SettingsCodecs::recordingSettings() const
     recording.systemAudio = m_settings.value(SettingsKeys::RecordingSources, QStringLiteral("both")).toString() != QStringLiteral("mic");
     recording.first = meetingChoice(m_settings, SettingsKeys::RecordingFirst);
     recording.second = meetingChoice(m_settings, SettingsKeys::RecordingSecond);
-    recording.firstRunsOn = meetingRunsOn(m_settings, SettingsKeys::RecordingFirstRunsOn);
-    recording.secondRunsOn = meetingRunsOn(m_settings, SettingsKeys::RecordingSecondRunsOn);
-    recording.speakersRunsOn = meetingRunsOn(m_settings, SettingsKeys::RecordingSpeakersRunsOn);
+    recording.firstRunsOn = jobRunsOn(m_settings, SettingsKeys::RecordingFirstRunsOn);
+    recording.secondRunsOn = jobRunsOn(m_settings, SettingsKeys::RecordingSecondRunsOn);
+    recording.speakersRunsOn = jobRunsOn(m_settings, SettingsKeys::RecordingSpeakersRunsOn);
     recording.secondPass = m_settings.value(SettingsKeys::RecordingSecondPass, defaults.secondPass).toBool();
     recording.writingProfile = m_settings.value(SettingsKeys::RecordingWritingProfile, QString()).toString();
     recording.folder = m_settings.value(SettingsKeys::RecordingFolder, QString()).toString();
@@ -472,9 +474,9 @@ void SettingsCodecs::setRecordingSettings(const RecordingSettings &recording)
     setMeetingChoice(m_settings, SettingsKeys::RecordingFirst, recording.first);
     setMeetingChoice(m_settings, SettingsKeys::RecordingSecond, recording.second);
     m_settings.setValue(SettingsKeys::RecordingSecondPass, recording.secondPass);
-    setMeetingRunsOn(m_settings, SettingsKeys::RecordingFirstRunsOn, recording.firstRunsOn);
-    setMeetingRunsOn(m_settings, SettingsKeys::RecordingSecondRunsOn, recording.secondRunsOn);
-    setMeetingRunsOn(m_settings, SettingsKeys::RecordingSpeakersRunsOn, recording.speakersRunsOn);
+    setJobRunsOn(m_settings, SettingsKeys::RecordingFirstRunsOn, recording.firstRunsOn);
+    setJobRunsOn(m_settings, SettingsKeys::RecordingSecondRunsOn, recording.secondRunsOn);
+    setJobRunsOn(m_settings, SettingsKeys::RecordingSpeakersRunsOn, recording.speakersRunsOn);
     m_settings.setValue(SettingsKeys::RecordingWritingProfile, recording.writingProfile);
     m_settings.setValue(SettingsKeys::RecordingFolder, recording.folder);
     m_settings.setValue(SettingsKeys::RecordingFormat,

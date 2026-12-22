@@ -67,6 +67,7 @@ Column {
                 onChosen: id => Settings.set("localGraphicsCard", id)
             }
         }
+        RunsOnRow { rowId: "dictationRunsOn" }
         RunsOnRow { rowId: "recordingFirstRunsOn" }
         RunsOnRow { rowId: "recordingSecondRunsOn" }
         RunsOnRow { rowId: "recordingSpeakersRunsOn" }

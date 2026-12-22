@@ -369,8 +369,11 @@ private slots:
         // A meeting's job takes a card of its own, and gives it back.
         settings.set(QStringLiteral("recordingSpeakersRunsOn"), QStringLiteral("vulkan:") + first);
         QCOMPARE(SettingsStore().dictationSnapshot().recording.speakersRunsOn, (LocalRunsOn{QStringLiteral("vulkan"), first}));
-        QCOMPARE(localRunPlaces({}, SettingsStore().dictationSnapshot().recording).last().available, false);
+        QCOMPARE(localRunPlaces({}, SettingsStore().dictationSnapshot()).last().available, false);
         settings.set(QStringLiteral("recordingSpeakersRunsOn"), QString());
+        settings.set(QStringLiteral("dictationRunsOn"), QStringLiteral("cpu"));
+        QCOMPARE(SettingsStore().dictationSnapshot().speech.local.dictationRunsOn, LocalRunsOn{QStringLiteral("cpu")});
+        QCOMPARE(SettingsStore().dictationSnapshot().speech.local.runsOn.deviceId, second);
         QCOMPARE(SettingsStore().dictationSnapshot().recording.speakersRunsOn, std::nullopt);
         settings.set(QStringLiteral("localAcceleration"), QStringLiteral("cpu"));
         QCOMPARE(SettingsStore().dictationSnapshot().speech.local.runsOn, (LocalRunsOn{QStringLiteral("cpu"), QString()}));
