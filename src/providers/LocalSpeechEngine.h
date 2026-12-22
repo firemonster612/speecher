@@ -107,7 +107,7 @@ public:
 
     enum class LoadResult { Loaded, OutOfMemory, Failed };
     // Once. An explicit backend or card that cannot take the model fails the
-    // load rather than falling back to another.
+    // load rather than falling back to another, except for an NPU.
     virtual LoadResult load(const QString &modelPath, const LocalRunsOn &runsOn, QString *error) = 0;
     // Whether the memory free where the model would run takes it.
     virtual bool hasRoomFor(const QString &modelPath, const LocalRunsOn &runsOn) const = 0;

@@ -121,9 +121,9 @@ QString QuickRecording::title() const
     return m_controller->recording()->status().title;
 }
 
-QString QuickRecording::path() const
+QUrl QuickRecording::fileUrl() const
 {
-    return m_controller->recording()->status().path;
+    return QUrl::fromLocalFile(m_controller->recording()->status().path);
 }
 
 qint64 QuickRecording::elapsedMs() const

@@ -428,7 +428,7 @@ TranscribeEngine::openSpeakerSession(std::function<bool()> shouldAbort, QString 
     if (!succeeded(transcribe_diarize_session_init(m_model, nullptr, &session), error)) {
         return nullptr;
     }
-    if (m_npuDiarizer) {
+    if (m_npuDiarizer && hasNpu()) {
         m_npuDiarizer->attachTo(session);
     }
     return std::make_unique<DiarizeSession>(session, std::move(shouldAbort));

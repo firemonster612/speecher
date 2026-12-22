@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QQmlEngine>
 #include <QTimer>
+#include <QUrl>
 #include <QVariant>
 
 #include <utility>
@@ -29,7 +30,7 @@ class QuickRecording final : public QObject, public HostSingleton<QuickRecording
     Q_PROPERTY(bool paused READ paused WRITE setPaused NOTIFY pausedChanged)
     // The running recording's name (empty without one) and file.
     Q_PROPERTY(QString title READ title NOTIFY titleChanged)
-    Q_PROPERTY(QString path READ path NOTIFY stateChanged)
+    Q_PROPERTY(QUrl fileUrl READ fileUrl NOTIFY stateChanged)
     // How long it has run, ticking each second.
     Q_PROPERTY(qint64 elapsedMs READ elapsedMs NOTIFY elapsedChanged)
     // [{ speaker (me, them), state (recording, paused, reconnecting,
@@ -79,7 +80,7 @@ public:
     bool paused() const;
     void setPaused(bool paused);
     QString title() const;
-    QString path() const;
+    QUrl fileUrl() const;
     qint64 elapsedMs() const;
     QVariantList streams() const;
     QVariantList speakers() const;

@@ -138,7 +138,7 @@ Page {
                             size: "small"
                             onClicked: { History.copyPath(Recording.lastEntry); Toaster.show(page.t.pathCopied, { icon: "copy" }) }
                         },
-                        Button { text: page.t.openTranscript; iconName: "external-link"; size: "small"; onClicked: Qt.openUrlExternally("file://" + Recording.path) }
+                        Button { text: page.t.openTranscript; iconName: "external-link"; size: "small"; onClicked: Qt.openUrlExternally(Recording.fileUrl) }
                     ]
                     TranscriptReader {
                         id: liveLines
