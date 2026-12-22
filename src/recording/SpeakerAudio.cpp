@@ -37,6 +37,7 @@ SpeakerAudio::SpeakerAudio(AudioInput *input, SpeakerTracker *tracker, QObject *
             [this](const QList<SpeakerTurn> &turns, qint64 settledMs) {
                 m_turns = turns;
                 m_settledMs = settledMs;
+                emit turnsChanged();
                 deliverUpTo(bytesOf(std::max<qint64>(0, settledMs - kLookAheadMs)));
             });
     const auto trackerDone = [this] {

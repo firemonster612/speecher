@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/AppSettings.h"
+#include "core/SpeakerTurns.h"
 #include "dictation/DictationPlan.h"
 #include "recording/RecordingStatus.h"
 
@@ -66,6 +67,13 @@ private:
     QFile m_file;
 };
 
+// Someone in the recording, as its lines name them, and when they spoke, in
+// milliseconds from the recording's start.
+struct RecordingSpeaker {
+    QString speaker;
+    QList<SpeakerTurn> turns;
+};
+
 // Records a call into a transcript file until stop(), with its own inputs
 // and providers, beside any dictation: the microphone as "me" and, where the
 // platform captures it, system audio as "them", or as "Speaker 1" and so on
@@ -112,6 +120,9 @@ public:
     bool isRecording() const;
     Phase phase() const;
     RecordingStatus status() const;
+    // Who has spoken, the microphone first, even before it has: the call as
+    // one until its speakers are told apart. Empty while none records.
+    QList<RecordingSpeaker> speakers() const;
     // Starts recording as request asks. Calls done once, perhaps before
     // returning: when the recording runs, or with why it cannot (already
     // recording or starting, a speech provider that does not stream final
@@ -148,6 +159,8 @@ signals:
     // A line the file took: when its text was finalised, from the start, who
     // said it and what, on one line.
     void lineWritten(qint64 atMs, const QString &speaker, const QString &text);
+    // Someone began, went on or stopped speaking.
+    void speakersChanged();
     // A stream's input level, 0 to 1, at most 20 times a second each.
     void levelChanged(const QString &speaker, float level);
     // While recording, a stream reconnects, connects again, stops on its
@@ -172,6 +185,8 @@ private:
         // the quiet audio since then is counted.
         QTimer pauseTimer;
         qsizetype quietBytes = 0;
+        // When speech was heard in it, for speakers().
+        QList<SpeakerTurn> turns;
         // Audio heard since the open utterance began.
         qsizetype utteranceBytes = 0;
         // Where it began, on m_speakers' clock.
@@ -221,6 +236,8 @@ private:
     QPointer<RecordingSystemAudio> m_systemAudio;
     // System audio with who speaks in it, where this computer can tell.
     QPointer<SpeakerAudio> m_speakers;
+    // When system audio began, which its speakers' turns count from; -1 before.
+    qint64 m_callStartMs = -1;
     // Why Speecher's echo canceller is off: it could not start, or system
     // audio stopped.
     QString m_echoCancellationWarning;

@@ -5,7 +5,6 @@
 #include "core/EchoCanceller.h"
 #include "core/settings/SettingsKeys.h"
 #include "providers/EndpointSpeechTranscriber.h"
-#include "providers/SpeakerTracker.h"
 #include "providers/SpeechChain.h"
 #include "recording/RecordingPresentation.h"
 #include "recording/RecordingSession.h"
@@ -96,27 +95,6 @@ private:
     EchoCancellerLog *m_log;
     qsizetype m_delayBytes;
     QByteArray m_held;
-};
-
-// Says what the test has it say of the audio it is sent.
-class FakeSpeakerTracker final : public SpeakerTracker {
-public:
-    using SpeakerTracker::SpeakerTracker;
-
-    void sendAudio(const QByteArray &pcm) override { heardMs += pcm.size() / 32; }
-    void finishInput() override
-    {
-        emit turnsChanged(turns, heardMs);
-        emit finished();
-    }
-    void settle(const QList<SpeakerTurn> &spoken)
-    {
-        turns = spoken;
-        emit turnsChanged(turns, heardMs);
-    }
-
-    QList<SpeakerTurn> turns;
-    qint64 heardMs = 0;
 };
 
 } // namespace
@@ -876,6 +854,13 @@ private slots:
         tracker->settle({{0, 2000, 1}, {2000, 4000, 2, true}});
         QTRY_COMPARE_WITH_TIMEOUT(recordedLines(path), QStringList{QStringLiteral("Speaker 1: Who has the release?")}, 5000);
         QCOMPARE(msAtEnds, QList<qsizetype>{2000});
+        const QList<RecordingSpeaker> speakers = recording.speakers();
+        QCOMPARE(speakers.size(), 3);
+        QCOMPARE(speakers.at(0).speaker, QStringLiteral("me"));
+        QCOMPARE(speakers.at(1).speaker, QStringLiteral("Speaker 1"));
+        QVERIFY(!speakers.at(1).turns.last().open);
+        QCOMPARE(speakers.at(2).turns.last().endMs - speakers.at(2).turns.last().startMs, 2000);
+        QVERIFY(speakers.at(2).turns.last().open);
         recording.stop();
         QTRY_COMPARE_WITH_TIMEOUT(stopped.count(), 1, 5000);
         QCOMPARE(recordedLines(path), QStringList({QStringLiteral("Speaker 1: Who has the release?"),

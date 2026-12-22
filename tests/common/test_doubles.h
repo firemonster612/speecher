@@ -2,6 +2,7 @@
 
 #include "dictation/DictationPorts.h"
 #include "providers/ProviderRegistry.h"
+#include "providers/SpeakerTracker.h"
 #include "providers/SpeechTranscriber.h"
 #include "providers/TranscriptRefiner.h"
 #include <QPointer>
@@ -335,6 +336,27 @@ public:
     bool autoComplete = true;
     int captureCalls = 0;
     int cancelCalls = 0;
+};
+
+// Says what the test has it say of the audio it is sent.
+class FakeSpeakerTracker final : public SpeakerTracker {
+public:
+    using SpeakerTracker::SpeakerTracker;
+
+    void sendAudio(const QByteArray &pcm) override { heardMs += pcm.size() / 32; }
+    void finishInput() override
+    {
+        emit turnsChanged(turns, heardMs);
+        emit finished();
+    }
+    void settle(const QList<SpeakerTurn> &spoken)
+    {
+        turns = spoken;
+        emit turnsChanged(turns, heardMs);
+    }
+
+    QList<SpeakerTurn> turns;
+    qint64 heardMs = 0;
 };
 
 class FakeSpeechTranscriber final : public SpeechTranscriber {

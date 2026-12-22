@@ -21,6 +21,7 @@
 #include <QStandardPaths>
 
 #include <algorithm>
+#include <map>
 #include <utility>
 
 namespace speecher {
@@ -395,6 +396,31 @@ RecordingStatus RecordingSession::status() const
     return status;
 }
 
+QList<RecordingSpeaker> RecordingSession::speakers() const
+{
+    if (!isRecording()) {
+        return {};
+    }
+    QList<RecordingSpeaker> speakers{{m_me.status.speaker, m_me.turns}};
+    if (!m_speakers || m_speakers->turns().isEmpty()) {
+        if (!m_them.turns.isEmpty()) {
+            speakers.append({m_them.status.speaker, m_them.turns});
+        }
+        return speakers;
+    }
+    // By number, the order they were first heard in.
+    std::map<int, QList<SpeakerTurn>> turns;
+    for (SpeakerTurn turn : m_speakers->turns()) {
+        turn.startMs += m_callStartMs;
+        turn.endMs += m_callStartMs;
+        turns[turn.speaker].append(turn);
+    }
+    for (const auto &[number, spoken] : turns) {
+        speakers.append({recordingSpeakerName(number), spoken});
+    }
+    return speakers;
+}
+
 void RecordingSession::start(const RecordingRequest &request, StartDone done)
 {
     if (m_phase != Phase::Off) {
@@ -419,6 +445,9 @@ void RecordingSession::start(const RecordingRequest &request, StartDone done)
     m_title = request.title;
     m_me.status = {recordingMicrophoneSpeaker()};
     m_them.status = {recordingSystemAudioSpeaker()};
+    m_me.turns.clear();
+    m_them.turns.clear();
+    m_callStartMs = -1;
     m_unwrittenLines = 0;
     m_writeError.clear();
     m_echoCancellationWarning.clear();
@@ -449,6 +478,9 @@ void RecordingSession::start(const RecordingRequest &request, StartDone done)
     if (m_systemAudio) {
         SpeakerTracker *tracker = m_providers->createSpeakerTracker(settings.speech.local.runsOn, this);
         m_speakers = tracker ? new SpeakerAudio(m_systemAudio, tracker, this) : nullptr;
+        if (m_speakers) {
+            connect(m_speakers, &SpeakerAudio::turnsChanged, this, &RecordingSession::speakersChanged);
+        }
         startStream(m_them, m_systemAudio, m_speakers ? static_cast<AudioInput *>(m_speakers) : m_systemAudio, streamSettings);
     }
 }
@@ -463,6 +495,9 @@ void RecordingSession::startStream(Stream &stream, AudioInput *source, AudioInpu
         trackUtterance(stream, pcm);
     });
     connect(source, &AudioInput::audioChunk, this, [this, &stream](const QByteArray &pcm) {
+        if (&stream == &m_them && m_callStartMs < 0) {
+            m_callStartMs = m_clock.elapsed();
+        }
         if (m_audio) {
             m_audio->hear(&stream == &m_me ? 0 : 1, m_clock.elapsed(), pcm);
         }
@@ -651,6 +686,13 @@ void RecordingSession::trackUtterance(Stream &stream, const QByteArray &pcm)
         if (m_silence.isActive()) {
             m_silence.start();
         }
+        const qint64 nowMs = m_clock.elapsed();
+        if (stream.utteranceOpen) {
+            stream.turns.last().endMs = nowMs;
+        } else {
+            stream.turns.append({nowMs, nowMs, 0, true});
+            emit speakersChanged();
+        }
         if (!std::exchange(stream.utteranceOpen, true)) {
             stream.speech->beginUtterance(pcm.size());
             stream.utteranceStartMs = toldApart ? m_speakers->deliveredMs() - pcm.size() * 1000 / kSpeechBytesPerSecond : 0;
@@ -681,7 +723,10 @@ void RecordingSession::endUtterance(Stream &stream)
 
 void RecordingSession::forgetUtterance(Stream &stream)
 {
-    stream.utteranceOpen = false;
+    if (std::exchange(stream.utteranceOpen, false)) {
+        stream.turns.last().open = false;
+        emit speakersChanged();
+    }
     stream.pauseTimer.stop();
     stream.quietBytes = 0;
     stream.utteranceBytes = 0;

@@ -35,6 +35,9 @@ class QuickRecording final : public QObject, public HostSingleton<QuickRecording
     Q_PROPERTY(QVariantList streams READ streams NOTIFY problemsChanged)
     // { me, them }: each stream's input level, 0 to 1.
     Q_PROPERTY(QVariantMap levels READ levels NOTIFY levelsChanged)
+    // Who has spoken, the microphone first: [{ speaker, talking, share (of all
+    // the speech, 0 to 1), turns ([{ startMs, endMs }] of the last minute) }].
+    Q_PROPERTY(QVariantList speakers READ speakers NOTIFY speakersChanged)
     // The recording's lines so far, [{ atMs, speaker, text }], as it
     // started; lineAdded brings each one after.
     Q_PROPERTY(QVariantList lines READ lines NOTIFY stateChanged)
@@ -76,6 +79,7 @@ public:
     QString path() const;
     qint64 elapsedMs() const;
     QVariantList streams() const;
+    QVariantList speakers() const;
     QVariantMap levels() const { return m_levels; }
     QVariantList lines() const { return m_lines; }
     QString echoWarning() const;
@@ -103,6 +107,7 @@ signals:
     void elapsedChanged();
     void problemsChanged();
     void levelsChanged();
+    void speakersChanged();
     void problemChanged();
     void planChanged();
     void callChanged();

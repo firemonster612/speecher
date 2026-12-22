@@ -15,6 +15,8 @@ var text = {
     connecting: "Connecting…",
     finishing: "Finishing…",
     saved: "Saved",
+    minuteAgo: "A minute ago",
+    now: "Now",
     recording: "Recording",
     openSpeech: "Open Models",
     openMicrophone: "Open Audio",

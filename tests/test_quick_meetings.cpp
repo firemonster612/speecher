@@ -1,3 +1,4 @@
+#include "common/fake_platform.h"
 #include "common/test_quick_steps.h"
 #include "common/test_suites.h"
 
@@ -7,6 +8,8 @@
 #include "core/SettingsStore.h"
 #include "frontend/quick/host/QuickFrontEnd.h"
 #include "frontend/quick/host/QuickSettings.h"
+#include "providers/ProviderRegistry.h"
+#include "recording/RecordingSession.h"
 
 #include <QClipboard>
 #include <QGuiApplication>
@@ -111,6 +114,67 @@ private slots:
                           QTRY_COMPARE(navigation->pendingRow(), QString());
                       }});
         runSteps(steps, main);
+    }
+
+    // While a call is recorded, everyone who has spoken has a lane under their
+    // name, the one talking now in stronger ink, the microphone first.
+    void everyoneOnTheCallHasALane()
+    {
+        QTemporaryDir folder;
+        QPointer<test::FakeAudioInput> call;
+        QPointer<test::FakeSpeakerTracker> tracker;
+        const auto platform = std::make_shared<test::FakePlatformComposition>(platformComposition());
+        platform->audioInputs = [](QObject *parent) { return new test::FakeAudioInput(parent); };
+        platform->systemAudioInputs = [&](QObject *parent) { return call = new test::FakeAudioInput(parent); };
+        ApplicationController controller(true, platform);
+        controller.settings()->edit([&](AppSettings &draft) {
+            draft.recording.first = ServiceChoice{QStringLiteral("codex")};
+            draft.recording.folder = folder.path();
+            draft.recording.keepAudio = false;
+            return true;
+        });
+        controller.providerRegistry()->registerSpeechProvider(
+            {QStringLiteral("codex"), QStringLiteral("Codex")}, [](QObject *parent) {
+                auto *codex = new test::FakeSpeechTranscriber(parent);
+                codex->providerId = QStringLiteral("codex");
+                codex->streamsFinals = true;
+                codex->onStartAttempt = [codex] { codex->emitConnected(); };
+                return codex;
+            });
+        controller.providerRegistry()->registerSpeakerTracker([&](const LocalRunsOn &, QObject *parent) {
+            return tracker = new test::FakeSpeakerTracker(parent);
+        });
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"))
+            ->go(QStringLiteral("meetings"));
+        std::optional<QString> outcome;
+        controller.recording()->start({}, [&outcome](const QString &error) { outcome = error; });
+        QTRY_VERIFY(outcome.has_value());
+        QCOMPARE(*outcome, QString());
+
+        QQuickItem *lanes = nullptr;
+        QTRY_VERIFY((lanes = findItem(main->contentItem(), QStringLiteral("speakerLanes"))));
+        const auto names = [lanes] {
+            QStringList found;
+            for (QQuickItem *lane : lanes->childItems()) {
+                if (QQuickItem *name = findItem(lane, QStringLiteral("laneName"))) {
+                    found << name->property("text").toString() + (name->property("strong").toBool() ? QStringLiteral(" talks") : QString());
+                }
+            }
+            return found;
+        };
+        QTRY_COMPARE(names(), QStringList({QStringLiteral("Me"), QStringLiteral("Them")}));
+        QVERIFY(tracker && call);
+        call->pushAudio(QByteArray(2000 * 32, '\0'));
+        tracker->settle({{0, 1000, 1}, {1000, 2000, 2, true}});
+        QTRY_COMPARE(names(), QStringList({QStringLiteral("Me"), QStringLiteral("Speaker 1"), QStringLiteral("Speaker 2 talks")}));
+        controller.recording()->stop();
+        QTRY_VERIFY(!controller.recording()->isRecording());
     }
 
     // On Models, Use for… gives a speech model one job and leaves the others

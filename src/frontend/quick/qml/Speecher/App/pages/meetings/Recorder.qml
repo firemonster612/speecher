@@ -13,8 +13,7 @@ import "MeetingWords.js" as T
 // setup has finished: the microphone, a speech service that can record,
 // and setup itself, which Record waits for. The service's sign-in shows
 // under Run with, as on Transcribe files. Running: the status line with the
-// time and what it started with, a row per stream with its level and
-// state, the problems core reports, and Cancel while it connects, then
+// time and what it started with, a lane for everyone who speaks, the problems core reports, and Cancel while it connects, then
 // Stop, which reads Finishing… while the last lines are written. A start
 // that failed says why under it.
 Section {
@@ -213,7 +212,7 @@ Section {
                 tone: "secondary"
                 wrapMode: Text.WordWrap
             }
-            StreamRows { width: parent.width }
+            SpeakerLanes { width: parent.width }
             Reveal {
                 open: Recording.echoWarning.length > 0
                 Notice { text: Recording.echoWarning; inset: Theme.rowInset }

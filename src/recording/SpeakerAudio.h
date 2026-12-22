@@ -35,6 +35,13 @@ public:
     // Who spoke most of what lies between, while anyone is known to have.
     std::optional<int> speakerBetween(qint64 startMs, qint64 endMs) const;
 
+    // Every turn so far, on the clock of the audio heard, which is ahead of the
+    // audio delivered.
+    const QList<SpeakerTurn> &turns() const { return m_turns; }
+
+signals:
+    void turnsChanged();
+
 private:
     QList<SpokenPart> partsBetween(qint64 startMs, qint64 endMs) const;
     void deliverUpTo(qsizetype position);

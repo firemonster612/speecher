@@ -15,6 +15,8 @@
 
 #include <QUrl>
 
+#include <numeric>
+
 namespace speecher {
 
 QuickRecording::QuickRecording(ApplicationController *controller, QObject *parent)
@@ -25,6 +27,7 @@ QuickRecording::QuickRecording(ApplicationController *controller, QObject *paren
     m_clock.setInterval(1000);
     connect(&m_clock, &QTimer::timeout, this, [this] {
         emit elapsedChanged();
+        emit speakersChanged();
         // The session signals only a stream's first lost audio and the first
         // unwritten line; the counts after that grow quietly.
         const auto counts = problemCounts();
@@ -50,6 +53,7 @@ QuickRecording::QuickRecording(ApplicationController *controller, QObject *paren
         emit titleChanged();
         emit elapsedChanged();
         emit problemsChanged();
+        emit speakersChanged();
     };
     connect(recording, &RecordingSession::phaseChanged, this, phaseChanged);
     connect(controller, &ApplicationController::recordingStartPendingChanged, this, phaseChanged);
@@ -61,6 +65,7 @@ QuickRecording::QuickRecording(ApplicationController *controller, QObject *paren
                 m_lines.append(line);
                 emit lineAdded(line);
             });
+    connect(recording, &RecordingSession::speakersChanged, this, &QuickRecording::speakersChanged);
     connect(recording, &RecordingSession::levelChanged, this, [this](const QString &speaker, float level) {
         m_levels.insert(speaker, level);
         emit levelsChanged();
@@ -112,6 +117,37 @@ QVariantList QuickRecording::streams() const
                                    {QStringLiteral("lostAudioMs"), stream.lostAudioMs}});
     }
     return streams;
+}
+
+QVariantList QuickRecording::speakers() const
+{
+    constexpr qint64 kShownMs = 60000;
+    const QList<RecordingSpeaker> speakers = m_controller->recording()->speakers();
+    const auto spokenMs = [](const RecordingSpeaker &speaker) {
+        return std::accumulate(speaker.turns.cbegin(), speaker.turns.cend(), qint64(0),
+                               [](qint64 sum, const SpeakerTurn &turn) { return sum + turn.endMs - turn.startMs; });
+    };
+    qint64 allMs = 0;
+    for (const RecordingSpeaker &speaker : speakers) {
+        allMs += spokenMs(speaker);
+    }
+    const qint64 since = elapsedMs() - kShownMs;
+    QVariantList found;
+    for (const RecordingSpeaker &speaker : speakers) {
+        QVariantList turns;
+        for (const SpeakerTurn &turn : speaker.turns) {
+            if (turn.endMs > since) {
+                turns.append(QVariantMap{{QStringLiteral("startMs"), turn.startMs}, {QStringLiteral("endMs"), turn.endMs}});
+            }
+        }
+        found.append(QVariantMap{
+            {QStringLiteral("speaker"), speaker.speaker},
+            {QStringLiteral("talking"), !speaker.turns.isEmpty() && speaker.turns.last().open},
+            {QStringLiteral("share"), allMs > 0 ? double(spokenMs(speaker)) / double(allMs) : 0.0},
+            {QStringLiteral("turns"), turns},
+        });
+    }
+    return found;
 }
 
 QString QuickRecording::echoWarning() const
