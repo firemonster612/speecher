@@ -1,10 +1,11 @@
 #include "frontend/quick/host/QuickRecording.h"
 
-
 #include "app/ApplicationController.h"
+#include "app/HistoryKeeper.h"
 #include "app/PlatformComposition.h"
 #include "core/Apps.h"
 #include "core/SettingsStore.h"
+#include "core/history/HistoryStore.h"
 #include "core/settings/SpokenLanguages.h"
 #include "dictation/DictationPlan.h"
 #include "frontend/quick/host/QmlValues.h"
@@ -39,7 +40,7 @@ QuickRecording::QuickRecording(ApplicationController *controller, QObject *paren
     const auto phaseChanged = [this] {
         const QString now = state();
         if (now == u"starting") {
-            m_lines.clear();
+            m_lines = m_earlierLines;
             m_running = plan();
         } else if (now == u"off") {
             m_running.clear();
@@ -82,6 +83,7 @@ QuickRecording::QuickRecording(ApplicationController *controller, QObject *paren
         emit levelsChanged();
     });
     connect(controller, &ApplicationController::recordingStartFinished, this, [this](const QString &error) {
+        m_earlierLines.clear();
         const QString problem = error == recordingCancelledText() ? QString() : error;
         if (problem != m_problem) {
             m_problem = problem;
@@ -255,6 +257,19 @@ void QuickRecording::setPaused(bool paused)
 void QuickRecording::start(const QString &title, bool room)
 {
     m_controller->startRecording({.title = title.trimmed(), .room = room}, [](const QString &) {});
+}
+
+void QuickRecording::goOn(qint64 id)
+{
+    const HistoryStore &history = *m_controller->history();
+    const std::optional<RecordingRequest> request = goOnRequest(history, id);
+    if (!request) {
+        return;
+    }
+    for (const HistoryLine &line : history.lines(id)) {
+        m_earlierLines.append(lineRecord(line));
+    }
+    m_controller->startRecording(*request, [](const QString &) {});
 }
 
 void QuickRecording::stop()

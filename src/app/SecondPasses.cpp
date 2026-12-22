@@ -54,7 +54,7 @@ void SecondPasses::followHistory()
 {
     if (m_current) {
         const std::optional<HistoryEntry> entry = m_history.entry(m_current);
-        if (entry && entry->secondPass == m_asked) {
+        if (entry && entry->secondPass == m_asked && entry->stats.finishedAt.isValid()) {
             return;
         }
         // Deleted, or the person keeps the words from the call.
@@ -78,7 +78,7 @@ void SecondPasses::run(const HistoryEntry &entry)
     }
     m_current = entry.id;
     m_asked = entry.secondPass;
-    if (plan.speech.services.order.isEmpty()) {
+    if (plan.speech.services.order.isEmpty() || entry.audioPath.isEmpty()) {
         end({});
         return;
     }

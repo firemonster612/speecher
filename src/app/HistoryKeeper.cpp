@@ -4,6 +4,7 @@
 #include "core/SettingsStore.h"
 #include "core/history/HistoryStore.h"
 #include "dictation/DictationSession.h"
+#include "recording/RecordingPresentation.h"
 #include "recording/RecordingSession.h"
 #include "recording/RecordingStatus.h"
 #include "transcribe/FileTranscriptionSession.h"
@@ -17,6 +18,22 @@
 #include <utility>
 
 namespace speecher {
+
+std::optional<RecordingRequest> goOnRequest(const HistoryStore &history, qint64 id)
+{
+    const std::optional<HistoryEntry> found = history.entry(id);
+    if (!found || found->secondPass.state != HistorySecondPass::State::Interrupted) {
+        return std::nullopt;
+    }
+    int speakers = 0;
+    for (const HistoryLine &line : history.lines(id)) {
+        speakers = std::max(speakers, recordingSpeakerNumber(line.speaker));
+    }
+    return RecordingRequest{.path = found->transcriptPath,
+                            .title = found->title,
+                            .room = found->secondPass.room,
+                            .goesOn = RecordingRequest::GoesOn{id, found->stats.audioMs, speakers}};
+}
 
 HistoryKeeper::HistoryKeeper(HistoryStore &history, SeenApps &seenApps, SettingsStore &settings,
                              DictationSession &session, FileTranscriptionSession &files, RecordingSession &recording,
@@ -72,6 +89,18 @@ void HistoryKeeper::keepRecordings()
         m_history.finishUnfinishedRecordings();
     }
     connect(&m_recording, &RecordingSession::started, this, [this](const QString &path, const QString &title) {
+        // Before it stops, as a crash needs to know.
+        const HistorySecondPass pass{.state = HistorySecondPass::State::Waiting,
+                                     .deletesAudio = !m_settings.dictationSnapshot().recording.keepAudio,
+                                     .room = m_recording.status().room};
+        if (m_recording.goesOn()) {
+            m_recordingEntry = m_recording.goesOn()->historyId;
+            m_history.reopenRecording(m_recordingEntry);
+            m_history.setSecondPass(m_recordingEntry, pass);
+            keepStartingLines();
+            return;
+        }
+        endInterrupted();
         HistoryEntry entry;
         entry.kind = HistoryKind::Recording;
         entry.startedAt = QDateTime::currentDateTime();
@@ -80,9 +109,8 @@ void HistoryKeeper::keepRecordings()
         entry.transcriptPath = path;
         entry.kept = HistoryKeep::Text;
         m_recordingEntry = m_history.add(entry);
-        for (const HistoryLine &line : std::exchange(m_startingRecordingLines, {})) {
-            m_history.appendLine(m_recordingEntry, line);
-        }
+        m_history.setSecondPass(m_recordingEntry, pass);
+        keepStartingLines();
     });
     connect(&m_recording, &RecordingSession::lineWritten, this,
             [this](const HistoryLine &line) {
@@ -107,11 +135,34 @@ void HistoryKeeper::keepRecordings()
         }
         m_history.finishRecording(m_recordingEntry, QDateTime::currentDateTime(), status.durationMs, end,
                                   status.audioPath);
-        if (!status.audioPath.isEmpty()) {
-            m_history.setSecondPass(m_recordingEntry,
-                                    {.state = HistorySecondPass::State::Waiting, .deletesAudio = !keepsAudio, .room = status.room});
-        }
+        m_history.setSecondPass(m_recordingEntry, status.audioPath.isEmpty()
+                                                      ? HistorySecondPass{}
+                                                      : HistorySecondPass{.state = HistorySecondPass::State::Waiting,
+                                                                          .deletesAudio = !keepsAudio,
+                                                                          .room = status.room});
     });
+}
+
+void HistoryKeeper::keepStartingLines()
+{
+    for (const HistoryLine &line : std::exchange(m_startingRecordingLines, {})) {
+        m_history.appendLine(m_recordingEntry, line);
+    }
+}
+
+// Another recording starts, so the one Speecher closed during is over.
+void HistoryKeeper::endInterrupted()
+{
+    HistoryQuery newest;
+    newest.kinds = {HistoryKind::Recording};
+    newest.limit = 1;
+    for (const HistoryHit &hit : m_history.search(newest)) {
+        HistorySecondPass pass = hit.entry.secondPass;
+        if (pass.state == HistorySecondPass::State::Interrupted) {
+            pass.state = HistorySecondPass::State::Waiting;
+            m_history.setSecondPass(hit.entry.id, pass);
+        }
+    }
 }
 
 void HistoryKeeper::keepDictation(const HistoryEntry &entry, bool intoPasswordField)

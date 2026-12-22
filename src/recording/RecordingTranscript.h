@@ -22,6 +22,8 @@ public:
     // Creates the file at path, or beside it as <name>-2.<suffix> and so on
     // rather than open one that exists. False with error set when it cannot.
     bool create(const QString &path, QString *error);
+    // Goes on where the file at path ends.
+    bool goOn(const QString &path, QString *error);
     QString path() const;
     bool append(qint64 elapsedMs, const QString &speaker, const QString &text, QString *error);
     // Gives from's lines to to, in the same file, so what follows it goes on.

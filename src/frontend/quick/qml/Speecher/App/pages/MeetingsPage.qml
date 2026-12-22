@@ -39,6 +39,13 @@ Page {
         return days
     }
     Connections { target: History; function onChanged() { ++page._changes } }
+    // The newest meeting, where Speecher closed during it and nobody has said
+    // yet whether it goes on; or null.
+    readonly property var interrupted: _interrupted(_changes)
+    function _interrupted(changes) {
+        const newest = History.recent("recording", 1)[0]
+        return newest && newest.secondPass.state === "interrupted" ? newest : null
+    }
     // The meeting open in the reader, 0 for none, and the line it opened at.
     property real readingId: 0
     property real readAt: -1
@@ -69,7 +76,11 @@ Page {
 
     // The service's status under Run with says whether it is signed in.
     onOpened: { _land(Navigation.pendingRow); ModelText.checkUnknownSignIns() }
-    Component.onCompleted: Recording.lines.forEach(line => lines.append(line))
+    function _fill() {
+        lines.clear()
+        Recording.lines.forEach(line => lines.append(line))
+    }
+    Component.onCompleted: _fill()
     Connections {
         target: Recording
         function onLineAdded(line) { lines.append(line) }
@@ -77,7 +88,7 @@ Page {
             for (let i = 0; i < lines.count; ++i)
                 if (lines.get(i).speaker === from) lines.setProperty(i, "speaker", to)
         }
-        function onStateChanged() { if (Recording.state === "starting") lines.clear() }
+        function onStateChanged() { if (Recording.state === "starting") page._fill() }
     }
     ListModel { id: lines }
 
@@ -95,6 +106,7 @@ Page {
 
         Column {
             spacing: Theme.sectionGap
+            Interrupted { width: parent.width; meeting: page.interrupted }
             Recorder { width: parent.width }
 
             // The transcript as it is written, following the newest line.

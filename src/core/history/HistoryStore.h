@@ -72,8 +72,11 @@ public:
     bool finishRecording(qint64 id, const QDateTime &finishedAt, qint64 audioMs, const RecordingEnd &end,
                          const QString &audioPath);
     // Finishes the Recordings a crash left running, Interrupted, at their
-    // file's last change, or their start where the file is gone.
+    // file's last change, or their start where the file is gone, with the
+    // audio they have. The newest asks whether it goes on, and does with
+    // reopenRecording.
     void finishUnfinishedRecordings();
+    bool reopenRecording(qint64 id);
     // Takes a finished Recording's lines, text and word count from its file
     // again once the file changed since, as an edit in Open file changes it,
     // so the reader, export and search say what the file says. False when

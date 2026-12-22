@@ -1,5 +1,6 @@
 #include "recording/RecordingAudio.h"
 
+#include "core/history/HistoryAudioFile.h"
 #include "core/history/HistoryAudioWriter.h"
 
 #include <QDir>
@@ -71,10 +72,12 @@ QByteArray StereoTimeline::interleave(qint64 frames)
 // The writer finishes on its own once asked to and deletes itself, so it has
 // no parent that could cut its encoding short. It can also fail and go while
 // the recording runs, which m_writer, a QPointer, sees.
-RecordingAudio::RecordingAudio(const QString &transcriptPath, QObject *parent)
+RecordingAudio::RecordingAudio(const QString &transcriptPath, bool goesOn, QObject *parent)
     : QObject(parent)
     , m_folder(QFileInfo(transcriptPath).absolutePath())
-    , m_writer(new HistoryAudioWriter(m_folder, QFileInfo(transcriptPath).completeBaseName(), 2))
+    , m_timeline(goesOn ? readableAudio(readableAudioFile(m_folder, QFileInfo(transcriptPath).completeBaseName())).samples
+                        : 0)
+    , m_writer(new HistoryAudioWriter(m_folder, QFileInfo(transcriptPath).completeBaseName(), 2, goesOn))
 {
     connect(m_writer, &HistoryAudioWriter::finished, this, [this](const QString &name, const QString &error) {
         m_written = true;

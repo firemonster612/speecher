@@ -62,6 +62,16 @@ bool RecordingTranscript::create(const QString &path, QString *error)
     }
 }
 
+bool RecordingTranscript::goOn(const QString &path, QString *error)
+{
+    m_file.setFileName(path);
+    if (!m_file.exists() || !m_file.open(QIODevice::ReadWrite | QIODevice::Unbuffered) || !m_file.seek(m_file.size())) {
+        *error = recordingFileError(path, m_file.exists() ? m_file.errorString() : QStringLiteral("it is gone"));
+        return false;
+    }
+    return true;
+}
+
 QString RecordingTranscript::path() const
 {
     return m_file.fileName();

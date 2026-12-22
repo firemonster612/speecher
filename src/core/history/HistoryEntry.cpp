@@ -37,6 +37,12 @@ constexpr std::array<std::pair<RecordingEnd::Reason, const char *>, 3> endReason
     {RecordingEnd::Reason::Interrupted, "interrupted"},
 }};
 
+constexpr std::array<std::pair<HistorySecondPass::State, const char *>, 3> passStateNames{{
+    {HistorySecondPass::State::Waiting, "waiting"},
+    {HistorySecondPass::State::Failed, "failed"},
+    {HistorySecondPass::State::Interrupted, "interrupted"},
+}};
+
 template<typename Value, std::size_t size>
 QString nameOf(const std::array<std::pair<Value, const char *>, size> &names, Value value)
 {
@@ -140,8 +146,7 @@ QJsonObject secondPassJson(const HistorySecondPass &pass)
     if (pass.state == HistorySecondPass::State::None) {
         return {};
     }
-    return {{QStringLiteral("state"), pass.state == HistorySecondPass::State::Waiting ? QStringLiteral("waiting")
-                                                                                      : QStringLiteral("failed")},
+    return {{QStringLiteral("state"), nameOf(passStateNames, pass.state)},
             {QStringLiteral("problem"), pass.problem},
             {QStringLiteral("onThisComputer"), pass.onThisComputer},
             {QStringLiteral("deletesAudio"), pass.deletesAudio},
@@ -153,8 +158,8 @@ HistorySecondPass secondPassFromJson(const QJsonObject &object)
     if (object.isEmpty()) {
         return {};
     }
-    return {object.value(QStringLiteral("state")) == QLatin1String("waiting") ? HistorySecondPass::State::Waiting
-                                                                              : HistorySecondPass::State::Failed,
+    return {valueNamed(passStateNames, object.value(QStringLiteral("state")).toString())
+                .value_or(HistorySecondPass::State::None),
             object.value(QStringLiteral("problem")).toString(),
             object.value(QStringLiteral("onThisComputer")).toBool(),
             object.value(QStringLiteral("deletesAudio")).toBool(),

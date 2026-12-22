@@ -7,6 +7,7 @@ set(SPEECHER_DOMAIN_SOURCES
   src/core/ColorSchemes.cpp
   src/core/DictationRecord.cpp
   src/core/InsightsExport.cpp
+  src/core/history/HistoryAudioFile.cpp
   src/core/history/HistoryEntry.cpp
   src/core/history/HistoryImport.cpp
   src/core/history/HistoryPolicy.cpp

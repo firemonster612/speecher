@@ -24,6 +24,12 @@ public:
     static constexpr int kGapMs = 200;
     static constexpr int kLagMs = 2000;
 
+    // The clock's samples before start are written already.
+    explicit StereoTimeline(qint64 start = 0)
+        : m_taken(start)
+    {
+    }
+
     // pcm: 16 kHz mono 16-bit samples of channel 0 (left) or 1 (right) that
     // ended endMs into the recording.
     void place(int channel, qint64 endMs, const QByteArray &pcm);
@@ -39,7 +45,7 @@ private:
 
     // Samples not taken yet, per channel, starting at m_taken.
     QByteArray m_pending[2];
-    qint64 m_taken = 0;
+    qint64 m_taken;
 };
 
 // The stereo file of one recording, <transcript's name>.aac (or .wav) beside
@@ -48,7 +54,8 @@ class RecordingAudio : public QObject {
     Q_OBJECT
 
 public:
-    explicit RecordingAudio(const QString &transcriptPath, QObject *parent = nullptr);
+    // goesOn: the file it has, if any, goes on.
+    explicit RecordingAudio(const QString &transcriptPath, bool goesOn, QObject *parent = nullptr);
     // Discards what was not finished; one finishing finishes on its own.
     ~RecordingAudio() override;
 

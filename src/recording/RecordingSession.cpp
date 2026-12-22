@@ -132,6 +132,19 @@ void RecordingSession::connectStream(Stream &stream)
             [this, &stream](const QString &error) { handleStreamFinished(stream, error); });
 }
 
+qint64 RecordingSession::elapsedMs() const
+{
+    return m_clock.elapsed() + (m_goesOn ? m_goesOn->atMs : 0);
+}
+
+void RecordingSession::removeFiles()
+{
+    // One that went on has its files from before.
+    if (!m_goesOn) {
+        QFile::remove(m_transcript.path());
+    }
+}
+
 bool RecordingSession::isRecording() const
 {
     return m_phase == Phase::Recording || m_phase == Phase::Stopping;
@@ -162,7 +175,7 @@ RecordingStatus RecordingSession::status() const
     const QString echoCancellationWarning =
         m_echoCancellationWarning.isEmpty() && m_microphone ? m_microphone->echoCancellationWarning()
                                                             : m_echoCancellationWarning;
-    RecordingStatus status{true, m_transcript.path(), m_clock.elapsed(), streams, m_unwrittenLines, m_writeError,
+    RecordingStatus status{true, m_transcript.path(), elapsedMs(), streams, m_unwrittenLines, m_writeError,
                            echoCancellationWarning};
     status.title = m_title;
     status.room = m_room;
@@ -222,11 +235,12 @@ void RecordingSession::start(const RecordingRequest &request, StartDone done)
         ? recordingPath(recordingFolder(settings.recording), request.title, settings.recording.format,
                         QDateTime::currentDateTime())
         : request.path;
-    if (!m_transcript.create(path, &error)) {
+    if (request.goesOn ? !m_transcript.goOn(path, &error) : !m_transcript.create(path, &error)) {
         done(error);
         return;
     }
     m_title = request.title;
+    m_goesOn = request.goesOn;
     m_room = request.room;
     m_paused = false;
     m_callName = m_room ? recordingRoomSpeaker() : recordingSystemAudioSpeaker();
@@ -266,7 +280,7 @@ void RecordingSession::start(const RecordingRequest &request, StartDone done)
     m_them.connecting = m_systemAudio != nullptr;
     m_voiceThreshold = settings.audio.vadThresholdPercent;
     m_silence.setInterval(settings.recording.autoStopMinutes * s_autoStopMinuteMs);
-    m_audio = settings.recording.keepAudio || secondPassChoice(settings) ? new RecordingAudio(m_transcript.path(), this)
+    m_audio = settings.recording.keepAudio || secondPassChoice(settings) ? new RecordingAudio(m_transcript.path(), m_goesOn.has_value(), this)
                                                                          : nullptr;
     setPhase(Phase::Starting);
     m_startDone = std::move(done);
@@ -296,10 +310,10 @@ void RecordingSession::startStream(Stream &stream, AudioInput *source, AudioInpu
     });
     connect(source, &AudioInput::audioChunk, this, [this, &stream](const QByteArray &pcm) {
         if (isShared(stream) && m_callStartMs < 0) {
-            m_callStartMs = m_clock.elapsed();
+            m_callStartMs = elapsedMs();
         }
         if (m_audio) {
-            m_audio->hear(&stream == &m_me ? 0 : 1, m_clock.elapsed(), pcm);
+            m_audio->hear(&stream == &m_me ? 0 : 1, elapsedMs(), pcm);
         }
     });
     stream.levelReported.invalidate();
@@ -404,7 +418,6 @@ void RecordingSession::discard()
     if (m_phase != Phase::Recording) {
         return;
     }
-    const QString path = m_transcript.path();
     m_silence.stop();
     if (m_audio) {
         m_audio->discard();
@@ -420,7 +433,7 @@ void RecordingSession::discard()
     } else {
         finish();
     }
-    QFile::remove(path);
+    removeFiles();
 }
 
 void RecordingSession::setDictating(bool dictating)
@@ -538,7 +551,7 @@ void RecordingSession::trackUtterance(Stream &stream, const QByteArray &pcm)
         if (m_silence.isActive()) {
             m_silence.start();
         }
-        const qint64 nowMs = m_clock.elapsed();
+        const qint64 nowMs = elapsedMs();
         if (stream.utteranceOpen) {
             stream.turns.last().endMs = nowMs;
         } else {
@@ -603,7 +616,7 @@ QString RecordingSession::speakerOf(const Stream &stream, qint64 startMs, qint64
 
 QString RecordingSession::nameOf(int speaker) const
 {
-    return m_names.value(speaker, recordingSpeakerName(speaker));
+    return m_names.value(speaker, recordingSpeakerName(speaker + (m_goesOn ? m_goesOn->speakers : 0)));
 }
 
 qint64 RecordingSession::spokenAt(const Stream &stream, qint64 audioMs)
@@ -618,7 +631,7 @@ void RecordingSession::writeLine(const QString &speaker, const QString &text, qi
         return;
     }
     QString error;
-    const qint64 atMs = m_clock.elapsed();
+    const qint64 atMs = elapsedMs();
     if (!m_transcript.append(atMs, speaker, text, &error)) {
         qWarning().noquote() << "recording could not write a line: " + error;
         if (m_unwrittenLines++ == 0) {
@@ -646,7 +659,7 @@ void RecordingSession::handleStreamFinished(Stream &stream, const QString &error
     }
     stream.status.state = RecordingStreamStatus::State::Stopped;
     if (m_phase != Phase::Stopping) {
-        stream.status.endedAtMs = m_clock.elapsed();
+        stream.status.endedAtMs = elapsedMs();
     }
     if (m_phase == Phase::Stopping) {
         if (!error.isEmpty()) {
@@ -722,7 +735,7 @@ void RecordingSession::abandon(const QString &error)
     m_me.speech->cancel();
     m_them.speech->cancel();
     m_transcript.close();
-    QFile::remove(m_transcript.path());
+    removeFiles();
     releaseInputs();
     qWarning().noquote() << "recording could not start: " + error;
     std::exchange(m_startDone, {})(error);

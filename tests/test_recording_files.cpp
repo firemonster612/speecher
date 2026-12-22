@@ -1,5 +1,6 @@
 #include "common/test_suites.h"
 
+#include "core/history/HistoryAudioFile.h"
 #include "recording/RecordingAudio.h"
 #include "recording/RecordingPresentation.h"
 #include "recording/RecordingSession.h"
@@ -9,6 +10,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtEndian>
@@ -129,7 +131,7 @@ private slots:
         QCOMPARE(frame(rest, 1999), std::pair(qint16(5), qint16(0)));
 
         // The file holds both sides, as long as the longer.
-        RecordingAudio audio(m_dir.filePath(QStringLiteral("call.md")));
+        RecordingAudio audio(m_dir.filePath(QStringLiteral("call.md")), false);
         for (int chunk = 1; chunk <= 10; ++chunk) {
             audio.hear(0, chunk * 100, samples(1600, 8000));
         }
@@ -150,7 +152,7 @@ private slots:
     // was heard is still there when nothing ever finishes it, as after a crash.
     void aRecordingsAudioCanBeReadWhileItIsWritten()
     {
-        RecordingAudio audio(m_dir.filePath(QStringLiteral("live.md")));
+        RecordingAudio audio(m_dir.filePath(QStringLiteral("live.md")), false);
         QByteArray chunk(1600 * 2, Qt::Uninitialized);
         int heardMs = 0;
         const auto hearOneSecond = [&] {
@@ -177,6 +179,51 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(QDir(m_dir.path()).entryList({QStringLiteral("live.*")}, QDir::Files).isEmpty(), 10000);
     }
 
+    // What Speecher closed during goes on in the same file, where the clock
+    // says, less a piece a crash cut short. One that never started again
+    // leaves the file as it was.
+    void aRecordingsAudioGoesOnWhereItEnded()
+    {
+        const QString transcript = m_dir.filePath(QStringLiteral("again.md"));
+        const auto hear = [](RecordingAudio &audio, int fromMs, int toMs) {
+            for (int ms = fromMs + 100; ms <= toMs; ms += 100) {
+                audio.hear(0, ms, QByteArray(3200, '\1'));
+                audio.hear(1, ms, QByteArray(3200, '\1'));
+            }
+        };
+        const auto finished = [](RecordingAudio &audio) {
+            QSignalSpy finished(&audio, &RecordingAudio::finished);
+            audio.finish();
+            return QTest::qWaitFor([&] { return finished.count() == 1; }, 10000) ? finished.first().first().toString() : QString();
+        };
+        RecordingAudio before(transcript, false);
+        hear(before, 0, 2000);
+        const QString path = finished(before);
+        QVERIFY(!path.isEmpty());
+        QCOMPARE(readableAudioFile(m_dir.path(), QStringLiteral("again")), path);
+        const ReadableAudio whole = readableAudio(path);
+        QVERIFY2(std::abs(whole.durationMs() - 2000) < 200, qPrintable(QString::number(whole.durationMs())));
+        QCOMPARE(whole.bytes, QFileInfo(path).size());
+        {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::Append));
+            file.write(fileBytes(path).first(3));
+        }
+        QCOMPARE(readableAudio(path).bytes, whole.bytes);
+
+        RecordingAudio never(transcript, true);
+        never.discard();
+        QTest::qWait(50);
+        QCOMPARE(readableAudio(path).bytes, whole.bytes);
+
+        RecordingAudio after(transcript, true);
+        hear(after, 5000, 6000);
+        QCOMPARE(finished(after), path);
+        const DecodedAudio decoded = decodedAudio(path);
+        QCOMPARE(decoded.channels, 2);
+        QVERIFY2(std::abs(decoded.ms - 6000) < 300, qPrintable(QStringLiteral("decoded %1 ms").arg(decoded.ms)));
+    }
+
     // Audio that can't take its name says so, rather than a path with no
     // file there.
     void aRecordingsAudioSaysWhyItWasntSaved()
@@ -185,7 +232,7 @@ private slots:
             QFile file(m_dir.filePath(taken));
             QVERIFY(file.open(QIODevice::WriteOnly));
         }
-        RecordingAudio audio(m_dir.filePath(QStringLiteral("taken.md")));
+        RecordingAudio audio(m_dir.filePath(QStringLiteral("taken.md")), false);
         audio.hear(0, 1000, QByteArray(32000, '\1'));
         QSignalSpy finished(&audio, &RecordingAudio::finished);
         audio.finish();

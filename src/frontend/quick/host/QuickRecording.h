@@ -101,6 +101,8 @@ public:
     // settings; problem says why one didn't start. room: one microphone hears
     // everyone.
     Q_INVOKABLE void start(const QString &title, bool room = false);
+    // Goes on with the one Speecher closed during, History Entry id.
+    Q_INVOKABLE void goOn(qint64 id);
     // Stops the recording running, or cancels one still connecting.
     Q_INVOKABLE void stop();
     // The folder transcripts go in, as the folder chooser gives it.
@@ -128,6 +130,8 @@ private:
 
     ApplicationController *m_controller;
     QVariantList m_lines;
+    // What the recording starting goes on from.
+    QVariantList m_earlierLines;
     QVariantMap m_levels;
     QString m_problem;
     QVariantMap m_running;

@@ -1,10 +1,13 @@
 #include "core/history/HistoryAudioWriter.h"
 
+#include "core/history/HistoryAudioFile.h"
+
 #include <QAudioBuffer>
 #include <QAudioBufferInput>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QMediaCaptureSession>
 #include <QMediaFormat>
 #include <QMediaRecorder>
@@ -74,17 +77,18 @@ QAudioFormat HistoryAudioWriter::pcmFormat(int channels)
 }
 
 HistoryAudioWriter::HistoryAudioWriter(const QString &folder, QObject *parent)
-    : HistoryAudioWriter(ownersOnly(folder), QUuid::createUuid().toString(QUuid::WithoutBraces), 1, false, parent)
+    : HistoryAudioWriter(ownersOnly(folder), QUuid::createUuid().toString(QUuid::WithoutBraces), 1, false, false, parent)
 {
 }
 
-HistoryAudioWriter::HistoryAudioWriter(const QString &folder, const QString &stem, int channels, QObject *parent)
-    : HistoryAudioWriter(folder, stem, channels, true, parent)
+HistoryAudioWriter::HistoryAudioWriter(const QString &folder, const QString &stem, int channels, bool goesOn,
+                                       QObject *parent)
+    : HistoryAudioWriter(folder, stem, channels, true, goesOn, parent)
 {
 }
 
 HistoryAudioWriter::HistoryAudioWriter(const QString &folder, const QString &stem, int channels, bool readable,
-                                       QObject *parent)
+                                       bool goesOn, QObject *parent)
     : QObject(parent)
     , m_folder(folder)
     , m_channels(channels)
@@ -98,15 +102,25 @@ HistoryAudioWriter::HistoryAudioWriter(const QString &folder, const QString &ste
         + (!m_encoded       ? QStringLiteral(".wav")
                : m_readable ? QStringLiteral(".aac")
                             : QStringLiteral(".m4a"));
+    if (const QString before = goesOn ? readableAudioFile(folder, stem) : QString(); !before.isEmpty()) {
+        m_name = QFileInfo(before).fileName();
+        m_encoded = before.endsWith(QLatin1String(".aac"));
+        m_kept = true;
+    }
     if (m_readable || !m_encoded) {
         // Unbuffered: the media backend holds 256 KB back from a file it
         // opens itself, half a minute of a call.
         m_file = new QFile(writingPath(), this);
         QIODevice::OpenMode mode = QIODevice::WriteOnly | QIODevice::Unbuffered;
-        if (m_readable) {
+        const ReadableAudio before = m_kept ? readableAudio(m_file->fileName()) : ReadableAudio{};
+        if (m_kept) {
+            mode = QIODevice::ReadWrite | QIODevice::Unbuffered;
+            m_samples = m_encoded ? 0 : before.samples;
+        } else if (m_readable) {
             mode |= QIODevice::NewOnly;
         }
-        m_opened = m_file->open(mode);
+        // Less what a crash left half written.
+        m_opened = m_file->open(mode) && (!m_kept || m_file->resize(before.bytes)) && m_file->seek(before.bytes);
         if (!m_opened || (!m_encoded && !writeWavHeader())) {
             m_error = m_file->errorString();
             qWarning().noquote() << "history audio could not be written path=" + writingPath() << m_error;
@@ -253,7 +267,7 @@ void HistoryAudioWriter::finishEncoding(const QString &error)
         qWarning().noquote() << "history audio could not be named path=" + path;
         name.clear();
     }
-    m_kept = !name.isEmpty();
+    m_kept = m_kept || !name.isEmpty();
     emit finished(name, failure);
     goWhenStopped();
 }

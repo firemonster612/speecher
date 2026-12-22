@@ -29,6 +29,8 @@ var text = {
     keepWords: "Keep this one",
     useThisComputer: "Use this computer",
     tryAgain: "Try again",
+    finishIt: "Finish it",
+    keepRecording: "Keep recording",
     recording: "Recording",
     openSpeech: "Open Models",
     openMicrophone: "Open Audio",
@@ -67,6 +69,13 @@ var streamStates = {
 function passRuns(model) { return "Going over the call again with " + model + ". You can read and copy it now. Fixed words replace these when it's done." }
 function passNeeds(model, size) { return model + " goes over this call once it's downloaded, " + size + "." }
 function passFailed(model, problem) { return model + " couldn't go over this call: " + problem.replace(/\.$/, "") + ". The transcript from the call is still here." }
+
+// The meeting Speecher closed during, and what there is of it.
+function closedDuring(title) { return title ? "Speecher closed during “" + title + "”" : "Speecher closed during a meeting" }
+function savedUpTo(meeting) {
+    return (meeting.hasAudio ? "The transcript and audio are" : "The transcript is") + " saved up to "
+        + Wording.Words.clock(meeting.durationMs || 0) + "."
+}
 
 // "me" and "them" as people say them.
 var speakers = { me: "Me", them: "Them", room: "Everyone" }

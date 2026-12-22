@@ -22,7 +22,7 @@ Reveal {
     readonly property bool needsModel: !failed && missing !== ""
 
     objectName: "secondPass"
-    open: !!pass.state
+    open: failed || pass.state === "waiting"
 
     Column {
         width: card.width

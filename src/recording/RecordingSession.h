@@ -15,6 +15,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 
 namespace speecher {
 
@@ -36,7 +37,7 @@ StreamsFinalText streamsFinalText(ProviderRegistry &providers);
 struct RecordingRequest {
     // The file to write (meetings start --to), or empty for one in the
     // recordings folder named by title and the time.
-    QString path;
+    QString path{};
     // The name the person gave it, which also names its file; may be empty.
     QString title{};
     // Terms for this recording alone, ahead of the saved ones (--vocab-file).
@@ -46,6 +47,14 @@ struct RecordingRequest {
     // Everyone is in one room and heard by the microphone, which is nobody's
     // own: its speakers are told apart, and nothing else is recorded.
     bool room = false;
+    // One Speecher closed during goes on, in its files: its History Entry, how
+    // far it had come, and the highest number a speaker has in it.
+    struct GoesOn {
+        qint64 historyId = 0;
+        qint64 atMs = 0;
+        int speakers = 0;
+    };
+    std::optional<GoesOn> goesOn{};
 };
 
 // Someone in the recording, as its lines name them, and when they spoke, in
@@ -130,6 +139,8 @@ public:
     // unless one records; its stop ends it.
     void setPaused(bool paused);
     bool isPaused() const { return m_paused; }
+    // The recording that went on as this one, if any.
+    const std::optional<RecordingRequest::GoesOn> &goesOn() const { return m_goesOn; }
     // While a dictation listens, pauses and all. Each one that listens while
     // the recording runs, or already did when it started, writes one line
     // saying so.
@@ -223,6 +234,10 @@ private:
     void finish();
     void settle(const RecordingStatus &last);
     void setPhase(Phase phase);
+    // Since the recording started, less the time Speecher was closed.
+    qint64 elapsedMs() const;
+    // Takes back the files of a recording that didn't start.
+    void removeFiles();
 
     SettingsStore *m_settings;
     ProviderRegistry *m_providers;
@@ -262,6 +277,7 @@ private:
     // recording.
     QTimer m_silence;
     QElapsedTimer m_clock;
+    std::optional<RecordingRequest::GoesOn> m_goesOn;
     Phase m_phase = Phase::Off;
     // Ends a stop the provider never finishes.
     QTimer m_stopDeadline;

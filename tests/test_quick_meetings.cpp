@@ -222,6 +222,103 @@ private slots:
         QVERIFY(!controller.recording()->isPaused());
     }
 
+    // Speecher closed during a meeting: the page asks, and going on writes into
+    // the same file, later on the clock, with new numbers for who speaks now.
+    // The next meeting ends one nobody answered for.
+    void aMeetingSpeecherClosedDuringGoesOn()
+    {
+        QTemporaryDir folder;
+        QPointer<test::FakeAudioInput> call;
+        QPointer<test::FakeSpeakerTracker> tracker;
+        QList<QPointer<test::FakeSpeechTranscriber>> heard;
+        const auto platform = std::make_shared<test::FakePlatformComposition>(platformComposition());
+        platform->audioInputs = [](QObject *parent) { return new test::FakeAudioInput(parent); };
+        platform->systemAudioInputs = [&](QObject *parent) { return call = new test::FakeAudioInput(parent); };
+        ApplicationController controller(true, platform);
+        controller.settings()->edit([&](AppSettings &draft) {
+            draft.recording.first = ServiceChoice{QStringLiteral("codex")};
+            draft.recording.folder = folder.path();
+            return true;
+        });
+        controller.providerRegistry()->registerSpeechProvider(
+            {QStringLiteral("codex"), QStringLiteral("Codex")}, [&heard](QObject *parent) {
+                auto *codex = new test::FakeSpeechTranscriber(parent);
+                codex->providerId = QStringLiteral("codex");
+                codex->streamsFinals = true;
+                codex->onStartAttempt = [codex] { codex->emitConnected(); };
+                heard << codex;
+                return codex;
+            });
+        controller.providerRegistry()->registerSpeakerTracker([&](const LocalRunsOn &, SpeakerTracker::Mode, QObject *parent) {
+            return tracker = new test::FakeSpeakerTracker(parent);
+        });
+        QFile transcript(folder.filePath(QStringLiteral("sync.md")));
+        QVERIFY(transcript.open(QIODevice::WriteOnly));
+        const QByteArray before = "[00:01:10] Speaker 3: Before it closed.\n";
+        transcript.write(before);
+        transcript.close();
+        HistoryStore &history = *controller.history();
+        HistoryEntry closed;
+        closed.kind = HistoryKind::Recording;
+        closed.kept = HistoryKeep::Text;
+        closed.startedAt = QDateTime::currentDateTime().addSecs(-75);
+        closed.title = QStringLiteral("Checkout redesign");
+        closed.transcriptPath = transcript.fileName();
+        const qint64 id = history.add(closed);
+        history.appendLine(id, {70000, QStringLiteral("Speaker 3"), QStringLiteral("Before it closed.")});
+        history.setSecondPass(id, {.state = HistorySecondPass::State::Waiting});
+        history.finishUnfinishedRecordings();
+        const auto passOf = [&history](qint64 entry) { return history.entry(entry)->secondPass.state; };
+        QCOMPARE(passOf(id), HistorySecondPass::State::Interrupted);
+        const auto kept = history.count({});
+
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"))
+            ->go(QStringLiteral("meetings"));
+        QQuickItem *card = nullptr;
+        QTRY_VERIFY((card = findItem(main->contentItem(), QStringLiteral("interruptedMeeting"))));
+        QTRY_VERIFY(card->property("open").toBool());
+        QMetaObject::invokeMethod(findItem(card, QStringLiteral("goOnMeeting")), "clicked");
+        QTRY_VERIFY(platform->microphoneAnswer);
+        platform->microphoneAnswer(true);
+        QTRY_COMPARE(controller.recording()->phase(), RecordingSession::Phase::Recording);
+        QVERIFY(!card->property("open").toBool());
+        QCOMPARE(controller.recordingHistoryId(), id);
+        QCOMPARE(controller.recording()->status().path, transcript.fileName());
+        QCOMPARE(controller.recording()->status().title, QStringLiteral("Checkout redesign"));
+        QVERIFY(controller.recording()->status().durationMs >= 70000);
+
+        QTRY_VERIFY(tracker && call);
+        test::FakeSpeechTranscriber *them = heard.last();
+        them->onEndUtterance = [them] { them->emitFinalText(QStringLiteral("And after.")); };
+        for (int chunk = 0; chunk < 30; ++chunk) {
+            call->pushAudio(QByteArray(3200, chunk < 10 ? '\x20' : '\0'));
+        }
+        tracker->settle({{0, 1000, 1}});
+        QTRY_COMPARE(history.lines(id).size(), 2);
+        QCOMPARE(history.lines(id).last().speaker, QStringLiteral("Speaker 4"));
+        QVERIFY(history.lines(id).last().startMs >= 70000);
+        controller.recording()->stop();
+        QTRY_VERIFY(!controller.recording()->isRecording());
+        QVERIFY(transcript.open(QIODevice::ReadOnly));
+        const QByteArray after = transcript.readAll();
+        QVERIFY2(after.startsWith(before) && after.count('\n') == 2 && after.endsWith("Speaker 4: And after.\n"), after.constData());
+        QCOMPARE(history.count({}), kept);
+
+        history.setSecondPass(id, {.state = HistorySecondPass::State::Interrupted});
+        QTRY_VERIFY(card->property("open").toBool());
+        std::optional<QString> outcome;
+        controller.recording()->start({.path = folder.filePath(QStringLiteral("next.md"))},
+                                      [&outcome](const QString &error) { outcome = error; });
+        QTRY_COMPARE(outcome, std::optional(QString()));
+        QCOMPARE(passOf(id), HistorySecondPass::State::Waiting);
+    }
+
     // On Models, Use for… gives a speech model one job and leaves the others
     // as they are; the rows at the top and the line on Meetings say what runs
     // and whether a call's audio leaves this computer.

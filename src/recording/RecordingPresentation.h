@@ -22,6 +22,8 @@ QString recordingSystemAudioSpeaker();
 QString recordingRoomSpeaker();
 // One of the people on the call told apart, from 1, until they have a name.
 QString recordingSpeakerName(int speaker);
+// The number in such a name; 0 for any other.
+int recordingSpeakerNumber(const QString &name);
 // The microphone's line when a dictation takes it during a recording.
 QString recordingDictatingText();
 

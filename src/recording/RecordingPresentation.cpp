@@ -39,6 +39,12 @@ QString recordingSpeakerName(int speaker)
     return QStringLiteral("Speaker %1").arg(speaker);
 }
 
+int recordingSpeakerNumber(const QString &name)
+{
+    const int number = name.section(QLatin1Char(' '), -1).toInt();
+    return number > 0 && name == recordingSpeakerName(number) ? number : 0;
+}
+
 QString recordingDictatingText()
 {
     return QStringLiteral("(dictating, not on the call)");

@@ -23,6 +23,7 @@ class RecordingSession;
 class SeenApps;
 class SettingsStore;
 class TranscribeQueue;
+struct RecordingRequest;
 struct TranscribeFileResult;
 
 class HistoryKeeper : public QObject {
@@ -66,6 +67,8 @@ private:
     // A Recording is a History Entry while it runs: added as it starts, a
     // line at a time, finished as it stops.
     void keepRecordings();
+    void keepStartingLines();
+    void endInterrupted();
     // Retention, as of now; nothing for a seed.
     void prune();
 
@@ -86,5 +89,9 @@ private:
     std::optional<QString> m_pasteAgainText;
     std::optional<DictationRecord> m_lastRecord;
 };
+
+// What goes on with the Recording id, which Speecher closed during, in its own
+// files; nothing once that was answered.
+std::optional<RecordingRequest> goOnRequest(const HistoryStore &history, qint64 id);
 
 } // namespace speecher

@@ -63,8 +63,9 @@ struct RecordingEnd {
 // The second pass over a finished Recording, which replaces its words.
 struct HistorySecondPass {
     // None: there is nothing to do, or it is done. Failed: the words from the
-    // call stay until the person tries again.
-    enum class State { None, Waiting, Failed };
+    // call stay until the person tries again. Interrupted: Speecher closed
+    // during the recording, and the person hasn't said whether it goes on.
+    enum class State { None, Waiting, Failed, Interrupted };
 
     State state = State::None;
     // Why it failed.
@@ -172,7 +173,7 @@ std::optional<HistoryOutcome> historyOutcomeFromName(const QString &name);
 // [{ speaker, atMs, problem }], audioError }, a count left out at 0.
 QJsonObject recordingEndJson(const RecordingEnd &end);
 RecordingEnd recordingEndFromJson(const QJsonObject &object);
-// The same for a HistorySecondPass: { state (waiting, failed), problem,
+// The same for a HistorySecondPass: { state (waiting, failed, interrupted), problem,
 // onThisComputer, deletesAudio, room }, empty for None.
 QJsonObject secondPassJson(const HistorySecondPass &pass);
 HistorySecondPass secondPassFromJson(const QJsonObject &object);

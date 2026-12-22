@@ -28,8 +28,10 @@ public:
     // stem.aac, or stem.wav, in folder, with channels interleaved in each
     // write. It has its name from the start and can be played while it is
     // written, and what was written outlives a crash. A name that is taken is
-    // an error, never written over.
-    HistoryAudioWriter(const QString &folder, const QString &stem, int channels, QObject *parent = nullptr);
+    // an error, never written over, unless goesOn: then the file goes on where
+    // it ends, and stays whatever becomes of this writer.
+    HistoryAudioWriter(const QString &folder, const QString &stem, int channels, bool goesOn = false,
+                       QObject *parent = nullptr);
     ~HistoryAudioWriter() override;
 
     // 16 kHz 16-bit PCM, its channels interleaved; mono as the microphone
@@ -52,7 +54,8 @@ signals:
     void finished(const QString &name, const QString &error);
 
 private:
-    HistoryAudioWriter(const QString &folder, const QString &stem, int channels, bool readable, QObject *parent);
+    HistoryAudioWriter(const QString &folder, const QString &stem, int channels, bool readable, bool goesOn,
+                       QObject *parent);
     // Where it is written until it is finished.
     QString writingPath() const;
     bool writeWavHeader();

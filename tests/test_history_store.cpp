@@ -3,6 +3,7 @@
 
 #include "common/locked_folder.h"
 #include "common/test_suites.h"
+#include "common/test_doubles.h"
 #include "core/OwnerOnly.h"
 #include "core/history/HistoryAudioWriter.h"
 #include "core/history/HistoryPolicy.h"
@@ -593,6 +594,48 @@ private slots:
         QVERIFY(!store.entry(id));
         QVERIFY(store.lines(id).isEmpty());
         QVERIFY(QFile::exists(file.fileName()));
+    }
+
+    // Speecher closed during two: both have their audio, the newest waits for
+    // the person and the other for its second pass. Going on, it runs again.
+    void theNewestUnfinishedRecordingMayGoOn()
+    {
+        HistoryStore store(databasePath(QStringLiteral("goes-on.sqlite3")), QString());
+        const auto closedDuring = [&](const QString &name) {
+            QFile transcript(m_dir.filePath(name + QStringLiteral(".md")));
+            QFile audio(m_dir.filePath(name + QStringLiteral(".wav")));
+            if (!transcript.open(QIODevice::WriteOnly) || !audio.open(QIODevice::WriteOnly)) {
+                return qint64(0);
+            }
+            transcript.write("[00:00:01] Speaker 2: Hello\n");
+            audio.write(test::wavBytes(QByteArray(75000 * 64, '\0'), 16000, 2));
+            HistoryEntry running;
+            running.kind = HistoryKind::Recording;
+            running.kept = HistoryKeep::Text;
+            running.startedAt = kNow;
+            running.transcriptPath = transcript.fileName();
+            const qint64 id = store.add(running);
+            store.appendLine(id, {1234, QStringLiteral("Speaker 2"), QStringLiteral("Hello"), 700, 1200});
+            store.setSecondPass(id, {.state = HistorySecondPass::State::Waiting, .room = true});
+            return id;
+        };
+        const qint64 older = closedDuring(QStringLiteral("older"));
+        const qint64 newest = closedDuring(QStringLiteral("newest"));
+        QCOMPARE(store.waitingSecondPass(), 0);
+
+        store.finishUnfinishedRecordings();
+
+        QCOMPARE(store.waitingSecondPass(), older);
+        const HistoryEntry closed = *store.entry(newest);
+        QCOMPARE(closed.secondPass, (HistorySecondPass{.state = HistorySecondPass::State::Interrupted, .room = true}));
+        QCOMPARE(closed.audioPath, m_dir.filePath(QStringLiteral("newest.wav")));
+        QCOMPARE(closed.stats.audioMs, 75000);
+        QCOMPARE(store.lines(newest), (QList<HistoryLine>{{1234, QStringLiteral("Speaker 2"), QStringLiteral("Hello"), 700, 1200}}));
+
+        QVERIFY(store.reopenRecording(newest));
+        QVERIFY(!store.entry(newest)->stats.finishedAt.isValid());
+        QVERIFY(store.finishRecording(newest, kNow, 90000, {}, closed.audioPath));
+        QCOMPARE(store.entry(newest)->stats.audioMs, 90000);
     }
 
     // A recording whose transcript file is gone still finishes on the lines

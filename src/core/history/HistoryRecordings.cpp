@@ -1,3 +1,4 @@
+#include "core/history/HistoryAudioFile.h"
 #include "core/history/HistoryStore.h"
 
 // HistoryStore's Recordings: their lines, their files, and how the two stay in
@@ -50,6 +51,23 @@ std::optional<QList<HistoryLine>> transcriptLines(const QString &path)
             return std::nullopt;
         }
         read.append(*line);
+    }
+    return read;
+}
+
+// The lines read from a file, with what only stored knows of those it still has:
+// when each was spoken, and its time to the millisecond.
+QList<HistoryLine> withTimes(QList<HistoryLine> read, const QList<HistoryLine> &stored)
+{
+    qsizetype next = 0;
+    for (HistoryLine &line : read) {
+        for (qsizetype at = next; at < stored.size(); ++at) {
+            if (transcriptLineText(stored.at(at)) == transcriptLineText(line)) {
+                line = stored.at(at);
+                next = at + 1;
+                break;
+            }
+        }
     }
     return read;
 }
@@ -150,7 +168,7 @@ bool HistoryStore::syncRecordingFile(qint64 id)
     }
     QSqlDatabase db = QSqlDatabase::database(m_connection);
     db.transaction();
-    if (!replaceLines(id, *read) || !keepFileTime(id, now) || !db.commit()) {
+    if (!replaceLines(id, withTimes(*read, lines(id))) || !keepFileTime(id, now) || !db.commit()) {
         db.rollback();
         return false;
     }
@@ -194,7 +212,7 @@ void HistoryStore::finishUnfinishedRecordings()
         QSqlQuery select(QSqlDatabase::database(m_connection));
         if (!m_index
             || !select.exec(QStringLiteral("SELECT id, started_at, transcript_path FROM entries"
-                                           " WHERE kind = 'recording' AND finished_at IS NULL"))) {
+                                           " WHERE kind = 'recording' AND finished_at IS NULL ORDER BY id"))) {
             return;
         }
         while (select.next()) {
@@ -209,12 +227,18 @@ void HistoryStore::finishUnfinishedRecordings()
         // now, since finishing keeps the file's last change as in step; a
         // file that's gone or can't be read leaves the lines History has.
         const std::optional<QList<HistoryLine>> read = transcriptLines(transcriptPath);
-        const QList<HistoryLine> recovered = read ? *read : lines(id);
+        const QList<HistoryLine> recovered = read ? withTimes(*read, lines(id)) : lines(id);
         const std::optional<HistoryEntry> found = entry(id);
         if (!found) {
             continue;
         }
-        const qint64 audioMs = found->startedAt.isValid() ? found->startedAt.msecsTo(finishedAt) : 0;
+        const QFileInfo transcript(transcriptPath);
+        const QString audio = readableAudioFile(transcript.absolutePath(), transcript.completeBaseName());
+        const bool asks = found->secondPass.state != HistorySecondPass::State::None;
+        // Time Speecher was closed isn't in the audio.
+        const qint64 audioMs = !audio.isEmpty()   ? readableAudio(audio).durationMs()
+            : found->startedAt.isValid() ? found->startedAt.msecsTo(finishedAt)
+                                         : 0;
         RecordingEnd end;
         end.reason = RecordingEnd::Reason::Interrupted;
         QSqlDatabase db = QSqlDatabase::database(m_connection);
@@ -224,10 +248,13 @@ void HistoryStore::finishUnfinishedRecordings()
         bool written = replaceLines(id, recovered);
         QSqlQuery finish(db);
         finish.prepare(QStringLiteral("UPDATE entries SET finished_at = ?, audio_ms = ?, outcome = ?,"
-                                      " audio_path = NULL, kept = 'text', ending = ?, transcript_mtime = ?"
+                                      " audio_path = ?, kept = ?, ending = ?, transcript_mtime = ?"
                                       " WHERE id = ? AND kind = 'recording' AND finished_at IS NULL"));
         for (const QVariant &value : QVariantList{finishedAt.toMSecsSinceEpoch(), qMax<qint64>(0, audioMs),
                                                    historyOutcomeName(HistoryOutcome::Complete),
+                                                   nonEmpty(asks ? audio : QString()),
+                                                   historyKeepName(asks && !audio.isEmpty() ? HistoryKeep::Audio
+                                                                                            : HistoryKeep::Text),
                                                    QString::fromUtf8(QJsonDocument(recordingEndJson(end)).toJson(
                                                        QJsonDocument::Compact)),
                                                    // With no file read, a time no file has, so a
@@ -240,8 +267,28 @@ void HistoryStore::finishUnfinishedRecordings()
             db.rollback();
             continue;
         }
+        // Only the newest may go on; the others are over.
+        if (asks) {
+            HistorySecondPass pass = found->secondPass;
+            pass.state = id == unfinished.last().id ? HistorySecondPass::State::Interrupted
+                                                    : HistorySecondPass::State::Waiting;
+            setSecondPass(id, pass);
+        }
         emit changed();
     }
+}
+
+bool HistoryStore::reopenRecording(qint64 id)
+{
+    QSqlQuery update(QSqlDatabase::database(m_connection));
+    update.prepare(QStringLiteral("UPDATE entries SET finished_at = NULL, transcript_mtime = NULL, ending = NULL"
+                                  " WHERE id = ? AND kind = 'recording'"));
+    update.addBindValue(id);
+    if (!m_index || !update.exec() || update.numRowsAffected() == 0) {
+        return false;
+    }
+    emit changed();
+    return true;
 }
 
 bool HistoryStore::replaceLines(qint64 id, const QList<HistoryLine> &lines)
@@ -347,7 +394,8 @@ qint64 HistoryStore::waitingSecondPass() const
 {
     QSqlQuery select(QSqlDatabase::database(m_connection));
     if (m_index
-        && select.exec(QStringLiteral("SELECT id, second_pass FROM entries WHERE second_pass IS NOT NULL AND ")
+        && select.exec(QStringLiteral("SELECT id, second_pass FROM entries"
+                                      " WHERE second_pass IS NOT NULL AND finished_at IS NOT NULL AND ")
                        + historysql::visible + QStringLiteral(" ORDER BY id"))) {
         while (select.next()) {
             if (secondPassFromJson(QJsonDocument::fromJson(select.value(1).toString().toUtf8()).object()).state
