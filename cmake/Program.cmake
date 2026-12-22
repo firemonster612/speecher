@@ -77,12 +77,15 @@ if(APPLE)
     )
   endif()
   target_sources(speecher PRIVATE ${SPEECHER_MACOS_RESOURCES})
+  # Qt links its microphone request only when it can read why in this file as
+  # it configures, and the Sparkle key's line isn't XML until it is filled in.
+  configure_file(packaging/macos/Info.plist.in "${CMAKE_CURRENT_BINARY_DIR}/Info.plist.in" @ONLY)
   set_source_files_properties(${SPEECHER_MACOS_RESOURCES} PROPERTIES
     MACOSX_PACKAGE_LOCATION "Resources"
   )
   set_target_properties(speecher PROPERTIES
     MACOSX_BUNDLE TRUE
-    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/packaging/macos/Info.plist.in"
+    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_BINARY_DIR}/Info.plist.in"
     BUILD_WITH_INSTALL_RPATH TRUE
     INSTALL_RPATH "@executable_path/../Frameworks"
   )

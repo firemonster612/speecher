@@ -73,6 +73,6 @@
 	</array>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Speecher can pause and resume your media players while you dictate.</string>
-	${SPEECHER_SPARKLE_PUBLIC_KEY_PLIST}
+	@SPEECHER_SPARKLE_PUBLIC_KEY_PLIST@
 </dict>
 </plist>
