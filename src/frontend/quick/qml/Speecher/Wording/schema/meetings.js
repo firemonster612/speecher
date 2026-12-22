@@ -30,6 +30,29 @@ var rows = [
       label: "Model after meetings",
       help: "Goes over the whole call again and fixes mistakes.",
       keywords: "meeting call final second pass accurate transcription model after" },
+    { id: "recordingDetectCalls", page: "meetings", section: "Calls", kind: "toggle",
+      label: "Tell me when a call starts",
+      help: "Speecher sees which app is using your microphone. It doesn't listen until you start.",
+      keywords: "detect notice call notification slack teams zoom discord google meet automatic record" },
+    // A row an app, from Settings' list.
+    { id: "recordingCallApps", page: "meetings", section: "Calls", kind: "custom",
+      label: "When an app's call starts",
+      help: "Ask, record by itself, or ignore it, for each app.",
+      keywords: "slack microsoft teams zoom discord google meet ask automatic ignore",
+      options: [
+          { id: "ask", label: "Ask me" },
+          { id: "record", label: "Record by itself" },
+          { id: "ignore", label: "Ignore" }
+      ] },
+    { id: "recordingCallEnd", page: "meetings", section: "Calls", kind: "choice", control: "select",
+      label: "When the call ends",
+      help: "For a meeting recorded during a call.",
+      keywords: "stop end finish hang up leave",
+      options: [
+          { id: "stop", label: "Stop after 15 seconds" },
+          { id: "ask", label: "Ask me" },
+          { id: "keep", label: "Keep recording" }
+      ] },
     { id: "recordingFolder", page: "meetings", section: "Save transcripts", kind: "custom",
       label: "Folder",
       help: "Each meeting gets its own files, named by its name and when it started.",

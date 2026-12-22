@@ -24,6 +24,8 @@ Section {
     readonly property var t: T.text
     readonly property string phase: Recording.state
     readonly property bool idle: phase === "off"
+    // The call going on, { app, name, startedAt }, or empty.
+    readonly property var call: Recording.call
     readonly property string missing: MeetingModels.missing(MeetingModels.during)
     readonly property bool canRecord: Recording.refusal.length === 0 && missing === ""
     // Why Record is off, the most specific reason first.
@@ -55,7 +57,7 @@ Section {
                 Txt {
                     id: nameLabel
                     x: Theme.rowInset
-                    text: recorder.t.name
+                    text: recorder.call.name ? T.callOn(recorder.call.name) : recorder.t.name
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 TextField {
@@ -74,7 +76,7 @@ Section {
                     anchors.right: parent.right
                     anchors.rightMargin: Theme.rowInset
                     anchors.verticalCenter: parent.verticalCenter
-                    text: recorder.t.start
+                    text: recorder.call.name ? recorder.t.startCall : recorder.t.start
                     variant: "primary"
                     enabled: recorder.canRecord
                     tooltip: recorder.blocker

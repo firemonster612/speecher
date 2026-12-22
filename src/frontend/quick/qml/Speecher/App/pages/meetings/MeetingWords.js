@@ -8,6 +8,7 @@ var text = {
     name: "Name",
     namePlaceholder: "Weekly sync",
     start: "Start",
+    startCall: "Start meeting recording",
     nameIt: "Name this meeting",
     stop: "Stop",
     open: "Open",
@@ -36,6 +37,9 @@ var text = {
     nextRecording: "For the next meeting.",
     callAudioStopped: "Call audio stopped"
 }
+
+// "Slack huddle is on", where the name's label stands.
+function callOn(name) { return name + " is on" }
 
 // The streams' states, as each row says it.
 var streamStates = {

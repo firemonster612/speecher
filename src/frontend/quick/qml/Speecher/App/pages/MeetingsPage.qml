@@ -194,6 +194,37 @@ Page {
                 }
             }
 
+            Section {
+                id: calls
+                readonly property var appsSpec: Schema.row("recordingCallApps")
+                title: Schema.row("recordingDetectCalls").section
+                SchemaRow { rowId: "recordingDetectCalls" }
+                Reveal {
+                    open: !!Settings.values.recordingDetectCalls
+                    Column {
+                        id: callApps
+                        width: parent.width
+                        SearchLanding { rowIds: ["recordingCallApps"]; target: callApps }
+                        Repeater {
+                            model: Settings.values.recordingCallApps || []
+                            SettingRow {
+                                id: callApp
+                                required property var modelData
+                                first: false
+                                title: modelData.name
+                                Select {
+                                    objectName: "callApp_" + callApp.modelData.app
+                                    options: calls.appsSpec.options
+                                    currentId: callApp.modelData.choice
+                                    onChosen: id => Settings.set("recordingCallApps", [{ app: callApp.modelData.app, choice: id }])
+                                }
+                            }
+                        }
+                        SchemaRow { rowId: "recordingCallEnd"; first: false }
+                    }
+                }
+            }
+
             SaveTranscripts {
                 caption: page.nextRecording
                 folder: Recording.plan.folder
