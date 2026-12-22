@@ -2,6 +2,7 @@
 #include "core/LocalModelCatalog.h"
 #include "core/TranscriptState.h"
 #include "providers/LocalModelStore.h"
+#include "providers/LocalSpeakerTracker.h"
 #include "providers/LocalSpeechTranscriber.h"
 #include "providers/LocalSpeechWorker.h"
 #include "providers/SpeechAudio.h"
@@ -67,6 +68,8 @@ void noteRun(FakeModelCounts &counts, qsizetype bytes)
 
 // A word a fake session stops on mid-call, as a slow model would.
 constexpr qint16 kHeldWord = 99;
+// One a fake speaker session fails on.
+constexpr qint16 kBrokenWord = 98;
 
 // A 100 ms chunk the fake hears as the word "w<word>"; quiet() it hears as
 // nothing.
@@ -153,6 +156,52 @@ private:
     qsizetype m_streamBytes = 0;
 };
 
+// Hears each word as a speaker of that number, and settles all but the last
+// chunk it has.
+class FakeSpeakerSession final : public LocalSpeechEngine::SpeakerSession {
+public:
+    FakeSpeakerSession(FakeEngine &engine, FakeModelCounts &counts, std::function<bool()> shouldAbort)
+        : m_calls(engine, counts, std::move(shouldAbort))
+    {
+    }
+    bool begin(bool, QString *) override { return true; }
+    bool feed(const QByteArray &pcm16, LocalSpeechEngine::Speakers *speakers, QString *error) override
+    {
+        if (!m_calls.transcribe(pcm16, {}, error)) {
+            return false;
+        }
+        if (fakeWords(pcm16).contains(QStringLiteral("w%1").arg(kBrokenWord))) {
+            *error = QStringLiteral("The model broke.");
+            return false;
+        }
+        m_pcm += pcm16;
+        *speakers = heard(m_pcm.size() - kSpeechChunkBytes);
+        return true;
+    }
+    bool finish(LocalSpeechEngine::Speakers *speakers, QString *) override
+    {
+        *speakers = heard(m_pcm.size());
+        return true;
+    }
+
+private:
+    LocalSpeechEngine::Speakers heard(qsizetype settledBytes) const
+    {
+        LocalSpeechEngine::Speakers speakers{{}, settledBytes * 1000 / kSpeechBytesPerSecond};
+        for (qsizetype at = 0; at < settledBytes; at += kSpeechChunkBytes) {
+            const int speaker = qFromLittleEndian<qint16>(m_pcm.constData() + at);
+            const qint64 startMs = at * 1000 / kSpeechBytesPerSecond;
+            if (speaker != 0) {
+                speakers.turns.append({startMs, startMs + 100, speaker, false});
+            }
+        }
+        return speakers;
+    }
+
+    FakeSession m_calls;
+    QByteArray m_pcm;
+};
+
 class FakeEngine final : public LocalSpeechEngine {
 public:
     FakeEngine(FakeModelCounts &counts, bool streams)
@@ -187,6 +236,10 @@ public:
     {
         ++m_counts.sessions;
         return std::make_unique<FakeSession>(*this, m_counts, std::move(shouldAbort));
+    }
+    std::unique_ptr<SpeakerSession> openSpeakerSession(std::function<bool()> shouldAbort, QString *) override
+    {
+        return std::make_unique<FakeSpeakerSession>(*this, m_counts, std::move(shouldAbort));
     }
 
     std::atomic<int> sessions = 0;
@@ -765,6 +818,109 @@ private slots:
         QTRY_VERIFY(!worker->attemptRunning());
         QCOMPARE(counts.loads.load(), 1);
         QCOMPARE(counts.modelsGoneUnderSessions.load(), 0);
+    }
+
+    // Turns come as they settle, and the end settles the rest.
+    void speakersAreTrackedAsTheAudioComes()
+    {
+        FakeModelCounts counts;
+        LocalSpeakerTracker tracker(fakeWorker(counts, false), QStringLiteral("/speakers.gguf"), {},
+                                    LocalSpeakerTracker::Mode::Live);
+        QSignalSpy turns(&tracker, &LocalSpeakerTracker::turnsChanged);
+        QSignalSpy finished(&tracker, &LocalSpeakerTracker::finished);
+
+        tracker.sendAudio(spoken(1));
+        tracker.sendAudio(quiet());
+        tracker.sendAudio(spoken(2));
+        QTRY_VERIFY(!turns.isEmpty() && turns.last().at(1).toLongLong() == 200);
+        QCOMPARE(turns.last().at(0).value<QList<SpeakerTurn>>(), QList<SpeakerTurn>({{0, 100, 1}}));
+        QVERIFY(finished.isEmpty());
+
+        tracker.finishInput();
+        QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(turns.last().at(0).value<QList<SpeakerTurn>>(), QList<SpeakerTurn>({{0, 100, 1}, {200, 300, 2}}));
+        QCOMPARE(turns.last().at(1).toLongLong(), 300);
+    }
+
+    // A tracker that fails, or goes while the model is busy with its audio,
+    // leaves the recording beside it alone.
+    void aRecordingOutlivesItsSpeakerTracker()
+    {
+        QTemporaryDir dir;
+        LocalModelStore store(dir.path(), QUrl());
+        QVERIFY(fakeDownload(store, QStringLiteral("moonshine-small")));
+        FakeModelCounts counts;
+        const auto worker = fakeWorker(counts, false);
+        LocalSpeechTranscriber recording(store, worker);
+        QSignalSpy finals(&recording, &SpeechTranscriber::finalTranscript);
+        QSignalSpy recordingFailed(&recording, &SpeechTranscriber::failed);
+        recording.startAttempt(1, settingsFor(QStringLiteral("moonshine-small")), {.cutIntoUtterances = true});
+        const auto say = [&recording](qint16 word) {
+            recording.beginUtterance(1);
+            recording.sendAudio(1, spoken(word));
+            recording.endUtterance(1);
+        };
+
+        LocalSpeakerTracker broken(worker, QStringLiteral("/speakers.gguf"), {}, LocalSpeakerTracker::Mode::Live);
+        QSignalSpy failed(&broken, &LocalSpeakerTracker::failed);
+        QSignalSpy finished(&broken, &LocalSpeakerTracker::finished);
+        broken.sendAudio(spoken(kBrokenWord));
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(failed.first().at(0).toString(), QStringLiteral("The model broke."));
+        broken.sendAudio(spoken(1));
+        broken.finishInput();
+        say(1);
+        QTRY_COMPARE(texts(finals), QStringList{QStringLiteral("w1")});
+        QVERIFY(finished.isEmpty() && failed.size() == 1);
+
+        auto stopped =
+            std::make_unique<LocalSpeakerTracker>(worker, QStringLiteral("/speakers.gguf"), LocalRunsOn{},
+                                                  LocalSpeakerTracker::Mode::Live);
+        stopped->sendAudio(spoken(kHeldWord));
+        QTRY_COMPARE(counts.held.load(), 1);
+        stopped.reset();
+        QTRY_COMPARE(counts.held.load(), 0);
+        say(2);
+        QTRY_COMPARE(texts(finals), QStringList({QStringLiteral("w1"), QStringLiteral("w2")}));
+        QVERIFY(recordingFailed.isEmpty());
+        QCOMPARE(counts.modelsGoneUnderSessions.load(), 0);
+    }
+
+    // A whole call's speakers are told apart 30 s at a time, so a dictation
+    // that starts meanwhile waits for one piece, not the call.
+    void aBackgroundTrackerYieldsBetweenPieces()
+    {
+        QTemporaryDir dir;
+        LocalModelStore store(dir.path(), QUrl());
+        QVERIFY(fakeDownload(store, QStringLiteral("moonshine-small")));
+        FakeModelCounts counts;
+        const auto worker = fakeWorker(counts, false);
+        LocalSpeakerTracker tracker(worker, QStringLiteral("/speakers.gguf"), {},
+                                    LocalSpeakerTracker::Mode::Background);
+        LocalSpeechTranscriber dictation(store, worker);
+        QSignalSpy turns(&tracker, &LocalSpeakerTracker::turnsChanged);
+        QSignalSpy finished(&tracker, &LocalSpeakerTracker::finished);
+        QSignalSpy dictated(&dictation, &SpeechTranscriber::attemptTranscript);
+
+        QByteArray call = spoken(kHeldWord);
+        for (int chunk = 1; chunk < 700; ++chunk) {
+            call += spoken(1);
+        }
+        tracker.sendAudio(call);
+        tracker.finishInput();
+        QTRY_COMPARE(counts.held.load(), 1);
+        dictation.startAttempt(1, settingsFor(QStringLiteral("moonshine-small")), {});
+        QTRY_COMPARE(counts.liveModels.load(), 2);
+        counts.heldOpen = true;
+        QTRY_COMPARE(turns.size(), 1);
+        QTest::qWait(100);
+        QCOMPARE(turns.size(), 1);
+        dictation.sendAudio(1, spoken(2));
+        dictation.finishInput(1);
+        QTRY_COMPARE(texts(dictated), QStringList{QStringLiteral("w2")});
+        QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(turns.last().at(1).toLongLong(), 70000);
+        QCOMPARE(counts.longestRunBytes.load(), qsizetype(30) * kSpeechBytesPerSecond);
     }
 
     void missingModelFailsWithAnActionableMessage()

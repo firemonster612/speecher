@@ -148,6 +148,8 @@ if(SPEECHER_WITH_LOCAL_SPEECH)
   target_sources(speecher_providers PRIVATE
     src/providers/HardwareProbe.cpp
     src/providers/HardwareProbe.h
+    src/providers/LocalSpeakerTracker.cpp
+    src/providers/LocalSpeakerTracker.h
     src/providers/LocalSpeechEngine.cpp
     src/providers/LocalSpeechEngine.h
     src/providers/LocalSpeechTranscriber.cpp

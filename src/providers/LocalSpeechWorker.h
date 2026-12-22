@@ -60,9 +60,11 @@ private:
     struct Model;
     class Turn;
     class TurnSession;
+    class TurnSpeakerSession;
 
 public:
-    // One user's session on a model. Its thread alone uses it.
+    // One user's session on a model, one for speech or one that tells
+    // speakers apart. Its thread alone uses it.
     class Client {
     public:
         // shouldAbort is polled during the session's calls, and while they
@@ -75,13 +77,19 @@ public:
         // Loads modelPath unless it is loaded, and keeps it so until
         // release(). False without error set when it was aborted.
         bool hold(const QString &modelPath, const LocalRunsOn &runsOn, Priority priority, QString *error);
+        // The same for a diarization model.
+        bool holdForSpeakers(const QString &modelPath, const LocalRunsOn &runsOn, Priority priority, QString *error);
         void release();
         // While held.
         bool streams() const;
         LocalSpeechEngine::Session &session();
+        // While held for speakers.
+        LocalSpeechEngine::SpeakerSession &speakerSession();
 
     private:
         friend class LocalSpeechWorker;
+
+        bool holdModel(const QString &modelPath, const LocalRunsOn &runsOn, Priority priority, QString *error);
 
         LocalSpeechWorker &m_worker;
         const std::function<bool()> m_shouldAbort;
@@ -89,6 +97,7 @@ public:
         // its owner makes only while it holds the model.
         std::shared_ptr<Model> m_model;
         std::unique_ptr<TurnSession> m_session;
+        std::unique_ptr<TurnSpeakerSession> m_speakerSession;
         Priority m_priority = Priority::Dictation;
         bool m_held = false;
         // Its place among the calls waiting for a model, 0 for none.

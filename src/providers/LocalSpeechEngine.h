@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/AppSettings.h"
+#include "core/SpeakerTurns.h"
 #include "providers/SpeechTranscriber.h"
 
 #include <QByteArray>
@@ -80,6 +81,30 @@ public:
     static std::unique_ptr<LocalSpeechEngine> create();
     virtual ~LocalSpeechEngine() = default;
 
+    // Who has spoken in a run of audio so far.
+    struct Speakers {
+        // In no particular order. An open one ends at settledMs.
+        QList<SpeakerTurn> turns;
+        // How far into the audio the turns are certain.
+        qint64 settledMs = 0;
+    };
+
+    // A stream that tells speakers apart, on a diarization model. It goes
+    // before the engine it was opened on.
+    class SpeakerSession {
+    public:
+        virtual ~SpeakerSession() = default;
+        // Starts the audio over. Live, the turns settle about a second behind
+        // it; otherwise 30 s behind, for a little more accuracy and a
+        // fraction of the work. As in Session, a call that fails without
+        // setting error was aborted, and either way the stream is over.
+        virtual bool begin(bool live, QString *error) = 0;
+        // Every turn since begin(), after pcm16 more audio.
+        virtual bool feed(const QByteArray &pcm16, Speakers *speakers, QString *error) = 0;
+        // Settles the rest and ends the stream.
+        virtual bool finish(Speakers *speakers, QString *error) = 0;
+    };
+
     enum class LoadResult { Loaded, OutOfMemory, Failed };
     // Once. An explicit backend or card that cannot take the model fails the
     // load rather than falling back to another.
@@ -94,6 +119,8 @@ public:
     // and returning true makes the running one stop. Null with error set when
     // it can't open.
     virtual std::unique_ptr<Session> openSession(std::function<bool()> shouldAbort, QString *error) = 0;
+    // The same on a diarization model.
+    virtual std::unique_ptr<SpeakerSession> openSpeakerSession(std::function<bool()> shouldAbort, QString *error) = 0;
 };
 
 // The Speed Test: seconds the session's model takes for 10 s of speech,

@@ -105,6 +105,35 @@ private:
     std::unique_ptr<LocalSpeechEngine::Session> m_session;
 };
 
+class LocalSpeechWorker::TurnSpeakerSession final : public LocalSpeechEngine::SpeakerSession {
+public:
+    TurnSpeakerSession(Client &client, std::unique_ptr<LocalSpeechEngine::SpeakerSession> session)
+        : m_client(client)
+        , m_session(std::move(session))
+    {
+    }
+
+    bool begin(bool live, QString *error) override
+    {
+        const Turn turn(m_client);
+        return turn && m_session->begin(live, error);
+    }
+    bool feed(const QByteArray &pcm16, LocalSpeechEngine::Speakers *speakers, QString *error) override
+    {
+        const Turn turn(m_client);
+        return turn && m_session->feed(pcm16, speakers, error);
+    }
+    bool finish(LocalSpeechEngine::Speakers *speakers, QString *error) override
+    {
+        const Turn turn(m_client);
+        return turn && m_session->finish(speakers, error);
+    }
+
+private:
+    Client &m_client;
+    std::unique_ptr<LocalSpeechEngine::SpeakerSession> m_session;
+};
+
 LocalSpeechWorker::LocalSpeechWorker(EngineFactory createEngine, QObject *parent)
     : QObject(parent)
     , m_createEngine(std::move(createEngine))
@@ -216,6 +245,7 @@ LocalSpeechWorker::Models LocalSpeechWorker::takeUnheld(const std::function<bool
     for (Client *client : std::as_const(m_clients)) {
         if (taken.contains(client->m_model)) {
             client->m_session.reset();
+            client->m_speakerSession.reset();
             client->m_model.reset();
         }
     }
@@ -306,12 +336,49 @@ LocalSpeechWorker::Client::~Client()
 {
     const QMutexLocker lock(&m_worker.m_mutex);
     m_session.reset();
+    m_speakerSession.reset();
     m_worker.releaseLocked(*this);
     m_worker.m_clients.removeOne(this);
 }
 
 bool LocalSpeechWorker::Client::hold(const QString &modelPath, const LocalRunsOn &runsOn, Priority priority,
                                      QString *error)
+{
+    if (!holdModel(modelPath, runsOn, priority, error)) {
+        return false;
+    }
+    if (!m_session) {
+        // The hold keeps the model, so its sessions open without the mutex.
+        std::unique_ptr<LocalSpeechEngine::Session> session = m_model->engine->openSession(m_shouldAbort, error);
+        if (!session) {
+            release();
+            return false;
+        }
+        m_session = std::make_unique<TurnSession>(*this, std::move(session));
+    }
+    return true;
+}
+
+bool LocalSpeechWorker::Client::holdForSpeakers(const QString &modelPath, const LocalRunsOn &runsOn,
+                                                Priority priority, QString *error)
+{
+    if (!holdModel(modelPath, runsOn, priority, error)) {
+        return false;
+    }
+    if (!m_speakerSession) {
+        std::unique_ptr<LocalSpeechEngine::SpeakerSession> session =
+            m_model->engine->openSpeakerSession(m_shouldAbort, error);
+        if (!session) {
+            release();
+            return false;
+        }
+        m_speakerSession = std::make_unique<TurnSpeakerSession>(*this, std::move(session));
+    }
+    return true;
+}
+
+bool LocalSpeechWorker::Client::holdModel(const QString &modelPath, const LocalRunsOn &runsOn, Priority priority,
+                                          QString *error)
 {
     QMutexLocker lock(&m_worker.m_mutex);
     m_worker.releaseLocked(*this);
@@ -331,6 +398,7 @@ bool LocalSpeechWorker::Client::hold(const QString &modelPath, const LocalRunsOn
         // has a session on it, so trying models one by one doesn't gather
         // them all in memory.
         m_session.reset();
+        m_speakerSession.reset();
         const std::shared_ptr<Model> before = std::exchange(m_model, nullptr);
         const bool shared = std::any_of(m_worker.m_clients.cbegin(), m_worker.m_clients.cend(),
                                         [&before](const Client *client) { return client->m_model == before; });
@@ -377,17 +445,6 @@ bool LocalSpeechWorker::Client::hold(const QString &modelPath, const LocalRunsOn
         m_model.reset();
         return false;
     }
-    if (!m_session) {
-        // The hold keeps the model, so the session opens unlocked.
-        lock.unlock();
-        std::unique_ptr<LocalSpeechEngine::Session> session = m_model->engine->openSession(m_shouldAbort, error);
-        lock.relock();
-        if (!session) {
-            m_worker.releaseLocked(*this);
-            return false;
-        }
-        m_session = std::make_unique<TurnSession>(*this, std::move(session));
-    }
     return true;
 }
 
@@ -405,6 +462,11 @@ bool LocalSpeechWorker::Client::streams() const
 LocalSpeechEngine::Session &LocalSpeechWorker::Client::session()
 {
     return *m_session;
+}
+
+LocalSpeechEngine::SpeakerSession &LocalSpeechWorker::Client::speakerSession()
+{
+    return *m_speakerSession;
 }
 
 } // namespace speecher

@@ -7,7 +7,8 @@
 #include <QFileInfo>
 #include <QtEndian>
 
-#include <transcribe.h>
+#include <transcribe/diarize.h>
+#include <transcribe/nemotron3_diar.h>
 
 #include <array>
 #include <mutex>
@@ -207,6 +208,7 @@ public:
     QString runsOnDescription() const override;
     bool streams() const override { return m_streams; }
     std::unique_ptr<Session> openSession(std::function<bool()> shouldAbort, QString *error) override;
+    std::unique_ptr<SpeakerSession> openSpeakerSession(std::function<bool()> shouldAbort, QString *error) override;
 
     bool timesSegments() const { return m_timesSegments; }
     bool dropsFillers() const { return m_dropsFillers; }
@@ -221,6 +223,28 @@ private:
     bool m_dropsFillers = false;
     // The language codes the loaded model declares.
     QStringList m_languages;
+};
+
+class DiarizeSession final : public LocalSpeechEngine::SpeakerSession {
+public:
+    DiarizeSession(transcribe_diarize_session *session, std::function<bool()> shouldAbort)
+        : m_session(session)
+        , m_shouldAbort(std::move(shouldAbort))
+    {
+        transcribe_diarize_set_abort_callback(
+            m_session, [](void *self) { return static_cast<DiarizeSession *>(self)->m_shouldAbort(); }, this);
+    }
+    ~DiarizeSession() override { transcribe_diarize_session_free(m_session); }
+
+    bool begin(bool live, QString *error) override;
+    bool feed(const QByteArray &pcm16, LocalSpeechEngine::Speakers *speakers, QString *error) override;
+    bool finish(LocalSpeechEngine::Speakers *speakers, QString *error) override;
+
+private:
+    bool read(transcribe_status status, LocalSpeechEngine::Speakers *speakers, QString *error) const;
+
+    transcribe_diarize_session *m_session;
+    std::function<bool()> m_shouldAbort;
 };
 
 LocalSpeechEngine::LoadResult TranscribeEngine::load(const QString &modelPath, const LocalRunsOn &runsOn,
@@ -310,6 +334,68 @@ std::unique_ptr<LocalSpeechEngine::Session> TranscribeEngine::openSession(std::f
         return nullptr;
     }
     return std::make_unique<TranscribeSession>(*this, session, std::move(shouldAbort));
+}
+
+std::unique_ptr<LocalSpeechEngine::SpeakerSession>
+TranscribeEngine::openSpeakerSession(std::function<bool()> shouldAbort, QString *error)
+{
+    transcribe_diarize_session *session = nullptr;
+    if (!succeeded(transcribe_diarize_session_init(m_model, nullptr, &session), error)) {
+        return nullptr;
+    }
+    return std::make_unique<DiarizeSession>(session, std::move(shouldAbort));
+}
+
+bool DiarizeSession::begin(bool live, QString *error)
+{
+    transcribe_nemotron3_diar_diarize_ext preset;
+    transcribe_nemotron3_diar_diarize_ext_init(&preset);
+    preset.preset = live ? TRANSCRIBE_NEMOTRON3_DIAR_PRESET_LOW_LATENCY
+                         : TRANSCRIBE_NEMOTRON3_DIAR_PRESET_VERY_HIGH_LATENCY;
+    transcribe_diarize_params params;
+    transcribe_diarize_params_init(&params);
+    params.family = &preset.ext;
+    return succeeded(transcribe_diarize_stream_begin(m_session, &params), error);
+}
+
+bool DiarizeSession::feed(const QByteArray &pcm16, LocalSpeechEngine::Speakers *speakers, QString *error)
+{
+    const std::vector<float> pcm = floatPcm(pcm16);
+    return pcm.empty() || read(transcribe_diarize_stream_feed(m_session, pcm.data(), int(pcm.size())), speakers, error);
+}
+
+bool DiarizeSession::finish(LocalSpeechEngine::Speakers *speakers, QString *error)
+{
+    if (!read(transcribe_diarize_stream_flush(m_session), speakers, error)) {
+        return false;
+    }
+    // Nothing is left to go on.
+    for (SpeakerTurn &turn : speakers->turns) {
+        turn.open = false;
+    }
+    return true;
+}
+
+bool DiarizeSession::read(transcribe_status status, LocalSpeechEngine::Speakers *speakers, QString *error) const
+{
+    if (status == TRANSCRIBE_ERR_ABORTED || !succeeded(status, error)) {
+        return false;
+    }
+    transcribe_diarize_result result;
+    transcribe_diarize_result_init(&result);
+    if (!succeeded(transcribe_diarize_get_result(m_session, &result), error)) {
+        return false;
+    }
+    speakers->settledMs = result.processed_ms;
+    speakers->turns.clear();
+    for (int index = 0; index < result.n_segments; ++index) {
+        transcribe_speaker_segment segment;
+        transcribe_speaker_segment_init(&segment);
+        transcribe_diarize_get_segment(m_session, index, &segment);
+        speakers->turns.append(
+            {segment.t0_ms, segment.t1_ms, segment.speaker_id, segment.t1_ms == result.processed_ms});
+    }
+    return true;
 }
 
 TranscribeSession::TranscribeSession(const TranscribeEngine &engine, transcribe_session *session,
