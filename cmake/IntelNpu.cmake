@@ -22,7 +22,7 @@ FetchContent_Declare(openvino
 )
 FetchContent_MakeAvailable(openvino)
 
-# Beside libtranscribe, in the build tree and once installed.
+# Beside the program in the build tree.
 foreach(library IN LISTS openvino_libraries)
   file(COPY_FILE "${openvino_SOURCE_DIR}/openvino/libs/${library}" "${CMAKE_BINARY_DIR}/${library}" ONLY_IF_DIFFERENT)
 endforeach()
@@ -39,16 +39,16 @@ add_library(speecher-npu-intel MODULE
 set_target_properties(speecher-npu-intel PROPERTIES
   AUTOMOC OFF AUTORCC OFF AUTOUIC OFF
   LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
-  BUILD_RPATH "$ORIGIN" INSTALL_RPATH "$ORIGIN")
+  BUILD_RPATH "$ORIGIN" INSTALL_RPATH "$ORIGIN:$ORIGIN/..")
 if(MSVC)
   target_compile_definitions(speecher-npu-intel PRIVATE NOMINMAX)
 endif()
 target_include_directories(speecher-npu-intel SYSTEM PRIVATE "${transcribe_SOURCE_DIR}/ggml/src")
 target_link_libraries(speecher-npu-intel PRIVATE openvino ggml ggml-base)
 
-install(TARGETS speecher-npu-intel LIBRARY DESTINATION "${SPEECHER_LOCAL_SPEECH_INSTALL_DIR}")
+install(TARGETS speecher-npu-intel LIBRARY DESTINATION "${SPEECHER_NPU_INSTALL_DIR}")
 foreach(library IN LISTS openvino_libraries)
-  install(PROGRAMS "${CMAKE_BINARY_DIR}/${library}" DESTINATION "${SPEECHER_LOCAL_SPEECH_INSTALL_DIR}")
+  install(PROGRAMS "${CMAKE_BINARY_DIR}/${library}" DESTINATION "${SPEECHER_NPU_INSTALL_DIR}")
 endforeach()
 # OpenVINO's license and those of what is in its libraries, one after another.
 set(openvino_licenses "${CMAKE_BINARY_DIR}/openvino-licenses.txt")

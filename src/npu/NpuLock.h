@@ -34,4 +34,8 @@ inline NpuLock &npuLock()
     return lock;
 }
 
+// Set where the NPU fails. It gets no more products until Speecher starts
+// again, so that what goes on without it doesn't end up there again.
+inline std::atomic<bool> npuFailed = false;
+
 } // namespace speecher::npu

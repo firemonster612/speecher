@@ -53,7 +53,7 @@ const Npu kNpus[] = {
 
 #ifdef Q_OS_WIN
 
-// With its driver.
+// With a driver or without.
 bool isHere(const Npu &npu)
 {
     constexpr ULONG present = CM_GETIDLIST_FILTER_ENUMERATOR | CM_GETIDLIST_FILTER_PRESENT;
@@ -115,7 +115,7 @@ QString modulePath(const Npu &npu)
 #else
     const QString file = QStringLiteral("lib%1.so").arg(npu.module);
 #endif
-    return installed({file, QStringLiteral("../lib/") + file, QStringLiteral("../lib64/") + file});
+    return installed({file, QStringLiteral("../lib/speecher/") + file, QStringLiteral("../lib64/speecher/") + file});
 }
 
 // AMD's program for matrix products.
@@ -152,9 +152,9 @@ const Module &module()
             functions.error = library.errorString();
             return functions;
         }
-        // Only Intel's has it, whose driver may be missing or too old.
+        // The driver may be missing or too old.
         const auto ready = reinterpret_cast<decltype(&speecher_npu_ready)>(library.resolve("speecher_npu_ready"));
-        if (std::array<char, 512> why{}; ready && !ready(why.data(), why.size())) {
+        if (std::array<char, 512> why{}; !ready(QFile::encodeName(matrixKernel()).constData(), why.data(), why.size())) {
             functions.error = QString::fromUtf8(why.data());
         }
         return functions;

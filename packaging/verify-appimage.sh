@@ -76,6 +76,13 @@ REQUIRED_FILES=(
   usr/lib/libtranscribe.so.0.6
   usr/lib/libggml-cpu-x64.so
   usr/lib/libggml-vulkan.so
+  usr/lib/speecher/libspeecher-npu.so
+  usr/lib/speecher/libhrx.so.0
+  usr/share/speecher/npu/matrix.xclbin
+  usr/lib/speecher/libspeecher-npu-intel.so
+  usr/lib/speecher/libopenvino.so.2651
+  usr/lib/speecher/libopenvino_intel_npu_plugin.so
+  usr/lib/speecher/libtbb.so.12
   usr/share/icons/breeze/index.theme
 )
 for required in "${REQUIRED_FILES[@]}"; do

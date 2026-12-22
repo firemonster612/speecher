@@ -98,6 +98,8 @@ public:
     explicit NpuMatrices(const std::string &kernelPath)
         : m_kernel(m_manager.register_xclbin(kernelPath))
     {
+        // Without its driver only this throws.
+        m_kernel->create_bo_buffer<uint8_t>(64);
     }
 
     std::shared_ptr<Weights> hold(const float *weight, const float *bias, int in, int out) override

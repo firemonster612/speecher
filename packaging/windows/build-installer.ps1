@@ -95,7 +95,11 @@ if (-not $VcRuntime) {
 }
 $VcRuntime | Copy-Item -Destination $AppDir
 # OpenMP, for speecher-npu.dll.
-Copy-Item (Join-Path $env:VCToolsRedistDir "x64\Microsoft.VC*.OpenMP\vcomp140.dll") $AppDir
+$OpenMp = Get-ChildItem (Join-Path $env:VCToolsRedistDir "x64\Microsoft.VC*.OpenMP\vcomp140.dll")
+if (-not $OpenMp) {
+    throw "vcomp140.dll not found under VCToolsRedistDir '$env:VCToolsRedistDir'"
+}
+$OpenMp | Copy-Item -Destination $AppDir
 
 $QtBin = Split-Path $WinDeployQt
 $QtPlugins = Join-Path (Split-Path $QtBin) "plugins"

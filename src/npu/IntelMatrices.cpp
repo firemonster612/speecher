@@ -25,6 +25,14 @@ constexpr int kRunRows = 128;
 // into the network, every one of a model's hundreds would compile on its own.
 class IntelMatrices final : public Matrices {
 public:
+    // Compiles the least there is, as the driver's compiler is a package of its
+    // own on Linux.
+    IntelMatrices()
+    {
+        const auto x = std::make_shared<ov::opset13::Parameter>(ov::element::f32, ov::Shape{1, 16});
+        compiled(std::make_shared<ov::Model>(ov::OutputVector{std::make_shared<ov::opset13::Relu>(x)}, ov::ParameterVector{x}));
+    }
+
     std::shared_ptr<Weights> hold(const float *weight, const float *, int in, int out) override
     {
         // A run's own tensors are in the NPU's memory.

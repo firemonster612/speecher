@@ -170,6 +170,8 @@ public:
     explicit IntelDiarizerNetwork(const std::string &modelPath)
         : m_modelPath(modelPath)
     {
+        // Before a meeting needs it, and a driver that can't is found out here.
+        runFor(0);
     }
 
     void step(const float *mel, int added, const float *previous, int earlier, float *embeddings,
@@ -201,7 +203,7 @@ private:
         std::copy_n(values, count, data + at);
     }
 
-    // Compiled by the first step of its size, as few computers need both at once.
+    // The larger size is compiled by its first step, as only a second pass needs it.
     ov::InferRequest &runFor(size_t size)
     {
         std::optional<ov::InferRequest> &run = m_runs[size];

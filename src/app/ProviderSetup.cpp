@@ -19,7 +19,6 @@
 #include "providers/LocalSpeakerTracker.h"
 #include "providers/LocalSpeechTranscriber.h"
 #include "providers/LocalSpeechWorker.h"
-#include "providers/Npu.h"
 #include "providers/VoicePrinter.h"
 #include "recording/VoiceCheckedTracker.h"
 #endif
@@ -74,9 +73,9 @@ void registerProviders(ProviderRegistry &registry, SecretStore *secrets, [[maybe
         if (!localModels || !localModels->isDownloaded(diarizationModel())) {
             return nullptr;
         }
-        // The NPU before the graphics card, which a video call and the screen
-        // want at the same time.
-        const LocalRunsOn where = runsOn == LocalRunsOn{} && hasNpu() ? LocalRunsOn{QStringLiteral("npu")} : runsOn;
+        // An NPU, where there is one, before the graphics card, which a video
+        // call and the screen want at the same time.
+        const LocalRunsOn where = runsOn == LocalRunsOn{} ? LocalRunsOn{QStringLiteral("npu")} : runsOn;
         auto *tracker = new LocalSpeakerTracker(worker, localModels->modelPath(diarizationModel()), where, mode, parent);
         if (VoicePrinter *printer = registry.createVoicePrinter(parent)) {
             return new VoiceCheckedTracker(tracker, LocalSpeakerTracker::kLabels, printer, parent);

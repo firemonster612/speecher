@@ -13,13 +13,13 @@
 
 extern "C" {
 
-// Intel's module only: whether the NPU's driver is installed and works. False
-// with error saying why not.
-SPEECHER_NPU_API bool speecher_npu_ready(char *error, size_t errorSize);
+// Whether the NPU's driver is installed and works. False with error saying why
+// not. kernelPath is AMD's program for matrix products; Intel's module has no
+// use for it.
+SPEECHER_NPU_API bool speecher_npu_ready(const char *kernelPath, char *error, size_t errorSize);
 
 // Has ggml give the NPU a model's large matrix products, wherever a model may
-// use helpers of the CPU. kernelPath is AMD's program for them; Intel's module
-// has no use for it.
+// use helpers of the CPU, until one fails.
 SPEECHER_NPU_API void speecher_npu_register(const char *kernelPath);
 
 // Nemotron 3 Diarization's network, for transcribe.cpp to run its steps with.

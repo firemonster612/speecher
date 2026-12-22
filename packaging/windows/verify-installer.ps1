@@ -73,7 +73,7 @@ try {
             throw "Installed Codex app server exited with $LASTEXITCODE"
         }
     }
-    foreach ($Required in "LICENSE-AtkinsonHyperlegibleNext.txt", "LICENSE-Lucide.txt", "speecher.com", "Qt6WebSockets.dll", "Qt6Multimedia.dll", "platforms\qoffscreen.dll", "transcribe.dll", "speecher-npu.dll", "hrx.dll", "npu\matrix.xclbin", "speecher-npu-intel.dll", "openvino.dll", "openvino_intel_npu_plugin.dll", "tbb12.dll", "ggml-cpu-x64.dll", "ggml-vulkan.dll", "multimedia\ffmpegmediaplugin.dll", "networkinformation\qnetworklistmanager.dll", "imageformats\qsvg.dll", "sqldrivers\qsqlite.dll") {
+    foreach ($Required in "LICENSE-AtkinsonHyperlegibleNext.txt", "LICENSE-Lucide.txt", "speecher.com", "Qt6WebSockets.dll", "Qt6Multimedia.dll", "platforms\qoffscreen.dll", "transcribe.dll", "speecher-npu.dll", "hrx.dll", "npu\matrix.xclbin", "speecher-npu-intel.dll", "openvino.dll", "openvino_intel_npu_plugin.dll", "tbb12.dll", "vcomp140.dll", "ggml-cpu-x64.dll", "ggml-vulkan.dll", "multimedia\ffmpegmediaplugin.dll", "networkinformation\qnetworklistmanager.dll", "imageformats\qsvg.dll", "sqldrivers\qsqlite.dll") {
         if (-not (Test-Path (Join-Path $InstallDir $Required))) {
             throw "Installed application is missing $Required"
         }

@@ -212,6 +212,8 @@ copy_library() {
   local src="$1"
   [[ -e "$src" ]] || return 0
   skip_library "$src" && return 0
+  # The NPU modules' own, beside them already.
+  [[ "$src" == "$APPDIR_PATH/usr/lib/speecher/"* ]] && return 0
   local real
   real="$(readlink -f "$src")"
   local dest="$APPDIR_PATH/usr/lib/$(basename "$src")"
@@ -371,6 +373,7 @@ set_runpath_for_tree "$APPDIR_PATH/usr/bin" '$ORIGIN/../lib'
 set_runpath_for_tree "$APPDIR_PATH/usr/libexec/speecher" '$ORIGIN/../../lib'
 set_runpath_for_tree "$APPDIR_PATH/usr/plugins" '$ORIGIN/../../lib'
 set_runpath_for_tree "$APPDIR_PATH/usr/lib" '$ORIGIN'
+set_runpath_for_tree "$APPDIR_PATH/usr/lib/speecher" '$ORIGIN:$ORIGIN/..'
 # QML plugins sit one or two directories down; each points back at usr/lib.
 while IFS= read -r -d '' plugin; do
   patchelf --set-rpath "\$ORIGIN/$(realpath -m --relative-to="${plugin%/*}" "$APPDIR_PATH/usr/lib")" "$plugin"

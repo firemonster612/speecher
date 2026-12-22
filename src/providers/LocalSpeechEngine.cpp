@@ -15,6 +15,7 @@
 
 #include <array>
 #include <mutex>
+#include <utility>
 #include <vector>
 
 namespace speecher {
@@ -273,10 +274,17 @@ private:
     std::function<bool()> m_shouldAbort;
 };
 
-LocalSpeechEngine::LoadResult TranscribeEngine::load(const QString &modelPath, const LocalRunsOn &runsOn,
+// The NPU asked for on a computer without one is Automatic.
+LocalRunsOn onThisComputer(const LocalRunsOn &chosen)
+{
+    return chosen.backend == QStringLiteral("npu") && !hasNpu() ? LocalRunsOn{} : chosen;
+}
+
+LocalSpeechEngine::LoadResult TranscribeEngine::load(const QString &modelPath, const LocalRunsOn &chosen,
                                                      QString *error)
 {
     initBackendsOnce();
+    const LocalRunsOn runsOn = onThisComputer(chosen);
     const QString backendName = localBackendName(runsOn.backend);
     const std::optional<transcribe_backend_request> backend = backendRequest(runsOn.backend);
     if (!backend || !transcribe_backend_available(*backend)) {
@@ -322,14 +330,15 @@ LocalSpeechEngine::LoadResult TranscribeEngine::load(const QString &modelPath, c
     }
     const bool tellsSpeakersApart = transcribe_model_accepts_ext_kind(m_model, TRANSCRIBE_EXT_SLOT_DIARIZE_RUN,
                                                                       TRANSCRIBE_EXT_KIND_NEMOTRON3_DIAR_DIARIZE);
-#ifdef Q_OS_MACOS
-    m_onNpu = hasNpu() && runsOn.backend == QStringLiteral("npu") && tellsSpeakersApart;
-#else
+    const bool npuChosen = runsOn.backend == QStringLiteral("npu");
     transcribe_device_info device;
     transcribe_device_info_init(&device);
-    m_onNpu = hasNpu() && runsOn.backend != QStringLiteral("cpu")
-        && transcribe_device_get_info(transcribe_model_device(m_model), &device) == TRANSCRIBE_OK
+    const bool onCpu = transcribe_device_get_info(transcribe_model_device(m_model), &device) == TRANSCRIBE_OK
         && device.device_type == TRANSCRIBE_DEVICE_TYPE_CPU;
+#ifdef Q_OS_MACOS
+    m_onNpu = npuChosen && tellsSpeakersApart;
+#else
+    m_onNpu = hasNpu() && runsOn.backend != QStringLiteral("cpu") && onCpu;
 #endif
     if (!m_onNpu) {
         return LoadResult::Loaded;
@@ -340,6 +349,11 @@ LocalSpeechEngine::LoadResult TranscribeEngine::load(const QString &modelPath, c
             qWarning().noquote() << why;
             m_npuDiarizer.reset();
             m_onNpu = false;
+            if (npuChosen && onCpu) {
+                // There may be a graphics card.
+                transcribe_model_free(std::exchange(m_model, nullptr));
+                return load(modelPath, {}, error);
+            }
         }
         return LoadResult::Loaded;
     }
@@ -353,16 +367,19 @@ LocalSpeechEngine::LoadResult TranscribeEngine::load(const QString &modelPath, c
     return LoadResult::Loaded;
 }
 
-bool TranscribeEngine::hasRoomFor(const QString &modelPath, const LocalRunsOn &runsOn) const
+bool TranscribeEngine::hasRoomFor(const QString &modelPath, const LocalRunsOn &chosen) const
 {
+    const LocalRunsOn runsOn = onThisComputer(chosen);
+    const std::optional<transcribe_backend_request> backend = backendRequest(runsOn.backend);
+    const bool inRam = backend == TRANSCRIBE_BACKEND_CPU || backend == TRANSCRIBE_BACKEND_CPU_ACCEL;
     // The NPU has a copy of its own.
-    const int copies = runsOn.backend == QStringLiteral("npu") && hasNpu() ? 1 + npuCopies() : 1;
+    const int copies = runsOn.backend == QStringLiteral("npu") ? 1 + npuCopies() : 1;
     const quint64 need = localModelMemoryBytes(QFileInfo(modelPath).size()) * copies;
     quint64 ram = 0;
     for (const Device &device : devices()) {
         if (device.type == Device::Type::Cpu) {
             ram = device.memoryFreeBytes;
-        } else if (device.type == Device::Type::Gpu && runsOn.backend != QStringLiteral("cpu")
+        } else if (device.type == Device::Type::Gpu && !inRam
                    && (runsOn.deviceId.isEmpty() || runsOn.deviceId == device.id)) {
             // A backend that doesn't say reports 0, and the load finds out.
             return device.memoryTotalBytes == 0 || need <= device.memoryFreeBytes;

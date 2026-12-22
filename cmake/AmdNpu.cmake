@@ -45,7 +45,7 @@ FetchContent_MakeAvailable(hrx)
 # FastFlowLM names the kernel's header as libdrm installs it.
 file(WRITE "${flm_dir}/include/libdrm/drm.h" "#include <drm/drm.h>\n")
 
-# Beside libtranscribe, in the build tree and once installed.
+# Beside the program in the build tree.
 if(WIN32)
   set(npu_library "${CMAKE_BINARY_DIR}/hrx.dll")
   set(npu_link_library "${hrx_SOURCE_DIR}/lib/hrx.lib")
@@ -71,7 +71,7 @@ add_library(speecher-npu MODULE
 set_target_properties(speecher-npu PROPERTIES
   AUTOMOC OFF AUTORCC OFF AUTOUIC OFF
   LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
-  BUILD_RPATH "$ORIGIN" INSTALL_RPATH "$ORIGIN")
+  BUILD_RPATH "$ORIGIN" INSTALL_RPATH "$ORIGIN:$ORIGIN/..")
 target_compile_definitions(speecher-npu PRIVATE FLM_USE_HRX=1)
 # Every computer with this NPU has these, and only they load the module.
 if(MSVC)
@@ -85,7 +85,7 @@ target_include_directories(speecher-npu SYSTEM PRIVATE
   "${flm_dir}/flm-dev-kit/FLM_DLL/include" "${flm_dir}/flm-dev-kit/FLM_Xclbin" "${flm_dir}/include" "${transcribe_SOURCE_DIR}/ggml/src" "${hrx_SOURCE_DIR}/include" "${hrx_SOURCE_DIR}/include/hrx")
 target_link_libraries(speecher-npu PRIVATE "${npu_link_library}" ggml ggml-base OpenMP::OpenMP_CXX)
 
-install(TARGETS speecher-npu LIBRARY DESTINATION "${SPEECHER_LOCAL_SPEECH_INSTALL_DIR}")
-install(PROGRAMS "${npu_library}" DESTINATION "${SPEECHER_LOCAL_SPEECH_INSTALL_DIR}")
+install(TARGETS speecher-npu LIBRARY DESTINATION "${SPEECHER_NPU_INSTALL_DIR}")
+install(PROGRAMS "${npu_library}" DESTINATION "${SPEECHER_NPU_INSTALL_DIR}")
 install(DIRECTORY "${CMAKE_BINARY_DIR}/npu/" DESTINATION "${CMAKE_INSTALL_DATADIR}/speecher/npu")
 install(FILES "${flm_dir}/THIRD_PARTY_NOTICES.txt" DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/speecher" RENAME npu-licenses.txt)

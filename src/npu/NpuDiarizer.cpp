@@ -19,6 +19,7 @@ SpeecherNpuDiarizer *speecher_npu_diarizer_open(const char *modelPath, const cha
     try {
         return new SpeecherNpuDiarizer{speecher::npu::DiarizerNetwork::open(modelPath, kernelPath)};
     } catch (const std::exception &failure) {
+        speecher::npu::npuFailed = true;
         std::snprintf(error, errorSize, "%s", failure.what());
         return nullptr;
     }
@@ -34,6 +35,7 @@ bool speecher_npu_diarizer_step(void *diarizer, const float *mel, int added, con
         self->network->step(mel, added, previous, earlier, embeddings, probabilities);
         return true;
     } catch (const std::exception &failure) {
+        speecher::npu::npuFailed = true;
         std::fprintf(stderr, "telling speakers apart left the NPU: %s\n", failure.what());
         return false;
     }

@@ -85,6 +85,7 @@ ggml_status compute(ggml_backend_t backend, ggml_cgraph *graph)
         }
         return GGML_STATUS_SUCCESS;
     } catch (const std::exception &failure) {
+        npuFailed = true;
         std::fprintf(stderr, "the NPU failed: %s\n", failure.what());
         return GGML_STATUS_FAILED;
     }
@@ -154,7 +155,7 @@ bool supportsOp(ggml_backend_dev_t, const ggml_tensor *op)
     case GGML_OP_TRANSPOSE:
         return true;
     case GGML_OP_MUL_MAT:
-        return canMultiply(op);
+        return !npuFailed && canMultiply(op);
     default:
         return false;
     }
@@ -180,6 +181,18 @@ ggml_backend_dev_t device(ggml_backend_reg_t registry, size_t)
 
 } // namespace
 } // namespace speecher::npu
+
+bool speecher_npu_ready(const char *kernelPath, char *error, size_t errorSize)
+{
+    const std::lock_guard lock(speecher::npu::npuLock());
+    try {
+        speecher::npu::Matrices::open(kernelPath);
+        return true;
+    } catch (const std::exception &failure) {
+        std::snprintf(error, errorSize, "%s", failure.what());
+        return false;
+    }
+}
 
 void speecher_npu_register(const char *kernelPath)
 {
