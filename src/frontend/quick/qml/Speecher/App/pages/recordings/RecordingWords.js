@@ -19,8 +19,6 @@ var text = {
     cancel: "Cancel",
     changes: "Change for recordings",
     changesHelp: "The speech service recordings try first. Dictation keeps its own.",
-    consentQuestion: "Tell everyone on the call that you're recording.",
-    consentDetail: "In many places it's the law.",
     transcript: "Transcript, as it's written",
     following: "Following",
     jumpToLatest: "Jump to latest",

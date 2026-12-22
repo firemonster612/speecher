@@ -124,17 +124,12 @@ void IpcCommandHandler::startRecording(const IpcRequest &request, QLocalSocket *
             // A command line that stopped waiting said the start failed, so
             // nothing may record behind its back.
             if (!socket || socket->state() != QLocalSocket::ConnectedState) {
-                qWarning() << "record start's caller left before it answered; discarding the recording";
+                qWarning() << "meetings start's caller left before it answered; discarding the recording";
                 m_recording.discard();
                 return;
             }
             IpcResponse reply = response();
             reply.recording = recordingStatus();
-            SettingsStore *settings = m_controller.settings();
-            if (!settings->recordingConsentNoticeShown()) {
-                settings->setRecordingConsentNoticeShown(true);
-                reply.message = recordingConsentNotice();
-            }
             SingleInstanceIpc::writeResponse(socket, reply);
         });
 }

@@ -60,6 +60,6 @@ var rows = [
     { id: "recordCommands", page: "shortcuts", fold: "shortcutCommands", section: "", kind: "custom",
       label: "Record a call",
       help: "Bind these too: the first starts a recording with your choices on Recordings, and the second stops it and saves the transcript.",
-      commands: ["speecher record start", "speecher record stop"],
+      commands: ["speecher meetings start", "speecher meetings stop"],
       keywords: "command line cli record call meeting recording start stop keybinding", needs: "!hasGlobalShortcuts" }
 ];

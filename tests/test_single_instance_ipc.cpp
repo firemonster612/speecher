@@ -489,7 +489,7 @@ private slots:
             << IpcRequest{IpcCommand::Transcribe, {}, {QStringLiteral("/tmp/a.wav"), QStringLiteral("/tmp/b c.mp3")}}
             << QByteArrayLiteral(R"({"message":null,"ok":true,"state":"idle"})" "\n")
             << IpcResponse{true, QStringLiteral("idle"), {}};
-        QTest::newRow("record start")
+        QTest::newRow("meetings start")
             << QByteArrayLiteral(R"({"command":"recordStart","files":["/tmp/call.md"],"microphoneOnly":true,)"
                                  R"("terms":["kwin"]})" "\n")
             << IpcRequest{IpcCommand::RecordStart, {}, {QStringLiteral("/tmp/call.md")}, {QStringLiteral("kwin")}, true}
@@ -591,8 +591,8 @@ private slots:
         QCOMPARE(answer.skippedTerms, response.skippedTerms);
     }
 
-    // record start hands over its file and terms; every record command's answer
-    // carries the recording, which record status prints.
+    // meetings start hands over its file and terms; every record command's answer
+    // carries the recording, which meetings status prints.
     void recordCommandsCarryTheRecordingBothWays()
     {
         const QString name = uniqueIpcName();

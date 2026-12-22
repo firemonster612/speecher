@@ -21,10 +21,8 @@ QString recordingSystemAudioSpeaker();
 // The microphone's line when a dictation takes it during a recording.
 QString recordingDictatingText();
 
-// Shown once, on the first `record start` ever.
-QString recordingConsentNotice();
 
-// What `record status` prints: the file, how long it has run, each stream
+// What `meetings status` prints: the file, how long it has run, each stream
 // and the echo cancellation warning.
 QString recordingStatusText(const RecordingStatus &status);
 // What went wrong with a stream, a line each, for stderr: why it stopped or
@@ -51,8 +49,8 @@ QString recordingStreamEndedText();
 QString recordingUtteranceFailedText(const QString &reason);
 QString recordingStopTimedOutText();
 QString recordingFileError(const QString &path, const QString &reason);
-// Why a Recording runs without echo cancellation, for `record start` and
-// `record status`: a build without webrtc-audio-processing, one whose
+// Why a Recording runs without echo cancellation, for `meetings start` and
+// `meetings status`: a build without webrtc-audio-processing, one whose
 // audio processing failed to start with error, or system audio that stopped.
 QString echoCancellationNotBuiltText();
 QString echoCancellationFailedText(int error);

@@ -66,7 +66,7 @@ RecordingEnd recordingEnd(const RecordingStatus &status);
 // How status and its JSON name a stream's state.
 QString recordingStreamStateName(RecordingStreamStatus::State state);
 
-// How `record status --json` and the IPC response carry a status.
+// How `meetings status --json` and the IPC response carry a status.
 QJsonObject recordingStatusJson(const RecordingStatus &status);
 RecordingStatus recordingStatusFromJson(const QJsonObject &object);
 

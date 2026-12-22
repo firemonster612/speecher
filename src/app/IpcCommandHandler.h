@@ -44,7 +44,7 @@ private:
     ApplicationController &m_controller;
     RecordingSession &m_recording;
     SingleInstanceIpc *m_ipc = nullptr;
-    // record stop's clients, answered once the last utterance is written.
+    // meetings stop's clients, answered once the last utterance is written.
     QList<QPointer<QLocalSocket>> m_recordStopReplies;
 };
 

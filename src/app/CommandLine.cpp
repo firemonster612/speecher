@@ -458,14 +458,14 @@ QString parseVocabularyArguments(const QStringList &arguments, CommandLineDecisi
     return {};
 }
 
-// Reads `speecher record`'s subcommand and options. Returns an error message
+// Reads `speecher meetings`'s subcommand and options. Returns an error message
 // for a usage mistake.
-QString parseRecordArguments(const QStringList &arguments, CommandLineDecision *decision)
+QString parseMeetingsArguments(const QStringList &arguments, CommandLineDecision *decision)
 {
     const QString subcommand = arguments.value(0).toLower();
     if (subcommand != QStringLiteral("start") && subcommand != QStringLiteral("status")
         && subcommand != QStringLiteral("stop")) {
-        return QStringLiteral("record needs start, status or stop");
+        return QStringLiteral("meetings needs start, status or stop");
     }
     const auto read = [&](const QString &option, const std::optional<QString> &value) -> QString {
         if (option == QStringLiteral("--to")) {
@@ -487,7 +487,7 @@ QString parseRecordArguments(const QStringList &arguments, CommandLineDecision *
         }
         return {};
     };
-    if (const QString error = readCommandArguments(arguments.mid(1), QStringLiteral("record ") + subcommand, read);
+    if (const QString error = readCommandArguments(arguments.mid(1), QStringLiteral("meetings ") + subcommand, read);
         !error.isEmpty()) {
         return error;
     }
@@ -586,7 +586,7 @@ QString parseArguments(const QStringList &arguments, CommandLineDecision *decisi
         || verb == QStringLiteral("history")
         || verb == QStringLiteral("settings")
         || verb == QStringLiteral("setup")
-        || verb == QStringLiteral("record")
+        || verb == QStringLiteral("meetings")
         || verb == QStringLiteral("quit");
     decision->startListening = arguments.contains(QStringLiteral("--start-listening"));
     decision->showSettings = arguments.contains(QStringLiteral("--show-settings"));
@@ -629,8 +629,8 @@ QString parseArguments(const QStringList &arguments, CommandLineDecision *decisi
             }
         }
         decision->mode = LaunchMode::RunCli;
-        if (verb == QStringLiteral("record")) {
-            return parseRecordArguments(arguments.mid(2), decision);
+        if (verb == QStringLiteral("meetings")) {
+            return parseMeetingsArguments(arguments.mid(2), decision);
         }
         if (verb == QStringLiteral("status")) {
             return parseStatusArguments(arguments.mid(2), decision);
@@ -665,6 +665,11 @@ QString parseArguments(const QStringList &arguments, CommandLineDecision *decisi
             if (isAudioFile(argument)) {
                 files << argument;
             }
+        }
+        // A mistyped command would open the app, and a script would wait on it.
+        const QString first = arguments.value(1);
+        if (files.isEmpty() && !first.isEmpty() && !first.startsWith(QLatin1Char('-')) && !QFileInfo::exists(first)) {
+            return QStringLiteral("No such command or file: %1").arg(first);
         }
         decision->transcribeFiles = absolutePaths(files);
     }

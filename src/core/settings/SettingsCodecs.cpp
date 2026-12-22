@@ -97,16 +97,6 @@ SettingsCodecs::SettingsCodecs()
 {
 }
 
-bool SettingsCodecs::recordingConsentNoticeShown() const
-{
-    return m_settings.value(SettingsKeys::RecordingConsentNoticeShown, false).toBool();
-}
-
-void SettingsCodecs::setRecordingConsentNoticeShown(bool value)
-{
-    m_settings.setValue(SettingsKeys::RecordingConsentNoticeShown, value);
-}
-
 bool SettingsCodecs::launchAtLogin() const
 {
 #if defined(Q_OS_MACOS) || defined(Q_OS_WIN)

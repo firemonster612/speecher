@@ -39,14 +39,14 @@ QString recordingPath(const QString &folder, const QString &title, RecordingForm
 
 // What one recording is started with; the rest comes from RecordingSettings.
 struct RecordingRequest {
-    // The file to write (record start --to), or empty for one in the
+    // The file to write (meetings start --to), or empty for one in the
     // recordings folder named by title and the time.
     QString path;
     // The name the person gave it, which also names its file; may be empty.
     QString title{};
     // Terms for this recording alone, ahead of the saved ones (--vocab-file).
     QStringList vocabulary{};
-    // record start --mic-only, over RecordingSettings::systemAudio.
+    // meetings start --mic-only, over RecordingSettings::systemAudio.
     bool microphoneOnly = false;
 };
 

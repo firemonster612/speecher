@@ -176,7 +176,7 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   dictation into no app (core's `planDictation` with an empty Target),
   answering with `refined` or `refineFailed`; `keepRefined` keeps it.
 - `Recording` is the recording running, however it started (the page, the
-  tray, the Recording Shortcut, `speecher record`): `state` (off,
+  tray, the Recording Shortcut, `speecher meetings`): `state` (off,
   starting, recording, stopping), its name, file and `elapsedMs`, each
   stream's state and its `levels`, its `lines` as it started and
   `lineAdded` after, core's echo and write problems, `problem` (why the
@@ -193,9 +193,7 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   the file format). Record names each thing in its way with its own fix
   (the microphone, a speech service that can record); it doesn't wait for
   the rest of setup.
-  The first recording ever asks the consent question on Recordings,
-  where the tray and the shortcut open it. `pages/recordings/RecordingWords.js`
-  words it. The popup's pill and Home's row read it too.
+  `pages/recordings/RecordingWords.js` words it. The popup's pill and Home's row read it too.
 - `Apps` is core's Apps and App Types (`core/Apps`) as Writing's Your apps
   shows them: each App with what it sets (its type, profile, steps, paste keys and
   History choice), what core makes of it (`effective`) and

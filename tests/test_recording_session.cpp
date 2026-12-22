@@ -230,7 +230,7 @@ private slots:
         QCOMPARE(recordingEnd(stopped.first().first().value<RecordingStatus>()).reason, RecordingEnd::Reason::Silence);
     }
 
-    // record start --vocab-file's terms reach the speech provider ahead of the
+    // meetings start --vocab-file's terms reach the speech provider ahead of the
     // saved ones, for this recording only.
     void aRecordingAddsItsTermsToTheVocabulary()
     {

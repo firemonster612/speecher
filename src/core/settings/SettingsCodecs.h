@@ -87,7 +87,6 @@ public:
     QString updatesLastRunVersion() const; void setUpdatesLastRunVersion(const QString &value);
     qint64 updatesLastRunBuildNumber() const; void setUpdatesLastRunBuildNumber(qint64 value);
     QString updatesPendingWhatsNewVersion() const; void setUpdatesPendingWhatsNewVersion(const QString &value);
-    bool recordingConsentNoticeShown() const; void setRecordingConsentNoticeShown(bool value);
     // Every field fields() reads, from the file. The keyring keys stay empty.
     AppSettings snapshot() const;
     // Saves every stored field of draft, and nothing else.

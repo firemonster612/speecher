@@ -96,9 +96,9 @@ public:
     std::optional<QStringList> addVocabularyTerms(const QStringList &terms);
 
     // Keys outside AppSettings, each read and written by the code that owns
-    // it: the Global Shortcut binders' bindings, the updaters' bookkeeping,
-    // the recording consent notice. None announces a change. The rest of the
-    // settings go through snapshot() and edit().
+    // it: the Global Shortcut binders' bindings and the updaters'
+    // bookkeeping. None announces a change. The rest of the settings go
+    // through snapshot() and edit().
     using SettingsCodecs::globalShortcut;
     using SettingsCodecs::setGlobalShortcut;
     using SettingsCodecs::forgetGlobalShortcutCombination;
@@ -119,8 +119,6 @@ public:
     using SettingsCodecs::setUpdatesLastRunBuildNumber;
     using SettingsCodecs::updatesPendingWhatsNewVersion;
     using SettingsCodecs::setUpdatesPendingWhatsNewVersion;
-    using SettingsCodecs::recordingConsentNoticeShown;
-    using SettingsCodecs::setRecordingConsentNoticeShown;
     // output.ydotoolEnabled, which edit() can't change: only
     // VirtualKeyboardSetup knows ydotool is set up.
     using SettingsCodecs::setYdotoolEnabled;

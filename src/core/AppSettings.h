@@ -533,7 +533,7 @@ enum class RecordingFormat { Markdown, PlainText };
 // Recordings page's settings.
 struct RecordingSettings {
     // System audio as "them" beside the microphone, where Speecher captures
-    // it; `record start --mic-only` wins over it.
+    // it; `meetings start --mic-only` wins over it.
     bool systemAudio = true;
     // The speech service a Recording tries first, ahead of the speech Service
     // Order's that stream final text; unset, the Service Order's.

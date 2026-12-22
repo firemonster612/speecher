@@ -192,7 +192,6 @@ inline const QString UpdatesDismissedVersion = QStringLiteral("updates/dismissed
 inline const QString UpdatesLastRunVersion = QStringLiteral("updates/lastRunVersion");
 inline const QString UpdatesLastRunBuildNumber = QStringLiteral("updates/lastRunBuildNumber");
 inline const QString UpdatesPendingWhatsNewVersion = QStringLiteral("updates/pendingWhatsNewVersion");
-inline const QString RecordingConsentNoticeShown = QStringLiteral("recording/consentNoticeShown");
 // RecordingSettings: sources ("both" or "mic"), the first speech service as
 // JSON { service, model }, the Writing Profile's id (empty: Other apps'), the
 // folder (empty: the default), format ("md" or "txt"), whether the audio is

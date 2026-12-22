@@ -309,7 +309,7 @@ private slots:
         QVERIFY(stream(losing.first())[QStringLiteral("lostAudioMs")].toInteger() > 0);
     }
 
-    // A record start whose command line stopped waiting, and so reported a
+    // A meetings start whose command line stopped waiting, and so reported a
     // failure, leaves nothing recording and no file once the stream connects.
     void aRecordStartNoOneWaitsForIsDiscarded()
     {

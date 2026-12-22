@@ -18,7 +18,7 @@ Commands (sent to the running Speecher):
   cancel                   throw away the dictation in progress
   status [--json] [--watch]
                            print the dictation state; --json prints one
-                           object with the recording as record status --json
+                           object with the recording as meetings status --json
                            has it, or false; --watch prints a line now and on
                            each change until Ctrl-C, and waits for a Speecher
                            to start when none runs
@@ -118,8 +118,8 @@ Check which speech and refinement services can work:
                            nothing has seen is unknown
   --json                   print a JSON array of objects instead of a table
 
-Record a call into a file, in the running Speecher (started if needed):
-  speecher record start [--to <file>] [--name <title>] [--mic-only] [--vocab-file <path>]
+Record a meeting into files, in the running Speecher (started if needed):
+  speecher meetings start [--to <file>] [--name <title>] [--mic-only] [--vocab-file <path>]
                            record the microphone as "me" and system audio
                            as "them", and print the file's path once the
                            speech provider is connected, or exit with
@@ -127,15 +127,15 @@ Record a call into a file, in the running Speecher (started if needed):
                            each utterance is appended as one line,
                            "[hh:mm:ss] me: text" or "[hh:mm:ss] them: text"
                            (default file: <name>-<yyyy-mm-dd-hhmm>.md, or
-                           .txt, in the folder Recordings saves to)
-  --name <title>           the recording's name in History and its file's
+                           .txt, in the folder Meetings saves to)
+  --name <title>           the meeting's name, and its files'
   --mic-only               record the microphone alone, without system audio
   --vocab-file <path>      add the file's terms to the custom vocabulary for
-                           this recording, as transcribe does
-  speecher record status [--json]
+                           this meeting, as transcribe does
+  speecher meetings status [--json]
                            print the file, duration and streams; exit status
                            1 when not recording
-  speecher record stop     write the last utterance, then print the file;
+  speecher meetings stop   write the last utterance, then print the file;
                            exit status 1 when the recording missed something,
                            which it says on stderr
 
@@ -256,10 +256,10 @@ QList<CliCommand> cliCommands()
           QStringLiteral("--accept-slow")},
          files},
         {QStringLiteral("providers"), {QStringLiteral("--json")}},
-        {QStringLiteral("record start"),
+        {QStringLiteral("meetings start"),
          {QStringLiteral("--to"), QStringLiteral("--name"), QStringLiteral("--mic-only"), QStringLiteral("--vocab-file")}},
-        {QStringLiteral("record status"), {QStringLiteral("--json")}},
-        {QStringLiteral("record stop")},
+        {QStringLiteral("meetings status"), {QStringLiteral("--json")}},
+        {QStringLiteral("meetings stop")},
     };
     for (const QString &shell : kCompletionShells) {
         commands.append({QStringLiteral("completions ") + shell});

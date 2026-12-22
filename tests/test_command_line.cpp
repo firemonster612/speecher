@@ -313,12 +313,12 @@ private slots:
                                 "Ollama isn't running.\n"));
     }
 
-    // record's subcommands go to the running Speecher; --to is made absolute
+    // meetings' subcommands go to the running Speecher; --to is made absolute
     // and --vocab-file read here, where the shell's directory is known.
-    void recordIsSentToTheRunningSpeecher()
+    void meetingsIsSentToTheRunningSpeecher()
     {
         const auto parse = [](QStringList arguments) {
-            return parseCommandLine(QStringList{QStringLiteral("speecher"), QStringLiteral("record")} + arguments, {});
+            return parseCommandLine(QStringList{QStringLiteral("speecher"), QStringLiteral("meetings")} + arguments, {});
         };
 
         const CommandLineDecision start =
@@ -400,10 +400,12 @@ private slots:
             {{QStringLiteral("start"), QStringLiteral("--format")}, QStringLiteral("--format requires a value")},
             {{QStringLiteral("listen"), QStringLiteral("--tone")}, QStringLiteral("--tone requires a value")},
             {{QStringLiteral("transcribe"), QStringLiteral("--output")}, QStringLiteral("--output requires a value")},
-            {{QStringLiteral("record"), QStringLiteral("start"), QStringLiteral("--to")},
+            {{QStringLiteral("meetings"), QStringLiteral("start"), QStringLiteral("--to")},
              QStringLiteral("--to requires a value")},
             {{QStringLiteral("status"), QStringLiteral("--format"), QStringLiteral("html")},
              QStringLiteral("--format can only be used with toggle or start")},
+            // Rather than open the app, which a script would wait on.
+            {{QStringLiteral("record"), QStringLiteral("start")}, QStringLiteral("No such command or file: record")},
         };
         for (const auto &[arguments, message] : mistakes) {
             usage.str({});

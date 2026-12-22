@@ -242,7 +242,7 @@ ApplicationController::ApplicationController(bool popupOnly,
 
     m_ipcCommands = new IpcCommandHandler(*this, *m_recording,
                                           ipc ? std::move(ipc) : std::make_unique<SingleInstanceIpc>(m_platform), this);
-    // After record stop's replies are written: recordingChanged(false) comes
+    // After meetings stop's replies are written: recordingChanged(false) comes
     // before them.
     connect(m_recording, &RecordingSession::stopped, m_updates, &UpdateController::resumePendingRestart);
     connect(m_session, &DictationSession::stateChanged, this, &ApplicationController::stateChanged);
@@ -422,10 +422,6 @@ void ApplicationController::toggleRecording()
         return;
     case RecordingSession::Phase::Off:
         break;
-    }
-    if (!m_settings->recordingConsentNoticeShown()) {
-        emit recordingConsentNeeded();
-        return;
     }
     startRecording({}, [this](const QString &error) {
         if (!error.isEmpty() && m_frontEnd) {

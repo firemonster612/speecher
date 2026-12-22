@@ -14,7 +14,7 @@ namespace speecher {
 class ApplicationController;
 
 // The UI's Recording singleton: the recording running, started from the
-// Recordings page, the tray, the Recording Shortcut or `speecher record`
+// Recordings page, the tray, the Recording Shortcut or `speecher meetings`
 // alike (its phase, name, file, time, streams and their levels, its lines as
 // the file takes them, and what went wrong), what Record would run with now
 // and why it can't, and starting and stopping one. Data only;
@@ -61,8 +61,6 @@ class QuickRecording final : public QObject, public HostSingleton<QuickRecording
     Q_PROPERTY(QVariantMap running READ running NOTIFY stateChanged)
     // Whether this computer captures what it plays, as "them".
     Q_PROPERTY(bool canRecordCallAudio READ canRecordCallAudio CONSTANT)
-    // The consent notice waits to be shown before the first recording ever.
-    Q_PROPERTY(bool consentNeeded READ consentNeeded NOTIFY consentNeededChanged)
     // The History Entry of the recording running or last run; 0 for none.
     Q_PROPERTY(qint64 lastEntry READ lastEntry NOTIFY stateChanged)
 
@@ -84,7 +82,6 @@ public:
     QVariantMap plan() const;
     QVariantMap running() const { return m_running; }
     bool canRecordCallAudio() const;
-    bool consentNeeded() const;
     qint64 lastEntry() const;
 
     // Starts a recording named title (trimmed; empty for none) with the saved
@@ -94,8 +91,6 @@ public:
     Q_INVOKABLE void stop();
     // The folder transcripts go in, as the folder chooser gives it.
     Q_INVOKABLE void setFolder(const QUrl &folder);
-    // The consent notice was shown and accepted.
-    Q_INVOKABLE void confirmConsent();
 
 signals:
     void stateChanged();
@@ -104,7 +99,6 @@ signals:
     void levelsChanged();
     void problemChanged();
     void planChanged();
-    void consentNeededChanged();
     // { atMs, speaker, text }: a line the file just took.
     void lineAdded(const QVariantMap &line);
 

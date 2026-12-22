@@ -48,8 +48,6 @@ QuickRecording::QuickRecording(ApplicationController *controller, QObject *paren
         emit stateChanged();
         emit elapsedChanged();
         emit problemsChanged();
-        // The first `record start` ever shows the notice itself.
-        emit consentNeededChanged();
     };
     connect(recording, &RecordingSession::phaseChanged, this, phaseChanged);
     connect(controller, &ApplicationController::recordingStartPendingChanged, this, phaseChanged);
@@ -174,11 +172,6 @@ bool QuickRecording::canRecordCallAudio() const
     return m_controller->platform()->recordsSystemAudio();
 }
 
-bool QuickRecording::consentNeeded() const
-{
-    return !m_controller->settings()->recordingConsentNoticeShown();
-}
-
 qint64 QuickRecording::lastEntry() const
 {
     return m_controller->recordingHistoryId();
@@ -203,12 +196,6 @@ void QuickRecording::setFolder(const QUrl &folder)
         draft.recording.folder = folder.toLocalFile();
         return true;
     });
-}
-
-void QuickRecording::confirmConsent()
-{
-    m_controller->settings()->setRecordingConsentNoticeShown(true);
-    emit consentNeededChanged();
 }
 
 } // namespace speecher

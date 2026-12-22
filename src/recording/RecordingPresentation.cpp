@@ -50,12 +50,6 @@ QString trayRecordingActionText(bool starting, bool recording, qint64 elapsedMs)
                      : QStringLiteral("Start recording");
 }
 
-QString recordingConsentNotice()
-{
-    return QStringLiteral("Recording other people may require their consent, depending on where you and they "
-                          "are. Speecher shows this notice once.");
-}
-
 QString recordingStatusText(const RecordingStatus &status)
 {
     if (!status.recording) {
@@ -144,7 +138,7 @@ QString notRecordingText()
 
 QString alreadyRecordingText(const QString &path)
 {
-    return QStringLiteral("Already recording to %1. Stop it with speecher record stop first.").arg(path);
+    return QStringLiteral("Already recording to %1. Stop it with speecher meetings stop first.").arg(path);
 }
 
 QString recordingNoServiceText()

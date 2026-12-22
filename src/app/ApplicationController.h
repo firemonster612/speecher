@@ -78,7 +78,7 @@ public:
     // Why a batch cannot start now, or empty when it can.
     QString fileTranscriptionRefusal() const;
     // A recording, started from the Recordings page, the tray, the Recording
-    // Shortcut or `speecher record`, runs beside dictation and file
+    // Shortcut or `speecher meetings`, runs beside dictation and file
     // transcription with a microphone input of its own.
     bool isRecording() const;
     RecordingSession *recording() const;
@@ -93,8 +93,7 @@ public:
     // Stops the recording running, or cancels a start still waiting.
     void stopRecording();
     // The tray's and the Recording Shortcut's: stops the recording running,
-    // or starts one with the saved settings and no name. The first recording
-    // ever asks for recordingConsentNeeded instead.
+    // or starts one with the saved settings and no name.
     void toggleRecording();
     // The running or last recording's History Entry, 0 for none.
     qint64 recordingHistoryId() const;
@@ -227,9 +226,6 @@ signals:
     // A start ended: empty once it records, else why it did not.
     void recordingStartFinished(const QString &error);
     void recordingStartPendingChanged();
-    // A start from the tray or the shortcut waits for the person to have
-    // seen the consent notice, which the Recordings page shows.
-    void recordingConsentNeeded();
     // The Transcribe queue's results that aren't saved, exported or dismissed
     // changed, so what an update restart waits for may have too.
     void unsavedTranscriptsChanged();

@@ -197,10 +197,6 @@ QuickFrontEnd::QuickFrontEnd(ApplicationController *controller, TrayIcon *tray, 
             m_popup->show(0);
         }
     });
-    // The first recording ever, asked for from the tray or its shortcut,
-    // waits for the consent notice on Recordings.
-    connect(controller, &ApplicationController::recordingConsentNeeded, this,
-            [this] { showPage(QStringLiteral("recordings")); });
     // A link in the setup assistant, or the popup's pill, opens its page in
     // Main, and the way back brings the assistant up again.
     connect(&m_navigation, &QuickNavigation::mainRequested, this, [this] { showPage({}); });

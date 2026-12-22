@@ -83,7 +83,7 @@ public:
     // silence ignore it.
     virtual void keepSilence() {}
     // Why a started input that asks the system to cancel echo records
-    // without it, for `record start` and `record status`; nothing for one
+    // without it, for `meetings start` and `meetings status`; nothing for one
     // that has it or never asks.
     virtual QString echoCancellationWarning() const { return {}; }
 

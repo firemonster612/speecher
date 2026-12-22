@@ -579,7 +579,7 @@ private slots:
         QCOMPARE(failed.count(), started ? 0 : 1);
     }
 
-    // record stop ends the last utterance on what the microphone heard up to
+    // meetings stop ends the last utterance on what the microphone heard up to
     // the stop and its post-roll.
     void captureDeliversItsLastAudioBeforeStopped()
     {

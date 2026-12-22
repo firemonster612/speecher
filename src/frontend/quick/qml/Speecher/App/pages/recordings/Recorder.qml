@@ -12,8 +12,7 @@ import "RecordingWords.js" as T
 // will do, then each thing in its way with its own fix, whether or not
 // setup has finished: the microphone, a speech service that can record,
 // and setup itself, which Record waits for. The service's sign-in shows
-// under Run with, as on Transcribe files. The first recording ever asks the
-// consent question first. Running: the status line with the
+// under Run with, as on Transcribe files. Running: the status line with the
 // time and what it started with, a row per stream with its level and
 // state, the problems core reports, and Cancel while it connects, then
 // Stop, which reads Finishing… while the last lines are written. A start
@@ -33,15 +32,10 @@ Section {
     readonly property string microphoneProblem: !Health.passes(access) ? Health.status(access)
         : !Audio.hasMicrophones ? Schema.row("audioDevice").noneLabel
         : Microphones.deviceMissing ? Schema.row("audioDevice").missingLabel : ""
-    property bool askingConsent: false
     // A start the page asked for, so a failure is shown where it was asked.
     property bool starting: false
 
     function record() {
-        if (Recording.consentNeeded) {
-            askingConsent = true
-            return
-        }
         Recording.start(name.text)
     }
 
@@ -81,7 +75,7 @@ Section {
                     anchors.verticalCenter: parent.verticalCenter
                     text: recorder.t.record
                     variant: "primary"
-                    enabled: recorder.canRecord && !recorder.askingConsent
+                    enabled: recorder.canRecord
                     tooltip: recorder.blocker
                     focus: true
                     trailing: StatusDot { color: Theme.negative; anchors.verticalCenter: parent.verticalCenter }
@@ -119,21 +113,6 @@ Section {
                     inset: Theme.rowInset
                     actionText: recorder.t.openSpeech
                     onAction: Navigation.follow("models", "speechServices")
-                }
-            }
-            InlineConfirm {
-                open: recorder.askingConsent
-                text: recorder.t.consentQuestion
-                detail: recorder.t.consentDetail
-                confirmText: recorder.t.record
-                confirmIcon: "circle-dot"
-                variant: "primary"
-                cancelText: Words.cancel
-                onCancelled: recorder.askingConsent = false
-                onConfirmed: {
-                    recorder.askingConsent = false
-                    Recording.confirmConsent()
-                    Recording.start(name.text)
                 }
             }
         }
