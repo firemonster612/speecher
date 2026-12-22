@@ -8,7 +8,7 @@ namespace speecher {
 namespace {
 
 constexpr qsizetype kEnoughBytes = qsizetype(kLeastVoiceMs) * kSpeechBytesPerSecond / 1000;
-constexpr qsizetype kPlentyBytes = 4 * kEnoughBytes;
+constexpr qsizetype kPlentyBytes = 8 * kEnoughBytes;
 
 } // namespace
 
@@ -33,7 +33,7 @@ void SpeakerVoices::hear(int speaker, const QByteArray &pcm)
         return;
     }
     said += pcm;
-    for (const qsizetype mark : {kEnoughBytes, kPlentyBytes}) {
+    for (qsizetype mark = kEnoughBytes; mark <= kPlentyBytes; mark *= 2) {
         if (before < mark && said.size() >= mark) {
             m_printer->print(said, [this, speaker](const std::optional<VoicePrint> &print) {
                 if (print) {

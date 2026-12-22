@@ -45,8 +45,9 @@ the computer, and links there.
 Diarization runs in transcribe.cpp, on the call's audio, and the microphone
 is You. Utterances are cut where the speaker changes, so this works with any
 speech service. A room with one microphone runs it on the microphone. There
-is no setting that sends this to a service. A computer that falls 30 seconds
-behind stops telling them apart live, the lines go on as `them`, and the pass
+is no setting that sends this to a service. The words never wait more than 6
+seconds for it. A computer that falls 30 seconds behind skips to now and goes
+on, lines meanwhile are the only other person's or `Someone`, and the pass
 after the call names the speakers, unless it is off.
 
 **Cleaning up the transcript is an option, off until turned on**, since most
@@ -107,14 +108,15 @@ meeting someone is in makes their voice better known: one the person
 confirmed always, and one Speecher only recognized while it is at least 0.65
 from the confirmed ones and 0.20 closer than to anyone else. A recognized one
 is never what another is compared with for that, so a wrong guess can't
-spread, and taking a name back takes back what rested on it. Over a dozen
-simulated meetings of the same people, this named 98 in 100 without a
-question, against 90 from the first meeting alone and 99.6 with every one
-confirmed; nobody was named or learned wrongly. The model is 3D-Speaker's CAM++, on the processor. Measured on 26
-people heard through call codecs and noise, a stranger never came closer
-than 0.52, so 0.60 names someone and 0.48 asks. The key is in the keyring
-with the API keys. A person can be forgotten, and the whole feature turned
-off.
+spread, and taking a name back takes back what rested on it. All of what
+someone says counts, up to a minute. In 13 AMI meetings of 20 people, each
+known from one meeting, 10 seconds of speech named 97 in 100 in another and
+20 seconds everyone, with nobody named wrongly. In a call their voice is
+compared after 5, 10, 20 and 40 seconds of speech. The model is 3D-Speaker's
+CAM++, on the processor. A stranger never came closer than 0.58 there, nor
+than 0.53 among 26 people heard through call codecs and noise, so 0.60 names
+someone and 0.48 asks. The key is in the keyring with the API keys. A person
+can be forgotten, and the whole feature turned off.
 
 **The files can be read while they are written.** The transcript takes each
 line as it ends. The audio is one stereo file, You on the left and the call
@@ -149,8 +151,10 @@ notes, and titles taken from a calendar.
   Turbo and Qwen3-ASR wrote the same words as without it, and Parakeet v3 and
   Nemotron all but one or two. The weights are in memory twice.
 - Diarization has its network written out for the NPU, with attention on the
-  processor. Automatic uses a graphics card before the NPU. Measured on a
-  Ryzen AI laptop at a call's pace, on battery and in power saver, diarization
-  and speech together on the NPU took about one processor core and stayed
-  within 0.8 s of the call, and under 0.3% of the speech went to someone else
-  than on the processor. The speech there was FastFlowLM's Parakeet v3.
+  processor. Automatic uses the NPU before a graphics card here, unlike for
+  speech: on the same laptop in power saver, the graphics chip fell 30
+  seconds behind a video call within three minutes. Measured on a Ryzen AI
+  laptop at a call's pace, on battery and in power saver, diarization and
+  speech together on the NPU took about one processor core and stayed within
+  0.8 s of the call, and under 0.3% of the speech went to someone else than
+  on the processor. The speech there was FastFlowLM's Parakeet v3.

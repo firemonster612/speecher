@@ -12,8 +12,8 @@ class SpeakerAudio;
 class VoicePrinter;
 
 // How each speaker of a running call sounds, from what they say while nobody
-// else talks: once there is enough of it for a print, and once more when there
-// is plenty.
+// else talks: once there is enough of it for a print, and again each time there
+// is twice as much, until there is plenty.
 class SpeakerVoices final : public QObject {
     Q_OBJECT
 

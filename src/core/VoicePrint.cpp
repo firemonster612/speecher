@@ -7,9 +7,10 @@
 namespace speecher {
 namespace {
 
-// Measured with CAM++ on 26 people, each known from one recording and heard in
-// another through the codecs and noise of calls: a stranger never came closer
-// than 0.52, and the person themself was at 0.60 or more 80 to 100 times in 100.
+// Measured with CAM++. In recorded meetings of 20 people, each known from one
+// and heard for 20 seconds in another, everyone was at 0.60 or more and no
+// stranger came closer than 0.58; for 26 people through the codecs and noise of
+// calls that was 76 to 100 in 100, and 0.53.
 constexpr float kSure = 0.60F;
 constexpr float kLikely = 0.48F;
 // How much closer than the next person a sure one is.

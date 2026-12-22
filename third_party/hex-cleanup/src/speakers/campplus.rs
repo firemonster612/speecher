@@ -3,8 +3,8 @@
 //! Compiles a single concrete `[1, 200, 80]` (2.0 s) `tract-onnx` plan so
 //! constant-folding eliminates dynamic shape workspaces (~35 MB total RSS and
 //! ~12 ms per window on CPU). Clips shorter than 2.0 s mirror-reflect their
-//! CMN-normalized frames without boundary jumps; longer turns average up to
-//! three evenly spaced 2.0 s crops.
+//! CMN-normalized frames without boundary jumps; longer turns average as many
+//! evenly spaced 2.0 s crops as it takes to hear all of them.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -15,8 +15,6 @@ use super::fbank::{FbankExtractor, MEL_BINS};
 
 const MIN_FRAMES: usize = 40;
 const WINDOW_FRAMES: usize = 200;
-const CROP_HOP_FRAMES: usize = 150;
-const MAX_CROPS: usize = 3;
 
 type Runnable = Arc<TypedRunnableModel>;
 
@@ -89,14 +87,10 @@ impl CampPlus {
         }
 
         let max_start = num_frames - WINDOW_FRAMES;
-        let crops = (1 + max_start / CROP_HOP_FRAMES).min(MAX_CROPS);
+        let crops = 1 + max_start.div_ceil(WINDOW_FRAMES);
         let mut sum = vec![0.0_f32; self.dim];
         for c in 0..crops {
-            let start_frame = if crops == 1 {
-                max_start / 2
-            } else {
-                max_start * c / (crops - 1)
-            };
+            let start_frame = max_start * c / (crops - 1);
             let slice =
                 features[start_frame * MEL_BINS..(start_frame + WINDOW_FRAMES) * MEL_BINS].to_vec();
             if let Some(emb) = self.run_window(slice) {
