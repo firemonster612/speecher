@@ -22,9 +22,11 @@ var rows = [
           { id: "0", label: "Never" }
       ] },
     { id: "localAcceleration", page: "models", panel: "computer", section: "Hardware", kind: "custom",
-      label: "Acceleration", help: "For everything not set below. Automatic uses the fastest graphics card, then the NPU, then the CPU. Who's speaking uses the NPU first.",
+      label: "Acceleration", help: Qt.platform.os === "osx"
+          ? "For everything not set below. Automatic uses the graphics card, then the CPU. Who's speaking uses the NPU first, and nothing else runs on it."
+          : "For everything not set below. Automatic uses the fastest graphics card, then the NPU, then the CPU. Who's speaking uses the NPU first.",
       runningHelp: "The loaded model is running on %1.",
-      keywords: "npu ryzen ai intel core ultra neural gpu cuda vulkan metal rocm cpu backend hardware speed" },
+      keywords: "npu ryzen ai intel core ultra apple neural engine gpu cuda vulkan metal rocm cpu backend hardware speed" },
     { id: "localGraphicsCard", page: "models", panel: "computer", section: "Hardware", kind: "custom",
       label: "Graphics card", help: "The card this acceleration runs on.",
       keywords: "gpu device card nvidia amd intel" },

@@ -12,10 +12,11 @@ bool hasNpu();
 // It, as Runs on lists it.
 LocalSpeechEngine::Device npuDevice();
 // The memory its own copy of a model's weights takes, in sizes of the model's
-// file: about a byte a weight on AMD's, two on Intel's.
+// file: about a byte a weight on AMD's, two on Intel's. None on a Mac's, which
+// runs a small model of its own.
 int npuCopies();
 // Has transcribe.cpp use it as a helper of the CPU, by the NPU's module
-// (npu/NpuModule.h). Once, after its own backends.
+// (npu/NpuModule.h). Once, after its own backends. A Mac's only runs NpuDiarizer.
 void registerNpu();
 
 // The diarization model's network on the NPU, for the sessions of the model

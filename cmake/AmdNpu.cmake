@@ -27,14 +27,6 @@ set(flm_files
     "4b11dcc34346b7769f5b6a727aa0cd604c8a1dc7634bc487b4048231ad9a9392 src/xclbins/Cohere-Transcribe-2.0-Nano-NPU2/audio_gemm.xclbin"
     "95d96fdae3e10ccea85bffed21e72fbad098ab7a016c67129d2ba7d5d375825a THIRD_PARTY_NOTICES.txt"
 )
-function(speecher_fetch_pinned url dir)
-  foreach(entry IN LISTS ARGN)
-    string(REPLACE " " ";" entry "${entry}")
-    list(GET entry 0 sha256)
-    list(GET entry 1 path)
-    file(DOWNLOAD "${url}/${path}" "${dir}/${path}" EXPECTED_HASH "SHA256=${sha256}" TLS_VERIFY ON)
-  endforeach()
-endfunction()
 speecher_fetch_pinned("https://raw.githubusercontent.com/ROCm/FastFlowLM/${flm_commit}" "${flm_dir}" ${flm_files})
 
 if(WIN32)

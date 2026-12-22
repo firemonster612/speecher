@@ -40,6 +40,8 @@ To see a crash, `kill -9` the app mid-call and start it again. Meetings offers F
 
 Expect a line for each of Speaker 1 to Speaker 8 within 45 s, each in a language of its own but for the two in English, and Speaker 1 again at 0:51.
 
+On an Apple Silicon Mac, telling speakers apart runs on the Neural Engine, live and after the call. `speecher.log` says `telling speakers apart: Core ML plans 6000 of 6553 operations for the Neural Engine` once, with its own first number, and `telling speakers apart left the NPU` or `The NPU can't tell speakers apart` where it fell back. A virtual machine has no Neural Engine, so there Speecher neither shows it nor downloads its model.
+
 ## Gotchas
 
 - With the spoken language on English, most of that sample is left out: it is in eight languages.

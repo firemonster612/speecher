@@ -89,7 +89,13 @@ LocalSpeechEngine::Device::Type deviceType(transcribe_device_type type)
 constexpr std::array<transcribe_backend_request, localBackends.size()> backendRequests{
     TRANSCRIBE_BACKEND_AUTO,   TRANSCRIBE_BACKEND_CPU,  TRANSCRIBE_BACKEND_METAL,
     TRANSCRIBE_BACKEND_VULKAN, TRANSCRIBE_BACKEND_CUDA, TRANSCRIBE_BACKEND_ROCM,
+#ifdef Q_OS_MACOS
+    // The Neural Engine only runs NpuDiarizer. The rest of that model, and any
+    // other, runs as on Automatic.
+    TRANSCRIBE_BACKEND_AUTO,
+#else
     TRANSCRIBE_BACKEND_CPU_ACCEL,
+#endif
 };
 
 std::optional<transcribe_backend_request> backendRequest(const QString &backend)
@@ -230,7 +236,7 @@ public:
 private:
     transcribe_model *m_model = nullptr;
     // The NPU helps the CPU: where that is chosen, or on Automatic without a
-    // graphics card.
+    // graphics card. On a Mac it runs m_npuDiarizer alone, where it is chosen.
     bool m_onNpu = false;
     // Only for the model that tells speakers apart.
     std::unique_ptr<NpuDiarizer> m_npuDiarizer;
@@ -314,16 +320,21 @@ LocalSpeechEngine::LoadResult TranscribeEngine::load(const QString &modelPath, c
     for (int index = 0; knowsCapabilities && index < capabilities.n_languages; ++index) {
         m_languages.append(QString::fromUtf8(capabilities.languages[index]));
     }
+    const bool tellsSpeakersApart = transcribe_model_accepts_ext_kind(m_model, TRANSCRIBE_EXT_SLOT_DIARIZE_RUN,
+                                                                      TRANSCRIBE_EXT_KIND_NEMOTRON3_DIAR_DIARIZE);
+#ifdef Q_OS_MACOS
+    m_onNpu = hasNpu() && runsOn.backend == QStringLiteral("npu") && tellsSpeakersApart;
+#else
     transcribe_device_info device;
     transcribe_device_info_init(&device);
     m_onNpu = hasNpu() && runsOn.backend != QStringLiteral("cpu")
         && transcribe_device_get_info(transcribe_model_device(m_model), &device) == TRANSCRIBE_OK
         && device.device_type == TRANSCRIBE_DEVICE_TYPE_CPU;
+#endif
     if (!m_onNpu) {
         return LoadResult::Loaded;
     }
-    if (transcribe_model_accepts_ext_kind(m_model, TRANSCRIBE_EXT_SLOT_DIARIZE_RUN,
-                                          TRANSCRIBE_EXT_KIND_NEMOTRON3_DIAR_DIARIZE)) {
+    if (tellsSpeakersApart) {
         m_npuDiarizer = std::make_unique<NpuDiarizer>();
         if (QString why; !m_npuDiarizer->load(modelPath, &why)) {
             qWarning().noquote() << why;

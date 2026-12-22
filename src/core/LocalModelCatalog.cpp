@@ -375,14 +375,39 @@ const LocalModel &voiceModel()
     return model;
 }
 
+#ifdef Q_OS_MACOS
+const LocalModel &neuralEngineModel()
+{
+    static const LocalModel model{
+        .id = QStringLiteral("nemotron-diarization-neural-engine"),
+        .name = QStringLiteral("Nemotron 3 Diarization for the Neural Engine"),
+        .fileName = QStringLiteral("nemotron-diarization.mlmodelc/weights/weight.bin"),
+        .sha256 = QStringLiteral("9479423361e71506bd5e36dcab7d267a3db2fc974face1a56e83e344a3312c0a"),
+        // The same revision as in cmake/MacNpu.cmake.
+        .downloadUrl = QStringLiteral("https://huggingface.co/smdesai/Nemotron-3-Diarization-CoreML/resolve/"
+                                      "391be0a7229c907aa65ee1c78d3d4b794d067ac8/offline/models/"
+                                      "encoder_head_fp16_bc1s.mlmodelc/weights/weight.bin"),
+        .sizeBytes = 198564832,
+        .licence = QStringLiteral("OpenMDW 1.1"),
+    };
+    return model;
+}
+#endif
+
 const QList<const LocalModel *> &speakerModels()
 {
-    static const QList<const LocalModel *> models{
-        &diarizationModel(),
-#ifdef SPEECHER_WITH_QUICK_CLEANUP
-        &voiceModel(),
+    static const QList<const LocalModel *> models = [] {
+        QList<const LocalModel *> list{&diarizationModel()};
+#ifdef Q_OS_MACOS
+        if (hasNeuralEngine()) {
+            list.append(&neuralEngineModel());
+        }
 #endif
-    };
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+        list.append(&voiceModel());
+#endif
+        return list;
+    }();
     return models;
 }
 

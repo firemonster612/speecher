@@ -656,6 +656,24 @@ private slots:
         QVERIFY(!QFile::exists(store.modelPath(model)));
     }
 
+    // A Core ML model is a folder, and its weights are one file inside it.
+    void downloadsIntoAFolderOfTheModels()
+    {
+        QTemporaryDir dir;
+        QTcpServer server;
+        const QByteArray content(4096, 'x');
+        LocalModel model = fakeModel(content);
+        model.fileName = QStringLiteral("fake.mlmodelc/weights/weight.bin");
+        LocalModelStore store(dir.path(), listenLocally(server));
+        QSignalSpy finished(&store, &LocalModelStore::downloadFinished);
+
+        store.download(model);
+        serveOnce(server, "200 OK", content);
+
+        QVERIFY(finished.wait(5000));
+        QCOMPARE(QFileInfo(dir.filePath(model.fileName)).size(), content.size());
+    }
+
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
     void quickCleanupDownloadHonorsTheTestSwitch()
     {

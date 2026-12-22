@@ -35,7 +35,7 @@ Column {
         InheritSelect {
             objectName: runsOn.rowId
             inheritedText: ModelText.sameRunsOn
-            choices: ModelText.runPlaces
+            choices: runsOn.rowId === "recordingSpeakersRunsOn" ? ModelText.runPlaces : ModelText.speechPlaces(ModelText.runPlaces)
             currentId: Settings.values[runsOn.rowId] || ""
             onChosen: id => Settings.set(runsOn.rowId, id)
         }
@@ -49,7 +49,7 @@ Column {
             help: acceleration.spec.help + (Models.runningOn ? " " + acceleration.spec.runningHelp.arg(Models.runningOn) : "")
             Select {
                 placeholder: Words.choose
-                options: ModelText.accelerationOptions
+                options: ModelText.speechPlaces(ModelText.accelerationOptions)
                 currentId: Settings.values.localAcceleration || ""
                 onChosen: id => Settings.set("localAcceleration", id)
             }

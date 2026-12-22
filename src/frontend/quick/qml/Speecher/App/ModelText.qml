@@ -317,6 +317,8 @@ QtObject {
         id: o.id, label: o.available ? o.label : o.label + " (not available)",
         help: o.available ? "" : "No graphics card here reaches this backend." }))
     readonly property var runPlaces: Models.runPlaces.map(p => ({ id: p.id, label: p.available ? p.label : p.label + " (not available)" }))
+    // Those a speech model can use: a Mac's NPU only tells speakers apart.
+    function speechPlaces(places) { return Qt.platform.os === "osx" ? places.filter(p => p.id !== "npu") : places }
     // What a job runs on unless it has its own place.
     readonly property string sameRunsOn: Words.sameAs(Schema.row("localAcceleration").label,
         (accelerationOptions.find(o => o.id === Settings.values.localAcceleration) || { label: "" }).label)

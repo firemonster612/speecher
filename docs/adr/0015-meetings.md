@@ -173,3 +173,11 @@ notes, and titles taken from a calendar.
   Checked on OpenVINO's CPU device only, not on an Intel NPU: over parts of four
   AMI meetings, with the same weights, under 0.01% of the speech went to someone
   else than in transcribe.cpp.
+- On a Mac only diarization runs on the NPU, Apple's Neural Engine. Core ML
+  gives it whole models and no single products, so nothing helps the CPU
+  there, and each model needs a conversion of its own: 199 MB more for
+  diarization, whose Core ML model has one size, 685 rows, for both during and
+  after a call. transcribe.cpp still keeps the speakers and reads the sound,
+  from the file every computer has. Speech stays on the graphics card. A Mac
+  with no Neural Engine, as Core ML tells, sees and downloads none of it.
+  Checked on Core ML's CPU only, not on a Neural Engine.

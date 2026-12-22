@@ -214,6 +214,7 @@ QtObject {
         caption: "Meetings use these by themselves, always on this computer.",
         notes: {
             "nemotron-diarization": "Tells the people in a meeting apart.",
+            "nemotron-diarization-neural-engine": "Tells them apart on the Neural Engine, which leaves the graphics card free.",
             "campplus-voices": "Tells more than eight people apart, and recognizes people you name in later meetings."
         },
         searchWords: "speakers people voices diarization fingerprint meetings model"

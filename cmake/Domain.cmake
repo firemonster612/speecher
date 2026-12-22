@@ -73,6 +73,10 @@ set(SPEECHER_DOMAIN_SOURCES
 add_library(speecher_domain STATIC
   ${SPEECHER_DOMAIN_SOURCES}
 )
+if(APPLE)
+  target_sources(speecher_domain PRIVATE src/core/NeuralEngine.mm)
+  target_link_libraries(speecher_domain PRIVATE "-framework CoreML")
+endif()
 file(GLOB SPEECHER_RELEASE_NOTES CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/docs/releases/[0-9]*.md"
 )

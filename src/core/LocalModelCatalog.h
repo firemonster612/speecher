@@ -76,8 +76,14 @@ const LocalModel *findLocalModel(const QString &id);
 const LocalModel &diarizationModel();
 // The model that tells voices apart from one recording to the next.
 const LocalModel &voiceModel();
+#ifdef Q_OS_MACOS
+// Whether this Mac has a Neural Engine that Core ML runs models on.
+bool hasNeuralEngine();
+// diarizationModel()'s weights for the Neural Engine, which needs that file too.
+const LocalModel &neuralEngineModel();
+#endif
 // What this Speecher downloads to know who speaks in a recording: the first,
-// and the second where it is built in.
+// and the others where they are built in and this computer runs them.
 const QList<const LocalModel *> &speakerModels();
 // Either kind by its id.
 const LocalModel *findDownload(const QString &id);

@@ -84,7 +84,7 @@ void LocalModelStore::Worker::start(const LocalModel &model, Installer installer
     download->serial = serial;
     download->file.setFileName(partPath(modelPath(model)));
     m_downloads[model.id] = std::move(owned);
-    if (!QDir().mkpath(m_directory)
+    if (!QDir().mkpath(QFileInfo(download->file).path())
         || !download->file.open(QIODevice::WriteOnly | QIODevice::Append)) {
         end(download, QStringLiteral("Speecher could not write to %1.").arg(m_directory));
         return;
