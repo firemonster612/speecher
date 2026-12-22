@@ -307,7 +307,7 @@ private slots:
         QCOMPARE(said, QStringList({QStringLiteral("0: Mine."), QStringLiteral("1: Ready?"), QStringLiteral("2: Yes.")}));
 
         // One that skips what the second person said is asked for that alone,
-        // once, though it answers with a word it hears just before.
+        // once, and what it hears around that is not written twice.
         registry.registerSpeechProvider({kCodex, QStringLiteral("Codex")}, [](QObject *parent) {
             auto *skips = new FakeSpeechTranscriber(parent);
             skips->providerId = kCodex;
@@ -318,11 +318,17 @@ private slots:
             };
             skips->onFinishInput = [skips] {
                 const qsizetype ms = skips->audioChunks.join().size() * 1000 / kSpeechBytesPerSecond;
-                const QString text = ms < 2000 ? QStringLiteral("Mine.") : ms < 4000 ? QStringLiteral("Yes.") : QStringLiteral("Ready?");
-                emit skips->attemptSegments(skips->currentAttemptId,
-                                            {ms < 2000 ? TranscriptSegment{300, 1300, text}
-                                                 : ms < 4000 ? TranscriptSegment{0, 250, text} : TranscriptSegment{300, 2000, text}});
-                skips->emitFinalText(text);
+                const auto answer = [skips](const QString &text, const QList<TranscriptSegment> &words) {
+                    emit skips->attemptSegments(skips->currentAttemptId, words);
+                    skips->emitFinalText(text);
+                };
+                if (ms < 2000) {
+                    answer(QStringLiteral("Mine."), {{300, 1300, QStringLiteral("Mine.")}});
+                } else if (ms < 4000) {
+                    answer(QStringLiteral("Ready? Yes."), {{0, 250, QStringLiteral("Ready?")}, {400, 900, QStringLiteral("Yes.")}});
+                } else {
+                    answer(QStringLiteral("Ready?"), {{300, 2000, QStringLiteral("Ready?")}});
+                }
             };
             return skips;
         });

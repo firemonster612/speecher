@@ -262,7 +262,16 @@ QList<HeardPart> partsByWord(const HeardPart &utterance, const QString &text, co
         if (found < 0) {
             return {};
         }
+        // What is around a stretch heard again is written already.
+        const qint64 middleMs = (word.startMs + word.endMs) / 2;
+        if (utterance.again && middleMs >= utterance.endMs) {
+            break;
+        }
         at = found + written.size();
+        if (utterance.again && middleMs < utterance.startMs) {
+            from = at;
+            continue;
+        }
         const std::optional<int> speaker = speakerOf(word, parts.isEmpty() ? utterance.speaker : parts.last().speaker);
         const std::optional<HeardPart> before = skipped(writtenMs, word.startMs);
         if (parts.isEmpty() || before || parts.last().speaker != speaker) {
@@ -280,7 +289,7 @@ QList<HeardPart> partsByWord(const HeardPart &utterance, const QString &text, co
     if (parts.isEmpty()) {
         return {};
     }
-    parts.last().text = text.sliced(from).trimmed();
+    parts.last().text = (utterance.again ? text.sliced(from, at - from) : text.sliced(from)).trimmed();
     if (const std::optional<HeardPart> after = skipped(writtenMs, utterance.endMs)) {
         parts.append(*after);
     }
@@ -422,14 +431,15 @@ void SecondPass::takeText(const QString &text)
     HeardPart &whole = m_parts[m_next];
     const QList<SpeakerTurn> turns = turnsDuring(whole);
     const QList<HeardPart> parts = turns.isEmpty() ? QList<HeardPart>() : partsByWord(whole, text, m_words, turns);
-    if (m_timesWords && parts.isEmpty() && !text.isEmpty() && speakerParts(whole.startMs, whole.endMs, turns).size() > 1) {
+    if (m_timesWords && !whole.again && parts.isEmpty() && !text.isEmpty() && speakerParts(whole.startMs, whole.endMs, turns).size() > 1) {
         // Again, a speaker at a time.
         m_timesWords = false;
         writeNext();
         return;
     }
     if (parts.isEmpty()) {
-        whole.text = text;
+        // Heard again, all of it was around the stretch.
+        whole.text = whole.again ? QString() : text;
         ++m_next;
     } else {
         splitNext(parts);
