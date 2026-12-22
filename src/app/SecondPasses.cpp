@@ -52,7 +52,12 @@ SecondPasses::SecondPasses(HistoryStore &history, SettingsStore &settings, Provi
     QMetaObject::invokeMethod(this, &SecondPasses::followHistory, Qt::QueuedConnection);
 }
 
-SecondPasses::~SecondPasses() = default;
+SecondPasses::~SecondPasses()
+{
+    // Now, not later: Speecher is closing, so no later comes.
+    delete m_pass.release();
+    delete m_cleanup.release();
+}
 
 qint64 SecondPasses::current() const
 {

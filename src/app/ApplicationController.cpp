@@ -949,6 +949,9 @@ ApplicationController::~ApplicationController()
     }
     delete m_updates;
     m_updates = nullptr;
+    // Its models stop before the providers go.
+    delete m_secondPasses;
+    m_secondPasses = nullptr;
     delete m_recording;
     m_recording = nullptr;
     delete m_fileTranscription;

@@ -65,6 +65,8 @@ private:
     };
     // A meeting is deleted: what it taught stays, as no meeting's.
     void outlive(qint64 meeting);
+    // What was heard in it so far no longer counts.
+    void stopListeningTo(qint64 meeting);
     void listenNext();
     // Whether there is anything to listen to in it, which then is under way.
     bool start(qint64 meeting);

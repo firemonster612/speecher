@@ -486,6 +486,36 @@ private slots:
         }
     }
 
+    // Speecher closing ends the pass under way, whose models would otherwise
+    // still run as the graphics card is let go of.
+    void aPassEndsWithSpeecher()
+    {
+        const QTemporaryDir folder;
+        const QString audio = folder.filePath(QStringLiteral("call.wav"));
+        writeCall(audio, 4000, {{1, 1000, 2000}});
+        auto controller = std::make_unique<ApplicationController>(
+            true, std::make_shared<FakePlatformComposition>(platformComposition()));
+        controller->settings()->edit([](AppSettings &draft) { draft.recording.second = ServiceChoice{kCodex}; return true; });
+        registerListener(*controller->providerRegistry());
+        QPointer<SpeakerTracker> tracker;
+        controller->providerRegistry()->registerSpeakerTracker([&](const LocalRunsOn &, SpeakerTracker::Mode, QObject *parent) {
+            tracker = new FakeSpeakerTracker(parent);
+            return tracker.data();
+        });
+        HistoryStore &history = *controller->history();
+        HistoryEntry entry;
+        entry.kind = HistoryKind::Recording;
+        entry.startedAt = QDateTime::currentDateTime();
+        entry.kept = HistoryKeep::Text;
+        const qint64 id = history.add(entry);
+        history.finishRecording(id, QDateTime::currentDateTime(), 4000, {}, audio);
+        history.setSecondPass(id, {.state = HistorySecondPass::State::Waiting});
+        QTRY_VERIFY(tracker);
+        history.remove(id);
+        controller.reset();
+        QVERIFY(!tracker);
+    }
+
     // A finished meeting that waits is gone over: its file and History get the
     // new words under the names given, and audio kept only for this goes. A
     // failure leaves everything until Try again, and a file the person changed

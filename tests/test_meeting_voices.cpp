@@ -299,6 +299,27 @@ private slots:
         QCOMPARE(meetings.speakers(next), QStringList{kSpeaker1});
     }
 
+    // One deleted while it is listened to asks nothing of the next, which gets
+    // its number and is listened to itself.
+    void aDeletedMeetingIsListenedToNoMore()
+    {
+        Meetings meetings;
+        const qint64 known = meetings.add({{kSpeaker1, 2000}});
+        QVERIFY(meetings.voices().nameSpeaker(known, kSpeaker1, kTomas, true));
+        QTRY_VERIFY(meetings.knows(kTomas));
+        const qint64 deleted = meetings.add({{kSpeaker1, 8200}});
+        bool done = false;
+        meetings.voices().listen(deleted, &meetings.controller, [&done] { done = true; });
+        QVERIFY(!done);
+        QVERIFY(meetings.controller.history()->remove(deleted));
+        QTRY_VERIFY(done);
+        const qint64 next = meetings.add({{kSpeaker1, 3000}});
+        QCOMPARE(next, deleted);
+        QVERIFY(meetings.voices().memory().guesses.isEmpty());
+        meetings.listen(next);
+        QCOMPARE(meetings.speakers(next), QStringList{kTomas});
+    }
+
     // Nobody is forgotten because a meeting's audio is gone.
     void aVoiceOutlivesItsAudio()
     {

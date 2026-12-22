@@ -117,7 +117,6 @@ MeetingVoices::MeetingVoices(HistoryStore &history, HistoryKeeper &keeper, Setti
 
 void MeetingVoices::outlive(qint64 meeting)
 {
-    m_listened.remove(meeting);
     m_store.edit([&](VoiceMemory &memory) {
         for (QList<HeardVoice> &heard : memory.people) {
             for (HeardVoice &voice : heard) {
@@ -126,6 +125,8 @@ void MeetingVoices::outlive(qint64 meeting)
         }
         memory.guesses.removeIf([&](const VoiceGuess &guess) { return guess.meeting == meeting; });
     });
+    stopListeningTo(meeting);
+    listenNext();
 }
 
 bool MeetingVoices::available() const
@@ -169,11 +170,16 @@ bool MeetingVoices::nameSpeaker(qint64 meeting, const QString &from, const QStri
 
 void MeetingVoices::linesChanged(qint64 meeting)
 {
+    stopListeningTo(meeting);
+    listen(meeting, this, [] {});
+}
+
+void MeetingVoices::stopListeningTo(qint64 meeting)
+{
     m_listened.remove(meeting);
     if (m_file && m_waiting.first().meeting == meeting) {
         std::exchange(m_file, nullptr)->deleteLater();
     }
-    listen(meeting, this, [] {});
 }
 
 QString MeetingVoices::decline(qint64 meeting, const QString &speaker)

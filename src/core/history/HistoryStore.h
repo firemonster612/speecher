@@ -140,9 +140,9 @@ public:
     const QList<DictationRecord> &records() const;
 
 signals:
-    // Something a question would answer differently.
     // Entry id is gone, and a later one may get its number.
     void removed(qint64 id);
+    // Something a question would answer differently.
     void changed();
 
 private:
