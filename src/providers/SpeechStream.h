@@ -104,17 +104,29 @@ signals:
     // The stream could not take the oldest audio, this much of it, which
     // was dropped.
     void audioLost(qint64 durationMs);
+    // Text that will not change again, in order, and the audio it was heard in,
+    // on the input's clock: its utterance, or the latest one for a provider
+    // that doesn't answer each (SpeechTranscriber::answersEachUtterance).
+    void finalized(const QString &text, qint64 startMs, qint64 endMs);
     // The provider answered all of the input.
     void finished();
     // The input could not be transcribed, or only in part, for message.
     void failed(const QString &message);
 
 private:
+    // An utterance's place in the input, in bytes.
+    struct Utterance {
+        qsizetype start;
+        qsizetype end;
+    };
+
     void beginStreaming();
     void startNextAttempt();
     void sendNextChunk();
     void handleCompleted();
     void markUtterancesOnceSent();
+    Utterance takeAnswered();
+    void forgetUnanswered();
     void rewindTo(qsizetype position);
     void keepAudioBounded();
     void forgetAudioBefore(qsizetype position);
@@ -147,6 +159,10 @@ private:
     QList<UtteranceMark> m_utteranceMarks;
     // The first of m_utteranceMarks the current stream has not been sent.
     qsizetype m_nextUtteranceMark = 0;
+    // Where the last utterance the current stream was sent began, and those it
+    // was sent the end of and has not answered.
+    qsizetype m_utteranceStart = 0;
+    QList<Utterance> m_unanswered;
     bool m_inputEnded = false;
     // All the input was sent and the provider told.
     bool m_inputFinished = false;

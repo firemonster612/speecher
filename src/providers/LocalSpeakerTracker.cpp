@@ -133,7 +133,7 @@ private:
 
 LocalSpeakerTracker::LocalSpeakerTracker(std::shared_ptr<LocalSpeechWorker> worker, const QString &modelPath,
                                          const LocalRunsOn &runsOn, Mode mode, QObject *parent)
-    : QObject(parent)
+    : SpeakerTracker(parent)
     , m_worker(std::move(worker))
     , m_work(new LocalSpeakerTrackerWork(*m_worker, modelPath, runsOn, mode))
 {

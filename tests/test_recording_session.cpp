@@ -5,6 +5,7 @@
 #include "core/EchoCanceller.h"
 #include "core/settings/SettingsKeys.h"
 #include "providers/EndpointSpeechTranscriber.h"
+#include "providers/SpeakerTracker.h"
 #include "providers/SpeechChain.h"
 #include "recording/RecordingPresentation.h"
 #include "recording/RecordingSession.h"
@@ -95,6 +96,27 @@ private:
     EchoCancellerLog *m_log;
     qsizetype m_delayBytes;
     QByteArray m_held;
+};
+
+// Says what the test has it say of the audio it is sent.
+class FakeSpeakerTracker final : public SpeakerTracker {
+public:
+    using SpeakerTracker::SpeakerTracker;
+
+    void sendAudio(const QByteArray &pcm) override { heardMs += pcm.size() / 32; }
+    void finishInput() override
+    {
+        emit turnsChanged(turns, heardMs);
+        emit finished();
+    }
+    void settle(const QList<SpeakerTurn> &spoken)
+    {
+        turns = spoken;
+        emit turnsChanged(turns, heardMs);
+    }
+
+    QList<SpeakerTurn> turns;
+    qint64 heardMs = 0;
 };
 
 } // namespace
@@ -812,6 +834,80 @@ private slots:
         QCOMPARE(recordedLines(path), QStringList({QStringLiteral("me: Sorry, go on."),
                                                    QStringLiteral("them: Can you look at the retry logic?"),
                                                    QStringLiteral("me: Yes, today.")}));
+    }
+
+    // Two people on the call who leave no pause between them get a line each,
+    // named apart, as the service is asked for each one's words on their own.
+    // The microphone stays "me" and waits for nobody.
+    void aRecordingCutsTheCallWhereTheSpeakerChanges()
+    {
+        registerStreamingCodex();
+        QPointer<FakeSpeakerTracker> tracker;
+        m_registry->registerSpeakerTracker([&](const LocalRunsOn &, QObject *parent) {
+            return tracker = new FakeSpeakerTracker(parent);
+        });
+        SettingsStore settings;
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
+        QPointer<FakeAudioInput> microphone;
+        QPointer<FakeAudioInput> systemAudio;
+        RecordingSession recording(
+            &settings, m_registry.get(),
+            [&](QObject *parent) { return microphone = new FakeAudioInput(parent); },
+            [&](QObject *parent) { return systemAudio = new FakeAudioInput(parent); });
+        QSignalSpy stopped(&recording, &RecordingSession::stopped);
+        QString error;
+        const QString path = startRecording(recording, QString(), &error);
+        QVERIFY2(!path.isEmpty(), qPrintable(error));
+        FakeSpeechTranscriber *me = streamingCodexes().at(0);
+        FakeSpeechTranscriber *them = streamingCodexes().at(1);
+        QList<qsizetype> msAtEnds;
+        const QStringList said{QStringLiteral("Who has the release?"), QStringLiteral("I do.")};
+        them->onEndUtterance = [&] {
+            msAtEnds << byteCount(them->audioChunks) / 32;
+            them->emitFinalText(said.value(msAtEnds.size() - 1));
+        };
+
+        microphone->pushAudio(microphoneChunk(8000));
+        for (int i = 0; i < 40; ++i) {
+            systemAudio->pushAudio(microphoneChunk(4000));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!me->audioChunks.isEmpty(), 5000);
+        QVERIFY(them->audioChunks.isEmpty());
+        tracker->settle({{0, 2000, 1}, {2000, 4000, 2, true}});
+        QTRY_COMPARE_WITH_TIMEOUT(recordedLines(path), QStringList{QStringLiteral("Speaker 1: Who has the release?")}, 5000);
+        QCOMPARE(msAtEnds, QList<qsizetype>{2000});
+        recording.stop();
+        QTRY_COMPARE_WITH_TIMEOUT(stopped.count(), 1, 5000);
+        QCOMPARE(recordedLines(path), QStringList({QStringLiteral("Speaker 1: Who has the release?"),
+                                                   QStringLiteral("Speaker 2: I do.")}));
+        QCOMPARE(byteCount(them->audioChunks) / 32, 4000);
+    }
+
+    // Without what tells speakers apart, the call is written as "them" and all
+    // of it still reaches the service.
+    void aRecordingGoesOnWhenItsSpeakersCannotBeToldApart()
+    {
+        registerStreamingCodex();
+        QPointer<FakeSpeakerTracker> tracker;
+        m_registry->registerSpeakerTracker([&](const LocalRunsOn &, QObject *parent) {
+            return tracker = new FakeSpeakerTracker(parent);
+        });
+        SettingsStore settings;
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
+        QPointer<FakeAudioInput> systemAudio;
+        RecordingSession recording(
+            &settings, m_registry.get(), [](QObject *parent) { return new FakeAudioInput(parent); },
+            [&](QObject *parent) { return systemAudio = new FakeAudioInput(parent); });
+        QString error;
+        const QString path = startRecording(recording, QString(), &error);
+        QVERIFY2(!path.isEmpty(), qPrintable(error));
+        FakeSpeechTranscriber *them = streamingCodexes().at(1);
+        them->onEndUtterance = [&] { them->emitFinalText(QStringLiteral("Hello.")); };
+        systemAudio->pushAudio(microphoneChunk(4000));
+        emit tracker->failed(QStringLiteral("Out of memory."));
+        systemAudio->pushAudio(microphoneChunk(4000));
+        QTRY_COMPARE_WITH_TIMEOUT(recordedLines(path), QStringList{QStringLiteral("them: Hello.")}, 5000);
+        QCOMPARE(byteCount(them->audioChunks) / 32, 200);
     }
 
     // --mic-only takes the microphone alone: no system audio, no second

@@ -24,6 +24,7 @@ class RecordingAudio;
 class RecordingMicrophone;
 class RecordingStream;
 class RecordingSystemAudio;
+class SpeakerAudio;
 class SettingsStore;
 
 // Whether one of providers' speech services streams final text, for
@@ -67,7 +68,8 @@ private:
 
 // Records a call into a transcript file until stop(), with its own inputs
 // and providers, beside any dictation: the microphone as "me" and, where the
-// platform captures it, system audio as "them", each with its own speech
+// platform captures it, system audio as "them", or as "Speaker 1" and so on
+// where this computer can tell them apart, each with its own speech
 // stream, their lines appended to the one file as they come. Each final text
 // a speech provider streams becomes a line, timed from the recording's start;
 // partials are never written, except the one a dropped stream leaves. A line
@@ -169,12 +171,17 @@ private:
         QTimer pauseTimer;
         // Audio heard since the open utterance began.
         qsizetype utteranceBytes = 0;
+        // Where it began, on m_speakers' clock.
+        qint64 utteranceStartMs = 0;
         // Since the level was last reported.
         QElapsedTimer levelReported;
     };
 
     void connectStream(Stream &stream);
-    void startStream(Stream &stream, AudioInput *input, const AppSettings &settings);
+    // The stream hears input, which source feeds: the same, or the source with
+    // its speakers told apart.
+    void startStream(Stream &stream, AudioInput *source, AudioInput *input, const AppSettings &settings);
+    QString speakerOf(const Stream &stream, qint64 startMs, qint64 endMs) const;
     void handleStreamConnected(Stream &stream);
     void finishStartOnceSettled();
     void stopSystemAudio();
@@ -209,6 +216,8 @@ private:
     QPointer<RecordingMicrophone> m_microphone;
     // What system audio's stream reads, when the recording takes it.
     QPointer<RecordingSystemAudio> m_systemAudio;
+    // System audio with who speaks in it, where this computer can tell.
+    QPointer<SpeakerAudio> m_speakers;
     // Why Speecher's echo canceller is off: it could not start, or system
     // audio stopped.
     QString m_echoCancellationWarning;

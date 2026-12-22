@@ -59,6 +59,7 @@ public:
     void cancelAttempt(quint64 attemptId) override;
     void endUtterance(quint64 attemptId) override;
     void beginUtterance(quint64 attemptId) override;
+    bool answersEachUtterance() const override { return true; }
 
 protected:
     // name starts every failure's message: "Speech endpoint", "Groq". A

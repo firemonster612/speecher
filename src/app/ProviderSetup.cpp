@@ -1,5 +1,6 @@
 #include "app/ProviderSetup.h"
 
+#include "core/LocalModelCatalog.h"
 #include "core/ProviderTable.h"
 
 #include "providers/AnthropicTranscriptRefiner.h"
@@ -14,6 +15,8 @@
 #include "providers/EndpointTranscriptRefiner.h"
 #include "providers/LocalRunner.h"
 #ifdef SPEECHER_WITH_LOCAL_SPEECH
+#include "providers/LocalModelStore.h"
+#include "providers/LocalSpeakerTracker.h"
 #include "providers/LocalSpeechTranscriber.h"
 #include "providers/LocalSpeechWorker.h"
 #endif
@@ -54,13 +57,21 @@ void registerProviders(ProviderRegistry &registry, SecretStore *secrets, [[maybe
         {providerKey(ProviderId::AstraPlan), QStringLiteral("ChatGPT")},
         [](QObject *parent) { return new AstraPlanTranscriber(parent); });
 #ifdef SPEECHER_WITH_LOCAL_SPEECH
-    // Dictation's transcriber and every recording's share one worker, and
-    // with it the loaded models.
+    // Dictation's transcriber, every recording's and the speaker tracker share
+    // one worker, and with it the loaded models.
+    const auto worker = std::make_shared<LocalSpeechWorker>();
     registry.registerSpeechProvider(
         {providerKey(ProviderId::Local), QStringLiteral("This computer")},
-        [localModels, worker = std::make_shared<LocalSpeechWorker>()](QObject *parent) {
+        [localModels, worker](QObject *parent) {
             return new LocalSpeechTranscriber(*localModels, worker, parent);
         });
+    registry.registerSpeakerTracker([localModels, worker](const LocalRunsOn &runsOn, QObject *parent) -> SpeakerTracker * {
+        if (!localModels || !localModels->isDownloaded(diarizationModel())) {
+            return nullptr;
+        }
+        return new LocalSpeakerTracker(worker, localModels->modelPath(diarizationModel()), runsOn,
+                                       LocalSpeakerTracker::Mode::Live, parent);
+    });
 #endif
     registry.registerRefinementProvider(
         {providerKey(ProviderId::OpenAi), QStringLiteral("ChatGPT"), true},

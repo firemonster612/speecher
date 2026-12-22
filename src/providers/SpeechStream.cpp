@@ -45,6 +45,11 @@ SpeechStream::SpeechStream(ProviderRegistry *providers, TranscriptState *transcr
     connect(chain, &SpeechChain::ready, this, &SpeechStream::beginStreaming);
     connect(chain, &SpeechChain::exhausted, this,
             [this] { emit failed(m_attempts->failureText(m_issues.value(0).message, m_issues)); });
+    connect(m_attempts, &SpeechAttempts::finalized, this, [this](const QString &text) {
+        const Utterance heard = takeAnswered();
+        emit finalized(text, heard.start * 1000 / kSpeechBytesPerSecond, heard.end * 1000 / kSpeechBytesPerSecond);
+    });
+    connect(m_attempts, &SpeechAttempts::utteranceFailed, this, [this] { takeAnswered(); });
     connect(m_attempts, &SpeechAttempts::completed, this, &SpeechStream::handleCompleted);
     connect(m_attempts, &SpeechAttempts::failed, this, &SpeechStream::handleFailure);
 }
@@ -87,6 +92,7 @@ void SpeechStream::reset()
     m_attemptStart = 0;
     m_utteranceMarks.clear();
     m_nextUtteranceMark = 0;
+    forgetUnanswered();
     m_inputEnded = false;
     m_inputFinished = false;
     m_issues.clear();
@@ -184,6 +190,7 @@ void SpeechStream::dropAttempt()
     hold();
     m_attempts->commitPartial();
     m_attempts->cancel();
+    forgetUnanswered();
     if (!m_attempts->attemptConnected()) {
         rewindTo(std::max(m_attemptStart, m_pcmDropped));
     }
@@ -222,6 +229,7 @@ void SpeechStream::beginStreaming()
         return;
     }
     rewindTo(m_pcmDropped);
+    forgetUnanswered();
     m_inputFinished = false;
     m_attemptStart = m_sent;
     // A provider failing inside startAttempt() has made way for the next, or
@@ -243,7 +251,9 @@ void SpeechStream::beginStreaming()
 void SpeechStream::startNextAttempt()
 {
     m_attemptStart = m_sent;
+    // The old stream's partial is finalized as the new one starts.
     m_attempts->startAttempt(speechSettings(), m_options);
+    forgetUnanswered();
 }
 
 void SpeechStream::sendNextChunk()
@@ -290,12 +300,31 @@ void SpeechStream::markUtterancesOnceSent()
 {
     while (m_streaming && m_nextUtteranceMark < m_utteranceMarks.size()
            && m_sent >= m_utteranceMarks.at(m_nextUtteranceMark).position) {
-        if (m_utteranceMarks.at(m_nextUtteranceMark++).begins) {
+        const UtteranceMark mark = m_utteranceMarks.at(m_nextUtteranceMark++);
+        if (mark.begins) {
+            m_utteranceStart = mark.position;
             m_attempts->beginUtterance();
         } else {
+            m_unanswered.append({m_utteranceStart, mark.position});
             m_attempts->endUtterance();
         }
     }
+}
+
+// The utterance the text just finalized, or its failure, answers. Text before
+// any utterance ended is of the one being sent.
+SpeechStream::Utterance SpeechStream::takeAnswered()
+{
+    if (m_unanswered.isEmpty()) {
+        return {m_utteranceStart, m_sent};
+    }
+    return transcriber()->answersEachUtterance() ? m_unanswered.takeFirst() : m_unanswered.last();
+}
+
+void SpeechStream::forgetUnanswered()
+{
+    m_unanswered.clear();
+    m_utteranceStart = m_sent;
 }
 
 // The current stream takes the input again from position, with the

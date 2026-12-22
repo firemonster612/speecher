@@ -103,6 +103,10 @@ public:
     // provider that does not end one at a silence by itself. Providers that do
     // ignore it.
     virtual void endUtterance(quint64) {}
+    // With SpeechAttemptOptions::cutIntoUtterances, whether every utterance
+    // ended gets one answer, in order: a final, empty when it held no words,
+    // or utteranceFailed().
+    virtual bool answersEachUtterance() const { return false; }
     // With SpeechAttemptOptions::cutIntoUtterances, the audio from here on is the
     // next utterance, and what came since the last ended was quiet. Providers
     // that take the quiet too ignore it.

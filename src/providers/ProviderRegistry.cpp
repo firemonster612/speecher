@@ -44,6 +44,16 @@ void ProviderRegistry::registerRefinementProvider(const ProviderDescriptor &desc
     m_refinement.insert(descriptor.id, RefinementEntry{descriptor, std::move(factory), nullptr});
 }
 
+void ProviderRegistry::registerSpeakerTracker(SpeakerTrackerFactory factory)
+{
+    m_speakerTracker = std::move(factory);
+}
+
+SpeakerTracker *ProviderRegistry::createSpeakerTracker(const LocalRunsOn &runsOn, QObject *parent) const
+{
+    return m_speakerTracker ? m_speakerTracker(runsOn, parent) : nullptr;
+}
+
 QList<ProviderDescriptor> ProviderRegistry::speechProviders() const
 {
     QList<ProviderDescriptor> providers;

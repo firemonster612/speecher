@@ -42,6 +42,7 @@ set(SPEECHER_APP_SOURCES
   src/recording/RecordingSession.cpp
   src/recording/RecordingStatus.cpp
   src/recording/RecordingStream.cpp
+  src/recording/SpeakerAudio.cpp
   src/transcribe/FileTranscriptionSession.cpp
   src/transcribe/Subtitles.cpp
   src/transcribe/TranscribePresentation.cpp

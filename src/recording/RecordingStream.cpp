@@ -35,7 +35,7 @@ RecordingStream::RecordingStream(ProviderRegistry *providers, QObject *parent)
         m_signInRefused = false;
         emit connected();
     });
-    connect(speech, &SpeechAttempts::finalized, this, &RecordingStream::textFinalized);
+    connect(m_stream, &SpeechStream::finalized, this, &RecordingStream::textFinalized);
     connect(speech, &SpeechAttempts::utteranceFailed, this, &RecordingStream::utteranceFailed);
     connect(speech->chain(), &SpeechChain::signInRenewed, this, &RecordingStream::handleSignInRenewed);
     connect(m_stream, &SpeechStream::startedOver, this, [this] { m_reconnectDelayIndex = 0; });

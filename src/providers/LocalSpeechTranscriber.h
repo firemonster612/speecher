@@ -60,6 +60,7 @@ public:
     void cancelAttempt(quint64 attemptId) override;
     void endUtterance(quint64 attemptId) override;
     void beginUtterance(quint64 attemptId) override;
+    bool answersEachUtterance() const override { return true; }
 
     // The Speed Test, on the model dictation uses when it is that one, so a
     // large model is never in memory twice. Refused while an attempt runs on any

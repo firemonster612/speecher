@@ -7,10 +7,13 @@
 #include "dictation/DictationPlan.h"
 #include "platform/audio/AudioPcmConverter.h"
 #include "providers/ProviderRegistry.h"
+#include "providers/SpeakerTracker.h"
+#include "providers/SpeechAudio.h"
 #include "providers/SpeechTranscriber.h"
 #include "recording/RecordingAudio.h"
 #include "recording/RecordingPresentation.h"
 #include "recording/RecordingStream.h"
+#include "recording/SpeakerAudio.h"
 
 #include <QDebug>
 #include <QDir>
@@ -310,6 +313,7 @@ RecordingSession::~RecordingSession()
         delete stream->speech;
     }
     delete m_microphone;
+    delete m_speakers;
     delete m_systemAudio;
 }
 
@@ -345,8 +349,8 @@ void RecordingSession::connectStream(Stream &stream)
         emit problemChanged();
         extendStop();
     });
-    connect(stream.speech, &RecordingStream::textFinalized, this, [this, &stream](const QString &text) {
-        writeLine(stream.status.speaker, text);
+    connect(stream.speech, &RecordingStream::textFinalized, this, [this, &stream](const QString &text, qint64 startMs, qint64 endMs) {
+        writeLine(speakerOf(stream, startMs, endMs), text);
         extendStop();
     });
     connect(stream.speech, &RecordingStream::finished, this,
@@ -440,13 +444,15 @@ void RecordingSession::start(const RecordingRequest &request, StartDone done)
     setPhase(Phase::Starting);
     m_startDone = std::move(done);
     m_clock.start();
-    startStream(m_me, m_microphone, streamSettings);
+    startStream(m_me, m_microphone, m_microphone, streamSettings);
     if (m_systemAudio) {
-        startStream(m_them, m_systemAudio, streamSettings);
+        SpeakerTracker *tracker = m_providers->createSpeakerTracker(settings.speech.local.runsOn, this);
+        m_speakers = tracker ? new SpeakerAudio(m_systemAudio, tracker, this) : nullptr;
+        startStream(m_them, m_systemAudio, m_speakers ? static_cast<AudioInput *>(m_speakers) : m_systemAudio, streamSettings);
     }
 }
 
-void RecordingSession::startStream(Stream &stream, AudioInput *input, const AppSettings &settings)
+void RecordingSession::startStream(Stream &stream, AudioInput *source, AudioInput *input, const AppSettings &settings)
 {
     forgetUtterance(stream);
     stream.speech->start(input, settings);
@@ -454,12 +460,14 @@ void RecordingSession::startStream(Stream &stream, AudioInput *input, const AppS
     // utterance is already queued for the provider.
     connect(input, &AudioInput::audioChunk, this, [this, &stream](const QByteArray &pcm) {
         trackUtterance(stream, pcm);
+    });
+    connect(source, &AudioInput::audioChunk, this, [this, &stream](const QByteArray &pcm) {
         if (m_audio) {
             m_audio->hear(&stream == &m_me ? 0 : 1, m_clock.elapsed(), pcm);
         }
     });
     stream.levelReported.invalidate();
-    connect(input, &AudioInput::levelChanged, this, [this, &stream](float level) {
+    connect(source, &AudioInput::levelChanged, this, [this, &stream](float level) {
         if (!stream.levelReported.isValid() || stream.levelReported.elapsed() >= kLevelIntervalMs) {
             stream.levelReported.start();
             emit levelChanged(stream.status.speaker, level);
@@ -643,6 +651,7 @@ void RecordingSession::trackUtterance(Stream &stream, const QByteArray &pcm)
         }
         if (!stream.pauseTimer.isActive()) {
             stream.speech->beginUtterance(pcm.size());
+            stream.utteranceStartMs = m_speakers ? m_speakers->deliveredMs() - pcm.size() * 1000 / kSpeechBytesPerSecond : 0;
         }
         stream.pauseTimer.start();
     }
@@ -650,7 +659,8 @@ void RecordingSession::trackUtterance(Stream &stream, const QByteArray &pcm)
         return;
     }
     stream.utteranceBytes += pcm.size();
-    if (stream.utteranceBytes >= kLongestUtteranceBytes) {
+    if (stream.utteranceBytes >= kLongestUtteranceBytes
+        || (&stream == &m_them && m_speakers && m_speakers->speakerChangedSince(stream.utteranceStartMs))) {
         endUtterance(stream);
     }
 }
@@ -674,6 +684,13 @@ void RecordingSession::extendStop()
     if (m_stopDeadline.isActive()) {
         m_stopDeadline.start(int(std::min<qint64>(m_utteranceAnswerTimeoutMs, m_stopLimit.remainingTime())));
     }
+}
+
+QString RecordingSession::speakerOf(const Stream &stream, qint64 startMs, qint64 endMs) const
+{
+    const std::optional<int> speaker =
+        &stream == &m_them && m_speakers ? m_speakers->speakerBetween(startMs, endMs) : std::nullopt;
+    return speaker ? recordingSpeakerName(*speaker) : stream.status.speaker;
 }
 
 void RecordingSession::writeLine(const QString &speaker, const QString &text)
@@ -767,6 +784,9 @@ void RecordingSession::releaseInputs()
 {
     if (m_microphone) {
         m_microphone->deleteLater();
+    }
+    if (m_speakers) {
+        m_speakers->deleteLater();
     }
     if (m_systemAudio) {
         m_systemAudio->stopCapture();

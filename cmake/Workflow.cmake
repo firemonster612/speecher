@@ -16,6 +16,7 @@ set(SPEECHER_WORKFLOW_SOURCES
   src/providers/RefinementChain.cpp
   src/providers/SpeechAttempts.cpp
   src/providers/SpeechChain.cpp
+  src/providers/SpeakerTracker.h
   src/providers/SpeechStream.cpp
 )
 

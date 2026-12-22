@@ -66,8 +66,9 @@ signals:
     // for reason; the stream goes on.
     void utteranceFailed(const QString &reason);
     // Each piece of text that will not change again, in order: a final the
-    // provider sent, or the partial a stream left when it ended.
-    void textFinalized(const QString &text);
+    // provider sent, or the partial a stream left when it ended. The times are
+    // of the audio it was heard in, counted in what the input delivered.
+    void textFinalized(const QString &text, qint64 startMs, qint64 endMs);
     // After finishListening(): the input has stopped, and all it heard is in
     // the stream.
     void listeningFinished();
