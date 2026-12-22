@@ -15,6 +15,7 @@ set(SPEECHER_DOMAIN_SOURCES
   src/core/history/HistorySearchIndex.cpp
   src/core/history/HistorySql.cpp
   src/core/history/HistoryStore.cpp
+  src/core/history/NamesSaid.cpp
   src/core/InsightsSummary.cpp
   src/core/LearnedCorrection.cpp
   src/core/EndpointSettings.cpp

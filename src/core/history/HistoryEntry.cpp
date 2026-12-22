@@ -206,13 +206,17 @@ std::optional<HistoryLine> parseTranscriptLine(const QString &line)
     return HistoryLine{seconds * 1000, match.captured(4), match.captured(5)};
 }
 
-QByteArray withSpeakerRenamed(const QByteArray &transcript, const QString &from, const QString &to)
+QByteArray withSpeakerRenamed(const QByteArray &transcript, const QString &from, const QString &to,
+                              const std::optional<HistoryLine> &only)
 {
     QList<QByteArray> lines = transcript.split('\n');
     for (QByteArray &line : lines) {
         const std::optional<HistoryLine> read = parseTranscriptLine(QString::fromUtf8(line));
-        if (read && read->speaker == from) {
+        if (read && read->speaker == from && (!only || transcriptLineText(*read) == transcriptLineText(*only))) {
             line.replace(line.indexOf("] ") + 2, from.toUtf8().size(), to.toUtf8());
+            if (only) {
+                break;
+            }
         }
     }
     return lines.join('\n');

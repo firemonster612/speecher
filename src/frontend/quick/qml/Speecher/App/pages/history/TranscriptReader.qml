@@ -64,6 +64,11 @@ Column {
         for (let i = 0; i < count; ++i) names.push(lineAt(i).speaker)
         return names
     }
+    // Shows the line being spoken at ms, or the next one.
+    function showSpokenAt(ms) {
+        for (let i = 0; i < count; ++i)
+            if (lineAt(i).endMs >= ms) return list.positionViewAtIndex(i, ListView.Center)
+    }
     // Shows the line finalised at atMs, or the last before it, in the middle.
     function showAt(atMs) {
         let index = 0
@@ -173,7 +178,7 @@ Column {
                 y: Theme.space1
                 width: 96
                 speaker: line.entry.speaker
-                onActivated: who.ask(speaker, line.entry.speaker, reader.everyone())
+                onActivated: who.ask(speaker, line.entry.speaker, reader.everyone(), reader.live ? null : line.entry)
                 tone: "secondary"
                 strong: line.entry.speaker === "me"
             }

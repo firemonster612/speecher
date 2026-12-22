@@ -326,7 +326,8 @@ bool HistoryStore::setTitle(qint64 id, const QString &title)
     return true;
 }
 
-bool HistoryStore::renameSpeaker(qint64 id, const QString &from, const QString &to)
+bool HistoryStore::renameSpeaker(qint64 id, const QString &from, const QString &to,
+                                 const std::optional<HistoryLine> &only)
 {
     const std::optional<HistoryEntry> found = entry(id);
     if (!found) {
@@ -335,13 +336,19 @@ bool HistoryStore::renameSpeaker(qint64 id, const QString &from, const QString &
     if (QFile file(found->transcriptPath); found->stats.finishedAt.isValid() && syncRecordingFile(id) && file.exists()) {
         QSaveFile renamed(file.fileName());
         if (!file.open(QIODevice::ReadOnly) || !renamed.open(QIODevice::WriteOnly)
-            || renamed.write(withSpeakerRenamed(file.readAll(), from, to)) < 0 || !renamed.commit()) {
+            || renamed.write(withSpeakerRenamed(file.readAll(), from, to, only)) < 0 || !renamed.commit()) {
             return false;
         }
     }
     QSqlQuery update(QSqlDatabase::database(m_connection));
-    update.prepare(QStringLiteral("UPDATE lines SET speaker = ? WHERE entry_id = ? AND speaker = ?"));
-    for (const QVariant &value : QVariantList{to, id, from}) {
+    QVariantList values{to, id, from};
+    QString which;
+    if (only) {
+        which = QStringLiteral(" AND id = (SELECT id FROM lines WHERE entry_id = ? AND speaker = ? AND at_ms = ? AND text = ? LIMIT 1)");
+        values << id << from << only->atMs << only->text;
+    }
+    update.prepare(QStringLiteral("UPDATE lines SET speaker = ? WHERE entry_id = ? AND speaker = ?") + which);
+    for (const QVariant &value : std::as_const(values)) {
         update.addBindValue(value);
     }
     if (!m_index || !update.exec()) {

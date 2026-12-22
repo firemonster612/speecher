@@ -5,6 +5,7 @@
 #include "core/InsightsSummary.h"
 #include "core/SettingsStore.h"
 #include "core/history/HistoryStore.h"
+#include "core/history/NamesSaid.h"
 #include "frontend/quick/host/QmlValues.h"
 #include "recording/RecordingSession.h"
 
@@ -420,7 +421,10 @@ QVariantMap QuickHistory::entry(qint64 id) const
     if (entry->kind == HistoryKind::Recording) {
         QVariantList lines;
         for (const HistoryLine &line : m_controller->history()->lines(id)) {
-            lines.append(lineRecord(line));
+            QVariantMap record = lineRecord(line);
+            record.insert(QStringLiteral("startMs"), line.startMs);
+            record.insert(QStringLiteral("endMs"), line.endMs);
+            lines.append(record);
         }
         map.insert(QStringLiteral("lines"), lines);
         const QString folder = QDir(recordingFolder(settings.recording)).absolutePath();
@@ -482,6 +486,24 @@ bool QuickHistory::renameSpeaker(qint64 id, const QString &from, const QString &
         m_controller->recording()->renameSpeaker(from, to);
     }
     return m_controller->history()->renameSpeaker(id, from, to);
+}
+
+bool QuickHistory::giveLine(qint64 id, const QVariantMap &line, const QString &name)
+{
+    const HistoryLine said{line.value(QStringLiteral("atMs")).toLongLong(), line.value(QStringLiteral("speaker")).toString(),
+                           line.value(QStringLiteral("text")).toString()};
+    return m_controller->history()->renameSpeaker(id, said.speaker, name, said);
+}
+
+QStringList QuickHistory::namesSaid(qint64 id) const
+{
+    constexpr int kOffered = 4;
+    const QList<HistoryLine> lines = m_controller->history()->lines(id);
+    QStringList names = speecher::namesSaid(lines);
+    names.removeIf([&lines](const QString &name) {
+        return std::ranges::any_of(lines, [&name](const HistoryLine &line) { return line.speaker.startsWith(name); });
+    });
+    return names.first(std::min<qsizetype>(kOffered, names.size()));
 }
 
 void QuickHistory::copyPath(qint64 id) const

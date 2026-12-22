@@ -257,6 +257,90 @@ private slots:
         QVERIFY(!controller.recording()->isPaused());
     }
 
+    // A finished meeting has everyone's lane, and a line can go to someone
+    // else or a speaker take a name said in it.
+    void aFinishedMeetingShowsWhoSpokeWhen()
+    {
+        ApplicationController controller(true);
+        HistoryStore &history = *controller.history();
+        HistoryEntry meeting;
+        meeting.kind = HistoryKind::Recording;
+        meeting.kept = HistoryKeep::Text;
+        meeting.startedAt = QDateTime::currentDateTime();
+        meeting.title = QStringLiteral("Checkout redesign");
+        const qint64 id = history.add(meeting);
+        history.appendLine(id, {5000, QStringLiteral("Speaker 1"), QStringLiteral("The first thing is the checkout."), 1000, 4600});
+        history.appendLine(id, {9000, QStringLiteral("me"), QStringLiteral("Thanks for that, Tomas."), 5000, 8600});
+        history.appendLine(id, {30000, QStringLiteral("Speaker 1"), QStringLiteral("It drops people on phones."), 12000, 29000});
+        history.appendLine(id, {42000, QStringLiteral("Speaker 2"), QStringLiteral("Yes, half of them."), 31000, 41000});
+        QVERIFY(history.finishRecording(id, QDateTime::currentDateTime(), 45000, {}, {}));
+
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"))
+            ->goToRow(QStringLiteral("meetings"), QStringLiteral("meeting:%1").arg(id));
+        QQuickItem *reader = nullptr;
+        QTRY_VERIFY((reader = findItem(main->contentItem(), QStringLiteral("meetingReader"))));
+        QQuickItem *lanes = findItem(reader, QStringLiteral("meetingLanes"));
+        QTRY_VERIFY(lanes->property("open").toBool());
+        // Who the items named label are of, in order, and the one of speaker.
+        const auto named = [](QQuickItem *root, const char *label) {
+            QList<QQuickItem *> found;
+            const auto walk = [&](auto &&self, QQuickItem *item) -> void {
+                if (item->objectName() == QLatin1String(label)) {
+                    found << item;
+                }
+                for (QQuickItem *child : item->childItems()) {
+                    self(self, child);
+                }
+            };
+            walk(walk, root);
+            return found;
+        };
+        const auto speakers = [&] {
+            QStringList found;
+            for (const QQuickItem *lane : named(lanes, "laneName")) {
+                found << lane->property("speaker").toString();
+            }
+            return found;
+        };
+        QTRY_COMPARE(speakers(), QStringList({QStringLiteral("me"), QStringLiteral("Speaker 1"), QStringLiteral("Speaker 2")}));
+
+        // The popover asked at a line, and the choice picked in it.
+        const auto pick = [&](QQuickItem *asked, const char *choice, const QString &name) {
+            QMetaObject::invokeMethod(asked, "activated");
+            QObject *popover = nullptr;
+            for (QObject *one : reader->findChildren<QObject *>(QStringLiteral("speakerPopover"))) {
+                popover = one->property("opened").toBool() || one->property("visible").toBool() ? one : popover;
+            }
+            QVERIFY(popover);
+            QTRY_VERIFY(popover->property("opened").toBool());
+            QQuickItem *names = findItem(popover->property("contentItem").value<QQuickItem *>(), QString::fromLatin1(choice));
+            QVERIFY(names && names->isVisible());
+            QMetaObject::invokeMethod(names, "picked", Q_ARG(QString, name));
+            QTRY_VERIFY(!popover->property("visible").toBool());
+        };
+        const auto said = [&] {
+            QStringList found;
+            for (const HistoryLine &line : history.lines(id)) {
+                found << line.speaker;
+            }
+            return found;
+        };
+        const QString me = QStringLiteral("me");
+        const QString tomas = QStringLiteral("Tomas");
+        const QString second = QStringLiteral("Speaker 2");
+        pick(named(lanes, "laneName").at(1), "namesSaid", tomas);
+        QTRY_COMPARE(speakers(), QStringList({me, tomas, second}));
+        QCOMPARE(said(), QStringList({tomas, me, tomas, second}));
+        pick(named(reader, "lineSpeaker").at(2), "lineSaidBy", second);
+        QCOMPARE(said(), QStringList({tomas, me, second, second}));
+    }
+
     // Speecher closed during a meeting: the page asks, and going on writes into
     // the same file, later on the clock, with new numbers for who speaks now.
     // The next meeting ends one nobody answered for.

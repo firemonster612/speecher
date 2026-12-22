@@ -268,6 +268,13 @@ Column {
                 entry: root.entry
             }
         }
+        MeetingLanes {
+            entry: root.recording ? root.entry : {}
+            onPicked: ms => {
+                lines.showSpokenAt(ms)
+                if (root.entry.hasAudio) History.play(root.entryId, ms)
+            }
+        }
         TranscriptReader {
             id: lines
             topPadding: Theme.space3

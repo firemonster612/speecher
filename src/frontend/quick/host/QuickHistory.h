@@ -130,7 +130,7 @@ public:
     // One entry in full: what a result holds, with raw (the Raw
     // Transcript), speech and refinement (the services that ran, by id),
     // sourcePath and sourceUrl, and a Recording's lines ([{ atMs, speaker,
-    // text }]), inRecordingsFolder (its file is in the folder Meetings
+    // text, startMs, endMs }]), inRecordingsFolder (its file is in the folder Meetings
     // saves to) and fileDiverges (its file was changed into something
     // History can't read as lines). A Recording's lines are first taken
     // again from its file where that was edited. Empty for one that's gone.
@@ -148,6 +148,10 @@ public:
     // Gives a Recording's lines by from, running or finished, to name, who may
     // have lines already: the two are then one. False when its file refused it.
     Q_INVOKABLE bool renameSpeaker(qint64 id, const QString &from, const QString &name);
+    // Gives one line { atMs, speaker, text } of a finished meeting to name.
+    Q_INVOKABLE bool giveLine(qint64 id, const QVariantMap &line, const QString &name);
+    // A few names people say in the meeting which none of its speakers has.
+    Q_INVOKABLE QStringList namesSaid(qint64 id) const;
     // Ends a Recording's second pass, waiting, running or failed, with the
     // words from the call; or tries a failed one again, with the model set for
     // it or the one this computer would use.

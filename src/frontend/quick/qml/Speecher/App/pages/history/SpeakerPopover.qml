@@ -16,10 +16,16 @@ MenuPopup {
     property string speaker
     // Everyone else in the meeting.
     property var others: []
+    // Names said in the meeting, for someone without one.
+    property var said: []
+    // The one line it was asked at, which can go to someone else alone; or null.
+    property var line: null
 
-    function ask(at, who, everyone) {
+    function ask(at, who, everyone, onLine) {
         parent = at
         speaker = who
+        line = onLine || null
+        said = M.unnamed(who) ? History.namesSaid(entryId) : []
         others = everyone.filter((name, i) => name !== who && everyone.indexOf(name) === i)
         field.text = M.unnamed(who) ? "" : who
         open()
@@ -27,6 +33,34 @@ MenuPopup {
     function give(name) {
         close()
         if (!History.renameSpeaker(entryId, speaker, name)) Toaster.show(M.text.notNamed)
+    }
+    function giveLine(name) {
+        close()
+        if (!History.giveLine(entryId, line, name)) Toaster.show(M.text.notNamed)
+    }
+
+    // Names to pick one from, under what picking does.
+    component Names: Column {
+        id: choice
+        property string title
+        property var names: []
+        signal picked(string name)
+        visible: names.length > 0
+        width: parent.width
+        spacing: Theme.space2
+        Txt { text: choice.title; variant: "small"; tone: "secondary" }
+        Flow {
+            width: parent.width
+            spacing: Theme.space2
+            Repeater {
+                model: choice.names
+                Chip {
+                    required property string modelData
+                    text: Words.speaker(modelData)
+                    onClicked: choice.picked(modelData)
+                }
+            }
+        }
     }
 
     align: "left"
@@ -64,23 +98,13 @@ MenuPopup {
                 onClicked: popover.give(field.text)
             }
         }
-        Column {
-            visible: popover.others.length > 0
-            width: parent.width
-            spacing: Theme.space2
-            Txt { text: M.text.samePerson; variant: "small"; tone: "secondary" }
-            Flow {
-                width: parent.width
-                spacing: Theme.space2
-                Repeater {
-                    model: popover.others
-                    Chip {
-                        required property string modelData
-                        text: Words.speaker(modelData)
-                        onClicked: popover.give(modelData)
-                    }
-                }
-            }
+        Names { objectName: "namesSaid"; title: M.text.namesSaid; names: popover.said; onPicked: name => popover.give(name) }
+        Names { title: M.text.samePerson; names: popover.others; onPicked: name => popover.give(name) }
+        Names {
+            objectName: "lineSaidBy"
+            title: M.text.onlyThisLine
+            names: popover.line ? popover.others : []
+            onPicked: name => popover.giveLine(name)
         }
     }
 }

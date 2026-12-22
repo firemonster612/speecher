@@ -97,7 +97,8 @@ public:
     // Gives a Recording's lines by from to to, who may have lines already: the
     // two are then one. A finished one's file follows, unless it was changed
     // into something other than lines. False when the file refused it.
-    bool renameSpeaker(qint64 id, const QString &from, const QString &to);
+    // only: that line alone.
+    bool renameSpeaker(qint64 id, const QString &from, const QString &to, const std::optional<HistoryLine> &only = {});
     // Where a finished Recording's second pass is. One that ends, None, takes
     // audio kept only for it along; an edit to the file ends it.
     bool setSecondPass(qint64 id, const HistorySecondPass &pass);

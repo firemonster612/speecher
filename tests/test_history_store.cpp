@@ -8,6 +8,7 @@
 #include "core/history/HistoryAudioWriter.h"
 #include "core/history/HistoryPolicy.h"
 #include "core/history/HistoryStore.h"
+#include "core/history/NamesSaid.h"
 
 #include <QAudioDecoder>
 #include <QScopeGuard>
@@ -697,6 +698,53 @@ private slots:
         const HistoryEntry recovered = *store.entry(id);
         QCOMPARE(recovered.text, std::optional(QStringLiteral("first\nsecond\nthird")));
         QCOMPARE(recovered.stats.finishedAt, QFileInfo(file).lastModified());
+    }
+
+    void namesPeopleCallEachOtherAreFound()
+    {
+        const auto names = [](const QStringList &said) {
+            QList<HistoryLine> lines;
+            for (const QString &text : said) {
+                lines.append({0, QStringLiteral("me"), text});
+            }
+            return namesSaid(lines);
+        };
+        QCOMPARE(names({QStringLiteral("Hi Priya, can you hear me?"), QStringLiteral("Yes. Thanks for that, Tomás."),
+                        QStringLiteral("I'm Dana. What do you think, Tomás?")}),
+                 QStringList({QStringLiteral("Tomás"), QStringLiteral("Priya"), QStringLiteral("Dana")}));
+        QCOMPARE(names({QStringLiteral("Hey everyone. Hi Everyone, welcome Back."), QStringLiteral("However, due to Slack, we moved it to Friday."),
+                        QStringLiteral("See you then, Monday. I'm sorry."), QStringLiteral("I THINK SO, OK.")}),
+                 QStringList({QStringLiteral("Back")}));
+    }
+
+    // One line goes to someone else, the first of two alike, and the rest of
+    // its speaker's stay.
+    void oneLineGoesToSomeoneElse()
+    {
+        HistoryStore store(QStringLiteral(":memory:"), QString());
+        QFile file(m_dir.filePath(QStringLiteral("one-line.md")));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("[00:00:04] Dana: Yes.\n[00:00:04] Dana: Yes.\n[00:00:09] Dana: No.\n");
+        file.close();
+        HistoryEntry recording;
+        recording.kind = HistoryKind::Recording;
+        recording.startedAt = kNow;
+        recording.transcriptPath = file.fileName();
+        recording.kept = HistoryKeep::Text;
+        const qint64 id = store.add(recording);
+        const HistoryLine yes{4100, QStringLiteral("Dana"), QStringLiteral("Yes.")};
+        store.appendLine(id, yes);
+        store.appendLine(id, yes);
+        store.appendLine(id, {9000, QStringLiteral("Dana"), QStringLiteral("No.")});
+        QVERIFY(store.finishRecording(id, kNow, 10000, {}, {}));
+        QVERIFY(store.renameSpeaker(id, yes.speaker, QStringLiteral("Priya"), yes));
+        QStringList speakers;
+        for (const HistoryLine &line : store.lines(id)) {
+            speakers << line.speaker;
+        }
+        QCOMPARE(speakers, QStringList({QStringLiteral("Priya"), QStringLiteral("Dana"), QStringLiteral("Dana")}));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("[00:00:04] Priya: Yes.\n[00:00:04] Dana: Yes.\n[00:00:09] Dana: No.\n"));
     }
 
     // Naming someone in a finished Recording changes who said their lines, here
