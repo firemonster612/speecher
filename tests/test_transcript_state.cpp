@@ -26,10 +26,10 @@ private slots:
         state.commitFinal(QStringLiteral("wrold"));
         state.setPartial(QStringLiteral("stale"));
 
-        state.replaceFinals(QStringLiteral("hello world"));
+        state.replaceAttemptFinals(QStringLiteral("hello world"));
         QCOMPARE(state.text(), QStringLiteral("hello world"));
 
-        state.replaceFinals(QStringLiteral("   "));
+        state.replaceAttemptFinals(QStringLiteral("   "));
         QCOMPARE(state.text(), QStringLiteral("hello world"));
     }
 
@@ -40,6 +40,24 @@ private slots:
         state.commitFinal(QStringLiteral("yes"));
 
         QCOMPARE(state.text(), QStringLiteral("yes yes"));
+    }
+
+    // A piece laid out in lines, such as a list, stands on lines of its own;
+    // the pieces around it still join as running text.
+    void aPieceInLinesKeepsToItsOwnLines()
+    {
+        TranscriptState state;
+        state.replaceAttemptFinals(QStringLiteral("To buy:"), true);
+        state.startAttempt(QStringLiteral("en"));
+        state.replaceAttemptFinals(QStringLiteral("1. Milk\n2. Eggs"), true);
+        state.startAttempt(QStringLiteral("en"));
+        state.replaceAttemptFinals(QStringLiteral("3. Jam"), true);
+        state.startAttempt(QStringLiteral("en"));
+        state.commitFinal(QStringLiteral("and call"));
+        state.startAttempt(QStringLiteral("en"));
+        state.replaceAttemptFinals(QStringLiteral("me later"), true);
+
+        QCOMPARE(state.text(), QStringLiteral("To buy:\n1. Milk\n2. Eggs\n3. Jam\nand call me later"));
     }
 
     // The language the kept words were heard in: a partial counts while it

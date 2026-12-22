@@ -1,5 +1,9 @@
 #include "core/TranscriptState.h"
 
+#include <QRegularExpression>
+
+#include <utility>
+
 namespace speecher {
 
 TranscriptState::TranscriptState(QObject *parent)
@@ -9,11 +13,20 @@ TranscriptState::TranscriptState(QObject *parent)
 
 QString TranscriptState::text() const
 {
-    QStringList parts = m_finals;
-    if (!m_partial.trimmed().isEmpty()) {
-        parts << m_partial.trimmed();
+    QList<Piece> pieces = m_finals;
+    if (const QString partial = m_partial.simplified(); !partial.isEmpty()) {
+        pieces.append({partial});
     }
-    return parts.join(' ').simplified();
+    QString joined;
+    bool afterLines = false;
+    for (const Piece &piece : std::as_const(pieces)) {
+        if (!joined.isEmpty()) {
+            joined += QLatin1Char(afterLines || piece.inLines ? '\n' : ' ');
+        }
+        joined += piece.text;
+        afterLines = piece.inLines;
+    }
+    return joined;
 }
 
 QString TranscriptState::partial() const
@@ -55,36 +68,33 @@ void TranscriptState::commitFinal(const QString &finalText)
 {
     const QString cleaned = finalText.simplified();
     if (!cleaned.isEmpty()) {
-        m_finals << cleaned;
+        m_finals.append({cleaned});
         m_heardLanguage = m_attemptLanguage;
     }
     m_partial.clear();
     emit changed(text());
 }
 
-void TranscriptState::replaceFinals(const QString &text)
-{
-    const QString cleaned = text.simplified();
-    if (cleaned.isEmpty()) {
-        return;
-    }
-    m_finals = {cleaned};
-    m_partial.clear();
-    emit changed(this->text());
-}
-
 void TranscriptState::startAttempt(const QString &spokenLanguage)
 {
-    m_attemptBase = text();
+    m_attemptBase = m_finals;
     m_attemptLanguage = spokenLanguage;
 }
 
-void TranscriptState::replaceAttemptFinals(const QString &attemptText)
+void TranscriptState::replaceAttemptFinals(const QString &attemptText, bool cleanedUp)
 {
-    if (!attemptText.trimmed().isEmpty()) {
+    static const QRegularExpression lineBreakOrListItem(QStringLiteral(R"(\n|^(?:[-*]|\d+[.)])\s)"));
+    QList<Piece> finals = m_attemptBase;
+    if (const QString attempt = cleanedUp ? attemptText.trimmed() : attemptText.simplified(); !attempt.isEmpty()) {
+        finals.append({attempt, cleanedUp && lineBreakOrListItem.match(attempt).hasMatch()});
         m_heardLanguage = m_attemptLanguage;
     }
-    replaceFinals(m_attemptBase.isEmpty() ? attemptText : m_attemptBase + QLatin1Char(' ') + attemptText);
+    if (finals.isEmpty()) {
+        return;
+    }
+    m_finals = finals;
+    m_partial.clear();
+    emit changed(text());
 }
 
 } // namespace speecher

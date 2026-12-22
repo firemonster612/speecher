@@ -1095,7 +1095,7 @@ private slots:
 
         // Finalization must not replace the already committed sentence with
         // a shorter raw model hypothesis.
-        transcript.replaceFinals(finalStreamText(committed, truncated));
+        transcript.replaceAttemptFinals(finalStreamText(committed, truncated));
         QCOMPARE(transcript.text(), committed);
 
         const QString revised = QStringLiteral(

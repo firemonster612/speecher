@@ -242,7 +242,7 @@ void SpeechAttempts::connectTranscriber()
     m_connections << connect(m_transcriber, &SpeechTranscriber::attemptTranscript, this,
                              [this](quint64 attemptId, const QString &text) {
                                  if (takesText(attemptId)) {
-                                     m_transcript->replaceAttemptFinals(text);
+                                     m_transcript->replaceAttemptFinals(text, m_cleanedUp);
                                  }
                              });
     m_connections << connect(m_transcriber, &SpeechTranscriber::attemptSegments, this,
