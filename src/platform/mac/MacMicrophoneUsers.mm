@@ -29,7 +29,7 @@ constexpr AudioObjectPropertyAddress processList = global(kAudioHardwareProperty
 constexpr AudioObjectPropertyAddress runningInput = global(kAudioProcessPropertyIsRunningInput);
 
 template<typename T>
-std::optional<T> property(AudioObjectID object, AudioObjectPropertySelector selector)
+std::optional<T> processProperty(AudioObjectID object, AudioObjectPropertySelector selector)
 {
     const AudioObjectPropertyAddress address = global(selector);
     T value{};
@@ -54,7 +54,7 @@ std::vector<AudioObjectID> soundProcesses()
 
 QString bundleId(AudioObjectID process)
 {
-    const auto value = property<CFStringRef>(process, kAudioProcessPropertyBundleID);
+    const auto value = processProperty<CFStringRef>(process, kAudioProcessPropertyBundleID);
     if (!value || !*value) {
         return {};
     }
@@ -139,10 +139,10 @@ QList<MicrophoneUser> MacMicrophoneUsers::users() const
         return users;
     }
     for (const AudioObjectID process : soundProcesses()) {
-        if (!property<UInt32>(process, kAudioProcessPropertyIsRunningInput).value_or(0)) {
+        if (!processProperty<UInt32>(process, kAudioProcessPropertyIsRunningInput).value_or(0)) {
             continue;
         }
-        const pid_t processId = property<pid_t>(process, kAudioProcessPropertyPID).value_or(0);
+        const pid_t processId = processProperty<pid_t>(process, kAudioProcessPropertyPID).value_or(0);
         if (processId == QCoreApplication::applicationPid()) {
             continue;
         }
