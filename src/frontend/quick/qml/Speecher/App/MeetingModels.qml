@@ -31,6 +31,8 @@ QtObject {
         needsDownload: (name, size) => "Meetings need " + name + ", a " + size + " download.",
         downloading: percent => "Downloading, " + percent,
         gettingModel: (name, percent) => "Downloading " + name + ", " + percent,
+        needsSpeakers: size => "Speecher can tell the people on a call apart after a " + size + " download.",
+        gettingSpeakers: percent => "Downloading what tells people apart, " + percent,
         download: "Download",
         nowDuring: name => name + " now writes during meetings.",
         nowAfter: name => name + " now goes over meetings afterwards.",
@@ -59,6 +61,14 @@ QtObject {
     function missing(choice) {
         const file = choice.service ? ModelText.downloadOf("speech", choice.service, _model(choice)) : ""
         return file && !ModelText.isDownloaded(file) ? file : ""
+    }
+    // What tells the people on a call apart, while it is still to download.
+    readonly property string missingSpeakers: Models.speakerModel.id && !Models.downloaded.includes(Models.speakerModel.id)
+                                              ? Models.speakerModel.id : ""
+    // Gets what Start waits for, and what tells people apart with it.
+    function download() {
+        for (const file of [missing(during), missingSpeakers])
+            if (file && Models.downloads[file] === undefined) Models.download(file)
     }
     function sizeOf(file) { return ModelText.size((ModelText.catalogModel(file) || { sizeBytes: 0 }).sizeBytes) }
 

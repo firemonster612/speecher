@@ -749,6 +749,9 @@ LiveFacts LocalSetup::liveFacts(const AppSettings &draft) const
         m_availability->addTo(facts);
     }
     qint64 used = m_models.downloadedBytes(diarizationModel());
+    if (m_models.isDownloaded(diarizationModel())) {
+        facts.downloadedModels.append(diarizationModel().id);
+    }
     for (const LocalModel &model : localModelCatalog()) {
         if (m_models.isDownloaded(model)) {
             used += m_models.downloadedBytes(model);

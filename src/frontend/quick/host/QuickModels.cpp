@@ -265,13 +265,15 @@ QVariantMap quickCleanupEntry([[maybe_unused]] const LocalSetup &local, [[maybe_
 #endif
 }
 
-// The Local Models' downloads and Quick cleanup's, each a model to fetch.
+// The Local Models' downloads, the speaker model's and Quick cleanup's, each a
+// model to fetch.
 QList<const LocalModel *> downloadableModels()
 {
     QList<const LocalModel *> models;
     for (const LocalModel &model : localModelCatalog()) {
         models.append(&model);
     }
+    models.append(&diarizationModel());
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
     models.append(&quickCleanupModel());
 #endif
@@ -464,6 +466,16 @@ void QuickModels::refreshDownloads()
     }
 }
 
+QVariantMap QuickModels::speakerModel() const
+{
+#ifdef SPEECHER_WITH_LOCAL_SPEECH
+    const LocalModel &model = diarizationModel();
+    return {{QStringLiteral("id"), model.id}, {QStringLiteral("sizeBytes"), double(model.sizeBytes)}};
+#else
+    return {};
+#endif
+}
+
 QVariantList QuickModels::openAiModels() const
 {
     return namedModels(providerKey(ProviderId::OpenAi));
@@ -526,7 +538,7 @@ void QuickModels::download(const QString &id)
         return;
     }
 #endif
-    if (const LocalModel *model = findLocalModel(id)) {
+    if (const LocalModel *model = id == diarizationModel().id ? &diarizationModel() : findLocalModel(id)) {
         m_controller->localSetup()->download(*model);
     }
 }

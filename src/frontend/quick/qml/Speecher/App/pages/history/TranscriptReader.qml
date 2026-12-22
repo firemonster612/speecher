@@ -7,7 +7,7 @@ import Speecher.Backend
 import "HistoryWords.js" as W
 
 // A transcript's lines, a row each: for a Recording, when its text was
-// finalised, who said it and what, me in stronger ink than them; for a
+// finalised, who said it and what, me in stronger ink than the others; for a
 // file (timed false), its paragraphs alone. Used by History's reader and
 // by Meetings while a recording runs. A line's words can be selected and
 // copied. Find highlights the lines that hold any
@@ -161,7 +161,8 @@ Column {
                 visible: reader.timed
                 x: time.x + 84
                 y: Theme.space1
-                width: 52
+                width: 96
+                elide: Text.ElideRight
                 text: line.entry.speaker
                 tone: "secondary"
                 strong: line.entry.speaker === "me"

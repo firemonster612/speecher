@@ -113,7 +113,21 @@ Section {
                     tone: progress !== undefined ? "info" : "warning"
                     inset: Theme.rowInset
                     actionText: progress !== undefined ? "" : MeetingModels.t.download
-                    onAction: Models.download(recorder.missing)
+                    onAction: MeetingModels.download()
+                }
+            }
+            // A meeting can start without it, and then says "them".
+            Reveal {
+                open: recorder.missing === "" && MeetingModels.missingSpeakers !== "" && Recording.plan.sources === "both"
+                Notice {
+                    objectName: "speakersDownload"
+                    readonly property var progress: Models.downloads[MeetingModels.missingSpeakers]
+                    text: progress !== undefined ? MeetingModels.t.gettingSpeakers(Words.percent(progress))
+                                                 : MeetingModels.t.needsSpeakers(ModelText.size(Models.speakerModel.sizeBytes || 0))
+                    tone: "info"
+                    inset: Theme.rowInset
+                    actionText: progress !== undefined ? "" : MeetingModels.t.download
+                    onAction: MeetingModels.download()
                 }
             }
             Reveal {
