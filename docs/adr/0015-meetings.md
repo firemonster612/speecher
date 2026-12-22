@@ -71,14 +71,18 @@ the right one, so a lean of at least twice anyone else's names them too
 one names that line. Whoever spoke before had said only 20 of the 45 that had
 no name, so that is no guess to make.
 
-**After the call, each word goes to whoever said it.** The second pass writes a
-whole utterance and gives each word to who spoke most around it, so a "yeah" in
-the middle of a sentence is its speaker's. On 35 minutes of the same meetings,
-Parakeet v3 wrote only 71 of the 173 quick replies said over someone. 53 of the
-71 now go to the right person, against 28 when an utterance was cut where a
-longer turn began, and 23.8% of all words are wrong or someone else's, against
-26.5%. With Cohere Transcribe 2 that is 20.0% against 23.3%. A model that
-doesn't time its words hears one speaker's part at a time, as before.
+**After the call, each word goes to whoever said it.** The second pass writes
+a whole utterance and gives each word to who spoke most around it, so a
+"yeah" in the middle of a sentence is its speaker's. On 35 minutes of the
+same meetings, Parakeet v3 wrote only 71 of the 173 quick replies said over
+someone. 53 of the 71 now go to the right person, against 28 when an
+utterance was cut where a longer turn began, and 23.8% of all words are wrong
+or someone else's, against 26.5%. With Cohere Transcribe 2 that is 20.0%
+against 23.3%. A model that doesn't time its words hears one speaker's part
+at a time, as before. Parakeet v3 can also stop writing where the speaker
+changes. Someone who speaks for a second without a word written is heard
+again by themselves: 16 times in those 35 minutes, for 68 more words and
+23.4% wrong.
 
 **Voices tell more than eight people apart.** Nemotron has eight labels. Past
 them it gives someone new another person's label, scraps of several, or none.

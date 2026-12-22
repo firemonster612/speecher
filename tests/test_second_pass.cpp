@@ -304,6 +304,46 @@ private slots:
         }
         QCOMPARE(said, QStringList({QStringLiteral("0: Mine."), QStringLiteral("1: Ready?"), QStringLiteral("2: Yes.")}));
 
+        // One that skips what the second person said is asked for that alone.
+        registry.registerSpeechProvider({kCodex, QStringLiteral("Codex")}, [](QObject *parent) {
+            auto *skips = new FakeSpeechTranscriber(parent);
+            skips->providerId = kCodex;
+            skips->streamsFinals = true;
+            skips->onStartAttempt = [skips] {
+                skips->audioChunks.clear();
+                skips->emitConnected();
+            };
+            skips->onFinishInput = [skips] {
+                const qsizetype ms = skips->audioChunks.join().size() * 1000 / kSpeechBytesPerSecond;
+                const QString text = ms < 2000 ? QStringLiteral("Mine.") : ms < 4000 ? QStringLiteral("Yes.") : QStringLiteral("Ready?");
+                emit skips->attemptSegments(skips->currentAttemptId, {{300, ms < 2000 ? 1300 : 2000, text}});
+                skips->emitFinalText(text);
+            };
+            return skips;
+        });
+        SecondPass skipping(path, false, listeningWith(kCodex), &registry);
+        QSignalSpy skippingFinished(&skipping, &SecondPass::finished);
+        skipping.start();
+        QTRY_COMPARE_WITH_TIMEOUT(skippingFinished.count(), 1, 10000);
+        said.clear();
+        for (const HeardPart &part : skippingFinished.first().first().value<QList<HeardPart>>()) {
+            said << QStringLiteral("%1: %2").arg(part.speaker.value_or(0)).arg(part.text);
+        }
+        QCOMPARE(said, QStringList({QStringLiteral("0: Mine."), QStringLiteral("1: Ready?"), QStringLiteral("2: Yes.")}));
+
+        // What I say while two people talk is heard whole.
+        registerListener(registry);
+        const QString overPath = folder.filePath(QStringLiteral("over.wav"));
+        writeCall(overPath, 9000, {{0, 3500, 4500}, {1, 3000, 5000, 12000}, {1, 5000, 7000, 16000}});
+        SecondPass over(overPath, false, listeningWith(kCodex), &registry);
+        QSignalSpy overFinished(&over, &SecondPass::finished);
+        over.start();
+        QTRY_COMPARE_WITH_TIMEOUT(overFinished.count(), 1, 10000);
+        const auto overHeard = overFinished.first().first().value<QList<HeardPart>>();
+        const auto mine = std::ranges::find(overHeard, true, &HeardPart::mine);
+        QVERIFY(mine != overHeard.end());
+        QCOMPARE(mine->text, QStringLiteral("8 for 1600 ms"));
+
         // One microphone for a room: its side is where everyone is.
         registerListener(registry);
         const QString roomPath = folder.filePath(QStringLiteral("room.wav"));

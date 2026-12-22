@@ -58,8 +58,8 @@ private:
 
 // An utterance of the call several people spoke, a part for each stretch of its
 // text by one of them: every word is whoever's the turns say spoke most around
-// it. words: the words of text, in order. None where they don't match it, or
-// the turns say nothing.
+// it. A part without text is someone the words skip. words: the words of text,
+// in order. None where they don't match it.
 QList<HeardPart> partsByWord(const HeardPart &utterance, const QString &text, const QList<TranscriptSegment> &words,
                              const QList<SpeakerTurn> &turns);
 
@@ -103,6 +103,8 @@ private:
     void writeNext();
     // Takes the text of the part being written, and goes on.
     void takeText(const QString &text);
+    // Puts parts in place of the next one. Those with text are written.
+    void splitNext(QList<HeardPart> parts);
     QList<SpeakerTurn> turnsDuring(const HeardPart &part) const;
     void fail(const QString &message);
 
