@@ -26,7 +26,10 @@ constexpr AudioObjectPropertyAddress global(AudioObjectPropertySelector selector
 }
 
 constexpr AudioObjectPropertyAddress processList = global(kAudioHardwarePropertyProcessObjectList);
-constexpr AudioObjectPropertyAddress runningInput = global(kAudioProcessPropertyIsRunningInput);
+// The microphones a process records from. Core Audio tells of a change here,
+// but never of one to kAudioProcessPropertyIsRunningInput.
+constexpr AudioObjectPropertyAddress microphonesInUse{kAudioProcessPropertyDevices, kAudioObjectPropertyScopeInput,
+                                                      kAudioObjectPropertyElementMain};
 
 template<typename T>
 std::optional<T> processProperty(AudioObjectID object, AudioObjectPropertySelector selector)
@@ -113,7 +116,7 @@ void MacMicrophoneUsers::setWatching(bool watching)
     AudioObjectRemovePropertyListenerBlock(kAudioObjectSystemObject, &processList, dispatch_get_main_queue(),
                                            m_listener->block);
     for (const AudioObjectID process : std::as_const(m_listener->processes)) {
-        AudioObjectRemovePropertyListenerBlock(process, &runningInput, dispatch_get_main_queue(), m_listener->block);
+        AudioObjectRemovePropertyListenerBlock(process, &microphonesInUse, dispatch_get_main_queue(), m_listener->block);
     }
     m_listener.reset();
 }
@@ -126,7 +129,7 @@ void MacMicrophoneUsers::followProcesses()
     for (const AudioObjectID process : soundProcesses()) {
         now.insert(process);
         if (!m_listener->processes.contains(process)) {
-            AudioObjectAddPropertyListenerBlock(process, &runningInput, dispatch_get_main_queue(), m_listener->block);
+            AudioObjectAddPropertyListenerBlock(process, &microphonesInUse, dispatch_get_main_queue(), m_listener->block);
         }
     }
     m_listener->processes = now;
