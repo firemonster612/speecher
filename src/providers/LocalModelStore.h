@@ -26,8 +26,11 @@ public:
     ~LocalModelStore() override;
 
     QString directory() const;
+    // The model's file, or its earlier one where only that is downloaded.
     QString modelPath(const LocalModel &model) const;
     bool isDownloaded(const LocalModel &model) const;
+    // What the downloaded file takes on disk, 0 for none.
+    qint64 downloadedBytes(const LocalModel &model) const;
     bool isDownloading(const QString &modelId) const;
 
     // Picks up a partial file where it stopped. Does nothing while the model
@@ -39,7 +42,7 @@ public:
     // Keeps the partial file for the next download to resume. Returns once
     // nothing holds the file open.
     void cancel(const QString &modelId);
-    // Deletes the model and any partial download. False if a file stayed.
+    // Deletes the model's files and any partial download. False if one stayed.
     bool remove(const LocalModel &model);
 
 signals:

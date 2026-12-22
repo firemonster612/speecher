@@ -382,7 +382,7 @@ void QuickModels::refresh()
     QVariantList catalog;
     QString inUse;
     QStringList speedTests;
-    double folderBytes = 0;
+    double folderBytes = double(local.models().downloadedBytes(diarizationModel()));
     for (const LocalModel &model : localModelCatalog()) {
         catalog.append(catalogEntry(model, local, settings));
         if (local.modelState(model, settings.speech).inUse) {
@@ -391,9 +391,7 @@ void QuickModels::refresh()
         if (local.speedTestRunning(model.id)) {
             speedTests.append(model.id);
         }
-        if (facts.downloadedModels.contains(model.id)) {
-            folderBytes += double(model.sizeBytes);
-        }
+        folderBytes += double(local.models().downloadedBytes(model));
     }
 
     QVariantList runners;

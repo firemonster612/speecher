@@ -2,6 +2,8 @@
 
 #include "core/AppSettings.h"
 
+#include <QHash>
+
 #include <algorithm>
 
 namespace speecher {
@@ -139,6 +141,38 @@ const QList<LocalModel> catalog{
                  QStringLiteral("Many more mistakes than Whisper in Greek, Danish, Finnish and Swedish")},
     },
     {
+        // Its languages are locales in transcribe.cpp's catalog; see
+        // localModelLanguageHint.
+        .id = QStringLiteral("nemotron"),
+        .name = QStringLiteral("Nemotron 3.5 0.6B"),
+        .huggingFaceRepo = QStringLiteral("handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf"),
+        .revision = QStringLiteral("53ce288f69326b415aeef030cfcb02a08a8096dd"),
+        .fileName = QStringLiteral("nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf"),
+        .sha256 = QStringLiteral("b94545b313b3223fda7b2857a52681da813935c2127643d1e9ff0c23d988089c"),
+        .sizeBytes = 751094240,
+        .librispeechCleanWer = 3.05,
+        .fleursEnglishWer = 7.90,
+        .streams = true,
+        .languages = languageCodes("en es fr it pt nl de tr ru ar hi ja ko vi uk pl sv cs no da bg fi hr sk zh hu "
+                                   "ro et"),
+        .detectsLanguage = true,
+        // About twice the FLEURS errors, or more, of the best model that takes
+        // the language: all but Hindi, and English, where Parakeet 0.6B wins.
+        // Whisper has fewer in most, so Automatic stays with it too.
+        .notSuggestedFor = languageCodes("auto es fr it pt nl de tr ru ar ja ko vi uk pl sv cs no da bg fi hr sk zh "
+                                         "hu ro et"),
+        .licence = QStringLiteral("OpenMDW 1.1"),
+        .m4MaxMetalSpeed = 138.26,
+        .ryzen4750uVulkanSpeed = 17.09,
+        .rating = ModelRating::Situational,
+        .bestFor = QStringLiteral("Words as you speak in languages other than English"),
+        .pros = {QStringLiteral("Words appear as you speak, in 28 languages"),
+                 QStringLiteral("Half the mistakes of Whisper in Hindi"),
+                 QStringLiteral("Quick even on older laptops")},
+        .cons = {QStringLiteral("About twice the mistakes of Whisper in most languages"),
+                 QStringLiteral("About twice the mistakes of Parakeet 0.6B in English")},
+    },
+    {
         .id = QStringLiteral("whisper-turbo"),
         .name = QStringLiteral("Whisper Large v3 Turbo"),
         .huggingFaceRepo = QStringLiteral("handy-computer/whisper-large-v3-turbo-gguf"),
@@ -193,26 +227,29 @@ const QList<LocalModel> catalog{
                  QStringLiteral("A few seconds' wait on older laptops")},
     },
     {
+        // Q4_K_M: clear-speech WER is 0.01 points off Q8_0's. FLEURS was
+        // measured at Q8_0 only.
         .id = QStringLiteral("cohere-2"),
         .name = QStringLiteral("Cohere Transcribe 2"),
         .huggingFaceRepo = QStringLiteral("handy-computer/cohere-transcribe-2.0-gguf"),
         .revision = QStringLiteral("c5ee570b152bafdede71a08da15a10526d889209"),
-        .fileName = QStringLiteral("cohere-transcribe-2.0-Q8_0.gguf"),
-        .sha256 = QStringLiteral("5541edf296d1c2eac72aa299d653ad750dc1161c8986e1a3df560c3f1507d9ca"),
-        .sizeBytes = 2352361856,
-        .librispeechCleanWer = 1.37,
+        .fileName = QStringLiteral("cohere-transcribe-2.0-Q4_K_M.gguf"),
+        .sha256 = QStringLiteral("27ce7f9d9a69bf00353e8d69a17a4a79f070fad993a3e836ab76514589da8890"),
+        .sizeBytes = 1404711296,
+        .librispeechCleanWer = 1.38,
         .fleursEnglishWer = 3.27,
         .streams = false,
         .languages = languageCodes("en fr de it es pt el nl pl zh ja ko vi ar"),
         .detectsLanguage = false,
         .licence = QStringLiteral("Apache 2.0"),
         .m4MaxMetalSpeed = 0,
-        .ryzen4750uVulkanSpeed = 9.15,
+        .ryzen4750uVulkanSpeed = 9.33,
+        .earlierFile = LocalModel::EarlierFile{QStringLiteral("cohere-transcribe-2.0-Q8_0.gguf"), 2352361856},
         .rating = ModelRating::Good,
         .bestFor = QStringLiteral("Few mistakes in 14 languages, if you can wait"),
         .pros = {QStringLiteral("Fewest mistakes in 12 of its 14 languages"),
                  QStringLiteral("More than twice as quick as Qwen3-ASR")},
-        .cons = {QStringLiteral("2.4 GB download"),
+        .cons = {QStringLiteral("1.4 GB download"),
                  QStringLiteral("Text appears after you stop"),
                  QStringLiteral("About a second's wait on older laptops")},
     },
@@ -306,6 +343,23 @@ const LocalModel *findLocalModel(const QString &id)
     return it == catalog.cend() ? nullptr : &*it;
 }
 
+const LocalModel &diarizationModel()
+{
+    // Q8_0, whose diarization error rate on AMI is within 0.01 points of the
+    // full-size file's, 9.22% to 9.21%.
+    static const LocalModel model{
+        .id = QStringLiteral("nemotron-diarization"),
+        .name = QStringLiteral("Nemotron 3 Diarization"),
+        .huggingFaceRepo = QStringLiteral("handy-computer/Nemotron-3-Diarization-gguf"),
+        .revision = QStringLiteral("dfb4385f5adcd8a108821404b787dbf3835b4590"),
+        .fileName = QStringLiteral("Nemotron-3-Diarization-Q8_0.gguf"),
+        .sha256 = QStringLiteral("8bb6dbb3de10c94f2b413e83e0219f6a7c4a86e3a9be3074e2b46e17b9770028"),
+        .sizeBytes = 108664384,
+        .licence = QStringLiteral("OpenMDW 1.1"),
+    };
+    return model;
+}
+
 quint64 localModelMemoryBytes(qint64 fileBytes)
 {
     return quint64(double(fileBytes) * runtimeMemoryFactor);
@@ -353,9 +407,17 @@ std::optional<SpeedEstimate> estimatedSpeed(const LocalModel &model, const Hardw
 
 QString localModelLanguageHint(const QString &spokenLanguage, const QStringList &declared)
 {
-    if (spokenLanguage == QStringLiteral("tl") && !declared.contains(spokenLanguage)
-        && declared.contains(QStringLiteral("fil"))) {
-        return QStringLiteral("fil");
+    static const QHash<QString, QString> otherCodes{{QStringLiteral("tl"), QStringLiteral("fil")},
+                                                    {QStringLiteral("no"), QStringLiteral("nb")}};
+    if (spokenLanguage.isEmpty() || declared.contains(spokenLanguage)) {
+        return spokenLanguage;
+    }
+    for (const QString &code : {spokenLanguage, otherCodes.value(spokenLanguage, spokenLanguage)}) {
+        for (const QString &tag : declared) {
+            if (tag == code || tag.startsWith(code + QLatin1Char('-'))) {
+                return tag;
+            }
+        }
     }
     return spokenLanguage;
 }

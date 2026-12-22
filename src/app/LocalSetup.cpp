@@ -198,7 +198,10 @@ LocalSetup::LocalSetup(SettingsStore &settings,
         m_progress.remove(modelId);
         setDownloadPending(modelId, false);
         emit changed();
-        runSpeedTest(modelId);
+        // Only a speech model has a speed to test.
+        if (findLocalModel(modelId)) {
+            runSpeedTest(modelId);
+        }
     });
     connect(&m_models, &LocalModelStore::downloadFailed, this,
             [this](const QString &modelId, const QString &message) {
@@ -298,7 +301,7 @@ LocalSetup::LocalSetup(SettingsStore &settings,
     QTimer::singleShot(0, this, [this] {
         const auto pending = m_settings.raw().value(SettingsKeys::LocalPendingDownloads).toStringList();
         for (const auto &id : pending) {
-            const auto *model = findLocalModel(id);
+            const auto *model = id == diarizationModel().id ? &diarizationModel() : findLocalModel(id);
             if (model && !m_models.isDownloaded(*model)) download(*model);
             else setDownloadPending(id, false);
         }
@@ -745,10 +748,10 @@ LiveFacts LocalSetup::liveFacts(const AppSettings &draft) const
     if (m_availability) {
         m_availability->addTo(facts);
     }
-    qint64 used = 0;
+    qint64 used = m_models.downloadedBytes(diarizationModel());
     for (const LocalModel &model : localModelCatalog()) {
         if (m_models.isDownloaded(model)) {
-            used += model.sizeBytes;
+            used += m_models.downloadedBytes(model);
             facts.downloadedModels.append(model.id);
         }
     }

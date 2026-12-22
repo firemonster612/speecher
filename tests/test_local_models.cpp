@@ -476,7 +476,7 @@ private slots:
 
     void catalogEntriesArePinned()
     {
-        for (const LocalModel &model : localModelCatalog()) {
+        for (const LocalModel &model : localModelCatalog() + QList{diarizationModel()}) {
             QCOMPARE(model.revision.size(), 40);
             QCOMPARE(model.sha256.size(), 64);
             QVERIFY(model.sizeBytes > 0);
@@ -549,15 +549,31 @@ private slots:
         QCOMPARE(suggestedLocalModel(small, QStringLiteral("en")).id, QStringLiteral("moonshine-medium"));
     }
 
-    // Filipino is "tl" in Speecher and every list; only the hint Qwen3-ASR
-    // gets is "fil".
-    void filipinoIsOneCodeUntilTheModelNeedsItsOwn()
+    // A language is one code in Speecher and every list; only the hint a
+    // model gets is spelled its own way.
+    void aLanguageIsOneCodeUntilTheModelNeedsItsOwn_data()
     {
-        QVERIFY(localModelListensFor(*findLocalModel(QStringLiteral("qwen3-asr")), QStringLiteral("tl")));
-        QCOMPARE(localModelLanguageHint(QStringLiteral("tl"), {QStringLiteral("en"), QStringLiteral("fil")}),
-                 QStringLiteral("fil"));
-        QCOMPARE(localModelLanguageHint(QStringLiteral("tl"), {QStringLiteral("tl"), QStringLiteral("fil")}),
-                 QStringLiteral("tl"));
+        QTest::addColumn<QString>("language");
+        QTest::addColumn<QStringList>("declared");
+        QTest::addColumn<QString>("hint");
+        const QStringList nemotron{QStringLiteral("en-US"), QStringLiteral("en-GB"), QStringLiteral("nb-NO"),
+                                   QStringLiteral("zh-CN")};
+        QTest::newRow("Filipino, Qwen3-ASR") << "tl" << QStringList{"en", "fil"} << "fil";
+        QTest::newRow("Filipino, Whisper") << "tl" << QStringList{"tl", "fil"} << "tl";
+        QTest::newRow("Chinese, a locale") << "zh" << nemotron << "zh-CN";
+        QTest::newRow("English, the first of its locales") << "en" << nemotron << "en-US";
+        QTest::newRow("Norwegian, a locale") << "no" << nemotron << "nb-NO";
+        QTest::newRow("Norwegian, Whisper") << "no" << QStringList{"nn", "no"} << "no";
+        // The model turns down what it doesn't declare.
+        QTest::newRow("Cantonese") << "yue" << nemotron << "yue";
+        QTest::newRow("Automatic") << "" << nemotron << "";
+    }
+
+    void aLanguageIsOneCodeUntilTheModelNeedsItsOwn()
+    {
+        QFETCH(QString, language);
+        QFETCH(QStringList, declared);
+        QTEST(localModelLanguageHint(language, declared), "hint");
     }
 
     void suggestionListensForTheSpokenLanguage()
@@ -570,6 +586,42 @@ private slots:
         // Parakeet v3 takes Greek but is never suggested for it.
         QVERIFY(localModelListensFor(*findLocalModel(QStringLiteral("parakeet-v3")), QStringLiteral("el")));
         QCOMPARE(suggestedLocalModel(laptop4750u(), QStringLiteral("el")).id, QStringLiteral("cohere-2-nano"));
+        // Nemotron streams 28 languages and is suggested only for Hindi, where
+        // it isn't far behind another.
+        QVERIFY(localModelListensFor(*findLocalModel(QStringLiteral("nemotron")), QStringLiteral("de")));
+        QCOMPARE(suggestedLocalModel(laptop4750u(), QStringLiteral("hi")).id, QStringLiteral("nemotron"));
+    }
+
+    // Who downloaded Cohere Transcribe 2 while it was the Q8_0 file keeps it,
+    // and a new download is the smaller one.
+    void anEarlierFileStaysInUse()
+    {
+        QTemporaryDir dir;
+        LocalModelStore store(dir.path(), QUrl(QStringLiteral("http://127.0.0.1:1")));
+        const LocalModel &model = *findLocalModel(QStringLiteral("cohere-2"));
+        const QString current = dir.filePath(QStringLiteral("cohere-transcribe-2.0-Q4_K_M.gguf"));
+        const QString earlier = dir.filePath(QStringLiteral("cohere-transcribe-2.0-Q8_0.gguf"));
+        const auto write = [](const QString &path, qint64 bytes) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.resize(bytes);
+        };
+        QVERIFY(!store.isDownloaded(model));
+        QCOMPARE(store.modelPath(model), current);
+
+        QVERIFY(write(earlier, 2352361856));
+        QVERIFY(store.isDownloaded(model));
+        QCOMPARE(store.modelPath(model), earlier);
+        QCOMPARE(store.downloadedBytes(model), 2352361856);
+
+        QVERIFY(write(current, model.sizeBytes));
+        QCOMPARE(store.modelPath(model), current);
+        QVERIFY(store.remove(model));
+        QVERIFY(!store.isDownloaded(model) && !QFile::exists(earlier) && !QFile::exists(current));
+
+        // One cut short is no use to the new download, and gigabytes.
+        QVERIFY(write(earlier + QStringLiteral(".part"), 4096));
+        store.download(model);
+        QVERIFY(!QFile::exists(earlier + QStringLiteral(".part")));
     }
 
     void downloadResumesAPartialFileAndVerifiesIt()

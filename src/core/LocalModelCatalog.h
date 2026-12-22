@@ -41,7 +41,7 @@ struct LocalModel {
     // takes as a hint, and whether it detects the language when given none.
     // detectsLanguage is false where it detects among only a few languages,
     // so Automatic isn't offered with it.
-    QStringList languages;
+    QStringList languages{};
     bool detectsLanguage = false;
     // Languages it takes but is never suggested for, because another model
     // that takes them makes far fewer mistakes.
@@ -51,11 +51,18 @@ struct LocalModel {
     // it published none.
     double m4MaxMetalSpeed = 0;
     double ryzen4750uVulkanSpeed = 0;
+    // The file Speecher downloaded for this model before fileName, still used
+    // where it is.
+    struct EarlierFile {
+        QString fileName;
+        qint64 sizeBytes = 0;
+    };
+    std::optional<EarlierFile> earlierFile{};
     ModelRating rating = ModelRating::Good;
     // Who should pick it, in one short line: "Fewest mistakes if you can wait".
-    QString bestFor;
-    QStringList pros;
-    QStringList cons;
+    QString bestFor{};
+    QStringList pros{};
+    QStringList cons{};
 };
 
 // "en fr de" as a list of language codes.
@@ -63,6 +70,9 @@ QStringList languageCodes(const char *spaceSeparated);
 
 const QList<LocalModel> &localModelCatalog();
 const LocalModel *findLocalModel(const QString &id);
+// The model that tells a recording's speakers apart. It writes no text, so it
+// is in no list of speech models and findLocalModel() doesn't know it.
+const LocalModel &diarizationModel();
 
 // What the Hardware Tier needs to know about a machine. Memory is in bytes.
 struct HardwareProfile {
@@ -107,8 +117,9 @@ std::optional<SpeedEstimate> estimatedSpeed(const LocalModel &model, const Hardw
 // The model takes the Spoken Language as a hint, or detects it for Automatic.
 bool localModelListensFor(const LocalModel &model, const QString &spokenLanguage);
 // The hint transcribe.cpp wants for the Spoken Language, given the codes the
-// loaded model declares. Speecher stores Filipino as "tl", as the speech
-// services and Whisper do; Qwen3-ASR declares it "fil".
+// loaded model declares. Speecher stores Filipino as "tl" and Norwegian as
+// "no", as the speech services and Whisper do; Qwen3-ASR declares "fil", and
+// Nemotron locales, among them "nb-NO".
 QString localModelLanguageHint(const QString &spokenLanguage, const QStringList &declared);
 
 // The model the setup assistant and Local models page put first: one that
