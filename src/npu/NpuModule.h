@@ -18,8 +18,11 @@ extern "C" {
 // use for it.
 SPEECHER_NPU_API bool speecher_npu_ready(const char *kernelPath, char *error, size_t errorSize);
 
+// Whether it has failed since. Then it gets no more work.
+SPEECHER_NPU_API bool speecher_npu_failed();
+
 // Has ggml give the NPU a model's large matrix products, wherever a model may
-// use helpers of the CPU, until one fails.
+// use helpers of the CPU.
 SPEECHER_NPU_API void speecher_npu_register(const char *kernelPath);
 
 // Nemotron 3 Diarization's network, for transcribe.cpp to run its steps with.

@@ -194,6 +194,11 @@ bool speecher_npu_ready(const char *kernelPath, char *error, size_t errorSize)
     }
 }
 
+bool speecher_npu_failed()
+{
+    return speecher::npu::npuFailed;
+}
+
 void speecher_npu_register(const char *kernelPath)
 {
     static ggml_backend_reg registry{

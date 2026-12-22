@@ -232,6 +232,7 @@ public:
 
     transcribe_timestamp_kind finestTiming() const { return m_finestTiming; }
     bool dropsFillers() const { return m_dropsFillers; }
+    bool onNpu() const { return m_onNpu; }
     const QStringList &languages() const { return m_languages; }
 
 private:
@@ -325,6 +326,7 @@ LocalSpeechEngine::LoadResult TranscribeEngine::load(const QString &modelPath, c
     m_streams = knowsCapabilities && capabilities.supports_streaming;
     m_finestTiming = knowsCapabilities ? capabilities.max_timestamp_kind : TRANSCRIBE_TIMESTAMPS_NONE;
     m_dropsFillers = transcribe_model_supports(m_model, TRANSCRIBE_FEATURE_TRANSCRIPT_STYLE);
+    m_languages.clear();
     for (int index = 0; knowsCapabilities && index < capabilities.n_languages; ++index) {
         m_languages.append(QString::fromUtf8(capabilities.languages[index]));
     }
@@ -391,7 +393,7 @@ bool TranscribeEngine::hasRoomFor(const QString &modelPath, const LocalRunsOn &c
 
 QString TranscribeEngine::runsOnDescription() const
 {
-    if (m_onNpu) {
+    if (m_onNpu && hasNpu()) {
         return npuDevice().description;
     }
     transcribe_device_info info;
@@ -565,7 +567,11 @@ std::optional<QString> TranscribeSession::run(const QByteArray &pcm16,
     }
     const QByteArray language = languageHint(spokenLanguage);
     params.language = language.isEmpty() ? nullptr : language.constData();
-    const transcribe_status status = transcribe_run(m_session, pcm.data(), int(pcm.size()), &params);
+    transcribe_status status = transcribe_run(m_session, pcm.data(), int(pcm.size()), &params);
+    if (status == TRANSCRIBE_ERR_BACKEND && m_engine.onNpu()) {
+        // An NPU that failed gets no more, so the CPU does it all now.
+        status = transcribe_run(m_session, pcm.data(), int(pcm.size()), &params);
+    }
     if (status == TRANSCRIBE_ERR_ABORTED) {
         return std::nullopt;
     }

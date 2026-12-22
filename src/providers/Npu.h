@@ -7,7 +7,8 @@ struct transcribe_diarize_session;
 
 namespace speecher {
 
-// Whether this computer has an NPU this build runs models on.
+// Whether this computer has an NPU this build runs models on, and it hasn't
+// failed since Speecher started.
 bool hasNpu();
 // It, as Runs on lists it.
 LocalSpeechEngine::Device npuDevice();

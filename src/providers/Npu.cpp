@@ -125,6 +125,7 @@ QString matrixKernel()
 }
 
 struct Module {
+    decltype(&speecher_npu_failed) failed = nullptr;
     decltype(&speecher_npu_register) registerDevice = nullptr;
     decltype(&speecher_npu_diarizer_open) openDiarizer = nullptr;
     decltype(&speecher_npu_diarizer_step) diarizerStep = nullptr;
@@ -140,6 +141,7 @@ const Module &module()
         qputenv("OMP_WAIT_POLICY", "passive");
         QLibrary library(modulePath(*presentNpu()));
         Module functions;
+        functions.failed = reinterpret_cast<decltype(functions.failed)>(library.resolve("speecher_npu_failed"));
         functions.registerDevice =
             reinterpret_cast<decltype(functions.registerDevice)>(library.resolve("speecher_npu_register"));
         functions.openDiarizer =
@@ -176,7 +178,7 @@ bool hasNpu()
         }
         return module().error.isEmpty();
     }();
-    return has;
+    return has && !module().failed();
 }
 
 LocalSpeechEngine::Device npuDevice()
