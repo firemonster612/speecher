@@ -22,7 +22,7 @@ var rows = [
           { id: "0", label: "Never" }
       ] },
     { id: "localAcceleration", page: "models", panel: "computer", section: "Hardware", kind: "custom",
-      label: "Acceleration", help: "For everything not set below. Automatic uses the NPU for models with a version for it, then the fastest graphics card, then the CPU.",
+      label: "Acceleration", help: "For everything not set below. Automatic uses the fastest graphics card, then the NPU, then the CPU.",
       runningHelp: "The loaded model is running on %1.",
       keywords: "npu ryzen ai neural gpu cuda vulkan metal rocm cpu backend hardware speed" },
     { id: "localGraphicsCard", page: "models", panel: "computer", section: "Hardware", kind: "custom",

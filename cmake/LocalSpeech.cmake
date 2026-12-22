@@ -174,8 +174,8 @@ if(SPEECHER_WITH_LOCAL_SPEECH)
     src/providers/LocalSpeechTranscriber.h
     src/providers/LocalSpeechWorker.cpp
     src/providers/LocalSpeechWorker.h
-    src/providers/NpuSpeechEngine.cpp
-    src/providers/NpuSpeechEngine.h
+    src/providers/Npu.cpp
+    src/providers/Npu.h
   )
   target_compile_definitions(speecher_providers PUBLIC SPEECHER_WITH_LOCAL_SPEECH=1)
   target_link_libraries(speecher_providers PRIVATE transcribe)

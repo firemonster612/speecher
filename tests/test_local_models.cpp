@@ -624,41 +624,6 @@ private slots:
         QVERIFY(!QFile::exists(earlier + QStringLiteral(".part")));
     }
 
-    // With an NPU, a model that has a file for it is fetched as that where
-    // Runs on may use the NPU, and either file does on Automatic.
-    void aModelIsHereAsTheFileItsHardwareRuns()
-    {
-        QTemporaryDir dir;
-        const LocalModel &model = *findLocalModel(QStringLiteral("parakeet-v3"));
-        const LocalRunsOn npu{QStringLiteral("npu")};
-        const LocalRunsOn cpu{QStringLiteral("cpu")};
-        const LocalModelStore without(dir.path(), QUrl());
-        QCOMPARE(without.versionFor(model, {}).fileName, model.fileName);
-
-        LocalModelStore store(dir.path(), QUrl(), nullptr, true);
-        const LocalModel version = store.versionFor(model, {});
-        QCOMPARE(version.id, model.id);
-        QCOMPARE(version.sizeBytes, model.npuFile->sizeBytes);
-        QCOMPARE(store.versionFor(model, cpu).fileName, model.fileName);
-        const LocalModel &whisper = *findLocalModel(QStringLiteral("whisper-turbo"));
-        QCOMPARE(store.versionFor(whisper, npu).fileName, whisper.fileName);
-
-        const auto place = [&](const QString &name, qint64 bytes) {
-            const QString path = dir.filePath(name);
-            QFile file(path);
-            return QDir().mkpath(QFileInfo(path).path()) && file.open(QIODevice::WriteOnly) && file.resize(bytes);
-        };
-        QVERIFY(place(model.fileName, model.sizeBytes));
-        QVERIFY(store.isDownloaded(model) && store.isDownloaded(model, cpu) && !store.isDownloaded(model, npu));
-        QVERIFY(place(version.fileName, version.sizeBytes));
-        QVERIFY(store.isDownloaded(model, npu));
-        QCOMPARE(store.modelPath(model), dir.filePath(version.fileName));
-        QCOMPARE(store.modelPath(model, cpu), dir.filePath(model.fileName));
-        QCOMPARE(store.downloadedBytes(model), model.sizeBytes + version.sizeBytes);
-        QVERIFY(store.remove(model));
-        QCOMPARE(store.downloadedBytes(model), 0);
-    }
-
     void downloadResumesAPartialFileAndVerifiesIt()
     {
         QTemporaryDir dir;

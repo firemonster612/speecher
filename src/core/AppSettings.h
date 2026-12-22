@@ -288,13 +288,6 @@ struct LocalRunsOn {
     bool operator==(const LocalRunsOn &other) const = default;
 };
 
-// Whether a model with a file for the NPU (LocalModel::npuFile) may use it.
-inline bool mayRunOnNpu(const LocalRunsOn &runsOn)
-{
-    return runsOn.backend == QStringLiteral("npu")
-        || (runsOn.backend == QStringLiteral("auto") && runsOn.deviceId.isEmpty());
-}
-
 // "auto", "cpu", "cuda:0000:01:00.0": how Runs on stores a choice.
 inline QString localRunsOnId(const LocalRunsOn &runsOn)
 {

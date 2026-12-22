@@ -7,15 +7,13 @@ struct transcribe_diarize_session;
 
 namespace speecher {
 
-// Whether this computer has an NPU this build runs speech on.
-bool npuRunsSpeech();
+// Whether this computer has an NPU this build runs models on.
+bool hasNpu();
 // It, as Runs on lists it.
 LocalSpeechEngine::Device npuDevice();
-// Whether modelPath is a model's file for the NPU (LocalModel::npuFile).
-bool isNpuModel(const QString &modelPath);
-
-// A model on the NPU, by the speecher-npu module (npu/AmdNpu.h).
-std::unique_ptr<LocalSpeechEngine> createNpuSpeechEngine();
+// Has transcribe.cpp use it as a helper of the CPU, by the speecher-npu module
+// (npu/AmdNpu.h). Once, after its own backends.
+void registerNpu();
 
 // The diarization model's network on the NPU, for the sessions of the model
 // that transcribe.cpp loaded from the same file.

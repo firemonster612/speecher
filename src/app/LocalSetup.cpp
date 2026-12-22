@@ -322,7 +322,7 @@ LocalSetup::LocalSetup(SettingsStore &settings,
         const auto pending = m_settings.raw().value(SettingsKeys::LocalPendingDownloads).toStringList();
         for (const auto &id : pending) {
             const auto *model = findDownload(id);
-            if (model && !m_models.isDownloaded(*model, runsOn())) download(*model);
+            if (model && !m_models.isDownloaded(*model)) download(*model);
             else setDownloadPending(id, false);
         }
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
@@ -331,15 +331,6 @@ LocalSetup::LocalSetup(SettingsStore &settings,
         }
 #endif
     });
-}
-
-LocalRunsOn LocalSetup::runsOn() const
-{
-    const AppSettings settings = m_settings.dictationSnapshot();
-    const LocalRunsOn npu{QStringLiteral("npu")};
-    const std::optional<LocalRunsOn> jobs[]{settings.speech.local.dictationRunsOn, settings.recording.firstRunsOn,
-                                            settings.recording.secondRunsOn};
-    return std::ranges::find(jobs, std::optional(npu)) == std::end(jobs) ? settings.speech.local.runsOn : npu;
 }
 
 LocalModelStore &LocalSetup::models() const
@@ -403,11 +394,10 @@ void LocalSetup::setDownloadPending(const QString &id, bool pending)
 
 void LocalSetup::download(const LocalModel &model)
 {
-    if (m_models.isDownloaded(model, runsOn()) || m_models.isDownloading(model.id)) return;
+    if (m_models.isDownloaded(model) || m_models.isDownloading(model.id)) return;
     setDownloadPending(model.id, true);
-    const LocalModel version = m_models.versionFor(model, runsOn());
-    trackDownloadStart(version);
-    m_models.download(version);
+    trackDownloadStart(model);
+    m_models.download(model);
     emit changed();
 }
 
@@ -475,7 +465,7 @@ bool LocalSetup::removeModel(const LocalModel &model)
     m_speedTestQueue.removeAll(model.id);
     // A model whose file could not be deleted is still there to dictate
     // with, so it keeps its speed results and stays chosen.
-    if (m_models.isDownloaded(model, runsOn())) {
+    if (m_models.isDownloaded(model)) {
         emit changed();
         return false;
     }
@@ -488,7 +478,7 @@ bool LocalSetup::removeModel(const LocalModel &model)
         // file. With none left it stays, and dictating says to download one.
         if (localModelId(settings.speech) == model.id) {
             for (const LocalModel &other : localModelCatalog()) {
-                if (m_models.isDownloaded(other, runsOn())) {
+                if (m_models.isDownloaded(other)) {
                     localModelId(settings.speech) = other.id;
                     break;
                 }
@@ -581,7 +571,7 @@ LocalSetup::ModelState LocalSetup::modelState(const LocalModel &model, std::opti
 {
     const SpeechSettings speech = draft ? *draft : m_settings.dictationSnapshot().speech;
     ModelState state;
-    state.inUse = !m_models.isDownloading(model.id) && m_models.isDownloaded(model, runsOn())
+    state.inUse = !m_models.isDownloading(model.id) && m_models.isDownloaded(model)
         && parseProviderId(speech.services.main()) == ProviderId::Local && localModelId(speech) == model.id;
     state.problem = m_downloadErrors.value(model.id, m_speedTestErrors.value(model.id));
     return state;
@@ -780,7 +770,7 @@ LiveFacts LocalSetup::liveFacts(const AppSettings &draft) const
     }
     qint64 used = 0;
     const auto addDownloaded = [&](const LocalModel &model) {
-        if (m_models.isDownloaded(model, runsOn())) {
+        if (m_models.isDownloaded(model)) {
             used += m_models.downloadedBytes(model);
             facts.downloadedModels.append(model.id);
         }

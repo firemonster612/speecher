@@ -28,7 +28,7 @@ class LocalSpeechWorker final : public QObject {
     Q_OBJECT
 
 public:
-    using EngineFactory = std::function<std::unique_ptr<LocalSpeechEngine>(const QString &modelPath)>;
+    using EngineFactory = std::function<std::unique_ptr<LocalSpeechEngine>()>;
     // Whose call goes first when several wait for a model.
     enum class Priority {
         Dictation,
@@ -38,7 +38,7 @@ public:
         Background,
     };
 
-    explicit LocalSpeechWorker(EngineFactory createEngine = &LocalSpeechEngine::createFor, QObject *parent = nullptr);
+    explicit LocalSpeechWorker(EngineFactory createEngine = &LocalSpeechEngine::create, QObject *parent = nullptr);
     // Waits for the calls running to stop. The objects adopted that are
     // waiting to be deleted go with their threads, before the models.
     ~LocalSpeechWorker() override;

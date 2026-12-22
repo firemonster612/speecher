@@ -1,6 +1,6 @@
 #include "providers/HardwareProbe.h"
 
-#include "providers/NpuSpeechEngine.h"
+#include "providers/Npu.h"
 
 #include <QThread>
 
@@ -40,7 +40,7 @@ HardwareSummary probeHardware()
             break;
         }
     }
-    if (npuRunsSpeech()) {
+    if (hasNpu()) {
         summary.gpus.append(npuDevice());
     }
     if (dedicated) {

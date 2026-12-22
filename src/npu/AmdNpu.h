@@ -7,21 +7,9 @@
 // that NPU. Every call blocks.
 extern "C" {
 
-// Parakeet TDT, by FastFlowLM's engine.
-typedef struct SpeecherNpu SpeecherNpu;
-
-// modelDir holds model.safetensors, config.json, processor_config.json and
-// tokenizer.json, and kernelDir the NPU's programs. Null, with error saying
-// why, where the model can't run on the NPU.
-SpeecherNpu *speecher_npu_open(const char *modelDir, const char *kernelDir, char *error, size_t errorSize);
-
-// Hears pcm, 16 kHz mono in [-1, 1], and calls text with each part of its
-// words in order. aborted is polled. 1 once done, 0 when aborted, -1 with error.
-int speecher_npu_transcribe(SpeecherNpu *npu, const float *pcm, size_t samples, int (*aborted)(void *context),
-                            void (*text)(void *context, const char *utf8), void *context, char *error,
-                            size_t errorSize);
-
-void speecher_npu_close(SpeecherNpu *npu);
+// Has ggml give the NPU a model's large matrix products, wherever a model may
+// use helpers of the CPU. kernelPath is the NPU's program for them.
+void speecher_npu_register(const char *kernelPath);
 
 // Nemotron 3 Diarization's network, for transcribe.cpp to run its steps with.
 typedef struct SpeecherNpuDiarizer SpeecherNpuDiarizer;

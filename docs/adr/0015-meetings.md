@@ -131,12 +131,20 @@ notes, and titles taken from a calendar.
 - Dictation and a meeting may use different Local Models at the same time,
   which takes the memory of both.
 - NPUs are reached differently on each system and vendor, and transcribe.cpp
-  uses none of them. They need an engine of their own behind the same
-  interface, on Linux, macOS and Windows. AMD's on Linux comes first:
-  FastFlowLM's engine runs Parakeet v3, and Speecher hands the NPU the matrix
-  products of Nemotron 3 Diarization, with attention on the processor.
-  Automatic keeps diarization on a graphics card where there is one. Measured
-  on a Ryzen AI laptop at a call's pace, on battery and in power saver,
-  diarization and speech together on the NPU took about one processor core and
-  stayed within 0.8 s of the call, and under 0.3% of the speech went to
-  someone else than on the processor.
+  uses none of them, so each needs a module of its own, on Linux, macOS and
+  Windows. AMD's on Linux comes first. The NPU is a helper of the CPU in
+  transcribe.cpp, as BLAS is: it takes the large products with a model's
+  weights, by FastFlowLM's matrix program, and the CPU does the rest. So every
+  Local Model can use it from the file that is already there, live words and
+  word times too. FastFlowLM's own engines were the other way: each runs one
+  model, from a second download, without live words, and none of them runs
+  Parakeet 0.6B. With the NPU's number format imitated on the CPU, over a
+  few lines of a meeting, Parakeet 0.6B, both Cohere Transcribe 2, Whisper
+  Turbo and Qwen3-ASR wrote the same words as without it, and Parakeet v3 and
+  Nemotron all but one or two. The weights are in memory twice.
+- Diarization has its network written out for the NPU, with attention on the
+  processor. Automatic uses a graphics card before the NPU. Measured on a
+  Ryzen AI laptop at a call's pace, on battery and in power saver, diarization
+  and speech together on the NPU took about one processor core and stayed
+  within 0.8 s of the call, and under 0.3% of the speech went to someone else
+  than on the processor. The speech there was FastFlowLM's Parakeet v3.

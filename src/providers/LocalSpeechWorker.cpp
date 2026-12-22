@@ -424,7 +424,7 @@ bool LocalSpeechWorker::Client::holdModel(const QString &modelPath, const LocalR
 
     if (loads) {
         lock.unlock();
-        m_model->engine = m_worker.m_createEngine(modelPath);
+        m_model->engine = m_worker.m_createEngine();
         const bool ok = m_worker.load(*m_model, error);
         lock.relock();
         m_model->state = ok ? Model::State::Loaded : Model::State::Failed;

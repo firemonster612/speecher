@@ -85,9 +85,6 @@ public:
                QObject *parent = nullptr);
 
     LocalModelStore &models() const;
-    // Where Local Models run, for the file to have: the NPU as soon as a job
-    // is put on it.
-    LocalRunsOn runsOn() const;
 
     // Starts the probe the first time; hardwareKnown() stays false until it
     // answers, and always in a build without local speech. Loading the speech

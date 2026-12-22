@@ -1,8 +1,9 @@
 #include "providers/LocalSpeechEngine.h"
 
-#include "providers/NpuSpeechEngine.h"
+#include "providers/Npu.h"
 #include "core/LocalModelCatalog.h"
 #include "core/settings/SpokenLanguages.h"
+#include "providers/SpeechAudio.h"
 
 #include <QElapsedTimer>
 #include <QFile>
@@ -59,7 +60,14 @@ bool succeeded(transcribe_status status, QString *error)
 void initBackendsOnce()
 {
     static std::once_flag once;
-    std::call_once(once, [] { transcribe_init_backends_default(); });
+    std::call_once(once, [] {
+        // First, for the threads' settings it brings.
+        const bool npu = hasNpu();
+        transcribe_init_backends_default();
+        if (npu) {
+            registerNpu();
+        }
+    });
 }
 
 LocalSpeechEngine::Device::Type deviceType(transcribe_device_type type)
@@ -81,8 +89,7 @@ LocalSpeechEngine::Device::Type deviceType(transcribe_device_type type)
 constexpr std::array<transcribe_backend_request, localBackends.size()> backendRequests{
     TRANSCRIBE_BACKEND_AUTO,   TRANSCRIBE_BACKEND_CPU,  TRANSCRIBE_BACKEND_METAL,
     TRANSCRIBE_BACKEND_VULKAN, TRANSCRIBE_BACKEND_CUDA, TRANSCRIBE_BACKEND_ROCM,
-    // A model with no file for the NPU runs where Automatic would put it.
-    TRANSCRIBE_BACKEND_AUTO,
+    TRANSCRIBE_BACKEND_CPU_ACCEL,
 };
 
 std::optional<transcribe_backend_request> backendRequest(const QString &backend)
@@ -131,8 +138,7 @@ std::optional<quint64> linuxAvailableRam()
 }
 #endif
 
-} // namespace
-
+// pcm16 as samples in [-1, 1].
 std::vector<float> floatPcm(const QByteArray &pcm16)
 {
     std::vector<float> samples(size_t(pcm16.size() / 2));
@@ -141,6 +147,8 @@ std::vector<float> floatPcm(const QByteArray &pcm16)
     }
     return samples;
 }
+
+} // namespace
 
 QString finalStreamText(const QString &committed, const QString &rawFinal)
 {
@@ -220,12 +228,12 @@ public:
     const QStringList &languages() const { return m_languages; }
 
 private:
-    // Whether the model tells speakers apart and does so on the NPU: where that
-    // is chosen, or on Automatic without a graphics card.
-    bool belongsOnNpu(const LocalRunsOn &runsOn) const;
 
     transcribe_model *m_model = nullptr;
-    // Null where the model runs on m_model's own device.
+    // The NPU helps the CPU: where that is chosen, or on Automatic without a
+    // graphics card.
+    bool m_onNpu = false;
+    // Only for the model that tells speakers apart.
     std::unique_ptr<NpuDiarizer> m_npuDiarizer;
     bool m_streams = false;
     transcribe_timestamp_kind m_finestTiming = TRANSCRIBE_TIMESTAMPS_NONE;
@@ -307,33 +315,39 @@ LocalSpeechEngine::LoadResult TranscribeEngine::load(const QString &modelPath, c
     for (int index = 0; knowsCapabilities && index < capabilities.n_languages; ++index) {
         m_languages.append(QString::fromUtf8(capabilities.languages[index]));
     }
-    if (belongsOnNpu(runsOn)) {
+    transcribe_device_info device;
+    transcribe_device_info_init(&device);
+    m_onNpu = hasNpu() && runsOn.backend != QStringLiteral("cpu")
+        && transcribe_device_get_info(transcribe_model_device(m_model), &device) == TRANSCRIBE_OK
+        && device.device_type == TRANSCRIBE_DEVICE_TYPE_CPU;
+    if (!m_onNpu) {
+        return LoadResult::Loaded;
+    }
+    if (transcribe_model_accepts_ext_kind(m_model, TRANSCRIBE_EXT_SLOT_DIARIZE_RUN,
+                                          TRANSCRIBE_EXT_KIND_NEMOTRON3_DIAR_DIARIZE)) {
         m_npuDiarizer = std::make_unique<NpuDiarizer>();
         if (QString why; !m_npuDiarizer->load(modelPath, &why)) {
             qWarning().noquote() << why;
             m_npuDiarizer.reset();
+            m_onNpu = false;
         }
+        return LoadResult::Loaded;
+    }
+    // The NPU takes a copy of the weights as it first meets them, before
+    // anyone waits for it.
+    const std::unique_ptr<Session> session = openSession([] { return false; }, error);
+    if (!session || !session->transcribe(QByteArray(4 * kSpeechBytesPerSecond, 0), {}, error)) {
+        *error = QStringLiteral("The NPU can't run this model. Choose where the model runs in Models › This computer.");
+        return LoadResult::Failed;
     }
     return LoadResult::Loaded;
 }
 
-bool TranscribeEngine::belongsOnNpu(const LocalRunsOn &runsOn) const
-{
-    if (!npuRunsSpeech()
-        || !transcribe_model_accepts_ext_kind(m_model, TRANSCRIBE_EXT_SLOT_DIARIZE_RUN,
-                                              TRANSCRIBE_EXT_KIND_NEMOTRON3_DIAR_DIARIZE)) {
-        return false;
-    }
-    transcribe_device_info info;
-    transcribe_device_info_init(&info);
-    const bool onCpu = transcribe_device_get_info(transcribe_model_device(m_model), &info) == TRANSCRIBE_OK
-        && info.device_type == TRANSCRIBE_DEVICE_TYPE_CPU;
-    return runsOn.backend == QStringLiteral("npu") || (runsOn.backend == QStringLiteral("auto") && onCpu);
-}
-
 bool TranscribeEngine::hasRoomFor(const QString &modelPath, const LocalRunsOn &runsOn) const
 {
-    const quint64 need = localModelMemoryBytes(QFileInfo(modelPath).size());
+    // The NPU has a copy of its own.
+    const int copies = runsOn.backend == QStringLiteral("npu") ? 2 : 1;
+    const quint64 need = localModelMemoryBytes(QFileInfo(modelPath).size()) * copies;
     quint64 ram = 0;
     for (const Device &device : devices()) {
         if (device.type == Device::Type::Cpu) {
@@ -350,7 +364,7 @@ bool TranscribeEngine::hasRoomFor(const QString &modelPath, const LocalRunsOn &r
 
 QString TranscribeEngine::runsOnDescription() const
 {
-    if (m_npuDiarizer) {
+    if (m_onNpu) {
         return npuDevice().description;
     }
     transcribe_device_info info;
@@ -585,9 +599,9 @@ std::optional<QString> TranscribeSession::finalize(QString *error)
 
 } // namespace
 
-std::unique_ptr<LocalSpeechEngine> LocalSpeechEngine::createFor(const QString &modelPath)
+std::unique_ptr<LocalSpeechEngine> LocalSpeechEngine::create()
 {
-    return isNpuModel(modelPath) ? createNpuSpeechEngine() : std::make_unique<TranscribeEngine>();
+    return std::make_unique<TranscribeEngine>();
 }
 
 std::optional<double> speedTestSeconds(LocalSpeechEngine::Session &session, QString *error)

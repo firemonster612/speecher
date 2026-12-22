@@ -76,7 +76,7 @@ signals:
 
 private:
     // The model file for modelId, or empty with error set.
-    QString downloadedModelPath(const QString &modelId, const LocalRunsOn &runsOn, QString *error) const;
+    QString downloadedModelPath(const QString &modelId, QString *error) const;
     // Whether text for attemptId still reaches the caller.
     bool isLive(quint64 attemptId) const;
     void setLiveAttempt(quint64 attemptId, int idleUnloadMinutes = 0);

@@ -132,7 +132,7 @@ QVariantMap catalogEntry(const LocalModel &model, const LocalSetup &local, const
         {QStringLiteral("name"), model.name},
         {QStringLiteral("rating"), idOf(ratingIds, model.rating)},
         {QStringLiteral("bestFor"), model.bestFor},
-        {QStringLiteral("sizeBytes"), double(local.models().versionFor(model, local.runsOn()).sizeBytes)},
+        {QStringLiteral("sizeBytes"), double(model.sizeBytes)},
         {QStringLiteral("fit"), fitName(local.fit(model, settings.speech.local))},
         {QStringLiteral("werClear"), model.librispeechCleanWer},
         {QStringLiteral("werEveryday"), model.fleursEnglishWer},

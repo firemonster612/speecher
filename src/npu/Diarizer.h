@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Matrices.h"
+
 #include <immintrin.h>
 
 #include <algorithm>
@@ -15,7 +17,6 @@
 // attention first of all, runs on kThreads of the CPU.
 namespace speecher::npu {
 
-constexpr int kThreads = 3;
 constexpr int kWidth = 512;
 constexpr int kHeads = 8;
 constexpr int kHeadWidth = kWidth / kHeads;
