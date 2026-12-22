@@ -281,7 +281,8 @@ private slots:
         QQuickItem *lines = nullptr;
         QTRY_VERIFY((lines = findItem(main->contentItem(), QStringLiteral("transcriptLines"))));
         QTRY_VERIFY(lines->property("atYEnd").toBool() && lines->property("contentHeight").toReal() > lines->height() + 100);
-        QTRY_COMPARE(lines->height(), 320.0);
+        // The newest line is in view without scrolling the page.
+        QTRY_VERIFY(lines->height() >= 160 && lines->mapToScene({0, lines->height()}).y() <= main->height());
         QQuickItem *page = lines->parentItem();
         while (page && !page->inherits("QQuickFlickable")) {
             page = page->parentItem();
@@ -477,7 +478,7 @@ private slots:
         controller.recording()->stop();
         QTRY_VERIFY(!controller.recording()->isRecording());
 
-        // Whoever it named by itself is asked about once the meeting is over.
+        // Whoever it named by itself is no question, but their name still asks.
         const qint64 later = history.add(earlier);
         history.appendLine(later, {7000, QStringLiteral("Speaker 1"), QStringLiteral("Hello again."), 0, 6500});
         test::writeCall(folder.filePath(QStringLiteral("later.wav")), 7000, {{1, 0, 7000, 2800}});
@@ -487,14 +488,14 @@ private slots:
         qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"))
             ->goToRow(QStringLiteral("meetings"), QStringLiteral("meeting:%1").arg(later));
         QQuickItem *finished = findItem(main->contentItem(), QStringLiteral("meetingLanes"));
-        QQuickItem *ask = nullptr;
-        QTRY_VERIFY((ask = findItem(finished, QStringLiteral("nameSpeaker"))));
-        QCOMPARE(ask->property("text").toString(), QStringLiteral("Is this Tomas?"));
-        QMetaObject::invokeMethod(ask, "clicked");
+        QQuickItem *named = nullptr;
+        QTRY_VERIFY((named = findItem(finished, QStringLiteral("laneName"))) && named->property("text") == QStringLiteral("Tomas"));
+        QVERIFY(!findItem(finished, QStringLiteral("nameSpeaker")));
+        QMetaObject::invokeMethod(named, "activated");
         popover = finished->findChild<QObject *>(QStringLiteral("speakerPopover"));
         QTRY_VERIFY(popover->property("opened").toBool());
         QMetaObject::invokeMethod(findItem(popover->property("contentItem").value<QQuickItem *>(), QStringLiteral("guessYes")), "clicked");
-        QTRY_VERIFY(!findItem(finished, QStringLiteral("nameSpeaker")));
+        QTRY_VERIFY(!popover->property("visible").toBool());
         QVERIFY(controller.voices()->memory().people.value(QStringLiteral("Tomas")).last().learned);
 
         QMetaObject::invokeMethod(findItem(main->contentItem(), QStringLiteral("meetingSettings")), "clicked");

@@ -83,7 +83,8 @@ against 23.3%. A model that doesn't time its words hears one speaker's part
 at a time, as before. Parakeet v3 can also stop writing where the speaker
 changes. Someone who speaks for a second without a word written is heard
 again by themselves: 16 times in those 35 minutes, for 68 more words and
-23.4% wrong.
+23.4% wrong. With Cohere that is 12 times, and 21.9% wrong against 22.2%. It
+is heard again once, and only what lies in the stretch counts.
 
 **Voices tell more than eight people apart.** Nemotron has eight labels. Past
 them it gives someone new another person's label, scraps of several, or none.

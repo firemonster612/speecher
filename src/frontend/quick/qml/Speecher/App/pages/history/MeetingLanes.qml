@@ -8,8 +8,8 @@ import "../meetings/MeetingWords.js" as M
 
 // Who spoke when in a finished meeting: a lane for everyone, the microphone
 // first, over the whole of it, with where its audio is while that plays. A
-// press picks a time. Whoever has no name yet, or one the person hasn't said is
-// right, has a button that asks. Someone has none: they are no one person. Folded away where no line says when it was spoken.
+// press picks a time. Whoever has no name yet has a button that asks. Someone
+// has none: they are no one person. Folded away where no line says when it was spoken.
 Reveal {
     id: lanes
     objectName: "meetingLanes"
@@ -31,7 +31,7 @@ Reveal {
         return all.filter(s => s.speaker === "me").concat(all.filter(s => s.speaker !== "me"))
     }
     readonly property var guesses: Voices.guesses[entry.id] || ({})
-    readonly property var asked: speakers.map(s => s.speaker).filter(s => s !== "me" && (M.unnamed(s) || guesses[s]))
+    readonly property var asked: speakers.map(s => s.speaker).filter(s => s !== "me" && M.unnamed(s))
     readonly property real spokenMs: speakers.reduce((sum, s) => sum + s.ms, 0)
     readonly property bool playing: History.playing.id === entry.id
 

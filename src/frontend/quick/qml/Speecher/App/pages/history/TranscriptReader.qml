@@ -143,6 +143,7 @@ Column {
         model: reader.model
         T.ScrollBar.vertical: ScrollBar {}
         onCountChanged: if (reader.live && reader.following) Qt.callLater(positionViewAtEnd)
+        onHeightChanged: if (reader.live && reader.following) Qt.callLater(positionViewAtEnd)
         onMovementEnded: reader.following = atYEnd
         WheelScroll { onScrolled: reader.following = list.atYEnd }
         Button {

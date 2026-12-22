@@ -67,7 +67,7 @@ Section {
                     anchors.left: nameLabel.right
                     anchors.leftMargin: Theme.space3
                     width: Math.min(Theme.fieldWidth, place.x - x - Theme.space3)
-                    placeholderText: recorder.t.namePlaceholder
+                    placeholderText: recorder.call.name ? recorder.t.nameIt : recorder.t.namePlaceholder
                     anchors.verticalCenter: parent.verticalCenter
                     onAccepted: if (recorder.canRecord) recorder.record()
                 }

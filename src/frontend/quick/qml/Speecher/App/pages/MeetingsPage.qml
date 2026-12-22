@@ -52,6 +52,8 @@ Page {
     // The page showed the meeting that is being stopped.
     property bool _watched: false
 
+    // Where item is on the page; its y, so a binding follows it.
+    function _topOf(item, y) { return item.mapToItem(page.flickable.contentItem, 0, 0).y }
     function read(id, atMs) {
         inSettings = false
         readAt = atMs
@@ -145,7 +147,9 @@ Page {
                         model: lines
                         entryId: Recording.lastEntry
                         live: true
-                        maxHeight: 320
+                        // As much as the window shows without scrolling the page,
+                        // so the newest line is in view.
+                        maxHeight: Math.max(160, page.flickable.height - page._topOf(transcript, transcript.y) - 140)
                     }
                 }
             }
