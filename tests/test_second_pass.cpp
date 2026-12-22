@@ -172,6 +172,23 @@ private slots:
 
     // What someone on the call says while the microphone's owner talks stays
     // theirs, and "me" goes on only where the person said a voice there is them.
+    // Among several people, a word nobody could tell the voice of is someone's,
+    // not one more person's, and names nobody.
+    void aWordCanBeSomeones()
+    {
+        const QList<HeardPart> heard{{.startMs = 0, .endMs = 1000, .speaker = 1, .text = QStringLiteral("Hello.")},
+                                     {.startMs = 3000, .endMs = 4000, .speaker = 2, .text = QStringLiteral("Hi.")},
+                                     {.startMs = 6000, .endMs = 6100, .text = QStringLiteral("Mm.")},
+                                     {.startMs = 9000, .endMs = 9900, .speaker = 3, .text = QStringLiteral("Bye.")}};
+        QCOMPARE(secondPassLines({{4000, QStringLiteral("Priya"), QStringLiteral("hi"), 3000, 4000},
+                                  {9900, QStringLiteral("Someone"), QStringLiteral("bye"), 9000, 9900}},
+                                 heard),
+                 (QList<HistoryLine>{{1000, QStringLiteral("Speaker 1"), QStringLiteral("Hello."), 0, 1000},
+                                     {4000, QStringLiteral("Priya"), QStringLiteral("Hi."), 3000, 4000},
+                                     {6100, QStringLiteral("Someone"), QStringLiteral("Mm."), 6000, 6100},
+                                     {9900, QStringLiteral("Speaker 2"), QStringLiteral("Bye."), 9000, 9900}}));
+    }
+
     void talkingOverSomeoneIsNotBeingThem_data()
     {
         QTest::addColumn<QString>("live");

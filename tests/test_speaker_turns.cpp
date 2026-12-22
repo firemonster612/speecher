@@ -43,12 +43,8 @@ private slots:
             {{10000, 20000, kAda}});
 
         row("a lone yes and its pause", 10000, 11100, {{10000, 10300, kBen}}, {{10000, 11100, kBen}});
-        row("a click", 10000, 11000, {{10000, 10190, kAda}}, {{10000, 11000, kNobody}});
-        row("under a tenth of a long utterance", 10000, 20000, {{12000, 12900, kAda}}, {{10000, 20000, kNobody}});
-        row("a tenth of a long utterance", 10000, 20000, {{12000, 13000, kAda}}, {{10000, 20000, kAda}});
-        // Two voices at once are still only 150 ms of speech.
-        row("overlap is counted once", 10000, 11000, {{10000, 10150, kAda}, {10000, 10150, kBen}},
-            {{10000, 11000, kNobody}});
+        row("the end of a yes", 10000, 10400, {{10300, 10360, kBen}}, {{10000, 10400, kBen}});
+        row("one word in a long noise", 10000, 20000, {{12000, 12900, kAda}}, {{10000, 20000, kAda}});
 
         row("a change is cut mid-quiet", 10000, 20000, {{10000, 14000, kAda}, {14600, 19000, kBen}},
             {{10000, 14300, kAda}, {14300, 20000, kBen}});

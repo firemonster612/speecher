@@ -16,6 +16,8 @@ MenuPopup {
     property real entryId: 0
     property string speaker
     readonly property string guess: Voices.guesses[entryId]?.[speaker] ?? ""
+    // Someone is no one person, so only the line they said gets a name.
+    readonly property bool unsure: speaker === Words.someone
     // Everyone else in the meeting.
     property var others: []
     // Names said in the meeting, for someone without one.
@@ -27,7 +29,7 @@ MenuPopup {
         parent = at
         line = onLine || null
         askOf(who)
-        others = everyone.filter((name, i) => name !== who && everyone.indexOf(name) === i)
+        others = everyone.filter((name, i) => name !== who && name !== Words.someone && everyone.indexOf(name) === i)
         remember.checked = Voices.on
         open()
     }
@@ -41,6 +43,7 @@ MenuPopup {
         askOf(Voices.decline(entryId, speaker))
     }
     function give(name) {
+        if (unsure) return giveLine(name)
         close()
         if (!History.renameSpeaker(entryId, speaker, name, remember.checked)) Toaster.show(M.text.notNamed)
     }
@@ -114,9 +117,9 @@ MenuPopup {
                 onClicked: popover.give(field.text)
             }
         }
-        CheckBox { id: remember; objectName: "rememberVoice"; visible: Voices.on; text: M.text.rememberVoice }
+        CheckBox { id: remember; objectName: "rememberVoice"; visible: Voices.on && !popover.unsure; text: M.text.rememberVoice }
         Names { objectName: "namesSaid"; title: M.text.namesSaid; names: popover.said; onPicked: name => popover.give(name) }
-        Names { title: M.text.samePerson; names: popover.others; onPicked: name => popover.give(name) }
+        Names { title: M.text.samePerson; names: popover.unsure ? [] : popover.others; onPicked: name => popover.give(name) }
         Names {
             objectName: "lineSaidBy"
             title: M.text.onlyThisLine

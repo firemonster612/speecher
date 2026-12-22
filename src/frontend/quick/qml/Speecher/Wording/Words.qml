@@ -20,6 +20,8 @@ QtObject {
     // Who said a meeting's line, as people say it: a name, or one of the
     // sides nobody named.
     readonly property var sides: ({ me: "Me", them: "Them", room: "Everyone" })
+    // Whoever said a word that could be any of several people.
+    readonly property string someone: "Someone"
     // guess is who they sound like, not known for sure.
     function speaker(name, guess) { return guess && guess !== name ? guess + "?" : sides[name] || name }
     // "42%", from 0.42

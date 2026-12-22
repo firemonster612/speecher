@@ -7,11 +7,6 @@
 namespace speecher {
 namespace {
 
-// Less speech than this, or than a tenth of the utterance, says too little
-// about who spoke it. A lone "yes" lasts about 300 ms, and the pause that
-// ends its utterance another 800.
-constexpr qint64 kLeastSpeechMs = 200;
-constexpr qint64 kLeastSpeechShare = 10;
 // A shorter part is a "mhm" more often than a turn, and too little for a
 // speech model to hear well alone.
 constexpr qint64 kShortestPartMs = 500;
@@ -105,13 +100,6 @@ QList<SpokenPart> speakerParts(qint64 startMs, qint64 endMs, const QList<Speaker
         return {{startMs, endMs, std::nullopt}};
     }
     QList<Run> runs = speechRuns(startMs, endMs, turns, speech);
-    qint64 speechMs = 0;
-    for (const Run &run : std::as_const(runs)) {
-        speechMs += run.speechMs;
-    }
-    if (speechMs < std::max(kLeastSpeechMs, (endMs - startMs) / kLeastSpeechShare)) {
-        return {{startMs, endMs, std::nullopt}};
-    }
     while (runs.size() > 1) {
         const auto shortest = std::min_element(runs.cbegin(), runs.cend(), [](const Run &left, const Run &right) {
             return left.speechMs < right.speechMs;

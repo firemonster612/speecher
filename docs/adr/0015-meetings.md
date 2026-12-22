@@ -61,6 +61,15 @@ make sense for a conversation. Its level is its own, not the default that
 dictation follows. A person can pick another profile for meetings. Quick
 cleanup can't do this: it rewrites one person's sentence and knows no lines.
 
+**A short word is kept, and named when the model named it at all.** Measured on
+seven recorded AMI meetings of four people, 342 lines were said with nobody
+else around: 295 of the 297 the model heard for 0.2 s or more had the right
+name, and so did 17 of the 21 it heard for less, which had none before. The
+other 24 are `Someone`, not one more person, and a press on one names that
+line. Whoever spoke before had said only 20 of the 45 that had no name, so
+that is no guess to make. The model leans to one person in 13 of the 24, always
+the right one, but transcribe.cpp doesn't say so.
+
 **Voices tell more than eight people apart.** Nemotron has eight labels. Past
 them it gives someone new another person's label, scraps of several, or none.
 So what someone says between two pauses is also compared with the voices

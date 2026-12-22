@@ -4,6 +4,7 @@ import QtQuick.Templates as T
 import Speecher.Theme
 import Speecher.Controls
 import Speecher.Backend
+import Speecher.Wording
 import "HistoryWords.js" as W
 
 // A transcript's lines, a row each: for a Recording, when its text was
@@ -177,6 +178,7 @@ Column {
                 x: time.x + 84
                 y: Theme.space1
                 width: 96
+                enabled: !reader.live || line.entry.speaker !== Words.someone
                 speaker: line.entry.speaker
                 guess: Voices.guesses[reader.entryId]?.[speaker] ?? ""
                 onActivated: who.ask(speaker, line.entry.speaker, reader.everyone(), reader.live ? null : line.entry.of || line.entry)

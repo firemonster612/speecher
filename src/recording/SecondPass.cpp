@@ -133,6 +133,7 @@ QList<HistoryLine> secondPassLines(const QList<HistoryLine> &live, QList<HeardPa
     const QString room = recordingRoomSpeaker();
     const QString them = std::ranges::any_of(live, [&](const HistoryLine &line) { return line.speaker == room; })
         ? room : recordingSystemAudioSpeaker();
+    const QString unsure = recordingUnsureSpeaker();
     // Talking over someone doesn't make them me, so what the microphone heard
     // names nobody else; other lines of mine are a voice the person said is them.
     const auto saidIntoMicrophone = [&](const HistoryLine &line) {
@@ -144,7 +145,7 @@ QList<HistoryLine> secondPassLines(const QList<HistoryLine> &live, QList<HeardPa
     };
     QList<HistoryLine> naming;
     std::ranges::copy_if(live, std::back_inserter(naming), [&](const HistoryLine &line) {
-        return line.startMs >= 0 && line.speaker != them && !saidIntoMicrophone(line);
+        return line.startMs >= 0 && line.speaker != them && line.speaker != unsure && !saidIntoMicrophone(line);
     });
     // Whose lines cover the most of part, if they cover enough of it.
     const auto nameDuring = [&](const HeardPart &part) {
@@ -188,7 +189,8 @@ QList<HistoryLine> secondPassLines(const QList<HistoryLine> &live, QList<HeardPa
         if (part.text.isEmpty()) {
             continue;
         }
-        const QString name = !names.at(i).isEmpty() ? names.at(i) : part.speaker ? nameOf(*part.speaker) : them;
+        const QString name = !names.at(i).isEmpty() ? names.at(i) : part.speaker ? nameOf(*part.speaker)
+            : speakers.empty() ? them : unsure;
         HistoryLine *last = lastPart && lastPart->mine == part.mine ? &lines.last() : nullptr;
         lastPart = &part;
         if (last && last->speaker == name && part.startMs - last->endMs < kSameLineGapMs

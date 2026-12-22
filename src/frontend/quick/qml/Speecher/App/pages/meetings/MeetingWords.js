@@ -89,8 +89,8 @@ function savedUpTo(meeting) {
 }
 
 // Someone told apart, or the call as one, whom nobody has named.
-function unnamed(speaker) { return speaker in Wording.Words.sides || /^Speaker \d+$/.test(speaker) }
-function whoIs(speaker) { return unnamed(speaker) ? "Who is " + (speaker in Wording.Words.sides ? "this" : speaker) + "?" : speaker }
+function unnamed(speaker) { return speaker in Wording.Words.sides || speaker === Wording.Words.someone || /^Speaker \d+$/.test(speaker) }
+function whoIs(speaker) { return unnamed(speaker) ? "Who is " + (/^Speaker/.test(speaker) ? speaker : "this") + "?" : speaker }
 
 // The button that asks who somebody unnamed is.
 function nameThem(speaker) { return "Name " + (speaker in Wording.Words.sides ? "them" : speaker) }
