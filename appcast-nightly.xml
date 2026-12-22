@@ -1,11 +1,11 @@
 <?xml version='1.0' encoding='utf-8'?>
-<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>Speecher nightly updates</title><link>https://github.com/firemonster612/speecher/releases</link><description>Speecher nightly updates</description><item><title>0.3.1-nightly.20261221+g9d6a586f</title><pubDate>Mon, 21 Dec 2026 23:42:57 +0000</pubDate><sparkle:version>918</sparkle:version><sparkle:shortVersionString>0.3.1-nightly.20261221+g9d6a586f</sparkle:shortVersionString><description><![CDATA[<pre>Version: 0.3.1-nightly.20261221+g9d6a586f
-Build number: 918
-Commit: 9d6a586f3bdeee5d92aa8af13ed48ca33e1fb7f3
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel><title>Speecher nightly updates</title><link>https://github.com/firemonster612/speecher/releases</link><description>Speecher nightly updates</description><item><title>0.3.1-nightly.20261222+g5a8a873f</title><pubDate>Tue, 22 Dec 2026 00:25:59 +0000</pubDate><sparkle:version>921</sparkle:version><sparkle:shortVersionString>0.3.1-nightly.20261222+g5a8a873f</sparkle:shortVersionString><description><![CDATA[<pre>Version: 0.3.1-nightly.20261222+g5a8a873f
+Build number: 921
+Commit: 5a8a873f81d180c88995df23a13951f903a524f0
 
 This Nightly Build is untested. Use the Stable Release unless you want the latest master build.
 
 Windows installer: Speecher-Setup-x64.exe
 
 Update channels: https://github.com/firemonster612/speecher#installation--updates
-</pre>]]></description><enclosure url="https://github.com/firemonster612/speecher/releases/download/nightly/speecher-build918.dmg" length="165193448" type="application/x-apple-diskimage" sparkle:edSignature="lNhH685RUY9hGGY+dK5JBkVrUsBIhpo7uZTKStVsSmYk3s2YwK+lk6hYzR+re0TCmOIk/+36G48oI/MoyMhdAQ==" /></item></channel></rss>
+</pre>]]></description><enclosure url="https://github.com/firemonster612/speecher/releases/download/nightly/speecher-build921.dmg" length="165255685" type="application/x-apple-diskimage" sparkle:edSignature="Af4nQs+9leOkZD8tqoDRUGXx+y9szUVar5AKKlFBQHEiPIIDt2Vi1sjCqEBfW2UEu70wwD6xzWr0BK3ob3n8Cw==" /></item></channel></rss>
