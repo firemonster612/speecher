@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 #include <exception>
+#include <filesystem>
 #include <fstream>
 #include <memory>
 #include <mutex>
@@ -22,7 +23,7 @@ namespace {
 class Gguf {
 public:
     explicit Gguf(const std::string &path)
-        : m_file(path, std::ios::binary)
+        : m_file(std::filesystem::path(reinterpret_cast<const char8_t *>(path.c_str())), std::ios::binary)
         , m_gguf(gguf_init_from_file(path.c_str(), {.no_alloc = true, .ctx = &m_context}))
     {
         if (!m_gguf || !m_file) {

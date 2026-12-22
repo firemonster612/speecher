@@ -178,7 +178,7 @@ private:
     void add(const float *change)
     {
 #pragma omp simd
-        for (size_t i = 0; i < m_x.size(); ++i) m_x[i] += change[i];
+        for (int i = 0; i < int(m_x.size()); ++i) m_x[size_t(i)] += change[i];
     }
 
     // The angles of rotary positions up to rows.
@@ -212,6 +212,7 @@ private:
         constexpr int half = kHeadWidth / 2;
         constexpr int block = 64;
         rotateUpTo(rows);
+        const int blocks = (rows + block - 1) / block;
         const int padded = (rows + 15) / 16 * 16;
         const size_t each = size_t(kHeads) * size_t(rows) * kHeadWidth;
         m_query.resize(each);
@@ -238,11 +239,10 @@ private:
                     std::copy_n(q + 2 * kWidth, kHeadWidth, &m_value[(size_t(head) * rows + row) * kHeadWidth]);
                 }
             }
-#pragma omp for collapse(2) schedule(dynamic)
-            for (int head = 0; head < kHeads; ++head) {
-                for (int first = 0; first < rows; first += block) {
-                    attendRows(head, first, std::min(rows, first + block), rows, padded, out);
-                }
+#pragma omp for schedule(dynamic)
+            for (int part = 0; part < kHeads * blocks; ++part) {
+                const int first = part % blocks * block;
+                attendRows(part / blocks, first, std::min(rows, first + block), rows, padded, out);
             }
         }
     }

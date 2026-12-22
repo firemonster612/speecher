@@ -14,6 +14,11 @@
 #include <algorithm>
 #include <array>
 
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <cfgmgr32.h>
+#endif
+
 namespace speecher {
 namespace {
 
@@ -22,7 +27,11 @@ constexpr bool kBuiltWithNpu = true;
 #else
 constexpr bool kBuiltWithNpu = false;
 #endif
+#ifdef Q_OS_WIN
+const QString kModuleName = QStringLiteral("speecher-npu.dll");
+#else
 const QString kModuleName = QStringLiteral("libspeecher-npu.so");
+#endif
 
 // Beside the program in a build tree, else where the package installs it.
 QString installed(const QStringList &places)
@@ -43,6 +52,23 @@ QString matrixKernel()
     return installed({QStringLiteral("npu/matrix.xclbin"), QStringLiteral("../share/speecher/npu/matrix.xclbin")});
 }
 
+#ifdef Q_OS_WIN
+
+// AMD's XDNA 2 (Ryzen AI 300 and later), with its driver.
+bool hasRyzenAiNpu()
+{
+    constexpr ULONG present = CM_GETIDLIST_FILTER_ENUMERATOR | CM_GETIDLIST_FILTER_PRESENT;
+    ULONG length = 0;
+    if (CM_Get_Device_ID_List_SizeW(&length, L"PCI", present) != CR_SUCCESS) {
+        return false;
+    }
+    QString devices(qsizetype(length), QChar());
+    return CM_Get_Device_ID_ListW(L"PCI", reinterpret_cast<wchar_t *>(devices.data()), length, present) == CR_SUCCESS
+        && devices.contains(QStringLiteral("VEN_1022&DEV_17F0"), Qt::CaseInsensitive);
+}
+
+#else
+
 QByteArray fileText(const QString &path)
 {
     QFile file(path);
@@ -60,6 +86,8 @@ bool hasRyzenAiNpu()
             && node.isWritable();
     });
 }
+
+#endif
 
 struct Module {
     decltype(&speecher_npu_register) registerDevice = nullptr;
@@ -129,7 +157,7 @@ NpuDiarizer::~NpuDiarizer()
 bool NpuDiarizer::load(const QString &modelPath, QString *error)
 {
     std::array<char, 512> message{};
-    m_diarizer = module().openDiarizer(QFile::encodeName(modelPath).constData(),
+    m_diarizer = module().openDiarizer(modelPath.toUtf8().constData(),
                                        QFile::encodeName(matrixKernel()).constData(), message.data(), message.size());
     if (!m_diarizer) {
         *error = QStringLiteral("The NPU can't tell speakers apart: %1.").arg(QString::fromUtf8(message.data()));

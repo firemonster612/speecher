@@ -1,7 +1,7 @@
 # Local models on AMD Ryzen AI NPUs (XDNA 2): FastFlowLM's matrix program, on
-# AMD's HRX runtime, which needs nothing installed beside the kernel's own
-# driver. All MIT or Apache 2.0. Only the files used are fetched, as the whole
-# repository is 700 MB.
+# AMD's HRX runtime, which needs nothing installed beside the NPU's driver. All
+# MIT or Apache 2.0. Only the files used are fetched, as the whole repository is
+# 700 MB.
 include(FetchContent)
 
 set(flm_commit f44769b70eb0015ffda8d7da9d61c89c9c2ea253)
@@ -37,9 +37,16 @@ function(speecher_fetch_pinned url dir)
 endfunction()
 speecher_fetch_pinned("https://raw.githubusercontent.com/ROCm/FastFlowLM/${flm_commit}" "${flm_dir}" ${flm_files})
 
+if(WIN32)
+  set(hrx_package fastflow-sdk-windows-x86_64.zip)
+  set(hrx_sha256 be11440d94c70b2af133824fe45764ef10122297b8d1f9117d4ed6080ed901c8)
+else()
+  set(hrx_package fastflow-sdk-linux-x86_64.tar.zst)
+  set(hrx_sha256 fce3f98af6ac8cabea3bb1da712b8ede8507d48f5585124bbf5436a7aa7e2c80)
+endif()
 FetchContent_Declare(hrx
-  URL https://github.com/ROCm/FastFlow-SDK/releases/download/fastflow-sdk-v0.1.0.dev202611100004/fastflow-sdk-linux-x86_64.tar.zst
-  URL_HASH SHA256=fce3f98af6ac8cabea3bb1da712b8ede8507d48f5585124bbf5436a7aa7e2c80
+  URL https://github.com/ROCm/FastFlow-SDK/releases/download/fastflow-sdk-v0.1.0.dev202611100004/${hrx_package}
+  URL_HASH SHA256=${hrx_sha256}
   DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 FetchContent_MakeAvailable(hrx)
@@ -47,12 +54,23 @@ FetchContent_MakeAvailable(hrx)
 file(WRITE "${flm_dir}/include/libdrm/drm.h" "#include <drm/drm.h>\n")
 
 # Beside libtranscribe, in the build tree and once installed.
-set(npu_library "${CMAKE_BINARY_DIR}/libhrx.so.0")
-file(COPY_FILE "${hrx_SOURCE_DIR}/lib/libhrx.so.0.1.0" "${npu_library}" ONLY_IF_DIFFERENT)
+if(WIN32)
+  set(npu_library "${CMAKE_BINARY_DIR}/hrx.dll")
+  set(npu_link_library "${hrx_SOURCE_DIR}/lib/hrx.lib")
+  file(COPY_FILE "${hrx_SOURCE_DIR}/bin/hrx.dll" "${npu_library}" ONLY_IF_DIFFERENT)
+else()
+  set(npu_library "${CMAKE_BINARY_DIR}/libhrx.so.0")
+  set(npu_link_library "${npu_library}")
+  file(COPY_FILE "${hrx_SOURCE_DIR}/lib/libhrx.so.0.1.0" "${npu_library}" ONLY_IF_DIFFERENT)
+endif()
 file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/npu")
 file(COPY_FILE "${flm_dir}/src/xclbins/Cohere-Transcribe-2.0-Nano-NPU2/audio_gemm.xclbin" "${CMAKE_BINARY_DIR}/npu/matrix.xclbin"
   ONLY_IF_DIFFERENT)
 
+if(MSVC)
+  # With omp simd, on the OpenMP library that may be shipped, vcomp140.dll.
+  set(OpenMP_RUNTIME_MSVC experimental)
+endif()
 find_package(OpenMP REQUIRED COMPONENTS CXX)
 add_library(speecher-npu MODULE
   src/npu/AmdNpu.h src/npu/AmdNpuBackend.cpp src/npu/AmdNpuDiarizer.cpp src/npu/Bfp16.h src/npu/Diarizer.h
@@ -63,10 +81,16 @@ set_target_properties(speecher-npu PROPERTIES
   BUILD_RPATH "$ORIGIN" INSTALL_RPATH "$ORIGIN")
 target_compile_definitions(speecher-npu PRIVATE FLM_USE_HRX=1)
 # Every computer with this NPU has these, and only they load the module.
-target_compile_options(speecher-npu PRIVATE -mavx512f -mavx512bw -mavx512vl -mavx512dq -mavx512bf16 -mfma)
+if(MSVC)
+  target_compile_options(speecher-npu PRIVATE /arch:AVX512)
+  # FastFlowLM's name for it.
+  target_compile_definitions(speecher-npu PRIVATE __WINDOWS__ NOMINMAX)
+else()
+  target_compile_options(speecher-npu PRIVATE -mavx512f -mavx512bw -mavx512vl -mavx512dq -mavx512bf16 -mfma)
+endif()
 target_include_directories(speecher-npu SYSTEM PRIVATE
   "${flm_dir}/flm-dev-kit/FLM_DLL/include" "${flm_dir}/flm-dev-kit/FLM_Xclbin" "${flm_dir}/include" "${transcribe_SOURCE_DIR}/ggml/src" "${hrx_SOURCE_DIR}/include" "${hrx_SOURCE_DIR}/include/hrx")
-target_link_libraries(speecher-npu PRIVATE "${npu_library}" ggml ggml-base OpenMP::OpenMP_CXX)
+target_link_libraries(speecher-npu PRIVATE "${npu_link_library}" ggml ggml-base OpenMP::OpenMP_CXX)
 
 install(TARGETS speecher-npu LIBRARY DESTINATION "${SPEECHER_LOCAL_SPEECH_INSTALL_DIR}")
 install(PROGRAMS "${npu_library}" DESTINATION "${SPEECHER_LOCAL_SPEECH_INSTALL_DIR}")

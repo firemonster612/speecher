@@ -49,6 +49,11 @@ if (-not (Test-Path $Transcribe)) {
 }
 Copy-Item $Transcribe $AppDir
 Get-ChildItem $BuildDir -Filter "ggml*.dll" | Copy-Item -Destination $AppDir
+# Models on an AMD Ryzen AI NPU: the module, AMD's runtime and the NPU's program.
+foreach ($Npu in "speecher-npu.dll", "hrx.dll", "npu") {
+    Copy-Item (Join-Path $BuildDir $Npu) $AppDir -Recurse
+}
+Copy-Item (Join-Path $BuildDir "_deps\fastflowlm\THIRD_PARTY_NOTICES.txt") (Join-Path $AppDir "npu-licenses.txt")
 Copy-Item (Join-Path $BuildDir "transcribe.cpp-licenses.md") $AppDir
 Copy-Item (Join-Path $RootDir "THIRD_PARTY_NOTICES.md") $AppDir
 $QuickCleanupNotices = Join-Path $BuildDir "quick-cleanup-licenses.md"
@@ -85,6 +90,8 @@ if (-not $VcRuntime) {
     throw "Visual C++ runtime DLLs not found under VCToolsRedistDir '$env:VCToolsRedistDir'"
 }
 $VcRuntime | Copy-Item -Destination $AppDir
+# OpenMP, for speecher-npu.dll.
+Copy-Item (Join-Path $env:VCToolsRedistDir "x64\Microsoft.VC*.OpenMP\vcomp140.dll") $AppDir
 
 $QtBin = Split-Path $WinDeployQt
 $QtPlugins = Join-Path (Split-Path $QtBin) "plugins"
