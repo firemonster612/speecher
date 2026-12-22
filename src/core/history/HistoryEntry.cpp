@@ -135,6 +135,30 @@ RecordingEnd recordingEndFromJson(const QJsonObject &object)
     return end;
 }
 
+QJsonObject secondPassJson(const HistorySecondPass &pass)
+{
+    if (pass.state == HistorySecondPass::State::None) {
+        return {};
+    }
+    return {{QStringLiteral("state"), pass.state == HistorySecondPass::State::Waiting ? QStringLiteral("waiting")
+                                                                                      : QStringLiteral("failed")},
+            {QStringLiteral("problem"), pass.problem},
+            {QStringLiteral("onThisComputer"), pass.onThisComputer},
+            {QStringLiteral("deletesAudio"), pass.deletesAudio}};
+}
+
+HistorySecondPass secondPassFromJson(const QJsonObject &object)
+{
+    if (object.isEmpty()) {
+        return {};
+    }
+    return {object.value(QStringLiteral("state")) == QLatin1String("waiting") ? HistorySecondPass::State::Waiting
+                                                                              : HistorySecondPass::State::Failed,
+            object.value(QStringLiteral("problem")).toString(),
+            object.value(QStringLiteral("onThisComputer")).toBool(),
+            object.value(QStringLiteral("deletesAudio")).toBool()};
+}
+
 QStringList historySearchTerms(const QString &text)
 {
     // A quoted phrase, closed or running to the end, or a run of non-space.

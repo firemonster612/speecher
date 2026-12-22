@@ -1,0 +1,126 @@
+#include "app/SecondPasses.h"
+
+#include "core/SettingsStore.h"
+#include "core/history/HistoryStore.h"
+#include "dictation/DictationPlan.h"
+#include "dictation/DictationSession.h"
+#include "providers/LocalModelStore.h"
+#include "recording/RecordingSession.h"
+#include "recording/SecondPass.h"
+
+#include <QDebug>
+
+#include <algorithm>
+#include <utility>
+
+namespace speecher {
+
+// A pass is let go from inside its own signals.
+SecondPasses::SecondPasses(HistoryStore &history, SettingsStore &settings, ProviderRegistry &providers,
+                           LocalModelStore &localModels, DictationSession &dictation, RecordingSession &recording, QObject *parent)
+    : QObject(parent)
+    , m_history(history)
+    , m_settings(settings)
+    , m_providers(providers)
+    , m_localModels(localModels)
+    , m_dictation(dictation)
+    , m_recording(recording)
+    , m_pass(nullptr, [](SecondPass *pass) {
+        pass->disconnect();
+        pass->deleteLater();
+    })
+{
+    // Queued, as History says changed in the middle of a change.
+    connect(&history, &HistoryStore::changed, this, &SecondPasses::followHistory, Qt::QueuedConnection);
+    connect(&localModels, &LocalModelStore::downloadFinished, this, &SecondPasses::followHistory, Qt::QueuedConnection);
+    connect(&dictation, &DictationSession::stateChanged, this, &SecondPasses::giveWay);
+    connect(&recording, &RecordingSession::phaseChanged, this, &SecondPasses::giveWay);
+    QMetaObject::invokeMethod(this, &SecondPasses::followHistory, Qt::QueuedConnection);
+}
+
+SecondPasses::~SecondPasses() = default;
+
+qint64 SecondPasses::current() const
+{
+    return m_current;
+}
+
+double SecondPasses::progress() const
+{
+    return m_pass ? m_pass->progress() : 0;
+}
+
+void SecondPasses::followHistory()
+{
+    if (m_current) {
+        const std::optional<HistoryEntry> entry = m_history.entry(m_current);
+        if (entry && entry->secondPass == m_asked) {
+            return;
+        }
+        // Deleted, or the person keeps the words from the call.
+        m_current = 0;
+        m_pass.reset();
+        emit progressChanged();
+    }
+    if (const std::optional<HistoryEntry> next = m_history.entry(m_history.waitingSecondPass())) {
+        run(*next);
+    }
+}
+
+void SecondPasses::run(const HistoryEntry &entry)
+{
+    const AppSettings plan = planSecondPass(m_settings.dictationSnapshot(), entry.secondPass.onThisComputer);
+    if (plan.speech.services.order.value(0) == providerKey(ProviderId::Local)) {
+        const LocalModel *model = findLocalModel(localModelId(plan.speech));
+        if (model && !m_localModels.isDownloaded(*model)) {
+            return;
+        }
+    }
+    m_current = entry.id;
+    m_asked = entry.secondPass;
+    if (plan.speech.services.order.isEmpty()) {
+        end({});
+        return;
+    }
+    m_pass.reset(new SecondPass(m_history.audioFile(entry), plan, &m_providers));
+    connect(m_pass.get(), &SecondPass::progressChanged, this, &SecondPasses::progressChanged);
+    connect(m_pass.get(), &SecondPass::failed, this, [this](const QString &message) {
+        qWarning().noquote() << "second pass failed: " + message;
+        HistorySecondPass left = m_asked;
+        left.state = HistorySecondPass::State::Failed;
+        left.problem = message;
+        end(left);
+    });
+    connect(m_pass.get(), &SecondPass::finished, this, [this](const QList<HeardPart> &heard) {
+        const QList<HistoryLine> live = m_history.lines(m_current);
+        const bool nothingHeard = std::ranges::all_of(heard, &QString::isEmpty, &HeardPart::text);
+        // A file the person changed is theirs, so it stays as it is.
+        if (!nothingHeard && !m_history.replaceRecording(m_current, secondPassLines(live, heard))) {
+            qInfo() << "second pass left a transcript that was changed as it is";
+        }
+        end({});
+    });
+    giveWay();
+    m_pass->start();
+    emit progressChanged();
+}
+
+void SecondPasses::end(const HistorySecondPass &left)
+{
+    const qint64 id = std::exchange(m_current, 0);
+    m_pass.reset();
+    // Its change brings the next.
+    m_history.setSecondPass(id, left);
+    emit progressChanged();
+}
+
+void SecondPasses::giveWay()
+{
+    if (m_pass) {
+        const DictationState state = m_dictation.state();
+        m_pass->setWaiting((state != DictationState::Idle && state != DictationState::Error)
+                           || m_recording.phase() != RecordingSession::Phase::Off);
+    }
+}
+
+} // namespace speecher

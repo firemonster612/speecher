@@ -12,6 +12,7 @@
 #include "app/PasteAgain.h"
 #include "app/ProviderAvailability.h"
 #include "app/ScreenLearning.h"
+#include "app/SecondPasses.h"
 #include "app/ProviderSetup.h"
 #include "app/ShortcutGesture.h"
 #include "app/ShortcutSuspendingDelivery.h"
@@ -236,6 +237,8 @@ ApplicationController::ApplicationController(bool popupOnly,
         QDate::fromString(qEnvironmentVariable("SPEECHER_INSIGHTS_TODAY"), Qt::ISODate);
     m_historyKeeper = new HistoryKeeper(*m_history, *m_seenApps, *m_settings, *m_session, *m_fileTranscription,
                                         *m_recording, seeded, this);
+    m_secondPasses = new SecondPasses(*m_history, *m_settings, *m_providers, *m_localModels, *m_session,
+                                      *m_recording, this);
     connect(m_historyKeeper, &HistoryKeeper::lastRecordChanged, this, &ApplicationController::lastRecordChanged);
     connect(m_session, &DictationSession::stateChanged, this, [this] {
         if (m_session->state() == DictationState::Starting) {

@@ -88,6 +88,7 @@ set(SPEECHER_TEST_SUITES
   headless_transcribe
   subtitles
   recording_session
+  second_pass
   recording_files
   call_detector
   gpt_live

@@ -49,9 +49,9 @@ void ProviderRegistry::registerSpeakerTracker(SpeakerTrackerFactory factory)
     m_speakerTracker = std::move(factory);
 }
 
-SpeakerTracker *ProviderRegistry::createSpeakerTracker(const LocalRunsOn &runsOn, QObject *parent) const
+SpeakerTracker *ProviderRegistry::createSpeakerTracker(const LocalRunsOn &runsOn, SpeakerTracker::Mode mode, QObject *parent) const
 {
-    return m_speakerTracker ? m_speakerTracker(runsOn, parent) : nullptr;
+    return m_speakerTracker ? m_speakerTracker(runsOn, mode, parent) : nullptr;
 }
 
 QList<ProviderDescriptor> ProviderRegistry::speechProviders() const

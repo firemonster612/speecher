@@ -32,6 +32,8 @@ public:
     qint64 deliveredMs() const;
     // Whether someone else took over in the audio delivered since startMs.
     bool speakerChangedSince(qint64 startMs) const;
+    // Whether anyone spoke between, however quietly.
+    bool spokenBetween(qint64 startMs, qint64 endMs) const;
     // Who spoke most of what lies between, while anyone is known to have.
     std::optional<int> speakerBetween(qint64 startMs, qint64 endMs) const;
 

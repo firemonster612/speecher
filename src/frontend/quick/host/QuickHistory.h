@@ -74,6 +74,7 @@ class QuickHistory final : public QObject, public HostSingleton<QuickHistory> {
     // (a Recording's or a file's saved transcript is gone), sourceMissing (a
     // file's audio is gone), live (a Recording still running, which has no
     // finishedAt), ending (a finished Recording's, as recordingEndJson),
+    // secondPass (a finished Recording's, as secondPassJson),
     // lines (a Recording's lines that match the search, at most three: {
     // atMs, speaker, text }) }.
     Q_PROPERTY(speecher::HistoryResults *results READ resultsModel CONSTANT)
@@ -91,6 +92,9 @@ class QuickHistory final : public QObject, public HostSingleton<QuickHistory> {
     Q_PROPERTY(QVariantList profiles READ profiles NOTIFY changed)
     // { id, positionMs, durationMs } of the entry playing, or empty.
     Q_PROPERTY(QVariantMap playing READ playing NOTIFY playingChanged)
+    // { id, progress (0 to 1) } of the Recording whose second pass runs, id 0
+    // for none.
+    Q_PROPERTY(QVariantMap secondPass READ secondPass NOTIFY secondPassChanged)
 
 public:
     explicit QuickHistory(ApplicationController *controller, QObject *parent = nullptr);
@@ -114,6 +118,7 @@ public:
     QStringList apps() const { return m_apps; }
     QVariantList profiles() const { return m_profiles; }
     QVariantMap playing() const;
+    QVariantMap secondPass() const;
 
     // The next page of the query's entries.
     Q_INVOKABLE void fetchMore();
@@ -143,6 +148,11 @@ public:
     // Gives a Recording's lines by from, running or finished, to name, who may
     // have lines already: the two are then one. False when its file refused it.
     Q_INVOKABLE bool renameSpeaker(qint64 id, const QString &from, const QString &name);
+    // Ends a Recording's second pass, waiting, running or failed, with the
+    // words from the call; or tries a failed one again, with the model set for
+    // it or the one this computer would use.
+    Q_INVOKABLE void keepWords(qint64 id);
+    Q_INVOKABLE void goOverAgain(qint64 id, bool onThisComputer);
     // The path of an entry's transcript file on the clipboard, for a script or
     // an agent to read, while a Recording runs too.
     Q_INVOKABLE void copyPath(qint64 id) const;
@@ -190,6 +200,7 @@ signals:
     void searchingChanged();
     void changed();
     void playingChanged();
+    void secondPassChanged();
     void refined(qint64 id, const QString &text);
     void refineFailed(qint64 id, const QString &message);
 

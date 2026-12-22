@@ -16,6 +16,14 @@ class SpeakerTracker : public QObject {
     Q_OBJECT
 
 public:
+    enum class Mode {
+        // For a call as it runs: turns settle about a second behind it.
+        Live,
+        // For a call that has ended: a little more accurate, and it gives way
+        // to any dictation or recording.
+        Background,
+    };
+
     using QObject::QObject;
 
     // The next audio, 16 kHz mono signed 16-bit PCM.

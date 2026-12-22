@@ -95,6 +95,14 @@ public:
     // two are then one. A finished one's file follows, unless it was changed
     // into something other than lines. False when the file refused it.
     bool renameSpeaker(qint64 id, const QString &from, const QString &to);
+    // Where a finished Recording's second pass is. One that ends, None, takes
+    // audio kept only for it along; an edit to the file ends it.
+    bool setSecondPass(qint64 id, const HistorySecondPass &pass);
+    // The oldest Recording whose second pass waits, 0 for none.
+    qint64 waitingSecondPass() const;
+    // Gives a finished Recording other lines, here and in its file, unless the
+    // person changed the file. False when they did, or the file refused it.
+    bool replaceRecording(qint64 id, const QList<HistoryLine> &lines);
 
     // Deletes an entry and its lines at once, leaving its files, for a
     // Recording, whose transcript and audio the person chooses to keep or not.
@@ -147,6 +155,8 @@ private:
     // Sets a Recording's lines to lines, and its text and word count to
     // theirs. Inside the caller's transaction; false when a write failed.
     bool replaceLines(qint64 id, const QList<HistoryLine> &lines);
+    // Keeps its file's last change as in step with the lines.
+    bool keepFileTime(qint64 id, const QVariant &time);
     // addAll, and with a source importAll's mark.
     bool addAllMarking(const QList<HistoryEntry> &entries, const QString &source);
 

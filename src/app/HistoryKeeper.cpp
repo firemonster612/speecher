@@ -98,8 +98,19 @@ void HistoryKeeper::keepRecordings()
         }
     });
     connect(&m_recording, &RecordingSession::stopped, this, [this](const RecordingStatus &status) {
-        m_history.finishRecording(m_recordingEntry, QDateTime::currentDateTime(), status.durationMs,
-                                  recordingEnd(status), status.audioPath);
+        // Audio the person doesn't keep is only there for the second pass, and
+        // is no loss to them.
+        const bool keepsAudio = m_settings.dictationSnapshot().recording.keepAudio;
+        RecordingEnd end = recordingEnd(status);
+        if (!keepsAudio) {
+            end.audioError.clear();
+        }
+        m_history.finishRecording(m_recordingEntry, QDateTime::currentDateTime(), status.durationMs, end,
+                                  status.audioPath);
+        if (!status.audioPath.isEmpty()) {
+            m_history.setSecondPass(m_recordingEntry,
+                                    {.state = HistorySecondPass::State::Waiting, .deletesAudio = !keepsAudio});
+        }
     });
 }
 

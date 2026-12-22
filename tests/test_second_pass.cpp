@@ -1,0 +1,271 @@
+#include "common/fake_platform.h"
+#include "common/test_suites.h"
+#include "common/transcription_fixtures.h"
+
+#include "app/ApplicationController.h"
+#include "core/SettingsStore.h"
+#include "core/history/HistoryStore.h"
+#include "providers/ProviderRegistry.h"
+#include "recording/SecondPass.h"
+
+#include <QSignalSpy>
+#include <QTemporaryDir>
+
+using namespace speecher;
+using namespace speecher::test;
+
+namespace {
+
+const QString kCodex = QStringLiteral("codex");
+
+// Both sides of a call as its audio file has them: speech at level for each
+// stretch, in milliseconds, and silence between.
+struct Said {
+    int side;
+    int startMs;
+    int endMs;
+    qint16 level = 8000;
+};
+void writeCall(const QString &path, int ms, const QList<Said> &said)
+{
+    QByteArray frames(qsizetype(ms) * 16 * 4, '\0');
+    auto *samples = reinterpret_cast<qint16 *>(frames.data());
+    for (const Said &part : said) {
+        for (qsizetype frame = part.startMs * 16; frame < part.endMs * 16; ++frame) {
+            samples[frame * 2 + part.side] = part.level;
+        }
+    }
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(wavBytes(frames, 16000, 2));
+}
+
+HistoryLine line(const QString &speaker, const QString &text, qint64 startMs, qint64 endMs)
+{
+    return {endMs + 400, speaker, text, startMs, endMs};
+}
+
+// A provider that answers each stretch with how loud it was and how long.
+void registerListener(ProviderRegistry &registry, QPointer<FakeSpeechTranscriber> *made = nullptr)
+{
+    registry.registerSpeechProvider({kCodex, QStringLiteral("Codex")}, [made](QObject *parent) {
+        auto *codex = new FakeSpeechTranscriber(parent);
+        codex->providerId = kCodex;
+        codex->streamsFinals = true;
+        codex->onStartAttempt = [codex] {
+            codex->audioChunks.clear();
+            codex->emitConnected();
+        };
+        codex->onFinishInput = [codex] {
+            const QByteArray heard = codex->audioChunks.join();
+            const auto *samples = reinterpret_cast<const qint16 *>(heard.constData());
+            codex->emitFinalText(QStringLiteral("%1 for %2 ms")
+                                     .arg(*std::max_element(samples, samples + heard.size() / 2) / 1000)
+                                     .arg(heard.size() / 32 / 100 * 100));
+        };
+        if (made) {
+            *made = codex;
+        }
+        return codex;
+    });
+}
+
+AppSettings listeningWith(const QString &service)
+{
+    AppSettings settings;
+    settings.speech.services.order = {service};
+    return settings;
+}
+
+} // namespace
+
+class SecondPassTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init()
+    {
+        SettingsStore settings;
+        settings.raw().clear();
+    }
+
+    // A pause ends an utterance, and speech with none is cut where it is
+    // quietest rather than in a word.
+    void speechIsCutAtItsPauses()
+    {
+        const auto tone = [](int ms, qint16 level) {
+            QByteArray pcm;
+            for (int i = 0; i < ms * 16; ++i) {
+                pcm.append(reinterpret_cast<const char *>(&level), 2);
+            }
+            return pcm;
+        };
+        UtteranceCutter cutter(5);
+        cutter.add(tone(600, 0) + tone(1200, 8000) + tone(300, 0) + tone(900, 8000) + tone(1500, 0));
+        cutter.add(tone(18000, 8000) + tone(300, 3000) + tone(12000, 8000));
+        const QList<HeardPart> found = cutter.utterances();
+        QCOMPARE(found.size(), 3);
+        QCOMPARE(found.at(0).startMs, 600);
+        QCOMPARE(found.at(0).endMs, 3000);
+        QCOMPARE(found.at(1).startMs, 4500);
+        QVERIFY2(qAbs(found.at(1).endMs - 22500) <= 30, qPrintable(QString::number(found.at(1).endMs)));
+        QCOMPARE(found.at(2).startMs, found.at(1).endMs);
+        QCOMPARE(found.at(2).endMs, 34800);
+
+        // Someone too quiet to count as voice is heard where the tracker is
+        // sure of them.
+        UtteranceCutter quiet(5);
+        quiet.add(tone(3000, 300));
+        QVERIFY(quiet.utterances().isEmpty());
+        const QList<HeardPart> quietly = quiet.utterances({{600, 1200, 1}});
+        QCOMPARE(quietly.size(), 1);
+        QCOMPARE(quietly.first().startMs, 600);
+        QCOMPARE(quietly.first().endMs, 1200);
+    }
+
+    // Names, given or not, stay with whoever spoke then. Someone the call
+    // missed, or never told apart, gets a number nobody has; a line that says
+    // what happened stays where it was.
+    void namesOutliveTheWords()
+    {
+        const QList<HistoryLine> live{
+            line(QStringLiteral("me"), QStringLiteral("hollow"), 0, 1000),
+            line(QStringLiteral("Priya"), QStringLiteral("uses a coat"), 1000, 4000),
+            {5000, QStringLiteral("me"), QStringLiteral("(dictating)")},
+            line(QStringLiteral("Speaker 1"), QStringLiteral("yes"), 6000, 7000),
+        };
+        const QList<HeardPart> heard{
+            {.mine = true, .startMs = 0, .endMs = 1000, .text = QStringLiteral("Hello.")},
+            {.startMs = 900, .endMs = 4100, .speaker = 1, .text = QStringLiteral("Uses a code.")},
+            {.startMs = 6000, .endMs = 7000, .speaker = 2, .text = QStringLiteral("Yes.")},
+            {.startMs = 8000, .endMs = 9000, .speaker = 1, .text = QStringLiteral("Good.")},
+            {.startMs = 9000, .endMs = 9500, .speaker = 3, .text = QStringLiteral("Bye.")},
+            {.startMs = 9600, .endMs = 9900, .speaker = 3},
+        };
+        QStringList lines;
+        for (const HistoryLine &said : secondPassLines(live, heard)) {
+            lines << said.speaker + QStringLiteral(": ") + said.text;
+        }
+        QCOMPARE(lines, QStringList({QStringLiteral("me: Hello."), QStringLiteral("Priya: Uses a code."),
+                                     QStringLiteral("me: (dictating)"), QStringLiteral("Speaker 1: Yes."),
+                                     QStringLiteral("Priya: Good."), QStringLiteral("Speaker 2: Bye.")}));
+        // The call as one, told apart only now.
+        QCOMPARE(secondPassLines({line(QStringLiteral("them"), QStringLiteral("yes"), 6000, 7000)}, heard).at(2).speaker,
+                 QStringLiteral("Speaker 2"));
+    }
+
+    // The audio file goes to the model a stretch at a time, each from the side
+    // it was said on and cut where the speaker changes.
+    void eachStretchIsHeardOnItsOwn()
+    {
+        const QTemporaryDir folder;
+        const QString path = folder.filePath(QStringLiteral("call.wav"));
+        writeCall(path, 9000, {{0, 1000, 2000}, {1, 3000, 5000, 12000}, {1, 5000, 7000, 16000}});
+        ProviderRegistry registry;
+        registerListener(registry);
+        registry.registerSpeakerTracker([](const LocalRunsOn &, SpeakerTracker::Mode mode, QObject *parent) {
+            auto *tracker = new FakeSpeakerTracker(parent);
+            tracker->turns = {{3000, 5000, 1}, {5000, 7000, 2}};
+            return mode == SpeakerTracker::Mode::Background ? tracker : nullptr;
+        });
+        SecondPass pass(path, listeningWith(kCodex), &registry);
+        QSignalSpy finished(&pass, &SecondPass::finished);
+        QSignalSpy failed(&pass, &SecondPass::failed);
+        pass.start();
+        QTRY_VERIFY_WITH_TIMEOUT(finished.count() + failed.count() > 0, 10000);
+        QCOMPARE(failed.count(), 0);
+        const auto heard = finished.first().first().value<QList<HeardPart>>();
+        QCOMPARE(heard.size(), 3);
+        QVERIFY(heard.at(0).mine);
+        // Its 300 ms of quiet on either side goes with it.
+        QCOMPARE(heard.at(0).text, QStringLiteral("8 for 1600 ms"));
+        QCOMPARE(heard.at(1).speaker, 1);
+        QVERIFY2(heard.at(1).text.endsWith(QStringLiteral("for 2600 ms")), qPrintable(heard.at(1).text));
+        QCOMPARE(heard.at(2).speaker, 2);
+        QCOMPARE(heard.at(2).text, QStringLiteral("16 for 2600 ms"));
+        QCOMPARE(pass.progress(), 1.0);
+    }
+
+    // A finished meeting that waits is gone over: its file and History get the
+    // new words under the names given, and audio kept only for this goes. A
+    // failure leaves everything until Try again, and a file the person changed
+    // is left alone.
+    void aFinishedMeetingIsGoneOver_data()
+    {
+        QTest::addColumn<bool>("failsFirst");
+        QTest::addColumn<bool>("edited");
+        QTest::newRow("done") << false << false;
+        QTest::newRow("tried again") << true << false;
+        QTest::newRow("edited") << false << true;
+    }
+    void aFinishedMeetingIsGoneOver()
+    {
+        QFETCH(bool, failsFirst);
+        QFETCH(bool, edited);
+        const QTemporaryDir folder;
+        const QString audio = folder.filePath(QStringLiteral("call.wav"));
+        const QString path = folder.filePath(QStringLiteral("call.md"));
+        writeCall(audio, 4000, {{1, 1000, 2000}});
+        ApplicationController controller(true, std::make_shared<FakePlatformComposition>(platformComposition()));
+        controller.settings()->edit([](AppSettings &draft) {
+            draft.recording.second = ServiceChoice{kCodex};
+            return true;
+        });
+        QPointer<FakeSpeechTranscriber> codex;
+        registerListener(*controller.providerRegistry(), &codex);
+        controller.providerRegistry()->registerSpeakerTracker({});
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        const QString before = QStringLiteral("[00:00:02] Priya: uses a coat");
+        file.write(before.toUtf8() + '\n');
+        file.close();
+        HistoryStore &history = *controller.history();
+        HistoryEntry entry;
+        entry.kind = HistoryKind::Recording;
+        entry.startedAt = QDateTime::currentDateTime();
+        entry.transcriptPath = path;
+        entry.kept = HistoryKeep::Text;
+        const qint64 id = history.add(entry);
+        history.appendLine(id, line(QStringLiteral("Priya"), QStringLiteral("uses a coat"), 1000, 2000));
+        QVERIFY(history.finishRecording(id, QDateTime::currentDateTime(), 4000, {}, audio));
+        if (edited) {
+            QTest::qWait(20);
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Append));
+            file.write("[00:00:03] Priya: and a hat\n");
+            file.close();
+        }
+        if (failsFirst) {
+            controller.providerRegistry()->registerSpeechProvider({kCodex, QStringLiteral("Codex")}, [](QObject *parent) {
+                auto *down = new FakeSpeechTranscriber(parent);
+                down->prepareFailure = ProviderFailure{ProviderFailureKind::Unavailable, QStringLiteral("It is down.")};
+                return down;
+            });
+        }
+        QVERIFY(history.setSecondPass(id, {.state = HistorySecondPass::State::Waiting, .deletesAudio = true}));
+        if (failsFirst) {
+            QTRY_COMPARE_WITH_TIMEOUT(history.entry(id)->secondPass.state, HistorySecondPass::State::Failed, 10000);
+            QVERIFY2(history.entry(id)->secondPass.problem.contains(QStringLiteral("It is down.")),
+                     qPrintable(history.entry(id)->secondPass.problem));
+            QCOMPARE(readFile(path), before);
+            QVERIFY(QFile::exists(audio));
+            registerListener(*controller.providerRegistry(), &codex);
+            QVERIFY(history.setSecondPass(id, {.state = HistorySecondPass::State::Waiting, .deletesAudio = true}));
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(history.entry(id)->secondPass.state, HistorySecondPass::State::None, 10000);
+        QVERIFY(!QFile::exists(audio));
+        QCOMPARE(history.entry(id)->audioPath, QString());
+        if (edited) {
+            QCOMPARE(readFile(path), before + QStringLiteral("\n[00:00:03] Priya: and a hat"));
+        } else {
+            QCOMPARE(readFile(path), QStringLiteral("[00:00:02] Priya: 8 for 1600 ms"));
+            QCOMPARE(history.lines(id).first().speaker, QStringLiteral("Priya"));
+            QVERIFY(history.syncRecordingFile(id));
+            QCOMPARE(history.lines(id).first().startMs, 990);
+        }
+        history.remove(id);
+    }
+};
+
+SPEECHER_TEST_SUITE(second_pass, SecondPassTests)
+
+#include "test_second_pass.moc"

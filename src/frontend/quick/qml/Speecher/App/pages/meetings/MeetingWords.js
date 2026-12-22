@@ -21,6 +21,9 @@ var text = {
     theirName: "Their name",
     samePerson: "Same person as",
     notNamed: "Couldn't change the name in the transcript file.",
+    keepWords: "Keep this one",
+    useThisComputer: "Use this computer",
+    tryAgain: "Try again",
     recording: "Recording",
     openSpeech: "Open Models",
     openMicrophone: "Open Audio",
@@ -54,6 +57,11 @@ var streamStates = {
     reconnecting: "Reconnecting…",
     stopped: "Stopped"
 }
+
+// Where the second pass over a finished meeting is.
+function passRuns(model) { return "Going over the call again with " + model + ". You can read and copy it now. Fixed words replace these when it's done." }
+function passNeeds(model, size) { return model + " goes over this call once it's downloaded, " + size + "." }
+function passFailed(model, problem) { return model + " couldn't go over this call: " + problem.replace(/\.$/, "") + ". The transcript from the call is still here." }
 
 // "me" and "them" as people say them.
 var speakers = { me: "Me", them: "Them" }

@@ -26,16 +26,18 @@ Page {
     readonly property bool running: Recording.state !== "off"
     // The meetings the search finds, a day each, read again as History changes.
     readonly property int listed: 200
-    readonly property var days: {
-        void _changes
+    readonly property var days: _days(search.text, _changes)
+    // Taken as an argument, as the compiler drops a read that goes unused, and
+    // the binding would no longer follow it.
+    property int _changes: 0
+    function _days(text, changes) {
         const days = []
-        for (const entry of History.recent("recording", listed, search.text)) {
+        for (const entry of History.recent("recording", listed, text)) {
             if (!days.length || days[days.length - 1].id !== entry.day) days.push({ id: entry.day, entries: [] })
             days[days.length - 1].entries.push(entry)
         }
         return days
     }
-    property int _changes: 0
     Connections { target: History; function onChanged() { ++page._changes } }
     // The meeting open in the reader, 0 for none, and the line it opened at.
     property real readingId: 0

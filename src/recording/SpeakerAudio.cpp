@@ -103,6 +103,13 @@ bool SpeakerAudio::speakerChangedSince(qint64 startMs) const
     return parts.size() > 1 && parts.first().endMs <= deliveredMs();
 }
 
+bool SpeakerAudio::spokenBetween(qint64 startMs, qint64 endMs) const
+{
+    return std::ranges::any_of(m_turns, [&](const SpeakerTurn &turn) {
+        return turn.startMs < endMs && turn.endMs > startMs;
+    });
+}
+
 std::optional<int> SpeakerAudio::speakerBetween(qint64 startMs, qint64 endMs) const
 {
     const QList<SpokenPart> parts = partsBetween(startMs, std::min(endMs, m_settledMs));

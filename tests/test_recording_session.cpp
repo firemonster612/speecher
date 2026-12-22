@@ -822,7 +822,7 @@ private slots:
     {
         registerStreamingCodex();
         QPointer<FakeSpeakerTracker> tracker;
-        m_registry->registerSpeakerTracker([&](const LocalRunsOn &, QObject *parent) {
+        m_registry->registerSpeakerTracker([&](const LocalRunsOn &, SpeakerTracker::Mode, QObject *parent) {
             return tracker = new FakeSpeakerTracker(parent);
         });
         SettingsStore settings;
@@ -872,7 +872,7 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(stopped.count(), 1, 5000);
         QCOMPARE(recordedLines(path), QStringList({QStringLiteral("Priya Raman: Who has the release?"),
                                                    QStringLiteral("Tomas: I do.")}));
-        QCOMPARE(byteCount(them->audioChunks) / 32, 4000);
+        QCOMPARE(msAtEnds, (QList<qsizetype>{2000, 4000}));
         // Each line knows when it was spoken, however late its text came.
         const auto first = lines.at(0).first().value<HistoryLine>();
         const auto second = lines.at(1).first().value<HistoryLine>();
@@ -888,7 +888,7 @@ private slots:
     {
         registerStreamingCodex();
         QPointer<FakeSpeakerTracker> tracker;
-        m_registry->registerSpeakerTracker([&](const LocalRunsOn &, QObject *parent) {
+        m_registry->registerSpeakerTracker([&](const LocalRunsOn &, SpeakerTracker::Mode, QObject *parent) {
             return tracker = new FakeSpeakerTracker(parent);
         });
         SettingsStore settings;
@@ -916,6 +916,12 @@ private slots:
         hear(20, 0);
         tracker->settle({{0, 3000, 1}});
         QTRY_COMPARE_WITH_TIMEOUT(msAtEnds, QList<qsizetype>{3800}, 5000);
+        // Someone too quiet to count as voice is heard, as the tracker is sure
+        // of them.
+        hear(10, 100);
+        hear(20, 0);
+        tracker->settle({{0, 3000, 1}, {5000, 6000, 2}});
+        QTRY_COMPARE_WITH_TIMEOUT(msAtEnds, (QList<qsizetype>{3800, 6800}), 5000);
     }
 
     // Without what tells speakers apart, the call is written as "them" and all
@@ -924,7 +930,7 @@ private slots:
     {
         registerStreamingCodex();
         QPointer<FakeSpeakerTracker> tracker;
-        m_registry->registerSpeakerTracker([&](const LocalRunsOn &, QObject *parent) {
+        m_registry->registerSpeakerTracker([&](const LocalRunsOn &, SpeakerTracker::Mode, QObject *parent) {
             return tracker = new FakeSpeakerTracker(parent);
         });
         SettingsStore settings;

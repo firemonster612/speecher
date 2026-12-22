@@ -60,6 +60,23 @@ struct RecordingEnd {
     bool operator==(const RecordingEnd &other) const = default;
 };
 
+// The second pass over a finished Recording, which replaces its words.
+struct HistorySecondPass {
+    // None: there is nothing to do, or it is done. Failed: the words from the
+    // call stay until the person tries again.
+    enum class State { None, Waiting, Failed };
+
+    State state = State::None;
+    // Why it failed.
+    QString problem{};
+    // It runs on this computer, whatever the settings say.
+    bool onThisComputer = false;
+    // The audio was only recorded for it, and goes once it is over.
+    bool deletesAudio = false;
+
+    bool operator==(const HistorySecondPass &other) const = default;
+};
+
 struct HistoryEntry {
     qint64 id = 0;
     HistoryKind kind = HistoryKind::Dictation;
@@ -84,6 +101,7 @@ struct HistoryEntry {
     HistoryKeep kept = HistoryKeep::Stats;
     // A finished Recording's end.
     RecordingEnd end;
+    HistorySecondPass secondPass;
 };
 
 // One page of History, newest first. Every field narrows; together they AND.
@@ -152,6 +170,10 @@ std::optional<HistoryOutcome> historyOutcomeFromName(const QString &name);
 // [{ speaker, atMs, problem }], audioError }, a count left out at 0.
 QJsonObject recordingEndJson(const RecordingEnd &end);
 RecordingEnd recordingEndFromJson(const QJsonObject &object);
+// The same for a HistorySecondPass: { state (waiting, failed), problem,
+// onThisComputer, deletesAudio }, empty for None.
+QJsonObject secondPassJson(const HistorySecondPass &pass);
+HistorySecondPass secondPassFromJson(const QJsonObject &object);
 
 // The parts of a search a match needs, each folded to lower case: the quoted
 // phrases as written, then the other words.

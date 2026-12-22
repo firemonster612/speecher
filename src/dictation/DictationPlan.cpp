@@ -185,19 +185,44 @@ std::optional<ServiceChoice> secondPassChoice(const AppSettings &settings)
     return model.isEmpty() ? std::nullopt : std::optional(ServiceChoice{providerKey(ProviderId::Local), model});
 }
 
-AppSettings planRecording(const AppSettings &saved, const QStringList &addedVocabulary,
-                          const StreamsFinalText &streamsFinalText)
+namespace {
+
+// What a Recording's words are written with by choice alone.
+AppSettings recordingPlan(const AppSettings &saved, const QStringList &addedVocabulary, const ServiceChoice &choice)
 {
     RunOverrides run;
     run.writingProfile = recordingWritingProfile(saved);
     run.addedVocabulary = addedVocabulary;
     AppSettings settings = planDictation(saved, Target{}, run).settings;
-    const ServiceChoice choice = recordingChoice(saved);
     ServiceOrder services = saved.speech.services;
     services.choice(choice.service) = mergedServiceChoice(services.choice(choice.service), choice);
     services.order = {choice.service};
     settings.speech.services = services;
-    if (!isChainProviderId(ProviderRole::Speech, choice.service)
+    if (!isChainProviderId(ProviderRole::Speech, choice.service)) {
+        settings.speech.services.order.clear();
+    }
+    return settings;
+}
+
+} // namespace
+
+AppSettings planSecondPass(const AppSettings &saved, bool onThisComputer)
+{
+    AppSettings local = saved;
+    if (onThisComputer) {
+        local.recording.secondPass = true;
+        local.recording.second.reset();
+    }
+    const std::optional<ServiceChoice> choice = secondPassChoice(local);
+    return recordingPlan(saved, {}, choice.value_or(ServiceChoice{}));
+}
+
+AppSettings planRecording(const AppSettings &saved, const QStringList &addedVocabulary,
+                          const StreamsFinalText &streamsFinalText)
+{
+    const ServiceChoice choice = recordingChoice(saved);
+    AppSettings settings = recordingPlan(saved, addedVocabulary, choice);
+    if (settings.speech.services.order.isEmpty()
         || !streamsFinalText(choice.service, chainSpeechSettings(settings.speech, choice.service))) {
         settings.speech.services.order.clear();
     }

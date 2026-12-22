@@ -140,16 +140,9 @@ bool HistoryStore::syncRecordingFile(qint64 id)
     if (now.isNull() || stored == now) {
         return true;
     }
-    const auto keepChangedAt = [this, id, &now] {
-        QSqlQuery update(QSqlDatabase::database(m_connection));
-        update.prepare(QStringLiteral("UPDATE entries SET transcript_mtime = ? WHERE id = ?"));
-        update.addBindValue(now);
-        update.addBindValue(id);
-        return update.exec();
-    };
     // Finished before the store kept it: in step as far as anyone knows.
     if (stored.isNull()) {
-        return keepChangedAt();
+        return keepFileTime(id, now);
     }
     const std::optional<QList<HistoryLine>> read = transcriptLines(path);
     if (!read) {
@@ -157,10 +150,12 @@ bool HistoryStore::syncRecordingFile(qint64 id)
     }
     QSqlDatabase db = QSqlDatabase::database(m_connection);
     db.transaction();
-    if (!replaceLines(id, *read) || !keepChangedAt() || !db.commit()) {
+    if (!replaceLines(id, *read) || !keepFileTime(id, now) || !db.commit()) {
         db.rollback();
         return false;
     }
+    // The words are the person's now, for good.
+    setSecondPass(id, {});
     emit changed();
     return true;
 }
@@ -307,10 +302,91 @@ bool HistoryStore::renameSpeaker(qint64 id, const QString &from, const QString &
     }
     // The file, just changed, is in step with them; a running one's is kept
     // once it finishes.
-    update.prepare(QStringLiteral("UPDATE entries SET transcript_mtime = ? WHERE id = ? AND finished_at IS NOT NULL"));
-    update.addBindValue(changedAt(found->transcriptPath));
+    if (found->stats.finishedAt.isValid()) {
+        keepFileTime(id, changedAt(found->transcriptPath));
+    }
+    emit changed();
+    return true;
+}
+
+bool HistoryStore::keepFileTime(qint64 id, const QVariant &time)
+{
+    QSqlQuery update(QSqlDatabase::database(m_connection));
+    update.prepare(QStringLiteral("UPDATE entries SET transcript_mtime = ? WHERE id = ?"));
+    update.addBindValue(time);
     update.addBindValue(id);
-    update.exec();
+    return update.exec();
+}
+
+bool HistoryStore::setSecondPass(qint64 id, const HistorySecondPass &pass)
+{
+    const std::optional<HistoryEntry> found = entry(id);
+    if (!found || found->secondPass == pass) {
+        return false;
+    }
+    const bool audioGoes = pass.state == HistorySecondPass::State::None && found->secondPass.deletesAudio
+        && deleteFile(audioFile(*found));
+    QSqlQuery update(QSqlDatabase::database(m_connection));
+    update.prepare(QStringLiteral("UPDATE entries SET second_pass = ?, audio_path = ?, kept = ? WHERE id = ?"));
+    const QJsonObject json = secondPassJson(pass);
+    for (const QVariant &value :
+         QVariantList{nonEmpty(json.isEmpty() ? QString()
+                                              : QString::fromUtf8(QJsonDocument(json).toJson(QJsonDocument::Compact))),
+                      nonEmpty(audioGoes ? QString() : found->audioPath),
+                      historyKeepName(audioGoes ? HistoryKeep::Text : found->kept), id}) {
+        update.addBindValue(value);
+    }
+    if (!m_index || !update.exec()) {
+        return false;
+    }
+    emit changed();
+    return true;
+}
+
+qint64 HistoryStore::waitingSecondPass() const
+{
+    QSqlQuery select(QSqlDatabase::database(m_connection));
+    if (m_index
+        && select.exec(QStringLiteral("SELECT id, second_pass FROM entries WHERE second_pass IS NOT NULL AND ")
+                       + historysql::visible + QStringLiteral(" ORDER BY id"))) {
+        while (select.next()) {
+            if (secondPassFromJson(QJsonDocument::fromJson(select.value(1).toString().toUtf8()).object()).state
+                == HistorySecondPass::State::Waiting) {
+                return select.value(0).toLongLong();
+            }
+        }
+    }
+    return 0;
+}
+
+bool HistoryStore::replaceRecording(qint64 id, const QList<HistoryLine> &lines)
+{
+    const std::optional<HistoryEntry> found = entry(id);
+    QSqlQuery stored(QSqlDatabase::database(m_connection));
+    stored.prepare(QStringLiteral("SELECT transcript_mtime FROM entries WHERE id = ? AND finished_at IS NOT NULL"));
+    stored.addBindValue(id);
+    if (!found || !stored.exec() || !stored.next()) {
+        return false;
+    }
+    const QString path = found->transcriptPath;
+    if (QFile::exists(path)) {
+        QSaveFile file(path);
+        if (stored.value(0) != changedAt(path) || !file.open(QIODevice::WriteOnly)) {
+            return false;
+        }
+        for (const HistoryLine &line : lines) {
+            file.write(transcriptLineText(line).toUtf8() + '\n');
+        }
+        if (!file.commit()) {
+            return false;
+        }
+    }
+    QSqlDatabase db = QSqlDatabase::database(m_connection);
+    db.transaction();
+    if (!replaceLines(id, lines) || !keepFileTime(id, changedAt(path)) || !db.commit()) {
+        db.rollback();
+        return false;
+    }
     emit changed();
     return true;
 }

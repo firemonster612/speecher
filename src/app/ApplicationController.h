@@ -31,6 +31,7 @@ class CallDetector;
 class GlobalShortcuts;
 class ShortcutGesture;
 class HistoryKeeper;
+class SecondPasses;
 class HistoryStore;
 class PasteAgain;
 class SeenApps;
@@ -98,6 +99,7 @@ public:
     void toggleRecording();
     // Notices calls; null where this platform can't.
     CallDetector *calls() const;
+    SecondPasses *secondPasses() const { return m_secondPasses; }
     // The running or last recording's History Entry, 0 for none.
     qint64 recordingHistoryId() const;
     // Whether the setup assistant still has to run before dictation, recording
@@ -282,6 +284,7 @@ private:
     UpdateController *m_updates = nullptr;
     HistoryStore *m_history = nullptr;
     HistoryKeeper *m_historyKeeper = nullptr;
+    SecondPasses *m_secondPasses = nullptr;
     SeenApps *m_seenApps = nullptr;
     QString m_lastTranscript;
     QDate m_insightsToday;

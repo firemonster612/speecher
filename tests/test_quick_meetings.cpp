@@ -97,11 +97,30 @@ private slots:
                           QMetaObject::invokeMethod(name, "editingFinished");
                           QTRY_COMPARE(controller.history()->entry(meeting)->title, QStringLiteral("Renamed sync"));
                           QCOMPARE(controller.history()->entry(meeting)->transcriptPath, path);
+                          // The reader and the list behind it follow History.
+                          const auto title = [](const QVariant &entry) { return entry.toMap().value(QStringLiteral("title")).toString(); };
+                          QTRY_COMPARE(title(reader->property("entry")), QStringLiteral("Renamed sync"));
+                          const QVariantMap day = page->property("days").toList().first().toMap();
+                          QCOMPARE(title(day.value(QStringLiteral("entries")).toList().first()), QStringLiteral("Renamed sync"));
                           // Its path goes to whoever reads the file, an agent say.
                           QMetaObject::invokeMethod(qmlEngine(main)->singletonInstance<QObject *>(
                                                         QStringLiteral("Speecher.Backend"), QStringLiteral("History")),
                                                     "copyPath", Q_ARG(qint64, meeting));
                           QCOMPARE(QGuiApplication::clipboard()->text(), QDir::toNativeSeparators(path));
+                      }});
+        steps.append({QStringLiteral("a second pass that failed"), [&controller, main, &newest] {
+                          const qint64 meeting = newest(HistoryKind::Recording);
+                          controller.history()->setSecondPass(
+                              meeting, {.state = HistorySecondPass::State::Failed, .problem = QStringLiteral("it is offline.")});
+                          QQuickItem *page = findItem(main->contentItem(), QStringLiteral("meetingsPage"));
+                          QQuickItem *card = nullptr;
+                          QTRY_VERIFY((card = findItem(findItem(page, QStringLiteral("meetingReader")), QStringLiteral("secondPass"))));
+                          QTRY_VERIFY(card->property("open").toBool());
+                          if (!speecher::test::captureDir().isEmpty()) {
+                              return;
+                          }
+                          QMetaObject::invokeMethod(findItem(card, QStringLiteral("keepWords")), "clicked");
+                          QTRY_VERIFY(!card->property("open").toBool());
                       }});
         steps.append({QStringLiteral("meeting settings"), [navigation, main] {
                           QQuickItem *page = findItem(main->contentItem(), QStringLiteral("meetingsPage"));
@@ -141,7 +160,7 @@ private slots:
                 codex->onStartAttempt = [codex] { codex->emitConnected(); };
                 return codex;
             });
-        controller.providerRegistry()->registerSpeakerTracker([&](const LocalRunsOn &, QObject *parent) {
+        controller.providerRegistry()->registerSpeakerTracker([&](const LocalRunsOn &, SpeakerTracker::Mode, QObject *parent) {
             return tracker = new test::FakeSpeakerTracker(parent);
         });
         TrayIcon tray(&controller);

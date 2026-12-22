@@ -1,0 +1,70 @@
+import QtQuick
+import Speecher.Theme
+import Speecher.Controls
+import Speecher.Backend
+import Speecher.Wording
+import Speecher.App
+import "../meetings/MeetingWords.js" as M
+
+// Where a meeting's second pass is: waiting for its model, running, or failed.
+// The words from the call can be read, copied and kept meanwhile.
+Reveal {
+    id: card
+
+    property real entryId: 0
+    // { state, problem } as an entry has it.
+    property var pass: ({})
+
+    readonly property string model: MeetingModels.nameOf(MeetingModels.after)
+    readonly property string missing: MeetingModels.missing(MeetingModels.after)
+    readonly property var downloading: Models.downloads[missing]
+    readonly property bool failed: pass.state === "failed"
+    readonly property bool needsModel: !failed && missing !== ""
+
+    objectName: "secondPass"
+    open: !!pass.state
+
+    Column {
+        width: card.width
+        Notice {
+            width: parent.width
+            inset: Theme.rowInset
+            tone: card.failed || (card.needsModel && card.downloading === undefined) ? "warning" : "info"
+            text: card.failed ? M.passFailed(card.model, card.pass.problem)
+                : !card.needsModel ? M.passRuns(card.model)
+                : card.downloading !== undefined ? MeetingModels.t.gettingModel(card.model, Words.percent(card.downloading))
+                : M.passNeeds(card.model, MeetingModels.sizeOf(card.missing))
+            Button {
+                objectName: "keepWords"
+                text: M.text.keepWords
+                size: "small"
+                onClicked: History.keepWords(card.entryId)
+            }
+            Button {
+                visible: card.failed && MeetingModels.sentTo(MeetingModels.after) !== ""
+                text: M.text.useThisComputer
+                size: "small"
+                onClicked: History.goOverAgain(card.entryId, true)
+            }
+            Button {
+                visible: card.failed || (card.needsModel && card.downloading === undefined)
+                text: card.failed ? M.text.tryAgain : MeetingModels.t.download
+                variant: "primary"
+                size: "small"
+                onClicked: card.failed ? History.goOverAgain(card.entryId, false) : Models.download(card.missing)
+            }
+        }
+        Item {
+            visible: !card.failed && !card.needsModel
+            width: parent.width
+            implicitHeight: bar.implicitHeight + Theme.space3
+            ProgressBar {
+                id: bar
+                x: Theme.rowInset
+                width: parent.width - 2 * Theme.rowInset
+                indeterminate: value === 0
+                value: History.secondPass.id === card.entryId ? History.secondPass.progress : 0
+            }
+        }
+    }
+}

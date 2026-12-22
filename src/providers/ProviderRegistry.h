@@ -2,6 +2,7 @@
 
 #include "core/AppSettings.h"
 #include "core/ProviderChain.h"
+#include "providers/SpeakerTracker.h"
 #include "providers/SpeechTranscriber.h"
 #include "providers/TranscriptRefiner.h"
 
@@ -11,8 +12,6 @@
 #include <functional>
 
 namespace speecher {
-
-class SpeakerTracker;
 
 // A provider as the registry offers it. What the UI says about one is the
 // UI's wording.
@@ -34,7 +33,7 @@ public:
     using RefinementFactory = std::function<TranscriptRefiner *(QObject *)>;
 
     // Null while its model isn't downloaded.
-    using SpeakerTrackerFactory = std::function<SpeakerTracker *(const LocalRunsOn &runsOn, QObject *parent)>;
+    using SpeakerTrackerFactory = std::function<SpeakerTracker *(const LocalRunsOn &runsOn, SpeakerTracker::Mode mode, QObject *parent)>;
 
     explicit ProviderRegistry(QObject *parent = nullptr);
 
@@ -70,7 +69,7 @@ public:
     SpeechTranscriber *createSpeechProvider(const QString &id, QObject *parent);
     TranscriptRefiner *createRefinementProvider(const QString &id, QObject *parent);
     // For a call as it runs; null where this computer can't.
-    SpeakerTracker *createSpeakerTracker(const LocalRunsOn &runsOn, QObject *parent) const;
+    SpeakerTracker *createSpeakerTracker(const LocalRunsOn &runsOn, SpeakerTracker::Mode mode, QObject *parent) const;
 
 private:
     struct SpeechEntry {

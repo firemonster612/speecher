@@ -80,5 +80,9 @@ std::optional<ServiceChoice> secondPassChoice(const AppSettings &settings);
 // order is empty where it can't stream final text, and the recording can't run.
 AppSettings planRecording(const AppSettings &settings, const QStringList &addedVocabulary,
                           const StreamsFinalText &streamsFinalText);
+// The same for the pass that goes over it, with secondPassChoice() or, for one
+// kept onThisComputer, the Local Model it would be. The order is empty where
+// there is none.
+AppSettings planSecondPass(const AppSettings &settings, bool onThisComputer);
 
 } // namespace speecher

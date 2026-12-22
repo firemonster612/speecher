@@ -6,6 +6,7 @@ set(SPEECHER_APP_SOURCES
   src/app/NetworkReachability.cpp
   src/app/GlobalShortcuts.cpp
   src/app/HistoryKeeper.cpp
+  src/app/SecondPasses.cpp
   src/app/PasteAgain.cpp
   src/app/RefineAgain.cpp
   src/app/FocusedFrames.cpp
@@ -43,6 +44,8 @@ set(SPEECHER_APP_SOURCES
   src/recording/RecordingStatus.cpp
   src/recording/RecordingStream.cpp
   src/recording/RecordingTranscript.cpp
+  src/recording/SecondPass.cpp
+  src/recording/StereoFile.cpp
   src/recording/SpeakerAudio.cpp
   src/transcribe/FileTranscriptionSession.cpp
   src/transcribe/Subtitles.cpp

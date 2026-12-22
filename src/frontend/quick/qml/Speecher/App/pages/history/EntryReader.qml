@@ -40,7 +40,12 @@ Column {
     property bool spoken: false
     // Read again as History changes, so a recording that finishes while
     // open shows all of it.
-    readonly property var entry: { void History.kept; return entryId > 0 ? History.entry(entryId) : ({}) }
+    readonly property var entry: _entry(entryId, _changes)
+    // Taken as an argument, as the compiler drops a read that goes unused, and
+    // the binding would no longer follow it.
+    property int _changes: 0
+    function _entry(id, changes) { return id > 0 ? History.entry(id) : ({}) }
+    Connections { target: History; function onChanged() { ++root._changes } }
     readonly property bool recording: entry.kind === "recording"
     readonly property bool playing: entryId > 0 && History.playing.id === entryId
     readonly property var notes: recording ? T.endingNotes(entry.ending) : []
@@ -230,6 +235,10 @@ Column {
                 onAction: root.remove(true)
                 Button { text: T.text.removeOnly; size: "small"; onClicked: root.remove(false) }
             }
+        }
+        SecondPassCard {
+            entryId: root.entryId
+            pass: root.entry.secondPass || {}
         }
         InlineConfirm {
             open: root.askDelete

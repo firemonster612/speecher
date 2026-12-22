@@ -1,6 +1,7 @@
 #include "frontend/quick/host/QuickHistory.h"
 
 #include "app/ApplicationController.h"
+#include "app/SecondPasses.h"
 #include "core/InsightsSummary.h"
 #include "core/SettingsStore.h"
 #include "core/history/HistoryStore.h"
@@ -220,6 +221,7 @@ QuickHistory::QuickHistory(ApplicationController *controller, QObject *parent)
             refresh();
         }
     });
+    connect(controller->secondPasses(), &SecondPasses::progressChanged, this, &QuickHistory::secondPassChanged);
     m_results.reset(search(pageSize));
     readKept();
 }
@@ -357,6 +359,7 @@ QVariantMap QuickHistory::resultOf(const HistoryHit &hit, const QList<WritingPro
         {QStringLiteral("sourceMissing"), entry.kind == HistoryKind::File && !QFile::exists(entry.sourcePath)},
         {QStringLiteral("live"), recording && !entry.stats.finishedAt.isValid()},
         {QStringLiteral("ending"), recording ? recordingEndJson(entry.end).toVariantMap() : QVariantMap()},
+        {QStringLiteral("secondPass"), secondPassJson(entry.secondPass).toVariantMap()},
         {QStringLiteral("lines"), lines},
     };
 }
@@ -443,6 +446,27 @@ void QuickHistory::rename(qint64 id, const QString &title)
     const QString name = title.trimmed();
     if (m_controller->history()->setTitle(id, name) && id == m_controller->recordingHistoryId()) {
         m_controller->recording()->setTitle(name);
+    }
+}
+
+QVariantMap QuickHistory::secondPass() const
+{
+    const SecondPasses *passes = m_controller->secondPasses();
+    return {{QStringLiteral("id"), passes->current()}, {QStringLiteral("progress"), passes->progress()}};
+}
+
+void QuickHistory::keepWords(qint64 id)
+{
+    m_controller->history()->setSecondPass(id, {});
+}
+
+void QuickHistory::goOverAgain(qint64 id, bool onThisComputer)
+{
+    const std::optional<HistoryEntry> found = m_controller->history()->entry(id);
+    if (found) {
+        m_controller->history()->setSecondPass(id, {.state = HistorySecondPass::State::Waiting,
+                                                    .onThisComputer = onThisComputer,
+                                                    .deletesAudio = found->secondPass.deletesAudio});
     }
 }
 

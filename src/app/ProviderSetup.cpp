@@ -65,12 +65,12 @@ void registerProviders(ProviderRegistry &registry, SecretStore *secrets, [[maybe
         [localModels, worker](QObject *parent) {
             return new LocalSpeechTranscriber(*localModels, worker, parent);
         });
-    registry.registerSpeakerTracker([localModels, worker](const LocalRunsOn &runsOn, QObject *parent) -> SpeakerTracker * {
+    registry.registerSpeakerTracker([localModels, worker](const LocalRunsOn &runsOn, SpeakerTracker::Mode mode,
+                                                           QObject *parent) -> SpeakerTracker * {
         if (!localModels || !localModels->isDownloaded(diarizationModel())) {
             return nullptr;
         }
-        return new LocalSpeakerTracker(worker, localModels->modelPath(diarizationModel()), runsOn,
-                                       LocalSpeakerTracker::Mode::Live, parent);
+        return new LocalSpeakerTracker(worker, localModels->modelPath(diarizationModel()), runsOn, mode, parent);
     });
 #endif
     registry.registerRefinementProvider(

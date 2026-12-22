@@ -255,13 +255,14 @@ void RecordingSession::start(const RecordingRequest &request, StartDone done)
     m_them.connecting = m_systemAudio != nullptr;
     m_voiceThreshold = settings.audio.vadThresholdPercent;
     m_silence.setInterval(settings.recording.autoStopMinutes * s_autoStopMinuteMs);
-    m_audio = settings.recording.keepAudio ? new RecordingAudio(m_transcript.path(), this) : nullptr;
+    m_audio = settings.recording.keepAudio || secondPassChoice(settings) ? new RecordingAudio(m_transcript.path(), this)
+                                                                         : nullptr;
     setPhase(Phase::Starting);
     m_startDone = std::move(done);
     m_clock.start();
     startStream(m_me, m_microphone, m_microphone, streamSettings);
     if (m_systemAudio) {
-        SpeakerTracker *tracker = m_providers->createSpeakerTracker(settings.speech.local.runsOn, this);
+        SpeakerTracker *tracker = m_providers->createSpeakerTracker(settings.speech.local.runsOn, SpeakerTracker::Mode::Live, this);
         m_speakers = tracker ? new SpeakerAudio(m_systemAudio, tracker, this) : nullptr;
         if (m_speakers) {
             connect(m_speakers, &SpeakerAudio::turnsChanged, this, &RecordingSession::speakersChanged);
@@ -488,7 +489,9 @@ void RecordingSession::trackUtterance(Stream &stream, const QByteArray &pcm)
     const bool toldApart = &stream == &m_them && m_speakers;
     const qint64 chunkStartMs = stream.heardBytes * 1000 / kSpeechBytesPerSecond;
     stream.heardBytes += pcm.size();
-    if (isVoiced(rmsForPcm16(pcm), m_voiceThreshold)) {
+    // The tracker knows a quiet voice from noise.
+    if (isVoiced(rmsForPcm16(pcm), m_voiceThreshold)
+        || (toldApart && m_speakers->spokenBetween(chunkStartMs, chunkStartMs + pcm.size() * 1000 / kSpeechBytesPerSecond))) {
         if (m_silence.isActive()) {
             m_silence.start();
         }

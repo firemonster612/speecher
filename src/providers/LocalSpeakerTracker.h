@@ -16,14 +16,6 @@ class LocalSpeakerTracker final : public SpeakerTracker {
     Q_OBJECT
 
 public:
-    enum class Mode {
-        // For a call as it runs: turns settle about a second behind it.
-        Live,
-        // For a call that has ended: a little more accurate, and it gives way
-        // to any dictation or recording.
-        Background,
-    };
-
     // modelPath is diarizationModel()'s file.
     LocalSpeakerTracker(std::shared_ptr<LocalSpeechWorker> worker, const QString &modelPath, const LocalRunsOn &runsOn,
                         Mode mode, QObject *parent = nullptr);
