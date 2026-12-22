@@ -294,6 +294,12 @@ inline QString localRunsOnId(const LocalRunsOn &runsOn)
                                      : runsOn.backend + QLatin1Char(':') + runsOn.deviceId;
 }
 
+// localRunsOnId's reverse.
+inline LocalRunsOn localRunsOnFromId(const QString &id)
+{
+    return {id.section(QLatin1Char(':'), 0, 0), id.section(QLatin1Char(':'), 1)};
+}
+
 // A Speed Test result's key: the model, and where it ran.
 inline QString localSpeedTestKey(const QString &modelId, const LocalRunsOn &runsOn)
 {
@@ -545,6 +551,12 @@ struct RecordingSettings {
     std::optional<ServiceChoice> first;
     std::optional<ServiceChoice> second;
     bool secondPass = true;
+    // Where each of a meeting's jobs on this computer runs: the words during
+    // the call, the pass after it, and telling people apart. Unset: where
+    // Local Models run (LocalSpeechSettings::runsOn).
+    std::optional<LocalRunsOn> firstRunsOn;
+    std::optional<LocalRunsOn> secondRunsOn;
+    std::optional<LocalRunsOn> speakersRunsOn;
     // The Writing Profile whose vocabulary a Recording takes; empty: Other
     // apps' profile.
     QString writingProfile;

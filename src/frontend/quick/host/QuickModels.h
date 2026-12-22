@@ -84,6 +84,9 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
     Q_PROPERTY(QVariantMap computer READ computer NOTIFY changed)
     // [{id, label, available}]: Automatic, the CPU and the backends a card
     // here reaches, and a saved one no card reaches, as unavailable.
+    // Where a meeting's job can run, { id, label, available }: the CPU, and each
+    // graphics card with each backend that reaches it.
+    Q_PROPERTY(QVariantList runPlaces READ runPlaces NOTIFY changed)
     Q_PROPERTY(QVariantList accelerationOptions READ accelerationOptions NOTIFY changed)
     // [{id, label}] the chosen acceleration can run on; label is empty for a
     // saved card that has gone away.
@@ -170,6 +173,7 @@ public:
     QString spokenLanguageProblem() const { return m_spokenLanguageProblem; }
     bool hardwareKnown() const { return m_hardwareKnown; }
     QVariantMap computer() const { return m_computer; }
+    QVariantList runPlaces() const { return m_runPlaces; }
     QVariantList accelerationOptions() const { return m_accelerationOptions; }
     QVariantList graphicsCards() const { return m_graphicsCards; }
     QString runningOn() const { return m_runningOn; }
@@ -261,6 +265,7 @@ private:
     QString m_spokenLanguageProblem;
     bool m_hardwareKnown = false;
     QVariantMap m_computer;
+    QVariantList m_runPlaces;
     QVariantList m_accelerationOptions;
     QVariantList m_graphicsCards;
     QString m_runningOn;

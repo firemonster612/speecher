@@ -188,7 +188,8 @@ std::optional<ServiceChoice> secondPassChoice(const AppSettings &settings)
 namespace {
 
 // What a Recording's words are written with by choice alone.
-AppSettings recordingPlan(const AppSettings &saved, const QStringList &addedVocabulary, const ServiceChoice &choice)
+AppSettings recordingPlan(const AppSettings &saved, const QStringList &addedVocabulary, const ServiceChoice &choice,
+                          const std::optional<LocalRunsOn> &runsOn)
 {
     RunOverrides run;
     run.writingProfile = recordingWritingProfile(saved);
@@ -198,6 +199,8 @@ AppSettings recordingPlan(const AppSettings &saved, const QStringList &addedVoca
     services.choice(choice.service) = mergedServiceChoice(services.choice(choice.service), choice);
     services.order = {choice.service};
     settings.speech.services = services;
+    settings.recording.speakersRunsOn = saved.recording.speakersRunsOn.value_or(saved.speech.local.runsOn);
+    settings.speech.local.runsOn = runsOn.value_or(saved.speech.local.runsOn);
     settings.speech.detectAmongItsOwn = true;
     settings.speech = withEnglishForAutomatic(settings.speech);
     if (!isChainProviderId(ProviderRole::Speech, choice.service)) {
@@ -216,14 +219,14 @@ AppSettings planSecondPass(const AppSettings &saved, bool onThisComputer)
         local.recording.second.reset();
     }
     const std::optional<ServiceChoice> choice = secondPassChoice(local);
-    return recordingPlan(saved, {}, choice.value_or(ServiceChoice{}));
+    return recordingPlan(saved, {}, choice.value_or(ServiceChoice{}), saved.recording.secondRunsOn);
 }
 
 AppSettings planRecording(const AppSettings &saved, const QStringList &addedVocabulary,
                           const StreamsFinalText &streamsFinalText)
 {
     const ServiceChoice choice = recordingChoice(saved);
-    AppSettings settings = recordingPlan(saved, addedVocabulary, choice);
+    AppSettings settings = recordingPlan(saved, addedVocabulary, choice, saved.recording.firstRunsOn);
     if (settings.speech.services.order.isEmpty()
         || !streamsFinalText(choice.service, chainSpeechSettings(settings.speech, choice.service))) {
         settings.speech.services.order.clear();

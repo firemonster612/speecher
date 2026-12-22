@@ -550,6 +550,17 @@ private slots:
         settings.recording.first = ServiceChoice{QStringLiteral("local"), QStringLiteral("parakeet")};
         QCOMPARE(listensFor(planRecording(settings, {}, anyService)), QStringLiteral("parakeet en"));
 
+        // Each job runs where it was put, or where Local Models do.
+        const LocalRunsOn gpu{QStringLiteral("vulkan"), QStringLiteral("0000:01:00.0")};
+        const LocalRunsOn cpu{QStringLiteral("cpu")};
+        settings.speech.local.runsOn = gpu;
+        settings.recording.firstRunsOn = cpu;
+        QCOMPARE(planRecording(settings, {}, anyService).speech.local.runsOn, cpu);
+        QCOMPARE(planRecording(settings, {}, anyService).recording.speakersRunsOn, gpu);
+        QCOMPARE(planSecondPass(settings, false).speech.local.runsOn, gpu);
+        settings.recording.speakersRunsOn = cpu;
+        QCOMPARE(planSecondPass(settings, false).recording.speakersRunsOn, cpu);
+
         // Each half is chosen on its own, and the second can be off.
         settings.recording.first = ServiceChoice{QStringLiteral("codex")};
         meeting = planRecording(settings, {}, anyService);

@@ -207,7 +207,8 @@ void SecondPass::openFile(std::function<void(const QByteArray &mine, const QByte
 
 void SecondPass::trackSpeakers()
 {
-    m_tracker = m_providers->createSpeakerTracker(m_settings.speech.local.runsOn, SpeakerTracker::Mode::Background, this);
+    m_tracker = m_providers->createSpeakerTracker(m_settings.recording.speakersRunsOn.value_or(m_settings.speech.local.runsOn),
+                                                  SpeakerTracker::Mode::Background, this);
     if (!m_tracker) {
         return;
     }

@@ -288,7 +288,9 @@ void RecordingSession::start(const RecordingRequest &request, StartDone done)
     m_clock.start();
     AudioInput *shared = m_room ? static_cast<AudioInput *>(m_microphone) : m_systemAudio;
     SpeakerTracker *tracker =
-        shared ? m_providers->createSpeakerTracker(settings.speech.local.runsOn, SpeakerTracker::Mode::Live, this) : nullptr;
+        shared ? m_providers->createSpeakerTracker(settings.recording.speakersRunsOn.value_or(settings.speech.local.runsOn),
+                                                   SpeakerTracker::Mode::Live, this)
+               : nullptr;
     m_speakers = tracker ? new SpeakerAudio(shared, tracker, this) : nullptr;
     if (m_speakers) {
         connect(m_speakers, &SpeakerAudio::turnsChanged, this, &RecordingSession::speakersChanged);

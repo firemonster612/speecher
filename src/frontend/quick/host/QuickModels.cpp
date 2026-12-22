@@ -369,6 +369,12 @@ void QuickModels::refresh()
                                                                                          QVariantList())));
     }
 
+    QVariantList runPlaces;
+    for (const LocalRunPlace &place : localRunPlaces(facts.localGpus, settings.recording)) {
+        runPlaces.append(QVariantMap{{QStringLiteral("id"), localRunsOnId(place.runsOn)},
+                                     {QStringLiteral("label"), place.label},
+                                     {QStringLiteral("available"), place.available}});
+    }
     QVariantList accelerationOptions;
     for (const LocalAccelerationChoice &choice : localAccelerationChoices(facts.localGpus, settings.speech.local.runsOn)) {
         accelerationOptions.append(QVariantMap{{QStringLiteral("id"), choice.backend},
@@ -427,6 +433,7 @@ void QuickModels::refresh()
            speecher::spokenLanguageProblem(settings.speech, registry.speechProviderLabel(settings.speech.services.main())));
     assign(m_hardwareKnown, local.hardwareKnown());
     assign(m_computer, computerEntry(local));
+    assign(m_runPlaces, runPlaces);
     assign(m_accelerationOptions, accelerationOptions);
     assign(m_graphicsCards, graphicsCards);
     assign(m_runningOn, facts.localModelRunsOn);

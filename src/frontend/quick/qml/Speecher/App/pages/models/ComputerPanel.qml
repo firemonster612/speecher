@@ -101,10 +101,19 @@ Column {
         LocalRunnerRows {}
     }
 
+    component RunsOnRow: SchemaRow {
+        id: runsOn
+        InheritSelect {
+            objectName: runsOn.rowId
+            inheritedText: ModelText.sameRunsOn
+            choices: ModelText.runPlaces
+            currentId: Settings.values[runsOn.rowId] || ""
+            onChosen: id => Settings.set(runsOn.rowId, id)
+        }
+    }
     Section {
         visible: ModelText.localSpeech
-        title: Schema.row("localIdleUnload").section
-        SchemaRow { rowId: "localIdleUnload" }
+        title: Schema.row("localAcceleration").section
         SchemaRow {
             id: acceleration
             rowId: "localAcceleration"
@@ -129,6 +138,15 @@ Column {
                 onChosen: id => Settings.set("localGraphicsCard", id)
             }
         }
+        RunsOnRow { rowId: "recordingFirstRunsOn" }
+        RunsOnRow { rowId: "recordingSecondRunsOn" }
+        RunsOnRow { rowId: "recordingSpeakersRunsOn" }
+    }
+
+    Section {
+        visible: ModelText.localSpeech
+        title: Schema.row("localIdleUnload").section
+        SchemaRow { rowId: "localIdleUnload" }
         SchemaRow {
             id: folder
             rowId: "localModelFolder"

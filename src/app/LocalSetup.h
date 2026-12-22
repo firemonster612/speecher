@@ -36,6 +36,15 @@ RunnerChoice resolveRunnerChoice(const RunnerSelection &saved,
                                 const QList<DetectedRunner> &runners,
                                 const std::optional<CleanupModel> &suggestion);
 
+// One place a meeting's job can run.
+struct LocalRunPlace {
+    LocalRunsOn runsOn;
+    QString label;
+    bool available = true;
+};
+// The CPU and every card here, then those chosen for a job that are gone.
+QList<LocalRunPlace> localRunPlaces(const QList<LocalGpu> &gpus, const RecordingSettings &recording);
+
 // The machine as a model placed by runsOn sees it, for fit: the CPU budgets
 // system RAM, a chosen card its own memory, and Automatic the probe's pick.
 // A card that has gone away counts as the CPU, where nothing else would run.

@@ -125,6 +125,22 @@ HardwareProfile runsOnProfile(const HardwareSummary &hardware, const LocalRunsOn
     return profile;
 }
 
+QList<LocalRunPlace> localRunPlaces(const QList<LocalGpu> &gpus, const RecordingSettings &recording)
+{
+    const QString cpu = QStringLiteral("cpu");
+    QList<LocalRunPlace> places{{{cpu}, localBackendName(cpu)}};
+    for (const LocalGpu &gpu : gpus) {
+        places.append({{gpu.backend, gpu.deviceId},
+                       QStringLiteral("%1 (%2)").arg(gpu.description, localBackendName(gpu.backend))});
+    }
+    for (const auto &chosen : {recording.firstRunsOn, recording.secondRunsOn, recording.speakersRunsOn}) {
+        if (chosen && std::ranges::find(places, *chosen, &LocalRunPlace::runsOn) == places.cend()) {
+            places.append({*chosen, localBackendName(chosen->backend), false});
+        }
+    }
+    return places;
+}
+
 QList<LocalAccelerationChoice> localAccelerationChoices(const QList<LocalGpu> &gpus, const LocalRunsOn &chosen)
 {
     QList<LocalAccelerationChoice> choices;

@@ -412,6 +412,17 @@ static std::optional<ServiceChoice> meetingChoice(const QSettings &settings, con
         : std::nullopt;
 }
 
+static std::optional<LocalRunsOn> meetingRunsOn(const QSettings &settings, const QString &key)
+{
+    const QString id = settings.value(key).toString();
+    return id.isEmpty() ? std::nullopt : std::optional(localRunsOnFromId(id));
+}
+
+static void setMeetingRunsOn(QSettings &settings, const QString &key, const std::optional<LocalRunsOn> &runsOn)
+{
+    runsOn ? settings.setValue(key, localRunsOnId(*runsOn)) : settings.remove(key);
+}
+
 static void setMeetingChoice(QSettings &settings, const QString &key, const std::optional<ServiceChoice> &choice)
 {
     if (!choice) {
@@ -430,6 +441,9 @@ RecordingSettings SettingsCodecs::recordingSettings() const
     recording.systemAudio = m_settings.value(SettingsKeys::RecordingSources, QStringLiteral("both")).toString() != QStringLiteral("mic");
     recording.first = meetingChoice(m_settings, SettingsKeys::RecordingFirst);
     recording.second = meetingChoice(m_settings, SettingsKeys::RecordingSecond);
+    recording.firstRunsOn = meetingRunsOn(m_settings, SettingsKeys::RecordingFirstRunsOn);
+    recording.secondRunsOn = meetingRunsOn(m_settings, SettingsKeys::RecordingSecondRunsOn);
+    recording.speakersRunsOn = meetingRunsOn(m_settings, SettingsKeys::RecordingSpeakersRunsOn);
     recording.secondPass = m_settings.value(SettingsKeys::RecordingSecondPass, defaults.secondPass).toBool();
     recording.writingProfile = m_settings.value(SettingsKeys::RecordingWritingProfile, QString()).toString();
     recording.folder = m_settings.value(SettingsKeys::RecordingFolder, QString()).toString();
@@ -458,6 +472,9 @@ void SettingsCodecs::setRecordingSettings(const RecordingSettings &recording)
     setMeetingChoice(m_settings, SettingsKeys::RecordingFirst, recording.first);
     setMeetingChoice(m_settings, SettingsKeys::RecordingSecond, recording.second);
     m_settings.setValue(SettingsKeys::RecordingSecondPass, recording.secondPass);
+    setMeetingRunsOn(m_settings, SettingsKeys::RecordingFirstRunsOn, recording.firstRunsOn);
+    setMeetingRunsOn(m_settings, SettingsKeys::RecordingSecondRunsOn, recording.secondRunsOn);
+    setMeetingRunsOn(m_settings, SettingsKeys::RecordingSpeakersRunsOn, recording.speakersRunsOn);
     m_settings.setValue(SettingsKeys::RecordingWritingProfile, recording.writingProfile);
     m_settings.setValue(SettingsKeys::RecordingFolder, recording.folder);
     m_settings.setValue(SettingsKeys::RecordingFormat,

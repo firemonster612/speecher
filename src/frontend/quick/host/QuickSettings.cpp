@@ -151,6 +151,12 @@ std::optional<ServiceChoice> choiceOf(const QVariant &value)
 }
 
 // A row that is one AppSettings field, stored as QML hands it over.
+// A meeting's job's place, by localRunsOnId; empty: where Local Models run.
+#define RUNS_ON_ROW(id, member)                                                                                         \
+    {id, [](const AppSettings &s) { return QVariant(s.member ? localRunsOnId(*s.member) : QString()); },                \
+     [](AppSettings &s, const QVariant &v) {                                                                            \
+         s.member = v.toString().isEmpty() ? std::nullopt : std::optional(localRunsOnFromId(v.toString()));            \
+     }}
 #define FIELD_ROW(rowId, field)                                                     \
     {rowId, [](const AppSettings &s) { return QVariant::fromValue(s.field); },      \
      [](AppSettings &s, const QVariant &v) { s.field = v.value<std::remove_cvref_t<decltype(s.field)>>(); }}
@@ -343,6 +349,9 @@ const SettingRow settingRows[] = {
     {"recordingSecond", [](const AppSettings &s) { return choiceRow(s.recording.second); },
      [](AppSettings &s, const QVariant &v) { s.recording.second = choiceOf(v); }},
     FIELD_ROW("recordingSecondPass", recording.secondPass),
+    RUNS_ON_ROW("recordingFirstRunsOn", recording.firstRunsOn),
+    RUNS_ON_ROW("recordingSecondRunsOn", recording.secondRunsOn),
+    RUNS_ON_ROW("recordingSpeakersRunsOn", recording.speakersRunsOn),
     FIELD_ROW("recordingProfile", recording.writingProfile),
     FIELD_ROW("recordingFolder", recording.folder),
     {"recordingFormat",
