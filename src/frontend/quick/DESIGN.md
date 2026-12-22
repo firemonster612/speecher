@@ -548,6 +548,9 @@ Choosing:
 - A row's button offers what its model needs before it can run: Download,
   Sign in, Check sign-in or Set up, and only then Use. Every download shows
   Cancel beside its progress (`DownloadProgress`, or a Notice's button).
+- A model with no job to choose it for (Quick cleanup's, and the two under
+  Who's speaking that Meetings runs by itself) is a `DownloadRow`: what it is,
+  Download, Cancel, and Delete download, never Use.
 - A speech model has three jobs to take, so its action is Use for… with
   Dictation, Meetings during the call and Meetings after the call, and a line
   under its name says those it has. `MeetingModels` holds the two for

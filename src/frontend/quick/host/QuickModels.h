@@ -108,8 +108,8 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
     // Quick cleanup's download, empty in a build without it. The id is used
     // in downloads, download(), cancel() and remove(). deleteBlock says
     // why the download must stay, or is empty when it can be deleted.
-    // What tells the people on a call apart, { id, sizeBytes, problem (why the
-    // last download failed, or empty) }, in downloaded and downloads like any
+    // What tells the people on a call apart, { id, name, sizeBytes, problem (why
+    // the last download failed, or empty) }, in downloaded and downloads like any
     // other; empty in a build without local speech.
     Q_PROPERTY(QVariantList speakerModels READ speakerModels NOTIFY downloadsChanged)
     Q_PROPERTY(QVariantMap quickCleanup READ quickCleanup NOTIFY changed)

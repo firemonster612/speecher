@@ -201,8 +201,23 @@ QtObject {
                 for (const r of catalogRows(v.id, g.id))
                     models.push({ type: "model", id: r.key, page: "models", section: g.label, label: r.name, icon: g.icon,
                                   keywords: v.label + " model " + r.model + " " + r.note })
-        return services.concat(models)
+        const speakers = Models.speakerModels.map(m => ({
+            type: "model", id: speakerRow(m.id), page: "models", section: speakerText.title, label: m.name, icon: "users",
+            keywords: speakerText.searchWords + " " + speakerText.notes[m.id] }))
+        return services.concat(models, speakers)
     }
+
+    // The models that know who is speaking in a meeting.
+    function speakerRow(id) { return "model:speech/speakers/" + id }
+    readonly property var speakerText: ({
+        title: "Who's speaking",
+        caption: "Meetings use these by themselves, always on this computer.",
+        notes: {
+            "nemotron-diarization": "Tells up to eight people in a meeting apart.",
+            "campplus-voices": "Remembers the voices of people you name, so later meetings recognize them."
+        },
+        searchWords: "speakers people voices diarization fingerprint meetings model"
+    })
 
     // Cloud speech services -------------------------------------------------------
 
@@ -247,9 +262,6 @@ QtObject {
         whereItRuns: "Where it runs",
         whereItRunsHelp: "On this computer, in about 10 ms. No account, and nothing leaves this computer.",
         downloadTitle: "Download",
-        downloadSize: bytes => ModelText.size(bytes) + " download.",
-        downloaded: bytes => ModelText.size(bytes) + ", on this computer.",
-        downloading: fraction => "Downloading, " + Words.percent(fraction),
         deleteBlocked: {
             firstInOrder: "Quick cleanup is first in the cleanup order.",
             firstInProfile: "Quick cleanup is first in a writing profile."
@@ -306,6 +318,9 @@ QtObject {
         useAsModel: service => "Use as " + service + "'s model",
         download: "Download",
         deleteDownload: "Delete download",
+        downloadSize: bytes => ModelText.size(bytes) + " download.",
+        downloaded: bytes => ModelText.size(bytes) + ", on this computer.",
+        downloading: fraction => "Downloading, " + Words.percent(fraction),
         // What a change to an order says, in its toast.
         nowInUse: name => name + " is in use.",
         paired: name => name + " is in use for speech and cleanup.",

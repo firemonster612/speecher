@@ -474,7 +474,9 @@ QVariantList QuickModels::speakerModels() const
     QVariantList models;
 #ifdef SPEECHER_WITH_LOCAL_SPEECH
     for (const LocalModel *model : speecher::speakerModels()) {
-        models.append(QVariantMap{{QStringLiteral("id"), model->id}, {QStringLiteral("sizeBytes"), double(model->sizeBytes)},
+        models.append(QVariantMap{{QStringLiteral("id"), model->id},
+                                  {QStringLiteral("name"), model->name},
+                                  {QStringLiteral("sizeBytes"), double(model->sizeBytes)},
                                   {QStringLiteral("problem"), m_controller->localSetup()->downloadError(model->id)}});
     }
 #endif
@@ -565,7 +567,7 @@ bool QuickModels::remove(const QString &id)
         return removed;
     }
 #endif
-    const LocalModel *model = findLocalModel(id);
+    const LocalModel *model = findDownload(id);
     if (!model) {
         return false;
     }
