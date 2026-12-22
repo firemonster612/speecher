@@ -255,7 +255,7 @@ private slots:
         ApplicationController controller(true, platform);
         controller.settings()->edit([](AppSettings &draft) {
             draft.setupCompleted = true;
-            draft.speech.services.order = {QStringLiteral("codex")};
+            draft.recording.first = ServiceChoice{QStringLiteral("codex")};
             return true;
         });
         QPointer<test::FakeSpeechTranscriber> codex;
@@ -318,7 +318,7 @@ private slots:
         ApplicationController controller(true, platform);
         controller.settings()->edit([](AppSettings &draft) {
             draft.setupCompleted = true;
-            draft.speech.services.order = {QStringLiteral("codex")};
+            draft.recording.first = ServiceChoice{QStringLiteral("codex")};
             return true;
         });
         bool connected = false;

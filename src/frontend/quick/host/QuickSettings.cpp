@@ -136,6 +136,20 @@ struct SettingRow {
     void (*writeHere)(AppSettings &, const QVariant &, const LiveFacts &) = nullptr;
 };
 
+// A meeting's speech service and model, { service, model }, or empty.
+QVariant choiceRow(const std::optional<ServiceChoice> &choice)
+{
+    return choice ? QVariantMap{{QStringLiteral("service"), choice->service}, {QStringLiteral("model"), choice->model}}
+                  : QVariantMap();
+}
+std::optional<ServiceChoice> choiceOf(const QVariant &value)
+{
+    const QVariantMap map = value.toMap();
+    const QString service = map.value(QStringLiteral("service")).toString();
+    return service.isEmpty() ? std::nullopt
+                             : std::optional(ServiceChoice{service, map.value(QStringLiteral("model")).toString()});
+}
+
 // A row that is one AppSettings field, stored as QML hands it over.
 #define FIELD_ROW(rowId, field)                                                     \
     {rowId, [](const AppSettings &s) { return QVariant::fromValue(s.field); },      \
@@ -320,23 +334,15 @@ const SettingRow settingRows[] = {
      [](AppSettings &s, const QVariant &v) { s.history.textDays = qMax(0, v.toInt()); }},
     {"historyAudioDays", [](const AppSettings &s) { return QVariant(QString::number(s.history.audioDays)); },
      [](AppSettings &s, const QVariant &v) { s.history.audioDays = qMax(-1, v.toInt()); }},
-    // The Meetings page's rows. The service is { service, model }, or
-    // empty for the Service Order's; minutes are option ids.
+    // Meetings' rows. A service is { service, model }, or empty for the Local
+    // Model picked for it; minutes are option ids.
     {"recordingSources", [](const AppSettings &s) { return QVariant(s.recording.systemAudio ? "both" : "mic"); },
      [](AppSettings &s, const QVariant &v) { s.recording.systemAudio = v.toString() != QLatin1String("mic"); }},
-    {"recordingService",
-     [](const AppSettings &s) {
-         return s.recording.first ? QVariant(QVariantMap{{QStringLiteral("service"), s.recording.first->service},
-                                                         {QStringLiteral("model"), s.recording.first->model}})
-                                  : QVariant(QVariantMap());
-     },
-     [](AppSettings &s, const QVariant &v) {
-         const QVariantMap first = v.toMap();
-         const QString service = first.value(QStringLiteral("service")).toString();
-         s.recording.first = service.isEmpty()
-             ? std::nullopt
-             : std::optional(ServiceChoice{service, first.value(QStringLiteral("model")).toString()});
-     }},
+    {"recordingService", [](const AppSettings &s) { return choiceRow(s.recording.first); },
+     [](AppSettings &s, const QVariant &v) { s.recording.first = choiceOf(v); }},
+    {"recordingSecond", [](const AppSettings &s) { return choiceRow(s.recording.second); },
+     [](AppSettings &s, const QVariant &v) { s.recording.second = choiceOf(v); }},
+    FIELD_ROW("recordingSecondPass", recording.secondPass),
     FIELD_ROW("recordingProfile", recording.writingProfile),
     FIELD_ROW("recordingFolder", recording.folder),
     {"recordingFormat",

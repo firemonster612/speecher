@@ -143,8 +143,7 @@ QString alreadyRecordingText(const QString &path)
 
 QString recordingNoServiceText()
 {
-    return QStringLiteral("None of your speech services can record a call. Add ChatGPT, Claude, This computer "
-                          "or Your server to the speech order on Models.");
+    return QStringLiteral("The model chosen for meetings can't write while people talk. Choose another on Models.");
 }
 
 QString recordingCancelledText()

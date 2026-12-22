@@ -276,6 +276,18 @@ quint64 minusOrZero(quint64 value, quint64 subtract)
     return value > subtract ? value - subtract : 0;
 }
 
+// The first of ids that takes the Spoken Language and is any good at it.
+QString firstListeningFor(const QString &spokenLanguage, const QStringList &ids)
+{
+    for (const QString &id : ids) {
+        const LocalModel *model = findLocalModel(id);
+        if (model && localModelListensFor(*model, spokenLanguage) && !model->notSuggestedFor.contains(spokenLanguage)) {
+            return id;
+        }
+    }
+    return {};
+}
+
 quint64 memoryNeedBytes(const LocalModel &model)
 {
     return quint64(double(model.sizeBytes) * runtimeMemoryFactor);
@@ -391,6 +403,19 @@ const LocalModel &suggestedLocalModel(const HardwareProfile &hardware, const QSt
                               [](const LocalModel *left, const LocalModel *right) {
                                   return left->sizeBytes < right->sizeBytes;
                               });
+}
+
+QString defaultMeetingModel(const QString &spokenLanguage)
+{
+    // Whisper takes every language, but is several times slower.
+    const QString model = firstListeningFor(spokenLanguage, {QStringLiteral("parakeet"), QStringLiteral("parakeet-v3"),
+                                                             QStringLiteral("nemotron"), QStringLiteral("whisper-turbo")});
+    return model.isEmpty() ? QStringLiteral("whisper-turbo") : model;
+}
+
+QString defaultSecondPassModel(const QString &spokenLanguage)
+{
+    return firstListeningFor(spokenLanguage, {QStringLiteral("cohere-2"), QStringLiteral("qwen3-asr")});
 }
 
 QString downloadSizeText(qint64 bytes)

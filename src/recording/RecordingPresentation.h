@@ -38,8 +38,8 @@ QString statusWatchText(const QString &dictationState, const RecordingStatus &re
 
 QString notRecordingText();
 QString alreadyRecordingText(const QString &path);
-// Why nothing can record: no speech service in the Service Order sends text
-// as it hears.
+// Why nothing can record: what was chosen for meetings doesn't send text as it
+// hears.
 QString recordingNoServiceText();
 // Why a start stopped while it was connecting ended without a recording.
 QString recordingCancelledText();

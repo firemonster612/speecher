@@ -535,9 +535,12 @@ struct RecordingSettings {
     // System audio as "them" beside the microphone, where Speecher captures
     // it; `meetings start --mic-only` wins over it.
     bool systemAudio = true;
-    // The speech service a Recording tries first, ahead of the speech Service
-    // Order's that stream final text; unset, the Service Order's.
+    // The speech service and model that write as people talk, and those that go
+    // over the whole call once it ends; unset, Local Models picked for the
+    // Spoken Language. See recordingChoice() and secondPassChoice().
     std::optional<ServiceChoice> first;
+    std::optional<ServiceChoice> second;
+    bool secondPass = true;
     // The Writing Profile whose vocabulary a Recording takes; empty: Other
     // apps' profile.
     QString writingProfile;

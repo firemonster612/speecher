@@ -113,6 +113,12 @@ QString localModelLanguageHint(const QString &spokenLanguage, const QStringList 
 // listens for the Spoken Language, when any does.
 const LocalModel &suggestedLocalModel(const HardwareProfile &hardware, const QString &spokenLanguage);
 
+// The Local Models a meeting runs with unless others are chosen: a quick one
+// that writes as people talk, and one with fewer mistakes for the pass over the
+// whole call afterwards, empty where none takes the Spoken Language.
+QString defaultMeetingModel(const QString &spokenLanguage);
+QString defaultSecondPassModel(const QString &spokenLanguage);
+
 // "731 MB", "2.4 GB": decimal units, as download sizes are quoted.
 QString downloadSizeText(qint64 bytes);
 

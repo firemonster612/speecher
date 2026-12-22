@@ -118,7 +118,7 @@ private slots:
         const auto restore = qScopeGuard([] { SpeechAttemptPolicy::setStableAttemptMs(10000); });
         registerStreamingCodex();
         SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         QPointer<FakeAudioInput> microphone;
         bool microphoneStopped = false;
         RecordingSession recording(&settings, m_registry.get(), [&](QObject *parent) {
@@ -171,7 +171,7 @@ private slots:
         SettingsStore settings;
         const QString folder = m_dir.filePath(QStringLiteral("calls"));
         settings.edit([&folder](AppSettings &draft) {
-            draft.speech.services.order = {QStringLiteral("codex")};
+            draft.recording.first = ServiceChoice{QStringLiteral("codex")};
             draft.recording.folder = folder;
             draft.recording.format = RecordingFormat::PlainText;
             return true;
@@ -208,7 +208,7 @@ private slots:
         registerStreamingCodex();
         SettingsStore settings;
         settings.edit([](AppSettings &draft) {
-            draft.speech.services.order = {QStringLiteral("codex")};
+            draft.recording.first = ServiceChoice{QStringLiteral("codex")};
             draft.recording.autoStopMinutes = 1;
             return true;
         });
@@ -237,7 +237,7 @@ private slots:
         registerStreamingCodex();
         SettingsStore settings;
         settings.edit([](AppSettings &draft) {
-            draft.speech.services.order = {QStringLiteral("codex")};
+            draft.recording.first = ServiceChoice{QStringLiteral("codex")};
             draft.vocabulary = {{QStringLiteral("Speecher")}};
             return true;
         });
@@ -260,7 +260,7 @@ private slots:
     {
         registerStreamingCodex();
         SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         QPointer<FakeAudioInput> microphone;
         RecordingSession recording(&settings, m_registry.get(), [&](QObject *parent) {
             microphone = new FakeAudioInput(parent);
@@ -295,7 +295,7 @@ private slots:
     {
         registerStreamingCodex();
         SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         QPointer<FakeAudioInput> microphone;
         RecordingSession recording(&settings, m_registry.get(), [&](QObject *parent) {
             microphone = new FakeAudioInput(parent);
@@ -435,7 +435,7 @@ private slots:
     void aRecordingRefusesWhatCannotRecordAndReportsAStoppedStream()
     {
         SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("claude")}; return true; });
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("claude")}; return true; });
         bool microphoneStarts = true;
         RecordingSession recording(&settings, m_registry.get(), [&microphoneStarts](QObject *parent) {
             auto *microphone = new FakeAudioInput(parent);
@@ -451,7 +451,7 @@ private slots:
         QVERIFY(!QFileInfo::exists(refused));
 
         registerStreamingCodex();
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         microphoneStarts = false;
         const QString deaf = m_dir.filePath(QStringLiteral("deaf.md"));
         QVERIFY(startRecording(recording, deaf, &error).isEmpty());
@@ -492,7 +492,7 @@ private slots:
     {
         registerStreamingCodex(false);
         SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         RecordingSession recording(&settings, m_registry.get(), [](QObject *parent) {
             return new FakeAudioInput(parent);
         });
@@ -517,7 +517,7 @@ private slots:
     {
         registerStreamingCodex(false);
         SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         QPointer<FakeAudioInput> microphone;
         RecordingSession recording(&settings, m_registry.get(), [&microphone](QObject *parent) {
             microphone = new FakeAudioInput(parent);
@@ -551,7 +551,7 @@ private slots:
     {
         registerStreamingCodex();
         SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         QPointer<FakeAudioInput> microphone;
         RecordingSession recording(&settings, m_registry.get(), [&](QObject *parent) {
             microphone = new FakeAudioInput(parent);
@@ -598,7 +598,7 @@ private slots:
     {
         registerStreamingCodex();
         SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         RecordingSession recording(&settings, m_registry.get(), [](QObject *parent) {
             return new FakeAudioInput(parent);
         });
@@ -647,7 +647,7 @@ private slots:
     {
         registerStreamingCodex();
         SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         QPointer<FakeAudioInput> microphone;
         QPointer<FakeAudioInput> systemAudio;
         RecordingSession recording(
@@ -694,7 +694,7 @@ private slots:
         const auto restore = qScopeGuard([] { SpeechAttemptPolicy::setStableAttemptMs(10000); });
         registerStreamingCodex();
         SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         RecordingSession recording(&settings, m_registry.get(), [](QObject *parent) {
             return new FakeAudioInput(parent);
         });
@@ -744,7 +744,7 @@ private slots:
     {
         registerStreamingCodex();
         SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         QPointer<FakeAudioInput> microphone;
         RecordingSession recording(&settings, m_registry.get(), [&](QObject *parent) {
             microphone = new FakeAudioInput(parent);
@@ -781,7 +781,7 @@ private slots:
     {
         registerStreamingCodex();
         SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         QPointer<FakeAudioInput> microphone;
         QPointer<FakeAudioInput> systemAudio;
         RecordingSession recording(
@@ -821,7 +821,7 @@ private slots:
     {
         registerStreamingCodex();
         SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         int systemAudioInputs = 0;
         QPointer<FakeAudioInput> microphone;
         EchoCancellerLog log;
@@ -854,7 +854,7 @@ private slots:
     {
         registerStreamingCodex();
         SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         RecordingSession recording(&settings, m_registry.get(), [](QObject *parent) { return new FakeAudioInput(parent); });
         QString error;
         const QString path = startRecording(recording, QString(), &error);
@@ -877,7 +877,7 @@ private slots:
     {
         registerStreamingCodex();
         SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         QPointer<FakeAudioInput> microphone;
         QPointer<FakeAudioInput> systemAudio;
         RecordingSession recording(
@@ -934,7 +934,7 @@ private slots:
     {
         registerStreamingCodex();
         SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         QPointer<FakeAudioInput> microphone;
         QPointer<FakeAudioInput> systemAudio;
         EchoCancellerLog log;
@@ -982,7 +982,7 @@ private slots:
     {
         registerStreamingCodex();
         SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         bool systemAudioStarts = false;
         RecordingSession recording(
             &settings, m_registry.get(), [](QObject *parent) { return new FakeAudioInput(parent); },
@@ -1024,7 +1024,7 @@ private slots:
     {
         registerStreamingCodex();
         SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         QPointer<FakeAudioInput> microphone;
         QPointer<FakeAudioInput> systemAudio;
         EchoCancellerLog log;
@@ -1072,7 +1072,7 @@ private slots:
     {
         registerStreamingCodex(false);
         SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         RecordingSession recording(
             &settings, m_registry.get(), [](QObject *parent) { return new FakeAudioInput(parent); },
             [](QObject *parent) { return new FakeAudioInput(parent); });
@@ -1117,7 +1117,7 @@ private slots:
     {
         registerStreamingCodex();
         SettingsStore settings;
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("codex")}; return true; });
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
         RecordingSession recording(
             &settings, m_registry.get(), [](QObject *parent) { return new FakeAudioInput(parent); },
             [](QObject *parent) { return new FakeAudioInput(parent); });
@@ -1181,7 +1181,7 @@ private:
     {
         m_registry->registerSpeechProvider({QStringLiteral("endpoint"), QStringLiteral("Custom Endpoint")},
                                            [](QObject *parent) { return new EndpointSpeechTranscriber(parent); });
-        settings.edit([](AppSettings &draft) { draft.speech.services.order = {QStringLiteral("endpoint")}; return true; });
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("endpoint")}; return true; });
         settings.raw().setValue(SettingsKeys::SpeechEndpointBaseUrl, server.origin());
     }
 

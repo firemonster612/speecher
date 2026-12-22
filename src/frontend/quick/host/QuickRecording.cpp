@@ -144,8 +144,8 @@ QVariantMap QuickRecording::plan() const
 {
     const AppSettings settings = m_controller->settings()->dictationSnapshot();
     const StreamsFinalText streams = streamsFinalText(*m_controller->providerRegistry());
-    AppSettings inherited = settings;
-    inherited.recording.first.reset();
+    const ServiceChoice during = recordingChoice(settings);
+    const std::optional<ServiceChoice> after = secondPassChoice(settings);
     const RecordingSettings &recording = settings.recording;
     const QString folder = recordingFolder(recording);
     QStringList canRecord;
@@ -157,7 +157,9 @@ QVariantMap QuickRecording::plan() const
     return {
         {QStringLiteral("canRecord"), canRecord},
         {QStringLiteral("service"), planRecording(settings, {}, streams).speech.services.main()},
-        {QStringLiteral("inheritedService"), planRecording(inherited, {}, streams).speech.services.main()},
+        {QStringLiteral("model"), during.model},
+        {QStringLiteral("secondService"), after ? after->service : QString()},
+        {QStringLiteral("secondModel"), after ? after->model : QString()},
         {QStringLiteral("sources"),
          recording.systemAudio && canRecordCallAudio() ? QStringLiteral("both") : QStringLiteral("mic")},
         {QStringLiteral("inheritedProfile"), fallbackWritingProfile(settings.apps)},

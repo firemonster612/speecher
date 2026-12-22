@@ -66,13 +66,18 @@ using StreamsFinalText = std::function<bool(const QString &service, const Speech
 // Other apps'.
 QString recordingWritingProfile(const AppSettings &settings);
 
+// What writes while a Recording runs, and what goes over the whole call once it
+// ends, none where that is off or no Local Model for it takes the Spoken
+// Language. Both are on this computer unless the person chose otherwise,
+// whatever dictation uses.
+ServiceChoice recordingChoice(const AppSettings &settings);
+std::optional<ServiceChoice> secondPassChoice(const AppSettings &settings);
+
 // What a Recording runs with: the saved settings, with the vocabulary that
 // applies to its Writing Profile (recordingWritingProfile) and no app, led by
-// addedVocabulary, and as the speech Service Order the services it can use,
-// first to last: its own first service (RecordingSettings::first) where that
-// streams final text, then the speech Service Order's that do, each with its
-// own model and Spoken Language. An empty order is a recording nothing can
-// run.
+// addedVocabulary, and recordingChoice() as its one speech service. Nothing
+// stands in for it: a call isn't sent to a service nobody chose for calls. The
+// order is empty where it can't stream final text, and the recording can't run.
 AppSettings planRecording(const AppSettings &settings, const QStringList &addedVocabulary,
                           const StreamsFinalText &streamsFinalText);
 

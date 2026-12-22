@@ -1,5 +1,6 @@
 #include "dictation/DictationPlan.h"
 
+#include "core/LocalModelCatalog.h"
 #include "core/ProviderChain.h"
 #include "core/ProviderTable.h"
 #include "core/RefinementRules.h"
@@ -164,6 +165,26 @@ QString recordingWritingProfile(const AppSettings &settings)
                                                        : settings.recording.writingProfile;
 }
 
+ServiceChoice recordingChoice(const AppSettings &settings)
+{
+    if (settings.recording.first) {
+        return *settings.recording.first;
+    }
+    return {providerKey(ProviderId::Local), defaultMeetingModel(settings.speech.language)};
+}
+
+std::optional<ServiceChoice> secondPassChoice(const AppSettings &settings)
+{
+    if (!settings.recording.secondPass) {
+        return std::nullopt;
+    }
+    if (settings.recording.second) {
+        return settings.recording.second;
+    }
+    const QString model = defaultSecondPassModel(settings.speech.language);
+    return model.isEmpty() ? std::nullopt : std::optional(ServiceChoice{providerKey(ProviderId::Local), model});
+}
+
 AppSettings planRecording(const AppSettings &saved, const QStringList &addedVocabulary,
                           const StreamsFinalText &streamsFinalText)
 {
@@ -171,22 +192,15 @@ AppSettings planRecording(const AppSettings &saved, const QStringList &addedVoca
     run.writingProfile = recordingWritingProfile(saved);
     run.addedVocabulary = addedVocabulary;
     AppSettings settings = planDictation(saved, Target{}, run).settings;
+    const ServiceChoice choice = recordingChoice(saved);
     ServiceOrder services = saved.speech.services;
-    const std::optional<ServiceChoice> &first = saved.recording.first;
-    QStringList candidates = services.order;
-    if (first && isChainProviderId(ProviderRole::Speech, first->service)) {
-        services.choice(first->service) = mergedServiceChoice(services.choice(first->service), *first);
-        candidates.removeAll(first->service);
-        candidates.prepend(first->service);
-    }
+    services.choice(choice.service) = mergedServiceChoice(services.choice(choice.service), choice);
+    services.order = {choice.service};
     settings.speech.services = services;
-    services.order.clear();
-    for (const QString &service : std::as_const(candidates)) {
-        if (streamsFinalText(service, chainSpeechSettings(settings.speech, service))) {
-            services.order.append(service);
-        }
+    if (!isChainProviderId(ProviderRole::Speech, choice.service)
+        || !streamsFinalText(choice.service, chainSpeechSettings(settings.speech, choice.service))) {
+        settings.speech.services.order.clear();
     }
-    settings.speech.services = services;
     return settings;
 }
 

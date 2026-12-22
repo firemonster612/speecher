@@ -193,11 +193,14 @@ inline const QString UpdatesLastRunVersion = QStringLiteral("updates/lastRunVers
 inline const QString UpdatesLastRunBuildNumber = QStringLiteral("updates/lastRunBuildNumber");
 inline const QString UpdatesPendingWhatsNewVersion = QStringLiteral("updates/pendingWhatsNewVersion");
 // RecordingSettings: sources ("both" or "mic"), the first speech service as
-// JSON { service, model }, the Writing Profile's id (empty: Other apps'), the
+// JSON { service, model }, the same for the pass after the call, whether there
+// is one, the Writing Profile's id (empty: Other apps'), the
 // folder (empty: the default), format ("md" or "txt"), whether the audio is
 // kept, minutes of silence before it stops (0: never) and the popup's pill.
 inline const QString RecordingSources = QStringLiteral("recording/sources");
 inline const QString RecordingFirst = QStringLiteral("recording/first");
+inline const QString RecordingSecond = QStringLiteral("recording/second");
+inline const QString RecordingSecondPass = QStringLiteral("recording/secondPass");
 inline const QString RecordingWritingProfile = QStringLiteral("recording/writingProfile");
 inline const QString RecordingFolder = QStringLiteral("recording/folder");
 inline const QString RecordingFormat = QStringLiteral("recording/format");

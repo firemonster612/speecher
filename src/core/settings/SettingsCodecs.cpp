@@ -403,16 +403,34 @@ void SettingsCodecs::setHistorySettings(const HistorySettings &history)
     m_settings.setValue(SettingsKeys::HistoryAudioDays, history.audioDays);
 }
 
+static std::optional<ServiceChoice> meetingChoice(const QSettings &settings, const QString &key)
+{
+    const QJsonObject saved = QJsonDocument::fromJson(settings.value(key, QByteArray()).toByteArray()).object();
+    const QString service = saved.value(QStringLiteral("service")).toString();
+    return isChainProviderId(ProviderRole::Speech, service)
+        ? std::optional(ServiceChoice{service, saved.value(QStringLiteral("model")).toString()})
+        : std::nullopt;
+}
+
+static void setMeetingChoice(QSettings &settings, const QString &key, const std::optional<ServiceChoice> &choice)
+{
+    if (!choice) {
+        settings.remove(key);
+        return;
+    }
+    settings.setValue(key, QJsonDocument(QJsonObject{{QStringLiteral("service"), choice->service},
+                                                     {QStringLiteral("model"), choice->model}})
+                               .toJson(QJsonDocument::Compact));
+}
+
 RecordingSettings SettingsCodecs::recordingSettings() const
 {
     const RecordingSettings defaults;
     RecordingSettings recording;
     recording.systemAudio = m_settings.value(SettingsKeys::RecordingSources, QStringLiteral("both")).toString() != QStringLiteral("mic");
-    const QJsonObject first = QJsonDocument::fromJson(m_settings.value(SettingsKeys::RecordingFirst, QByteArray()).toByteArray()).object();
-    const QString service = first.value(QStringLiteral("service")).toString();
-    if (isChainProviderId(ProviderRole::Speech, service)) {
-        recording.first = ServiceChoice{service, first.value(QStringLiteral("model")).toString()};
-    }
+    recording.first = meetingChoice(m_settings, SettingsKeys::RecordingFirst);
+    recording.second = meetingChoice(m_settings, SettingsKeys::RecordingSecond);
+    recording.secondPass = m_settings.value(SettingsKeys::RecordingSecondPass, defaults.secondPass).toBool();
     recording.writingProfile = m_settings.value(SettingsKeys::RecordingWritingProfile, QString()).toString();
     recording.folder = m_settings.value(SettingsKeys::RecordingFolder, QString()).toString();
     recording.format = m_settings.value(SettingsKeys::RecordingFormat, QString()).toString() == QStringLiteral("txt")
@@ -427,14 +445,9 @@ RecordingSettings SettingsCodecs::recordingSettings() const
 void SettingsCodecs::setRecordingSettings(const RecordingSettings &recording)
 {
     m_settings.setValue(SettingsKeys::RecordingSources, recording.systemAudio ? QStringLiteral("both") : QStringLiteral("mic"));
-    if (recording.first) {
-        m_settings.setValue(SettingsKeys::RecordingFirst,
-                            QJsonDocument(QJsonObject{{QStringLiteral("service"), recording.first->service},
-                                                      {QStringLiteral("model"), recording.first->model}})
-                                .toJson(QJsonDocument::Compact));
-    } else {
-        m_settings.remove(SettingsKeys::RecordingFirst);
-    }
+    setMeetingChoice(m_settings, SettingsKeys::RecordingFirst, recording.first);
+    setMeetingChoice(m_settings, SettingsKeys::RecordingSecond, recording.second);
+    m_settings.setValue(SettingsKeys::RecordingSecondPass, recording.secondPass);
     m_settings.setValue(SettingsKeys::RecordingWritingProfile, recording.writingProfile);
     m_settings.setValue(SettingsKeys::RecordingFolder, recording.folder);
     m_settings.setValue(SettingsKeys::RecordingFormat,

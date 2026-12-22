@@ -49,12 +49,12 @@ class QuickRecording final : public QObject, public HostSingleton<QuickRecording
     // Why Record can't start now, in core's words (no service that can
     // record), or empty.
     Q_PROPERTY(QString refusal READ refusal NOTIFY planChanged)
-    // What Record would run with: { service, inheritedService (the one it
-    // takes unless one is chosen: the speech Service Order's first that can
-    // record, or empty), sources (both, mic), inheritedProfile (Other apps',
-    // which it takes unless one is chosen), folder, folderUrl, format (md,
-    // txt), autoStopMinutes, canRecord (the speech services that can record,
-    // each with what its entry asks) }.
+    // What Start would run with: { service and model (what writes as people
+    // talk; service empty where it can't), secondService and secondModel (what
+    // goes over the call afterwards; empty for nothing), sources (both, mic),
+    // inheritedProfile (Other apps', which it takes unless one is chosen),
+    // folder, folderUrl, format (md, txt), autoStopMinutes, canRecord (the
+    // speech services that can write as people talk) }.
     Q_PROPERTY(QVariantMap plan READ plan NOTIFY planChanged)
     // The plan the recording running started with, which later changes
     // leave alone; empty while none runs.
