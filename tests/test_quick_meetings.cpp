@@ -798,8 +798,9 @@ private slots:
             return row ? findItem(row, QStringLiteral("modelAction"))->property("text").toString() : QString();
         };
         QCOMPARE(action("local/parakeet"), QStringLiteral("Download"));
-        QVERIFY2(action("claude").contains(QStringLiteral("ign in")) || action("claude").contains(QStringLiteral("sign-in")),
-                 qPrintable(action("claude")));
+        // Once the sign-in is checked, which a Mac's Keychain takes a moment for.
+        QTRY_VERIFY2(action("claude").contains(QStringLiteral("ign in")) || action("claude").contains(QStringLiteral("sign-in")),
+                     qPrintable(action("claude")));
 
         useFor("claude", "during");
         QTRY_COMPARE(controller.settings()->snapshot().recording.first->service, QStringLiteral("claude"));
