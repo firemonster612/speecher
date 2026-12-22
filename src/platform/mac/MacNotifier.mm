@@ -89,12 +89,14 @@ void MacNotifier::show(const Notification &notification)
         return;
     }
     const QPointer<MacNotifier> self(this);
+    // A block keeps a reference as one, and this outlives the caller's.
+    const Notification wanted = notification;
     // Asks the person only the first time.
     [m_native->center requestAuthorizationWithOptions:UNAuthorizationOptionAlert
                                     completionHandler:^(BOOL granted, NSError *) {
                                         dispatch_async(dispatch_get_main_queue(), ^{
                                             if (self) {
-                                                granted ? self->send(notification) : self->fail(notification);
+                                                granted ? self->send(wanted) : self->fail(wanted);
                                             }
                                         });
                                     }];
@@ -131,6 +133,7 @@ void MacNotifier::send(const Notification &notification)
                                              content:content
                                              trigger:nil];
     const QPointer<MacNotifier> self(this);
+    const Notification wanted = notification;
     [m_native->center addNotificationRequest:request
                        withCompletionHandler:^(NSError *error) {
                            if (!error) {
@@ -138,7 +141,7 @@ void MacNotifier::send(const Notification &notification)
                            }
                            dispatch_async(dispatch_get_main_queue(), ^{
                                if (self) {
-                                   self->fail(notification);
+                                   self->fail(wanted);
                                }
                            });
                        }];
