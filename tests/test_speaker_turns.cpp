@@ -157,8 +157,9 @@ private slots:
         QCOMPARE(faint.settledMs(), heardMs);
     }
 
-    // The tracker gives everyone here one label or the wrong one. Voices are
-    // 1 degree apart for each 100 of loudness.
+    // The tracker gives everyone here one label or the wrong one, which it does
+    // once it has a label left at most. Voices are 1 degree apart for each 100
+    // of loudness.
     void voicesCorrectTheTracker_data()
     {
         struct Said {
@@ -169,7 +170,8 @@ private slots:
         QTest::addColumn<QByteArray>("pcm");
         QTest::addColumn<QList<SpeakerTurn>>("turns");
         QTest::addColumn<QList<int>>("speakers");
-        const auto row = [](const char *name, const QList<Said> &call, const QList<int> &speakers) {
+        QTest::addColumn<int>("labels");
+        const auto row = [](const char *name, const QList<Said> &call, const QList<int> &speakers, int labels = 2) {
             QByteArray pcm;
             QList<SpeakerTurn> turns;
             for (const Said &said : call) {
@@ -182,7 +184,7 @@ private slots:
                 }
                 pcm.append(500 * 32, 0);
             }
-            QTest::newRow(name) << pcm << turns << speakers;
+            QTest::newRow(name) << pcm << turns << speakers << labels;
         };
         constexpr qint16 ada = 1000;
         constexpr qint16 ben = 9000;
@@ -194,8 +196,9 @@ private slots:
         row("someone the tracker lost and found", {{1, ada, 4000}, {2, ben, 4000}, {3, ada, 4000}}, {1, 2, 1});
         row("a voice a little off is still theirs", {{1, ada, 4000}, {1, ada + 4500, 4000}}, {1, 1});
         row("someone without a turn once the labels are taken", {{1, ada, 4000}, {7, ben, 4000}, {0, cleo, 4000}, {0, ada, 2000}},
-            {1, 2, 3, 1});
-        row("a noise without a turn before that", {{1, ada, 4000}, {0, cleo, 4000}, {2, ben, 4000}}, {1, 2});
+            {1, 2, 3, 1}, 8);
+        row("a noise without a turn before that", {{1, ada, 4000}, {0, cleo, 4000}, {2, ben, 4000}}, {1, 2}, 8);
+        row("a voice that changes while labels are left", {{1, ada, 4000}, {1, ben, 4000}, {2, ada, 4000}}, {1, 1, 2}, 8);
         row("a label that begins with a short piece", {{1, ada, 1600}, {2, ada, 4000}, {1, ben, 4000}}, {1, 1, 3});
         row("a label taken over by a third", {{1, ada, 4000}, {2, ben, 4000}, {2, cleo, 4000}, {1, cleo, 4000}}, {1, 2, 3, 3});
     }
@@ -204,8 +207,9 @@ private slots:
         QFETCH(QByteArray, pcm);
         QFETCH(QList<SpeakerTurn>, turns);
         QFETCH(QList<int>, speakers);
+        QFETCH(int, labels);
         auto *tracker = new FakeSpeakerTracker;
-        VoiceCheckedTracker checked(tracker, 8, new FakeVoicePrinter);
+        VoiceCheckedTracker checked(tracker, labels, new FakeVoicePrinter);
         QList<int> heard;
         connect(&checked, &SpeakerTracker::turnsChanged, this, [&heard](const QList<SpeakerTurn> &changed) {
             heard.clear();

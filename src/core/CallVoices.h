@@ -14,13 +14,16 @@ inline constexpr int kLeastKnownVoiceMs = 1500;
 inline constexpr int kLeastNewVoiceMs = 2000;
 
 // Who the voices in one call are. A speaker tracker has only so many labels, so
-// it gives several people one once there are more of them, and may mix up two
-// who sound alike; how they sound tells them apart.
+// it gives several people one once there are more of them; how they sound tells
+// them apart.
 class CallVoices {
 public:
     // Who said a piece the tracker gave label, which sounds like print and has
     // speechMs of speech. Speakers count from 1, in the order they are found.
     int speakerOf(int label, const VoicePrint &print, qint64 speechMs);
+    // Who said a piece the tracker gave label while it had labels left, when it
+    // tells people apart better than their voices do. Learns how they sound.
+    int speakerByLabel(int label, const VoicePrint &print);
     // Who a piece too short to tell is likeliest to be: the last one heard
     // under its label.
     int speakerOf(int label);

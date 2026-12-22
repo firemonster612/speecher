@@ -80,6 +80,13 @@ std::optional<int> CallVoices::speakerOf(const VoicePrint &print, qint64 speechM
     return speaker;
 }
 
+int CallVoices::speakerByLabel(int label, const VoicePrint &print)
+{
+    const int speaker = speakerOf(label);
+    remember(speaker, print);
+    return speaker;
+}
+
 int CallVoices::speakerOf(int label)
 {
     if (!m_latest.contains(label)) {

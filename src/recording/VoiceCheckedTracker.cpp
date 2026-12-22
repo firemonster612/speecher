@@ -164,11 +164,16 @@ bool VoiceCheckedTracker::nameHeard()
         const Printing printed = m_printing.takeFirst();
         Piece &piece = m_pieces[printed.startMs];
         const qint64 speechMs = piece.endMs - printed.startMs;
-        if (printed.print) {
-            piece.speaker = piece.label ? m_voices.speakerOf(piece.label, *printed.print, speechMs)
-                                        : m_voices.speakerOf(*printed.print, speechMs);
-        } else if (piece.label) {
-            piece.speaker = m_voices.speakerOf(piece.label);
+        if (!printed.print) {
+            if (piece.label) {
+                piece.speaker = m_voices.speakerOf(piece.label);
+            }
+        } else if (!piece.label) {
+            piece.speaker = m_voices.speakerOf(*printed.print, speechMs);
+        } else if (m_full) {
+            piece.speaker = m_voices.speakerOf(piece.label, *printed.print, speechMs);
+        } else {
+            piece.speaker = m_voices.speakerByLabel(piece.label, *printed.print);
         }
     }
     return true;

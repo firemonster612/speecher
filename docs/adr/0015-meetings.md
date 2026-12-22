@@ -82,17 +82,19 @@ doesn't time its words hears one speaker's part at a time, as before.
 
 **Voices tell more than eight people apart.** Nemotron has eight labels. Past
 them it gives someone new another person's label, scraps of several, or none.
-So what someone says between two pauses is also compared with the voices
-heard in the call so far, by the embeddings below, kept only in memory: one
-unlike its label's is someone else, known or new. This also mends a label the
-model swaps. Measured on read speech, people taking turns, 42 lines from 14
-people, clean, through a phone codec and with noise: 42, 36 and 40 lines went
-to the right person, against 20, 23 and 23 by the labels alone. With short
-replies and people cutting in, 70 lines from 14 people went 47, 36 and 46
-right, against 33, 33 and 32: two people without a pause between them are
-heard as one voice. Up to eight people it changes little. DiariZen's weights
-are for research only, and pyannote's Community-1 needs the finished
-recording.
+So once seven labels are in use, what someone says between two pauses is also
+compared with the voices heard in the call so far, by the embeddings below,
+kept only in memory: one unlike its label's is someone else, known or new.
+Before that the labels are better. In seven AMI meetings of four people, the
+labels put 87.4% of the words with the right person and found four people
+each time. Comparing voices from the start put 74.8% there and found up to
+18. With more people it was measured on read speech. Taking turns, 42 lines
+from 14 people, clean, through a phone codec and with noise: 41, 36 and 37
+lines went to the right person, against 20, 23 and 23 by the labels alone.
+With short replies and people cutting in, 70 lines from 14 people went 45, 36
+and 46 right, against 31, 33 and 32: two people without a pause between them
+are heard as one voice. DiariZen's weights are for research only, and
+pyannote's Community-1 needs the finished recording.
 
 **Voices are remembered** for people the person named or confirmed, as
 embeddings encrypted on this computer, each with the model that made it. A

@@ -12,12 +12,11 @@ namespace speecher {
 
 class VoicePrinter;
 
-// A tracker's turns with each checked against the voices in the call, so more
-// people are told apart than the tracker has labels for. What someone says
-// between two pauses is checked once it is long enough, and may change speaker
-// then. With its labels taken, the tracker gives someone new scraps of
-// others' turns or none, so from then on speech counts whether it has a turn or
-// not.
+// A tracker's turns, each checked against the voices in the call once the
+// tracker's labels are taken, so more people are told apart than it has labels
+// for. What someone says between two pauses is checked once it is long enough,
+// and may change speaker then. The tracker gives someone new scraps of others'
+// turns or none, so from then on speech counts whether it has a turn or not.
 class VoiceCheckedTracker final : public SpeakerTracker {
     Q_OBJECT
 
