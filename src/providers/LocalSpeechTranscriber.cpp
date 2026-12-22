@@ -111,6 +111,8 @@ private:
     bool endPiece();
     std::optional<QString> transcribeInPieces(const QByteArray &pcm, QList<TranscriptSegment> *segmentsOut,
                                               QString *error);
+    std::optional<QString> transcribePiece(const QByteArray &piece, qsizetype start, QList<TranscriptSegment> *segmentsOut,
+                                           QString *error);
     void beginUtterance();
     void endUtterance();
     void fail(const QString &message, SpeechPhase phase, ProviderFailureKind kind);
@@ -344,26 +346,43 @@ std::optional<QString> LocalTranscriberWork::transcribeInPieces(const QByteArray
                                                                 QList<TranscriptSegment> *segmentsOut,
                                                                 QString *error)
 {
-    LocalSpeechEngine::Session &session = m_client.session();
     AudioPieces pieces;
     QString text;
     for (qsizetype start = 0; start < pcm.size();) {
         const QByteArray piece = pcm.mid(start, pieces.fit(QByteArrayView(pcm).sliced(start)).bytes);
-        QList<TranscriptSegment> timed;
-        const std::optional<QString> pieceText = segmentsOut
-            ? session.transcribeTimed(piece, m_attempt.spokenLanguage, &timed, error)
-            : session.transcribe(piece, m_attempt.spokenLanguage, error);
+        const std::optional<QString> pieceText = transcribePiece(piece, start, segmentsOut, error);
         if (!pieceText) {
             return std::nullopt;
         }
-        const qint64 startMs = start * 1000 / kSpeechBytesPerSecond;
-        for (TranscriptSegment &segment : timed) {
-            segment.startMs += startMs;
-            segment.endMs += startMs;
-            segmentsOut->append(segment);
-        }
         text = joinPieceTexts(text, *pieceText);
         start += piece.size();
+    }
+    return text;
+}
+
+// The piece that starts at start. Parakeet v3 may hear nothing at all in a
+// piece with two people's voices, so speech that comes back empty is cut in
+// two and each part tried.
+std::optional<QString> LocalTranscriberWork::transcribePiece(const QByteArray &piece, qsizetype start,
+                                                             QList<TranscriptSegment> *segmentsOut, QString *error)
+{
+    LocalSpeechEngine::Session &session = m_client.session();
+    QList<TranscriptSegment> timed;
+    const std::optional<QString> text = segmentsOut
+        ? session.transcribeTimed(piece, m_attempt.spokenLanguage, &timed, error)
+        : session.transcribe(piece, m_attempt.spokenLanguage, error);
+    const std::optional<qsizetype> cut = text && text->isEmpty() ? cutOfUnheardSpeech(piece) : std::nullopt;
+    if (cut) {
+        const std::optional<QString> before = transcribePiece(piece.first(*cut), start, segmentsOut, error);
+        const std::optional<QString> after =
+            before ? transcribePiece(piece.sliced(*cut), start + *cut, segmentsOut, error) : std::nullopt;
+        return after ? std::optional(joinPieceTexts(*before, *after)) : std::nullopt;
+    }
+    const qint64 startMs = start * 1000 / kSpeechBytesPerSecond;
+    for (TranscriptSegment &segment : timed) {
+        segment.startMs += startMs;
+        segment.endMs += startMs;
+        segmentsOut->append(segment);
     }
     return text;
 }

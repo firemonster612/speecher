@@ -8,6 +8,11 @@
 namespace speecher {
 namespace {
 
+// Speech this short isn't cut further.
+constexpr qsizetype kShortestCutBytes = qsizetype(8) * kSpeechBytesPerSecond;
+// Quieter than this, the loudest 100 ms is no speech.
+constexpr float kSpeechRms = 0.01f;
+
 // 100 ms is quiet at this share of the loudest 100 ms of its piece, as RMS:
 // 20 dB under it.
 constexpr float kQuietShareOfLoudest = 0.1f;
@@ -44,6 +49,25 @@ AudioPieces::Fit AudioPieces::fit(QByteArrayView pcm)
         }
     }
     return {pcm.size(), false};
+}
+
+std::optional<qsizetype> cutOfUnheardSpeech(QByteArrayView pcm)
+{
+    if (pcm.size() < kShortestCutBytes) {
+        return std::nullopt;
+    }
+    float loudest = 0.0f;
+    float quietest = 1.0f;
+    qsizetype cut = 0;
+    for (qsizetype at = 0; at + kSpeechChunkBytes <= pcm.size(); at += kSpeechChunkBytes) {
+        const float rms = rmsOf(pcm.sliced(at, kSpeechChunkBytes));
+        loudest = std::max(loudest, rms);
+        if (at >= pcm.size() / 4 && at < pcm.size() / 4 * 3 && rms < quietest) {
+            quietest = rms;
+            cut = at;
+        }
+    }
+    return loudest < kSpeechRms ? std::nullopt : std::optional(cut);
 }
 
 } // namespace speecher

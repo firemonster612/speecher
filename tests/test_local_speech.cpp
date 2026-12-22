@@ -3,6 +3,7 @@
 #include "core/TranscriptState.h"
 #include "providers/LocalModelStore.h"
 #include "providers/LocalSpeakerTracker.h"
+#include "providers/AudioPieces.h"
 #include "providers/LocalSpeechTranscriber.h"
 #include "providers/LocalSpeechWorker.h"
 #include "providers/SpeechAudio.h"
@@ -68,6 +69,9 @@ void noteRun(FakeModelCounts &counts, qsizetype bytes)
 
 // A word a fake session stops on mid-call, as a slow model would.
 constexpr qint16 kHeldWord = 99;
+// Another person's voice: a run with it and other words comes back empty, as
+// Parakeet v3's may.
+constexpr qint16 kOtherVoice = 97;
 // One a fake speaker session fails on.
 constexpr qint16 kBrokenWord = 98;
 
@@ -117,7 +121,10 @@ public:
     std::optional<QString> transcribe(const QByteArray &pcm16, const QString &, QString *) override
     {
         noteRun(m_counts, pcm16.size());
-        return hear(pcm16) ? std::optional(fakeWords(pcm16)) : std::nullopt;
+        const QString words = fakeWords(pcm16);
+        const QString other = QStringLiteral("w%1").arg(kOtherVoice);
+        const bool mixed = words.contains(other) && !QString(words).remove(other).trimmed().isEmpty();
+        return hear(pcm16) ? std::optional(mixed ? QString() : words) : std::nullopt;
     }
     std::optional<QString> transcribeTimed(const QByteArray &pcm16, const QString &language,
                                            QList<TranscriptSegment> *, QString *error) override
@@ -548,6 +555,33 @@ private slots:
         QVERIFY(counts.longestRunBytes > 0);
         QVERIFY2(counts.longestRunBytes <= qsizetype(40) * kSpeechBytesPerSecond,
                  qPrintable(QString::number(counts.longestRunBytes)));
+    }
+
+    // Two voices in one utterance can leave a model hearing neither, so each is
+    // tried alone. Audio with no speech in it isn't.
+    void speechHeardAsNothingIsTriedInParts()
+    {
+        QTemporaryDir dir;
+        LocalModelStore store(dir.path(), QUrl());
+        QVERIFY(fakeDownload(store, QStringLiteral("moonshine-small")));
+        FakeModelCounts counts;
+        LocalSpeechTranscriber transcriber(store, fakeWorker(counts, false));
+        QSignalSpy finals(&transcriber, &SpeechTranscriber::finalTranscript);
+        QSignalSpy completed(&transcriber, &SpeechTranscriber::attemptCompleted);
+        transcriber.startAttempt(1, settingsFor(QStringLiteral("moonshine-small")), {.cutIntoUtterances = true});
+        transcriber.beginUtterance(1);
+        QStringList words;
+        for (int chunk = 0; chunk < 180; ++chunk) {
+            const qint16 word = chunk < 90 ? qint16(1000 + chunk) : kOtherVoice;
+            transcriber.sendAudio(1, chunk == 90 ? quiet() : voiced(word));
+            if (chunk != 90) {
+                words << QStringLiteral("w%1").arg(word);
+            }
+        }
+        transcriber.finishInput(1);
+        QVERIFY(completed.wait(10000));
+        QCOMPARE(texts(finals), QStringList{words.join(QLatin1Char(' '))});
+        QVERIFY(!cutOfUnheardSpeech(QByteArray(20 * kSpeechBytesPerSecond, 0)));
     }
 
     // A recording's two sides load the model once, with a session each, and a
