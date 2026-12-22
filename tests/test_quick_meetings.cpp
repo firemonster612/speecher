@@ -259,6 +259,52 @@ private slots:
         QVERIFY(!controller.recording()->isPaused());
     }
 
+    // A wheel over the transcript being written scrolls it, not the page, and
+    // back at its end it follows new lines again.
+    void theWheelScrollsTheTranscriptUnderIt()
+    {
+        FakeCall call(false);
+        TrayIcon tray(&call.controller);
+        QuickFrontEnd ui(&call.controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"))
+            ->go(QStringLiteral("meetings"));
+        std::optional<QString> outcome;
+        call.controller.recording()->start({}, [&outcome](const QString &error) { outcome = error; });
+        QTRY_COMPARE(outcome, std::optional(QString()));
+        for (int line = 0; line < 30; ++line) {
+            emit call.controller.recording()->lineWritten({line * 1000, QStringLiteral("me"), QStringLiteral("Words."), -1, -1});
+        }
+        QQuickItem *lines = nullptr;
+        QTRY_VERIFY((lines = findItem(main->contentItem(), QStringLiteral("transcriptLines"))));
+        QTRY_VERIFY(lines->property("atYEnd").toBool() && lines->property("contentHeight").toReal() > lines->height() + 100);
+        QTRY_COMPARE(lines->height(), 320.0);
+        QQuickItem *page = lines->parentItem();
+        while (page && !page->inherits("QQuickFlickable")) {
+            page = page->parentItem();
+        }
+        QVERIFY(page);
+        // It has slid open.
+        QTRY_VERIFY(page->property("contentHeight").toReal() > lines->mapToScene({0, lines->height()}).y());
+        const auto wheel = [&](int notches) {
+            QTest::wheelEvent(main, lines->mapToScene({lines->width() / 2, 40}), {0, 120 * notches});
+        };
+        const qreal pageAt = page->property("contentY").toReal();
+        const qreal end = lines->property("contentY").toReal();
+        wheel(1);
+        QTRY_VERIFY(lines->property("contentY").toReal() < end - 50);
+        QCOMPARE(page->property("contentY").toReal(), pageAt);
+        QObject *reader = lines->parentItem();
+        QTRY_VERIFY(!reader->property("following").toBool());
+        wheel(-3);
+        QTRY_VERIFY(reader->property("following").toBool());
+        call.controller.recording()->stop();
+        QTRY_VERIFY(!call.controller.recording()->isRecording());
+    }
+
     // A finished meeting has everyone's lane, and a line can go to someone
     // else or a speaker take a name said in it.
     void aFinishedMeetingShowsWhoSpokeWhen()

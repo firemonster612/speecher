@@ -34,6 +34,7 @@ T.TextArea {
         y: control.topPadding
         width: control.width - control.leftPadding - control.rightPadding
         text: control.placeholderText
+        lineHeight: 1
         visible: !control.length && !control.preeditText
         tone: "tertiary"
         font: control.font

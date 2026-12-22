@@ -114,6 +114,7 @@ Reveal {
                         anchors.fill: parent
                         contentHeight: lists.implicitHeight
                         boundsBehavior: Flickable.StopAtBounds
+                        WheelScroll {}
                         T.ScrollBar.vertical: ScrollBar {}
                         Column {
                             id: lists
