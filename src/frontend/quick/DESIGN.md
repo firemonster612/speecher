@@ -517,6 +517,8 @@ Choosing:
   order, which opens the entries in place to drag and remove. Its catalog
   lists every model that can do the job, grouped by service, each with one
   action (`ModelRow`), and choosing writes the order through `ModelChoice`.
+  What runs is the row's title, a size up beside a quiet label for its job
+  (`SettingRow { label }`).
   Each model in the order shows its choices under its note in a compact
   `ServiceChoiceRow`. The service panel keeps the full row, except This
   computer's cleanup entry, which is compact.
@@ -529,6 +531,12 @@ Choosing:
   (`ServiceChoiceRow`) and a Fix while it can't run. Its Add a service
   offers every cloud service too, by name after the rest, and one added
   without a key opens its Fix sheet on the key field.
+- A speech model has three jobs to take, so its action is Use for… with
+  Dictation, Meetings during the call and Meetings after the call, and a line
+  under its name says those it has. `MeetingModels` holds the two for
+  meetings, `MeetingModelRows` shows them under dictation's, and nowhere else
+  sets them: Meetings says in one line what runs and whether a call's audio
+  leaves the computer, with Change to get here.
 - A value a narrower place may change (an App's or App Type's, a Writing
   Profile's first services, one Transcribe batch's) is an `InheritSelect`
   whose first option is the wider place's value, "Same as <place>

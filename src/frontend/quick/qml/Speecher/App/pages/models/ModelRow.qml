@@ -48,6 +48,24 @@ Item {
     readonly property string need: ModelChoice.needs(role, service, entry.model)
     readonly property bool browserLogin: need === "setUp" && ModelText.usesChatGpt(service) && Accounts.chatGpt.available
         && (!chosen || ModelText.signInNeeded(role, service))
+    // A speech model has more than one job to take, which Use for… offers; a
+    // line under its name says those it has.
+    readonly property bool severalJobs: role === "speech"
+    readonly property bool dictates: chosen && place === 0
+    readonly property bool duringCalls: severalJobs && MeetingModels.uses(MeetingModels.during, service, entry.model)
+    readonly property bool afterCalls: severalJobs && MeetingModels.uses(MeetingModels.after, service, entry.model)
+    readonly property var jobs: !severalJobs ? [] : [dictates ? MeetingModels.t.dictation : "", duringCalls ? MeetingModels.t.during : "",
+                                                     afterCalls ? MeetingModels.t.after : ""].filter(job => job.length > 0)
+    readonly property var jobItems: [
+        { id: "dictation", label: MeetingModels.t.dictation, icon: dictates ? "check" : "" },
+        { id: "during", label: MeetingModels.t.during, icon: duringCalls ? "check" : "",
+          enabled: MeetingModels.canDuring(service), help: MeetingModels.canDuring(service) ? "" : MeetingModels.t.cantLive },
+        { id: "after", label: MeetingModels.t.after, icon: afterCalls ? "check" : "" }
+    ]
+    function useFor(job) {
+        if (job === "dictation") ModelChoice.choose(role, service, entry.model)
+        else MeetingModels.choose(job, service, entry.model)
+    }
     readonly property bool cleanupOff: role === "refinement" && Settings.values.refinementEnabled === false
     readonly property string groupLabel: ModelText.groupLabel(role, service)
 
@@ -55,8 +73,8 @@ Item {
     readonly property string action: downloading ? "progress"
         : waiting && pending.job === "chatGpt" ? "checking"
         : browserLogin ? "button"
-        : chosen && place === 0 ? (runs || !ModelText.firstCantRun(role) ? "inUse" : "cantRun")
-        : runs ? "inUse"
+        : dictates && !runs && ModelText.firstCantRun(role) ? "cantRun"
+        : !severalJobs && (dictates || runs) ? "inUse"
         : waiting && pending.job === "signIn" ? "checking"
         : tooLarge ? "tooLarge" : "button"
     readonly property var _actions: ["button", "inUse", "cantRun", "progress", "checking", "tooLarge"]
@@ -177,6 +195,20 @@ Item {
             tone: "secondary"
             wrapMode: Text.WordWrap
         }
+        Row {
+            visible: row.jobs.length > 0
+            width: parent.width
+            spacing: Theme.space1
+            Icon { name: "check"; size: 13; color: Theme.positive; y: 1 }
+            Txt {
+                objectName: "modelJobs"
+                width: parent.width - 13 - parent.spacing
+                text: row.jobs.join(". ")
+                variant: "small"
+                tone: "positive"
+                wrapMode: Text.WordWrap
+            }
+        }
     }
 
     Reveal {
@@ -210,7 +242,7 @@ Item {
             width: 164
             height: Math.max(bars.height, 20)
             RatingBars { id: bars; visible: !!row.entry.bars; bars: row.entry.bars || []; pipWidth: 6
-                         color: row.action === "inUse" ? Theme.accent : Theme.textSecondary }
+                         color: row.action === "inUse" || row.jobs.length > 0 ? Theme.accent : Theme.textSecondary }
         }
         LinkedText {
             id: languages
@@ -254,11 +286,19 @@ Item {
                     x: row.narrow ? 0 : parent.width - width
                     size: "small"
                     enabled: !row.browserLogin || !Accounts.chatGpt.busy
-                    text: row.browserLogin ? row.t.signInAndUse
+                    readonly property bool asks: row.severalJobs && row.need !== "setUp"
+                    text: asks ? MeetingModels.t.useFor : row.browserLogin ? row.t.signInAndUse
                         : row.need === "download" || row.need === "pull" ? row.t.downloadAndUse
                         : row.need === "signIn" ? row.t.checkAndUse
                         : row.need === "setUp" ? row.t.setUp : row.t.use
-                    onClicked: row.act()
+                    onClicked: !asks ? row.act() : jobMenu.visible ? jobMenu.close() : jobMenu.open()
+                    Menu {
+                        id: jobMenu
+                        objectName: "jobMenu"
+                        minWidth: 250
+                        items: row.jobItems
+                        onPicked: id => row.useFor(id)
+                    }
                 }
             }
             Item {

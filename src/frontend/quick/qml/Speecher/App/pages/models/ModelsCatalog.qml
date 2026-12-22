@@ -83,6 +83,17 @@ QtObject {
         return withEntry(offered ? rows.concat([row(s.tag, s.name || s.tag, { sizeBytes: s.sizeBytes, pull: true })]) : rows)
     }
 
+    // The line under what runs: what comes after it, or why it can't run and
+    // what takes over.
+    function orderNote(role) {
+        const ids = ModelText.order(role)
+        if (!ids.length) return words.nothingInOrder
+        const rest = ids.slice(1).map(id => ModelText.entryName(role, id))
+        if (!ModelText.firstCantRun(role)) return rest.length ? words.then(rest) : words.noBackups
+        const run = ModelText.running(role)
+        const problem = ModelText.status(ModelText.serviceOf(role, ids[0]))
+        return run ? words.standsIn(problem, ModelText.entryName(role, run.id)) : problem + "."
+    }
     // The Order row's help: what runs, and what comes after it.
     function orderSummary(role) {
         const ids = ModelText.order(role)
@@ -251,10 +262,12 @@ QtObject {
     // The page's words, and ModelChoice's toasts. A group's empty names
     // the one it says while it lists no models.
     readonly property var words: ({
-        orderLabel: "Order",
         editOrder: "Edit order",
         done: "Done",
         nothingInOrder: "Nothing in the order yet. Pick a model below.",
+        noBackups: "No backups",
+        then: rest => "Then " + Words.list(rest),
+        standsIn: (problem, other) => problem.replace(/\.$/, "") + ". " + other + " takes over.",
         inUseThen: (first, rest) => first + " in use. " + (rest.length ? "Then " + Words.list(rest) + "." : "No backups."),
         takesOver: (first, problem, other) => first + ": " + problem.charAt(0).toLowerCase() + problem.slice(1) + ". " + other + " takes over.",
         cantRun: (first, problem) => first + " can't run: " + problem.charAt(0).toLowerCase() + problem.slice(1) + ".",

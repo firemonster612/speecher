@@ -112,6 +112,57 @@ private slots:
                       }});
         runSteps(steps, main);
     }
+
+    // On Models, Use for… gives a speech model one job and leaves the others
+    // as they are; the rows at the top and the line on Meetings say what runs
+    // and whether a call's audio leaves this computer.
+    void aModelIsUsedForOneJobAtATime()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                 QStringLiteral("Navigation"));
+        navigation->goToRow(QStringLiteral("models"), QStringLiteral("recordingService"));
+        QQuickItem *models = nullptr;
+        QTRY_VERIFY((models = findItem(main->contentItem(), QStringLiteral("modelsPage"))));
+        const auto inUse = [models](const char *row) {
+            QQuickItem *item = findItem(models, QLatin1String(row));
+            return item ? item->property("title").toString() : QString();
+        };
+        const auto useFor = [models](const char *model, const char *job) {
+            QQuickItem *row = findItem(models, QStringLiteral("modelRow_model:speech/") + QLatin1String(model));
+            QVERIFY2(row, model);
+            QMetaObject::invokeMethod(row, "useFor", Q_ARG(QVariant, QString::fromLatin1(job)));
+        };
+        QTRY_COMPARE(inUse("meetingDuring"), QStringLiteral("Parakeet 0.6B"));
+        QCOMPARE(inUse("meetingAfter"), QStringLiteral("Cohere Transcribe 2"));
+        const QString dictation = inUse("speechOrderRow");
+
+        useFor("claude", "during");
+        QTRY_COMPARE(controller.settings()->snapshot().recording.first->service, QStringLiteral("claude"));
+        QCOMPARE(inUse("meetingAfter"), QStringLiteral("Cohere Transcribe 2"));
+        QCOMPARE(inUse("speechOrderRow"), dictation);
+
+        // Off keeps what was written during the call, and on brings it back.
+        QQuickItem *second = findItem(models, QStringLiteral("secondPassSwitch"));
+        QMetaObject::invokeMethod(second, "clicked");
+        QTRY_VERIFY(!controller.settings()->snapshot().recording.secondPass);
+        QTRY_COMPARE(inUse("meetingAfter"), QStringLiteral("Off"));
+        QMetaObject::invokeMethod(second, "clicked");
+        QTRY_COMPARE(inUse("meetingAfter"), QStringLiteral("Cohere Transcribe 2"));
+
+        navigation->go(QStringLiteral("meetings"));
+        QQuickItem *line = nullptr;
+        QTRY_VERIFY((line = findItem(main->contentItem(), QStringLiteral("meetingModels"))));
+        QTRY_VERIFY(line->property("plainText").toString().contains(QStringLiteral("Sends the call's audio to Claude.")));
+        controller.settings()->edit([](AppSettings &draft) { draft.recording.first.reset(); return true; });
+        QTRY_VERIFY(line->property("plainText").toString().contains(QStringLiteral("No audio leaves this computer.")));
+    }
 };
 
 SPEECHER_TEST_SUITE(quick_meetings, QuickMeetingsTests)

@@ -18,8 +18,7 @@ var text = {
     openSpeech: "Open Models",
     openMicrophone: "Open Audio",
     cancel: "Cancel",
-    changes: "Change for meetings",
-    changesHelp: "The speech service meetings try first. Dictation keeps its own.",
+    models: "Models",
     transcript: "Transcript, as it's written",
     following: "Following",
     jumpToLatest: "Jump to latest",
@@ -34,8 +33,6 @@ var text = {
     noMatch: "No meeting matches.",
     copyPath: "Copy path",
     pathCopied: "Path copied",
-    sameAsSpeech: "Speech to text",
-    noneCanRecord: "none can record",
     nextRecording: "For the next meeting.",
     callAudioStopped: "Call audio stopped"
 }
@@ -63,22 +60,6 @@ function streamState(stream) {
 // "12 lines couldn't be written: disk full"
 function writeProblem(count, error) {
     return (count === 1 ? "1 line couldn't be written" : count + " lines couldn't be written") + (error ? ": " + error : "")
-}
-
-// The line under Record: what the settings below will do.
-// "Microphone and call audio, with Claude. Saved as Markdown in ~/Documents/Speecher."
-function summary(plan, serviceLabel, home) {
-    const sources = plan.sources === "both" ? "Microphone and call audio" : "Microphone only"
-    const format = plan.format === "txt" ? "plain text" : "Markdown"
-    return sources + ", with " + serviceLabel + ". Saved as " + format + " in " + shortPath(plan.folder, home) + "."
-}
-
-// Which services can record calls and which can't, from their labels:
-// "GPT Live Transcribe, Claude and This computer can record calls."
-function serviceHelp(can, cannot) {
-    const list = names => names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0]
-    const yes = can.length ? list(can) + " can record calls." : "No speech service you use can record meetings."
-    return cannot.length ? yes + " " + list(cannot) + " can't yet." : yes
 }
 
 // The line under a running recording's status: what it started with, which

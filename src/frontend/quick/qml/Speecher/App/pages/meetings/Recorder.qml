@@ -1,5 +1,4 @@
 pragma ComponentBehavior: Bound
-import QtCore
 import QtQuick
 import Speecher.Theme
 import Speecher.Controls
@@ -25,7 +24,8 @@ Section {
     readonly property var t: T.text
     readonly property string phase: Recording.state
     readonly property bool idle: phase === "off"
-    readonly property bool canRecord: Recording.refusal.length === 0
+    readonly property string missing: MeetingModels.missing(MeetingModels.during)
+    readonly property bool canRecord: Recording.refusal.length === 0 && missing === ""
     // Why Record is off, the most specific reason first.
     readonly property string blocker: Recording.refusal
     // The microphone's access, then whether there is one, as Home says it.
@@ -85,15 +85,33 @@ Section {
             }
             Reveal {
                 open: !!Recording.plan.service
-                Txt {
+                LinkedText {
+                    objectName: "meetingModels"
                     x: Theme.rowInset
                     width: parent.width - Theme.rowInset * 2
                     bottomPadding: Theme.space4
-                    text: T.summary(Recording.plan, Models.service(Recording.plan.service).label,
-                                    StandardPaths.writableLocation(StandardPaths.HomeLocation).toString().replace("file://", ""))
+                    plainText: MeetingModels.summary + " " + MeetingModels.t.change
+                    link: MeetingModels.t.change
+                    onActivated: Navigation.follow("models", "recordingService")
                     variant: "small"
                     tone: "secondary"
                     wrapMode: Text.WordWrap
+                }
+            }
+            // The model that writes during the call comes first: nothing stands
+            // in for it, least of all a service that would hear the call.
+            Reveal {
+                open: recorder.missing !== ""
+                Notice {
+                    objectName: "meetingDownload"
+                    readonly property var progress: Models.downloads[recorder.missing]
+                    readonly property string model: MeetingModels.nameOf(MeetingModels.during)
+                    text: progress !== undefined ? MeetingModels.t.gettingModel(model, Words.percent(progress))
+                                                 : MeetingModels.t.needsDownload(model, MeetingModels.sizeOf(recorder.missing))
+                    tone: progress !== undefined ? "info" : "warning"
+                    inset: Theme.rowInset
+                    actionText: progress !== undefined ? "" : MeetingModels.t.download
+                    onAction: Models.download(recorder.missing)
                 }
             }
             Reveal {
@@ -113,7 +131,7 @@ Section {
                     text: recorder.blocker
                     inset: Theme.rowInset
                     actionText: recorder.t.openSpeech
-                    onAction: Navigation.follow("models", "speechServices")
+                    onAction: Navigation.follow("models", "recordingService")
                 }
             }
         }

@@ -17,16 +17,19 @@ var rows = [
           { id: "both", label: "Microphone and call audio" },
           { id: "mic", label: "Microphone only" }
       ] },
-    { id: "recordingProfile", page: "meetings", section: "Run with", kind: "custom",
+    { id: "recordingProfile", page: "meetings", section: "While it records", kind: "custom",
       label: "Writing profile",
       help: "Its vocabulary spells names and terms in calls. Calls are never cleaned up.",
       keywords: "profile vocabulary words spelling terms names other apps" },
-    // Its help names the services that can record and those that can't
-    // (MeetingWords.js).
-    { id: "recordingService", page: "meetings", section: "Run with", kind: "custom",
-      label: "Speech service",
-      help: "Calls need a service that sends each sentence's text as it ends.",
-      keywords: "provider transcription model realtime codex streaming claude service order" },
+    // Set on Models, with the rest of the models.
+    { id: "recordingService", page: "models", view: "speech", section: "Meetings", kind: "custom",
+      label: "Model during meetings",
+      help: "Writes the words as people talk.",
+      keywords: "meeting call live transcription model local cloud during" },
+    { id: "recordingSecond", page: "models", view: "speech", section: "Meetings", kind: "custom",
+      label: "Model after meetings",
+      help: "Goes over the whole call again and fixes mistakes.",
+      keywords: "meeting call final second pass accurate transcription model after" },
     { id: "recordingFolder", page: "meetings", section: "Save transcripts", kind: "custom",
       label: "Folder",
       help: "Each meeting gets its own files, named by its name and when it started.",

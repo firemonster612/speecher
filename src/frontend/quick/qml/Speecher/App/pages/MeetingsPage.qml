@@ -10,6 +10,7 @@ import "history"
 import "transcripts"
 import "history/HistoryWords.js" as H
 import "meetings/MeetingWords.js" as T
+import "transcripts/RunWords.js" as R
 
 // Meetings: the recorder, while one runs its transcript as it is written,
 // then every meeting, newest first, a card a day, with a search over what was
@@ -56,14 +57,6 @@ Page {
         }
     }
     Connections { target: page.showing ? Navigation : null; function onPendingRowChanged() { page._land(Navigation.pendingRow) } }
-    // The speech services that can record, and those that can't.
-    readonly property var canRecord: Models.speechServices.filter(s => Recording.plan.canRecord.includes(s.id))
-    readonly property var cannotRecord: Models.speechServices.filter(s => !canRecord.some(c => c.id === s.id))
-    // The speech service row's "Same as", naming the service a recording
-    // takes unless one is chosen.
-    readonly property string inheritedServiceText: Words.sameAs(t.sameAsSpeech, Recording.plan.inheritedService
-                                                       ? Models.service(Recording.plan.inheritedService).label : t.noneCanRecord)
-    readonly property var chosenService: Settings.values.recordingService || {}
     readonly property string nextRecording: running ? T.text.nextRecording : ""
     // Call audio is recorded only where both sources are chosen and this
     // computer can capture them; the page's words follow.
@@ -179,40 +172,27 @@ Page {
         Column {
             spacing: Theme.sectionGap
             TextLink { objectName: "settingsBack"; text: page.t.back; iconName: "arrow-left"; onActivated: page.inSettings = false }
-            RunWith {
-                id: runWith
+            Section {
                 caption: page.nextRecording
-                profileId: Settings.values.recordingProfile || ""
-                inheritedProfile: Recording.plan.inheritedProfile || ""
-                profileHelp: Schema.row("recordingProfile").help
-                changesTitle: page.t.changes
-                changesHelp: page.t.changesHelp
-                changes: page.chosenService.service ? 1 : 0
-                // The fold holds only the speech service, which follows Speech to
-                // text, not the profile.
-                sameText: page.inheritedServiceText
-                speechService: Recording.plan.service || ""
-                onProfileChosen: id => Settings.set("recordingProfile", id)
-
                 SettingRow {
-                    id: serviceRow
-                    title: Schema.row("recordingService").label
-                    help: T.serviceHelp(page.canRecord.map(s => s.label), page.cannotRecord.map(s => s.label))
-                    SearchLanding {
-                        rowIds: ["recordingService"]
-                        target: serviceRow
-                        onLanded: { runWith.openChanges(); serviceRow.highlight() }
-                    }
+                    title: page.t.models
+                    help: MeetingModels.summary
+                    Button { objectName: "openMeetingModels"; text: page.t.openSpeech; size: "small"; onClicked: Navigation.follow("models", "recordingService") }
+                }
+                ServiceStatus { role: "speech"; serviceId: MeetingModels.sentTo(MeetingModels.during) ? MeetingModels.during.service : "" }
+                SettingRow {
+                    id: profileRow
+                    title: Schema.row("recordingProfile").label
+                    help: Schema.row("recordingProfile").help
+                    SearchLanding { rowIds: ["recordingProfile"]; target: profileRow; onLanded: profileRow.highlight() }
                     InheritSelect {
-                        inheritedText: page.inheritedServiceText
-                        choices: page.canRecord.map(s => ({ id: s.id, label: s.label }))
-                        currentId: page.chosenService.service || ""
-                        onChosen: id => Settings.set("recordingService", id ? { service: id, model: "" } : {})
+                        inheritedText: Words.sameAs(R.text.yourSettings, Library.profileName(Recording.plan.inheritedProfile || ""))
+                        choices: Library.profileOptions
+                        currentId: Settings.values.recordingProfile || ""
+                        onChosen: id => Settings.set("recordingProfile", id)
                     }
                 }
             }
-
-            SearchLanding { rowIds: ["recordingProfile"]; target: runWith }
 
             SaveTranscripts {
                 caption: page.nextRecording
