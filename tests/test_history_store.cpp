@@ -169,6 +169,7 @@ private slots:
             QVERIFY(downgrade.exec(QStringLiteral("ALTER TABLE lines DROP COLUMN end_ms")));
             QVERIFY(downgrade.exec(QStringLiteral("ALTER TABLE lines DROP COLUMN as_spoken")));
             QVERIFY(downgrade.exec(QStringLiteral("ALTER TABLE entries DROP COLUMN second_pass")));
+            QVERIFY(downgrade.exec(QStringLiteral("ALTER TABLE entries DROP COLUMN room")));
             QVERIFY(downgrade.exec(QStringLiteral("PRAGMA user_version = 1")));
             db.close();
         }
@@ -616,9 +617,10 @@ private slots:
             running.kept = HistoryKeep::Text;
             running.startedAt = kNow;
             running.transcriptPath = transcript.fileName();
+            running.room = true;
             const qint64 id = store.add(running);
             store.appendLine(id, {1234, QStringLiteral("Speaker 2"), QStringLiteral("Hello"), 700, 1200});
-            store.setSecondPass(id, {.state = HistorySecondPass::State::Waiting, .room = true});
+            store.setSecondPass(id, {.state = HistorySecondPass::State::Waiting});
             return id;
         };
         const qint64 older = closedDuring(QStringLiteral("older"));
@@ -629,7 +631,8 @@ private slots:
 
         QCOMPARE(store.waitingSecondPass(), older);
         const HistoryEntry closed = *store.entry(newest);
-        QCOMPARE(closed.secondPass, (HistorySecondPass{.state = HistorySecondPass::State::Interrupted, .room = true}));
+        QCOMPARE(closed.secondPass, (HistorySecondPass{.state = HistorySecondPass::State::Interrupted}));
+        QVERIFY(closed.room);
         QCOMPARE(closed.audioPath, m_dir.filePath(QStringLiteral("newest.wav")));
         QCOMPARE(closed.stats.audioMs, 75000);
         QCOMPARE(store.lines(newest), (QList<HistoryLine>{{1234, QStringLiteral("Speaker 2"), QStringLiteral("Hello"), 700, 1200}}));

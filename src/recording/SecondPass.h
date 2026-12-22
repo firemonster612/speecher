@@ -125,6 +125,8 @@ private:
     // What it found, by when it began, and the part being written.
     QList<HeardPart> m_parts;
     qsizetype m_next = 0;
+    // They are all found.
+    bool m_cut = false;
     // Each side's audio from m_bufferStart on, in bytes, as far as it is read.
     std::array<QByteArray, 2> m_audio;
     qsizetype m_bufferStart = 0;

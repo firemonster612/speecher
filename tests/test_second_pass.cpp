@@ -188,6 +188,26 @@ private slots:
                                      {9000, QStringLiteral("Speaker 2"), QStringLiteral("Bye."), 9000, 9900}}));
     }
 
+    // What the pass hears nothing in keeps the words from the call, unless
+    // they are too short to be more than a sound.
+    void whatThePassHearsNothingInStays()
+    {
+        const QList<HistoryLine> live{line(QStringLiteral("Priya"), QStringLiteral("shall we meet"), 0, 2000),
+                                      line(QStringLiteral("Priya"), QStringLiteral("yeah Thursday works"), 5000, 6500),
+                                      line(QStringLiteral("me"), QStringLiteral("so Thursday then"), 5200, 7000),
+                                      line(QStringLiteral("Priya"), QStringLiteral("um"), 9000, 9300)};
+        const QList<HeardPart> heard{{.startMs = 0, .endMs = 2000, .speaker = 1, .text = QStringLiteral("Shall we meet?")},
+                                     {.startMs = 5000, .endMs = 6500, .speaker = 1},
+                                     {.mine = true, .startMs = 5200, .endMs = 7000, .text = QStringLiteral("So, Thursday then.")},
+                                     {.startMs = 9000, .endMs = 9300, .speaker = 1}};
+        QStringList said;
+        for (const HistoryLine &line : secondPassLines(live, heard)) {
+            said << line.speaker + QStringLiteral(": ") + line.text;
+        }
+        QCOMPARE(said, QStringList({QStringLiteral("Priya: Shall we meet?"), QStringLiteral("Priya: yeah Thursday works"),
+                                    QStringLiteral("me: So, Thursday then.")}));
+    }
+
     // A quick reply in the middle of someone's sentence is whoever's said it,
     // also where a live line gives all of it to one of them.
     void aQuickReplyIsTheirs()
@@ -367,6 +387,69 @@ private slots:
         QVERIFY(!inRoom.first().mine);
         QCOMPARE(inRoom.first().speaker, 1);
         QCOMPARE(inRoom.first().text, QStringLiteral("12 for 2600 ms"));
+    }
+
+    // A pass that lets others go first starts nothing new, but one with nothing
+    // left to write ends all the same.
+    void aPassThatGivesWayStillEnds()
+    {
+        const QTemporaryDir folder;
+        ProviderRegistry registry;
+        QPointer<FakeSpeechTranscriber> codex;
+        registerListener(registry, &codex);
+        const auto pass = [&](const QString &name, const QList<Said> &said) {
+            const QString path = folder.filePath(name);
+            writeCall(path, 4000, said);
+            return std::make_unique<SecondPass>(path, false, listeningWith(kCodex), &registry);
+        };
+        const auto silent = pass(QStringLiteral("silent.wav"), {});
+        QSignalSpy silentFinished(silent.get(), &SecondPass::finished);
+        silent->setWaiting(true);
+        silent->start();
+        QTRY_COMPARE_WITH_TIMEOUT(silentFinished.count(), 1, 5000);
+
+        const auto spoken = pass(QStringLiteral("spoken.wav"), {{1, 1000, 2000}});
+        QSignalSpy spokenFinished(spoken.get(), &SecondPass::finished);
+        spoken->setWaiting(true);
+        spoken->start();
+        QTest::qWait(500);
+        QCOMPARE(spokenFinished.count(), 0);
+        QVERIFY(!codex || codex->audioChunks.isEmpty());
+        // Something starts while the last of it is being written.
+        spoken->setWaiting(false);
+        QTRY_VERIFY_WITH_TIMEOUT(codex && !codex->audioChunks.isEmpty(), 5000);
+        spoken->setWaiting(true);
+        QTRY_COMPARE_WITH_TIMEOUT(spokenFinished.count(), 1, 5000);
+        QCOMPARE(spokenFinished.first().first().value<QList<HeardPart>>().size(), 1);
+    }
+
+    // One that waits for a model goes on with another the person chooses.
+    void aWaitingPassFollowsTheChoiceOfModel()
+    {
+        const QTemporaryDir folder;
+        const QString audio = folder.filePath(QStringLiteral("call.wav"));
+        writeCall(audio, 4000, {{1, 1000, 2000}});
+        ApplicationController controller(true, std::make_shared<FakePlatformComposition>(platformComposition()));
+        const auto choose = [&](const ServiceChoice &second) {
+            controller.settings()->edit([&](AppSettings &draft) { draft.recording.second = second; return true; });
+        };
+        choose({QStringLiteral("local"), QStringLiteral("cohere-2")});
+        registerListener(*controller.providerRegistry());
+        controller.providerRegistry()->registerSpeakerTracker({});
+        HistoryStore &history = *controller.history();
+        HistoryEntry entry;
+        entry.kind = HistoryKind::Recording;
+        entry.startedAt = QDateTime::currentDateTime();
+        entry.kept = HistoryKeep::Text;
+        const qint64 id = history.add(entry);
+        history.appendLine(id, line(QStringLiteral("Priya"), QStringLiteral("uses a coat"), 1000, 2000));
+        QVERIFY(history.finishRecording(id, QDateTime::currentDateTime(), 4000, {}, audio));
+        QVERIFY(history.setSecondPass(id, {.state = HistorySecondPass::State::Waiting}));
+        QTest::qWait(200);
+        QCOMPARE(history.entry(id)->secondPass.state, HistorySecondPass::State::Waiting);
+        choose({kCodex});
+        QTRY_COMPARE_WITH_TIMEOUT(history.entry(id)->secondPass.state, HistorySecondPass::State::None, 5000);
+        history.remove(id);
     }
 
     // A finished meeting that waits is gone over: its file and History get the

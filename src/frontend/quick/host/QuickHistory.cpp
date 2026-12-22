@@ -470,6 +470,7 @@ QVariantMap QuickHistory::secondPass() const
 
 void QuickHistory::keepWords(qint64 id)
 {
+    m_controller->secondPasses()->letGoOf(id);
     m_controller->history()->setSecondPass(id, {});
 }
 
@@ -500,7 +501,7 @@ bool QuickHistory::giveLine(qint64 id, const QVariantMap &line, const QString &n
 {
     const HistoryLine said{line.value(QStringLiteral("atMs")).toLongLong(), line.value(QStringLiteral("speaker")).toString(),
                            line.value(QStringLiteral("text")).toString()};
-    const bool given = m_controller->history()->renameSpeaker(id, said.speaker, name, said);
+    const bool given = m_controller->history()->renameSpeaker(id, said.speaker, speakerNameFit(name), said);
     m_controller->voices()->linesChanged(id);
     return given;
 }
@@ -555,6 +556,7 @@ QStringList QuickHistory::removeRecording(qint64 id, bool withFiles)
     if (id == m_playingId) {
         stopPlaying();
     }
+    m_controller->secondPasses()->letGoOf(id);
     const QStringList stayed = withFiles ? store->deleteRecordingFiles(*found) : QStringList();
     if (stayed.isEmpty()) {
         store->remove(id);

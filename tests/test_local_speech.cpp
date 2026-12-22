@@ -652,7 +652,7 @@ private slots:
         // The Speed Test waits for the recording.
         dictation.runSpeedTest(QStringLiteral("moonshine-small"), {});
         QCOMPARE(speedTest.first().at(2).toString(),
-                 QStringLiteral("Finish dictating or recording, then test the speed again."));
+                 QStringLiteral("A dictation or meeting is using this computer. Test the speed again once it is done."));
 
         // Their side is held mid-call, and the dictation doesn't wait for it.
         them.beginUtterance(1);

@@ -75,8 +75,6 @@ struct HistorySecondPass {
     bool onThisComputer = false;
     // The audio was only recorded for it, and goes once it is over.
     bool deletesAudio = false;
-    // One microphone heard everyone: its side is the call's.
-    bool room = false;
     // Its words are written, and what is left is to clean them up.
     bool cleaning = false;
 
@@ -105,6 +103,8 @@ struct HistoryEntry {
     QString transcriptPath;
     // What was allowed when it was written, lowered as retention removes parts.
     HistoryKeep kept = HistoryKeep::Stats;
+    // A Recording one microphone heard everyone of: its side is the call's.
+    bool room = false;
     // A finished Recording's end.
     RecordingEnd end;
     HistorySecondPass secondPass;

@@ -196,7 +196,7 @@ inline const QString UpdatesLastRunBuildNumber = QStringLiteral("updates/lastRun
 inline const QString UpdatesPendingWhatsNewVersion = QStringLiteral("updates/pendingWhatsNewVersion");
 // RecordingSettings: sources ("both" or "mic"), the first speech service as
 // JSON { service, model }, the same for the pass after the call, whether there
-// is one, the Writing Profile's id (empty: Other apps'), the
+// is one, the Writing Profile's id (empty: Meeting), the
 // folder (empty: the default), format ("md" or "txt"), whether the audio is
 // kept, minutes of silence before it stops (0: never), the popup's pill,
 // whether voices are remembered, whether calls are noticed, each call app's choice as JSON { app: "ask",

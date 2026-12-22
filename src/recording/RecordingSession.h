@@ -109,6 +109,8 @@ public:
 
     // From the start's done until stopped is emitted.
     bool isRecording() const;
+    // Whether one microphone hears everyone, from the start on.
+    bool inRoom() const { return m_room; }
     Phase phase() const;
     RecordingStatus status() const;
     // Who has spoken, the microphone first, even before it has: the call as
@@ -219,9 +221,9 @@ private:
     void startStream(Stream &stream, AudioInput *source, AudioInput *input, const AppSettings &settings);
     QString speakerOf(const Stream &stream, qint64 startMs, qint64 endMs) const;
     QString nameOf(int speaker) const;
-    // Gives the lines written before anyone was told apart to whoever it can
-    // only have been.
-    void nameFirstLines();
+    // Once somebody is told apart, gives them what the call had as one: its
+    // name, where the person gave it one, or else its lines.
+    void nameFirstSpeaker();
     void handleStreamConnected(Stream &stream);
     void finishStartOnceSettled();
     void stopSystemAudio();
@@ -279,8 +281,8 @@ private:
     // The names given to its speakers, by number, and to them all as one.
     QHash<int, QString> m_names;
     QString m_callName;
-    // Lines went under m_callName before anyone was told apart.
-    bool m_wroteAsOne = false;
+    // Somebody was, since when each has a name of their own.
+    bool m_toldApart = false;
     // Why Speecher's echo canceller is off: it could not start, or system
     // audio stopped.
     QString m_echoCancellationWarning;

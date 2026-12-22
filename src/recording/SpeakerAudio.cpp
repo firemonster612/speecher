@@ -19,12 +19,6 @@ constexpr qsizetype kMostHeldBytes = qsizetype(6) * kSpeechBytesPerSecond;
 // How long the end of the audio waits for the tracker.
 constexpr int kEndWaitMs = 3000;
 
-qsizetype bytesOf(qint64 ms)
-{
-    // Whole samples.
-    return qsizetype(ms * kSpeechBytesPerSecond / 1000) / 2 * 2;
-}
-
 } // namespace
 
 SpeakerAudio::SpeakerAudio(AudioInput *input, SpeakerTracker *tracker, QObject *parent)
@@ -38,7 +32,7 @@ SpeakerAudio::SpeakerAudio(AudioInput *input, SpeakerTracker *tracker, QObject *
                 m_turns = turns;
                 m_settledMs = settledMs;
                 emit turnsChanged();
-                deliverUpTo(bytesOf(std::max<qint64>(0, settledMs - kLookAheadMs)));
+                deliverUpTo(speechBytes(std::max<qint64>(0, settledMs - kLookAheadMs)));
             });
     const auto trackerDone = [this] {
         m_trackerDone = true;

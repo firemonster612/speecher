@@ -19,7 +19,6 @@ var text = {
     open: "Open",
     connecting: "Connecting…",
     finishing: "Finishing…",
-    saved: "Saved",
     minuteAgo: "A minute ago",
     now: "Now",
     nameSpeaker: "Say who this is",
@@ -44,7 +43,6 @@ var text = {
     models: "Models",
     editProfile: "Edit profile",
     transcript: "Transcript, as it's written",
-    jumpToLatest: "Jump to latest",
     openTranscript: "Open transcript",
     subtitleMicOnly: "Record a call to a transcript file from your microphone, as me.",
     settings: "Meeting settings",
@@ -56,8 +54,7 @@ var text = {
     noMatch: "No meeting matches.",
     copyPath: "Copy path",
     pathCopied: "Path copied",
-    nextRecording: "For the next meeting.",
-    callAudioStopped: "Call audio stopped"
+    nextRecording: "For the next meeting."
 }
 
 // "Slack huddle is on", where the name's label stands.
@@ -131,9 +128,4 @@ function runningSummary(running, model, here) {
 // 4%, in Settings › Audio, counts as speaking."
 function autoStopHelp(help, threshold) {
     return help + " Sound louder than Quiet below, now " + threshold + ", in Settings › Audio, counts as speaking."
-}
-
-// A folder with the home folder as ~.
-function shortPath(path, home) {
-    return home && path.indexOf(home) === 0 ? "~" + path.slice(home.length) : path
 }

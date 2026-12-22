@@ -48,7 +48,8 @@ bool canMultiply(const ggml_tensor *op)
     return isWeight(weight) && ggml_is_matrix(weight) && ggml_is_contiguous(weight)
         && (weight->type == GGML_TYPE_F32 || ggml_get_type_traits(weight->type)->to_float)
         && x->type == GGML_TYPE_F32 && ggml_is_contiguous(x) && Matrices::takes(weight->ne[0])
-        && weight->ne[1] <= kMostOut && rows >= kLeastRows && rows * ggml_nelements(weight) >= kLeastWork;
+        // Rows are written 16 numbers at a time.
+        && weight->ne[1] % 16 == 0 && weight->ne[1] <= kMostOut && rows >= kLeastRows && rows * ggml_nelements(weight) >= kLeastWork;
 }
 
 Matrices::Weights &held(Context &context, const ggml_tensor *weight)

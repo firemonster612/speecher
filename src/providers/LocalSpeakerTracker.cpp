@@ -19,11 +19,6 @@ constexpr qsizetype kLongestCallBytes = qsizetype(30) * kSpeechBytesPerSecond;
 // A live call this far behind skips to now.
 constexpr qsizetype kTooFarBehindBytes = kLongestCallBytes;
 
-qint64 msOf(qsizetype bytes)
-{
-    return bytes * 1000 / kSpeechBytesPerSecond;
-}
-
 } // namespace
 
 // The tracker's audio and session, on a thread the worker gives them.
@@ -54,7 +49,7 @@ public:
         m_pending.append(pcm);
         if (m_live && m_pending.size() > kTooFarBehindBytes) {
             const qsizetype skipped = m_pending.size() - pcm.size();
-            qInfo().noquote() << QStringLiteral("telling speakers apart fell behind, so %1 s are skipped").arg(msOf(skipped) / 1000);
+            qInfo().noquote() << QStringLiteral("telling speakers apart fell behind, so %1 s are skipped").arg(speechMs(skipped) / 1000);
             m_skippedBytes += skipped;
             m_pending = pcm;
         }
@@ -107,7 +102,7 @@ private:
             m_takeQueued = false;
             pcm.swap(m_pending);
             if (const qsizetype skipped = std::exchange(m_skippedBytes, 0)) {
-                m_skips.append({msOf(m_heardBytes), msOf(skipped)});
+                m_skips.append({speechMs(m_heardBytes), speechMs(skipped)});
             }
         }
         m_heardBytes += pcm.size();

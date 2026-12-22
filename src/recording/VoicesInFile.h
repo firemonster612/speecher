@@ -26,9 +26,9 @@ public:
     void start();
 
 signals:
-    // The last signal, by name: whoever said enough, or nobody where the file
-    // can't be read.
+    // The last signal, one of these two. By name: whoever said enough.
     void finished(const QMap<QString, speecher::VoicePrint> &voices);
+    void failed();
 
 private:
     void hear(const QByteArray &pcm);

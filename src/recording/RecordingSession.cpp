@@ -26,13 +26,6 @@
 namespace speecher {
 namespace {
 
-// A pause this long after speech ends the utterance.
-constexpr int kUtterancePauseMs = 800;
-constexpr qsizetype kUtterancePauseBytes = qsizetype(kUtterancePauseMs) * kSpeechBytesPerSecond / 1000;
-// Speech that runs this long without a pause is ended anyway, under Codex's
-// 30 s max_utterance_duration_ms. Counted in audio, as the service counts it:
-// 16 kHz mono s16.
-constexpr qsizetype kLongestUtteranceBytes = qsizetype(25) * 16000 * 2;
 // How much of a stream's latest audio says what its background is: about five
 // minutes, in chunks of 100 ms.
 constexpr qsizetype kBackgroundChunks = 3000;
@@ -286,7 +279,7 @@ void RecordingSession::start(const RecordingRequest &request, StartDone done)
     }
     m_callStartMs = -1;
     m_names.clear();
-    m_wroteAsOne = false;
+    m_toldApart = false;
     m_unwrittenLines = 0;
     m_writeError.clear();
     m_echoCancellationWarning.clear();
@@ -327,7 +320,7 @@ void RecordingSession::start(const RecordingRequest &request, StartDone done)
     m_speakers = tracker ? new SpeakerAudio(shared, tracker, this) : nullptr;
     if (m_speakers) {
         connect(m_speakers, &SpeakerAudio::turnsChanged, this, [this] {
-            nameFirstLines();
+            nameFirstSpeaker();
             emit speakersChanged();
         });
         shared = m_speakers;
@@ -456,7 +449,8 @@ void RecordingSession::renameSpeaker(const QString &from, const QString &to)
                 m_names.insert(turn.speaker, to);
             }
         }
-    } else if (from == m_callName) {
+    }
+    if (from == m_callName && !m_toldApart) {
         m_callName = to;
     }
     m_transcript.renameSpeaker(from, to);
@@ -625,9 +619,9 @@ void RecordingSession::trackUtterance(Stream &stream, const QByteArray &pcm)
         return;
     }
     stream.utteranceBytes += pcm.size();
-    if (stream.utteranceBytes >= kLongestUtteranceBytes
+    if (stream.utteranceBytes >= speechBytes(kLongestUtteranceMs)
         || (toldApart
-            && (stream.quietBytes >= kUtterancePauseBytes || m_speakers->speakerChangedSince(stream.utteranceStartMs)))) {
+            && (stream.quietBytes >= speechBytes(kUtterancePauseMs) || m_speakers->speakerChangedSince(stream.utteranceStartMs)))) {
         endUtterance(stream);
     }
 }
@@ -706,12 +700,17 @@ QString RecordingSession::nameOf(int speaker) const
     return m_names.value(speaker, recordingSpeakerName(speaker + (m_goesOn ? m_goesOn->speakers : 0)));
 }
 
-void RecordingSession::nameFirstLines()
+void RecordingSession::nameFirstSpeaker()
 {
-    if (m_wroteAsOne && !m_speakers->turns().isEmpty()) {
-        m_wroteAsOne = false;
-        const std::optional<int> only = m_speakers->onlySpeaker();
+    if (m_toldApart || m_speakers->turns().isEmpty()) {
+        return;
+    }
+    m_toldApart = true;
+    const std::optional<int> only = m_speakers->onlySpeaker();
+    if (m_callName == recordingSystemAudioSpeaker() || m_callName == recordingRoomSpeaker()) {
         renameSpeaker(m_callName, only ? nameOf(*only) : recordingUnsureSpeaker());
+    } else if (only) {
+        m_names.insert(*only, m_callName);
     }
 }
 
@@ -736,7 +735,6 @@ void RecordingSession::writeLine(const QString &speaker, const QString &text, qi
         }
         return;
     }
-    m_wroteAsOne = m_wroteAsOne || (m_speakers && speaker == m_callName);
     emit lineWritten({atMs, speaker, text.simplified(), startMs, endMs});
 }
 

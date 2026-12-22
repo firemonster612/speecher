@@ -288,8 +288,14 @@ private slots:
             page = page->parentItem();
         }
         QVERIFY(page);
-        // It has slid open.
+        // It has slid open, and lies still.
         QTRY_VERIFY(page->property("contentHeight").toReal() > lines->mapToScene({0, lines->height()}).y());
+        const auto place = [lines] { return QRectF(lines->mapToScene({0, 0}), lines->size()); };
+        QTRY_VERIFY([&] {
+            const QRectF before = place();
+            QTest::qWait(100);
+            return place() == before;
+        }());
         const auto wheel = [&](int notches) {
             QTest::wheelEvent(main, lines->mapToScene({lines->width() / 2, 40}), {0, 120 * notches});
         };
@@ -308,6 +314,33 @@ private slots:
         call.controller.recording()->stop();
         QTRY_VERIFY(!call.controller.recording()->isRecording());
         QTRY_COMPARE(meetings->property("readingId").toLongLong(), call.controller.recordingHistoryId());
+    }
+
+    // A meeting in a room is kept as one from its start, as Speecher may close
+    // during it, and gives a line to someone as a line can hold their name.
+    void aMeetingInARoomIsKeptAsOne()
+    {
+        FakeCall call(false);
+        TrayIcon tray(&call.controller);
+        QuickFrontEnd ui(&call.controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        std::optional<QString> outcome;
+        call.controller.recording()->start({.room = true}, [&outcome](const QString &error) { outcome = error; });
+        QTRY_COMPARE(outcome, std::optional(QString()));
+        const qint64 id = call.controller.recordingHistoryId();
+        HistoryStore &history = *call.controller.history();
+        QVERIFY(history.entry(id)->room);
+        emit call.controller.recording()->lineWritten({1000, QStringLiteral("Someone"), QStringLiteral("Yes."), 500, 900});
+        call.controller.recording()->stop();
+        QTRY_VERIFY(!call.controller.recording()->isRecording());
+        QVERIFY(history.entry(id)->room);
+        auto *names = qmlEngine(main)->singletonInstance<QuickHistory *>(QStringLiteral("Speecher.Backend"), QStringLiteral("History"));
+        QVERIFY(names->giveLine(id, {{QStringLiteral("atMs"), 1000}, {QStringLiteral("speaker"), QStringLiteral("Someone")},
+                                     {QStringLiteral("text"), QStringLiteral("Yes.")}}, QStringLiteral(" Ada: PM ")));
+        QCOMPARE(history.lines(id).last().speaker, QStringLiteral("Ada PM"));
+        history.remove(id);
     }
 
     // A finished meeting has everyone's lane, and a line can go to someone

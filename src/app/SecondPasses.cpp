@@ -45,6 +45,8 @@ SecondPasses::SecondPasses(HistoryStore &history, SettingsStore &settings, Provi
     // Queued, as History says changed in the middle of a change.
     connect(&history, &HistoryStore::changed, this, &SecondPasses::followHistory, Qt::QueuedConnection);
     connect(&localModels, &LocalModelStore::downloadFinished, this, &SecondPasses::followHistory, Qt::QueuedConnection);
+    // The person may choose another model than the one it waits for, or none.
+    connect(&settings, &SettingsStore::snapshotApplied, this, &SecondPasses::followHistory, Qt::QueuedConnection);
     connect(&dictation, &DictationSession::stateChanged, this, &SecondPasses::giveWay);
     connect(&recording, &RecordingSession::phaseChanged, this, &SecondPasses::giveWay);
     QMetaObject::invokeMethod(this, &SecondPasses::followHistory, Qt::QueuedConnection);
@@ -110,7 +112,7 @@ void SecondPasses::run()
         endWords();
         return;
     }
-    m_pass.reset(new SecondPass(m_history.audioFile(entry), m_asked.room, plan, &m_providers));
+    m_pass.reset(new SecondPass(m_history.audioFile(entry), entry.room, plan, &m_providers));
     connect(m_pass.get(), &SecondPass::progressChanged, this, &SecondPasses::progressChanged);
     // Both queued, so end() can delete the pass that says them.
     const auto failed = [this, pass = m_pass.get()](const QString &message) {
@@ -189,6 +191,18 @@ void SecondPasses::end(const HistorySecondPass &left)
     // Its change brings the next.
     m_history.setSecondPass(id, left);
     emit progressChanged();
+}
+
+void SecondPasses::letGoOf(qint64 id)
+{
+    if (id != m_current) {
+        return;
+    }
+    m_current = 0;
+    delete m_pass.release();
+    m_cleanup.reset();
+    emit progressChanged();
+    QMetaObject::invokeMethod(this, &SecondPasses::followHistory, Qt::QueuedConnection);
 }
 
 void SecondPasses::giveWay()

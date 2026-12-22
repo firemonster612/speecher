@@ -150,7 +150,6 @@ QJsonObject secondPassJson(const HistorySecondPass &pass)
             {QStringLiteral("problem"), pass.problem},
             {QStringLiteral("onThisComputer"), pass.onThisComputer},
             {QStringLiteral("deletesAudio"), pass.deletesAudio},
-            {QStringLiteral("room"), pass.room},
             {QStringLiteral("cleaning"), pass.cleaning}};
 }
 
@@ -164,7 +163,6 @@ HistorySecondPass secondPassFromJson(const QJsonObject &object)
             object.value(QStringLiteral("problem")).toString(),
             object.value(QStringLiteral("onThisComputer")).toBool(),
             object.value(QStringLiteral("deletesAudio")).toBool(),
-            object.value(QStringLiteral("room")).toBool(),
             object.value(QStringLiteral("cleaning")).toBool()};
 }
 

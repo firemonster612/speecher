@@ -16,16 +16,6 @@ constexpr qint64 kPauseMs = 300;
 // More of a piece than this doesn't make its print better.
 constexpr qint64 kMostPrintedMs = 10000;
 
-qsizetype bytesOf(qint64 ms)
-{
-    return qsizetype(ms * kSpeechBytesPerSecond / 1000) / 2 * 2;
-}
-
-qint64 msOf(qsizetype bytes)
-{
-    return bytes * 1000 / kSpeechBytesPerSecond;
-}
-
 } // namespace
 
 VoiceCheckedTracker::VoiceCheckedTracker(SpeakerTracker *tracker, int labels, VoicePrinter *printer, QObject *parent)
@@ -74,8 +64,8 @@ void VoiceCheckedTracker::finishInput()
 void VoiceCheckedTracker::hearPauses()
 {
     for (; m_searched + kSpeechChunkBytes <= m_audioStart + m_audio.size(); m_searched += kSpeechChunkBytes) {
-        const qint64 fromMs = msOf(m_searched);
-        const qint64 toMs = msOf(m_searched + kSpeechChunkBytes);
+        const qint64 fromMs = speechMs(m_searched);
+        const qint64 toMs = speechMs(m_searched + kSpeechChunkBytes);
         const bool speaking = !m_speech.isEmpty() && m_speech.last().open;
         if (isVoiced(rmsForPcm16(m_audio.mid(m_searched - m_audioStart, kSpeechChunkBytes)), kVoicedPercent)) {
             if (speaking) {
@@ -101,7 +91,7 @@ void VoiceCheckedTracker::check()
         m_speech.removeFirst();
     }
     const qint64 neededMs = m_speech.isEmpty() ? m_settledMs : std::min(m_settledMs, m_speech.first().startMs);
-    const qsizetype passed = std::clamp<qsizetype>(bytesOf(neededMs) - m_audioStart, 0,
+    const qsizetype passed = std::clamp<qsizetype>(speechBytes(neededMs) - m_audioStart, 0,
                                                    std::min(m_searched - m_audioStart, m_audio.size()));
     m_audio.remove(0, passed);
     m_audioStart += passed;
@@ -140,8 +130,8 @@ void VoiceCheckedTracker::print(qint64 startMs, const Piece &piece)
     if (!tells) {
         return;
     }
-    const qsizetype from = std::max<qsizetype>(0, bytesOf(startMs) - m_audioStart);
-    m_printer->print(m_audio.mid(from, bytesOf(std::min(speechMs, kMostPrintedMs))),
+    const qsizetype from = std::max<qsizetype>(0, speechBytes(startMs) - m_audioStart);
+    m_printer->print(m_audio.mid(from, speechBytes(std::min(speechMs, kMostPrintedMs))),
                      [this, startMs](const std::optional<VoicePrint> &print) {
                          const auto printing = std::ranges::find(m_printing, startMs, &Printing::startMs);
                          printing->print = print;

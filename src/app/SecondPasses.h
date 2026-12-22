@@ -39,6 +39,9 @@ public:
     // cleaned up, 0 to 1.
     qint64 current() const;
     double progress() const;
+    // Lets go of entry id's audio, which Windows won't delete while it is open.
+    // What is left to do for it starts anew.
+    void letGoOf(qint64 id);
 
 signals:
     void progressChanged();

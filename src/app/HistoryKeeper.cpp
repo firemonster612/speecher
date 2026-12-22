@@ -31,7 +31,7 @@ std::optional<RecordingRequest> goOnRequest(const HistoryStore &history, qint64 
     }
     return RecordingRequest{.path = found->transcriptPath,
                             .title = found->title,
-                            .room = found->secondPass.room,
+                            .room = found->room,
                             .goesOn = RecordingRequest::GoesOn{id, found->stats.audioMs, speakers}};
 }
 
@@ -85,8 +85,10 @@ qint64 HistoryKeeper::recordingHistoryId() const
 
 bool HistoryKeeper::renameSpeaker(qint64 id, const QString &from, const QString &to)
 {
-    if (id == m_recordingEntry) {
+    if (id == m_recordingEntry && m_recording.isRecording()) {
+        // It says so, and History follows.
         m_recording.renameSpeaker(from, to);
+        return true;
     }
     return m_history.renameSpeaker(id, from, to);
 }
@@ -99,8 +101,7 @@ void HistoryKeeper::keepRecordings()
     connect(&m_recording, &RecordingSession::started, this, [this](const QString &path, const QString &title) {
         // Before it stops, as a crash needs to know.
         const HistorySecondPass pass{.state = HistorySecondPass::State::Waiting,
-                                     .deletesAudio = !m_settings.dictationSnapshot().recording.keepAudio,
-                                     .room = m_recording.status().room};
+                                     .deletesAudio = !m_settings.dictationSnapshot().recording.keepAudio};
         if (m_recording.goesOn()) {
             m_recordingEntry = m_recording.goesOn()->historyId;
             m_history.reopenRecording(m_recordingEntry);
@@ -116,6 +117,7 @@ void HistoryKeeper::keepRecordings()
         entry.title = title;
         entry.transcriptPath = path;
         entry.kept = HistoryKeep::Text;
+        entry.room = m_recording.inRoom();
         m_recordingEntry = m_history.add(entry);
         m_history.setSecondPass(m_recordingEntry, pass);
         keepStartingLines();
@@ -155,7 +157,6 @@ void HistoryKeeper::keepRecordings()
                                                       ? HistorySecondPass{}
                                                       : HistorySecondPass{.state = HistorySecondPass::State::Waiting,
                                                                           .deletesAudio = !keepsAudio,
-                                                                          .room = status.room,
                                                                           .cleaning = cleaning});
     });
 }

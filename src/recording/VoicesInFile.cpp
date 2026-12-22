@@ -14,11 +14,6 @@ namespace {
 // A shorter line is a yes or an mm-hm, which others often talk over.
 constexpr qint64 kShortestLineMs = 1500;
 
-qsizetype bytesOf(qint64 ms)
-{
-    return qsizetype(ms * kSpeechBytesPerSecond / 1000) / 2 * 2;
-}
-
 } // namespace
 
 VoicesInFile::VoicesInFile(const QString &path, bool room, const QList<HistoryLine> &lines, VoicePrinter *printer,
@@ -43,8 +38,7 @@ VoicesInFile::VoicesInFile(const QString &path, bool room, const QList<HistoryLi
     connect(m_file, &StereoFile::finished, this, &VoicesInFile::printNext);
     connect(m_file, &StereoFile::failed, this, [this](const QString &message) {
         qWarning().noquote() << "voices could not be heard: " + message;
-        m_said.clear();
-        printNext();
+        emit failed();
     });
 }
 
@@ -57,8 +51,8 @@ void VoicesInFile::hear(const QByteArray &pcm)
 {
     const qsizetype end = m_heardBytes + pcm.size();
     for (const HistoryLine &line : std::as_const(m_lines)) {
-        const qsizetype from = std::max(bytesOf(line.startMs), m_heardBytes);
-        const qsizetype to = std::min(bytesOf(line.endMs), end);
+        const qsizetype from = std::max(speechBytes(line.startMs), m_heardBytes);
+        const qsizetype to = std::min(speechBytes(line.endMs), end);
         if (from < to) {
             m_said[line.speaker] += QByteArrayView(pcm).sliced(from - m_heardBytes, to - from);
         }
@@ -68,7 +62,7 @@ void VoicesInFile::hear(const QByteArray &pcm)
 
 void VoicesInFile::printNext()
 {
-    m_said.removeIf([](const auto &said) { return said.value().size() < bytesOf(kLeastVoiceMs); });
+    m_said.removeIf([](const auto &said) { return said.value().size() < speechBytes(kLeastVoiceMs); });
     if (m_said.isEmpty()) {
         emit finished(m_voices);
         return;

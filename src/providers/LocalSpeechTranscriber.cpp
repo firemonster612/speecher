@@ -624,7 +624,7 @@ void LocalSpeechTranscriber::runSpeedTest(const QString &modelId, const LocalRun
     QString error;
     const QString modelPath = downloadedModelPath(modelId, &error);
     if (m_worker->attemptRunning()) {
-        error = QStringLiteral("Finish dictating or recording, then test the speed again.");
+        error = QStringLiteral("A dictation or meeting is using this computer. Test the speed again once it is done.");
     }
     if (!error.isEmpty()) {
         emit speedTestFinished(modelId, 0, error);

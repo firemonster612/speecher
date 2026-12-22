@@ -51,17 +51,18 @@ struct Meetings {
     }
 
     // Each speaker talks for six seconds, one after another.
-    qint64 add(const QList<std::pair<QString, qint16>> &speakers)
+    qint64 add(const QList<std::pair<QString, qint16>> &speakers, bool room = false)
     {
         HistoryEntry entry;
         entry.kind = HistoryKind::Recording;
         entry.startedAt = QDateTime::currentDateTime();
         entry.kept = HistoryKeep::Text;
+        entry.room = room;
         const qint64 id = controller.history()->add(entry);
         QList<Said> said;
         for (const auto &[speaker, level] : speakers) {
             const int from = int(said.size()) * 7000;
-            said.append({1, from, from + 6000, level});
+            said.append({room ? 0 : 1, from, from + 6000, level});
             controller.history()->appendLine(id, {from + 6000, speaker, QStringLiteral("Something."), from, from + 6000});
         }
         const QString audio = folder.filePath(QStringLiteral("%1.wav").arg(id));
@@ -267,6 +268,30 @@ private slots:
         QVERIFY(meetings.voices().nameSpeaker(first, kTomas, kPriya, true));
         QTRY_VERIFY(meetings.knows(kPriya));
         QCOMPARE(meetings.voices().memory().people.keys(), QStringList{kPriya});
+    }
+
+    // In a room one microphone hears everyone, also once the meeting is over.
+    void peopleInARoomAreTheirOwn()
+    {
+        Meetings meetings;
+        const qint64 id = meetings.add({{kSpeaker1, 2000}, {kSpeaker2, 9000}}, true);
+        QVERIFY(meetings.voices().nameSpeaker(id, kSpeaker1, kTomas, true));
+        QTRY_VERIFY(meetings.knows(kTomas));
+        meetings.listen(id);
+        QCOMPARE(meetings.speakers(id), QStringList({kTomas, kSpeaker2}));
+    }
+
+    // Nobody is forgotten because a meeting's audio is gone.
+    void aVoiceOutlivesItsAudio()
+    {
+        Meetings meetings;
+        const qint64 id = meetings.add({{kSpeaker1, 2000}, {kSpeaker2, 9000}});
+        QVERIFY(meetings.voices().nameSpeaker(id, kSpeaker1, kTomas, true));
+        QTRY_VERIFY(meetings.knows(kTomas));
+        QVERIFY(QFile::remove(meetings.folder.filePath(QStringLiteral("%1.wav").arg(id))));
+        QVERIFY(meetings.voices().nameSpeaker(id, kSpeaker2, kPriya, true));
+        meetings.listen(id);
+        QVERIFY(meetings.knows(kTomas));
     }
 
     // Audio the person doesn't keep teaches the voice before it goes.

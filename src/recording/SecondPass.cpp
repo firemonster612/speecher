@@ -22,8 +22,8 @@ namespace {
 
 constexpr int kWindowMs = 30;
 constexpr qsizetype kWindowBytes = qsizetype(kWindowMs) * kSpeechBytesPerSecond / 1000;
-constexpr qsizetype kPauseWindows = 800 / kWindowMs;
-constexpr qsizetype kLongestWindows = 25000 / kWindowMs;
+constexpr qsizetype kPauseWindows = kUtterancePauseMs / kWindowMs;
+constexpr qsizetype kLongestWindows = kLongestUtteranceMs / kWindowMs;
 // Long speech is cut in its last ten seconds.
 constexpr qsizetype kCutWindows = 10000 / kWindowMs;
 // Quiet speech lasts this long in all, or it is a click.
@@ -48,11 +48,6 @@ constexpr std::array<qint64, 4> kAroundWordMs{100, 300, 500, 1000};
 constexpr qint64 kSkippedMs = 1000;
 // How much of a part someone's line has to cover for it to be theirs.
 constexpr double kLeastShare = 0.3;
-
-qsizetype bytesAt(qint64 ms)
-{
-    return qsizetype(ms) * (kSpeechBytesPerSecond / 1000);
-}
 
 qint64 overlapMs(const HistoryLine &line, const HeardPart &part)
 {
@@ -214,6 +209,21 @@ QList<HistoryLine> secondPassLines(const QList<HistoryLine> &live, QList<HeardPa
         } else {
             lines.append({part.startMs, name, part.text, part.startMs, part.endMs});
         }
+    }
+    // What the pass heard nothing in stays as the call has it.
+    for (HistoryLine line : live) {
+        const bool mine = saidIntoMicrophone(line);
+        const bool written = std::ranges::any_of(heard, [&](const HeardPart &part) {
+            return part.mine == mine && !part.text.isEmpty() && overlapMs(line, part) > 0;
+        });
+        if (line.startMs < 0 || line.endMs - line.startMs < kSkippedMs || written) {
+            continue;
+        }
+        if (line.speaker == them && !speakers.empty()) {
+            line.speaker = speakers.size() == 1 ? nameOf(*speakers.begin()) : unsure;
+        }
+        line.atMs = line.startMs;
+        lines.append(line);
     }
     std::ranges::stable_sort(lines, {}, &HistoryLine::atMs);
     return lines;
@@ -402,6 +412,7 @@ void SecondPass::cutParts()
         m_parts.append(said);
     }
     std::ranges::stable_sort(m_parts, {}, &HeardPart::startMs);
+    m_cut = true;
     writeParts();
 }
 
@@ -466,7 +477,11 @@ void SecondPass::writeParts()
 
 void SecondPass::writeNext()
 {
-    if (m_writing || m_waiting || (m_next == 0 && m_parts.isEmpty() && !m_fileEnded)) {
+    if (m_writing || !m_cut) {
+        return;
+    }
+    if (m_waiting && m_next < m_parts.size()) {
+        m_file->setHeld(true);
         return;
     }
     if (m_next == m_parts.size()) {
@@ -484,8 +499,8 @@ void SecondPass::writeNext()
         splitNext(parts);
     }
     const HeardPart &part = m_parts.at(m_next);
-    const qsizetype from = bytesAt(std::max<qint64>(0, part.startMs - kMarginMs));
-    const qsizetype to = bytesAt(part.endMs + kMarginMs);
+    const qsizetype from = speechBytes(std::max<qint64>(0, part.startMs - kMarginMs));
+    const qsizetype to = speechBytes(part.endMs + kMarginMs);
     const qsizetype passed = std::clamp<qsizetype>(from - m_bufferStart, 0, m_audio[0].size());
     for (QByteArray &side : m_audio) {
         side.remove(0, passed);
@@ -511,9 +526,7 @@ void SecondPass::setWaiting(bool waiting)
 {
     if (m_waiting != waiting) {
         m_waiting = waiting;
-        if (m_file && !m_parts.isEmpty()) {
-            writeNext();
-        }
+        writeNext();
     }
 }
 
