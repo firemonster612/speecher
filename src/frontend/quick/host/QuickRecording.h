@@ -113,6 +113,8 @@ signals:
     void callChanged();
     // { atMs, speaker, text }: a line the file just took.
     void lineAdded(const QVariantMap &line);
+    // from's lines, so far and to come, are to's.
+    void speakerRenamed(const QString &from, const QString &to);
 
 private:
     // Each stream's lostAudioMs and unwrittenLines, which the clock watches.

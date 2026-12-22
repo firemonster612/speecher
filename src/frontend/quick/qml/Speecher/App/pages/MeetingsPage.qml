@@ -71,6 +71,10 @@ Page {
     Connections {
         target: Recording
         function onLineAdded(line) { lines.append(line) }
+        function onSpeakerRenamed(from, to) {
+            for (let i = 0; i < lines.count; ++i)
+                if (lines.get(i).speaker === from) lines.setProperty(i, "speaker", to)
+        }
         function onStateChanged() { if (Recording.state === "starting") lines.clear() }
     }
     ListModel { id: lines }
@@ -113,6 +117,7 @@ Page {
                         topPadding: Theme.space3
                         bottomPadding: Theme.space3
                         model: lines
+                        entryId: Recording.lastEntry
                         live: true
                         maxHeight: 320
                     }

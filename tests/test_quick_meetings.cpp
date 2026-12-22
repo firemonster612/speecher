@@ -173,6 +173,29 @@ private slots:
         call->pushAudio(QByteArray(2000 * 32, '\0'));
         tracker->settle({{0, 1000, 1}, {1000, 2000, 2, true}});
         QTRY_COMPARE(names(), QStringList({QStringLiteral("Me"), QStringLiteral("Speaker 1"), QStringLiteral("Speaker 2 talks")}));
+
+        // A press on a name asks who it is, and a name already here makes the
+        // two one.
+        const auto name = [&](const QString &speaker, const QString &given) {
+            QQuickItem *asked = nullptr;
+            for (QQuickItem *lane : lanes->childItems()) {
+                QQuickItem *label = findItem(lane, QStringLiteral("laneName"));
+                asked = label && label->property("speaker") == speaker ? label : asked;
+            }
+            QVERIFY2(asked, qPrintable(speaker));
+            QMetaObject::invokeMethod(asked, "activated");
+            QObject *popover = lanes->findChild<QObject *>(QStringLiteral("speakerPopover"));
+            QVERIFY(popover);
+            QTRY_VERIFY(popover->property("opened").toBool());
+            QQuickItem *content = popover->property("contentItem").value<QQuickItem *>();
+            findItem(content, QStringLiteral("speakerField"))->setProperty("text", given);
+            QMetaObject::invokeMethod(findItem(content, QStringLiteral("speakerSave")), "clicked");
+            QTRY_VERIFY(!popover->property("visible").toBool());
+        };
+        name(QStringLiteral("Speaker 1"), QStringLiteral(" Priya: "));
+        QTRY_COMPARE(names(), QStringList({QStringLiteral("Me"), QStringLiteral("Priya"), QStringLiteral("Speaker 2 talks")}));
+        name(QStringLiteral("Speaker 2"), QStringLiteral("Priya"));
+        QTRY_COMPARE(names(), QStringList({QStringLiteral("Me"), QStringLiteral("Priya talks")}));
         controller.recording()->stop();
         QTRY_VERIFY(!controller.recording()->isRecording());
     }

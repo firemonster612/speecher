@@ -265,6 +265,7 @@ Column {
             bottomPadding: Theme.space3
             model: root.recording ? root.entry.lines || [] : root.paragraphs
             timed: root.recording
+            entryId: root.recording ? root.entryId : 0
             audioEntry: root.recording && root.entry.hasAudio ? root.entryId : 0
             findText: root.find
             maxHeight: 560

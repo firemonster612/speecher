@@ -4,6 +4,7 @@ import Speecher.Theme
 import Speecher.Controls
 import Speecher.Backend
 import Speecher.Wording
+import "../history"
 import "MeetingWords.js" as T
 
 // A lane for everyone who has spoken in the recording running, the microphone
@@ -24,6 +25,8 @@ Column {
 
     function streamOf(index) { return Recording.streams[Math.min(index, 1)] || ({ state: "recording", lostAudioMs: 0 }) }
 
+    SpeakerPopover { id: who; entryId: Recording.lastEntry }
+
     topPadding: Theme.space1
     bottomPadding: Theme.space2
 
@@ -40,14 +43,14 @@ Column {
             readonly property bool troubled: index < 2 && (stream.state !== "recording" || stream.lostAudioMs > 0)
             width: lanes.width
             height: 34
-            Txt {
+            SpeakerName {
                 id: name
                 objectName: "laneName"
                 x: Theme.rowInset
                 width: lanes.nameWidth
                 anchors.verticalCenter: parent.verticalCenter
-                elide: Text.ElideRight
-                text: T.speakers[lane.speaker.speaker] || lane.speaker.speaker
+                speaker: lane.speaker.speaker
+                onActivated: who.ask(name, speaker, Recording.speakers.map(s => s.speaker))
                 strong: lane.speaker.talking
                 tone: lane.speaker.talking ? "primary" : "secondary"
             }

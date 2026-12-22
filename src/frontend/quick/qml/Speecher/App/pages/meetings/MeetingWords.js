@@ -17,6 +17,10 @@ var text = {
     saved: "Saved",
     minuteAgo: "A minute ago",
     now: "Now",
+    nameSpeaker: "Say who this is",
+    theirName: "Their name",
+    samePerson: "Same person as",
+    notNamed: "Couldn't change the name in the transcript file.",
     recording: "Recording",
     openSpeech: "Open Models",
     openMicrophone: "Open Audio",
@@ -53,6 +57,9 @@ var streamStates = {
 
 // "me" and "them" as people say them.
 var speakers = { me: "Me", them: "Them" }
+// Someone told apart, or the call as one, whom nobody has named.
+function unnamed(speaker) { return speaker === "them" || /^Speaker \d+$/.test(speaker) }
+function whoIs(speaker) { return unnamed(speaker) ? "Who is " + (speaker === "them" ? "this" : speaker) + "?" : speaker }
 
 
 // A stream's state, with what it lost or why it stopped.

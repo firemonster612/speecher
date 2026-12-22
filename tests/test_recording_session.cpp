@@ -861,10 +861,15 @@ private slots:
         QVERIFY(!speakers.at(1).turns.last().open);
         QCOMPARE(speakers.at(2).turns.last().endMs - speakers.at(2).turns.last().startMs, 2000);
         QVERIFY(speakers.at(2).turns.last().open);
+        // Named while it runs, both of them, one before saying a word.
+        recording.renameSpeaker(QStringLiteral("Speaker 1"), QStringLiteral("Priya Raman"));
+        recording.renameSpeaker(QStringLiteral("Speaker 2"), QStringLiteral("Tomas"));
+        QCOMPARE(recordedLines(path), QStringList{QStringLiteral("Priya Raman: Who has the release?")});
+        QCOMPARE(recording.speakers().at(1).speaker, QStringLiteral("Priya Raman"));
         recording.stop();
         QTRY_COMPARE_WITH_TIMEOUT(stopped.count(), 1, 5000);
-        QCOMPARE(recordedLines(path), QStringList({QStringLiteral("Speaker 1: Who has the release?"),
-                                                   QStringLiteral("Speaker 2: I do.")}));
+        QCOMPARE(recordedLines(path), QStringList({QStringLiteral("Priya Raman: Who has the release?"),
+                                                   QStringLiteral("Tomas: I do.")}));
         QCOMPARE(byteCount(them->audioChunks) / 32, 4000);
     }
 

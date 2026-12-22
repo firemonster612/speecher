@@ -91,6 +91,11 @@ public:
     // started with. False for any other entry.
     bool setTitle(qint64 id, const QString &title);
 
+    // Gives a Recording's lines by from to to, who may have lines already: the
+    // two are then one. A finished one's file follows, unless it was changed
+    // into something other than lines. False when the file refused it.
+    bool renameSpeaker(qint64 id, const QString &from, const QString &to);
+
     // Deletes an entry and its lines at once, leaving its files, for a
     // Recording, whose transcript and audio the person chooses to keep or not.
     bool remove(qint64 id);

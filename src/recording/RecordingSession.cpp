@@ -125,6 +125,23 @@ bool RecordingTranscript::append(qint64 elapsedMs, const QString &speaker, const
     return true;
 }
 
+// Unbuffered and never shorter than what it replaces for longer than one
+// write, so a reader following the file loses nothing.
+void RecordingTranscript::renameSpeaker(const QString &from, const QString &to)
+{
+    QFile written(m_file.fileName());
+    if (!m_file.isOpen() || !written.open(QIODevice::ReadOnly)) {
+        return;
+    }
+    const QByteArray before = written.readAll();
+    const QByteArray after = withSpeakerRenamed(before, from, to);
+    if (!m_file.seek(0) || m_file.write(after) != after.size()) {
+        m_file.seek(0);
+        m_file.write(before);
+    }
+    m_file.resize(m_file.pos());
+}
+
 void RecordingTranscript::close()
 {
     m_file.close();
@@ -404,11 +421,11 @@ QList<RecordingSpeaker> RecordingSession::speakers() const
     QList<RecordingSpeaker> speakers{{m_me.status.speaker, m_me.turns}};
     if (!m_speakers || m_speakers->turns().isEmpty()) {
         if (!m_them.turns.isEmpty()) {
-            speakers.append({m_them.status.speaker, m_them.turns});
+            speakers.append({m_callName, m_them.turns});
         }
         return speakers;
     }
-    // By number, the order they were first heard in.
+    // By number, the order they were first heard in; one name is one person.
     std::map<int, QList<SpeakerTurn>> turns;
     for (SpeakerTurn turn : m_speakers->turns()) {
         turn.startMs += m_callStartMs;
@@ -416,7 +433,14 @@ QList<RecordingSpeaker> RecordingSession::speakers() const
         turns[turn.speaker].append(turn);
     }
     for (const auto &[number, spoken] : turns) {
-        speakers.append({recordingSpeakerName(number), spoken});
+        const QString name = nameOf(number);
+        const auto same = std::ranges::find(speakers, name, &RecordingSpeaker::speaker);
+        if (same == speakers.end()) {
+            speakers.append({name, spoken});
+        } else {
+            same->turns += spoken;
+            std::ranges::sort(same->turns, {}, &SpeakerTurn::startMs);
+        }
     }
     return speakers;
 }
@@ -448,6 +472,8 @@ void RecordingSession::start(const RecordingRequest &request, StartDone done)
     m_me.turns.clear();
     m_them.turns.clear();
     m_callStartMs = -1;
+    m_names.clear();
+    m_callName = recordingSystemAudioSpeaker();
     m_unwrittenLines = 0;
     m_writeError.clear();
     m_echoCancellationWarning.clear();
@@ -578,6 +604,25 @@ void RecordingSession::setTitle(const QString &title)
         m_title = title;
         emit titleChanged();
     }
+}
+
+void RecordingSession::renameSpeaker(const QString &from, const QString &to)
+{
+    if (!isRecording() || from == to) {
+        return;
+    }
+    if (m_speakers) {
+        for (const SpeakerTurn &turn : m_speakers->turns()) {
+            if (nameOf(turn.speaker) == from) {
+                m_names.insert(turn.speaker, to);
+            }
+        }
+    } else if (from == m_callName) {
+        m_callName = to;
+    }
+    m_transcript.renameSpeaker(from, to);
+    emit speakerRenamed(from, to);
+    emit speakersChanged();
 }
 
 void RecordingSession::discard()
@@ -745,7 +790,12 @@ QString RecordingSession::speakerOf(const Stream &stream, qint64 startMs, qint64
 {
     const std::optional<int> speaker =
         &stream == &m_them && m_speakers ? m_speakers->speakerBetween(startMs, endMs) : std::nullopt;
-    return speaker ? recordingSpeakerName(*speaker) : stream.status.speaker;
+    return speaker ? nameOf(*speaker) : &stream == &m_them ? m_callName : stream.status.speaker;
+}
+
+QString RecordingSession::nameOf(int speaker) const
+{
+    return m_names.value(speaker, recordingSpeakerName(speaker));
 }
 
 void RecordingSession::writeLine(const QString &speaker, const QString &text)

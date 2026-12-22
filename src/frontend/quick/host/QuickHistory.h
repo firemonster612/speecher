@@ -140,6 +140,9 @@ public:
     Q_INVOKABLE void pasteAgain(qint64 id, bool raw);
     // Names a Recording, running or finished; empty takes its name away.
     Q_INVOKABLE void rename(qint64 id, const QString &title);
+    // Gives a Recording's lines by from, running or finished, to name, who may
+    // have lines already: the two are then one. False when its file refused it.
+    Q_INVOKABLE bool renameSpeaker(qint64 id, const QString &from, const QString &name);
     // The path of an entry's transcript file on the clipboard, for a script or
     // an agent to read, while a Recording runs too.
     Q_INVOKABLE void copyPath(qint64 id) const;

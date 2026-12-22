@@ -26,6 +26,8 @@ Column {
     property bool timed: true
     // The History Entry whose audio a line plays; 0 for none.
     property real audioEntry: 0
+    // The Recording whose speakers can be named here; 0 for none.
+    property real entryId: 0
     property int maxHeight: 420
     property alias findText: find.text
     readonly property alias findField: find
@@ -56,6 +58,11 @@ Column {
         if (!matches.length) return
         current = (current + by + matches.length) % matches.length
         list.positionViewAtIndex(matches[current], ListView.Center)
+    }
+    function everyone() {
+        const names = []
+        for (let i = 0; i < count; ++i) names.push(lineAt(i).speaker)
+        return names
     }
     // Shows the line finalised at atMs, or the last before it, in the middle.
     function showAt(atMs) {
@@ -119,6 +126,8 @@ Column {
         }
     }
 
+    SpeakerPopover { id: who; entryId: reader.entryId }
+
     ListView {
         id: list
         objectName: "transcriptLines"
@@ -156,14 +165,15 @@ Column {
                 variant: "code"
                 tone: "tertiary"
             }
-            Txt {
+            SpeakerName {
                 id: speaker
+                objectName: "lineSpeaker"
                 visible: reader.timed
                 x: time.x + 84
                 y: Theme.space1
                 width: 96
-                elide: Text.ElideRight
-                text: line.entry.speaker
+                speaker: line.entry.speaker
+                onActivated: who.ask(speaker, line.entry.speaker, reader.everyone())
                 tone: "secondary"
                 strong: line.entry.speaker === "me"
             }

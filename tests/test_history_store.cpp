@@ -650,6 +650,40 @@ private slots:
         QCOMPARE(recovered.stats.finishedAt, QFileInfo(file).lastModified());
     }
 
+    // Naming someone in a finished Recording changes who said their lines, here
+    // and in its file, and nothing else in either; the same name again makes
+    // two people one.
+    void aSpeakerIsNamedInTheLinesAndTheFile()
+    {
+        HistoryStore store(QStringLiteral(":memory:"), QString());
+        const QString path = m_dir.filePath(QStringLiteral("named.md"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("[00:00:04] Speaker 1: Is Speaker 1: there?\n[00:00:06] Speaker 10: No.\n[00:00:09] Speaker 2: Yes.\n");
+        file.close();
+        HistoryEntry recording;
+        recording.kind = HistoryKind::Recording;
+        recording.startedAt = kNow;
+        recording.transcriptPath = path;
+        recording.kept = HistoryKeep::Text;
+        const qint64 id = store.add(recording);
+        store.appendLine(id, {4321, QStringLiteral("Speaker 1"), QStringLiteral("Is Speaker 1: there?")});
+        store.appendLine(id, {6000, QStringLiteral("Speaker 10"), QStringLiteral("No.")});
+        store.appendLine(id, {9000, QStringLiteral("Speaker 2"), QStringLiteral("Yes.")});
+        QVERIFY(store.finishRecording(id, kNow, 10000, {}, {}));
+
+        QVERIFY(store.renameSpeaker(id, QStringLiteral("Speaker 1"), QStringLiteral("Zoë")));
+        QVERIFY(store.renameSpeaker(id, QStringLiteral("Speaker 2"), QStringLiteral("Zoë")));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(file.readAll()),
+                 QStringLiteral("[00:00:04] Zoë: Is Speaker 1: there?\n[00:00:06] Speaker 10: No.\n[00:00:09] Zoë: Yes.\n"));
+        // Its own change is no edit to take back in, which would lose the time.
+        store.syncRecordingFiles();
+        QCOMPARE(store.lines(id), (QList<HistoryLine>{{4321, QStringLiteral("Zoë"), QStringLiteral("Is Speaker 1: there?")},
+                                                       {6000, QStringLiteral("Speaker 10"), QStringLiteral("No.")},
+                                                       {9000, QStringLiteral("Zoë"), QStringLiteral("Yes.")}}));
+    }
+
     // An edit to a Recording's file, from Open file, comes back into its
     // lines and search; a file that isn't lines any more leaves them be.
     void anEditedRecordingFileIsTakenBackIn()

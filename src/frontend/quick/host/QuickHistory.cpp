@@ -446,6 +446,18 @@ void QuickHistory::rename(qint64 id, const QString &title)
     }
 }
 
+bool QuickHistory::renameSpeaker(qint64 id, const QString &from, const QString &name)
+{
+    const QString to = speakerNameFit(name);
+    if (to.isEmpty() || to == from) {
+        return true;
+    }
+    if (id == m_controller->recordingHistoryId()) {
+        m_controller->recording()->renameSpeaker(from, to);
+    }
+    return m_controller->history()->renameSpeaker(id, from, to);
+}
+
 void QuickHistory::copyPath(qint64 id) const
 {
     if (const std::optional<HistoryEntry> found = m_controller->history()->entry(id)) {

@@ -175,6 +175,23 @@ std::optional<HistoryLine> parseTranscriptLine(const QString &line)
     return HistoryLine{seconds * 1000, match.captured(4), match.captured(5)};
 }
 
+QByteArray withSpeakerRenamed(const QByteArray &transcript, const QString &from, const QString &to)
+{
+    QList<QByteArray> lines = transcript.split('\n');
+    for (QByteArray &line : lines) {
+        const std::optional<HistoryLine> read = parseTranscriptLine(QString::fromUtf8(line));
+        if (read && read->speaker == from) {
+            line.replace(line.indexOf("] ") + 2, from.toUtf8().size(), to.toUtf8());
+        }
+    }
+    return lines.join('\n');
+}
+
+QString speakerNameFit(const QString &name)
+{
+    return QString(name).remove(QLatin1Char(':')).simplified();
+}
+
 QString highlightHistoryMatches(const QString &text, const QStringList &terms)
 {
     // Marked characters, so overlapping and adjacent matches become one mark.

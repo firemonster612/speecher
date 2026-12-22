@@ -9,6 +9,7 @@
 #include <QDeadlineTimer>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QHash>
 #include <QObject>
 #include <QPointer>
 #include <QTimer>
@@ -61,6 +62,8 @@ public:
     bool create(const QString &path, QString *error);
     QString path() const;
     bool append(qint64 elapsedMs, const QString &speaker, const QString &text, QString *error);
+    // Gives from's lines to to, in the same file, so what follows it goes on.
+    void renameSpeaker(const QString &from, const QString &to);
     void close();
 
 private:
@@ -139,6 +142,9 @@ public:
     void discard();
     // Names the recording running; its file keeps the name it started with.
     void setTitle(const QString &title);
+    // Names someone on the call, in the lines written and those to come. A name
+    // someone else has makes the two one person.
+    void renameSpeaker(const QString &from, const QString &to);
     // While a dictation holds the microphone, the microphone's stream sends
     // silence and shows paused; system audio records on.
     void setDictating(bool dictating);
@@ -154,6 +160,7 @@ signals:
     void recordingChanged(bool recording);
     void phaseChanged();
     void titleChanged();
+    void speakerRenamed(const QString &from, const QString &to);
     // The recording runs, writing to path; title is its name, or empty.
     void started(const QString &path, const QString &title);
     // A line the file took: when its text was finalised, from the start, who
@@ -200,6 +207,7 @@ private:
     // its speakers told apart.
     void startStream(Stream &stream, AudioInput *source, AudioInput *input, const AppSettings &settings);
     QString speakerOf(const Stream &stream, qint64 startMs, qint64 endMs) const;
+    QString nameOf(int speaker) const;
     void handleStreamConnected(Stream &stream);
     void finishStartOnceSettled();
     void stopSystemAudio();
@@ -238,6 +246,9 @@ private:
     QPointer<SpeakerAudio> m_speakers;
     // When system audio began, which its speakers' turns count from; -1 before.
     qint64 m_callStartMs = -1;
+    // The names given to the call's speakers, by number, and to the call as one.
+    QHash<int, QString> m_names;
+    QString m_callName;
     // Why Speecher's echo canceller is off: it could not start, or system
     // audio stopped.
     QString m_echoCancellationWarning;

@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QSaveFile>
 #include <QSignalBlocker>
 #include <QSqlDatabase>
 #include <QSqlError>
@@ -726,6 +727,37 @@ bool HistoryStore::setTitle(qint64 id, const QString &title)
     if (!m_index || !update.exec() || update.numRowsAffected() == 0) {
         return false;
     }
+    emit changed();
+    return true;
+}
+
+bool HistoryStore::renameSpeaker(qint64 id, const QString &from, const QString &to)
+{
+    const std::optional<HistoryEntry> found = entry(id);
+    if (!found) {
+        return false;
+    }
+    if (QFile file(found->transcriptPath); found->stats.finishedAt.isValid() && syncRecordingFile(id) && file.exists()) {
+        QSaveFile renamed(file.fileName());
+        if (!file.open(QIODevice::ReadOnly) || !renamed.open(QIODevice::WriteOnly)
+            || renamed.write(withSpeakerRenamed(file.readAll(), from, to)) < 0 || !renamed.commit()) {
+            return false;
+        }
+    }
+    QSqlQuery update(QSqlDatabase::database(m_connection));
+    update.prepare(QStringLiteral("UPDATE lines SET speaker = ? WHERE entry_id = ? AND speaker = ?"));
+    for (const QVariant &value : QVariantList{to, id, from}) {
+        update.addBindValue(value);
+    }
+    if (!m_index || !update.exec()) {
+        return false;
+    }
+    // The file, just changed, is in step with them; a running one's is kept
+    // once it finishes.
+    update.prepare(QStringLiteral("UPDATE entries SET transcript_mtime = ? WHERE id = ? AND finished_at IS NOT NULL"));
+    update.addBindValue(changedAt(found->transcriptPath));
+    update.addBindValue(id);
+    update.exec();
     emit changed();
     return true;
 }

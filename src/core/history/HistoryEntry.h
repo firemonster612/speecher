@@ -131,6 +131,11 @@ QString recordingClock(qint64 elapsedMs);
 // trimmed; none where it is anything else.
 QString transcriptLineText(const HistoryLine &line);
 std::optional<HistoryLine> parseTranscriptLine(const QString &line);
+// A Recording's file with from's lines given to to, and every other byte as it
+// was.
+QByteArray withSpeakerRenamed(const QByteArray &transcript, const QString &from, const QString &to);
+// A name as a line can hold it: on one line, with no colon, which ends it.
+QString speakerNameFit(const QString &name);
 
 QString historyKindName(HistoryKind kind);
 std::optional<HistoryKind> historyKindFromName(const QString &name);

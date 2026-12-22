@@ -65,6 +65,16 @@ QuickRecording::QuickRecording(ApplicationController *controller, QObject *paren
                 m_lines.append(line);
                 emit lineAdded(line);
             });
+    connect(recording, &RecordingSession::speakerRenamed, this, [this](const QString &from, const QString &to) {
+        for (QVariant &line : m_lines) {
+            QVariantMap said = line.toMap();
+            if (said.value(QStringLiteral("speaker")) == from) {
+                said.insert(QStringLiteral("speaker"), to);
+                line = said;
+            }
+        }
+        emit speakerRenamed(from, to);
+    });
     connect(recording, &RecordingSession::speakersChanged, this, &QuickRecording::speakersChanged);
     connect(recording, &RecordingSession::levelChanged, this, [this](const QString &speaker, float level) {
         m_levels.insert(speaker, level);
