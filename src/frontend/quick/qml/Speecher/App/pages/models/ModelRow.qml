@@ -24,7 +24,7 @@ Item {
     // { ratings, languages, size }: the cells the group's rows show, empty
     // where this row has no value.
     required property var columns
-    // The widest name and badges of the group's rows (ServiceGroup.widestName).
+    // The widest name or badge of the group's rows (ServiceGroup.widestName).
     required property real widestName
     property bool first: false
     // Fix, and Set up for a server or runner, open the service's panel.
@@ -118,12 +118,13 @@ Item {
     // its action on the right.
     readonly property bool hasFacts: columns.ratings || columns.languages || columns.size
     readonly property int _factsWidth: hasFacts ? facts.implicitWidth : 0
-    // The action column's width in a wide row, a constant so the switch
-    // to narrow doesn't move it.
-    readonly property int _wideActionWidth: 160 + Theme.space1 + 28
-    // Narrow once the group's widest name and badges would not fit beside the
+    // The action column's width in a wide row, the same for a job's rows so
+    // the switch to narrow doesn't move it. Use for… is a short button.
+    readonly property int _actionWidth: severalJobs ? 120 : 160
+    readonly property int _wideActionWidth: _actionWidth + Theme.space1 + 28
+    // Narrow once the group's widest name or badge would not fit beside the
     // facts and the action. A row's height never enters the calculation.
-    readonly property bool narrow: width - Theme.rowInset * 2 - _factsWidth - _wideActionWidth - Theme.space4 < Math.max(240, widestName)
+    readonly property bool narrow: width - Theme.rowInset * 2 - _factsWidth - _wideActionWidth - Theme.space4 < Math.max(200, widestName)
 
     // The name column, or the ratings beside it where they are taller.
     readonly property real _summaryHeight: Math.max(body.height, narrow || !hasFacts ? 0 : facts.height)
@@ -275,7 +276,7 @@ Item {
         Switcher {
             id: switcher
             // Narrow, the menu follows the action it belongs to.
-            width: row.narrow ? implicitWidth : 160
+            width: row.narrow ? implicitWidth : row._actionWidth
             currentIndex: row._actions.indexOf(row.action)
             Item {
                 implicitWidth: actionButton.width
@@ -332,7 +333,7 @@ Item {
                 // A plain line: it changes every tick, too often for
                 // MorphText's roll to settle.
                 Txt { text: Words.percent(row.progress || 0); variant: "mono"; tone: "secondary" }
-                ProgressBar { width: 160; value: row.progress || 0 }
+                ProgressBar { width: row._actionWidth; value: row.progress || 0 }
             }
             Item {
                 implicitWidth: checking.width
@@ -341,9 +342,10 @@ Item {
                              text: ModelText.checking; busy: true }
             }
             Item {
-                implicitWidth: tooLargeText.width
-                implicitHeight: Theme.controlHeight
-                Txt { id: tooLargeText; x: row.narrow ? 0 : parent.width - width; anchors.verticalCenter: parent.verticalCenter
+                implicitWidth: tooLargeText.implicitWidth
+                implicitHeight: Math.max(Theme.controlHeight, tooLargeText.height)
+                Txt { id: tooLargeText; width: parent.width; anchors.verticalCenter: parent.verticalCenter
+                      horizontalAlignment: row.narrow ? Text.AlignLeft : Text.AlignRight; wrapMode: Text.WordWrap
                       text: ModelText.tooLarge; variant: "small"; tone: "tertiary" }
             }
         }

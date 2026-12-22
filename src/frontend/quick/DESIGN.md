@@ -108,8 +108,9 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   `ModelsCatalog` (Speecher.App, `pages/models/`): `catalogRows(role, group)`
   is the page's catalog. `rowTags(role, entry)` gives each model's badges in
   order, including its rating, suggestion, tight fit and backup place where
-  they apply. `ModelRow` draws them and `ServiceGroup` measures them with the
-  name to decide when the group goes narrow.
+  they apply. `ModelRow` draws them, wrapping under the name, and
+  `ServiceGroup` measures the widest name or badge to decide when the group
+  goes narrow.
   `groupState` gives a service's state beside its name,
   `usedFor` what a panel says each job uses, `orderSummary` the Order row's
   help, `searchEntries` what search finds on the page, the cloud panel's
