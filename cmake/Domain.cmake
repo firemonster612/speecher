@@ -45,6 +45,7 @@ set(SPEECHER_DOMAIN_SOURCES
   src/core/settings/SpokenLanguages.cpp
   src/core/settings/VocabularyMigration.cpp
   src/core/settings/VocabularySettingsCodec.cpp
+  src/core/SpeakerTurns.cpp
   src/core/SecretStore.cpp
   src/core/TranscriptState.cpp
   src/core/Target.cpp

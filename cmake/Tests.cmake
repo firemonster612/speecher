@@ -71,6 +71,7 @@ set(SPEECHER_TEST_SUITES
   codex_dictation
   audio_pcm_converter
   silence_gate
+  speaker_turns
   insertion_baseline
   echo_canceller
   local_models
