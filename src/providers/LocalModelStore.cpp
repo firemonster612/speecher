@@ -112,6 +112,9 @@ void LocalModelStore::Worker::request(Download *download)
     }
     QNetworkRequest request(url);
     request.setTransferTimeout(transferTimeoutMs);
+    // Over HTTP/2, Qt 6.10 may send a request on a connection the server
+    // closed while it was idle, and neither the reply nor its timeout comes.
+    request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
     if (download->resumedFrom > 0) {
         request.setRawHeader("Range", "bytes=" + QByteArray::number(download->resumedFrom) + '-');
     }
