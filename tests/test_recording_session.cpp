@@ -290,6 +290,36 @@ private slots:
         QCOMPARE(ends, 2);
     }
 
+    // A microphone turned down hears speech far under Skip silence's threshold.
+    // A click, one chunk long, is none.
+    void aRecordingHearsAQuietMicrophone()
+    {
+        registerStreamingCodex();
+        SettingsStore settings;
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
+        QPointer<FakeAudioInput> microphone;
+        RecordingSession recording(&settings, m_registry.get(), [&](QObject *parent) {
+            microphone = new FakeAudioInput(parent);
+            return microphone.data();
+        });
+        QString error;
+        const QString path = startRecording(recording, QString(), &error);
+        QVERIFY2(!path.isEmpty(), qPrintable(error));
+        QTRY_VERIFY_WITH_TIMEOUT(m_codex && m_codex->startCalls == 1, 10000);
+        int ends = 0;
+        m_codex->onEndUtterance = [&] { m_codex->emitFinalText(QStringLiteral("Quietly.")); ++ends; };
+        for (const qint16 level : {13, 13, 13, 200, 13, 13}) {
+            microphone->pushAudio(microphoneChunk(level));
+        }
+        QTest::qWait(1000);
+        QCOMPARE(ends, 0);
+        for (const qint16 level : {200, 200, 200, 13}) {
+            microphone->pushAudio(microphoneChunk(level));
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(recordedTexts(path), QStringList{QStringLiteral("Quietly.")}, 2000);
+        QCOMPARE(ends, 1);
+    }
+
     // Speech with no pause is ended at 25 s of audio, under Codex's 30 s
     // limit, and what follows is the next utterance.
     void aRecordingEndsALongUtteranceAt25Seconds()

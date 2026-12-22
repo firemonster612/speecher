@@ -23,6 +23,15 @@ HistoryLine line(const QString &speaker, const QString &text, qint64 startMs, qi
     return {endMs + 400, speaker, text, startMs, endMs};
 }
 
+QByteArray tone(int ms, qint16 level)
+{
+    QByteArray pcm;
+    for (int i = 0; i < ms * 16; ++i) {
+        pcm.append(reinterpret_cast<const char *>(&level), 2);
+    }
+    return pcm;
+}
+
 // A provider that answers each stretch with how loud it was and how long.
 void registerListener(ProviderRegistry &registry, QPointer<FakeSpeechTranscriber> *made = nullptr)
 {
@@ -71,13 +80,6 @@ private slots:
     // quietest rather than in a word.
     void speechIsCutAtItsPauses()
     {
-        const auto tone = [](int ms, qint16 level) {
-            QByteArray pcm;
-            for (int i = 0; i < ms * 16; ++i) {
-                pcm.append(reinterpret_cast<const char *>(&level), 2);
-            }
-            return pcm;
-        };
         UtteranceCutter cutter(5);
         cutter.add(tone(600, 0) + tone(1200, 8000) + tone(300, 0) + tone(900, 8000) + tone(1500, 0));
         cutter.add(tone(18000, 8000) + tone(300, 3000) + tone(12000, 8000));
@@ -99,6 +101,21 @@ private slots:
         QCOMPARE(quietly.size(), 1);
         QCOMPARE(quietly.first().startMs, 600);
         QCOMPARE(quietly.first().endMs, 1200);
+    }
+
+    // A microphone turned down hears speech far under the threshold, but well
+    // over its background. A click is as loud and too short, and the call's
+    // echo is quieter than the call.
+    void aQuietMicrophoneIsHeard()
+    {
+        UtteranceCutter mine(2);
+        UtteranceCutter call(2);
+        mine.add(tone(3000, 13) + tone(1500, 200) + tone(3000, 13) + tone(60, 200) + tone(3000, 13) + tone(1500, 200));
+        call.add(tone(10560, 0) + tone(1500, 8000));
+        const QList<HeardPart> found = mine.utterances({}, &call);
+        QCOMPARE(found.size(), 1);
+        QCOMPARE(found.first().startMs, 3000);
+        QCOMPARE(found.first().endMs, 4500);
     }
 
     // Names, given or not, stay with whoever spoke then. Someone the call

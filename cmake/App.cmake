@@ -47,6 +47,7 @@ set(SPEECHER_APP_SOURCES
   src/recording/RecordingStream.cpp
   src/recording/RecordingTranscript.cpp
   src/recording/SecondPass.cpp
+  src/recording/SpeechLevel.cpp
   src/recording/StereoFile.cpp
   src/recording/SpeakerAudio.cpp
   src/recording/SpeakerVoices.cpp

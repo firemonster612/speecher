@@ -39,13 +39,14 @@ struct HeardPart {
 // runs, but long speech is cut at its quietest moment.
 class UtteranceCutter {
 public:
-    // thresholdPercent: see isVoiced.
+    // thresholdPercent: see speechLevel.
     explicit UtteranceCutter(int thresholdPercent);
 
     void add(const QByteArray &pcm);
     // No more comes. Returns every utterance, in order. What the turns say
-    // someone spoke counts as speech, however quiet it is.
-    QList<HeardPart> utterances(const QList<SpeakerTurn> &turns = {}) const;
+    // someone spoke counts as speech, however quiet it is. call: the call's
+    // side, whose echo this may hear.
+    QList<HeardPart> utterances(const QList<SpeakerTurn> &turns = {}, const UtteranceCutter *call = nullptr) const;
 
 private:
     int m_thresholdPercent;

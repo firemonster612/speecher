@@ -15,6 +15,7 @@
 #include "recording/RecordingStream.h"
 #include "recording/SpeakerAudio.h"
 #include "recording/SpeakerVoices.h"
+#include "recording/SpeechLevel.h"
 
 #include <QDebug>
 
@@ -32,6 +33,9 @@ constexpr qsizetype kUtterancePauseBytes = qsizetype(kUtterancePauseMs) * kSpeec
 // 30 s max_utterance_duration_ms. Counted in audio, as the service counts it:
 // 16 kHz mono s16.
 constexpr qsizetype kLongestUtteranceBytes = qsizetype(25) * 16000 * 2;
+// How much of a stream's latest audio says what its background is: about five
+// minutes, in chunks of 100 ms.
+constexpr qsizetype kBackgroundChunks = 3000;
 // A stream's level is reported at most this often: 20 times a second.
 constexpr int kLevelIntervalMs = 50;
 int s_autoStopMinuteMs = 60 * 1000;
@@ -251,6 +255,9 @@ void RecordingSession::start(const RecordingRequest &request, StartDone done)
         stream->turns.clear();
         stream->begins.clear();
         stream->heardBytes = 0;
+        stream->levels.clear();
+        stream->maybeSpeech = false;
+        stream->sourceLevel = 0;
     }
     m_callStartMs = -1;
     m_names.clear();
@@ -320,6 +327,7 @@ void RecordingSession::startStream(Stream &stream, AudioInput *source, AudioInpu
         if (isShared(stream) && m_callStartMs < 0) {
             m_callStartMs = elapsedMs();
         }
+        stream.sourceLevel = rmsForPcm16(pcm);
         if (m_audio) {
             m_audio->hear(&stream == &m_me ? 0 : 1, elapsedMs(), pcm);
         }
@@ -553,8 +561,10 @@ void RecordingSession::trackUtterance(Stream &stream, const QByteArray &pcm)
     const bool toldApart = isShared(stream) && m_speakers;
     const qint64 chunkStartMs = stream.heardBytes * 1000 / kSpeechBytesPerSecond;
     stream.heardBytes += pcm.size();
+    const float level = rmsForPcm16(pcm);
+    const bool quietSpeech = hearsQuietSpeech(stream, level);
     // The tracker knows a quiet voice from noise.
-    if (isVoiced(rmsForPcm16(pcm), m_voiceThreshold)
+    if (isVoiced(level, m_voiceThreshold) || quietSpeech
         || (toldApart && m_speakers->spokenBetween(chunkStartMs, chunkStartMs + pcm.size() * 1000 / kSpeechBytesPerSecond))) {
         if (m_silence.isActive()) {
             m_silence.start();
@@ -587,6 +597,20 @@ void RecordingSession::trackUtterance(Stream &stream, const QByteArray &pcm)
             && (stream.quietBytes >= kUtterancePauseBytes || m_speakers->speakerChangedSince(stream.utteranceStartMs)))) {
         endUtterance(stream);
     }
+}
+
+// A click is as loud as quiet speech, but over sooner, so an utterance begins
+// with the second chunk of it.
+bool RecordingSession::hearsQuietSpeech(Stream &stream, float level) const
+{
+    stream.levels.append(level);
+    if (stream.levels.size() > kBackgroundChunks) {
+        stream.levels.removeFirst();
+    }
+    const bool maybe = level >= speechLevel(stream.levels, m_voiceThreshold)
+        && (isShared(stream) || overEcho(level, m_them.sourceLevel));
+    const bool before = std::exchange(stream.maybeSpeech, maybe);
+    return maybe && (before || stream.utteranceOpen);
 }
 
 void RecordingSession::endUtterance(Stream &stream)

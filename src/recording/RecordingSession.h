@@ -203,6 +203,12 @@ private:
         qint64 utteranceStartMs = 0;
         // Since the level was last reported.
         QElapsedTimer levelReported;
+        // How loud its latest audio was, for as long as says what its
+        // background is, and whether the last of it may be quiet speech.
+        QList<float> levels;
+        bool maybeSpeech = false;
+        // How loud its source is now.
+        float sourceLevel = 0;
     };
 
     void connectStream(Stream &stream);
@@ -220,6 +226,7 @@ private:
     void silenceInputs();
     void markDictation();
     void trackUtterance(Stream &stream, const QByteArray &pcm);
+    bool hearsQuietSpeech(Stream &stream, float level) const;
     void endUtterance(Stream &stream);
     void forgetUtterance(Stream &stream);
     void extendStop();

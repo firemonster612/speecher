@@ -7,6 +7,7 @@
 #include "providers/SpeechAudio.h"
 #include "providers/SpeechStream.h"
 #include "recording/RecordingPresentation.h"
+#include "recording/SpeechLevel.h"
 #include "recording/StereoFile.h"
 
 #include <QDebug>
@@ -24,6 +25,8 @@ constexpr qsizetype kPauseWindows = 800 / kWindowMs;
 constexpr qsizetype kLongestWindows = 25000 / kWindowMs;
 // Long speech is cut in its last ten seconds.
 constexpr qsizetype kCutWindows = 10000 / kWindowMs;
+// Quiet speech lasts this long in all, or it is a click.
+constexpr qsizetype kLeastQuietWindows = 150 / kWindowMs;
 // The quiet that goes in with speech, on either side.
 constexpr qint64 kMarginMs = 300;
 // How much of the call the tracker is sent ahead of what it has settled.
@@ -59,14 +62,21 @@ void UtteranceCutter::add(const QByteArray &pcm)
     m_pending.remove(0, taken);
 }
 
-QList<HeardPart> UtteranceCutter::utterances(const QList<SpeakerTurn> &turns) const
+QList<HeardPart> UtteranceCutter::utterances(const QList<SpeakerTurn> &turns, const UtteranceCutter *call) const
 {
-    QList<bool> voiced(m_levels.size());
-    std::ranges::transform(m_levels, voiced.begin(), [this](float level) { return isVoiced(level, m_thresholdPercent); });
+    enum class Voice { None, Quiet, Sure };
+    QList<Voice> voiced(m_levels.size());
+    const float least = speechLevel(m_levels, m_thresholdPercent);
+    for (qsizetype window = 0; window < voiced.size(); ++window) {
+        const float level = m_levels.at(window);
+        voiced[window] = isVoiced(level, m_thresholdPercent) ? Voice::Sure
+            : level >= least && (!call || overEcho(level, call->m_levels.value(window))) ? Voice::Quiet
+                                                                                         : Voice::None;
+    }
     for (const SpeakerTurn &turn : turns) {
         const qsizetype end = std::min<qsizetype>(turn.endMs / kWindowMs, voiced.size());
         for (qsizetype window = turn.startMs / kWindowMs; window < end; ++window) {
-            voiced[window] = true;
+            voiced[window] = Voice::Sure;
         }
     }
     QList<HeardPart> found;
@@ -74,7 +84,10 @@ QList<HeardPart> UtteranceCutter::utterances(const QList<SpeakerTurn> &turns) co
     qsizetype start = 0;
     qsizetype end = 0;
     const auto cutAt = [&](qsizetype window) {
-        if (end > start) {
+        const auto open = voiced.cbegin() + start;
+        const auto close = voiced.cbegin() + std::max(start, std::min(end, window));
+        if (std::find(open, close, Voice::Sure) != close
+            || std::count(open, close, Voice::Quiet) >= kLeastQuietWindows) {
             found.append({.startMs = start * kWindowMs, .endMs = std::min(end, window) * kWindowMs});
         }
         start = window;
@@ -83,7 +96,7 @@ QList<HeardPart> UtteranceCutter::utterances(const QList<SpeakerTurn> &turns) co
         if (end <= start) {
             start = window;
         }
-        if (voiced.at(window)) {
+        if (voiced.at(window) != Voice::None) {
             end = window + 1;
         }
         if (end > start && window + 1 - end >= kPauseWindows) {
@@ -258,7 +271,7 @@ void SecondPass::cutParts()
         m_file->setHeld(false);
         return;
     }
-    m_parts = m_cutters[0].utterances();
+    m_parts = m_cutters[0].utterances({}, &m_cutters[1]);
     for (HeardPart &part : m_parts) {
         part.mine = true;
     }
