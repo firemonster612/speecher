@@ -61,7 +61,7 @@ bool isHere(const Npu &npu)
     if (CM_Get_Device_ID_List_SizeW(&length, L"PCI", present) != CR_SUCCESS) {
         return false;
     }
-    QString found(qsizetype(length), QChar());
+    QString found(static_cast<qsizetype>(length), u'\0');
     return CM_Get_Device_ID_ListW(L"PCI", reinterpret_cast<wchar_t *>(found.data()), length, present) == CR_SUCCESS
         && std::ranges::any_of(npu.devices, [&](const QString &device) {
                return found.contains(QStringLiteral("VEN_%1&DEV_%2").arg(npu.vendor, device), Qt::CaseInsensitive);
