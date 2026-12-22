@@ -1,5 +1,9 @@
 #include "core/TranscriptState.h"
 
+#include <QRegularExpression>
+
+#include <utility>
+
 namespace speecher {
 
 TranscriptState::TranscriptState(QObject *parent)
@@ -9,16 +13,18 @@ TranscriptState::TranscriptState(QObject *parent)
 
 QString TranscriptState::text() const
 {
-    QStringList parts = m_finals;
+    QList<Piece> pieces = m_finals;
     if (const QString partial = m_partial.simplified(); !partial.isEmpty()) {
-        parts << partial;
+        pieces.append({partial});
     }
-    QString joined = parts.value(0);
-    for (qsizetype i = 1; i < parts.size(); ++i) {
-        // Beside text laid out in lines, such as a list, a space would run
-        // one line into the next.
-        const bool inLines = parts.at(i - 1).contains(QLatin1Char('\n')) || parts.at(i).contains(QLatin1Char('\n'));
-        joined += QLatin1Char(inLines ? '\n' : ' ') + parts.at(i);
+    QString joined;
+    bool afterLines = false;
+    for (const Piece &piece : std::as_const(pieces)) {
+        if (!joined.isEmpty()) {
+            joined += QLatin1Char(afterLines || piece.inLines ? '\n' : ' ');
+        }
+        joined += piece.text;
+        afterLines = piece.inLines;
     }
     return joined;
 }
@@ -62,7 +68,7 @@ void TranscriptState::commitFinal(const QString &finalText)
 {
     const QString cleaned = finalText.simplified();
     if (!cleaned.isEmpty()) {
-        m_finals << cleaned;
+        m_finals.append({cleaned});
         m_heardLanguage = m_attemptLanguage;
     }
     m_partial.clear();
@@ -75,11 +81,12 @@ void TranscriptState::startAttempt(const QString &spokenLanguage)
     m_attemptLanguage = spokenLanguage;
 }
 
-void TranscriptState::replaceAttemptFinals(const QString &attemptText)
+void TranscriptState::replaceAttemptFinals(const QString &attemptText, bool cleanedUp)
 {
-    QStringList finals = m_attemptBase;
-    if (const QString attempt = attemptText.trimmed(); !attempt.isEmpty()) {
-        finals << attempt;
+    static const QRegularExpression lineBreakOrListItem(QStringLiteral(R"(\n|^(?:[-*]|\d+[.)])\s)"));
+    QList<Piece> finals = m_attemptBase;
+    if (const QString attempt = cleanedUp ? attemptText.trimmed() : attemptText.simplified(); !attempt.isEmpty()) {
+        finals.append({attempt, cleanedUp && lineBreakOrListItem.match(attempt).hasMatch()});
         m_heardLanguage = m_attemptLanguage;
     }
     if (finals.isEmpty()) {

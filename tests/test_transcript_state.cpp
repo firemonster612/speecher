@@ -47,15 +47,17 @@ private slots:
     void aPieceInLinesKeepsToItsOwnLines()
     {
         TranscriptState state;
-        state.replaceAttemptFinals(QStringLiteral("To buy:"));
+        state.replaceAttemptFinals(QStringLiteral("To buy:"), true);
         state.startAttempt(QStringLiteral("en"));
-        state.replaceAttemptFinals(QStringLiteral("- milk\n- eggs"));
+        state.replaceAttemptFinals(QStringLiteral("1. Milk\n2. Eggs"), true);
+        state.startAttempt(QStringLiteral("en"));
+        state.replaceAttemptFinals(QStringLiteral("3. Jam"), true);
         state.startAttempt(QStringLiteral("en"));
         state.commitFinal(QStringLiteral("and call"));
         state.startAttempt(QStringLiteral("en"));
-        state.replaceAttemptFinals(QStringLiteral("me later"));
+        state.replaceAttemptFinals(QStringLiteral("me later"), true);
 
-        QCOMPARE(state.text(), QStringLiteral("To buy:\n- milk\n- eggs\nand call me later"));
+        QCOMPARE(state.text(), QStringLiteral("To buy:\n1. Milk\n2. Eggs\n3. Jam\nand call me later"));
     }
 
     // The language the kept words were heard in: a partial counts while it

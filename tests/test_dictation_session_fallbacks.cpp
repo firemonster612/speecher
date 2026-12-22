@@ -544,8 +544,8 @@ private slots:
     {
         QTest::addColumn<bool>("cleanup");
         QTest::addColumn<QString>("delivered");
-        QTest::newRow("cleaned up") << true << "To buy:\n- milk\n- eggs\n\nThanks.\n- bread";
-        QTest::newRow("raw") << false << "To buy: - milk - eggs Thanks. - bread";
+        QTest::newRow("cleaned up") << true << "Hi Dana,\n\nTo buy:\n- milk\n- bread\n- jam";
+        QTest::newRow("raw") << false << "Hi Dana, To buy: - milk - bread - jam";
     }
 
     void onlyCleanedUpSpeechKeepsItsLineBreaks()
@@ -560,16 +560,17 @@ private slots:
             return true;
         });
         auto *astra = rig.speech[astraId];
-        astra->onFinishInput = [astra] {
-            astra->emitAttemptText(astra->startCalls == 1 ? QStringLiteral("To buy:\n- milk\n- eggs\n\nThanks.")
-                                                          : QStringLiteral("- bread"));
-        };
+        const QStringList pieces{QStringLiteral("Hi Dana,\n\nTo buy:\n- milk"), QStringLiteral("- bread"),
+                                 QStringLiteral("- jam")};
+        astra->onFinishInput = [astra, pieces] { astra->emitAttemptText(pieces.at(astra->startCalls - 1)); };
         rig.listen();
-        rig.session->pause();
-        QTRY_COMPARE(astra->stopCalls, 1);
-        rig.session->resume();
-        QCOMPARE(astra->startCalls, 2);
-        rig.audio.pushAudio(QByteArray(640, '\0'));
+        for (int paused = 1; paused < pieces.size(); ++paused) {
+            rig.session->pause();
+            QTRY_COMPARE(astra->stopCalls, paused);
+            rig.session->resume();
+            QCOMPARE(astra->startCalls, paused + 1);
+            rig.audio.pushAudio(QByteArray(640, '\0'));
+        }
         rig.session->stopListening();
 
         QTRY_COMPARE(rig.delivery.calls, 1);

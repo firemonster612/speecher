@@ -242,8 +242,7 @@ void SpeechAttempts::connectTranscriber()
     m_connections << connect(m_transcriber, &SpeechTranscriber::attemptTranscript, this,
                              [this](quint64 attemptId, const QString &text) {
                                  if (takesText(attemptId)) {
-                                     // A raw transcript breaks lines only where the service cut it.
-                                     m_transcript->replaceAttemptFinals(m_cleanedUp ? text : text.simplified());
+                                     m_transcript->replaceAttemptFinals(text, m_cleanedUp);
                                  }
                              });
     m_connections << connect(m_transcriber, &SpeechTranscriber::attemptSegments, this,
