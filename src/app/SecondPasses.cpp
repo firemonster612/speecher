@@ -98,14 +98,22 @@ void SecondPasses::run()
     }
     m_pass.reset(new SecondPass(m_history.audioFile(entry), m_asked.room, plan, &m_providers));
     connect(m_pass.get(), &SecondPass::progressChanged, this, &SecondPasses::progressChanged);
-    connect(m_pass.get(), &SecondPass::failed, this, [this](const QString &message) {
+    // Both queued, so end() can delete the pass that says them.
+    const auto failed = [this, pass = m_pass.get()](const QString &message) {
+        if (m_pass.get() != pass) {
+            return;
+        }
         qWarning().noquote() << "second pass failed: " + message;
         HistorySecondPass left = m_asked;
         left.state = HistorySecondPass::State::Failed;
         left.problem = message;
         end(left);
-    });
-    connect(m_pass.get(), &SecondPass::finished, this, [this](const QList<HeardPart> &heard) {
+    };
+    connect(m_pass.get(), &SecondPass::failed, this, failed, Qt::QueuedConnection);
+    const auto finished = [this, pass = m_pass.get()](const QList<HeardPart> &heard) {
+        if (m_pass.get() != pass) {
+            return;
+        }
         const QList<HistoryLine> live = m_history.lines(m_current);
         const bool nothingHeard = std::ranges::all_of(heard, &QString::isEmpty, &HeardPart::text);
         // A file the person changed is theirs, so it stays as it is.
@@ -115,7 +123,8 @@ void SecondPasses::run()
         // It may tell more people apart than the call did.
         m_voices.linesChanged(m_current);
         listenThen([this] { end({}); });
-    });
+    };
+    connect(m_pass.get(), &SecondPass::finished, this, finished, Qt::QueuedConnection);
     giveWay();
     m_pass->start();
     emit progressChanged();
@@ -124,7 +133,9 @@ void SecondPasses::run()
 void SecondPasses::end(const HistorySecondPass &left)
 {
     const qint64 id = std::exchange(m_current, 0);
-    m_pass.reset();
+    // Now, not later: its change may delete the audio, and Windows won't while
+    // the pass has it open.
+    delete m_pass.release();
     // Its change brings the next.
     m_history.setSecondPass(id, left);
     emit progressChanged();

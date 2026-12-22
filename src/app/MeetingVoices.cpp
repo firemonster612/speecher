@@ -170,12 +170,18 @@ bool MeetingVoices::start(qint64 meeting)
         return false;
     }
     m_file = new VoicesInFile(m_history.audioFile(*entry), entry->secondPass.room, lines, printer, this);
-    connect(m_file, &VoicesInFile::finished, this, [this, meeting](const QMap<QString, VoicePrint> &voices) {
-        std::exchange(m_file, nullptr)->deleteLater();
+    // Queued, so the file can be let go of first: whoever waits may delete the
+    // audio, and Windows won't while it is open.
+    const auto heard = [this, meeting, file = m_file](const QMap<QString, VoicePrint> &voices) {
+        if (m_file != file) {
+            return;
+        }
+        delete std::exchange(m_file, nullptr);
         m_listened.insert(meeting);
         learn(meeting, voices);
         listenNext();
-    });
+    };
+    connect(m_file, &VoicesInFile::finished, this, heard, Qt::QueuedConnection);
     m_file->start();
     return true;
 }
