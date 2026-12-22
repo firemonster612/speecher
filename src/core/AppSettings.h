@@ -311,7 +311,7 @@ inline QString localSpeedTestKey(const QString &modelId, const LocalRunsOn &runs
 struct LocalSpeechSettings {
     LocalRunsOn runsOn;
     // Dictation's own place; unset: runsOn.
-    std::optional<LocalRunsOn> dictationRunsOn;
+    std::optional<LocalRunsOn> dictationRunsOn{};
     // 0 keeps the model loaded until Speecher quits.
     int idleUnloadMinutes = 10;
     // localSpeedTestKey to the Speed Test's measured seconds for the bundled
