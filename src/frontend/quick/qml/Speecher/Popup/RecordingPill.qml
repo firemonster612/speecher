@@ -12,13 +12,14 @@ import Speecher.Wording
 // path, Pause and the way to Meetings. Connecting… while it starts, a warning
 // dot while a stream needs attention, the wait for the last words, then Saved
 // with Copy path and Open for a few seconds, which wait while the pointer rests
-// on it. It words itself (t).
+// on it. Hidden, it stays away until the next recording. It words itself (t).
 Item {
     id: pill
 
-    // The popup may show it: a recording runs (or just finished), the pill
-    // setting is on, and no dictation is up.
+    // The popup may show it: no dictation is up.
     property bool allowed: false
+    readonly property bool wanted: Settings.values.recordingPill !== false
+    onWantedChanged: hidden = false
     readonly property string phase: Recording.state
     // For a while after a recording stops.
     property bool saved: false
@@ -26,7 +27,8 @@ Item {
     readonly property bool over: phase === "off"
     // Opened to the last lines.
     property bool open: false
-    readonly property bool shown: allowed && (!over || saved)
+    property bool hidden: false
+    readonly property bool shown: allowed && wanted && !hidden && (!over || saved)
     readonly property bool attention: Recording.streams.some(s => s.state === "reconnecting" || s.state === "stopped")
     // Faded out, so the window carrying it can go.
     readonly property bool empty: !shown && body.opacity === 0
@@ -46,6 +48,7 @@ Item {
         pause: "Pause",
         resume: "Resume",
         stop: "Stop",
+        hide: "Hide for this meeting",
         open: "Open"
     })
 
@@ -64,6 +67,7 @@ Item {
     property string _phase: phase
     onPhaseChanged: {
         saved = _phase === "stopping" && phase === "off"
+        if (_phase === "off") hidden = false
         if (phase === "starting") _lines = Recording.lines.slice(-3)
         if (phase !== "recording") open = false
         _phase = phase
@@ -293,6 +297,15 @@ Item {
                     tooltip: pill.open ? pill.t.showLess : pill.t.showLines
                     anchors.verticalCenter: parent.verticalCenter
                     onClicked: pill.open = !pill.open
+                }
+                CircleButton {
+                    objectName: "pillHide"
+                    visible: pill.phase === "recording"
+                    size: 26
+                    iconName: "eye-off"
+                    tooltip: pill.t.hide
+                    anchors.verticalCenter: parent.verticalCenter
+                    onClicked: pill.hidden = true
                 }
                 CircleButton {
                     objectName: "pillStop"

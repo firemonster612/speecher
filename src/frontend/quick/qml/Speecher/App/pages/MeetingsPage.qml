@@ -294,6 +294,7 @@ Page {
                     value: Recording.canRecordCallAudio ? Settings.values.recordingSources : "mic"
                     note: Recording.canRecordCallAudio ? spec.help : spec.fixedHelp
                 }
+                SchemaRow { rowId: "recordingPill" }
                 // Its help says what counts as speaking, with a link to where that
                 // is set, which stays usable while this is on.
                 SchemaRow {

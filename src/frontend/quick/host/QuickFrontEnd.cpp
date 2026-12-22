@@ -191,10 +191,16 @@ QuickFrontEnd::QuickFrontEnd(ApplicationController *controller, TrayIcon *tray, 
     connect(session, &DictationSession::popupShowRequested, m_popup, &QuickPopupWindow::show);
     connect(m_popup, &QuickPopupWindow::presented, session, &DictationSession::popupPresented);
     connect(&m_dictation, &QuickDictation::pageRequested, this, &QuickFrontEnd::showPage);
-    // The popup's recording pill shows while a recording runs, when the
-    // setting has it; the window hides once the pill has faded out.
-    connect(&m_recording, &QuickRecording::stateChanged, this, [this, controller] {
-        if (m_recording.state() != u"off" && controller->settings()->dictationSnapshot().recording.showPill) {
+    // The popup's recording pill shows from a recording's start, or once its
+    // setting is turned on; the window hides once the pill has faded out.
+    const auto showsPill = [controller] { return controller->settings()->dictationSnapshot().recording.showPill; };
+    connect(&m_recording, &QuickRecording::stateChanged, this, [this, showsPill] {
+        if (m_recording.state() == u"starting" && showsPill()) {
+            m_popup->show(0);
+        }
+    });
+    connect(controller->settings(), &SettingsStore::snapshotApplied, this, [this, showsPill](const AppSettings &previous) {
+        if (m_recording.state() != u"off" && showsPill() && !previous.recording.showPill) {
             m_popup->show(0);
         }
     });

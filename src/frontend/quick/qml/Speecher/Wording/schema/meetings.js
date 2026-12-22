@@ -74,6 +74,10 @@ var rows = [
       help: "Saves one file beside the transcript, you on the left and the call on the right, so you can play a line back. It grows as you record. It stays until you delete the meeting, whatever Privacy & data keeps for dictations. About 30 MB an hour.",
       micOnlyHelp: "Saves your microphone's audio beside the transcript, so you can play a line back. It grows as you record. It stays until you delete the meeting, whatever Privacy & data keeps for dictations. About 30 MB an hour.",
       keywords: "audio sound save m4a play back retention days delete" },
+    { id: "recordingPill", page: "meetings", section: "While it records", kind: "toggle",
+      label: "Show the meeting popup",
+      help: "A small bar at the bottom of the screen with who is talking, Pause and Stop. Screen shares show it too.",
+      keywords: "recording pill indicator overlay popup pop-up hide screen share visible call" },
     // The page adds what counts as speaking (MeetingWords.js).
     { id: "recordingAutoStop", page: "meetings", section: "While it records", kind: "choice", control: "select",
       label: "Stop after silence",

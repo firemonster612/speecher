@@ -563,6 +563,13 @@ private slots:
         QMetaObject::invokeMethod(part("pillExpand"), "clicked");
         QTRY_VERIFY(pill->height() > closed + 40);
         QCOMPARE(text("pillLine"), QStringLiteral("The first thing is the checkout."));
+        // Hidden, and back when its setting is turned on again.
+        QMetaObject::invokeMethod(part("pillHide"), "clicked");
+        QTRY_VERIFY(!window->isVisible());
+        for (const bool on : {false, true}) {
+            controller.settings()->edit([on](AppSettings &draft) { draft.recording.showPill = on; return true; });
+        }
+        QTRY_VERIFY(window->isVisible() && pill->property("shown").toBool());
         QMetaObject::invokeMethod(part("pillPause"), "clicked");
         QVERIFY(controller.recording()->isPaused());
         QMetaObject::invokeMethod(part("pillStop"), "clicked");

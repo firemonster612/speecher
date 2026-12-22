@@ -171,7 +171,7 @@ Item {
     RecordingPill {
         id: recordingPill
         objectName: "recordingPill"
-        allowed: popup.source === Dictation && Settings.values.recordingPill !== false && !popup.shown
+        allowed: popup.source === Dictation && !popup.shown
         width: implicitWidth
         height: implicitHeight
         anchors.horizontalCenter: parent.horizontalCenter
