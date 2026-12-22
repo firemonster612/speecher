@@ -904,6 +904,27 @@ private slots:
         QCOMPARE(turns.last().at(1).toLongLong(), 300);
     }
 
+    // A live one that falls half a minute behind skips what waits, and goes on
+    // with who speaks now, on the call's clock.
+    void aLiveTrackerThatFallsBehindSkipsAhead()
+    {
+        FakeModelCounts counts;
+        LocalSpeakerTracker tracker(fakeWorker(counts, false), QStringLiteral("/speakers.gguf"), {},
+                                    LocalSpeakerTracker::Mode::Live);
+        QSignalSpy turns(&tracker, &LocalSpeakerTracker::turnsChanged);
+        tracker.sendAudio(spoken(kHeldWord));
+        QTRY_COMPARE(counts.held.load(), 1);
+        for (int chunk = 0; chunk < 350; ++chunk) {
+            tracker.sendAudio(quiet());
+        }
+        tracker.sendAudio(spoken(2));
+        tracker.sendAudio(quiet());
+        counts.heldOpen = true;
+        QTRY_VERIFY(!turns.isEmpty() && turns.last().at(1).toLongLong() == 35200);
+        QCOMPARE(turns.last().at(0).value<QList<SpeakerTurn>>().last(), (SpeakerTurn{35100, 35200, 2}));
+        QVERIFY(counts.longestRunBytes.load() < qsizetype(30) * kSpeechBytesPerSecond);
+    }
+
     // A tracker that fails, or goes while the model is busy with its audio,
     // leaves the recording beside it alone.
     void aRecordingOutlivesItsSpeakerTracker()

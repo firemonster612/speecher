@@ -3,9 +3,11 @@
 #include "providers/LocalSpeechWorker.h"
 #include "providers/SpeechAudio.h"
 
+#include <QDebug>
 #include <QMutex>
 
 #include <atomic>
+#include <numeric>
 #include <utility>
 
 namespace speecher {
@@ -14,6 +16,13 @@ namespace {
 // The most audio one call takes, so a background pass gives way in between and
 // a call that fell behind can be stopped.
 constexpr qsizetype kLongestCallBytes = qsizetype(30) * kSpeechBytesPerSecond;
+// A live call this far behind skips to now.
+constexpr qsizetype kTooFarBehindBytes = kLongestCallBytes;
+
+qint64 msOf(qsizetype bytes)
+{
+    return bytes * 1000 / kSpeechBytesPerSecond;
+}
 
 } // namespace
 
@@ -43,6 +52,12 @@ public:
     {
         const QMutexLocker lock(&m_pendingMutex);
         m_pending.append(pcm);
+        if (m_live && m_pending.size() > kTooFarBehindBytes) {
+            const qsizetype skipped = m_pending.size() - pcm.size();
+            qInfo().noquote() << QStringLiteral("telling speakers apart fell behind, so %1 s are skipped").arg(msOf(skipped) / 1000);
+            m_skippedBytes += skipped;
+            m_pending = pcm;
+        }
         if (!std::exchange(m_takeQueued, true)) {
             QMetaObject::invokeMethod(this, [this] { takePending(); }, Qt::QueuedConnection);
         }
@@ -74,7 +89,7 @@ public:
         }
         m_running = false;
         m_client.release();
-        emit turnsChanged(speakers.turns, speakers.settledMs);
+        report(speakers);
         emit finished();
     }
 
@@ -91,7 +106,11 @@ private:
             const QMutexLocker lock(&m_pendingMutex);
             m_takeQueued = false;
             pcm.swap(m_pending);
+            if (const qsizetype skipped = std::exchange(m_skippedBytes, 0)) {
+                m_skips.append({msOf(m_heardBytes), msOf(skipped)});
+            }
         }
+        m_heardBytes += pcm.size();
         for (qsizetype at = 0; at < pcm.size() && m_running; at += kLongestCallBytes) {
             LocalSpeechEngine::Speakers speakers;
             QString error;
@@ -102,9 +121,23 @@ private:
             // Most audio only fills the model's next chunk and settles nothing.
             if (speakers.settledMs > m_settledMs) {
                 m_settledMs = speakers.settledMs;
-                emit turnsChanged(speakers.turns, speakers.settledMs);
+                report(speakers);
             }
         }
+    }
+    // On the call's clock, which what was skipped is part of.
+    void report(LocalSpeechEngine::Speakers speakers)
+    {
+        const auto skippedBefore = [this](qint64 ms) {
+            return std::accumulate(m_skips.cbegin(), m_skips.cend(), qint64(0), [ms](qint64 sum, const Skip &skip) {
+                return skip.atMs < ms ? sum + skip.ms : sum;
+            });
+        };
+        for (SpeakerTurn &turn : speakers.turns) {
+            turn.startMs += skippedBefore(turn.startMs + 1);
+            turn.endMs += skippedBefore(turn.endMs);
+        }
+        emit turnsChanged(speakers.turns, speakers.settledMs + skippedBefore(speakers.settledMs));
     }
     void fail(const QString &error)
     {
@@ -123,12 +156,21 @@ private:
     std::atomic_bool m_stopped = false;
     QMutex m_pendingMutex;
     QByteArray m_pending;
+    // What was skipped just before it.
+    qsizetype m_skippedBytes = 0;
     bool m_takeQueued = false;
 
     // Everything below belongs to its own thread.
     LocalSpeechWorker::Client m_client;
     bool m_running = false;
     qint64 m_settledMs = 0;
+    qsizetype m_heardBytes = 0;
+    // Where in the audio the session heard some of the call is missing.
+    struct Skip {
+        qint64 atMs;
+        qint64 ms;
+    };
+    QList<Skip> m_skips;
 };
 
 LocalSpeakerTracker::LocalSpeakerTracker(std::shared_ptr<LocalSpeechWorker> worker, const QString &modelPath,

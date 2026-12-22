@@ -188,7 +188,8 @@ private:
         // the quiet audio since then is counted.
         QTimer pauseTimer;
         qsizetype quietBytes = 0;
-        // When speech was heard in it, for speakers().
+        // When someone was heard talking in it, for speakers(): at once, before
+        // the audio waits for the tracker.
         QList<SpeakerTurn> turns;
         // Where in the audio it hears each utterance began, and when that was.
         struct Begin {
@@ -207,8 +208,9 @@ private:
         // background is, and whether the last of it may be quiet speech.
         QList<float> levels;
         bool maybeSpeech = false;
-        // How loud its source is now.
+        // How loud its source is now, and how much audio came from it.
         float sourceLevel = 0;
+        qsizetype sourceBytes = 0;
     };
 
     void connectStream(Stream &stream);
@@ -226,6 +228,9 @@ private:
     void silenceInputs();
     void markDictation();
     void trackUtterance(Stream &stream, const QByteArray &pcm);
+    // The stream's latest audio, ms of it up to endMs, has someone talking or
+    // not.
+    void noteTalking(Stream &stream, bool talking, qint64 endMs, qint64 ms);
     bool hearsQuietSpeech(Stream &stream, float level) const;
     void endUtterance(Stream &stream);
     void forgetUtterance(Stream &stream);

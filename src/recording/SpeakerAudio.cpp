@@ -16,8 +16,6 @@ namespace {
 constexpr qint64 kLookAheadMs = 600;
 // The most audio held for a tracker that falls behind.
 constexpr qsizetype kMostHeldBytes = qsizetype(6) * kSpeechBytesPerSecond;
-// One this far behind, longer than any model takes to load, won't catch up.
-constexpr qsizetype kTooFarBehindBytes = qsizetype(30) * kSpeechBytesPerSecond;
 // How long the end of the audio waits for the tracker.
 constexpr int kEndWaitMs = 3000;
 
@@ -59,13 +57,6 @@ SpeakerAudio::SpeakerAudio(AudioInput *input, SpeakerTracker *tracker, QObject *
         m_held += pcm;
         if (!m_trackerDone) {
             m_tracker->sendAudio(pcm);
-            if (m_delivered + m_held.size() - bytesOf(m_settledMs) > kTooFarBehindBytes) {
-                qInfo() << "recording stopped telling speakers apart, as this computer can't keep up";
-                m_trackerDone = true;
-                delete std::exchange(m_tracker, nullptr);
-                m_turns.clear();
-                emit turnsChanged();
-            }
         }
         deliverUpTo(m_delivered + (m_trackerDone ? m_held.size() : m_held.size() - kMostHeldBytes));
     });

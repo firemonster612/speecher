@@ -89,6 +89,7 @@ set(SPEECHER_TEST_SUITES
   headless_transcribe
   subtitles
   recording_session
+  recording_speakers
   second_pass
   recording_files
   call_detector

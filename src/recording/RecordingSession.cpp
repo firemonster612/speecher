@@ -36,6 +36,8 @@ constexpr qsizetype kLongestUtteranceBytes = qsizetype(25) * 16000 * 2;
 // How much of a stream's latest audio says what its background is: about five
 // minutes, in chunks of 100 ms.
 constexpr qsizetype kBackgroundChunks = 3000;
+// Someone this long quiet has stopped talking, for now.
+constexpr qint64 kPausedMs = 300;
 // A stream's level is reported at most this often: 20 times a second.
 constexpr int kLevelIntervalMs = 50;
 int s_autoStopMinuteMs = 60 * 1000;
@@ -197,18 +199,40 @@ QList<RecordingSpeaker> RecordingSession::speakers() const
     if (!m_room) {
         speakers.append({m_me.status.speaker, m_me.turns});
     }
+    const QList<SpeakerTurn> &heard = (m_room ? m_me : m_them).turns;
     if (!m_speakers || m_speakers->turns().isEmpty()) {
-        if (const QList<SpeakerTurn> &shared = (m_room ? m_me : m_them).turns; !shared.isEmpty()) {
-            speakers.append({m_callName, shared});
+        if (!heard.isEmpty()) {
+            speakers.append({m_callName, heard});
         }
         return speakers;
     }
     // By number, the order they were first heard in; one name is one person.
     std::map<int, QList<SpeakerTurn>> turns;
+    const qint64 settledMs = m_callStartMs + m_speakers->settledMs();
+    const bool settled = heard.isEmpty() || heard.last().endMs <= settledMs;
     for (SpeakerTurn turn : m_speakers->turns()) {
         turn.startMs += m_callStartMs;
         turn.endMs += m_callStartMs;
+        turn.open = turn.open && settled;
         turns[turn.speaker].append(turn);
+    }
+    for (auto &[number, spoken] : turns) {
+        std::ranges::sort(spoken, {}, &SpeakerTurn::startMs);
+    }
+    // Whoever spoke last is taken to go on, until the tracker says who it is.
+    QList<SpeakerTurn> &latest =
+        std::ranges::max_element(turns, {}, [](const auto &one) { return one.second.last().endMs; })->second;
+    for (SpeakerTurn turn : heard) {
+        if (turn.endMs <= settledMs) {
+            continue;
+        }
+        turn.startMs = std::max(turn.startMs, settledMs);
+        if (turn.startMs - latest.last().endMs < kPausedMs) {
+            latest.last().endMs = turn.endMs;
+            latest.last().open = turn.open;
+        } else {
+            latest.append(turn);
+        }
     }
     for (const auto &[number, spoken] : turns) {
         const QString name = nameOf(number);
@@ -258,6 +282,7 @@ void RecordingSession::start(const RecordingRequest &request, StartDone done)
         stream->levels.clear();
         stream->maybeSpeech = false;
         stream->sourceLevel = 0;
+        stream->sourceBytes = 0;
     }
     m_callStartMs = -1;
     m_names.clear();
@@ -328,6 +353,12 @@ void RecordingSession::startStream(Stream &stream, AudioInput *source, AudioInpu
             m_callStartMs = elapsedMs();
         }
         stream.sourceLevel = rmsForPcm16(pcm);
+        stream.sourceBytes += pcm.size();
+        if (isShared(stream)) {
+            noteTalking(stream, stream.sourceLevel >= speechLevel(stream.levels, m_voiceThreshold),
+                        m_callStartMs + stream.sourceBytes * 1000 / kSpeechBytesPerSecond,
+                        pcm.size() * 1000 / kSpeechBytesPerSecond);
+        }
         if (m_audio) {
             m_audio->hear(&stream == &m_me ? 0 : 1, elapsedMs(), pcm);
         }
@@ -563,23 +594,21 @@ void RecordingSession::trackUtterance(Stream &stream, const QByteArray &pcm)
     stream.heardBytes += pcm.size();
     const float level = rmsForPcm16(pcm);
     const bool quietSpeech = hearsQuietSpeech(stream, level);
+    const qint64 ms = pcm.size() * 1000 / kSpeechBytesPerSecond;
     // The tracker knows a quiet voice from noise.
-    if (isVoiced(level, m_voiceThreshold) || quietSpeech
-        || (toldApart && m_speakers->spokenBetween(chunkStartMs, chunkStartMs + pcm.size() * 1000 / kSpeechBytesPerSecond))) {
+    const bool talking = isVoiced(level, m_voiceThreshold) || quietSpeech
+        || (toldApart && m_speakers->spokenBetween(chunkStartMs, chunkStartMs + ms));
+    if (!isShared(stream)) {
+        noteTalking(stream, talking, elapsedMs(), ms);
+    }
+    if (talking) {
         if (m_silence.isActive()) {
             m_silence.start();
-        }
-        const qint64 nowMs = elapsedMs();
-        if (stream.utteranceOpen) {
-            stream.turns.last().endMs = nowMs;
-        } else {
-            stream.turns.append({nowMs, nowMs, 0, true});
-            emit speakersChanged();
         }
         if (!std::exchange(stream.utteranceOpen, true)) {
             stream.speech->beginUtterance(pcm.size());
             stream.utteranceStartMs = chunkStartMs;
-            stream.begins.append({chunkStartMs, toldApart ? m_callStartMs + chunkStartMs : nowMs});
+            stream.begins.append({chunkStartMs, toldApart ? m_callStartMs + chunkStartMs : elapsedMs()});
         }
         stream.quietBytes = 0;
         if (!toldApart) {
@@ -596,6 +625,20 @@ void RecordingSession::trackUtterance(Stream &stream, const QByteArray &pcm)
         || (toldApart
             && (stream.quietBytes >= kUtterancePauseBytes || m_speakers->speakerChangedSince(stream.utteranceStartMs)))) {
         endUtterance(stream);
+    }
+}
+
+void RecordingSession::noteTalking(Stream &stream, bool talking, qint64 endMs, qint64 ms)
+{
+    const bool before = !stream.turns.isEmpty() && stream.turns.last().open;
+    if (talking && before) {
+        stream.turns.last().endMs = endMs;
+    } else if (talking) {
+        stream.turns.append({endMs - ms, endMs, 0, true});
+        emit speakersChanged();
+    } else if (before && endMs - stream.turns.last().endMs >= kPausedMs) {
+        stream.turns.last().open = false;
+        emit speakersChanged();
     }
 }
 
@@ -621,9 +664,10 @@ void RecordingSession::endUtterance(Stream &stream)
 
 void RecordingSession::forgetUtterance(Stream &stream)
 {
-    if (std::exchange(stream.utteranceOpen, false)) {
-        stream.turns.last().open = false;
-        emit speakersChanged();
+    stream.utteranceOpen = false;
+    // Where Skip silence holds back the quiet audio that would say so.
+    if (!isShared(stream)) {
+        noteTalking(stream, false, elapsedMs(), 0);
     }
     stream.pauseTimer.stop();
     stream.quietBytes = 0;
@@ -697,6 +741,9 @@ void RecordingSession::handleStreamFinished(Stream &stream, const QString &error
         return;
     }
     stream.status.state = RecordingStreamStatus::State::Stopped;
+    if (!stream.turns.isEmpty()) {
+        stream.turns.last().open = false;
+    }
     if (m_phase != Phase::Stopping) {
         stream.status.endedAtMs = elapsedMs();
     }

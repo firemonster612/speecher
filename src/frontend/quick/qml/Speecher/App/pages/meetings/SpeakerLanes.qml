@@ -16,9 +16,12 @@ Column {
     objectName: "speakerLanes"
 
     readonly property int shownMs: 60000
-    // Slides between the clock's ticks.
+    // The recording's time, read anew for each frame, so the lanes slide evenly.
     property real now: Recording.elapsedMs
-    Behavior on now { Ease { duration: Theme.ms(1000); curve: [0, 0, 1, 1, 1, 1] } }
+    FrameAnimation {
+        running: lanes.visible && Theme.movement > 0
+        onTriggered: lanes.now = Recording.elapsedMs
+    }
 
     function streamOf(index) { return Recording.streams[Math.min(index, 1)] || ({ state: "recording", lostAudioMs: 0 }) }
 
