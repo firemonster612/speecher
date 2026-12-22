@@ -42,7 +42,9 @@ the computer, and links there.
 Diarization runs in transcribe.cpp, on the call's audio, and the microphone
 is You. Utterances are cut where the speaker changes, so this works with any
 speech service. A room with one microphone runs it on the microphone. There
-is no setting that sends this to a service.
+is no setting that sends this to a service. A computer that falls 30 seconds
+behind stops telling them apart live, the lines go on as `them`, and the pass
+after the call names the speakers, unless it is off.
 
 **Voices are remembered** for people the person named or confirmed, as
 embeddings encrypted on this computer, each with the model that made it. A

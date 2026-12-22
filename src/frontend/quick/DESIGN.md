@@ -182,19 +182,31 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   stream's state and its `levels`, its `lines` as it started and
   `lineAdded` after, core's echo and write problems, `problem` (why the
   last start failed) and `refusal` (why Record can't start now), and
-  `plan`, what Record would run with (core's `planRecording`: the first
-  speech service that sends text as you speak, the sources, the folder
-  and the format). `start(title)`, `stop()` and `confirmConsent()` act;
+  `plan`, what Record would run with (core's `planRecording`: the
+  model chosen for meetings, which nothing stands in for, the sources, the
+  folder and the format). `start(title, room)`, `goOn(id)`, `paused` and `stop()` act;
   `running` is the plan the recording running started with, which later
   changes leave alone; `stop()` while starting cancels it.
-  Transcribe files and Meetings share `pages/transcripts/`: `RunWith`
+  Transcribe files and Meetings share `SaveTranscripts` (where, the folder,
+  the file format) in `pages/transcripts/`; `RunWith` there is Transcribe's
   (the Writing Profile, "Same as your settings (…)", then what the run
   changes of it in a fold, saying what its rows follow, then each
-  service's status with its Fix) and `SaveTranscripts` (where, the folder,
-  the file format). Record names each thing in its way with its own fix
+  service's status with its Fix). Record names each thing in its way with its own fix
   (the microphone, a speech service that can record); it doesn't wait for
   the rest of setup.
   `pages/meetings/MeetingWords.js` words it. The popup's pill and Home's row read it too.
+- Who speaks in a meeting has one look: a `SpeakerLane` each, the last minute
+  sliding by while it runs (`SpeakerLanes`) and the whole of it after
+  (`MeetingLanes`, where a press goes to that moment), over the
+  `TranscriptReader`. A `SpeakerName` anywhere opens the `SpeakerPopover`:
+  a name typed or picked from those said in the meeting, the same person as
+  someone else, or one line given to another. `Voices` is who Speecher knows
+  by voice: a guess shows as "Tomas?" everywhere the name would, and the
+  popover asks Yes or No first.
+- What a finished meeting still needs is a card over it: the second pass, how
+  far it is, that it waits for a download or failed (`SecondPassCard`), and
+  on Meetings the one Speecher closed during (`Interrupted`), with Finish it
+  and Keep recording.
 - `Apps` is core's Apps and App Types (`core/Apps`) as Writing's Your apps
   shows them: each App with what it sets (its type, profile, steps, paste keys and
   History choice), what core makes of it (`effective`) and

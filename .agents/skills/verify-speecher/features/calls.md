@@ -1,4 +1,4 @@
-# Noticing calls
+# Noticing and recording calls
 
 Speecher notices when Slack, Teams, Zoom, Discord or Google Meet in a browser holds the microphone, asks in a notification, and sees to the recording when the call ends. This recipe is for Linux; macOS and Windows have none yet.
 
@@ -30,12 +30,15 @@ Shows who says what, with nothing sent anywhere. It needs a build without the st
 3. Seed `[stt] language=auto` and `[recording] first="{\"service\":\"local\",\"model\":\"nemotron\"}"`.
 4. `$S cli meetings start --to /tmp/call.md`, `paplay -d spk <build>/_deps/transcribe-src/samples/nemotron3-diar-8spk-mix.wav`, then `$S cli meetings stop`.
 
+To see a voice remembered, build with `-DSPEECHER_WITH_QUICK_CLEANUP=ON` (Rust) and link CAM++ into `models` as `campplus-voices.onnx` (`voiceModel()` in `src/core/LocalModelCatalog.cpp` has its address). Play two people for 10 s each, press a name in the live lanes, type one and keep Remember this voice on. Stop, then record a second call with other recordings of the same people: their names replace Speaker 1 and 2 after about 5 s of each, and Meeting settings › Speakers lists them.
+
+To see a crash, `kill -9` the app mid-call and start it again. Meetings offers Finish it and Keep recording.
+
 Expect a line for each of Speaker 1 to Speaker 8 within 45 s, each in a language of its own but for the two in English, and Speaker 1 again at 0:51.
 
 ## Gotchas
 
 - With the spoken language on English, most of that sample is left out: it is in eight languages.
-
 - The stub can't record calls. Point `[stt] services` at `endpoint` and `[endpoint] speech\baseUrl` at a local server that answers `{"text": "…"}`.
 - Speecher goes by the program's file name, so the copy of `pacat` must be called `slack`.
 - A monitor source is not a microphone: `-d spk.monitor` must not be noticed.
