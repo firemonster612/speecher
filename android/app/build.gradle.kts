@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "app.speecher.android"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
 
     defaultConfig {
         applicationId = "app.speecher.android"
