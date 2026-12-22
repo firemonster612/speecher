@@ -36,6 +36,12 @@ constexpr qint64 kTrackAheadMs = 120000;
 // Someone who goes on this soon goes on in the same line, up to half a minute.
 constexpr qint64 kSameLineGapMs = 2000;
 constexpr qint64 kLongestLineMs = 30000;
+// How far around a word its speaker is looked for, until someone is found: the
+// model's times are a little off. Measured on 35 minutes of seven AMI meetings,
+// this gives 53 of the 71 quick replies Parakeet v3 writes to the right person,
+// against 28 for an utterance cut where a turn of half a second begins, and
+// 23.8% of all words are wrong or someone else's, against 26.5%.
+constexpr std::array<qint64, 4> kAroundWordMs{100, 300, 500, 1000};
 // How much of a part someone's line has to cover for it to be theirs.
 constexpr double kLeastShare = 0.3;
 
@@ -147,11 +153,15 @@ QList<HistoryLine> secondPassLines(const QList<HistoryLine> &live, QList<HeardPa
     std::ranges::copy_if(live, std::back_inserter(naming), [&](const HistoryLine &line) {
         return line.startMs >= 0 && line.speaker != them && line.speaker != unsure && !saidIntoMicrophone(line);
     });
-    // Whose lines cover the most of part, if they cover enough of it.
+    // Whose lines cover the most of part, if they cover enough of it. A quick
+    // reply in someone's long line isn't theirs.
     const auto nameDuring = [&](const HeardPart &part) {
         std::map<QString, qint64> covered;
         for (const HistoryLine &line : std::as_const(naming)) {
-            covered[line.speaker] += overlapMs(line, part);
+            const qint64 ms = overlapMs(line, part);
+            if (!part.speaker || double(ms) >= kLeastShare * double(line.endMs - line.startMs)) {
+                covered[line.speaker] += ms;
+            }
         }
         const auto most = std::ranges::max_element(covered, {}, [](const auto &name) { return name.second; });
         const double leastMs = kLeastShare * std::max<qint64>(1, part.endMs - part.startMs);
@@ -205,6 +215,55 @@ QList<HistoryLine> secondPassLines(const QList<HistoryLine> &live, QList<HeardPa
     return lines;
 }
 
+QList<HeardPart> partsByWord(const HeardPart &utterance, const QString &text, const QList<TranscriptSegment> &words,
+                             const QList<SpeakerTurn> &turns)
+{
+    const auto speakerOf = [&turns](const TranscriptSegment &word, std::optional<int> before) {
+        for (const qint64 aroundMs : kAroundWordMs) {
+            std::map<int, qint64> spoken;
+            for (const SpeakerTurn &turn : turns) {
+                const qint64 ms = std::min(turn.endMs, word.endMs + aroundMs) - std::max(turn.startMs, word.startMs - aroundMs);
+                if (ms > 0) {
+                    spoken[turn.speaker] += ms;
+                }
+            }
+            const auto most = std::ranges::max_element(spoken, {}, [](const auto &one) { return one.second; });
+            if (most != spoken.end()) {
+                const auto same = before ? spoken.find(*before) : spoken.end();
+                return std::optional(same != spoken.end() && same->second == most->second ? *before : most->first);
+            }
+        }
+        return before;
+    };
+    QList<HeardPart> parts;
+    qsizetype from = 0;
+    qsizetype at = 0;
+    for (const TranscriptSegment &word : words) {
+        const QString written = word.text.trimmed();
+        const qsizetype found = text.indexOf(written, at);
+        if (found < 0) {
+            return {};
+        }
+        at = found + written.size();
+        const std::optional<int> speaker = speakerOf(word, parts.isEmpty() ? std::nullopt : parts.last().speaker);
+        if (parts.isEmpty() || parts.last().speaker != speaker) {
+            if (!parts.isEmpty()) {
+                parts.last().text = text.sliced(from, found - from).trimmed();
+                from = found;
+            }
+            parts.append({.startMs = word.startMs, .speaker = speaker});
+        }
+        parts.last().endMs = word.endMs;
+    }
+    if (parts.isEmpty()) {
+        return {};
+    }
+    parts.last().text = text.sliced(from).trimmed();
+    parts.first().startMs = utterance.startMs;
+    parts.last().endMs = utterance.endMs;
+    return parts;
+}
+
 SecondPass::SecondPass(const QString &audioPath, bool room, const AppSettings &settings, ProviderRegistry *providers,
                        QObject *parent)
     : QObject(parent)
@@ -214,17 +273,18 @@ SecondPass::SecondPass(const QString &audioPath, bool room, const AppSettings &s
     , m_providers(providers)
     , m_cutters{UtteranceCutter(settings.audio.vadThresholdPercent), UtteranceCutter(settings.audio.vadThresholdPercent)}
     , m_transcript(new TranscriptState(this))
-    , m_stream(new SpeechStream(providers, m_transcript, {.background = true}, this))
+    , m_stream(new SpeechStream(providers, m_transcript, {.timing = TranscriptTiming::Words, .background = true}, this))
 {
     m_stream->attempts()->chain()->setOptions({.readyLater = true});
     // Queued, as the stream is still ending the part.
-    connect(m_stream, &SpeechStream::finished, this, [this] {
-        m_parts[m_next].text = m_transcript->text().simplified();
-        ++m_next;
-        m_writing = false;
-        emit progressChanged();
-        writeNext();
-    }, Qt::QueuedConnection);
+    connect(m_stream, &SpeechStream::finished, this, [this] { takeText(m_transcript->text().simplified()); },
+            Qt::QueuedConnection);
+    connect(m_stream, &SpeechStream::startedOver, this, [this] { m_words.clear(); });
+    connect(m_stream->attempts(), &SpeechAttempts::segments, this, [this](const QList<TranscriptSegment> &words) {
+        for (const TranscriptSegment &word : words) {
+            m_words.append({m_writingFromMs + word.startMs, m_writingFromMs + word.endMs, word.text});
+        }
+    });
     connect(m_stream, &SpeechStream::failed, this, &SecondPass::fail, Qt::QueuedConnection);
 }
 
@@ -302,13 +362,48 @@ void SecondPass::cutParts()
     for (HeardPart &part : m_parts) {
         part.mine = true;
     }
-    for (const HeardPart &said : m_cutters[1].utterances(m_turns)) {
-        for (const SpokenPart &part : speakerParts(said.startMs, said.endMs, m_turns)) {
-            m_parts.append({.startMs = part.startMs, .endMs = part.endMs, .speaker = part.speaker});
-        }
+    for (HeardPart &said : m_cutters[1].utterances(m_turns)) {
+        const QList<SpokenPart> parts = speakerParts(said.startMs, said.endMs, m_turns);
+        said.speaker = parts.size() == 1 ? parts.first().speaker : std::nullopt;
+        m_parts.append(said);
     }
     std::ranges::stable_sort(m_parts, {}, &HeardPart::startMs);
     writeParts();
+}
+
+QList<SpeakerTurn> SecondPass::turnsDuring(const HeardPart &part) const
+{
+    QList<SpeakerTurn> turns;
+    std::ranges::copy_if(m_turns, std::back_inserter(turns), [&](const SpeakerTurn &turn) {
+        return !part.mine && turn.startMs < part.endMs && turn.endMs > part.startMs;
+    });
+    return turns;
+}
+
+void SecondPass::takeText(const QString &text)
+{
+    m_writing = false;
+    HeardPart &whole = m_parts[m_next];
+    const QList<SpeakerTurn> turns = turnsDuring(whole);
+    const bool several = std::ranges::any_of(turns, [&](const SpeakerTurn &turn) { return turn.speaker != turns.first().speaker; });
+    const QList<HeardPart> parts = several ? partsByWord(whole, text, m_words, turns) : QList<HeardPart>();
+    if (m_timesWords && parts.isEmpty() && !text.isEmpty() && speakerParts(whole.startMs, whole.endMs, turns).size() > 1) {
+        // Again, a speaker at a time.
+        m_timesWords = false;
+        writeNext();
+        return;
+    }
+    if (parts.isEmpty()) {
+        whole.text = text;
+        ++m_next;
+    } else {
+        m_parts.removeAt(m_next);
+        for (const HeardPart &part : parts) {
+            m_parts.insert(m_next++, part);
+        }
+    }
+    emit progressChanged();
+    writeNext();
 }
 
 // Reads the file again, only as far as the part being written.
@@ -334,8 +429,16 @@ void SecondPass::writeNext()
     }
     if (m_next == m_parts.size()) {
         m_file->disconnect(this);
+        std::ranges::stable_sort(m_parts, {}, &HeardPart::startMs);
         emit finished(m_parts);
         return;
+    }
+    if (!m_timesWords && !m_parts.at(m_next).mine && !m_parts.at(m_next).speaker) {
+        const HeardPart whole = m_parts.takeAt(m_next);
+        qsizetype at = m_next;
+        for (const SpokenPart &part : speakerParts(whole.startMs, whole.endMs, turnsDuring(whole))) {
+            m_parts.insert(at++, {.startMs = part.startMs, .endMs = part.endMs, .speaker = part.speaker});
+        }
     }
     const HeardPart &part = m_parts.at(m_next);
     const qsizetype from = bytesAt(std::max<qint64>(0, part.startMs - kMarginMs));
@@ -352,6 +455,8 @@ void SecondPass::writeNext()
         return;
     }
     m_writing = true;
+    m_words.clear();
+    m_writingFromMs = std::max(from, m_bufferStart) / (kSpeechBytesPerSecond / 1000);
     m_stream->release();
     m_stream->reset();
     m_stream->append(side.mid(std::max<qsizetype>(0, from - m_bufferStart), to - from));

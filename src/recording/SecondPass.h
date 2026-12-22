@@ -5,6 +5,7 @@
 
 #include "core/AppSettings.h"
 #include "core/SpeakerTurns.h"
+#include "providers/SpeechTranscriber.h"
 #include "core/history/HistoryEntry.h"
 
 #include <QByteArray>
@@ -55,6 +56,13 @@ private:
     QList<float> m_levels;
 };
 
+// An utterance of the call several people spoke, a part for each stretch of its
+// text by one of them: every word is whoever's the turns say spoke most around
+// it. words: the words of text, in order. None where they don't match it, or
+// the turns say nothing.
+QList<HeardPart> partsByWord(const HeardPart &utterance, const QString &text, const QList<TranscriptSegment> &words,
+                             const QList<SpeakerTurn> &turns);
+
 // The lines the pass leaves: heard's words under the names the lines written
 // during the call have, matched by when they were spoken. Someone the call's
 // lines never told apart is "Speaker n", with a number not taken. Lines nobody
@@ -93,6 +101,9 @@ private:
     void cutParts();
     void writeParts();
     void writeNext();
+    // Takes the text of the part being written, and goes on.
+    void takeText(const QString &text);
+    QList<SpeakerTurn> turnsDuring(const HeardPart &part) const;
     void fail(const QString &message);
 
     const QString m_audioPath;
@@ -117,6 +128,12 @@ private:
     SpeechStream *m_stream;
     bool m_writing = false;
     bool m_waiting = false;
+    // When the words of the part being written were spoken, on the call's clock,
+    // where the model says so. One that doesn't is given each speaker's part
+    // of an utterance by itself.
+    QList<TranscriptSegment> m_words;
+    qint64 m_writingFromMs = 0;
+    bool m_timesWords = true;
 };
 
 } // namespace speecher

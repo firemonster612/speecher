@@ -29,7 +29,7 @@ struct Script {
     qsizetype bytes = 0;
     QStringList vocabulary;
     QString language;
-    bool timedSegments = false;
+    TranscriptTiming timing = TranscriptTiming::None;
     std::optional<SpeechCleanup> cleanup;
     // Sent with each finished input, timed from the start of its attempt.
     QList<TranscriptSegment> segments;
@@ -73,7 +73,7 @@ public:
         ++m_script->attempts;
         m_script->vocabulary = settings.vocabulary;
         m_script->language = settings.language;
-        m_script->timedSegments = options.timedSegments;
+        m_script->timing = options.timing;
         m_script->cleanup = options.cleanup;
         m_bytes = 0;
         if (m_script->connects) {

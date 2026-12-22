@@ -188,6 +188,7 @@ public:
 
     std::optional<QString> transcribe(const QByteArray &pcm16, const QString &spokenLanguage, QString *error) override;
     std::optional<QString> transcribeTimed(const QByteArray &pcm16, const QString &spokenLanguage,
+                                           TranscriptTiming timing,
                                            QList<TranscriptSegment> *segments, QString *error) override;
     bool beginStream(const QString &spokenLanguage, QString *error) override;
     bool feed(const QByteArray &pcm16, LocalSpeechEngine::StreamText *text, QString *error) override;
@@ -195,7 +196,7 @@ public:
 
 private:
     static bool abortRequested(void *session);
-    std::optional<QString> run(const QByteArray &pcm16, bool timed, const QString &spokenLanguage, QString *error);
+    std::optional<QString> run(const QByteArray &pcm16, transcribe_timestamp_kind timing, const QString &spokenLanguage, QString *error);
     QByteArray languageHint(const QString &spokenLanguage) const;
 
     const TranscribeEngine &m_engine;
@@ -214,7 +215,7 @@ public:
     std::unique_ptr<Session> openSession(std::function<bool()> shouldAbort, QString *error) override;
     std::unique_ptr<SpeakerSession> openSpeakerSession(std::function<bool()> shouldAbort, QString *error) override;
 
-    bool timesSegments() const { return m_timesSegments; }
+    transcribe_timestamp_kind finestTiming() const { return m_finestTiming; }
     bool dropsFillers() const { return m_dropsFillers; }
     const QStringList &languages() const { return m_languages; }
 
@@ -227,7 +228,7 @@ private:
     // Null where the model runs on m_model's own device.
     std::unique_ptr<NpuDiarizer> m_npuDiarizer;
     bool m_streams = false;
-    bool m_timesSegments = false;
+    transcribe_timestamp_kind m_finestTiming = TRANSCRIBE_TIMESTAMPS_NONE;
     // The model can leave out fillers, repetitions and false starts (Cohere
     // Transcribe 2), which dictation wants.
     bool m_dropsFillers = false;
@@ -251,9 +252,11 @@ public:
     bool finish(LocalSpeechEngine::Speakers *speakers, QString *error) override;
 
 private:
-    bool read(transcribe_status status, LocalSpeechEngine::Speakers *speakers, QString *error) const;
+    // ended: status is the flush's.
+    bool read(transcribe_status status, bool ended, LocalSpeechEngine::Speakers *speakers, QString *error);
 
     transcribe_diarize_session *m_session;
+    FaintTurns m_faint;
     std::function<bool()> m_shouldAbort;
 };
 
@@ -299,7 +302,7 @@ LocalSpeechEngine::LoadResult TranscribeEngine::load(const QString &modelPath, c
     transcribe_capabilities_init(&capabilities);
     const bool knowsCapabilities = transcribe_model_get_capabilities(m_model, &capabilities) == TRANSCRIBE_OK;
     m_streams = knowsCapabilities && capabilities.supports_streaming;
-    m_timesSegments = knowsCapabilities && capabilities.max_timestamp_kind == TRANSCRIBE_TIMESTAMPS_SEGMENT;
+    m_finestTiming = knowsCapabilities ? capabilities.max_timestamp_kind : TRANSCRIBE_TIMESTAMPS_NONE;
     m_dropsFillers = transcribe_model_supports(m_model, TRANSCRIBE_FEATURE_TRANSCRIPT_STYLE);
     for (int index = 0; knowsCapabilities && index < capabilities.n_languages; ++index) {
         m_languages.append(QString::fromUtf8(capabilities.languages[index]));
@@ -392,28 +395,22 @@ bool DiarizeSession::begin(bool live, QString *error)
     transcribe_diarize_params params;
     transcribe_diarize_params_init(&params);
     params.family = &preset.ext;
+    m_faint = {};
     return succeeded(transcribe_diarize_stream_begin(m_session, &params), error);
 }
 
 bool DiarizeSession::feed(const QByteArray &pcm16, LocalSpeechEngine::Speakers *speakers, QString *error)
 {
     const std::vector<float> pcm = floatPcm(pcm16);
-    return pcm.empty() || read(transcribe_diarize_stream_feed(m_session, pcm.data(), int(pcm.size())), speakers, error);
+    return pcm.empty() || read(transcribe_diarize_stream_feed(m_session, pcm.data(), int(pcm.size())), false, speakers, error);
 }
 
 bool DiarizeSession::finish(LocalSpeechEngine::Speakers *speakers, QString *error)
 {
-    if (!read(transcribe_diarize_stream_flush(m_session), speakers, error)) {
-        return false;
-    }
-    // Nothing is left to go on.
-    for (SpeakerTurn &turn : speakers->turns) {
-        turn.open = false;
-    }
-    return true;
+    return read(transcribe_diarize_stream_flush(m_session), true, speakers, error);
 }
 
-bool DiarizeSession::read(transcribe_status status, LocalSpeechEngine::Speakers *speakers, QString *error) const
+bool DiarizeSession::read(transcribe_status status, bool ended, LocalSpeechEngine::Speakers *speakers, QString *error)
 {
     if (status == TRANSCRIBE_ERR_ABORTED || !succeeded(status, error)) {
         return false;
@@ -423,14 +420,22 @@ bool DiarizeSession::read(transcribe_status status, LocalSpeechEngine::Speakers 
     if (!succeeded(transcribe_diarize_get_result(m_session, &result), error)) {
         return false;
     }
-    speakers->settledMs = result.processed_ms;
-    speakers->turns.clear();
+    const float *likely = nullptr;
+    int people = 0;
+    double frameMs = 0;
+    const int frames = transcribe_diarize_latest_probabilities(m_session, &likely, &people, &frameMs);
+    m_faint.add(likely, frames, people, frameMs);
+    if (ended) {
+        m_faint.finish();
+    }
+    speakers->settledMs = ended ? result.processed_ms : std::min<qint64>(result.processed_ms, m_faint.settledMs());
+    speakers->turns = m_faint.turns();
     for (int index = 0; index < result.n_segments; ++index) {
         transcribe_speaker_segment segment;
         transcribe_speaker_segment_init(&segment);
         transcribe_diarize_get_segment(m_session, index, &segment);
         speakers->turns.append(
-            {segment.t0_ms, segment.t1_ms, segment.speaker_id, segment.t1_ms == result.processed_ms});
+            {segment.t0_ms, segment.t1_ms, segment.speaker_id, !ended && segment.t1_ms == result.processed_ms});
     }
     return true;
 }
@@ -462,30 +467,46 @@ QByteArray TranscribeSession::languageHint(const QString &spokenLanguage) const
 std::optional<QString> TranscribeSession::transcribe(const QByteArray &pcm16, const QString &spokenLanguage,
                                                      QString *error)
 {
-    return run(pcm16, false, spokenLanguage, error);
+    return run(pcm16, TRANSCRIBE_TIMESTAMPS_NONE, spokenLanguage, error);
 }
 
 std::optional<QString> TranscribeSession::transcribeTimed(const QByteArray &pcm16,
                                                           const QString &spokenLanguage,
+                                                          TranscriptTiming timing,
                                                           QList<TranscriptSegment> *segments,
                                                           QString *error)
 {
-    const bool timed = m_engine.timesSegments();
-    const std::optional<QString> text = run(pcm16, timed, spokenLanguage, error);
-    if (!text || !timed || transcribe_returned_timestamp_kind(m_session) != TRANSCRIBE_TIMESTAMPS_SEGMENT) {
+    const transcribe_timestamp_kind finest = m_engine.finestTiming();
+    const bool words = timing == TranscriptTiming::Words
+        && (finest == TRANSCRIBE_TIMESTAMPS_WORD || finest == TRANSCRIBE_TIMESTAMPS_TOKEN);
+    const bool parts = timing == TranscriptTiming::Segments && finest == TRANSCRIBE_TIMESTAMPS_SEGMENT;
+    const transcribe_timestamp_kind asked = words ? TRANSCRIBE_TIMESTAMPS_WORD
+        : parts                                   ? TRANSCRIBE_TIMESTAMPS_SEGMENT
+                                                  : TRANSCRIBE_TIMESTAMPS_NONE;
+    const std::optional<QString> text = run(pcm16, asked, spokenLanguage, error);
+    if (!text || transcribe_returned_timestamp_kind(m_session) != asked) {
         return text;
     }
-    for (int index = 0; index < transcribe_n_segments(m_session); ++index) {
+    const auto append = [segments](const auto &row) {
+        segments->append({row.t0_ms, row.t1_ms, QString::fromUtf8(row.text)});
+    };
+    for (int index = 0; words && index < transcribe_n_words(m_session); ++index) {
+        transcribe_word word;
+        transcribe_word_init(&word);
+        transcribe_get_word(m_session, index, &word);
+        append(word);
+    }
+    for (int index = 0; parts && index < transcribe_n_segments(m_session); ++index) {
         transcribe_segment segment;
         transcribe_segment_init(&segment);
         transcribe_get_segment(m_session, index, &segment);
-        segments->append({segment.t0_ms, segment.t1_ms, QString::fromUtf8(segment.text)});
+        append(segment);
     }
     return text;
 }
 
 std::optional<QString> TranscribeSession::run(const QByteArray &pcm16,
-                                              bool timed,
+                                              transcribe_timestamp_kind timing,
                                               const QString &spokenLanguage,
                                               QString *error)
 {
@@ -497,7 +518,7 @@ std::optional<QString> TranscribeSession::run(const QByteArray &pcm16,
     transcribe_stream_reset(m_session);
     transcribe_run_params params;
     transcribe_run_params_init(&params);
-    params.timestamps = timed ? TRANSCRIBE_TIMESTAMPS_SEGMENT : TRANSCRIBE_TIMESTAMPS_NONE;
+    params.timestamps = timing;
     if (m_engine.dropsFillers()) {
         params.transcript_style = TRANSCRIBE_TRANSCRIPT_STYLE_CLEAN;
     }

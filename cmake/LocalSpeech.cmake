@@ -83,7 +83,8 @@ if(SPEECHER_WITH_LOCAL_SPEECH)
   # v0.6.0's release commit. The first patch has ggml destroy its Vulkan
   # devices before the driver's exit handlers run; left to them, a finished
   # `speecher transcribe` can crash on its way out. The second lets the NPU
-  # compute the diarization model's steps.
+  # compute the diarization model's steps, and the third hands over how likely
+  # it finds each speaker, for FaintTurns.
   FetchContent_Declare(transcribe
     URL https://github.com/handy-computer/transcribe.cpp/archive/fcdf11ce393741db1bf7a84c9d3b6d74c6684866.tar.gz
     URL_HASH SHA256=2549f11a50447b95db742844b0c1f7c9eb4a9fa9408aa23ff800e34aa7a1a8a2
@@ -93,6 +94,9 @@ if(SPEECHER_WITH_LOCAL_SPEECH)
       "-DCEILING=${FETCHCONTENT_BASE_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ApplyPatch.cmake"
     COMMAND "${CMAKE_COMMAND}" "-DGIT=${GIT_EXECUTABLE}"
       "-DPATCH=${CMAKE_CURRENT_SOURCE_DIR}/cmake/patches/transcribe-diarization-step.patch"
+      "-DCEILING=${FETCHCONTENT_BASE_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ApplyPatch.cmake"
+    COMMAND "${CMAKE_COMMAND}" "-DGIT=${GIT_EXECUTABLE}"
+      "-DPATCH=${CMAKE_CURRENT_SOURCE_DIR}/cmake/patches/transcribe-diarization-scores.patch"
       "-DCEILING=${FETCHCONTENT_BASE_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ApplyPatch.cmake"
     # Added below with EXCLUDE_FROM_ALL, which keeps ggml's headers and CMake
     # package files out of `cmake --install`.

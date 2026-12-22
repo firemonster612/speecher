@@ -137,7 +137,7 @@ public:
         return result > 0 ? std::optional(m_text.join(QLatin1Char(' '))) : std::nullopt;
     }
     std::optional<QString> transcribeTimed(const QByteArray &pcm16, const QString &spokenLanguage,
-                                           QList<TranscriptSegment> *, QString *error) override
+                                           TranscriptTiming, QList<TranscriptSegment> *, QString *error) override
     {
         return transcribe(pcm16, spokenLanguage, error);
     }

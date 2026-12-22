@@ -65,10 +65,10 @@ public:
         virtual std::optional<QString> transcribe(const QByteArray &pcm16, const QString &spokenLanguage,
                                                   QString *error) = 0;
         // The same, and when each part of the text was spoken. segments stays
-        // empty unless the model times whole segments: Whisper-style models
-        // do, while one reporting word or token timings gives a single
-        // segment for the whole run.
+        // empty unless the model gives timing: Whisper-style models time
+        // whole segments, Parakeet and Cohere Transcribe 2 words.
         virtual std::optional<QString> transcribeTimed(const QByteArray &pcm16, const QString &spokenLanguage,
+                                                       TranscriptTiming timing,
                                                        QList<TranscriptSegment> *segments, QString *error) = 0;
         // Ends any stream before.
         virtual bool beginStream(const QString &spokenLanguage, QString *error) = 0;

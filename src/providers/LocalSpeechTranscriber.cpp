@@ -35,7 +35,7 @@ struct LocalAttempt {
     LocalRunsOn runsOn;
     QString spokenLanguage;
     // Whether it asked for segment timings.
-    bool timed = false;
+    TranscriptTiming timing = TranscriptTiming::None;
     // A recording's: see SpeechAttemptOptions::cutIntoUtterances.
     bool cutIntoUtterances = false;
     LocalSpeechWorker::Priority priority = LocalSpeechWorker::Priority::Dictation;
@@ -370,7 +370,7 @@ std::optional<QString> LocalTranscriberWork::transcribePiece(const QByteArray &p
     LocalSpeechEngine::Session &session = m_client.session();
     QList<TranscriptSegment> timed;
     const std::optional<QString> text = segmentsOut
-        ? session.transcribeTimed(piece, m_attempt.spokenLanguage, &timed, error)
+        ? session.transcribeTimed(piece, m_attempt.spokenLanguage, m_attempt.timing, &timed, error)
         : session.transcribe(piece, m_attempt.spokenLanguage, error);
     const bool unheard = text && text->isEmpty();
     if (const std::optional<qsizetype> cut = unheard ? cutOfUnheardSpeech(piece) : std::nullopt) {
@@ -454,7 +454,7 @@ void LocalTranscriberWork::finish(quint64 attemptId)
             text = joinPieceTexts(m_earlierPieces, *text);
         }
     } else {
-        text = transcribeInPieces(std::exchange(m_batchPcm, {}), m_attempt.timed ? &timed : nullptr, &error);
+        text = transcribeInPieces(std::exchange(m_batchPcm, {}), m_attempt.timing != TranscriptTiming::None ? &timed : nullptr, &error);
     }
     if (!text) {
         if (!error.isEmpty()) {
@@ -580,7 +580,7 @@ void LocalSpeechTranscriber::startAttempt(quint64 attemptId, const SpeechSetting
                                modelPath,
                                settings.local.runsOn,
                                settings.language,
-                               options.timedSegments,
+                               options.timing,
                                options.cutIntoUtterances,
                                options.background              ? Priority::Background
                                    : options.cutIntoUtterances ? Priority::Recording

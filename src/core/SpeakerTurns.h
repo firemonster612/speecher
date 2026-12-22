@@ -36,4 +36,35 @@ struct SpokenPart {
 // settled up to endMs.
 QList<SpokenPart> speakerParts(qint64 startMs, qint64 endMs, const QList<SpeakerTurn> &turns);
 
+// Words too short for a tracker to be sure of, from how likely it finds each
+// speaker: a turn where it leans to one of them, with nobody sure nearby.
+class FaintTurns {
+public:
+    // likely: a row of speakers per frame of frameMs, which go on from the last.
+    void add(const float *likely, int frames, int speakers, double frameMs);
+    // The audio ended.
+    void finish();
+
+    const QList<SpeakerTurn> &turns() const { return m_turns; }
+    // Up to when nothing can still become a turn.
+    qint64 settledMs() const;
+
+private:
+    // A stretch where someone may be speaking, by frame.
+    struct Lean {
+        qint64 start = 0;
+        qint64 end = 0;
+        // How likely each speaker is at best.
+        QList<float> best;
+    };
+    void close();
+
+    QList<SpeakerTurn> m_turns;
+    std::optional<Lean> m_lean;
+    // Where someone sure was heard last, or a lean went on for too long.
+    qint64 m_lastSure = -1;
+    qint64 m_frames = 0;
+    double m_frameMs = 0;
+};
+
 } // namespace speecher

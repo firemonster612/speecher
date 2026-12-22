@@ -127,7 +127,7 @@ public:
         return hear(pcm16) ? std::optional(mixed ? QString() : words) : std::nullopt;
     }
     std::optional<QString> transcribeTimed(const QByteArray &pcm16, const QString &language,
-                                           QList<TranscriptSegment> *, QString *error) override
+                                           TranscriptTiming, QList<TranscriptSegment> *, QString *error) override
     {
         return transcribe(pcm16, language, error);
     }

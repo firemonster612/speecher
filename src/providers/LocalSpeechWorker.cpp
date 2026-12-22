@@ -79,10 +79,11 @@ public:
         return turn ? m_session->transcribe(pcm16, spokenLanguage, error) : std::nullopt;
     }
     std::optional<QString> transcribeTimed(const QByteArray &pcm16, const QString &spokenLanguage,
+                                           TranscriptTiming timing,
                                            QList<TranscriptSegment> *segments, QString *error) override
     {
         const Turn turn(m_client);
-        return turn ? m_session->transcribeTimed(pcm16, spokenLanguage, segments, error) : std::nullopt;
+        return turn ? m_session->transcribeTimed(pcm16, spokenLanguage, timing, segments, error) : std::nullopt;
     }
     bool beginStream(const QString &spokenLanguage, QString *error) override
     {

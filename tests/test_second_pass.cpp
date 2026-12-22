@@ -6,6 +6,7 @@
 #include "core/SettingsStore.h"
 #include "core/history/HistoryStore.h"
 #include "providers/ProviderRegistry.h"
+#include "providers/SpeechAudio.h"
 #include "recording/SecondPass.h"
 
 #include <QSignalSpy>
@@ -170,8 +171,6 @@ private slots:
                                      QStringLiteral("9800-11000 Speaker 1: Then let's start.")}));
     }
 
-    // What someone on the call says while the microphone's owner talks stays
-    // theirs, and "me" goes on only where the person said a voice there is them.
     // Among several people, a word nobody could tell the voice of is someone's,
     // not one more person's, and names nobody.
     void aWordCanBeSomeones()
@@ -189,6 +188,34 @@ private slots:
                                      {9900, QStringLiteral("Speaker 2"), QStringLiteral("Bye."), 9000, 9900}}));
     }
 
+    // A quick reply in the middle of someone's sentence is whoever's said it,
+    // also where a live line gives all of it to one of them.
+    void aQuickReplyIsTheirs()
+    {
+        const QString text = QStringLiteral("So we ship on Monday, yeah. And then we rest.");
+        const QList<TranscriptSegment> words{{1000, 1200, "So"}, {1200, 1400, "we"}, {1400, 1700, "ship"},
+                                             {1700, 1800, "on"}, {1800, 2300, "Monday,"}, {2480, 2700, "yeah."},
+                                             {2900, 3100, "And"}, {3100, 3300, "then"}, {3300, 3400, "we"},
+                                             {3400, 3900, "rest."}};
+        const QList<SpeakerTurn> turns{{1000, 2350, 1}, {2500, 2750, 2}, {2900, 4000, 1}};
+        const HeardPart whole{.startMs = 900, .endMs = 4000, .speaker = 1};
+        const QList<HeardPart> parts = partsByWord(whole, text, words, turns);
+        QStringList said;
+        for (const HistoryLine &line : secondPassLines({line(QStringLiteral("Priya"), text, 900, 4000),
+                                                        line(QStringLiteral("Tom"), QStringLiteral("Hi."), 5000, 6000)},
+                                                       parts + QList<HeardPart>{{.startMs = 5000, .endMs = 6000, .speaker = 2,
+                                                                                 .text = QStringLiteral("Hi.")}})) {
+            said << QStringLiteral("%1-%2 %3: %4").arg(line.startMs).arg(line.endMs).arg(line.speaker, line.text);
+        }
+        QCOMPARE(said, QStringList({QStringLiteral("900-2300 Priya: So we ship on Monday,"),
+                                    QStringLiteral("2480-2700 Tom: yeah."), QStringLiteral("2900-4000 Priya: And then we rest."),
+                                    QStringLiteral("5000-6000 Tom: Hi.")}));
+        // Words that aren't the text's say nothing.
+        QVERIFY(partsByWord(whole, QStringLiteral("Something else."), words, turns).isEmpty());
+    }
+
+    // What someone on the call says while the microphone's owner talks stays
+    // theirs, and "me" goes on only where the person said a voice there is them.
     void talkingOverSomeoneIsNotBeingThem_data()
     {
         QTest::addColumn<QString>("live");
@@ -247,7 +274,38 @@ private slots:
         QCOMPARE(heard.at(2).text, QStringLiteral("16 for 2600 ms"));
         QCOMPARE(pass.progress(), 1.0);
 
+        // A model that says when each word was spoken hears both at once.
+        registry.registerSpeechProvider({kCodex, QStringLiteral("Codex")}, [](QObject *parent) {
+            auto *timed = new FakeSpeechTranscriber(parent);
+            timed->providerId = kCodex;
+            timed->streamsFinals = true;
+            timed->onStartAttempt = [timed] {
+                timed->audioChunks.clear();
+                timed->emitConnected();
+            };
+            timed->onFinishInput = [timed] {
+                if (timed->audioChunks.join().size() < 4 * kSpeechBytesPerSecond) {
+                    timed->emitFinalText(QStringLiteral("Mine."));
+                    return;
+                }
+                emit timed->attemptSegments(timed->currentAttemptId, {{300, 2000, QStringLiteral("Ready?")},
+                                                               {2500, 4000, QStringLiteral("Yes.")}});
+                timed->emitFinalText(QStringLiteral("Ready? Yes."));
+            };
+            return timed;
+        });
+        SecondPass byWord(path, false, listeningWith(kCodex), &registry);
+        QSignalSpy byWordFinished(&byWord, &SecondPass::finished);
+        byWord.start();
+        QTRY_COMPARE_WITH_TIMEOUT(byWordFinished.count(), 1, 10000);
+        QStringList said;
+        for (const HeardPart &part : byWordFinished.first().first().value<QList<HeardPart>>()) {
+            said << QStringLiteral("%1: %2").arg(part.speaker.value_or(0)).arg(part.text);
+        }
+        QCOMPARE(said, QStringList({QStringLiteral("0: Mine."), QStringLiteral("1: Ready?"), QStringLiteral("2: Yes.")}));
+
         // One microphone for a room: its side is where everyone is.
+        registerListener(registry);
         const QString roomPath = folder.filePath(QStringLiteral("room.wav"));
         writeCall(roomPath, 8000, {{0, 3000, 5000, 12000}});
         SecondPass room(roomPath, true, listeningWith(kCodex), &registry);

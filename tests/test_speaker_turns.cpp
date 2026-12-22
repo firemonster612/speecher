@@ -5,6 +5,8 @@
 
 #include <QSignalSpy>
 
+#include <array>
+
 using namespace speecher;
 using namespace speecher::test;
 
@@ -107,6 +109,52 @@ private slots:
         QCOMPARE(text(speakerParts(startMs, endMs, turns)), text(parts));
         std::reverse(turns.begin(), turns.end());
         QCOMPARE(text(speakerParts(startMs, endMs, turns)), text(parts));
+    }
+
+    // What the tracker leans to is a turn only as a short word on its own.
+    void aFaintWordIsATurn_data()
+    {
+        // { how long in ms, how likely Ada, how likely Ben }
+        using Stretch = std::array<float, 3>;
+        QTest::addColumn<QList<Stretch>>("heard");
+        QTest::addColumn<QStringList>("turns");
+        QTest::newRow("silence") << QList<Stretch>{{5000, .02f, .01f}} << QStringList();
+        QTest::newRow("a word of Ben's") << QList<Stretch>{{1000, 0, 0}, {200, .05f, .3f}, {1000, 0, 0}} << QStringList{"1000-1200:2"};
+        QTest::newRow("a word in two halves")
+            << QList<Stretch>{{1000, 0, 0}, {100, 0, .3f}, {200, 0, 0}, {100, 0, .2f}, {1000, 0, 0}} << QStringList{"1000-1400:2"};
+        QTest::newRow("either's") << QList<Stretch>{{1000, 0, 0}, {200, .2f, .3f}, {1000, 0, 0}} << QStringList();
+        QTest::newRow("someone starting") << QList<Stretch>{{1000, 0, 0}, {200, 0, .3f}, {1000, 0, .9f}} << QStringList();
+        QTest::newRow("someone trailing off") << QList<Stretch>{{1000, .9f, 0}, {600, .3f, 0}, {1000, 0, 0}} << QStringList();
+        QTest::newRow("a hum") << QList<Stretch>{{1000, 0, 0}, {4000, 0, .3f}, {1000, 0, 0}} << QStringList();
+        QTest::newRow("the last word") << QList<Stretch>{{1000, 0, 0}, {200, .3f, 0}} << QStringList{"1000-1200:1"};
+    }
+
+    void aFaintWordIsATurn()
+    {
+        using Stretch = std::array<float, 3>;
+        QFETCH(QList<Stretch>, heard);
+        QFETCH(QStringList, turns);
+        FaintTurns faint;
+        qint64 heardMs = 0;
+        qint64 settledMs = 0;
+        for (const auto &[ms, ada, ben] : heard) {
+            for (int frame = 0; frame < int(ms) / 10; ++frame) {
+                const std::array likely{ada, ben};
+                faint.add(likely.data(), 1, 2, 10);
+                heardMs += 10;
+                // What is settled stays so, and is never far behind.
+                QVERIFY(faint.settledMs() >= settledMs);
+                settledMs = faint.settledMs();
+                QVERIFY(heardMs - settledMs <= 2300);
+            }
+        }
+        faint.finish();
+        QStringList found;
+        for (const SpeakerTurn &turn : faint.turns()) {
+            found << QStringLiteral("%1-%2:%3").arg(turn.startMs).arg(turn.endMs).arg(turn.speaker);
+        }
+        QCOMPARE(found, turns);
+        QCOMPARE(faint.settledMs(), heardMs);
     }
 
     // The tracker gives everyone here one label or the wrong one. Voices are

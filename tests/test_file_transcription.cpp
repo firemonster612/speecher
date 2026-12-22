@@ -455,7 +455,7 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 10000);
 
         const auto results = finished.first().first().value<QList<TranscribeFileResult>>();
-        QVERIFY(m_script.timedSegments);
+        QCOMPARE(m_script.timing, TranscriptTiming::Segments);
         // The second stream starts where the first one's audio ended: one
         // chunk, which is short when the provider was ready before the file
         // had decoded that far.

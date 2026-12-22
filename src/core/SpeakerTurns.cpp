@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <map>
 #include <set>
+#include <utility>
 
 namespace speecher {
 namespace {
@@ -10,6 +11,19 @@ namespace {
 // A shorter part is a "mhm" more often than a turn, and too little for a
 // speech model to hear well alone.
 constexpr qint64 kShortestPartMs = 500;
+
+// The tracker calls someone speaking above kSure. Below that it leans to a
+// speaker from kLean, if at least kLeanTimes as much as to any other. Measured
+// on seven AMI meetings: 42 of 63 such stretches were a word of theirs, 4 a
+// laugh or cough, none someone else's.
+constexpr float kSure = 0.5f;
+constexpr float kLean = 0.1f;
+constexpr float kLeanTimes = 2;
+// Closer to someone sure than this, it is them starting or ending. Leans this
+// close together are one.
+constexpr double kApartMs = 300;
+// Longer is no short word, and holding back the audio for it would show.
+constexpr double kLongestLeanMs = 2000;
 
 // Audio one speaker has, and how much of it is their speech.
 struct Run {
@@ -121,6 +135,65 @@ QList<SpokenPart> speakerParts(qint64 startMs, qint64 endMs, const QList<Speaker
         parts.first().speaker = mostSpoken(speech);
     }
     return parts;
+}
+
+void FaintTurns::add(const float *likely, int frames, int speakers, double frameMs)
+{
+    if (frames == 0) {
+        return;
+    }
+    m_frameMs = frameMs;
+    for (int index = 0; index < frames; ++index, ++m_frames) {
+        const float *row = likely + qsizetype(index) * speakers;
+        const float most = *std::max_element(row, row + speakers);
+        if (m_lean && double(m_frames - m_lean->end) * frameMs > kApartMs) {
+            close();
+        }
+        if (most > kSure) {
+            m_lastSure = m_frames;
+            m_lean.reset();
+        } else if (most >= kLean) {
+            if (!m_lean) {
+                if (m_lastSure >= 0 && double(m_frames - m_lastSure) * frameMs <= kApartMs) {
+                    m_lastSure = m_frames;
+                    continue;
+                }
+                m_lean = Lean{m_frames, m_frames, QList<float>(speakers)};
+            }
+            m_lean->end = m_frames + 1;
+            std::transform(row, row + speakers, m_lean->best.cbegin(), m_lean->best.begin(),
+                           [](float now, float before) { return std::max(now, before); });
+            if (double(m_lean->end - m_lean->start) * frameMs > kLongestLeanMs) {
+                m_lastSure = m_frames;
+                m_lean.reset();
+            }
+        }
+    }
+}
+
+void FaintTurns::finish()
+{
+    if (m_lean) {
+        close();
+    }
+}
+
+qint64 FaintTurns::settledMs() const
+{
+    return qint64(double(m_lean ? m_lean->start : m_frames) * m_frameMs);
+}
+
+void FaintTurns::close()
+{
+    const Lean lean = *std::exchange(m_lean, std::nullopt);
+    const auto theirs = std::ranges::max_element(lean.best);
+    const bool clear = std::ranges::all_of(lean.best, [&](const float &other) {
+        return &other == &*theirs || *theirs >= kLeanTimes * other;
+    });
+    if (clear) {
+        m_turns.append({qint64(double(lean.start) * m_frameMs), qint64(double(lean.end) * m_frameMs),
+                        int(theirs - lean.best.cbegin()) + 1});
+    }
 }
 
 } // namespace speecher

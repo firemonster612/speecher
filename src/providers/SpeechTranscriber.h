@@ -34,6 +34,10 @@ struct TranscriptSegment {
     bool operator==(const TranscriptSegment &) const = default;
 };
 
+// What a transcript's segments are: none, as the provider divides it, or its
+// words.
+enum class TranscriptTiming { None, Segments, Words };
+
 // What the run starting an attempt asks of it beyond the speech settings.
 // Never stored.
 struct SpeechCleanup {
@@ -46,10 +50,10 @@ struct SpeechCleanup {
 };
 
 struct SpeechAttemptOptions {
-    // Transcribe sets it so a provider that can time its transcript does;
-    // dictation leaves it off, because asking a model for timings slows it
-    // and can change the text it returns.
-    bool timedSegments = false;
+    // Set where a provider that can time its transcript so should; dictation
+    // leaves it off, because asking a model for timings slows it and can
+    // change the text it returns.
+    TranscriptTiming timing = TranscriptTiming::None;
     // A recording sets it: it marks where each utterance begins and ends
     // (see beginUtterance), and the audio outside them is quiet.
     bool cutIntoUtterances = false;
