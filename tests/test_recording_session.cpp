@@ -883,6 +883,42 @@ private slots:
         QCOMPARE(byteCount(them->audioChunks) / 32, 4000);
     }
 
+    // The call comes in bursts, as its speakers are settled, and a wait for the
+    // next one is no pause in the speech.
+    void aWaitForTheSpeakersDoesNotEndAnUtterance()
+    {
+        registerStreamingCodex();
+        QPointer<FakeSpeakerTracker> tracker;
+        m_registry->registerSpeakerTracker([&](const LocalRunsOn &, QObject *parent) {
+            return tracker = new FakeSpeakerTracker(parent);
+        });
+        SettingsStore settings;
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
+        QPointer<FakeAudioInput> systemAudio;
+        RecordingSession recording(
+            &settings, m_registry.get(), [](QObject *parent) { return new FakeAudioInput(parent); },
+            [&](QObject *parent) { return systemAudio = new FakeAudioInput(parent); });
+        QString error;
+        QVERIFY2(!startRecording(recording, QString(), &error).isEmpty(), qPrintable(error));
+        FakeSpeechTranscriber *them = streamingCodexes().at(1);
+        QList<qsizetype> msAtEnds;
+        them->onEndUtterance = [&] { msAtEnds << byteCount(them->audioChunks) / 32; };
+        const auto hear = [&](int chunks, qint16 level) {
+            for (int i = 0; i < chunks; ++i) {
+                systemAudio->pushAudio(microphoneChunk(level));
+            }
+        };
+        hear(20, 4000);
+        tracker->settle({{0, 2000, 1, true}});
+        QTest::qWait(1200);
+        QCOMPARE(msAtEnds, QList<qsizetype>());
+        // A pause in the audio ends it, however fast the audio comes.
+        hear(10, 4000);
+        hear(20, 0);
+        tracker->settle({{0, 3000, 1}});
+        QTRY_COMPARE_WITH_TIMEOUT(msAtEnds, QList<qsizetype>{3800}, 5000);
+    }
+
     // Without what tells speakers apart, the call is written as "them" and all
     // of it still reaches the service.
     void aRecordingGoesOnWhenItsSpeakersCannotBeToldApart()
@@ -906,8 +942,11 @@ private slots:
         systemAudio->pushAudio(microphoneChunk(4000));
         emit tracker->failed(QStringLiteral("Out of memory."));
         systemAudio->pushAudio(microphoneChunk(4000));
+        for (int i = 0; i < 8; ++i) {
+            systemAudio->pushAudio(microphoneChunk(0));
+        }
         QTRY_COMPARE_WITH_TIMEOUT(recordedLines(path), QStringList{QStringLiteral("them: Hello.")}, 5000);
-        QCOMPARE(byteCount(them->audioChunks) / 32, 200);
+        QCOMPARE(byteCount(them->audioChunks) / 32, 1000);
     }
 
     // --mic-only takes the microphone alone: no system audio, no second

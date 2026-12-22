@@ -28,6 +28,7 @@ namespace {
 
 // A pause this long after speech ends the utterance.
 constexpr int kUtterancePauseMs = 800;
+constexpr qsizetype kUtterancePauseBytes = qsizetype(kUtterancePauseMs) * kSpeechBytesPerSecond / 1000;
 // Speech that runs this long without a pause is ended anyway, under Codex's
 // 30 s max_utterance_duration_ms. Counted in audio, as the service counts it:
 // 16 kHz mono s16.
@@ -528,7 +529,7 @@ void RecordingSession::stopSystemAudio()
 // does not take the audio after the last.
 void RecordingSession::listeningFinished(Stream &stream)
 {
-    if (stream.pauseTimer.isActive()) {
+    if (stream.utteranceOpen) {
         endUtterance(stream);
     }
     if (&stream == &m_me && m_phase == Phase::Stopping) {
@@ -555,8 +556,8 @@ void RecordingSession::discard()
         m_audio->discard();
     }
     setPhase(Phase::Stopping);
-    m_me.pauseTimer.stop();
-    m_them.pauseTimer.stop();
+    forgetUtterance(m_me);
+    forgetUtterance(m_them);
     // Cancelling finishes the streams, the last of which finishes the
     // recording.
     if (m_me.speech->isRunning() || m_them.speech->isRunning()) {
@@ -638,29 +639,36 @@ void RecordingSession::finishStartOnceSettled()
 }
 
 // Skip silence holds quiet audio back, so a pause is timed by the clock
-// rather than by the audio that arrives. Voice with no utterance open begins
+// rather than by the audio that arrives; system audio skips none. Voice with no utterance open begins
 // one.
 void RecordingSession::trackUtterance(Stream &stream, const QByteArray &pcm)
 {
     if (!stream.speech->isRunning()) {
         return;
     }
+    const bool toldApart = &stream == &m_them && m_speakers;
     if (isVoiced(rmsForPcm16(pcm), m_voiceThreshold)) {
         if (m_silence.isActive()) {
             m_silence.start();
         }
-        if (!stream.pauseTimer.isActive()) {
+        if (!std::exchange(stream.utteranceOpen, true)) {
             stream.speech->beginUtterance(pcm.size());
-            stream.utteranceStartMs = m_speakers ? m_speakers->deliveredMs() - pcm.size() * 1000 / kSpeechBytesPerSecond : 0;
+            stream.utteranceStartMs = toldApart ? m_speakers->deliveredMs() - pcm.size() * 1000 / kSpeechBytesPerSecond : 0;
         }
-        stream.pauseTimer.start();
+        stream.quietBytes = 0;
+        if (!toldApart) {
+            stream.pauseTimer.start();
+        }
+    } else {
+        stream.quietBytes += pcm.size();
     }
-    if (!stream.pauseTimer.isActive()) {
+    if (!stream.utteranceOpen) {
         return;
     }
     stream.utteranceBytes += pcm.size();
     if (stream.utteranceBytes >= kLongestUtteranceBytes
-        || (&stream == &m_them && m_speakers && m_speakers->speakerChangedSince(stream.utteranceStartMs))) {
+        || (toldApart
+            && (stream.quietBytes >= kUtterancePauseBytes || m_speakers->speakerChangedSince(stream.utteranceStartMs)))) {
         endUtterance(stream);
     }
 }
@@ -673,7 +681,9 @@ void RecordingSession::endUtterance(Stream &stream)
 
 void RecordingSession::forgetUtterance(Stream &stream)
 {
+    stream.utteranceOpen = false;
     stream.pauseTimer.stop();
+    stream.quietBytes = 0;
     stream.utteranceBytes = 0;
 }
 

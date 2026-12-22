@@ -21,7 +21,20 @@ The offscreen instance has its own `XDG_RUNTIME_DIR` and D-Bus, so give it a sou
 
 `dunstctl context` presses a button, through the `dmenu` command in dunst's config.
 
+## Record a call with real models
+
+Shows who says what, with nothing sent anywhere. It needs a build without the stub.
+
+1. Set up the sound server above, with one more null sink. Make the microphone from its monitor, so the call isn't also you: `master=quiet.monitor`. Make `spk` the default sink.
+2. Link `nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf` and `Nemotron-3-Diarization-Q8_0.gguf` into the instance's `models` folder, under `XDG_DATA_HOME`. Speecher takes a file of the right size as downloaded.
+3. Seed `[stt] language=auto` and `[recording] first="{\"service\":\"local\",\"model\":\"nemotron\"}"`.
+4. `$S cli meetings start --to /tmp/call.md`, `paplay -d spk <build>/_deps/transcribe-src/samples/nemotron3-diar-8spk-mix.wav`, then `$S cli meetings stop`.
+
+Expect a line for each of Speaker 1 to Speaker 8 within 45 s, each in a language of its own but for the two in English, and Speaker 1 again at 0:51.
+
 ## Gotchas
+
+- With the spoken language on English, most of that sample is left out: it is in eight languages.
 
 - The stub can't record calls. Point `[stt] services` at `endpoint` and `[endpoint] speech\baseUrl` at a local server that answers `{"text": "…"}`.
 - Speecher goes by the program's file name, so the copy of `pacat` must be called `slack`.

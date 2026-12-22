@@ -166,9 +166,12 @@ private:
         RecordingStreamStatus status;
         // From the start until the stream first connects or fails.
         bool connecting = false;
-        // Runs from the latest speech until a pause ends the utterance; while
-        // it runs, an utterance is open.
+        bool utteranceOpen = false;
+        // Runs from the latest speech until a pause ends the utterance, but for
+        // a call whose speakers are told apart, which comes in bursts: there
+        // the quiet audio since then is counted.
         QTimer pauseTimer;
+        qsizetype quietBytes = 0;
         // Audio heard since the open utterance began.
         qsizetype utteranceBytes = 0;
         // Where it began, on m_speakers' clock.
