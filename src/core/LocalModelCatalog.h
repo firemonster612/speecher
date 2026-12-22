@@ -81,6 +81,8 @@ struct HardwareProfile {
     quint64 gpuMemoryBytes = 0;
 };
 
+// What a model takes once loaded, about a third more than its file.
+quint64 localModelMemoryBytes(qint64 fileBytes);
 quint64 memoryBudgetBytes(const HardwareProfile &hardware);
 
 enum class ModelFit {

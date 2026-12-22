@@ -8,7 +8,6 @@ namespace speecher {
 namespace {
 
 constexpr quint64 gib = quint64(1) << 30;
-// A loaded model takes about a third more memory than its file.
 constexpr double runtimeMemoryFactor = 1.35;
 constexpr double maxSuggestedSecondsFor10s = 1.5;
 
@@ -288,11 +287,6 @@ QString firstListeningFor(const QString &spokenLanguage, const QStringList &ids)
     return {};
 }
 
-quint64 memoryNeedBytes(const LocalModel &model)
-{
-    return quint64(double(model.sizeBytes) * runtimeMemoryFactor);
-}
-
 } // namespace
 
 QStringList languageCodes(const char *spaceSeparated)
@@ -310,6 +304,11 @@ const LocalModel *findLocalModel(const QString &id)
     const auto it = std::find_if(catalog.cbegin(), catalog.cend(),
                                  [&id](const LocalModel &model) { return model.id == id; });
     return it == catalog.cend() ? nullptr : &*it;
+}
+
+quint64 localModelMemoryBytes(qint64 fileBytes)
+{
+    return quint64(double(fileBytes) * runtimeMemoryFactor);
 }
 
 quint64 memoryBudgetBytes(const HardwareProfile &hardware)
@@ -333,7 +332,7 @@ quint64 memoryBudgetBytes(const HardwareProfile &hardware)
 
 ModelFit modelFit(const LocalModel &model, const HardwareProfile &hardware)
 {
-    const quint64 need = memoryNeedBytes(model);
+    const quint64 need = localModelMemoryBytes(model.sizeBytes);
     const quint64 budget = memoryBudgetBytes(hardware);
     if (need <= budget / 2) {
         return ModelFit::Fits;

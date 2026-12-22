@@ -16,9 +16,11 @@ namespace speecher {
 // Resolve a raw final hypothesis against the stream's committed text.
 QString finalStreamText(const QString &committed, const QString &rawFinal);
 
-// A Local Model loaded once, with a session of its own for each use of it.
-// create() is transcribe.cpp behind Speecher's own types: its pre-1.0 ABI
-// stops here. One thread drives an engine and its sessions; every call blocks.
+// A Local Model loaded once, with a session of its own for each use of it, and
+// unloaded with the engine. create() is transcribe.cpp behind Speecher's own
+// types: its pre-1.0 ABI stops here. Every call blocks. Sessions may open and
+// run on different threads, but only one call runs at a time on all of an
+// engine's sessions; LocalSpeechWorker sees to that.
 class LocalSpeechEngine {
 public:
     struct Device {
@@ -36,6 +38,7 @@ public:
         QString kind;
         Type type = Type::Cpu;
         quint64 memoryTotalBytes = 0;
+        // The same as the total for the CPU on macOS, where ggml doesn't say.
         quint64 memoryFreeBytes = 0;
     };
 
@@ -49,7 +52,7 @@ public:
     };
 
     // One stream or run's state on the loaded model, which several sessions
-    // share. A session goes before the model it was opened on unloads.
+    // share. A session goes before the engine it was opened on.
     class Session {
     public:
         virtual ~Session() = default;
@@ -77,12 +80,12 @@ public:
     static std::unique_ptr<LocalSpeechEngine> create();
     virtual ~LocalSpeechEngine() = default;
 
-    // An explicit backend or card that cannot take the model fails the load
-    // rather than falling back to another. No session may be open.
-    virtual bool load(const QString &modelPath, const LocalRunsOn &runsOn, QString *error) = 0;
-    // No session may be open.
-    virtual void unload() = 0;
-    virtual bool isLoaded(const QString &modelPath, const LocalRunsOn &runsOn) const = 0;
+    enum class LoadResult { Loaded, OutOfMemory, Failed };
+    // Once. An explicit backend or card that cannot take the model fails the
+    // load rather than falling back to another.
+    virtual LoadResult load(const QString &modelPath, const LocalRunsOn &runsOn, QString *error) = 0;
+    // Whether the memory free where the model would run takes it.
+    virtual bool hasRoomFor(const QString &modelPath, const LocalRunsOn &runsOn) const = 0;
     // Where the loaded model runs, e.g. "NVIDIA GeForce RTX 3060 (CUDA)";
     // empty while none is loaded.
     virtual QString runsOnDescription() const = 0;

@@ -55,7 +55,7 @@ void registerProviders(ProviderRegistry &registry, SecretStore *secrets, [[maybe
         [](QObject *parent) { return new AstraPlanTranscriber(parent); });
 #ifdef SPEECHER_WITH_LOCAL_SPEECH
     // Dictation's transcriber and every recording's share one worker, and
-    // with it one loaded model.
+    // with it the loaded models.
     registry.registerSpeechProvider(
         {providerKey(ProviderId::Local), QStringLiteral("This computer")},
         [localModels, worker = std::make_shared<LocalSpeechWorker>()](QObject *parent) {

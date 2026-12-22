@@ -4,6 +4,7 @@
 
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QtEndian>
 
 #include <transcribe.h>
@@ -106,6 +107,25 @@ transcribe_device_t findDevice(const LocalRunsOn &runsOn)
     return nullptr;
 }
 
+#ifdef Q_OS_LINUX
+// ggml's CPU device reports free memory as equal to total everywhere but
+// Windows, so Linux reads what the kernel says it can hand out.
+std::optional<quint64> linuxAvailableRam()
+{
+    QFile meminfo(QStringLiteral("/proc/meminfo"));
+    if (!meminfo.open(QIODevice::ReadOnly)) {
+        return std::nullopt;
+    }
+    for (const QByteArray &line : meminfo.readAll().split('\n')) {
+        if (line.startsWith("MemAvailable:")) {
+            const QList<QByteArray> fields = line.simplified().split(' ');
+            return fields.value(1).toULongLong() * 1024;
+        }
+    }
+    return std::nullopt;
+}
+#endif
+
 std::vector<float> floatPcm(const QByteArray &pcm16)
 {
     std::vector<float> samples(size_t(pcm16.size() / 2));
@@ -143,6 +163,11 @@ QList<LocalSpeechEngine::Device> LocalSpeechEngine::devices()
                        deviceType(info.device_type),
                        info.memory_total,
                        info.memory_free});
+#ifdef Q_OS_LINUX
+        if (result.last().type == Device::Type::Cpu) {
+            result.last().memoryFreeBytes = linuxAvailableRam().value_or(info.memory_free);
+        }
+#endif
     }
     return result;
 }
@@ -175,11 +200,10 @@ private:
 
 class TranscribeEngine final : public LocalSpeechEngine {
 public:
-    ~TranscribeEngine() override { unload(); }
+    ~TranscribeEngine() override { transcribe_model_free(m_model); }
 
-    bool load(const QString &modelPath, const LocalRunsOn &runsOn, QString *error) override;
-    void unload() override;
-    bool isLoaded(const QString &modelPath, const LocalRunsOn &runsOn) const override;
+    LoadResult load(const QString &modelPath, const LocalRunsOn &runsOn, QString *error) override;
+    bool hasRoomFor(const QString &modelPath, const LocalRunsOn &runsOn) const override;
     QString runsOnDescription() const override;
     bool streams() const override { return m_streams; }
     std::unique_ptr<Session> openSession(std::function<bool()> shouldAbort, QString *error) override;
@@ -190,8 +214,6 @@ public:
 
 private:
     transcribe_model *m_model = nullptr;
-    QString m_modelPath;
-    LocalRunsOn m_runsOn;
     bool m_streams = false;
     bool m_timesSegments = false;
     // The model can leave out fillers, repetitions and false starts (Cohere
@@ -201,9 +223,9 @@ private:
     QStringList m_languages;
 };
 
-bool TranscribeEngine::load(const QString &modelPath, const LocalRunsOn &runsOn, QString *error)
+LocalSpeechEngine::LoadResult TranscribeEngine::load(const QString &modelPath, const LocalRunsOn &runsOn,
+                                                     QString *error)
 {
-    unload();
     initBackendsOnce();
     const QString backendName = localBackendName(runsOn.backend);
     const std::optional<transcribe_backend_request> backend = backendRequest(runsOn.backend);
@@ -211,7 +233,7 @@ bool TranscribeEngine::load(const QString &modelPath, const LocalRunsOn &runsOn,
         *error = QStringLiteral("%1 is not available on this computer. Choose where the model runs "
                                 "in Models › This computer.")
                      .arg(backendName);
-        return false;
+        return LoadResult::Failed;
     }
     transcribe_model_load_params params;
     transcribe_model_load_params_init(&params);
@@ -225,7 +247,7 @@ bool TranscribeEngine::load(const QString &modelPath, const LocalRunsOn &runsOn,
                 : QStringLiteral("The graphics card chosen for %1 is missing. Choose where the "
                                  "model runs in Models › This computer.")
                       .arg(backendName);
-            return false;
+            return LoadResult::Failed;
         }
     }
     const QByteArray path = modelPath.toUtf8();
@@ -234,10 +256,10 @@ bool TranscribeEngine::load(const QString &modelPath, const LocalRunsOn &runsOn,
         *error = QStringLiteral("%1 could not load the model. Choose where the model runs in "
                                 "Models › This computer.")
                      .arg(backendName);
-        return false;
+        return LoadResult::Failed;
     }
     if (!succeeded(status, error)) {
-        return false;
+        return status == TRANSCRIBE_ERR_OOM ? LoadResult::OutOfMemory : LoadResult::Failed;
     }
     transcribe_capabilities capabilities;
     transcribe_capabilities_init(&capabilities);
@@ -245,29 +267,27 @@ bool TranscribeEngine::load(const QString &modelPath, const LocalRunsOn &runsOn,
     m_streams = knowsCapabilities && capabilities.supports_streaming;
     m_timesSegments = knowsCapabilities && capabilities.max_timestamp_kind == TRANSCRIBE_TIMESTAMPS_SEGMENT;
     m_dropsFillers = transcribe_model_supports(m_model, TRANSCRIBE_FEATURE_TRANSCRIPT_STYLE);
-    m_languages.clear();
     for (int index = 0; knowsCapabilities && index < capabilities.n_languages; ++index) {
         m_languages.append(QString::fromUtf8(capabilities.languages[index]));
     }
-    m_modelPath = modelPath;
-    m_runsOn = runsOn;
-    return true;
+    return LoadResult::Loaded;
 }
 
-void TranscribeEngine::unload()
+bool TranscribeEngine::hasRoomFor(const QString &modelPath, const LocalRunsOn &runsOn) const
 {
-    transcribe_model_free(m_model);
-    m_model = nullptr;
-    m_modelPath.clear();
-    m_runsOn = {};
-    m_streams = false;
-    m_timesSegments = false;
-    m_dropsFillers = false;
-}
-
-bool TranscribeEngine::isLoaded(const QString &modelPath, const LocalRunsOn &runsOn) const
-{
-    return m_model && m_modelPath == modelPath && m_runsOn == runsOn;
+    const quint64 need = localModelMemoryBytes(QFileInfo(modelPath).size());
+    quint64 ram = 0;
+    for (const Device &device : devices()) {
+        if (device.type == Device::Type::Cpu) {
+            ram = device.memoryFreeBytes;
+        } else if (device.type == Device::Type::Gpu && runsOn.backend != QStringLiteral("cpu")
+                   && (runsOn.deviceId.isEmpty() || runsOn.deviceId == device.id)) {
+            // A backend that doesn't say reports 0, and the load finds out.
+            return device.memoryTotalBytes == 0 || need <= device.memoryFreeBytes;
+        }
+    }
+    // An integrated GPU's memory is system RAM.
+    return need <= ram;
 }
 
 QString TranscribeEngine::runsOnDescription() const

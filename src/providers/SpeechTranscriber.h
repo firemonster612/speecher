@@ -53,6 +53,10 @@ struct SpeechAttemptOptions {
     // A recording sets it: it marks where each utterance begins and ends
     // (see beginUtterance), and the audio outside them is quiet.
     bool cutIntoUtterances = false;
+    // A pass over a call that has ended: This computer runs it only while no
+    // dictation and no other recording does, so an answer may take as long as
+    // they last.
+    bool background = false;
     // Only for speech models that can apply the writing profile themselves.
     std::optional<SpeechCleanup> cleanup{};
 };
