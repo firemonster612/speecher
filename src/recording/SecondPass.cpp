@@ -210,10 +210,8 @@ QList<HistoryLine> secondPassLines(const QList<HistoryLine> &live, QList<HeardPa
             lines.append({part.startMs, name, part.text, part.startMs, part.endMs});
         }
     }
-    // What the pass heard nothing in stays as the call has it, less the pause
-    // that ended it.
+    // What the pass heard nothing in stays as the call has it.
     for (HistoryLine line : live) {
-        line.endMs -= kUtterancePauseMs;
         if (line.startMs < 0 || line.endMs - line.startMs < kSkippedMs) {
             continue;
         }
@@ -351,7 +349,11 @@ void SecondPass::start()
 
 void SecondPass::openFile(std::function<void(const QByteArray &mine, const QByteArray &call)> hear)
 {
-    delete m_file;
+    if (m_file) {
+        // It may be saying it has ended.
+        m_file->disconnect(this);
+        m_file->deleteLater();
+    }
     m_fileEnded = false;
     m_file = new StereoFile(m_audioPath, this);
     connect(m_file, &StereoFile::failed, this, &SecondPass::fail);

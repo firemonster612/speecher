@@ -189,8 +189,7 @@ private slots:
     }
 
     // What the pass hears nothing in keeps the words from the call, unless
-    // they are too short to be more than a sound. A live line goes on for the
-    // pause that ended it, and the pass's parts don't.
+    // they are too short to be more than a sound.
     void whatThePassHearsNothingInStays_data()
     {
         QTest::addColumn<QList<HistoryLine>>("live");
@@ -198,23 +197,23 @@ private slots:
         QTest::addColumn<QStringList>("said");
         const QString priya = QStringLiteral("Priya");
         const QString me = QStringLiteral("me");
-        const HistoryLine asked = line(priya, QStringLiteral("shall we meet"), 0, 2800);
+        const HistoryLine asked = line(priya, QStringLiteral("shall we meet"), 0, 2000);
         const HeardPart meet{.startMs = 0, .endMs = 2000, .speaker = 1, .text = QStringLiteral("Shall we meet?")};
         const QString met = QStringLiteral("Priya: Shall we meet?");
-        QTest::newRow("their words") << QList<HistoryLine>{asked, line(priya, QStringLiteral("yeah Thursday works"), 5000, 7300)}
+        QTest::newRow("their words") << QList<HistoryLine>{asked, line(priya, QStringLiteral("yeah Thursday works"), 5000, 6500)}
                                      << QList<HeardPart>{meet, {.startMs = 5000, .endMs = 6500, .speaker = 1}}
                                      << QStringList{met, QStringLiteral("Priya: yeah Thursday works")};
         QTest::newRow("my words under theirs")
-            << QList<HistoryLine>{line(priya, QStringLiteral("shall we meet"), 0, 5800), line(me, QStringLiteral("no wait a moment"), 1000, 3000)}
+            << QList<HistoryLine>{line(priya, QStringLiteral("shall we meet"), 0, 5000), line(me, QStringLiteral("no wait a moment"), 1000, 2200)}
             << QList<HeardPart>{{.startMs = 0, .endMs = 5000, .speaker = 1, .text = QStringLiteral("Shall we meet?")},
                                 {.mine = true, .startMs = 1000, .endMs = 1700}}
             << QStringList{met, QStringLiteral("me: no wait a moment")};
-        QTest::newRow("a short reply, written") << QList<HistoryLine>{asked, line(me, QStringLiteral("yes"), 2600, 4600)}
+        QTest::newRow("a short reply, written") << QList<HistoryLine>{asked, line(me, QStringLiteral("yes"), 2600, 3900)}
                                                 << QList<HeardPart>{meet, {.mine = true, .startMs = 2600, .endMs = 3100, .text = QStringLiteral("Yes.")}}
                                                 << QStringList{met, QStringLiteral("me: Yes.")};
-        QTest::newRow("a sound") << QList<HistoryLine>{asked, line(priya, QStringLiteral("um"), 9000, 10100)}
+        QTest::newRow("a sound") << QList<HistoryLine>{asked, line(priya, QStringLiteral("um"), 9000, 9300)}
                                  << QList<HeardPart>{meet, {.startMs = 9000, .endMs = 9300, .speaker = 1}} << QStringList{met};
-        QTest::newRow("the only other person's") << QList<HistoryLine>{asked, line(QStringLiteral("Speaker 2"), QStringLiteral("yeah Thursday works"), 5000, 7300)}
+        QTest::newRow("the only other person's") << QList<HistoryLine>{asked, line(QStringLiteral("Speaker 2"), QStringLiteral("yeah Thursday works"), 5000, 6500)}
                                                  << QList<HeardPart>{meet} << QStringList{met, QStringLiteral("Priya: yeah Thursday works")};
     }
     void whatThePassHearsNothingInStays()

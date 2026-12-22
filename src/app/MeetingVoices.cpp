@@ -111,7 +111,21 @@ MeetingVoices::MeetingVoices(HistoryStore &history, HistoryKeeper &keeper, Setti
     connect(&recording, &RecordingSession::voiceHeard, this, [this](const QString &speaker, const VoicePrint &print) {
         recognize(m_keeper.recordingHistoryId(), speaker, print);
     });
+    connect(&history, &HistoryStore::removed, this, &MeetingVoices::outlive);
     m_store.open();
+}
+
+void MeetingVoices::outlive(qint64 meeting)
+{
+    m_listened.remove(meeting);
+    m_store.edit([&](VoiceMemory &memory) {
+        for (QList<HeardVoice> &heard : memory.people) {
+            for (HeardVoice &voice : heard) {
+                voice.meeting = voice.meeting == meeting ? 0 : voice.meeting;
+            }
+        }
+        memory.guesses.removeIf([&](const VoiceGuess &guess) { return guess.meeting == meeting; });
+    });
 }
 
 bool MeetingVoices::available() const

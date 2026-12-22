@@ -14,7 +14,7 @@ namespace speecher {
 
 class SecretStore;
 
-// Someone heard in a meeting, by its History Entry.
+// Someone heard in a meeting, by its History Entry; 0 for one deleted since.
 struct HeardVoice {
     qint64 meeting = 0;
     QDateTime at;

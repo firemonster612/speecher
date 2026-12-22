@@ -316,6 +316,38 @@ private slots:
         QTRY_COMPARE(meetings->property("readingId").toLongLong(), call.controller.recordingHistoryId());
     }
 
+    // A second pass the person had go on this computer stays here when it is
+    // tried again: its audio went to no service on purpose.
+    void tryingAgainStaysOnThisComputer()
+    {
+        ApplicationController controller(true);
+        controller.settings()->edit([](AppSettings &draft) {
+            draft.recording.second = ServiceChoice{QStringLiteral("codex")};
+            return true;
+        });
+        HistoryStore &history = *controller.history();
+        HistoryEntry meeting;
+        meeting.kind = HistoryKind::Recording;
+        meeting.kept = HistoryKeep::Text;
+        meeting.startedAt = QDateTime::currentDateTime();
+        const qint64 id = history.add(meeting);
+        history.appendLine(id, {5000, QStringLiteral("me"), QStringLiteral("Hello."), 1000, 4600});
+        QVERIFY(history.finishRecording(id, QDateTime::currentDateTime(), 5000, {}, {}));
+        QVERIFY(history.setSecondPass(id, {.state = HistorySecondPass::State::Failed, .problem = QStringLiteral("It broke."), .onThisComputer = true}));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"))
+            ->goToRow(QStringLiteral("meetings"), QStringLiteral("meeting:%1").arg(id));
+        QQuickItem *again = nullptr;
+        QTRY_VERIFY((again = findItem(main->contentItem(), QStringLiteral("tryAgain"))));
+        QMetaObject::invokeMethod(again, "clicked");
+        QCOMPARE(history.entry(id)->secondPass.state, HistorySecondPass::State::Waiting);
+        QVERIFY(history.entry(id)->secondPass.onThisComputer);
+    }
+
     // A meeting in a room is kept as one from its start, as Speecher may close
     // during it, and gives a line to someone as a line can hold their name.
     void aMeetingInARoomIsKeptAsOne()

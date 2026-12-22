@@ -181,7 +181,7 @@ std::optional<HistoryOutcome> historyOutcomeFromName(const QString &name);
 QJsonObject recordingEndJson(const RecordingEnd &end);
 RecordingEnd recordingEndFromJson(const QJsonObject &object);
 // The same for a HistorySecondPass: { state (waiting, failed, interrupted), problem,
-// onThisComputer, deletesAudio, room }, empty for None.
+// onThisComputer, deletesAudio, cleaning }, empty for None.
 QJsonObject secondPassJson(const HistorySecondPass &pass);
 HistorySecondPass secondPassFromJson(const QJsonObject &object);
 

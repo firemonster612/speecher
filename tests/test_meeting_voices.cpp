@@ -281,6 +281,24 @@ private slots:
         QCOMPARE(meetings.speakers(id), QStringList({kTomas, kSpeaker2}));
     }
 
+    // Nor because the meeting they were named in is deleted, whose number the
+    // next one gets.
+    void aVoiceOutlivesItsMeeting()
+    {
+        Meetings meetings;
+        const qint64 first = meetings.add({{kSpeaker1, 2000}});
+        QVERIFY(meetings.voices().nameSpeaker(first, kSpeaker1, kTomas, true));
+        QTRY_VERIFY(meetings.knows(kTomas));
+        QVERIFY(meetings.controller.history()->remove(first));
+        const qint64 next = meetings.add({{kSpeaker1, 9000}});
+        QCOMPARE(next, first);
+        // As its second pass does.
+        meetings.voices().linesChanged(next);
+        meetings.listen(next);
+        QVERIFY(meetings.knows(kTomas));
+        QCOMPARE(meetings.speakers(next), QStringList{kSpeaker1});
+    }
+
     // Nobody is forgotten because a meeting's audio is gone.
     void aVoiceOutlivesItsAudio()
     {

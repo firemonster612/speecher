@@ -58,11 +58,12 @@ Reveal {
                 onClicked: ModelChoice.cancelDownload("speech", card.missing)
             }
             Button {
+                objectName: "tryAgain"
                 visible: card.failed || (card.needsModel && card.downloading === undefined)
                 text: card.failed ? M.text.tryAgain : MeetingModels.t.download
                 variant: "primary"
                 size: "small"
-                onClicked: card.failed ? History.goOverAgain(card.entryId, false) : Models.download(card.missing)
+                onClicked: card.failed ? History.goOverAgain(card.entryId, !!card.pass.onThisComputer) : Models.download(card.missing)
             }
         }
         Item {

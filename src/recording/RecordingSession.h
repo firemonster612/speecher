@@ -197,6 +197,8 @@ private:
         struct Begin {
             qint64 audioMs;
             qint64 atMs;
+            // Where in the audio its speech ended, once it did.
+            std::optional<qint64> spokenUntilMs{};
         };
         QList<Begin> begins;
         qsizetype heardBytes = 0;
@@ -244,6 +246,9 @@ private:
     void writeLine(const QString &speaker, const QString &text, qint64 startMs = -1, qint64 endMs = -1);
     // When the audio a stream heard at audioMs was spoken.
     static qint64 spokenAt(const Stream &stream, qint64 audioMs);
+    // Where in the audio the speech from startMs to endMs ends, less the pause
+    // that ended its utterance.
+    static qint64 spokenUntil(const Stream &stream, qint64 startMs, qint64 endMs);
     void handleStreamFinished(Stream &stream, const QString &error);
     void handleSystemAudioFailed();
     void stopCancellingEcho();

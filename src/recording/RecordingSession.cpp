@@ -125,7 +125,7 @@ void RecordingSession::connectStream(Stream &stream)
     });
     connect(stream.speech, &RecordingStream::textFinalized, this, [this, &stream](const QString &text, qint64 startMs, qint64 endMs) {
         const qint64 spokenMs = spokenAt(stream, startMs);
-        writeLine(speakerOf(stream, startMs, endMs), text, spokenMs, spokenMs + endMs - startMs);
+        writeLine(speakerOf(stream, startMs, endMs), text, spokenMs, spokenMs + spokenUntil(stream, startMs, endMs) - startMs);
         extendStop();
     });
     connect(stream.speech, &RecordingStream::finished, this,
@@ -656,6 +656,9 @@ bool RecordingSession::hearsQuietSpeech(Stream &stream, float level) const
 
 void RecordingSession::endUtterance(Stream &stream)
 {
+    if (stream.utteranceOpen) {
+        stream.begins.last().spokenUntilMs = speechMs(stream.heardBytes - stream.quietBytes);
+    }
     forgetUtterance(stream);
     stream.speech->endUtterance();
 }
@@ -718,6 +721,13 @@ qint64 RecordingSession::spokenAt(const Stream &stream, qint64 audioMs)
 {
     const auto after = std::ranges::upper_bound(stream.begins, audioMs, {}, &Stream::Begin::audioMs);
     return after == stream.begins.begin() ? audioMs : std::prev(after)->atMs + audioMs - std::prev(after)->audioMs;
+}
+
+qint64 RecordingSession::spokenUntil(const Stream &stream, qint64 startMs, qint64 endMs)
+{
+    const auto after = std::ranges::upper_bound(stream.begins, startMs, {}, &Stream::Begin::audioMs);
+    const std::optional<qint64> until = after == stream.begins.begin() ? std::nullopt : std::prev(after)->spokenUntilMs;
+    return until && *until > startMs ? std::min(endMs, *until) : endMs;
 }
 
 void RecordingSession::writeLine(const QString &speaker, const QString &text, qint64 startMs, qint64 endMs)

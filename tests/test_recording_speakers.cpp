@@ -204,6 +204,38 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(recordedLines(path), QStringList(2, QStringLiteral("Speaker 1: Words.")), 5000);
     }
 
+    // A line ends where the speech does, not with the pause that ended it.
+    void aLineEndsWithTheSpeech()
+    {
+        registerStreamingCodex();
+        QPointer<FakeSpeakerTracker> tracker;
+        trackSpeakersWith(tracker);
+        SettingsStore settings;
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
+        QPointer<FakeAudioInput> microphone;
+        QPointer<FakeAudioInput> systemAudio;
+        RecordingSession recording(
+            &settings, m_registry.get(), [&](QObject *parent) { return microphone = new FakeAudioInput(parent); },
+            [&](QObject *parent) { return systemAudio = new FakeAudioInput(parent); });
+        QSignalSpy lines(&recording, &RecordingSession::lineWritten);
+        QString error;
+        QVERIFY2(!startRecording(recording, QString(), &error).isEmpty(), qPrintable(error));
+        for (FakeSpeechTranscriber *side : streamingCodexes()) {
+            side->onEndUtterance = [side] { side->emitFinalText(QStringLiteral("Yes.")); };
+        }
+        for (AudioInput *input : {static_cast<AudioInput *>(microphone), static_cast<AudioInput *>(systemAudio)}) {
+            for (int chunk = 0; chunk < 25; ++chunk) {
+                static_cast<FakeAudioInput *>(input)->pushAudio(microphoneChunk(chunk < 5 ? 4000 : 0));
+            }
+        }
+        tracker->settle({{0, 500, 1}});
+        QTRY_COMPARE_WITH_TIMEOUT(lines.count(), 2, 5000);
+        for (const QList<QVariant> &written : std::as_const(lines)) {
+            const auto line = written.first().value<HistoryLine>();
+            QVERIFY2(line.endMs - line.startMs == 500, qPrintable(QStringLiteral("%1: %2").arg(line.speaker).arg(line.endMs - line.startMs)));
+        }
+    }
+
     // What was written before the tracker knew anyone is the only other
     // person's too, in the file as well.
     void theFirstWordsAreTheOnlyOtherPersons()

@@ -17,6 +17,11 @@
 namespace speecher {
 namespace {
 
+#ifdef SPEECHER_WITH_NPU
+constexpr bool kBuiltWithNpu = true;
+#else
+constexpr bool kBuiltWithNpu = false;
+#endif
 const QString kModuleName = QStringLiteral("libspeecher-npu.so");
 
 // Beside the program in a build tree, else where the package installs it.
@@ -92,9 +97,8 @@ const Module &module()
 
 bool hasNpu()
 {
-#ifdef SPEECHER_WITH_NPU
     static const bool has = [] {
-        if (!hasRyzenAiNpu() || modulePath().isEmpty() || matrixKernel().isEmpty()) {
+        if (!kBuiltWithNpu || !hasRyzenAiNpu() || modulePath().isEmpty() || matrixKernel().isEmpty()) {
             return false;
         }
         if (!module().error.isEmpty()) {
@@ -103,9 +107,6 @@ bool hasNpu()
         return module().error.isEmpty();
     }();
     return has;
-#else
-    return false;
-#endif
 }
 
 LocalSpeechEngine::Device npuDevice()

@@ -117,8 +117,9 @@ known from one meeting, 10 seconds of speech named 97 in 100 in another and
 compared after 5, 10, 20 and 40 seconds of speech. The model is 3D-Speaker's
 CAM++, on the processor. A stranger never came closer than 0.58 there, nor
 than 0.53 among 26 people heard through call codecs and noise, so 0.60 names
-someone and 0.48 asks. The key is in the keyring with the API keys. A person
-can be forgotten, and the whole feature turned off.
+someone and 0.48 asks. The key is in the keyring with the API keys. What a
+meeting taught stays when the meeting is deleted. A person can be forgotten,
+and the whole feature turned off.
 
 **The files can be read while they are written.** The transcript takes each
 line as it ends. The audio is one stereo file, You on the left and the call

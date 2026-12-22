@@ -116,6 +116,12 @@ void SecondPasses::listenThen(std::function<void()> next)
 
 void SecondPasses::run()
 {
+    // The person may have chosen another model meanwhile.
+    if (!canGoOn(m_asked)) {
+        m_current = 0;
+        followHistory();
+        return;
+    }
     const HistoryEntry entry = m_history.entry(m_current).value_or(HistoryEntry{});
     const AppSettings plan = planSecondPass(m_settings.dictationSnapshot(), entry.secondPass.onThisComputer);
     if (plan.speech.services.order.isEmpty() || entry.audioPath.isEmpty()) {

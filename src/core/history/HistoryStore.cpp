@@ -486,6 +486,7 @@ bool HistoryStore::remove(qint64 id)
     }
     eraseDeletedText();
     forgetRecords();
+    emit removed(id);
     emit changed();
     return true;
 }
