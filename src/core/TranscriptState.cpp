@@ -71,18 +71,17 @@ void TranscriptState::commitFinal(const QString &finalText)
 
 void TranscriptState::startAttempt(const QString &spokenLanguage)
 {
-    m_attemptBase = text();
+    m_attemptBase = m_finals;
     m_attemptLanguage = spokenLanguage;
 }
 
 void TranscriptState::replaceAttemptFinals(const QString &attemptText)
 {
-    const QString attempt = attemptText.trimmed();
-    if (!attempt.isEmpty()) {
+    QStringList finals = m_attemptBase;
+    if (const QString attempt = attemptText.trimmed(); !attempt.isEmpty()) {
+        finals << attempt;
         m_heardLanguage = m_attemptLanguage;
     }
-    QStringList finals{m_attemptBase, attempt};
-    finals.removeAll(QString());
     if (finals.isEmpty()) {
         return;
     }

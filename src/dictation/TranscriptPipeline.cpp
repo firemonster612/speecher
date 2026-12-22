@@ -85,7 +85,7 @@ TranscriptPipelineResult TranscriptPipeline::prepare(const QString &rawTranscrip
     // the literal aliases. Strip the instruction before expanding other rules.
     QString text = rawTranscript;
     if (cleanedUp && !result.noBindPhrases.isEmpty()) {
-        static const QRegularExpression directive(QStringLiteral(R"(,?\s+don['’]t bind that\b)"),
+        static const QRegularExpression directive(QStringLiteral(R"(,?\s+don['’]t\s+bind\s+that\b)"),
                                                   QRegularExpression::CaseInsensitiveOption);
         text.remove(directive);
     }

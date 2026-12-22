@@ -456,10 +456,11 @@ private slots:
             replacementEntry(QStringLiteral("my email"), QStringLiteral("person@example.invalid")),
             replacementEntry(QStringLiteral("my phone"), QStringLiteral("555-0100")),
         };
-        // A pause puts the request on a line of its own.
-        for (const auto &before : {QStringLiteral(", "), QStringLiteral("\n")}) {
+        // A pause can break the line before or inside the request.
+        for (const auto &request : {QStringLiteral(", don't bind that"), QStringLiteral("\ndon't bind that"),
+                                    QStringLiteral(", don't\nbind that")}) {
             const auto result = TranscriptPipeline::prepare(
-                QStringLiteral("Escreva my email%1%2, e depois escreva my phone.").arg(before, directive),
+                QStringLiteral("Escreva my email%1, e depois escreva my phone.").arg(request),
                 plan, {}, QStringLiteral("pt"), true);
             QCOMPARE(result.deliveryFallback, QStringLiteral("Escreva my email, e depois escreva 555-0100."));
             QCOMPARE(result.noBindPhrases, QStringList{QStringLiteral("my email")});

@@ -52,7 +52,8 @@ private slots:
         state.replaceAttemptFinals(QStringLiteral("- milk\n- eggs"));
         state.startAttempt(QStringLiteral("en"));
         state.commitFinal(QStringLiteral("and call"));
-        state.setPartial(QStringLiteral("me later"));
+        state.startAttempt(QStringLiteral("en"));
+        state.replaceAttemptFinals(QStringLiteral("me later"));
 
         QCOMPARE(state.text(), QStringLiteral("To buy:\n- milk\n- eggs\nand call me later"));
     }

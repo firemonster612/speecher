@@ -37,8 +37,8 @@ signals:
 private:
     QStringList m_finals;
     QString m_partial;
-    // The text from before the current attempt.
-    QString m_attemptBase;
+    // The finals from before the current attempt.
+    QStringList m_attemptBase;
     QString m_attemptLanguage;
     QString m_heardLanguage;
 };
