@@ -58,6 +58,7 @@ set(SPEECHER_DOMAIN_SOURCES
   src/core/Vocabulary.cpp
   src/core/VocabularyEdits.cpp
   src/core/VocabularyScope.cpp
+  src/core/VoicePrint.cpp
   src/core/WordPreview.cpp
   src/core/AppEdits.cpp
   src/core/WritingProfileEdits.cpp

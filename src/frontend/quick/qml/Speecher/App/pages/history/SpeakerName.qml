@@ -10,6 +10,8 @@ Item {
     id: name
 
     property string speaker
+    // Who they sound like, not known for sure; empty for nobody.
+    property string guess
     property alias strong: label.strong
     property alias tone: label.tone
     readonly property alias text: label.text
@@ -32,7 +34,7 @@ Item {
         id: label
         width: parent.width
         elide: Text.ElideRight
-        text: Words.speaker(name.speaker)
+        text: Words.speaker(name.speaker, name.guess)
         font.underline: hover.hovered
         FocusRing { target: label; shown: focusVisible.shown }
     }

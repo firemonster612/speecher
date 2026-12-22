@@ -28,6 +28,10 @@ var text = {
     namesSaid: "Names said in this meeting",
     onlyThisLine: "Only this line was said by",
     pressToName: "Press a name to say who it is.",
+    yes: "Yes",
+    no: "No",
+    rememberVoice: "Remember this voice",
+    forget: "Forget",
     notNamed: "Couldn't change the name in the transcript file.",
     keepWords: "Keep this one",
     useThisComputer: "Use this computer",
@@ -83,6 +87,15 @@ function savedUpTo(meeting) {
 // Someone told apart, or the call as one, whom nobody has named.
 function unnamed(speaker) { return speaker in Wording.Words.sides || /^Speaker \d+$/.test(speaker) }
 function whoIs(speaker) { return unnamed(speaker) ? "Who is " + (speaker in Wording.Words.sides ? "this" : speaker) + "?" : speaker }
+
+function isThis(guess) { return "Is this " + guess + "?" }
+
+// When a person whose voice is remembered was last heard, on day.
+function lastHeard(person, day) {
+    day = day.replace(/^(Today|Yesterday)$/, name => name.toLowerCase())
+    return (person.learned ? "Last heard " : "Speecher hasn't heard enough of them yet. Named ")
+        + (person.meeting ? "in " + person.meeting + ", " + day : day)
+}
 
 // A stream's state, with what it lost or why it stopped.
 function streamState(stream) {

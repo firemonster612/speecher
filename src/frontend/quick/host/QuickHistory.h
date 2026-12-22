@@ -146,8 +146,9 @@ public:
     // Names a Recording, running or finished; empty takes its name away.
     Q_INVOKABLE void rename(qint64 id, const QString &title);
     // Gives a Recording's lines by from, running or finished, to name, who may
-    // have lines already: the two are then one. False when its file refused it.
-    Q_INVOKABLE bool renameSpeaker(qint64 id, const QString &from, const QString &name);
+    // have lines already: the two are then one. With remember, later meetings
+    // know their voice. False when its file refused it.
+    Q_INVOKABLE bool renameSpeaker(qint64 id, const QString &from, const QString &name, bool remember);
     // Gives one line { atMs, speaker, text } of a finished meeting to name.
     Q_INVOKABLE bool giveLine(qint64 id, const QVariantMap &line, const QString &name);
     // A few names people say in the meeting which none of its speakers has.

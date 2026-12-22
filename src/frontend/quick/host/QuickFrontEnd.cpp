@@ -165,6 +165,7 @@ QuickFrontEnd::QuickFrontEnd(ApplicationController *controller, TrayIcon *tray, 
     , m_insights(controller)
     , m_history(controller)
     , m_recording(controller)
+    , m_voices(controller)
     , m_accounts(controller)
     , m_library(controller)
     , m_apps(controller)

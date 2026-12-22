@@ -20,7 +20,8 @@ QtObject {
     // Who said a meeting's line, as people say it: a name, or one of the
     // sides nobody named.
     readonly property var sides: ({ me: "Me", them: "Them", room: "Everyone" })
-    function speaker(name) { return sides[name] || name }
+    // guess is who they sound like, not known for sure.
+    function speaker(name, guess) { return guess ? guess + "?" : sides[name] || name }
     // "42%", from 0.42
     function percent(fraction) { return Math.round(fraction * 100) + "%" }
     // "Slack, Linear and Notion"

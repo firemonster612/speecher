@@ -63,11 +63,14 @@ QtObject {
         return file && !ModelText.isDownloaded(file) ? file : ""
     }
     // What tells the people on a call apart, while it is still to download.
-    readonly property string missingSpeakers: Models.speakerModel.id && !Models.downloaded.includes(Models.speakerModel.id)
-                                              ? Models.speakerModel.id : ""
+    readonly property var missingSpeakers: Models.speakerModels.filter(model => !Models.downloaded.includes(model.id))
+    readonly property real speakersSize: missingSpeakers.reduce((sum, model) => sum + model.sizeBytes, 0)
+    // How much of that is here while it downloads, from 0; -1 while it doesn't.
+    readonly property real speakersProgress: missingSpeakers.some(model => Models.downloads[model.id] !== undefined)
+        ? missingSpeakers.reduce((sum, model) => sum + (Models.downloads[model.id] || 0) * model.sizeBytes, 0) / speakersSize : -1
     // Gets what Start waits for, and what tells people apart with it.
     function download() {
-        for (const file of [missing(during), missingSpeakers])
+        for (const file of [missing(during), ...missingSpeakers.map(model => model.id)])
             if (file && Models.downloads[file] === undefined) Models.download(file)
     }
     function sizeOf(file) { return ModelText.size((ModelText.catalogModel(file) || { sizeBytes: 0 }).sizeBytes) }

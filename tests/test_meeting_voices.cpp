@@ -1,0 +1,274 @@
+#include "common/fake_keyring.h"
+#include "common/fake_platform.h"
+#include "common/test_suites.h"
+#include "common/transcription_fixtures.h"
+
+#include "app/ApplicationController.h"
+#include "app/MeetingVoices.h"
+#include "app/VoiceStore.h"
+#include "core/SettingsStore.h"
+#include "core/history/HistoryStore.h"
+#include "providers/ProviderRegistry.h"
+
+#include <QSignalSpy>
+#include <QTemporaryDir>
+
+using namespace speecher;
+using namespace speecher::test;
+
+namespace {
+
+const QString kTomas = QStringLiteral("Tomas");
+const QString kPriya = QStringLiteral("Priya");
+const QString kSpeaker1 = QStringLiteral("Speaker 1");
+const QString kSpeaker2 = QStringLiteral("Speaker 2");
+
+VoicePrint at(double degrees, const QString &model = QStringLiteral("a"))
+{
+    const double angle = qDegreesToRadians(degrees);
+    return {model, {float(std::cos(angle)), float(std::sin(angle))}};
+}
+
+QByteArray bytesIn(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+void rememberTomas(VoiceMemory &memory)
+{
+    memory.people[kTomas] = {{7, QDateTime::fromMSecsSinceEpoch(1000), true, at(20)}};
+    memory.guesses = {{8, kSpeaker2, kTomas, true}};
+}
+
+// Speecher with voices, and finished meetings whose people sound as loud as
+// said: see FakeVoicePrinter.
+struct Meetings {
+    Meetings()
+    {
+        controller.providerRegistry()->registerVoicePrinter([](QObject *parent) { return new FakeVoicePrinter(parent); });
+        controller.providerRegistry()->registerSpeakerTracker({});
+    }
+
+    // Each speaker talks for six seconds, one after another.
+    qint64 add(const QList<std::pair<QString, qint16>> &speakers)
+    {
+        HistoryEntry entry;
+        entry.kind = HistoryKind::Recording;
+        entry.startedAt = QDateTime::currentDateTime();
+        entry.kept = HistoryKeep::Text;
+        const qint64 id = controller.history()->add(entry);
+        QList<Said> said;
+        for (const auto &[speaker, level] : speakers) {
+            const int from = int(said.size()) * 7000;
+            said.append({1, from, from + 6000, level});
+            controller.history()->appendLine(id, {from + 6000, speaker, QStringLiteral("Something."), from, from + 6000});
+        }
+        const QString audio = folder.filePath(QStringLiteral("%1.wav").arg(id));
+        writeCall(audio, int(said.size()) * 7000, said);
+        controller.history()->finishRecording(id, QDateTime::currentDateTime(), said.size() * 7000, {}, audio);
+        ids << id;
+        return id;
+    }
+    ~Meetings()
+    {
+        for (const QString &name : voices().memory().people.keys()) {
+            voices().forget(name);
+        }
+        for (const qint64 id : std::as_const(ids)) {
+            controller.history()->remove(id);
+        }
+    }
+
+    // What it hears in the meeting, once.
+    void listen(qint64 id)
+    {
+        bool done = false;
+        voices().listen(id, &controller, [&done] { done = true; });
+        QTRY_VERIFY(done);
+    }
+    MeetingVoices &voices() const { return *controller.voices(); }
+    QStringList speakers(qint64 id) const
+    {
+        QStringList names;
+        for (const HistoryLine &line : controller.history()->lines(id)) {
+            names << line.speaker;
+        }
+        return names;
+    }
+    bool knows(const QString &name) const
+    {
+        const QList<HeardVoice> heard = voices().memory().people.value(name);
+        return std::ranges::any_of(heard, [](const HeardVoice &one) { return !one.print.values.isEmpty(); });
+    }
+
+    const QTemporaryDir folder;
+    QList<qint64> ids;
+    ApplicationController controller{true, std::make_shared<FakePlatformComposition>(platformComposition())};
+};
+
+} // namespace
+
+class MeetingVoicesTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init() { SettingsStore().raw().clear(); }
+
+    // Close enough and closer than anyone else is sure; less is a question,
+    // and a stranger nobody. Another model's prints say nothing.
+    void aVoiceIsMatchedToWhoeverIsClosest()
+    {
+        const QMap<QString, QList<VoicePrint>> known{{kTomas, {at(0), at(20)}}, {kPriya, {at(150), at(215, QStringLiteral("b"))}}};
+        const auto sure = matchVoice(at(40), known);
+        QVERIFY(sure && sure->sure);
+        QCOMPARE(sure->name, kTomas);
+        const auto likely = matchVoice(at(67), known);
+        QVERIFY(likely && !likely->sure);
+        QCOMPARE(likely->name, kTomas);
+        QVERIFY(!matchVoice(at(85), known));
+        QVERIFY(!matchVoice(at(215), known));
+        QVERIFY(!matchVoice(at(10, QStringLiteral("b")), known));
+        const auto between = matchVoice(at(45), {{kTomas, {at(0)}}, {kPriya, {at(92)}}});
+        QVERIFY(between && !between->sure);
+    }
+
+    // The file is of no use without its key, which the keyring has, and goes
+    // with the last person in it.
+    void theFileIsEncrypted()
+    {
+        FakeKeyring keyring;
+        SettingsStore settings;
+        const QTemporaryDir folder;
+        const QString path = folder.filePath(QStringLiteral("data/voices"));
+        {
+            VoiceStore store(path, settings.secrets());
+            QVERIFY(store.edit(rememberTomas));
+        }
+        QTRY_VERIFY(!keyring.entries.value(QStringLiteral("voices-key")).isEmpty());
+        QVERIFY(!bytesIn(path).isEmpty() && !bytesIn(path).contains("Tomas"));
+#ifndef Q_OS_WIN
+        QVERIFY(!(QFile::permissions(path) & (QFile::ReadGroup | QFile::ReadOther)));
+#endif
+
+        // Read again by the next Speecher, once the keyring answers.
+        SettingsStore next;
+        keyring.hold = true;
+        VoiceStore store(path, next.secrets());
+        QSignalSpy changed(&store, &VoiceStore::changed);
+        QVERIFY(!store.open());
+        QVERIFY(!store.edit([](VoiceMemory &memory) { memory = {}; }));
+        QTRY_VERIFY(keyring.requests > 1);
+        keyring.release();
+        QTRY_COMPARE(changed.count(), 1);
+        VoiceMemory expected;
+        rememberTomas(expected);
+        QCOMPARE(store.memory(), expected);
+
+        // Another key opens nothing.
+        next.secrets()->saveSecret(SecretStore::Secret::VoicesKey, QString::fromLatin1(QByteArray(32, 'k').toBase64()));
+        VoiceStore locked(path, next.secrets());
+        QTest::ignoreMessage(QtWarningMsg, "the voices remembered can't be decrypted, so Speecher starts over");
+        QVERIFY(locked.open());
+        QCOMPARE(locked.memory(), VoiceMemory{});
+
+        QVERIFY(store.edit([](VoiceMemory &memory) { memory = {}; }));
+        QVERIFY(!QFile::exists(path));
+    }
+
+    // Whoever the person names is known in the next meeting: named where it is
+    // sure, asked about where it isn't, and nobody else is remembered.
+    void aNamedPersonIsKnownInTheNextMeeting()
+    {
+        Meetings meetings;
+        const qint64 first = meetings.add({{kSpeaker1, 2000}, {kSpeaker2, 14000}});
+        QVERIFY(meetings.voices().nameSpeaker(first, kSpeaker1, kTomas, true));
+        QVERIFY(meetings.voices().nameSpeaker(first, kSpeaker2, kPriya, false));
+        QTRY_VERIFY(meetings.knows(kTomas));
+        QCOMPARE(meetings.voices().memory().people.keys(), QStringList{kTomas});
+
+        const qint64 second = meetings.add({{kSpeaker1, 14000}, {kSpeaker2, 3000}, {QStringLiteral("Speaker 3"), 9000}});
+        // The microphone's owner, whose voice their own side has.
+        const QString me = QStringLiteral("me");
+        QVERIFY(meetings.voices().nameSpeaker(second, QStringLiteral("Speaker 3"), me, true));
+        meetings.listen(second);
+        QCOMPARE(meetings.voices().memory().people.keys(), QStringList{kTomas});
+        QCOMPARE(meetings.speakers(second), QStringList({kSpeaker1, kTomas, me}));
+        // Only recognized, so it teaches nothing.
+        QVERIFY(meetings.voices().memory().people.value(kTomas).last().print.values.isEmpty());
+
+        const qint64 third = meetings.add({{kSpeaker1, 7600}});
+        meetings.listen(third);
+        QCOMPARE(meetings.speakers(third), QStringList{kSpeaker1});
+        QCOMPARE(meetings.voices().memory().guesses, (QList<VoiceGuess>{{third, kSpeaker1, kTomas, false}}));
+        // A no holds when it is listened to again; a yes teaches.
+        meetings.voices().decline(third, kSpeaker1);
+        meetings.voices().linesChanged(third);
+        meetings.listen(third);
+        QCOMPARE(meetings.voices().memory().guesses, (QList<VoiceGuess>{{third, kSpeaker1, kTomas, true}}));
+        QVERIFY(meetings.voices().nameSpeaker(third, kSpeaker1, kTomas, true));
+        QTRY_VERIFY(!meetings.voices().memory().people.value(kTomas).last().print.values.isEmpty());
+
+        // Forgotten, and not learned again from what they said before.
+        meetings.voices().forget(kTomas);
+        meetings.voices().linesChanged(second);
+        meetings.listen(second);
+        QVERIFY(meetings.voices().memory().people.isEmpty());
+    }
+
+    // A name taken back takes back what it taught, and one given wrongly by
+    // Speecher isn't given again.
+    void aCorrectedNameIsLearnedAgain()
+    {
+        Meetings meetings;
+        const qint64 first = meetings.add({{kSpeaker1, 2000}});
+        QVERIFY(meetings.voices().nameSpeaker(first, kSpeaker1, kTomas, true));
+        QTRY_VERIFY(meetings.knows(kTomas));
+        const qint64 second = meetings.add({{kSpeaker1, 2000}});
+        meetings.listen(second);
+        QCOMPARE(meetings.speakers(second), QStringList{kTomas});
+        QVERIFY(meetings.voices().nameSpeaker(second, kTomas, kSpeaker1, true));
+        meetings.listen(second);
+        QCOMPARE(meetings.speakers(second), QStringList{kSpeaker1});
+
+        QVERIFY(meetings.voices().nameSpeaker(first, kTomas, kPriya, true));
+        QTRY_VERIFY(meetings.knows(kPriya));
+        QCOMPARE(meetings.voices().memory().people.keys(), QStringList{kPriya});
+    }
+
+    // Audio the person doesn't keep teaches the voice before it goes.
+    void aVoiceIsLearnedBeforeItsAudioGoes()
+    {
+        Meetings meetings;
+        meetings.controller.settings()->edit([](AppSettings &draft) { draft.recording.secondPass = false; return true; });
+        const qint64 known = meetings.add({{kSpeaker1, 14000}});
+        QVERIFY(meetings.voices().nameSpeaker(known, kSpeaker1, kPriya, true));
+        QTRY_VERIFY(meetings.knows(kPriya));
+        const qint64 id = meetings.add({{kSpeaker1, 14000}});
+        HistoryStore &history = *meetings.controller.history();
+        const QString audio = history.audioFile(*history.entry(id));
+        QVERIFY(history.setSecondPass(id, {.state = HistorySecondPass::State::Waiting, .deletesAudio = true}));
+        QTRY_COMPARE(history.entry(id)->audioPath, QString());
+        QVERIFY(!QFile::exists(audio));
+        QCOMPARE(meetings.speakers(id), QStringList{kPriya});
+    }
+
+    // Turned off, it neither learns nor recognizes, and forgets nobody.
+    void turnedOffItListensToNobody()
+    {
+        Meetings meetings;
+        const qint64 first = meetings.add({{kSpeaker1, 2000}});
+        QVERIFY(meetings.voices().nameSpeaker(first, kSpeaker1, kTomas, true));
+        QTRY_VERIFY(meetings.knows(kTomas));
+        meetings.controller.settings()->edit([](AppSettings &draft) { draft.recording.rememberVoices = false; return true; });
+        const qint64 second = meetings.add({{kSpeaker1, 2000}, {kSpeaker2, 14000}});
+        QVERIFY(meetings.voices().nameSpeaker(second, kSpeaker2, kPriya, true));
+        meetings.listen(second);
+        QCOMPARE(meetings.speakers(second), QStringList({kSpeaker1, kPriya}));
+        QCOMPARE(meetings.voices().memory().people.keys(), QStringList{kTomas});
+    }
+};
+
+SPEECHER_TEST_SUITE(meeting_voices, MeetingVoicesTests)
+
+#include "test_meeting_voices.moc"

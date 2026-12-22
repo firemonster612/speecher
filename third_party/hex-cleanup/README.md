@@ -1,4 +1,4 @@
-# Hex cleanup tagger
+# Hex cleanup tagger and voices
 
 Vendored from [Hex](https://github.com/anomalyco/hex), commit
 `96a7298b5739e6c8a2c1f38ee235d333c00f0aba`, under the MIT license.
@@ -9,6 +9,10 @@ uses the schema-3 ONNX export on every desktop platform. The desktop app,
 CLI, Core ML bridge and schema-2 model loading were dropped. Schema-2
 decoder tests remain. Speecher adds a C interface, ZIP installer, and
 decode switches for keeping words and leaving numbers as spoken.
+
+`src/speakers/` runs 3D-Speaker's CAM++ voice embeddings, from Hex's
+`src/meeting/speakers/` at commit `d36b0d6`, under the same license. Its
+diarization was left out: Speecher tells speakers apart with another model.
 
 To update, copy the corresponding upstream modules at the new revision,
 reapply the changes described above, and update the pins and Cargo.lock.

@@ -273,7 +273,7 @@ QList<const LocalModel *> downloadableModels()
     for (const LocalModel &model : localModelCatalog()) {
         models.append(&model);
     }
-    models.append(&diarizationModel());
+    models += speakerModels();
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
     models.append(&quickCleanupModel());
 #endif
@@ -384,7 +384,10 @@ void QuickModels::refresh()
     QVariantList catalog;
     QString inUse;
     QStringList speedTests;
-    double folderBytes = double(local.models().downloadedBytes(diarizationModel()));
+    double folderBytes = 0;
+    for (const LocalModel *model : speecher::speakerModels()) {
+        folderBytes += double(local.models().downloadedBytes(*model));
+    }
     for (const LocalModel &model : localModelCatalog()) {
         catalog.append(catalogEntry(model, local, settings));
         if (local.modelState(model, settings.speech).inUse) {
@@ -466,14 +469,15 @@ void QuickModels::refreshDownloads()
     }
 }
 
-QVariantMap QuickModels::speakerModel() const
+QVariantList QuickModels::speakerModels() const
 {
+    QVariantList models;
 #ifdef SPEECHER_WITH_LOCAL_SPEECH
-    const LocalModel &model = diarizationModel();
-    return {{QStringLiteral("id"), model.id}, {QStringLiteral("sizeBytes"), double(model.sizeBytes)}};
-#else
-    return {};
+    for (const LocalModel *model : speecher::speakerModels()) {
+        models.append(QVariantMap{{QStringLiteral("id"), model->id}, {QStringLiteral("sizeBytes"), double(model->sizeBytes)}});
+    }
 #endif
+    return models;
 }
 
 QVariantList QuickModels::openAiModels() const
@@ -538,7 +542,7 @@ void QuickModels::download(const QString &id)
         return;
     }
 #endif
-    if (const LocalModel *model = id == diarizationModel().id ? &diarizationModel() : findLocalModel(id)) {
+    if (const LocalModel *model = findDownload(id)) {
         m_controller->localSetup()->download(*model);
     }
 }

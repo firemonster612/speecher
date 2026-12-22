@@ -1,5 +1,6 @@
 #include "app/SecondPasses.h"
 
+#include "app/MeetingVoices.h"
 #include "core/SettingsStore.h"
 #include "core/history/HistoryStore.h"
 #include "dictation/DictationPlan.h"
@@ -17,7 +18,8 @@ namespace speecher {
 
 // A pass is let go from inside its own signals.
 SecondPasses::SecondPasses(HistoryStore &history, SettingsStore &settings, ProviderRegistry &providers,
-                           LocalModelStore &localModels, DictationSession &dictation, RecordingSession &recording, QObject *parent)
+                           LocalModelStore &localModels, DictationSession &dictation, RecordingSession &recording,
+                           MeetingVoices &voices, QObject *parent)
     : QObject(parent)
     , m_history(history)
     , m_settings(settings)
@@ -25,6 +27,7 @@ SecondPasses::SecondPasses(HistoryStore &history, SettingsStore &settings, Provi
     , m_localModels(localModels)
     , m_dictation(dictation)
     , m_recording(recording)
+    , m_voices(voices)
     , m_pass(nullptr, [](SecondPass *pass) {
         pass->disconnect();
         pass->deleteLater();
@@ -63,21 +66,32 @@ void SecondPasses::followHistory()
         emit progressChanged();
     }
     if (const std::optional<HistoryEntry> next = m_history.entry(m_history.waitingSecondPass())) {
-        run(*next);
+        m_current = next->id;
+        m_asked = next->secondPass;
+        listenThen([this] { run(); });
     }
 }
 
-void SecondPasses::run(const HistoryEntry &entry)
+void SecondPasses::listenThen(std::function<void()> next)
 {
+    m_voices.listen(m_current, this, [this, id = m_current, asked = m_asked, next = std::move(next)] {
+        if (m_current == id && m_asked == asked) {
+            next();
+        }
+    });
+}
+
+void SecondPasses::run()
+{
+    const HistoryEntry entry = m_history.entry(m_current).value_or(HistoryEntry{});
     const AppSettings plan = planSecondPass(m_settings.dictationSnapshot(), entry.secondPass.onThisComputer);
     if (plan.speech.services.order.value(0) == providerKey(ProviderId::Local)) {
         const LocalModel *model = findLocalModel(localModelId(plan.speech));
         if (model && !m_localModels.isDownloaded(*model)) {
+            m_current = 0;
             return;
         }
     }
-    m_current = entry.id;
-    m_asked = entry.secondPass;
     if (plan.speech.services.order.isEmpty() || entry.audioPath.isEmpty()) {
         end({});
         return;
@@ -98,7 +112,9 @@ void SecondPasses::run(const HistoryEntry &entry)
         if (!nothingHeard && !m_history.replaceRecording(m_current, secondPassLines(live, heard))) {
             qInfo() << "second pass left a transcript that was changed as it is";
         }
-        end({});
+        // It may tell more people apart than the call did.
+        m_voices.linesChanged(m_current);
+        listenThen([this] { end({}); });
     });
     giveWay();
     m_pass->start();
@@ -116,7 +132,8 @@ void SecondPasses::end(const HistorySecondPass &left)
 
 void SecondPasses::giveWay()
 {
-    if (m_pass) {
+    // Not one that is done, whose voices are listened to.
+    if (m_pass && m_pass->progress() < 1) {
         const DictationState state = m_dictation.state();
         m_pass->setWaiting((state != DictationState::Idle && state != DictationState::Error)
                            || m_recording.phase() != RecordingSession::Phase::Off);

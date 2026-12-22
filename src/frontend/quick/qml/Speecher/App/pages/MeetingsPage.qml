@@ -244,6 +244,28 @@ Page {
                 }
             }
 
+            Section {
+                visible: Voices.available
+                title: Schema.row("recordingVoices").section
+                SchemaRow { rowId: "recordingVoices" }
+                // Still here while it is off, to be forgotten.
+                RowList {
+                    id: people
+                    values: Voices.people
+                    keyOf: person => person.name
+                    delegate: SettingRow {
+                        id: person
+                        required property string key
+                        readonly property var of: people.entry(key) || ({ name: key, at: new Date() })
+                        objectName: "voiceOf_" + key
+                        first: false
+                        title: of.name
+                        help: T.lastHeard(of, H.dayHeading(Qt.formatDate(of.at, "yyyy-MM-dd"), Insights.today))
+                        Button { objectName: "forgetVoice"; text: page.t.forget; size: "small"; onClicked: Voices.forget(person.key) }
+                    }
+                }
+            }
+
             SaveTranscripts {
                 caption: page.nextRecording
                 folder: Recording.plan.folder

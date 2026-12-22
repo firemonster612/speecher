@@ -83,6 +83,14 @@ qint64 HistoryKeeper::recordingHistoryId() const
     return m_recordingEntry;
 }
 
+bool HistoryKeeper::renameSpeaker(qint64 id, const QString &from, const QString &to)
+{
+    if (id == m_recordingEntry) {
+        m_recording.renameSpeaker(from, to);
+    }
+    return m_history.renameSpeaker(id, from, to);
+}
+
 void HistoryKeeper::keepRecordings()
 {
     if (!m_seeded) {

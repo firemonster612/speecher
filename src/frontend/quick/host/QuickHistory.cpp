@@ -1,6 +1,7 @@
 #include "frontend/quick/host/QuickHistory.h"
 
 #include "app/ApplicationController.h"
+#include "app/MeetingVoices.h"
 #include "app/SecondPasses.h"
 #include "core/InsightsSummary.h"
 #include "core/SettingsStore.h"
@@ -476,23 +477,19 @@ void QuickHistory::goOverAgain(qint64 id, bool onThisComputer)
     }
 }
 
-bool QuickHistory::renameSpeaker(qint64 id, const QString &from, const QString &name)
+bool QuickHistory::renameSpeaker(qint64 id, const QString &from, const QString &name, bool remember)
 {
     const QString to = speakerNameFit(name);
-    if (to.isEmpty() || to == from) {
-        return true;
-    }
-    if (id == m_controller->recordingHistoryId()) {
-        m_controller->recording()->renameSpeaker(from, to);
-    }
-    return m_controller->history()->renameSpeaker(id, from, to);
+    return to.isEmpty() || to == from || m_controller->voices()->nameSpeaker(id, from, to, remember);
 }
 
 bool QuickHistory::giveLine(qint64 id, const QVariantMap &line, const QString &name)
 {
     const HistoryLine said{line.value(QStringLiteral("atMs")).toLongLong(), line.value(QStringLiteral("speaker")).toString(),
                            line.value(QStringLiteral("text")).toString()};
-    return m_controller->history()->renameSpeaker(id, said.speaker, name, said);
+    const bool given = m_controller->history()->renameSpeaker(id, said.speaker, name, said);
+    m_controller->voices()->linesChanged(id);
+    return given;
 }
 
 QStringList QuickHistory::namesSaid(qint64 id) const

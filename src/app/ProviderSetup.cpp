@@ -24,6 +24,7 @@
 #include "providers/ProviderRegistry.h"
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
 #include "providers/LocalModelStore.h"
+#include "providers/LocalVoicePrinter.h"
 #include "providers/QuickCleanupEngine.h"
 #endif
 
@@ -101,6 +102,17 @@ void registerProviders(ProviderRegistry &registry, SecretStore *secrets, [[maybe
             }
             return new QuickCleanupRefiner(worker, parent);
         });
+    registry.registerVoicePrinter([localModels, shared = std::weak_ptr<LocalVoicePrinter::Model>()](
+                                      QObject *parent) mutable -> VoicePrinter * {
+        if (!localModels || !localModels->isDownloaded(voiceModel())) {
+            return nullptr;
+        }
+        auto model = shared.lock();
+        if (!model) {
+            shared = model = LocalVoicePrinter::openModel(localModels->modelPath(voiceModel()));
+        }
+        return new LocalVoicePrinter(std::move(model), parent);
+    });
 #endif
     const ProviderDescriptor localRunner{providerKey(ProviderId::Local), QStringLiteral("This computer")};
     registry.registerRefinementProvider(localRunner, [label = localRunner.label](QObject *parent) {

@@ -7,13 +7,15 @@ import Speecher.Wording
 import "../meetings/MeetingWords.js" as M
 
 // Who is this? A name for someone in a meeting, typed, or picked where they are
-// someone who already has lines, which makes the two one.
+// someone who already has lines, which makes the two one. Someone who sounds
+// like a person Speecher knows is asked about first.
 MenuPopup {
     id: popover
     objectName: "speakerPopover"
 
     property real entryId: 0
     property string speaker
+    readonly property string guess: Voices.guesses[entryId]?.[speaker] ?? ""
     // Everyone else in the meeting.
     property var others: []
     // Names said in the meeting, for someone without one.
@@ -28,11 +30,12 @@ MenuPopup {
         said = M.unnamed(who) ? History.namesSaid(entryId) : []
         others = everyone.filter((name, i) => name !== who && everyone.indexOf(name) === i)
         field.text = M.unnamed(who) ? "" : who
+        remember.checked = Voices.on
         open()
     }
     function give(name) {
         close()
-        if (!History.renameSpeaker(entryId, speaker, name)) Toaster.show(M.text.notNamed)
+        if (!History.renameSpeaker(entryId, speaker, name, remember.checked)) Toaster.show(M.text.notNamed)
     }
     function giveLine(name) {
         close()
@@ -73,10 +76,16 @@ MenuPopup {
         spacing: Theme.space3
         Txt {
             width: parent.width
-            text: M.whoIs(popover.speaker)
+            text: popover.guess ? M.isThis(popover.guess) : M.whoIs(popover.speaker)
             variant: "label"
             strong: true
             wrapMode: Text.Wrap
+        }
+        Row {
+            visible: popover.guess.length > 0
+            spacing: Theme.space2
+            Button { objectName: "guessYes"; text: M.text.yes; variant: "primary"; onClicked: popover.give(popover.guess) }
+            Button { objectName: "guessNo"; text: M.text.no; onClicked: Voices.decline(popover.entryId, popover.speaker) }
         }
         Row {
             width: parent.width
@@ -93,11 +102,12 @@ MenuPopup {
                 id: save
                 objectName: "speakerSave"
                 text: Words.save
-                variant: "primary"
+                variant: popover.guess ? "secondary" : "primary"
                 enabled: field.text.trim().length > 0
                 onClicked: popover.give(field.text)
             }
         }
+        CheckBox { id: remember; objectName: "rememberVoice"; visible: Voices.on; text: M.text.rememberVoice }
         Names { objectName: "namesSaid"; title: M.text.namesSaid; names: popover.said; onPicked: name => popover.give(name) }
         Names { title: M.text.samePerson; names: popover.others; onPicked: name => popover.give(name) }
         Names {

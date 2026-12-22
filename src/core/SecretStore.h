@@ -35,6 +35,8 @@ public:
         CliproxyApiKey,
         SpeechEndpointKey,
         RefinementEndpointKey,
+        // What the voices remembered from meetings are encrypted with.
+        VoicesKey,
         // Every cloud speech service's key in one JSON object by service id
         // (parseCloudSpeechKeys), changed one service at a time through
         // saveCloudSpeechKey.
@@ -145,6 +147,9 @@ public:
     QString readFailure(Secret secret) const;
 
 signals:
+    // The keyring answered a read on the main thread, or refused it: ask
+    // isSecretKnown.
+    void readFinished(SecretStore::Secret secret);
     // The newest save or clear of the secret, number request (saveSecret),
     // settled: storage holds it, or refused it for error's reason. cleared
     // says it was a clear. A request a newer one replaced, while it waited

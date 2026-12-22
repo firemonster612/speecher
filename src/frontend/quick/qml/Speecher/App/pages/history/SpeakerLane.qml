@@ -12,6 +12,7 @@ Item {
 
     property int number
     property string speaker
+    property alias guess: name.guess
     property bool talking: false
     property var turns: []
     property real fromMs: 0

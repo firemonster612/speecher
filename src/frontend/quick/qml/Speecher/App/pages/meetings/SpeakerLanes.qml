@@ -41,6 +41,7 @@ Column {
             width: lanes.width
             number: index
             speaker: of.speaker
+            guess: Voices.guesses[Recording.lastEntry]?.[speaker] ?? ""
             talking: of.talking
             turns: of.turns
             share: of.share

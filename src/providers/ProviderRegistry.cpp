@@ -54,6 +54,21 @@ SpeakerTracker *ProviderRegistry::createSpeakerTracker(const LocalRunsOn &runsOn
     return m_speakerTracker ? m_speakerTracker(runsOn, mode, parent) : nullptr;
 }
 
+void ProviderRegistry::registerVoicePrinter(VoicePrinterFactory factory)
+{
+    m_voicePrinter = std::move(factory);
+}
+
+bool ProviderRegistry::printsVoices() const
+{
+    return bool(m_voicePrinter);
+}
+
+VoicePrinter *ProviderRegistry::createVoicePrinter(QObject *parent) const
+{
+    return m_voicePrinter ? m_voicePrinter(parent) : nullptr;
+}
+
 QList<ProviderDescriptor> ProviderRegistry::speechProviders() const
 {
     QList<ProviderDescriptor> providers;

@@ -18,6 +18,7 @@ set(SPEECHER_WORKFLOW_SOURCES
   src/providers/SpeechChain.cpp
   src/providers/SpeakerTracker.h
   src/providers/SpeechStream.cpp
+  src/providers/VoicePrinter.h
 )
 
 set(SPEECHER_WORKFLOW_HEADERS

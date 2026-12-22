@@ -53,6 +53,7 @@ Item {
     // whoever was written last.
     property var _lines: Recording.lines.slice(-3)
     readonly property var _last: _lines[_lines.length - 1]
+    function nameOf(speaker) { return Words.speaker(speaker, Voices.guesses[Recording.lastEntry]?.[speaker]) }
     readonly property string who: (Recording.speakers.find(s => s.talking) || _last || {}).speaker || ""
     Connections {
         target: Recording
@@ -156,7 +157,7 @@ Item {
                         Txt {
                             id: speaker
                             width: 84
-                            text: Words.speaker(line.said.speaker)
+                            text: pill.nameOf(line.said.speaker)
                             variant: "small"
                             tone: "secondary"
                             elide: Text.ElideRight
@@ -233,7 +234,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.min(implicitWidth, parent.width / 2)
                     text: pill.attention ? pill.t.callAudioStopped : Recording.paused ? pill.t.paused
-                        : pill.who ? Words.speaker(pill.who) : pill.t.listening
+                        : pill.who ? pill.nameOf(pill.who) : pill.t.listening
                     variant: "small"
                     strong: !!pill.who && !Recording.paused && !pill.attention
                     tone: strong ? "primary" : "secondary"

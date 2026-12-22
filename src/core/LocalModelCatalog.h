@@ -73,6 +73,13 @@ const LocalModel *findLocalModel(const QString &id);
 // The model that tells a recording's speakers apart. It writes no text, so it
 // is in no list of speech models and findLocalModel() doesn't know it.
 const LocalModel &diarizationModel();
+// The model that tells voices apart from one recording to the next.
+const LocalModel &voiceModel();
+// What this Speecher downloads to know who speaks in a recording: the first,
+// and the second where it is built in.
+const QList<const LocalModel *> &speakerModels();
+// Either kind by its id.
+const LocalModel *findDownload(const QString &id);
 
 // What the Hardware Tier needs to know about a machine. Memory is in bytes.
 struct HardwareProfile {

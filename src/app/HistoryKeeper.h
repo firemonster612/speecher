@@ -44,6 +44,9 @@ public:
 
     // The running or last recording's History Entry, 0 for none.
     qint64 recordingHistoryId() const;
+    // Gives a Recording's lines by from, running or finished, to to, who may
+    // have lines already. False when its file refused it.
+    bool renameSpeaker(qint64 id, const QString &from, const QString &to);
     // What Paste Again pastes: History's newest dictation while it keeps
     // text, unless one this run is newer; while it doesn't, the last one
     // this run. Never one into a password field. Empty when there's none.

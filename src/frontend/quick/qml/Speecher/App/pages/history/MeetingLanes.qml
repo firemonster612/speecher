@@ -46,6 +46,7 @@ Reveal {
             width: lanes.width
             number: index
             speaker: of.speaker
+            guess: Voices.guesses[lanes.entry.id]?.[speaker] ?? ""
             turns: of.turns
             toMs: lanes.entry.durationMs || 1
             share: of.ms / Math.max(1, lanes.spokenMs)

@@ -1,5 +1,5 @@
 //! UTF-8 C interface. Rust errors and panics become C error results.
-use crate::{dictation::cleanup::v2::Model, install};
+use crate::{dictation::cleanup::v2::Model, install, speakers::CampPlus};
 use std::{
     ffi::{CStr, CString, c_char, c_int, c_uint},
     panic::{AssertUnwindSafe, catch_unwind},
@@ -28,7 +28,7 @@ fn ffi<T>(error: *mut *mut c_char, failure: T, operation: impl FnOnce() -> Resul
     let message = match catch_unwind(AssertUnwindSafe(operation)) {
         Ok(Ok(value)) => return value,
         Ok(Err(message)) => message,
-        Err(_) => "Quick cleanup panicked".into(),
+        Err(_) => "The model panicked".into(),
     };
     if !error.is_null() {
         // A filesystem diagnostic can contain NULs from an invalid input.
@@ -120,6 +120,53 @@ pub unsafe extern "C" fn hex_cleanup_free(model: *mut HexCleanup) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
         if !model.is_null() {
             drop(unsafe { Box::from_raw(model) });
+        }
+    }));
+}
+
+pub struct HexVoices(CampPlus);
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hex_voices_load(
+    model_file: *const c_char,
+    error: *mut *mut c_char,
+) -> *mut HexVoices {
+    ffi(error, ptr::null_mut(), || {
+        let file = unsafe { utf8(model_file, "model file") }?;
+        let model = CampPlus::from_path(Path::new(file))?;
+        Ok(Box::into_raw(Box::new(HexVoices(model))))
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hex_voices_size(voices: *const HexVoices) -> usize {
+    unsafe { voices.as_ref() }.map_or(0, |voices| voices.0.dim())
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hex_voices_embed(
+    voices: *const HexVoices,
+    samples: *const f32,
+    count: usize,
+    out: *mut f32,
+) -> c_int {
+    ffi(ptr::null_mut(), 1, || {
+        let voices = unsafe { voices.as_ref() }.ok_or("voices handle is null")?;
+        if samples.is_null() || out.is_null() {
+            return Err("samples or output is null".into());
+        }
+        let samples = unsafe { std::slice::from_raw_parts(samples, count) };
+        let voice = voices.0.embed(samples).ok_or("too little speech")?;
+        unsafe { ptr::copy_nonoverlapping(voice.as_ptr(), out, voice.len()) };
+        Ok(0)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hex_voices_free(voices: *mut HexVoices) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if !voices.is_null() {
+            drop(unsafe { Box::from_raw(voices) });
         }
     }));
 }

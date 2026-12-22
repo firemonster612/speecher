@@ -148,6 +148,7 @@ inline const QString SpeechEndpointApiKey = QStringLiteral("endpoint/speech/apiK
 inline const QString RefinementEndpointApiKey = QStringLiteral("endpoint/refinement/apiKey");
 // Every cloud speech service's key, as one JSON object by service id.
 inline const QString CloudSpeechKeys = QStringLiteral("cloud/speech/apiKeys");
+inline const QString VoicesKey = QStringLiteral("recording/voicesKey");
 // The keyring entries SecretStore has written besides the OpenAI key.
 inline const QString SecretsInKeyring = QStringLiteral("secrets/inKeyring");
 inline const QString SpeechEndpointBaseUrl = QStringLiteral("endpoint/speech/baseUrl");
@@ -197,7 +198,7 @@ inline const QString UpdatesPendingWhatsNewVersion = QStringLiteral("updates/pen
 // is one, the Writing Profile's id (empty: Other apps'), the
 // folder (empty: the default), format ("md" or "txt"), whether the audio is
 // kept, minutes of silence before it stops (0: never), the popup's pill,
-// whether calls are noticed, each call app's choice as JSON { app: "ask",
+// whether voices are remembered, whether calls are noticed, each call app's choice as JSON { app: "ask",
 // "record" or "ignore" } (left out: "ask"), and what a call's end does to its
 // recording ("stop", "ask" or "keep").
 inline const QString RecordingSources = QStringLiteral("recording/sources");
@@ -210,6 +211,7 @@ inline const QString RecordingFormat = QStringLiteral("recording/format");
 inline const QString RecordingKeepAudio = QStringLiteral("recording/keepAudio");
 inline const QString RecordingAutoStopMinutes = QStringLiteral("recording/autoStopMinutes");
 inline const QString RecordingShowPill = QStringLiteral("recording/showPill");
+inline const QString RecordingRememberVoices = QStringLiteral("recording/rememberVoices");
 inline const QString RecordingDetectCalls = QStringLiteral("recording/detectCalls");
 inline const QString RecordingCallApps = QStringLiteral("recording/callApps");
 inline const QString RecordingCallEnd = QStringLiteral("recording/callEnd");

@@ -554,6 +554,8 @@ struct RecordingSettings {
     int autoStopMinutes = 30;
     // The popup's recording pill while a recording runs.
     bool showPill = true;
+    // Know the people the person named by their voices in later recordings.
+    bool rememberVoices = true;
     // Notice when a call app takes the microphone.
     bool detectCalls = true;
     // By callApps() id; an app left out is Ask.

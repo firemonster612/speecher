@@ -10,6 +10,7 @@
 #include "frontend/quick/host/QuickModels.h"
 #include "frontend/quick/host/QuickHistory.h"
 #include "frontend/quick/host/QuickInsights.h"
+#include "frontend/quick/host/QuickVoices.h"
 #include "frontend/quick/host/QuickLibrary.h"
 #include "frontend/quick/host/QuickNavigation.h"
 #include "frontend/quick/host/QuickPhone.h"
@@ -95,6 +96,7 @@ private:
     QuickInsights m_insights;
     QuickHistory m_history;
     QuickRecording m_recording;
+    QuickVoices m_voices;
     QuickAccounts m_accounts;
     QuickLibrary::ControllerScope m_library;
     QuickApps m_apps;

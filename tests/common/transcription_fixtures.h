@@ -207,4 +207,26 @@ protected:
     QString m_refinedLanguage;
 };
 
+// Both sides of a call as its audio file has them: speech at level for each
+// stretch, in milliseconds, and silence between.
+struct Said {
+    int side;
+    int startMs;
+    int endMs;
+    qint16 level = 8000;
+};
+inline void writeCall(const QString &path, int ms, const QList<Said> &said)
+{
+    QByteArray frames(qsizetype(ms) * 16 * 4, '\0');
+    auto *samples = reinterpret_cast<qint16 *>(frames.data());
+    for (const Said &part : said) {
+        for (qsizetype frame = part.startMs * 16; frame < part.endMs * 16; ++frame) {
+            samples[frame * 2 + part.side] = part.level;
+        }
+    }
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(wavBytes(frames, 16000, 2));
+}
+
 } // namespace speecher::test

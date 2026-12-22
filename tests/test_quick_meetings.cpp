@@ -1,6 +1,7 @@
 #include "common/fake_platform.h"
 #include "common/test_quick_steps.h"
 #include "common/test_suites.h"
+#include "common/transcription_fixtures.h"
 
 #include "app/ApplicationController.h"
 #include "app/TrayIcon.h"
@@ -339,6 +340,90 @@ private slots:
         QCOMPARE(said(), QStringList({tomas, me, tomas, second}));
         pick(named(reader, "lineSpeaker").at(2), "lineSaidBy", second);
         QCOMPARE(said(), QStringList({tomas, me, second, second}));
+    }
+
+    // Someone who sounds like a person Speecher knows is a question, in the
+    // lanes and at their name, until it is answered; whoever is known is listed
+    // in the settings, to be forgotten.
+    void someoneWhoSoundsKnownIsAskedAbout()
+    {
+        FakeCall call(true);
+        ApplicationController &controller = call.controller;
+        controller.providerRegistry()->registerVoicePrinter([](QObject *parent) { return new test::FakeVoicePrinter(parent); });
+        const QTemporaryDir folder;
+        HistoryStore &history = *controller.history();
+        HistoryEntry earlier;
+        earlier.kind = HistoryKind::Recording;
+        earlier.kept = HistoryKeep::Text;
+        earlier.startedAt = QDateTime::currentDateTime();
+        earlier.title = QStringLiteral("Weekly sync");
+        const qint64 before = history.add(earlier);
+        history.appendLine(before, {7000, QStringLiteral("Speaker 1"), QStringLiteral("Hello."), 0, 6500});
+        test::writeCall(folder.filePath(QStringLiteral("call.wav")), 7000, {{1, 0, 7000, 2800}});
+        QVERIFY(history.finishRecording(before, QDateTime::currentDateTime(), 7000, {}, folder.filePath(QStringLiteral("call.wav"))));
+
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"))
+            ->go(QStringLiteral("meetings"));
+        auto *names = qmlEngine(main)->singletonInstance<QuickHistory *>(QStringLiteral("Speecher.Backend"), QStringLiteral("History"));
+        auto *voices = qmlEngine(main)->singletonInstance<QuickVoices *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Voices"));
+        QVERIFY(names->renameSpeaker(before, QStringLiteral("Speaker 1"), QStringLiteral("Tomas"), true));
+        QTRY_VERIFY(voices->people().value(0).toMap().value(QStringLiteral("learned")).toBool());
+
+        // 82 degrees, 54 from Tomas.
+        std::optional<QString> outcome;
+        controller.recording()->start({}, [&outcome](const QString &error) { outcome = error; });
+        QTRY_COMPARE(outcome, std::optional(QString()));
+        QTRY_VERIFY(call.tracker && call.audio);
+        for (int chunk = 0; chunk < 55; ++chunk) {
+            call.audio->pushAudio(QByteArray(3200, '\x20'));
+        }
+        call.tracker->settle({{0, 5500, 1, true}});
+        call.audio->pushAudio(QByteArray(32000, '\0'));
+        call.tracker->settle({{0, 5500, 1}});
+        QQuickItem *lanes = nullptr;
+        QTRY_VERIFY((lanes = findItem(main->contentItem(), QStringLiteral("speakerLanes"))));
+        const auto asked = [lanes]() -> QQuickItem * {
+            for (QQuickItem *lane : lanes->childItems()) {
+                QQuickItem *name = findItem(lane, QStringLiteral("laneName"));
+                if (name && name->property("speaker") == QStringLiteral("Speaker 1")) {
+                    return name;
+                }
+            }
+            return nullptr;
+        };
+        QTRY_VERIFY(asked() && asked()->property("text") == QStringLiteral("Tomas?"));
+
+        QMetaObject::invokeMethod(asked(), "activated");
+        QObject *popover = lanes->findChild<QObject *>(QStringLiteral("speakerPopover"));
+        QTRY_VERIFY(popover->property("opened").toBool());
+        QQuickItem *content = popover->property("contentItem").value<QQuickItem *>();
+        QQuickItem *yes = findItem(content, QStringLiteral("guessYes"));
+        QVERIFY(yes->isVisible());
+        QMetaObject::invokeMethod(findItem(content, QStringLiteral("guessNo")), "clicked");
+        QVERIFY(!yes->isVisible());
+        QCOMPARE(asked()->property("text"), QStringLiteral("Speaker 1"));
+        findItem(content, QStringLiteral("speakerField"))->setProperty("text", QStringLiteral("Dana"));
+        QVERIFY(findItem(content, QStringLiteral("rememberVoice"))->property("checked").toBool());
+        QMetaObject::invokeMethod(findItem(content, QStringLiteral("speakerSave")), "clicked");
+        QTRY_VERIFY(!popover->property("visible").toBool());
+        QCOMPARE(voices->people().size(), 2);
+        controller.recording()->stop();
+        QTRY_VERIFY(!controller.recording()->isRecording());
+
+        QMetaObject::invokeMethod(findItem(main->contentItem(), QStringLiteral("meetingSettings")), "clicked");
+        QQuickItem *tomas = nullptr;
+        QTRY_VERIFY((tomas = findItem(main->contentItem(), QStringLiteral("voiceOf_Tomas"))) && tomas->isVisible());
+        QCOMPARE(tomas->property("help"), QStringLiteral("Last heard in Weekly sync, today"));
+        QMetaObject::invokeMethod(findItem(tomas, QStringLiteral("forgetVoice")), "clicked");
+        QCOMPARE(voices->people().size(), 1);
+        voices->forget(QStringLiteral("Dana"));
+        history.remove(before);
     }
 
     // Speecher closed during a meeting: the page asks, and going on writes into

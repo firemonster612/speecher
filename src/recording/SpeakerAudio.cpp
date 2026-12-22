@@ -110,6 +110,21 @@ bool SpeakerAudio::spokenBetween(qint64 startMs, qint64 endMs) const
     });
 }
 
+std::optional<int> SpeakerAudio::aloneBetween(qint64 startMs, qint64 endMs) const
+{
+    std::optional<int> alone;
+    for (const SpeakerTurn &turn : m_turns) {
+        if (turn.startMs >= endMs || turn.endMs <= startMs) {
+            continue;
+        }
+        if (alone || turn.startMs > startMs || turn.endMs < endMs) {
+            return std::nullopt;
+        }
+        alone = turn.speaker;
+    }
+    return alone;
+}
+
 std::optional<int> SpeakerAudio::speakerBetween(qint64 startMs, qint64 endMs) const
 {
     const QList<SpokenPart> parts = partsBetween(startMs, std::min(endMs, m_settledMs));

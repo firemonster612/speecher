@@ -439,6 +439,7 @@ RecordingSettings SettingsCodecs::recordingSettings() const
     recording.keepAudio = m_settings.value(SettingsKeys::RecordingKeepAudio, defaults.keepAudio).toBool();
     recording.autoStopMinutes = qMax(0, m_settings.value(SettingsKeys::RecordingAutoStopMinutes, defaults.autoStopMinutes).toInt());
     recording.showPill = m_settings.value(SettingsKeys::RecordingShowPill, defaults.showPill).toBool();
+    recording.rememberVoices = m_settings.value(SettingsKeys::RecordingRememberVoices, defaults.rememberVoices).toBool();
     recording.detectCalls = m_settings.value(SettingsKeys::RecordingDetectCalls, defaults.detectCalls).toBool();
     const QJsonObject choices =
         QJsonDocument::fromJson(m_settings.value(SettingsKeys::RecordingCallApps, QByteArray()).toByteArray()).object();
@@ -464,6 +465,7 @@ void SettingsCodecs::setRecordingSettings(const RecordingSettings &recording)
     m_settings.setValue(SettingsKeys::RecordingKeepAudio, recording.keepAudio);
     m_settings.setValue(SettingsKeys::RecordingAutoStopMinutes, recording.autoStopMinutes);
     m_settings.setValue(SettingsKeys::RecordingShowPill, recording.showPill);
+    m_settings.setValue(SettingsKeys::RecordingRememberVoices, recording.rememberVoices);
     m_settings.setValue(SettingsKeys::RecordingDetectCalls, recording.detectCalls);
     QJsonObject choices;
     for (auto it = recording.callApps.cbegin(); it != recording.callApps.cend(); ++it) {

@@ -6,6 +6,7 @@
 #include "app/GlobalShortcuts.h"
 #include "app/HistoryKeeper.h"
 #include "app/MeetingCalls.h"
+#include "app/MeetingVoices.h"
 #include "app/IpcCommandHandler.h"
 #include "app/LocalSetup.h"
 #include "app/NetworkReachability.h"
@@ -237,8 +238,10 @@ ApplicationController::ApplicationController(bool popupOnly,
         QDate::fromString(qEnvironmentVariable("SPEECHER_INSIGHTS_TODAY"), Qt::ISODate);
     m_historyKeeper = new HistoryKeeper(*m_history, *m_seenApps, *m_settings, *m_session, *m_fileTranscription,
                                         *m_recording, seeded, this);
+    m_voices = new MeetingVoices(*m_history, *m_historyKeeper, *m_settings, *m_providers, *m_recording,
+                                 seeded ? QString() : dataFolder() + QStringLiteral("/voices"), this);
     m_secondPasses = new SecondPasses(*m_history, *m_settings, *m_providers, *m_localModels, *m_session,
-                                      *m_recording, this);
+                                      *m_recording, *m_voices, this);
     connect(m_historyKeeper, &HistoryKeeper::lastRecordChanged, this, &ApplicationController::lastRecordChanged);
     connect(m_session, &DictationSession::stateChanged, this, [this] {
         if (m_session->state() == DictationState::Starting) {

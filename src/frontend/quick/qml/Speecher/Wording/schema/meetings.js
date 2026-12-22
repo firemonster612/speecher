@@ -53,6 +53,10 @@ var rows = [
           { id: "ask", label: "Ask me" },
           { id: "keep", label: "Keep recording" }
       ] },
+    { id: "recordingVoices", page: "meetings", section: "Speakers", kind: "toggle",
+      label: "Remember voices",
+      help: "People you name are recognized in later meetings. Their voices are stored encrypted, only on this computer.",
+      keywords: "voice print fingerprint recognize speaker people names forget biometric" },
     { id: "recordingFolder", page: "meetings", section: "Save transcripts", kind: "custom",
       label: "Folder",
       help: "Each meeting gets its own files, named by its name and when it started.",

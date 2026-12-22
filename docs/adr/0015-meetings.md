@@ -46,8 +46,13 @@ is no setting that sends this to a service.
 
 **Voices are remembered** for people the person named or confirmed, as
 embeddings encrypted on this computer, each with the model that made it. A
-sure match is named; a likely one is a question until it is answered. A
-person can be forgotten, and the whole feature turned off.
+sure match is named; a likely one is a question until it is answered. Only
+what the person said themselves teaches a voice, so a wrong guess can't
+spread. The model is 3D-Speaker's CAM++, on the processor. Measured on 26
+people heard through call codecs and noise, a stranger never came closer
+than 0.52, so 0.60 names someone and 0.48 asks. The key is in the keyring
+with the API keys. A person can be forgotten, and the whole feature turned
+off.
 
 **The files can be read while they are written.** The transcript takes each
 line as it ends. The audio is one stereo file, You on the left and the call

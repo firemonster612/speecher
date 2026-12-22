@@ -14,6 +14,7 @@
 #include "recording/RecordingPresentation.h"
 #include "recording/RecordingStream.h"
 #include "recording/SpeakerAudio.h"
+#include "recording/SpeakerVoices.h"
 
 #include <QDebug>
 
@@ -292,6 +293,11 @@ void RecordingSession::start(const RecordingRequest &request, StartDone done)
     if (m_speakers) {
         connect(m_speakers, &SpeakerAudio::turnsChanged, this, &RecordingSession::speakersChanged);
         shared = m_speakers;
+        VoicePrinter *printer = settings.recording.rememberVoices ? m_providers->createVoicePrinter(this) : nullptr;
+        if (printer) {
+            connect(new SpeakerVoices(m_speakers, printer), &SpeakerVoices::heard, this,
+                    [this](int speaker, const VoicePrint &print) { emit voiceHeard(nameOf(speaker), print); });
+        }
     }
     startStream(m_me, m_microphone, m_room ? shared : m_microphone, streamSettings);
     if (m_systemAudio) {

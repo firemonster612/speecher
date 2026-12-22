@@ -354,6 +354,7 @@ const SettingRow settingRows[] = {
     {"recordingAutoStop", [](const AppSettings &s) { return QVariant(QString::number(s.recording.autoStopMinutes)); },
      [](AppSettings &s, const QVariant &v) { s.recording.autoStopMinutes = qMax(0, v.toInt()); }},
     FIELD_ROW("recordingPill", recording.showPill),
+    FIELD_ROW("recordingVoices", recording.rememberVoices),
     FIELD_ROW("recordingDetectCalls", recording.detectCalls),
     // [{ app, name, choice (ask, record, ignore) }], every call app in the
     // order to list them. A list set changes the apps it holds.

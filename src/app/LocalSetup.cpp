@@ -301,7 +301,7 @@ LocalSetup::LocalSetup(SettingsStore &settings,
     QTimer::singleShot(0, this, [this] {
         const auto pending = m_settings.raw().value(SettingsKeys::LocalPendingDownloads).toStringList();
         for (const auto &id : pending) {
-            const auto *model = id == diarizationModel().id ? &diarizationModel() : findLocalModel(id);
+            const auto *model = findDownload(id);
             if (model && !m_models.isDownloaded(*model)) download(*model);
             else setDownloadPending(id, false);
         }
@@ -748,16 +748,17 @@ LiveFacts LocalSetup::liveFacts(const AppSettings &draft) const
     if (m_availability) {
         m_availability->addTo(facts);
     }
-    qint64 used = m_models.downloadedBytes(diarizationModel());
-    if (m_models.isDownloaded(diarizationModel())) {
-        facts.downloadedModels.append(diarizationModel().id);
-    }
-    for (const LocalModel &model : localModelCatalog()) {
+    qint64 used = 0;
+    const auto addDownloaded = [&](const LocalModel &model) {
         if (m_models.isDownloaded(model)) {
             used += m_models.downloadedBytes(model);
             facts.downloadedModels.append(model.id);
         }
+    };
+    for (const LocalModel *model : speakerModels()) {
+        addDownloaded(*model);
     }
+    std::ranges::for_each(localModelCatalog(), addDownloaded);
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
     facts.quickCleanupInstalled = quickCleanupInstalled(quickCleanupModelDirectory(m_models.directory()));
     facts.quickCleanupDownloadError = quickCleanupDownloadError();

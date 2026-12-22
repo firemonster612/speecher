@@ -33,6 +33,7 @@ set(SPEECHER_TEST_SUITES
   quick_insights
   quick_history
   quick_meetings
+  meeting_voices
   quick_accounts
   quick_audio
   quick_library

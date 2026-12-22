@@ -2,6 +2,7 @@
 
 #include "core/AppSettings.h"
 #include "core/SpeakerTurns.h"
+#include "core/VoicePrint.h"
 #include "dictation/DictationPlan.h"
 #include "recording/RecordingStatus.h"
 #include "recording/RecordingTranscript.h"
@@ -161,6 +162,8 @@ signals:
     void pausedChanged();
     // Someone began, went on or stopped speaking.
     void speakersChanged();
+    // How one of the speakers told apart sounds, once they have said enough.
+    void voiceHeard(const QString &speaker, const speecher::VoicePrint &print);
     // A stream's input level, 0 to 1, at most 20 times a second each.
     void levelChanged(const QString &speaker, float level);
     // While recording, a stream reconnects, connects again, stops on its

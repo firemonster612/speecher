@@ -360,6 +360,40 @@ const LocalModel &diarizationModel()
     return model;
 }
 
+const LocalModel &voiceModel()
+{
+    // CAM++ trained on Chinese and English speakers, as sherpa-onnx exports it.
+    static const LocalModel model{
+        .id = QStringLiteral("campplus-voices"),
+        .name = QStringLiteral("CAM++"),
+        .fileName = QStringLiteral("campplus-voices.onnx"),
+        .sha256 = QStringLiteral("53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b"),
+        // The release's own spelling.
+        .downloadUrl = QStringLiteral("https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/"
+                                      "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"),
+        .sizeBytes = 28281165,
+        .licence = QStringLiteral("Apache 2.0"),
+    };
+    return model;
+}
+
+const QList<const LocalModel *> &speakerModels()
+{
+    static const QList<const LocalModel *> models{
+        &diarizationModel(),
+#ifdef SPEECHER_WITH_QUICK_CLEANUP
+        &voiceModel(),
+#endif
+    };
+    return models;
+}
+
+const LocalModel *findDownload(const QString &id)
+{
+    const auto it = std::ranges::find(speakerModels(), id, &LocalModel::id);
+    return it == speakerModels().cend() ? findLocalModel(id) : *it;
+}
+
 quint64 localModelMemoryBytes(qint64 fileBytes)
 {
     return quint64(double(fileBytes) * runtimeMemoryFactor);

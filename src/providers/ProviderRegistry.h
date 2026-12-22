@@ -3,6 +3,7 @@
 #include "core/AppSettings.h"
 #include "core/ProviderChain.h"
 #include "providers/SpeakerTracker.h"
+#include "providers/VoicePrinter.h"
 #include "providers/SpeechTranscriber.h"
 #include "providers/TranscriptRefiner.h"
 
@@ -34,6 +35,7 @@ public:
 
     // Null while its model isn't downloaded.
     using SpeakerTrackerFactory = std::function<SpeakerTracker *(const LocalRunsOn &runsOn, SpeakerTracker::Mode mode, QObject *parent)>;
+    using VoicePrinterFactory = std::function<VoicePrinter *(QObject *parent)>;
 
     explicit ProviderRegistry(QObject *parent = nullptr);
 
@@ -41,6 +43,8 @@ public:
     void registerRefinementProvider(const ProviderDescriptor &descriptor, RefinementFactory factory);
     // Tells a call's speakers apart, always on this computer.
     void registerSpeakerTracker(SpeakerTrackerFactory factory);
+    // Tells how a voice sounds, always on this computer too.
+    void registerVoicePrinter(VoicePrinterFactory factory);
 
     QList<ProviderDescriptor> speechProviders() const;
     // The ids of the speech providers the person can use: every one but the
@@ -70,6 +74,10 @@ public:
     TranscriptRefiner *createRefinementProvider(const QString &id, QObject *parent);
     // For a call as it runs; null where this computer can't.
     SpeakerTracker *createSpeakerTracker(const LocalRunsOn &runsOn, SpeakerTracker::Mode mode, QObject *parent) const;
+    // Whether this Speecher can tell voices apart, once it has the model.
+    bool printsVoices() const;
+    // Null where this computer can't.
+    VoicePrinter *createVoicePrinter(QObject *parent) const;
 
 private:
     struct SpeechEntry {
@@ -87,6 +95,7 @@ private:
     QHash<QString, SpeechEntry> m_speech;
     QHash<QString, RefinementEntry> m_refinement;
     SpeakerTrackerFactory m_speakerTracker;
+    VoicePrinterFactory m_voicePrinter;
 };
 
 } // namespace speecher
