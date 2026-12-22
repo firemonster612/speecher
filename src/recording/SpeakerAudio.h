@@ -14,7 +14,8 @@ class SpeakerTracker;
 // An input's audio with who speaks in it. It is held back, about two seconds,
 // until the tracker is certain of it, so an utterance can be cut where the
 // speaker changes before a speech service has heard past it. A tracker that
-// falls behind or fails holds nothing up: the audio goes on without speakers.
+// falls behind or fails holds nothing up: the audio goes on without speakers,
+// for good once it is 30 seconds behind.
 // Times count the audio delivered, from its start.
 class SpeakerAudio final : public AudioInput {
     Q_OBJECT

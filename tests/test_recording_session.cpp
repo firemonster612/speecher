@@ -980,6 +980,40 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(msAtEnds, (QList<qsizetype>{3800, 6800}), 5000);
     }
 
+    // A computer too slow to tell speakers apart as they talk stops trying, so
+    // the call's words no longer wait for it.
+    void aTrackerThatCannotKeepUpIsLetGo()
+    {
+        registerStreamingCodex();
+        QPointer<FakeSpeakerTracker> tracker;
+        m_registry->registerSpeakerTracker([&](const LocalRunsOn &, SpeakerTracker::Mode, QObject *parent) {
+            return tracker = new FakeSpeakerTracker(parent);
+        });
+        SettingsStore settings;
+        settings.edit([](AppSettings &draft) { draft.recording.first = ServiceChoice{QStringLiteral("codex")}; return true; });
+        QPointer<FakeAudioInput> systemAudio;
+        RecordingSession recording(
+            &settings, m_registry.get(), [](QObject *parent) { return new FakeAudioInput(parent); },
+            [&](QObject *parent) { return systemAudio = new FakeAudioInput(parent); });
+        QString error;
+        QVERIFY2(!startRecording(recording, QString(), &error).isEmpty(), qPrintable(error));
+        FakeSpeechTranscriber *them = streamingCodexes().at(1);
+        const auto hearSeconds = [&](int seconds) {
+            for (int i = 0; i < seconds * 10; ++i) {
+                systemAudio->pushAudio(microphoneChunk(4000));
+            }
+        };
+        hearSeconds(2);
+        tracker->settle({{0, 1000, 1, true}});
+        hearSeconds(29);
+        QVERIFY(tracker);
+        QCOMPARE(recording.speakers().last().speaker, QStringLiteral("Speaker 1"));
+        hearSeconds(3);
+        QVERIFY(!tracker);
+        QTRY_COMPARE_WITH_TIMEOUT(byteCount(them->audioChunks) / 32, 34000, 5000);
+        QCOMPARE(recording.speakers().last().speaker, QStringLiteral("them"));
+    }
+
     // Without what tells speakers apart, the call is written as "them" and all
     // of it still reaches the service.
     void aRecordingGoesOnWhenItsSpeakersCannotBeToldApart()
