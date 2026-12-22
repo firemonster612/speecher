@@ -57,8 +57,7 @@ class QuickRecording final : public QObject, public HostSingleton<QuickRecording
     // What Start would run with: { service and model (what writes as people
     // talk; service empty where it can't), secondService and secondModel (what
     // goes over the call afterwards; empty for nothing), sources (both, mic),
-    // inheritedProfile (Other apps', which it takes unless one is chosen),
-    // folder, folderUrl, format (md, txt), autoStopMinutes, canRecord (the
+    // profile (the Writing Profile it takes), folder, folderUrl, format (md, txt), autoStopMinutes, canRecord (the
     // speech services that can write as people talk) }.
     Q_PROPERTY(QVariantMap plan READ plan NOTIFY planChanged)
     // The plan the recording running started with, which later changes

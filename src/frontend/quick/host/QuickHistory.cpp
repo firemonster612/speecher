@@ -421,13 +421,17 @@ QVariantMap QuickHistory::entry(qint64 id) const
     map.insert(QStringLiteral("sourceUrl"), entry->sourcePath.isEmpty() ? QUrl() : QUrl::fromLocalFile(entry->sourcePath));
     if (entry->kind == HistoryKind::Recording) {
         QVariantList lines;
+        bool cleanedUp = false;
         for (const HistoryLine &line : m_controller->history()->lines(id)) {
             QVariantMap record = lineRecord(line);
             record.insert(QStringLiteral("startMs"), line.startMs);
             record.insert(QStringLiteral("endMs"), line.endMs);
+            record.insert(QStringLiteral("asSpoken"), line.asSpoken);
+            cleanedUp = cleanedUp || !line.asSpoken.isEmpty();
             lines.append(record);
         }
         map.insert(QStringLiteral("lines"), lines);
+        map.insert(QStringLiteral("hasRaw"), cleanedUp);
         const QString folder = QDir(recordingFolder(settings.recording)).absolutePath();
         map.insert(QStringLiteral("inRecordingsFolder"),
                    QFileInfo(entry->transcriptPath).absolutePath() == folder);
@@ -440,7 +444,11 @@ void QuickHistory::copy(qint64 id, bool raw)
 {
     const std::optional<HistoryEntry> found = syncedEntry(id);
     if (found && found->kind == HistoryKind::Recording) {
-        QGuiApplication::clipboard()->setText(QString::fromUtf8(linesText(m_controller->history()->lines(id))));
+        QList<HistoryLine> lines = m_controller->history()->lines(id);
+        for (HistoryLine &line : lines) {
+            line.text = raw && !line.asSpoken.isEmpty() ? line.asSpoken : line.text;
+        }
+        QGuiApplication::clipboard()->setText(QString::fromUtf8(linesText(lines)));
         return;
     }
     QGuiApplication::clipboard()->setText(textOf(found, raw));
@@ -475,6 +483,11 @@ void QuickHistory::goOverAgain(qint64 id, bool onThisComputer)
         again.onThisComputer = onThisComputer;
         m_controller->history()->setSecondPass(id, again);
     }
+}
+
+void QuickHistory::cleanUp(qint64 id)
+{
+    m_controller->history()->setSecondPass(id, {.state = HistorySecondPass::State::Waiting, .cleaning = true});
 }
 
 bool QuickHistory::renameSpeaker(qint64 id, const QString &from, const QString &name, bool remember)

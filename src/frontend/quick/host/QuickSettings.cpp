@@ -354,6 +354,7 @@ const SettingRow settingRows[] = {
     RUNS_ON_ROW("recordingSecondRunsOn", recording.secondRunsOn),
     RUNS_ON_ROW("recordingSpeakersRunsOn", recording.speakersRunsOn),
     FIELD_ROW("recordingProfile", recording.writingProfile),
+    FIELD_ROW("recordingCleanUp", recording.cleanUp),
     FIELD_ROW("recordingFolder", recording.folder),
     {"recordingFormat",
      [](const AppSettings &s) { return QVariant(s.recording.format == RecordingFormat::PlainText ? "txt" : "md"); },

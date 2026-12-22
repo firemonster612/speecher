@@ -215,7 +215,7 @@ QVariantMap QuickRecording::plan() const
         {QStringLiteral("secondModel"), after ? after->model : QString()},
         {QStringLiteral("sources"),
          recording.systemAudio && canRecordCallAudio() ? QStringLiteral("both") : QStringLiteral("mic")},
-        {QStringLiteral("inheritedProfile"), fallbackWritingProfile(settings.apps)},
+        {QStringLiteral("profile"), recordingWritingProfile(settings)},
         {QStringLiteral("folder"), folder},
         {QStringLiteral("folderUrl"), QUrl::fromLocalFile(folder)},
         {QStringLiteral("format"),

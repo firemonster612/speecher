@@ -448,6 +448,7 @@ RecordingSettings SettingsCodecs::recordingSettings() const
     recording.speakersRunsOn = jobRunsOn(m_settings, SettingsKeys::RecordingSpeakersRunsOn);
     recording.secondPass = m_settings.value(SettingsKeys::RecordingSecondPass, defaults.secondPass).toBool();
     recording.writingProfile = m_settings.value(SettingsKeys::RecordingWritingProfile, QString()).toString();
+    recording.cleanUp = m_settings.value(SettingsKeys::RecordingCleanUp, defaults.cleanUp).toBool();
     recording.folder = m_settings.value(SettingsKeys::RecordingFolder, QString()).toString();
     recording.format = m_settings.value(SettingsKeys::RecordingFormat, QString()).toString() == QStringLiteral("txt")
         ? RecordingFormat::PlainText
@@ -478,6 +479,7 @@ void SettingsCodecs::setRecordingSettings(const RecordingSettings &recording)
     setJobRunsOn(m_settings, SettingsKeys::RecordingSecondRunsOn, recording.secondRunsOn);
     setJobRunsOn(m_settings, SettingsKeys::RecordingSpeakersRunsOn, recording.speakersRunsOn);
     m_settings.setValue(SettingsKeys::RecordingWritingProfile, recording.writingProfile);
+    m_settings.setValue(SettingsKeys::RecordingCleanUp, recording.cleanUp);
     m_settings.setValue(SettingsKeys::RecordingFolder, recording.folder);
     m_settings.setValue(SettingsKeys::RecordingFormat,
                         recording.format == RecordingFormat::PlainText ? QStringLiteral("txt") : QStringLiteral("md"));

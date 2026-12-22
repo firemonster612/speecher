@@ -5,7 +5,7 @@
 // Speecher starts. It gives way to dictation and to a Recording that runs, and
 // waits for a Local Model that isn't downloaded. The voices in the call are
 // listened to first, and again once its words are written, while its audio is
-// there.
+// there. Where the person wants meetings cleaned up, that comes last.
 
 #include "core/history/HistoryEntry.h"
 
@@ -19,6 +19,7 @@ namespace speecher {
 class DictationSession;
 class HistoryStore;
 class LocalModelStore;
+class MeetingCleanup;
 class MeetingVoices;
 class ProviderRegistry;
 class RecordingSession;
@@ -34,7 +35,8 @@ public:
                  MeetingVoices &voices, QObject *parent = nullptr);
     ~SecondPasses() override;
 
-    // The Recording it is on, 0 for none, and how much is written, 0 to 1.
+    // The Recording it is on, 0 for none, and how much of it is written, or
+    // cleaned up, 0 to 1.
     qint64 current() const;
     double progress() const;
 
@@ -46,7 +48,11 @@ private:
     // Listens to m_current's voices, then goes on with it, unless it ended.
     void listenThen(std::function<void()> next);
     void run();
+    void cleanUp();
     void end(const HistorySecondPass &left);
+    // The words are written, so only cleaning them up may be left.
+    void endWords();
+    void fail(const QString &message);
     void giveWay();
 
     HistoryStore &m_history;
@@ -59,7 +65,8 @@ private:
     qint64 m_current = 0;
     // How the History Entry had it when the pass began, so a change ends it.
     HistorySecondPass m_asked;
-    std::unique_ptr<SecondPass, void (*)(SecondPass *)> m_pass;
+    std::unique_ptr<SecondPass, void (*)(QObject *)> m_pass;
+    std::unique_ptr<MeetingCleanup, void (*)(QObject *)> m_cleanup;
 };
 
 } // namespace speecher

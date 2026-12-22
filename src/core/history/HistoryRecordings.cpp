@@ -84,9 +84,10 @@ QVariant changedAt(const QString &path)
 bool HistoryStore::appendLine(qint64 entryId, const HistoryLine &line)
 {
     QSqlQuery insert(QSqlDatabase::database(m_connection));
-    insert.prepare(QStringLiteral("INSERT INTO lines (entry_id, at_ms, speaker, text, start_ms, end_ms)"
-                                  " VALUES (?, ?, ?, ?, ?, ?)"));
-    for (const QVariant &value : QVariantList{entryId, line.atMs, line.speaker, line.text, line.startMs, line.endMs}) {
+    insert.prepare(QStringLiteral("INSERT INTO lines (entry_id, at_ms, speaker, text, start_ms, end_ms, as_spoken)"
+                                  " VALUES (?, ?, ?, ?, ?, ?, ?)"));
+    for (const QVariant &value : QVariantList{entryId, line.atMs, line.speaker, line.text, line.startMs, line.endMs,
+                                              nonEmpty(line.asSpoken)}) {
         insert.addBindValue(value);
     }
     if (!m_index || !insert.exec()) {
@@ -100,14 +101,14 @@ QList<HistoryLine> HistoryStore::lines(qint64 entryId) const
 {
     QList<HistoryLine> found;
     QSqlQuery select(QSqlDatabase::database(m_connection));
-    select.prepare(QStringLiteral("SELECT at_ms, speaker, text, ifnull(start_ms, -1), ifnull(end_ms, -1) FROM lines WHERE entry_id = ? ORDER BY id"));
+    select.prepare(QStringLiteral("SELECT at_ms, speaker, text, ifnull(start_ms, -1), ifnull(end_ms, -1), as_spoken FROM lines WHERE entry_id = ? ORDER BY id"));
     select.addBindValue(entryId);
     if (!m_index || !select.exec()) {
         return found;
     }
     while (select.next()) {
         found.append({select.value(0).toLongLong(), select.value(1).toString(), select.value(2).toString(),
-                      select.value(3).toLongLong(), select.value(4).toLongLong()});
+                      select.value(3).toLongLong(), select.value(4).toLongLong(), select.value(5).toString()});
     }
     return found;
 }
@@ -383,7 +384,8 @@ bool HistoryStore::setSecondPass(qint64 id, const HistorySecondPass &pass)
     if (!found || found->secondPass == pass) {
         return false;
     }
-    const bool audioGoes = pass.state == HistorySecondPass::State::None && found->secondPass.deletesAudio
+    const bool wordsAreDone = pass.state == HistorySecondPass::State::None || pass.cleaning;
+    const bool audioGoes = wordsAreDone && found->secondPass.deletesAudio
         && deleteFile(audioFile(*found));
     QSqlQuery update(QSqlDatabase::database(m_connection));
     update.prepare(QStringLiteral("UPDATE entries SET second_pass = ?, audio_path = ?, kept = ? WHERE id = ?"));

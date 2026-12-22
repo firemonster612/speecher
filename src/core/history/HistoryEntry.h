@@ -60,7 +60,8 @@ struct RecordingEnd {
     bool operator==(const RecordingEnd &other) const = default;
 };
 
-// The second pass over a finished Recording, which replaces its words.
+// The second pass over a finished Recording, which replaces its words, and the
+// cleanup that can follow.
 struct HistorySecondPass {
     // None: there is nothing to do, or it is done. Failed: the words from the
     // call stay until the person tries again. Interrupted: Speecher closed
@@ -76,6 +77,8 @@ struct HistorySecondPass {
     bool deletesAudio = false;
     // One microphone heard everyone: its side is the call's.
     bool room = false;
+    // Its words are written, and what is left is to clean them up.
+    bool cleaning = false;
 
     bool operator==(const HistorySecondPass &other) const = default;
 };
@@ -139,6 +142,8 @@ struct HistoryLine {
     // happened, and for one read back from the file.
     qint64 startMs = -1;
     qint64 endMs = -1;
+    // The words before they were cleaned up; empty where nothing changed.
+    QString asSpoken{};
 
     bool operator==(const HistoryLine &other) const = default;
 };

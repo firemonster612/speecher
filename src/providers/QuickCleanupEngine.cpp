@@ -201,6 +201,9 @@ std::optional<ProviderFailure> QuickCleanupRefiner::prepareForContext(const AppS
     if (!context.outputLanguage.isEmpty()) {
         return ProviderFailure{ProviderFailureKind::Unavailable, QStringLiteral("Quick cleanup can't translate.")};
     }
+    if (context.meeting) {
+        return ProviderFailure{ProviderFailureKind::Unavailable, QStringLiteral("Quick cleanup can't clean up meetings.")};
+    }
     if (context.editSelection) {
         return ProviderFailure{ProviderFailureKind::Unavailable, QStringLiteral("Quick cleanup can't edit a selection.")};
     }

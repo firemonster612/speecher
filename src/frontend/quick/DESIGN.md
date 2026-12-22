@@ -176,6 +176,9 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   `refineAgain(id, profile)` refines an entry's Raw Transcript again, as a
   dictation into no app (core's `planDictation` with an empty Target),
   answering with `refined` or `refineFailed`; `keepRefined` keeps it.
+  `cleanUp(id)` cleans up a finished meeting's lines, which happens by itself
+  while Clean up the transcript is on; each line then has `asSpoken` too, for
+  the reader's Refined and As spoken.
 - `Recording` is the recording running, however it started (the page, the
   tray, the Recording Shortcut, `speecher meetings`): `state` (off,
   starting, recording, stopping), its name, file and `elapsedMs`, each
@@ -184,7 +187,7 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   last start failed) and `refusal` (why Record can't start now), and
   `plan`, what Record would run with (core's `planRecording`: the
   model chosen for meetings, which nothing stands in for, the sources, the
-  folder and the format). `start(title, room)`, `goOn(id)`, `paused` and `stop()` act;
+  folder, the format and the Writing Profile). `start(title, room)`, `goOn(id)`, `paused` and `stop()` act;
   `running` is the plan the recording running started with, which later
   changes leave alone; `stop()` while starting cancels it.
   Transcribe files and Meetings share `SaveTranscripts` (where, the folder,
@@ -206,7 +209,8 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   knows by voice: a guess shows as "Tomas?" everywhere the name would, and the
   popover asks Yes or No first.
 - What a finished meeting still needs is a card over it: the second pass, how
-  far it is, that it waits for a download or failed (`SecondPassCard`), and
+  far it is, that it waits for a download or failed, then the same for the
+  cleanup (`SecondPassCard`), and
   on Meetings the one Speecher closed during (`Interrupted`), with Finish it
   and Keep recording.
 - `Apps` is core's Apps and App Types (`core/Apps`) as Writing's Your apps

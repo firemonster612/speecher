@@ -103,7 +103,9 @@ Section {
                     x: Theme.rowInset
                     width: parent.width - Theme.rowInset * 2
                     bottomPadding: Theme.space4
-                    plainText: MeetingModels.summary + " " + MeetingModels.t.change
+                    readonly property string cleans: Settings.values.recordingCleanUp && MeetingModels.cleanerName
+                        ? MeetingModels.t.cleans(MeetingModels.cleanerName) + " " : ""
+                    plainText: MeetingModels.summary + " " + cleans + MeetingModels.t.change
                     link: MeetingModels.t.change
                     onActivated: Navigation.follow("models", "recordingService")
                     variant: "small"

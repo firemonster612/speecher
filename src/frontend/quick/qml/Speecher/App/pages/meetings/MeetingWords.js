@@ -42,6 +42,7 @@ var text = {
     openMicrophone: "Open Audio",
     cancel: "Cancel",
     models: "Models",
+    editProfile: "Edit profile",
     transcript: "Transcript, as it's written",
     following: "Following",
     jumpToLatest: "Jump to latest",
@@ -74,6 +75,10 @@ var streamStates = {
 // Where the second pass over a finished meeting is.
 function passRuns(model) { return "Going over the call again with " + model + ". You can read and copy it now. Fixed words replace these when it's done." }
 function passNeeds(model, size) { return model + " goes over this call once it's downloaded, " + size + "." }
+var cleaning = "Cleaning up the transcript. You can read and copy it now."
+function cleaningFailed(problem) { return "The transcript wasn't cleaned up: " + problem.replace(/\.$/, "") + "." }
+// Clean up the transcript's help: what it does, and who reads the call for it.
+function cleanUpHelp(help, service) { return help + " " + (service ? service + " gets the whole transcript." : "No cleanup service is set up yet.") }
 function passFailed(model, problem) { return model + " couldn't go over this call: " + problem.replace(/\.$/, "") + ". The transcript from the call is still here." }
 
 // The meeting Speecher closed during, and what there is of it.

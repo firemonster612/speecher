@@ -17,7 +17,11 @@ QString dictationRefinementSystemPrompt(const QString &style,
 QString builtInDictationSystemPrompt();
 QString selectedDocumentEditingSystemPrompt(const QString &style,
                                             const RefinementContext &context = {});
-// The system prompt for this request: selection editing or dictation cleanup.
+// A meeting's cleanup: numbered lines in, the same lines out, for models of any
+// size.
+QString meetingRefinementSystemPrompt(const QString &style, const RefinementContext &context);
+// The system prompt for this request: selection editing, a meeting's cleanup or
+// dictation cleanup.
 QString refinementSystemPrompt(const QString &style, const RefinementContext &context);
 // About a hundred words of the same cleanup rules, for the small models a
 // Local Runner serves: under the full prompt a 1B model loses the transcript

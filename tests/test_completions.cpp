@@ -293,12 +293,13 @@ private slots:
             printedBy({QStringLiteral("completions"), QStringLiteral("--list"), QStringLiteral("profiles")})
                 .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
         QCOMPARE(names, QStringList({QStringLiteral("Email"), QStringLiteral("Personal"), QStringLiteral("AI-coding"),
-                                     QStringLiteral("Other"), QStringLiteral("custom_stand_up"),
+                                     QStringLiteral("Meeting"), QStringLiteral("Other"), QStringLiteral("custom_stand_up"),
                                      QStringLiteral("custom_standup"), QStringLiteral("custom_work"),
                                      QStringLiteral("Tom's-notes"), QStringLiteral("custom_help"),
                                      QStringLiteral("custom_version"), QStringLiteral("custom_daemon")}));
         const QStringList ids{QStringLiteral("email"),          QStringLiteral("personal"),
-                              QStringLiteral("ai_coding"),      QStringLiteral("other"),
+                              QStringLiteral("ai_coding"),      QStringLiteral("meeting"),
+                              QStringLiteral("other"),
                               QStringLiteral("custom_stand_up"), QStringLiteral("custom_standup"),
                               QStringLiteral("custom_work"),    QStringLiteral("custom_toms"),
                               QStringLiteral("custom_help"),    QStringLiteral("custom_version"),

@@ -24,7 +24,7 @@ using historysql::visible;
 
 namespace {
 
-constexpr int schemaVersion = 6;
+constexpr int schemaVersion = 7;
 constexpr qint64 msPerDay = 24LL * 60 * 60 * 1000;
 const QString memoryPath = QStringLiteral(":memory:");
 
@@ -77,6 +77,8 @@ const char *const schemaUpgrades[] = {
     "ALTER TABLE lines ADD COLUMN end_ms INTEGER",
     // A Recording's HistorySecondPass, as secondPassJson; null for none.
     "ALTER TABLE entries ADD COLUMN second_pass TEXT",
+    // A line's words before they were cleaned up.
+    "ALTER TABLE lines ADD COLUMN as_spoken TEXT",
 };
 
 // Kinds that clearing and text retention apply to.

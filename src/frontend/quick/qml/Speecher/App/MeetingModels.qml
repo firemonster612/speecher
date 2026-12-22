@@ -21,6 +21,7 @@ QtObject {
         duringNote: "Writes the words as people talk",
         afterNote: "Goes over the whole call again and fixes mistakes",
         sends: name => "Sends the call's audio to " + name,
+        cleans: name => name + " gets the transcript to clean up.",
         off: "Off",
         offNote: "You keep what was written during the call",
         turnOn: "Turn on",
@@ -58,6 +59,12 @@ QtObject {
         return nameOf(during) + " during the call" + (after.service ? ", then " + nameOf(after) + " after it. " : ". ")
             + (to.length ? t.sends(Words.list(to)) + "." : "No audio leaves this computer.")
     }
+
+    // The service that cleans up meetings: their profile's, or the first in
+    // order, also with Clean up my words off. Empty for none.
+    readonly property string cleaner: Library.profiles.find(p => p.id === Recording.plan.profile)?.refinement
+        || ModelText.order("refinement")[0] || ""
+    readonly property string cleanerName: cleaner ? ModelText.provider(cleaner).label : ""
 
     // A Local Model still to download, "" for none.
     function missing(choice) {

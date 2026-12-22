@@ -63,6 +63,7 @@ var text = {
     recording: "Recording",
     open: "Open",
     refineAgain: "Refine again",
+    cleanUp: "Clean up",
     refining: "Refining…",
     keepThis: "Keep this",
     refineFailed: "Couldn't refine it again.",

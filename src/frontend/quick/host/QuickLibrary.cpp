@@ -261,7 +261,9 @@ QVariantList QuickLibrary::builtInRules() const
 {
     QVariantList rules;
     for (const BuiltInRule &rule : speecher::builtInRules()) {
-        rules.append(QVariantMap{{QStringLiteral("id"), rule.id}, {QStringLiteral("group"), rule.group}});
+        rules.append(QVariantMap{{QStringLiteral("id"), rule.id},
+                                 {QStringLiteral("group"), rule.group},
+                                 {QStringLiteral("inMeetings"), rule.inMeetings}});
     }
     return rules;
 }

@@ -210,6 +210,7 @@ inline const QString RecordingSecondRunsOn = QStringLiteral("recording/secondRun
 inline const QString RecordingSpeakersRunsOn = QStringLiteral("recording/speakersRunsOn");
 inline const QString RecordingSecondPass = QStringLiteral("recording/secondPass");
 inline const QString RecordingWritingProfile = QStringLiteral("recording/writingProfile");
+inline const QString RecordingCleanUp = QStringLiteral("recording/cleanUp");
 inline const QString RecordingFolder = QStringLiteral("recording/folder");
 inline const QString RecordingFormat = QStringLiteral("recording/format");
 inline const QString RecordingKeepAudio = QStringLiteral("recording/keepAudio");

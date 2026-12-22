@@ -158,6 +158,9 @@ public:
     // it or the one this computer would use.
     Q_INVOKABLE void keepWords(qint64 id);
     Q_INVOKABLE void goOverAgain(qint64 id, bool onThisComputer);
+    // Cleans up a finished Recording's words, as Clean up the transcript does
+    // after each one.
+    Q_INVOKABLE void cleanUp(qint64 id);
     // The path of an entry's transcript file on the clipboard, for a script or
     // an agent to read, while a Recording runs too.
     Q_INVOKABLE void copyPath(qint64 id) const;

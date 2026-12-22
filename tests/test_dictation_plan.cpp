@@ -577,8 +577,8 @@ private slots:
     }
 
     // Its own first service's model runs; the words are those that apply to
-    // Other apps' profile and no app, led by the recording's own.
-    void planRecordingTakesItsFirstModelAndOtherAppsWords()
+    // its profile and no app, led by the recording's own.
+    void planRecordingTakesItsFirstModelAndItsProfilesWords()
     {
         AppSettings settings = savedSettings();
         settings.speech.services.order = {QStringLiteral("endpoint")};
@@ -593,12 +593,13 @@ private slots:
         QCOMPARE(recording.speech.services.choice(QStringLiteral("endpoint")).model, QStringLiteral("gpt-realtime"));
         QCOMPARE(recording.speech.vocabulary, (QStringList{QStringLiteral("kwin"), QStringLiteral("Speecher")}));
 
-        // Other apps' chosen profile, not the built-in Other profile; and
-        // Recordings' own choice over both.
-        settings.apps.types.last().writingProfile = WritingProfile::Email;
+        // The profile chosen for meetings, and the Meeting one while none is,
+        // whatever Other apps use.
+        settings.recording.writingProfile = WritingProfile::Email;
         QCOMPARE(planRecording(settings, {}, streams).speech.vocabulary,
                  (QStringList{QStringLiteral("Regards"), QStringLiteral("Speecher")}));
-        settings.recording.writingProfile = WritingProfile::Work;
+        settings.recording.writingProfile.clear();
+        settings.apps.types.last().writingProfile = WritingProfile::Email;
         QCOMPARE(planRecording(settings, {}, streams).speech.vocabulary, QStringList{QStringLiteral("Speecher")});
     }
 };

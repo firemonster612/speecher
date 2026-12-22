@@ -58,12 +58,17 @@ DictationPlan planDictation(const AppSettings &settings,
                             const RunOverrides &overrides,
                             const OffersSpeech &offersSpeech = {});
 
+// The plan for refining into no app with a Writing Profile because the person
+// asked: with Clean up my words off, with what a dictation would refine with if
+// it were on.
+DictationPlan planRefinement(const AppSettings &settings, const QString &writingProfile);
+
 // Whether a speech service, with what an entry asks of it, sends final text
 // as it hears (SpeechTranscriber::streamsFinalText), as a Recording needs.
 using StreamsFinalText = std::function<bool(const QString &service, const SpeechSettings &speech)>;
 
-// The Writing Profile a Recording writes with: its own when it has one, else
-// Other apps'.
+// The Writing Profile a Recording writes with: the one chosen for meetings, else
+// Meeting.
 QString recordingWritingProfile(const AppSettings &settings);
 
 // What writes while a Recording runs, and what goes over the whole call once it

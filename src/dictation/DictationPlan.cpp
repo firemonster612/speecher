@@ -159,10 +159,22 @@ DictationPlan planDictation(const AppSettings &saved,
     return plan;
 }
 
+DictationPlan planRefinement(const AppSettings &saved, const QString &writingProfile)
+{
+    RunOverrides run;
+    run.writingProfile = writingProfile;
+    DictationPlan plan = planDictation(saved, Target{}, run);
+    if (!plan.settings.refinement.enabled && !plan.settings.refinement.services.main().isEmpty()) {
+        run.refinement = ServiceChoice{plan.settings.refinement.services.main(), {}};
+        plan = planDictation(saved, Target{}, run);
+    }
+    return plan;
+}
+
 QString recordingWritingProfile(const AppSettings &settings)
 {
-    return settings.recording.writingProfile.isEmpty() ? fallbackWritingProfile(settings.apps)
-                                                       : settings.recording.writingProfile;
+    return offeredWritingProfile(settings.recording.writingProfile, settings.refinement.writingProfiles,
+                                 WritingProfile::Meeting);
 }
 
 ServiceChoice recordingChoice(const AppSettings &settings)

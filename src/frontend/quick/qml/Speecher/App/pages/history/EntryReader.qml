@@ -36,7 +36,7 @@ Column {
     property bool alsoDeleteFiles: false
     // The files the last delete couldn't take.
     property var filesStayed: []
-    // A file's As spoken version shows in place of the Refined one.
+    // The As spoken version shows in place of the Refined one.
     property bool spoken: false
     // Read again as History changes, so a recording that finishes while
     // open shows all of it.
@@ -51,6 +51,8 @@ Column {
     readonly property var notes: recording ? T.endingNotes(entry.ending) : []
     readonly property string home: StandardPaths.writableLocation(StandardPaths.HomeLocation).toString().replace("file://", "")
     // A file's text a paragraph a line, as the reader shows lines.
+    // A Recording's lines, each with the one it is of where that is not itself.
+    readonly property var saidLines: (entry.lines || []).map(line => spoken && line.asSpoken ? Object.assign({}, line, { text: line.asSpoken, of: line }) : line)
     readonly property var paragraphs: ((spoken ? entry.raw : entry.text) || "").split(/\n+/).filter(p => p.trim().length > 0)
                                       .map(p => ({ atMs: 0, speaker: "", text: p }))
     signal closed()
@@ -105,7 +107,7 @@ Column {
                 width: parent.width - 2 * Theme.rowInset
                 spacing: Theme.space2
                 SegmentedControl {
-                    visible: !root.recording && !!root.entry.hasRaw
+                    visible: !!root.entry.hasRaw
                     options: [{ id: "refined", label: T.text.refined }, { id: "spoken", label: T.text.spoken }]
                     currentId: root.spoken ? "spoken" : "refined"
                     onActivated: id => root.spoken = id === "spoken"
@@ -146,6 +148,15 @@ Column {
                     enabled: !refine.refining
                     items: refine.profiles
                     onPicked: id => refine.start(id)
+                }
+                Button {
+                    objectName: "cleanUpMeeting"
+                    visible: root.recording && !root.entry.live && !root.entry.hasRaw && !root.entry.secondPass?.state
+                             && MeetingModels.cleaner !== ""
+                    text: T.text.cleanUp
+                    iconName: "spell-check"
+                    size: "small"
+                    onClicked: History.cleanUp(root.entryId)
                 }
                 Button {
                     objectName: "transcribeAgain"
@@ -279,7 +290,7 @@ Column {
             id: lines
             topPadding: Theme.space3
             bottomPadding: Theme.space3
-            model: root.recording ? root.entry.lines || [] : root.paragraphs
+            model: root.recording ? root.saidLines : root.paragraphs
             timed: root.recording
             entryId: root.recording ? root.entryId : 0
             audioEntry: root.recording && root.entry.hasAudio ? root.entryId : 0

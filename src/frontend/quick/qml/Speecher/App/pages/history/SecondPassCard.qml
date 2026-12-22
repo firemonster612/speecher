@@ -6,20 +6,22 @@ import Speecher.Wording
 import Speecher.App
 import "../meetings/MeetingWords.js" as M
 
-// Where a meeting's second pass is: waiting for its model, running, or failed.
-// The words from the call can be read, copied and kept meanwhile.
+// Where a meeting's second pass is: waiting for its model, running, or failed;
+// and the cleanup after it. The words so far can be read, copied and kept
+// meanwhile.
 Reveal {
     id: card
 
     property real entryId: 0
-    // { state, problem } as an entry has it.
+    // { state, problem, cleaning } as an entry has it.
     property var pass: ({})
 
     readonly property string model: MeetingModels.nameOf(MeetingModels.after)
     readonly property string missing: MeetingModels.missing(MeetingModels.after)
     readonly property var downloading: Models.downloads[missing]
     readonly property bool failed: pass.state === "failed"
-    readonly property bool needsModel: !failed && missing !== ""
+    readonly property bool cleaning: !!pass.cleaning
+    readonly property bool needsModel: !failed && !cleaning && missing !== ""
 
     objectName: "secondPass"
     open: failed || pass.state === "waiting"
@@ -30,7 +32,8 @@ Reveal {
             width: parent.width
             inset: Theme.rowInset
             tone: card.failed || (card.needsModel && card.downloading === undefined) ? "warning" : "info"
-            text: card.failed ? M.passFailed(card.model, card.pass.problem)
+            text: card.cleaning ? (card.failed ? M.cleaningFailed(card.pass.problem) : M.cleaning)
+                : card.failed ? M.passFailed(card.model, card.pass.problem)
                 : !card.needsModel ? M.passRuns(card.model)
                 : card.downloading !== undefined ? MeetingModels.t.gettingModel(card.model, Words.percent(card.downloading))
                 : ModelText.downloadProblem(card.missing) ? MeetingModels.t.downloadFailed(card.model, ModelText.downloadProblem(card.missing))
@@ -42,7 +45,7 @@ Reveal {
                 onClicked: History.keepWords(card.entryId)
             }
             Button {
-                visible: card.failed && MeetingModels.sentTo(MeetingModels.after) !== ""
+                visible: card.failed && !card.cleaning && MeetingModels.sentTo(MeetingModels.after) !== ""
                 text: M.text.useThisComputer
                 size: "small"
                 onClicked: History.goOverAgain(card.entryId, true)

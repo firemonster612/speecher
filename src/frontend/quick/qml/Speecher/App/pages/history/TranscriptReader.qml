@@ -179,7 +179,7 @@ Column {
                 width: 96
                 speaker: line.entry.speaker
                 guess: Voices.guesses[reader.entryId]?.[speaker] ?? ""
-                onActivated: who.ask(speaker, line.entry.speaker, reader.everyone(), reader.live ? null : line.entry)
+                onActivated: who.ask(speaker, line.entry.speaker, reader.everyone(), reader.live ? null : line.entry.of || line.entry)
                 tone: "secondary"
                 strong: line.entry.speaker === "me"
             }

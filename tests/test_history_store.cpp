@@ -167,6 +167,7 @@ private slots:
             QVERIFY(downgrade.exec(QStringLiteral("ALTER TABLE entries DROP COLUMN ending")));
             QVERIFY(downgrade.exec(QStringLiteral("ALTER TABLE lines DROP COLUMN start_ms")));
             QVERIFY(downgrade.exec(QStringLiteral("ALTER TABLE lines DROP COLUMN end_ms")));
+            QVERIFY(downgrade.exec(QStringLiteral("ALTER TABLE lines DROP COLUMN as_spoken")));
             QVERIFY(downgrade.exec(QStringLiteral("ALTER TABLE entries DROP COLUMN second_pass")));
             QVERIFY(downgrade.exec(QStringLiteral("PRAGMA user_version = 1")));
             db.close();

@@ -49,6 +49,18 @@ is no setting that sends this to a service. A computer that falls 30 seconds
 behind stops telling them apart live, the lines go on as `them`, and the pass
 after the call names the speakers, unless it is off.
 
+**Cleaning up the transcript is an option, off until turned on**, since most
+people's cleanup service is in the cloud and gets the whole call. It runs
+after the second pass, with a prompt of its own: it is told the lines are a
+record and never a request, and gets them a few thousand characters at a time,
+numbered, with who said each. Every line keeps its speaker and its time. A line
+that comes back as something else than its own words cleaned up is left as it
+was. The words as spoken stay in History, a switch away. The Meeting writing
+profile holds its level, tone, language and service, and only the rules that
+make sense for a conversation. Its level is its own, not the default that
+dictation follows. A person can pick another profile for meetings. Quick
+cleanup can't do this: it rewrites one person's sentence and knows no lines.
+
 **Voices tell more than eight people apart.** Nemotron has eight labels. Past
 them it gives someone new another person's label, scraps of several, or none.
 So what someone says between two pauses is also compared with the voices

@@ -567,9 +567,11 @@ struct RecordingSettings {
     std::optional<LocalRunsOn> firstRunsOn;
     std::optional<LocalRunsOn> secondRunsOn;
     std::optional<LocalRunsOn> speakersRunsOn;
-    // The Writing Profile whose vocabulary a Recording takes; empty: Other
-    // apps' profile.
+    // The Writing Profile whose vocabulary a Recording takes, and whose cleanup
+    // its transcript gets; empty: Meeting.
     QString writingProfile;
+    // Clean up the transcript with the refinement services once the call ends.
+    bool cleanUp = false;
     // Where transcripts go; empty: Documents/Speecher (recordingFolder()).
     QString folder;
     RecordingFormat format = RecordingFormat::Markdown;

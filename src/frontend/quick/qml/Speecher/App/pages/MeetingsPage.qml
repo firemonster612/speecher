@@ -10,7 +10,6 @@ import "history"
 import "transcripts"
 import "history/HistoryWords.js" as H
 import "meetings/MeetingWords.js" as T
-import "transcripts/RunWords.js" as R
 
 // Meetings: the recorder, while one runs its transcript as it is written,
 // then every meeting, newest first, a card a day, with a search over what was
@@ -204,13 +203,27 @@ Page {
                     title: Schema.row("recordingProfile").label
                     help: Schema.row("recordingProfile").help
                     SearchLanding { rowIds: ["recordingProfile"]; target: profileRow; onLanded: profileRow.highlight() }
-                    InheritSelect {
-                        inheritedText: Words.sameAs(R.text.yourSettings, Library.profileName(Recording.plan.inheritedProfile || ""))
-                        choices: Library.profileOptions
-                        currentId: Settings.values.recordingProfile || ""
-                        onChosen: id => Settings.set("recordingProfile", id)
+                    Row {
+                        spacing: Theme.space2
+                        Button {
+                            text: page.t.editProfile
+                            size: "small"
+                            anchors.verticalCenter: parent.verticalCenter
+                            onClicked: Navigation.follow("writing", "profile:" + Recording.plan.profile)
+                        }
+                        Select {
+                            objectName: "meetingProfile"
+                            options: Library.profileOptions
+                            currentId: Recording.plan.profile || ""
+                            onChosen: id => Settings.set("recordingProfile", id)
+                        }
                     }
                 }
+                SchemaRow {
+                    rowId: "recordingCleanUp"
+                    note: T.cleanUpHelp(spec.help, MeetingModels.cleanerName)
+                }
+                ServiceStatus { role: "refinement"; serviceId: Settings.values.recordingCleanUp ? MeetingModels.cleaner : "" }
             }
 
             Section {

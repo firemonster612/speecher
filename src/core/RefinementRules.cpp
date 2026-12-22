@@ -30,10 +30,10 @@ const QList<BuiltInRule> &builtInRules()
     static const QList<BuiltInRule> rules{
         {QStringLiteral("fillers"), QStringLiteral("cleanup"), kMedium,
          QStringLiteral("Remove filler words (um, uh, you know), stutters, repeated words and false starts."),
-         QStringLiteral("Keep filler words, stutters, repeated words and false starts as spoken.")},
+         QStringLiteral("Keep filler words, stutters, repeated words and false starts as spoken."), true},
         {QStringLiteral("smoothing"), QStringLiteral("cleanup"), kMedium,
          QStringLiteral("Smooth a clumsy phrase when the meaning is clear."),
-         QStringLiteral("Keep clumsy phrasing as spoken, and fix only clear grammar slips.")},
+         QStringLiteral("Keep clumsy phrasing as spoken, and fix only clear grammar slips."), true},
         {QStringLiteral("structure"), QStringLiteral("cleanup"), kMedium,
          QStringLiteral("Start a new paragraph where the topic changes, and use a list where the speaker plainly "
                         "lists items or steps."),
@@ -41,21 +41,21 @@ const QList<BuiltInRule> &builtInRules()
         {QStringLiteral("rewrite"), QStringLiteral("cleanup"), kHigh,
          QStringLiteral("Rewrite for clarity and flow: merge points that overlap, and reorder sentences when that "
                         "reads better."),
-         QStringLiteral("Keep the speaker's sentences and their order rather than rewriting for flow.")},
+         QStringLiteral("Keep the speaker's sentences and their order rather than rewriting for flow."), true},
         {QStringLiteral("headings"), QStringLiteral("cleanup"), kHigh,
          QStringLiteral("Add short headings where they help the reader."),
          QStringLiteral("Add no headings unless the speaker asks for them.")},
         {QStringLiteral("digits"), QStringLiteral("formatting"), kLight, QString(),
-         QStringLiteral("Write numbers, times, dates and amounts in words, as spoken, outside literals.")},
+         QStringLiteral("Write numbers, times, dates and amounts in words, as spoken, outside literals."), true},
         {QStringLiteral("markdown"), QStringLiteral("formatting"), kLight, QString(),
          QStringLiteral("Write plain text with no Markdown.")},
         {QStringLiteral("noEmDashes"), QStringLiteral("formatting"), kLight, QString(),
-         QStringLiteral("Em dashes are fine where they fit.")},
+         QStringLiteral("Em dashes are fine where they fit."), true},
         {kCodingAgentRule, QStringLiteral("more"), QString(), QString(), QString()},
         {QStringLiteral("britishSpelling"), QStringLiteral("more"), QString(),
-         QStringLiteral("Use British spelling."), QString()},
+         QStringLiteral("Use British spelling."), QString(), true},
         {QStringLiteral("lowercase"), QStringLiteral("more"), QString(),
-         QStringLiteral("Write everything in lowercase, except literals."), QString()},
+         QStringLiteral("Write everything in lowercase, except literals."), QString(), true},
     };
     return rules;
 }
@@ -64,6 +64,12 @@ bool isBuiltInRule(const QString &ruleId)
 {
     const QList<BuiltInRule> &rules = builtInRules();
     return std::any_of(rules.cbegin(), rules.cend(), [&ruleId](const BuiltInRule &rule) { return rule.id == ruleId; });
+}
+
+bool ruleFitsMeetings(const QString &ruleId)
+{
+    return std::ranges::none_of(builtInRules(),
+                                [&ruleId](const BuiltInRule &rule) { return rule.id == ruleId && !rule.inMeetings; });
 }
 
 bool ruleExists(const QString &ruleId, const QList<RefinementRule> &rules)

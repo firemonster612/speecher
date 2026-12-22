@@ -901,7 +901,7 @@ private slots:
         settings.raw().clear();
     }
 
-    // A file from before custom profiles loads the five built-ins, and saving
+    // A file from before custom profiles loads the built-ins, and saving
     // it back writes the same profiles, without instructions and with rules.
     void oldSettingsLoadTheSameProfiles()
     {
@@ -919,13 +919,14 @@ private slots:
             ids << profile.profile;
         }
         QCOMPARE(ids, (QStringList{QStringLiteral("work"), QStringLiteral("email"), QStringLiteral("personal"),
-                                   QStringLiteral("ai_coding"), QStringLiteral("other")}));
+                                   QStringLiteral("ai_coding"), QStringLiteral("meeting"), QStringLiteral("other")}));
         settings.applySnapshot(settings.snapshot());
         QCOMPARE(settings.raw().value(QStringLiteral("refinement/writingProfiles")).toByteArray(),
                  QByteArray(R"([{"cleanupStrength":"strong_polish","profile":"work","rules":{},"tone":"formal"},)"
                             R"({"cleanupStrength":"balanced","profile":"email","rules":{},"tone":"none"},)"
                             R"({"cleanupStrength":"balanced","profile":"personal","rules":{},"tone":"none"},)"
                             R"({"cleanupStrength":"balanced","profile":"ai_coding","rules":{},"tone":"none"},)"
+                            R"({"cleanupStrength":"balanced","profile":"meeting","rules":{},"tone":"none"},)"
                             R"({"cleanupStrength":"light_cleanup","profile":"other","rules":{},"tone":"none"}])"));
         settings.raw().clear();
     }
@@ -1403,7 +1404,8 @@ private slots:
         }));
         const auto loaded = settings.dictationSnapshot().refinement;
         for (const WritingProfileSettings &profile : loaded.writingProfiles) {
-            const QMap<QString, bool> expected = profile.profile == WritingProfile::Work
+            const bool hasOwnLevel = profile.profile == WritingProfile::Work || profile.profile == WritingProfile::Meeting;
+            const QMap<QString, bool> expected = hasOwnLevel
                 ? switches : QMap<QString, bool>{{notes, true}};
             QCOMPARE(profile.rules, expected);
         }

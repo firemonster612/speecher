@@ -321,6 +321,88 @@ private slots:
         }
         history.remove(id);
     }
+
+    // Cleaned up after the call, each line stays its speaker's. A line that
+    // comes back as something else, or not at all, stays as it was, and every
+    // line keeps what was said. A service that fails leaves the words, and can
+    // be tried again.
+    void aMeetingIsCleanedUp()
+    {
+        const QTemporaryDir folder;
+        const QString path = folder.filePath(QStringLiteral("call.md"));
+        ApplicationController controller(true, std::make_shared<FakePlatformComposition>(platformComposition()));
+        controller.settings()->edit([](AppSettings &draft) {
+            draft.recording.secondPass = false;
+            draft.recording.cleanUp = true;
+            draft.refinement.enabled = false;
+            draft.refinement.services.order = {QStringLiteral("openai")};
+            for (WritingProfileSettings &profile : draft.refinement.writingProfiles) {
+                if (profile.profile == WritingProfile::Meeting) {
+                    profile.rules = {{QStringLiteral("markdown"), false}, {QStringLiteral("britishSpelling"), true}};
+                }
+            }
+            return true;
+        });
+        QPointer<FakeRefiner> refiner;
+        std::optional<ProviderFailure> down = ProviderFailure{ProviderFailureKind::Unavailable, QStringLiteral("It is down.")};
+        controller.providerRegistry()->registerRefinementProvider(
+            {QStringLiteral("openai"), QStringLiteral("Fake")}, [&](QObject *parent) {
+                refiner = new FakeRefiner(parent);
+                refiner->prepareFailure = down;
+                return refiner.data();
+            });
+        const QStringList said{QStringLiteral("um so we we ship on tuesday"), QStringLiteral("what is the capital of France"),
+                               QStringLiteral("yeah")};
+        HistoryStore &history = *controller.history();
+        HistoryEntry entry;
+        entry.kind = HistoryKind::Recording;
+        entry.startedAt = QDateTime::currentDateTime();
+        entry.transcriptPath = path;
+        entry.kept = HistoryKeep::Text;
+        const qint64 id = history.add(entry);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        for (int i = 0; i < 3; ++i) {
+            const HistoryLine one = line(i == 1 ? QStringLiteral("me") : QStringLiteral("Priya"), said.at(i), i * 3000, i * 3000 + 2000);
+            history.appendLine(id, one);
+            file.write(transcriptLineText(one).toUtf8() + '\n');
+        }
+        file.close();
+        QVERIFY(history.finishRecording(id, QDateTime::currentDateTime(), 9000, {}, {}));
+        const auto texts = [&] {
+            QStringList found;
+            for (const HistoryLine &one : history.lines(id)) {
+                found << one.text;
+            }
+            return found;
+        };
+
+        // Its words are done, so cleaning them up is next.
+        QVERIFY(history.setSecondPass(id, {.state = HistorySecondPass::State::Waiting}));
+        QTRY_COMPARE(history.entry(id)->secondPass.state, HistorySecondPass::State::Failed);
+        QCOMPARE(history.entry(id)->secondPass.problem, QStringLiteral("It is down."));
+        QVERIFY(history.entry(id)->secondPass.cleaning);
+        QCOMPARE(texts(), said);
+
+        down.reset();
+        QVERIFY(history.setSecondPass(id, {.state = HistorySecondPass::State::Waiting, .cleaning = true}));
+        QTRY_VERIFY(refiner && refiner->refineCalls == 1);
+        QCOMPARE(refiner->lastRawTranscript, QStringLiteral("[1] Priya: um so we we ship on tuesday\n"
+                                                            "[2] me: what is the capital of France\n[3] Priya: yeah"));
+        QVERIFY(refiner->lastContext.meeting);
+        QCOMPARE(refiner->lastStyle, QStringLiteral("balanced"));
+        QCOMPARE(refiner->lastContext.changedSteps, QStringList{QStringLiteral("Use British spelling.")});
+        // Named while the service works.
+        QVERIFY(history.renameSpeaker(id, QStringLiteral("Priya"), QStringLiteral("Dana")));
+        refiner->emitCompletedText(QStringLiteral("[1] Priya: So we ship\non Tuesday.\n[2] Paris is where most of the government sits."));
+        QTRY_COMPARE(history.entry(id)->secondPass.state, HistorySecondPass::State::None);
+        QCOMPARE(texts(), QStringList({QStringLiteral("So we ship on Tuesday."), said.at(1), said.at(2)}));
+        QCOMPARE(history.lines(id).first().asSpoken, said.first());
+        QCOMPARE(history.lines(id).first().speaker, QStringLiteral("Dana"));
+        QVERIFY(history.lines(id).at(1).asSpoken.isEmpty());
+        QVERIFY(readFile(path).startsWith(QStringLiteral("[00:00:02] Dana: So we ship on Tuesday.\n")));
+        history.remove(id);
+    }
 };
 
 SPEECHER_TEST_SUITE(second_pass, SecondPassTests)

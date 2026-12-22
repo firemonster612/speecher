@@ -143,11 +143,14 @@ void HistoryKeeper::keepRecordings()
         }
         m_history.finishRecording(m_recordingEntry, QDateTime::currentDateTime(), status.durationMs, end,
                                   status.audioPath);
-        m_history.setSecondPass(m_recordingEntry, status.audioPath.isEmpty()
+        // Without audio, only cleaning up the words can be left.
+        const bool cleaning = status.audioPath.isEmpty();
+        m_history.setSecondPass(m_recordingEntry, cleaning && !m_settings.dictationSnapshot().recording.cleanUp
                                                       ? HistorySecondPass{}
                                                       : HistorySecondPass{.state = HistorySecondPass::State::Waiting,
                                                                           .deletesAudio = !keepsAudio,
-                                                                          .room = status.room});
+                                                                          .room = status.room,
+                                                                          .cleaning = cleaning});
     });
 }
 
