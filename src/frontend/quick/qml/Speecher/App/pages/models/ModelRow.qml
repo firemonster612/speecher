@@ -13,11 +13,11 @@ import Speecher.App
 // or Use, or Download and use, or Check sign-in and use. A speech model has
 // several jobs, so it reads Use for… once it can run, and until then only what
 // it needs: Download, Sign in, Check sign-in or Set up. A download's progress
-// has Cancel beside it. In a narrow row the name takes the
-// whole width, the ratings go on the line under it, and the action under the
-// note. Its group decides which cells it shows and hands it the widest name
-// among its rows, from which every row goes narrow alike, so a group's rows
-// line up.
+// has Cancel beside it. The ratings
+// and the action stay on the right; in a narrow row the languages and size go
+// under the note. Its group decides which cells it shows and hands it the
+// widest name among its rows, from which every row goes narrow alike, so a
+// group's rows line up.
 Item {
     id: row
 
@@ -126,23 +126,24 @@ Item {
     }
     property bool confirmingDelete: false
 
-    // Wide: the facts, the action and the menu on the right. Narrow: the
-    // facts go under the name, which is never cut, and the action and menu
-    // under the note. A group with none of them (most cleanup models) keeps
-    // its action on the right.
-    readonly property bool hasFacts: columns.ratings || columns.languages || columns.size
-    readonly property int _factsWidth: hasFacts ? facts.implicitWidth : 0
+    // The ratings, the action and the menu are always on the right. The
+    // languages and size sit between them where there is room, and in a narrow
+    // row go under the note.
+    readonly property bool hasDetails: columns.languages || columns.size
+    readonly property int _ratingsWidth: columns.ratings ? ratings.width + Theme.space3 : 0
     // The action column's width in a wide row, the same for a job's rows so
     // the switch to narrow doesn't move it. Use for… is a short button.
     readonly property int _actionWidth: severalJobs ? 120 : 160
     readonly property int _wideActionWidth: _actionWidth + Theme.space1 + 28
     // Narrow once the group's widest name or badge would not fit beside the
     // facts and the action. A row's height never enters the calculation.
-    readonly property bool narrow: width - Theme.rowInset * 2 - _factsWidth - _wideActionWidth - Theme.space4 < Math.max(200, widestName)
+    // The details' width in a wide row, whichever layout is on.
+    readonly property int wideDetailsWidth: (columns.languages ? 84 + Theme.space3 : 0) + (columns.size ? 64 + Theme.space3 : 0)
+    readonly property bool narrow: hasDetails && width - Theme.rowInset * 2 - _ratingsWidth - wideDetailsWidth - _wideActionWidth - Theme.space4 < Math.max(200, widestName)
 
     // The name column, or the ratings beside it where they are taller.
-    readonly property real _summaryHeight: Math.max(body.height, narrow || !hasFacts ? 0 : facts.height)
-    readonly property real _contentHeight: _summaryHeight + controls.height + (narrow ? actionSlot.height + Theme.space2 : 0)
+    readonly property real _summaryHeight: Math.max(body.height, columns.ratings ? ratings.height : 0, actionSlot.height - Theme.space2)
+    readonly property real _contentHeight: _summaryHeight + controls.height
 
     width: parent ? parent.width : 0
     implicitHeight: _contentHeight + Theme.space3 * 2 + confirm.height
@@ -175,7 +176,7 @@ Item {
         id: body
         x: Theme.rowInset
         y: Theme.space3
-        width: row.width - Theme.rowInset * 2 - (row.narrow ? 0 : row._factsWidth + row._wideActionWidth + Theme.space4)
+        width: row.width - Theme.rowInset * 2 - row._wideActionWidth - Theme.space4 - row._ratingsWidth - (row.narrow ? 0 : row.wideDetailsWidth)
         spacing: 2
         Flow {
             spacing: Theme.space2
@@ -196,12 +197,6 @@ Item {
                 }
             }
         }
-        Item {
-            id: factsSlot
-            visible: row.narrow && row.hasFacts
-            width: parent.width
-            height: visible ? facts.height + Theme.space1 : 0
-        }
         Txt {
             width: parent.width
             visible: text.length > 0
@@ -209,6 +204,12 @@ Item {
             variant: "small"
             tone: "secondary"
             wrapMode: Text.WordWrap
+        }
+        Item {
+            id: detailsSlot
+            visible: row.narrow
+            width: parent.width
+            height: details.height
         }
         Txt {
             objectName: "modelProblem"
@@ -254,25 +255,29 @@ Item {
         }
     }
 
+    Item {
+        id: ratings
+        visible: row.columns.ratings
+        x: details.wideX - Theme.space3 - width
+        y: Theme.space3
+        width: 164
+        height: Math.max(bars.height, 20)
+        RatingBars { id: bars; visible: !!row.entry.bars; bars: row.entry.bars || []; pipWidth: 6
+                     color: row.action === "inUse" || row.jobs.length > 0 ? Theme.accent : Theme.textSecondary }
+    }
     Row {
-        id: facts
-        visible: row.hasFacts
-        x: row.narrow ? Theme.rowInset : row.width - Theme.rowInset - row._wideActionWidth - width
-        y: row.narrow ? body.y + factsSlot.y + 2 : Theme.space3
+        id: details
+        // Where it starts in a wide row, and the ratings end in either.
+        readonly property real wideX: row.width - Theme.rowInset - row._wideActionWidth - (row.narrow ? 0 : row.wideDetailsWidth)
+        visible: row.hasDetails
+        x: row.narrow ? Theme.rowInset : wideX
+        y: row.narrow ? body.y + detailsSlot.y : Theme.space3
         spacing: Theme.space3
-        Item {
-            id: ratings
-            visible: row.columns.ratings
-            width: 164
-            height: Math.max(bars.height, 20)
-            RatingBars { id: bars; visible: !!row.entry.bars; bars: row.entry.bars || []; pipWidth: 6
-                         color: row.action === "inUse" || row.jobs.length > 0 ? Theme.accent : Theme.textSecondary }
-        }
         LinkedText {
             id: languages
             objectName: "modelLanguages"
-            visible: row.columns.languages
-            width: 84
+            visible: row.columns.languages && (!row.narrow || plainText.length > 0)
+            width: row.narrow ? implicitWidth : 84
             plainText: row.entry.languages.length ? ModelText.languageCount(row.entry.languages) : row.entry.languagesText || ""
             link: ModelText.languageLink(row.entry.languages)
             variant: "small"
@@ -283,7 +288,7 @@ Item {
         Txt {
             id: size
             visible: row.columns.size
-            width: 64
+            width: row.narrow ? implicitWidth : 64
             text: row.entry.sizeBytes ? ModelText.size(row.entry.sizeBytes) : ""
             variant: "small"
             tone: "secondary"
@@ -292,14 +297,13 @@ Item {
 
     Row {
         id: actionSlot
-        x: row.narrow ? Theme.rowInset : row.width - Theme.rowInset - width
-        y: row.narrow ? body.y + row._contentHeight - height : Theme.space3 - 6
+        x: row.width - Theme.rowInset - width
+        y: Theme.space3 - 6
         spacing: Theme.space1
 
         Switcher {
             id: switcher
-            // Narrow, the menu follows the action it belongs to.
-            width: row.narrow ? implicitWidth : row._actionWidth
+            width: row._actionWidth
             currentIndex: row._actions.indexOf(row.action)
             Item {
                 implicitWidth: actionButton.width
@@ -307,7 +311,7 @@ Item {
                 Button {
                     id: actionButton
                     objectName: "modelAction"
-                    x: row.narrow ? 0 : parent.width - width
+                    x: parent.width - width
                     anchors.verticalCenter: parent.verticalCenter
                     size: "small"
                     enabled: !row.browserLogin || !Accounts.chatGpt.busy
@@ -335,7 +339,7 @@ Item {
                 implicitHeight: Theme.controlHeight
                 Row {
                     id: inUse
-                    x: row.narrow ? 0 : parent.width - width
+                    x: parent.width - width
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: Theme.space1
                     Icon { visible: !row.cleanupOff; name: "check"; size: 15; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
@@ -348,7 +352,7 @@ Item {
                 implicitHeight: Theme.controlHeight
                 Row {
                     id: cantRun
-                    x: row.narrow ? 0 : parent.width - width
+                    x: parent.width - width
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: Theme.space2
                     StatusText { text: row.t.cantRunShort; tone: "warning"; anchors.verticalCenter: parent.verticalCenter }
@@ -377,14 +381,14 @@ Item {
             Item {
                 implicitWidth: checking.width
                 implicitHeight: Theme.controlHeight
-                StatusText { id: checking; x: row.narrow ? 0 : parent.width - width; anchors.verticalCenter: parent.verticalCenter
+                StatusText { id: checking; x: parent.width - width; anchors.verticalCenter: parent.verticalCenter
                              text: ModelText.checking; busy: true }
             }
             Item {
                 implicitWidth: tooLargeText.implicitWidth
                 implicitHeight: Math.max(Theme.controlHeight, tooLargeText.height)
                 Txt { id: tooLargeText; width: parent.width; anchors.verticalCenter: parent.verticalCenter
-                      horizontalAlignment: row.narrow ? Text.AlignLeft : Text.AlignRight; wrapMode: Text.WordWrap
+                      horizontalAlignment: Text.AlignRight; wrapMode: Text.WordWrap
                       text: ModelText.tooLarge; variant: "small"; tone: "tertiary" }
             }
         }
