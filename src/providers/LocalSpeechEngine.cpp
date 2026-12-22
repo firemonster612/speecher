@@ -211,12 +211,17 @@ public:
 
 private:
     static bool abortRequested(void *session);
+    transcribe_status startStream();
+    transcribe_status restartStream();
     std::optional<QString> run(const QByteArray &pcm16, transcribe_timestamp_kind timing, const QString &spokenLanguage, QString *error);
     QByteArray languageHint(const QString &spokenLanguage) const;
 
     const TranscribeEngine &m_engine;
     transcribe_session *m_session;
     std::function<bool()> m_shouldAbort;
+    QString m_streamLanguage;
+    // On the NPU: the stream's audio so far, for restartStream().
+    std::vector<float> m_streamed;
 };
 
 class TranscribeEngine final : public LocalSpeechEngine {
@@ -583,14 +588,30 @@ std::optional<QString> TranscribeSession::run(const QByteArray &pcm16,
 
 bool TranscribeSession::beginStream(const QString &spokenLanguage, QString *error)
 {
+    m_streamLanguage = spokenLanguage;
+    m_streamed.clear();
+    return succeeded(startStream(), error);
+}
+
+transcribe_status TranscribeSession::startStream()
+{
     // A cancelled attempt can leave the previous stream active.
     transcribe_stream_reset(m_session);
     transcribe_run_params params;
     transcribe_run_params_init(&params);
     params.timestamps = TRANSCRIBE_TIMESTAMPS_NONE;
-    const QByteArray language = languageHint(spokenLanguage);
+    const QByteArray language = languageHint(m_streamLanguage);
     params.language = language.isEmpty() ? nullptr : language.constData();
-    return succeeded(transcribe_stream_begin(m_session, &params, nullptr), error);
+    return transcribe_stream_begin(m_session, &params, nullptr);
+}
+
+// After the NPU failed, which leaves the CPU to do it all.
+transcribe_status TranscribeSession::restartStream()
+{
+    const transcribe_status status = startStream();
+    return status == TRANSCRIBE_OK
+        ? transcribe_stream_feed(m_session, m_streamed.data(), int(m_streamed.size()), nullptr)
+        : status;
 }
 
 bool TranscribeSession::feed(const QByteArray &pcm16, LocalSpeechEngine::StreamText *text, QString *error)
@@ -599,8 +620,13 @@ bool TranscribeSession::feed(const QByteArray &pcm16, LocalSpeechEngine::StreamT
     if (pcm.empty()) {
         return true;
     }
-    const transcribe_status status =
-        transcribe_stream_feed(m_session, pcm.data(), int(pcm.size()), nullptr);
+    transcribe_status status = transcribe_stream_feed(m_session, pcm.data(), int(pcm.size()), nullptr);
+    if (m_engine.onNpu()) {
+        m_streamed.insert(m_streamed.end(), pcm.begin(), pcm.end());
+        if (status == TRANSCRIBE_ERR_BACKEND) {
+            status = restartStream();
+        }
+    }
     if (status == TRANSCRIBE_ERR_ABORTED || !succeeded(status, error)) {
         return false;
     }
@@ -616,7 +642,10 @@ bool TranscribeSession::feed(const QByteArray &pcm16, LocalSpeechEngine::StreamT
 
 std::optional<QString> TranscribeSession::finalize(QString *error)
 {
-    const transcribe_status status = transcribe_stream_finalize(m_session, nullptr);
+    transcribe_status status = transcribe_stream_finalize(m_session, nullptr);
+    if (status == TRANSCRIBE_ERR_BACKEND && m_engine.onNpu() && restartStream() == TRANSCRIBE_OK) {
+        status = transcribe_stream_finalize(m_session, nullptr);
+    }
     if (status == TRANSCRIBE_ERR_ABORTED || !succeeded(status, error)) {
         return std::nullopt;
     }
