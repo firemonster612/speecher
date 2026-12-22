@@ -49,6 +49,20 @@ is no setting that sends this to a service. A computer that falls 30 seconds
 behind stops telling them apart live, the lines go on as `them`, and the pass
 after the call names the speakers, unless it is off.
 
+**Voices tell more than eight people apart.** Nemotron has eight labels. Past
+them it gives someone new another person's label, scraps of several, or none.
+So what someone says between two pauses is also compared with the voices
+heard in the call so far, by the embeddings below, kept only in memory: one
+unlike its label's is someone else, known or new. This also mends a label the
+model swaps. Measured on read speech, people taking turns, 42 lines from 14
+people, clean, through a phone codec and with noise: 42, 36 and 40 lines went
+to the right person, against 20, 23 and 23 by the labels alone. With short
+replies and people cutting in, 70 lines from 14 people went 47, 36 and 46
+right, against 33, 33 and 32: two people without a pause between them are
+heard as one voice. Up to eight people it changes little. DiariZen's weights
+are for research only, and pyannote's Community-1 needs the finished
+recording.
+
 **Voices are remembered** for people the person named or confirmed, as
 embeddings encrypted on this computer, each with the model that made it. A
 sure match is named; a likely one is a question until it is answered. Only

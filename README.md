@@ -308,7 +308,7 @@ It judges each provider the way a dictation does before it passes a fallback ove
 
 ### Recording a meeting
 
-`speecher meetings start` records a call into a transcript file that a coding agent can follow with `tail -f`, and prints the file's path. Your microphone is written as `me` and the people on the call, whom Speecher tells apart on this computer in what it plays, as `Speaker 1`, `Speaker 2` and so on, up to eight, until you name them. Before the model for that is downloaded, or on a computer too slow for it, they are all `them`. The recording runs in the Speecher app, which `meetings start` starts when it isn't running; dictation keeps working meanwhile. Each stream has its own session with the speech provider. Each utterance is appended as one line once the speaker pauses, or after 25 seconds of unbroken speech, and the provider has finished its text:
+`speecher meetings start` records a call into a transcript file that a coding agent can follow with `tail -f`, and prints the file's path. Your microphone is written as `me` and the people on the call, whom Speecher tells apart on this computer in what it plays, as `Speaker 1`, `Speaker 2` and so on, until you name them. Before the models for that are downloaded, or on a computer too slow for it, they are all `them`. The recording runs in the Speecher app, which `meetings start` starts when it isn't running; dictation keeps working meanwhile. Each stream has its own session with the speech provider. Each utterance is appended as one line once the speaker pauses, or after 25 seconds of unbroken speech, and the provider has finished its text:
 
 ```
 [00:12:03] Priya: Can you look at the retry logic before Friday?

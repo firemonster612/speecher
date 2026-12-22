@@ -10,12 +10,14 @@ namespace speecher {
 class LocalSpeakerTrackerWork;
 class LocalSpeechWorker;
 
-// Tells speakers apart on this computer, up to eight, with the diarization
+// Tells speakers apart on this computer, up to kLabels, with the diarization
 // model, on a thread the worker gives it.
 class LocalSpeakerTracker final : public SpeakerTracker {
     Q_OBJECT
 
 public:
+    static constexpr int kLabels = 8;
+
     // modelPath is diarizationModel()'s file.
     LocalSpeakerTracker(std::shared_ptr<LocalSpeechWorker> worker, const QString &modelPath, const LocalRunsOn &runsOn,
                         Mode mode, QObject *parent = nullptr);

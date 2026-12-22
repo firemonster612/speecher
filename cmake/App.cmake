@@ -50,6 +50,7 @@ set(SPEECHER_APP_SOURCES
   src/recording/StereoFile.cpp
   src/recording/SpeakerAudio.cpp
   src/recording/SpeakerVoices.cpp
+  src/recording/VoiceCheckedTracker.cpp
   src/recording/VoicesInFile.cpp
   src/transcribe/FileTranscriptionSession.cpp
   src/transcribe/Subtitles.cpp

@@ -1,7 +1,12 @@
+#include "common/test_doubles.h"
 #include "common/test_suites.h"
 #include "core/SpeakerTurns.h"
+#include "recording/VoiceCheckedTracker.h"
+
+#include <QSignalSpy>
 
 using namespace speecher;
+using namespace speecher::test;
 
 namespace {
 
@@ -106,6 +111,81 @@ private slots:
         QCOMPARE(text(speakerParts(startMs, endMs, turns)), text(parts));
         std::reverse(turns.begin(), turns.end());
         QCOMPARE(text(speakerParts(startMs, endMs, turns)), text(parts));
+    }
+
+    // The tracker gives everyone here one label or the wrong one. Voices are
+    // 1 degree apart for each 100 of loudness.
+    void voicesCorrectTheTracker_data()
+    {
+        struct Said {
+            int label;
+            qint16 voice;
+            int ms;
+        };
+        QTest::addColumn<QByteArray>("pcm");
+        QTest::addColumn<QList<SpeakerTurn>>("turns");
+        QTest::addColumn<QList<int>>("speakers");
+        const auto row = [](const char *name, const QList<Said> &call, const QList<int> &speakers) {
+            QByteArray pcm;
+            QList<SpeakerTurn> turns;
+            for (const Said &said : call) {
+                const qint64 startMs = pcm.size() / 32;
+                for (int sample = 0; sample < said.ms * 16; ++sample) {
+                    pcm.append(reinterpret_cast<const char *>(&said.voice), 2);
+                }
+                if (said.label) {
+                    turns.append({startMs, startMs + said.ms, said.label});
+                }
+                pcm.append(500 * 32, 0);
+            }
+            QTest::newRow(name) << pcm << turns << speakers;
+        };
+        constexpr qint16 ada = 1000;
+        constexpr qint16 ben = 9000;
+        constexpr qint16 cleo = 17000;
+        row("two people under one label", {{1, ada, 4000}, {1, ben, 4000}, {1, ada, 4000}, {1, ben, 4000}}, {1, 2, 1, 2});
+        row("a short answer goes to the closest voice", {{1, ada, 4000}, {1, ben, 4000}, {1, ada, 2000}}, {1, 2, 1});
+        row("a yes goes to whoever its label last was", {{1, ada, 4000}, {1, ben, 4000}, {1, ben, 600}}, {1, 2, 2});
+        row("under two seconds make nobody new", {{1, ada, 4000}, {1, ben, 1800}}, {1, 1});
+        row("someone the tracker lost and found", {{1, ada, 4000}, {2, ben, 4000}, {3, ada, 4000}}, {1, 2, 1});
+        row("a voice a little off is still theirs", {{1, ada, 4000}, {1, ada + 4500, 4000}}, {1, 1});
+        row("someone without a turn once the labels are taken", {{1, ada, 4000}, {7, ben, 4000}, {0, cleo, 4000}, {0, ada, 2000}},
+            {1, 2, 3, 1});
+        row("a noise without a turn before that", {{1, ada, 4000}, {0, cleo, 4000}, {2, ben, 4000}}, {1, 2});
+        row("a label that begins with a short piece", {{1, ada, 1600}, {2, ada, 4000}, {1, ben, 4000}}, {1, 1, 3});
+        row("a label taken over by a third", {{1, ada, 4000}, {2, ben, 4000}, {2, cleo, 4000}, {1, cleo, 4000}}, {1, 2, 3, 3});
+    }
+    void voicesCorrectTheTracker()
+    {
+        QFETCH(QByteArray, pcm);
+        QFETCH(QList<SpeakerTurn>, turns);
+        QFETCH(QList<int>, speakers);
+        auto *tracker = new FakeSpeakerTracker;
+        VoiceCheckedTracker checked(tracker, 8, new FakeVoicePrinter);
+        QList<int> heard;
+        connect(&checked, &SpeakerTracker::turnsChanged, this, [&heard](const QList<SpeakerTurn> &changed) {
+            heard.clear();
+            std::ranges::transform(changed, std::back_inserter(heard), &SpeakerTurn::speaker);
+        });
+        QSignalSpy finished(&checked, &SpeakerTracker::finished);
+        // As it comes: a second at a time, the last turn still open.
+        for (qint64 atMs = 0; atMs < pcm.size() / 32; atMs += 1000) {
+            checked.sendAudio(pcm.mid(atMs * 32, 1000 * 32));
+            QList<SpeakerTurn> sofar;
+            for (SpeakerTurn turn : std::as_const(turns)) {
+                if (turn.startMs < tracker->heardMs) {
+                    turn.open = turn.endMs > tracker->heardMs;
+                    turn.endMs = std::min(turn.endMs, tracker->heardMs);
+                    sofar.append(turn);
+                }
+            }
+            tracker->settle(sofar);
+            QCoreApplication::processEvents();
+        }
+        tracker->turns = turns;
+        checked.finishInput();
+        QTRY_COMPARE(finished.count(), 1);
+        QCOMPARE(heard, speakers);
     }
 };
 

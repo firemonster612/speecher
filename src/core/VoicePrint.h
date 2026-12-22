@@ -22,6 +22,10 @@ struct VoicePrint {
 inline constexpr int kLeastVoiceMs = 5000;
 inline constexpr int kMostVoiceMs = 60000;
 
+// How close print is to the middle of one person's prints, -1 to 1; nothing
+// where none can be compared with it.
+std::optional<float> voiceCloseness(const VoicePrint &print, const QList<VoicePrint> &prints);
+
 struct VoiceMatch {
     QString name;
     // Sure enough to name them; otherwise a question for the person.

@@ -19,6 +19,8 @@
 #include "providers/LocalSpeakerTracker.h"
 #include "providers/LocalSpeechTranscriber.h"
 #include "providers/LocalSpeechWorker.h"
+#include "providers/VoicePrinter.h"
+#include "recording/VoiceCheckedTracker.h"
 #endif
 #include "providers/OpenAiTranscriptRefiner.h"
 #include "providers/ProviderRegistry.h"
@@ -66,12 +68,16 @@ void registerProviders(ProviderRegistry &registry, SecretStore *secrets, [[maybe
         [localModels, worker](QObject *parent) {
             return new LocalSpeechTranscriber(*localModels, worker, parent);
         });
-    registry.registerSpeakerTracker([localModels, worker](const LocalRunsOn &runsOn, SpeakerTracker::Mode mode,
-                                                           QObject *parent) -> SpeakerTracker * {
+    registry.registerSpeakerTracker([&registry, localModels, worker](const LocalRunsOn &runsOn, SpeakerTracker::Mode mode,
+                                                                      QObject *parent) -> SpeakerTracker * {
         if (!localModels || !localModels->isDownloaded(diarizationModel())) {
             return nullptr;
         }
-        return new LocalSpeakerTracker(worker, localModels->modelPath(diarizationModel()), runsOn, mode, parent);
+        auto *tracker = new LocalSpeakerTracker(worker, localModels->modelPath(diarizationModel()), runsOn, mode, parent);
+        if (VoicePrinter *printer = registry.createVoicePrinter(parent)) {
+            return new VoiceCheckedTracker(tracker, LocalSpeakerTracker::kLabels, printer, parent);
+        }
+        return tracker;
     });
 #endif
     registry.registerRefinementProvider(

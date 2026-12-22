@@ -213,8 +213,8 @@ QtObject {
         title: "Who's speaking",
         caption: "Meetings use these by themselves, always on this computer.",
         notes: {
-            "nemotron-diarization": "Tells up to eight people in a meeting apart.",
-            "campplus-voices": "Remembers the voices of people you name, so later meetings recognize them."
+            "nemotron-diarization": "Tells the people in a meeting apart.",
+            "campplus-voices": "Tells more than eight people apart, and recognizes people you name in later meetings."
         },
         searchWords: "speakers people voices diarization fingerprint meetings model"
     })

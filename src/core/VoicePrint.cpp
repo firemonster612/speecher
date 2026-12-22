@@ -20,8 +20,9 @@ float dot(const QList<float> &a, const QList<float> &b)
     return std::inner_product(a.cbegin(), a.cend(), b.cbegin(), 0.0F);
 }
 
-// How close print is to the middle of a person's prints, -1 to 1.
-std::optional<float> closeness(const VoicePrint &print, const QList<VoicePrint> &prints)
+} // namespace
+
+std::optional<float> voiceCloseness(const VoicePrint &print, const QList<VoicePrint> &prints)
 {
     QList<float> middle(print.values.size(), 0.0F);
     for (const VoicePrint &one : prints) {
@@ -33,15 +34,13 @@ std::optional<float> closeness(const VoicePrint &print, const QList<VoicePrint> 
     return length > 0 ? std::optional(dot(print.values, middle) / length) : std::nullopt;
 }
 
-} // namespace
-
 std::optional<VoiceMatch> matchVoice(const VoicePrint &print, const QMap<QString, QList<VoicePrint>> &known)
 {
     QString name;
     float best = -1;
     float next = -1;
     for (auto person = known.cbegin(); person != known.cend(); ++person) {
-        const float close = closeness(print, person.value()).value_or(-1);
+        const float close = voiceCloseness(print, person.value()).value_or(-1);
         if (close > best) {
             next = best;
             best = close;
