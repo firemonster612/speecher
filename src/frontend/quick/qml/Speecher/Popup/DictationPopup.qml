@@ -341,7 +341,9 @@ Item {
                         size: 16
                         color: Theme.textSecondary
                         visible: popup.source.silent
-                        opacity: clock.opacity
+                        // Makes room for the words that say it sees no face.
+                        opacity: popup.unseen ? 0 : clock.opacity
+                        Behavior on opacity { Ease {} }
                     }
                     readonly property real soundEnd: camera.visible ? camera.x : clock.x
 
