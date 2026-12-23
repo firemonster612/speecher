@@ -171,6 +171,12 @@ chmod +x "$EXTRACT_DIR/untrusted-launch-directory/getconf"
   fi
 )
 
+# What AppRun asks of the system has to be enough for every file inside.
+GLIBC_FLOOR="$(sed -n 's/^GLIBC_FLOOR=//p' "$APPDIR/AppRun")"
+if [[ -z "$GLIBC_FLOOR" ]]; then
+  echo "AppRun does not set GLIBC_FLOOR." >&2
+  exit 1
+fi
 ELF_COUNT=0
 while IFS= read -r -d '' candidate; do
   if [[ "$(file -b "$candidate")" != ELF* ]]; then
@@ -181,6 +187,11 @@ while IFS= read -r -d '' candidate; do
   if grep -Fq 'not found' <<<"$dependencies"; then
     echo "Unresolved dependency in ${candidate#"$APPDIR"/}:" >&2
     printf '%s\n' "$dependencies" >&2
+    exit 1
+  fi
+  glibc="$(readelf --version-info --wide "$candidate" | sed -n 's/.*Name: GLIBC_\([0-9.]*\) .*/\1/p' | sort -V | tail -n1)"
+  if [[ "$(printf '%s\n' "$GLIBC_FLOOR" "$glibc" | sort -V | tail -n1)" != "$GLIBC_FLOOR" ]]; then
+    echo "${candidate#"$APPDIR"/} needs glibc $glibc, but AppRun starts it on $GLIBC_FLOOR." >&2
     exit 1
   fi
 done < <(find "$APPDIR/usr" -type f -print0)
