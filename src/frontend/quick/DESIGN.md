@@ -419,8 +419,8 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   Copy path and Open for eight seconds, longer while the pointer rests on it.
   During a dictation `OfferChips` carries a chip with the time and Stop
   instead. The pill opens Main through `Navigation.openInMain`.
-- The popup window is larger than the capsule, so only the capsule (and the
-  offers over it while they show) may take the pointer: the host sets the window's input region to
+- The popup window is larger than the capsule, so only the capsule (with the
+  figure over it, and the offers while they show) may take the pointer: the host sets the window's input region to
   `PopupWindow.inputRegion` (`QWindow::setMask`, which is the surface's
   input region on Wayland; on X11 the input shape alone, since a mask
   would clip the shadow) whenever it changes, frame by frame as the

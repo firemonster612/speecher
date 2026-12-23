@@ -56,8 +56,9 @@ Item {
     readonly property bool barred: style === "bars"
     readonly property bool rangeShown: !barred && voiceShown && !figureUp
     // The figure is up and follows the dictation, except under an edit being
-    // followed up, whose bar shows the voice itself.
-    readonly property bool figureUp: figured && live && !followingUp
+    // followed up, whose bar shows the voice itself, and when Replace delivers
+    // an edit, which the capsule has had since its review.
+    readonly property bool figureUp: figured && live && !followingUp && (phase !== "delivering" || figureLed)
     // It was up for this dictation, so its ending says that the text is out,
     // until an error or a receipt with more to say takes the capsule back.
     property bool figureLed: false
@@ -89,8 +90,8 @@ Item {
     // widest of the figure, the words and the buttons, whichever show, so it
     // holds still while they swap.
     readonly property rect figureReach: {
-        const wide = Math.max(figure.span, controlsWidth, wordsWidth)
-        return Qt.rect((width - wide) / 2, figureMiddle - 30, wide, height - figureMiddle + 30)
+        const wide = Math.max(figure.reach.width, controlsWidth, wordsWidth), top = figureMiddle - figure.reach.height
+        return Qt.rect((width - wide) / 2, top, wide, height - top)
     }
     readonly property real wordsWidth: Math.min(liveWidth, Math.max(refinedPhase ? spokenWidth : 0, words.naturalWidth + 32))
     // The refined words come in from the first again: the pill stays as wide
@@ -111,7 +112,7 @@ Item {
         if (phase === "idle") wholeEdit = false
         if (phase === "transcribing") spokenWidth = wordsWidth
         if (phase === "error" || phase === "delivered" && !plainReceipt) figureLed = false
-        else if (phase !== "idle" && phase !== "delivered") figureLed = figured && _isLive(phase) && selectionEdit.following !== true
+        else if (phase !== "idle" && phase !== "delivered" && phase !== "delivering") figureLed = figured && _isLive(phase) && selectionEdit.following !== true
         if (phase === "starting") pillLeftOut = false
         // An error may show under a pointer that is already resting there.
         if (phase === "error") source.errorHoldRequested(hover.hovered)
@@ -298,8 +299,9 @@ Item {
             height: popup.target.height
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            // Under a figure its top holds still, and lines are added below.
-            anchors.bottomMargin: slot.under + (popup.figureUp || popup.endsWithFigure ? Math.max(0, popup.pillMost - height) : 0)
+            // In a figure's style its top holds still while it is no taller
+            // than the pill gets, and lines are added below.
+            anchors.bottomMargin: slot.under + (popup.figured ? Math.max(0, popup.pillMost - height) : 0)
             Behavior on width { Ease { duration: Theme.page; curve: Theme.springy } }
             Behavior on height { Ease { duration: Theme.page; curve: Theme.springy } }
 
@@ -311,12 +313,13 @@ Item {
             readonly property real hangOpacity: Math.min(1, popup.pill * (slides ? 8 : 1))
             readonly property real hangScale: slides ? 1 : Theme.motionScale(0.85 + 0.15 * popup.pill)
             readonly property real hangLift: (popup.pill - 1) * (slides ? popup.pillGap + height + 2 : 9) * Theme.movement
-            // By phase: shown follows a moment after hangs, for a blink.
+            // Each reads the phase itself: a property made of it, as shown
+            // is, follows a moment after hangs, and the capsule would blink.
             opacity: hangs ? hangOpacity : popup.phase !== "idle" ? 1 : 0
-            scale: hangs ? hangScale : popup.shown ? 1 : Theme.motionScale(0.86)
+            scale: hangs ? hangScale : popup.phase !== "idle" ? 1 : Theme.motionScale(0.86)
             transform: Translate {
                 id: lift
-                y: holder.hangs ? holder.hangLift : popup.shown ? 0 : 18 * Theme.movement
+                y: holder.hangs ? holder.hangLift : popup.phase !== "idle" ? 0 : 18 * Theme.movement
                 Behavior on y {
                     enabled: !holder.hangs
                     Ease { duration: popup.shown ? Theme.page : Theme.base; curve: popup.shown ? Theme.springy : Theme.easeIn }

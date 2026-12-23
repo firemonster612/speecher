@@ -1314,10 +1314,12 @@ private slots:
             {QStringLiteral("starting"), [] {}},
             {QStringLiteral("renewing"), [session] { emit session->popupOAuthRefreshRequested(); }},
             {QStringLiteral("listening"),
-             [session] {
+             [session, popup, style] {
                  emit session->stateChanged(DictationState::Listening);
                  emit session->audioLevelChanged(0.6f);
                  emit session->previewDisplayChanged(QStringLiteral("Quick update on the launch"));
+                 const char *voice = style == QLatin1String("bars") ? "levelBars" : "range";
+                 QTRY_VERIFY(popup->findChild<QQuickItem *>(QLatin1String(voice))->isVisible());
              }},
             {QStringLiteral("paused"), [session] { emit session->stateChanged(DictationState::Paused); }},
             {QStringLiteral("transcribing"), [session] { emit session->stateChanged(DictationState::Stopping); }},

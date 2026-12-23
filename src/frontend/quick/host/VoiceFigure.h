@@ -117,8 +117,9 @@ class VoiceFigure : public QQuickItem {
     Q_PROPERTY(bool gone READ gone NOTIFY goneChanged)
     // How far below the item's top the figure's middle is.
     Q_PROPERTY(qreal middle READ middle CONSTANT)
-    // How wide the figure is as it listens, about its middle.
-    Q_PROPERTY(qreal span READ span NOTIFY styleChanged)
+    // How far the figure reaches as it listens: its width, about its middle,
+    // and its height above it.
+    Q_PROPERTY(QSizeF reach READ reach NOTIFY styleChanged)
 
 public:
     explicit VoiceFigure(QQuickItem *parent = nullptr);
@@ -127,7 +128,7 @@ public:
     void setShown(bool shown);
     bool gone() const { return !m_shown && m_motion.gone(); }
     qreal middle() const { return kMiddle; }
-    qreal span() const;
+    QSizeF reach() const;
 
     // Moves on by seconds and draws the next frame.
     Q_INVOKABLE void advance(qreal seconds);

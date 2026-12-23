@@ -41,8 +41,6 @@ constexpr qreal kExposureWait = 0.46;
 constexpr qreal kTraceWait = 0.6;
 constexpr qreal kEndingOver = 1.49;
 constexpr qreal kEndingRate = 1.5;
-// About as far as either reaches at its loudest.
-constexpr qreal kGlowSpan = 140;
 
 qreal ease(qreal t)
 {
@@ -284,18 +282,19 @@ void VoiceFigure::setStyle(const QString &style)
     }
 }
 
-qreal VoiceFigure::span() const
+QSizeF VoiceFigure::reach() const
 {
     switch (m_motion.style()) {
     case FigureMotion::Style::Cut:
-        return 2 * kReach;
+        return {2 * kReach, 30};
     case FigureMotion::Style::HotEcho:
-        return 2 * kEchoHalf;
+        return {2 * kEchoHalf, 62};
     case FigureMotion::Style::Exposure:
     case FigureMotion::Style::Trace:
         break;
     }
-    return kGlowSpan;
+    // About as far as either gets at its loudest.
+    return {140, 36};
 }
 
 void VoiceFigure::setShown(bool shown)
