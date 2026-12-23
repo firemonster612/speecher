@@ -2,7 +2,7 @@
 // and dark: every page of Main and a few searches, every setup step and every
 // popup state load and draw without a QML warning. A few checks of what ties
 // the pages together follow: navigation, the Settings dialog, search, links,
-// toasts, setup's draft and the popup's voice.
+// toasts, setup's draft and the popup's styles.
 #include "common/service_order_rows.h"
 #include "common/test_doubles.h"
 #include "common/test_quick_steps.h"
@@ -26,7 +26,6 @@
 #include "frontend/quick/host/QuickFrontEnd.h"
 #include "frontend/quick/host/QuickSettings.h"
 #include "frontend/quick/host/QuickSystem.h"
-#include "frontend/quick/host/ReflectedRange.h"
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
 #include "app/LocalSetup.h"
 #include "providers/LocalModelStore.h"
@@ -50,9 +49,6 @@
 #include <QScopeGuard>
 #include <QSGRendererInterface>
 #include <QSignalSpy>
-#if defined(Q_OS_MACOS)
-#include <rhi/qrhi.h>
-#endif
 
 #include <algorithm>
 #include <cmath>
@@ -1248,12 +1244,53 @@ private slots:
         QVERIFY(!controller.settings()->dictationSnapshot().setupCompleted);
     }
 
-    void everyPopupStateLoads_data() { themes(); }
+    // Choosing a card in the gallery is choosing the popup's style. It has
+    // only the styles that can draw: without shaders, as offscreen, two.
+    void galleryChoosesThePopupStyle()
+    {
+        ApplicationController controller(true);
+        // One the ridges stand in for here can still be changed to them.
+        QuickSettings(&controller).set(QStringLiteral("popupStyle"), QStringLiteral("trace"));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showPage(QStringLiteral("popup"));
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        letSettle();
+        const auto card = [main](const QString &style) { return findItem(main->contentItem(), QStringLiteral("popupStyle_") + style); };
+        const auto style = [&controller] { return controller.settings()->dictationSnapshot().ui.popupStyle; };
+        const bool shades = main->rendererInterface()->graphicsApi() != QSGRendererInterface::Software;
+        for (const QString &id : popupStyles) {
+            const bool drawsInCapsule = id == QLatin1String("ridges") || id == QLatin1String("bars");
+            QCOMPARE(card(id) != nullptr, shades || drawsInCapsule);
+        }
+        for (const QString &id : popupStyles) {
+            if (QQuickItem *item = card(id)) {
+                clickInView(main, item);
+                QCOMPARE(style(), id);
+            }
+        }
+    }
+
+    void everyPopupStateLoads_data()
+    {
+        QTest::addColumn<QString>("theme");
+        QTest::addColumn<QString>("style");
+        // Without shaders the other styles are the ridges, which Trace checks.
+        for (const char *style : {"ridges", "bars", "trace"}) {
+            for (const char *theme : {"light", "dark"}) {
+                QTest::addRow("%s %s", style, theme) << QString::fromLatin1(theme) << QString::fromLatin1(style);
+            }
+        }
+    }
     void everyPopupStateLoads()
     {
         QFETCH(QString, theme);
+        QFETCH(QString, style);
         ApplicationController controller(true);
         QuickSettings(&controller).set(QStringLiteral("themeControl"), theme);
+        QuickSettings(&controller).set(QStringLiteral("popupStyle"), style);
         TrayIcon tray(&controller);
         QuickFrontEnd ui(&controller, &tray);
         DictationSession *session = controller.session();
@@ -1277,10 +1314,12 @@ private slots:
             {QStringLiteral("starting"), [] {}},
             {QStringLiteral("renewing"), [session] { emit session->popupOAuthRefreshRequested(); }},
             {QStringLiteral("listening"),
-             [session] {
+             [session, popup, style] {
                  emit session->stateChanged(DictationState::Listening);
                  emit session->audioLevelChanged(0.6f);
                  emit session->previewDisplayChanged(QStringLiteral("Quick update on the launch"));
+                 const char *voice = style == QLatin1String("bars") ? "levelBars" : "range";
+                 QTRY_VERIFY(popup->findChild<QQuickItem *>(QLatin1String(voice))->isVisible());
              }},
             {QStringLiteral("paused"), [session] { emit session->stateChanged(DictationState::Paused); }},
             {QStringLiteral("transcribing"), [session] { emit session->stateChanged(DictationState::Stopping); }},
@@ -1301,91 +1340,6 @@ private slots:
                                                    PopupErrorAction{});
              }},
         });
-    }
-
-    // Listening, the voice opens the range and moves its clock; paused, the
-    // range closes and stills, and further frames change nothing. With
-    // reduced motion its clock never moves and every ridge holds one level.
-    void rangeFollowsTheVoice()
-    {
-        ReflectedRange range;
-        range.setListening(true);
-        range.setLevel(0.9);
-        for (int frame = 0; frame < 60; ++frame) {
-            range.advance(1.0 / 60);
-        }
-        QVERIFY(range.voice().history()[0] > 0.5f);
-        QVERIFY(range.voice().time() > 0.9);
-
-        range.setListening(false);
-        int frames = 0;
-        while (range.moving() && frames < 600) {
-            range.advance(1.0 / 60);
-            ++frames;
-        }
-        QVERIFY2(frames < 300, qPrintable(QString::number(frames)));
-        const qreal time = range.voice().time();
-        const auto history = range.voice().history();
-        range.advance(1.0 / 60);
-        QCOMPARE(range.voice().time(), time);
-        QVERIFY(range.voice().history() == history);
-
-        ReflectedRange calm;
-        calm.setProperty("movement", 0);
-        calm.setListening(true);
-        calm.setLevel(0.9);
-        for (int frame = 0; frame < 120; ++frame) {
-            calm.advance(1.0 / 60);
-        }
-        const auto &held = calm.voice().history();
-        QCOMPARE(calm.voice().time(), 0.0);
-        QVERIFY(held[0] > 0.2f);
-        QVERIFY(std::ranges::all_of(held, [&held](float sample) { return sample == held[0]; }));
-    }
-
-    // The popup's voice is a shader, which Qt translates to Metal's language
-    // on macOS. Every frame of it needs this pipeline.
-    void reflectedRangeBuildsAMetalPipeline()
-    {
-#if !defined(Q_OS_MACOS)
-        QSKIP("Metal is macOS only");
-#else
-        QRhiMetalInitParams params;
-        std::unique_ptr<QRhi> rhi(QRhi::create(QRhi::Metal, &params));
-        if (!rhi) {
-            QSKIP("No Metal device");
-        }
-        const auto shader = [](const QString &name) {
-            QFile file(QStringLiteral(":/speecher/shaders/") + name);
-            return file.open(QIODevice::ReadOnly) ? QShader::fromSerialized(file.readAll()) : QShader();
-        };
-        const QShader vertex = shader(QStringLiteral("reflectedrange.vert.qsb"));
-        const QShader fragment = shader(QStringLiteral("reflectedrange.frag.qsb"));
-        QVERIFY(vertex.isValid() && fragment.isValid());
-
-        std::unique_ptr<QRhiTexture> texture(rhi->newTexture(QRhiTexture::RGBA8, {8, 8}, 1, QRhiTexture::RenderTarget));
-        QVERIFY(texture->create());
-        std::unique_ptr<QRhiTextureRenderTarget> target(rhi->newTextureRenderTarget({texture.get()}));
-        std::unique_ptr<QRhiRenderPassDescriptor> pass(target->newCompatibleRenderPassDescriptor());
-        std::unique_ptr<QRhiBuffer> uniforms(rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer,
-                                                            fragment.description().uniformBlocks().first().size));
-        QVERIFY(uniforms->create());
-        std::unique_ptr<QRhiShaderResourceBindings> bindings(rhi->newShaderResourceBindings());
-        bindings->setBindings({QRhiShaderResourceBinding::uniformBuffer(
-            0, QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage, uniforms.get())});
-        QVERIFY(bindings->create());
-
-        std::unique_ptr<QRhiGraphicsPipeline> pipeline(rhi->newGraphicsPipeline());
-        pipeline->setShaderStages({{QRhiShaderStage::Vertex, vertex}, {QRhiShaderStage::Fragment, fragment}});
-        QRhiVertexInputLayout layout;
-        // QSGGeometry::defaultAttributes_TexturedPoint2D: position, then the item's pixels.
-        layout.setBindings({{16}});
-        layout.setAttributes({{0, 0, QRhiVertexInputAttribute::Float2, 0}, {0, 1, QRhiVertexInputAttribute::Float2, 8}});
-        pipeline->setVertexInputLayout(layout);
-        pipeline->setShaderResourceBindings(bindings.get());
-        pipeline->setRenderPassDescriptor(pass.get());
-        QVERIFY(pipeline->create());
-#endif
     }
 
 private:

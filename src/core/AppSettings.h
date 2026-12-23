@@ -221,6 +221,13 @@ struct VocabularyEntry {
     bool operator==(const VocabularyEntry &other) const = default;
 };
 
+// The dictation popup's styles: the voice in the capsule as the reflected
+// range or as level bars, or an animation of its own over a pill of words.
+inline const std::array<QString, 6> popupStyles{
+    QStringLiteral("ridges"), QStringLiteral("bars"),    QStringLiteral("cut"),
+    QStringLiteral("exposure"), QStringLiteral("hotEcho"), QStringLiteral("trace"),
+};
+
 struct UiSettings {
     int previewWords = 7;
     bool transcriptionPreviewEnabled = true;
@@ -238,9 +245,8 @@ struct UiSettings {
     QString windowLayout = QStringLiteral("framed");
     // The window draws its own corners rounded rather than square.
     bool roundedCorners = true;
-    // The dictation popup shows the voice as level bars beside the record
-    // dot rather than as the reflected range.
-    bool boringMode = false;
+    // How the dictation popup looks, one of popupStyles by id.
+    QString popupStyle = QStringLiteral("ridges");
     bool pauseMediaDuringTranscription = true;
     // What other apps play goes muffled and quieter while you dictate, as if
     // under water, where the platform can filter it (Linux on PipeWire).

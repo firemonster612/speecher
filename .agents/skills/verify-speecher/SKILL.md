@@ -42,6 +42,7 @@ $S doctor         # check the build, state and stub before driving
 
 - The instance gets Claude and Codex homes of its own, on every platform, so it can't use your sign-ins. On Linux its `HOME` is a throwaway too.
 - `SPE_INI` adds seed settings: `SPE_INI=$'[ui]\ntheme=dark' $S up`. Keys are in `src/core/settings/SettingsKeys.h`.
+- `SPE_WAV=<speech.wav>` plays a recording as the microphone instead of silence, which moves the popup's animation.
 - The `e2e-stub` providers turn every dictation and file into `The quick brown fox jumps over the lazy dog and keeps going.`
 - Run two instances side by side with `SPE_NAME=b $S up`, and the same `SPE_NAME` on every later call.
 

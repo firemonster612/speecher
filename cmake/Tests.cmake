@@ -38,6 +38,7 @@ set(SPEECHER_TEST_SUITES
   quick_audio
   quick_library
   quick_pages
+  popup_animations
   migration
   platform_live
   single_instance_ipc

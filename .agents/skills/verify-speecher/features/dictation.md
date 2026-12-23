@@ -1,6 +1,6 @@
 # Dictation
 
-The user presses a shortcut, clicks the tray or runs a command. A popup at the bottom of the screen shows the live transcript, a waveform, a timer, Pause and Cancel while they speak. When they stop, Speecher refines the text and pastes it into the app that had focus, and the last transcript stays available.
+The user presses a shortcut, clicks the tray or runs a command. A popup at the bottom of the screen shows the live transcript, a waveform, a timer, Pause and Cancel while they speak. Settings → Popup has a gallery of popup styles; four of them show an animation over a pill of words, and the timer and buttons only while the pointer rests on the popup. When they stop, Speecher refines the text and pastes it into the app that had focus, and the last transcript stays available.
 
 ## Sub-features
 
@@ -10,6 +10,7 @@ The user presses a shortcut, clicks the tray or runs a command. A popup at the b
 - `status`: current state, once, as JSON, or watched.
 - `last`: read back the last transcript.
 - `popup`: the overlay with the live preview, timer, pause and cancel.
+- `popup-style`: the gallery in Settings → Popup, and the popup in each style.
 - `paste`: delivery into the focused app.
 - `tray`: Start dictation / Stop dictation in the tray menu.
 - `shortcut`: the global toggle shortcut.
@@ -48,6 +49,18 @@ Preconditions: desktop baseline launched with `up --daemon` (no main window to c
 | Focus the target | click the center of the `Paste target` window | it is the active window |
 | Start | `$S cli toggle`, wait 1.5 s, take a screenshot | the popup under the target shows `going`, a waveform and a running timer |
 | Stop | `$S cli toggle`, poll `$S cli status` until `idle` | the AT-SPI tree of the target shows `Paste target text` holding `"The quick brown fox jumps over the lazy dog and keeps going."`; `$S log` has `target captured app=qml role=text` and `deliverFinal length= 60` |
+
+### Popup styles (Linux desktop)
+
+The software renderer, which `spe` uses offscreen, draws only Ridges and Level bars, and the gallery then has only those two. Seed a style with `SPE_INI=$'[ui]\npopupStyle=cut'` (`ridges`, `bars`, `cut`, `exposure`, `hotEcho`, `trace`). `SPE_WAV` gives them a voice to follow.
+
+| Action | Command | Proof |
+| --- | --- | --- |
+| Gallery | open Settings → Popup | six cards play the same dictation; turning off both live text rows takes the words, and the pills, out of each |
+| Choose | click a card | it gets the check; `$S conf` shows `popupStyle` |
+| Dictate | `$S cli start`, wait 2 s, screenshot | the animation over a black pill with the words |
+| Buttons | move the pointer onto the animation | the pill shows the time, Pause and Cancel; off it, the words again |
+| Finish | `$S cli stop` with the target focused | the animation closes and nothing is left on screen; the words are in the target |
 
 ### Tray and shortcut (Linux desktop)
 

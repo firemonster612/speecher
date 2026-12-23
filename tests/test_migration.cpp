@@ -679,6 +679,20 @@ private slots:
                  QString::fromUtf8(golden.readAll()));
     }
 
+    // Voice display's Level bars is a popup style now.
+    void levelBarsStayAsThePopupStyle()
+    {
+        SettingsStore settings;
+        settings.raw().clear();
+        QCOMPARE(settings.snapshot().ui.popupStyle, QStringLiteral("ridges"));
+        settings.raw().setValue(QStringLiteral("ui/boringMode"), true);
+        QCOMPARE(SettingsStore().snapshot().ui.popupStyle, QStringLiteral("bars"));
+        settings.raw().setValue(QStringLiteral("ui/popupStyle"), QStringLiteral("trace"));
+        QCOMPARE(SettingsStore().snapshot().ui.popupStyle, QStringLiteral("trace"));
+        settings.raw().setValue(QStringLiteral("ui/popupStyle"), QStringLiteral("no such style"));
+        QCOMPARE(SettingsStore().snapshot().ui.popupStyle, QStringLiteral("ridges"));
+    }
+
     void nativeSettingsHistoryAndModelsSurviveTheUpdate()
     {
         loadSettingsFile(QStringLiteral("native.conf"));

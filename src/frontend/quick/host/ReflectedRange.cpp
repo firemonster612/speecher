@@ -1,16 +1,14 @@
 #include "ReflectedRange.h"
 
+#include "ShaderQuad.h"
+
 #include <QQuickWindow>
-#include <QSGGeometryNode>
 #include <QSGImageNode>
-#include <QSGMaterial>
-#include <QSGMaterialShader>
 #include <QSGRendererInterface>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <cstring>
 #include <numbers>
 #include <vector>
 
@@ -38,8 +36,8 @@ qreal follow(qreal value, qreal target, qreal tau, qreal dt)
     return value + (target - value) * (1 - std::exp(-dt / tau));
 }
 
-// The shader's uniform block (shaders/reflectedrange.frag), std140, after
-// the matrix and opacity the scene graph sets.
+// The shader's uniform block (shaders/reflectedrange.frag), std140, as
+// ShaderQuad takes it.
 struct Frame {
     float color[4];
     float farColor[4];
@@ -58,53 +56,7 @@ struct Frame {
     float alpha;
     float ink;
 };
-constexpr int kMatrixAt = 0;
-constexpr int kOpacityAt = 64;
-constexpr int kFrameAt = 80;
 static_assert(offsetof(Frame, history) == 48 && offsetof(Frame, size) == 432 && sizeof(Frame) == 484);
-
-class RangeMaterial : public QSGMaterial {
-public:
-    RangeMaterial() { setFlag(Blending); }
-    QSGMaterialType *type() const override
-    {
-        static QSGMaterialType type;
-        return &type;
-    }
-    QSGMaterialShader *createShader(QSGRendererInterface::RenderMode) const override;
-    int compare(const QSGMaterial *other) const override { return this == other ? 0 : this < other ? -1 : 1; }
-
-    Frame frame{};
-};
-
-class RangeShader : public QSGMaterialShader {
-public:
-    RangeShader()
-    {
-        setShaderFileName(VertexStage, QStringLiteral(":/speecher/shaders/reflectedrange.vert.qsb"));
-        setShaderFileName(FragmentStage, QStringLiteral(":/speecher/shaders/reflectedrange.frag.qsb"));
-    }
-    bool updateUniformData(RenderState &state, QSGMaterial *material, QSGMaterial *) override
-    {
-        QByteArray *buffer = state.uniformData();
-        Q_ASSERT(buffer->size() >= kFrameAt + int(sizeof(Frame)));
-        if (state.isMatrixDirty()) {
-            const QMatrix4x4 matrix = state.combinedMatrix();
-            std::memcpy(buffer->data() + kMatrixAt, matrix.constData(), 64);
-        }
-        if (state.isOpacityDirty()) {
-            const float opacity = state.opacity();
-            std::memcpy(buffer->data() + kOpacityAt, &opacity, sizeof opacity);
-        }
-        std::memcpy(buffer->data() + kFrameAt, &static_cast<RangeMaterial *>(material)->frame, sizeof(Frame));
-        return true;
-    }
-};
-
-QSGMaterialShader *RangeMaterial::createShader(QSGRendererInterface::RenderMode) const
-{
-    return new RangeShader;
-}
 
 void setColor(float (&out)[4], const QColor &color)
 {
@@ -233,9 +185,7 @@ void RangeVoice::step(qreal dt, bool listening, bool calm)
 void RangeVoice::tick(qreal loudness, bool calm)
 {
     constexpr qreal h = 1 / kRate;
-    m_floor = loudness < m_floor ? loudness : m_floor + (loudness - m_floor) * h / 4;
-    m_peak = std::max({loudness, m_peak * std::exp(-h / 3), m_floor + 0.15});
-    const qreal target = std::sqrt(std::clamp((loudness - m_floor) / (m_peak - m_floor), 0.0, 1.0));
+    const qreal target = m_loudness.hear(loudness, h);
     if (calm) {
         m_amp = follow(m_amp, target * kCalmHeight, kCalm, h);
         m_velocity = 0;
@@ -346,18 +296,9 @@ QSGNode *ReflectedRange::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     frame.ink = m_dark ? 0 : 1;
 
     if (QSGRendererInterface::isApiRhiBased(window()->rendererInterface()->graphicsApi())) {
-        auto *node = static_cast<QSGGeometryNode *>(old);
-        if (!node) {
-            node = new QSGGeometryNode;
-            node->setGeometry(new QSGGeometry(QSGGeometry::defaultAttributes_TexturedPoint2D(), 4));
-            node->setMaterial(new RangeMaterial);
-            node->setFlags(QSGNode::OwnsGeometry | QSGNode::OwnsMaterial);
-        }
-        // The texture coordinates carry the item's own pixels to the shader.
-        QSGGeometry::updateTexturedRectGeometry(node->geometry(), boundingRect(), boundingRect());
-        static_cast<RangeMaterial *>(node->material())->frame = frame;
-        node->markDirty(QSGNode::DirtyGeometry | QSGNode::DirtyMaterial);
-        return node;
+        static QSGMaterialType type;
+        return ShaderQuad::update(old, &type, QStringLiteral("reflectedrange.vert"), QStringLiteral("reflectedrange.frag"),
+                                  boundingRect(), QByteArray(reinterpret_cast<const char *>(&frame), sizeof frame));
     }
     // The software renderer runs no shaders, so the CPU draws the same frame.
     auto *node = static_cast<QSGImageNode *>(old);

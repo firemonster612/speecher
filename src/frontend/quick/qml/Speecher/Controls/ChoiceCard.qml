@@ -12,14 +12,16 @@ Rectangle {
     property bool selected: false
     property bool focused: false
     property int padding: 14
+    // Pressed through content that takes presses itself.
+    property bool held: false
     default property alias content: body.data
     signal activated()
 
     radius: Theme.radiusLarge
-    color: selected ? Theme.accentSoft : tap.pressed ? Theme.fillStrong : hover.hovered ? Theme.fill : "transparent"
+    color: selected ? Theme.accentSoft : tap.pressed || held ? Theme.fillStrong : hover.hovered ? Theme.fill : "transparent"
     border.width: 1
     border.color: selected ? Theme.accent : hover.hovered ? Theme.borderStrong : Theme.border
-    scale: tap.pressed ? Theme.motionScale(0.98) : 1
+    scale: tap.pressed || held ? Theme.motionScale(0.98) : 1
     Behavior on color { EaseColor {} }
     Behavior on border.color { EaseColor {} }
     Behavior on scale { Ease { duration: Theme.fast; curve: Theme.springy } }
