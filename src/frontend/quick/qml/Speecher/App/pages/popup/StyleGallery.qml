@@ -21,7 +21,7 @@ FocusScope {
     // How much smaller than life the popups are, so every card shows at once.
     readonly property real shrink: 0.72
 
-    function _choose(i) { if (i >= 0 && i < options.length && i !== currentIndex) Settings.set("popupStyle", options[i].id) }
+    function _choose(i) { if (i >= 0 && i < options.length && options[i].id !== Settings.values.popupStyle) Settings.set("popupStyle", options[i].id) }
 
     implicitHeight: grid.implicitHeight
     activeFocusOnTab: true
@@ -57,27 +57,29 @@ FocusScope {
     }
     readonly property var _sentence: "Quick update on the launch, the onboarding flow is ready for review and I'd love feedback before Friday".split(" ")
     property int _said: 0
+    // As core sends them: the last words of the live text length.
+    function _lastWords() { return _sentence.slice(Math.max(0, _said - Settings.values.previewWords), _said).join(" ") }
     Timer {
         interval: Theme.ms(260)
         repeat: true
         running: demo.state === "listening"
         onTriggered: {
             if (gallery._said >= gallery._sentence.length) { loop.restart(); return }
-            // As core sends them: the last words of the live text length.
-            demo.words = gallery._sentence.slice(Math.max(0, ++gallery._said - Settings.values.previewWords), gallery._said).join(" ")
+            ++gallery._said
+            demo.words = Settings.values.showLiveText ? gallery._lastWords() : ""
             if (gallery._said % 4 === 0) demo.elapsed += 1
         }
     }
     SequentialAnimation {
         id: loop
-        ScriptAction { script: demo.state = "refining" }
+        ScriptAction { script: { demo.refined = gallery._lastWords() + "."; demo.state = "refining" } }
         PauseAnimation { duration: Theme.ms(1600) }
         ScriptAction { script: demo.state = Settings.values.resultDuration === 0 ? "idle" : "delivered" }
         PauseAnimation { duration: Theme.ms(Settings.values.resultDuration) }
         ScriptAction { script: demo.state = "idle" }
         // Long enough for every ending.
         PauseAnimation { duration: Theme.ms(1300) }
-        ScriptAction { script: { gallery._said = 0; demo.words = ""; demo.elapsed = 0; demo.state = "listening" } }
+        ScriptAction { script: { gallery._said = 0; demo.words = ""; demo.refined = ""; demo.elapsed = 0; demo.state = "listening" } }
     }
     Component.onCompleted: demo.state = "listening"
 
@@ -105,6 +107,7 @@ FocusScope {
                 height: grid.stageHeight + name.height + padding * 2
                 selected: index === gallery.currentIndex
                 focused: focusVisible.shown && selected
+                held: press.pressed
                 Accessible.name: modelData.label
                 onActivated: { focusVisible.pointed(); gallery.forceActiveFocus(); gallery._choose(index) }
 
@@ -139,6 +142,7 @@ FocusScope {
                 // The demo's own buttons do nothing, so the card takes every
                 // press on it.
                 MouseArea {
+                    id: press
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor

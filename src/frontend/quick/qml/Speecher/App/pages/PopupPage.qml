@@ -31,6 +31,7 @@ Page {
             Notice {
                 visible: !gallery.canShade
                 width: parent.width
+                ruled: false
                 tone: "info"
                 text: Schema.row("popupStyle").noShadersHelp
             }
@@ -50,7 +51,7 @@ Page {
         }
         SchemaRow {
             rowId: "resultDuration"
-            note: Schema.row("popupStyle").options.some(o => o.id === Settings.values.popupStyle && o.figure) ? spec.figureHelp : spec.help
+            note: gallery.canShade && Schema.popupFigure(Settings.values.popupStyle) ? spec.figureHelp : spec.help
         }
     }
 }

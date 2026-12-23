@@ -56,7 +56,7 @@ The software renderer, which `spe` uses offscreen, draws only Ridges and Level b
 
 | Action | Command | Proof |
 | --- | --- | --- |
-| Gallery | open Settings → Popup | six cards play the same dictation; turning off Show live text while you speak takes the words out of each |
+| Gallery | open Settings → Popup | six cards play the same dictation; turning off both live text rows takes the words, and the pills, out of each |
 | Choose | click a card | it gets the check; `$S conf` shows `popupStyle` |
 | Dictate | `$S cli start`, wait 2 s, screenshot | the animation over a black pill with the words |
 | Buttons | move the pointer onto the animation | the pill shows the time, Pause and Cancel; off it, the words again |

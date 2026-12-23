@@ -8,6 +8,8 @@ layout(location = 0) in vec2 pos;
 layout(location = 0) out vec4 fragColor;
 
 const int kRidges = 15;
+const vec3 kEmber = vec3(1.0, 0.3, 0.07);
+const vec3 kHot = vec3(1.0, 0.93, 0.82);
 
 float hash(vec2 p)
 {

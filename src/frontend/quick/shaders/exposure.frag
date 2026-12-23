@@ -8,17 +8,6 @@
 layout(location = 0) in vec2 pos;
 layout(location = 0) out vec4 fragColor;
 
-const float kTurn = 6.28318531;
-
-// The voice that many seconds ago.
-float voiceAt(float seconds)
-{
-    float i = clamp(seconds * 90.0 - sub, 0.0, 62.999);
-    return mix(heldAt(int(i)), heldAt(int(i) + 1), fract(i));
-}
-
-float bounce(float t) { return 1.0 - exp(-t * 14.0) * (cos(t * 20.0) + 0.42 * sin(t * 20.0)); }
-
 void main()
 {
     float t = ending;

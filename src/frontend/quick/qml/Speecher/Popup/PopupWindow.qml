@@ -25,19 +25,17 @@ PopupWindowBase {
     empty: popup.empty
     inputRegion: Qt.rect(popup.touchable.x + shadowRoom, popup.touchable.y + shadowRoom,
                          popup.touchable.width, popup.touchable.height)
-    // The capsule's shadow is shifted down.
+    // The capsule's shadow is shifted down. An input region past the window
+    // takes nothing, and has no part in it.
     shadowRegion: {
         const reach = popup.shadow.blur + popup.shadow.spread
-        // The figure's too, while there is one.
-        const figure = popup.figureArea.width > 0 ? popup.figureArea : popup.capsule
-        const left = Math.min(inputRegion.x, popup.capsule.x + shadowRoom - reach, figure.x + shadowRoom)
-        const top = Math.min(inputRegion.y, popup.capsule.y + shadowRoom - reach + popup.shadow.offset.y, figure.y + shadowRoom)
-        const right = Math.max(inputRegion.x + inputRegion.width, popup.capsule.x + shadowRoom + popup.capsule.width + reach,
-                               figure.x + shadowRoom + figure.width)
-        const bottom = Math.max(inputRegion.y + inputRegion.height,
-                                popup.capsule.y + shadowRoom + popup.capsule.height + reach + popup.shadow.offset.y,
-                                figure.y + shadowRoom + figure.height)
-        return Qt.rect(left, top, right - left, bottom - top)
+        const drawn = [Qt.rect(popup.capsule.x + shadowRoom - reach, popup.capsule.y + shadowRoom - reach + popup.shadow.offset.y,
+                               popup.capsule.width + reach * 2, popup.capsule.height + reach * 2)]
+        if (inputRegion.x >= 0) drawn.push(inputRegion)
+        if (popup.figureArea.width > 0)
+            drawn.push(Qt.rect(popup.figureArea.x + shadowRoom, popup.figureArea.y + shadowRoom, popup.figureArea.width, popup.figureArea.height))
+        const left = Math.min(...drawn.map(r => r.x)), top = Math.min(...drawn.map(r => r.y))
+        return Qt.rect(left, top, Math.max(...drawn.map(r => r.x + r.width)) - left, Math.max(...drawn.map(r => r.y + r.height)) - top)
     }
 
     width: Math.ceil(popup.largest.width) + shadowRoom * 2

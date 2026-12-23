@@ -94,9 +94,15 @@ private slots:
             motion.step(frame, now);
             QVERIFY(!motion.gone());
         }
-        const QByteArray held(reinterpret_cast<const char *>(&motion.frame()), sizeof(FigureFrame));
+        // Moving is more than its clocks running.
+        const auto pose = [&motion] {
+            FigureFrame still = motion.frame();
+            still.time = still.age = 0;
+            return QByteArray(reinterpret_cast<const char *>(&still), sizeof still);
+        };
+        const QByteArray before = pose();
         motion.step(frame, now);
-        QVERIFY(held != QByteArray(reinterpret_cast<const char *>(&motion.frame()), sizeof(FigureFrame)));
+        QVERIFY(pose() != before);
 
         now.shown = false;
         double ending = 0;

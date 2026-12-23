@@ -1275,9 +1275,10 @@ private slots:
     {
         QTest::addColumn<QString>("theme");
         QTest::addColumn<QString>("style");
-        for (const QString &style : popupStyles) {
+        // Without shaders the other styles are the ridges, which Trace checks.
+        for (const char *style : {"ridges", "bars", "trace"}) {
             for (const char *theme : {"light", "dark"}) {
-                QTest::addRow("%s %s", qPrintable(style), theme) << QString::fromLatin1(theme) << style;
+                QTest::addRow("%s %s", style, theme) << QString::fromLatin1(theme) << QString::fromLatin1(style);
             }
         }
     }

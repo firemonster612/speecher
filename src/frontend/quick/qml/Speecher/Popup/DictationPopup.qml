@@ -25,10 +25,9 @@ Item {
     // The Popup style setting; the gallery passes each in turn. Without
     // shaders the figures can't draw, and the ridges stand in.
     property string chosenStyle: Settings.values.popupStyle || "ridges"
-    readonly property bool canShade: GraphicsInfo.api !== GraphicsInfo.Software
-    readonly property string style: Schema.row("popupStyle").options.some(o => o.id === chosenStyle && o.figure) && !canShade
+    readonly property string style: Schema.popupFigure(chosenStyle) && GraphicsInfo.api === GraphicsInfo.Software
                                     ? "ridges" : chosenStyle
-    readonly property bool figured: Schema.row("popupStyle").options.some(o => o.id === style && o.figure)
+    readonly property bool figured: Schema.popupFigure(style)
     // The most the live words may take, and so the capsule under them.
     property int liveWidth: 460
     readonly property string phase: source.state
@@ -53,24 +52,27 @@ Item {
     // The voice shows while listening and paused: as the reflected range, or
     // in the Level bars style as level bars beside the record dot.
     readonly property bool voiceShown: (phase === "listening" || phase === "paused") && !renewing
-    readonly property bool boring: style === "bars"
-    readonly property bool rangeShown: !boring && voiceShown && !figureUp
+    readonly property bool barred: style === "bars"
+    readonly property bool rangeShown: !barred && voiceShown && !figureUp
     // The figure is up and follows the dictation, except under an edit being
     // followed up, whose bar shows the voice itself.
     readonly property bool figureUp: figured && live && !followingUp
-    // It was up for this dictation, so it plays its ending, and says by it
-    // that the text is out: no receipt, unless that has more to say.
+    // It was up for this dictation, so its ending says that the text is out,
+    // until an error or a receipt with more to say takes the capsule back.
     property bool figureLed: false
-    readonly property bool endsWithFigure: figureLed && (phase === "idle" || phase === "delivered" && receiptMark === "delivered"
-                                                         && !notice.detail && !noticeFix)
+    readonly property bool plainReceipt: receiptMark === "delivered" && !notice.detail && !noticeFix
+    readonly property bool endsWithFigure: figureLed && (phase === "idle" || phase === "delivered" && plainReceipt)
     // Whether the pill shows the time and the buttons in place of the words.
     readonly property bool controlsShown: figureUp && (reach.within || renewing || phase === "paused")
     // The pill is out, under the figure.
     readonly property bool pillOut: figureUp && (controlsShown || showText)
+    // Whether it was as the dictation ended.
+    property bool pillLeftOut: false
+    onPillOutChanged: if (live) pillLeftOut = pillOut
     // How far, 0 to 1. The Cut takes it back in only once it is narrow
     // enough for the cut.
     readonly property bool cutting: figured && style === "cut"
-    property real pill: pillOut || cutting && endsWithFigure && holder.width > 130 && pill > 0 ? 1 : 0
+    property real pill: pillOut || cutting && endsWithFigure && pillLeftOut && holder.width > 130 ? 1 : 0
     Behavior on pill { Ease { duration: popup.pillOut ? Theme.slow : Theme.base; curve: popup.pillOut ? Theme.easeOut : Theme.easeIn } }
     readonly property int pillGap: 44
     // The pill at its tallest, whose room the figure stands over, so it holds
@@ -79,11 +81,13 @@ Item {
                                     ? Math.max(barHeight, words.maxLines * words.lineHeight + 18)
                                     : source === Dictation ? barHeight : 0
     readonly property real figureMiddle: height - pillGap - pillMost
+    // The pill's width with the time and the buttons, or what it is doing.
+    readonly property int controlsWidth: recording && !renewing ? 136 : 220
     // What takes the pointer around the figure and its pill, as wide as the
-    // words whether they show or not, so it holds still while they swap with
-    // the buttons.
+    // words or the buttons, whichever show, so it holds still while they
+    // swap.
     readonly property rect figureReach: {
-        const wide = Math.max(140, wordsWidth)
+        const wide = Math.max(controlsWidth, wordsWidth)
         return Qt.rect((width - wide) / 2, figureMiddle - 30, wide, height - figureMiddle + 30)
     }
     readonly property real wordsWidth: Math.min(liveWidth, Math.max(refinedPhase ? spokenWidth : 0, words.naturalWidth + 32))
@@ -104,7 +108,9 @@ Item {
         if (phase === "delivered" || phase === "error") noticePhase = phase
         if (phase === "idle") wholeEdit = false
         if (phase === "transcribing") spokenWidth = wordsWidth
-        if (phase !== "idle" && phase !== "delivered" && phase !== "error") figureLed = figureUp
+        if (phase === "error" || phase === "delivered" && !plainReceipt) figureLed = false
+        else if (phase !== "idle" && phase !== "delivered") figureLed = figureUp
+        if (phase === "starting") pillLeftOut = false
         // An error may show under a pointer that is already resting there.
         if (phase === "error") source.errorHoldRequested(hover.hovered)
         // Each dictation starts as a new popup, even while the last one's is up.
@@ -147,7 +153,7 @@ Item {
         if (followingUp) return Qt.size(widest, review.y + review.implicitHeight + liveHeight)
         if (phase === "delivered" || phase === "error") return Qt.size(Math.min(widest, Math.max(160, receipt.x + receipt.implicitWidth + receiptEnd)),
                                                                       Math.max(barHeight, receipt.implicitHeight + 20))
-        if (controlsShown) return Qt.size(recording && !renewing ? 136 : 220, barHeight)
+        if (controlsShown) return Qt.size(controlsWidth, barHeight)
         if (figureUp) return Qt.size(showText ? Math.max(72, wordsWidth) : 84, showText ? words.implicitHeight + 18 : 40)
         return Qt.size(showText ? liveWidth : Math.min(liveWidth, recording ? 280 : 220), liveHeight)
     }
@@ -181,7 +187,7 @@ Item {
     // The most the capsule ever grows to: the review with its edit at the
     // scroll limit, with its buttons or, during a follow-up, with the live
     // bar and the most lines of words under it. A window this size resizes
-    // only when the keys do. It adds up the review's fixed parts rather than
+    // only when the keys, the style or the live text settings do. It adds up the review's fixed parts rather than
     // subtracting the edit from the column, which lags the edit by a frame
     // while it lays out.
     readonly property size largest: Qt.size(widest, Math.max(reviewHeading.height + review.spacing + textMax
@@ -203,11 +209,19 @@ Item {
     readonly property int offerGap: 10
     readonly property int offerRoom: offers.fullHeight + offerGap
     // What takes the pointer: the capsule, or the figure and its pill, and
-    // while an offer shows, the room over it. While only a figure's ending
-    // plays, a pixel past the window: an empty region would mean all of it.
-    readonly property rect solid: figureUp ? figureReach : endsWithFigure && !recordingPill.shown ? Qt.rect(-64, -64, 1, 1) : capsule
-    readonly property rect touchable: offers.offering ? Qt.rect((width - widest) / 2, solid.y - offerRoom, widest, solid.height + offerRoom)
-                                                      : solid
+    // while an offer shows, the room for them all over it.
+    readonly property rect touchable: {
+        const ending = endsWithFigure && !recordingPill.shown
+        const solid = figureUp ? figureReach : capsule
+        if (offers.offering) {
+            const foot = offers.y + offers.height
+            const top = foot - offers.fullHeight
+            return Qt.rect((width - widest) / 2, top, widest, (ending ? foot : solid.y + solid.height) - top)
+        }
+        // Nothing does while a figure's ending plays: a pixel past the
+        // window, since an empty region would mean all of it.
+        return ending ? Qt.rect(-64, -64, 1, 1) : solid
+    }
     // The capsule's shadow, which reaches past it.
     readonly property alias shadow: shadow
 
@@ -270,7 +284,7 @@ Item {
     // room under it for its shadow.
     Item {
         id: slot
-        y: popup.cutting && popup.figureLed ? popup.figureMiddle : 0
+        y: popup.cutting && holder.hangs ? popup.figureMiddle : 0
         width: parent.width
         readonly property int under: clip ? shadow.blur + shadow.offset.y : 0
         height: parent.height - y + under
@@ -288,11 +302,23 @@ Item {
             Behavior on height { Ease { duration: Theme.page; curve: Theme.springy } }
 
             // Arrives from below with a small overshoot, leaves quickly.
-            // Under a figure it comes and goes with pill.
+            // Under a figure it comes and goes with pill instead, The Cut's
+            // out of the cut and back in, whole.
             readonly property bool hangs: popup.figureUp || popup.endsWithFigure
-            opacity: hangs ? Math.min(1, popup.pill * (popup.cutting && Theme.movement > 0 ? 8 : 1)) : popup.shown ? 1 : 0
-            scale: hangs ? Theme.motionScale(popup.cutting ? 1 : 0.85 + 0.15 * popup.pill) : popup.shown ? 1 : Theme.motionScale(0.86)
-            transform: Translate { id: lift; y: (holder.hangs ? (popup.pill - 1) * (popup.cutting ? popup.pillGap + holder.height + 2 : 9) : popup.shown ? 0 : 18) * Theme.movement; Behavior on y { Ease { duration: popup.shown ? Theme.page : Theme.base; curve: popup.shown ? Theme.springy : Theme.easeIn } } }
+            readonly property bool slides: popup.cutting && Theme.movement > 0
+            readonly property real hangOpacity: Math.min(1, popup.pill * (slides ? 8 : 1))
+            readonly property real hangScale: slides ? 1 : Theme.motionScale(0.85 + 0.15 * popup.pill)
+            readonly property real hangLift: (popup.pill - 1) * (slides ? popup.pillGap + height + 2 : 9) * Theme.movement
+            opacity: hangs ? hangOpacity : popup.shown ? 1 : 0
+            scale: hangs ? hangScale : popup.shown ? 1 : Theme.motionScale(0.86)
+            transform: Translate {
+                id: lift
+                y: holder.hangs ? holder.hangLift : popup.shown ? 0 : 18 * Theme.movement
+                Behavior on y {
+                    enabled: !holder.hangs
+                    Ease { duration: popup.shown ? Theme.page : Theme.base; curve: popup.shown ? Theme.springy : Theme.easeIn }
+                }
+            }
             transformOrigin: Item.Bottom
             Behavior on opacity { enabled: !holder.hangs; Ease { duration: Theme.base } }
             Behavior on scale { enabled: !holder.hangs; Ease { duration: popup.shown ? Theme.page : Theme.base; curve: popup.shown ? Theme.springy : Theme.easeIn } }
@@ -388,8 +414,8 @@ Item {
                             }
                             clip: true
                             level: popup.source.level
-                            active: popup.boring && popup.phase === "listening"
-                            opacity: popup.boring && popup.voiceShown ? 1 : 0
+                            active: popup.barred && popup.phase === "listening"
+                            opacity: popup.barred && popup.voiceShown ? 1 : 0
                             visible: opacity > 0
                             Behavior on opacity { Ease {} }
                         }

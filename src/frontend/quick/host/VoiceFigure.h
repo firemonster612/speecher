@@ -5,8 +5,6 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 
-#include <array>
-
 namespace speecher {
 
 // One frame of a figure: its shader's uniform block after the matrix and
@@ -127,7 +125,6 @@ public:
     void setShown(bool shown);
     bool gone() const { return !m_shown && m_motion.gone(); }
     qreal middle() const { return kMiddle; }
-    const FigureMotion &motion() const { return m_motion; }
 
     // Moves on by seconds and draws the next frame.
     Q_INVOKABLE void advance(qreal seconds);

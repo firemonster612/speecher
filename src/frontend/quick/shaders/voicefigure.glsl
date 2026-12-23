@@ -26,14 +26,23 @@ layout(std140, binding = 0) uniform buf {
     float alpha;
 };
 
-const vec3 kEmber = vec3(1.0, 0.3, 0.07);
-const vec3 kHot = vec3(1.0, 0.93, 0.82);
+const float kTurn = 6.28318531;
 
 float heldAt(int i)
 {
     vec4 four = history[i / 4];
     return four[i - 4 * (i / 4)];
 }
+
+// Exposure's and Trace's history: the voice that many seconds ago.
+float voiceAt(float seconds)
+{
+    float i = clamp(seconds * 90.0 - sub, 0.0, 62.999);
+    return mix(heldAt(int(i)), heldAt(int(i) + 1), fract(i));
+}
+
+// How they arrive: past 1 and back.
+float bounce(float t) { return 1.0 - exp(-t * 14.0) * (cos(t * 20.0) + 0.42 * sin(t * 20.0)); }
 
 // From the figure's middle, y up, px.
 vec2 fromMiddle(vec2 at) { return vec2(at.x - size.x * 0.5, middle - at.y); }
