@@ -30,9 +30,9 @@ minutes and 1,076 words, 12.3% are wrong; Parakeet Unified, with the sound, got
 1.5% wrong. Many sounds look alike, so lips won't reach that. Light decides the
 rest: the same videos made dim and grainy went to 39.7%, and to 26.2% once a
 dim crop is smoothed and brought to the brightness the network was trained on,
-which leaves crops in good light alone. Training took that to 21.7%. The network was trained on people speaking aloud,
-so mouthing without any voice may read worse than these numbers, which nobody
-has measured.
+which leaves crops in good light alone. Training took that to 21.7%. The
+network was trained on people speaking aloud, so mouthing without any voice may
+read worse than these numbers, which nobody has measured.
 
 **Its encoder is trained on for poor cameras.** For 25 minutes on a GeForce RTX
 3060, it learned to make of a spoiled crop what the original makes of the clean
@@ -52,11 +52,12 @@ All of it is simulated from the same nine videos; nobody has measured real
 webcams in poor light.
 
 **What cleanup fixes depends on its model**, more than on anything we could
-tell it. On the same videos, Haiku 5.5 left 11.2% wrong in good light and 26.1%
-in poor light; Sonnet 5.6 left 8.0% and 23.8%. Some of these are well-known
-speeches, which a model may know. So the prompt says nothing about lips, and
-the reader hands over one text. These were tried with FLARE's own weights and
-left out, each against the 12.5% and 26.6% the test harness got without:
+tell it. All of this was measured with FLARE's own weights, where the test
+harness got 12.5% and 26.6% wrong before cleanup. Haiku 5.5 left 11.2% wrong in
+good light and 26.1% in poor light; Sonnet 5.6 left 8.0% and 23.8%. Some of
+these are well-known speeches, which a model may know. So the prompt says
+nothing about lips, and the reader hands over one text. These were tried and
+left out:
 
 | | Good light | Poor light |
 |---|---|---|

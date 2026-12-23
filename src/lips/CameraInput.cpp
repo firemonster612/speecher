@@ -181,8 +181,8 @@ CameraInput::CameraInput(std::function<QString()> modelPath, QObject *parent)
         }
     });
     m_thread.setObjectName(QStringLiteral("lips"));
-    // Ahead of the model's threads: starved by them, it skips pictures and the
-    // words come out wrong.
+    // Ahead of the model's threads, which could starve it on Windows until it
+    // skipped pictures and the words came out wrong. Linux ignores it.
     m_thread.start(QThread::HighestPriority);
 }
 

@@ -421,12 +421,14 @@ private slots:
         QCOMPARE(state(), QStringLiteral("idle"));
     }
 
-    // A follow-up that couldn't start leaves the edit up for its answer.
+    // A follow-up that couldn't start leaves the edit up for its answer. One
+    // over the receipt that follows just goes, as its text is pasted already.
     void anErrorOverAReviewGivesWayToIt()
     {
         const auto platform = std::make_shared<test::FakePlatformComposition>(platformComposition());
         platform->fakeTarget = true;
         platform->audioInputs = [](QObject *parent) { return new test::FakeAudioInput(parent); };
+        platform->textDeliveries = [](QObject *parent) { return new test::FakeDelivery(parent); };
         ApplicationController controller(true, platform);
         controller.settings()->edit([](AppSettings &draft) {
             draft.setupCompleted = true;
@@ -455,7 +457,12 @@ private slots:
         QCOMPARE(dictation.property("state").toString(), QStringLiteral("error"));
         emit dictation.cancelRequested();
         QCOMPARE(dictation.property("state").toString(), QStringLiteral("review"));
-        controller.cancel();
+
+        emit dictation.replaceRequested();
+        QTRY_COMPARE(dictation.property("state").toString(), QStringLiteral("delivered"));
+        dictation.showError(QStringLiteral("Camera access is off"));
+        emit dictation.cancelRequested();
+        QCOMPARE(dictation.property("state").toString(), QStringLiteral("idle"));
     }
 
     void aReviewCarriesTheEditAndTheKeysThatAnswerIt()

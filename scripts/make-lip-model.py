@@ -2,12 +2,12 @@
 """Make the model file Silent dictation downloads (lipReadingModel() in src/core/LocalModelCatalog.cpp).
 
     uv run --with numpy --with gguf --with tflite --with safetensors scripts/make-lip-model.py \
-        <checkpoint_last.pt> <encoder.safetensors> <face_landmarker.task> <out.gguf>
+        <checkpoint_last.pt> <flare-large-encoder-2.safetensors> <face_landmarker.task> <out.gguf>
 
 It holds two things, both read by src/lips:
 - FLARE Large's inference weights (MIT), 8-bit where they multiply. checkpoint_last.pt is
   exp_22_2_large/finetuned/checkpoints/checkpoint_last.pt at FLARE_SOURCE. Its encoder's weights come from
-  encoder.safetensors instead, which was trained on from them for poor light (docs/adr/0016-silent-dictation.md).
+  ENCODER_SOURCE instead, which was trained on from them for poor light (docs/adr/0016-silent-dictation.md).
 - MediaPipe's face detector and face mesh (Apache 2.0), from the task bundle at MEDIAPIPE_SOURCE. Each network is a
   list of steps in the metadata, `tracker.<network>.steps`, seven numbers a step: operation, output, input, second
   input or weight, bias, stride, and 1 where the padding is SAME. Weights are the tensors `tracker.<network>.<number>`.
@@ -28,6 +28,9 @@ from safetensors.numpy import load_file
 
 FLARE_SOURCE = "https://huggingface.co/Anony94/FLARE-checkpoints/tree/4274a85d71186eda7ac425e13e0de27596b3265a"
 FLARE_SHA256 = "ceaaf364ab47cda05dddc05dc109752cede57c989d7f9481b765e29e227cbf25"
+ENCODER_SOURCE = ("https://github.com/firemonster612/speecher/releases/download/lip-reading-model-1/"
+                  "flare-large-encoder-2.safetensors")
+ENCODER_SHA256 = "5943db7fa69c9999958bf848309e07f7b8cf7a3e10f7e5a5fe91eee0113e95f5"
 MEDIAPIPE_SOURCE = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"
 MEDIAPIPE_SHA256 = "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"
 
@@ -197,7 +200,7 @@ def main():
     writer.add_name("FLARE Large, trained on for poor light, with MediaPipe's face tracker")
     writer.add_license("MIT AND Apache-2.0")
     writer.add_string("general.source.url", f"{FLARE_SOURCE} {MEDIAPIPE_SOURCE}")
-    add_lip_reader(writer, checkpoint, load_file(encoder))
+    add_lip_reader(writer, checkpoint, load_file(checked(encoder, ENCODER_SHA256)))
     with zipfile.ZipFile(checked(task, MEDIAPIPE_SHA256)) as bundle:
         # The scores, then the boxes, each at its two sizes.
         add_network(writer, "detector", bundle.read("face_detector.tflite"), [160, 163, 166, 169])
