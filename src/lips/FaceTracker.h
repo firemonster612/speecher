@@ -13,7 +13,7 @@ struct Point {
     float y = 0;
 };
 
-// A grey picture, by row without gaps, or a colour one of three bytes a pixel.
+// A colour picture of three bytes a pixel, its rows stride bytes apart.
 struct Picture {
     const uint8_t *pixels = nullptr;
     int width = 0;

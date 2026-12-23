@@ -1,4 +1,5 @@
 #include "common/test_suites.h"
+#include "common/fake_platform.h"
 
 #include "app/ApplicationController.h"
 #include "core/SettingsStore.h"
@@ -418,6 +419,43 @@ private slots:
         QVERIFY(dismiss);
         QMetaObject::invokeMethod(dismiss, "clicked");
         QCOMPARE(state(), QStringLiteral("idle"));
+    }
+
+    // A follow-up that couldn't start leaves the edit up for its answer.
+    void anErrorOverAReviewGivesWayToIt()
+    {
+        const auto platform = std::make_shared<test::FakePlatformComposition>(platformComposition());
+        platform->fakeTarget = true;
+        platform->audioInputs = [](QObject *parent) { return new test::FakeAudioInput(parent); };
+        ApplicationController controller(true, platform);
+        controller.settings()->edit([](AppSettings &draft) {
+            draft.setupCompleted = true;
+            draft.refinement.services.order = {QStringLiteral("openai")};
+            return true;
+        });
+        test::FakeSpeechTranscriber *speech = nullptr;
+        test::FakeRefiner *refiner = nullptr;
+        test::registerFakeSpeechProvider(*controller.providerRegistry(), &speech);
+        test::registerFakeRefiner(*controller.providerRegistry(), &refiner);
+        platform->target->target.applicationId = QStringLiteral("org.kde.kate");
+        platform->target->target.selectedText = QStringLiteral("Wednesday");
+        platform->target->target.selectionStart = 0;
+        platform->target->target.selectionEnd = 9;
+        QuickDictation dictation(&controller);
+        DictationSession *session = controller.session();
+        session->startListening();
+        QTRY_COMPARE(session->state(), DictationState::Listening);
+        speech->emitFinalText(QStringLiteral("make it Thursday"));
+        session->stopListening();
+        QTRY_COMPARE(refiner->refineCalls, 1);
+        refiner->emitCompletedText(QStringLiteral("Thursday"));
+        QCOMPARE(dictation.property("state").toString(), QStringLiteral("review"));
+
+        dictation.showError(QStringLiteral("Camera access is off"));
+        QCOMPARE(dictation.property("state").toString(), QStringLiteral("error"));
+        emit dictation.cancelRequested();
+        QCOMPARE(dictation.property("state").toString(), QStringLiteral("review"));
+        controller.cancel();
     }
 
     void aReviewCarriesTheEditAndTheKeysThatAnswerIt()
