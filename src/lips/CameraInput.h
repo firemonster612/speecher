@@ -73,6 +73,8 @@ private:
     QTimer m_postRoll;
     // Since the capture's first picture.
     QElapsedTimer m_clock;
+    // When the last picture taken was, in milliseconds.
+    qint64 m_lastAt = 0;
     // Of this capture, and how many of them the watcher was too far behind for.
     int m_pictures = 0;
     int m_skipped = 0;

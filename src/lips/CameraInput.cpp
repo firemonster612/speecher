@@ -33,6 +33,9 @@ constexpr int kPostRollMs = 250;
 // Pictures waiting for the tracker, a third of a second of them. Past that the
 // computer is too slow, and a picture less costs little.
 constexpr int kMostWaiting = 10;
+// Lips are read at 25 pictures a second. Of a faster camera's, those sooner
+// than this after the last would only take the places of later ones.
+constexpr int kLeastApartMs = 25;
 // A face that is gone this briefly was only hard to see.
 constexpr int kFaceGoneMs = 700;
 
@@ -286,15 +289,19 @@ void CameraInput::frameArrived(const QVideoFrame &frame)
             return;
         }
     }
+    // By the camera's clock where it says, as pictures arrive in bunches while
+    // the app is busy.
+    const qint64 at = frame.startTime() >= 0 ? frame.startTime() / 1000 : m_clock.elapsed();
+    if (m_pictures > 0 && at - m_lastAt < kLeastApartMs) {
+        return;
+    }
+    m_lastAt = at;
     ++m_pictures;
     if (m_watcher->busy()) {
         ++m_skipped;
         return;
     }
     m_watcher->expect();
-    // By the camera's clock where it says, as pictures arrive in bunches while
-    // the app is busy.
-    const qint64 at = frame.startTime() >= 0 ? frame.startTime() / 1000 : m_clock.elapsed();
     QMetaObject::invokeMethod(m_watcher, [watcher = m_watcher, frame, at] { watcher->look(frame, at); });
 }
 
