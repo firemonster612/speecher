@@ -425,6 +425,7 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   input region on Wayland; on X11 the input shape alone, since a mask
   would clip the shadow) whenever it changes, frame by frame as the
   capsule morphs.
+  `SPEECHER_POPUP_CAPTURE_DIR=<dir>` saves the popup's frames while it is up.
 - Popup style (`popupStyle`) is one of core's `popupStyles`. Ridges and Level
   bars show the voice in the capsule. The Cut, Exposure, Hot Echo and Trace
   are figures: `VoiceFigure` (`host/`, C++ and a shader each, sharing
@@ -439,7 +440,6 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   the real popup in each style playing one demo, so it follows the settings
   below it. A new style is an id in `popupStyles`, an option in the schema row
   and, for a figure, a `FigureMotion::Style` and its shader.
-  `SPEECHER_POPUP_CAPTURE_DIR=<dir>` saves the popup's frames while it is up.
 - Wording belongs to the UI. It comes from the schema row, `Words` (shared
   words such as Cancel, Save and Copied, and the shell's: `Words.shell`,
   `Words.results(count)`, and `Words.clock(ms)`, the one m:ss / h:mm:ss

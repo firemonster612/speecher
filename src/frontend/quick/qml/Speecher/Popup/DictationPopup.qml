@@ -63,7 +63,7 @@ Item {
     // until an error or a receipt with more to say takes the capsule back.
     property bool figureLed: false
     readonly property bool plainReceipt: receiptMark === "delivered" && !notice.detail && !noticeFix
-    readonly property bool endsWithFigure: figureLed && (phase === "idle" || phase === "delivered" && plainReceipt)
+    readonly property bool endsWithFigure: figureLed && (phase === "idle" && !figure.gone || phase === "delivered" && plainReceipt)
     // Whether the pill shows the time and the buttons in place of the words.
     readonly property bool controlsShown: figureUp && (reach.within || renewing || phase === "paused")
     // The pill is out, under the figure.
@@ -90,7 +90,7 @@ Item {
     // widest of the figure, the words and the buttons, whichever show, so it
     // holds still while they swap.
     readonly property rect figureReach: {
-        const wide = Math.max(figure.reach.width, controlsWidth, wordsWidth), top = figureMiddle - figure.reach.height
+        const wide = Math.max(figure.reach.width, controlsWidth, showText ? wordsWidth : 0), top = figureMiddle - figure.reach.height
         return Qt.rect((width - wide) / 2, top, wide, height - top)
     }
     readonly property real wordsWidth: Math.min(liveWidth, Math.max(refinedPhase ? spokenWidth : 0, words.naturalWidth + 32))
@@ -112,13 +112,16 @@ Item {
         if (phase === "idle") wholeEdit = false
         if (phase === "transcribing") spokenWidth = wordsWidth
         if (phase === "error" || phase === "delivered" && !plainReceipt) figureLed = false
-        else if (phase !== "idle" && phase !== "delivered" && phase !== "delivering") figureLed = figured && _isLive(phase) && selectionEdit.following !== true
+        else if (phase !== "idle" && phase !== "delivered" && phase !== "delivering") _leadWithFigure()
         if (phase === "starting") pillLeftOut = false
         // An error may show under a pointer that is already resting there.
         if (phase === "error") source.errorHoldRequested(hover.hovered)
         // Each dictation starts as a new popup, even while the last one's is up.
         if (phase === "starting") offers.newPopup()
     }
+    function _leadWithFigure() { figureLed = figured && _isLive(phase) && selectionEdit.following !== true }
+    // The style changed while a dictation goes on.
+    onFiguredChanged: if (phase !== "delivering") _leadWithFigure()
     readonly property var selectionEdit: source.review
     readonly property bool canFold: (selectionEdit.folded || []).length > 0
     // A follow-up is dictated under the edit it asks more of, which stays up
@@ -313,21 +316,23 @@ Item {
             readonly property real hangOpacity: Math.min(1, popup.pill * (slides ? 8 : 1))
             readonly property real hangScale: slides ? 1 : Theme.motionScale(0.85 + 0.15 * popup.pill)
             readonly property real hangLift: (popup.pill - 1) * (slides ? popup.pillGap + height + 2 : 9) * Theme.movement
-            // Each reads the phase itself: a property made of it, as shown
-            // is, follows a moment after hangs, and the capsule would blink.
+            // The eases come before what they ease: as a figure gives way to
+            // the capsule they are back on by the time it changes. And each
+            // reads the phase itself: a property made of it, as shown is,
+            // follows a moment after hangs, and the capsule would blink.
+            Behavior on opacity { enabled: !holder.hangs; Ease { duration: Theme.base } }
+            Behavior on scale { enabled: !holder.hangs; Ease { duration: popup.shown ? Theme.page : Theme.base; curve: popup.shown ? Theme.springy : Theme.easeIn } }
             opacity: hangs ? hangOpacity : popup.phase !== "idle" ? 1 : 0
             scale: hangs ? hangScale : popup.phase !== "idle" ? 1 : Theme.motionScale(0.86)
             transform: Translate {
                 id: lift
-                y: holder.hangs ? holder.hangLift : popup.phase !== "idle" ? 0 : 18 * Theme.movement
                 Behavior on y {
                     enabled: !holder.hangs
                     Ease { duration: popup.shown ? Theme.page : Theme.base; curve: popup.shown ? Theme.springy : Theme.easeIn }
                 }
+                y: holder.hangs ? holder.hangLift : popup.phase !== "idle" ? 0 : 18 * Theme.movement
             }
             transformOrigin: Item.Bottom
-            Behavior on opacity { enabled: !holder.hangs; Ease { duration: Theme.base } }
-            Behavior on scale { enabled: !holder.hangs; Ease { duration: popup.shown ? Theme.page : Theme.base; curve: popup.shown ? Theme.springy : Theme.easeIn } }
 
             // An error's countdown waits while the pointer rests on it.
             HoverHandler {
