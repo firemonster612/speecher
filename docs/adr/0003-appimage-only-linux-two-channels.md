@@ -70,3 +70,14 @@ the same build number) and refuses to publish a build older than the newest one
 on the release. `scripts/publish-release.sh` prunes build-specific assets beyond the newest ten
 builds; an offer older than that fails to download and a fresh check replaces
 it, which is still a clean failure rather than a signature mismatch.
+
+## Amendment 2026-12-23: a pinned Debian testing
+
+On 2026-12-22 Debian testing took glibc 2.44, and the nightly built that day no
+longer started on Fedora 44, which has 2.43. The image is now one day's Debian
+testing with the packages of that day, and `verify-appimage.sh` refuses an
+AppImage that needs a newer glibc than its `AppRun` asks for. `libmvec`, a part
+of glibc, is no longer bundled. The bundled libraries get no Debian fixes until
+the day in `packaging/appimage/Dockerfile` is moved. From 2026-12-22 on
+that means glibc 2.44, which leaves Fedora 44 behind and needs `GLIBC_FLOOR` in
+`AppRun` and the README raised too.

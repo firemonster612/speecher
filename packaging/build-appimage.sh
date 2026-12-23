@@ -199,7 +199,7 @@ skip_library() {
   local name
   name="$(basename "$1")"
   case "$name" in
-    ld-linux*|linux-vdso*|libc.so*|libm.so*|libdl.so*|libpthread.so*|librt.so*|libresolv.so*|libutil.so*|libnss_*.so*|libcrypt.so*|libGL*.so*|libEGL*.so*|libOpenGL*.so*|libwayland-client.so*|libxcb.so*|libX11.so*|libfontconfig.so*|libfreetype.so*|libharfbuzz.so*|libvulkan.so*|libpipewire-0.3.so*)
+    ld-linux*|linux-vdso*|libc.so*|libm.so*|libmvec.so*|libdl.so*|libpthread.so*|librt.so*|libresolv.so*|libutil.so*|libnss_*.so*|libcrypt.so*|libGL*.so*|libEGL*.so*|libOpenGL*.so*|libwayland-client.so*|libxcb.so*|libX11.so*|libfontconfig.so*|libfreetype.so*|libharfbuzz.so*|libvulkan.so*|libpipewire-0.3.so*)
       return 0
       ;;
     *)
@@ -406,11 +406,13 @@ export PATH="$HERE/usr/bin:$PATH"
 if [[ -x "$HERE/usr/bin/tesseract" ]]; then
   export TESSDATA_PREFIX="$HERE/usr/share/tessdata"
 fi
+# packaging/verify-appimage.sh reads it.
+GLIBC_FLOOR=2.43
 GLIBC_VERSION="$(getconf GNU_LIBC_VERSION 2>/dev/null || true)"
 GLIBC_VERSION="${GLIBC_VERSION##* }"
 if [[ "$GLIBC_VERSION" =~ ^([0-9]+)\.([0-9]+) ]] \
-    && (( BASH_REMATCH[1] < 2 || (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] < 43) )); then
-  echo "Speecher's AppImage requires glibc 2.43 or newer (Debian 14, Fedora 44, Ubuntu 26.04, or later)." >&2
+    && (( BASH_REMATCH[1] < 2 || (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] < ${GLIBC_FLOOR#2.}) )); then
+  echo "Speecher's AppImage requires glibc $GLIBC_FLOOR or newer (Debian 14, Fedora 44, Ubuntu 26.04, or later)." >&2
   exit 1
 fi
 export QT_PLUGIN_PATH="$HERE/usr/plugins"
