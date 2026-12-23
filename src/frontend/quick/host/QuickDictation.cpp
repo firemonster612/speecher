@@ -322,8 +322,8 @@ void QuickDictation::holdError(bool held)
 }
 
 // As the session's own cancel does: it ends its error and hides the popup;
-// one from outside the session just goes, or gives way to the edit it covered,
-// which still waits for its answer.
+// one from outside the session gives way to what the session shows, but for a
+// receipt, whose text is pasted already.
 void QuickDictation::dismissError()
 {
     DictationSession *session = m_controller->session();
@@ -331,7 +331,7 @@ void QuickDictation::dismissError()
         session->stopListening();
         return;
     }
-    setPhase(session->state() == DictationState::Reviewing ? PopupPhase::Review : PopupPhase::Idle);
+    setPhase(session->state() == DictationState::Delivering ? PopupPhase::Idle : phaseFor(session->state()));
 }
 
 // The fix leaves the popup for the page: an error is dismissed, a receipt

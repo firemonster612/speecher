@@ -130,6 +130,22 @@ private slots:
         QCOMPARE(controller.session()->state(), DictationState::Starting);
     }
 
+    // Without its model it can't start; it never turns to the microphone.
+    void theSilentShortcutNeverAsksForTheMicrophone()
+    {
+        const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
+        ApplicationController controller(true, platform);
+        FakeAppFrontEnd frontEnd;
+        controller.setFrontEnd(&frontEnd);
+        controller.settings()->edit([](AppSettings &draft) { draft.setupCompleted = true; return true; });
+
+        emit platform->silentBinder->activated();
+
+        QCOMPARE(frontEnd.calls.size(), 1);
+        QVERIFY(frontEnd.calls.first().startsWith(QStringLiteral("showDictationError")));
+        QVERIFY(!platform->microphoneAnswer);
+    }
+
     void transcribeCommandOpensTheFilesOnTheFrontEnd()
     {
         const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());

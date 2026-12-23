@@ -199,7 +199,7 @@ def main():
     writer = gguf.GGUFWriter(out, "flare")
     writer.add_name("FLARE Large, trained on for poor light, with MediaPipe's face tracker")
     writer.add_license("MIT AND Apache-2.0")
-    writer.add_string("general.source.url", f"{FLARE_SOURCE} {MEDIAPIPE_SOURCE}")
+    writer.add_string("general.source.url", f"{FLARE_SOURCE} {ENCODER_SOURCE} {MEDIAPIPE_SOURCE}")
     add_lip_reader(writer, checkpoint, load_file(checked(encoder, ENCODER_SHA256)))
     with zipfile.ZipFile(checked(task, MEDIAPIPE_SHA256)) as bundle:
         # The scores, then the boxes, each at its two sizes.

@@ -421,9 +421,10 @@ private slots:
         QCOMPARE(state(), QStringLiteral("idle"));
     }
 
-    // A follow-up that couldn't start leaves the edit up for its answer. One
-    // over the receipt that follows just goes, as its text is pasted already.
-    void anErrorOverAReviewGivesWayToIt()
+    // An error from outside the session gives way to the dictation or the
+    // review it covered. One over a receipt just goes, as its text is pasted
+    // already.
+    void anErrorGivesWayToWhatItCovered()
     {
         const auto platform = std::make_shared<test::FakePlatformComposition>(platformComposition());
         platform->fakeTarget = true;
@@ -447,6 +448,11 @@ private slots:
         DictationSession *session = controller.session();
         session->startListening();
         QTRY_COMPARE(session->state(), DictationState::Listening);
+        dictation.showError(QStringLiteral("The recording couldn't start"));
+        QCOMPARE(dictation.property("state").toString(), QStringLiteral("error"));
+        emit dictation.cancelRequested();
+        QCOMPARE(dictation.property("state").toString(), QStringLiteral("listening"));
+
         speech->emitFinalText(QStringLiteral("make it Thursday"));
         session->stopListening();
         QTRY_COMPARE(refiner->refineCalls, 1);

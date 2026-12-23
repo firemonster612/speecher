@@ -422,10 +422,10 @@ const LocalModel &lipReadingModel()
         .id = QStringLiteral("flare-large"),
         .name = QStringLiteral("FLARE Large"),
         .fileName = QStringLiteral("flare-large-lips-2-Q8_0.gguf"),
-        .sha256 = QStringLiteral("8b78c28fc18db8a859f5e2f66c11b708a18f15c51f9ef118062a740d182f2af1"),
+        .sha256 = QStringLiteral("6c369430f08dc30a69ae871155d98409e09a47b91dd3229636ff73a832a074d6"),
         .downloadUrl = QStringLiteral("https://github.com/firemonster612/speecher/releases/download/lip-reading-model-1/"
                                       "flare-large-lips-2-Q8_0.gguf"),
-        .sizeBytes = 432853376,
+        .sizeBytes = 432853472,
         .languages = {QStringLiteral("en")},
         .licence = QStringLiteral("MIT and Apache 2.0"),
     };
