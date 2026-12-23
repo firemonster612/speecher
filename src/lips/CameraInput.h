@@ -73,6 +73,9 @@ private:
     QTimer m_postRoll;
     // Since the capture's first picture.
     QElapsedTimer m_clock;
+    // Of this capture, and how many of them the watcher was too far behind for.
+    int m_pictures = 0;
+    int m_skipped = 0;
     QThread m_thread;
     LipWatcher *m_watcher;
 };

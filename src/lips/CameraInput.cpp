@@ -178,7 +178,9 @@ CameraInput::CameraInput(std::function<QString()> modelPath, QObject *parent)
         }
     });
     m_thread.setObjectName(QStringLiteral("lips"));
-    m_thread.start();
+    // Ahead of the model's threads: starved by them, it skips pictures and the
+    // words come out wrong.
+    m_thread.start(QThread::HighestPriority);
 }
 
 CameraInput::~CameraInput()
@@ -284,7 +286,9 @@ void CameraInput::frameArrived(const QVideoFrame &frame)
             return;
         }
     }
+    ++m_pictures;
     if (m_watcher->busy()) {
+        ++m_skipped;
         return;
     }
     m_watcher->expect();
@@ -353,6 +357,11 @@ void CameraInput::closeCamera()
     m_readiness.stop();
     m_postRoll.stop();
     if (m_camera) {
+        if (m_pictures > 0) {
+            qInfo() << "camera pictures=" << m_pictures << "skipped=" << m_skipped;
+        }
+        m_pictures = 0;
+        m_skipped = 0;
         m_camera->disconnect(this);
         m_sink->disconnect(this);
         m_camera->stop();

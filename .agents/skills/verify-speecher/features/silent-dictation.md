@@ -30,4 +30,4 @@ Needs a camera, the model and a build with local speech (`-DSPEECHER_WITH_LOCAL_
 
 - The raw words have no capitals or punctuation. Cleanup adds them.
 - The first preview comes after about a second of moving lips; a phrase is settled once the mouth rests for a second.
-- The log names the camera format, and never the words.
+- The log names the camera format, and as the camera closes, how many pictures it was too slow for (`skipped=`). It never has the words. Wrong words with many skipped are the computer's speed, not the reading: check on more cores.
