@@ -760,8 +760,9 @@ bool ApplicationController::heldFilesOpening() const
 void ApplicationController::startDictation(const RunOverrides &overrides, std::function<void()> start)
 {
     // Every session start funnels through here; a start dispatched during the
-    // quit pump would re-pause the media quitApplication just resumed.
-    if (m_quitting) {
+    // quit pump would re-pause the media quitApplication just resumed. One the
+    // session won't take must not put a refusal over what it shows.
+    if (m_quitting || !m_session->acceptsStart()) {
         return;
     }
     if (m_fileTranscription->isRunning()) {

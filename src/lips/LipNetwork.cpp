@@ -37,7 +37,6 @@ constexpr int kPatchValues = kPatchFrames * kPatch * kPatch;
 constexpr int kLookBatch = 32;
 
 constexpr int kStageChannels[] = {96, 192, 384, 768};
-constexpr int kStageKernels[] = {7, 7, 5, 3};
 constexpr int kStageBlocks = 2;
 
 constexpr int kPaddingToken = 1;

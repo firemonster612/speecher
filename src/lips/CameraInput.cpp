@@ -214,6 +214,13 @@ void CameraInput::warmUp()
 
 void CameraInput::start()
 {
+    if (m_postRoll.isActive()) {
+        // A pause taken back before it took: the camera is still on.
+        m_postRoll.stop();
+        m_capture = Capture::On;
+        reportLater([this] { emit started(); });
+        return;
+    }
     const bool warm = m_capture == Capture::Off && m_camera;
     if (!warm) {
         abort();

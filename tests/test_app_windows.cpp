@@ -6,6 +6,7 @@
 #include "app/IpcCommandHandler.h"
 #include "core/SettingsStore.h"
 #include "core/settings/SettingsKeys.h"
+#include "dictation/DictationSession.h"
 #include "providers/LocalModelStore.h"
 
 #include <QDateTime>
@@ -109,6 +110,24 @@ private slots:
         QCOMPARE(frontEnd.calls,
                  QStringList({QStringLiteral("showSetupAssistant"),
                               QStringLiteral("showSetupAssistant")}));
+    }
+
+    // A silent start that can't be, for want of its model, leaves the dictation
+    // under way and its popup alone.
+    void aStartDuringADictationSaysNothing()
+    {
+        const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
+        ApplicationController controller(true, platform);
+        FakeAppFrontEnd frontEnd;
+        controller.setFrontEnd(&frontEnd);
+        controller.settings()->edit([](AppSettings &draft) { draft.setupCompleted = true; return true; });
+        controller.session()->startListening();
+        QCOMPARE(controller.session()->state(), DictationState::Starting);
+
+        controller.startListeningWith({.silent = true});
+
+        QCOMPARE(frontEnd.calls, QStringList());
+        QCOMPARE(controller.session()->state(), DictationState::Starting);
     }
 
     void transcribeCommandOpensTheFilesOnTheFrontEnd()

@@ -196,7 +196,7 @@ void LipCrops::add(const Picture &rgb, const std::optional<std::vector<Point>> &
     }
     const bool face = points && !points->empty();
     // A camera that stood still that long lost it as well.
-    if (m_last && milliseconds - (face ? m_last->time : m_faceTime) > kFaceLostMs) {
+    if (m_last && milliseconds - m_faceTime > kFaceLostMs) {
         finish();
         std::vector<uint8_t> lost(kLipFrameBytes);
         lost.back() = kFaceLost;

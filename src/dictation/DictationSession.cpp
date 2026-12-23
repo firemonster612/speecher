@@ -181,7 +181,8 @@ void DictationSession::setCamera(AudioInput *camera)
 
 bool DictationSession::silent() const
 {
-    return m_sound->usesCamera();
+    // A follow-up that came to nothing leaves its own input behind.
+    return m_state == DictationState::Reviewing ? m_plan.silent : m_sound->usesCamera();
 }
 
 void DictationSession::setHistoryAudioFolder(const QString &folder)
@@ -229,11 +230,6 @@ SessionResponse DictationSession::response(bool ok, const QString &message) cons
     return {ok, stateName(), message.isEmpty() ? m_lastMessage : message};
 }
 
-void DictationSession::toggle()
-{
-    toggleWith({});
-}
-
 void DictationSession::toggleWith(const RunOverrides &overrides)
 {
     qInfo().noquote() << "toggle requested state=" + stateName();
@@ -248,13 +244,21 @@ void DictationSession::toggleWith(const RunOverrides &overrides)
     }
 }
 
-void DictationSession::startListening()
+// A delivery that has answered only shows its receipt, which gives way to the
+// next dictation; one still on its way holds the shortcut. The start goes
+// straight on, never through Idle, where a pending update restart would go
+// ahead.
+bool DictationSession::acceptsStart() const
 {
-    startListeningWith({});
+    return m_state == DictationState::Idle || m_state == DictationState::Error || m_state == DictationState::Reviewing
+        || (m_state == DictationState::Delivering && m_receiptTimer.isActive());
 }
 
 void DictationSession::startListeningWith(const RunOverrides &overrides)
 {
+    if (!acceptsStart()) {
+        return;
+    }
     // A start while an edit is reviewed, from a toggle or a push-to-talk
     // press, is a follow-up to it, on the edit's own settings: of the
     // overrides, only silent applies.
@@ -262,15 +266,7 @@ void DictationSession::startListeningWith(const RunOverrides &overrides)
         startFollowUp(overrides.silent);
         return;
     }
-    const bool followUp = m_state == DictationState::Reviewing && m_review.followingUp();
-    // A delivery that has answered only shows its receipt, which gives way to
-    // the next dictation; one still on its way holds the shortcut. The start
-    // goes straight on, never through Idle, where a pending update restart
-    // would go ahead.
-    const bool showingReceipt = m_state == DictationState::Delivering && m_receiptTimer.isActive();
-    if (m_state != DictationState::Idle && m_state != DictationState::Error && !followUp && !showingReceipt) {
-        return;
-    }
+    const bool followUp = m_state == DictationState::Reviewing;
     m_receiptTimer.stop();
 
     // A follow-up keeps the settings the edit was made with, and its plan.
@@ -323,7 +319,9 @@ void DictationSession::continueStartup(const Target &target)
     // runs as the edit it follows did.
     if (m_review.followingUp()) {
         m_plan = planFollowUp(m_review.revision().plan, m_settings->dictationSnapshot(), m_target, m_overrides, m_providers->offersSpeech());
-        m_sessionSettings->speech = m_plan.silent == m_review.revision().plan.silent ? m_sessionSettings->speech : m_plan.settings.speech;
+        if (m_plan.silent != m_review.revision().plan.silent) {
+            m_sessionSettings->speech = m_plan.settings.speech;
+        }
     } else {
         m_plan = planDictation(*m_sessionSettings, m_target, m_overrides, m_providers->offersSpeech());
         m_plan.settings.speech.local = dictationsOwn(m_plan.settings.speech.local);
@@ -823,7 +821,7 @@ void DictationSession::finishRefinement(const QString &refined)
 void DictationSession::reviseSelectionEdit(const QString &revised)
 {
     const QString spoken = m_transcript->text();
-    m_review.revise({revised, {spoken}, m_target, *m_sessionSettings, m_plan, m_receipt, countWords(spoken),
+    m_review.revise({revised, {spoken}, m_target, *m_sessionSettings, m_plan, m_overrides, m_receipt, countWords(spoken),
                      m_listeningMs});
 }
 
@@ -833,9 +831,11 @@ void DictationSession::startFollowUp(bool silent)
 {
     qInfo() << "follow-up requested";
     const quint64 step = m_step;
+    RunOverrides overrides = m_review.revision().overrides;
+    overrides.silent = silent;
     m_review.startFollowUp();
     if (step == m_step) {
-        startListeningWith({.silent = silent});
+        startListeningWith(overrides);
     }
 }
 

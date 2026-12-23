@@ -23,6 +23,7 @@ public:
         if (std::exchange(fails, false)) {
             throw std::runtime_error("the device stopped working");
         }
+        cancelled = cancels;
         if (shouldAbort()) {
             return {};
         }
@@ -35,6 +36,7 @@ public:
     }
     std::string read(const float *features, int count, int, const std::function<bool()> &) override
     {
+        ++reads;
         // Every frame is there once, in order.
         for (int frame = 1; frame < count; ++frame) {
             if (features[frame * kFeatures] != features[(frame - 1) * kFeatures] + 1) {
@@ -46,6 +48,10 @@ public:
 
     // Once.
     bool fails = false;
+    // The person cancels while a phrase is looked at.
+    bool cancels = false;
+    bool cancelled = false;
+    int reads = 0;
 };
 
 // count frames from number first on, with the mouth moving or at rest.
@@ -155,11 +161,12 @@ private slots:
     void aCancelledReadSaysNothing()
     {
         NumberingNetwork network;
-        int asked = 0;
-        const auto session = openLipSession(network, [&asked] { return ++asked > 52; });
+        network.cancels = true;
+        const auto session = openLipSession(network, [&network] { return network.cancelled; });
         QString error;
         QCOMPARE(session->transcribe(frames(0, 50, kMoving), {}, &error), std::nullopt);
         QCOMPARE(error, QString());
+        QCOMPARE(network.reads, 0);
     }
 
     // An NPU that fails leaves the phrase to the CPU.

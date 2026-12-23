@@ -55,6 +55,8 @@ public:
     // A selection edit is under review, a follow-up to it dictated or not.
     bool reviewUp() const;
     SessionResponse response(bool ok = true, const QString &message = {}) const;
+    // Whether a start would do anything now, a follow-up to a review included.
+    bool acceptsStart() const;
     void toggleWith(const RunOverrides &overrides);
     void startListeningWith(const RunOverrides &overrides);
     void setScreenshotContextProvider(ScreenshotContextProvider *provider);
@@ -81,8 +83,8 @@ public slots:
     // While an edit is reviewed, toggle() and startListening() dictate a
     // follow-up instruction, which edits the revision under review;
     // cancelled or failed, it leaves the review as it was.
-    void toggle();
-    void startListening();
+    void toggle() { toggleWith({}); }
+    void startListening() { startListeningWith({}); }
     void stopListening();
     // Shutdown teardown: cancels everything in flight and resumes paused
     // media without ever delivering text — quitting mid-dictation must not

@@ -2,6 +2,7 @@
 
 #include "core/Target.h"
 #include "dictation/DictationPlan.h"
+#include "dictation/RunOverrides.h"
 #include "dictation/SelectionEditPresentation.h"
 #include "dictation/SessionReceipt.h"
 
@@ -26,6 +27,7 @@ public:
         Target target;
         AppSettings settings;
         DictationPlan plan;
+        RunOverrides overrides;
         SessionReceipt receipt;
         // What Insights records for it, across every instruction.
         int spokenWords = 0;

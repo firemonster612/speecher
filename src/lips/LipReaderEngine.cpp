@@ -207,7 +207,8 @@ private:
         try {
             return words();
         } catch (const std::runtime_error &) {
-            // An NPU that failed gets no more, so the CPU does it all now.
+            // Once more, as an NPU that failed gets no more and leaves it to
+            // the CPU.
             return words();
         }
     }

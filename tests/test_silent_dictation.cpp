@@ -145,7 +145,7 @@ private slots:
         int edits = 0;
         const auto edit = [&](bool silent) {
             microphone.started = camera.started = false;
-            session.startListeningWith({.silent = silent});
+            session.startListeningWith(edits == 0 ? RunOverrides{.spokenLanguage = QStringLiteral("de")} : RunOverrides{.silent = silent});
             QTRY_COMPARE(session.state(), DictationState::Listening);
             QCOMPARE(camera.started, silent);
             QCOMPARE(microphone.started, !silent);
@@ -159,7 +159,18 @@ private slots:
         edit(false);
         edit(true);
         QCOMPARE(lips->lastLocalModel, lipReadingModel().id);
+        QCOMPARE(lips->lastLanguage, QStringLiteral("en"));
+        // Back to the microphone, in the language the edit began with.
         edit(false);
+        QCOMPARE(listening->lastLanguage, QStringLiteral("de"));
+
+        // One that comes to nothing leaves the edit as spoken as it was.
+        session.startListeningWith({.silent = true});
+        QTRY_COMPARE(session.state(), DictationState::Listening);
+        QVERIFY(session.silent());
+        session.cancel();
+        QCOMPARE(session.state(), DictationState::Reviewing);
+        QVERIFY(!session.silent());
     }
 };
 
