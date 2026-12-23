@@ -86,7 +86,7 @@ public:
         }
     }
 
-    std::vector<float> look(const uint8_t *frames, int count) override;
+    std::vector<float> look(const uint8_t *frames, int count, const std::function<bool()> &shouldAbort) override;
     std::string read(const float *features, int count, int beam, const std::function<bool()> &shouldAbort) override;
 
 private:
@@ -252,7 +252,7 @@ Tensor GgmlLipNetwork::watched(ggml_context *g, Tensor patches, const std::strin
     return linear(g, layerNorm(g, x, stream + ".norm", kVisualEpsilon), stream + ".proj");
 }
 
-std::vector<float> GgmlLipNetwork::look(const uint8_t *frames, int count)
+std::vector<float> GgmlLipNetwork::look(const uint8_t *frames, int count, const std::function<bool()> &shouldAbort)
 {
     std::vector<float> features(size_t(count) * kFeatures);
     // One frame's pixels, by where its stream's crop starts.
@@ -266,6 +266,9 @@ std::vector<float> GgmlLipNetwork::look(const uint8_t *frames, int count)
     };
     std::vector<float> patches;
     for (int from = 0; from < count; from += kLookBatch) {
+        if (shouldAbort()) {
+            return {};
+        }
         const int batch = std::min(kLookBatch, count - from);
         Graph graph;
         ggml_context *g = graph.get();

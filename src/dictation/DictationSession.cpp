@@ -656,6 +656,7 @@ void DictationSession::microphoneFailed(const QString &message, bool starting)
         qWarning().noquote() << "audio start failed message=" + message;
     } else if (starting) {
         qWarning().noquote() << "audio restart after pause failed message=" + message;
+        m_lastMessage = message;
         // The speech lets go of an attempt the resume opened that heard
         // nothing, and delivers what the pause kept.
         stopListening();
@@ -766,10 +767,9 @@ void DictationSession::beginRefinement()
     }
     if (m_transcript->isEmpty()) {
         qWarning() << "beginRefinement no transcript captured";
-        failSession(silent()
-                        ? QStringLiteral("No words were read. Face the camera with your mouth in view, then try again.")
-                        : m_heardSpeech
-                        ? QStringLiteral("No transcript was returned. Try again or check the speech connection.")
+        failSession(silent() && !m_lastMessage.isEmpty() ? m_lastMessage
+                    : silent() ? QStringLiteral("No words were read. Face the camera with your mouth in view, then try again.")
+                    : m_heardSpeech ? QStringLiteral("No transcript was returned. Try again or check the speech connection.")
                         : QStringLiteral("No speech was detected. Check the selected microphone and input level, then try again."));
         return;
     }

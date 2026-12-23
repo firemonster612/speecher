@@ -33,8 +33,9 @@ public:
     virtual ~LipNetwork() = default;
 
     // Each frame's features. A frame is its mouth's crop, then its face's.
-    // The first and last kContext frames see nothing past the ends.
-    virtual std::vector<float> look(const uint8_t *frames, int count) = 0;
+    // The first and last kContext frames see nothing past the ends. Empty once
+    // shouldAbort says so, which it is asked now and then.
+    virtual std::vector<float> look(const uint8_t *frames, int count, const std::function<bool()> &shouldAbort) = 0;
     // The words in count frames' features, lower case and unpunctuated. A
     // wider beam makes fewer mistakes and takes longer. Empty once shouldAbort
     // says so, which it is asked between words.

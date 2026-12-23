@@ -7,6 +7,8 @@
 #include <QTest>
 
 #include <algorithm>
+#include <stdexcept>
+#include <utility>
 
 using namespace speecher;
 
@@ -16,8 +18,14 @@ namespace {
 // puts in their first two pixels.
 class NumberingNetwork final : public LipNetwork {
 public:
-    std::vector<float> look(const uint8_t *frames, int count) override
+    std::vector<float> look(const uint8_t *frames, int count, const std::function<bool()> &shouldAbort) override
     {
+        if (std::exchange(fails, false)) {
+            throw std::runtime_error("the device stopped working");
+        }
+        if (shouldAbort()) {
+            return {};
+        }
         std::vector<float> features(size_t(count) * kFeatures);
         for (size_t frame = 0; frame < size_t(count); ++frame) {
             const uint8_t *pixels = frames + frame * 2 * kCropBytes;
@@ -35,6 +43,9 @@ public:
         }
         return std::to_string(int(features[0])) + "-" + std::to_string(int(features[(count - 1) * kFeatures]));
     }
+
+    // Once.
+    bool fails = false;
 };
 
 // count frames from number first on, with the mouth moving or at rest.
@@ -140,6 +151,27 @@ private slots:
                  std::optional(QStringLiteral("0-381 382-584")));
     }
 
+    // A cancel is heeded while a phrase is looked at.
+    void aCancelledReadSaysNothing()
+    {
+        NumberingNetwork network;
+        int asked = 0;
+        const auto session = openLipSession(network, [&asked] { return ++asked > 52; });
+        QString error;
+        QCOMPARE(session->transcribe(frames(0, 50, kMoving), {}, &error), std::nullopt);
+        QCOMPARE(error, QString());
+    }
+
+    // An NPU that fails leaves the phrase to the CPU.
+    void aFailedDeviceIsTriedAgain()
+    {
+        NumberingNetwork network;
+        network.fails = true;
+        const auto session = openLipSession(network, [] { return false; });
+        QString error;
+        QCOMPARE(session->transcribe(frames(0, 50, kMoving), {}, &error), std::optional(QStringLiteral("0-49")));
+    }
+
     // However often the camera sends a picture, the network gets 25 frames a
     // second, for as long as there is a face.
     void theCropsComeAtTheNetworksRate_data()
@@ -160,10 +192,12 @@ private slots:
         const Picture picture{pixels.data(), kWidth, kHeight, 3 * kWidth};
         std::vector<std::vector<uint8_t>> sent;
         LipCrops crops([&sent](const std::vector<uint8_t> &frame) { sent.push_back(frame); });
+        // As CameraInput does, tracking only the frames that are asked for.
+        const auto show = [&](int milliseconds, const std::vector<Point> &points) {
+            crops.add(picture, crops.wantsPoints(milliseconds) ? std::optional(points) : std::nullopt, milliseconds);
+        };
         for (int frame = 0; frame <= 4 * cameraRate; ++frame) {
-            const std::optional<std::vector<Point>> points =
-                crops.wantsPoints() ? std::optional(face(frame % 4 < 2 ? 0.0f : 20.0f)) : std::nullopt;
-            crops.add(picture, points, frame * 1000 / cameraRate);
+            show(frame * 1000 / cameraRate, face(frame % 4 < 2 ? 0.0f : 20.0f));
         }
         crops.finish();
         QVERIFY2(sent.size() >= 99 && sent.size() <= 101, qPrintable(QString::number(sent.size())));
@@ -172,11 +206,29 @@ private slots:
         QVERIFY(sent[50].back() >= kSpeakingMotion);
 
         // A face that goes is said once, and nothing after it.
+        const auto losses = [&sent] {
+            return std::ranges::count(sent, kFaceLost, [](const std::vector<uint8_t> &frame) { return frame.back(); });
+        };
         for (int frame = 0; frame <= cameraRate; ++frame) {
-            crops.add(picture, frame == 0 ? face(0) : std::vector<Point>{}, 5000 + frame * 1000 / cameraRate);
+            show(5000 + frame * 1000 / cameraRate, frame == 0 ? face(0) : std::vector<Point>{});
         }
         QCOMPARE(sent.back().back(), kFaceLost);
-        QCOMPARE(std::ranges::count(sent, kFaceLost, [](const std::vector<uint8_t> &frame) { return frame.back(); }), 1);
+        QCOMPARE(losses(), 1);
+
+        // One gone for a moment isn't lost.
+        for (int frame = 0; frame <= cameraRate; ++frame) {
+            const int milliseconds = frame * 1000 / cameraRate;
+            show(7000 + milliseconds, milliseconds >= 300 && milliseconds < 600 ? std::vector<Point>{} : face(0));
+        }
+        QCOMPARE(losses(), 1);
+        // A camera that stands still loses it, rather than show it frozen, and
+        // a picture it sends twice counts once.
+        sent.clear();
+        show(68000, face(0));
+        show(68000, face(0));
+        crops.finish();
+        QCOMPARE(losses(), 1);
+        QVERIFY2(sent.size() < 10, qPrintable(QString::number(sent.size())));
     }
 
     // A face in poor light reaches the network with the contrast of one in good

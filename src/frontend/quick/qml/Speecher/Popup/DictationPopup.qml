@@ -39,10 +39,14 @@ Item {
     readonly property bool renewing: recording && source.renewing
     // The camera has no face to read; the bar says so in place of the motion.
     readonly property bool unseen: source.silent && !source.faceSeen && phase === "listening"
+    readonly property string soundNotice: renewing ? t.renewing : unseen ? t.unseen : ""
+    // The last of them, so it holds while it fades out.
+    property string lastSoundNotice: ""
+    onSoundNoticeChanged: if (soundNotice) lastSoundNotice = soundNotice
     // The voice shows while listening and paused: as the reflected range, or
     // with Voice display set to Level bars (boringMode) as level bars beside
     // the record dot.
-    readonly property bool voiceShown: (phase === "listening" || phase === "paused") && !renewing && !unseen
+    readonly property bool voiceShown: (phase === "listening" || phase === "paused") && !soundNotice
     readonly property bool boring: Settings.values.boringMode === true
     readonly property bool rangeShown: !boring && voiceShown
     // The last working phase, so its label holds while the bar fades out
@@ -321,12 +325,10 @@ Item {
                     MorphText {
                         x: popup.contentX
                         anchors.verticalCenter: parent.verticalCenter
-                        // While recording only a renewal and a face out of
-                        // view show here, and hold as they fade out.
-                        text: popup.recording ? popup.source.silent && !popup.renewing ? popup.t.unseen : popup.t.renewing : popup.workPhase === "refining" ? popup.t.refining : popup.t.transcribing
+                        text: popup.recording ? popup.lastSoundNotice : popup.workPhase === "refining" ? popup.t.refining : popup.t.transcribing
                         variant: "label"
                         strong: true
-                        opacity: popup.renewing || popup.unseen || popup.phase === "transcribing" || popup.phase === "refining" || popup.phase === "delivering" ? 1 : 0
+                        opacity: popup.soundNotice || popup.phase === "transcribing" || popup.phase === "refining" || popup.phase === "delivering" ? 1 : 0
                         Behavior on opacity { Ease {} }
                     }
 

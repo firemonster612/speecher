@@ -26,15 +26,35 @@ cleanup. A plain face detector in the mesh's place made that 24.2%. Auto-AVSR,
 which most lip-reading apps use, is for research only. Speechless, a Mac app,
 uses FLARE too, through Python and PyTorch; its way of cropping and cutting
 phrases is where ours began. On nine whole videos through the live path, 7 minutes and
-1,076 words, 12.3% were wrong; Parakeet Unified, with the sound, got 1.5%
+1,076 words, 12.5% were wrong; Parakeet Unified, with the sound, got 1.5%
 wrong. Many sounds look alike, so lips won't reach that. Light decides the
-rest: the same videos made dim and grainy went to 39.7%, and to 25.9% once a
+rest: the same videos made dim and grainy went to 39.7%, and to 26.2% once a
 dim crop is smoothed and brought to the brightness the network was trained on,
 which leaves crops in good light alone. The network was trained on people speaking aloud,
 so mouthing without any voice may read worse than these numbers, which nobody
-has measured. Cleanup fixes punctuation and hardly any wrong words: 14.1%
-stayed wrong with Haiku 5.5. Telling it which sounds look alike didn't help
-(13.7% and 19.2% in two runs), so the prompt says nothing about lips.
+has measured.
+
+**What cleanup fixes depends on its model**, more than on anything we could
+tell it. On the same videos, Haiku 5.5 left 11.2% wrong in good light and 26.1%
+in poor light; Sonnet 5.6 left 8.0% and 23.8%. Some of these are well-known
+speeches, which a model may know. So the prompt says nothing about lips, and
+the reader hands over one text. These were tried and left out, each against the
+12.5% and 26.6% the test harness got without:
+
+| | Good light | Poor light |
+|---|---|---|
+| Which sounds look alike, in the cleanup prompt | 13.7% and 19.2%, from 14.1% on the 68 phrases | |
+| The reader's top 8 guesses at each phrase, to Haiku 5.5 | 10.5%, from 11.2% | 24.4%, from 26.1% |
+| The same, to Sonnet 5.6 | 8.2%, from 8.0% | 23.4%, from 23.8% |
+| Names in the videos and 100 others favored while reading, gently | 12.3% | 26.4% |
+| The same, twice as strongly | 12.7% | 25.8% |
+| The same, four times as strongly | 62.0% | 38.1% |
+| The picture and its mirror image read together, for twice the work | 12.8% | 25.7% |
+| SmolLM2 360M choosing among the top 10 guesses, before cleanup | 11.8% | 24.7% |
+
+Ten words are about one point, so most of these are noise. The last is the one
+that may help without cleanup, for another model to download and run after the
+stop; always choosing the best of the ten would only get to 9.9% and 22.6%.
 
 **It runs on ggml**, which Speecher ships already, in `src/lips`. That gives it
 every graphics card and NPU the speech models have, by the same Runs on

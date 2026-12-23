@@ -20,8 +20,8 @@ class LipWatcher;
 
 // What a Silent Dictation has for a microphone: the camera, whose audio is a
 // LipCrops frame a chunk and whose level is how much the mouth moves. Only
-// crops of the mouth and face leave it, never a whole picture, and the camera
-// is on only between start() and stop().
+// crops of the mouth and face leave it, never a whole picture. The camera is on
+// from warmUp() or start() until stop().
 class CameraInput final : public AudioInput {
     Q_OBJECT
 
@@ -42,9 +42,12 @@ public:
     void abort() override;
     bool isActive() const override { return m_capture != Capture::Off; }
     int bytesPerSecond() const override;
+    // Whether pictures arrive, which takes about a second from start().
+    bool seeing() const { return m_capture == Capture::On; }
 
 signals:
-    // Whether the camera sees a face, each time that changes during a capture.
+    // Whether the camera sees a face, which a capture begins by assuming, each
+    // time that changes.
     void faceSeenChanged(bool seen);
 
 private:

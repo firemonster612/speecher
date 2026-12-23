@@ -3,6 +3,7 @@
 #include "lips/LipCrops.h"
 #include "lips/LipNetwork.h"
 #include "providers/LocalSpeechDevices.h"
+#include "providers/Npu.h"
 
 #include <QElapsedTimer>
 
@@ -10,6 +11,7 @@
 #include <exception>
 #include <limits>
 #include <new>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -199,27 +201,35 @@ private:
 
     QString read(size_t count, int beam)
     {
-        if (m_shouldAbort()) {
-            return {};
+        const auto words = [&] {
+            return look(count) ? QString::fromStdString(m_network.read(m_features.data(), int(count), beam, m_shouldAbort)) : QString();
+        };
+        try {
+            return words();
+        } catch (const std::runtime_error &) {
+            // An NPU that failed gets no more, so the CPU does it all now.
+            return words();
         }
-        look(count);
-        return QString::fromStdString(m_network.read(m_features.data(), int(count), beam, m_shouldAbort));
     }
 
     // Has every frame's features up to count. The last frames' change once the
-    // ones after them are there, so they are looked at again.
-    void look(size_t count)
+    // ones after them are there, so they are looked at again. False when aborted.
+    bool look(size_t count)
     {
         constexpr size_t kContext = LipNetwork::kContext;
         const size_t done = m_features.size() / LipNetwork::kFeatures;
         const size_t settled = done > kContext ? done - kContext : 0;
         if (done >= count) {
-            return;
+            return true;
         }
         const size_t from = settled > kContext ? settled - kContext : 0;
-        const std::vector<float> features = m_network.look(m_pixels.data() + from * kPixels, int(count - from));
+        const std::vector<float> features = m_network.look(m_pixels.data() + from * kPixels, int(count - from), m_shouldAbort);
+        if (features.empty()) {
+            return false;
+        }
         m_features.resize(settled * LipNetwork::kFeatures);
         m_features.insert(m_features.end(), features.begin() + std::ptrdiff_t((settled - from) * LipNetwork::kFeatures), features.end());
+        return true;
     }
 
     static constexpr size_t kPixels = kLipFrameBytes - 1;
@@ -258,13 +268,20 @@ public:
             return LoadResult::Failed;
         }
         m_runsOn = place->description;
+        m_onNpu = place->npu;
         return LoadResult::Loaded;
     }
     bool hasRoomFor(const QString &modelPath, const LocalRunsOn &runsOn) const override
     {
         return hasRoomForLocalModel(modelPath, runsOn);
     }
-    QString runsOnDescription() const override { return m_runsOn; }
+    QString runsOnDescription() const override
+    {
+        QString error;
+        const std::optional<LocalSpeechPlace> cpu =
+            m_onNpu && !hasNpu() ? localSpeechPlace({.backend = QStringLiteral("cpu")}, &error) : std::nullopt;
+        return cpu ? cpu->description : m_runsOn;
+    }
     bool streams() const override { return true; }
     std::unique_ptr<Session> openSession(std::function<bool()> shouldAbort, QString *) override
     {
@@ -279,6 +296,7 @@ public:
 private:
     std::unique_ptr<LipNetwork> m_network;
     QString m_runsOn;
+    bool m_onNpu = false;
 };
 
 } // namespace

@@ -128,11 +128,13 @@ void shrink(const std::vector<float> &canvas, int side, uint8_t *to)
 
 // A dim crop's grain smoothed out, and its brightness and contrast brought to
 // what the network was trained on. In simulated poor light that takes the words
-// it gets wrong from 40% to 26%; a crop in good light is left as it is.
+// it gets wrong from 40% to 26%; a crop in good light is left as it is, and one
+// between gets some of it, so the light doesn't flicker from frame to frame.
 void relight(uint8_t *crop)
 {
     constexpr int kSide = LipNetwork::kCropSide;
     constexpr float kDimContrast = 0.08f * 255;
+    constexpr float kLitContrast = 0.1f * 255;
     constexpr float kBrightness = LipNetwork::kPixelMean * 255;
     constexpr float kContrast = LipNetwork::kPixelDeviation * 255;
     float sum = 0;
@@ -143,9 +145,10 @@ void relight(uint8_t *crop)
     }
     const float mean = sum / float(LipNetwork::kCropBytes);
     const float contrast = std::sqrt(std::max(0.0f, squares / float(LipNetwork::kCropBytes) - mean * mean));
-    if (contrast >= kDimContrast || contrast < 1) {
+    if (contrast >= kLitContrast || contrast < 1) {
         return;
     }
+    const float share = std::min(1.0f, (kLitContrast - contrast) / (kLitContrast - kDimContrast));
     const std::vector<uint8_t> dim(crop, crop + LipNetwork::kCropBytes);
     const auto at = [&dim](int x, int y) {
         return float(dim[size_t(std::clamp(y, 0, kSide - 1) * kSide + std::clamp(x, 0, kSide - 1))]);
@@ -155,12 +158,17 @@ void relight(uint8_t *crop)
             const float smooth = (4 * at(x, y) + 2 * (at(x - 1, y) + at(x + 1, y) + at(x, y - 1) + at(x, y + 1)) + at(x - 1, y - 1)
                                   + at(x + 1, y - 1) + at(x - 1, y + 1) + at(x + 1, y + 1)) / 16;
             const float lit = (smooth - mean) / contrast * kContrast + kBrightness;
-            crop[y * kSide + x] = uint8_t(std::lround(std::clamp(lit, 0.0f, 255.0f)));
+            crop[y * kSide + x] = uint8_t(std::lround(std::lerp(at(x, y), std::clamp(lit, 0.0f, 255.0f), share)));
         }
     }
 }
 
 } // namespace
+
+bool LipCrops::wantsPoints(int64_t milliseconds) const
+{
+    return !m_last || !m_between.empty() || m_last->time > m_faceTime || milliseconds - m_last->time > kSlowCameraMs;
+}
 
 // How far the lips opened, closed or stretched over the last few frames.
 void LipCrops::noteMotion(const std::vector<Point> &points, int64_t milliseconds)
@@ -186,17 +194,19 @@ void LipCrops::add(const Picture &rgb, const std::optional<std::vector<Point>> &
     if (m_time && milliseconds <= *m_time) {
         return;
     }
-    m_time = milliseconds;
-    if (points && !points->empty()) {
-        m_faceTime = milliseconds;
-        noteMotion(*points, milliseconds);
-    } else if (!m_last) {
-        return;
-    } else if (milliseconds - m_faceTime > kFaceLostMs) {
+    const bool face = points && !points->empty();
+    // A camera that stood still that long lost it as well.
+    if (m_last && milliseconds - (face ? m_last->time : m_faceTime) > kFaceLostMs) {
         finish();
         std::vector<uint8_t> lost(kLipFrameBytes);
         lost.back() = kFaceLost;
         m_take(lost);
+    }
+    m_time = milliseconds;
+    if (face) {
+        m_faceTime = milliseconds;
+        noteMotion(*points, milliseconds);
+    } else if (!m_last) {
         return;
     }
     Frame frame{std::vector<uint8_t>(size_t(rgb.width) * size_t(rgb.height)), rgb.width, rgb.height, milliseconds, {},
@@ -234,7 +244,6 @@ void LipCrops::addPlaced(Frame frame)
     for (; *m_due <= frame.time; *m_due += kFrameMs) {
         place(m_last && *m_due - m_last->time < frame.time - *m_due ? *m_last : frame);
     }
-    m_slowCamera = m_last && frame.time - m_last->time > kSlowCameraMs;
     m_last = std::move(frame);
 }
 
@@ -265,7 +274,6 @@ void LipCrops::reset()
     m_sent = 0;
     m_due.reset();
     m_last.reset();
-    m_slowCamera = false;
     m_time.reset();
     m_between.clear();
     m_mouths.clear();

@@ -832,8 +832,8 @@ void ApplicationController::toggle()
 
 void ApplicationController::toggleWith(const RunOverrides &overrides)
 {
-    // Stop before the setup check: a session already listening always ends.
-    if (sessionActive()) {
+    // Stop before the setup check: a session already under way always ends.
+    if (sessionActive() || m_session->state() == DictationState::Refining) {
         stopListening();
         return;
     }

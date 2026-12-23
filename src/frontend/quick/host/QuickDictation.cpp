@@ -179,6 +179,9 @@ QuickDictation::QuickDictation(ApplicationController *controller, QObject *paren
     connect(controller->dictationInputs()->camera(), &CameraInput::faceSeenChanged, this, [this](bool seen) {
         update(m_faceSeen, seen, &QuickDictationState::faceSeenChanged);
     });
+    // A resume listens before the camera sees anything.
+    connect(controller->dictationInputs()->camera(), &CameraInput::started, this,
+            [this, session] { followSession(session->state()); });
 #endif
     connect(session, &DictationSession::previewDisplayChanged, this, [this](const QString &words) {
         update(m_words, words, &QuickDictationState::wordsChanged);
@@ -202,8 +205,10 @@ QuickDictation::QuickDictation(ApplicationController *controller, QObject *paren
     connect(this, &QuickDictationState::cancelRequested, this, &QuickDictation::cancel);
     connect(this, &QuickDictationState::replaceRequested, session, &DictationSession::replaceSelection);
     // In review the controller's toggle dictates a follow-up for the same
-    // selection, as the Global Shortcut does.
-    connect(this, &QuickDictationState::followUpRequested, controller, &ApplicationController::toggle);
+    // selection, as the Global Shortcut does; from the button, by lips again
+    // where the edit was.
+    connect(this, &QuickDictationState::followUpRequested, controller,
+            [controller, session] { controller->toggleWith({.silent = session->silent()}); });
     connect(this, &QuickDictationState::errorActionRequested, this, &QuickDictation::openFix);
     connect(this, &QuickDictationState::errorHoldRequested, this, &QuickDictation::holdError);
 }
@@ -233,6 +238,8 @@ void QuickDictation::followSession(DictationState state)
         update(m_refined, QString(), &QuickDictationState::refinedChanged);
         update(m_error, errorMessage({}, {}), &QuickDictationState::errorChanged);
         update(m_silent, m_controller->session()->silent(), &QuickDictationState::silentChanged);
+    }
+    if (state == DictationState::Starting || state == DictationState::Listening) {
         update(m_faceSeen, true, &QuickDictationState::faceSeenChanged);
     }
     // A cancel's receipt follows the session going idle, and a receipt or an
@@ -240,6 +247,12 @@ void QuickDictation::followSession(DictationState state)
     if (state == DictationState::Idle && (m_phase == PopupPhase::Delivered || m_phase == PopupPhase::Error)) {
         return;
     }
+#ifdef SPEECHER_WITH_LOCAL_SPEECH
+    if (state == DictationState::Listening && m_silent && !m_controller->dictationInputs()->camera()->seeing()) {
+        setPhase(PopupPhase::Starting);
+        return;
+    }
+#endif
     setPhase(phaseFor(state));
 }
 

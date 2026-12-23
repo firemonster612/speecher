@@ -617,6 +617,9 @@ QString parseArguments(const QStringList &arguments, CommandLineDecision *decisi
             return error;
         }
         overrides.silent = arguments.mid(0, arguments.indexOf(QStringLiteral("--"))).contains(QStringLiteral("--silent"));
+        if (overrides.silent && !QStringList{{}, QStringLiteral("en"), QStringLiteral("auto")}.contains(overrides.spokenLanguage.value_or(QString()))) {
+            return QStringLiteral("--silent reads English only");
+        }
     }
 
     if (isCliCommand) {

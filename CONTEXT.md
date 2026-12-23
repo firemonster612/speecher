@@ -183,7 +183,7 @@ The switch that turns refinement on or off for every dictation. Off, no refineme
 _Avoid_: None (as a refinement service)
 
 **Run Overrides**:
-What one Dictation Session, Transcribe batch or headless `transcribe`/`listen` run changes for itself, never saved: its Writing Profile, Cleanup Level, Tone, Spoken Language, first speech and refinement Services with their models, output format, and vocabulary (terms it adds, or none of the saved ones). A run's Cleanup Level drops the profile's switches for built-in Rules, as choosing a level does. A run that names a refinement Service refines even with Clean up my words off; one that names none refines nothing.
+What one Dictation Session, Transcribe batch or headless `transcribe`/`listen` run changes for itself, never saved: whether it is a Silent Dictation, its Writing Profile, Cleanup Level, Tone, Spoken Language, first speech and refinement Services with their models, output format, and vocabulary (terms it adds, or none of the saved ones). A run's Cleanup Level drops the profile's switches for built-in Rules, as choosing a level does. A run that names a refinement Service refines even with Clean up my words off; one that names none refines nothing.
 _Avoid_: Session overrides, run choices, batch options
 
 **Layers**:

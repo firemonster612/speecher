@@ -20,7 +20,7 @@
       "cfg": "DictationSession.cfg",
       "covered-files": {
         "src/dictation/DictationSession.h": "cfec7ec44a015d9a4834c438820b6a35f0875f6ba592b5fb0d4fc645d6902aab",
-        "src/dictation/DictationSession.cpp": "83caadbe85026e19be173db86ebaa13ebe4be1edc1ac7b45bd79a947cea451eb",
+        "src/dictation/DictationSession.cpp": "032092a1629a0b5c2fb34ba62d5cbfb1762f1864a1dd09f66cf4133c47214cfc",
         "src/dictation/SessionTarget.h": "aa2cb87a37c46802357740b4cd69f890e1c9c9c3f49c9bb7a429b2ee37f40cd1",
         "src/dictation/SessionTarget.cpp": "c48a6923e8db723bd3859f68edd32dde6a4d21ab02aeb8218e26b0b39c4d8df0",
         "src/dictation/SessionSound.h": "d5a8377d94386c207451b191434fac7713f71b39037d7028f094f650ba68a264",

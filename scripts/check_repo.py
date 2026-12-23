@@ -58,9 +58,9 @@ def grep(root, top, exts, pattern, skip=()):
 
 
 INCLUDE = re.compile(r'^\s*#\s*(?:include|import)\s*[<"]([^>"]+)[>"]')
-CORE_MAY_NOT = {"app", "dictation", "frontend", "helpers", "output", "platform", "providers",
+CORE_MAY_NOT = {"app", "dictation", "frontend", "helpers", "lips", "output", "platform", "providers",
                 "recording", "setup", "transcribe"}
-LOWER_LAYERS = {"platform", "providers", "output", "recording", "transcribe"}
+LOWER_LAYERS = {"lips", "platform", "providers", "output", "recording", "transcribe"}
 
 
 def layer_boundaries(root):

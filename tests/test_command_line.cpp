@@ -404,6 +404,8 @@ private slots:
              QStringLiteral("--to requires a value")},
             {{QStringLiteral("status"), QStringLiteral("--format"), QStringLiteral("html")},
              QStringLiteral("--format can only be used with toggle or start")},
+            {{QStringLiteral("start"), QStringLiteral("--silent"), QStringLiteral("--language"), QStringLiteral("de")},
+             QStringLiteral("--silent reads English only")},
             // Rather than open the app, which a script would wait on.
             {{QStringLiteral("record"), QStringLiteral("start")}, QStringLiteral("No such command or file: record")},
         };

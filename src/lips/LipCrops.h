@@ -33,14 +33,14 @@ public:
     {
     }
 
-    // Whether the next frame's points are wanted. Every other frame gets points
-    // between its neighbours', which costs no accuracy and half the tracking,
-    // but not of a camera too slow for that to show the mouth moving.
-    bool wantsPoints() const { return !m_last || !m_between.empty() || m_slowCamera; }
-    // The next frame, taken at milliseconds; one no later than the last is
-    // left out. Empty points are a frame that
-    // shows no face, for which the last ones stand in for a moment; nullopt is
-    // one whose points weren't wanted.
+    // Whether the points of the next frame, taken at milliseconds, are wanted.
+    // Every other frame gets points between its neighbours', which costs no
+    // accuracy and half the tracking, but not while the face is gone or the
+    // camera too slow for that to show the mouth moving.
+    bool wantsPoints(int64_t milliseconds) const;
+    // The next frame; one no later than the last is left out. Empty points are
+    // a frame that shows no face, for which the last ones stand in for a
+    // moment; nullopt is one whose points weren't wanted.
     void add(const Picture &rgb, const std::optional<std::vector<Point>> &points, int64_t milliseconds);
     // Sends on what still waits for frames after it, and starts over.
     void finish();
@@ -69,7 +69,6 @@ private:
     Take m_take;
     // The camera's last frame, and when the next of ours is due.
     std::optional<Frame> m_last;
-    bool m_slowCamera = false;
     // The camera's frame after it, waiting for the points of the next.
     std::vector<Frame> m_between;
     std::optional<int64_t> m_time;

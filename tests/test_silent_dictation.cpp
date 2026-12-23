@@ -89,6 +89,78 @@ private slots:
         QCOMPARE(session.lastMessage(),
                  QStringLiteral("No words were read. Face the camera with your mouth in view, then try again."));
     }
+
+    // A camera that fails before any words says so itself, however much the
+    // mouth had moved.
+    void aFailedCameraSaysWhy()
+    {
+        SettingsStore settings;
+        settings.raw().clear();
+        FakeAudioInput microphone;
+        FakeAudioInput camera;
+        FakeMediaController media;
+        FakeDelivery delivery;
+        ProviderRegistry registry;
+        FakeSpeechTranscriber *lips = nullptr;
+        registerFakeSpeechProvider(registry, &lips, providerKey(ProviderId::Local));
+        DictationSession session(&settings, &microphone, &media, &delivery, &registry);
+        session.setCamera(&camera);
+        session.startListeningWith({.silent = true});
+        QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 250);
+        emit camera.levelChanged(0.5f);
+        emit camera.failed(QStringLiteral("The camera was unplugged."));
+        QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Error), 250);
+        QCOMPARE(session.lastMessage(), QStringLiteral("The camera was unplugged."));
+    }
+
+    // Each follow-up to an edit is spoken or silent as it is asked for, with
+    // the services that go with that.
+    void aFollowUpMayChangeBetweenVoiceAndLips()
+    {
+        SettingsStore settings;
+        settings.raw().clear();
+        settings.edit([](AppSettings &draft) {
+            draft.refinement.services.order = {QStringLiteral("openai")};
+            return true;
+        });
+        FakeAudioInput microphone;
+        FakeAudioInput camera;
+        FakeMediaController media;
+        FakeTargetProvider target;
+        target.target.applicationId = QStringLiteral("org.kde.kate");
+        target.target.selectedText = QStringLiteral("Meet on Wednesday.");
+        target.target.selectionStart = 0;
+        target.target.selectionEnd = 18;
+        FakeDelivery delivery;
+        ProviderRegistry registry;
+        FakeSpeechTranscriber *listening = nullptr;
+        FakeSpeechTranscriber *lips = nullptr;
+        FakeRefiner *refiner = nullptr;
+        registerFakeSpeechProvider(registry, &listening);
+        registerFakeSpeechProvider(registry, &lips, providerKey(ProviderId::Local));
+        registerFakeRefiner(registry, &refiner);
+        DictationSession session(&settings, &microphone, &media, &target, &delivery, &registry);
+        session.setCamera(&camera);
+
+        int edits = 0;
+        const auto edit = [&](bool silent) {
+            microphone.started = camera.started = false;
+            session.startListeningWith({.silent = silent});
+            QTRY_COMPARE(session.state(), DictationState::Listening);
+            QCOMPARE(camera.started, silent);
+            QCOMPARE(microphone.started, !silent);
+            (silent ? lips : listening)->emitFinalText(QStringLiteral("make it Thursday"));
+            session.stopListening();
+            ++edits;
+            QTRY_COMPARE(refiner->refineCalls, edits);
+            refiner->emitCompletedText(QStringLiteral("Meet on Thursday."));
+            QCOMPARE(session.state(), DictationState::Reviewing);
+        };
+        edit(false);
+        edit(true);
+        QCOMPARE(lips->lastLocalModel, lipReadingModel().id);
+        edit(false);
+    }
 };
 
 SPEECHER_TEST_SUITE(silent_dictation, SilentDictationTests)

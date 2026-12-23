@@ -74,9 +74,7 @@ public:
         // What the last capture left, if it was aborted.
         m_crops.reset();
         m_lastFace.reset();
-        if (!std::exchange(m_faceSeen, true)) {
-            emit faceSeen(capture, true);
-        }
+        m_faceSeen = true;
         if (m_tracker) {
             return;
         }
@@ -101,7 +99,7 @@ public:
         const Picture picture{image.constBits(), image.width(), image.height(), int(image.bytesPerLine())};
         try {
             std::optional<std::vector<Point>> points;
-            if (m_crops.wantsPoints()) {
+            if (m_crops.wantsPoints(milliseconds)) {
                 points = m_tracker->track(picture);
                 noteFace(!points->empty(), milliseconds);
             }
