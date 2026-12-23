@@ -46,7 +46,7 @@ void main()
     heat += (0.45 + 0.4 * now + spark) * exp(-x * 0.095 - abs(y) * 0.78);
     heat += ignition * 0.74 * bell((r - 6.0 * (0.6 + 0.4 * smoothstep(0.04, 0.4, age))) * 0.28);
     // Nothing past the ribbons' reach.
-    heat *= smoothstep(94.0, 84.0, x) * smoothstep(47.0, 40.0, abs(y));
+    heat *= falling(84.0, 94.0, x) * falling(40.0, 47.0, abs(y));
 
     vec3 lit = vec3(1.0, 0.14, 0.016) * smoothstep(0.12, 0.59, heat);
     lit += vec3(0.24, 0.82, 0.16) * smoothstep(0.4, 1.08, heat);

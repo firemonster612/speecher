@@ -26,7 +26,7 @@ float openAt(float x)
     float pull = pulledAt((sqrt(u * u + 0.09) - 0.3) * 7.0);
     float b = (u - bulge.x) / 0.2;
     pull += bulge.y * bell(b) + loud * 0.8 * sin(x * 0.085 - time * 19.0);
-    return step(abs(u), 1.0) * (pow(1.0 - k * k, 1.4) * max(pull, 0.0) + 0.5 * smoothstep(1.0, 0.94, k));
+    return step(abs(u), 1.0) * (pow(1.0 - k * k, 1.4) * max(pull, 0.0) + 0.5 * falling(0.94, 1.0, k));
 }
 
 // Distance to the opening, less than 0 inside it.
@@ -67,7 +67,7 @@ void main()
     vec3 n = normalize(vec3(sheetAt(p - e.xy) - sheetAt(p + e.xy), sheetAt(p - e.yx) - sheetAt(p + e.yx), 2.0 * e.x));
     vec3 lamp = normalize(vec3(-0.3, 0.78, 0.55));
     float lit = dot(n, lamp) - lamp.z;
-    float inside = smoothstep(soft, -soft, d) * step(0.01, line.y - line.x);
+    float inside = falling(-soft, soft, d) * step(0.01, line.y - line.x);
     float cover = clamp(max(-lit, 0.0) * 0.95 + 0.3 * exp(-max(d, 0.0) / 3.0) * smoothstep(1.0, 6.0, w), 0.0, 0.92);
     // The sheet's own thickness catches light along the lower edge.
     float lip = bell((d - 0.75) / 0.65) * smoothstep(0.05, 0.5, w);

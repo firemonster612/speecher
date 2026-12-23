@@ -50,12 +50,12 @@ void main()
         float base = depth * 46.0 * (1.0 - pow(0.88, back));
         float y = base + rise * land(x, when);
         float slope = (base + rise * land(x + 0.5, when) - y) / 0.5 / far;
-        float edge = smoothstep(reach, reach - 16.0, abs(x)) * step(1.0, reach);
+        float edge = falling(reach - 16.0, reach, abs(x)) * step(1.0, reach);
         if (n > 0) {
-            edge *= smoothstep(0.02, 0.3, depth) * smoothstep(float(kRidges) - 1.0, float(kRidges) - 6.0, back);
+            edge *= smoothstep(0.02, 0.3, depth) * falling(float(kRidges) - 6.0, float(kRidges) - 1.0, back);
         }
         float d = (p.y - y) / sqrt(1.0 + slope * slope);
-        float under = smoothstep(0.5, -0.5, d) * step(-1.0, p.y) * edge;
+        float under = falling(-0.5, 0.5, d) * step(-1.0, p.y) * edge;
         lit *= 1.0 - under;
         cover = max(cover, under * 0.97);
         vec3 tone = mix(mix(kEmber, kHot, 0.35 + heldAt(n)), kEmber, smoothstep(0.0, 4.0, back));
@@ -64,9 +64,9 @@ void main()
         float run = step(0.0, pulse) * bell((back - pulse * 18.0 + 2.0) / 2.2);
         tone = mix(tone, kHot, run * 0.8);
         lit += exp(-d * d * 1.9) * edge * tone * mix(0.3, 1.15, max(far, run));
-        lit += kEmber * exp(-abs(p.y - y) / 4.0) * edge * (0.12 + heldAt(n)) * 0.42 * smoothstep(4.0, 0.0, back);
+        lit += kEmber * exp(-abs(p.y - y) / 4.0) * edge * (0.12 + heldAt(n)) * 0.42 * falling(0.0, 4.0, back);
     }
     // A dark hairline under it all, so it shows on a white window.
-    float hairline = 0.55 * exp(-abs(p.y + 1.2)) * smoothstep(reach, reach - 10.0, abs(p.x));
+    float hairline = 0.55 * exp(-abs(p.y + 1.2)) * falling(reach - 10.0, reach, abs(p.x));
     fragColor = shine(pos, lit + glints(p) * kHot, max(cover, hairline));
 }

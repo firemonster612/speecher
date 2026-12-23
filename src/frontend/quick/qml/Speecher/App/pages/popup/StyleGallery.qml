@@ -35,7 +35,6 @@ FocusScope {
 
     DictationState {
         id: demo
-        elapsed: 4
         receipt: ({ title: "Sent to the app", detail: "", outcome: "inserted", page: "" })
     }
     // A made-up voice level: syllables come in bursts, with short pauses
@@ -79,9 +78,18 @@ FocusScope {
         ScriptAction { script: demo.state = "idle" }
         // Long enough for every ending.
         PauseAnimation { duration: Theme.ms(1300) }
-        ScriptAction { script: { gallery._said = 0; demo.words = ""; demo.refined = ""; demo.elapsed = 0; demo.state = "listening" } }
+        ScriptAction { script: gallery._listen() }
     }
-    Component.onCompleted: demo.state = "listening"
+    // Only while someone can see it: a closed window is hidden, not gone.
+    readonly property bool _seen: visible && Window.visibility !== Window.Hidden && Window.visibility !== Window.Minimized
+    on_SeenChanged: _play()
+    Component.onCompleted: _play()
+    function _play() {
+        loop.stop()
+        demo.state = "idle"
+        if (_seen) _listen()
+    }
+    function _listen() { _said = 0; demo.words = ""; demo.refined = ""; demo.elapsed = 0; demo.state = "listening" }
 
     Grid {
         id: grid

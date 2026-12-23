@@ -106,7 +106,7 @@ class VoiceFigure : public QQuickItem {
     Q_OBJECT
     QML_ELEMENT
     // "cut", "exposure", "hotEcho" or "trace". A change ends what it plays.
-    Q_PROPERTY(QString style MEMBER m_styleName WRITE setStyle)
+    Q_PROPERTY(QString style MEMBER m_styleName WRITE setStyle NOTIFY styleChanged)
     Q_PROPERTY(bool shown MEMBER m_shown WRITE setShown)
     Q_PROPERTY(bool working MEMBER m_working)
     // The voice level, 0 to 1.
@@ -117,6 +117,8 @@ class VoiceFigure : public QQuickItem {
     Q_PROPERTY(bool gone READ gone NOTIFY goneChanged)
     // How far below the item's top the figure's middle is.
     Q_PROPERTY(qreal middle READ middle CONSTANT)
+    // How wide the figure is as it listens, about its middle.
+    Q_PROPERTY(qreal span READ span NOTIFY styleChanged)
 
 public:
     explicit VoiceFigure(QQuickItem *parent = nullptr);
@@ -125,6 +127,7 @@ public:
     void setShown(bool shown);
     bool gone() const { return !m_shown && m_motion.gone(); }
     qreal middle() const { return kMiddle; }
+    qreal span() const;
 
     // Moves on by seconds and draws the next frame.
     Q_INVOKABLE void advance(qreal seconds);
@@ -134,6 +137,7 @@ protected:
 
 signals:
     void goneChanged();
+    void styleChanged();
 
 private:
     static constexpr qreal kMiddle = 100;

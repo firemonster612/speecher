@@ -49,6 +49,10 @@ vec2 fromMiddle(vec2 at) { return vec2(at.x - size.x * 0.5, middle - at.y); }
 
 float bell(float x) { return exp(-x * x); }
 
+// 1 up to low, 0 from high on. smoothstep's edges the other way round are
+// undefined.
+float falling(float low, float high, float x) { return 1.0 - smoothstep(low, high, x); }
+
 // The light at the ends of the line while it is drawn or closes.
 float glints(vec2 p)
 {

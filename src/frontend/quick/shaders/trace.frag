@@ -48,7 +48,7 @@ void main()
     float lively = max(max(power, lock), 1.0 - drawn);
     light += (bell(spot * 0.37) * 1.3 + 0.24 * bell(spot * 0.18) + 0.8 * bell((t - 1.21) * 18.0) * bell(spot * 0.157)) * lively;
     // Nothing past the loop's reach.
-    float near = smoothstep(65.0, 55.0, dist);
+    float near = falling(55.0, 65.0, dist);
     vec3 lit = (vec3(0.99, 0.995, 1.0) * light + vec3(0.11, 0.18, 0.22) * shadow) * near;
     float cover = 0.94 * min(1.0, shadow * 2.7) + 0.83 * bell(spot * 0.24) * lively;
     fragColor = shine(pos, lit, cover * near) * (1.0 - shrink);

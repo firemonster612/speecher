@@ -38,7 +38,8 @@ Item {
     // setting is off. Not recording, which is this dictation's listening.
     readonly property bool callRecording: source === Dictation && Recording.state !== "off"
                                           && Settings.values.recordingPill !== false
-    readonly property bool live: ["starting", "listening", "paused", "transcribing", "refining", "delivering"].includes(phase)
+    readonly property bool live: _isLive(phase)
+    function _isLive(phase) { return ["starting", "listening", "paused", "transcribing", "refining", "delivering"].includes(phase) }
     readonly property bool recording: phase === "starting" || phase === "listening" || phase === "paused"
     // The refined words show from refining until the text is out.
     readonly property bool refinedPhase: phase === "refining" || phase === "delivering" && source.refined.length > 0
@@ -66,9 +67,10 @@ Item {
     readonly property bool controlsShown: figureUp && (reach.within || renewing || phase === "paused")
     // The pill is out, under the figure.
     readonly property bool pillOut: figureUp && (controlsShown || showText)
-    // Whether it was as the dictation ended.
+    // Whether it was as the dictation ended. By phase: live may not have
+    // followed it yet, here and in onPhaseChanged.
     property bool pillLeftOut: false
-    onPillOutChanged: if (live) pillLeftOut = pillOut
+    onPillOutChanged: if (_isLive(phase)) pillLeftOut = pillOut
     // How far, 0 to 1. The Cut takes it back in only once it is narrow
     // enough for the cut.
     readonly property bool cutting: figured && style === "cut"
@@ -84,10 +86,10 @@ Item {
     // The pill's width with the time and the buttons, or what it is doing.
     readonly property int controlsWidth: recording && !renewing ? 136 : 220
     // What takes the pointer around the figure and its pill, as wide as the
-    // words or the buttons, whichever show, so it holds still while they
-    // swap.
+    // widest of the figure, the words and the buttons, whichever show, so it
+    // holds still while they swap.
     readonly property rect figureReach: {
-        const wide = Math.max(controlsWidth, wordsWidth)
+        const wide = Math.max(figure.span, controlsWidth, wordsWidth)
         return Qt.rect((width - wide) / 2, figureMiddle - 30, wide, height - figureMiddle + 30)
     }
     readonly property real wordsWidth: Math.min(liveWidth, Math.max(refinedPhase ? spokenWidth : 0, words.naturalWidth + 32))
@@ -109,7 +111,7 @@ Item {
         if (phase === "idle") wholeEdit = false
         if (phase === "transcribing") spokenWidth = wordsWidth
         if (phase === "error" || phase === "delivered" && !plainReceipt) figureLed = false
-        else if (phase !== "idle" && phase !== "delivered") figureLed = figureUp
+        else if (phase !== "idle" && phase !== "delivered") figureLed = figured && _isLive(phase) && selectionEdit.following !== true
         if (phase === "starting") pillLeftOut = false
         // An error may show under a pointer that is already resting there.
         if (phase === "error") source.errorHoldRequested(hover.hovered)
@@ -309,7 +311,8 @@ Item {
             readonly property real hangOpacity: Math.min(1, popup.pill * (slides ? 8 : 1))
             readonly property real hangScale: slides ? 1 : Theme.motionScale(0.85 + 0.15 * popup.pill)
             readonly property real hangLift: (popup.pill - 1) * (slides ? popup.pillGap + height + 2 : 9) * Theme.movement
-            opacity: hangs ? hangOpacity : popup.shown ? 1 : 0
+            // By phase: shown follows a moment after hangs, for a blink.
+            opacity: hangs ? hangOpacity : popup.phase !== "idle" ? 1 : 0
             scale: hangs ? hangScale : popup.shown ? 1 : Theme.motionScale(0.86)
             transform: Translate {
                 id: lift
@@ -366,10 +369,10 @@ Item {
                         id: words
                         // Under a figure, as wide as the pill is to be, so they
                         // don't wrap while it gets there.
-                        x: popup.figureUp ? (parent.width - width) / 2 : popup.contentX
-                        y: popup.figureUp ? 9 : 12
-                        width: popup.figureUp ? popup.wordsWidth - 28 : parent.width - popup.contentX - 18
-                        ink: popup.figureUp ? Theme.pillText : Theme.text
+                        x: holder.hangs ? (parent.width - width) / 2 : popup.contentX
+                        y: holder.hangs ? 9 : 12
+                        width: holder.hangs ? popup.wordsWidth - 28 : parent.width - popup.contentX - 18
+                        ink: holder.hangs ? Theme.pillText : Theme.text
                         text: popup.liveText
                         maxWords: Settings.values.previewWords || 12
                         shimmer: popup.phase === "refining" && popup.source.refined.length === 0
@@ -382,7 +385,7 @@ Item {
                         width: parent.width
                         height: popup.barHeight
                         anchors.bottom: parent.bottom
-                        opacity: popup.controlsShown || !popup.figureUp && !popup.endsWithFigure ? 1 : 0
+                        opacity: popup.controlsShown || !holder.hangs ? 1 : 0
                         visible: opacity > 0
                         Behavior on opacity { Ease { duration: Theme.fast } }
 
@@ -393,7 +396,7 @@ Item {
                             x: popup.orbX
                             size: popup.orbSize
                             anchors.verticalCenter: parent.verticalCenter
-                            phase: popup.rangeShown || popup.figureUp ? "" : popup.phase === "delivering" ? popup.workPhase : popup.phase
+                            phase: popup.rangeShown || holder.hangs ? "" : popup.phase === "delivering" ? popup.workPhase : popup.phase
                             level: popup.source.level
                         }
 
@@ -450,8 +453,8 @@ Item {
                         }
 
                         MorphText {
-                            x: popup.figureUp ? 18 : popup.contentX
-                            color: popup.figureUp ? Theme.pillText : Theme.text
+                            x: holder.hangs ? 18 : popup.contentX
+                            color: holder.hangs ? Theme.pillText : Theme.text
                             anchors.verticalCenter: parent.verticalCenter
                             // While recording only a renewal shows here, and holds
                             // as it fades out.
@@ -469,7 +472,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             text: Math.floor(popup.source.elapsed / 60) + ":" + String(popup.source.elapsed % 60).padStart(2, "0")
                             variant: "mono"
-                            color: popup.figureUp ? Theme.pillText : Theme.tone(popup.phase === "paused" ? "warning" : "secondary")
+                            color: holder.hangs ? Theme.pillText : Theme.tone(popup.phase === "paused" ? "warning" : "secondary")
                             opacity: popup.phase === "listening" || popup.phase === "paused" ? 1 : 0
                             Behavior on opacity { Ease {} }
                         }
@@ -487,7 +490,7 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 CircleButton {
                                     size: 28
-                                    onPill: popup.figureUp
+                                    onPill: holder.hangs
                                     iconName: popup.phase === "paused" ? "play" : "pause"
                                     tooltip: popup.phase === "paused" ? Words.resume : Words.pause
                                     onClicked: popup.source.pauseRequested()
@@ -500,7 +503,7 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 CircleButton {
                                     size: 28
-                                    onPill: popup.figureUp
+                                    onPill: holder.hangs
                                     iconName: "x"
                                     tooltip: Words.cancel
                                     onClicked: popup.source.cancelRequested()

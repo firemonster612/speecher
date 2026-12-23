@@ -1249,6 +1249,8 @@ private slots:
     void galleryChoosesThePopupStyle()
     {
         ApplicationController controller(true);
+        // One the ridges stand in for here can still be changed to them.
+        QuickSettings(&controller).set(QStringLiteral("popupStyle"), QStringLiteral("trace"));
         TrayIcon tray(&controller);
         QuickFrontEnd ui(&controller, &tray);
         ui.showPage(QStringLiteral("popup"));
