@@ -3,6 +3,7 @@
 #include "core/DeliverySteps.h"
 #include "core/OutputFormat.h"
 #include "core/Apps.h"
+#include "core/CallApps.h"
 #include "core/history/HistoryPolicy.h"
 #include "core/ProviderTable.h"
 #include "core/ServiceOrder.h"
@@ -256,13 +257,14 @@ struct LocalBackend {
     const char *kind;
     const char *name;
 };
-inline constexpr std::array<LocalBackend, 6> localBackends{{
+inline constexpr std::array<LocalBackend, 7> localBackends{{
     {"auto", "Automatic"},
     {"cpu", "CPU"},
     {"metal", "Metal"},
     {"vulkan", "Vulkan"},
     {"cuda", "CUDA"},
     {"rocm", "ROCm"},
+    {"npu", "NPU"},
 }};
 
 inline QString localBackendName(const QString &kind)
@@ -293,6 +295,12 @@ inline QString localRunsOnId(const LocalRunsOn &runsOn)
                                      : runsOn.backend + QLatin1Char(':') + runsOn.deviceId;
 }
 
+// localRunsOnId's reverse.
+inline LocalRunsOn localRunsOnFromId(const QString &id)
+{
+    return {id.section(QLatin1Char(':'), 0, 0), id.section(QLatin1Char(':'), 1)};
+}
+
 // A Speed Test result's key: the model, and where it ran.
 inline QString localSpeedTestKey(const QString &modelId, const LocalRunsOn &runsOn)
 {
@@ -302,6 +310,8 @@ inline QString localSpeedTestKey(const QString &modelId, const LocalRunsOn &runs
 // The Local Model is the "local" speech entry's model (ServiceChoice).
 struct LocalSpeechSettings {
     LocalRunsOn runsOn;
+    // Dictation's own place; unset: runsOn.
+    std::optional<LocalRunsOn> dictationRunsOn{};
     // 0 keeps the model loaded until Speecher quits.
     int idleUnloadMinutes = 10;
     // localSpeedTestKey to the Speed Test's measured seconds for the bundled
@@ -362,6 +372,9 @@ struct SpeechSettings {
     // The Spoken Language the first service listens for: a language code,
     // or kAutomaticSpokenLanguage.
     QString language = QStringLiteral("en");
+    // Automatic also runs a Local Model that detects among only its own
+    // languages, as a meeting's plan does. Never saved.
+    bool detectAmongItsOwn = false;
     QStringList vocabulary{};
     QString claudeEndpointBase{};
     QString claudeVoicePath{};
@@ -530,26 +543,44 @@ struct UpdateSettings {
 enum class RecordingFormat { Markdown, PlainText };
 
 // How a Recording runs when nothing it is started with says otherwise: the
-// Recordings page's settings.
+// Meetings page's settings.
 struct RecordingSettings {
     // System audio as "them" beside the microphone, where Speecher captures
-    // it; `record start --mic-only` wins over it.
+    // it; `meetings start --mic-only` wins over it.
     bool systemAudio = true;
-    // The speech service a Recording tries first, ahead of the speech Service
-    // Order's that stream final text; unset, the Service Order's.
+    // The speech service and model that write as people talk, and those that go
+    // over the whole call once it ends; unset, Local Models picked for the
+    // Spoken Language. See recordingChoice() and secondPassChoice().
     std::optional<ServiceChoice> first;
-    // The Writing Profile whose vocabulary a Recording takes; empty: Other
-    // apps' profile.
+    std::optional<ServiceChoice> second;
+    bool secondPass = true;
+    // Where each of a meeting's jobs on this computer runs: the words during
+    // the call, the pass after it, and telling people apart. Unset: where
+    // Local Models run (LocalSpeechSettings::runsOn).
+    std::optional<LocalRunsOn> firstRunsOn;
+    std::optional<LocalRunsOn> secondRunsOn;
+    std::optional<LocalRunsOn> speakersRunsOn;
+    // The Writing Profile whose vocabulary a Recording takes, and whose cleanup
+    // its transcript gets; empty: Meeting.
     QString writingProfile;
+    // Clean up the transcript with the refinement services once the call ends.
+    bool cleanUp = false;
     // Where transcripts go; empty: Documents/Speecher (recordingFolder()).
     QString folder;
     RecordingFormat format = RecordingFormat::Markdown;
     // Both sides' audio in one stereo file beside the transcript.
-    bool keepAudio = false;
+    bool keepAudio = true;
     // Stop once neither side has spoken for this long; 0: never.
     int autoStopMinutes = 30;
     // The popup's recording pill while a recording runs.
     bool showPill = true;
+    // Know the people the person named by their voices in later recordings.
+    bool rememberVoices = true;
+    // Notice when a call app takes the microphone.
+    bool detectCalls = true;
+    // By callApps() id; an app left out is Ask.
+    QMap<QString, CallAppChoice> callApps;
+    CallEndChoice callEnd = CallEndChoice::Stop;
 
     bool operator==(const RecordingSettings &other) const = default;
 };

@@ -80,15 +80,23 @@ if(SPEECHER_WITH_LOCAL_SPEECH)
   endif()
 
   find_package(Git REQUIRED)
-  # v0.6.0's release commit. The patch has ggml destroy its Vulkan devices
-  # before the driver's exit handlers run; left to them, a finished
-  # `speecher transcribe` can crash on its way out.
+  # v0.6.0's release commit. The first patch has ggml destroy its Vulkan
+  # devices before the driver's exit handlers run; left to them, a finished
+  # `speecher transcribe` can crash on its way out. The second lets the NPU
+  # compute the diarization model's steps, and the third hands over how likely
+  # it finds each speaker, for FaintTurns.
   FetchContent_Declare(transcribe
     URL https://github.com/handy-computer/transcribe.cpp/archive/fcdf11ce393741db1bf7a84c9d3b6d74c6684866.tar.gz
     URL_HASH SHA256=2549f11a50447b95db742844b0c1f7c9eb4a9fa9408aa23ff800e34aa7a1a8a2
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     PATCH_COMMAND "${CMAKE_COMMAND}" "-DGIT=${GIT_EXECUTABLE}"
       "-DPATCH=${CMAKE_CURRENT_SOURCE_DIR}/cmake/patches/transcribe-vulkan-destroy-devices-at-exit.patch"
+      "-DCEILING=${FETCHCONTENT_BASE_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ApplyPatch.cmake"
+    COMMAND "${CMAKE_COMMAND}" "-DGIT=${GIT_EXECUTABLE}"
+      "-DPATCH=${CMAKE_CURRENT_SOURCE_DIR}/cmake/patches/transcribe-diarization-step.patch"
+      "-DCEILING=${FETCHCONTENT_BASE_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ApplyPatch.cmake"
+    COMMAND "${CMAKE_COMMAND}" "-DGIT=${GIT_EXECUTABLE}"
+      "-DPATCH=${CMAKE_CURRENT_SOURCE_DIR}/cmake/patches/transcribe-diarization-scores.patch"
       "-DCEILING=${FETCHCONTENT_BASE_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ApplyPatch.cmake"
     # Added below with EXCLUDE_FROM_ALL, which keeps ggml's headers and CMake
     # package files out of `cmake --install`.
@@ -145,15 +153,51 @@ if(SPEECHER_WITH_LOCAL_SPEECH)
     )
   endif()
 
+  # Each entry is a file's SHA-256 and its path under url.
+  function(speecher_fetch_pinned url dir)
+    foreach(entry IN LISTS ARGN)
+      string(REPLACE " " ";" entry "${entry}")
+      list(GET entry 0 sha256)
+      list(GET entry 1 path)
+      file(DOWNLOAD "${url}/${path}" "${dir}/${path}" EXPECTED_HASH "SHA256=${sha256}" TLS_VERIFY ON)
+    endforeach()
+  endfunction()
+  if(APPLE)
+    include(cmake/MacNpu.cmake)
+  else()
+    set(npu_default OFF)
+    if(SPEECHER_LOCAL_SPEECH_MODULES)
+      set(npu_default ON)
+    endif()
+    option(SPEECHER_LOCAL_SPEECH_NPU "Run speech on AMD Ryzen AI and Intel Core Ultra NPUs" ${npu_default})
+    if(SPEECHER_LOCAL_SPEECH_NPU)
+      # A folder of their own, as a distribution may have the same libraries.
+      set(SPEECHER_NPU_INSTALL_DIR "${CMAKE_INSTALL_LIBDIR}/speecher")
+      if(WIN32)
+        set(SPEECHER_NPU_INSTALL_DIR "${CMAKE_INSTALL_BINDIR}")
+      endif()
+      include(cmake/AmdNpu.cmake)
+      include(cmake/IntelNpu.cmake)
+      target_compile_definitions(speecher_providers PRIVATE SPEECHER_WITH_NPU=1)
+    endif()
+    target_sources(speecher_providers PRIVATE src/providers/Npu.cpp)
+    if(WIN32)
+      target_link_libraries(speecher_providers PRIVATE Cfgmgr32)
+    endif()
+  endif()
+
   target_sources(speecher_providers PRIVATE
     src/providers/HardwareProbe.cpp
     src/providers/HardwareProbe.h
+    src/providers/LocalSpeakerTracker.cpp
+    src/providers/LocalSpeakerTracker.h
     src/providers/LocalSpeechEngine.cpp
     src/providers/LocalSpeechEngine.h
     src/providers/LocalSpeechTranscriber.cpp
     src/providers/LocalSpeechTranscriber.h
     src/providers/LocalSpeechWorker.cpp
     src/providers/LocalSpeechWorker.h
+    src/providers/Npu.h
   )
   target_compile_definitions(speecher_providers PUBLIC SPEECHER_WITH_LOCAL_SPEECH=1)
   target_link_libraries(speecher_providers PRIVATE transcribe)

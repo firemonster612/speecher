@@ -10,6 +10,7 @@
 #include "frontend/quick/host/QuickModels.h"
 #include "frontend/quick/host/QuickHistory.h"
 #include "frontend/quick/host/QuickInsights.h"
+#include "frontend/quick/host/QuickVoices.h"
 #include "frontend/quick/host/QuickLibrary.h"
 #include "frontend/quick/host/QuickNavigation.h"
 #include "frontend/quick/host/QuickPhone.h"
@@ -56,11 +57,14 @@ public:
     void hideMainWindow() override;
     // Settings are pages of the main window.
     void showSettingsWindow() override;
+    // pageId empty: the page Main is on.
+    void showPage(const QString &pageId) override;
     void showSetupAssistant(SetupAssistantPage page) override;
     // Opens the Transcribe page with these files added to its list.
     void showTranscribeFiles(const QStringList &paths) override;
     void showDictationError(const QString &message, const PopupErrorAction &fix = {}) override;
     void alert() override;
+    void notify(const QString &title, const QString &message, const QString &pageId) override;
     void notifyIfNoWindowShown(const QString &title, const QString &message, const QString &pageId) override;
 
 protected:
@@ -71,8 +75,6 @@ private:
     // Makes a window from Speecher.App, or logs why it could not.
     QQuickWindow *createWindow(const QString &typeName);
     void setupClosed();
-    // Main, on pageId, or on the page it is on when pageId is empty.
-    void showPage(const QString &pageId);
     // Main with the Settings dialog on About's What's new fold.
     void showWhatsNew();
 
@@ -94,6 +96,7 @@ private:
     QuickInsights m_insights;
     QuickHistory m_history;
     QuickRecording m_recording;
+    QuickVoices m_voices;
     QuickAccounts m_accounts;
     QuickLibrary::ControllerScope m_library;
     QuickApps m_apps;

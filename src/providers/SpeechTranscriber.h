@@ -34,6 +34,10 @@ struct TranscriptSegment {
     bool operator==(const TranscriptSegment &) const = default;
 };
 
+// What a transcript's segments are: none, as the provider divides it, or its
+// words.
+enum class TranscriptTiming { None, Segments, Words };
+
 // What the run starting an attempt asks of it beyond the speech settings.
 // Never stored.
 struct SpeechCleanup {
@@ -46,13 +50,17 @@ struct SpeechCleanup {
 };
 
 struct SpeechAttemptOptions {
-    // Transcribe sets it so a provider that can time its transcript does;
-    // dictation leaves it off, because asking a model for timings slows it
-    // and can change the text it returns.
-    bool timedSegments = false;
+    // Set where a provider that can time its transcript so should; dictation
+    // leaves it off, because asking a model for timings slows it and can
+    // change the text it returns.
+    TranscriptTiming timing = TranscriptTiming::None;
     // A recording sets it: it marks where each utterance begins and ends
     // (see beginUtterance), and the audio outside them is quiet.
     bool cutIntoUtterances = false;
+    // A pass over a call that has ended: This computer runs it only while no
+    // dictation and no other recording does, so an answer may take as long as
+    // they last.
+    bool background = false;
     // Only for speech models that can apply the writing profile themselves.
     std::optional<SpeechCleanup> cleanup{};
 };
@@ -99,6 +107,10 @@ public:
     // provider that does not end one at a silence by itself. Providers that do
     // ignore it.
     virtual void endUtterance(quint64) {}
+    // With SpeechAttemptOptions::cutIntoUtterances, whether every utterance
+    // ended gets one answer, in order: a final, empty when it held no words,
+    // or utteranceFailed().
+    virtual bool answersEachUtterance() const { return false; }
     // With SpeechAttemptOptions::cutIntoUtterances, the audio from here on is the
     // next utterance, and what came since the last ended was quiet. Providers
     // that take the quiet too ignore it.

@@ -19,7 +19,9 @@ Text {
     font.pixelSize: Theme.variantSizes[variant] || Theme.fontBody
     font.weight: Math.max(strong ? Font.DemiBold : Font.Normal, Theme.variantWeights[variant] || Font.Normal)
     font.features: variant === "mono" ? { "tnum": 1 } : ({})
-    lineHeight: variant === "transcript" || variant === "lead" ? 1.25 : variant === "body" || variant === "small" ? 1.15 : 1.0
+    // Between lines only: Qt puts it under the last one too, which would set a
+    // single line too high beside anything it is centred with.
+    lineHeight: wrapMode === Text.NoWrap ? 1 : variant === "transcript" || variant === "lead" ? 1.25 : variant === "body" || variant === "small" ? 1.15 : 1
     textFormat: Text.PlainText
 
     Behavior on color { EaseColor {} }

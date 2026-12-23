@@ -5,7 +5,7 @@ import Speecher.Controls
 import Speecher.Wording
 import Speecher.App
 
-// A job's Service Order on Models, as one row: what runs and what comes
+// A job's Service Order on Models, as one row: what runs, large, and what comes
 // after it, a Fix while the first can't run, and Edit order, which opens the
 // entries in place to drag, move and remove (one always stays). A choice
 // waiting for its model to be ready says so under it, with a way to drop it.
@@ -31,8 +31,9 @@ Card {
         id: orderRow
         objectName: card.role + "OrderRow"
         first: true
-        title: card.t.orderLabel
-        help: ModelsCatalog.orderSummary(card.role) + (card.role === "refinement" && ModelText.astraCleans ? " " + ModelText.astraCleanup : "")
+        label: card.role === "speech" ? MeetingModels.t.dictation : ModelText.viewLabel(card.role)
+        title: card.ids.length ? ModelText.entryName(card.role, card.ids[0]) : ""
+        help: card.role === "refinement" && ModelText.astraCleans ? ModelText.astraCleanup : ModelsCatalog.orderNote(card.role)
         Row {
             spacing: Theme.space2
             Reveal {
@@ -86,5 +87,13 @@ Card {
             removeText: Words.remove
             onEdited: ids => ModelChoice.reorder(card.role, ids)
         }
+    }
+
+    // Meetings' two models, which are speech models too.
+    Loader {
+        width: parent.width
+        active: card.role === "speech"
+        visible: active
+        sourceComponent: MeetingModelRows { onPanelRequested: service => card.panelRequested(service) }
     }
 }

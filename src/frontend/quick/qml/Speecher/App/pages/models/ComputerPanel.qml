@@ -5,42 +5,23 @@ import Speecher.Controls
 import Speecher.Backend
 import Speecher.Wording
 import Speecher.App
-import "../speech"
 import "../services"
 
-// This computer's panel on Models: the library of Local Models with their
-// details, speed tests and deletion, the Local Runner cleanup runs on with
-// the Ollama pull, and how the speech models use its memory, graphics card
-// and disk.
+// This computer's panel on Models: the hardware speech models run on, how they
+// use its memory and disk, and the Local Runner cleanup runs on with the
+// Ollama pull. The models themselves are the page's rows.
 Column {
     id: panel
 
     readonly property var library: Schema.row("localModelBrowser")
-    // The library, or only what is on this computer (or on its way).
-    property string show: "all"
-    // The model in use comes first, then the suggestion, then the catalog.
-    // Until there is a suggestion for this computer, the catalog's own
-    // ratings order it, Recommended first.
-    readonly property var listed: {
-        const rated = ["recommended", "good", "situational", "notRecommended"]
-        const rank = m => m.id === Models.inUse ? 0 : m.id === Models.suggestedModel ? 1
-                        : Models.suggestedModel ? 2 : 2 + rated.indexOf(m.rating)
-        const onComputer = m => Models.downloaded.indexOf(m.id) >= 0 || Models.downloads[m.id] !== undefined
-        const catalog = Models.catalog
-        return catalog.filter(m => show === "all" || onComputer(m))
-                      .sort((a, b) => rank(a) - rank(b) || catalog.indexOf(a) - catalog.indexOf(b))
-    }
-
     width: parent ? parent.width : 0
     spacing: Theme.sectionGap
 
     // Without the Local Model service, nothing here could run: say so
     // instead of offering downloads, and where to get a build that has it.
     Section {
-        id: notInBuild
         visible: !ModelText.localSpeech
         title: panel.library.label
-        SearchLanding { rowIds: ModelText.localSpeech ? [] : ["localModelBrowser", "speechLocalModel"]; target: notInBuild }
         EmptyState {
             iconName: "cpu"
             title: panel.library.notInBuild
@@ -49,69 +30,26 @@ Column {
         }
     }
 
-    Section {
-        id: librarySection
-        visible: ModelText.localSpeech
-        title: panel.library.label
-        // What the ratings, speeds and fits are measured against.
-        caption: ModelText.ratedForLine
-        plain: true
-        SearchLanding { rowIds: ModelText.localSpeech ? ["localModelBrowser", "speechLocalModel"] : []; target: librarySection }
-        actions: [
-            SegmentedControl {
-                objectName: "modelFilter"
-                options: ModelText.libraryFilters
-                currentId: panel.show
-                onActivated: id => panel.show = id
-            }
-        ]
-
-        // Cards fold in and out as the filter changes and glide when the
-        // order does.
-        RowList {
-            values: panel.listed
-            spacing: Theme.space2
-            delegate: ModelCard {
-                required property string key
-                // From the catalog, which still has a card the filter is folding away.
-                entry: ModelText.catalogModel(key)
-                expanded: key === (Models.inUse || Models.suggestedModel)
-            }
-        }
-        Reveal {
-            open: panel.listed.length === 0
-            EmptyState {
-                iconName: "hard-drive-download"
-                title: Schema.row("speechLocalModel").emptyHelp
-            }
-        }
-        Txt {
-            width: parent.width
-            topPadding: Theme.space2
-            text: ModelText.compareNote
-            variant: "small"
-            tone: "tertiary"
-            wrapMode: Text.WordWrap
+    component RunsOnRow: SchemaRow {
+        id: runsOn
+        InheritSelect {
+            objectName: runsOn.rowId
+            inheritedText: ModelText.sameRunsOn
+            choices: runsOn.rowId === "recordingSpeakersRunsOn" ? ModelText.runPlaces : ModelText.speechPlaces(ModelText.runPlaces)
+            currentId: Settings.values[runsOn.rowId] || ""
+            onChosen: id => Settings.set(runsOn.rowId, id)
         }
     }
-
-    Section {
-        objectName: "localCleanup"
-        title: Schema.row("localRunner").section
-        LocalRunnerRows {}
-    }
-
     Section {
         visible: ModelText.localSpeech
-        title: Schema.row("localIdleUnload").section
-        SchemaRow { rowId: "localIdleUnload" }
+        title: Schema.row("localAcceleration").section
         SchemaRow {
             id: acceleration
             rowId: "localAcceleration"
             help: acceleration.spec.help + (Models.runningOn ? " " + acceleration.spec.runningHelp.arg(Models.runningOn) : "")
             Select {
                 placeholder: Words.choose
-                options: ModelText.accelerationOptions
+                options: ModelText.speechPlaces(ModelText.accelerationOptions)
                 currentId: Settings.values.localAcceleration || ""
                 onChosen: id => Settings.set("localAcceleration", id)
             }
@@ -129,6 +67,16 @@ Column {
                 onChosen: id => Settings.set("localGraphicsCard", id)
             }
         }
+        RunsOnRow { rowId: "dictationRunsOn" }
+        RunsOnRow { rowId: "recordingFirstRunsOn" }
+        RunsOnRow { rowId: "recordingSecondRunsOn" }
+        RunsOnRow { rowId: "recordingSpeakersRunsOn" }
+    }
+
+    Section {
+        visible: ModelText.localSpeech
+        title: Schema.row("localIdleUnload").section
+        SchemaRow { rowId: "localIdleUnload" }
         SchemaRow {
             id: folder
             rowId: "localModelFolder"
@@ -140,5 +88,11 @@ Column {
                 onClicked: Models.openModelFolder()
             }
         }
+    }
+
+    Section {
+        objectName: "localCleanup"
+        title: Schema.row("localRunner").section
+        LocalRunnerRows {}
     }
 }

@@ -99,7 +99,7 @@ Section {
                     enabled: Recording.state === "recording"
                     onClicked: Recording.stop()
                 }
-                Button { text: session.t.openRecording; size: "small"; onClicked: Navigation.follow("recordings", "recordingControl") }
+                Button { text: session.t.openRecording; size: "small"; onClicked: Navigation.follow("meetings", "recordingControl") }
             }
         }
     }

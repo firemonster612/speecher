@@ -1,33 +1,13 @@
 #include "providers/HardwareProbe.h"
 
-#include <QFile>
-#include <QThread>
+#include "providers/Npu.h"
 
-#include <optional>
+#include <QThread>
 
 namespace speecher {
 namespace {
 
 using Device = LocalSpeechEngine::Device;
-
-#ifdef Q_OS_LINUX
-// ggml's CPU device reports free memory as equal to total everywhere but
-// Windows, so Linux reads what the kernel says it can hand out.
-std::optional<quint64> linuxAvailableRam()
-{
-    QFile meminfo(QStringLiteral("/proc/meminfo"));
-    if (!meminfo.open(QIODevice::ReadOnly)) {
-        return std::nullopt;
-    }
-    for (const QByteArray &line : meminfo.readAll().split('\n')) {
-        if (line.startsWith("MemAvailable:")) {
-            const QList<QByteArray> fields = line.simplified().split(' ');
-            return fields.value(1).toULongLong() * 1024;
-        }
-    }
-    return std::nullopt;
-}
-#endif
 
 } // namespace
 
@@ -60,10 +40,9 @@ HardwareSummary probeHardware()
             break;
         }
     }
-#ifdef Q_OS_LINUX
-    summary.profile.availableRamBytes =
-        linuxAvailableRam().value_or(summary.profile.availableRamBytes);
-#endif
+    if (hasNpu()) {
+        summary.gpus.append(npuDevice());
+    }
     if (dedicated) {
         // Metal is only built for Apple Silicon, whose GPU shares system RAM.
         summary.profile.accelerator = dedicated->kind == QStringLiteral("metal")

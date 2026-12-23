@@ -46,7 +46,7 @@ Page {
         panel.open()
     }
     function profileLine(p) {
-        return T.profileLine(p, Library.levelLabel(p.cleanupLevel), Library.toneLabel(p.tone), cleansUp)
+        return T.profileLine(p, Library.levelLabel(p.cleanupLevel), Library.toneLabel(p.tone), cleansUp || p.id === "meeting")
     }
     // A new profile follows the default level; it opens with its name to
     // type.
@@ -297,7 +297,7 @@ Page {
                     }
                     onAppPicked: id => {
                         panel.close()
-                        Navigation.goToRow("writing", id)
+                        Navigation.goToRow(id === "recordingProfile" ? "meetings" : "writing", id)
                     }
                 }
             }

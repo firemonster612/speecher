@@ -60,6 +60,27 @@ struct RecordingEnd {
     bool operator==(const RecordingEnd &other) const = default;
 };
 
+// The second pass over a finished Recording, which replaces its words, and the
+// cleanup that can follow.
+struct HistorySecondPass {
+    // None: there is nothing to do, or it is done. Failed: the words from the
+    // call stay until the person tries again. Interrupted: Speecher closed
+    // during the recording, and the person hasn't said whether it goes on.
+    enum class State { None, Waiting, Failed, Interrupted };
+
+    State state = State::None;
+    // Why it failed.
+    QString problem{};
+    // It runs on this computer, whatever the settings say.
+    bool onThisComputer = false;
+    // The audio was only recorded for it, and goes once it is over.
+    bool deletesAudio = false;
+    // Its words are written, and what is left is to clean them up.
+    bool cleaning = false;
+
+    bool operator==(const HistorySecondPass &other) const = default;
+};
+
 struct HistoryEntry {
     qint64 id = 0;
     HistoryKind kind = HistoryKind::Dictation;
@@ -82,8 +103,13 @@ struct HistoryEntry {
     QString transcriptPath;
     // What was allowed when it was written, lowered as retention removes parts.
     HistoryKeep kept = HistoryKeep::Stats;
+    // A Recording one microphone heard everyone of: its side is the call's.
+    bool room = false;
+    // A Recording of the microphone alone, which it stays when it goes on.
+    bool microphoneOnly = false;
     // A finished Recording's end.
     RecordingEnd end;
+    HistorySecondPass secondPass;
 };
 
 // One page of History, newest first. Every field narrows; together they AND.
@@ -93,7 +119,7 @@ struct HistoryQuery {
     // appear as written.
     QString text{};
     // Empty: every kind.
-    QList<HistoryKind> kinds;
+    QList<HistoryKind> kinds{};
     // The app's name as entries record it; empty: any.
     QString app{};
     // A Writing Profile's id; empty: any.
@@ -108,12 +134,19 @@ struct HistoryQuery {
     bool operator==(const HistoryQuery &) const = default;
 };
 
-// One line of a Recording: when its text was finalised, from the start, who
+// One line of a Recording: when its text was finalised, from the start, or after
+// the second pass when they began to say it, who
 // said it (me, them) and what.
 struct HistoryLine {
     qint64 atMs = 0;
     QString speaker;
     QString text;
+    // When it was spoken; -1 for a line nobody spoke, which says what
+    // happened, and for one read back from the file.
+    qint64 startMs = -1;
+    qint64 endMs = -1;
+    // The words before they were cleaned up; empty where nothing changed.
+    QString asSpoken{};
 
     bool operator==(const HistoryLine &other) const = default;
 };
@@ -131,6 +164,12 @@ QString recordingClock(qint64 elapsedMs);
 // trimmed; none where it is anything else.
 QString transcriptLineText(const HistoryLine &line);
 std::optional<HistoryLine> parseTranscriptLine(const QString &line);
+// A Recording's file with from's lines, or the one line only, given to to, and
+// every other byte as it was.
+QByteArray withSpeakerRenamed(const QByteArray &transcript, const QString &from, const QString &to,
+                              const std::optional<HistoryLine> &only = {});
+// A name as a line can hold it: on one line, with no colon, which ends it.
+QString speakerNameFit(const QString &name);
 
 QString historyKindName(HistoryKind kind);
 std::optional<HistoryKind> historyKindFromName(const QString &name);
@@ -143,6 +182,10 @@ std::optional<HistoryOutcome> historyOutcomeFromName(const QString &name);
 // [{ speaker, atMs, problem }], audioError }, a count left out at 0.
 QJsonObject recordingEndJson(const RecordingEnd &end);
 RecordingEnd recordingEndFromJson(const QJsonObject &object);
+// The same for a HistorySecondPass: { state (waiting, failed, interrupted), problem,
+// onThisComputer, deletesAudio, cleaning }, empty for None.
+QJsonObject secondPassJson(const HistorySecondPass &pass);
+HistorySecondPass secondPassFromJson(const QJsonObject &object);
 
 // The parts of a search a match needs, each folded to lower case: the quoted
 // phrases as written, then the other words.
@@ -154,6 +197,7 @@ QString highlightHistoryMatches(const QString &text, const QStringList &terms);
 } // namespace speecher
 
 Q_DECLARE_METATYPE(speecher::HistoryEntry)
+Q_DECLARE_METATYPE(speecher::HistoryLine)
 Q_DECLARE_METATYPE(speecher::HistoryKind)
 Q_DECLARE_METATYPE(speecher::HistoryKeep)
 Q_DECLARE_METATYPE(speecher::HistoryOutcome)

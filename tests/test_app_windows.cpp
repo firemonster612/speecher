@@ -56,6 +56,8 @@ public:
         calls << QStringLiteral("alert");
     }
 
+    void showPage(const QString &) override {}
+    void notify(const QString &, const QString &, const QString &) override {}
     void notifyIfNoWindowShown(const QString &title, const QString &message, const QString &) override
     {
         calls << QStringLiteral("notify %1: %2").arg(title, message);

@@ -43,6 +43,15 @@ QString processName(qint64 processId)
     return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()).trimmed() : QString();
 }
 
+bool isProcessOrAncestor(qint64 ancestor, qint64 processId)
+{
+    for (int depth = 0; processId > 1 && depth < maximumAncestorProcesses; ++depth) {
+        if (processId == ancestor) return true;
+        processId = parentProcessId(processId);
+    }
+    return false;
+}
+
 bool isForeignPrivilegedProcess(qint64 processId)
 {
     if (processId <= 0) {

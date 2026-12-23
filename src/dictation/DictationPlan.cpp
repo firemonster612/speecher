@@ -1,5 +1,6 @@
 #include "dictation/DictationPlan.h"
 
+#include "core/LocalModelCatalog.h"
 #include "core/ProviderChain.h"
 #include "core/ProviderTable.h"
 #include "core/RefinementRules.h"
@@ -158,35 +159,90 @@ DictationPlan planDictation(const AppSettings &saved,
     return plan;
 }
 
-QString recordingWritingProfile(const AppSettings &settings)
+DictationPlan planRefinement(const AppSettings &saved, const QString &writingProfile)
 {
-    return settings.recording.writingProfile.isEmpty() ? fallbackWritingProfile(settings.apps)
-                                                       : settings.recording.writingProfile;
+    RunOverrides run;
+    run.writingProfile = writingProfile;
+    DictationPlan plan = planDictation(saved, Target{}, run);
+    if (!plan.settings.refinement.enabled && !plan.settings.refinement.services.main().isEmpty()) {
+        run.refinement = ServiceChoice{plan.settings.refinement.services.main(), {}};
+        plan = planDictation(saved, Target{}, run);
+    }
+    return plan;
 }
 
-AppSettings planRecording(const AppSettings &saved, const QStringList &addedVocabulary,
-                          const StreamsFinalText &streamsFinalText)
+QString recordingWritingProfile(const AppSettings &settings)
+{
+    return offeredWritingProfile(settings.recording.writingProfile, settings.refinement.writingProfiles,
+                                 WritingProfile::Meeting);
+}
+
+ServiceChoice recordingChoice(const AppSettings &settings)
+{
+    if (settings.recording.first) {
+        return *settings.recording.first;
+    }
+    return {providerKey(ProviderId::Local), defaultMeetingModel(settings.speech.language)};
+}
+
+std::optional<ServiceChoice> secondPassChoice(const AppSettings &settings)
+{
+    if (!settings.recording.secondPass) {
+        return std::nullopt;
+    }
+    if (settings.recording.second) {
+        return settings.recording.second;
+    }
+    const QString model = defaultSecondPassModel(settings.speech.language);
+    return model.isEmpty() ? std::nullopt : std::optional(ServiceChoice{providerKey(ProviderId::Local), model});
+}
+
+namespace {
+
+// What a Recording's words are written with by choice alone.
+AppSettings recordingPlan(const AppSettings &saved, const QStringList &addedVocabulary, const ServiceChoice &choice,
+                          const std::optional<LocalRunsOn> &runsOn)
 {
     RunOverrides run;
     run.writingProfile = recordingWritingProfile(saved);
     run.addedVocabulary = addedVocabulary;
     AppSettings settings = planDictation(saved, Target{}, run).settings;
     ServiceOrder services = saved.speech.services;
-    const std::optional<ServiceChoice> &first = saved.recording.first;
-    QStringList candidates = services.order;
-    if (first && isChainProviderId(ProviderRole::Speech, first->service)) {
-        services.choice(first->service) = mergedServiceChoice(services.choice(first->service), *first);
-        candidates.removeAll(first->service);
-        candidates.prepend(first->service);
-    }
+    services.choice(choice.service) = mergedServiceChoice(services.choice(choice.service), choice);
+    services.order = {choice.service};
     settings.speech.services = services;
-    services.order.clear();
-    for (const QString &service : std::as_const(candidates)) {
-        if (streamsFinalText(service, chainSpeechSettings(settings.speech, service))) {
-            services.order.append(service);
-        }
+    settings.recording.speakersRunsOn = saved.recording.speakersRunsOn.value_or(saved.speech.local.runsOn);
+    settings.speech.local.runsOn = runsOn.value_or(saved.speech.local.runsOn);
+    settings.speech.detectAmongItsOwn = true;
+    settings.speech = withEnglishForAutomatic(settings.speech);
+    if (!isChainProviderId(ProviderRole::Speech, choice.service)) {
+        settings.speech.services.order.clear();
     }
-    settings.speech.services = services;
+    return settings;
+}
+
+} // namespace
+
+AppSettings planSecondPass(const AppSettings &saved, bool onThisComputer)
+{
+    AppSettings local = saved;
+    if (onThisComputer) {
+        local.recording.secondPass = true;
+        local.recording.second.reset();
+    }
+    const std::optional<ServiceChoice> choice = secondPassChoice(local);
+    return recordingPlan(saved, {}, choice.value_or(ServiceChoice{}), saved.recording.secondRunsOn);
+}
+
+AppSettings planRecording(const AppSettings &saved, const QStringList &addedVocabulary,
+                          const StreamsFinalText &streamsFinalText)
+{
+    const ServiceChoice choice = recordingChoice(saved);
+    AppSettings settings = recordingPlan(saved, addedVocabulary, choice, saved.recording.firstRunsOn);
+    if (settings.speech.services.order.isEmpty()
+        || !streamsFinalText(choice.service, chainSpeechSettings(settings.speech, choice.service))) {
+        settings.speech.services.order.clear();
+    }
     return settings;
 }
 

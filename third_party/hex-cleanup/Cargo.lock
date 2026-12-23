@@ -315,6 +315,7 @@ name = "hex_cleanup"
 version = "0.1.0"
 dependencies = [
  "regex",
+ "rustfft",
  "serde",
  "serde_json",
  "tempfile",

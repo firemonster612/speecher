@@ -826,6 +826,40 @@ private slots:
         QVERIFY(streamed.count() >= seconds / 40);
     }
 
+    // The service can start an utterance at a short sound and never answer it.
+    // The ones after it held a whole call's text back until it ended.
+    void anUnansweredUtteranceDoesNotHoldBackTheNext()
+    {
+        QWebSocketServer server(QStringLiteral("speecher-test"), QWebSocketServer::NonSecureMode);
+        server.setSupportedSubprotocols({QStringLiteral("chatgpt-dictation")});
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        std::unique_ptr<QWebSocket> peer;
+        const auto send = [&](const char *type, const char *utterance = "", const char *text = "") {
+            peer->sendTextMessage(QStringLiteral(R"({"type":"%1","utterance_id":"%2","text":"%3"})")
+                                      .arg(QLatin1String(type), QLatin1String(utterance), QLatin1String(text)));
+        };
+        connect(&server, &QWebSocketServer::newConnection, this, [&] {
+            peer.reset(server.nextPendingConnection());
+            send("session.started");
+            send("speech.started", "sound");
+            send("speech.started", "first");
+            send("speech.started", "second");
+            send("transcript.final", "second", "and more");
+            send("transcript.final", "first", "hello there");
+        });
+        CodexDictationClient client(nullptr, 8000, CodexDictationClient::idleKeepAliveMs, 100);
+        QSignalSpy finals(&client, &CodexDictationClient::finalTranscript);
+        client.start(QUrl(QStringLiteral("ws://127.0.0.1:%1").arg(server.serverPort())), QStringLiteral("token"), 16000,
+                     QStringLiteral("en"));
+        QTRY_COMPARE_WITH_TIMEOUT(finals.count(), 2, 2000);
+        QCOMPARE(finals.at(0).at(0).toString(), QStringLiteral("hello there"));
+        QCOMPARE(finals.at(1).at(0).toString(), QStringLiteral("and more"));
+        // Its text still counts if it comes after all.
+        send("transcript.final", "sound", "hm");
+        QTRY_COMPARE_WITH_TIMEOUT(finals.count(), 3, 2000);
+        client.cancel();
+    }
+
     void aRecordingTooLongToRetranscribeKeepsTheStreamedTranscript()
     {
         QWebSocketServer server(QStringLiteral("speecher-test"), QWebSocketServer::NonSecureMode);

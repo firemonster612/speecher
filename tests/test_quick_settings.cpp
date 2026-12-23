@@ -242,6 +242,38 @@ private slots:
         QCOMPARE(unlisted.value(QStringLiteral("unit")).toString(), QStringLiteral("minutes"));
     }
 
+    void callDetectionSaves()
+    {
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        const auto choices = [&settings] {
+            QStringList choices;
+            for (const QVariant &app : settings.values().value(QStringLiteral("recordingCallApps")).toList()) {
+                choices.append(app.toMap().value(QStringLiteral("app")).toString() + u'='
+                               + app.toMap().value(QStringLiteral("choice")).toString());
+            }
+            return choices.join(u' ');
+        };
+        QCOMPARE(settings.values().value(QStringLiteral("recordingDetectCalls")), QVariant(true));
+        QCOMPARE(settings.values().value(QStringLiteral("recordingCallEnd")), QVariant(QStringLiteral("stop")));
+        QCOMPARE(choices(), QStringLiteral("slack=ask teams=ask zoom=ask discord=ask meet=ask"));
+
+        settings.set(QStringLiteral("recordingDetectCalls"), false);
+        settings.set(QStringLiteral("recordingCallEnd"), QStringLiteral("keep"));
+        settings.set(QStringLiteral("recordingCallApps"),
+                     QVariantList{QVariantMap{{QStringLiteral("app"), QStringLiteral("zoom")},
+                                              {QStringLiteral("choice"), QStringLiteral("record")}}});
+        settings.set(QStringLiteral("recordingCallApps"),
+                     QVariantList{QVariantMap{{QStringLiteral("app"), QStringLiteral("meet")},
+                                              {QStringLiteral("choice"), QStringLiteral("ignore")}}});
+        QCOMPARE(choices(), QStringLiteral("slack=ask teams=ask zoom=record discord=ask meet=ignore"));
+        const RecordingSettings saved = SettingsStore().dictationSnapshot().recording;
+        QVERIFY(!saved.detectCalls);
+        QCOMPARE(saved.callEnd, CallEndChoice::Keep);
+        QCOMPARE(saved.callApps.value(QStringLiteral("zoom")), CallAppChoice::Record);
+        QCOMPARE(saved.callApps.value(QStringLiteral("meet")), CallAppChoice::Ignore);
+    }
+
     void rowsNotSavedYetAreRefused()
     {
         ApplicationController controller(true);
@@ -334,6 +366,15 @@ private slots:
         QCOMPARE(saved.speech.local.runsOn, (LocalRunsOn{QStringLiteral("vulkan"), second}));
         QCOMPARE(settings.values().value(QStringLiteral("localAcceleration")).toString(), QStringLiteral("vulkan"));
         QCOMPARE(settings.values().value(QStringLiteral("localGraphicsCard")).toString(), second);
+        // A meeting's job takes a card of its own, and gives it back.
+        settings.set(QStringLiteral("recordingSpeakersRunsOn"), QStringLiteral("vulkan:") + first);
+        QCOMPARE(SettingsStore().dictationSnapshot().recording.speakersRunsOn, (LocalRunsOn{QStringLiteral("vulkan"), first}));
+        QCOMPARE(localRunPlaces({}, SettingsStore().dictationSnapshot()).last().available, false);
+        settings.set(QStringLiteral("recordingSpeakersRunsOn"), QString());
+        settings.set(QStringLiteral("dictationRunsOn"), QStringLiteral("cpu"));
+        QCOMPARE(SettingsStore().dictationSnapshot().speech.local.dictationRunsOn, LocalRunsOn{QStringLiteral("cpu")});
+        QCOMPARE(SettingsStore().dictationSnapshot().speech.local.runsOn.deviceId, second);
+        QCOMPARE(SettingsStore().dictationSnapshot().recording.speakersRunsOn, std::nullopt);
         settings.set(QStringLiteral("localAcceleration"), QStringLiteral("cpu"));
         QCOMPARE(SettingsStore().dictationSnapshot().speech.local.runsOn, (LocalRunsOn{QStringLiteral("cpu"), QString()}));
 

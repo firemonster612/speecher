@@ -7,7 +7,7 @@ import Speecher.Controls
 import Speecher.Backend
 import "RunWords.js" as T
 
-// Where Transcribe files and Recordings save their transcripts, in one
+// Where Transcribe files and Meetings save their transcripts, in one
 // shape: where, when the page offers more than a folder; the folder, with
 // Change and Open; and the file format, a choice or the one the page
 // writes, while anything is saved ("none" saves nothing). The page's own

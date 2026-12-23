@@ -25,6 +25,8 @@ set(SPEECHER_PLATFORM_HEADERS
   src/platform/DesktopColors.h
   src/platform/SessionKeyGrab.h
   src/platform/GlobalShortcutBinder.h
+  src/platform/MicrophoneUsers.h
+  src/platform/Notifier.h
   src/platform/PopupPositioner.h
   src/platform/WindowBackdrop.h
 )
@@ -38,6 +40,7 @@ set(SPEECHER_PLATFORM_LINUX_SOURCES
   src/output/YdotoolDelivery.cpp
   src/output/YdotoolSetup.cpp
   src/platform/AtSpiTargetProvider.cpp
+  src/platform/DesktopNotifier.cpp
   src/platform/KGlobalAccelShortcutBinder.cpp
   src/platform/KWinActiveWindow.cpp
   src/platform/LinuxInstalledApps.cpp
@@ -76,6 +79,8 @@ set(SPEECHER_PLATFORM_MAC_SOURCES
   src/platform/mac/MacMediaController.cpp
   src/platform/mac/MacClickThrough.mm
   src/platform/mac/MacMediaController.mm
+  src/platform/mac/MacMicrophoneUsers.mm
+  src/platform/mac/MacNotifier.mm
   src/platform/mac/MacPopupPositioner.mm
   src/platform/mac/MacOpenRequests.mm
   src/platform/mac/MacWindowBackdrop.mm
@@ -103,12 +108,14 @@ set(SPEECHER_PLATFORM_WIN_SOURCES
   src/platform/win/WinCorrectionObserver.cpp
   src/platform/win/WinGlobalShortcutBinder.cpp
   src/platform/win/WinMediaController.cpp
+  src/platform/win/WinMicrophoneUsers.cpp
   src/platform/win/WinRawKeyboard.cpp
   src/platform/win/WinScreenshotContextProvider.cpp
   src/platform/win/WinBroadcasts.cpp
   src/platform/win/WinSingleKeyShortcutBinder.cpp
   src/platform/win/WinSystemAudioInput.cpp
   src/platform/win/WinTargetProvider.cpp
+  src/platform/win/WinToastNotifier.cpp
   src/platform/win/WinInstalledApps.cpp
   src/platform/win/WinWindowBackdrop.cpp
 )
@@ -147,9 +154,12 @@ if(UNIX AND NOT APPLE)
     target_compile_definitions(speecher_platform PUBLIC SPEECHER_WITH_PIPEWIRE=1)
     target_link_libraries(speecher_platform PRIVATE PkgConfig::PIPEWIRE)
   endif()
-  # libpulse: system audio capture, only where the dev files exist.
+  # libpulse: system audio capture and noticing calls, only where the dev
+  # files exist.
   if(PULSE_FOUND)
     target_sources(speecher_platform PRIVATE
+      src/platform/audio/PulseMicrophoneUsers.cpp
+      src/platform/audio/PulseMicrophoneUsers.h
       src/platform/audio/PulseSystemAudioInput.cpp
       src/platform/audio/PulseSystemAudioInput.h
     )
@@ -205,9 +215,9 @@ if(APPLE)
   # Public: TextDelivery's method order and backend set differ with the macOS
   # keyboard-paste backend compiled in.
   target_compile_definitions(speecher_platform PUBLIC SPEECHER_WITH_MAC=1)
-  # ARC: the system audio input holds ScreenCaptureKit objects in C++ members
-  # and hands blocks to its capture queue.
-  set_source_files_properties(src/platform/mac/MacSystemAudioInput.mm src/platform/mac/MacWindowBackdrop.mm PROPERTIES
+  # ARC: these hold Objective-C objects in C++ members and hand out blocks.
+  set_source_files_properties(src/platform/mac/MacSystemAudioInput.mm src/platform/mac/MacWindowBackdrop.mm
+    src/platform/mac/MacMicrophoneUsers.mm src/platform/mac/MacNotifier.mm PROPERTIES
     COMPILE_OPTIONS -fobjc-arc
   )
   target_link_libraries(speecher_platform PUBLIC
@@ -217,6 +227,7 @@ if(APPLE)
     "-framework CoreAudio"
     "-framework CoreMedia"
     "-framework ScreenCaptureKit"
+    "-framework UserNotifications"
   )
 endif()
 if(WIN32)

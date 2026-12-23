@@ -6,7 +6,7 @@ import Speecher.Wording
 import Speecher.App
 import "RunWords.js" as T
 
-// What Transcribe files and Recordings make a transcript with, in one shape:
+// What Transcribe files and Meetings make a transcript with, in one shape:
 // the Writing Profile, "Same as your settings (…)" until one is chosen, then
 // what the run changes of it, folded under a row that says how much, then
 // each service's status with its Fix while it can't run. The page's own

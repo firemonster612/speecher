@@ -247,6 +247,8 @@ QtObject {
     // than confetti.
     readonly property var avatarInks: ["#5D6B8A", "#7A5F55", "#4F7363", "#76688A", "#806F45", "#4D6F7A", "#8A5A66", "#5E6E55"]
     readonly property color onAvatar: "#FFFFFF"
+    // Who is who in a meeting's lanes, by their place in it.
+    function speakerInk(place) { return readableOn(avatarInks[place % avatarInks.length], _everyGround, 3, dark) }
 
     // Type ---------------------------------------------------------------
     // Atkinson Hyperlegible Next, drawn by the Braille Institute for

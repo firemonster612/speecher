@@ -95,7 +95,9 @@ bool listensForSpokenLanguage(const SpeechSettings &speech)
     const LocalModel *model =
         parseProviderId(speech.services.main()) == ProviderId::Local ? findLocalModel(localModelId(speech)) : nullptr;
     if (model) {
-        return localModelListensFor(*model, speech.language);
+        return localModelListensFor(*model, speech.language)
+            || (speech.detectAmongItsOwn && model->detectsAmongItsOwn
+                && speech.language == QLatin1String(kAutomaticSpokenLanguage));
     }
     const QStringList offered = spokenLanguages(speech);
     return offered.isEmpty() || offered.contains(speech.language);
@@ -127,14 +129,19 @@ SpeechSettings chainSpeechSettings(const SpeechSettings &speech, const QString &
         candidate.language = chosen;
         return candidate;
     }
+    return withEnglishForAutomatic(candidate);
+}
+
+SpeechSettings withEnglishForAutomatic(const SpeechSettings &speech)
+{
     // Only Automatic falls back to English: a language the person named
     // that the fallback lacks skips it rather than mishearing them.
-    if (listensForSpokenLanguage(candidate) || speech.language != QLatin1String(kAutomaticSpokenLanguage)) {
-        return candidate;
+    if (listensForSpokenLanguage(speech) || speech.language != QLatin1String(kAutomaticSpokenLanguage)) {
+        return speech;
     }
-    SpeechSettings english = candidate;
+    SpeechSettings english = speech;
     english.language = QStringLiteral("en");
-    return listensForSpokenLanguage(english) ? english : candidate;
+    return listensForSpokenLanguage(english) ? english : speech;
 }
 
 QStringList knownSpokenLanguages()

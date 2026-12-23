@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QQmlEngine>
 #include <QTimer>
+#include <QUrl>
 #include <QVariant>
 
 #include <utility>
@@ -14,7 +15,7 @@ namespace speecher {
 class ApplicationController;
 
 // The UI's Recording singleton: the recording running, started from the
-// Recordings page, the tray, the Recording Shortcut or `speecher record`
+// Meetings page, the tray, the Recording Shortcut or `speecher meetings`
 // alike (its phase, name, file, time, streams and their levels, its lines as
 // the file takes them, and what went wrong), what Record would run with now
 // and why it can't, and starting and stopping one. Data only;
@@ -25,9 +26,11 @@ class QuickRecording final : public QObject, public HostSingleton<QuickRecording
     QML_SINGLETON
     // off, starting, recording or stopping.
     Q_PROPERTY(QString state READ state NOTIFY stateChanged)
+    // Whether the one recording is paused, hearing nothing.
+    Q_PROPERTY(bool paused READ paused WRITE setPaused NOTIFY pausedChanged)
     // The running recording's name (empty without one) and file.
-    Q_PROPERTY(QString title READ title NOTIFY stateChanged)
-    Q_PROPERTY(QString path READ path NOTIFY stateChanged)
+    Q_PROPERTY(QString title READ title NOTIFY titleChanged)
+    Q_PROPERTY(QUrl fileUrl READ fileUrl NOTIFY stateChanged)
     // How long it has run, ticking each second.
     Q_PROPERTY(qint64 elapsedMs READ elapsedMs NOTIFY elapsedChanged)
     // [{ speaker (me, them), state (recording, paused, reconnecting,
@@ -35,6 +38,9 @@ class QuickRecording final : public QObject, public HostSingleton<QuickRecording
     Q_PROPERTY(QVariantList streams READ streams NOTIFY problemsChanged)
     // { me, them }: each stream's input level, 0 to 1.
     Q_PROPERTY(QVariantMap levels READ levels NOTIFY levelsChanged)
+    // Who has spoken, the microphone first: [{ speaker, talking, share (of all
+    // the speech, 0 to 1), turns ([{ startMs, endMs }] of the last minute) }].
+    Q_PROPERTY(QVariantList speakers READ speakers NOTIFY speakersChanged)
     // The recording's lines so far, [{ atMs, speaker, text }], as it
     // started; lineAdded brings each one after.
     Q_PROPERTY(QVariantList lines READ lines NOTIFY stateChanged)
@@ -49,20 +55,21 @@ class QuickRecording final : public QObject, public HostSingleton<QuickRecording
     // Why Record can't start now, in core's words (no service that can
     // record), or empty.
     Q_PROPERTY(QString refusal READ refusal NOTIFY planChanged)
-    // What Record would run with: { service, inheritedService (the one it
-    // takes unless one is chosen: the speech Service Order's first that can
-    // record, or empty), sources (both, mic), inheritedProfile (Other apps',
-    // which it takes unless one is chosen), folder, folderUrl, format (md,
-    // txt), autoStopMinutes, canRecord (the speech services that can record,
-    // each with what its entry asks) }.
+    // What Start would run with: { service and model (what writes as people
+    // talk; service empty where it can't), secondService and secondModel (what
+    // goes over the call afterwards; empty for nothing), sources (both, mic),
+    // profile (the Writing Profile it takes), folder, folderUrl, format (md, txt), autoStopMinutes, canRecord (the
+    // speech services that can write as people talk) }.
     Q_PROPERTY(QVariantMap plan READ plan NOTIFY planChanged)
     // The plan the recording running started with, which later changes
     // leave alone; empty while none runs.
     Q_PROPERTY(QVariantMap running READ running NOTIFY stateChanged)
     // Whether this computer captures what it plays, as "them".
     Q_PROPERTY(bool canRecordCallAudio READ canRecordCallAudio CONSTANT)
-    // The consent notice waits to be shown before the first recording ever.
-    Q_PROPERTY(bool consentNeeded READ consentNeeded NOTIFY consentNeededChanged)
+    // The call going on now, recorded or not: { app (its id in Settings'
+    // recordingCallApps), name ("Slack huddle"), startedAt (a date) }, or
+    // empty.
+    Q_PROPERTY(QVariantMap call READ call NOTIFY callChanged)
     // The History Entry of the recording running or last run; 0 for none.
     Q_PROPERTY(qint64 lastEntry READ lastEntry NOTIFY stateChanged)
 
@@ -70,10 +77,13 @@ public:
     explicit QuickRecording(ApplicationController *controller, QObject *parent = nullptr);
 
     QString state() const;
+    bool paused() const;
+    void setPaused(bool paused);
     QString title() const;
-    QString path() const;
+    QUrl fileUrl() const;
     qint64 elapsedMs() const;
     QVariantList streams() const;
+    QVariantList speakers() const;
     QVariantMap levels() const { return m_levels; }
     QVariantList lines() const { return m_lines; }
     QString echoWarning() const;
@@ -84,29 +94,35 @@ public:
     QVariantMap plan() const;
     QVariantMap running() const { return m_running; }
     bool canRecordCallAudio() const;
-    bool consentNeeded() const;
+    QVariantMap call() const;
     qint64 lastEntry() const;
 
     // Starts a recording named title (trimmed; empty for none) with the saved
-    // settings; problem says why one didn't start.
-    Q_INVOKABLE void start(const QString &title);
+    // settings; problem says why one didn't start. room: one microphone hears
+    // everyone.
+    Q_INVOKABLE void start(const QString &title, bool room = false);
+    // Goes on with the one Speecher closed during, History Entry id.
+    Q_INVOKABLE void goOn(qint64 id);
     // Stops the recording running, or cancels one still connecting.
     Q_INVOKABLE void stop();
     // The folder transcripts go in, as the folder chooser gives it.
     Q_INVOKABLE void setFolder(const QUrl &folder);
-    // The consent notice was shown and accepted.
-    Q_INVOKABLE void confirmConsent();
 
 signals:
     void stateChanged();
+    void pausedChanged();
+    void titleChanged();
     void elapsedChanged();
     void problemsChanged();
     void levelsChanged();
+    void speakersChanged();
     void problemChanged();
     void planChanged();
-    void consentNeededChanged();
+    void callChanged();
     // { atMs, speaker, text }: a line the file just took.
     void lineAdded(const QVariantMap &line);
+    // from's lines, so far and to come, are to's.
+    void speakerRenamed(const QString &from, const QString &to);
 
 private:
     // Each stream's lostAudioMs and unwrittenLines, which the clock watches.
@@ -114,6 +130,8 @@ private:
 
     ApplicationController *m_controller;
     QVariantList m_lines;
+    // What the recording starting goes on from.
+    QVariantList m_earlierLines;
     QVariantMap m_levels;
     QString m_problem;
     QVariantMap m_running;

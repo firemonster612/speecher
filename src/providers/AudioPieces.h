@@ -4,6 +4,8 @@
 
 #include <QByteArrayView>
 
+#include <optional>
+
 namespace speecher {
 
 // Cuts a run of 16 kHz mono audio into pieces a speech service hears one at
@@ -40,5 +42,15 @@ private:
     // The loudest 100 ms of the piece so far, as RMS.
     float m_loudest = 0.0f;
 };
+
+// Where to cut speech a model heard nothing in, to try each part: the quietest
+// 100 ms around its middle. Nothing for audio too short to cut or too quiet to
+// be speech.
+std::optional<qsizetype> cutOfUnheardSpeech(QByteArrayView pcm);
+
+// Where speech goes on after the first pause in its first half, past a scrap of
+// someone else's voice. Nothing without such a pause, or for audio too short or
+// too quiet.
+std::optional<qsizetype> startPastFirstPause(QByteArrayView pcm);
 
 } // namespace speecher

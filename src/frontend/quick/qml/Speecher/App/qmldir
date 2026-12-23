@@ -39,6 +39,7 @@ singleton TranscribeWords 1.0 pages/transcribe/TranscribeWords.qml
 Health 1.0 health.js
 Setup 1.0 setup/setup.js
 ClientWindow 1.0 ClientWindow.qml
+singleton MeetingModels 1.0 MeetingModels.qml
 singleton ModelChoice 1.0 ModelChoice.qml
 singleton ModelsCatalog 1.0 pages/models/ModelsCatalog.qml
 singleton CleanupLevel 1.0 CleanupLevel.qml

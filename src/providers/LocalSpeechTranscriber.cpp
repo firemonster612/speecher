@@ -14,9 +14,9 @@
 namespace speecher {
 namespace {
 
-// How long an utterance may wait for its text once all of it is in: the
-// worker runs one call at a time, so it may first finish the other side of a
-// call, and a batch model on a slow processor takes several seconds for
+// How long an utterance may wait for its text once all of it is in: a model
+// runs one call at a time, so it may first finish the other side of a call or
+// a dictation, and a batch model on a slow processor takes several seconds for
 // every utterance.
 constexpr int answerTimeoutMs = 60000;
 
@@ -28,25 +28,26 @@ struct PendingInput {
     UtteranceMark then = UtteranceMark::None;
 };
 
-// What one attempt runs with on the worker.
+// What one attempt runs with.
 struct LocalAttempt {
     quint64 id = 0;
     QString modelPath;
     LocalRunsOn runsOn;
     QString spokenLanguage;
     // Whether it asked for segment timings.
-    bool timed = false;
+    TranscriptTiming timing = TranscriptTiming::None;
     // A recording's: see SpeechAttemptOptions::cutIntoUtterances.
     bool cutIntoUtterances = false;
+    LocalSpeechWorker::Priority priority = LocalSpeechWorker::Priority::Dictation;
 };
 
 } // namespace
 
-// One transcriber's attempts, on the worker thread. The live attempt and the
-// pending input are shared with the transcriber's thread; everything else
-// belongs to the worker. The transcriber queues calls here and hears back
-// through the signals, so work queued for a transcriber that has gone still
-// runs safely and reaches no one.
+// One transcriber's attempts, on a thread the worker gives them. The live
+// attempt and the pending input are shared with the transcriber's thread;
+// everything else belongs to this one. The transcriber queues calls here and
+// hears back through the signals, so work queued for a transcriber that has
+// gone still runs safely and reaches no one.
 class LocalTranscriberWork final : public QObject {
     Q_OBJECT
 
@@ -64,19 +65,28 @@ public:
     // before, and returns that one.
     quint64 setLiveAttempt(quint64 attemptId)
     {
-        const QMutexLocker lock(&m_pendingMutex);
-        m_pending.clear();
-        return m_liveAttempt.exchange(attemptId);
+        quint64 before = 0;
+        {
+            const QMutexLocker lock(&m_pendingMutex);
+            m_pending.clear();
+            before = m_liveAttempt.exchange(attemptId);
+        }
+        m_worker.recheckAborts();
+        return before;
     }
     // Set on destruction so a running Speed Test stops too, at the next point
     // transcribe.cpp checks: between chunks and decode steps, not mid-encoder.
-    void shutDown() { m_shuttingDown = true; }
+    void shutDown()
+    {
+        m_shuttingDown = true;
+        m_worker.recheckAborts();
+    }
     // When inference falls behind the microphone, the worker takes everything
     // that piled up at once instead of working through a backlog of small
     // chunks.
     void queueInput(quint64 attemptId, const QByteArray &pcm, UtteranceMark then = UtteranceMark::None);
 
-    // Worker thread.
+    // Its own thread.
     void begin(const LocalAttempt &attempt);
     void takePending();
     void finish(quint64 attemptId);
@@ -101,6 +111,8 @@ private:
     bool endPiece();
     std::optional<QString> transcribeInPieces(const QByteArray &pcm, QList<TranscriptSegment> *segmentsOut,
                                               QString *error);
+    std::optional<QString> transcribePiece(const QByteArray &piece, qsizetype start, QList<TranscriptSegment> *segmentsOut,
+                                           QString *error);
     void beginUtterance();
     void endUtterance();
     void fail(const QString &message, SpeechPhase phase, ProviderFailureKind kind);
@@ -113,7 +125,7 @@ private:
     QList<PendingInput> m_pending;
     bool m_takeQueued = false;
 
-    // Everything below belongs to the worker thread.
+    // Everything below belongs to its own thread.
     LocalSpeechWorker::Client m_client;
     LocalAttempt m_attempt;
     bool m_attemptFailed = false;
@@ -215,7 +227,7 @@ void LocalTranscriberWork::begin(const LocalAttempt &attempt)
     m_leadIn.clear();
     QString error;
     // A recording's stream begins with each utterance.
-    if (!m_client.hold(attempt.modelPath, attempt.runsOn, &error)
+    if (!m_client.hold(attempt.modelPath, attempt.runsOn, attempt.priority, &error)
         || (!attempt.cutIntoUtterances && m_client.streams()
             && !m_client.session().beginStream(attempt.spokenLanguage, &error))) {
         fail(error, SpeechPhase::Load, ProviderFailureKind::Unavailable);
@@ -334,26 +346,47 @@ std::optional<QString> LocalTranscriberWork::transcribeInPieces(const QByteArray
                                                                 QList<TranscriptSegment> *segmentsOut,
                                                                 QString *error)
 {
-    LocalSpeechEngine::Session &session = m_client.session();
     AudioPieces pieces;
     QString text;
     for (qsizetype start = 0; start < pcm.size();) {
         const QByteArray piece = pcm.mid(start, pieces.fit(QByteArrayView(pcm).sliced(start)).bytes);
-        QList<TranscriptSegment> timed;
-        const std::optional<QString> pieceText = segmentsOut
-            ? session.transcribeTimed(piece, m_attempt.spokenLanguage, &timed, error)
-            : session.transcribe(piece, m_attempt.spokenLanguage, error);
+        const std::optional<QString> pieceText = transcribePiece(piece, start, segmentsOut, error);
         if (!pieceText) {
             return std::nullopt;
         }
-        const qint64 startMs = start * 1000 / kSpeechBytesPerSecond;
-        for (TranscriptSegment &segment : timed) {
-            segment.startMs += startMs;
-            segment.endMs += startMs;
-            segmentsOut->append(segment);
-        }
         text = joinPieceTexts(text, *pieceText);
         start += piece.size();
+    }
+    return text;
+}
+
+// The piece that starts at start. Parakeet v3 may hear nothing at all in a
+// piece with two people's voices, so speech that comes back empty is cut in
+// two and each part tried. A short piece is tried without what comes before its
+// first pause.
+std::optional<QString> LocalTranscriberWork::transcribePiece(const QByteArray &piece, qsizetype start,
+                                                             QList<TranscriptSegment> *segmentsOut, QString *error)
+{
+    LocalSpeechEngine::Session &session = m_client.session();
+    QList<TranscriptSegment> timed;
+    const std::optional<QString> text = segmentsOut
+        ? session.transcribeTimed(piece, m_attempt.spokenLanguage, m_attempt.timing, &timed, error)
+        : session.transcribe(piece, m_attempt.spokenLanguage, error);
+    const bool unheard = text && text->isEmpty();
+    if (const std::optional<qsizetype> cut = unheard ? cutOfUnheardSpeech(piece) : std::nullopt) {
+        const std::optional<QString> before = transcribePiece(piece.first(*cut), start, segmentsOut, error);
+        const std::optional<QString> after =
+            before ? transcribePiece(piece.sliced(*cut), start + *cut, segmentsOut, error) : std::nullopt;
+        return after ? std::optional(joinPieceTexts(*before, *after)) : std::nullopt;
+    }
+    if (const std::optional<qsizetype> from = unheard ? startPastFirstPause(piece) : std::nullopt) {
+        return transcribePiece(piece.sliced(*from), start + *from, segmentsOut, error);
+    }
+    const qint64 startMs = start * 1000 / kSpeechBytesPerSecond;
+    for (TranscriptSegment &segment : timed) {
+        segment.startMs += startMs;
+        segment.endMs += startMs;
+        segmentsOut->append(segment);
     }
     return text;
 }
@@ -421,7 +454,7 @@ void LocalTranscriberWork::finish(quint64 attemptId)
             text = joinPieceTexts(m_earlierPieces, *text);
         }
     } else {
-        text = transcribeInPieces(std::exchange(m_batchPcm, {}), m_attempt.timed ? &timed : nullptr, &error);
+        text = transcribeInPieces(std::exchange(m_batchPcm, {}), m_attempt.timing != TranscriptTiming::None ? &timed : nullptr, &error);
     }
     if (!text) {
         if (!error.isEmpty()) {
@@ -441,12 +474,12 @@ void LocalTranscriberWork::runSpeedTest(const QString &modelId, const QString &m
     m_speedTesting = true;
     QString error;
     std::optional<double> seconds;
-    if (m_client.hold(modelPath, runsOn, &error)) {
+    if (m_client.hold(modelPath, runsOn, LocalSpeechWorker::Priority::Dictation, &error)) {
         seconds = speedTestSeconds(m_client.session(), &error);
-        if (!seconds && error.isEmpty()) {
-            error = QStringLiteral("A dictation or recording started, so the speed test stopped.");
-        }
         m_client.release();
+    }
+    if (!seconds && error.isEmpty()) {
+        error = QStringLiteral("A dictation or recording started, so the speed test stopped.");
     }
     m_speedTesting = false;
     emit speedTestFinished(modelId, seconds.value_or(0), error);
@@ -491,11 +524,7 @@ LocalSpeechTranscriber::LocalSpeechTranscriber(const LocalModelStore &store,
             emit failed(failure);
         }
     });
-    connect(m_work, &LocalTranscriberWork::speedTestFinished, this,
-            [this](const QString &modelId, double seconds, const QString &error) {
-                m_worker->resumeIdleUnload();
-                emit speedTestFinished(modelId, seconds, error);
-            });
+    connect(m_work, &LocalTranscriberWork::speedTestFinished, this, &LocalSpeechTranscriber::speedTestFinished);
     connect(m_worker.get(), &LocalSpeechWorker::runsOnChanged, this, &LocalSpeechTranscriber::runsOnChanged);
 }
 
@@ -546,12 +575,16 @@ void LocalSpeechTranscriber::startAttempt(quint64 attemptId, const SpeechSetting
         }, Qt::QueuedConnection);
         return;
     }
+    using Priority = LocalSpeechWorker::Priority;
     const LocalAttempt attempt{attemptId,
                                modelPath,
                                settings.local.runsOn,
                                settings.language,
-                               options.timedSegments,
-                               options.cutIntoUtterances};
+                               options.timing,
+                               options.cutIntoUtterances,
+                               options.background              ? Priority::Background
+                                   : options.cutIntoUtterances ? Priority::Recording
+                                                               : Priority::Dictation};
     QMetaObject::invokeMethod(m_work, [work = m_work, attempt] { work->begin(attempt); }, Qt::QueuedConnection);
 }
 
@@ -591,13 +624,12 @@ void LocalSpeechTranscriber::runSpeedTest(const QString &modelId, const LocalRun
     QString error;
     const QString modelPath = downloadedModelPath(modelId, &error);
     if (m_worker->attemptRunning()) {
-        error = QStringLiteral("Finish dictating or recording, then test the speed again.");
+        error = QStringLiteral("A dictation or meeting is using this computer. Test the speed again once it is done.");
     }
     if (!error.isEmpty()) {
         emit speedTestFinished(modelId, 0, error);
         return;
     }
-    m_worker->pauseIdleUnload();
     QMetaObject::invokeMethod(m_work, [work = m_work, modelId, modelPath, runsOn] {
         work->runSpeedTest(modelId, modelPath, runsOn);
     }, Qt::QueuedConnection);

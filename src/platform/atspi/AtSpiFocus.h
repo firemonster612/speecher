@@ -6,6 +6,7 @@
 
 #include <QHash>
 #include <QString>
+#include <QStringList>
 
 #include <functional>
 #include <optional>
@@ -37,6 +38,13 @@ struct FocusedControl {
 // focus, control is the likeliest active window. Nothing when there is none,
 // the time ran out or accessibility can't be reached.
 std::optional<FocusedControl> findFocusedControl(ForeignProcesses &foreign);
+
+// The titles of a program's windows, by the process that uses the sound
+// server and what it calls itself there: a browser does that from a process
+// of its own ("Google Chrome input"), and from a sandbox under a process id
+// that means nothing outside. Empty when there are none, the time ran out or
+// accessibility can't be reached.
+QStringList windowTitles(qint64 processId, const QString &soundName);
 
 // Visits object, then each object above it up to its application, until visit
 // returns true or one isn't another app's.

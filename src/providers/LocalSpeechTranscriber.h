@@ -34,9 +34,9 @@ StreamSplit splitStreamText(const LocalSpeechEngine::StreamText &text, qsizetype
 // written without spaces.
 QString joinPieceTexts(const QString &before, const QString &after);
 
-// Speech-to-text with a Local Model, on the worker every transcriber shares:
-// every call here only queues work there, and results come back as signals on
-// the caller's thread. A dictation streams runs of words as they are
+// Speech-to-text with a Local Model from the worker every transcriber shares:
+// every call here only queues work on a thread the worker gives it, and
+// results come back as signals on the caller's thread. A dictation streams runs of words as they are
 // committed, then the whole text at the end in their place. With
 // SpeechAttemptOptions::cutIntoUtterances each utterance is one final,
 // emitted at its endUtterance(), and nothing replaces them. The model hears
@@ -60,17 +60,18 @@ public:
     void cancelAttempt(quint64 attemptId) override;
     void endUtterance(quint64 attemptId) override;
     void beginUtterance(quint64 attemptId) override;
+    bool answersEachUtterance() const override { return true; }
 
-    // The Speed Test, on the worker and model dictation uses, so a large
-    // model is never in memory twice. Refused while an attempt runs on any
+    // The Speed Test, on the model dictation uses when it is that one, so a
+    // large model is never in memory twice. Refused while an attempt runs on any
     // transcriber, and stopped by one that starts.
     void runSpeedTest(const QString &modelId, const LocalRunsOn &runsOn);
 
 signals:
     // seconds is valid when error is empty.
     void speedTestFinished(const QString &modelId, double seconds, const QString &error);
-    // After every load and unload by any transcriber: where the model now
-    // runs, empty for nowhere.
+    // After every load and unload by any transcriber: where the model loaded
+    // last runs, empty when none is loaded.
     void runsOnChanged(const QString &description);
 
 private:
@@ -82,7 +83,7 @@ private:
 
     const LocalModelStore &m_store;
     std::shared_ptr<LocalSpeechWorker> m_worker;
-    // Lives on the worker thread, which deletes it once the work queued
+    // Lives on a thread of its own, which deletes it once the work queued
     // before has run.
     LocalTranscriberWork *m_work;
 };

@@ -8,7 +8,7 @@ import Speecher.App
 import "../speech"
 
 // One job's view on Models, speech or cleanup: its order, the Spoken
-// Language for speech, then every model that can do the job, grouped by
+// Language and what knows who is speaking for speech, then every model that can do the job, grouped by
 // service, and for speech a way to add a cloud service. While Clean up my words is off the cleanup view says so, and
 // still shows the order and the models.
 Column {
@@ -60,6 +60,7 @@ Column {
                     Button { text: Library.openVocabulary; size: "small"; onClicked: Navigation.follow("vocabulary") }
                 }
             }
+            SpeakerModels { visible: Models.speakerModels.length > 0 }
         }
     }
 

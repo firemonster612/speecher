@@ -4,18 +4,18 @@ import QtQuick.Templates as T
 import Speecher.Theme
 import Speecher.Controls
 import Speecher.Backend
+import Speecher.Wording
 import "HistoryWords.js" as W
 
-// A transcript's lines, a row each: for a Recording, when its text was
-// finalised, who said it and what, me in stronger ink than them; for a
+// A transcript's lines, a row each: for a Recording, when it was said, who
+// said it and what, me in stronger ink than the others; for a
 // file (timed false), its paragraphs alone. Used by History's reader and
-// by Recordings while a recording runs. A line's words can be selected and
+// by Meetings while a recording runs. A line's words can be selected and
 // copied. Find highlights the lines that hold any
 // part of it, parted as History's search parts it (quoted phrases whole),
 // and steps through them with Return and Shift+Return. live follows new lines
 // while the list is at its end and offers Jump to latest once scrolled up.
-// With audio, a line plays from just before its time, since a line's time is
-// when its text was finalised.
+// With audio, a line plays from its time.
 Column {
     id: reader
 
@@ -26,6 +26,8 @@ Column {
     property bool timed: true
     // The History Entry whose audio a line plays; 0 for none.
     property real audioEntry: 0
+    // The Recording whose speakers can be named here; 0 for none.
+    property real entryId: 0
     property int maxHeight: 420
     property alias findText: find.text
     readonly property alias findField: find
@@ -57,10 +59,20 @@ Column {
         current = (current + by + matches.length) % matches.length
         list.positionViewAtIndex(matches[current], ListView.Center)
     }
+    function everyone() {
+        const names = []
+        for (let i = 0; i < count; ++i) names.push(lineAt(i).speaker)
+        return names
+    }
+    // Shows the line being spoken at ms, or the next one.
+    function showSpokenAt(ms) {
+        for (let i = 0; i < count; ++i)
+            if (lineAt(i).endMs >= ms) return list.positionViewAtIndex(i, ListView.Center)
+    }
     // Shows the line finalised at atMs, or the last before it, in the middle.
     function showAt(atMs) {
         let index = 0
-        for (let i = 0; i < count && lineAt(i).atMs <= atMs; ++i) index = i
+        for (let i = 0; i < count; ++i) if (lineAt(i).atMs <= atMs) index = i
         list.positionViewAtIndex(index, ListView.Center)
     }
     function jumpToLatest() {
@@ -119,6 +131,8 @@ Column {
         }
     }
 
+    SpeakerPopover { id: who; entryId: reader.entryId }
+
     ListView {
         id: list
         objectName: "transcriptLines"
@@ -129,7 +143,24 @@ Column {
         model: reader.model
         T.ScrollBar.vertical: ScrollBar {}
         onCountChanged: if (reader.live && reader.following) Qt.callLater(positionViewAtEnd)
+        onHeightChanged: if (reader.live && reader.following) Qt.callLater(positionViewAtEnd)
         onMovementEnded: reader.following = atYEnd
+        WheelScroll { onScrolled: reader.following = list.atYEnd }
+        Button {
+            objectName: "jumpToLatest"
+            parent: list
+            z: 2
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.rowInset
+            anchors.bottom: parent.bottom
+            text: W.text.jumpToLatest
+            iconName: "arrow-down"
+            size: "small"
+            opacity: reader.live && !reader.following ? 1 : 0
+            visible: opacity > 0
+            Behavior on opacity { Ease {} }
+            onClicked: reader.jumpToLatest()
+        }
         delegate: Item {
             id: line
             required property int index
@@ -151,18 +182,22 @@ Column {
                 id: time
                 visible: reader.timed
                 x: Theme.rowInset
-                y: Theme.space1
-                text: W.lineClock(line.entry.atMs)
+                y: speaker.y + (speaker.height - height) / 2
+                text: Words.clock(W.saidAt(line.entry))
                 variant: "code"
                 tone: "tertiary"
             }
-            Txt {
+            SpeakerName {
                 id: speaker
+                objectName: "lineSpeaker"
                 visible: reader.timed
-                x: time.x + 84
+                x: time.x + 68
                 y: Theme.space1
-                width: 52
-                text: line.entry.speaker
+                width: 96
+                enabled: !reader.live || line.entry.speaker !== Words.someone
+                speaker: line.entry.speaker
+                guess: Voices.guesses[reader.entryId]?.[speaker] ?? ""
+                onActivated: who.ask(speaker, line.entry.speaker, reader.everyone(), reader.live ? null : line.entry.of || line.entry)
                 tone: "secondary"
                 strong: line.entry.speaker === "me"
             }
@@ -194,37 +229,9 @@ Column {
                 iconName: "play"
                 size: 26
                 tooltip: W.text.playFromHere
-                onClicked: History.play(reader.audioEntry, Math.max(0, line.entry.atMs - 3000))
+                // Without its start, some way before its text came.
+                onClicked: History.play(reader.audioEntry, line.entry.startMs >= 0 ? line.entry.startMs : Math.max(0, line.entry.atMs - 3000))
             }
-        }
-    }
-
-    // Where a live transcript is: following, or scrolled up with the way back.
-    Item {
-        visible: reader.live
-        width: parent.width
-        implicitHeight: Math.max(followText.implicitHeight, jump.implicitHeight)
-        Txt {
-            id: followText
-            anchors.right: parent.right
-            anchors.rightMargin: Theme.rowInset
-            text: W.text.following
-            variant: "small"
-            tone: "tertiary"
-            opacity: reader.following ? 1 : 0
-            Behavior on opacity { Ease {} }
-        }
-        Button {
-            id: jump
-            anchors.right: parent.right
-            anchors.rightMargin: Theme.rowInset
-            text: W.text.jumpToLatest
-            iconName: "arrow-down"
-            size: "small"
-            opacity: reader.following ? 0 : 1
-            visible: opacity > 0
-            Behavior on opacity { Ease {} }
-            onClicked: reader.jumpToLatest()
         }
     }
 }

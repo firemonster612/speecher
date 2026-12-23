@@ -44,6 +44,7 @@ const SecretEntry secretEntries[] = {
     {SecretStore::Secret::CliproxyApiKey, "cliproxy-api-key", SettingsKeys::CliproxyApiKey},
     {SecretStore::Secret::SpeechEndpointKey, "speech-endpoint-key", SettingsKeys::SpeechEndpointApiKey},
     {SecretStore::Secret::RefinementEndpointKey, "refinement-endpoint-key", SettingsKeys::RefinementEndpointApiKey},
+    {SecretStore::Secret::VoicesKey, "voices-key", SettingsKeys::VoicesKey},
     {SecretStore::Secret::CloudSpeechKeys, "cloud-speech-keys", SettingsKeys::CloudSpeechKeys},
 };
 static_assert(std::size(secretEntries) == size_t(SecretStore::Secret::CloudSpeechKeys) + 1);
@@ -225,6 +226,7 @@ void SecretStore::finishRead(Secret secret, const KeyringAnswer &answer)
     if (secret == Secret::CloudSpeechKeys) {
         saveUnreadCloudKeys();
     }
+    emit readFinished(secret);
 }
 
 QString SecretStore::settingsFallback(Secret secret) const

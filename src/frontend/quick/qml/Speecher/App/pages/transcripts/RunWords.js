@@ -1,4 +1,4 @@
-// The wording Transcribe files and Recordings share: what a run makes its
+// The wording Transcribe files and Meetings share: what a run makes its
 // transcripts with, and where they go.
 .pragma library
 

@@ -97,16 +97,6 @@ SettingsCodecs::SettingsCodecs()
 {
 }
 
-bool SettingsCodecs::recordingConsentNoticeShown() const
-{
-    return m_settings.value(SettingsKeys::RecordingConsentNoticeShown, false).toBool();
-}
-
-void SettingsCodecs::setRecordingConsentNoticeShown(bool value)
-{
-    m_settings.setValue(SettingsKeys::RecordingConsentNoticeShown, value);
-}
-
 bool SettingsCodecs::launchAtLogin() const
 {
 #if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
@@ -115,6 +105,17 @@ bool SettingsCodecs::launchAtLogin() const
     constexpr bool defaultValue = false;
 #endif
     return m_settings.value(SettingsKeys::LaunchAtLogin, defaultValue).toBool();
+}
+
+static std::optional<LocalRunsOn> jobRunsOn(const QSettings &settings, const QString &key)
+{
+    const QString id = settings.value(key).toString();
+    return id.isEmpty() ? std::nullopt : std::optional(localRunsOnFromId(id));
+}
+
+static void setJobRunsOn(QSettings &settings, const QString &key, const std::optional<LocalRunsOn> &runsOn)
+{
+    runsOn ? settings.setValue(key, localRunsOnId(*runsOn)) : settings.remove(key);
 }
 
 LocalSpeechSettings SettingsCodecs::localSpeechSettings() const
@@ -126,6 +127,7 @@ LocalSpeechSettings SettingsCodecs::localSpeechSettings() const
     // saved, and reads as Automatic on that card.
     settings.runsOn.backend = m_settings.value(SettingsKeys::LocalBackend, defaults.runsOn.backend).toString();
     settings.runsOn.deviceId = m_settings.value(SettingsKeys::LocalDevice, QString()).toString();
+    settings.dictationRunsOn = jobRunsOn(m_settings, SettingsKeys::LocalDictationRunsOn);
     settings.idleUnloadMinutes =
         std::max(0, m_settings.value(SettingsKeys::LocalIdleUnloadMinutes, defaults.idleUnloadMinutes).toInt());
     const QString speedTestPrefix = SettingsKeys::LocalSpeedTest + QLatin1Char('/');
@@ -150,6 +152,7 @@ void SettingsCodecs::setLocalSpeechSettings(const LocalSpeechSettings &value)
     m_settings.setValue(SettingsKeys::LocalModelChosen, value.modelChosen || previous.modelChosen);
     m_settings.setValue(SettingsKeys::LocalBackend, value.runsOn.backend);
     m_settings.setValue(SettingsKeys::LocalDevice, value.runsOn.deviceId);
+    setJobRunsOn(m_settings, SettingsKeys::LocalDictationRunsOn, value.dictationRunsOn);
     m_settings.setValue(SettingsKeys::LocalIdleUnloadMinutes, std::max(0, value.idleUnloadMinutes));
     m_settings.remove(SettingsKeys::LocalSpeedTest);
     m_settings.beginGroup(SettingsKeys::LocalSpeedTest);
@@ -413,17 +416,39 @@ void SettingsCodecs::setHistorySettings(const HistorySettings &history)
     m_settings.setValue(SettingsKeys::HistoryAudioDays, history.audioDays);
 }
 
+static std::optional<ServiceChoice> meetingChoice(const QSettings &settings, const QString &key)
+{
+    const QJsonObject saved = QJsonDocument::fromJson(settings.value(key, QByteArray()).toByteArray()).object();
+    const QString service = saved.value(QStringLiteral("service")).toString();
+    return isChainProviderId(ProviderRole::Speech, service)
+        ? std::optional(ServiceChoice{service, saved.value(QStringLiteral("model")).toString()})
+        : std::nullopt;
+}
+
+static void setMeetingChoice(QSettings &settings, const QString &key, const std::optional<ServiceChoice> &choice)
+{
+    if (!choice) {
+        settings.remove(key);
+        return;
+    }
+    settings.setValue(key, QJsonDocument(QJsonObject{{QStringLiteral("service"), choice->service},
+                                                     {QStringLiteral("model"), choice->model}})
+                               .toJson(QJsonDocument::Compact));
+}
+
 RecordingSettings SettingsCodecs::recordingSettings() const
 {
     const RecordingSettings defaults;
     RecordingSettings recording;
     recording.systemAudio = m_settings.value(SettingsKeys::RecordingSources, QStringLiteral("both")).toString() != QStringLiteral("mic");
-    const QJsonObject first = QJsonDocument::fromJson(m_settings.value(SettingsKeys::RecordingFirst, QByteArray()).toByteArray()).object();
-    const QString service = first.value(QStringLiteral("service")).toString();
-    if (isChainProviderId(ProviderRole::Speech, service)) {
-        recording.first = ServiceChoice{service, first.value(QStringLiteral("model")).toString()};
-    }
+    recording.first = meetingChoice(m_settings, SettingsKeys::RecordingFirst);
+    recording.second = meetingChoice(m_settings, SettingsKeys::RecordingSecond);
+    recording.firstRunsOn = jobRunsOn(m_settings, SettingsKeys::RecordingFirstRunsOn);
+    recording.secondRunsOn = jobRunsOn(m_settings, SettingsKeys::RecordingSecondRunsOn);
+    recording.speakersRunsOn = jobRunsOn(m_settings, SettingsKeys::RecordingSpeakersRunsOn);
+    recording.secondPass = m_settings.value(SettingsKeys::RecordingSecondPass, defaults.secondPass).toBool();
     recording.writingProfile = m_settings.value(SettingsKeys::RecordingWritingProfile, QString()).toString();
+    recording.cleanUp = m_settings.value(SettingsKeys::RecordingCleanUp, defaults.cleanUp).toBool();
     recording.folder = m_settings.value(SettingsKeys::RecordingFolder, QString()).toString();
     recording.format = m_settings.value(SettingsKeys::RecordingFormat, QString()).toString() == QStringLiteral("txt")
         ? RecordingFormat::PlainText
@@ -431,27 +456,44 @@ RecordingSettings SettingsCodecs::recordingSettings() const
     recording.keepAudio = m_settings.value(SettingsKeys::RecordingKeepAudio, defaults.keepAudio).toBool();
     recording.autoStopMinutes = qMax(0, m_settings.value(SettingsKeys::RecordingAutoStopMinutes, defaults.autoStopMinutes).toInt());
     recording.showPill = m_settings.value(SettingsKeys::RecordingShowPill, defaults.showPill).toBool();
+    recording.rememberVoices = m_settings.value(SettingsKeys::RecordingRememberVoices, defaults.rememberVoices).toBool();
+    recording.detectCalls = m_settings.value(SettingsKeys::RecordingDetectCalls, defaults.detectCalls).toBool();
+    const QJsonObject choices =
+        QJsonDocument::fromJson(m_settings.value(SettingsKeys::RecordingCallApps, QByteArray()).toByteArray()).object();
+    for (auto it = choices.begin(); it != choices.end(); ++it) {
+        if (const std::optional<CallAppChoice> choice = callAppChoiceFromName(it.value().toString())) {
+            recording.callApps.insert(it.key(), *choice);
+        }
+    }
+    recording.callEnd = callEndChoiceFromName(m_settings.value(SettingsKeys::RecordingCallEnd, QString()).toString());
     return recording;
 }
 
 void SettingsCodecs::setRecordingSettings(const RecordingSettings &recording)
 {
     m_settings.setValue(SettingsKeys::RecordingSources, recording.systemAudio ? QStringLiteral("both") : QStringLiteral("mic"));
-    if (recording.first) {
-        m_settings.setValue(SettingsKeys::RecordingFirst,
-                            QJsonDocument(QJsonObject{{QStringLiteral("service"), recording.first->service},
-                                                      {QStringLiteral("model"), recording.first->model}})
-                                .toJson(QJsonDocument::Compact));
-    } else {
-        m_settings.remove(SettingsKeys::RecordingFirst);
-    }
+    setMeetingChoice(m_settings, SettingsKeys::RecordingFirst, recording.first);
+    setMeetingChoice(m_settings, SettingsKeys::RecordingSecond, recording.second);
+    m_settings.setValue(SettingsKeys::RecordingSecondPass, recording.secondPass);
+    setJobRunsOn(m_settings, SettingsKeys::RecordingFirstRunsOn, recording.firstRunsOn);
+    setJobRunsOn(m_settings, SettingsKeys::RecordingSecondRunsOn, recording.secondRunsOn);
+    setJobRunsOn(m_settings, SettingsKeys::RecordingSpeakersRunsOn, recording.speakersRunsOn);
     m_settings.setValue(SettingsKeys::RecordingWritingProfile, recording.writingProfile);
+    m_settings.setValue(SettingsKeys::RecordingCleanUp, recording.cleanUp);
     m_settings.setValue(SettingsKeys::RecordingFolder, recording.folder);
     m_settings.setValue(SettingsKeys::RecordingFormat,
                         recording.format == RecordingFormat::PlainText ? QStringLiteral("txt") : QStringLiteral("md"));
     m_settings.setValue(SettingsKeys::RecordingKeepAudio, recording.keepAudio);
     m_settings.setValue(SettingsKeys::RecordingAutoStopMinutes, recording.autoStopMinutes);
     m_settings.setValue(SettingsKeys::RecordingShowPill, recording.showPill);
+    m_settings.setValue(SettingsKeys::RecordingRememberVoices, recording.rememberVoices);
+    m_settings.setValue(SettingsKeys::RecordingDetectCalls, recording.detectCalls);
+    QJsonObject choices;
+    for (auto it = recording.callApps.cbegin(); it != recording.callApps.cend(); ++it) {
+        choices.insert(it.key(), callAppChoiceName(it.value()));
+    }
+    m_settings.setValue(SettingsKeys::RecordingCallApps, QJsonDocument(choices).toJson(QJsonDocument::Compact));
+    m_settings.setValue(SettingsKeys::RecordingCallEnd, callEndChoiceName(recording.callEnd));
 }
 
 static QString offeredChoice(const QString &value, const QStringList &builtIn, const QString &fallback)

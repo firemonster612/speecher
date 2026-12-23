@@ -34,7 +34,7 @@ struct CliOption {
 using CliOptions = QMap<QString, CliOption>;
 
 struct CliCommand {
-    // "record start" for a subcommand, empty for speecher with no command.
+    // "meetings start" for a subcommand, empty for speecher with no command.
     QString name;
     QStringList options{};
     // Its plain arguments, as a completion offers them.

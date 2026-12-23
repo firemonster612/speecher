@@ -72,8 +72,11 @@ public:
     bool finishRecording(qint64 id, const QDateTime &finishedAt, qint64 audioMs, const RecordingEnd &end,
                          const QString &audioPath);
     // Finishes the Recordings a crash left running, Interrupted, at their
-    // file's last change, or their start where the file is gone.
+    // file's last change, or their start where the file is gone, with the
+    // audio they have. The newest asks whether it goes on, and does with
+    // reopenRecording.
     void finishUnfinishedRecordings();
+    bool reopenRecording(qint64 id);
     // Takes a finished Recording's lines, text and word count from its file
     // again once the file changed since, as an edit in Open file changes it,
     // so the reader, export and search say what the file says. False when
@@ -87,6 +90,24 @@ public:
     // Sets a dictation's, edit's or file's Refined Transcript, keeping its raw
     // one, as Refine again's Keep this does. False for an entry without text.
     bool setText(qint64 id, const QString &text);
+    // Names a Recording, running or finished; its files keep the name they
+    // started with. False for any other entry.
+    bool setTitle(qint64 id, const QString &title);
+
+    // Gives a Recording's lines by from to to, who may have lines already: the
+    // two are then one. A finished one's file follows, unless it was changed
+    // into something other than lines. False when the file refused it.
+    // only: that line alone.
+    bool renameSpeaker(qint64 id, const QString &from, const QString &to, const std::optional<HistoryLine> &only = {});
+    // Where a finished Recording's second pass is. One that ends, None, takes
+    // audio kept only for it along; an edit to the file ends it.
+    bool setSecondPass(qint64 id, const HistorySecondPass &pass);
+    // The Recordings whose second pass waits, the oldest first.
+    QList<qint64> waitingSecondPasses() const;
+    // Gives a finished Recording other lines, here and in its file, unless the
+    // person edited the file. Failed: the file or History refused them.
+    enum class Replaced { Done, Edited, Failed };
+    Replaced replaceRecording(qint64 id, const QList<HistoryLine> &lines);
 
     // Deletes an entry and its lines at once, leaving its files, for a
     // Recording, whose transcript and audio the person chooses to keep or not.
@@ -120,6 +141,8 @@ public:
     const QList<DictationRecord> &records() const;
 
 signals:
+    // Entry id is gone, and a later one may get its number.
+    void removed(qint64 id);
     // Something a question would answer differently.
     void changed();
 
@@ -139,6 +162,8 @@ private:
     // Sets a Recording's lines to lines, and its text and word count to
     // theirs. Inside the caller's transaction; false when a write failed.
     bool replaceLines(qint64 id, const QList<HistoryLine> &lines);
+    // Keeps its file's last change as in step with the lines.
+    bool keepFileTime(qint64 id, const QVariant &time);
     // addAll, and with a source importAll's mark.
     bool addAllMarking(const QList<HistoryEntry> &entries, const QString &source);
 

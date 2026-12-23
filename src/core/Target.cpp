@@ -58,7 +58,7 @@ AppCategory appCategoryFromName(const QString &name)
 bool isBuiltInWritingProfile(const QString &id)
 {
     return id == WritingProfile::Work || id == WritingProfile::Email || id == WritingProfile::Personal
-        || id == WritingProfile::AiCoding || id == WritingProfile::Other;
+        || id == WritingProfile::AiCoding || id == WritingProfile::Meeting || id == WritingProfile::Other;
 }
 
 QString writingProfileFromName(const QString &name)
@@ -79,6 +79,7 @@ QString writingProfileLabel(const QString &id, const QList<WritingProfileSetting
     if (id == WritingProfile::Email) return QStringLiteral("Email");
     if (id == WritingProfile::Personal) return QStringLiteral("Personal");
     if (id == WritingProfile::AiCoding) return QStringLiteral("AI coding");
+    if (id == WritingProfile::Meeting) return QStringLiteral("Meeting");
     if (id == WritingProfile::Other) return QStringLiteral("Other");
     for (const WritingProfileSettings &profile : profiles) {
         if (profile.profile == id) {
@@ -107,6 +108,8 @@ QList<WritingProfileSettings> defaultWritingProfileSettings()
         {WritingProfile::Email, {}, QStringLiteral("none")},
         {WritingProfile::Personal, {}, QStringLiteral("none")},
         {WritingProfile::AiCoding, {}, QStringLiteral("none")},
+        // Its own, as the level the others follow is about dictation.
+        {WritingProfile::Meeting, kDefaultCleanupLevel, QStringLiteral("none")},
         {WritingProfile::Other, {}, QStringLiteral("none")},
     };
 }

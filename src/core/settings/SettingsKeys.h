@@ -60,6 +60,7 @@ inline const QString LocalModelChosen = QStringLiteral("local/modelChosen");
 inline const QString LocalPendingDownloads = QStringLiteral("local/pendingDownloads");
 inline const QString LocalModel = QStringLiteral("local/model");
 inline const QString LocalBackend = QStringLiteral("local/backend");
+inline const QString LocalDictationRunsOn = QStringLiteral("local/dictationRunsOn");
 inline const QString LocalDevice = QStringLiteral("local/device");
 inline const QString LocalIdleUnloadMinutes = QStringLiteral("local/idleUnloadMinutes");
 // A group: one key per localSpeedTestKey, holding the measured seconds for the clip.
@@ -148,6 +149,7 @@ inline const QString SpeechEndpointApiKey = QStringLiteral("endpoint/speech/apiK
 inline const QString RefinementEndpointApiKey = QStringLiteral("endpoint/refinement/apiKey");
 // Every cloud speech service's key, as one JSON object by service id.
 inline const QString CloudSpeechKeys = QStringLiteral("cloud/speech/apiKeys");
+inline const QString VoicesKey = QStringLiteral("recording/voicesKey");
 // The keyring entries SecretStore has written besides the OpenAI key.
 inline const QString SecretsInKeyring = QStringLiteral("secrets/inKeyring");
 inline const QString SpeechEndpointBaseUrl = QStringLiteral("endpoint/speech/baseUrl");
@@ -192,19 +194,32 @@ inline const QString UpdatesDismissedVersion = QStringLiteral("updates/dismissed
 inline const QString UpdatesLastRunVersion = QStringLiteral("updates/lastRunVersion");
 inline const QString UpdatesLastRunBuildNumber = QStringLiteral("updates/lastRunBuildNumber");
 inline const QString UpdatesPendingWhatsNewVersion = QStringLiteral("updates/pendingWhatsNewVersion");
-inline const QString RecordingConsentNoticeShown = QStringLiteral("recording/consentNoticeShown");
 // RecordingSettings: sources ("both" or "mic"), the first speech service as
-// JSON { service, model }, the Writing Profile's id (empty: Other apps'), the
+// JSON { service, model }, the same for the pass after the call, whether there
+// is one, the Writing Profile's id (empty: Meeting), the
 // folder (empty: the default), format ("md" or "txt"), whether the audio is
-// kept, minutes of silence before it stops (0: never) and the popup's pill.
+// kept, minutes of silence before it stops (0: never), the popup's pill,
+// whether voices are remembered, whether calls are noticed, each call app's choice as JSON { app: "ask",
+// "record" or "ignore" } (left out: "ask"), and what a call's end does to its
+// recording ("stop", "ask" or "keep").
 inline const QString RecordingSources = QStringLiteral("recording/sources");
 inline const QString RecordingFirst = QStringLiteral("recording/first");
+inline const QString RecordingSecond = QStringLiteral("recording/second");
+inline const QString RecordingFirstRunsOn = QStringLiteral("recording/firstRunsOn");
+inline const QString RecordingSecondRunsOn = QStringLiteral("recording/secondRunsOn");
+inline const QString RecordingSpeakersRunsOn = QStringLiteral("recording/speakersRunsOn");
+inline const QString RecordingSecondPass = QStringLiteral("recording/secondPass");
 inline const QString RecordingWritingProfile = QStringLiteral("recording/writingProfile");
+inline const QString RecordingCleanUp = QStringLiteral("recording/cleanUp");
 inline const QString RecordingFolder = QStringLiteral("recording/folder");
 inline const QString RecordingFormat = QStringLiteral("recording/format");
 inline const QString RecordingKeepAudio = QStringLiteral("recording/keepAudio");
 inline const QString RecordingAutoStopMinutes = QStringLiteral("recording/autoStopMinutes");
 inline const QString RecordingShowPill = QStringLiteral("recording/showPill");
+inline const QString RecordingRememberVoices = QStringLiteral("recording/rememberVoices");
+inline const QString RecordingDetectCalls = QStringLiteral("recording/detectCalls");
+inline const QString RecordingCallApps = QStringLiteral("recording/callApps");
+inline const QString RecordingCallEnd = QStringLiteral("recording/callEnd");
 inline const QString IdentityMigrationVersion = QStringLiteral("migration/identityVersion");
 inline const QString RefinementModelMigrationVersion = QStringLiteral("migration/refinementModelVersion");
 inline const QString DeliveryStepsMigrationVersion = QStringLiteral("migration/deliveryStepsVersion");

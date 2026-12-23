@@ -6,6 +6,7 @@ set(SPEECHER_APP_SOURCES
   src/app/NetworkReachability.cpp
   src/app/GlobalShortcuts.cpp
   src/app/HistoryKeeper.cpp
+  src/app/SecondPasses.cpp
   src/app/PasteAgain.cpp
   src/app/RefineAgain.cpp
   src/app/FocusedFrames.cpp
@@ -23,6 +24,9 @@ set(SPEECHER_APP_SOURCES
   src/app/IpcCommandHandler.cpp
   src/app/IpcMessages.cpp
   src/app/LogFile.cpp
+  src/app/MeetingCalls.cpp
+  src/app/MeetingCleanup.cpp
+  src/app/MeetingVoices.cpp
   src/app/ManifestUpdater.cpp
   src/app/MicrophoneTest.cpp
   src/app/PlatformSelection.cpp
@@ -34,12 +38,22 @@ set(SPEECHER_APP_SOURCES
   src/app/SingleInstanceIpc.cpp
   src/app/SpeecherRemoval.cpp
   src/app/VirtualKeyboardSetup.cpp
+  src/app/VoiceStore.cpp
   src/app/WhatsNewTracker.cpp
+  src/recording/CallDetector.cpp
   src/recording/RecordingAudio.cpp
   src/recording/RecordingPresentation.cpp
   src/recording/RecordingSession.cpp
   src/recording/RecordingStatus.cpp
   src/recording/RecordingStream.cpp
+  src/recording/RecordingTranscript.cpp
+  src/recording/SecondPass.cpp
+  src/recording/SpeechLevel.cpp
+  src/recording/StereoFile.cpp
+  src/recording/SpeakerAudio.cpp
+  src/recording/SpeakerVoices.cpp
+  src/recording/VoiceCheckedTracker.cpp
+  src/recording/VoicesInFile.cpp
   src/transcribe/FileTranscriptionSession.cpp
   src/transcribe/Subtitles.cpp
   src/transcribe/TranscribePresentation.cpp

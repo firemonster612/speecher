@@ -2,13 +2,18 @@
 
 #include "dictation/DictationPorts.h"
 #include "providers/ProviderRegistry.h"
+#include "providers/SpeakerTracker.h"
 #include "providers/SpeechTranscriber.h"
 #include "providers/TranscriptRefiner.h"
 #include <QPointer>
 #include <QThread>
+#include <QTimer>
 #include <QtEndian>
+#include <QtMath>
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -335,6 +340,43 @@ public:
     bool autoComplete = true;
     int captureCalls = 0;
     int cancelCalls = 0;
+};
+
+// Says what the test has it say of the audio it is sent.
+class FakeSpeakerTracker final : public SpeakerTracker {
+public:
+    using SpeakerTracker::SpeakerTracker;
+
+    void sendAudio(const QByteArray &pcm) override { heardMs += pcm.size() / 32; }
+    void finishInput() override
+    {
+        emit turnsChanged(turns, heardMs);
+        emit finished();
+    }
+    void settle(const QList<SpeakerTurn> &spoken)
+    {
+        turns = spoken;
+        emit turnsChanged(turns, heardMs);
+    }
+
+    QList<SpeakerTurn> turns;
+    qint64 heardMs = 0;
+};
+
+// Hears a voice by how loud it is: two are 1 degree apart for each 100 their
+// loudest samples are, so 60 degrees, or 6000, is a likeness of 0.5.
+class FakeVoicePrinter final : public VoicePrinter {
+public:
+    using VoicePrinter::VoicePrinter;
+
+    void print(const QByteArray &pcm, std::function<void(const std::optional<VoicePrint> &)> done) override
+    {
+        const auto *samples = reinterpret_cast<const qint16 *>(pcm.constData());
+        const double angle = qDegreesToRadians(*std::max_element(samples, samples + pcm.size() / 2) / 100.0);
+        QTimer::singleShot(0, this, [done, angle] {
+            done(VoicePrint{QStringLiteral("fake"), {float(std::cos(angle)), float(std::sin(angle))}});
+        });
+    }
 };
 
 class FakeSpeechTranscriber final : public SpeechTranscriber {

@@ -17,9 +17,17 @@
 namespace speecher {
 
 CodexDictationClient::CodexDictationClient(QObject *parent, [[maybe_unused]] int closeTimeoutMs,
-                                           [[maybe_unused]] int keepAliveMs)
+                                           [[maybe_unused]] int keepAliveMs, int unansweredMs)
     : QObject(parent)
 {
+    m_unansweredTimer.setSingleShot(true);
+    m_unansweredTimer.setInterval(unansweredMs);
+    connect(&m_unansweredTimer, &QTimer::timeout, this, [this] {
+        while (!m_heldFinals.contains(m_openUtterances.first())) {
+            m_openUtterances.removeFirst();
+        }
+        releaseFinals(false);
+    });
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
     // Audio sent faster than real time (a file) is still being transcribed
     // when the client asks to close, and the text keeps coming for seconds.
@@ -96,6 +104,7 @@ void CodexDictationClient::start([[maybe_unused]] const QUrl &url,
     m_finalUtteranceIds.clear();
     m_openUtterances.clear();
     m_heldFinals.clear();
+    m_unansweredTimer.stop();
     m_state = State::Connecting;
     m_closeTimer.stop();
     m_keepAliveTimer.stop();
@@ -242,10 +251,16 @@ void CodexDictationClient::releaseFinals(bool all)
             emit finalTranscript(text);
         }
     }
+    if (m_heldFinals.isEmpty()) {
+        m_unansweredTimer.stop();
+    } else if (!m_unansweredTimer.isActive()) {
+        m_unansweredTimer.start();
+    }
 }
 
 void CodexDictationClient::cancel()
 {
+    m_unansweredTimer.stop();
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
     m_state = State::Ended;
     m_connectionTimer.stop();
@@ -312,6 +327,9 @@ void CodexDictationClient::handleTextMessage([[maybe_unused]] const QString &mes
         // words come after its final.
         if (m_openUtterances.indexOf(utteranceId) > 0) {
             return;
+        }
+        if (m_unansweredTimer.isActive()) {
+            m_unansweredTimer.start();
         }
         const QString text = event.value(QStringLiteral("text")).toString().trimmed();
         if (!text.isEmpty()) {

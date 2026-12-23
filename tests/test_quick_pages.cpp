@@ -5,6 +5,7 @@
 // toasts, setup's draft and the popup's voice.
 #include "common/service_order_rows.h"
 #include "common/test_doubles.h"
+#include "common/test_quick_steps.h"
 #include "common/test_quick_windows.h"
 #include "common/test_suites.h"
 #include "common/apps_fixtures.h"
@@ -65,110 +66,11 @@ using speecher::test::findItem;
 using speecher::test::drawFrames;
 using speecher::test::letSettle;
 using speecher::test::openWindow;
+using speecher::test::captureDir;
+using speecher::test::runSteps;
+using speecher::test::themeIsDark;
 
 namespace {
-
-// Whether the Theme that window draws with is dark.
-bool themeIsDark(QQuickWindow *window)
-{
-    QObject *theme = qmlEngine(window)->singletonInstance<QObject *>(QStringLiteral("Speecher.Theme"), QStringLiteral("Theme"));
-    return theme && theme->property("dark").toBool();
-}
-
-// Where UX review screenshots go, or empty for none.
-QString captureDir()
-{
-    return qEnvironmentVariable("SPEECHER_UI_CAPTURE_DIR");
-}
-
-// Saves window as <theme>-NN-<step>.png in captureDir(), first making it
-// tall enough that its page shows whole. With the Settings dialog open, its
-// page is the one captured, as the window shows it: the dialog doesn't grow
-// past its size, so its page scrolls instead. A step can set the window's
-// "captureWidth" property for its own capture, and "captureHeight" for a
-// window at least that tall; the next one is 1100 by 820.
-void capture(QQuickWindow *window, int index, const QString &step)
-{
-    const QVariant asked = window->property("captureWidth");
-    const int width = asked.isValid() ? asked.toInt() : 1100;
-    const QVariant askedHeight = window->property("captureHeight");
-    const int height = askedHeight.isValid() ? askedHeight.toInt() : 820;
-    window->setProperty("captureWidth", QVariant());
-    window->setProperty("captureHeight", QVariant());
-    // Searched from the last child first, so the dialog's page, over Main's,
-    // is found before it.
-    QQuickItem *scroll = nullptr;
-    QList<QQuickItem *> items{window->contentItem()};
-    while (!items.isEmpty() && !scroll) {
-        QQuickItem *item = items.takeLast();
-        items += item->childItems();
-        if (item->objectName() == QLatin1String("pageScroll") && item->isVisible()) {
-            scroll = item;
-        }
-    }
-    QVERIFY(scroll);
-    bool inDialog = false;
-    for (QQuickItem *item = scroll; item; item = item->parentItem()) {
-        inDialog = inDialog || item->objectName() == QLatin1String("settingsDialog");
-    }
-    const auto overflow = [scroll, inDialog] {
-        return inDialog ? 0 : scroll->property("contentHeight").toReal() - scroll->height();
-    };
-    // Waits until the window and the page hold their heights: a window
-    // manager can apply a resize late, and a page can grow a little as it
-    // lays out at the new height, easing there (Grow).
-    const auto settle = [&overflow] {
-        letSettle();
-        for (int wait = 0; wait < 20; ++wait) {
-            const qreal before = overflow();
-            QTest::qWait(50);
-            if (overflow() == before) {
-                return;
-            }
-        }
-    };
-    for (int fit = 0; fit < 5 && (fit == 0 || overflow() > 0); ++fit) {
-        window->resize(width, inDialog ? height : std::max(height, int(std::ceil(window->height() + overflow()))));
-        settle();
-    }
-    // Under a pixel is the window's whole-pixel height rounding a
-    // fractional page height.
-    QVERIFY2(overflow() < 1, qPrintable(QStringLiteral("%1 is cut off by %2 px").arg(step).arg(overflow())));
-    const QString slug = step.toLower().replace(QRegularExpression(QStringLiteral("[^a-z0-9]+")), QStringLiteral("-"));
-    const QString file = QStringLiteral("%1-%2-%3.png").arg(QLatin1String(QTest::currentDataTag())).arg(index, 2, 10, QLatin1Char('0')).arg(slug);
-    QVERIFY(QDir().mkpath(captureDir()));
-    QVERIFY(window->grabWindow().save(QDir(captureDir()).filePath(file)));
-}
-
-// Runs each step and draws it, so a warning a step causes fails the test
-// there; the log names the step. A step that fails stops the rest, which may
-// rely on what it found. With captureDir() set, lets the window settle and
-// saves it after each step; without, settles once at the end, for a warning
-// from something still loading.
-void runSteps(const QList<std::pair<QString, std::function<void()>>> &steps, QQuickWindow *window = nullptr)
-{
-    const bool capturing = window && !captureDir().isEmpty();
-    for (int i = 0; i < steps.size(); ++i) {
-        const auto &[name, step] = steps.at(i);
-        qInfo().noquote() << "step:" << name;
-        step();
-        if (QTest::currentTestFailed()) {
-            return;
-        }
-        if (!capturing) {
-            drawFrames();
-            continue;
-        }
-        letSettle();
-        capture(window, i, name);
-        if (QTest::currentTestFailed()) {
-            return;
-        }
-    }
-    if (!capturing) {
-        letSettle();
-    }
-}
 
 // The search palette's results for query: { id, trail } of each.
 QList<std::pair<QString, QString>> searchResults(QObject *search, const QString &query)
@@ -301,7 +203,7 @@ void placeQuickCleanupDownload(const ApplicationController &controller)
 #endif
 
 // This platform, but a Recording's microphone and system audio are fakes
-// the test drives, so the Recordings page and the pill can be seen in each
+// the test drives, so the Meetings page and the pill can be seen in each
 // state of a real recording. With shortcuts set, its desktop gives global
 // shortcuts or none, as FakeShortcutBinder does.
 class RecordingPlatform final : public PlatformComposition {
@@ -388,7 +290,7 @@ private slots:
     void everyPageAndSearchLoads()
     {
         QFETCH(QString, theme);
-        // History, Recordings and Home show real entries: dictations, a
+        // History, Meetings and Home show real entries: dictations, a
         // file and a recording that missed some of the call, in a History
         // in memory, on a pinned today.
         qputenv("SPEECHER_HISTORY_SEED", QFINDTESTDATA("data/history/seed.json").toUtf8());
@@ -492,8 +394,8 @@ private slots:
                                         std::pair{QStringLiteral("appsPasteDifferently"), QStringLiteral("pasting")},
                                         std::pair{QStringLiteral("speechEndpointUrl"), QStringLiteral("models")},
                                         std::pair{QStringLiteral("pressPasteKeys"), QStringLiteral("pasting")},
-                                        std::pair{QStringLiteral("recordingFolder"), QStringLiteral("recordings")},
-                                        std::pair{QStringLiteral("recordingAutoStop"), QStringLiteral("recordings")},
+                                        std::pair{QStringLiteral("recordingFolder"), QStringLiteral("meetings")},
+                                        std::pair{QStringLiteral("recordingAutoStop"), QStringLiteral("meetings")},
                                         std::pair{QStringLiteral("historyKeeps"), QStringLiteral("privacy")}}) {
             steps.append({QStringLiteral("row ") + row, [navigation, row, page] {
                               navigation->goToRow(page, row);
@@ -535,13 +437,13 @@ private slots:
                           // commands are on the page, not in its fold.
                           QVERIFY(searchResults(search, QStringLiteral("keybinding"))
                                       .contains(std::pair{QStringLiteral("startCommand"), QStringLiteral("Settings › Shortcuts")}));
-                          // Recordings is a page of its own, and its settings
+                          // Meetings is a page of its own, and its settings
                           // are found by what they do.
-                          QVERIFY(searchResults(search, QStringLiteral("recordings"))
-                                      .contains(std::pair{QStringLiteral("recordings"), QString()}));
+                          QVERIFY(searchResults(search, QStringLiteral("meetings"))
+                                      .contains(std::pair{QStringLiteral("meetings"), QString()}));
                           QVERIFY(searchResults(search, QStringLiteral("silence"))
                                       .contains(std::pair{QStringLiteral("recordingAutoStop"),
-                                                          QStringLiteral("Recordings, Recording settings")}));
+                                                          QStringLiteral("Meetings, While it records")}));
                           // Privacy & data is in Settings, and holds what
                           // Speecher keeps.
                           QVERIFY(searchResults(search, QStringLiteral("privacy"))
@@ -595,7 +497,9 @@ private slots:
         steps.append({QStringLiteral("history with a recording open"), [navigation, main, &newest] {
                           navigation->goToRow(QStringLiteral("history"), QStringLiteral("recording:%1").arg(newest(HistoryKind::Recording)));
                           QQuickItem *ending = nullptr;
-                          QTRY_VERIFY((ending = findItem(main->contentItem(), QStringLiteral("recordingEnding"))));
+                          // Meetings has a reader of its own.
+                          QTRY_VERIFY((ending = findItem(findItem(main->contentItem(), QStringLiteral("entryReader")),
+                                                         QStringLiteral("recordingEnding"))));
                           QTRY_VERIFY(ending->isVisible());
                       }});
         auto *system = engine->singletonInstance<QuickSystem *>(QStringLiteral("Speecher.Backend"), QStringLiteral("System"));
@@ -861,17 +765,17 @@ private slots:
         auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"), QStringLiteral("Navigation"));
         QVERIFY(navigation);
         QQuickItem *home = navEntry(main, QStringLiteral("home"));
-        QQuickItem *recordings = navEntry(main, QStringLiteral("recordings"));
+        QQuickItem *meetings = navEntry(main, QStringLiteral("meetings"));
         QQuickItem *writing = navEntry(main, QStringLiteral("writing"));
-        QVERIFY(home && recordings && writing);
+        QVERIFY(home && meetings && writing);
 
-        recordings->forceActiveFocus(Qt::TabFocusReason);
+        meetings->forceActiveFocus(Qt::TabFocusReason);
         QTest::keyClick(main, Qt::Key_Down);
         QVERIFY(writing->hasActiveFocus());
         QTest::keyClick(main, Qt::Key_Up);
-        QVERIFY(recordings->hasActiveFocus());
+        QVERIFY(meetings->hasActiveFocus());
         QTest::keyClick(main, Qt::Key_Return);
-        QCOMPARE(navigation->current(), QStringLiteral("recordings"));
+        QCOMPARE(navigation->current(), QStringLiteral("meetings"));
         home->forceActiveFocus(Qt::TabFocusReason);
         QTest::keyClick(main, Qt::Key_Up);
         QVERIFY(home->hasActiveFocus());

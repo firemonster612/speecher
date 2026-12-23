@@ -8,6 +8,7 @@
 #include "core/OutputFormat.h"
 #include "core/ProviderChain.h"
 #include "core/ProviderTable.h"
+#include "core/settings/SpokenLanguages.h"
 #include "dictation/DictationPlan.h"
 #include "dictation/TranscriptPipeline.h"
 
@@ -518,53 +519,66 @@ private slots:
         QCOMPARE(plan.settings.speech.services.main(), QStringLiteral("local"));
     }
 
-    // A Recording walks the speech Service Order's services that stream final
-    // text, Local Models passed over, led by its own first service where that
-    // streams; each keeps its model and language. Nothing that streams is no
-    // order at all.
-    void planRecordingWalksWhatStreams_data()
+    // A meeting writes with a Local Model that takes the Spoken Language,
+    // whatever dictation uses, or with what was chosen for meetings and nothing
+    // in its place: a call never goes to a service nobody chose for calls.
+    void meetingsRunOnThisComputerUnlessChosen()
     {
-        QTest::addColumn<QStringList>("order");
-        QTest::addColumn<QString>("first");
-        QTest::addColumn<QStringList>("walked");
-        const QString claude = QStringLiteral("claude");
-        const QString codex = QStringLiteral("codex");
-        const QString local = QStringLiteral("local");
-        const QString endpoint = QStringLiteral("endpoint");
-        QTest::newRow("main streams") << QStringList{claude, local, codex} << QString()
-                                      << QStringList{claude, local, codex};
-        QTest::newRow("main is local") << QStringList{local, codex} << QString() << QStringList{local, codex};
-        QTest::newRow("none can") << QStringList{endpoint} << QString() << QStringList{};
-        QTest::newRow("passes over what can't") << QStringList{endpoint, local} << QString() << QStringList{local};
-        QTest::newRow("own first") << QStringList{claude, codex} << codex << QStringList{codex, claude};
-        QTest::newRow("own first outside the order") << QStringList{claude} << codex << QStringList{codex, claude};
-        QTest::newRow("own first can't stream") << QStringList{claude, codex} << endpoint << QStringList{claude, codex};
-        QTest::newRow("own first is local") << QStringList{claude, local} << local << QStringList{local, claude};
-    }
-
-    void planRecordingWalksWhatStreams()
-    {
-        QFETCH(QStringList, order);
-        QFETCH(QString, first);
-        QFETCH(QStringList, walked);
+        const StreamsFinalText anyService = [](const QString &, const SpeechSettings &) { return true; };
         AppSettings settings = savedSettings();
-        settings.speech.services.order = order;
-        settings.speech.services.choice(QStringLiteral("codex")).language = QStringLiteral("de");
-        if (!first.isEmpty()) {
-            settings.recording.first = ServiceChoice{first};
-        }
-        // The speech server here uploads each utterance whole.
-        const auto streams = [](const QString &service, const SpeechSettings &) {
-            return service != QStringLiteral("endpoint");
+        settings.speech.services.order = {QStringLiteral("claude"), QStringLiteral("codex")};
+        settings.speech.language = QStringLiteral("en");
+        AppSettings meeting = planRecording(settings, {}, anyService);
+        QCOMPARE(meeting.speech.services.order, QStringList{QStringLiteral("local")});
+        QCOMPARE(localModelId(meeting.speech), QStringLiteral("parakeet"));
+        QCOMPARE(secondPassChoice(settings), std::optional(ServiceChoice{QStringLiteral("local"), QStringLiteral("cohere-2")}));
+
+        settings.speech.language = QStringLiteral("de");
+        QCOMPARE(recordingChoice(settings).model, QStringLiteral("parakeet-v3"));
+        settings.speech.language = QStringLiteral("th");
+        QCOMPARE(recordingChoice(settings).model, QStringLiteral("whisper-turbo"));
+
+        // Automatic runs the same models, which detect among their own
+        // languages; one that can't detect at all listens for English.
+        settings.speech.language = QString::fromLatin1(kAutomaticSpokenLanguage);
+        const auto listensFor = [](const AppSettings &plan) {
+            return localModelId(plan.speech) + QLatin1Char(' ')
+                + (spokenLanguageProblem(plan.speech, {}).isEmpty() ? plan.speech.language : QStringLiteral("refused"));
         };
-        const AppSettings recording = planRecording(settings, {}, streams);
-        QCOMPARE(recording.speech.services.order, walked);
-        QCOMPARE(recording.speech.services.choice(QStringLiteral("codex")).language, QStringLiteral("de"));
+        QCOMPARE(listensFor(planRecording(settings, {}, anyService)), QStringLiteral("parakeet-v3 auto"));
+        QCOMPARE(listensFor(planSecondPass(settings, false)), QStringLiteral("cohere-2 auto"));
+        settings.recording.first = ServiceChoice{QStringLiteral("local"), QStringLiteral("parakeet")};
+        QCOMPARE(listensFor(planRecording(settings, {}, anyService)), QStringLiteral("parakeet en"));
+
+        // Each job runs where it was put, or where Local Models do.
+        const LocalRunsOn gpu{QStringLiteral("vulkan"), QStringLiteral("0000:01:00.0")};
+        const LocalRunsOn cpu{QStringLiteral("cpu")};
+        settings.speech.local.runsOn = gpu;
+        settings.recording.firstRunsOn = cpu;
+        QCOMPARE(planRecording(settings, {}, anyService).speech.local.runsOn, cpu);
+        QCOMPARE(planRecording(settings, {}, anyService).recording.speakersRunsOn, gpu);
+        QCOMPARE(planSecondPass(settings, false).speech.local.runsOn, gpu);
+        settings.recording.speakersRunsOn = cpu;
+        QCOMPARE(planSecondPass(settings, false).recording.speakersRunsOn, cpu);
+
+        // Each half is chosen on its own, and the second can be off.
+        settings.recording.first = ServiceChoice{QStringLiteral("codex")};
+        meeting = planRecording(settings, {}, anyService);
+        QCOMPARE(meeting.speech.services.order, QStringList{QStringLiteral("codex")});
+        QCOMPARE(secondPassChoice(settings)->service, QStringLiteral("local"));
+        settings.recording.second = ServiceChoice{QStringLiteral("deepgram"), QStringLiteral("nova-3")};
+        QCOMPARE(secondPassChoice(settings), settings.recording.second);
+        settings.recording.secondPass = false;
+        QCOMPARE(secondPassChoice(settings), std::nullopt);
+
+        // One that can't write while people talk leaves nothing to run.
+        QVERIFY(planRecording(settings, {}, [](const QString &, const SpeechSettings &) { return false; })
+                    .speech.services.order.isEmpty());
     }
 
     // Its own first service's model runs; the words are those that apply to
-    // Other apps' profile and no app, led by the recording's own.
-    void planRecordingTakesItsFirstModelAndOtherAppsWords()
+    // its profile and no app, led by the recording's own.
+    void planRecordingTakesItsFirstModelAndItsProfilesWords()
     {
         AppSettings settings = savedSettings();
         settings.speech.services.order = {QStringLiteral("endpoint")};
@@ -579,12 +593,13 @@ private slots:
         QCOMPARE(recording.speech.services.choice(QStringLiteral("endpoint")).model, QStringLiteral("gpt-realtime"));
         QCOMPARE(recording.speech.vocabulary, (QStringList{QStringLiteral("kwin"), QStringLiteral("Speecher")}));
 
-        // Other apps' chosen profile, not the built-in Other profile; and
-        // Recordings' own choice over both.
-        settings.apps.types.last().writingProfile = WritingProfile::Email;
+        // The profile chosen for meetings, and the Meeting one while none is,
+        // whatever Other apps use.
+        settings.recording.writingProfile = WritingProfile::Email;
         QCOMPARE(planRecording(settings, {}, streams).speech.vocabulary,
                  (QStringList{QStringLiteral("Regards"), QStringLiteral("Speecher")}));
-        settings.recording.writingProfile = WritingProfile::Work;
+        settings.recording.writingProfile.clear();
+        settings.apps.types.last().writingProfile = WritingProfile::Email;
         QCOMPARE(planRecording(settings, {}, streams).speech.vocabulary, QStringList{QStringLiteral("Speecher")});
     }
 };

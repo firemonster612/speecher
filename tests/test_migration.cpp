@@ -431,9 +431,11 @@ private slots:
         const auto controller = launch();
         const auto refinement = controller->settings()->dictationSnapshot().refinement;
         QCOMPARE(refinement.cleanupLevel, defaultLevel);
-        QCOMPARE(refinement.writingProfiles.size(), 5);
+        QCOMPARE(refinement.writingProfiles.size(), 6);
         for (const WritingProfileSettings &entry : refinement.writingProfiles) {
-            QCOMPARE(entry.cleanupStrength, profileLevel);
+            // Meetings came later, with a level of its own.
+            QCOMPARE(entry.cleanupStrength,
+                     entry.profile == WritingProfile::Meeting ? QStringLiteral("balanced") : profileLevel);
         }
         QCOMPARE(controller->settings()->raw().value(SettingsKeys::RefinementStyle).toString(), savedLevel);
     }

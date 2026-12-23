@@ -89,7 +89,7 @@ private slots:
     {
         ApplicationController controller(true);
         QuickLibrary library(&controller);
-        QCOMPARE(library.profiles().size(), 5);
+        QCOMPARE(library.profiles().size(), 6);
         QCOMPARE(library.profiles().first().toMap().value(QStringLiteral("name")).toString(), QStringLiteral("Work"));
 
         const QString id = library.newId(QStringLiteral("custom_profile"));
@@ -102,7 +102,7 @@ private slots:
         const QVariantMap shown = library.profiles().last().toMap();
         QCOMPARE(shown.value(QStringLiteral("id")).toString(), id);
         QVERIFY(!shown.value(QStringLiteral("builtIn")).toBool());
-        QCOMPARE(SettingsStore().dictationSnapshot().refinement.writingProfiles.size(), 6);
+        QCOMPARE(SettingsStore().dictationSnapshot().refinement.writingProfiles.size(), 7);
     }
 
     void profilesShowTheirStoredAndResolvedCleanupLevels()
@@ -213,7 +213,7 @@ private slots:
                  QStringLiteral("invalid"));
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^Library\\.remove\\(profiles\\)")));
         QCOMPARE(library.remove(QStringLiteral("profiles"), QStringLiteral("work")), -1);
-        QCOMPARE(SettingsStore().dictationSnapshot().refinement.writingProfiles.size(), 6);
+        QCOMPARE(SettingsStore().dictationSnapshot().refinement.writingProfiles.size(), 7);
         QCOMPARE(test::replacementEntries(SettingsStore().dictationSnapshot().vocabulary).size(), 2);
     }
 
@@ -251,7 +251,7 @@ private slots:
         QVariantMap refused = profileItem(library.newId(QStringLiteral("custom_profile")), QStringLiteral("Drafts"));
         refused.insert(rules, QVariantMap{{fillers, false}, {gone, true}});
         QCOMPARE(library.add(profiles, refused), QStringLiteral("missing"));
-        QCOMPARE(SettingsStore().dictationSnapshot().refinement.writingProfiles.size(), 6);
+        QCOMPARE(SettingsStore().dictationSnapshot().refinement.writingProfiles.size(), 7);
     }
 
     // Removing a profile leaves the Apps and Other apps that picked it
@@ -272,7 +272,7 @@ private slots:
         library.removeProfile(id);
         QCOMPARE(fallbackWritingProfile(SettingsStore().dictationSnapshot().apps), WritingProfile::Other);
         QCOMPARE(SettingsStore().dictationSnapshot().apps.apps.first().writingProfile, std::nullopt);
-        QCOMPARE(library.profiles().size(), 5);
+        QCOMPARE(library.profiles().size(), 6);
     }
 
     // Transcribe keeps a profile only while the Library offers it: deleting
@@ -480,7 +480,7 @@ private slots:
                           QUrl());
         const std::unique_ptr<QObject> probe(component.create());
         QVERIFY2(probe, qPrintable(component.errorString()));
-        QCOMPARE(probe->property("profiles").toInt(), 5);
+        QCOMPARE(probe->property("profiles").toInt(), 6);
         QCOMPARE(probe->property("summary").toString(), QStringLiteral("Medium cleanup"));
         // The page's own mistake still keeps the form from closing silently.
         QCOMPARE(probe->property("invalid").toString(), QStringLiteral("Speecher couldn't save this."));

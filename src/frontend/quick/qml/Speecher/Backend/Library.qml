@@ -58,7 +58,7 @@ LibraryLists {
     // Languages a profile's output language suggests.
     readonly property var outputLanguages: ["Spanish", "French", "German", "Portuguese", "Italian", "Japanese", "Chinese"]
     // A profile's icon: a built-in's own, a pen for one you added.
-    readonly property var _profileIcons: ({ work: "briefcase", email: "mail", personal: "message-circle", ai_coding: "bot", other: "shapes" })
+    readonly property var _profileIcons: ({ work: "briefcase", email: "mail", personal: "message-circle", ai_coding: "bot", meeting: "users", other: "shapes" })
     function profileIcon(id) { return _profileIcons[id] || "pen-line" }
     // base, or base and 2, 3 and on while a profile goes by that name.
     function _freeName(base) {
@@ -100,13 +100,15 @@ LibraryLists {
     function otherAppsProfile() { return (Apps.types.find(o => o.id === "general") || { profile: "" }).profile }
     // The Apps and App Types that write with a profile, for its "Used in":
     // App Types whose own profile it is (Other apps' profile always counts), then
-    // Apps that write with it now. Each lands on its row on Writing.
+    // Apps that write with it now, and meetings. Each lands on its row on
+    // Writing, meetings on Meeting settings.
     function profileUsers(id) {
         const types = Apps.types.filter(o => o.profile === id).map(o => ({
             id: "apptype:" + o.id, name: appType(o.id).label, icon: "", typeIcon: appType(o.id).icon }))
         const apps = Apps.entries.filter(e => e.effective.profile === id).map(e => ({
             id: "appentry:" + e.id, name: e.name, icon: e.icon, typeIcon: "" }))
-        return types.concat(apps)
+        const meetings = Recording.plan.profile === id ? [{ id: "recordingProfile", name: Schema.page("meetings").title, icon: "", typeIcon: "users" }] : []
+        return types.concat(apps, meetings)
     }
     // Rules -----------------------------------------------------------------
 

@@ -31,6 +31,8 @@ inline const QString Work = QStringLiteral("work");
 inline const QString Email = QStringLiteral("email");
 inline const QString Personal = QStringLiteral("personal");
 inline const QString AiCoding = QStringLiteral("ai_coding");
+// What a meeting's transcript is cleaned up with.
+inline const QString Meeting = QStringLiteral("meeting");
 inline const QString Other = QStringLiteral("other");
 } // namespace WritingProfile
 
@@ -183,6 +185,8 @@ struct RefinementContext {
     QStringList builtInRulesOn;
     // The text is a prompt for a coding agent: the codingAgent rule.
     bool codingAgent = false;
+    // The text is a meeting's lines, numbered, each under its speaker.
+    bool meeting = false;
     // The writing profile's output language; empty keeps the spoken one.
     QString outputLanguage;
     // What a vocabulary term means and when it applies, by term, for the

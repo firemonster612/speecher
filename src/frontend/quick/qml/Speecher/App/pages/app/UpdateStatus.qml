@@ -74,6 +74,7 @@ Item {
         stateId: "downloading"
         title: Words.updates.downloading(Updates.availableVersion)
         detail: root.t.downloadingDetail
+        actions: [ Button { objectName: "cancelUpdate"; text: Words.cancel; size: "small"; onClicked: Updates.cancelDownload() } ]
         Item {
             width: parent.width
             height: percent.implicitHeight

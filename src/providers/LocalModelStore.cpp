@@ -84,7 +84,7 @@ void LocalModelStore::Worker::start(const LocalModel &model, Installer installer
     download->serial = serial;
     download->file.setFileName(partPath(modelPath(model)));
     m_downloads[model.id] = std::move(owned);
-    if (!QDir().mkpath(m_directory)
+    if (!QDir().mkpath(QFileInfo(download->file).path())
         || !download->file.open(QIODevice::WriteOnly | QIODevice::Append)) {
         end(download, QStringLiteral("Speecher could not write to %1.").arg(m_directory));
         return;
@@ -112,6 +112,9 @@ void LocalModelStore::Worker::request(Download *download)
     }
     QNetworkRequest request(url);
     request.setTransferTimeout(transferTimeoutMs);
+    // Over HTTP/2, Qt 6.10 may send a request on a connection the server
+    // closed while it was idle, and neither the reply nor its timeout comes.
+    request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
     if (download->resumedFrom > 0) {
         request.setRawHeader("Range", "bytes=" + QByteArray::number(download->resumedFrom) + '-');
     }
@@ -290,12 +293,23 @@ QString LocalModelStore::directory() const
 
 QString LocalModelStore::modelPath(const LocalModel &model) const
 {
-    return QDir(m_directory).filePath(model.fileName);
+    const QString path = QDir(m_directory).filePath(model.fileName);
+    if (!model.earlierFile || QFileInfo(path).size() == model.sizeBytes) {
+        return path;
+    }
+    const QString earlier = QDir(m_directory).filePath(model.earlierFile->fileName);
+    return QFileInfo(earlier).size() == model.earlierFile->sizeBytes ? earlier : path;
 }
 
 bool LocalModelStore::isDownloaded(const LocalModel &model) const
 {
-    return QFileInfo(modelPath(model)).size() == model.sizeBytes;
+    return downloadedBytes(model) > 0;
+}
+
+qint64 LocalModelStore::downloadedBytes(const LocalModel &model) const
+{
+    const qint64 size = QFileInfo(modelPath(model)).size();
+    return size == model.sizeBytes || (model.earlierFile && size == model.earlierFile->sizeBytes) ? size : 0;
 }
 
 bool LocalModelStore::isDownloading(const QString &modelId) const
@@ -307,6 +321,10 @@ void LocalModelStore::download(const LocalModel &model, Installer installer)
 {
     if (m_downloads.contains(model.id)) {
         return;
+    }
+    // An earlier file that was still downloading is no use to this one.
+    if (model.earlierFile) {
+        QFile::remove(partPath(QDir(m_directory).filePath(model.earlierFile->fileName)));
     }
     const quint64 serial = ++m_lastSerial;
     m_downloads.insert(model.id, serial);
@@ -331,10 +349,19 @@ void LocalModelStore::cancel(const QString &modelId)
 bool LocalModelStore::remove(const LocalModel &model)
 {
     cancel(model.id);
-    const QString path = modelPath(model);
-    QFile::remove(partPath(path));
-    QFile::remove(path);
-    return !QFile::exists(partPath(path)) && !QFile::exists(path);
+    QStringList names{model.fileName};
+    if (model.earlierFile) {
+        names.append(model.earlierFile->fileName);
+    }
+    bool gone = true;
+    for (const QString &name : std::as_const(names)) {
+        const QString path = QDir(m_directory).filePath(name);
+        for (const QString &file : {partPath(path), path}) {
+            QFile::remove(file);
+            gone = gone && !QFile::exists(file);
+        }
+    }
+    return gone;
 }
 
 void LocalModelStore::reportProgress(const QString &modelId, quint64 serial, qint64 received, qint64 total)

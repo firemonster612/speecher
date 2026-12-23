@@ -29,6 +29,27 @@ QString recordingSystemAudioSpeaker()
     return QStringLiteral("them");
 }
 
+QString recordingRoomSpeaker()
+{
+    return QStringLiteral("room");
+}
+
+QString recordingSpeakerName(int speaker)
+{
+    return QStringLiteral("Speaker %1").arg(speaker);
+}
+
+QString recordingUnsureSpeaker()
+{
+    return QStringLiteral("Someone");
+}
+
+int recordingSpeakerNumber(const QString &name)
+{
+    const int number = name.section(QLatin1Char(' '), -1).toInt();
+    return number > 0 && name == recordingSpeakerName(number) ? number : 0;
+}
+
 QString recordingDictatingText()
 {
     return QStringLiteral("(dictating, not on the call)");
@@ -48,12 +69,6 @@ QString trayRecordingActionText(bool starting, bool recording, qint64 elapsedMs)
     return starting    ? QStringLiteral("Cancel recording")
          : recording ? QStringLiteral("Stop recording (%1)").arg(recordingElapsedText(elapsedMs))
                      : QStringLiteral("Start recording");
-}
-
-QString recordingConsentNotice()
-{
-    return QStringLiteral("Recording other people may require their consent, depending on where you and they "
-                          "are. Speecher shows this notice once.");
 }
 
 QString recordingStatusText(const RecordingStatus &status)
@@ -144,13 +159,12 @@ QString notRecordingText()
 
 QString alreadyRecordingText(const QString &path)
 {
-    return QStringLiteral("Already recording to %1. Stop it with speecher record stop first.").arg(path);
+    return QStringLiteral("Already recording to %1. Stop it with speecher meetings stop first.").arg(path);
 }
 
 QString recordingNoServiceText()
 {
-    return QStringLiteral("None of your speech services can record a call. Add ChatGPT, Claude, This computer "
-                          "or Your server to the speech order on Models.");
+    return QStringLiteral("The model chosen for meetings can't write while people talk. Choose another on Models.");
 }
 
 QString recordingCancelledText()

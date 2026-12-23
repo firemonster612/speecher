@@ -20,6 +20,12 @@ inline const QString listed =
 // Runs one statement on a named connection, logging why it failed.
 bool run(const QString &connection, const QString &statement);
 
+// text as a value, null when empty.
+inline QVariant nonEmpty(const QString &text)
+{
+    return text.isEmpty() ? QVariant(QMetaType(QMetaType::QString)) : QVariant(text);
+}
+
 // A WHERE clause and its values, built up a condition at a time, over the
 // entries alone or, for a search the index answers, joined to it.
 struct Where {

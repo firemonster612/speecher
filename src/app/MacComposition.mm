@@ -11,6 +11,8 @@
 #include "platform/mac/MacSessionKeyGrab.h"
 #include "platform/mac/MacGlobalShortcutBinder.h"
 #include "platform/mac/MacMediaController.h"
+#include "platform/mac/MacMicrophoneUsers.h"
+#include "platform/mac/MacNotifier.h"
 #include "platform/mac/MacSingleKeyShortcutBinder.h"
 #include "platform/mac/MacSystemAudioInput.h"
 #include "platform/mac/MacPopupPositioner.h"
@@ -226,6 +228,16 @@ void MacComposition::requestScreenRecording() const
 MediaController *MacComposition::createMediaController(QObject *parent) const
 {
     return new MacMediaController(parent);
+}
+
+MicrophoneUsers *MacComposition::createMicrophoneUsers(QObject *parent) const
+{
+    return new MacMicrophoneUsers(parent);
+}
+
+Notifier *MacComposition::createNotifier(QObject *parent) const
+{
+    return new MacNotifier(parent);
 }
 
 TargetProvider *MacComposition::createTargetProvider(QObject *parent) const

@@ -27,9 +27,12 @@ class FileTranscriptionSession;
 class Accounts;
 class TranscribeQueue;
 class AudioInput;
+class CallDetector;
 class GlobalShortcuts;
 class ShortcutGesture;
 class HistoryKeeper;
+class MeetingVoices;
+class SecondPasses;
 class HistoryStore;
 class PasteAgain;
 class SeenApps;
@@ -77,8 +80,8 @@ public:
     TranscribeQueue *transcribeQueue();
     // Why a batch cannot start now, or empty when it can.
     QString fileTranscriptionRefusal() const;
-    // A recording, started from the Recordings page, the tray, the Recording
-    // Shortcut or `speecher record`, runs beside dictation and file
+    // A recording, started from the Meetings page, the tray, the Recording
+    // Shortcut or `speecher meetings`, runs beside dictation and file
     // transcription with a microphone input of its own.
     bool isRecording() const;
     RecordingSession *recording() const;
@@ -93,9 +96,12 @@ public:
     // Stops the recording running, or cancels a start still waiting.
     void stopRecording();
     // The tray's and the Recording Shortcut's: stops the recording running,
-    // or starts one with the saved settings and no name. The first recording
-    // ever asks for recordingConsentNeeded instead.
+    // or starts one with the saved settings and no name.
     void toggleRecording();
+    // Notices calls; null where this platform can't.
+    CallDetector *calls() const;
+    SecondPasses *secondPasses() const { return m_secondPasses; }
+    MeetingVoices *voices() const { return m_voices; }
     // The running or last recording's History Entry, 0 for none.
     qint64 recordingHistoryId() const;
     // Whether the setup assistant still has to run before dictation, recording
@@ -227,9 +233,6 @@ signals:
     // A start ended: empty once it records, else why it did not.
     void recordingStartFinished(const QString &error);
     void recordingStartPendingChanged();
-    // A start from the tray or the shortcut waits for the person to have
-    // seen the consent notice, which the Recordings page shows.
-    void recordingConsentNeeded();
     // The Transcribe queue's results that aren't saved, exported or dismissed
     // changed, so what an update restart waits for may have too.
     void unsavedTranscriptsChanged();
@@ -243,6 +246,10 @@ signals:
 
 private:
     bool cancelRecordingStart();
+    // A start no command line waits for: with the saved settings and no name,
+    // and a failure shows in the popup.
+    void startRecordingHere(std::function<void(bool recording)> done);
+    void createCalls();
     void notifyModelReady(const QString &modelId);
     void startWithMicrophone(std::function<void()> start);
     void runDeferredStartup();
@@ -270,6 +277,7 @@ private:
     FileTranscriptionSession *m_fileTranscription = nullptr;
     TranscribeQueue *m_transcribeQueue = nullptr;
     RecordingSession *m_recording = nullptr;
+    CallDetector *m_calls = nullptr;
     // Files opened before setup was complete.
     QStringList m_pendingTranscribeFiles;
     bool m_filesOpened = false;
@@ -278,6 +286,8 @@ private:
     UpdateController *m_updates = nullptr;
     HistoryStore *m_history = nullptr;
     HistoryKeeper *m_historyKeeper = nullptr;
+    MeetingVoices *m_voices = nullptr;
+    SecondPasses *m_secondPasses = nullptr;
     SeenApps *m_seenApps = nullptr;
     QString m_lastTranscript;
     QDate m_insightsToday;

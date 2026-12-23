@@ -1,21 +1,19 @@
 pragma ComponentBehavior: Bound
-import QtCore
 import QtQuick
 import Speecher.Theme
 import Speecher.Controls
 import Speecher.Backend
 import Speecher.Wording
 import Speecher.App
-import "RecordingWords.js" as T
+import "../history"
+import "MeetingWords.js" as T
 
-// The recorder at the top of Recordings. Idle: a name, Record and what it
+// The recorder at the top of Meetings. Idle: a name, Record and what it
 // will do, then each thing in its way with its own fix, whether or not
 // setup has finished: the microphone, a speech service that can record,
 // and setup itself, which Record waits for. The service's sign-in shows
-// under Run with, as on Transcribe files. The first recording ever asks the
-// consent question first. Running: the status line with the
-// time and what it started with, a row per stream with its level and
-// state, the problems core reports, and Cancel while it connects, then
+// under Run with, as on Transcribe files. Running: the status line with the
+// time and what it started with, a lane for everyone who speaks, the problems core reports, and Cancel while it connects, then
 // Stop, which reads Finishing… while the last lines are written. A start
 // that failed says why under it.
 Section {
@@ -25,7 +23,10 @@ Section {
     readonly property var t: T.text
     readonly property string phase: Recording.state
     readonly property bool idle: phase === "off"
-    readonly property bool canRecord: Recording.refusal.length === 0
+    // The call going on, { app, name, startedAt }, or empty.
+    readonly property var call: Recording.call
+    readonly property string missing: MeetingModels.missing(MeetingModels.during)
+    readonly property bool canRecord: Recording.refusal.length === 0 && missing === ""
     // Why Record is off, the most specific reason first.
     readonly property string blocker: Recording.refusal
     // The microphone's access, then whether there is one, as Home says it.
@@ -33,16 +34,13 @@ Section {
     readonly property string microphoneProblem: !Health.passes(access) ? Health.status(access)
         : !Audio.hasMicrophones ? Schema.row("audioDevice").noneLabel
         : Microphones.deviceMissing ? Schema.row("audioDevice").missingLabel : ""
-    property bool askingConsent: false
+    // Where the next meeting is: on a call, or one microphone for a room.
+    property bool inRoom: false
     // A start the page asked for, so a failure is shown where it was asked.
     property bool starting: false
 
     function record() {
-        if (Recording.consentNeeded) {
-            askingConsent = true
-            return
-        }
-        Recording.start(name.text)
+        Recording.start(name.text, inRoom)
     }
 
     SearchLanding { rowIds: ["recordingControl"]; target: recorder; onLanded: if (recorder.idle) name.forceActiveFocus() }
@@ -60,7 +58,7 @@ Section {
                 Txt {
                     id: nameLabel
                     x: Theme.rowInset
-                    text: recorder.t.name
+                    text: recorder.call.name ? T.callOn(recorder.call.name) : recorder.t.name
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 TextField {
@@ -68,10 +66,20 @@ Section {
                     objectName: "recordingName"
                     anchors.left: nameLabel.right
                     anchors.leftMargin: Theme.space3
-                    width: Math.min(Theme.fieldWidth, record.x - x - Theme.space3)
-                    placeholderText: recorder.t.namePlaceholder
+                    width: Math.min(Theme.fieldWidth, place.x - x - Theme.space3)
+                    placeholderText: recorder.call.name ? recorder.t.nameIt : recorder.t.namePlaceholder
                     anchors.verticalCenter: parent.verticalCenter
                     onAccepted: if (recorder.canRecord) recorder.record()
+                }
+                SegmentedControl {
+                    id: place
+                    objectName: "meetingPlace"
+                    anchors.right: record.left
+                    anchors.rightMargin: Theme.space3
+                    anchors.verticalCenter: parent.verticalCenter
+                    options: recorder.t.places
+                    currentId: recorder.inRoom ? "room" : "call"
+                    onActivated: id => recorder.inRoom = id === "room"
                 }
                 Button {
                     id: record
@@ -79,9 +87,9 @@ Section {
                     anchors.right: parent.right
                     anchors.rightMargin: Theme.rowInset
                     anchors.verticalCenter: parent.verticalCenter
-                    text: recorder.t.record
+                    text: recorder.call.name ? recorder.t.startCall : recorder.t.start
                     variant: "primary"
-                    enabled: recorder.canRecord && !recorder.askingConsent
+                    enabled: recorder.canRecord
                     tooltip: recorder.blocker
                     focus: true
                     trailing: StatusDot { color: Theme.negative; anchors.verticalCenter: parent.verticalCenter }
@@ -90,15 +98,54 @@ Section {
             }
             Reveal {
                 open: !!Recording.plan.service
-                Txt {
+                LinkedText {
+                    objectName: "meetingModels"
                     x: Theme.rowInset
                     width: parent.width - Theme.rowInset * 2
                     bottomPadding: Theme.space4
-                    text: T.summary(Recording.plan, Models.service(Recording.plan.service).label,
-                                    StandardPaths.writableLocation(StandardPaths.HomeLocation).toString().replace("file://", ""))
+                    readonly property string cleans: Settings.values.recordingCleanUp && MeetingModels.cleanerName
+                        ? MeetingModels.t.cleans(MeetingModels.cleanerName) + " " : ""
+                    plainText: MeetingModels.summary + " " + cleans + MeetingModels.t.change
+                    link: MeetingModels.t.change
+                    onActivated: Navigation.follow("models", "recordingService")
                     variant: "small"
                     tone: "secondary"
                     wrapMode: Text.WordWrap
+                }
+            }
+            // The model that writes during the call comes first: nothing stands
+            // in for it, least of all a service that would hear the call.
+            Reveal {
+                open: recorder.missing !== ""
+                Notice {
+                    objectName: "meetingDownload"
+                    readonly property var progress: Models.downloads[recorder.missing]
+                    readonly property string model: MeetingModels.nameOf(MeetingModels.during)
+                    readonly property string problem: ModelText.downloadProblem(recorder.missing)
+                    text: progress !== undefined ? MeetingModels.t.gettingModel(model, Words.percent(progress))
+                        : problem ? MeetingModels.t.downloadFailed(model, problem)
+                        : MeetingModels.t.needsDownload(model, MeetingModels.sizeOf(recorder.missing))
+                    tone: progress !== undefined ? "info" : "warning"
+                    inset: Theme.rowInset
+                    actionText: progress !== undefined ? Words.cancel : MeetingModels.t.download
+                    onAction: progress !== undefined ? MeetingModels.cancelDownload() : MeetingModels.download()
+                }
+            }
+            // A meeting can start without it, and then says "them".
+            Reveal {
+                open: recorder.missing === "" && MeetingModels.missingSpeakers.length > 0
+                      && (recorder.inRoom || Recording.plan.sources === "both")
+                Notice {
+                    objectName: "speakersDownload"
+                    readonly property real progress: MeetingModels.speakersProgress
+                    readonly property string problem: progress >= 0 ? "" : MeetingModels.speakersProblem
+                    text: progress >= 0 ? MeetingModels.t.gettingSpeakers(Words.percent(progress))
+                        : problem ? MeetingModels.t.speakersFailed(problem)
+                        : MeetingModels.t.needsSpeakers(ModelText.size(MeetingModels.speakersSize))
+                    tone: problem ? "warning" : "info"
+                    inset: Theme.rowInset
+                    actionText: progress >= 0 ? Words.cancel : MeetingModels.t.download
+                    onAction: progress >= 0 ? MeetingModels.cancelDownload() : MeetingModels.download()
                 }
             }
             Reveal {
@@ -118,22 +165,7 @@ Section {
                     text: recorder.blocker
                     inset: Theme.rowInset
                     actionText: recorder.t.openSpeech
-                    onAction: Navigation.follow("models", "speechServices")
-                }
-            }
-            InlineConfirm {
-                open: recorder.askingConsent
-                text: recorder.t.consentQuestion
-                detail: recorder.t.consentDetail
-                confirmText: recorder.t.record
-                confirmIcon: "circle-dot"
-                variant: "primary"
-                cancelText: Words.cancel
-                onCancelled: recorder.askingConsent = false
-                onConfirmed: {
-                    recorder.askingConsent = false
-                    Recording.confirmConsent()
-                    Recording.start(name.text)
+                    onAction: Navigation.follow("models", "recordingService")
                 }
             }
         }
@@ -145,22 +177,24 @@ Section {
                 implicitHeight: stop.implicitHeight + Theme.space4 * 2
                 Row {
                     x: Theme.rowInset
-                    width: stop.x - x - Theme.space3
+                    width: pause.x - x - Theme.space3
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: Theme.space3
                     StatusText {
                         id: status
-                        text: recorder.phase === "starting" ? recorder.t.connecting : recorder.t.recording
-                        tone: recorder.phase === "recording" ? "live" : "neutral"
+                        text: recorder.phase === "starting" ? recorder.t.connecting
+                            : Recording.paused ? recorder.t.paused : recorder.t.recording
+                        tone: recorder.phase === "recording" && !Recording.paused ? "live" : "neutral"
                         busy: recorder.phase === "starting"
                         variant: "label"
                         anchors.verticalCenter: parent.verticalCenter
                     }
-                    Txt {
-                        text: Recording.title
-                        strong: true
-                        elide: Text.ElideRight
-                        width: Math.min(implicitWidth, parent.width - status.width - clock.implicitWidth - Theme.space3 * 2)
+                    MeetingName {
+                        visible: recorder.phase !== "starting"
+                        entryId: Recording.lastEntry
+                        title: Recording.title
+                        standIn: recorder.t.nameIt
+                        width: parent.width - status.width - clock.implicitWidth - Theme.space3 * 2
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     MorphText {
@@ -172,6 +206,17 @@ Section {
                         Behavior on opacity { Ease {} }
                         anchors.verticalCenter: parent.verticalCenter
                     }
+                }
+                Button {
+                    id: pause
+                    objectName: "pauseRecording"
+                    anchors.right: stop.left
+                    anchors.rightMargin: Theme.space2
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: recorder.phase === "recording"
+                    text: Recording.paused ? recorder.t.resume : recorder.t.pause
+                    iconName: Recording.paused ? "play" : "pause"
+                    onClicked: Recording.paused = !Recording.paused
                 }
                 Button {
                     id: stop
@@ -193,12 +238,12 @@ Section {
                 width: parent.width - Theme.rowInset * 2
                 bottomPadding: Theme.space3
                 visible: !!Recording.running.service
-                text: T.runningSummary(Recording.running, Models.service(Recording.running.service || "").label)
+                text: Recording.paused ? recorder.t.nothingHeard : T.runningSummary(Recording.running, MeetingModels.nameOf(Recording.running), MeetingModels.sentTo(Recording.running) === "")
                 variant: "small"
                 tone: "secondary"
                 wrapMode: Text.WordWrap
             }
-            StreamRows { width: parent.width }
+            SpeakerLanes { width: parent.width }
             Reveal {
                 open: Recording.echoWarning.length > 0
                 Notice { text: Recording.echoWarning; inset: Theme.rowInset }

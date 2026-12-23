@@ -174,6 +174,11 @@ void QuickUpdates::installAndRestart()
     m_updates->installAndRestart();
 }
 
+void QuickUpdates::cancelDownload()
+{
+    m_updates->cancelDownload();
+}
+
 void QuickUpdates::later()
 {
     m_deferredVersion = m_updates->availableVersion();

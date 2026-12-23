@@ -257,7 +257,7 @@ QVariantMap quickCleanupEntry([[maybe_unused]] const LocalSetup &local, [[maybe_
         {QStringLiteral("id"), model.id},
         {QStringLiteral("sizeBytes"), double(model.sizeBytes)},
         {QStringLiteral("downloaded"), facts.quickCleanupInstalled},
-        {QStringLiteral("problem"), local.quickCleanupDownloadError()},
+        {QStringLiteral("problem"), local.downloadError(quickCleanupModel().id)},
         {QStringLiteral("deleteBlock"), deleteBlock},
     };
 #else
@@ -265,13 +265,15 @@ QVariantMap quickCleanupEntry([[maybe_unused]] const LocalSetup &local, [[maybe_
 #endif
 }
 
-// The Local Models' downloads and Quick cleanup's, each a model to fetch.
+// The Local Models' downloads, the speaker model's and Quick cleanup's, each a
+// model to fetch.
 QList<const LocalModel *> downloadableModels()
 {
     QList<const LocalModel *> models;
     for (const LocalModel &model : localModelCatalog()) {
         models.append(&model);
     }
+    models += speakerModels();
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
     models.append(&quickCleanupModel());
 #endif
@@ -367,6 +369,12 @@ void QuickModels::refresh()
                                                                                          QVariantList())));
     }
 
+    QVariantList runPlaces;
+    for (const LocalRunPlace &place : localRunPlaces(facts.localGpus, settings)) {
+        runPlaces.append(QVariantMap{{QStringLiteral("id"), localRunsOnId(place.runsOn)},
+                                     {QStringLiteral("label"), place.label},
+                                     {QStringLiteral("available"), place.available}});
+    }
     QVariantList accelerationOptions;
     for (const LocalAccelerationChoice &choice : localAccelerationChoices(facts.localGpus, settings.speech.local.runsOn)) {
         accelerationOptions.append(QVariantMap{{QStringLiteral("id"), choice.backend},
@@ -383,6 +391,9 @@ void QuickModels::refresh()
     QString inUse;
     QStringList speedTests;
     double folderBytes = 0;
+    for (const LocalModel *model : speecher::speakerModels()) {
+        folderBytes += double(local.models().downloadedBytes(*model));
+    }
     for (const LocalModel &model : localModelCatalog()) {
         catalog.append(catalogEntry(model, local, settings));
         if (local.modelState(model, settings.speech).inUse) {
@@ -391,9 +402,7 @@ void QuickModels::refresh()
         if (local.speedTestRunning(model.id)) {
             speedTests.append(model.id);
         }
-        if (facts.downloadedModels.contains(model.id)) {
-            folderBytes += double(model.sizeBytes);
-        }
+        folderBytes += double(local.models().downloadedBytes(model));
     }
 
     QVariantList runners;
@@ -424,6 +433,7 @@ void QuickModels::refresh()
            speecher::spokenLanguageProblem(settings.speech, registry.speechProviderLabel(settings.speech.services.main())));
     assign(m_hardwareKnown, local.hardwareKnown());
     assign(m_computer, computerEntry(local));
+    assign(m_runPlaces, runPlaces);
     assign(m_accelerationOptions, accelerationOptions);
     assign(m_graphicsCards, graphicsCards);
     assign(m_runningOn, facts.localModelRunsOn);
@@ -464,6 +474,20 @@ void QuickModels::refreshDownloads()
         m_downloads = downloads;
         emit downloadsChanged();
     }
+}
+
+QVariantList QuickModels::speakerModels() const
+{
+    QVariantList models;
+#ifdef SPEECHER_WITH_LOCAL_SPEECH
+    for (const LocalModel *model : speecher::speakerModels()) {
+        models.append(QVariantMap{{QStringLiteral("id"), model->id},
+                                  {QStringLiteral("name"), model->name},
+                                  {QStringLiteral("sizeBytes"), double(model->sizeBytes)},
+                                  {QStringLiteral("problem"), m_controller->localSetup()->downloadError(model->id)}});
+    }
+#endif
+    return models;
 }
 
 QVariantList QuickModels::openAiModels() const
@@ -528,7 +552,7 @@ void QuickModels::download(const QString &id)
         return;
     }
 #endif
-    if (const LocalModel *model = findLocalModel(id)) {
+    if (const LocalModel *model = findDownload(id)) {
         m_controller->localSetup()->download(*model);
     }
 }
@@ -550,7 +574,7 @@ bool QuickModels::remove(const QString &id)
         return removed;
     }
 #endif
-    const LocalModel *model = findLocalModel(id);
+    const LocalModel *model = findDownload(id);
     if (!model) {
         return false;
     }

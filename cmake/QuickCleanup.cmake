@@ -1,4 +1,4 @@
-option(SPEECHER_WITH_QUICK_CLEANUP "Build Quick cleanup (needs a Rust toolchain)" ${SPEECHER_RELEASE_BUILD})
+option(SPEECHER_WITH_QUICK_CLEANUP "Build Quick cleanup and remembering voices (need a Rust toolchain)" ${SPEECHER_RELEASE_BUILD})
 if(SPEECHER_WITH_QUICK_CLEANUP)
   set(hex_cleanup_dir "${CMAKE_CURRENT_SOURCE_DIR}/third_party/hex-cleanup")
   set(SPEECHER_QUICK_CLEANUP_NOTICES "${CMAKE_CURRENT_BINARY_DIR}/quick-cleanup-licenses.md")
@@ -30,6 +30,8 @@ if(SPEECHER_WITH_QUICK_CLEANUP)
   target_sources(speecher_providers PRIVATE
     src/providers/QuickCleanupEngine.cpp
     src/providers/QuickCleanupEngine.h
+    src/providers/LocalVoicePrinter.cpp
+    src/providers/LocalVoicePrinter.h
   )
   target_link_libraries(speecher_providers PRIVATE hex_cleanup)
   target_compile_definitions(speecher_providers PUBLIC SPEECHER_WITH_QUICK_CLEANUP=1)

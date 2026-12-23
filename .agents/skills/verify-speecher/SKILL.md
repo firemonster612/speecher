@@ -109,5 +109,5 @@ Capture the action, the resulting state and the side effect in settings or the t
 - **On Windows, Speecher's pipe answers only its own user.** From a SYSTEM shell, go through `spe.ps1`.
 - **A silent Windows install launches Speecher** unless you pass `/VERIFYINSTALL=1`, as `spe.ps1` does.
 - **Enter doesn't save a vocabulary entry.** Scroll to the form's Add button.
-- **The stub cannot record calls.** `speecher record start --mic-only` exits 1.
+- **The stub cannot record calls.** `speecher meetings start --mic-only` exits 1.
 - **Keep run dirs short.** A long runtime dir overflows the socket path limit.

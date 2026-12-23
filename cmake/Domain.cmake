@@ -7,12 +7,15 @@ set(SPEECHER_DOMAIN_SOURCES
   src/core/ColorSchemes.cpp
   src/core/DictationRecord.cpp
   src/core/InsightsExport.cpp
+  src/core/history/HistoryAudioFile.cpp
   src/core/history/HistoryEntry.cpp
   src/core/history/HistoryImport.cpp
   src/core/history/HistoryPolicy.cpp
+  src/core/history/HistoryRecordings.cpp
   src/core/history/HistorySearchIndex.cpp
   src/core/history/HistorySql.cpp
   src/core/history/HistoryStore.cpp
+  src/core/history/NamesSaid.cpp
   src/core/InsightsSummary.cpp
   src/core/LearnedCorrection.cpp
   src/core/EndpointSettings.cpp
@@ -45,14 +48,18 @@ set(SPEECHER_DOMAIN_SOURCES
   src/core/settings/SpokenLanguages.cpp
   src/core/settings/VocabularyMigration.cpp
   src/core/settings/VocabularySettingsCodec.cpp
+  src/core/CallVoices.cpp
+  src/core/SpeakerTurns.cpp
   src/core/SecretStore.cpp
   src/core/TranscriptState.cpp
   src/core/Target.cpp
   src/core/Apps.cpp
+  src/core/CallApps.cpp
   src/core/VocabularyLimit.cpp
   src/core/Vocabulary.cpp
   src/core/VocabularyEdits.cpp
   src/core/VocabularyScope.cpp
+  src/core/VoicePrint.cpp
   src/core/WordPreview.cpp
   src/core/AppEdits.cpp
   src/core/WritingProfileEdits.cpp
@@ -66,6 +73,10 @@ set(SPEECHER_DOMAIN_SOURCES
 add_library(speecher_domain STATIC
   ${SPEECHER_DOMAIN_SOURCES}
 )
+if(APPLE)
+  target_sources(speecher_domain PRIVATE src/core/NeuralEngine.mm)
+  target_link_libraries(speecher_domain PRIVATE "-framework CoreML")
+endif()
 file(GLOB SPEECHER_RELEASE_NOTES CONFIGURE_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/docs/releases/[0-9]*.md"
 )

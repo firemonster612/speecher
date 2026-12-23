@@ -34,6 +34,8 @@ public:
     void showTranscribeFiles(const QStringList &) override {}
     void showDictationError(const QString &, const PopupErrorAction &) override {}
     void alert() override {}
+    void showPage(const QString &) override {}
+    void notify(const QString &, const QString &, const QString &) override {}
     void notifyIfNoWindowShown(const QString &, const QString &, const QString &) override {}
 };
 
@@ -83,9 +85,8 @@ private slots:
         QCOMPARE(actions.at(5)->text(), QStringLiteral("Quit Speecher"));
     }
 
-    // Start recording asks for the consent notice before the first recording
-    // ever, and starts one after; while one runs the item and the tooltip
-    // say for how long.
+    // Start recording starts one at once, the first ever too; while one runs
+    // the item and the tooltip say for how long.
     void recordingItemStartsAndStopsARecording()
     {
         ApplicationController controller(true);
@@ -98,19 +99,13 @@ private slots:
         QAction *item = tray.findChild<QSystemTrayIcon *>()->contextMenu()->findChild<QAction *>(
             QStringLiteral("trayToggleRecording"));
         QVERIFY(item);
-        QSignalSpy consent(&controller, &ApplicationController::recordingConsentNeeded);
         QSignalSpy starts(&controller, &ApplicationController::recordingStartFinished);
-        item->trigger();
-        QCOMPARE(consent.count(), 1);
-        QCOMPARE(starts.count(), 0);
-        controller.settings()->setRecordingConsentNoticeShown(true);
         item->trigger();
         // Setup isn't finished here, and recording doesn't wait for it: the
         // start gets past setup to the microphone and the speech service,
         // which this test machine doesn't have, and says why it stopped.
         QTRY_COMPARE(starts.count(), 1);
         QVERIFY(!starts.first().first().toString().isEmpty());
-        QCOMPARE(consent.count(), 1);
 
         QCOMPARE(trayRecordingActionText(false, true, 723000), QStringLiteral("Stop recording (12:03)"));
         QCOMPARE(trayRecordingActionText(true, false, 0), QStringLiteral("Cancel recording"));

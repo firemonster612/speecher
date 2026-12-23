@@ -4,12 +4,15 @@ import Speecher.Theme
 // One setting: title and help on the left, its control on the right. Set
 // stacked to put a wide control under the text instead. helpLink makes a
 // part of help a link, which calls helpLinkActivated with the help's text
-// to open something from. Inside a card, rows
+// to open something from. With label, the title is the answer to it, a size up
+// beside the quiet label, or under it where the row is narrow: what is in use
+// for a job. Inside a card, rows
 // after the first draw an inset divider above themselves; set first where
 // the row is not a direct child of the card's column.
 Item {
     id: row
 
+    property string label
     property string title
     property string help
     property string helpLink
@@ -50,7 +53,9 @@ Item {
     readonly property int _inset: Theme.rowInset
     // Room a clickable row keeps at its right end for its text and chevron.
     readonly property real _trail: clickable ? trail.width + 6 : 0
-    readonly property int _textLeft: iconName.length ? _inset + 28 : _inset
+    readonly property bool _labelAbove: label.length > 0 && width < 560
+    readonly property int _labelWidth: 178
+    readonly property int _textLeft: iconName.length ? _inset + 28 : label.length && !_labelAbove ? _inset + _labelWidth + Theme.space4 : _inset
 
     width: parent ? parent.width : implicitWidth
     height: shown ? implicitHeight : 0
@@ -62,7 +67,7 @@ Item {
     implicitHeight: stacked ? textCol.implicitHeight + slot.height + 36
                             : Math.max(Theme.rowHeight, Math.max(textCol.implicitHeight, slot.height) + 22)
     Accessible.role: clickable ? Accessible.Button : Accessible.Grouping
-    Accessible.name: title
+    Accessible.name: label.length ? label + ": " + title : title
     Accessible.onPressAction: if (clickable) clicked()
     activeFocusOnTab: clickable
     Keys.onSpacePressed: { focusVisible.keyed(); if (clickable) clicked() }
@@ -104,13 +109,24 @@ Item {
         opacity: row._ink
     }
 
+    Txt {
+        visible: row.label.length > 0 && !row._labelAbove
+        x: row._inset
+        width: row._labelWidth
+        anchors.verticalCenter: parent.verticalCenter
+        text: row.label
+        tone: "secondary"
+        wrapMode: Text.WordWrap
+        opacity: row._ink
+    }
     Column {
         id: textCol
         x: row._textLeft
         y: row.stacked ? 14 : (row.height - height) / 2
         width: row.stacked ? row.width - x - row._inset : slot.x - x - (slot.width > 0 ? 20 : row._trail)
         spacing: 3
-        Txt { text: row.title; variant: "label"; width: parent.width; wrapMode: Text.WordWrap; opacity: row._ink }
+        Txt { visible: row._labelAbove; text: row.label; variant: "small"; tone: "secondary"; width: parent.width; wrapMode: Text.WordWrap }
+        Txt { text: row.title; variant: row.label.length ? "transcript" : "label"; width: parent.width; wrapMode: Text.WordWrap; opacity: row._ink }
         LinkedText {
             id: helpText
             visible: row.help.length > 0

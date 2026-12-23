@@ -74,6 +74,7 @@ class QuickHistory final : public QObject, public HostSingleton<QuickHistory> {
     // (a Recording's or a file's saved transcript is gone), sourceMissing (a
     // file's audio is gone), live (a Recording still running, which has no
     // finishedAt), ending (a finished Recording's, as recordingEndJson),
+    // secondPass (a finished Recording's, as secondPassJson),
     // lines (a Recording's lines that match the search, at most three: {
     // atMs, speaker, text }) }.
     Q_PROPERTY(speecher::HistoryResults *results READ resultsModel CONSTANT)
@@ -91,6 +92,9 @@ class QuickHistory final : public QObject, public HostSingleton<QuickHistory> {
     Q_PROPERTY(QVariantList profiles READ profiles NOTIFY changed)
     // { id, positionMs, durationMs } of the entry playing, or empty.
     Q_PROPERTY(QVariantMap playing READ playing NOTIFY playingChanged)
+    // { id, progress (0 to 1) } of the Recording whose second pass runs, id 0
+    // for none.
+    Q_PROPERTY(QVariantMap secondPass READ secondPass NOTIFY secondPassChanged)
 
 public:
     explicit QuickHistory(ApplicationController *controller, QObject *parent = nullptr);
@@ -114,17 +118,19 @@ public:
     QStringList apps() const { return m_apps; }
     QVariantList profiles() const { return m_profiles; }
     QVariantMap playing() const;
+    QVariantMap secondPass() const;
 
     // The next page of the query's entries.
     Q_INVOKABLE void fetchMore();
-    // The newest entries of a kind (dictation, file, recording), as results
-    // hold them, whatever the query: Recordings' Recent recordings. Ask
+    // The newest entries of a kind (dictation, file, recording) that hold
+    // every word of text, or all of them for none, as results
+    // hold them, whatever the query: Meetings' list. Ask
     // again on changed.
-    Q_INVOKABLE QVariantList recent(const QString &kind, int limit) const;
+    Q_INVOKABLE QVariantList recent(const QString &kind, int limit, const QString &text = {}) const;
     // One entry in full: what a result holds, with raw (the Raw
     // Transcript), speech and refinement (the services that ran, by id),
     // sourcePath and sourceUrl, and a Recording's lines ([{ atMs, speaker,
-    // text }]), inRecordingsFolder (its file is in the folder Recordings
+    // text, startMs, endMs }]), inRecordingsFolder (its file is in the folder Meetings
     // saves to) and fileDiverges (its file was changed into something
     // History can't read as lines). A Recording's lines are first taken
     // again from its file where that was edited. Empty for one that's gone.
@@ -137,6 +143,27 @@ public:
     // lines as its plain text export has them.
     Q_INVOKABLE void copy(qint64 id, bool raw);
     Q_INVOKABLE void pasteAgain(qint64 id, bool raw);
+    // Names a Recording, running or finished; empty takes its name away.
+    Q_INVOKABLE void rename(qint64 id, const QString &title);
+    // Gives a Recording's lines by from, running or finished, to name, who may
+    // have lines already: the two are then one. With remember, later meetings
+    // know their voice. False when its file refused it.
+    Q_INVOKABLE bool renameSpeaker(qint64 id, const QString &from, const QString &name, bool remember);
+    // Gives one line { atMs, speaker, text } of a finished meeting to name.
+    Q_INVOKABLE bool giveLine(qint64 id, const QVariantMap &line, const QString &name);
+    // A few names people say in the meeting which none of its speakers has.
+    Q_INVOKABLE QStringList namesSaid(qint64 id) const;
+    // Ends a Recording's second pass, waiting, running or failed, with the
+    // words from the call; or tries a failed one again, with the model set for
+    // it or the one this computer would use.
+    Q_INVOKABLE void keepWords(qint64 id);
+    Q_INVOKABLE void goOverAgain(qint64 id, bool onThisComputer);
+    // Cleans up a finished Recording's words, as Clean up the transcript does
+    // after each one.
+    Q_INVOKABLE void cleanUp(qint64 id);
+    // The path of an entry's transcript file on the clipboard, for a script or
+    // an agent to read, while a Recording runs too.
+    Q_INVOKABLE void copyPath(qint64 id) const;
     // Hides the entry at once; undo(token) brings it back until undoMs
     // passes. Returns the token, or -1 when nothing went.
     Q_INVOKABLE int remove(qint64 id);
@@ -181,6 +208,7 @@ signals:
     void searchingChanged();
     void changed();
     void playingChanged();
+    void secondPassChanged();
     void refined(qint64 id, const QString &text);
     void refineFailed(qint64 id, const QString &message);
 

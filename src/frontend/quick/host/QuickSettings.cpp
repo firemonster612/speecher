@@ -136,6 +136,26 @@ struct SettingRow {
     void (*writeHere)(AppSettings &, const QVariant &, const LiveFacts &) = nullptr;
 };
 
+// A meeting's speech service and model, { service, model }, or empty.
+QVariant choiceRow(const std::optional<ServiceChoice> &choice)
+{
+    return choice ? QVariantMap{{QStringLiteral("service"), choice->service}, {QStringLiteral("model"), choice->model}}
+                  : QVariantMap();
+}
+std::optional<ServiceChoice> choiceOf(const QVariant &value)
+{
+    const QVariantMap map = value.toMap();
+    const QString service = map.value(QStringLiteral("service")).toString();
+    return service.isEmpty() ? std::nullopt
+                             : std::optional(ServiceChoice{service, map.value(QStringLiteral("model")).toString()});
+}
+
+// A job's own place, by localRunsOnId; empty: where Local Models run.
+#define RUNS_ON_ROW(id, member)                                                                                         \
+    {id, [](const AppSettings &s) { return QVariant(s.member ? localRunsOnId(*s.member) : QString()); },                \
+     [](AppSettings &s, const QVariant &v) {                                                                            \
+         s.member = v.toString().isEmpty() ? std::nullopt : std::optional(localRunsOnFromId(v.toString()));            \
+     }}
 // A row that is one AppSettings field, stored as QML hands it over.
 #define FIELD_ROW(rowId, field)                                                     \
     {rowId, [](const AppSettings &s) { return QVariant::fromValue(s.field); },      \
@@ -301,6 +321,7 @@ const SettingRow settingRows[] = {
          s.speech.local.runsOn = localRunsOnFor(facts.localGpus, v.toString());
      }},
     FIELD_ROW("localGraphicsCard", speech.local.runsOn.deviceId),
+    RUNS_ON_ROW("dictationRunsOn", speech.local.dictationRunsOn),
 
     FIELD_ROW("themeControl", ui.theme),
     FIELD_ROW("colorScheme", ui.colorScheme),
@@ -320,24 +341,20 @@ const SettingRow settingRows[] = {
      [](AppSettings &s, const QVariant &v) { s.history.textDays = qMax(0, v.toInt()); }},
     {"historyAudioDays", [](const AppSettings &s) { return QVariant(QString::number(s.history.audioDays)); },
      [](AppSettings &s, const QVariant &v) { s.history.audioDays = qMax(-1, v.toInt()); }},
-    // The Recordings page's rows. The service is { service, model }, or
-    // empty for the Service Order's; minutes are option ids.
+    // Meetings' rows. A service is { service, model }, or empty for the Local
+    // Model picked for it; minutes are option ids.
     {"recordingSources", [](const AppSettings &s) { return QVariant(s.recording.systemAudio ? "both" : "mic"); },
      [](AppSettings &s, const QVariant &v) { s.recording.systemAudio = v.toString() != QLatin1String("mic"); }},
-    {"recordingService",
-     [](const AppSettings &s) {
-         return s.recording.first ? QVariant(QVariantMap{{QStringLiteral("service"), s.recording.first->service},
-                                                         {QStringLiteral("model"), s.recording.first->model}})
-                                  : QVariant(QVariantMap());
-     },
-     [](AppSettings &s, const QVariant &v) {
-         const QVariantMap first = v.toMap();
-         const QString service = first.value(QStringLiteral("service")).toString();
-         s.recording.first = service.isEmpty()
-             ? std::nullopt
-             : std::optional(ServiceChoice{service, first.value(QStringLiteral("model")).toString()});
-     }},
+    {"recordingService", [](const AppSettings &s) { return choiceRow(s.recording.first); },
+     [](AppSettings &s, const QVariant &v) { s.recording.first = choiceOf(v); }},
+    {"recordingSecond", [](const AppSettings &s) { return choiceRow(s.recording.second); },
+     [](AppSettings &s, const QVariant &v) { s.recording.second = choiceOf(v); }},
+    FIELD_ROW("recordingSecondPass", recording.secondPass),
+    RUNS_ON_ROW("recordingFirstRunsOn", recording.firstRunsOn),
+    RUNS_ON_ROW("recordingSecondRunsOn", recording.secondRunsOn),
+    RUNS_ON_ROW("recordingSpeakersRunsOn", recording.speakersRunsOn),
     FIELD_ROW("recordingProfile", recording.writingProfile),
+    FIELD_ROW("recordingCleanUp", recording.cleanUp),
     FIELD_ROW("recordingFolder", recording.folder),
     {"recordingFormat",
      [](const AppSettings &s) { return QVariant(s.recording.format == RecordingFormat::PlainText ? "txt" : "md"); },
@@ -348,6 +365,32 @@ const SettingRow settingRows[] = {
     {"recordingAutoStop", [](const AppSettings &s) { return QVariant(QString::number(s.recording.autoStopMinutes)); },
      [](AppSettings &s, const QVariant &v) { s.recording.autoStopMinutes = qMax(0, v.toInt()); }},
     FIELD_ROW("recordingPill", recording.showPill),
+    FIELD_ROW("recordingVoices", recording.rememberVoices),
+    FIELD_ROW("recordingDetectCalls", recording.detectCalls),
+    // [{ app, name, choice (ask, record, ignore) }], every call app in the
+    // order to list them. A list set changes the apps it holds.
+    {"recordingCallApps",
+     [](const AppSettings &s) {
+         QVariantList apps;
+         for (const CallApp &app : callApps()) {
+             apps.append(QVariantMap{{QStringLiteral("app"), app.id},
+                                     {QStringLiteral("name"), app.name},
+                                     {QStringLiteral("choice"), callAppChoiceName(s.recording.callApps.value(app.id))}});
+         }
+         return QVariant(apps);
+     },
+     [](AppSettings &s, const QVariant &v) {
+         for (const QVariant &value : v.toList()) {
+             const QVariantMap entry = value.toMap();
+             const auto choice = callAppChoiceFromName(entry.value(QStringLiteral("choice")).toString());
+             if (choice) {
+                 s.recording.callApps.insert(entry.value(QStringLiteral("app")).toString(), *choice);
+             }
+         }
+     }},
+    // stop, ask or keep.
+    {"recordingCallEnd", [](const AppSettings &s) { return QVariant(callEndChoiceName(s.recording.callEnd)); },
+     [](AppSettings &s, const QVariant &v) { s.recording.callEnd = callEndChoiceFromName(v.toString()); }},
 
     {"updateChannel", [](const AppSettings &s) { return QVariant(updateChannelName(s.updates.channel)); },
      [](AppSettings &s, const QVariant &v) { s.updates.channel = updateChannelFromName(v.toString()); }},

@@ -109,7 +109,5 @@ Page {
             note: page.refines ? spec.help : spec.noRefinerHelp
         }
         SchemaRow { rowId: "resultDuration" }
-        // While a recording runs, the popup shows its pill.
-        SchemaRow { rowId: "recordingPill" }
     }
 }

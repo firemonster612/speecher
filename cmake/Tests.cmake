@@ -32,6 +32,8 @@ set(SPEECHER_TEST_SUITES
   quick_models
   quick_insights
   quick_history
+  quick_meetings
+  meeting_voices
   quick_accounts
   quick_audio
   quick_library
@@ -70,6 +72,7 @@ set(SPEECHER_TEST_SUITES
   codex_dictation
   audio_pcm_converter
   silence_gate
+  speaker_turns
   insertion_baseline
   echo_canceller
   local_models
@@ -86,11 +89,17 @@ set(SPEECHER_TEST_SUITES
   headless_transcribe
   subtitles
   recording_session
+  recording_speakers
+  second_pass
   recording_files
+  call_detector
   gpt_live
 )
 if(SPEECHER_WITH_QUICK_CLEANUP)
   list(APPEND SPEECHER_TEST_SUITES quick_cleanup)
+endif()
+if(SPEECHER_WITH_LOCAL_SPEECH)
+  list(APPEND SPEECHER_TEST_SUITES local_speech)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   list(APPEND SPEECHER_TEST_SUITES keywatch helper_install ydotool desktop_integration quick_shortcuts)
@@ -194,7 +203,7 @@ if(APPLE OR WIN32)
   # Windows' own suite more keys, as hot keys only one process at a time
   # can hold. Linux tests reach no shortcut service.
   set(SPEECHER_HOT_KEY_SUITES capture_start global_shortcuts ipc_commands update_restart
-    quick_dictation quick_pages quick_updates)
+    quick_dictation quick_meetings quick_pages quick_updates)
   if(WIN32)
     list(APPEND SPEECHER_HOT_KEY_SUITES win_platform)
   endif()

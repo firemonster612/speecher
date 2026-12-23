@@ -1,5 +1,6 @@
 #include "app/ProviderSetup.h"
 
+#include "core/LocalModelCatalog.h"
 #include "core/ProviderTable.h"
 
 #include "providers/AnthropicTranscriptRefiner.h"
@@ -14,13 +15,18 @@
 #include "providers/EndpointTranscriptRefiner.h"
 #include "providers/LocalRunner.h"
 #ifdef SPEECHER_WITH_LOCAL_SPEECH
+#include "providers/LocalModelStore.h"
+#include "providers/LocalSpeakerTracker.h"
 #include "providers/LocalSpeechTranscriber.h"
 #include "providers/LocalSpeechWorker.h"
+#include "providers/VoicePrinter.h"
+#include "recording/VoiceCheckedTracker.h"
 #endif
 #include "providers/OpenAiTranscriptRefiner.h"
 #include "providers/ProviderRegistry.h"
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
 #include "providers/LocalModelStore.h"
+#include "providers/LocalVoicePrinter.h"
 #include "providers/QuickCleanupEngine.h"
 #endif
 
@@ -54,13 +60,28 @@ void registerProviders(ProviderRegistry &registry, SecretStore *secrets, [[maybe
         {providerKey(ProviderId::AstraPlan), QStringLiteral("ChatGPT")},
         [](QObject *parent) { return new AstraPlanTranscriber(parent); });
 #ifdef SPEECHER_WITH_LOCAL_SPEECH
-    // Dictation's transcriber and every recording's share one worker, and
-    // with it one loaded model.
+    // Dictation's transcriber, every recording's and the speaker tracker share
+    // one worker, and with it the loaded models.
+    const auto worker = std::make_shared<LocalSpeechWorker>();
     registry.registerSpeechProvider(
         {providerKey(ProviderId::Local), QStringLiteral("This computer")},
-        [localModels, worker = std::make_shared<LocalSpeechWorker>()](QObject *parent) {
+        [localModels, worker](QObject *parent) {
             return new LocalSpeechTranscriber(*localModels, worker, parent);
         });
+    registry.registerSpeakerTracker([&registry, localModels, worker](const LocalRunsOn &runsOn, SpeakerTracker::Mode mode,
+                                                                      QObject *parent) -> SpeakerTracker * {
+        if (!localModels || !localModels->isDownloaded(diarizationModel())) {
+            return nullptr;
+        }
+        // An NPU, where there is one, before the graphics card, which a video
+        // call and the screen want at the same time.
+        const LocalRunsOn where = runsOn == LocalRunsOn{} ? LocalRunsOn{QStringLiteral("npu")} : runsOn;
+        auto *tracker = new LocalSpeakerTracker(worker, localModels->modelPath(diarizationModel()), where, mode, parent);
+        if (VoicePrinter *printer = registry.createVoicePrinter(parent)) {
+            return new VoiceCheckedTracker(tracker, LocalSpeakerTracker::kLabels, printer, parent);
+        }
+        return tracker;
+    });
 #endif
     registry.registerRefinementProvider(
         {providerKey(ProviderId::OpenAi), QStringLiteral("ChatGPT"), true},
@@ -90,6 +111,17 @@ void registerProviders(ProviderRegistry &registry, SecretStore *secrets, [[maybe
             }
             return new QuickCleanupRefiner(worker, parent);
         });
+    registry.registerVoicePrinter([localModels, shared = std::weak_ptr<LocalVoicePrinter::Model>()](
+                                      QObject *parent) mutable -> VoicePrinter * {
+        if (!localModels || !localModels->isDownloaded(voiceModel())) {
+            return nullptr;
+        }
+        auto model = shared.lock();
+        if (!model) {
+            shared = model = LocalVoicePrinter::openModel(localModels->modelPath(voiceModel()));
+        }
+        return new LocalVoicePrinter(std::move(model), parent);
+    });
 #endif
     const ProviderDescriptor localRunner{providerKey(ProviderId::Local), QStringLiteral("This computer")};
     registry.registerRefinementProvider(localRunner, [label = localRunner.label](QObject *parent) {

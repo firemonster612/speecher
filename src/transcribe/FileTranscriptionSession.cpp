@@ -172,7 +172,7 @@ FileTranscriptionSession::FileTranscriptionSession(SettingsStore *settings,
     , m_settings(settings)
     , m_providers(providers)
     , m_transcript(new TranscriptState(this))
-    , m_stream(new SpeechStream(providers, m_transcript, {.timedSegments = true}, this))
+    , m_stream(new SpeechStream(providers, m_transcript, {.timing = TranscriptTiming::Segments}, this))
     , m_refinementChain(new RefinementChain(*providers, RefinementChain::Refiners::Fresh, this))
 {
     qRegisterMetaType<TranscribeFileResult>();

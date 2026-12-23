@@ -55,7 +55,7 @@ Item {
             width: parent.width - 24
             pages: Schema.sidebarPages
             currentId: Navigation.current
-            gapAfter: "recordings"
+            gapAfter: "meetings"
             onActivated: pageId => Navigation.go(pageId)
             onEntryFocused: entry => sidebar._keepInView(entry)
             // A page opened from search or a link can be out of view.

@@ -40,10 +40,12 @@ public:
     static constexpr int idleKeepAliveMs = sessionTtlMs / 2;
 
     // closeTimeoutMs: how long the service may go quiet after the client
-    // asks to close before the stream counts as failed.
+    // asks to close before the stream counts as failed. unansweredMs: how long
+    // it may say nothing of an utterance while a later one's final waits.
     explicit CodexDictationClient(QObject *parent = nullptr,
                                   int closeTimeoutMs = 8000,
-                                  int keepAliveMs = idleKeepAliveMs);
+                                  int keepAliveMs = idleKeepAliveMs,
+                                  int unansweredMs = 5000);
 
     // spokenLanguage is a SpeechSettings::language; Automatic sends none,
     // which the service takes as detect.
@@ -96,6 +98,9 @@ private:
     // one before it.
     QStringList m_openUtterances;
     QHash<QString, QString> m_heldFinals;
+    // Runs while finals are held. The service may start an utterance at a
+    // short sound and never answer it.
+    QTimer m_unansweredTimer;
     State m_state = State::Idle;
     int m_sampleRateHz = 0;
     QString m_language;

@@ -37,6 +37,12 @@ constexpr std::array<std::pair<RecordingEnd::Reason, const char *>, 3> endReason
     {RecordingEnd::Reason::Interrupted, "interrupted"},
 }};
 
+constexpr std::array<std::pair<HistorySecondPass::State, const char *>, 3> passStateNames{{
+    {HistorySecondPass::State::Waiting, "waiting"},
+    {HistorySecondPass::State::Failed, "failed"},
+    {HistorySecondPass::State::Interrupted, "interrupted"},
+}};
+
 template<typename Value, std::size_t size>
 QString nameOf(const std::array<std::pair<Value, const char *>, size> &names, Value value)
 {
@@ -135,6 +141,31 @@ RecordingEnd recordingEndFromJson(const QJsonObject &object)
     return end;
 }
 
+QJsonObject secondPassJson(const HistorySecondPass &pass)
+{
+    if (pass.state == HistorySecondPass::State::None) {
+        return {};
+    }
+    return {{QStringLiteral("state"), nameOf(passStateNames, pass.state)},
+            {QStringLiteral("problem"), pass.problem},
+            {QStringLiteral("onThisComputer"), pass.onThisComputer},
+            {QStringLiteral("deletesAudio"), pass.deletesAudio},
+            {QStringLiteral("cleaning"), pass.cleaning}};
+}
+
+HistorySecondPass secondPassFromJson(const QJsonObject &object)
+{
+    if (object.isEmpty()) {
+        return {};
+    }
+    return {valueNamed(passStateNames, object.value(QStringLiteral("state")).toString())
+                .value_or(HistorySecondPass::State::None),
+            object.value(QStringLiteral("problem")).toString(),
+            object.value(QStringLiteral("onThisComputer")).toBool(),
+            object.value(QStringLiteral("deletesAudio")).toBool(),
+            object.value(QStringLiteral("cleaning")).toBool()};
+}
+
 QStringList historySearchTerms(const QString &text)
 {
     // A quoted phrase, closed or running to the end, or a run of non-space.
@@ -173,6 +204,27 @@ std::optional<HistoryLine> parseTranscriptLine(const QString &line)
     const qint64 seconds = (match.captured(1).toLongLong() * 60 + match.captured(2).toLongLong()) * 60
         + match.captured(3).toLongLong();
     return HistoryLine{seconds * 1000, match.captured(4), match.captured(5)};
+}
+
+QByteArray withSpeakerRenamed(const QByteArray &transcript, const QString &from, const QString &to,
+                              const std::optional<HistoryLine> &only)
+{
+    QList<QByteArray> lines = transcript.split('\n');
+    for (QByteArray &line : lines) {
+        const std::optional<HistoryLine> read = parseTranscriptLine(QString::fromUtf8(line));
+        if (read && read->speaker == from && (!only || transcriptLineText(*read) == transcriptLineText(*only))) {
+            line.replace(line.indexOf("] ") + 2, from.toUtf8().size(), to.toUtf8());
+            if (only) {
+                break;
+            }
+        }
+    }
+    return lines.join('\n');
+}
+
+QString speakerNameFit(const QString &name)
+{
+    return QString(name).remove(QLatin1Char(':')).simplified();
 }
 
 QString highlightHistoryMatches(const QString &text, const QStringList &terms)

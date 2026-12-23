@@ -8,7 +8,7 @@ Run from the checkout. See the [launch guide](../SKILL.md) for each platform.
 - On a Plasma desktop VM, run as the desktop user and set `SPE_DESKTOP=1` at launch. Check the tray for the microphone icon.
 - On Windows, run `& C:\spe\spe.ps1 up`, then `& C:\spe\spe.ps1 doctor`. The release installer has no stub. Close What's new if it covers Home.
 
-The sidebar lists Home, History, Transcribe files and Recordings, then Writing, Vocabulary and Models. Settings at the bottom opens a modal dialog over the page. It lists General, Shortcuts, Popup, Audio, Pasting, Privacy & data and About.
+The sidebar lists Home, History, Transcribe files and Meetings, then Writing, Vocabulary and Models. Settings at the bottom opens a modal dialog over the page. It lists General, Shortcuts, Popup, Audio, Pasting, Privacy & data and About.
 
 ## Features
 
@@ -19,8 +19,9 @@ The sidebar lists Home, History, Transcribe files and Recordings, then Writing, 
 | [Main window](main-window.md) | Navigate the sidebar, open Settings, search, switch themes and check the build. |
 | [Vocabulary](vocabulary.md) | Add terms, reject duplicates and check both the saved entries and the page. |
 | [History](history.md) | Find a dictation by text, kind and date. Compare its delivery outcome with the page. |
+| [Noticing and recording calls](calls.md) | A call app takes the microphone: the question, its buttons, and the recording's end. A call with real models: who speaks, naming them, and knowing their voices in the next. |
 
-Setup, Recordings and model management have no recipes yet.
+Setup and model management have no recipes yet.
 
 ## Conventions
 

@@ -38,7 +38,8 @@ T.TextField {
     Txt {
         x: control.leftPadding
         width: control.width - control.leftPadding - control.rightPadding
-        anchors.verticalCenter: parent.verticalCenter
+        height: control.height
+        verticalAlignment: Text.AlignVCenter
         text: control.placeholderText
         variant: control.variant
         color: control.placeholderTextColor

@@ -5,12 +5,15 @@
 #include "app/AppFrontEnd.h"
 #include "app/GlobalShortcuts.h"
 #include "app/HistoryKeeper.h"
+#include "app/MeetingCalls.h"
+#include "app/MeetingVoices.h"
 #include "app/IpcCommandHandler.h"
 #include "app/LocalSetup.h"
 #include "app/NetworkReachability.h"
 #include "app/PasteAgain.h"
 #include "app/ProviderAvailability.h"
 #include "app/ScreenLearning.h"
+#include "app/SecondPasses.h"
 #include "app/ProviderSetup.h"
 #include "app/ShortcutGesture.h"
 #include "app/ShortcutSuspendingDelivery.h"
@@ -34,6 +37,7 @@
 #include "dictation/DictationSession.h"
 #include "providers/LocalModelStore.h"
 #include "providers/ProviderRegistry.h"
+#include "recording/CallDetector.h"
 #include "recording/RecordingPresentation.h"
 #include "recording/RecordingSession.h"
 #include "platform/GlobalShortcutBinder.h"
@@ -176,6 +180,7 @@ ApplicationController::ApplicationController(bool popupOnly,
             : RecordingSession::InputFactory(),
         [this](QString *warning) { return m_platform->createEchoCanceller(warning); }, this);
     connect(m_recording, &RecordingSession::recordingChanged, this, &ApplicationController::recordingChanged);
+    createCalls();
     connect(m_session, &DictationSession::microphoneChanged, m_recording, &RecordingSession::setDictating);
     connect(m_session, &DictationSession::listeningChanged, m_recording, &RecordingSession::setDictationListening);
 #ifdef Q_OS_MACOS
@@ -233,6 +238,10 @@ ApplicationController::ApplicationController(bool popupOnly,
         QDate::fromString(qEnvironmentVariable("SPEECHER_INSIGHTS_TODAY"), Qt::ISODate);
     m_historyKeeper = new HistoryKeeper(*m_history, *m_seenApps, *m_settings, *m_session, *m_fileTranscription,
                                         *m_recording, seeded, this);
+    m_voices = new MeetingVoices(*m_history, *m_historyKeeper, *m_settings, *m_providers, *m_recording,
+                                 seeded ? QString() : dataFolder() + QStringLiteral("/voices"), this);
+    m_secondPasses = new SecondPasses(*m_history, *m_settings, *m_providers, *m_localModels, *m_session,
+                                      *m_recording, *m_voices, this);
     connect(m_historyKeeper, &HistoryKeeper::lastRecordChanged, this, &ApplicationController::lastRecordChanged);
     connect(m_session, &DictationSession::stateChanged, this, [this] {
         if (m_session->state() == DictationState::Starting) {
@@ -242,7 +251,7 @@ ApplicationController::ApplicationController(bool popupOnly,
 
     m_ipcCommands = new IpcCommandHandler(*this, *m_recording,
                                           ipc ? std::move(ipc) : std::make_unique<SingleInstanceIpc>(m_platform), this);
-    // After record stop's replies are written: recordingChanged(false) comes
+    // After meetings stop's replies are written: recordingChanged(false) comes
     // before them.
     connect(m_recording, &RecordingSession::stopped, m_updates, &UpdateController::resumePendingRestart);
     connect(m_session, &DictationSession::stateChanged, this, &ApplicationController::stateChanged);
@@ -423,15 +432,44 @@ void ApplicationController::toggleRecording()
     case RecordingSession::Phase::Off:
         break;
     }
-    if (!m_settings->recordingConsentNoticeShown()) {
-        emit recordingConsentNeeded();
-        return;
-    }
-    startRecording({}, [this](const QString &error) {
+    startRecordingHere([](bool) {});
+}
+
+void ApplicationController::startRecordingHere(std::function<void(bool recording)> done)
+{
+    startRecording({}, [this, done = std::move(done)](const QString &error) {
         if (!error.isEmpty() && m_frontEnd) {
             m_frontEnd->showDictationError(error);
         }
+        done(error.isEmpty());
     });
+}
+
+// It watches nothing before runDeferredStartup gives it the settings.
+void ApplicationController::createCalls()
+{
+    const QString meetings = QStringLiteral("meetings");
+    m_calls = createCallDetector(
+        this, *m_platform,
+        {.start = [this](auto started) { startRecordingHere(std::move(started)); },
+         .openMeetings =
+             [this, meetings] {
+                 if (m_frontEnd && ensureSetupCompleted()) {
+                     m_defaultMainWindow.stop();
+                     m_frontEnd->showPage(meetings);
+                 }
+             },
+         .notify =
+             [this, meetings](const Notification &notification) {
+                 if (m_frontEnd) {
+                     m_frontEnd->notify(notification.title, notification.message, meetings);
+                 }
+             }});
+}
+
+CallDetector *ApplicationController::calls() const
+{
+    return m_calls;
 }
 
 qint64 ApplicationController::recordingHistoryId() const
@@ -517,6 +555,10 @@ void ApplicationController::runDeferredStartup()
         m_shortcuts->binder(role)->bind();
     }
     m_accessibility->checkAtStartup();
+    // Before the warm-ups below, which not every start reaches.
+    if (m_calls) {
+        followCallSettings(m_calls, m_settings);
+    }
     const AppSettings settings = m_settings->dictationSnapshot();
     if (!settings.setupCompleted || m_session->state() != DictationState::Idle) return;
 
@@ -901,8 +943,15 @@ ApplicationController::~ApplicationController()
     // shortcuts act on it; none may reach either once the session is gone.
     disconnect(m_shortcuts, nullptr, m_shortcutGesture, nullptr);
     disconnect(m_shortcuts, nullptr, this, nullptr);
+    // It asks the recording whether one runs.
+    if (m_calls) {
+        disconnect(m_recording, nullptr, m_calls, nullptr);
+    }
     delete m_updates;
     m_updates = nullptr;
+    // Its models stop before the providers go.
+    delete m_secondPasses;
+    m_secondPasses = nullptr;
     delete m_recording;
     m_recording = nullptr;
     delete m_fileTranscription;

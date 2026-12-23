@@ -1,8 +1,10 @@
-// The KWin active-window probe and media pausing against a fake KWin and a
-// fake media player on the suite's private session bus.
+// The KWin active-window probe, media pausing and notifications with buttons
+// against a fake KWin, media player and notification service on the suite's
+// private session bus.
 #include "common/test_dbus_service.h"
 #include "common/test_suites.h"
 
+#include "platform/DesktopNotifier.h"
 #include "platform/KWinActiveWindow.h"
 #include "platform/MediaPauseController.h"
 
@@ -223,6 +225,55 @@ public:
     std::optional<QDBusMessage> heldPlayAnswer;
 };
 
+// A desktop's notification service.
+class FakeNotifications final : public FakeDBusService {
+public:
+    explicit FakeNotifications(const QStringList &capabilities)
+        : FakeDBusService(QStringLiteral("speecher-fake-notifications"))
+        , m_capabilities(capabilities)
+    {
+    }
+
+    bool handleMessage(const QDBusMessage &message, const QDBusConnection &) override
+    {
+        if (message.member() == QLatin1String("GetCapabilities")) {
+            m_bus.send(message.createReply(m_capabilities));
+        } else if (message.member() == QLatin1String("Notify")) {
+            shown.append(message.arguments());
+            const QDBusMessage answer = message.createReply(uint(100 + shown.size()));
+            holdsAnswer ? void(heldAnswer = answer) : void(m_bus.send(answer));
+        } else if (message.member() == QLatin1String("CloseNotification")) {
+            closed.append(message.arguments().first().toUInt());
+            m_bus.send(message.createReply());
+        }
+        return true;
+    }
+
+    void answerHeldNotify() { m_bus.send(*heldAnswer); }
+
+    void press(uint id, const QString &action)
+    {
+        QDBusMessage signal = QDBusMessage::createSignal(QStringLiteral("/org/freedesktop/Notifications"),
+                                                         QStringLiteral("org.freedesktop.Notifications"),
+                                                         QStringLiteral("ActionInvoked"));
+        signal << id << action;
+        m_bus.send(signal);
+    }
+
+    // Each Notify's arguments, the first numbered 101.
+    QList<QVariantList> shown;
+    QList<uint> closed;
+    bool holdsAnswer = false;
+    std::optional<QDBusMessage> heldAnswer;
+
+private:
+    QStringList m_capabilities;
+};
+
+const Notification callNotification{1, QStringLiteral("Zoom call started"), QStringLiteral("Record it?"),
+                                    {{QStringLiteral("start"), QStringLiteral("Start")},
+                                     {QStringLiteral("notNow"), QStringLiteral("Not now")}}};
+
 // Waits until the test player has answered everything sent to it so far. The
 // controller shares this connection, so it has those answers by then too.
 bool playerAnsweredEarlierCalls()
@@ -240,6 +291,60 @@ class DesktopServicesTests : public QObject {
     Q_OBJECT
 
 private slots:
+    void notificationsHaveButtons()
+    {
+        FakeNotifications desktop({QStringLiteral("body"), QStringLiteral("actions")});
+        QVERIFY(desktop.start(QStringLiteral("org.freedesktop.Notifications"),
+                              QStringLiteral("/org/freedesktop/Notifications")));
+        DesktopNotifier notifier;
+        QSignalSpy pressed(&notifier, &Notifier::pressed);
+        notifier.show(callNotification);
+        QTRY_COMPARE(desktop.shown.size(), 1);
+        const QVariantList shown = desktop.shown.first();
+        QCOMPARE(shown.at(3).toString(), QStringLiteral("Zoom call started"));
+        QCOMPARE(shown.at(4).toString(), QStringLiteral("Record it?"));
+        QCOMPARE(shown.at(5).toStringList(),
+                 (QStringList{QStringLiteral("default"), QStringLiteral("Open Speecher"), QStringLiteral("start"),
+                              QStringLiteral("Start"), QStringLiteral("notNow"), QStringLiteral("Not now")}));
+        // Long enough to answer.
+        QCOMPARE(shown.at(7).toInt(), 30000);
+
+        // Another app's, Speecher's button, and Speecher's notification itself.
+        desktop.press(7, QStringLiteral("start"));
+        desktop.press(101, QStringLiteral("start"));
+        desktop.press(101, QStringLiteral("default"));
+        QTRY_COMPARE(pressed.size(), 2);
+        QCOMPARE(pressed.at(0), (QVariantList{1, QStringLiteral("start")}));
+        QCOMPARE(pressed.at(1), (QVariantList{1, QString()}));
+
+        notifier.withdraw(1);
+        QTRY_COMPARE(desktop.closed, QList<uint>{101});
+        // Withdrawn before the desktop has even said which one it is.
+        desktop.holdsAnswer = true;
+        notifier.show(callNotification);
+        QTRY_VERIFY(desktop.heldAnswer);
+        notifier.withdraw(1);
+        desktop.answerHeldNotify();
+        QTRY_COMPARE(desktop.closed, (QList<uint>{101, 102}));
+    }
+
+    void aDesktopWithoutButtonsGetsAPlainNotification()
+    {
+        DesktopNotifier notifier;
+        QSignalSpy failed(&notifier, &Notifier::failed);
+        // None at all.
+        notifier.show(callNotification);
+        QTRY_COMPARE(failed.size(), 1);
+
+        FakeNotifications desktop({QStringLiteral("body")});
+        QVERIFY(desktop.start(QStringLiteral("org.freedesktop.Notifications"),
+                              QStringLiteral("/org/freedesktop/Notifications")));
+        notifier.show(callNotification);
+        QTRY_COMPARE(failed.size(), 2);
+        QCOMPARE(failed.last().first().value<Notification>().title, QStringLiteral("Zoom call started"));
+        QVERIFY(desktop.shown.isEmpty());
+    }
+
     void kwinMonitorGuardInvalidatesTransientChanges()
     {
         QTemporaryDir runtime;

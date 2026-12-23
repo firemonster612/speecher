@@ -115,7 +115,8 @@ HardwareProfile runsOnProfile(const HardwareSummary &hardware, const LocalRunsOn
     if (profile.accelerator == HardwareProfile::Accelerator::AppleSilicon) {
         return profile;
     }
-    if (card->type == LocalSpeechEngine::Device::Type::IntegratedGpu) {
+    // An NPU works in system RAM too.
+    if (card->type != LocalSpeechEngine::Device::Type::Gpu) {
         profile.accelerator = HardwareProfile::Accelerator::IntegratedGpu;
         profile.gpuMemoryBytes = 0;
     } else {
@@ -123,6 +124,25 @@ HardwareProfile runsOnProfile(const HardwareSummary &hardware, const LocalRunsOn
         profile.gpuMemoryBytes = card->memoryTotalBytes;
     }
     return profile;
+}
+
+QList<LocalRunPlace> localRunPlaces(const QList<LocalGpu> &gpus, const AppSettings &settings)
+{
+    const QString cpu = QStringLiteral("cpu");
+    QList<LocalRunPlace> places{{{cpu}, localBackendName(cpu)}};
+    for (const LocalGpu &gpu : gpus) {
+        places.append({{gpu.backend, gpu.deviceId},
+                       gpu.backend == QStringLiteral("npu")
+                           ? gpu.description
+                           : QStringLiteral("%1 (%2)").arg(gpu.description, localBackendName(gpu.backend))});
+    }
+    for (const auto &chosen : {settings.speech.local.dictationRunsOn, settings.recording.firstRunsOn, settings.recording.secondRunsOn,
+                               settings.recording.speakersRunsOn}) {
+        if (chosen && std::ranges::find(places, *chosen, &LocalRunPlace::runsOn) == places.cend()) {
+            places.append({*chosen, localBackendName(chosen->backend), false});
+        }
+    }
+    return places;
 }
 
 QList<LocalAccelerationChoice> localAccelerationChoices(const QList<LocalGpu> &gpus, const LocalRunsOn &chosen)
@@ -198,7 +218,10 @@ LocalSetup::LocalSetup(SettingsStore &settings,
         m_progress.remove(modelId);
         setDownloadPending(modelId, false);
         emit changed();
-        runSpeedTest(modelId);
+        // Only a speech model has a speed to test.
+        if (findLocalModel(modelId)) {
+            runSpeedTest(modelId);
+        }
     });
     connect(&m_models, &LocalModelStore::downloadFailed, this,
             [this](const QString &modelId, const QString &message) {
@@ -298,7 +321,7 @@ LocalSetup::LocalSetup(SettingsStore &settings,
     QTimer::singleShot(0, this, [this] {
         const auto pending = m_settings.raw().value(SettingsKeys::LocalPendingDownloads).toStringList();
         for (const auto &id : pending) {
-            const auto *model = findLocalModel(id);
+            const auto *model = findDownload(id);
             if (model && !m_models.isDownloaded(*model)) download(*model);
             else setDownloadPending(id, false);
         }
@@ -419,12 +442,12 @@ bool LocalSetup::removeQuickCleanup()
     emit changed();
     return removedArchive && removedFolder;
 }
-
-QString LocalSetup::quickCleanupDownloadError() const
-{
-    return m_downloadErrors.value(quickCleanupModel().id);
-}
 #endif
+
+QString LocalSetup::downloadError(const QString &modelId) const
+{
+    return m_downloadErrors.value(modelId);
+}
 
 void LocalSetup::cancelDownload(const QString &modelId)
 {
@@ -746,15 +769,19 @@ LiveFacts LocalSetup::liveFacts(const AppSettings &draft) const
         m_availability->addTo(facts);
     }
     qint64 used = 0;
-    for (const LocalModel &model : localModelCatalog()) {
+    const auto addDownloaded = [&](const LocalModel &model) {
         if (m_models.isDownloaded(model)) {
-            used += model.sizeBytes;
+            used += m_models.downloadedBytes(model);
             facts.downloadedModels.append(model.id);
         }
+    };
+    for (const LocalModel *model : speakerModels()) {
+        addDownloaded(*model);
     }
+    std::ranges::for_each(localModelCatalog(), addDownloaded);
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
     facts.quickCleanupInstalled = quickCleanupInstalled(quickCleanupModelDirectory(m_models.directory()));
-    facts.quickCleanupDownloadError = quickCleanupDownloadError();
+    facts.quickCleanupDownloadError = downloadError(quickCleanupModel().id);
 #endif
     facts.modelFolder = QStringLiteral("%1 · %2 used")
                             .arg(QDir::toNativeSeparators(m_models.directory()), downloadSizeText(used));

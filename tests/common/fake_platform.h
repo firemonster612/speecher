@@ -164,6 +164,13 @@ public:
         microphoneAnswer = std::move(completed);
     }
 
+    MicrophoneUsers *createMicrophoneUsers(QObject *parent) const override
+    {
+        return microphoneUsers ? microphoneUsers(parent) : nullptr;
+    }
+
+    Notifier *createNotifier(QObject *parent) const override { return notifiers ? notifiers(parent) : nullptr; }
+
     MediaController *createMediaController(QObject *parent) const override
     {
         return m_delegate->createMediaController(parent);
@@ -252,6 +259,10 @@ public:
     // Makes a Recording's system audio when set; unset, it records the
     // microphone alone.
     std::function<AudioInput *(QObject *parent)> systemAudioInputs;
+    // Make what notices calls and asks about them. Set both, or no calls are
+    // noticed.
+    std::function<MicrophoneUsers *(QObject *parent)> microphoneUsers;
+    std::function<Notifier *(QObject *parent)> notifiers;
     // Makes the deliveries instead of the platform, when set.
     std::function<TextDeliveryAdapter *(QObject *parent)> textDeliveries;
     mutable FakeGlobalShortcutBinder *binder = nullptr;

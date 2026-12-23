@@ -290,13 +290,6 @@ QtObject {
             return Schema.row("spokenLanguage").options.filter(o => o.id !== "auto" || s.detects)
         return languageOptions(s.detects ? s.languages.concat(["auto"]) : s.languages)
     }
-    // The line under a model's name: languages and how its text arrives.
-    function metaLine(m) {
-        return languageCount(m.languages) + ", text " + (m.streams ? "as you speak" : "after you stop")
-             + (m.fit === "tight" ? ", " + _fits.tight.toLowerCase() : "")
-    }
-    // Why a model can't run here, or the last download's or test's failure.
-    function problem(m) { return m.problem || (m.fit === "tooLarge" ? tooLarge + "." : "") }
     // The file a job's service downloads to run a model: the Local Model
     // speech runs, or Quick cleanup's; "" for a service that downloads
     // nothing.
@@ -323,10 +316,15 @@ QtObject {
     readonly property var accelerationOptions: Models.accelerationOptions.map(o => ({
         id: o.id, label: o.available ? o.label : o.label + " (not available)",
         help: o.available ? "" : "No graphics card here reaches this backend." }))
+    readonly property var runPlaces: Models.runPlaces.map(p => ({ id: p.id, label: p.available ? p.label : p.label + " (not available)" }))
+    // Those a speech model can use: a Mac's NPU only tells speakers apart.
+    function speechPlaces(places) { return Qt.platform.os === "osx" ? places.filter(p => p.id !== "npu") : places }
+    // What a job runs on unless it has its own place.
+    readonly property string sameRunsOn: Words.sameAs(Schema.row("localAcceleration").label,
+        (accelerationOptions.find(o => o.id === Settings.values.localAcceleration) || { label: "" }).label)
     readonly property var graphicsCards: Models.graphicsCards.map(c => ({ id: c.id, label: c.label || "Missing graphics card" }))
 
     // The model browser's fixed wording.
-    readonly property string useModel: "Use this model"
     readonly property string testSpeed: "Test speed"
     readonly property string inUse: "In use"
     readonly property string suggested: "Suggested for this computer"
@@ -338,13 +336,9 @@ QtObject {
     readonly property string deleteModel: "Delete model"
     readonly property string deleteBody: "The model file is removed from this computer. You can download it again later."
     function deleteQuestion(name) { return "Delete " + name + "?" }
-    function download(bytes) { return "Download " + size(bytes) }
-    function progress(m, fraction) { return size(m.sizeBytes * fraction) + " of " + size(m.sizeBytes) }
-    // The facts under a card's summary, by key.
-    readonly property var factLabels: ({ bestFor: "Best for", wordErrors: "Word errors", speed: "10 s of speech",
+    // The facts in a model's details, by key.
+    readonly property var factLabels: ({ wordErrors: "Word errors", speed: "10 s of speech",
                                          languages: "Languages", licence: "Licence", file: "File" })
-    // The library's filter: every model, or only those on this computer.
-    readonly property var libraryFilters: [{ id: "all", label: "All" }, { id: "downloaded", label: "Downloaded" }]
 
     // Your servers -----------------------------------------------------------
 

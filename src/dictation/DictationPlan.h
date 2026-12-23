@@ -58,22 +58,36 @@ DictationPlan planDictation(const AppSettings &settings,
                             const RunOverrides &overrides,
                             const OffersSpeech &offersSpeech = {});
 
+// The plan for refining into no app with a Writing Profile because the person
+// asked: with Clean up my words off, with what a dictation would refine with if
+// it were on.
+DictationPlan planRefinement(const AppSettings &settings, const QString &writingProfile);
+
 // Whether a speech service, with what an entry asks of it, sends final text
 // as it hears (SpeechTranscriber::streamsFinalText), as a Recording needs.
 using StreamsFinalText = std::function<bool(const QString &service, const SpeechSettings &speech)>;
 
-// The Writing Profile a Recording writes with: its own when it has one, else
-// Other apps'.
+// The Writing Profile a Recording writes with: the one chosen for meetings, else
+// Meeting.
 QString recordingWritingProfile(const AppSettings &settings);
+
+// What writes while a Recording runs, and what goes over the whole call once it
+// ends, none where that is off or no Local Model for it takes the Spoken
+// Language. Both are on this computer unless the person chose otherwise,
+// whatever dictation uses.
+ServiceChoice recordingChoice(const AppSettings &settings);
+std::optional<ServiceChoice> secondPassChoice(const AppSettings &settings);
 
 // What a Recording runs with: the saved settings, with the vocabulary that
 // applies to its Writing Profile (recordingWritingProfile) and no app, led by
-// addedVocabulary, and as the speech Service Order the services it can use,
-// first to last: its own first service (RecordingSettings::first) where that
-// streams final text, then the speech Service Order's that do, each with its
-// own model and Spoken Language. An empty order is a recording nothing can
-// run.
+// addedVocabulary, and recordingChoice() as its one speech service. Nothing
+// stands in for it: a call isn't sent to a service nobody chose for calls. The
+// order is empty where it can't stream final text, and the recording can't run.
 AppSettings planRecording(const AppSettings &settings, const QStringList &addedVocabulary,
                           const StreamsFinalText &streamsFinalText);
+// The same for the pass that goes over it, with secondPassChoice() or, for one
+// kept onThisComputer, the Local Model it would be. The order is empty where
+// there is none.
+AppSettings planSecondPass(const AppSettings &settings, bool onThisComputer);
 
 } // namespace speecher

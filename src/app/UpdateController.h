@@ -125,6 +125,8 @@ public slots:
     // One click through the whole tail of the flow: download if needed,
     // install, then restart without waiting for another prompt.
     virtual void installAndRestart() = 0;
+    // Stops a download; the update can be downloaded again.
+    virtual void cancelDownload() = 0;
     virtual void dismissAvailableVersion() = 0;
 
 signals:

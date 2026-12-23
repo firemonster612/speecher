@@ -1,9 +1,12 @@
 #include "frontend/quick/host/QuickHistory.h"
 
 #include "app/ApplicationController.h"
+#include "app/MeetingVoices.h"
+#include "app/SecondPasses.h"
 #include "core/InsightsSummary.h"
 #include "core/SettingsStore.h"
 #include "core/history/HistoryStore.h"
+#include "core/history/NamesSaid.h"
 #include "frontend/quick/host/QmlValues.h"
 #include "recording/RecordingSession.h"
 
@@ -220,6 +223,7 @@ QuickHistory::QuickHistory(ApplicationController *controller, QObject *parent)
             refresh();
         }
     });
+    connect(controller->secondPasses(), &SecondPasses::progressChanged, this, &QuickHistory::secondPassChanged);
     m_results.reset(search(pageSize));
     readKept();
 }
@@ -289,9 +293,10 @@ void QuickHistory::fetchMore()
     m_results.append(resultPage(query));
 }
 
-QVariantList QuickHistory::recent(const QString &kind, int limit) const
+QVariantList QuickHistory::recent(const QString &kind, int limit, const QString &text) const
 {
     HistoryQuery query;
+    query.text = text;
     query.limit = limit;
     if (const std::optional<HistoryKind> named = historyKindFromName(kind)) {
         query.kinds = {*named};
@@ -356,6 +361,7 @@ QVariantMap QuickHistory::resultOf(const HistoryHit &hit, const QList<WritingPro
         {QStringLiteral("sourceMissing"), entry.kind == HistoryKind::File && !QFile::exists(entry.sourcePath)},
         {QStringLiteral("live"), recording && !entry.stats.finishedAt.isValid()},
         {QStringLiteral("ending"), recording ? recordingEndJson(entry.end).toVariantMap() : QVariantMap()},
+        {QStringLiteral("secondPass"), secondPassJson(entry.secondPass).toVariantMap()},
         {QStringLiteral("lines"), lines},
     };
 }
@@ -415,10 +421,17 @@ QVariantMap QuickHistory::entry(qint64 id) const
     map.insert(QStringLiteral("sourceUrl"), entry->sourcePath.isEmpty() ? QUrl() : QUrl::fromLocalFile(entry->sourcePath));
     if (entry->kind == HistoryKind::Recording) {
         QVariantList lines;
+        bool cleanedUp = false;
         for (const HistoryLine &line : m_controller->history()->lines(id)) {
-            lines.append(lineRecord(line));
+            QVariantMap record = lineRecord(line);
+            record.insert(QStringLiteral("startMs"), line.startMs);
+            record.insert(QStringLiteral("endMs"), line.endMs);
+            record.insert(QStringLiteral("asSpoken"), line.asSpoken);
+            cleanedUp = cleanedUp || !line.asSpoken.isEmpty();
+            lines.append(record);
         }
         map.insert(QStringLiteral("lines"), lines);
+        map.insert(QStringLiteral("hasRaw"), cleanedUp);
         const QString folder = QDir(recordingFolder(settings.recording)).absolutePath();
         map.insert(QStringLiteral("inRecordingsFolder"),
                    QFileInfo(entry->transcriptPath).absolutePath() == folder);
@@ -431,10 +444,88 @@ void QuickHistory::copy(qint64 id, bool raw)
 {
     const std::optional<HistoryEntry> found = syncedEntry(id);
     if (found && found->kind == HistoryKind::Recording) {
-        QGuiApplication::clipboard()->setText(QString::fromUtf8(linesText(m_controller->history()->lines(id))));
+        QList<HistoryLine> lines = m_controller->history()->lines(id);
+        for (HistoryLine &line : lines) {
+            line.text = raw && !line.asSpoken.isEmpty() ? line.asSpoken : line.text;
+        }
+        QGuiApplication::clipboard()->setText(QString::fromUtf8(linesText(lines)));
         return;
     }
     QGuiApplication::clipboard()->setText(textOf(found, raw));
+}
+
+void QuickHistory::rename(qint64 id, const QString &title)
+{
+    const QString name = title.trimmed();
+    if (m_controller->history()->setTitle(id, name) && id == m_controller->recordingHistoryId()) {
+        m_controller->recording()->setTitle(name);
+    }
+}
+
+QVariantMap QuickHistory::secondPass() const
+{
+    const SecondPasses *passes = m_controller->secondPasses();
+    return {{QStringLiteral("id"), passes->current()}, {QStringLiteral("progress"), passes->progress()}};
+}
+
+void QuickHistory::keepWords(qint64 id)
+{
+    m_controller->secondPasses()->letGoOf(id);
+    m_controller->history()->setSecondPass(id, {});
+}
+
+void QuickHistory::goOverAgain(qint64 id, bool onThisComputer)
+{
+    const std::optional<HistoryEntry> found = m_controller->history()->entry(id);
+    if (found) {
+        HistorySecondPass again = found->secondPass;
+        again.state = HistorySecondPass::State::Waiting;
+        again.problem.clear();
+        again.onThisComputer = onThisComputer;
+        m_controller->history()->setSecondPass(id, again);
+    }
+}
+
+void QuickHistory::cleanUp(qint64 id)
+{
+    m_controller->history()->setSecondPass(id, {.state = HistorySecondPass::State::Waiting, .cleaning = true});
+}
+
+bool QuickHistory::renameSpeaker(qint64 id, const QString &from, const QString &name, bool remember)
+{
+    const QString to = speakerNameFit(name);
+    return to.isEmpty() || m_controller->voices()->nameSpeaker(id, from, to, remember);
+}
+
+bool QuickHistory::giveLine(qint64 id, const QVariantMap &line, const QString &name)
+{
+    const QString to = speakerNameFit(name);
+    if (to.isEmpty()) {
+        return true;
+    }
+    const HistoryLine said{line.value(QStringLiteral("atMs")).toLongLong(), line.value(QStringLiteral("speaker")).toString(),
+                           line.value(QStringLiteral("text")).toString()};
+    const bool given = m_controller->history()->renameSpeaker(id, said.speaker, to, said);
+    m_controller->voices()->linesChanged(id);
+    return given;
+}
+
+QStringList QuickHistory::namesSaid(qint64 id) const
+{
+    constexpr int kOffered = 4;
+    const QList<HistoryLine> lines = m_controller->history()->lines(id);
+    QStringList names = speecher::namesSaid(lines);
+    names.removeIf([&lines](const QString &name) {
+        return std::ranges::any_of(lines, [&name](const HistoryLine &line) { return line.speaker.startsWith(name); });
+    });
+    return names.first(std::min<qsizetype>(kOffered, names.size()));
+}
+
+void QuickHistory::copyPath(qint64 id) const
+{
+    if (const std::optional<HistoryEntry> found = m_controller->history()->entry(id)) {
+        QGuiApplication::clipboard()->setText(QDir::toNativeSeparators(found->transcriptPath));
+    }
 }
 
 void QuickHistory::pasteAgain(qint64 id, bool raw)
@@ -469,6 +560,7 @@ QStringList QuickHistory::removeRecording(qint64 id, bool withFiles)
     if (id == m_playingId) {
         stopPlaying();
     }
+    m_controller->secondPasses()->letGoOf(id);
     const QStringList stayed = withFiles ? store->deleteRecordingFiles(*found) : QStringList();
     if (stayed.isEmpty()) {
         store->remove(id);

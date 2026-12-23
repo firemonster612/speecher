@@ -428,6 +428,15 @@ void ManifestUpdater::finishRestart()
     restartApplication();
 }
 
+void ManifestUpdater::cancelDownload()
+{
+    if (m_state != State::Downloading) {
+        return;
+    }
+    stopTransfer();
+    setState(State::UpdateAvailable);
+}
+
 void ManifestUpdater::dismissAvailableVersion()
 {
     // A failure's Dismiss acknowledges it.
@@ -592,23 +601,27 @@ void ManifestUpdater::updateSettingsChanged()
         return;
     }
 
-    if (m_reply) {
-        QNetworkReply *reply = m_reply;
-        m_reply = nullptr;
+    stopTransfer();
+    m_manifest = {};
+    m_primaryCandidate.reset();
+    m_primaryCheckError.clear();
+    m_fetchingStable = false;
+    m_manualInstallRequired = false;
+    setState(State::Idle);
+}
+
+// Ends the check or download under way, with nothing left of the file.
+void ManifestUpdater::stopTransfer()
+{
+    if (QNetworkReply *reply = std::exchange(m_reply, nullptr)) {
         QObject::disconnect(reply, nullptr, this, nullptr);
         reply->abort();
         reply->deleteLater();
     }
     clearDownload();
-    m_manifest = {};
-    m_primaryCandidate.reset();
-    m_primaryCheckError.clear();
-    m_fetchingStable = false;
     m_downloadError.clear();
     m_downloadPercent = 0;
-    m_manualInstallRequired = false;
     m_restartWhenReady = false;
-    setState(State::Idle);
 }
 
 void ManifestUpdater::beginDownload(bool openReleaseOnManualFailure)

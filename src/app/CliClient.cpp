@@ -20,12 +20,12 @@
 namespace speecher {
 namespace {
 
-// record start may wait for macOS to ask about the microphone and for the
-// speech provider to connect, and record stop for the provider's last
+// meetings start may wait for macOS to ask about the microphone and for the
+// speech provider to connect, and meetings stop for the provider's last
 // utterances, with time to spare for the answer.
 constexpr int kRecordStartTimeoutMs = 60000;
 constexpr int kRecordStopTimeoutMs = kLongestRecordingStopMs + 5000;
-// How long record start waits for the Speecher it started to answer.
+// How long meetings start waits for the Speecher it started to answer.
 constexpr int kDaemonStartTimeoutMs = 10000;
 constexpr int kDaemonPollMs = 25;
 // How often status --watch looks for a Speecher to start while none runs.
@@ -33,7 +33,7 @@ constexpr int kWatchConnectRetryMs = 2000;
 
 // Starts a Speecher that outlives this command. Its standard streams go to the
 // null device: holding this command's would keep a caller's
-// `path=$(speecher record start)` waiting until that Speecher quits.
+// `path=$(speecher meetings start)` waiting until that Speecher quits.
 bool startDetachedSpeecher(const SingleInstancePlatform *platform, const QStringList &arguments)
 {
     QProcess process;
@@ -302,7 +302,7 @@ bool printRecordingProblems(const RecordingStatus &status)
     return !problems.isEmpty();
 }
 
-// record status's output: exit status 1 when nothing is recording.
+// meetings status's output: exit status 1 when nothing is recording.
 int printRecordingStatus(const RecordingStatus &status, bool json)
 {
     std::cout << (json ? QJsonDocument(recordingStatusJson(status)).toJson(QJsonDocument::Compact).toStdString()
@@ -313,7 +313,7 @@ int printRecordingStatus(const RecordingStatus &status, bool json)
 }
 
 // The record commands, which print what the recording says rather than the
-// dictation state. record start starts Speecher when none is running and
+// dictation state. meetings start starts Speecher when none is running and
 // waits for it to answer, since only it knows the file it writes.
 int runRecordCommand(const CommandLineDecision &decision,
                      const std::shared_ptr<const SingleInstancePlatform> &platform)
@@ -363,10 +363,6 @@ int runRecordCommand(const CommandLineDecision &decision,
     const RecordingStatus status = response.recording.value_or(RecordingStatus());
     if (command == IpcCommand::RecordStatus) {
         return printRecordingStatus(status, decision.json);
-    }
-    // record start's message is the consent notice, on the first one ever.
-    if (!response.message.isEmpty()) {
-        std::cerr << response.message.toStdString() << "\n";
     }
     // A recording that started with a problem, such as system audio that
     // failed, runs on; a stopped one that missed something is still where it

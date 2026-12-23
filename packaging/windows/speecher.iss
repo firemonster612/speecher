@@ -71,8 +71,10 @@ Type: files; Name: "{app}\Microsoft.Windows.Storage.winmd"
 Type: files; Name: "{app}\Microsoft.Windows.System.Power.winmd"
 Type: files; Name: "{app}\Microsoft.Windows.System.winmd"
 
+; The id is what lets Speecher show notifications with buttons; it must match
+; appId in src/platform/win/WinToastNotifier.cpp.
 [Icons]
-Name: "{group}\Speecher"; Filename: "{app}\speecher.exe"
+Name: "{group}\Speecher"; Filename: "{app}\speecher.exe"; AppUserModelID: "io.github.firemonster612.speecher"
 
 ; Speecher writes its own Run value when the person turns Launch at login on.
 ; ValueType none leaves it alone on install, so an upgrade keeps the setting;

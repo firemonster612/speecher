@@ -314,6 +314,8 @@ void DictationSession::continueStartup(const Target &target)
         m_plan = m_review.revision().plan;
     } else {
         m_plan = planDictation(*m_sessionSettings, m_target, m_overrides, m_providers->offersSpeech());
+        LocalSpeechSettings &local = m_plan.settings.speech.local;
+        local.runsOn = local.dictationRunsOn.value_or(local.runsOn);
         m_sessionSettings = m_plan.settings;
     }
     m_target.category = m_plan.app.category;

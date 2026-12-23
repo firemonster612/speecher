@@ -25,6 +25,8 @@ struct BuiltInRule {
     // it on. Empty where that can't happen.
     QString onSentence;
     QString offSentence;
+    // Whether it can hold in a meeting, whose lines stay one line each.
+    bool inMeetings = false;
 };
 
 // The rule that makes the text a prompt for a coding agent. It starts on in
@@ -35,6 +37,8 @@ inline const QString kCodingAgentRule = QStringLiteral("codingAgent");
 // Every built-in rule, in the order the prompt and the editor list them.
 const QList<BuiltInRule> &builtInRules();
 bool isBuiltInRule(const QString &ruleId);
+// Whether a rule, built-in or the user's, can hold in a meeting.
+bool ruleFitsMeetings(const QString &ruleId);
 // Whether ruleId is a built-in rule or one of the user's `rules`.
 bool ruleExists(const QString &ruleId, const QList<RefinementRule> &rules);
 

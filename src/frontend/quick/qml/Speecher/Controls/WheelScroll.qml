@@ -2,8 +2,8 @@ import QtQuick
 import Speecher.Theme
 
 // Wheel and touchpad scrolling for a Flickable, the way the desktop does it.
-// Declare it inside the Flickable; it lays itself over the view and takes the
-// wheel before the Flickable does, so clicks still pass through.
+// Declare it inside the Flickable; it takes the wheel before the Flickable does,
+// and after any view in its content, so clicks still pass through.
 //
 // A touchpad moves the content by exactly the distance the fingers move,
 // and when they lift the content coasts on and slows to a stop. A mouse
@@ -108,71 +108,81 @@ Item {
         _samples = []
     }
 
-    WheelHandler {
-        id: wheel
-        target: null
-        // A WheelHandler takes only mice unless told; a touchpad's scrolls
-        // would go to the Flickable's own slow, coastless handling.
-        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        orientation: Qt.Vertical
-        acceptedModifiers: Qt.NoModifier
-        enabled: scroll.flickable !== null
-        onWheel: event => {
-            if (held.active) {
-                scroll._stop()
-                event.accepted = true
-                return
-            }
-            // Only a touchpad reports scroll phases; a wheel, even one that
-            // also reports pixels, steps by lines.
-            const precise = event.phase !== Qt.NoScrollPhase
-            const dy = precise ? scroll._touchpadMove(event)
-                               : -event.angleDelta.y / 120 * scroll.wheelLines * scroll.lineHeight
-
-            // Fingers down: stop any coast, and keep the gesture from the
-            // Flickable, which would otherwise start its own drag.
-            if (event.phase === Qt.ScrollBegin) {
-                scroll._stop()
-                event.accepted = true
-                return
-            }
-            if (event.phase === Qt.ScrollEnd) {
-                scroll._coast()
-                event.accepted = true
-                return
-            }
-            if (event.phase === Qt.ScrollMomentum) {
-                // The system already coasts (macOS): follow it as it is.
-                if (scroll._canScroll(dy)) scroll._place(scroll.flickable.contentY + dy)
-                event.accepted = true
-                return
-            }
-            if (dy === 0 || !scroll._canScroll(dy)) {
-                scroll._stop()
-                event.accepted = false
-                return
-            }
-            event.accepted = true
-            scroll.scrolled()
-            if (precise) {
-                scroll._velocity = 0
-                scroll._glideTo = NaN
-                scroll._place(scroll.flickable.contentY + dy)
-                const now = Date.now()
-                scroll._samples = scroll._samples.filter(s => now - s.at < 100).concat([{ at: now, dy: dy }])
-            } else {
-                scroll._velocity = 0
-                // A new glide starts where the view is now, which something
-                // else may have moved since this last placed it.
-                if (isNaN(scroll._glideTo)) {
-                    scroll._glideTo = scroll.flickable.contentY
-                    scroll._placedY = scroll.flickable.contentY
-                    scroll._placedOrigin = scroll.flickable.originY
+    // At the back of the content: over it this would take the wheel from a view
+    // in it, and behind the Flickable's own handling it would get nothing.
+    Item {
+        parent: scroll.flickable ? scroll.flickable.contentItem : scroll
+        x: scroll.flickable ? scroll.flickable.contentX : 0
+        y: scroll.flickable ? scroll.flickable.contentY : 0
+        z: -1
+        width: scroll.width
+        height: scroll.height
+        WheelHandler {
+            id: wheel
+            target: null
+            // A WheelHandler takes only mice unless told; a touchpad's scrolls
+            // would go to the Flickable's own slow, coastless handling.
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            orientation: Qt.Vertical
+            acceptedModifiers: Qt.NoModifier
+            enabled: scroll.flickable !== null
+            onWheel: event => {
+                if (held.active) {
+                    scroll._stop()
+                    event.accepted = true
+                    return
                 }
-                scroll._glideTo = Math.max(scroll._top(), Math.min(scroll._bottom(), scroll._glideTo + dy))
-                if (Theme.movement === 0) {
-                    scroll._place(scroll._glideTo)
+                // Only a touchpad reports scroll phases; a wheel, even one that
+                // also reports pixels, steps by lines.
+                const precise = event.phase !== Qt.NoScrollPhase
+                const dy = precise ? scroll._touchpadMove(event)
+                                   : -event.angleDelta.y / 120 * scroll.wheelLines * scroll.lineHeight
+
+                // Fingers down: stop any coast, and keep the gesture from the
+                // Flickable, which would otherwise start its own drag.
+                if (event.phase === Qt.ScrollBegin) {
+                    scroll._stop()
+                    event.accepted = true
+                    return
+                }
+                if (event.phase === Qt.ScrollEnd) {
+                    scroll._coast()
+                    event.accepted = true
+                    return
+                }
+                if (event.phase === Qt.ScrollMomentum) {
+                    // The system already coasts (macOS): follow it as it is.
+                    if (scroll._canScroll(dy)) scroll._place(scroll.flickable.contentY + dy)
+                    event.accepted = true
+                    return
+                }
+                if (dy === 0 || !scroll._canScroll(dy)) {
+                    scroll._stop()
+                    event.accepted = false
+                    return
+                }
+                event.accepted = true
+                scroll.scrolled()
+                if (precise) {
+                    scroll._velocity = 0
                     scroll._glideTo = NaN
+                    scroll._place(scroll.flickable.contentY + dy)
+                    const now = Date.now()
+                    scroll._samples = scroll._samples.filter(s => now - s.at < 100).concat([{ at: now, dy: dy }])
+                } else {
+                    scroll._velocity = 0
+                    // A new glide starts where the view is now, which something
+                    // else may have moved since this last placed it.
+                    if (isNaN(scroll._glideTo)) {
+                        scroll._glideTo = scroll.flickable.contentY
+                        scroll._placedY = scroll.flickable.contentY
+                        scroll._placedOrigin = scroll.flickable.originY
+                    }
+                    scroll._glideTo = Math.max(scroll._top(), Math.min(scroll._bottom(), scroll._glideTo + dy))
+                    if (Theme.movement === 0) {
+                        scroll._place(scroll._glideTo)
+                        scroll._glideTo = NaN
+                    }
                 }
             }
         }

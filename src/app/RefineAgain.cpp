@@ -3,7 +3,6 @@
 #include "core/ProviderChain.h"
 #include "core/SettingsStore.h"
 #include "dictation/DictationPlan.h"
-#include "providers/ProviderRegistry.h"
 #include "providers/RefinementChain.h"
 
 namespace speecher {
@@ -11,7 +10,6 @@ namespace speecher {
 RefineAgain::RefineAgain(SettingsStore &settings, ProviderRegistry &providers, QObject *parent)
     : QObject(parent)
     , m_settings(settings)
-    , m_providers(providers)
     , m_chain(new RefinementChain(providers, RefinementChain::Refiners::Fresh, this))
 {
     connect(m_chain, &RefinementChain::attemptFailed, this,
@@ -34,16 +32,7 @@ void RefineAgain::refine(qint64 entryId, const QString &raw, const QString &writ
     m_chain->cancel();
     m_entryId = entryId;
     m_lastFailure.clear();
-    RunOverrides run;
-    run.writingProfile = writingProfile;
-    const AppSettings saved = m_settings.dictationSnapshot();
-    DictationPlan plan = planDictation(saved, Target{}, run, m_providers.offersSpeech());
-    // Asked for, it refines with Clean up my words off too, with what a
-    // dictation would refine with if it were on.
-    if (!plan.settings.refinement.enabled && !plan.settings.refinement.services.main().isEmpty()) {
-        run.refinement = ServiceChoice{plan.settings.refinement.services.main(), {}};
-        plan = planDictation(saved, Target{}, run, m_providers.offersSpeech());
-    }
+    const DictationPlan plan = planRefinement(m_settings.dictationSnapshot(), writingProfile);
     m_pipeline = TranscriptPipeline::prepare(raw, plan, Target{}, plan.settings.speech.language);
     const QStringList chain = serviceChain(plan.settings.refinement);
     if (chain.isEmpty()) {

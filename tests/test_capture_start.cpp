@@ -38,7 +38,6 @@ private slots:
         const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
         platform->audioInputs = [](QObject *parent) { return new test::FakeAudioInput(parent); };
         ApplicationController controller(true, platform);
-        controller.settings()->setRecordingConsentNoticeShown(true);
         controller.toggleRecording();
         QVERIFY(platform->microphoneAnswer);
         QVERIFY(controller.recordingStartPending());
@@ -157,7 +156,7 @@ private slots:
         ApplicationController controller(true, platform);
         controller.settings()->edit([](AppSettings &draft) {
             draft.setupCompleted = true;
-            draft.speech.services.order = {QStringLiteral("codex")};
+            draft.recording.first = ServiceChoice{QStringLiteral("codex")};
             draft.history.keeps = HistoryKeep::Text;
             return true;
         });

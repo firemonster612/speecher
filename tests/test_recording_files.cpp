@@ -1,5 +1,6 @@
 #include "common/test_suites.h"
 
+#include "core/history/HistoryAudioFile.h"
 #include "recording/RecordingAudio.h"
 #include "recording/RecordingPresentation.h"
 #include "recording/RecordingSession.h"
@@ -7,7 +8,9 @@
 #include <QAudioBuffer>
 #include <QAudioDecoder>
 #include <QDateTime>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtEndian>
@@ -23,6 +26,38 @@ QByteArray fileBytes(const QString &path)
 {
     QFile file(path);
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+
+// AAC pads a file's ends, and ADTS doesn't say by how much. Apple's encoder
+// adds a quarter of a second, whatever the length.
+constexpr qint64 encoderPaddingMs = 300;
+
+struct DecodedAudio {
+    qint64 ms = 0;
+    int channels = 0;
+};
+
+// What a player finds in the file as it is now.
+DecodedAudio decodedAudio(const QString &path)
+{
+    QAudioDecoder decoder;
+    decoder.setSource(QUrl::fromLocalFile(path));
+    DecodedAudio decoded;
+    qint64 us = 0;
+    QObject::connect(&decoder, &QAudioDecoder::bufferReady, &decoder, [&] {
+        const QAudioBuffer buffer = decoder.read();
+        us += buffer.duration();
+        decoded.channels = buffer.format().channelCount();
+    });
+    bool done = false;
+    QObject::connect(&decoder, &QAudioDecoder::finished, &decoder, [&done] { done = true; });
+    QObject::connect(&decoder, qOverload<QAudioDecoder::Error>(&QAudioDecoder::error), &decoder, [&done] { done = true; });
+    decoder.start();
+    if (!QTest::qWaitFor([&done] { return done; }, 10000)) {
+        return {};
+    }
+    decoded.ms = us / 1000;
+    return decoded;
 }
 
 } // namespace
@@ -100,7 +135,7 @@ private slots:
         QCOMPARE(frame(rest, 1999), std::pair(qint16(5), qint16(0)));
 
         // The file holds both sides, as long as the longer.
-        RecordingAudio audio(m_dir.filePath(QStringLiteral("call.md")));
+        RecordingAudio audio(m_dir.filePath(QStringLiteral("call.md")), false);
         for (int chunk = 1; chunk <= 10; ++chunk) {
             audio.hear(0, chunk * 100, samples(1600, 8000));
         }
@@ -112,33 +147,101 @@ private slots:
         QCOMPARE(finished.first().last().toString(), QString());
         QVERIFY(path.startsWith(m_dir.filePath(QStringLiteral("call."))));
         QVERIFY(QFile::exists(path));
-        QAudioDecoder decoder;
-        decoder.setSource(QUrl::fromLocalFile(path));
-        qint64 decodedUs = 0;
-        int channels = 0;
-        connect(&decoder, &QAudioDecoder::bufferReady, &decoder, [&] {
-            const QAudioBuffer buffer = decoder.read();
-            decodedUs += buffer.duration();
-            channels = buffer.format().channelCount();
-        });
-        bool done = false;
-        connect(&decoder, &QAudioDecoder::finished, &decoder, [&done] { done = true; });
-        connect(&decoder, qOverload<QAudioDecoder::Error>(&QAudioDecoder::error), &decoder, [&done] { done = true; });
-        decoder.start();
-        QTRY_VERIFY_WITH_TIMEOUT(done, 10000);
-        QCOMPARE(channels, 2);
-        QVERIFY2(std::abs(decodedUs / 1000 - 1000) < 150, qPrintable(QStringLiteral("decoded %1 ms").arg(decodedUs / 1000)));
+        const DecodedAudio decoded = decodedAudio(path);
+        QCOMPARE(decoded.channels, 2);
+        QVERIFY2(std::abs(decoded.ms - 1000) < encoderPaddingMs, qPrintable(QStringLiteral("decoded %1 ms").arg(decoded.ms)));
+    }
+
+    // The audio can be opened under its own name while the call runs, and what
+    // was heard is still there when nothing ever finishes it, as after a crash.
+    void aRecordingsAudioCanBeReadWhileItIsWritten()
+    {
+        RecordingAudio audio(m_dir.filePath(QStringLiteral("live.md")), false);
+        QByteArray chunk(1600 * 2, Qt::Uninitialized);
+        int heardMs = 0;
+        const auto hearOneSecond = [&] {
+            for (int tenth = 0; tenth < 10; ++tenth) {
+                for (int i = 0; i < 1600; ++i) {
+                    qToLittleEndian(qint16(8000 * std::sin((heardMs * 16 + i) * 0.17)), chunk.data() + 2 * i);
+                }
+                heardMs += 100;
+                audio.hear(0, heardMs, chunk);
+                audio.hear(1, heardMs, chunk);
+            }
+        };
+        const auto readableMs = [this] {
+            const QStringList files = QDir(m_dir.path()).entryList({QStringLiteral("live.*")}, QDir::Files);
+            return files.size() == 1 ? decodedAudio(m_dir.filePath(files.first())).ms : 0;
+        };
+        for (int second = 0; second < 5; ++second) {
+            hearOneSecond();
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(readableMs() > 4000, 10000);
+        hearOneSecond();
+        QTRY_VERIFY_WITH_TIMEOUT(readableMs() > 5000, 10000);
+        audio.discard();
+        QTRY_VERIFY_WITH_TIMEOUT(QDir(m_dir.path()).entryList({QStringLiteral("live.*")}, QDir::Files).isEmpty(), 10000);
+    }
+
+    // What Speecher closed during goes on in the same file, where the clock
+    // says, less a piece a crash cut short. One that never started again
+    // leaves the file as it was.
+    void aRecordingsAudioGoesOnWhereItEnded()
+    {
+        const QString transcript = m_dir.filePath(QStringLiteral("again.md"));
+        const auto hear = [](RecordingAudio &audio, int fromMs, int toMs) {
+            for (int ms = fromMs + 100; ms <= toMs; ms += 100) {
+                audio.hear(0, ms, QByteArray(3200, '\1'));
+                audio.hear(1, ms, QByteArray(3200, '\1'));
+            }
+        };
+        const auto finished = [](RecordingAudio &audio) {
+            QSignalSpy finished(&audio, &RecordingAudio::finished);
+            audio.finish();
+            return QTest::qWaitFor([&] { return finished.count() == 1; }, 10000) ? finished.first().first().toString() : QString();
+        };
+        RecordingAudio before(transcript, false);
+        hear(before, 0, 2000);
+        const QString path = finished(before);
+        QVERIFY(!path.isEmpty());
+        QCOMPARE(readableAudioFile(m_dir.path(), QStringLiteral("again")), path);
+        const ReadableAudio whole = readableAudio(path);
+        QVERIFY2(std::abs(whole.durationMs() - 2000) < encoderPaddingMs, qPrintable(QString::number(whole.durationMs())));
+        QCOMPARE(whole.bytes, QFileInfo(path).size());
+        {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::Append));
+            file.write(fileBytes(path).first(3));
+        }
+        QCOMPARE(readableAudio(path).bytes, whole.bytes);
+
+        RecordingAudio never(transcript, true);
+        never.discard();
+        QTest::qWait(50);
+        QCOMPARE(readableAudio(path).bytes, whole.bytes);
+
+        // Going on and hearing nothing more keeps what there was.
+        RecordingAudio silent(transcript, true);
+        QCOMPARE(finished(silent), path);
+        QCOMPARE(readableAudio(path).bytes, whole.bytes);
+
+        RecordingAudio after(transcript, true);
+        hear(after, 5000, 6000);
+        QCOMPARE(finished(after), path);
+        const DecodedAudio decoded = decodedAudio(path);
+        QCOMPARE(decoded.channels, 2);
+        QVERIFY2(std::abs(decoded.ms - 6000) < encoderPaddingMs, qPrintable(QStringLiteral("decoded %1 ms").arg(decoded.ms)));
     }
 
     // Audio that can't take its name says so, rather than a path with no
     // file there.
     void aRecordingsAudioSaysWhyItWasntSaved()
     {
-        for (const QString &taken : {QStringLiteral("taken.m4a"), QStringLiteral("taken.wav")}) {
+        for (const QString &taken : {QStringLiteral("taken.aac"), QStringLiteral("taken.wav")}) {
             QFile file(m_dir.filePath(taken));
             QVERIFY(file.open(QIODevice::WriteOnly));
         }
-        RecordingAudio audio(m_dir.filePath(QStringLiteral("taken.md")));
+        RecordingAudio audio(m_dir.filePath(QStringLiteral("taken.md")), false);
         audio.hear(0, 1000, QByteArray(32000, '\1'));
         QSignalSpy finished(&audio, &RecordingAudio::finished);
         audio.finish();

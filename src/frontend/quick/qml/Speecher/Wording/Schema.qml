@@ -14,7 +14,7 @@ import "schema/services.js" as Services
 import "schema/models.js" as Models
 import "schema/general.js" as General
 import "schema/history.js" as History
-import "schema/recordings.js" as Recordings
+import "schema/meetings.js" as Meetings
 import "schema/updates.js" as Updates
 
 // The settings layout and its wording, which belong to the UI: pages, and
@@ -59,7 +59,7 @@ QtObject {
     readonly property var suggestions: ["globalShortcut", "shortcutBehavior", "showLiveText", "whileDictating"]
     readonly property var rows: [].concat(Shortcuts.rows, Microphone.rows, Speech.rows, Feedback.rows,
                                           Refinement.rows, Profiles.rows, Vocabulary.rows, Apps.rows, Pasting.rows,
-                                          Services.rows, Models.rows, General.rows, History.rows, Recordings.rows,
+                                          Services.rows, Models.rows, General.rows, History.rows, Meetings.rows,
                                           Updates.rows)
     // The Apps page's wording beyond its rows: the App Types, the Pasting
     // choices and the editor's and picker's words (schema/apps.js).

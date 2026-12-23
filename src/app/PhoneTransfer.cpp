@@ -148,6 +148,10 @@ QByteArray phoneTransferBundle(const AppSettings &settings, const QString &compu
     const RefinementSettings &refinement = settings.refinement;
     QJsonArray profiles;
     for (const WritingProfileSettings &profile : refinement.writingProfiles) {
+        // The phone records no meetings, and would take it for Other.
+        if (profile.profile == WritingProfile::Meeting) {
+            continue;
+        }
         profiles.append(QJsonObject{
             {QStringLiteral("id"), profile.profile},
             {QStringLiteral("name"), profile.name},

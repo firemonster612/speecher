@@ -3,10 +3,12 @@
 
 #include "common/locked_folder.h"
 #include "common/test_suites.h"
+#include "common/test_doubles.h"
 #include "core/OwnerOnly.h"
 #include "core/history/HistoryAudioWriter.h"
 #include "core/history/HistoryPolicy.h"
 #include "core/history/HistoryStore.h"
+#include "core/history/NamesSaid.h"
 
 #include <QAudioDecoder>
 #include <QScopeGuard>
@@ -111,6 +113,38 @@ private slots:
         QCOMPARE(entry.kept, HistoryKeep::Text);
     }
 
+    // A meeting can be named while it runs and after, and search finds it by
+    // its new name; its files, and entries of any other kind, are left alone.
+    void aRecordingIsRenamed()
+    {
+        HistoryStore store(QStringLiteral(":memory:"), m_dir.path());
+        HistoryEntry meeting;
+        meeting.kind = HistoryKind::Recording;
+        meeting.startedAt = QDateTime::currentDateTime();
+        meeting.title = QStringLiteral("Slack huddle");
+        meeting.transcriptPath = m_dir.filePath(QStringLiteral("slack-huddle.md"));
+        meeting.kept = HistoryKeep::Text;
+        const qint64 id = store.add(meeting);
+        QSignalSpy changed(&store, &HistoryStore::changed);
+        QVERIFY(store.setTitle(id, QStringLiteral("Checkout redesign")));
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(store.entry(id)->title, QStringLiteral("Checkout redesign"));
+        QCOMPARE(store.entry(id)->transcriptPath, meeting.transcriptPath);
+        QVERIFY(store.finishRecording(id, QDateTime::currentDateTime(), 1000, {}, {}));
+        QCOMPARE(store.count({.text = QStringLiteral("checkout")}), 1);
+        QCOMPARE(store.count({.text = QStringLiteral("huddle")}), 0);
+
+        HistoryEntry file;
+        file.kind = HistoryKind::File;
+        file.startedAt = file.stats.finishedAt = QDateTime::currentDateTime();
+        file.title = QStringLiteral("memo.wav");
+        file.text = QStringLiteral("Words.");
+        file.kept = HistoryKeep::Text;
+        const qint64 fileId = store.add(file);
+        QVERIFY(!store.setTitle(fileId, QStringLiteral("Other")));
+        QCOMPARE(store.entry(fileId)->title, QStringLiteral("memo.wav"));
+    }
+
     // A file from before Recordings kept how they ended opens, and keeps it
     // from then on.
     void aVersionOneFileUpgrades()
@@ -131,6 +165,12 @@ private slots:
             QVERIFY(db.open());
             QSqlQuery downgrade(db);
             QVERIFY(downgrade.exec(QStringLiteral("ALTER TABLE entries DROP COLUMN ending")));
+            QVERIFY(downgrade.exec(QStringLiteral("ALTER TABLE lines DROP COLUMN start_ms")));
+            QVERIFY(downgrade.exec(QStringLiteral("ALTER TABLE lines DROP COLUMN end_ms")));
+            QVERIFY(downgrade.exec(QStringLiteral("ALTER TABLE lines DROP COLUMN as_spoken")));
+            QVERIFY(downgrade.exec(QStringLiteral("ALTER TABLE entries DROP COLUMN second_pass")));
+            QVERIFY(downgrade.exec(QStringLiteral("ALTER TABLE entries DROP COLUMN room")));
+            QVERIFY(downgrade.exec(QStringLiteral("ALTER TABLE entries DROP COLUMN microphone_only")));
             QVERIFY(downgrade.exec(QStringLiteral("PRAGMA user_version = 1")));
             db.close();
         }
@@ -140,6 +180,9 @@ private slots:
         end.reason = RecordingEnd::Reason::Silence;
         QVERIFY(store.finishRecording(id, kNow.addSecs(60), 60000, end, {}));
         QCOMPARE(store.entry(id)->end, end);
+        const HistoryLine line{2000, QStringLiteral("me"), QStringLiteral("Hello."), 500, 1200};
+        QVERIFY(store.appendLine(id, line));
+        QCOMPARE(store.lines(id), QList<HistoryLine>{line});
     }
 
     // An entry never holds more than it was allowed to keep.
@@ -557,6 +600,52 @@ private slots:
         QVERIFY(QFile::exists(file.fileName()));
     }
 
+    // Speecher closed during two: both have their audio, the newest waits for
+    // the person and the other for its second pass. Going on, it runs again.
+    void theNewestUnfinishedRecordingMayGoOn()
+    {
+        HistoryStore store(databasePath(QStringLiteral("goes-on.sqlite3")), QString());
+        const auto closedDuring = [&](const QString &name) {
+            QFile transcript(m_dir.filePath(name + QStringLiteral(".md")));
+            QFile audio(m_dir.filePath(name + QStringLiteral(".wav")));
+            if (!transcript.open(QIODevice::WriteOnly) || !audio.open(QIODevice::WriteOnly)) {
+                return qint64(0);
+            }
+            transcript.write("[00:00:01] Speaker 2: Hello\n");
+            audio.write(test::wavBytes(QByteArray(75000 * 64, '\0'), 16000, 2));
+            HistoryEntry running;
+            running.kind = HistoryKind::Recording;
+            running.kept = HistoryKeep::Text;
+            running.startedAt = kNow;
+            running.transcriptPath = transcript.fileName();
+            running.room = true;
+            running.microphoneOnly = true;
+            const qint64 id = store.add(running);
+            store.appendLine(id, {1234, QStringLiteral("Speaker 2"), QStringLiteral("Hello"), 700, 1200});
+            store.setSecondPass(id, {.state = HistorySecondPass::State::Waiting});
+            return id;
+        };
+        const qint64 older = closedDuring(QStringLiteral("older"));
+        const qint64 newest = closedDuring(QStringLiteral("newest"));
+        QCOMPARE(store.waitingSecondPasses(), QList<qint64>());
+
+        store.finishUnfinishedRecordings();
+
+        QCOMPARE(store.waitingSecondPasses(), QList<qint64>{older});
+        const HistoryEntry closed = *store.entry(newest);
+        QCOMPARE(closed.secondPass, (HistorySecondPass{.state = HistorySecondPass::State::Interrupted}));
+        QVERIFY(closed.room);
+        QVERIFY(closed.microphoneOnly);
+        QCOMPARE(closed.audioPath, m_dir.filePath(QStringLiteral("newest.wav")));
+        QCOMPARE(closed.stats.audioMs, 75000);
+        QCOMPARE(store.lines(newest), (QList<HistoryLine>{{1234, QStringLiteral("Speaker 2"), QStringLiteral("Hello"), 700, 1200}}));
+
+        QVERIFY(store.reopenRecording(newest));
+        QVERIFY(!store.entry(newest)->stats.finishedAt.isValid());
+        QVERIFY(store.finishRecording(newest, kNow, 90000, {}, closed.audioPath));
+        QCOMPARE(store.entry(newest)->stats.audioMs, 90000);
+    }
+
     // A recording whose transcript file is gone still finishes on the lines
     // History has, so it doesn't look live for ever and stays searchable.
     void recoveryWithoutItsFileFinishesOnHistorysLines()
@@ -616,6 +705,87 @@ private slots:
         const HistoryEntry recovered = *store.entry(id);
         QCOMPARE(recovered.text, std::optional(QStringLiteral("first\nsecond\nthird")));
         QCOMPARE(recovered.stats.finishedAt, QFileInfo(file).lastModified());
+    }
+
+    void namesPeopleCallEachOtherAreFound()
+    {
+        const auto names = [](const QStringList &said) {
+            QList<HistoryLine> lines;
+            for (const QString &text : said) {
+                lines.append({0, QStringLiteral("me"), text});
+            }
+            return namesSaid(lines);
+        };
+        QCOMPARE(names({QStringLiteral("Hi Priya, can you hear me?"), QStringLiteral("Yes. Thanks for that, Tomás."),
+                        QStringLiteral("I'm Dana. What do you think, Tomás?")}),
+                 QStringList({QStringLiteral("Tomás"), QStringLiteral("Priya"), QStringLiteral("Dana")}));
+        QCOMPARE(names({QStringLiteral("Hey everyone. Hi Everyone, welcome Back."), QStringLiteral("However, due to Slack, we moved it to Friday."),
+                        QStringLiteral("See you then, Monday. I'm sorry."), QStringLiteral("I THINK SO, OK.")}),
+                 QStringList({QStringLiteral("Back")}));
+    }
+
+    // One line goes to someone else, the first of two alike, and the rest of
+    // its speaker's stay.
+    void oneLineGoesToSomeoneElse()
+    {
+        HistoryStore store(QStringLiteral(":memory:"), QString());
+        QFile file(m_dir.filePath(QStringLiteral("one-line.md")));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("[00:00:04] Dana: Yes.\n[00:00:04] Dana: Yes.\n[00:00:09] Dana: No.\n");
+        file.close();
+        HistoryEntry recording;
+        recording.kind = HistoryKind::Recording;
+        recording.startedAt = kNow;
+        recording.transcriptPath = file.fileName();
+        recording.kept = HistoryKeep::Text;
+        const qint64 id = store.add(recording);
+        const HistoryLine yes{4100, QStringLiteral("Dana"), QStringLiteral("Yes.")};
+        store.appendLine(id, yes);
+        store.appendLine(id, yes);
+        store.appendLine(id, {9000, QStringLiteral("Dana"), QStringLiteral("No.")});
+        QVERIFY(store.finishRecording(id, kNow, 10000, {}, {}));
+        QVERIFY(store.renameSpeaker(id, yes.speaker, QStringLiteral("Priya"), yes));
+        QStringList speakers;
+        for (const HistoryLine &line : store.lines(id)) {
+            speakers << line.speaker;
+        }
+        QCOMPARE(speakers, QStringList({QStringLiteral("Priya"), QStringLiteral("Dana"), QStringLiteral("Dana")}));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("[00:00:04] Priya: Yes.\n[00:00:04] Dana: Yes.\n[00:00:09] Dana: No.\n"));
+    }
+
+    // Naming someone in a finished Recording changes who said their lines, here
+    // and in its file, and nothing else in either; the same name again makes
+    // two people one.
+    void aSpeakerIsNamedInTheLinesAndTheFile()
+    {
+        HistoryStore store(QStringLiteral(":memory:"), QString());
+        const QString path = m_dir.filePath(QStringLiteral("named.md"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("[00:00:04] Speaker 1: Is Speaker 1: there?\n[00:00:06] Speaker 10: No.\n[00:00:09] Speaker 2: Yes.\n");
+        file.close();
+        HistoryEntry recording;
+        recording.kind = HistoryKind::Recording;
+        recording.startedAt = kNow;
+        recording.transcriptPath = path;
+        recording.kept = HistoryKeep::Text;
+        const qint64 id = store.add(recording);
+        store.appendLine(id, {4321, QStringLiteral("Speaker 1"), QStringLiteral("Is Speaker 1: there?")});
+        store.appendLine(id, {6000, QStringLiteral("Speaker 10"), QStringLiteral("No.")});
+        store.appendLine(id, {9000, QStringLiteral("Speaker 2"), QStringLiteral("Yes.")});
+        QVERIFY(store.finishRecording(id, kNow, 10000, {}, {}));
+
+        QVERIFY(store.renameSpeaker(id, QStringLiteral("Speaker 1"), QStringLiteral("Zoë")));
+        QVERIFY(store.renameSpeaker(id, QStringLiteral("Speaker 2"), QStringLiteral("Zoë")));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(file.readAll()),
+                 QStringLiteral("[00:00:04] Zoë: Is Speaker 1: there?\n[00:00:06] Speaker 10: No.\n[00:00:09] Zoë: Yes.\n"));
+        // Its own change is no edit to take back in, which would lose the time.
+        store.syncRecordingFiles();
+        QCOMPARE(store.lines(id), (QList<HistoryLine>{{4321, QStringLiteral("Zoë"), QStringLiteral("Is Speaker 1: there?")},
+                                                       {6000, QStringLiteral("Speaker 10"), QStringLiteral("No.")},
+                                                       {9000, QStringLiteral("Zoë"), QStringLiteral("Yes.")}}));
     }
 
     // An edit to a Recording's file, from Open file, comes back into its

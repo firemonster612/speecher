@@ -4,6 +4,7 @@
 #include "core/SettingsStore.h"
 #include "core/history/HistoryStore.h"
 #include "dictation/DictationSession.h"
+#include "recording/RecordingPresentation.h"
 #include "recording/RecordingSession.h"
 #include "recording/RecordingStatus.h"
 #include "transcribe/FileTranscriptionSession.h"
@@ -17,6 +18,23 @@
 #include <utility>
 
 namespace speecher {
+
+std::optional<RecordingRequest> goOnRequest(const HistoryStore &history, qint64 id)
+{
+    const std::optional<HistoryEntry> found = history.entry(id);
+    if (!found || found->secondPass.state != HistorySecondPass::State::Interrupted) {
+        return std::nullopt;
+    }
+    int speakers = 0;
+    for (const HistoryLine &line : history.lines(id)) {
+        speakers = std::max(speakers, recordingSpeakerNumber(line.speaker));
+    }
+    return RecordingRequest{.path = found->transcriptPath,
+                            .title = found->title,
+                            .microphoneOnly = found->microphoneOnly,
+                            .room = found->room,
+                            .goesOn = RecordingRequest::GoesOn{id, found->stats.audioMs, speakers}};
+}
 
 HistoryKeeper::HistoryKeeper(HistoryStore &history, SeenApps &seenApps, SettingsStore &settings,
                              DictationSession &session, FileTranscriptionSession &files, RecordingSession &recording,
@@ -66,12 +84,33 @@ qint64 HistoryKeeper::recordingHistoryId() const
     return m_recordingEntry;
 }
 
+bool HistoryKeeper::renameSpeaker(qint64 id, const QString &from, const QString &to)
+{
+    if (id == m_recordingEntry && m_recording.isRecording()) {
+        // It says so, and History follows.
+        m_recording.renameSpeaker(from, to);
+        return true;
+    }
+    return m_history.renameSpeaker(id, from, to);
+}
+
 void HistoryKeeper::keepRecordings()
 {
     if (!m_seeded) {
         m_history.finishUnfinishedRecordings();
     }
     connect(&m_recording, &RecordingSession::started, this, [this](const QString &path, const QString &title) {
+        // Before it stops, as a crash needs to know.
+        const HistorySecondPass pass{.state = HistorySecondPass::State::Waiting,
+                                     .deletesAudio = !m_settings.dictationSnapshot().recording.keepAudio};
+        if (m_recording.goesOn()) {
+            m_recordingEntry = m_recording.goesOn()->historyId;
+            m_history.reopenRecording(m_recordingEntry);
+            m_history.setSecondPass(m_recordingEntry, pass);
+            keepStartingLines();
+            return;
+        }
+        endInterrupted();
         HistoryEntry entry;
         entry.kind = HistoryKind::Recording;
         entry.startedAt = QDateTime::currentDateTime();
@@ -79,28 +118,74 @@ void HistoryKeeper::keepRecordings()
         entry.title = title;
         entry.transcriptPath = path;
         entry.kept = HistoryKeep::Text;
+        entry.room = m_recording.inRoom();
+        entry.microphoneOnly = m_recording.microphoneOnly();
         m_recordingEntry = m_history.add(entry);
-        for (const HistoryLine &line : std::exchange(m_startingRecordingLines, {})) {
-            m_history.appendLine(m_recordingEntry, line);
-        }
+        m_history.setSecondPass(m_recordingEntry, pass);
+        keepStartingLines();
     });
     connect(&m_recording, &RecordingSession::lineWritten, this,
-            [this](qint64 atMs, const QString &speaker, const QString &text) {
+            [this](const HistoryLine &line) {
                 if (m_recording.phase() == RecordingSession::Phase::Starting) {
-                    m_startingRecordingLines.append({atMs, speaker, text});
+                    m_startingRecordingLines.append(line);
                     return;
                 }
-                m_history.appendLine(m_recordingEntry, {atMs, speaker, text});
+                m_history.appendLine(m_recordingEntry, line);
             });
+    connect(&m_recording, &RecordingSession::speakerRenamed, this, [this](const QString &from, const QString &to) {
+        for (HistoryLine &line : m_startingRecordingLines) {
+            line.speaker = line.speaker == from ? to : line.speaker;
+        }
+        m_history.renameSpeaker(m_recordingEntry, from, to);
+    });
     connect(&m_recording, &RecordingSession::phaseChanged, this, [this] {
         if (m_recording.phase() == RecordingSession::Phase::Off) {
             m_startingRecordingLines.clear();
         }
     });
     connect(&m_recording, &RecordingSession::stopped, this, [this](const RecordingStatus &status) {
-        m_history.finishRecording(m_recordingEntry, QDateTime::currentDateTime(), status.durationMs,
-                                  recordingEnd(status), status.audioPath);
+        // Audio the person doesn't keep is only there for the second pass, and
+        // is no loss to them.
+        const bool keepsAudio = m_settings.dictationSnapshot().recording.keepAudio;
+        RecordingEnd end = recordingEnd(status);
+        if (!keepsAudio) {
+            end.audioError.clear();
+        }
+        // One that went on without any still has the audio from before.
+        const QString audioPath = status.audioPath.isEmpty() && m_recording.goesOn()
+            ? m_history.entry(m_recordingEntry).value_or(HistoryEntry{}).audioPath
+            : status.audioPath;
+        m_history.finishRecording(m_recordingEntry, QDateTime::currentDateTime(), status.durationMs, end, audioPath);
+        // Without audio, only cleaning up the words can be left.
+        const bool cleaning = audioPath.isEmpty();
+        m_history.setSecondPass(m_recordingEntry, cleaning && !m_settings.dictationSnapshot().recording.cleanUp
+                                                      ? HistorySecondPass{}
+                                                      : HistorySecondPass{.state = HistorySecondPass::State::Waiting,
+                                                                          .deletesAudio = !keepsAudio,
+                                                                          .cleaning = cleaning});
     });
+}
+
+void HistoryKeeper::keepStartingLines()
+{
+    for (const HistoryLine &line : std::exchange(m_startingRecordingLines, {})) {
+        m_history.appendLine(m_recordingEntry, line);
+    }
+}
+
+// Another recording starts, so the one Speecher closed during is over.
+void HistoryKeeper::endInterrupted()
+{
+    HistoryQuery newest;
+    newest.kinds = {HistoryKind::Recording};
+    newest.limit = 1;
+    for (const HistoryHit &hit : m_history.search(newest)) {
+        HistorySecondPass pass = hit.entry.secondPass;
+        if (pass.state == HistorySecondPass::State::Interrupted) {
+            pass.state = HistorySecondPass::State::Waiting;
+            m_history.setSecondPass(hit.entry.id, pass);
+        }
+    }
 }
 
 void HistoryKeeper::keepDictation(const HistoryEntry &entry, bool intoPasswordField)

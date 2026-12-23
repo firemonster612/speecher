@@ -36,6 +36,15 @@ RunnerChoice resolveRunnerChoice(const RunnerSelection &saved,
                                 const QList<DetectedRunner> &runners,
                                 const std::optional<CleanupModel> &suggestion);
 
+// One place a job can run.
+struct LocalRunPlace {
+    LocalRunsOn runsOn;
+    QString label;
+    bool available = true;
+};
+// The CPU and every card here, then those chosen for a job that are gone.
+QList<LocalRunPlace> localRunPlaces(const QList<LocalGpu> &gpus, const AppSettings &settings);
+
 // The machine as a model placed by runsOn sees it, for fit: the CPU budgets
 // system RAM, a chosen card its own memory, and Automatic the probe's pick.
 // A card that has gone away counts as the CPU, where nothing else would run.
@@ -100,10 +109,11 @@ public:
     bool removeModel(const LocalModel &model);
     // Bytes received and total for a running download.
     std::optional<std::pair<qint64, qint64>> downloadProgress(const QString &modelId) const;
+    // Why the last download failed, or empty.
+    QString downloadError(const QString &modelId) const;
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
     void downloadQuickCleanup();
     bool removeQuickCleanup();
-    QString quickCleanupDownloadError() const;
 #endif
 
     // Runs on its own after every download that finishes. A request while

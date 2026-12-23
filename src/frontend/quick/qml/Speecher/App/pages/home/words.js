@@ -75,7 +75,7 @@ var setup = {
 // "Recording a call, 12:03"
 function recordingLine(ms) { return text.recordingCall + ", " + _words().clock(ms) }
 
-// History's line on Home: "1,284 entries, searchable". Recordings and files
+// History's line on Home: "1,284 entries, searchable". Meetings and files
 // count too, so not "dictations".
 function historyLine(kept) { return _count(kept, "entry", "entries") + ", searchable" }
 // What History keeps while it holds no words to search.

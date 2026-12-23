@@ -103,6 +103,11 @@ Column {
         }
         Reveal {
             sideways: true
+            open: Updates.state === "downloading"
+            Button { text: Words.cancel; size: "small"; variant: "ghost"; onClicked: Updates.cancelDownload() }
+        }
+        Reveal {
+            sideways: true
             open: Updates.state === "ready"
             Row {
                 spacing: 6

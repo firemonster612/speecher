@@ -72,7 +72,7 @@ var rows = [
       help: "Stays on this computer. Password fields are never kept.",
       keywords: "history insights stats statistics privacy tracking text audio record save keep what speecher keeps",
       options: [
-          { id: "nothing", label: "Nothing", help: "Home counts nothing, and History keeps no dictations or files. Recordings still keep their transcripts." },
+          { id: "nothing", label: "Nothing", help: "Home counts nothing, and History keeps no dictations or files. Meetings still keep their transcripts." },
           { id: "stats", label: "Stats", help: "Word counts, times and app names for Home, never your words." },
           { id: "text", label: "Text", help: "Also what you said, so you can find it in History." },
           { id: "audio", label: "Text and audio", help: "Also the sound of each dictation, to play it back." }
@@ -100,10 +100,10 @@ var rows = [
           { id: "30", label: "30 days" },
           { id: "-1", label: "As long as text" }
       ] },
-    // Recordings keep theirs whatever historyKeeps says; their audio is
-    // set on Recordings, which this links to.
+    // Meetings keep theirs whatever historyKeeps says; their audio is
+    // set on Meetings, which this links to.
     { id: "historyRecordings", page: "privacy", section: "Also kept, whatever the choice above", kind: "custom",
-      label: "Recordings",
+      label: "Meetings",
       help: "Their transcripts stay in History until you delete them, whatever the choice above, and so does their audio when it's kept.",
       keywords: "recordings calls meetings transcripts audio keep retention delete privacy",
       until: "Until deleted",
@@ -117,7 +117,7 @@ var rows = [
       keywords: "history exclude excluded private password manager incognito app per-app stats nothing privacy" },
     { id: "clearHistory", page: "privacy", section: "", kind: "custom",
       label: "Clear history",
-      help: "Deletes the text and audio of dictations and files from this computer. Recordings stay until you delete them in History. Check Also delete their stats to empty Home too.",
+      help: "Deletes the text and audio of dictations and files from this computer. Meetings stay until you delete them. Check Also delete their stats to empty Home too.",
       keywords: "delete clear erase privacy reset stats insights history" },
 
     { id: "privacyRefinementSees", page: "privacy", section: "Also kept, whatever the choice above", kind: "custom",

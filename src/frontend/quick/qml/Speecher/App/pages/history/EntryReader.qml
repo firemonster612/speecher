@@ -28,21 +28,31 @@ Column {
     // The line to show first, by its time; -1 for the start.
     property real startAt: -1
     property string find
+    // What the way back says.
+    property string backText: T.text.back
     // Find in its lines.
     readonly property alias findField: lines.findField
     property bool askDelete: false
     property bool alsoDeleteFiles: false
     // The files the last delete couldn't take.
     property var filesStayed: []
-    // A file's As spoken version shows in place of the Refined one.
+    // The As spoken version shows in place of the Refined one.
     property bool spoken: false
     // Read again as History changes, so a recording that finishes while
     // open shows all of it.
-    readonly property var entry: { void History.kept; return entryId > 0 ? History.entry(entryId) : ({}) }
+    readonly property var entry: _entry(entryId, _changes)
+    // Taken as an argument, as the compiler drops a read that goes unused, and
+    // the binding would no longer follow it.
+    property int _changes: 0
+    function _entry(id, changes) { return id > 0 ? History.entry(id) : ({}) }
+    Connections { target: History; function onChanged() { ++root._changes } }
     readonly property bool recording: entry.kind === "recording"
     readonly property bool playing: entryId > 0 && History.playing.id === entryId
     readonly property var notes: recording ? T.endingNotes(entry.ending) : []
     readonly property string home: StandardPaths.writableLocation(StandardPaths.HomeLocation).toString().replace("file://", "")
+    // A Recording's lines, each with the one it is of where that is not itself.
+    readonly property var saidLines: (entry.lines || []).map(line => spoken && line.asSpoken ? Object.assign({}, line, { text: line.asSpoken, of: line }) : line)
+                                                   .sort((a, b) => T.saidAt(a) - T.saidAt(b))
     // A file's text a paragraph a line, as the reader shows lines.
     readonly property var paragraphs: ((spoken ? entry.raw : entry.text) || "").split(/\n+/).filter(p => p.trim().length > 0)
                                       .map(p => ({ atMs: 0, speaker: "", text: p }))
@@ -73,11 +83,19 @@ Column {
     spacing: Theme.space3
     width: parent ? parent.width : implicitWidth
 
-    TextLink { text: T.text.back; iconName: "arrow-left"; onActivated: root.closed() }
+    TextLink { text: root.backText; iconName: "arrow-left"; onActivated: root.closed() }
+
+    MeetingName {
+        visible: root.recording
+        width: parent.width
+        entryId: root.entryId
+        title: root.recording ? root.entry.title : ""
+        standIn: root.recording ? T.recordingTitle(root.entry) : ""
+    }
 
     Section {
         width: parent.width
-        title: root.entryId <= 0 ? "" : root.recording ? T.recordingTitle(root.entry) : T.fileName(root.entry)
+        title: root.entryId <= 0 || root.recording ? "" : T.fileName(root.entry)
         caption: root.entryId > 0 ? T.readerDetail(root.entry, Insights.today, root.home) : ""
 
         Item {
@@ -90,7 +108,7 @@ Column {
                 width: parent.width - 2 * Theme.rowInset
                 spacing: Theme.space2
                 SegmentedControl {
-                    visible: !root.recording && !!root.entry.hasRaw
+                    visible: !!root.entry.hasRaw
                     options: [{ id: "refined", label: T.text.refined }, { id: "spoken", label: T.text.spoken }]
                     currentId: root.spoken ? "spoken" : "refined"
                     onActivated: id => root.spoken = id === "spoken"
@@ -133,6 +151,15 @@ Column {
                     onPicked: id => refine.start(id)
                 }
                 Button {
+                    objectName: "cleanUpMeeting"
+                    visible: root.recording && !root.entry.live && !root.entry.hasRaw && !root.entry.secondPass?.state
+                             && MeetingModels.cleaner !== ""
+                    text: T.text.cleanUp
+                    iconName: "spell-check"
+                    size: "small"
+                    onClicked: History.cleanUp(root.entryId)
+                }
+                Button {
                     objectName: "transcribeAgain"
                     visible: !root.recording && !root.entry.sourceMissing
                     text: T.text.transcribeAgain
@@ -147,6 +174,17 @@ Column {
                     size: "small"
                     enabled: !root.entry.fileMissing
                     onClicked: History.openFile(root.entryId)
+                }
+                Button {
+                    objectName: "copyPath"
+                    visible: !!root.entry.transcriptPath && !root.entry.fileMissing
+                    text: T.text.copyPath
+                    iconName: "copy"
+                    size: "small"
+                    onClicked: {
+                        History.copyPath(root.entryId)
+                        Toaster.show(T.text.pathCopied, { icon: "copy" })
+                    }
                 }
                 Button { text: T.text.showInFolder; iconName: "folder-open"; size: "small"; onClicked: History.showInFolder(root.entryId) }
                 Button {
@@ -210,6 +248,10 @@ Column {
                 Button { text: T.text.removeOnly; size: "small"; onClicked: root.remove(false) }
             }
         }
+        SecondPassCard {
+            entryId: root.entryId
+            pass: root.entry.secondPass || {}
+        }
         InlineConfirm {
             open: root.askDelete
             text: T.text.deleteRecording
@@ -238,12 +280,20 @@ Column {
                 entry: root.entry
             }
         }
+        MeetingLanes {
+            entry: root.recording ? root.entry : {}
+            onPicked: ms => {
+                lines.showSpokenAt(ms)
+                if (root.entry.hasAudio) History.play(root.entryId, ms)
+            }
+        }
         TranscriptReader {
             id: lines
             topPadding: Theme.space3
             bottomPadding: Theme.space3
-            model: root.recording ? root.entry.lines || [] : root.paragraphs
+            model: root.recording ? root.saidLines : root.paragraphs
             timed: root.recording
+            entryId: root.recording ? root.entryId : 0
             audioEntry: root.recording && root.entry.hasAudio ? root.entryId : 0
             findText: root.find
             maxHeight: 560

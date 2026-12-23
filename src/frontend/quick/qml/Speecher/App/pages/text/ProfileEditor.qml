@@ -369,7 +369,7 @@ Column {
                 // one of yours with its instruction.
                 readonly property var rules: yours
                     ? Library.rules.map(r => ({ id: r.id, title: r.name, detail: r.instruction }))
-                    : Library.builtInRules.filter(r => r.group === modelData.id)
+                    : Library.builtInRules.filter(r => r.group === modelData.id && (r.inMeetings || editor.profile.id !== "meeting"))
                         .map(r => ({ id: r.id, title: Library.ruleWords[r.id].label, detail: Library.ruleWords[r.id].help }))
                 width: parent.width
                 Item {

@@ -39,7 +39,7 @@ struct CommandLineDecision {
     int exitCode = 0;
     // RunCli: the IPC command to send.
     IpcCommand ipcCommand = IpcCommand::Status;
-    // RunCli's addVocabulary: the terms to save. record start: --vocab-file's
+    // RunCli's addVocabulary: the terms to save. meetings start: --vocab-file's
     // terms, for that recording only.
     QStringList vocabularyTerms{};
     // Every per-run flag: toggle's, start's and a daemon's
@@ -60,10 +60,10 @@ struct CommandLineDecision {
     std::optional<int> untilSilenceMs{};
     // LiveHeadless: what to talk with and where to put the conversation.
     LiveOptions live{};
-    // ListProviders: a JSON array instead of a table. RunCli's record status
+    // ListProviders: a JSON array instead of a table. RunCli's meetings status
     // and status: one JSON object, and status --watch one a line.
     bool json = false;
-    // RunCli's record start: the absolute path of --to, or empty for the
+    // RunCli's meetings start: the absolute path of --to, or empty for the
     // default file, and --mic-only.
     QString recordPath{};
     QString recordTitle{};

@@ -19,11 +19,12 @@ namespace speecher {
 
 using historysql::Where;
 using historysql::listed;
+using historysql::nonEmpty;
 using historysql::visible;
 
 namespace {
 
-constexpr int schemaVersion = 3;
+constexpr int schemaVersion = 9;
 constexpr qint64 msPerDay = 24LL * 60 * 60 * 1000;
 const QString memoryPath = QStringLiteral(":memory:");
 
@@ -56,7 +57,7 @@ const char *const schemaStatements[] = {
          deleted_at INTEGER))",
     "CREATE INDEX entries_time ON entries(finished_at DESC, id DESC)",
     "CREATE INDEX entries_app ON entries(app_name)",
-    // A Recording's lines, which Recordings fills.
+    // A Recording's lines, which Meetings fills.
     R"(CREATE TABLE lines (
          id INTEGER PRIMARY KEY,
          entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
@@ -71,6 +72,17 @@ const char *const schemaUpgrades[] = {
     "ALTER TABLE entries ADD COLUMN ending TEXT",
     // The files imported into History (importAll).
     "CREATE TABLE IF NOT EXISTS imports (source TEXT PRIMARY KEY)",
+    // When a line was spoken.
+    "ALTER TABLE lines ADD COLUMN start_ms INTEGER",
+    "ALTER TABLE lines ADD COLUMN end_ms INTEGER",
+    // A Recording's HistorySecondPass, as secondPassJson; null for none.
+    "ALTER TABLE entries ADD COLUMN second_pass TEXT",
+    // A line's words before they were cleaned up.
+    "ALTER TABLE lines ADD COLUMN as_spoken TEXT",
+    // Whether one microphone heard everyone in a Recording.
+    "ALTER TABLE entries ADD COLUMN room INTEGER NOT NULL DEFAULT 0",
+    // Whether a Recording is of the microphone alone.
+    "ALTER TABLE entries ADD COLUMN microphone_only INTEGER NOT NULL DEFAULT 0",
 };
 
 // Kinds that clearing and text retention apply to.
@@ -79,16 +91,12 @@ const QString columns = QStringLiteral(
     "entries.id, entries.kind, entries.started_at, entries.finished_at, entries.utc_offset_s, entries.audio_ms,"
     " entries.words, entries.app_name, entries.app_id, entries.profile, entries.profile_name, entries.speech,"
     " entries.refinement, entries.outcome, entries.title, entries.text, entries.raw_text, entries.audio_path,"
-    " entries.source_path, entries.transcript_path, entries.kept, entries.ending");
+    " entries.source_path, entries.transcript_path, entries.kept, entries.ending,"
+    " entries.second_pass, entries.room, entries.microphone_only");
 
 QVariant optionalText(const std::optional<QString> &text)
 {
     return text ? QVariant(*text) : QVariant(QMetaType(QMetaType::QString));
-}
-
-QVariant nonEmpty(const QString &text)
-{
-    return text.isEmpty() ? QVariant(QMetaType(QMetaType::QString)) : QVariant(text);
 }
 
 QVariant listJson(const QStringList &list)
@@ -112,49 +120,6 @@ QString except(const QList<qint64> &ids)
         numbers.append(QString::number(id));
     }
     return ids.isEmpty() ? QString() : QStringLiteral(" AND entries.id NOT IN (%1)").arg(numbers.join(QLatin1Char(',')));
-}
-
-// A Recording's text, its lines' words a line each without times or
-// speakers, so a search finds what was said, and how many words.
-std::pair<QString, qsizetype> textOf(const QList<HistoryLine> &lines)
-{
-    QStringList said;
-    qsizetype words = 0;
-    for (const HistoryLine &line : lines) {
-        said.append(line.text);
-        words += line.text.split(QLatin1Char(' '), Qt::SkipEmptyParts).size();
-    }
-    return {said.join(QLatin1Char('\n')), words};
-}
-
-// A Recording's transcript file as lines ("[00:00:04] me: …"); none where it
-// won't open or holds anything else.
-std::optional<QList<HistoryLine>> transcriptLines(const QString &path)
-{
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        return std::nullopt;
-    }
-    QList<HistoryLine> read;
-    while (!file.atEnd()) {
-        const QString text = QString::fromUtf8(file.readLine()).trimmed();
-        if (text.isEmpty()) {
-            continue;
-        }
-        const std::optional<HistoryLine> line = parseTranscriptLine(text);
-        if (!line) {
-            return std::nullopt;
-        }
-        read.append(*line);
-    }
-    return read;
-}
-
-// When a file last changed, as transcript_mtime keeps it; null without one.
-QVariant changedAt(const QString &path)
-{
-    const QFileInfo file(path);
-    return file.exists() ? QVariant(file.lastModified().toMSecsSinceEpoch()) : QVariant(QMetaType(QMetaType::LongLong));
 }
 
 QVariant msOf(const QDateTime &time)
@@ -216,6 +181,9 @@ HistoryEntry entryFrom(const QSqlQuery &row)
     entry.transcriptPath = row.value(19).toString();
     entry.kept = historyKeepFromName(row.value(20).toString()).value_or(HistoryKeep::Stats);
     entry.end = recordingEndFromJson(QJsonDocument::fromJson(row.value(21).toString().toUtf8()).object());
+    entry.secondPass = secondPassFromJson(QJsonDocument::fromJson(row.value(22).toString().toUtf8()).object());
+    entry.room = row.value(23).toBool();
+    entry.microphoneOnly = row.value(24).toBool();
     return entry;
 }
 
@@ -329,7 +297,7 @@ qint64 HistoryStore::add(const HistoryEntry &given)
     insert.prepare(QStringLiteral(
         "INSERT INTO entries (kind, started_at, finished_at, utc_offset_s, audio_ms, words, app_name, app_id, profile,"
         " profile_name, speech, refinement, outcome, title, text, raw_text, audio_path, source_path, transcript_path,"
-        " kept) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+        " kept, room, microphone_only) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
     const DictationRecord &stats = entry.stats;
     for (const QVariant &value : QVariantList{
              historyKindName(entry.kind), msOf(entry.startedAt), msOf(stats.finishedAt),
@@ -340,7 +308,8 @@ qint64 HistoryStore::add(const HistoryEntry &given)
              nonEmpty(stats.appName), nonEmpty(stats.applicationId), nonEmpty(stats.profile), nonEmpty(stats.profileName),
              listJson(stats.speechProviders), listJson(stats.refinementProviders), historyOutcomeName(entry.outcome),
              nonEmpty(entry.title), optionalText(entry.text), optionalText(entry.rawText), nonEmpty(entry.audioPath),
-             nonEmpty(entry.sourcePath), nonEmpty(entry.transcriptPath), historyKeepName(entry.kept)}) {
+             nonEmpty(entry.sourcePath), nonEmpty(entry.transcriptPath), historyKeepName(entry.kept), entry.room,
+             entry.microphoneOnly}) {
         insert.addBindValue(value);
     }
     if (!insert.exec()) {
@@ -497,211 +466,6 @@ QStringList HistoryStore::profiles() const
     return ids;
 }
 
-bool HistoryStore::appendLine(qint64 entryId, const HistoryLine &line)
-{
-    QSqlQuery insert(QSqlDatabase::database(m_connection));
-    insert.prepare(QStringLiteral("INSERT INTO lines (entry_id, at_ms, speaker, text) VALUES (?, ?, ?, ?)"));
-    for (const QVariant &value : QVariantList{entryId, line.atMs, line.speaker, line.text}) {
-        insert.addBindValue(value);
-    }
-    if (!m_index || !insert.exec()) {
-        qWarning().noquote() << "history could not keep a recording's line:" << insert.lastError().text();
-        return false;
-    }
-    return true;
-}
-
-QList<HistoryLine> HistoryStore::lines(qint64 entryId) const
-{
-    QList<HistoryLine> found;
-    QSqlQuery select(QSqlDatabase::database(m_connection));
-    select.prepare(QStringLiteral("SELECT at_ms, speaker, text FROM lines WHERE entry_id = ? ORDER BY id"));
-    select.addBindValue(entryId);
-    if (!m_index || !select.exec()) {
-        return found;
-    }
-    while (select.next()) {
-        found.append({select.value(0).toLongLong(), select.value(1).toString(), select.value(2).toString()});
-    }
-    return found;
-}
-
-// Its file's last change is kept too, so a later edit to it can be taken in
-// (syncRecordingFile).
-bool HistoryStore::finishRecording(qint64 id, const QDateTime &finishedAt, qint64 audioMs, const RecordingEnd &end,
-                                   const QString &audioPath)
-{
-    const auto [said, words] = textOf(lines(id));
-    const std::optional<HistoryEntry> found = entry(id);
-    QSqlQuery update(QSqlDatabase::database(m_connection));
-    update.prepare(QStringLiteral("UPDATE entries SET finished_at = ?, audio_ms = ?, words = ?, outcome = ?, text = ?,"
-                                  " audio_path = ?, kept = ?, ending = ?, transcript_mtime = ?"
-                                  " WHERE id = ? AND kind = 'recording'"));
-    const HistoryOutcome outcome = end.missedSpeech() ? HistoryOutcome::Missed : HistoryOutcome::Complete;
-    for (const QVariant &value :
-         QVariantList{finishedAt.toMSecsSinceEpoch(), audioMs, words, historyOutcomeName(outcome), said,
-                      nonEmpty(audioPath), historyKeepName(audioPath.isEmpty() ? HistoryKeep::Text : HistoryKeep::Audio),
-                      QString::fromUtf8(QJsonDocument(recordingEndJson(end)).toJson(QJsonDocument::Compact)),
-                      changedAt(found ? found->transcriptPath : QString()), id}) {
-        update.addBindValue(value);
-    }
-    if (!m_index || !update.exec() || update.numRowsAffected() == 0) {
-        qWarning().noquote() << "history could not finish a recording:" << update.lastError().text();
-        return false;
-    }
-    emit changed();
-    return true;
-}
-
-bool HistoryStore::syncRecordingFile(qint64 id)
-{
-    QString path;
-    QVariant stored;
-    {
-        QSqlQuery select(QSqlDatabase::database(m_connection));
-        select.prepare(QStringLiteral("SELECT transcript_path, transcript_mtime FROM entries"
-                                      " WHERE id = ? AND kind = 'recording' AND finished_at IS NOT NULL"));
-        select.addBindValue(id);
-        if (!m_index || !select.exec() || !select.next()) {
-            return true;
-        }
-        path = select.value(0).toString();
-        stored = select.value(1);
-    }
-    const QVariant now = changedAt(path);
-    if (now.isNull() || stored == now) {
-        return true;
-    }
-    const auto keepChangedAt = [this, id, &now] {
-        QSqlQuery update(QSqlDatabase::database(m_connection));
-        update.prepare(QStringLiteral("UPDATE entries SET transcript_mtime = ? WHERE id = ?"));
-        update.addBindValue(now);
-        update.addBindValue(id);
-        return update.exec();
-    };
-    // Finished before the store kept it: in step as far as anyone knows.
-    if (stored.isNull()) {
-        return keepChangedAt();
-    }
-    const std::optional<QList<HistoryLine>> read = transcriptLines(path);
-    if (!read) {
-        return false;
-    }
-    QSqlDatabase db = QSqlDatabase::database(m_connection);
-    db.transaction();
-    if (!replaceLines(id, *read) || !keepChangedAt() || !db.commit()) {
-        db.rollback();
-        return false;
-    }
-    emit changed();
-    return true;
-}
-
-void HistoryStore::syncRecordingFiles()
-{
-    QList<qint64> changed;
-    {
-        QSqlQuery select(QSqlDatabase::database(m_connection));
-        if (!m_index
-            || !select.exec(QStringLiteral("SELECT id, transcript_path, transcript_mtime FROM entries"
-                                           " WHERE kind = 'recording' AND finished_at IS NOT NULL"))) {
-            return;
-        }
-        while (select.next()) {
-            const QVariant now = changedAt(select.value(1).toString());
-            if (!now.isNull() && select.value(2) != now) {
-                changed.append(select.value(0).toLongLong());
-            }
-        }
-    }
-    for (const qint64 id : changed) {
-        syncRecordingFile(id);
-    }
-}
-
-void HistoryStore::finishUnfinishedRecordings()
-{
-    struct Unfinished {
-        qint64 id;
-        QString transcriptPath;
-        QDateTime finishedAt;
-    };
-    QList<Unfinished> unfinished;
-    {
-        QSqlQuery select(QSqlDatabase::database(m_connection));
-        if (!m_index
-            || !select.exec(QStringLiteral("SELECT id, started_at, transcript_path FROM entries"
-                                           " WHERE kind = 'recording' AND finished_at IS NULL"))) {
-            return;
-        }
-        while (select.next()) {
-            const QFileInfo file(select.value(2).toString());
-            unfinished.append({select.value(0).toLongLong(), file.filePath(),
-                               file.exists() ? file.lastModified()
-                                             : QDateTime::fromMSecsSinceEpoch(select.value(1).toLongLong())});
-        }
-    }
-    for (const auto &[id, transcriptPath, finishedAt] : std::as_const(unfinished)) {
-        // Lines can reach the file and not History before a crash. Taken in
-        // now, since finishing keeps the file's last change as in step; a
-        // file that's gone or can't be read leaves the lines History has.
-        const std::optional<QList<HistoryLine>> read = transcriptLines(transcriptPath);
-        const QList<HistoryLine> recovered = read ? *read : lines(id);
-        const std::optional<HistoryEntry> found = entry(id);
-        if (!found) {
-            continue;
-        }
-        const qint64 audioMs = found->startedAt.isValid() ? found->startedAt.msecsTo(finishedAt) : 0;
-        RecordingEnd end;
-        end.reason = RecordingEnd::Reason::Interrupted;
-        QSqlDatabase db = QSqlDatabase::database(m_connection);
-        if (!db.transaction()) {
-            continue;
-        }
-        bool written = replaceLines(id, recovered);
-        QSqlQuery finish(db);
-        finish.prepare(QStringLiteral("UPDATE entries SET finished_at = ?, audio_ms = ?, outcome = ?,"
-                                      " audio_path = NULL, kept = 'text', ending = ?, transcript_mtime = ?"
-                                      " WHERE id = ? AND kind = 'recording' AND finished_at IS NULL"));
-        for (const QVariant &value : QVariantList{finishedAt.toMSecsSinceEpoch(), qMax<qint64>(0, audioMs),
-                                                   historyOutcomeName(HistoryOutcome::Complete),
-                                                   QString::fromUtf8(QJsonDocument(recordingEndJson(end)).toJson(
-                                                       QJsonDocument::Compact)),
-                                                   // With no file read, a time no file has, so a
-                                                   // sync takes it in once it can be read again.
-                                                   read ? changedAt(transcriptPath) : QVariant(qint64(0)), id}) {
-            finish.addBindValue(value);
-        }
-        written = written && finish.exec() && finish.numRowsAffected() == 1;
-        if (!written || !db.commit()) {
-            db.rollback();
-            continue;
-        }
-        emit changed();
-    }
-}
-
-bool HistoryStore::replaceLines(qint64 id, const QList<HistoryLine> &lines)
-{
-    QSqlQuery change(QSqlDatabase::database(m_connection));
-    change.prepare(QStringLiteral("DELETE FROM lines WHERE entry_id = ?"));
-    change.addBindValue(id);
-    if (!change.exec()) {
-        return false;
-    }
-    for (const HistoryLine &line : lines) {
-        if (!appendLine(id, line)) {
-            return false;
-        }
-    }
-    const auto [said, words] = textOf(lines);
-    change.prepare(QStringLiteral("UPDATE entries SET text = ?, words = ? WHERE id = ?"));
-    for (const QVariant &value : QVariantList{said, words, id}) {
-        change.addBindValue(value);
-    }
-    return change.exec();
-}
-
 bool HistoryStore::setText(qint64 id, const QString &text)
 {
     QSqlQuery update(QSqlDatabase::database(m_connection));
@@ -726,6 +490,7 @@ bool HistoryStore::remove(qint64 id)
     }
     eraseDeletedText();
     forgetRecords();
+    emit removed(id);
     emit changed();
     return true;
 }

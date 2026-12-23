@@ -12,7 +12,7 @@ import "../transcripts"
 
 // Step one: the files to transcribe with the drop zone under them, what
 // they run with (the Writing Profile and what these files change of it) and
-// where the transcripts go, in the same shape as Recordings.
+// where the transcripts go, in the same shape as Meetings.
 Column {
     id: view
 

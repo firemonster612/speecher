@@ -517,6 +517,35 @@ std::optional<FocusedControl> findFocusedControl(ForeignProcesses &foreign)
     return focused;
 }
 
+QStringList windowTitles(qint64 processId, const QString &soundName)
+{
+    if (!initializeAtSpiClient()) return {};
+    const QDeadlineTimer deadline(captureDeadlineMs);
+    ForeignProcesses foreign;
+    QStringList titles;
+    for (const AccessibleHandle &application : foreignApplications(foreign, deadline)) {
+        if (deadline.hasExpired()) break;
+        GError *error = nullptr;
+        const qint64 owner = atspi_accessible_get_process_id(application.get(), &error);
+        clearError(&error);
+        if (!isProcessOrAncestor(owner, processId)) {
+            const QString name = takeString(atspi_accessible_get_name(application.get(), &error));
+            clearError(&error);
+            if (name.isEmpty() || !soundName.startsWith(name, Qt::CaseInsensitive)) continue;
+        }
+        const int windows = atspi_accessible_get_child_count(application.get(), &error);
+        clearError(&error);
+        for (int i = 0; i < windows && !deadline.hasExpired(); ++i) {
+            const AccessibleHandle window(atspi_accessible_get_child_at_index(application.get(), i, &error));
+            clearError(&error);
+            if (!window || !foreign.owns(window.get())) continue;
+            titles.append(takeString(atspi_accessible_get_name(window.get(), &error)));
+            clearError(&error);
+        }
+    }
+    return titles;
+}
+
 } // namespace speecher::atspi
 
 #endif

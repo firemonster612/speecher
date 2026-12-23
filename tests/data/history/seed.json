@@ -24,7 +24,7 @@
      {"atMs": 9000, "speaker": "them", "text": "Yes, the release column is up."},
      {"atMs": 90000, "speaker": "me", "text": "Let's start with the uploader. The retry loop still drops the last chunk."},
      {"atMs": 125000, "speaker": "them", "text": "I can take that this week, the fix is small."},
-     {"atMs": 760000, "speaker": "them", "text": "Hiring next: two more people for support before the spring launch."},
+     {"atMs": 760000, "speaker": "Speaker 2", "text": "Hiring next: two more people for support before the spring launch."},
      {"atMs": 782000, "speaker": "me", "text": "The budget covers one now, and the second waits for January."},
      {"atMs": 1880000, "speaker": "me", "text": "Sorry, I lost you for a moment there."},
      {"atMs": 1888000, "speaker": "them", "text": "No problem. I was saying the docs need a pass before Friday."},

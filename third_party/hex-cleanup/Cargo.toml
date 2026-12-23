@@ -10,6 +10,7 @@ crate-type = ["staticlib"]
 
 [dependencies]
 regex = "=1.13.1"
+rustfft = "=6.4.1"
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = { version = "=1.0.151", features = ["unbounded_depth"] }
 tempfile = "=3.27.0"

@@ -13,7 +13,7 @@ class ProviderRegistry;
 class RefinementChain;
 class SettingsStore;
 
-// One refinement at a time: the plan is planDictation's with the chosen
+// One refinement at a time: the plan is planRefinement's with the chosen
 // profile and an empty Target, so refinement sees no nearby text and no
 // screenshot, and the refinement Service Order is walked with its fallbacks
 // as a dictation walks it. A new refine() drops the one under way.
@@ -35,7 +35,6 @@ signals:
 
 private:
     SettingsStore &m_settings;
-    ProviderRegistry &m_providers;
     RefinementChain *m_chain;
     qint64 m_entryId = 0;
     TranscriptPipelineResult m_pipeline;

@@ -30,15 +30,15 @@ Column {
     readonly property var columns: ({ ratings: rows.some(r => !!r.bars),
                                       languages: rows.some(r => r.languages.length > 0 || !!r.languagesText),
                                       size: rows.some(r => r.sizeBytes > 0) })
-    // The widest name and badges among the rows, from which every row takes
-    // the narrow layout once it would not fit beside the columns. Measured
+    // The widest name or badge among the rows, from which every row takes
+    // the narrow layout once it would not fit beside the columns. Badges
+    // wrap under a name, so each counts alone. Measured
     // from the rows' values, set as ModelRow sets them, not from the rows
     // the list has built, which follow the list's height and so the rows'
     // own.
     readonly property real widestName: rows.reduce((widest, r) => {
-        const tags = ModelsCatalog.rowTags(role, r)
-        const badges = tags.reduce((sum, tag) => sum + Theme.space2 + emptyBadge.implicitWidth + tagFont.advanceWidth(tag.text), 0)
-        return Math.max(widest, nameFont.advanceWidth(r.name) + badges)
+        const badges = ModelsCatalog.rowTags(role, r).map(tag => emptyBadge.implicitWidth + tagFont.advanceWidth(tag.text))
+        return Math.max(widest, nameFont.advanceWidth(r.name), ...badges)
     }, 0)
     // This computer's speech, whose models this build may not run.
     readonly property bool computerSpeech: info.panel === "computer" && role === "speech"
@@ -107,6 +107,7 @@ Column {
     FontMetrics { id: nameFont; font: nameStyle.font }
     FontMetrics { id: tagFont; font: tagStyle.font }
 
+    SearchLanding { rowIds: group.computerSpeech ? ["localModelBrowser", "speechLocalModel"] : []; target: heading }
     // What This computer's ratings, speeds and fits are measured against.
     Txt {
         objectName: "computerRatedFor"

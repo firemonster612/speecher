@@ -108,8 +108,9 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   `ModelsCatalog` (Speecher.App, `pages/models/`): `catalogRows(role, group)`
   is the page's catalog. `rowTags(role, entry)` gives each model's badges in
   order, including its rating, suggestion, tight fit and backup place where
-  they apply. `ModelRow` draws them and `ServiceGroup` measures them with the
-  name to decide when the group goes narrow.
+  they apply. `ModelRow` draws them, wrapping under the name, and
+  `ServiceGroup` measures the widest name or badge to decide when the group
+  goes narrow.
   `groupState` gives a service's state beside its name,
   `usedFor` what a panel says each job uses, `orderSummary` the Order row's
   help, `searchEntries` what search finds on the page, the cloud panel's
@@ -163,7 +164,7 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   same for both (Play with Stop and the position, Copy, Open transcript,
   Show in folder, Delete), a file's paragraphs or a Recording's lines in a
   `TranscriptReader` (Find, words that can be selected, play from a line),
-  which Recordings' live view shares. A Recording's `ending` is worded as
+  which Meetings' live view shares. A Recording's `ending` is worded as
   what it missed; `exportEntry` writes it as md, txt or JSON and
   `removeRecording(id, withFiles)` deletes it at once, after its own
   question, or returns the files that wouldn't go and keeps it. A file
@@ -175,27 +176,43 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   `refineAgain(id, profile)` refines an entry's Raw Transcript again, as a
   dictation into no app (core's `planDictation` with an empty Target),
   answering with `refined` or `refineFailed`; `keepRefined` keeps it.
+  `cleanUp(id)` cleans up a finished meeting's lines, which happens by itself
+  while Clean up the transcript is on; each line then has `asSpoken` too, for
+  the reader's Refined and As spoken.
 - `Recording` is the recording running, however it started (the page, the
-  tray, the Recording Shortcut, `speecher record`): `state` (off,
+  tray, the Recording Shortcut, `speecher meetings`): `state` (off,
   starting, recording, stopping), its name, file and `elapsedMs`, each
   stream's state and its `levels`, its `lines` as it started and
   `lineAdded` after, core's echo and write problems, `problem` (why the
   last start failed) and `refusal` (why Record can't start now), and
-  `plan`, what Record would run with (core's `planRecording`: the first
-  speech service that sends text as you speak, the sources, the folder
-  and the format). `start(title)`, `stop()` and `confirmConsent()` act;
+  `plan`, what Record would run with (core's `planRecording`: the
+  model chosen for meetings, which nothing stands in for, the sources, the
+  folder, the format and the Writing Profile). `start(title, room)`, `goOn(id)`, `paused` and `stop()` act;
   `running` is the plan the recording running started with, which later
   changes leave alone; `stop()` while starting cancels it.
-  Transcribe files and Recordings share `pages/transcripts/`: `RunWith`
+  Transcribe files and Meetings share `SaveTranscripts` (where, the folder,
+  the file format) in `pages/transcripts/`; `RunWith` there is Transcribe's
   (the Writing Profile, "Same as your settings (…)", then what the run
   changes of it in a fold, saying what its rows follow, then each
-  service's status with its Fix) and `SaveTranscripts` (where, the folder,
-  the file format). Record names each thing in its way with its own fix
+  service's status with its Fix). Record names each thing in its way with its own fix
   (the microphone, a speech service that can record); it doesn't wait for
   the rest of setup.
-  The first recording ever asks the consent question on Recordings,
-  where the tray and the shortcut open it. `pages/recordings/RecordingWords.js`
-  words it. The popup's pill and Home's row read it too.
+  `pages/meetings/MeetingWords.js` words it. The popup's pill and Home's row read it too.
+- Who speaks in a meeting has one look: a `SpeakerLane` each, the last minute
+  sliding by while it runs (`SpeakerLanes`) and the whole of it after
+  (`MeetingLanes`, where a press goes to that moment), over the
+  `TranscriptReader`. A `SpeakerName` anywhere opens the `SpeakerPopover`:
+  a name typed or picked from those said in the meeting, the same person as
+  someone else, or one line given to another. A finished meeting has a button
+  for everyone without a name ("Name Speaker 1") and everyone Speecher named
+  by itself ("Is this Priya?"), which opens it too. `Voices` is who Speecher
+  knows by voice: a guess shows as "Tomas?" everywhere the name would, and the
+  popover asks Yes or No first.
+- What a finished meeting still needs is a card over it: the second pass, how
+  far it is, that it waits for a download or failed, then the same for the
+  cleanup (`SecondPassCard`), and
+  on Meetings the one Speecher closed during (`Interrupted`), with Finish it
+  and Keep recording.
 - `Apps` is core's Apps and App Types (`core/Apps`) as Writing's Your apps
   shows them: each App with what it sets (its type, profile, steps, paste keys and
   History choice), what core makes of it (`effective`) and
@@ -393,11 +410,13 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   after the first frame of that dictation (a later show or a hide drops the
   answer), and hides itself once `PopupWindow.empty`, faded out, so the
   popup works whether or not Main was ever opened. While a recording runs
-  and Show a pill while recording a call (Popup) is on, it shows
+  and Show the meeting popup (Meeting settings) is on, it shows
   too, for the recording pill (`RecordingPill`), which stands in the
-  capsule's place while no
-  dictation is up: Connecting…, the time with Stop, a stream that needs
-  attention, Finishing…, then Saved with Open for the result's time.
+  capsule's place while no dictation is up: the time, who is talking and
+  the end of what was last written, with Stop, and opened upward the last
+  three lines with Copy path and Pause. Its eye hides it until the next
+  recording. Once stopped it says Saved with
+  Copy path and Open for eight seconds, longer while the pointer rests on it.
   During a dictation `OfferChips` carries a chip with the time and Stop
   instead. The pill opens Main through `Navigation.openInMain`.
 - The popup window is larger than the capsule, so only the capsule (and the
@@ -519,6 +538,8 @@ Choosing:
   order, which opens the entries in place to drag and remove. Its catalog
   lists every model that can do the job, grouped by service, each with one
   action (`ModelRow`), and choosing writes the order through `ModelChoice`.
+  What runs is the row's title, a size up beside a quiet label for its job
+  (`SettingRow { label }`).
   Each model in the order shows its choices under its note in a compact
   `ServiceChoiceRow`. The service panel keeps the full row, except This
   computer's cleanup entry, which is compact.
@@ -531,6 +552,22 @@ Choosing:
   (`ServiceChoiceRow`) and a Fix while it can't run. Its Add a service
   offers every cloud service too, by name after the rest, and one added
   without a key opens its Fix sheet on the key field.
+- A row's button offers what its model needs before it can run: Download,
+  Sign in, Check sign-in or Set up, and only then Use. Every download shows
+  Cancel beside its progress (`DownloadProgress`, or a Notice's button).
+- A Local Model is listed once, as its row on Models. Details in the row's
+  menu opens its facts, pros and cons and speed test under it
+  (`ModelDetails`); This computer's panel has only the hardware, the runner
+  and storage.
+- A model with no job to choose it for (Quick cleanup's, and the two under
+  Who's speaking that Meetings runs by itself) is a `DownloadRow`: what it is,
+  Download, Cancel, and Delete download, never Use.
+- A speech model has three jobs to take, so its action is Use for… with
+  Dictation, Meetings during the call and Meetings after the call, and a line
+  under its name says those it has. `MeetingModels` holds the two for
+  meetings, `MeetingModelRows` shows them under dictation's, and nowhere else
+  sets them: Meetings says in one line what runs and whether a call's audio
+  leaves the computer, with Change to get here.
 - A value a narrower place may change (an App's or App Type's, a Writing
   Profile's first services, one Transcribe batch's) is an `InheritSelect`
   whose first option is the wider place's value, "Same as <place>
@@ -586,7 +623,7 @@ Choosing:
   Speecher Keeps, its days and Clear history itself, lists the Apps and App
   Types whose History choice keeps less (`AppsGroup`, read-only, each
   opening its row on Writing, where the editor's History row changes it, as
-  Pasting lists the apps that paste differently), and links to Recordings,
+  Pasting lists the apps that paste differently), and links to Meetings,
   the last dictation, what cleanup sees (Writing) and learning from edits
   (Vocabulary), each saying how it is set there. A link row never copies
   the control it leads to.
@@ -627,7 +664,7 @@ Press, hover, selection:
   shrink.
 - A card that opens is a `Card` whose header has the row wash and a chevron
   that turns over `Theme.base`; its body slides open. Opening never selects
-  it. `SettingRow { clickable }`, `Disclosure` and ModelCard work this way.
+  it. `SettingRow { clickable }` and `Disclosure` work this way.
 - A selection glides to the new item over `Theme.slow` springy. A selected
   card keeps its 1 px border and changes its colour and check.
 - A control that is disabled fades to `Theme.disabledOpacity`, easing. The
@@ -686,9 +723,9 @@ Layout:
   strip lies over it; the 14 px shadow room around a framed window goes when it is
   maximized and is not padding.
 - The sidebar is one flat list with no headings and no subpages: Home,
-  History, Transcribe files and Recordings, the pages for what was said,
+  History, Transcribe files and Meetings, the pages for what was said,
   then a small gap and Writing, Vocabulary and Models, the pages that set
-  dictation up (`NavList`, `gapAfter: "recordings"`). At its foot are the
+  dictation up (`NavList`, `gapAfter: "meetings"`). At its foot are the
   update note while an update waits, the speech model in use with its state
   line (`DictationStatus`), which opens what fixes it (`fixPage`, `fixRow`,
   a service's panel on Models when a service is the problem), and Settings,
@@ -917,7 +954,7 @@ Helpers:
 - `Deferred { when; sourceComponent }`: content hidden at rest, such as a folded editor, what a closed side panel holds or a view not chosen, built the first time `when` holds and kept from then on, so a page builds only what shows.
 - `ScrollWatch { item; active; scrolled() }`: says when the person scrolls a view item lies in while active, as that view's `WheelScroll` says: the page, a side panel, any Flickable holding item with a WheelScroll, but not a list that only lays out rows, such as a `RowList`. It closes a menu or tip opened from item.
 - `PageWatch { item; active; putAway() }`: says when Main starts to put away the page item lies on while active. A `MenuPopup` and a fix sheet close on it, so nothing stays open over the next page or opens again when the page comes back.
-- `WheelScroll { scrolled() }`: wheel and touchpad scrolling for the Flickable it is declared in, with a glide per wheel notch and a coast after a touchpad flick, which go on as far as the turn takes them while what lies above the view changes height, as a list's header easing open or shut moves the view with it. A press anywhere in the view stops either where it is and goes on to what it pressed, and while it is held the wheel leaves the view there. `scrolled()` says the person scrolled the view: the wheel, a touchpad, its scroll bar or a touch drag, and each frame of the glide or coast after, never code placing it.
+- `WheelScroll { scrolled() }`: wheel and touchpad scrolling for the Flickable it is declared in, once a view inside that one has no further to go, with a glide per wheel notch and a coast after a touchpad flick, which go on as far as the turn takes them while what lies above the view changes height, as a list's header easing open or shut moves the view with it. A press anywhere in the view stops either where it is and goes on to what it pressed, and while it is held the wheel leaves the view there. `scrolled()` says the person scrolled the view: the wheel, a touchpad, its scroll bar or a touch drag, and each frame of the glide or coast after, never code placing it.
 - `ScrollBar`: `T.ScrollBar.vertical` on a scrolling view. It is in view whenever the view holds more than it shows, at rest too, so a long page or list says it runs on, and it darkens under the pointer. The rows of a `Select` or `Menu` list end its `gutter` before it.
 - `RichText.escape(s)`: text made safe to put in rich text, before adding markup.
 
@@ -936,7 +973,7 @@ In Speecher.App, besides SchemaRow:
 - `ServiceOrderSection { role }`: a ServiceOrderList under the order row's label and help, as setup's speech and cleanup steps show it.
 - `ModelText.hasFix(service, signInInDoubt)`: whether a Fix for the service has a panel on Models to open, which ServiceStatus, ServiceOrderList and Home's readiness ask alike.
 - `AppsGroup { rowId; entries; detailOf; changeActivated() }` (pages/apps): the Apps and App Types a dialog page lists under a row's label (Pasting's apps that paste differently, Privacy & data's apps that keep less), each an `AppLinkRow` opening its row on Writing, or one quiet line and a link to Writing when there are none; `Schema.apps.typeLink` and `appLink` make its entries.
-- `ServiceStatus { role; serviceId }`: under Run with (Transcribe files and Recordings), what a service the batch runs with still needs and how to sign in, with Check again and Fix; folded away while it is ready and before the first check answers.
+- `ServiceStatus { role; serviceId }`: under Run with (Transcribe files and Meetings), what a service the batch runs with still needs and how to sign in, with Check again and Fix; folded away while it is ready and before the first check answers.
 - `FixSheet { openFor(role, serviceId) }`: the part of a service's panel on Models that fixes it (ChatGPT's or Claude's sign-in, This computer's part for the job, or the job's server) in a modal sheet over the page, with Open Models (Open This computer for its part), which opens the panel and leads back to setup when opened from there.
 - `ShortcutRecorder { rowId }`: a shortcut setting's ShortcutField wired to Settings, for the shortcut rows on Shortcuts, Home's Your setup and setup's hero.
 - `Usable.usable(spec)`: whether a row can be used now, by its schema `usableWhen` (blur, accessibility, automaticDownloads, screenshotReader). SchemaRow and search both read it; a page doesn't disable a row by its own logic.

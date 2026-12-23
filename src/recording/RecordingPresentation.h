@@ -18,13 +18,19 @@ QString trayRecordingActionText(bool starting, bool recording, qint64 elapsedMs)
 // everyone else on the call.
 QString recordingMicrophoneSpeaker();
 QString recordingSystemAudioSpeaker();
+// Everyone one microphone hears, until they are told apart.
+QString recordingRoomSpeaker();
+// One of the people on the call told apart, from 1, until they have a name.
+QString recordingSpeakerName(int speaker);
+// Whoever said a word that could be any of them.
+QString recordingUnsureSpeaker();
+// The number in such a name; 0 for any other.
+int recordingSpeakerNumber(const QString &name);
 // The microphone's line when a dictation takes it during a recording.
 QString recordingDictatingText();
 
-// Shown once, on the first `record start` ever.
-QString recordingConsentNotice();
 
-// What `record status` prints: the file, how long it has run, each stream
+// What `meetings status` prints: the file, how long it has run, each stream
 // and the echo cancellation warning.
 QString recordingStatusText(const RecordingStatus &status);
 // What went wrong with a stream, a line each, for stderr: why it stopped or
@@ -40,8 +46,8 @@ QString statusWatchText(const QString &dictationState, const RecordingStatus &re
 
 QString notRecordingText();
 QString alreadyRecordingText(const QString &path);
-// Why nothing can record: no speech service in the Service Order sends text
-// as it hears.
+// Why nothing can record: what was chosen for meetings doesn't send text as it
+// hears.
 QString recordingNoServiceText();
 // Why a start stopped while it was connecting ended without a recording.
 QString recordingCancelledText();
@@ -51,8 +57,8 @@ QString recordingStreamEndedText();
 QString recordingUtteranceFailedText(const QString &reason);
 QString recordingStopTimedOutText();
 QString recordingFileError(const QString &path, const QString &reason);
-// Why a Recording runs without echo cancellation, for `record start` and
-// `record status`: a build without webrtc-audio-processing, one whose
+// Why a Recording runs without echo cancellation, for `meetings start` and
+// `meetings status`: a build without webrtc-audio-processing, one whose
 // audio processing failed to start with error, or system audio that stopped.
 QString echoCancellationNotBuiltText();
 QString echoCancellationFailedText(int error);

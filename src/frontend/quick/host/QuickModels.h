@@ -82,6 +82,9 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
     // {chip, threads, memoryBytes, gpuMemoryBytes, gpu, gpuBackend}, the
     // graphics card being the first the probe found; empty until it answers.
     Q_PROPERTY(QVariantMap computer READ computer NOTIFY changed)
+    // Where a job can run, { id, label, available }: the CPU, and each
+    // graphics card with each backend that reaches it.
+    Q_PROPERTY(QVariantList runPlaces READ runPlaces NOTIFY changed)
     // [{id, label, available}]: Automatic, the CPU and the backends a card
     // here reaches, and a saved one no card reaches, as unavailable.
     Q_PROPERTY(QVariantList accelerationOptions READ accelerationOptions NOTIFY changed)
@@ -105,6 +108,10 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
     Q_PROPERTY(QVariantList catalog READ catalog NOTIFY changed)
     // Model ids with a finished download, in catalog order.
     Q_PROPERTY(QStringList downloaded READ downloaded NOTIFY changed)
+    // What tells the people on a call apart, { id, name, sizeBytes, problem (why
+    // the last download failed, or empty) }, in downloaded and downloads like any
+    // other; empty in a build without local speech.
+    Q_PROPERTY(QVariantList speakerModels READ speakerModels NOTIFY downloadsChanged)
     // Quick cleanup's download, empty in a build without it. The id is used
     // in downloads, download(), cancel() and remove(). deleteBlock says
     // why the download must stay, or is empty when it can be deleted.
@@ -166,6 +173,7 @@ public:
     QString spokenLanguageProblem() const { return m_spokenLanguageProblem; }
     bool hardwareKnown() const { return m_hardwareKnown; }
     QVariantMap computer() const { return m_computer; }
+    QVariantList runPlaces() const { return m_runPlaces; }
     QVariantList accelerationOptions() const { return m_accelerationOptions; }
     QVariantList graphicsCards() const { return m_graphicsCards; }
     QString runningOn() const { return m_runningOn; }
@@ -173,6 +181,7 @@ public:
     double modelFolderBytes() const { return m_modelFolderBytes; }
     QVariantList catalog() const { return m_catalog; }
     QStringList downloaded() const { return m_downloaded; }
+    QVariantList speakerModels() const;
     QVariantMap quickCleanup() const { return m_quickCleanup; }
     QVariantMap downloads() const { return m_downloads; }
     QStringList speedTests() const { return m_speedTests; }
@@ -256,6 +265,7 @@ private:
     QString m_spokenLanguageProblem;
     bool m_hardwareKnown = false;
     QVariantMap m_computer;
+    QVariantList m_runPlaces;
     QVariantList m_accelerationOptions;
     QVariantList m_graphicsCards;
     QString m_runningOn;

@@ -549,6 +549,13 @@ void MacSparkleUpdater::finishRestart()
     m_settings->secrets()->afterWrites([install] { install(Reply::Install); });
 }
 
+void MacSparkleUpdater::cancelDownload()
+{
+    if (m_state == State::Downloading) {
+        cancelActiveSession();
+    }
+}
+
 void MacSparkleUpdater::dismissAvailableVersion()
 {
     // The manual-check feedback states clear straight to Idle: their Dismiss
