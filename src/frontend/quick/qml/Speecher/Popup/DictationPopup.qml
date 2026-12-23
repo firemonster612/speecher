@@ -121,7 +121,7 @@ Item {
     }
     function _leadWithFigure() { figureLed = figured && _isLive(phase) && selectionEdit.following !== true }
     // The style changed while a dictation goes on.
-    onFiguredChanged: if (phase !== "delivering") _leadWithFigure()
+    onFiguredChanged: if (!figured || phase !== "delivering") _leadWithFigure()
     readonly property var selectionEdit: source.review
     readonly property bool canFold: (selectionEdit.folded || []).length > 0
     // A follow-up is dictated under the edit it asks more of, which stays up
@@ -316,18 +316,21 @@ Item {
             readonly property real hangOpacity: Math.min(1, popup.pill * (slides ? 8 : 1))
             readonly property real hangScale: slides ? 1 : Theme.motionScale(0.85 + 0.15 * popup.pill)
             readonly property real hangLift: (popup.pill - 1) * (slides ? popup.pillGap + height + 2 : 9) * Theme.movement
+            // pill eases it while it hangs. Before the pill is out, a message
+            // still up fades as the figure takes over from it.
+            readonly property bool eases: !hangs || popup.pill === 0
             // The eases come before what they ease: as a figure gives way to
             // the capsule they are back on by the time it changes. And each
             // reads the phase itself: a property made of it, as shown is,
             // follows a moment after hangs, and the capsule would blink.
-            Behavior on opacity { enabled: !holder.hangs; Ease { duration: Theme.base } }
-            Behavior on scale { enabled: !holder.hangs; Ease { duration: popup.shown ? Theme.page : Theme.base; curve: popup.shown ? Theme.springy : Theme.easeIn } }
+            Behavior on opacity { enabled: holder.eases; Ease { duration: Theme.base } }
+            Behavior on scale { enabled: holder.eases; Ease { duration: popup.shown ? Theme.page : Theme.base; curve: popup.shown ? Theme.springy : Theme.easeIn } }
             opacity: hangs ? hangOpacity : popup.phase !== "idle" ? 1 : 0
             scale: hangs ? hangScale : popup.phase !== "idle" ? 1 : Theme.motionScale(0.86)
             transform: Translate {
                 id: lift
                 Behavior on y {
-                    enabled: !holder.hangs
+                    enabled: holder.eases
                     Ease { duration: popup.shown ? Theme.page : Theme.base; curve: popup.shown ? Theme.springy : Theme.easeIn }
                 }
                 y: holder.hangs ? holder.hangLift : popup.phase !== "idle" ? 0 : 18 * Theme.movement
