@@ -211,10 +211,10 @@ public slots:
     // front: Speecher's windows step aside first. Not during a dictation.
     void pasteAgain(const QString &text = {});
     void toggle();
-    // A toggle with the --format, --profile or --language it was given.
+    // A toggle with what the command line gave it, such as --language or --silent.
     void toggleWith(const RunOverrides &overrides);
     void startListening();
-    // A start with the --format, --profile or --language it was given.
+    // A start with what the command line gave it.
     void startListeningWith(const RunOverrides &overrides);
     void stopListening();
     // Throws away the dictation in progress, or one about to start.

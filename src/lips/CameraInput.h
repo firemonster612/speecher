@@ -27,7 +27,7 @@ class CameraInput final : public AudioInput {
 
 public:
     // modelPath answers with the lip-reading model's file, which has the face
-    // tracker's networks; empty while it isn't downloaded.
+    // tracker's networks. Starting needs it downloaded.
     explicit CameraInput(std::function<QString()> modelPath, QObject *parent = nullptr);
     ~CameraInput() override;
 

@@ -110,10 +110,11 @@ private slots:
         QCOMPARE(trayRecordingActionText(false, true, 723000), QStringLiteral("Stop recording (12:03)"));
         QCOMPARE(trayRecordingActionText(true, false, 0), QStringLiteral("Cancel recording"));
         QCOMPARE(recordingElapsedText(3723000), QStringLiteral("1:02:03"));
-        QCOMPARE(trayToolTip(false, QStringLiteral("12:03")), QStringLiteral("Speecher, recording a call, 12:03"));
-        QCOMPARE(trayToolTip(true, QStringLiteral("12:03")),
+        QCOMPARE(trayToolTip(false, false, QStringLiteral("12:03")), QStringLiteral("Speecher, recording a call, 12:03"));
+        QCOMPARE(trayToolTip(true, false, QStringLiteral("12:03")),
                  QStringLiteral("Speecher is listening, recording a call, 12:03"));
-        QCOMPARE(trayToolTip(true, QString()), QStringLiteral("Speecher is listening"));
+        QCOMPARE(trayToolTip(true, false, QString()), QStringLiteral("Speecher is listening"));
+        QCOMPARE(trayToolTip(true, true, QString()), QStringLiteral("Speecher is reading your lips"));
     }
 
     // Paste last dictation is offered once a dictation finished, and never

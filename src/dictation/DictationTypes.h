@@ -83,7 +83,7 @@ SessionKeys sessionKeysWanted(DictationState state,
 
 // The tray icon's tooltip and Quit item. recordingFor: how long the
 // recording running has run ("12:03"), empty while none runs.
-QString trayToolTip(bool listening, const QString &recordingFor);
+QString trayToolTip(bool listening, bool silent, const QString &recordingFor);
 QString trayQuitCaption();
 
 // Which providers a Dictation Session used and which let it down.

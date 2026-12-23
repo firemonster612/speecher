@@ -111,14 +111,12 @@ SessionKeys sessionKeysWanted(DictationState state,
     return {cancelShortcut != escape && (keepsReview || cancels), waiting};
 }
 
-QString trayToolTip(bool listening, const QString &recordingFor)
+QString trayToolTip(bool listening, bool silent, const QString &recordingFor)
 {
-    if (!recordingFor.isEmpty()) {
-        return (listening ? QStringLiteral("Speecher is listening, recording a call, ")
-                          : QStringLiteral("Speecher, recording a call, "))
-            + recordingFor;
-    }
-    return listening ? QStringLiteral("Speecher is listening") : QStringLiteral("Speecher");
+    const QString doing = !listening ? QStringLiteral("Speecher")
+        : silent                     ? QStringLiteral("Speecher is reading your lips")
+                                     : QStringLiteral("Speecher is listening");
+    return recordingFor.isEmpty() ? doing : doing + QStringLiteral(", recording a call, ") + recordingFor;
 }
 
 QString trayQuitCaption()

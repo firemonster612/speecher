@@ -190,10 +190,11 @@ void TrayIcon::applyState(DictationState state)
     if (recording != m_recordingClock.isActive()) {
         recording ? m_recordingClock.start() : m_recordingClock.stop();
     }
-    m_tray->setToolTip(trayToolTip(listening, recording ? recordingElapsedText(elapsedMs) : QString()));
+    const bool silent = m_controller->session()->silent();
+    m_tray->setToolTip(trayToolTip(listening, silent, recording ? recordingElapsedText(elapsedMs) : QString()));
     const bool watching = m_controller->screenLearning()->watching();
     m_cancelLearning->setVisible(watching);
-    const QIcon icon = trayIcon(listening, m_controller->session()->silent(), recording);
+    const QIcon icon = trayIcon(listening, silent, recording);
     m_tray->setIcon(watching ? withWatchingEye(icon) : icon);
 }
 
