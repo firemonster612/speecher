@@ -679,6 +679,8 @@ QString globalShortcutKey(GlobalShortcutRole role)
         return SettingsKeys::PauseShortcut;
     case GlobalShortcutRole::PasteAgain:
         return SettingsKeys::PasteAgainShortcut;
+    case GlobalShortcutRole::Silent:
+        return SettingsKeys::SilentShortcut;
     case GlobalShortcutRole::Recording:
         return SettingsKeys::RecordingShortcut;
     case GlobalShortcutRole::Dictation:

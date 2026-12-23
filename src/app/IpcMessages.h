@@ -90,11 +90,12 @@ struct IpcResponse {
     bool ok = false;
     QString state;
     QString message;
-    // The Writing Profile id and Spoken Language a toggle or start request
-    // carried, echoed so a client can tell an instance that predates
-    // --profile or --language, which ignores them.
+    // The Writing Profile id, Spoken Language and --silent a toggle or start
+    // request carried, echoed so a client can tell an instance that predates
+    // one of them, which ignores it.
     QString writingProfile{};
     QString spokenLanguage{};
+    bool silent = false;
     // The last transcript, in reply to the last command.
     QString text{};
     // The terms an addVocabulary request carried that the list held already.

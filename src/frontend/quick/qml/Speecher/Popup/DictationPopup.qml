@@ -37,10 +37,12 @@ Item {
     // A sign-in renews before the dictation goes on; the bar says so in
     // place of the sound.
     readonly property bool renewing: recording && source.renewing
+    // The camera has no face to read; the bar says so in place of the motion.
+    readonly property bool unseen: source.silent && !source.faceSeen && phase === "listening"
     // The voice shows while listening and paused: as the reflected range, or
     // with Voice display set to Level bars (boringMode) as level bars beside
     // the record dot.
-    readonly property bool voiceShown: (phase === "listening" || phase === "paused") && !renewing
+    readonly property bool voiceShown: (phase === "listening" || phase === "paused") && !renewing && !unseen
     readonly property bool boring: Settings.values.boringMode === true
     readonly property bool rangeShown: !boring && voiceShown
     // The last working phase, so its label holds while the bar fades out
@@ -83,6 +85,7 @@ Item {
         wholeEdit: "Show whole edit",
         changesOnly: "Show changes only",
         renewing: "Renewing sign-in…",
+        unseen: "Can't see your face",
         dismiss: "Dismiss",
         open: pageId => "Open " + Schema.page(pageId).title
     })
@@ -267,7 +270,7 @@ Item {
                         id: levelBars
                         objectName: "levelBars"
                         x: popup.contentX
-                        width: clock.x - x - 10
+                        width: bar.soundEnd - x - 10
                         anchors.verticalCenter: parent.verticalCenter
                         height: 22
                         // From the width once the capsule has settled, so
@@ -296,7 +299,7 @@ Item {
                         objectName: "range"
                         readonly property real hue: Theme.accent.hslHue
                         x: 14
-                        width: clock.x - 10 - x
+                        width: bar.soundEnd - 10 - x
                         height: parent.height
                         level: popup.source.level
                         listening: popup.phase === "listening"
@@ -318,14 +321,29 @@ Item {
                     MorphText {
                         x: popup.contentX
                         anchors.verticalCenter: parent.verticalCenter
-                        // While recording only a renewal shows here, and holds
-                        // as it fades out.
-                        text: popup.recording ? popup.t.renewing : popup.workPhase === "refining" ? popup.t.refining : popup.t.transcribing
+                        // While recording only a renewal and a face out of
+                        // view show here, and hold as they fade out.
+                        text: popup.recording ? popup.source.silent ? popup.t.unseen : popup.t.renewing : popup.workPhase === "refining" ? popup.t.refining : popup.t.transcribing
                         variant: "label"
                         strong: true
-                        opacity: popup.renewing || popup.phase === "transcribing" || popup.phase === "refining" || popup.phase === "delivering" ? 1 : 0
+                        opacity: popup.renewing || popup.unseen || popup.phase === "transcribing" || popup.phase === "refining" || popup.phase === "delivering" ? 1 : 0
                         Behavior on opacity { Ease {} }
                     }
+
+                    // The camera is on, not the microphone.
+                    Icon {
+                        id: camera
+                        objectName: "camera"
+                        anchors.right: clock.left
+                        anchors.rightMargin: 6
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: "video"
+                        size: 16
+                        color: Theme.textSecondary
+                        visible: popup.source.silent
+                        opacity: clock.opacity
+                    }
+                    readonly property real soundEnd: camera.visible ? camera.x : clock.x
 
                     MorphText {
                         id: clock

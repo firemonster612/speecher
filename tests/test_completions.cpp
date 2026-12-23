@@ -115,7 +115,7 @@ private slots:
     void completionsCoverEveryCommandInHelp()
     {
         const QStringList dictation{QStringLiteral("--format"), QStringLiteral("--profile"),
-                                    QStringLiteral("--language")};
+                                    QStringLiteral("--language"), QStringLiteral("--silent")};
         const QStringList shared{QStringLiteral("--model"),   QStringLiteral("--no-vocabulary"),
                                  QStringLiteral("--vocab-file"), QStringLiteral("--refine"),
                                  QStringLiteral("--cleanup"), QStringLiteral("--profile"),

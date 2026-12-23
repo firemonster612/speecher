@@ -452,6 +452,7 @@ const struct ShortcutRow {
     GlobalShortcutRole role;
 } shortcutRows[] = {
     {"globalShortcut", GlobalShortcutRole::Dictation},
+    {"silentShortcut", GlobalShortcutRole::Silent},
     {"cancelShortcut", GlobalShortcutRole::Cancel},
     {"pauseShortcut", GlobalShortcutRole::Pause},
     {"pasteAgainShortcut", GlobalShortcutRole::PasteAgain},

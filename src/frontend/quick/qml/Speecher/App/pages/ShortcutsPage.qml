@@ -50,6 +50,7 @@ Page {
                 // What the chosen way does, as the setup step's cards say it.
                 note: Schema.valueHelp(spec, value)
             }
+            SchemaRow { rowId: "silentShortcut" }
             SchemaRow { rowId: "cancelShortcut" }
             SchemaRow { rowId: "pauseShortcut" }
             SchemaRow { rowId: "pasteAgainShortcut" }

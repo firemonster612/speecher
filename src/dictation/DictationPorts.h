@@ -75,6 +75,9 @@ public:
     // post-roll included. An input with no post-roll may turn false at stop(),
     // before its stopped() arrives.
     virtual bool isActive() const = 0;
+    // How much a second of capture is: 16 kHz mono 16-bit PCM, unless the
+    // input sends something else to a provider that takes it.
+    virtual int bytesPerSecond() const { return 16000 * 2; }
     // Forgets the audio a warm input keeps rolling for the next start, so a
     // resume after a pause does not send what was said during it.
     virtual void clearPreRoll() {}

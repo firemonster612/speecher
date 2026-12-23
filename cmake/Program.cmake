@@ -4,8 +4,8 @@ qt_add_executable(speecher
 
 if(APPLE)
   # Darwin permission backends are static opt-in Qt plugins. Without this,
-  # QMicrophonePermission cannot check or request the microphone grant.
-  qt_import_plugins(speecher INCLUDE Qt6::QDarwinMicrophonePermissionPlugin)
+  # QMicrophonePermission and QCameraPermission cannot check or request a grant.
+  qt_import_plugins(speecher INCLUDE Qt6::QDarwinMicrophonePermissionPlugin Qt6::QDarwinCameraPermissionPlugin)
 endif()
 
 target_include_directories(speecher PRIVATE src)

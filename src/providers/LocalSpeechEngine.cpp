@@ -1,8 +1,10 @@
 #include "providers/LocalSpeechEngine.h"
 
+#include "providers/LocalSpeechDevices.h"
 #include "providers/Npu.h"
 #include "core/LocalModelCatalog.h"
 #include "core/settings/SpokenLanguages.h"
+#include "lips/LipReaderEngine.h"
 #include "providers/SpeechAudio.h"
 
 #include <QElapsedTimer>
@@ -286,37 +288,47 @@ LocalRunsOn onThisComputer(const LocalRunsOn &chosen)
     return chosen.backend == QStringLiteral("npu") && !hasNpu() ? LocalRunsOn{} : chosen;
 }
 
-LocalSpeechEngine::LoadResult TranscribeEngine::load(const QString &modelPath, const LocalRunsOn &chosen,
-                                                     QString *error)
+// The backend and card runsOn names; false with why where this computer lacks them.
+bool placeFor(const LocalRunsOn &runsOn, transcribe_model_load_params *params, QString *error)
 {
     initBackendsOnce();
-    const LocalRunsOn runsOn = onThisComputer(chosen);
     const QString backendName = localBackendName(runsOn.backend);
     const std::optional<transcribe_backend_request> backend = backendRequest(runsOn.backend);
     if (!backend || !transcribe_backend_available(*backend)) {
         *error = QStringLiteral("%1 is not available on this computer. Choose where the model runs "
                                 "in Models › This computer.")
                      .arg(backendName);
-        return LoadResult::Failed;
+        return false;
     }
-    transcribe_model_load_params params;
-    transcribe_model_load_params_init(&params);
-    params.backend = *backend;
+    params->backend = *backend;
     if (!runsOn.deviceId.isEmpty()) {
-        params.device = findDevice(runsOn);
-        if (!params.device) {
+        params->device = findDevice(runsOn);
+        if (!params->device) {
             *error = *backend == TRANSCRIBE_BACKEND_AUTO
                 ? QStringLiteral("The chosen graphics card is missing. Choose where the model runs "
                                  "in Models › This computer.")
                 : QStringLiteral("The graphics card chosen for %1 is missing. Choose where the "
                                  "model runs in Models › This computer.")
                       .arg(backendName);
-            return LoadResult::Failed;
+            return false;
         }
+    }
+    return true;
+}
+
+LocalSpeechEngine::LoadResult TranscribeEngine::load(const QString &modelPath, const LocalRunsOn &chosen,
+                                                     QString *error)
+{
+    const LocalRunsOn runsOn = onThisComputer(chosen);
+    const QString backendName = localBackendName(runsOn.backend);
+    transcribe_model_load_params params;
+    transcribe_model_load_params_init(&params);
+    if (!placeFor(runsOn, &params, error)) {
+        return LoadResult::Failed;
     }
     const QByteArray path = modelPath.toUtf8();
     const transcribe_status status = transcribe_model_load_file(path.constData(), &params, &m_model);
-    if (status == TRANSCRIBE_ERR_BACKEND && *backend != TRANSCRIBE_BACKEND_AUTO) {
+    if (status == TRANSCRIBE_ERR_BACKEND && params.backend != TRANSCRIBE_BACKEND_AUTO) {
         *error = QStringLiteral("%1 could not load the model. Choose where the model runs in "
                                 "Models › This computer.")
                      .arg(backendName);
@@ -376,6 +388,13 @@ LocalSpeechEngine::LoadResult TranscribeEngine::load(const QString &modelPath, c
 
 bool TranscribeEngine::hasRoomFor(const QString &modelPath, const LocalRunsOn &chosen) const
 {
+    return hasRoomForLocalModel(modelPath, chosen);
+}
+
+} // namespace
+
+bool hasRoomForLocalModel(const QString &modelPath, const LocalRunsOn &chosen)
+{
     const LocalRunsOn runsOn = onThisComputer(chosen);
     const std::optional<transcribe_backend_request> backend = backendRequest(runsOn.backend);
     const bool inRam = backend == TRANSCRIBE_BACKEND_CPU || backend == TRANSCRIBE_BACKEND_CPU_ACCEL;
@@ -383,10 +402,11 @@ bool TranscribeEngine::hasRoomFor(const QString &modelPath, const LocalRunsOn &c
     const int copies = runsOn.backend == QStringLiteral("npu") ? 1 + npuCopies() : 1;
     const quint64 need = localModelMemoryBytes(QFileInfo(modelPath).size()) * copies;
     quint64 ram = 0;
-    for (const Device &device : devices()) {
-        if (device.type == Device::Type::Cpu) {
+    using Type = LocalSpeechEngine::Device::Type;
+    for (const LocalSpeechEngine::Device &device : LocalSpeechEngine::devices()) {
+        if (device.type == Type::Cpu) {
             ram = device.memoryFreeBytes;
-        } else if (device.type == Device::Type::Gpu && !inRam
+        } else if (device.type == Type::Gpu && !inRam
                    && (runsOn.deviceId.isEmpty() || runsOn.deviceId == device.id)) {
             // A backend that doesn't say reports 0, and the load finds out.
             return device.memoryTotalBytes == 0 || need <= device.memoryFreeBytes;
@@ -395,6 +415,8 @@ bool TranscribeEngine::hasRoomFor(const QString &modelPath, const LocalRunsOn &c
     // An integrated GPU's memory is system RAM.
     return need <= ram;
 }
+
+namespace {
 
 QString TranscribeEngine::runsOnDescription() const
 {
@@ -661,8 +683,63 @@ std::optional<QString> TranscribeSession::finalize(QString *error)
 
 } // namespace
 
-std::unique_ptr<LocalSpeechEngine> LocalSpeechEngine::create()
+std::optional<LocalSpeechPlace> localSpeechPlace(const LocalRunsOn &chosen, QString *error)
 {
+    const LocalRunsOn runsOn = onThisComputer(chosen);
+    transcribe_model_load_params params;
+    transcribe_model_load_params_init(&params);
+    if (!placeFor(runsOn, &params, error)) {
+        return std::nullopt;
+    }
+#ifdef Q_OS_MACOS
+    // The Neural Engine only runs NpuDiarizer.
+    const bool npu = false;
+#else
+    const bool npu = hasNpu();
+#endif
+    const bool automatic = params.backend == TRANSCRIBE_BACKEND_AUTO;
+    // The first choice of those there are. An NPU reads lips a quarter faster
+    // than the graphics built into the same processor.
+    const auto rank = [&](transcribe_device_type type) {
+        switch (type) {
+        case TRANSCRIBE_DEVICE_TYPE_GPU:
+            return 0;
+        case TRANSCRIBE_DEVICE_TYPE_CPU:
+            return npu ? 1 : 3;
+        default:
+            return 2;
+        }
+    };
+    transcribe_device_t device = params.device;
+    transcribe_device_info info;
+    transcribe_device_info_init(&info);
+    if (device) {
+        transcribe_device_get_info(device, &info);
+    }
+    const QByteArray kind = runsOn.backend == QStringLiteral("npu") ? QByteArrayLiteral("cpu") : runsOn.backend.toUtf8();
+    for (int index = 0; !params.device && index < transcribe_device_count(); ++index) {
+        transcribe_device_info other;
+        transcribe_device_info_init(&other);
+        const transcribe_device_t candidate = transcribe_device_get(index);
+        if (transcribe_device_get_info(candidate, &other) == TRANSCRIBE_OK && other.device_type != TRANSCRIBE_DEVICE_TYPE_ACCEL
+            && (automatic || kind == other.kind) && (!device || rank(other.device_type) < rank(info.device_type))) {
+            device = candidate;
+            info = other;
+        }
+    }
+    const bool helped = npu && info.device_type == TRANSCRIBE_DEVICE_TYPE_CPU && runsOn.backend != QStringLiteral("cpu");
+    // A transcribe_device_t is the ggml device itself.
+    return LocalSpeechPlace{reinterpret_cast<ggml_backend_device *>(device), helped,
+                            helped ? npuDevice().description
+                                   : QStringLiteral("%1 (%2)").arg(QString::fromUtf8(info.description).simplified(),
+                                                                   localBackendName(QString::fromUtf8(info.kind)))};
+}
+
+std::unique_ptr<LocalSpeechEngine> LocalSpeechEngine::create(const QString &modelPath)
+{
+    if (QFileInfo(modelPath).fileName() == lipReadingModel().fileName) {
+        return createLipReaderEngine();
+    }
     return std::make_unique<TranscribeEngine>();
 }
 

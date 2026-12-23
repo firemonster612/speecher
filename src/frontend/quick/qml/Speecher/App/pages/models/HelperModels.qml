@@ -4,24 +4,28 @@ import Speecher.Controls
 import Speecher.Backend
 import Speecher.App
 
-// The models that know who is speaking in a meeting. Meetings runs them by
-// itself, so they have no Use, only their downloads.
+// Models Speecher runs by itself, such as those that know who is speaking in
+// a meeting, so they have no Use, only their downloads.
 Section {
     id: section
 
-    readonly property var t: ModelsCatalog.speakerText
+    // As Models.speakerModels has them.
+    required property var models
+    // title, caption, and notes by model id.
+    required property var t
+    // The search result's id for a model's row.
+    required property var rowFor
 
-    objectName: "speakerModels"
     title: t.title
     caption: t.caption
     Repeater {
-        model: Models.speakerModels.map(model => model.id)
+        model: section.models.map(model => model.id)
         DownloadRow {
             id: row
             required property string modelData
             required property int index
-            readonly property var entry: Models.speakerModels.find(model => model.id === modelData)
-            objectName: "speakerModel_" + modelData
+            readonly property var entry: section.models.find(model => model.id === modelData)
+            objectName: "helperModel_" + modelData
             first: index === 0
             file: modelData
             name: entry.name
@@ -31,7 +35,7 @@ Section {
             problem: entry.problem
             onCancelled: Models.cancel(modelData)
             onDeleted: if (!Models.remove(modelData)) Toaster.show(ModelsCatalog.words.notDeleted(name), { tone: "warning" })
-            SearchLanding { rowIds: [ModelsCatalog.speakerRow(row.modelData)]; target: row; onLanded: row.highlight() }
+            SearchLanding { rowIds: [section.rowFor(row.modelData)]; target: row; onLanded: row.highlight() }
         }
     }
 }

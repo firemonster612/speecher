@@ -21,6 +21,8 @@ namespace speecher {
 class AccessibilityMonitor;
 class AppFrontEnd;
 enum class SetupAssistantPage;
+class DictationGestures;
+class DictationInputs;
 class DictationSession;
 enum class DictationState;
 class FileTranscriptionSession;
@@ -29,7 +31,6 @@ class TranscribeQueue;
 class AudioInput;
 class CallDetector;
 class GlobalShortcuts;
-class ShortcutGesture;
 class HistoryKeeper;
 class MeetingVoices;
 class SecondPasses;
@@ -71,6 +72,7 @@ public:
     // The session the front end renders. Everything it shows about a dictation
     // arrives on these signals.
     DictationSession *session() const;
+    DictationInputs *dictationInputs() const { return m_inputs; }
     // The batch the Transcribe page drives. One runs at a time, and it and
     // dictation exclude each other: a batch will not start while a dictation
     // is under way, and dictation will not start while a batch runs.
@@ -251,7 +253,8 @@ private:
     void startRecordingHere(std::function<void(bool recording)> done);
     void createCalls();
     void notifyModelReady(const QString &modelId);
-    void startWithMicrophone(std::function<void()> start);
+    // Once the system allows the microphone, or for a Silent Dictation the camera.
+    void startDictation(const RunOverrides &overrides, std::function<void()> start);
     void runDeferredStartup();
     bool ensureSetupCompleted();
     // A dictation is under way, or a start waits for the microphone grant.
@@ -274,6 +277,7 @@ private:
     ScreenLearning *m_screenLearning = nullptr;
     TargetProvider *m_targetProvider = nullptr;
     DictationSession *m_session = nullptr;
+    DictationInputs *m_inputs = nullptr;
     FileTranscriptionSession *m_fileTranscription = nullptr;
     TranscribeQueue *m_transcribeQueue = nullptr;
     RecordingSession *m_recording = nullptr;
@@ -294,7 +298,7 @@ private:
     GlobalShortcuts *m_shortcuts = nullptr;
     PasteAgain *m_pasteAgain = nullptr;
     IpcCommandHandler *m_ipcCommands = nullptr;
-    ShortcutGesture *m_shortcutGesture = nullptr;
+    DictationGestures *m_gestures = nullptr;
     WhatsNewTracker *m_whatsNew = nullptr;
     AccessibilityMonitor *m_accessibility = nullptr;
     // Runs until the front end is ready, or startup goes on without it.

@@ -484,6 +484,13 @@ private slots:
             << QByteArrayLiteral(R"({"message":null,"ok":true,"spokenLanguage":"de","state":"starting",)"
                                  R"("writingProfile":"ai_coding"})" "\n")
             << echoed;
+        IpcResponse silent{true, QStringLiteral("starting"), {}};
+        silent.silent = true;
+        QTest::newRow("toggle with --silent")
+            << QByteArrayLiteral(R"({"command":"toggle","silent":true})" "\n")
+            << IpcRequest{IpcCommand::Toggle, {.silent = true}}
+            << QByteArrayLiteral(R"({"message":null,"ok":true,"silent":true,"state":"starting"})" "\n")
+            << silent;
         QTest::newRow("transcribe")
             << QByteArrayLiteral(R"({"command":"transcribe","files":["/tmp/a.wav","/tmp/b c.mp3"]})" "\n")
             << IpcRequest{IpcCommand::Transcribe, {}, {QStringLiteral("/tmp/a.wav"), QStringLiteral("/tmp/b c.mp3")}}
@@ -587,6 +594,7 @@ private slots:
         QCOMPARE(answer.unknownCommand, response.unknownCommand);
         QCOMPARE(answer.writingProfile, response.writingProfile);
         QCOMPARE(answer.spokenLanguage, response.spokenLanguage);
+        QCOMPARE(answer.silent, response.silent);
         QCOMPARE(answer.text, response.text);
         QCOMPARE(answer.skippedTerms, response.skippedTerms);
     }

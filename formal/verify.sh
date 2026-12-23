@@ -150,6 +150,15 @@ PYTHON
   mutant DictationSession IdleOrErrorReleasesResources \
     'IN RestoreOtherAudio(d)' \
     'IN d'
+  # A Silent Dictation muffles other apps' audio as a spoken one does.
+  mutant DictationSession SilentLeavesSoundAlone \
+    '(a.settings /\ ~a.silent)' \
+    'a.settings'
+  # A failure while stopping leaves the input to stop by itself, and the next
+  # dictation may use the other one.
+  mutant DictationSession OpenInputNeverAbandoned \
+    'IF t.mic # "Off" THEN RestoreOtherAudio(AbortMicrophone(t)) ELSE t' \
+    'RestoreOtherAudio(t)'
   # SessionDelivery::answer drops its m_awaited check.
   mutant DictationSession CancelNeverDelivers \
     'IN IF ~t.awaiting' \

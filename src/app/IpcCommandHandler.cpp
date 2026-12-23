@@ -148,6 +148,7 @@ void IpcCommandHandler::handle(const IpcRequest &request, QLocalSocket *socket)
         IpcResponse reply = response();
         reply.writingProfile = overrides.writingProfile.value_or(QString());
         reply.spokenLanguage = overrides.spokenLanguage.value_or(QString());
+        reply.silent = overrides.silent;
         SingleInstanceIpc::writeResponse(socket, reply);
     };
     switch (request.command) {

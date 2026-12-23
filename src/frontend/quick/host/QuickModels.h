@@ -10,6 +10,7 @@
 namespace speecher {
 
 class ApplicationController;
+struct LocalModel;
 class QuickSettings;
 
 // The UI's Models singleton: what core knows about the providers that hear
@@ -112,6 +113,8 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
     // the last download failed, or empty) }, in downloaded and downloads like any
     // other; empty in a build without local speech.
     Q_PROPERTY(QVariantList speakerModels READ speakerModels NOTIFY downloadsChanged)
+    // The model that reads lips, the same way.
+    Q_PROPERTY(QVariantList lipModels READ lipModels NOTIFY downloadsChanged)
     // Quick cleanup's download, empty in a build without it. The id is used
     // in downloads, download(), cancel() and remove(). deleteBlock says
     // why the download must stay, or is empty when it can be deleted.
@@ -182,6 +185,7 @@ public:
     QVariantList catalog() const { return m_catalog; }
     QStringList downloaded() const { return m_downloaded; }
     QVariantList speakerModels() const;
+    QVariantList lipModels() const;
     QVariantMap quickCleanup() const { return m_quickCleanup; }
     QVariantMap downloads() const { return m_downloads; }
     QStringList speedTests() const { return m_speedTests; }
@@ -252,6 +256,7 @@ signals:
     void pullChanged();
 
 private:
+    QVariantMap downloadEntry(const LocalModel &model) const;
     void refresh();
     void refreshDownloads();
 

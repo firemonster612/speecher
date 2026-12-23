@@ -18,6 +18,9 @@ var rows = [
           { id: "toggle", label: "Toggle", icon: "toggle-right", help: "One press starts, the next press stops." },
           { id: "hybrid", label: "Hybrid", icon: "timer", help: "Tap to toggle, or hold to dictate until release." }
       ] },
+    { id: "silentShortcut", page: "shortcuts", section: "", kind: "shortcut",
+      label: "Silent dictation", help: "Reads your lips with the camera instead of listening. English only.",
+      keywords: "lip reading mouth whisper quiet camera webcam", needs: "hasGlobalShortcuts" },
     { id: "cancelShortcut", page: "shortcuts", section: "", kind: "shortcut",
       label: escapeCancels ? "Another cancel key" : "Cancel",
       help: escapeCancels ? "Escape already throws away the dictation in progress. Set a key here to do it with another one too."
@@ -57,6 +60,10 @@ var rows = [
       help: "Bind these too: speecher stop finishes the dictation and pastes it, speecher cancel throws it away, and speecher toggle starts or finishes it with one key. The popup's buttons pause and cancel. To paste a dictation again, open it in History.",
       commands: ["speecher toggle", "speecher stop", "speecher cancel"], historyLabel: "Open History",
       keywords: "command line cli stop cancel toggle finish paste again keybinding" },
+    { id: "silentCommand", page: "shortcuts", fold: "shortcutCommands", section: "", kind: "custom",
+      label: "Silent dictation", help: "Bind this too: it starts or finishes a dictation that reads your lips with the camera. English only.",
+      commands: ["speecher toggle --silent"],
+      keywords: "command line cli lip reading camera silent toggle keybinding", needs: "!hasGlobalShortcuts" },
     { id: "recordCommands", page: "shortcuts", fold: "shortcutCommands", section: "", kind: "custom",
       label: "Record a call",
       help: "Bind these too: the first starts a recording with your choices on Meetings, and the second stops it and saves the transcript.",

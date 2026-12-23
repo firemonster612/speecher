@@ -7,16 +7,38 @@ namespace speecher {
 SessionSound::SessionSound(AudioInput *audio, MediaController *media, QObject *parent)
     : QObject(parent)
     , m_audio(audio)
+    , m_input(audio)
     , m_media(media)
 {
-    connect(m_audio, &AudioInput::started, this, [this] {
+    follow(audio);
+}
+
+void SessionSound::setCamera(AudioInput *camera)
+{
+    m_camera = camera;
+    if (camera) {
+        follow(camera);
+    }
+}
+
+void SessionSound::useCamera(bool camera)
+{
+    m_input = camera ? m_camera : m_audio;
+}
+
+// Only the input in use is ever open, so the other says nothing.
+void SessionSound::follow(AudioInput *input)
+{
+    connect(input, &AudioInput::audioChunk, this, &SessionSound::heard);
+    connect(input, &AudioInput::levelChanged, this, &SessionSound::levelChanged);
+    connect(input, &AudioInput::started, this, [this] {
         if (m_microphone == Microphone::Starting) {
             setMicrophone(Microphone::On);
             emit microphoneStarted();
         }
     });
-    connect(m_audio, &AudioInput::stopped, this, [this] { answer(setMicrophone(Microphone::Off)); });
-    connect(m_audio, &AudioInput::failed, this, [this](const QString &message) {
+    connect(input, &AudioInput::stopped, this, [this] { answer(setMicrophone(Microphone::Off)); });
+    connect(input, &AudioInput::failed, this, [this](const QString &message) {
         const Microphone was = setMicrophone(Microphone::Off);
         if (was != Microphone::Off) {
             emit microphoneFailed(message, was == Microphone::Starting);
@@ -37,12 +59,12 @@ bool SessionSound::microphonePausing() const
 void SessionSound::startMicrophone()
 {
     setMicrophone(Microphone::Starting);
-    m_audio->start();
+    m_input->start();
 }
 
 void SessionSound::resumeMicrophone()
 {
-    m_audio->clearPreRoll();
+    m_input->clearPreRoll();
     startMicrophone();
 }
 
@@ -64,14 +86,14 @@ void SessionSound::end(Microphone why)
     }
     const Microphone was = setMicrophone(why);
     if (was == Microphone::Starting || was == Microphone::On) {
-        m_audio->stop();
+        m_input->stop();
     }
 }
 
 void SessionSound::abortMicrophone()
 {
     if (microphoneOpen()) {
-        m_audio->abort();
+        m_input->abort();
         setMicrophone(Microphone::Off);
     }
 }
@@ -102,12 +124,14 @@ void SessionSound::setMuffler(AudioMuffler *muffler)
 
 void SessionSound::pauseMedia()
 {
-    m_media->pausePlaying();
+    if (!usesCamera()) {
+        m_media->pausePlaying();
+    }
 }
 
 void SessionSound::muffleOthers()
 {
-    if (m_muffler) {
+    if (m_muffler && !usesCamera()) {
         m_muffler->muffle();
     }
 }

@@ -61,6 +61,11 @@ public:
     // Where the platform can muffle other apps' audio; none leaves it alone.
     void setAudioMuffler(AudioMuffler *muffler);
     bool canMuffleAudio() const;
+    // What a Silent Dictation (RunOverrides::silent) has for a microphone,
+    // where Speecher can read lips.
+    void setCamera(AudioInput *camera);
+    // Whether the session, or the last one, is a Silent Dictation.
+    bool silent() const;
     // Whether the system says it can reach the internet. Only an outcome's
     // wording uses it: every provider in a chain is still tried.
     void setReachability(Reachability reachability);
@@ -146,7 +151,8 @@ signals:
     // The session holds the microphone from a start's request, before it
     // prepares, or a resume, until the microphone has stopped, post-roll and
     // all; not while paused. A warm microphone's pre-roll, from just before
-    // the request, was heard by others before the session held it.
+    // the request, was heard by others before the session held it. Never for a
+    // Silent Dictation.
     void microphoneChanged(bool held);
     // The session listens from its first Listening until it stops listening,
     // through pauses; a start that never listened does not.
@@ -170,7 +176,7 @@ private:
     void finishRefinement(const QString &refined);
     void reviseSelectionEdit(const QString &revised);
     void replaceWithRevision();
-    void startFollowUp();
+    void startFollowUp(bool silent);
     void returnToReview();
     void enterReview();
     // Ends the review, delivering the revision or, when the selection moved,

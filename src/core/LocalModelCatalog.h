@@ -76,6 +76,9 @@ const LocalModel *findLocalModel(const QString &id);
 const LocalModel &diarizationModel();
 // The model that tells voices apart from one recording to the next.
 const LocalModel &voiceModel();
+// The model that reads lips, for Silent Dictations. It hears nothing, so it is
+// in no list of speech models either.
+const LocalModel &lipReadingModel();
 #ifdef Q_OS_MACOS
 // Whether this Mac has a Neural Engine that Core ML runs models on.
 bool hasNeuralEngine();

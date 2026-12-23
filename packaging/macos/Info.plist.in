@@ -24,6 +24,8 @@
 	<string>15.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Speecher reads your lips with the camera while a silent dictation runs. The video never leaves your Mac.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Speecher records short dictation sessions from your microphone.</string>
 	<!-- Open With for audio and video, which lands on the Transcribe pane.

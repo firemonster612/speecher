@@ -46,7 +46,9 @@ VARIABLE s
 
 \* Fields, by the member they stand for (DictationSession's unless named):
 \*   state m_state; micHeld m_microphoneHeld;
-\*   mic SessionSound::m_microphone, over dev the AudioInput;
+\*   silent SessionSound::usesCamera(), for a Silent Dictation;
+\*   mic SessionSound::m_microphone, over dev the AudioInput it uses, the
+\*   microphone or, silent, the camera;
 \*   muffled its AudioMuffler; mediaPaused its MediaController;
 \*   gen SessionTarget::m_generation; popupWait its m_popupWait is active;
 \*   popups the popup-painted answers still to come, by generation;
@@ -69,7 +71,7 @@ VARIABLE s
 \*   badDeref an empty m_sessionSettings was dereferenced.
 
 Init ==
-    s = [state |-> "Idle", mic |-> "Off", micHeld |-> FALSE, muffled |-> FALSE,
+    s = [state |-> "Idle", silent |-> FALSE, mic |-> "Off", micHeld |-> FALSE, muffled |-> FALSE,
          mediaPaused |-> FALSE, dev |-> "off", gen |-> 0, popupWait |-> FALSE,
          settings |-> FALSE, speech |-> "Idle", words |-> FALSE,
          chain |-> "Idle", chainGen |-> 0, targetSel |-> FALSE,
@@ -83,6 +85,7 @@ Gens == 0..MaxGen + 1
 
 TypeOK ==
     /\ s.state \in States
+    /\ s.silent \in BOOLEAN
     /\ s.mic \in Mics
     /\ s.dev \in Devices
     /\ s.speech \in SpeechPhases
@@ -101,7 +104,7 @@ TypeOK ==
 Tick(t) ==
     [t EXCEPT !.replaces = {[x EXCEPT !.fresh = FALSE] : x \in t.replaces}]
 
-Held(t) == t.mic # "Off" \/ t.state \in {"Starting", "Listening"}
+Held(t) == ~t.silent /\ (t.mic # "Off" \/ t.state \in {"Starting", "Listening"})
 
 UpdateMicrophoneHeld(t) == [t EXCEPT !.micHeld = Held(t)]
 
@@ -236,7 +239,7 @@ MicrophoneStarted(t) ==
          IN IF a.state # "Starting" THEN a
             ELSE SetState([a EXCEPT !.speech = IF a.speech = "MicStarting" THEN "Listening"
                                                ELSE a.speech,
-                                    !.muffled = a.muffled \/ a.settings], "Listening")
+                                    !.muffled = a.muffled \/ (a.settings /\ ~a.silent)], "Listening")
 
 -----------------------------------------------------------------------------
 (* stopListening, cancel                                                   *)
@@ -318,7 +321,7 @@ MicrophoneFailed(t, heard) ==
 ContinueStartup(t, sel, providersOk) ==
     LET a == [t EXCEPT !.targetSel = sel, !.badDeref = t.badDeref \/ ~t.settings]
     IN IF ~providersOk THEN FailSession(a)
-       ELSE [a EXCEPT !.mediaPaused = TRUE, !.speech = "Preparing"]
+       ELSE [a EXCEPT !.mediaPaused = ~a.silent, !.speech = "Preparing"]
 
 \* SessionTarget::look.
 Look(t, providersOk) ==
@@ -332,26 +335,26 @@ Look(t, providersOk) ==
 PopupPresented(t, g, providersOk) ==
     IF g # t.gen \/ ~t.popupWait THEN t ELSE Look(t, providersOk)
 
-StartSessionBody(t) ==
+StartSessionBody(t, silent) ==
     LET followUp == t.state = "Reviewing" /\ t.followingUp
         showingReceipt == t.state = "Delivering" /\ t.timer
     IN IF t.state \notin {"Idle", "Error"} /\ ~followUp /\ ~showingReceipt
        THEN t
        ELSE LET g == t.gen + 1
-                a == [t EXCEPT !.timer = FALSE, !.gen = g, !.speech = "Idle",
+                a == [t EXCEPT !.silent = silent, !.timer = FALSE, !.gen = g, !.speech = "Idle",
                                !.settings = TRUE, !.targetSel = FALSE, !.chain = "Idle",
                                !.words = FALSE, !.run = g]
                 b == SetState(a, "Starting")
             IN [b EXCEPT !.popups = b.popups \cup {g}, !.popupWait = TRUE]
 
 \* While an edit is reviewed, a start dictates a follow-up to it.
-StartSession(t) ==
+StartSession(t, silent) ==
     IF t.state = "Reviewing" /\ ~t.followingUp
-    THEN StartSessionBody([t EXCEPT !.followingUp = TRUE])
-    ELSE StartSessionBody(t)
+    THEN StartSessionBody([t EXCEPT !.followingUp = TRUE], silent)
+    ELSE StartSessionBody(t, silent)
 
-Toggle(t) ==
-    IF t.state \in {"Idle", "Error", "Delivering", "Reviewing"} THEN StartSession(t)
+Toggle(t, silent) ==
+    IF t.state \in {"Idle", "Error", "Delivering", "Reviewing"} THEN StartSession(t, silent)
     ELSE IF t.state \in {"Starting", "Listening", "Paused", "Refining"} THEN StopListening(t)
     ELSE t
 
@@ -387,7 +390,7 @@ FinishDelivery(t, ok) ==
 (* Steps                                                                   *)
 
 UserStep ==
-    \/ s' = Toggle(s)
+    \/ \E silent \in BOOLEAN : s' = Toggle(s, silent)
     \/ s' = StopListening(s)
     \/ s' = TogglePause(s)
     \/ s' = Cancel(s)
@@ -493,6 +496,10 @@ MicrophoneMirrorsInput ==
          [] s.mic = "On" -> s.dev = "on"
          [] OTHER -> s.dev = "stopping"
 
+\* A Silent Dictation never holds the microphone, and leaves what plays alone.
+SilentLeavesSoundAlone ==
+    s.silent => ~s.micHeld /\ ~s.muffled /\ ~s.mediaPaused
+
 ReviewConsistent ==
     /\ s.followingUp => s.reviewUp
     /\ s.state = "Reviewing" => s.reviewUp /\ ~s.followingUp
@@ -508,6 +515,11 @@ AwaitsOnlyWhileDelivering ==
 
 \* No path reads m_sessionSettings after it was reset.
 SettingsPresentWhenRead == ~s.badDeref
+
+\* The session only turns to the other input while neither is open, so none is
+\* left on with nobody to stop it.
+OpenInputNeverAbandoned ==
+    [][s'.silent # s.silent => s.mic = "Off" /\ s.dev = "off"]_s
 
 \* A run that was cancelled, discarded or shut down never asks for a
 \* delivery, never shows Delivering, and its delivery already under way is

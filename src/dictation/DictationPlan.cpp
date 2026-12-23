@@ -123,6 +123,16 @@ DictationPlan planDictation(const AppSettings &saved,
         settings.speech.services = runLed(settings.speech.services, speechPage.services, *run.speech);
         speechFrom = kRun;
     }
+    if (run.silent) {
+        plan.silent = true;
+        // Nothing else reads lips, so nothing stands in for it.
+        const QString local = providerKey(ProviderId::Local);
+        settings.speech.services.order = {local};
+        settings.speech.services.choice(local).model = lipReadingModel().id;
+        settings.speech.language = QStringLiteral("en");
+        speechFrom = kRun;
+        sources.insert(QStringLiteral("spokenLanguage"), kRun);
+    }
     sources.insert(QStringLiteral("speech"), speechFrom);
 
     // Refinement: the profile's first service, then the run's, which refines
@@ -157,6 +167,16 @@ DictationPlan planDictation(const AppSettings &saved,
     sources.insert(QStringLiteral("vocabulary"),
                    !run.applyVocabulary || !run.addedVocabulary.isEmpty() ? kRun : kDefault);
     return plan;
+}
+
+DictationPlan planFollowUp(DictationPlan edit, const AppSettings &saved, const Target &target, const RunOverrides &run,
+                           const OffersSpeech &offersSpeech)
+{
+    if (edit.silent != run.silent) {
+        edit.silent = run.silent;
+        edit.settings.speech = planDictation(saved, target, run, offersSpeech).settings.speech;
+    }
+    return edit;
 }
 
 DictationPlan planRefinement(const AppSettings &saved, const QString &writingProfile)

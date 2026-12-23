@@ -35,8 +35,8 @@ public:
     DictationSpeech(ProviderRegistry *providers, TranscriptState *transcript, QObject *parent = nullptr);
 
     // A new Dictation Session: nothing the last one's attempt still sends
-    // counts, and audio waits for a provider.
-    void begin();
+    // counts, and audio, so much of it a second, waits for a provider.
+    void begin(int bytesPerSecond);
     // Takes speech's provider and starts the chain over at it; false when the
     // registry does not offer it.
     bool selectProviders(const SpeechSettings &speech);
@@ -163,6 +163,8 @@ private:
     // The failure that sent the speech on to the next provider, which ends
     // it if none takes over.
     SpeechFailure m_switchFailure;
+    // The most audio held between attempts.
+    qsizetype m_mostHeldBytes = 0;
     // From readyToListen() until listen(): the session starts the
     // microphone for the first attempt, and a provider that becomes ready
     // meanwhile opens only its attempt.

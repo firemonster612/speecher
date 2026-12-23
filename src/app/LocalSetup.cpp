@@ -778,6 +778,7 @@ LiveFacts LocalSetup::liveFacts(const AppSettings &draft) const
     for (const LocalModel *model : speakerModels()) {
         addDownloaded(*model);
     }
+    addDownloaded(lipReadingModel());
     std::ranges::for_each(localModelCatalog(), addDownloaded);
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
     facts.quickCleanupInstalled = quickCleanupInstalled(quickCleanupModelDirectory(m_models.directory()));

@@ -209,6 +209,7 @@ public:
          : role == GlobalShortcutRole::Pause      ? pauseBinder
          : role == GlobalShortcutRole::PasteAgain ? pasteAgainBinder
          : role == GlobalShortcutRole::Recording  ? recordingBinder
+         : role == GlobalShortcutRole::Silent     ? silentBinder
                                                   : binder) = created;
         return created;
     }
@@ -270,6 +271,7 @@ public:
     mutable FakeGlobalShortcutBinder *pauseBinder = nullptr;
     mutable FakeGlobalShortcutBinder *pasteAgainBinder = nullptr;
     mutable FakeGlobalShortcutBinder *recordingBinder = nullptr;
+    mutable FakeGlobalShortcutBinder *silentBinder = nullptr;
     mutable AccessibilityState accessibility{true, true, false};
     mutable std::function<void()> accessibilityRefresh;
 

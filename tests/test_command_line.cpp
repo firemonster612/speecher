@@ -415,6 +415,18 @@ private slots:
         }
     }
 
+    void onlyToggleAndStartDictateSilently()
+    {
+        const auto parse = [](const QStringList &arguments) {
+            return parseCommandLine(QStringList{QStringLiteral("speecher")} + arguments, {});
+        };
+        const QString silent = QStringLiteral("--silent");
+        QVERIFY(parse({QStringLiteral("toggle"), silent}).overrides.silent);
+        QVERIFY(parse({QStringLiteral("start"), silent}).overrides.silent);
+        QVERIFY(!parse({QStringLiteral("toggle")}).overrides.silent);
+        QCOMPARE(parse({QStringLiteral("stop"), silent}).exitCode, 2);
+    }
+
     void toggleStartAndTranscribeTakeASpokenLanguage()
     {
         const auto parse = [](const QStringList &arguments) {

@@ -296,7 +296,7 @@ bool FakeSession::hear(const QByteArray &pcm16)
 std::shared_ptr<LocalSpeechWorker> fakeWorker(FakeModelCounts &counts, bool streams)
 {
     return std::make_shared<LocalSpeechWorker>(
-        [&counts, streams] { return std::make_unique<FakeEngine>(counts, streams); });
+        [&counts, streams](const QString &) { return std::make_unique<FakeEngine>(counts, streams); });
 }
 
 SpeechSettings settingsFor(const QString &modelId)
@@ -338,7 +338,7 @@ private slots:
             })) {
             QSKIP("This computer runs ROCm.");
         }
-        const std::unique_ptr<LocalSpeechEngine> engine = LocalSpeechEngine::create();
+        const std::unique_ptr<LocalSpeechEngine> engine = LocalSpeechEngine::create({});
         QString error;
         QCOMPARE(engine->load(QStringLiteral("/nonexistent.gguf"), {QStringLiteral("rocm"), {}}, &error),
                  LocalSpeechEngine::LoadResult::Failed);

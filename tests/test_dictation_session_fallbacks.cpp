@@ -1421,7 +1421,7 @@ private slots:
         settings.speech.language = QStringLiteral("en");
         settings.speech.services.order = {QStringLiteral("claude"), QStringLiteral("codex")};
 
-        dictation.begin();
+        dictation.begin(FakeAudioInput().bytesPerSecond());
         QVERIFY(dictation.selectProviders(settings.speech));
         dictation.start(settings, nullptr);
         speech[QStringLiteral("claude")]->emitFailure(QStringLiteral("claude is down"), false, SpeechPhase::Streaming,
@@ -1431,7 +1431,7 @@ private slots:
         speech[QStringLiteral("codex")]->prepareFailure =
             ProviderFailure{ProviderFailureKind::Unavailable, QStringLiteral("codex is down")};
         settings.speech.services.order = {QStringLiteral("codex")};
-        dictation.begin();
+        dictation.begin(FakeAudioInput().bytesPerSecond());
         QVERIFY(dictation.selectProviders(settings.speech));
         dictation.start(settings, nullptr);
         QCOMPARE(switchFailures.size(), 1);

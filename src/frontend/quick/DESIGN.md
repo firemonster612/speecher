@@ -559,8 +559,9 @@ Choosing:
   menu opens its facts, pros and cons and speed test under it
   (`ModelDetails`); This computer's panel has only the hardware, the runner
   and storage.
-- A model with no job to choose it for (Quick cleanup's, and the two under
-  Who's speaking that Meetings runs by itself) is a `DownloadRow`: what it is,
+- A model with no job to choose it for (Quick cleanup's, the two under
+  Who's speaking that Meetings runs by itself, and the one that reads lips;
+  `HelperModels` lists these last) is a `DownloadRow`: what it is,
   Download, Cancel, and Delete download, never Use.
 - A speech model has three jobs to take, so its action is Use for… with
   Dictation, Meetings during the call and Meetings after the call, and a line

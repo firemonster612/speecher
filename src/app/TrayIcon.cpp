@@ -2,6 +2,7 @@
 
 #include "app/ApplicationController.h"
 #include "app/ScreenLearning.h"
+#include "dictation/DictationSession.h"
 #include "dictation/DictationTypes.h"
 #include "recording/RecordingPresentation.h"
 #include "recording/RecordingSession.h"
@@ -23,13 +24,14 @@ namespace speecher {
 namespace {
 
 #if defined(Q_OS_MACOS)
-QIcon trayIcon(bool listening, bool recording)
+QIcon trayIcon(bool listening, bool silent, bool recording)
 {
     // On macOS Qt maps the theme's names to the system's own symbols.
     const QIcon microphone = QIcon::fromTheme(QStringLiteral("audio-input-microphone"));
-    QIcon icon = listening ? microphone
-        : recording        ? QIcon::fromTheme(QStringLiteral("media-record"), microphone)
-                           : QIcon(QStringLiteral(":/speecher/tray/speecher-menubar.png"));
+    QIcon icon = listening && silent ? QIcon::fromTheme(QStringLiteral("camera-web"), microphone)
+        : listening                  ? microphone
+        : recording                  ? QIcon::fromTheme(QStringLiteral("media-record"), microphone)
+                                     : QIcon(QStringLiteral(":/speecher/tray/speecher-menubar.png"));
     // A template image: the menu bar tints it for its appearance.
     icon.setIsMask(true);
     return icon;
@@ -49,7 +51,7 @@ QIcon glyphIcon(char16_t glyph, const QColor &color)
     return QIcon(pixmap);
 }
 
-QIcon trayIcon(bool listening, bool recording)
+QIcon trayIcon(bool listening, bool silent, bool recording)
 {
     // Drawn in the taskbar's text colour. The taskbar has a theme of its own,
     // which can differ from the one apps follow.
@@ -58,14 +60,15 @@ QIcon trayIcon(bool listening, bool recording)
         QSettings::NativeFormat);
     const bool lightTaskbar = personalize.value(QStringLiteral("SystemUsesLightTheme"), 1).toInt() != 0;
     if (listening || recording) {
-        // Microphone while listening, Record while only a recording runs.
-        return glyphIcon(listening ? u'\uE720' : u'\uE7C8', lightTaskbar ? Qt::black : Qt::white);
+        // Microphone while listening, or Camera while that is silent, and Record
+        // while only a recording runs.
+        return glyphIcon(!listening ? u'\uE7C8' : silent ? u'\uE722' : u'\uE720', lightTaskbar ? Qt::black : Qt::white);
     }
     return QIcon(lightTaskbar ? QStringLiteral(":/speecher/tray/tray-dark.ico")
                               : QStringLiteral(":/speecher/tray/tray-light.ico"));
 }
 #else
-QIcon trayIcon(bool listening, bool recording)
+QIcon trayIcon(bool listening, bool silent, bool recording)
 {
     // A themed microphone says "listening" while the microphone is open, and
     // the theme's record icon says a recording runs. The AppImage bundles
@@ -73,7 +76,8 @@ QIcon trayIcon(bool listening, bool recording)
     // icon lands in hicolor once Speecher is installed; the microphone stands
     // in until then.
     const QIcon microphone = QIcon::fromTheme(QStringLiteral("audio-input-microphone"));
-    return listening ? microphone
+    return listening && silent ? QIcon::fromTheme(QStringLiteral("camera-web"), microphone)
+        : listening            ? microphone
         : recording  ? QIcon::fromTheme(QStringLiteral("media-record"), microphone)
                      : QIcon::fromTheme(QStringLiteral("io.github.firemonster612.speecher"), microphone);
 }
@@ -189,7 +193,7 @@ void TrayIcon::applyState(DictationState state)
     m_tray->setToolTip(trayToolTip(listening, recording ? recordingElapsedText(elapsedMs) : QString()));
     const bool watching = m_controller->screenLearning()->watching();
     m_cancelLearning->setVisible(watching);
-    const QIcon icon = trayIcon(listening, recording);
+    const QIcon icon = trayIcon(listening, m_controller->session()->silent(), recording);
     m_tray->setIcon(watching ? withWatchingEye(icon) : icon);
 }
 

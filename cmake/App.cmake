@@ -34,6 +34,8 @@ set(SPEECHER_APP_SOURCES
   src/app/ProviderSetup.cpp
   src/app/ProvidersCommand.cpp
   src/app/ShellCompletions.cpp
+  src/app/DictationGestures.cpp
+  src/app/DictationInputs.cpp
   src/app/ShortcutGesture.cpp
   src/app/SingleInstanceIpc.cpp
   src/app/SpeecherRemoval.cpp

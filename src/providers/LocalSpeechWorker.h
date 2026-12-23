@@ -28,7 +28,7 @@ class LocalSpeechWorker final : public QObject {
     Q_OBJECT
 
 public:
-    using EngineFactory = std::function<std::unique_ptr<LocalSpeechEngine>()>;
+    using EngineFactory = std::function<std::unique_ptr<LocalSpeechEngine>(const QString &modelPath)>;
     // Whose call goes first when several wait for a model.
     enum class Priority {
         Dictation,

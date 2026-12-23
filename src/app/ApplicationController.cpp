@@ -3,6 +3,8 @@
 #include "app/AccessibilityMonitor.h"
 #include "app/Accounts.h"
 #include "app/AppFrontEnd.h"
+#include "app/DictationGestures.h"
+#include "app/DictationInputs.h"
 #include "app/GlobalShortcuts.h"
 #include "app/HistoryKeeper.h"
 #include "app/MeetingCalls.h"
@@ -15,7 +17,6 @@
 #include "app/ScreenLearning.h"
 #include "app/SecondPasses.h"
 #include "app/ProviderSetup.h"
-#include "app/ShortcutGesture.h"
 #include "app/ShortcutSuspendingDelivery.h"
 #include "app/UpdateController.h"
 #include "app/WhatsNewTracker.h"
@@ -35,6 +36,7 @@
 #include "core/SettingsStore.h"
 #include "core/settings/SettingsKeys.h"
 #include "dictation/DictationSession.h"
+#include "lips/CameraInput.h"
 #include "providers/LocalModelStore.h"
 #include "providers/ProviderRegistry.h"
 #include "recording/CallDetector.h"
@@ -67,12 +69,6 @@ constexpr int defaultMainWindowGraceMs = 3000;
 // main window older than this was left by a restart that never relaunched.
 constexpr qint64 updateRelaunchMaxAgeMs = 120000;
 
-QString microphoneAccessOffText()
-{
-    return QStringLiteral("Microphone access is off. Allow Speecher under Privacy & Security > "
-                          "Microphone, then try again.");
-}
-
 // Where recordings, History and Local Models are kept.
 QString dataFolder()
 {
@@ -93,7 +89,7 @@ ApplicationController::ApplicationController(bool popupOnly,
     , m_providers(new ProviderRegistry(this))
     , m_localModels(new LocalModelStore(this))
     , m_shortcuts(new GlobalShortcuts(*m_platform, m_settings, this))
-    , m_shortcutGesture(new ShortcutGesture(*m_settings, [this] { return sessionActive(); }, this))
+    , m_gestures(new DictationGestures(*m_settings, [this] { return sessionActive(); }, this))
     , m_whatsNew(new WhatsNewTracker(*m_settings, this))
 {
     // The login item is the person's, which an isolated instance leaves alone.
@@ -103,15 +99,13 @@ ApplicationController::ApplicationController(bool popupOnly,
         m_settings->reconcileLaunchAtLogin();
     }
     connect(m_shortcuts, &GlobalShortcuts::pressed, this, &ApplicationController::shortcutPressed);
-    connect(m_shortcuts, &GlobalShortcuts::released, m_shortcutGesture, &ShortcutGesture::release);
+    connect(m_shortcuts, &GlobalShortcuts::released, m_gestures, &DictationGestures::release);
     connect(m_shortcuts, &GlobalShortcuts::replacePressed, this, [this] { m_session->replaceSelection(); });
-    connect(m_shortcutGesture, &ShortcutGesture::toggleRequested, this, &ApplicationController::toggle);
-    connect(m_shortcutGesture, &ShortcutGesture::startRequested, this, &ApplicationController::startListening);
-    connect(m_shortcutGesture, &ShortcutGesture::stopRequested, this, &ApplicationController::stopListening);
+    connect(m_gestures, &DictationGestures::toggleRequested, this, &ApplicationController::toggleWith);
+    connect(m_gestures, &DictationGestures::startRequested, this, &ApplicationController::startListeningWith);
+    connect(m_gestures, &DictationGestures::stopRequested, this, &ApplicationController::stopListening);
     connect(m_shortcuts, &GlobalShortcuts::bindingChanged, this, [this](GlobalShortcutRole role) {
-        if (role == GlobalShortcutRole::Dictation) {
-            m_shortcutGesture->forget();
-        }
+        m_gestures->forget(role);
         emit globalShortcutChanged();
     });
     connect(m_shortcuts, &GlobalShortcuts::supportChanged, this, &ApplicationController::globalShortcutSupportChanged);
@@ -150,6 +144,8 @@ ApplicationController::ApplicationController(bool popupOnly,
                                          m_shortcuts->binders(), this),
                                      m_providers,
                                      this);
+    m_inputs = new DictationInputs(*m_platform, *m_localModels, this);
+    m_session->setCamera(m_inputs->camera());
     connect(m_session, &DictationSession::pasted, m_screenLearning, &ScreenLearning::observe);
     // Paste Again delivers through its own adapter, since the session counts
     // the answers of its own.
@@ -386,7 +382,7 @@ void ApplicationController::startRecording(const RecordingRequest &request,
         m_pendingRecordingStart = {};
         emit recordingStartPendingChanged();
         if (!granted) {
-            finished(microphoneAccessOffText());
+            finished(DictationInputs::microphoneAccessOffText());
             return;
         }
         m_recording->start(request, finished);
@@ -761,7 +757,7 @@ bool ApplicationController::heldFilesOpening() const
 
 // macOS answers the microphone grant asynchronously the first time, so a
 // session start has to wait for the answer instead of capturing silence.
-void ApplicationController::startWithMicrophone(std::function<void()> start)
+void ApplicationController::startDictation(const RunOverrides &overrides, std::function<void()> start)
 {
     // Every session start funnels through here; a start dispatched during the
     // quit pump would re-pause the media quitApplication just resumed.
@@ -787,15 +783,15 @@ void ApplicationController::startWithMicrophone(std::function<void()> start)
     }
     const quint64 generation = ++m_microphoneStartGeneration;
     m_microphoneStartPending = true;
-    m_platform->requestMicrophoneAccess(this, [this, generation, start = std::move(start)](bool granted) {
+    m_inputs->request(overrides.silent, this, [this, generation, start = std::move(start)](const QString &refusal, const PopupErrorAction &fix) {
         if (generation != m_microphoneStartGeneration) {
             return;
         }
         m_microphoneStartPending = false;
-        if (granted) {
+        if (refusal.isEmpty()) {
             start();
         } else if (m_frontEnd) {
-            m_frontEnd->showDictationError(microphoneAccessOffText(), {ErrorFix::MicrophonePermission});
+            m_frontEnd->showDictationError(refusal, fix);
         }
     });
 }
@@ -804,7 +800,8 @@ void ApplicationController::shortcutPressed(GlobalShortcutRole role)
 {
     switch (role) {
     case GlobalShortcutRole::Dictation:
-        m_shortcutGesture->press();
+    case GlobalShortcutRole::Silent:
+        m_gestures->press(role);
         break;
     case GlobalShortcutRole::Cancel:
         cancel();
@@ -843,7 +840,7 @@ void ApplicationController::toggleWith(const RunOverrides &overrides)
     if (!ensureSetupCompleted()) {
         return;
     }
-    startWithMicrophone([this, overrides] { m_session->toggleWith(overrides); });
+    startDictation(overrides, [this, overrides] { m_session->toggleWith(overrides); });
 }
 
 void ApplicationController::startListening()
@@ -856,14 +853,14 @@ void ApplicationController::startListeningWith(const RunOverrides &overrides)
     if (!ensureSetupCompleted()) {
         return;
     }
-    startWithMicrophone([this, overrides] { m_session->startListeningWith(overrides); });
+    startDictation(overrides, [this, overrides] { m_session->startListeningWith(overrides); });
 }
 
 // A start still waiting for the push-to-talk delay or the microphone grant
 // must not begin after the session it belongs to was stopped or cancelled.
 void ApplicationController::dropPendingStart()
 {
-    m_shortcutGesture->dropDeferredStart();
+    m_gestures->dropDeferredStart();
     ++m_microphoneStartGeneration;
     m_microphoneStartPending = false;
 }
@@ -879,7 +876,7 @@ void ApplicationController::cancel()
     dropPendingStart();
     // The push-to-talk key that started the session may still be down; its
     // release must not act on a session that is already gone.
-    m_shortcutGesture->forgetStartedSession();
+    m_gestures->forgetStartedSession();
     m_session->cancel();
 }
 
@@ -939,9 +936,9 @@ ApplicationController::~ApplicationController()
     // the session below makes some; cut the IPC off from them first.
     disconnect(m_session, nullptr, m_ipcCommands, nullptr);
     disconnect(m_recording, nullptr, m_ipcCommands, nullptr);
-    // The gesture asks the session whether one is active, and the other
+    // The gestures ask the session whether one is active, and the other
     // shortcuts act on it; none may reach either once the session is gone.
-    disconnect(m_shortcuts, nullptr, m_shortcutGesture, nullptr);
+    disconnect(m_shortcuts, nullptr, m_gestures, nullptr);
     disconnect(m_shortcuts, nullptr, this, nullptr);
     // It asks the recording whether one runs.
     if (m_calls) {

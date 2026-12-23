@@ -15,6 +15,7 @@ The sidebar lists Home, History, Transcribe files and Meetings, then Writing, Vo
 | Flow | What to verify |
 | --- | --- |
 | [Dictation](dictation.md) | Start, stop, read back and cancel. Check the popup, paste, tray and shortcut on a desktop. |
+| [Silent dictation](silent-dictation.md) | Dictate from a soundless video through a Testbed camera. Needs the model, not the stub. |
 | [File transcription](file-transcription.md) | Transcribe a WAV into text or JSON and open it in Transcribe files. |
 | [Main window](main-window.md) | Navigate the sidebar, open Settings, search, switch themes and check the build. |
 | [Vocabulary](vocabulary.md) | Add terms, reject duplicates and check both the saved entries and the page. |

@@ -31,6 +31,8 @@ struct DictationPlan {
     // profile's cleanup level, the output format, the vocabulary the run
     // keeps and speech.vocabulary, the terms the speech request carries.
     AppSettings settings;
+    // The words are read from the lips: RunOverrides::silent.
+    bool silent = false;
     // The run's own terms, which lead the saved ones.
     QStringList addedVocabulary;
     // Where each value came from, by field: writingProfile, pasting (the
@@ -57,6 +59,11 @@ DictationPlan planDictation(const AppSettings &settings,
                             const Target &target,
                             const RunOverrides &overrides,
                             const OffersSpeech &offersSpeech = {});
+
+// The plan of an edit to a selection for a follow-up to it, spoken or silent
+// as run says; the rest stays as the edit had it.
+DictationPlan planFollowUp(DictationPlan edit, const AppSettings &settings, const Target &target, const RunOverrides &run,
+                           const OffersSpeech &offersSpeech);
 
 // The plan for refining into no app with a Writing Profile because the person
 // asked: with Clean up my words off, with what a dictation would refine with if

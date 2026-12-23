@@ -42,6 +42,10 @@ class QuickDictationState : public QObject {
     Q_PROPERTY(QString state READ state WRITE setState NOTIFY stateChanged)
     // A sign-in renews before the dictation can go on, until the next state.
     Q_PROPERTY(bool renewing MEMBER m_renewing NOTIFY renewingChanged)
+    // The words are read from the lips by the camera.
+    Q_PROPERTY(bool silent MEMBER m_silent NOTIFY silentChanged)
+    // While they are, whether the camera sees a face.
+    Q_PROPERTY(bool faceSeen MEMBER m_faceSeen NOTIFY faceSeenChanged)
     // The input level, 0 to 1.
     Q_PROPERTY(qreal level MEMBER m_level NOTIFY levelChanged)
     // Seconds listened, pauses left out.
@@ -78,6 +82,8 @@ public:
 signals:
     void stateChanged();
     void renewingChanged();
+    void silentChanged();
+    void faceSeenChanged();
     void levelChanged();
     void elapsedChanged();
     void wordsChanged();
@@ -111,6 +117,8 @@ protected:
 
     PopupPhase m_phase = PopupPhase::Idle;
     bool m_renewing = false;
+    bool m_silent = false;
+    bool m_faceSeen = true;
     qreal m_level = 0;
     int m_elapsed = 0;
     QString m_words;

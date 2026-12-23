@@ -411,8 +411,30 @@ const QList<const LocalModel *> &speakerModels()
     return models;
 }
 
+const LocalModel &lipReadingModel()
+{
+    // Q8_0, which gets 14.4% of the words wrong in 68 phrases of 9 people
+    // against 14.2% for F16. It also has MediaPipe's face detector and face
+    // mesh, which find the mouth. scripts/make-lip-model.py makes the file.
+    static const LocalModel model{
+        .id = QStringLiteral("flare-large"),
+        .name = QStringLiteral("FLARE Large"),
+        .fileName = QStringLiteral("flare-large-lips-Q8_0.gguf"),
+        .sha256 = QStringLiteral("7828f8a4fe33939be25b39869adf9eada34f4a624c14ea706bd609d29dfbc071"),
+        .downloadUrl = QStringLiteral("https://github.com/firemonster612/speecher/releases/download/lip-reading-model-1/"
+                                      "flare-large-lips-Q8_0.gguf"),
+        .sizeBytes = 432853344,
+        .languages = {QStringLiteral("en")},
+        .licence = QStringLiteral("MIT and Apache 2.0"),
+    };
+    return model;
+}
+
 const LocalModel *findDownload(const QString &id)
 {
+    if (id == lipReadingModel().id) {
+        return &lipReadingModel();
+    }
     const auto it = std::ranges::find(speakerModels(), id, &LocalModel::id);
     return it == speakerModels().cend() ? findLocalModel(id) : *it;
 }

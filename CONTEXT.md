@@ -8,6 +8,10 @@ Speecher turns a short spoken input into text for a chosen desktop target. It ca
 One dictation, from the microphone opening through toggle or push-to-talk until Speecher produces and delivers text. Not a Recording, which is a call written to a file.
 _Avoid_: Recording job, transcription run
 
+**Silent Dictation**:
+A Dictation Session whose words are read from the speaker's lips by the camera, with the microphone off: started with the Silent Dictation Shortcut or `--silent`, in English, on this computer. A Local Model of its own reads them, which nothing stands in for, and from the Raw Transcript on it is a dictation like any other. The video is never kept or sent anywhere, and neither is any audio, so History has only its text.
+_Avoid_: Lip-reading mode, silent mode, camera dictation
+
 **Recording**:
 A call recorded into a transcript file, started and stopped on the Meetings page, from the tray, with the Recording Shortcut or with `speecher meetings`. It streams the microphone (`me`) and, where Speecher captures it, system audio, whose Speakers it tells apart, to a speech model, each in its own session, and appends a timed line per utterance as it runs, beside any Dictation Session, and nothing is pasted, copied or refined. It writes with one model, chosen on Models for meetings, which nothing stands in for, and uses the Vocabulary of Other apps' Writing Profile, or of a profile chosen for recordings. It writes into the recordings folder (Documents/Speecher unless chosen), named by its name and when it started, or the file `--to` names, and is a History Entry as it runs. It stops itself after a stretch of silence on both sides (30 minutes unless changed), and may keep both sides' audio beside its transcript until it is deleted. Stopping it while it connects cancels it and leaves no file. Its History Entry keeps how it ended: stopped, after silence or by Speecher quitting, and what it missed (utterances not transcribed, audio lost while a side reconnected, a side that stopped, lines the file didn't take, audio that couldn't be saved). Distinct from a Dictation Session, which ends by delivering one text.
 _Avoid_: Call session, meeting mode
@@ -113,6 +117,10 @@ _Avoid_: Insights section, privacy settings (as several places)
 **Paste Again**:
 Delivering the last dictation's text once more into the app in front, through the Delivery Steps and that app's Pasting choice, from History, the tray or its optional Global Shortcut. It takes History's newest dictation while History keeps text, else the last one this run, and never one into a password field.
 _Avoid_: Re-paste, repeat
+
+**Silent Dictation Shortcut**:
+An optional Global Shortcut that toggles a Silent Dictation as the Global Shortcut toggles a spoken one, with the same choice of toggle or push-to-talk. Either ends the session the other started. Unbound until the user sets one.
+_Avoid_: Lip-reading hotkey
 
 **Recording Shortcut**:
 An optional Global Shortcut that starts a Recording with the saved choices and no name, or stops the one running. Unbound until the user sets one.

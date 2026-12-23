@@ -19,20 +19,20 @@
       "spec": "DictationSession.tla",
       "cfg": "DictationSession.cfg",
       "covered-files": {
-        "src/dictation/DictationSession.h": "644ae16d3720353d4753e569cf51b793dcaf97c5295fe3343cb0fceb6a73632e",
-        "src/dictation/DictationSession.cpp": "b88bc1a7cd27d05aa77e8d800b0271b93022dfcf4e16de56c840530284e4edf6",
+        "src/dictation/DictationSession.h": "cfec7ec44a015d9a4834c438820b6a35f0875f6ba592b5fb0d4fc645d6902aab",
+        "src/dictation/DictationSession.cpp": "0e691d56ab312498eb1d825c986ab8ec24b3a7db71913b0648e1f55c9d49c860",
         "src/dictation/SessionTarget.h": "aa2cb87a37c46802357740b4cd69f890e1c9c9c3f49c9bb7a429b2ee37f40cd1",
         "src/dictation/SessionTarget.cpp": "c48a6923e8db723bd3859f68edd32dde6a4d21ab02aeb8218e26b0b39c4d8df0",
-        "src/dictation/SessionSound.h": "dfd7c39a2030276d49891de8c4546d50ac6de5efd9d0a1bb8b0a1daf48fd5a75",
-        "src/dictation/SessionSound.cpp": "e1d4e8a4fdb30efd052712ee5b95979686f5f288f765dc0b34bcc0bd8c020cf7",
+        "src/dictation/SessionSound.h": "4b943f8c8a88c669e7f9c03034eb7f2d839ec8c05fce228dc654a435be50aa91",
+        "src/dictation/SessionSound.cpp": "23b005ca588200ff37ffc0b5892566b9320416a0ee2a6179df6a26806cb0a33a",
         "src/dictation/DictationRefinement.h": "980dc7e4e2b5693ce5e0434da2727802453976ceeeafc9df3ff8c33e6ce7ae45",
         "src/dictation/DictationRefinement.cpp": "06e8ae7dd450e623b806c98cb356fbe2db50cfd724ac7939c9d55891b86e218c",
         "src/dictation/SessionDelivery.h": "19f91b37112661e11a52d767c9298d25a0d37b5c4183f144dbdac627c7d02456",
-        "src/dictation/SessionDelivery.cpp": "cdb648eba05dbd8d0372f55834236958fbb3a1fa3c72bd9d6f9735b8b2ac75a4",
+        "src/dictation/SessionDelivery.cpp": "d3c3157a709ed1483dd8c29b160da4b43c84dd0f2e21609c88b3341ec4b8778d",
         "src/dictation/EditReview.h": "db86e675e25ca35984778fdfd9f2f61febf11e25acd211466094bc801fcc985c",
         "src/dictation/EditReview.cpp": "535c0a90a7113b784921d91c081fa55e9d5e03623eb2206d53e8a536bd7f7033",
-        "src/dictation/DictationPorts.h": "a84133c9a2dc332aff5e23ae5d435df2e1d8426d61311cbd0794b6436eb76052",
-        "src/dictation/DictationSpeech.cpp": "3701507801f981ca5e0cb20f292e5b2d1dbee02caf1515a92b8135e6522347c2",
+        "src/dictation/DictationPorts.h": "29d43a4612527cd8e151542266eab53619f93cf020a4454fe0c6bc4e91abd1ef",
+        "src/dictation/DictationSpeech.cpp": "4378bf86bbc7e424499ae1f2b83f0134fbe926101e295a9f6bbc82d2aaeb00b8",
         "src/providers/RefinementChain.cpp": "19d8335a4b717aad7ff67cb58d312f9a09029c3cdf3cb23e6672aa3e251b0801"
       }
     }

@@ -79,6 +79,9 @@ QStringList overrideArguments(const RunOverrides &overrides)
     if (overrides.spokenLanguage) {
         arguments << QStringLiteral("--language") << *overrides.spokenLanguage;
     }
+    if (overrides.silent) {
+        arguments << QStringLiteral("--silent");
+    }
     return arguments;
 }
 
@@ -408,8 +411,10 @@ int runCliCommand(const CommandLineDecision &decision,
         const RunOverrides &overrides = decision.overrides;
         const bool ignoredProfile = overrides.writingProfile && response.writingProfile != *overrides.writingProfile;
         const bool ignoredLanguage = overrides.spokenLanguage && response.spokenLanguage != *overrides.spokenLanguage;
-        if (response.ok && (ignoredProfile || ignoredLanguage)) {
-            return reportOlderInstance(ignoredProfile ? "ignored --profile" : "ignored --language");
+        const bool ignoredSilent = overrides.silent && !response.silent;
+        if (response.ok && (ignoredProfile || ignoredLanguage || ignoredSilent)) {
+            return reportOlderInstance(ignoredSilent ? "ignored --silent, so its microphone is on"
+                                       : ignoredProfile ? "ignored --profile" : "ignored --language");
         }
         std::cout << response.state.toStdString() << "\n";
         return response.ok ? 0 : 1;

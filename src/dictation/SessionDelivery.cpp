@@ -27,7 +27,8 @@ void SessionDelivery::setHistoryAudioFolder(const QString &folder)
 void SessionDelivery::keepAudio(const DictationPlan &plan, const Target &target)
 {
     discardAudio();
-    if (!m_audioFolder.isEmpty() && keepNow(plan, target) == HistoryKeep::Audio) {
+    // A Silent Dictation has no audio, only pictures of a face.
+    if (!plan.silent && !m_audioFolder.isEmpty() && keepNow(plan, target) == HistoryKeep::Audio) {
         m_audio = new HistoryAudioWriter(m_audioFolder, this);
     }
 }

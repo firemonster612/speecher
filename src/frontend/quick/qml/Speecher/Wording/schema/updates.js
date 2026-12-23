@@ -70,5 +70,6 @@ var since = {
     historyTextDays: "0.3.1",
     historyAudioDays: "0.3.1",
     historyExcludedApps: "0.3.1",
-    pasteAgainShortcut: "0.3.1"
+    pasteAgainShortcut: "0.3.1",
+    silentShortcut: "0.3.1"
 };

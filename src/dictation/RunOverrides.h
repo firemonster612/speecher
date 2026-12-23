@@ -37,6 +37,9 @@ struct RunOverrides {
     // speech request and refinement, even without applyVocabulary.
     QStringList addedVocabulary{};
     std::optional<OutputFormat> outputFormat{};
+    // A Silent Dictation: the camera in the microphone's place, and the Local
+    // Model that reads lips ahead of any speech service, in English.
+    bool silent = false;
 
     bool operator==(const RunOverrides &other) const = default;
 };

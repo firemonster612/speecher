@@ -265,8 +265,8 @@ QVariantMap quickCleanupEntry([[maybe_unused]] const LocalSetup &local, [[maybe_
 #endif
 }
 
-// The Local Models' downloads, the speaker model's and Quick cleanup's, each a
-// model to fetch.
+// The Local Models' downloads, the speaker models', the lip-reading one's and
+// Quick cleanup's, each a model to fetch.
 QList<const LocalModel *> downloadableModels()
 {
     QList<const LocalModel *> models;
@@ -274,6 +274,7 @@ QList<const LocalModel *> downloadableModels()
         models.append(&model);
     }
     models += speakerModels();
+    models.append(&lipReadingModel());
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
     models.append(&quickCleanupModel());
 #endif
@@ -390,7 +391,7 @@ void QuickModels::refresh()
     QVariantList catalog;
     QString inUse;
     QStringList speedTests;
-    double folderBytes = 0;
+    double folderBytes = double(local.models().downloadedBytes(lipReadingModel()));
     for (const LocalModel *model : speecher::speakerModels()) {
         folderBytes += double(local.models().downloadedBytes(*model));
     }
@@ -476,18 +477,33 @@ void QuickModels::refreshDownloads()
     }
 }
 
+// A model for a DownloadRow.
+QVariantMap QuickModels::downloadEntry(const LocalModel &model) const
+{
+    return {{QStringLiteral("id"), model.id},
+            {QStringLiteral("name"), model.name},
+            {QStringLiteral("sizeBytes"), double(model.sizeBytes)},
+            {QStringLiteral("problem"), m_controller->localSetup()->downloadError(model.id)}};
+}
+
 QVariantList QuickModels::speakerModels() const
 {
     QVariantList models;
 #ifdef SPEECHER_WITH_LOCAL_SPEECH
     for (const LocalModel *model : speecher::speakerModels()) {
-        models.append(QVariantMap{{QStringLiteral("id"), model->id},
-                                  {QStringLiteral("name"), model->name},
-                                  {QStringLiteral("sizeBytes"), double(model->sizeBytes)},
-                                  {QStringLiteral("problem"), m_controller->localSetup()->downloadError(model->id)}});
+        models.append(downloadEntry(*model));
     }
 #endif
     return models;
+}
+
+QVariantList QuickModels::lipModels() const
+{
+#ifdef SPEECHER_WITH_LOCAL_SPEECH
+    return {downloadEntry(lipReadingModel())};
+#else
+    return {};
+#endif
 }
 
 QVariantList QuickModels::openAiModels() const

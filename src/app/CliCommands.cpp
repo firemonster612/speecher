@@ -152,6 +152,8 @@ Options:
   --profile <name>         writing profile for toggle and start: %4
   --language <code>        spoken language for toggle and start: a code such
                            as de, or auto
+  --silent                 read your lips with the camera instead of listening,
+                           for toggle and start
   --daemon                 run without a window
   --version                print the version
   --help                   print this help
@@ -167,7 +169,7 @@ QStringList sortedProviderIds(const QList<ProviderDescriptor> &providers)
 
 // The options toggle and start take.
 const QStringList kDictationChoices{QStringLiteral("--format"), QStringLiteral("--profile"),
-                                    QStringLiteral("--language")};
+                                    QStringLiteral("--language"), QStringLiteral("--silent")};
 
 } // namespace
 
@@ -189,6 +191,7 @@ CliOptions cliOptions(const CompletionChoices &choices)
         {QStringLiteral("--format"), {CliValues{{QStringLiteral("plain"), QStringLiteral("html")}}}},
         {QStringLiteral("--profile"), {CliValues{{}, kCompletionProfiles}}},
         {QStringLiteral("--language"), {CliValues{choices.spokenLanguages}}},
+        {QStringLiteral("--silent"), flag},
         {QStringLiteral("--daemon"), flag},
         {QStringLiteral("--version"), flag},
         {QStringLiteral("--help"), flag},

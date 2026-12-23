@@ -670,7 +670,8 @@ private slots:
         };
         ApplicationController controller(true, platform);
         const QList<FakeGlobalShortcutBinder *> binders{platform->binder, platform->cancelBinder, platform->pauseBinder,
-                                                       platform->pasteAgainBinder, platform->recordingBinder};
+                                                       platform->pasteAgainBinder, platform->recordingBinder,
+                                                       platform->silentBinder};
         const QList<ShortcutSuspendingDelivery *> suspending =
             controller.findChildren<ShortcutSuspendingDelivery *>(Qt::FindDirectChildrenOnly);
         QCOMPARE(suspending.size(), 2);

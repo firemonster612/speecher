@@ -77,8 +77,8 @@ public:
         virtual std::optional<QString> finalize(QString *error) = 0;
     };
 
-    // transcribe.cpp's.
-    static std::unique_ptr<LocalSpeechEngine> create();
+    // transcribe.cpp's, or for the model that reads lips, Speecher's own.
+    static std::unique_ptr<LocalSpeechEngine> create(const QString &modelPath);
     virtual ~LocalSpeechEngine() = default;
 
     // Who has spoken in a run of audio so far.

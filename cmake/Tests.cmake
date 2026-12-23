@@ -49,6 +49,7 @@ set(SPEECHER_TEST_SUITES
   preparation_runner
   dictation_session_lifecycle
   dictation_session_pause
+  silent_dictation
   dictation_session_history
   dictation_session_ending
   dictation_session_refinement
@@ -99,7 +100,7 @@ if(SPEECHER_WITH_QUICK_CLEANUP)
   list(APPEND SPEECHER_TEST_SUITES quick_cleanup)
 endif()
 if(SPEECHER_WITH_LOCAL_SPEECH)
-  list(APPEND SPEECHER_TEST_SUITES local_speech)
+  list(APPEND SPEECHER_TEST_SUITES local_speech lip_reading)
 endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   list(APPEND SPEECHER_TEST_SUITES keywatch helper_install ydotool desktop_integration quick_shortcuts)
@@ -130,7 +131,7 @@ if(APPLE)
   set_source_files_properties(tests/test_mac_platform.mm PROPERTIES
     COMPILE_OPTIONS -fobjc-arc
   )
-  qt_import_plugins(speecher_tests INCLUDE Qt6::QDarwinMicrophonePermissionPlugin)
+  qt_import_plugins(speecher_tests INCLUDE Qt6::QDarwinMicrophonePermissionPlugin Qt6::QDarwinCameraPermissionPlugin)
   # QRhi, to build the popup's shaders for Metal.
   find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
   target_link_libraries(speecher_tests PRIVATE Qt6::GuiPrivate)

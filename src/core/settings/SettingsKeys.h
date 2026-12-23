@@ -87,6 +87,7 @@ inline const QString GlobalShortcut = QStringLiteral("shortcuts/toggleDictation"
 // The optional Global Shortcuts that cancel and pause dictation, kept the same way.
 inline const QString CancelShortcut = QStringLiteral("shortcuts/cancelDictation");
 inline const QString PauseShortcut = QStringLiteral("shortcuts/pauseDictation");
+inline const QString SilentShortcut = QStringLiteral("shortcuts/silentDictation");
 inline const QString PasteAgainShortcut = QStringLiteral("shortcuts/pasteAgain");
 inline const QString RecordingShortcut = QStringLiteral("shortcuts/recording");
 inline const QString ShortcutActivationMode = QStringLiteral("shortcuts/activationMode");

@@ -117,6 +117,9 @@ QByteArray ipcRequestFrame(const IpcRequest &request)
     if (overrides.spokenLanguage) {
         object.insert(QStringLiteral("spokenLanguage"), *overrides.spokenLanguage);
     }
+    if (overrides.silent) {
+        object.insert(QStringLiteral("silent"), true);
+    }
     if (!request.files.isEmpty()) {
         object.insert(QStringLiteral("files"), QJsonArray::fromStringList(request.files));
     }
@@ -177,6 +180,7 @@ std::optional<IpcRequest> ipcRequestFromFrame(const QByteArray &frame, IpcRespon
         }
         request.overrides.spokenLanguage = language;
     }
+    request.overrides.silent = object->value(QStringLiteral("silent")).toBool();
     const std::optional<QStringList> files = stringList(object->value(QStringLiteral("files")));
     const std::optional<QStringList> terms = stringList(object->value(QStringLiteral("terms")));
     if (!files || !terms) {
@@ -207,6 +211,9 @@ QByteArray ipcResponseFrame(const IpcResponse &response)
     if (!response.spokenLanguage.isEmpty()) {
         object.insert(QStringLiteral("spokenLanguage"), response.spokenLanguage);
     }
+    if (response.silent) {
+        object.insert(QStringLiteral("silent"), true);
+    }
     if (!response.text.isEmpty()) {
         object.insert(QStringLiteral("text"), response.text);
     }
@@ -235,6 +242,7 @@ std::optional<IpcResponse> ipcResponseFromFrame(const QByteArray &frame)
     response.unknownCommand = response.message == kUnknownCommandMessage;
     response.writingProfile = object->value(QStringLiteral("writingProfile")).toString();
     response.spokenLanguage = object->value(QStringLiteral("spokenLanguage")).toString();
+    response.silent = object->value(QStringLiteral("silent")).toBool();
     response.text = object->value(QStringLiteral("text")).toString();
     response.skippedTerms = stringList(object->value(QStringLiteral("skippedTerms"))).value_or(QStringList());
     response.history = object->value(QStringLiteral("history")).toArray();

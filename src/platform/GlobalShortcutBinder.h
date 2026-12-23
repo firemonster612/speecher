@@ -63,6 +63,11 @@ public:
                     QStringLiteral("toggle-recording"),
                     QStringLiteral("Start or stop recording a call"),
                     {}};
+        case GlobalShortcutRole::Silent:
+            return {GlobalShortcutRole::Silent,
+                    QStringLiteral("toggle-silent-dictation"),
+                    QStringLiteral("Toggle silent dictation"),
+                    {}};
         case GlobalShortcutRole::Dictation:
             break;
         }

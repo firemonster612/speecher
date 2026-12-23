@@ -616,6 +616,7 @@ QString parseArguments(const QStringList &arguments, CommandLineDecision *decisi
         if (!error.isEmpty()) {
             return error;
         }
+        overrides.silent = arguments.mid(0, arguments.indexOf(QStringLiteral("--"))).contains(QStringLiteral("--silent"));
     }
 
     if (isCliCommand) {
@@ -623,6 +624,7 @@ QString parseArguments(const QStringList &arguments, CommandLineDecision *decisi
             const char *misplaced = overrides.outputFormat ? "--format"
                 : overrides.writingProfile                 ? "--profile"
                 : overrides.spokenLanguage                 ? "--language"
+                : overrides.silent                         ? "--silent"
                                                            : nullptr;
             if (misplaced) {
                 return QStringLiteral("%1 can only be used with toggle or start").arg(QLatin1String(misplaced));

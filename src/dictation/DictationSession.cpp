@@ -134,13 +134,13 @@ DictationSession::DictationSession(SettingsStore *settings,
         qInfo() << "transcript changed length=" << text.size() << "previewWords=" << words;
         emit previewChanged(text);
     });
-    connect(audio, &AudioInput::levelChanged, this, [this](float level) {
+    connect(m_sound, &SessionSound::levelChanged, this, [this](float level) {
         emit audioLevelChanged(level);
         if (m_state == DictationState::Listening && level >= 0.02f) {
             m_heardSpeech = true;
         }
     });
-    connect(audio, &AudioInput::audioChunk, this, [this](const QByteArray &pcm) {
+    connect(m_sound, &SessionSound::heard, this, [this](const QByteArray &pcm) {
         const bool acceptsAudio = m_state == DictationState::Starting
             || m_state == DictationState::Listening
             || m_state == DictationState::Stopping;
@@ -172,6 +172,16 @@ void DictationSession::setAudioMuffler(AudioMuffler *muffler)
 bool DictationSession::canMuffleAudio() const
 {
     return m_sound->canMuffle();
+}
+
+void DictationSession::setCamera(AudioInput *camera)
+{
+    m_sound->setCamera(camera);
+}
+
+bool DictationSession::silent() const
+{
+    return m_sound->usesCamera();
 }
 
 void DictationSession::setHistoryAudioFolder(const QString &folder)
@@ -246,10 +256,10 @@ void DictationSession::startListening()
 void DictationSession::startListeningWith(const RunOverrides &overrides)
 {
     // A start while an edit is reviewed, from a toggle or a push-to-talk
-    // press, is a follow-up to it, on the edit's own settings: overrides do
-    // not apply.
+    // press, is a follow-up to it, on the edit's own settings: of the
+    // overrides, only silent applies.
     if (m_state == DictationState::Reviewing && !m_review.followingUp()) {
-        startFollowUp();
+        startFollowUp(overrides.silent);
         return;
     }
     const bool followUp = m_state == DictationState::Reviewing && m_review.followingUp();
@@ -266,7 +276,8 @@ void DictationSession::startListeningWith(const RunOverrides &overrides)
     // A follow-up keeps the settings the edit was made with, and its plan.
     const AppSettings settings = followUp ? m_review.revision().settings : m_settings->dictationSnapshot();
 
-    m_speech->begin();
+    m_sound->useCamera(overrides.silent && m_sound->hasCamera());
+    m_speech->begin(m_sound->input().bytesPerSecond());
     m_sessionSettings = settings;
     m_overrides = overrides;
     m_heardSpeech = false;
@@ -311,7 +322,8 @@ void DictationSession::continueStartup(const Target &target)
     // session runs and the terms the speech request may carry. A follow-up
     // runs as the edit it follows did.
     if (m_review.followingUp()) {
-        m_plan = m_review.revision().plan;
+        m_plan = planFollowUp(m_review.revision().plan, m_settings->dictationSnapshot(), m_target, m_overrides, m_providers->offersSpeech());
+        m_sessionSettings->speech = m_plan.settings.speech;
     } else {
         m_plan = planDictation(*m_sessionSettings, m_target, m_overrides, m_providers->offersSpeech());
         LocalSpeechSettings &local = m_plan.settings.speech.local;
@@ -669,8 +681,8 @@ void DictationSession::microphoneFailed(const QString &message, bool starting)
 
 void DictationSession::updateMicrophoneHeld()
 {
-    const bool held = m_sound->microphoneOpen() || m_state == DictationState::Starting
-        || m_state == DictationState::Listening;
+    const bool held = !silent()
+        && (m_sound->microphoneOpen() || m_state == DictationState::Starting || m_state == DictationState::Listening);
     if (std::exchange(m_microphoneHeld, held) != held) {
         emit microphoneChanged(held);
     }
@@ -679,7 +691,7 @@ void DictationSession::updateMicrophoneHeld()
 // Listening and Paused come only after the first Listening.
 void DictationSession::updateListening()
 {
-    const bool listening = m_state == DictationState::Listening || m_state == DictationState::Paused;
+    const bool listening = !silent() && (m_state == DictationState::Listening || m_state == DictationState::Paused);
     if (std::exchange(m_listening, listening) != listening) {
         emit listeningChanged(listening);
     }
@@ -755,7 +767,9 @@ void DictationSession::beginRefinement()
     }
     if (m_transcript->isEmpty()) {
         qWarning() << "beginRefinement no transcript captured";
-        failSession(m_heardSpeech
+        failSession(silent()
+                        ? QStringLiteral("No words were read. Face the camera with your mouth in view, then try again.")
+                        : m_heardSpeech
                         ? QStringLiteral("No transcript was returned. Try again or check the speech connection.")
                         : QStringLiteral("No speech was detected. Check the selected microphone and input level, then try again."));
         return;
@@ -816,13 +830,13 @@ void DictationSession::reviseSelectionEdit(const QString &revised)
 
 // The review stays up, dimmed, while the follow-up is dictated as a session
 // of its own.
-void DictationSession::startFollowUp()
+void DictationSession::startFollowUp(bool silent)
 {
     qInfo() << "follow-up requested";
     const quint64 step = m_step;
     m_review.startFollowUp();
     if (step == m_step) {
-        startListening();
+        startListeningWith({.silent = silent});
     }
 }
 

@@ -187,10 +187,23 @@ if(SPEECHER_WITH_LOCAL_SPEECH)
   endif()
 
   target_sources(speecher_providers PRIVATE
+    src/lips/CameraInput.cpp
+    src/lips/CameraInput.h
+    src/lips/FaceTracker.cpp
+    src/lips/FaceTracker.h
+    src/lips/GgmlHandles.cpp
+    src/lips/GgmlHandles.h
+    src/lips/LipCrops.cpp
+    src/lips/LipCrops.h
+    src/lips/LipNetwork.cpp
+    src/lips/LipNetwork.h
+    src/lips/LipReaderEngine.cpp
+    src/lips/LipReaderEngine.h
     src/providers/HardwareProbe.cpp
     src/providers/HardwareProbe.h
     src/providers/LocalSpeakerTracker.cpp
     src/providers/LocalSpeakerTracker.h
+    src/providers/LocalSpeechDevices.h
     src/providers/LocalSpeechEngine.cpp
     src/providers/LocalSpeechEngine.h
     src/providers/LocalSpeechTranscriber.cpp
@@ -200,7 +213,7 @@ if(SPEECHER_WITH_LOCAL_SPEECH)
     src/providers/Npu.h
   )
   target_compile_definitions(speecher_providers PUBLIC SPEECHER_WITH_LOCAL_SPEECH=1)
-  target_link_libraries(speecher_providers PRIVATE transcribe)
+  target_link_libraries(speecher_providers PRIVATE transcribe ggml ggml-base)
   # LibriSpeech test-clean utterance 6930-75918-0018 (CC BY 4.0, Panayotov et
   # al., openslr.org/12), 16 kHz mono signed 16-bit little-endian PCM.
   qt_add_resources(speecher_providers speed_test_clip

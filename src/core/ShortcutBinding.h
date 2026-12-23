@@ -36,14 +36,15 @@ const PhysicalKey *physicalKeyForWin(int win);
 const PhysicalKey *physicalKeyOf(const QKeyEvent &event);
 
 // The Global Shortcuts: the one that toggles dictation, the optional Cancel
-// Shortcut and Pause Shortcut, and the optional Paste Again and Recording
-// ones.
+// Shortcut and Pause Shortcut, and the optional Paste Again, Recording and
+// Silent Dictation ones.
 enum class GlobalShortcutRole {
     Dictation,
     Cancel,
     Pause,
     PasteAgain,
     Recording,
+    Silent,
 };
 
 inline constexpr GlobalShortcutRole globalShortcutRoles[] = {
@@ -52,6 +53,7 @@ inline constexpr GlobalShortcutRole globalShortcutRoles[] = {
     GlobalShortcutRole::Pause,
     GlobalShortcutRole::PasteAgain,
     GlobalShortcutRole::Recording,
+    GlobalShortcutRole::Silent,
 };
 
 // The Global Shortcut: a key combination, which every desktop shortcut service

@@ -204,7 +204,10 @@ QtObject {
         const speakers = Models.speakerModels.map(m => ({
             type: "model", id: speakerRow(m.id), page: "models", section: speakerText.title, label: m.name, icon: "users",
             keywords: speakerText.searchWords + " " + speakerText.notes[m.id] }))
-        return services.concat(models, speakers)
+        const lips = Models.lipModels.map(m => ({
+            type: "model", id: lipRow(m.id), page: "models", section: lipText.title, label: m.name, icon: "video",
+            keywords: lipText.searchWords + " " + lipText.notes[m.id] }))
+        return services.concat(models, speakers, lips)
     }
 
     // The models that know who is speaking in a meeting.
@@ -218,6 +221,15 @@ QtObject {
             "campplus-voices": "Tells more than eight people apart, and recognizes people you name in later meetings."
         },
         searchWords: "speakers people voices diarization fingerprint meetings model"
+    })
+
+    // The model that reads lips.
+    function lipRow(id) { return "model:speech/lips/" + id }
+    readonly property var lipText: ({
+        title: Schema.row("silentShortcut").label,
+        caption: "Reads your lips on this computer. The video isn't saved or sent anywhere.",
+        notes: { "flare-large": "English only. Start it with its own shortcut in Settings › Shortcuts." },
+        searchWords: "silent lip reading camera mouth model"
     })
 
     // Cloud speech services -------------------------------------------------------

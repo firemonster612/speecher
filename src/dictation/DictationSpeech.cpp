@@ -8,9 +8,8 @@
 
 namespace speecher {
 namespace {
-// The most audio held between attempts: the connect budget's worth, 10
-// seconds of 16 kHz mono 16-bit PCM.
-constexpr qsizetype kMaxPendingAudioBytes = 10 * 16000 * 2;
+// The most audio held between attempts: the connect budget's worth.
+constexpr qsizetype kMaxPendingAudioSeconds = 10;
 }
 
 DictationSpeech::DictationSpeech(ProviderRegistry *providers, TranscriptState *transcript, QObject *parent)
@@ -34,8 +33,9 @@ DictationSpeech::DictationSpeech(ProviderRegistry *providers, TranscriptState *t
     connect(chain, &SpeechChain::exhausted, this, &DictationSpeech::exhaust);
 }
 
-void DictationSpeech::begin()
+void DictationSpeech::begin(int bytesPerSecond)
 {
+    m_mostHeldBytes = kMaxPendingAudioSeconds * bytesPerSecond;
     // The last session's attempt has ended; nothing it still sends counts.
     m_attempts->forgetAttempt();
     m_settings.reset();
@@ -174,7 +174,7 @@ void DictationSpeech::hold(const QByteArray &pcm)
         return;
     }
     if (!m_between.awaitingProvider) {
-        if (m_between.heldBytes() + pcm.size() <= kMaxPendingAudioBytes) {
+        if (m_between.heldBytes() + pcm.size() <= m_mostHeldBytes) {
             m_between.hold(pcm);
             return;
         }
@@ -184,7 +184,7 @@ void DictationSpeech::hold(const QByteArray &pcm)
         return;
     }
     m_between.hold(pcm);
-    if (m_between.heldBytes() <= kMaxPendingAudioBytes) {
+    if (m_between.heldBytes() <= m_mostHeldBytes) {
         return;
     }
     qWarning() << "speech provider still preparing past the connect budget";

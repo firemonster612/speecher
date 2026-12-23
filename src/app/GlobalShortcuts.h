@@ -44,9 +44,9 @@ signals:
     // A shortcut's key went down. Cancel is also Escape while a session holds
     // it.
     void pressed(GlobalShortcutRole role);
-    // The dictation shortcut's key came up, held for heldMs, or negative when
-    // the desktop cannot tell.
-    void released(qint64 heldMs);
+    // The key of a shortcut that dictates came up, held for heldMs, or
+    // negative when the desktop cannot tell.
+    void released(GlobalShortcutRole role, qint64 heldMs);
     // Enter, while an edit under review holds it.
     void replacePressed();
     void bindingChanged(GlobalShortcutRole role);

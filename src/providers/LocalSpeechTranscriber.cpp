@@ -39,6 +39,8 @@ struct LocalAttempt {
     // A recording's: see SpeechAttemptOptions::cutIntoUtterances.
     bool cutIntoUtterances = false;
     LocalSpeechWorker::Priority priority = LocalSpeechWorker::Priority::Dictation;
+    // Its audio is LipCrops frames.
+    bool readsLips = false;
 };
 
 } // namespace
@@ -274,6 +276,11 @@ void LocalTranscriberWork::take(const QByteArray &pcm)
     }
     if (m_attempt.cutIntoUtterances && !m_utteranceOpen) {
         m_leadIn = (m_leadIn + pcm).right(kUtteranceLeadInBytes);
+        return;
+    }
+    // The model that reads lips cuts its frames itself, which aren't audio.
+    if (m_attempt.readsLips) {
+        feed(pcm);
         return;
     }
     // A batch model's pieces are cut once all of the audio is in.
@@ -584,7 +591,8 @@ void LocalSpeechTranscriber::startAttempt(quint64 attemptId, const SpeechSetting
                                options.cutIntoUtterances,
                                options.background              ? Priority::Background
                                    : options.cutIntoUtterances ? Priority::Recording
-                                                               : Priority::Dictation};
+                                                               : Priority::Dictation,
+                               localModelId(settings) == lipReadingModel().id};
     QMetaObject::invokeMethod(m_work, [work = m_work, attempt] { work->begin(attempt); }, Qt::QueuedConnection);
 }
 
@@ -637,7 +645,7 @@ void LocalSpeechTranscriber::runSpeedTest(const QString &modelId, const LocalRun
 
 QString LocalSpeechTranscriber::downloadedModelPath(const QString &modelId, QString *error) const
 {
-    const LocalModel *model = findLocalModel(modelId);
+    const LocalModel *model = modelId == lipReadingModel().id ? &lipReadingModel() : findLocalModel(modelId);
     if (!model) {
         *error = QStringLiteral("Choose a local model in Models › This computer.");
         return {};

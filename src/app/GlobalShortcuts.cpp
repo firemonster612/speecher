@@ -20,6 +20,8 @@ QString shortcutTakenText(GlobalShortcutRole takenBy)
         return QStringLiteral("That is already the Paste again shortcut.");
     case GlobalShortcutRole::Recording:
         return QStringLiteral("That is already the Recording Shortcut.");
+    case GlobalShortcutRole::Silent:
+        return QStringLiteral("That is already the Silent dictation shortcut.");
     case GlobalShortcutRole::Dictation:
         break;
     }
@@ -45,7 +47,9 @@ GlobalShortcuts::GlobalShortcuts(const PlatformComposition &platform, SettingsSt
                 [this, role](bool bound, const QString &detail) { emit registrationFinished(bound, detail, role); });
     }
     // The other shortcuts act on press only; their release means nothing.
-    connect(binder(GlobalShortcutRole::Dictation), &GlobalShortcutBinder::deactivated, this, &GlobalShortcuts::released);
+    for (const GlobalShortcutRole role : {GlobalShortcutRole::Dictation, GlobalShortcutRole::Silent}) {
+        connect(binder(role), &GlobalShortcutBinder::deactivated, this, [this, role](qint64 heldMs) { emit released(role, heldMs); });
+    }
     m_sessionKeyGrab = platform.createSessionKeyGrab(this);
     if (m_sessionKeyGrab) {
         connect(m_sessionKeyGrab, &SessionKeyGrab::pressed, this, [this](SessionKeyGrab::Key key) {

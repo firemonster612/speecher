@@ -166,6 +166,10 @@ if ! grep -q 'QDarwinMicrophonePermissionPlugin' "$SPEECHER_SYMBOLS"; then
   echo "Speecher does not contain Qt's macOS microphone permission plugin." >&2
   exit 1
 fi
+if ! grep -q 'QDarwinCameraPermissionPlugin' "$SPEECHER_SYMBOLS"; then
+  echo "Speecher does not contain Qt's macOS camera permission plugin." >&2
+  exit 1
+fi
 # macdeployqt brings it along with QtNetwork; without it Speecher can't tell
 # when the Mac is offline. Newer Qt names it libqapplenetworkinformation.
 if [[ ! -f "$STAGING_DIR/speecher.app/Contents/PlugIns/networkinformation/libqscnetworkreachability.dylib" \

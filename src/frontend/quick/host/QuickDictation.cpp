@@ -1,12 +1,14 @@
 #include "frontend/quick/host/QuickDictation.h"
 
 #include "app/ApplicationController.h"
+#include "app/DictationInputs.h"
 #include "app/GlobalShortcuts.h"
 #include "dictation/DictationSession.h"
 #include "dictation/SelectionEditPresentation.h"
 #include "frontend/quick/host/QmlValues.h"
 #include "frontend/quick/host/QuickNavigation.h"
 #include "frontend/quick/host/QuickSettings.h"
+#include "lips/CameraInput.h"
 
 #include <QDebug>
 
@@ -173,6 +175,11 @@ QuickDictation::QuickDictation(ApplicationController *controller, QObject *paren
     connect(session, &DictationSession::audioLevelChanged, this, [this](float level) {
         update(m_level, qreal(level), &QuickDictationState::levelChanged);
     });
+#ifdef SPEECHER_WITH_LOCAL_SPEECH
+    connect(controller->dictationInputs()->camera(), &CameraInput::faceSeenChanged, this, [this](bool seen) {
+        update(m_faceSeen, seen, &QuickDictationState::faceSeenChanged);
+    });
+#endif
     connect(session, &DictationSession::previewDisplayChanged, this, [this](const QString &words) {
         update(m_words, words, &QuickDictationState::wordsChanged);
     });
@@ -225,6 +232,8 @@ void QuickDictation::followSession(DictationState state)
         // The last dictation's refinement and error are not this one's.
         update(m_refined, QString(), &QuickDictationState::refinedChanged);
         update(m_error, errorMessage({}, {}), &QuickDictationState::errorChanged);
+        update(m_silent, m_controller->session()->silent(), &QuickDictationState::silentChanged);
+        update(m_faceSeen, true, &QuickDictationState::faceSeenChanged);
     }
     // A cancel's receipt follows the session going idle, and a receipt or an
     // error stays up until the session hides the popup.
