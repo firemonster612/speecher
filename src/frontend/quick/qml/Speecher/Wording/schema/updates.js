@@ -57,7 +57,6 @@ var since = {
     reviewSelectionEdits: "0.2.1",
     spokenLanguage: "0.2.1",
     roundedCorners: "0.2.1",
-    boringMode: "0.2.1",
     // The settings redesign: Apps, Service Orders and History.
     speechServices: "0.3.1",
     refinementEnabled: "0.3.1",
@@ -70,5 +69,6 @@ var since = {
     historyTextDays: "0.3.1",
     historyAudioDays: "0.3.1",
     historyExcludedApps: "0.3.1",
-    pasteAgainShortcut: "0.3.1"
+    pasteAgainShortcut: "0.3.1",
+    popupStyle: "0.3.1"
 };

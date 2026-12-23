@@ -62,9 +62,10 @@ XDG_CONFIG_HOME=$RUN/config
 XDG_DATA_HOME=$RUN/data
 XDG_CACHE_HOME=$RUN/cache
 XDG_STATE_HOME=$RUN/state
-QT_QUICK_BACKEND=software
-SPEECHER_AUDIO_WAV=$RUN/mic.wav
+SPEECHER_AUDIO_WAV=${SPE_WAV:-$RUN/mic.wav}
 EOF
+    # A desktop draws with its own graphics, which the popup's styles need.
+    [[ -n "${SPE_DESKTOP:-}" ]] || echo QT_QUICK_BACKEND=software >> "$ENV_FILE"
   fi
   cat >> "$ENV_FILE" <<EOF
 SPEECHER_INSTANCE=$NAME

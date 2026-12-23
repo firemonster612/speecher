@@ -384,20 +384,20 @@ private slots:
         QCOMPARE(settings.values().value(QStringLiteral("translucency")).toBool(), true);
         QCOMPARE(settings.values().value(QStringLiteral("windowLayout")).toString(), QStringLiteral("framed"));
         QCOMPARE(settings.values().value(QStringLiteral("roundedCorners")).toBool(), true);
-        QCOMPARE(settings.values().value(QStringLiteral("boringMode")).toBool(), false);
+        QCOMPARE(settings.values().value(QStringLiteral("popupStyle")).toString(), QStringLiteral("ridges"));
 
         settings.set(QStringLiteral("colorScheme"), QStringLiteral("installed:BreezeDark"));
         settings.set(QStringLiteral("translucency"), false);
         settings.set(QStringLiteral("windowLayout"), QStringLiteral("split"));
         settings.set(QStringLiteral("roundedCorners"), false);
-        settings.set(QStringLiteral("boringMode"), true);
+        settings.set(QStringLiteral("popupStyle"), QStringLiteral("hotEcho"));
 
         SettingsStore another;
         QCOMPARE(another.dictationSnapshot().ui.colorScheme, QStringLiteral("installed:BreezeDark"));
         QCOMPARE(another.dictationSnapshot().ui.translucency, false);
         QCOMPARE(another.dictationSnapshot().ui.windowLayout, QStringLiteral("split"));
         QCOMPARE(another.dictationSnapshot().ui.roundedCorners, false);
-        QCOMPARE(another.dictationSnapshot().ui.boringMode, true);
+        QCOMPARE(another.dictationSnapshot().ui.popupStyle, QStringLiteral("hotEcho"));
         another.edit([](AppSettings &draft) { draft.ui.windowLayout = QStringLiteral("sideways"); return true; });
         QCOMPARE(another.dictationSnapshot().ui.windowLayout, QStringLiteral("framed"));
     }

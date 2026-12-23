@@ -1,6 +1,15 @@
 .pragma library
 
 var rows = [
+    // figure: an animation of its own over a pill of words, which needs
+    // graphics that run shaders.
+    { id: "popupStyle", page: "popup", section: "Style", kind: "custom",
+      label: "Popup style", help: "In a style without buttons, point at the popup for the time, Pause and Cancel.",
+      noShadersHelp: "More styles need graphics acceleration, which isn't available on this computer.",
+      options: [ { id: "ridges", label: "Ridges" }, { id: "bars", label: "Level bars" },
+                 { id: "cut", label: "The Cut", figure: true }, { id: "exposure", label: "Exposure", figure: true },
+                 { id: "hotEcho", label: "Hot Echo", figure: true }, { id: "trace", label: "Trace", figure: true } ],
+      keywords: "voice display boring mode popup look theme animation gallery waveform level bars meter ridges wave light glow plain simple calm" },
     { id: "showLiveText", page: "popup", section: "What you see while you dictate", kind: "toggle",
       label: "Show live text while you speak", help: "The popup shows your latest words as they are heard.",
       // Said when the speech service in use only sends text at the end.
@@ -17,12 +26,9 @@ var rows = [
     // Core stores 0 to 5 seconds; 0 doesn't show it.
     { id: "resultDuration", page: "popup", section: "What you see while you dictate", kind: "slider",
       label: "Show the result for", help: "How long the popup stays after pasting. Set it to 0 to not show it.",
+      // Said when the popup's style has an animation of its own.
+      figureHelp: "This popup style ends with its animation, and stays only to say something you need to know.",
       min: 0, max: 5000, step: 50, unit: "ms", keywords: "receipt dismiss timeout" },
-    // Core's boringMode: true shows the level bars.
-    { id: "boringMode", page: "popup", section: "What you see while you dictate", kind: "custom",
-      label: "Voice display", help: "How the popup shows your voice while you dictate.",
-      options: [ { id: "ridges", label: "Ridges" }, { id: "bars", label: "Level bars" } ],
-      keywords: "boring mode popup waveform level bars meter ridges range wave light animation plain simple calm" },
     { id: "playSounds", page: "audio", section: "", kind: "toggle",
       label: "Play start and stop sounds", help: "A soft chime when dictation starts and stops.",
       keywords: "audio chime beep" },

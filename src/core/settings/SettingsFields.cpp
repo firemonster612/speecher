@@ -159,7 +159,16 @@ const std::vector<SettingsCodecs::Field> &SettingsCodecs::fields()
                     }),
         boolField("ui.roundedCorners", member(&A::ui, &UiSettings::roundedCorners), SettingsKeys::UiRoundedCorners,
                   true),
-        boolField("ui.boringMode", member(&A::ui, &UiSettings::boringMode), SettingsKeys::UiBoringMode, false),
+        stored("ui.popupStyle", member(&A::ui, &UiSettings::popupStyle),
+               [](const C &codecs) {
+                   const bool bars = codecs.m_settings.value(SettingsKeys::UiBoringMode, false).toBool();
+                   const QString style =
+                       codecs.m_settings
+                           .value(SettingsKeys::UiPopupStyle, bars ? QStringLiteral("bars") : QStringLiteral("ridges"))
+                           .toString();
+                   return std::ranges::find(popupStyles, style) != popupStyles.end() ? style : QStringLiteral("ridges");
+               },
+               save(SettingsKeys::UiPopupStyle, unchanged)),
         boolField("ui.pauseMediaDuringTranscription", member(&A::ui, &UiSettings::pauseMediaDuringTranscription),
                   SettingsKeys::UiPauseMedia, true),
         boolField("ui.muffleAudioDuringTranscription", member(&A::ui, &UiSettings::muffleAudioDuringTranscription),

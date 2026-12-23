@@ -8,7 +8,8 @@ import QtQuick
 // the capsule animates would redo the surface every frame, and hosts that
 // keep the top-left corner fixed would shift the capsule.
 //
-// Only the capsule, and the offers over it, take the pointer. The host sets
+// Only the capsule, a popup style's figure, and the offers over them, take
+// the pointer. The host sets
 // the window's input region (the surface's on Wayland, the input shape on
 // X11, the pointer's pass-through on macOS) to inputRegion whenever it
 // changes, frame by frame as the capsule morphs, so clicks on the
@@ -27,11 +28,15 @@ PopupWindowBase {
     // The capsule's shadow is shifted down.
     shadowRegion: {
         const reach = popup.shadow.blur + popup.shadow.spread
-        const left = Math.min(inputRegion.x, popup.capsule.x + shadowRoom - reach)
-        const top = Math.min(inputRegion.y, popup.capsule.y + shadowRoom - reach + popup.shadow.offset.y)
-        const right = Math.max(inputRegion.x + inputRegion.width, popup.capsule.x + shadowRoom + popup.capsule.width + reach)
+        // The figure's too, while there is one.
+        const figure = popup.figureArea.width > 0 ? popup.figureArea : popup.capsule
+        const left = Math.min(inputRegion.x, popup.capsule.x + shadowRoom - reach, figure.x + shadowRoom)
+        const top = Math.min(inputRegion.y, popup.capsule.y + shadowRoom - reach + popup.shadow.offset.y, figure.y + shadowRoom)
+        const right = Math.max(inputRegion.x + inputRegion.width, popup.capsule.x + shadowRoom + popup.capsule.width + reach,
+                               figure.x + shadowRoom + figure.width)
         const bottom = Math.max(inputRegion.y + inputRegion.height,
-                                popup.capsule.y + shadowRoom + popup.capsule.height + reach + popup.shadow.offset.y)
+                                popup.capsule.y + shadowRoom + popup.capsule.height + reach + popup.shadow.offset.y,
+                                figure.y + shadowRoom + figure.height)
         return Qt.rect(left, top, right - left, bottom - top)
     }
 

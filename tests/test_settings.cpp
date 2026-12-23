@@ -1182,7 +1182,7 @@ private slots:
                     .translucency = false,
                     .windowLayout = QStringLiteral("split"),
                     .roundedCorners = false,
-                    .boringMode = true,
+                    .popupStyle = QStringLiteral("trace"),
                     .pauseMediaDuringTranscription = false,
                     .muffleAudioDuringTranscription = true,
                     .soundsEnabled = true};

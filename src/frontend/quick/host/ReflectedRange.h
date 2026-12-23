@@ -1,5 +1,7 @@
 #pragma once
 
+#include "AutoLevel.h"
+
 #include <QColor>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -48,8 +50,7 @@ private:
     qreal m_dim = 0;
     qreal m_amp = 0;
     qreal m_velocity = 0;
-    qreal m_peak = 0.2;
-    qreal m_floor = 0;
+    AutoLevel m_loudness;
 };
 
 // The dictation popup's voice while listening and paused: the ridge range

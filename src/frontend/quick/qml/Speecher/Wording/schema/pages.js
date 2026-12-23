@@ -45,7 +45,7 @@ var pages = [
                 summary: "The commands that start, finish and cancel a dictation, to bind keys to yourself.",
                 keywords: "command line cli terminal script keybinding", needs: "hasGlobalShortcuts" }] },
     { id: "popup", title: "Popup", icon: "message-square-text", dialog: true, file: "PopupPage.qml",
-      subtitle: "What you see while you dictate. The preview follows your choices.",
+      subtitle: "What you see while you dictate.",
       keywords: "overlay preview live text review feedback" },
     { id: "audio", title: "Audio", icon: "mic", dialog: true, file: "AudioPage.qml",
       subtitle: "The microphone Speecher records from, a test that it hears you, and what you hear while you dictate.",
