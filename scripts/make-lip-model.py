@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Make the model file Silent dictation downloads (lipReadingModel() in src/core/LocalModelCatalog.cpp).
 
-    uv run --with numpy --with gguf --with tflite scripts/make-lip-model.py <checkpoint_last.pt> <face_landmarker.task> <out.gguf>
+    uv run --with numpy --with gguf --with tflite --with safetensors scripts/make-lip-model.py \
+        <checkpoint_last.pt> <encoder.safetensors> <face_landmarker.task> <out.gguf>
 
 It holds two things, both read by src/lips:
 - FLARE Large's inference weights (MIT), 8-bit where they multiply. checkpoint_last.pt is
-  exp_22_2_large/finetuned/checkpoints/checkpoint_last.pt at FLARE_SOURCE.
+  exp_22_2_large/finetuned/checkpoints/checkpoint_last.pt at FLARE_SOURCE. Its encoder's weights come from
+  encoder.safetensors instead, which was trained on from them for poor light (docs/adr/0016-silent-dictation.md).
 - MediaPipe's face detector and face mesh (Apache 2.0), from the task bundle at MEDIAPIPE_SOURCE. Each network is a
   list of steps in the metadata, `tracker.<network>.steps`, seven numbers a step: operation, output, input, second
   input or weight, bias, stride, and 1 where the padding is SAME. Weights are the tensors `tracker.<network>.<number>`.
@@ -22,6 +24,7 @@ from pathlib import Path
 import gguf
 import numpy as np
 import tflite
+from safetensors.numpy import load_file
 
 FLARE_SOURCE = "https://huggingface.co/Anony94/FLARE-checkpoints/tree/4274a85d71186eda7ac425e13e0de27596b3265a"
 FLARE_SHA256 = "ceaaf364ab47cda05dddc05dc109752cede57c989d7f9481b765e29e227cbf25"
@@ -94,7 +97,7 @@ def add(writer, name, values):
         writer.add_tensor(name, values)
 
 
-def add_lip_reader(writer, path):
+def add_lip_reader(writer, path, encoder):
     with zipfile.ZipFile(checked(path, FLARE_SHA256)) as archive:
         index = Index(io.BytesIO(archive.read("archive/data.pkl"))).load()
         writer.add_array("tokenizer.ggml.tokens", index["task_state"]["target_dictionary"].fields["symbols"])
@@ -108,8 +111,9 @@ def add_lip_reader(writer, path):
             if name.startswith("decoder.") and not name.endswith("_float_tensor"):
                 add(writer, "dec." + renamed(name.removeprefix("decoder."), RENAMED_DECODER), values(tensor))
             elif name.startswith(ENCODER) and name.removeprefix(ENCODER).startswith(ENCODER_PARTS):
+                v = encoder[name.removeprefix(ENCODER)]
+                assert v.shape == tuple(tensor[2])
                 name = renamed(name.removeprefix(ENCODER), RENAMED)
-                v = values(tensor)
                 # Convolutions whose steps are as long as their kernels are products with a patch's numbers, and
                 # those a channel has to itself want the channels side by side.
                 if name.endswith("stem.weight"):
@@ -188,12 +192,12 @@ def add_network(writer, name, data, outputs):
 
 
 def main():
-    checkpoint, task, out = sys.argv[1:]
+    checkpoint, encoder, task, out = sys.argv[1:]
     writer = gguf.GGUFWriter(out, "flare")
-    writer.add_name("FLARE Large, with MediaPipe's face tracker")
+    writer.add_name("FLARE Large, trained on for poor light, with MediaPipe's face tracker")
     writer.add_license("MIT AND Apache-2.0")
     writer.add_string("general.source.url", f"{FLARE_SOURCE} {MEDIAPIPE_SOURCE}")
-    add_lip_reader(writer, checkpoint)
+    add_lip_reader(writer, checkpoint, load_file(encoder))
     with zipfile.ZipFile(checked(task, MEDIAPIPE_SHA256)) as bundle:
         # The scores, then the boxes, each at its two sizes.
         add_network(writer, "detector", bundle.read("face_detector.tflite"), [160, 163, 166, 169])

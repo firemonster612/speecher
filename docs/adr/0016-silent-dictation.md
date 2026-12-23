@@ -25,21 +25,38 @@ domain videos, 494 seconds in all, it got 14.4% of the words wrong before any
 cleanup. A plain face detector in the mesh's place made that 24.2%. Auto-AVSR,
 which most lip-reading apps use, is for research only. Speechless, a Mac app,
 uses FLARE too, through Python and PyTorch; its way of cropping and cutting
-phrases is where ours began. On nine whole videos through the live path, 7 minutes and
-1,076 words, 12.5% were wrong; Parakeet Unified, with the sound, got 1.5%
-wrong. Many sounds look alike, so lips won't reach that. Light decides the
+phrases is where ours began. On nine whole videos through the live path, 7
+minutes and 1,076 words, 12.3% are wrong; Parakeet Unified, with the sound, got
+1.5% wrong. Many sounds look alike, so lips won't reach that. Light decides the
 rest: the same videos made dim and grainy went to 39.7%, and to 26.2% once a
 dim crop is smoothed and brought to the brightness the network was trained on,
-which leaves crops in good light alone. The network was trained on people speaking aloud,
+which leaves crops in good light alone. Training took that to 21.7%. The network was trained on people speaking aloud,
 so mouthing without any voice may read worse than these numbers, which nobody
 has measured.
+
+**Its encoder is trained on for poor cameras.** For 25 minutes on a GeForce RTX
+3060, it learned to make of a spoiled crop what the original makes of the clean
+one: darker, blurred, noisy, lit from one side, blocky, or with pictures
+missing. That needs no transcripts, and a quarter of the crops stayed clean so
+that good light wouldn't suffer. The crops are from about 140 public domain
+videos, none of them the nine tested on. The words wrong, through the live path:
+
+| | FLARE's weights | Trained on |
+|---|---|---|
+| Good light | 12.5% | 12.3% |
+| Dim and grainy | 26.2% | 21.7% |
+| Soft, with the lips' motion blurred | 13.3% | 12.7% |
+| Lit from one side, and darker | 13.2% | 12.8% |
+
+All of it is simulated from the same nine videos; nobody has measured real
+webcams in poor light.
 
 **What cleanup fixes depends on its model**, more than on anything we could
 tell it. On the same videos, Haiku 5.5 left 11.2% wrong in good light and 26.1%
 in poor light; Sonnet 5.6 left 8.0% and 23.8%. Some of these are well-known
 speeches, which a model may know. So the prompt says nothing about lips, and
-the reader hands over one text. These were tried and left out, each against the
-12.5% and 26.6% the test harness got without:
+the reader hands over one text. These were tried with FLARE's own weights and
+left out, each against the 12.5% and 26.6% the test harness got without:
 
 | | Good light | Poor light |
 |---|---|---|

@@ -413,17 +413,19 @@ const QList<const LocalModel *> &speakerModels()
 
 const LocalModel &lipReadingModel()
 {
-    // Q8_0, which gets 14.4% of the words wrong in 68 phrases of 9 people
-    // against 14.2% for F16. It also has MediaPipe's face detector and face
-    // mesh, which find the mouth. scripts/make-lip-model.py makes the file.
+    // Q8_0: as FLARE has it, that gets 14.4% of the words wrong in 68 phrases
+    // of 9 people against 14.2% for F16. These weights were trained on for poor
+    // light (docs/adr/0016-silent-dictation.md). It also has MediaPipe's face
+    // detector and face mesh, which find the mouth. scripts/make-lip-model.py
+    // makes the file.
     static const LocalModel model{
         .id = QStringLiteral("flare-large"),
         .name = QStringLiteral("FLARE Large"),
-        .fileName = QStringLiteral("flare-large-lips-Q8_0.gguf"),
-        .sha256 = QStringLiteral("7828f8a4fe33939be25b39869adf9eada34f4a624c14ea706bd609d29dfbc071"),
+        .fileName = QStringLiteral("flare-large-lips-2-Q8_0.gguf"),
+        .sha256 = QStringLiteral("8b78c28fc18db8a859f5e2f66c11b708a18f15c51f9ef118062a740d182f2af1"),
         .downloadUrl = QStringLiteral("https://github.com/firemonster612/speecher/releases/download/lip-reading-model-1/"
-                                      "flare-large-lips-Q8_0.gguf"),
-        .sizeBytes = 432853344,
+                                      "flare-large-lips-2-Q8_0.gguf"),
+        .sizeBytes = 432853376,
         .languages = {QStringLiteral("en")},
         .licence = QStringLiteral("MIT and Apache 2.0"),
     };
