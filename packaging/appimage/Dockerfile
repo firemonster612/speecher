@@ -4,8 +4,8 @@ FROM debian:forky-20261218
 
 ARG USER_ID=1000
 
-# The packages of the same day, whose address the image has in a comment. That
-# day's index has expired since.
+# The packages of the same day, whose address the image has in a comment. A
+# day's index expires a week later.
 RUN sed -i -e '/^URIs:/d' -e 's|^# \(http://snapshot.debian.org/\)|URIs: \1|' /etc/apt/sources.list.d/debian.sources \
     && printf 'Acquire::Check-Valid-Until "false";\nAcquire::Retries "5";\n' > /etc/apt/apt.conf.d/snapshot
 

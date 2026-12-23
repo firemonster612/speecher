@@ -76,6 +76,8 @@ it, which is still a clean failure rather than a signature mismatch.
 On 2026-12-22 Debian testing took glibc 2.44, and the nightly built that day no
 longer started on Fedora 44, which has 2.43. The image is now one day's Debian
 testing with the packages of that day, and `verify-appimage.sh` refuses an
-AppImage that needs a newer glibc than its `AppRun` asks for. The libraries it
-bundles get no fixes until the day in `packaging/appimage/Dockerfile` is moved,
-which raises the floor to that day's glibc.
+AppImage that needs a newer glibc than its `AppRun` asks for. `libmvec`, a part
+of glibc, is no longer bundled. The bundled libraries get no Debian fixes until
+the day in `packaging/appimage/Dockerfile` is moved. From 2026-12-22 on
+that means glibc 2.44, which leaves Fedora 44 behind and needs `GLIBC_FLOOR` in
+`AppRun` and the README raised too.

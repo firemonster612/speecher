@@ -172,9 +172,9 @@ chmod +x "$EXTRACT_DIR/untrusted-launch-directory/getconf"
 )
 
 # What AppRun asks of the system has to be enough for every file inside.
-GLIBC_FLOOR="$(sed -n 's/.*requires glibc \([0-9.]*\) or newer.*/\1/p' "$APPDIR/AppRun")"
+GLIBC_FLOOR="$(sed -n 's/^GLIBC_FLOOR=//p' "$APPDIR/AppRun")"
 if [[ -z "$GLIBC_FLOOR" ]]; then
-  echo "AppRun does not say which glibc it requires." >&2
+  echo "AppRun does not set GLIBC_FLOOR." >&2
   exit 1
 fi
 ELF_COUNT=0
