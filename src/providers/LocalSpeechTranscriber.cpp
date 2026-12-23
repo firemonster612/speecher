@@ -645,7 +645,7 @@ void LocalSpeechTranscriber::runSpeedTest(const QString &modelId, const LocalRun
 
 QString LocalSpeechTranscriber::downloadedModelPath(const QString &modelId, QString *error) const
 {
-    const LocalModel *model = modelId == lipReadingModel().id ? &lipReadingModel() : findLocalModel(modelId);
+    const LocalModel *model = findDownload(modelId);
     if (!model) {
         *error = QStringLiteral("Choose a local model in Models › This computer.");
         return {};

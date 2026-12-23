@@ -21,6 +21,9 @@ public:
     static constexpr int kFramesPerSecond = 25;
     // The frames on either side that a frame's features depend on.
     static constexpr int kContext = 2;
+    // The mean and spread of the crops it was trained on, of 1.
+    static constexpr float kPixelMean = 0.421f;
+    static constexpr float kPixelDeviation = 0.165f;
     // Numbers in one frame's features.
     static constexpr int kFeatures = 2 * 768;
 
@@ -36,7 +39,6 @@ public:
     // wider beam makes fewer mistakes and takes longer. Empty once shouldAbort
     // says so, which it is asked between words.
     virtual std::string read(const float *features, int count, int beam, const std::function<bool()> &shouldAbort) = 0;
-    virtual ggml_backend_device *device() const = 0;
 };
 
 } // namespace speecher

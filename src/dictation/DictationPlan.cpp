@@ -175,6 +175,7 @@ DictationPlan planFollowUp(DictationPlan edit, const AppSettings &saved, const T
     if (edit.silent != run.silent) {
         edit.silent = run.silent;
         edit.settings.speech = planDictation(saved, target, run, offersSpeech).settings.speech;
+        edit.settings.speech.local = dictationsOwn(edit.settings.speech.local);
     }
     return edit;
 }

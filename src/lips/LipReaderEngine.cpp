@@ -35,6 +35,11 @@ constexpr int kPreviewEvery = kSecond / 2;
 constexpr int kPreviewBeam = 2;
 constexpr int kFinalBeam = 10;
 
+QString outOfMemoryText()
+{
+    return QStringLiteral("This computer ran out of memory for Silent dictation. Close other programs and try again.");
+}
+
 class LipSession final : public LocalSpeechEngine::Session {
 public:
     LipSession(LipNetwork &network, std::function<bool()> shouldAbort)
@@ -89,7 +94,7 @@ private:
             work();
             return true;
         } catch (const std::bad_alloc &) {
-            *error = QStringLiteral("This computer ran out of memory for Silent dictation. Close other programs and try again.");
+            *error = outOfMemoryText();
         } catch (const std::exception &failure) {
             *error = QStringLiteral("Reading lips failed: %1.").arg(QString::fromUtf8(failure.what()));
         }
@@ -104,10 +109,15 @@ private:
         m_moving = 0;
         m_lastMoved = 0;
         m_previewed = 0;
+        m_previewCost = 0;
     }
 
     void take(const uint8_t *frame)
     {
+        if (frame[kLipFrameBytes - 1] == kFaceLost) {
+            endPhrase(m_motion.size());
+            return;
+        }
         m_pixels.insert(m_pixels.end(), frame, frame + kLipFrameBytes - 1);
         const uint8_t motion = frame[kLipFrameBytes - 1];
         m_motion.push_back(motion);
@@ -132,9 +142,12 @@ private:
         m_motion.erase(m_motion.begin(), m_motion.begin() + std::ptrdiff_t(count));
     }
 
-    // Reads the phrase's first `count` frames for good and drops them all.
+    // Reads the phrase's first `count` frames for good. The ones after are the
+    // next phrase's start, or the rest before it.
     void endPhrase(size_t count)
     {
+        const std::vector<uint8_t> pixels(m_pixels.begin() + std::ptrdiff_t(count * kPixels), m_pixels.end());
+        const std::vector<uint8_t> motion(m_motion.begin() + std::ptrdiff_t(count), m_motion.end());
         if (m_moving >= kLeastMoving) {
             const QString words = read(count, kFinalBeam);
             if (!words.isEmpty()) {
@@ -143,6 +156,12 @@ private:
         }
         m_tentative.clear();
         startPhrase();
+        std::vector<uint8_t> frame(kLipFrameBytes);
+        for (size_t index = 0; index < motion.size(); ++index) {
+            std::copy_n(pixels.begin() + std::ptrdiff_t(index * kPixels), kPixels, frame.begin());
+            frame.back() = motion[index];
+            take(frame.data());
+        }
     }
 
     // Where the mouth is stillest for a moment is likeliest between words.
@@ -161,15 +180,7 @@ private:
                 cut = at;
             }
         }
-        const std::vector<uint8_t> pixels(m_pixels.begin() + std::ptrdiff_t(cut * kPixels), m_pixels.end());
-        const std::vector<uint8_t> motion(m_motion.begin() + std::ptrdiff_t(cut), m_motion.end());
         endPhrase(cut);
-        std::vector<uint8_t> frame(kLipFrameBytes);
-        for (size_t index = 0; index < motion.size(); ++index) {
-            std::copy_n(pixels.begin() + std::ptrdiff_t(index * kPixels), kPixels, frame.begin());
-            frame.back() = motion[index];
-            take(frame.data());
-        }
     }
 
     void preview()
@@ -180,13 +191,17 @@ private:
         }
         QElapsedTimer clock;
         clock.start();
-        m_tentative = (m_committed.isEmpty() ? QString() : QStringLiteral(" ")) + read(seen, kPreviewBeam);
+        const QString words = read(seen, kPreviewBeam);
+        m_tentative = (m_committed.isEmpty() || words.isEmpty() ? QString() : QStringLiteral(" ")) + words;
         m_previewed = seen;
         m_previewCost = int(clock.elapsed() * kSecond / 1000);
     }
 
     QString read(size_t count, int beam)
     {
+        if (m_shouldAbort()) {
+            return {};
+        }
         look(count);
         return QString::fromStdString(m_network.read(m_features.data(), int(count), beam, m_shouldAbort));
     }
@@ -236,6 +251,7 @@ public:
         try {
             m_network = LipNetwork::load(modelPath.toStdString(), place->device, place->npu);
         } catch (const std::bad_alloc &) {
+            *error = outOfMemoryText();
             return LoadResult::OutOfMemory;
         } catch (const std::exception &failure) {
             *error = QStringLiteral("Silent dictation can't start: %1.").arg(QString::fromUtf8(failure.what()));

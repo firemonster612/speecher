@@ -6,6 +6,8 @@
 
 #include <QTest>
 
+#include <algorithm>
+
 using namespace speecher;
 
 namespace {
@@ -33,7 +35,6 @@ public:
         }
         return std::to_string(int(features[0])) + "-" + std::to_string(int(features[(count - 1) * kFeatures]));
     }
-    ggml_backend_device *device() const override { return nullptr; }
 };
 
 // count frames from number first on, with the mouth moving or at rest.
@@ -96,6 +97,27 @@ private slots:
         QCOMPARE(session->finalize(&error), std::optional(QStringLiteral("88-157 178-249")));
     }
 
+    // However short the rest, the next phrase has all of what came before it
+    // that the last one left.
+    void aPhraseSoonAfterTheLastKeepsItsStart()
+    {
+        NumberingNetwork network;
+        const auto session = openLipSession(network, [] { return false; });
+        QString error;
+        QCOMPARE(session->transcribe(frames(0, 50, kMoving) + frames(50, 26, kResting) + frames(76, 50, kMoving), {}, &error),
+                 std::optional(QStringLiteral("0-57 64-125")));
+    }
+
+    // Someone who looks away has said what they said.
+    void aLostFaceEndsAPhrase()
+    {
+        NumberingNetwork network;
+        const auto session = openLipSession(network, [] { return false; });
+        QString error;
+        QCOMPARE(session->transcribe(frames(0, 50, kMoving) + frames(50, 1, kFaceLost) + frames(51, 50, kMoving), {}, &error),
+                 std::optional(QStringLiteral("0-49 51-100")));
+    }
+
     // A mouth that never moved, or only twitched, said nothing.
     void aMouthThatHardlyMovesSaysNothing()
     {
@@ -123,7 +145,9 @@ private slots:
     void theCropsComeAtTheNetworksRate_data()
     {
         QTest::addColumn<int>("cameraRate");
+        QTest::newRow("10") << 10;
         QTest::newRow("15") << 15;
+        QTest::newRow("20") << 20;
         QTest::newRow("30") << 30;
         QTest::newRow("60") << 60;
     }
@@ -147,12 +171,33 @@ private slots:
         QCOMPARE(int(sent[50][LipNetwork::kCropBytes / 2]), 128);
         QVERIFY(sent[50].back() >= kSpeakingMotion);
 
-        sent.clear();
-        for (int frame = 0; frame < cameraRate; ++frame) {
-            crops.add(picture, std::vector<Point>{}, 5000 + frame * 1000 / cameraRate);
+        // A face that goes is said once, and nothing after it.
+        for (int frame = 0; frame <= cameraRate; ++frame) {
+            crops.add(picture, frame == 0 ? face(0) : std::vector<Point>{}, 5000 + frame * 1000 / cameraRate);
         }
-        crops.finish();
-        QVERIFY(sent.empty());
+        QCOMPARE(sent.back().back(), kFaceLost);
+        QCOMPARE(std::ranges::count(sent, kFaceLost, [](const std::vector<uint8_t> &frame) { return frame.back(); }), 1);
+    }
+
+    // A face in poor light reaches the network with the contrast of one in good
+    // light, which goes through as it is.
+    void aDimFaceIsRelit()
+    {
+        constexpr int kSide = 480;
+        const auto spreadOf = [](int brightness, int contrast) {
+            std::vector<uint8_t> pixels;
+            for (int pixel = 0; pixel < kSide * kSide; ++pixel) {
+                pixels.insert(pixels.end(), 3, uint8_t(brightness + (pixel % kSide / 20 % 2 != 0 ? contrast : -contrast)));
+            }
+            std::vector<uint8_t> crop;
+            LipCrops crops([&crop](const std::vector<uint8_t> &frame) { crop = frame; });
+            crops.add({pixels.data(), kSide, kSide, 3 * kSide}, face(0), 0);
+            crops.finish();
+            const auto [least, most] = std::minmax_element(crop.begin(), crop.begin() + LipNetwork::kCropBytes);
+            return *most - *least;
+        };
+        QVERIFY2(spreadOf(40, 10) > 70, qPrintable(QString::number(spreadOf(40, 10))));
+        QCOMPARE(spreadOf(120, 40), 80);
     }
 };
 

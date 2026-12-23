@@ -34,6 +34,9 @@ public:
     // Asks the system for the camera, where it wants to be asked.
     static void requestAccess(QObject *context, std::function<void(bool)> completed);
 
+    // Turns the camera on, which takes about a second, for a start() that
+    // follows. Off again by itself when none does.
+    void warmUp() override;
     void start() override;
     void stop() override;
     void abort() override;
@@ -47,6 +50,7 @@ signals:
 private:
     enum class Capture { Off, Starting, On, Stopping };
 
+    bool openCamera();
     void closeCamera();
     void frameArrived(const QVideoFrame &frame);
     void fail(const QString &message);
@@ -61,6 +65,7 @@ private:
     // Moves on with each capture, so what a thread still sends of an earlier
     // one counts for nothing.
     quint64 m_captureId = 0;
+    QTimer m_warmth;
     QTimer m_readiness;
     QTimer m_postRoll;
     // Since the capture's first picture.

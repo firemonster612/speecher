@@ -374,7 +374,9 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   replace); the fix opens Main on that page. An error dismisses itself after
   core's `popupErrorDismissMs` (`error.dismissMs`), with Dismiss and a
   countdown that waits while the pointer rests on the popup
-  (`errorHoldRequested`). `renewing` says a sign-in is renewing. `DictationState` is the same type with
+  (`errorHoldRequested`). `renewing` says a sign-in is renewing,
+  `silent` that the camera reads the words, and `faceSeen` whether it sees a
+  face. `DictationState` is the same type with
   nothing behind it, for a page's demo popup.
 - `Transcription` is core's `TranscribeQueue`: the files listed for the next
   batch, its `options` (the batch's Run Overrides, each empty while it is

@@ -323,11 +323,10 @@ void DictationSession::continueStartup(const Target &target)
     // runs as the edit it follows did.
     if (m_review.followingUp()) {
         m_plan = planFollowUp(m_review.revision().plan, m_settings->dictationSnapshot(), m_target, m_overrides, m_providers->offersSpeech());
-        m_sessionSettings->speech = m_plan.settings.speech;
+        m_sessionSettings->speech = m_plan.silent == m_review.revision().plan.silent ? m_sessionSettings->speech : m_plan.settings.speech;
     } else {
         m_plan = planDictation(*m_sessionSettings, m_target, m_overrides, m_providers->offersSpeech());
-        LocalSpeechSettings &local = m_plan.settings.speech.local;
-        local.runsOn = local.dictationRunsOn.value_or(local.runsOn);
+        m_plan.settings.speech.local = dictationsOwn(m_plan.settings.speech.local);
         m_sessionSettings = m_plan.settings;
     }
     m_target.category = m_plan.app.category;

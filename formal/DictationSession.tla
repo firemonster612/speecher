@@ -48,7 +48,8 @@ VARIABLE s
 \*   state m_state; micHeld m_microphoneHeld;
 \*   silent SessionSound::usesCamera(), for a Silent Dictation;
 \*   mic SessionSound::m_microphone, over dev the AudioInput it uses, the
-\*   microphone or, silent, the camera;
+\*   microphone or, silent, the camera, whose warmUp() counts as off: it ends
+\*   at any abort, or by itself;
 \*   muffled its AudioMuffler; mediaPaused its MediaController;
 \*   gen SessionTarget::m_generation; popupWait its m_popupWait is active;
 \*   popups the popup-painted answers still to come, by generation;

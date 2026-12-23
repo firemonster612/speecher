@@ -165,9 +165,9 @@ Add `--language <code>` to `toggle` or `start` to dictate one session in another
 
 ### Silent dictation
 
-Speecher can read your lips instead of listening, for places where you can't talk. Download its model (433 MB) under Silent dictation on the Models page, set a shortcut for it in Settings › Shortcuts, and use that in place of the dictation shortcut, or run `speecher toggle --silent`. Face the camera and speak very quietly or just move your lips, at your usual pace. It reads English only and gets more words wrong than a microphone does, about one in seven in our tests on people speaking aloud, so leave Clean up my words on.
+Speecher can read your lips instead of listening, for places where you can't talk. Download its model (433 MB) under Silent dictation on the Models page, set a shortcut for it in Settings › Shortcuts, and use that in place of the dictation shortcut, or run `speecher toggle --silent`. Face the camera in good light, which matters most, and speak very quietly or just move your lips, at your usual pace. Start once the popup shows it is watching: the camera takes about a second to come on. It reads English only and gets more words wrong than a microphone does, about one in seven in our tests on people speaking aloud, so leave Clean up my words on.
 
-It all runs on your computer. The camera is on only while you dictate, the microphone stays off, and the video is never saved or sent. The model is [FLARE Large](https://github.com/jxzhanggg/FLARE), with MediaPipe's face tracker. It runs where This computer's models do; on Automatic that is a graphics card, else an NPU.
+It all runs on your computer. The camera is on only while you dictate, the microphone isn't used, and the video is never saved or sent. (With Microphone timing set to keep the microphone ready, it stays open in between as it does now.) The model is [FLARE Large](https://github.com/jxzhanggg/FLARE), with MediaPipe's face tracker. It runs where This computer's models do; on Automatic that is a graphics card, else an NPU, built-in graphics or the processor, in that order.
 
 ## Android
 

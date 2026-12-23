@@ -33,8 +33,6 @@ constexpr int kPatch = 4;
 constexpr int kPatchesAcross = kInputSide / kPatch;
 constexpr int kPatchFrames = 2 * LipNetwork::kContext + 1;
 constexpr int kPatchValues = kPatchFrames * kPatch * kPatch;
-constexpr float kPixelMean = 0.421f;
-constexpr float kPixelDeviation = 0.165f;
 // Frames looked at in one go, which bounds the memory it takes.
 constexpr int kLookBatch = 32;
 
@@ -90,7 +88,6 @@ public:
 
     std::vector<float> look(const uint8_t *frames, int count) override;
     std::string read(const float *features, int count, int beam, const std::function<bool()> &shouldAbort) override;
-    ggml_backend_dev_t device() const override { return m_device; }
 
 private:
     // A graph being built, what it reads and how it is run.

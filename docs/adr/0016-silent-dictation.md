@@ -56,8 +56,9 @@ a setting that changes every dictation would always be wrong for the next one.
 
 **Nothing of the video leaves the process.** The camera is on only while a
 Silent Dictation runs. Only crops go from the camera to the model, in memory,
-and History keeps no audio for them. The microphone stays off and other apps'
-sound is left alone, which `formal/DictationSession.tla` checks.
+and History keeps no audio for them. The session never takes the microphone
+and leaves other apps' sound alone, which `formal/DictationSession.tla` checks;
+a microphone kept warm between dictations stays as it is.
 
 **English only**, as FLARE is. Android isn't covered: its client has no local
 models.

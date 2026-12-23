@@ -18,8 +18,9 @@ struct LocalSpeechPlace {
     // As LocalSpeechEngine::runsOnDescription() says it.
     QString description;
 };
-// Automatic is a graphics card, or without one, the NPU or CPU. Nothing with
-// why in error where this computer lacks what runsOn names.
+// Automatic is a graphics card, else the NPU, built-in graphics or the CPU, in
+// that order. Nothing, with why in error, where this computer lacks what runsOn
+// names.
 std::optional<LocalSpeechPlace> localSpeechPlace(const LocalRunsOn &runsOn, QString *error);
 
 // LocalSpeechEngine::hasRoomFor(), for either engine.

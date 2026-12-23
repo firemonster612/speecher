@@ -11,10 +11,9 @@ namespace speecher {
 
 class SettingsStore;
 
-// Turns the presses and releases into dictation toggles,
-// starts and stops under the activation mode in settings (toggle,
-// push-to-talk or hybrid), and learns along the way whether the bound
-// backend reports releases at all.
+// Turns a shortcut's presses and releases into dictation toggles, starts and
+// stops under the activation mode in settings (toggle, push-to-talk or hybrid),
+// and learns along the way whether the bound backend reports releases at all.
 class ShortcutGesture : public QObject {
     Q_OBJECT
 

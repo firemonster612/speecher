@@ -9,7 +9,7 @@ One dictation, from the microphone opening through toggle or push-to-talk until 
 _Avoid_: Recording job, transcription run
 
 **Silent Dictation**:
-A Dictation Session whose words are read from the speaker's lips by the camera, with the microphone off: started with the Silent Dictation Shortcut or `--silent`, in English, on this computer. A Local Model of its own reads them, which nothing stands in for, and from the Raw Transcript on it is a dictation like any other. The video is never kept or sent anywhere, and neither is any audio, so History has only its text.
+A Dictation Session whose words are read from the speaker's lips by the camera, without the microphone: started with the Silent Dictation Shortcut or `--silent`, in English, on this computer. A Local Model of its own reads them, which nothing stands in for, and from the Raw Transcript on it is a dictation like any other. The video is never kept or sent anywhere, and neither is any audio, so History has only its text.
 _Avoid_: Lip-reading mode, silent mode, camera dictation
 
 **Recording**:
@@ -191,7 +191,7 @@ Where a setting's value comes from, widest first: the setting's own page (Defaul
 _Avoid_: Inheritance chain, overrides (for saved settings)
 
 **Local Model**:
-A speech-to-text model file Speecher downloads and runs on the user's own machine through transcribe.cpp, managed in This computer's panel on Models, beside the Local Runner.
+A speech-to-text model file Speecher downloads and runs on the user's own machine through transcribe.cpp, or for the one that reads lips, Speecher's own code on the same ggml, managed in This computer's panel on Models, beside the Local Runner.
 _Avoid_: Offline model, on-device model, embedded model
 
 **Local Runner**:

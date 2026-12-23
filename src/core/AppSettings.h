@@ -325,6 +325,13 @@ struct LocalSpeechSettings {
     bool operator==(const LocalSpeechSettings &other) const = default;
 };
 
+// local with dictation's own place to run.
+inline LocalSpeechSettings dictationsOwn(LocalSpeechSettings local)
+{
+    local.runsOn = local.dictationRunsOn.value_or(local.runsOn);
+    return local;
+}
+
 // idleUnloadMinutes as a timer interval in milliseconds, capped at a day so it
 // stays well inside an int.
 inline int idleUnloadMs(int minutes)

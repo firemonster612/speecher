@@ -17,12 +17,15 @@
 
 #include <atomic>
 #include <exception>
+#include <optional>
 #include <tuple>
 #include <utility>
 
 namespace speecher {
 namespace {
 
+// How long the camera waits, on, for a start() after a warmUp().
+constexpr int kWarmMs = 5000;
 // A camera that has shown nothing by then isn't going to.
 constexpr int kReadinessMs = 8000;
 // The end of the last word is often still on the lips as the key comes up.
@@ -68,9 +71,12 @@ public:
     void begin(quint64 capture, const QString &modelPath)
     {
         m_capture = capture;
-        m_crops.finish();
-        m_faceSeen = true;
-        m_lastFace = 0;
+        // What the last capture left, if it was aborted.
+        m_crops.reset();
+        m_lastFace.reset();
+        if (!std::exchange(m_faceSeen, true)) {
+            emit faceSeen(capture, true);
+        }
         if (m_tracker) {
             return;
         }
@@ -120,10 +126,10 @@ signals:
 private:
     void noteFace(bool found, qint64 milliseconds)
     {
-        if (found) {
+        if (found || !m_lastFace) {
             m_lastFace = milliseconds;
         }
-        const bool seen = found || milliseconds - m_lastFace < kFaceGoneMs;
+        const bool seen = milliseconds - *m_lastFace < kFaceGoneMs;
         if (std::exchange(m_faceSeen, seen) != seen) {
             emit faceSeen(m_capture, seen);
         }
@@ -133,7 +139,8 @@ private:
     std::atomic_int m_waiting = 0;
     std::unique_ptr<FaceTracker> m_tracker;
     bool m_faceSeen = true;
-    qint64 m_lastFace = 0;
+    // When it last saw one, or began to look.
+    std::optional<qint64> m_lastFace;
     LipCrops m_crops{[this](const std::vector<uint8_t> &frame) {
         emit cropped(m_capture, QByteArray(reinterpret_cast<const char *>(frame.data()), qsizetype(frame.size())), m_crops.motion());
     }};
@@ -144,6 +151,9 @@ CameraInput::CameraInput(std::function<QString()> modelPath, QObject *parent)
     , m_modelPath(std::move(modelPath))
     , m_watcher(new LipWatcher)
 {
+    m_warmth.setSingleShot(true);
+    m_warmth.setInterval(kWarmMs);
+    connect(&m_warmth, &QTimer::timeout, this, &CameraInput::closeCamera);
     m_readiness.setSingleShot(true);
     m_readiness.setInterval(kReadinessMs);
     connect(&m_readiness, &QTimer::timeout, this, [this] {
@@ -197,19 +207,39 @@ int CameraInput::bytesPerSecond() const
     return kLipFrameBytes * LipNetwork::kFramesPerSecond;
 }
 
+void CameraInput::warmUp()
+{
+    if (m_capture == Capture::Off && !m_camera && openCamera()) {
+        m_warmth.start();
+    }
+}
+
 void CameraInput::start()
 {
-    abort();
+    const bool warm = m_capture == Capture::Off && m_camera;
+    if (!warm) {
+        abort();
+    }
+    m_warmth.stop();
     m_capture = Capture::Starting;
     ++m_captureId;
-    const QCameraDevice device = QMediaDevices::defaultVideoInput();
-    if (device.isNull()) {
+    if (!warm && !openCamera()) {
         reportLater([this] { fail(QStringLiteral("No camera was found. Connect one to use Silent dictation.")); });
         return;
     }
     QMetaObject::invokeMethod(m_watcher, [watcher = m_watcher, capture = m_captureId, path = m_modelPath()] {
         watcher->begin(capture, path);
     });
+    m_readiness.start();
+}
+
+// False without one.
+bool CameraInput::openCamera()
+{
+    const QCameraDevice device = QMediaDevices::defaultVideoInput();
+    if (device.isNull()) {
+        return false;
+    }
     m_session = std::make_unique<QMediaCaptureSession>();
     m_camera = std::make_unique<QCamera>(device);
     m_sink = std::make_unique<QVideoSink>();
@@ -223,10 +253,15 @@ void CameraInput::start()
     // Later, as the camera is still being called.
     connect(m_camera.get(), &QCamera::errorOccurred, this, [this](QCamera::Error, const QString &message) {
         qWarning().noquote() << "camera failed message=" + message;
+        if (m_capture == Capture::Off) {
+            // start() tries once more, and says why if that fails too.
+            closeCamera();
+            return;
+        }
         fail(QStringLiteral("The camera can't be used. Another app may be using it, or privacy settings may block it."));
     }, Qt::QueuedConnection);
-    m_readiness.start();
     m_camera->start();
+    return true;
 }
 
 void CameraInput::frameArrived(const QVideoFrame &frame)
@@ -248,7 +283,10 @@ void CameraInput::frameArrived(const QVideoFrame &frame)
         return;
     }
     m_watcher->expect();
-    QMetaObject::invokeMethod(m_watcher, [watcher = m_watcher, frame, at = m_clock.elapsed()] { watcher->look(frame, at); });
+    // By the camera's clock where it says, as pictures arrive in bunches while
+    // the app is busy.
+    const qint64 at = frame.startTime() >= 0 ? frame.startTime() / 1000 : m_clock.elapsed();
+    QMetaObject::invokeMethod(m_watcher, [watcher = m_watcher, frame, at] { watcher->look(frame, at); });
 }
 
 void CameraInput::watched(quint64 capture, const QByteArray &lipFrame, float level)
@@ -306,6 +344,7 @@ void CameraInput::fail(const QString &message)
 
 void CameraInput::closeCamera()
 {
+    m_warmth.stop();
     m_readiness.stop();
     m_postRoll.stop();
     if (m_camera) {

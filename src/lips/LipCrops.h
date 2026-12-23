@@ -13,8 +13,11 @@
 namespace speecher {
 
 // A frame as the camera input sends it on: the mouth's crop, the face's, then
-// how much the mouth moves, 0 to 255.
+// how much the mouth moves, or kFaceLost, whose crops show nothing.
 constexpr int kLipFrameBytes = 2 * LipNetwork::kCropBytes + 1;
+constexpr uint8_t kMostMotion = 254;
+// The face went out of view, which ends what it was saying.
+constexpr uint8_t kFaceLost = 255;
 // Speech moves a mouth at least this much.
 constexpr uint8_t kSpeakingMotion = 60;
 
@@ -34,12 +37,15 @@ public:
     // between its neighbours', which costs no accuracy and half the tracking,
     // but not of a camera too slow for that to show the mouth moving.
     bool wantsPoints() const { return !m_last || !m_between.empty() || m_slowCamera; }
-    // The next frame, taken at milliseconds. Empty points are a frame that
+    // The next frame, taken at milliseconds; one no later than the last is
+    // left out. Empty points are a frame that
     // shows no face, for which the last ones stand in for a moment; nullopt is
     // one whose points weren't wanted.
     void add(const Picture &rgb, const std::optional<std::vector<Point>> &points, int64_t milliseconds);
     // Sends on what still waits for frames after it, and starts over.
     void finish();
+    // Starts over without.
+    void reset();
     // How much the mouth moved over the last frames, 0 to 1.
     float motion() const { return m_motion; }
 
@@ -66,6 +72,7 @@ private:
     bool m_slowCamera = false;
     // The camera's frame after it, waiting for the points of the next.
     std::vector<Frame> m_between;
+    std::optional<int64_t> m_time;
     int64_t m_faceTime = 0;
     std::optional<int64_t> m_due;
     // Ours: those not sent yet with as many before them as they need.

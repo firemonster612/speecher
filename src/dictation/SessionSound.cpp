@@ -24,6 +24,9 @@ void SessionSound::setCamera(AudioInput *camera)
 void SessionSound::useCamera(bool camera)
 {
     m_input = camera ? m_camera : m_audio;
+    if (camera) {
+        m_camera->warmUp();
+    }
 }
 
 // Only the input in use is ever open, so the other says nothing.
@@ -92,7 +95,8 @@ void SessionSound::end(Microphone why)
 
 void SessionSound::abortMicrophone()
 {
-    if (microphoneOpen()) {
+    // The camera may be on before its start.
+    if (microphoneOpen() || usesCamera()) {
         m_input->abort();
         setMicrophone(Microphone::Off);
     }

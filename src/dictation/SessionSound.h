@@ -9,8 +9,9 @@ namespace speecher {
 
 // What a Dictation Session does with the computer's sound: its microphone,
 // which starts and stops in the background, and other apps' audio, paused or
-// muffled meanwhile. A Silent Dictation has the camera for a microphone. The microphone answers a stop by why it was asked for,
-// and what an ended capture still says never reaches the session.
+// muffled meanwhile. A Silent Dictation has the camera for a microphone. The
+// microphone answers a stop by why it was asked for, and what an ended capture
+// still says never reaches the session.
 class SessionSound : public QObject {
     Q_OBJECT
 
@@ -20,7 +21,8 @@ public:
     // For Silent Dictations; none where Speecher can't read lips.
     void setCamera(AudioInput *camera);
     bool hasCamera() const { return m_camera; }
-    // Which of the two the calls below are about, while neither is open.
+    // Which of the two the calls below are about, while neither is open. The
+    // camera, slow to come on, begins to.
     void useCamera(bool camera);
     bool usesCamera() const { return m_input != m_audio; }
     const AudioInput &input() const { return *m_input; }

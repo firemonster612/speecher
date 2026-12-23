@@ -323,7 +323,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         // While recording only a renewal and a face out of
                         // view show here, and hold as they fade out.
-                        text: popup.recording ? popup.source.silent ? popup.t.unseen : popup.t.renewing : popup.workPhase === "refining" ? popup.t.refining : popup.t.transcribing
+                        text: popup.recording ? popup.source.silent && !popup.renewing ? popup.t.unseen : popup.t.renewing : popup.workPhase === "refining" ? popup.t.refining : popup.t.transcribing
                         variant: "label"
                         strong: true
                         opacity: popup.renewing || popup.unseen || popup.phase === "transcribing" || popup.phase === "refining" || popup.phase === "delivering" ? 1 : 0
