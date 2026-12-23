@@ -59,13 +59,18 @@ speecher_add_qml_module(speecher_quick_controls Speecher.Controls "${SPEECHER_QU
 )
 target_include_directories(speecher_quick_controls PRIVATE "${SPEECHER_QUICK_DIR}/host")
 speecher_add_qml_module(speecher_quick_app Speecher.App "${SPEECHER_QUICK_DIR}/qml/Speecher/App")
-# The popup's voice animation is C++ and a shader, for its cost per frame,
+# The popup's voice animations are C++ and shaders, for their cost per frame,
 # and the base of its window is C++, which the host follows.
 speecher_add_qml_module(speecher_quick_popup Speecher.Popup "${SPEECHER_QUICK_DIR}/qml/Speecher/Popup"
   SOURCES
+    "${SPEECHER_QUICK_DIR}/host/AutoLevel.h"
     "${SPEECHER_QUICK_DIR}/host/PopupWindowBase.h"
     "${SPEECHER_QUICK_DIR}/host/ReflectedRange.cpp"
     "${SPEECHER_QUICK_DIR}/host/ReflectedRange.h"
+    "${SPEECHER_QUICK_DIR}/host/ShaderQuad.cpp"
+    "${SPEECHER_QUICK_DIR}/host/ShaderQuad.h"
+    "${SPEECHER_QUICK_DIR}/host/VoiceFigure.cpp"
+    "${SPEECHER_QUICK_DIR}/host/VoiceFigure.h"
   LIBRARIES Qt6::Quick
 )
 target_include_directories(speecher_quick_popup PRIVATE "${SPEECHER_QUICK_DIR}/host")
@@ -77,8 +82,13 @@ qt_add_shaders(speecher_quick_popup speecher_quick_popup_shaders
   PREFIX /speecher
   BASE "${SPEECHER_QUICK_DIR}"
   FILES
+    "${SPEECHER_QUICK_DIR}/shaders/cut.frag"
+    "${SPEECHER_QUICK_DIR}/shaders/exposure.frag"
+    "${SPEECHER_QUICK_DIR}/shaders/hotecho.frag"
     "${SPEECHER_QUICK_DIR}/shaders/reflectedrange.frag"
     "${SPEECHER_QUICK_DIR}/shaders/reflectedrange.vert"
+    "${SPEECHER_QUICK_DIR}/shaders/trace.frag"
+    "${SPEECHER_QUICK_DIR}/shaders/voicefigure.vert"
 )
 # Every area is C++ over core, and Library.qml words LibraryLists.
 speecher_add_qml_module(speecher_quick_backend Speecher.Backend "${SPEECHER_QUICK_DIR}/qml/Speecher/Backend"

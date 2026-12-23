@@ -34,6 +34,9 @@ inline const QString UiColorScheme = QStringLiteral("ui/colorScheme");
 inline const QString UiTranslucency = QStringLiteral("ui/translucency");
 inline const QString UiWindowLayout = QStringLiteral("ui/windowLayout");
 inline const QString UiRoundedCorners = QStringLiteral("ui/roundedCorners");
+inline const QString UiPopupStyle = QStringLiteral("ui/popupStyle");
+// Read only while there is no UiPopupStyle, which replaced it: true was its
+// "bars". Kept for a downgrade.
 inline const QString UiBoringMode = QStringLiteral("ui/boringMode");
 inline const QString UiPauseMedia = QStringLiteral("ui/pauseMediaDuringTranscription");
 inline const QString UiMuffleAudio = QStringLiteral("ui/muffleAudioDuringTranscription");

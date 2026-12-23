@@ -83,7 +83,8 @@ QQuickItem *capsuleOf(QQuickWindow *window)
 // its words, which each platform's fonts set.
 QSizeF settledSize(QQuickItem *capsule)
 {
-    return capsule->parentItem()->property("target").toSizeF();
+    // The capsule's slot is the popup's.
+    return capsule->parentItem()->parentItem()->property("target").toSizeF();
 }
 
 // The key a review's Replace names: the Mac keyboard's Return is Enter

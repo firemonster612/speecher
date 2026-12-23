@@ -421,13 +421,27 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   Copy path and Open for eight seconds, longer while the pointer rests on it.
   During a dictation `OfferChips` carries a chip with the time and Stop
   instead. The pill opens Main through `Navigation.openInMain`.
-- The popup window is larger than the capsule, so only the capsule (and the
-  offers over it while they show) may take the pointer: the host sets the window's input region to
+- The popup window is larger than the capsule, so only the capsule (with the
+  figure over it, and the offers while they show) may take the pointer: the host sets the window's input region to
   `PopupWindow.inputRegion` (`QWindow::setMask`, which is the surface's
   input region on Wayland; on X11 the input shape alone, since a mask
   would clip the shadow) whenever it changes, frame by frame as the
   capsule morphs.
   `SPEECHER_POPUP_CAPTURE_DIR=<dir>` saves the popup's frames while it is up.
+- Popup style (`popupStyle`) is one of core's `popupStyles`. Ridges and Level
+  bars show the voice in the capsule. The Cut, Exposure, Hot Echo and Trace
+  are figures: `VoiceFigure` (`host/`, C++ and a shader each, sharing
+  `shaders/voicefigure.glsl`) draws one over the capsule, which is then a
+  black pill (`Theme.pill`) with only the live words, or the time, Pause and
+  Cancel while the pointer rests on the popup or the dictation is paused. With
+  the live text off there is no pill until then. A figure keeps moving for as
+  long as the words are worked on, and its ending says the text is out, so a
+  plain receipt doesn't show; one with more to say does, as do errors and
+  reviews, in the capsule. The software renderer draws no figures, and shows
+  the ridges. The gallery on the Popup page (`pages/popup/StyleGallery`) is
+  the real popup in each style playing one demo, so it follows the settings
+  below it. A new style is an id in `popupStyles`, an option in the schema row
+  and, for a figure, a `FigureMotion::Style` and its shader.
 - Wording belongs to the UI. It comes from the schema row, `Words` (shared
   words such as Cancel, Save and Copied, and the shell's: `Words.shell`,
   `Words.results(count)`, and `Words.clock(ms)`, the one m:ss / h:mm:ss
@@ -524,9 +538,9 @@ follows the same setting.
 - Icons only where they help find something: the sidebar, a file type, an
   action. No tinted icon squares, no icon on every row.
 - No gradients, glows, coloured shadows or decorative washes.
-  The popup's reflected range is the one exception: its light and glow are
-  part of the voice animation. Voice display: Level bars (Popup) shows
-  plain level bars in its place.
+  The popup's voice animations are the one exception: the reflected range and
+  the figures of the other popup styles are light and glow. Popup style: Level
+  bars shows plain level bars.
 
 ## Consistency rules
 
@@ -688,7 +702,7 @@ Shape:
 
 - Radii: `radiusSmall` 4 for small shapes, `radius` 6 for controls,
   `radiusLarge` 8 for cards, panels and menus, `radiusPanel` 12 for the
-  sheet. The popup is one pill, half its bar's height round, and keeps that
+  sheet. The popup's capsule is one pill, half its bar's height round, and keeps that
   radius as it grows. A shape set concentrically inside another takes the
   outer radius less the gap: a row's wash sits `Theme.washInset` inside its
   card with `Theme.washRadius`; a menu's items are 4 inside an 8 panel; a

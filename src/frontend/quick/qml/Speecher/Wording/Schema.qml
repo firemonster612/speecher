@@ -87,6 +87,8 @@ QtObject {
     function row(id) {
         return _rowsById[id] || { id: id, page: "", label: id, help: "This row is not in the schema yet.", kind: "missing" }
     }
+    // Whether a popup style, by its id, has an animation of its own.
+    function popupFigure(style) { return row("popupStyle").options.some(o => o.id === style && o.figure === true) }
     // Whether What Speecher Keeps (the historyKeeps row's option id) keeps
     // the words of new dictations and files: text, or text and audio.
     function keepsText(keeps) { return keeps === "text" || keeps === "audio" }

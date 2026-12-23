@@ -14,8 +14,18 @@ Item {
     property int maxWords: 12
     readonly property int maxLines: maxWords <= 8 ? 1 : maxWords <= 20 ? 2 : 3
     property bool shimmer: false
+    property color ink: Theme.text
 
     readonly property int lineHeight: 22
+    // The width of the words on one line. Only the last ones: more than
+    // these fill any popup's line.
+    readonly property real naturalWidth: _all.slice(-40).reduce((sum, word) => sum + Math.ceil(metrics.advanceWidth(word)) + flow.spacing, -flow.spacing)
+    FontMetrics { id: metrics; font: live._font }
+    readonly property font _font: {
+        const font = Theme.textFont("transcript", false)
+        font.weight = Font.Medium
+        return font
+    }
     implicitHeight: Math.min(flow.implicitHeight, maxLines * lineHeight)
     clip: true
 
@@ -128,7 +138,7 @@ Item {
                 font.weight: Font.Medium
                 lineHeight: live.lineHeight
                 lineHeightMode: Text.FixedHeight
-                color: wave > 0 ? Qt.tint(Theme.text, Theme.soft(Theme.accent, wave * 0.9)) : Theme.text
+                color: wave > 0 ? Qt.tint(live.ink, Theme.soft(Theme.accent, wave * 0.9)) : live.ink
                 opacity: (1 - Math.min(1, age) * 0.62) * appear
                 property real appear: 0
                 transform: Translate { id: rise; y: 8 * Theme.movement }
