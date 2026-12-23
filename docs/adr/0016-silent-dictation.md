@@ -25,7 +25,12 @@ domain videos, 494 seconds in all, it got 14.4% of the words wrong before any
 cleanup. A plain face detector in the mesh's place made that 24.2%. Auto-AVSR,
 which most lip-reading apps use, is for research only. Speechless, a Mac app,
 uses FLARE too, through Python and PyTorch; its way of cropping and cutting
-phrases is where ours began. The network was trained on people speaking aloud,
+phrases is where ours began. On nine whole videos through the live path, 7 minutes and
+1,076 words, 12.3% were wrong; Parakeet Unified, with the sound, got 1.5%
+wrong. Many sounds look alike, so lips won't reach that. Light decides the
+rest: the same videos made dim and grainy went to 39.7%, and to 25.9% once a
+dim crop is smoothed and brought to the brightness the network was trained on,
+which leaves crops in good light alone. The network was trained on people speaking aloud,
 so mouthing without any voice may read worse than these numbers, which nobody
 has measured. Cleanup fixes punctuation and hardly any wrong words: 14.1%
 stayed wrong with Haiku 5.5. Telling it which sounds look alike didn't help
