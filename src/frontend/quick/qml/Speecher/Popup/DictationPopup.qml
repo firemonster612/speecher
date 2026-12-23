@@ -76,7 +76,12 @@ Item {
     // enough for the cut.
     readonly property bool cutting: figured && style === "cut"
     property real pill: pillOut || cutting && endsWithFigure && pillLeftOut && holder.width > 130 ? 1 : 0
-    Behavior on pill { Ease { duration: popup.pillOut ? Theme.slow : Theme.base; curve: popup.pillOut ? Theme.easeOut : Theme.easeIn } }
+    // It takes over a message still up, as the pointer resting there makes it,
+    // without easing: the capsule only changes.
+    Behavior on pill {
+        enabled: popup.pill > 0 || holder.opacity < 0.5
+        Ease { duration: popup.pillOut ? Theme.slow : Theme.base; curve: popup.pillOut ? Theme.easeOut : Theme.easeIn }
+    }
     readonly property int pillGap: 44
     // The pill at its tallest, whose room the figure stands over, so it holds
     // still while lines come in. A demo without words needs none.
