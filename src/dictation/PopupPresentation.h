@@ -38,18 +38,32 @@ QString cancelledOutcomeText();
 inline constexpr int kPopupErrorMinimumMs = 8000;
 int popupErrorDismissMs(const QString &message);
 
-// The one thing an error can offer to fix it: a settings page, or the
-// system's permission panel for what was refused.
+// problem with a full stop, for more to follow.
+QString asSentence(const QString &problem);
+
+// What a failed dictation whose recording History has says: title, then why and
+// how much is saved ("ChatGPT reached a usage limit. Your 4 min 12 s are safe
+// in History.").
+QString savedDictationText(const QString &title, const QString &problem, int audioMs);
+
+// The one thing an error or a receipt can offer: a settings page, the system's
+// permission panel for what was refused, or the recording transcribed after
+// all.
 enum class ErrorFix {
     None,
     SettingsPage,
     MicrophonePermission,
     AccessibilityPermission,
+    TryAgain,
+    // A cancel's.
+    Undo,
 };
 struct PopupErrorAction {
     ErrorFix fix = ErrorFix::None;
     // The settings page to open, for SettingsPage.
     QString pageId{};
+    // History has all that was said, so nothing is lost by not taking it.
+    bool saved = false;
 };
 // The fix for a speech service that cannot start or a sign-in that was
 // turned down: each is set up on Models.

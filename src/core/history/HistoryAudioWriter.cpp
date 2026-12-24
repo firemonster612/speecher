@@ -11,16 +11,41 @@
 #include <QMediaCaptureSession>
 #include <QMediaFormat>
 #include <QMediaRecorder>
-#include <QUrl>
 #include <QUuid>
 #include <QtEndian>
 
+#include <atomic>
+
 namespace speecher {
+
+// Remembers a write the disk didn't take, which the encoder, writing on a
+// thread of its own, says nothing of.
+class AudioOutputFile : public QFile {
+public:
+    using QFile::QFile;
+
+    bool failed() const { return m_failed; }
+
+protected:
+    qint64 writeData(const char *data, qint64 size) override
+    {
+        const qint64 written = QFile::writeData(data, size);
+        if (written != size) {
+            m_failed = true;
+        }
+        return written;
+    }
+
+private:
+    std::atomic_bool m_failed = false;
+};
+
 namespace {
 
 constexpr int sampleRate = 16000;
 constexpr int bytesPerSample = 2;
 constexpr int aacBitRate = 32000;
+constexpr int kWavHeaderBytes = 44;
 
 // Whether Qt's media backend here encodes AAC into MP4; asked once, since the
 // answer can't change while Speecher runs.
@@ -77,57 +102,41 @@ QAudioFormat HistoryAudioWriter::pcmFormat(int channels)
 }
 
 HistoryAudioWriter::HistoryAudioWriter(const QString &folder, QObject *parent)
-    : HistoryAudioWriter(ownersOnly(folder), QUuid::createUuid().toString(QUuid::WithoutBraces), 1, false, false, parent)
+    : HistoryAudioWriter(ownersOnly(folder), QUuid::createUuid().toString(QUuid::WithoutBraces), 1, false, parent)
 {
 }
 
 HistoryAudioWriter::HistoryAudioWriter(const QString &folder, const QString &stem, int channels, bool goesOn,
                                        QObject *parent)
-    : HistoryAudioWriter(folder, stem, channels, true, goesOn, parent)
-{
-}
-
-HistoryAudioWriter::HistoryAudioWriter(const QString &folder, const QString &stem, int channels, bool readable,
-                                       bool goesOn, QObject *parent)
     : QObject(parent)
     , m_folder(folder)
     , m_channels(channels)
-    , m_readable(readable)
     , m_encoded(encodesAac())
 {
     QDir().mkpath(folder);
     // ADTS has no index to write at the end, so it plays as it grows; M4A
     // doesn't open until it is finished.
-    m_name = stem
-        + (!m_encoded       ? QStringLiteral(".wav")
-               : m_readable ? QStringLiteral(".aac")
-                            : QStringLiteral(".m4a"));
+    m_name = stem + (m_encoded ? QStringLiteral(".aac") : QStringLiteral(".wav"));
     if (const QString before = goesOn ? readableAudioFile(folder, stem) : QString(); !before.isEmpty()) {
         m_name = QFileInfo(before).fileName();
         m_encoded = before.endsWith(QLatin1String(".aac"));
         m_kept = true;
     }
-    if (m_readable || !m_encoded) {
-        // Unbuffered: the media backend holds 256 KB back from a file it
-        // opens itself, half a minute of a call.
-        m_file = new QFile(writingPath(), this);
-        QIODevice::OpenMode mode = QIODevice::WriteOnly | QIODevice::Unbuffered;
-        const ReadableAudio before = m_kept ? readableAudio(m_file->fileName()) : ReadableAudio{};
-        if (m_kept) {
-            mode = QIODevice::ReadWrite | QIODevice::Unbuffered;
-            m_samples = m_encoded ? 0 : before.samples;
-        } else if (m_readable) {
-            mode |= QIODevice::NewOnly;
-        }
-        // Less what a crash left half written.
-        m_opened = m_file->open(mode) && (!m_kept || m_file->resize(before.bytes)) && m_file->seek(before.bytes);
-        if (!m_opened || (!m_encoded && !writeWavHeader())) {
-            m_error = m_file->errorString();
-            qWarning().noquote() << "history audio could not be written path=" + writingPath() << m_error;
-            return;
-        }
-        m_file->setPermissions(QFile::ReadOwner | QFile::WriteOwner);
+    // Unbuffered: the media backend holds 256 KB back from a file it opens
+    // itself, half a minute of a call.
+    m_file = new AudioOutputFile(QDir(m_folder).filePath(m_name), this);
+    const ReadableAudio before = m_kept ? readableAudio(m_file->fileName()) : ReadableAudio{};
+    m_samples = m_encoded ? 0 : before.samples;
+    const QIODevice::OpenMode mode = m_kept ? QIODevice::ReadWrite : QIODevice::WriteOnly | QIODevice::NewOnly;
+    // Less what a crash left half written.
+    m_opened = m_file->open(mode | QIODevice::Unbuffered) && (!m_kept || m_file->resize(before.bytes))
+        && m_file->seek(before.bytes);
+    if (!m_opened || (!m_encoded && !writeWavHeader())) {
+        m_error = m_file->errorString();
+        qWarning().noquote() << "history audio could not be written path=" + m_file->fileName() << m_error;
+        return;
     }
+    m_file->setPermissions(QFile::ReadOwner | QFile::WriteOwner);
     if (!m_encoded) {
         return;
     }
@@ -136,23 +145,19 @@ HistoryAudioWriter::HistoryAudioWriter(const QString &folder, const QString &ste
     m_recorder = new QMediaRecorder(this);
     m_session->setAudioBufferInput(m_input);
     m_session->setRecorder(m_recorder);
-    QMediaFormat format(m_readable ? QMediaFormat::AAC : QMediaFormat::MPEG4);
+    QMediaFormat format(QMediaFormat::AAC);
     format.setAudioCodec(QMediaFormat::AudioCodec::AAC);
     m_recorder->setMediaFormat(format);
     m_recorder->setAudioBitRate(aacBitRate);
     m_recorder->setAudioChannelCount(m_channels);
     m_recorder->setAudioSampleRate(sampleRate);
-    if (m_file) {
-        m_recorder->setOutputDevice(m_file);
-    } else {
-        m_recorder->setOutputLocation(QUrl::fromLocalFile(writingPath()));
-    }
+    m_recorder->setOutputDevice(m_file);
     // The empty buffer finish() sends ends the recording.
     m_recorder->setAutoStop(true);
     connect(m_input, &QAudioBufferInput::readyToSendAudioBuffer, this, &HistoryAudioWriter::sendPending);
     connect(m_recorder, &QMediaRecorder::recorderStateChanged, this, [this](QMediaRecorder::RecorderState state) {
         if (state == QMediaRecorder::StoppedState && m_finishing) {
-            finishEncoding({});
+            finishEncoding(m_file->failed() ? m_file->errorString() : QString());
         }
     });
     connect(m_recorder, &QMediaRecorder::errorOccurred, this, [this](QMediaRecorder::Error, const QString &message) {
@@ -170,21 +175,36 @@ HistoryAudioWriter::~HistoryAudioWriter()
         m_recorder->stop();
     }
     // The encoder and the file let go of it first: Windows won't delete a
-    // file still open. Whatever wasn't finished goes.
+    // file still open. Whatever wasn't told to finish goes; what was keeps
+    // all that is written, though Speecher quits before the encoder is done.
     delete m_session;
     delete m_recorder;
     delete m_input;
-    if (m_file) {
-        m_file->close();
-    }
-    if (!m_kept && (!m_file || m_opened)) {
-        QFile::remove(writingPath());
+    m_file->close();
+    const bool finishing = m_finishing && !m_discarded && m_samples > 0;
+    if (m_opened && !m_kept && !finishing) {
+        m_file->remove();
     }
 }
 
-QString HistoryAudioWriter::writingPath() const
+bool HistoryAudioWriter::holdsAudio() const
 {
-    return QDir(m_folder).filePath(m_readable ? m_name : m_name + QStringLiteral(".part"));
+    return QFileInfo(*m_file).size() > (m_encoded ? 0 : kWavHeaderBytes);
+}
+
+bool HistoryAudioWriter::opened() const
+{
+    return m_opened;
+}
+
+bool HistoryAudioWriter::failed() const
+{
+    return m_file->failed();
+}
+
+QString HistoryAudioWriter::fileName() const
+{
+    return m_name;
 }
 
 // Leaves the file at its end.
@@ -201,8 +221,8 @@ void HistoryAudioWriter::write(const QByteArray &pcm)
     }
     m_samples += pcm.size() / (bytesPerSample * m_channels);
     if (!m_encoded) {
-        // The header follows a readable file's length, as a player goes by it.
-        if (m_error.isEmpty() && (m_file->write(pcm) != pcm.size() || (m_readable && !writeWavHeader()))) {
+        // The header follows the file's length, as a player goes by it.
+        if (m_error.isEmpty() && (m_file->write(pcm) != pcm.size() || !writeWavHeader())) {
             m_error = m_file->errorString();
         }
         return;
@@ -251,25 +271,21 @@ QString HistoryAudioWriter::finish()
     return m_error.isEmpty() ? m_name : QString();
 }
 
-// Names the file, unless error says why it can't be, then says so once and
-// goes. Nothing heard is no file and no error, but one that went on is there
-// either way.
+// Names the file, unless nothing of it was written, then says so once, with
+// what went wrong, and goes. Nothing heard is no file and no error, but one
+// that went on is there either way.
 void HistoryAudioWriter::finishEncoding(const QString &error)
 {
     if (m_discarded) {
         return;
     }
     m_discarded = true;
-    QString name = m_kept || (m_samples > 0 && error.isEmpty()) ? m_name : QString();
-    QString failure = m_samples > 0 ? error : QString();
-    const QString path = QDir(m_folder).filePath(m_name);
-    if (!name.isEmpty() && !m_readable && !QFile::rename(writingPath(), path)) {
-        failure = QStringLiteral("it couldn't be saved as ") + path;
-        qWarning().noquote() << "history audio could not be named path=" + path;
-        name.clear();
+    // What was written before an error still plays.
+    m_kept = m_kept || (m_samples > 0 && holdsAudio());
+    if (!m_recorder || m_recorder->recorderState() == QMediaRecorder::StoppedState) {
+        m_file->close();
     }
-    m_kept = m_kept || !name.isEmpty();
-    emit finished(name, failure);
+    emit finished(m_kept ? m_name : QString(), m_samples > 0 ? error : QString());
     goWhenStopped();
 }
 

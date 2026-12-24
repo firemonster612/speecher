@@ -106,6 +106,9 @@ public:
     // Runs as planDictation plans a run into no app with overrides. False
     // when a batch is already running or there is nothing to do.
     bool start(const QStringList &paths, const RunOverrides &overrides, const TranscribeOptions &options = {});
+    // Every file is the only copy of what was said: a speech provider that
+    // fails partway makes another hear all of it (SpeechStream's).
+    void startOverOnFailure() { m_stream->startOverOnFailure(); }
     // Transcribes what input hears until finishListening(), as one file with
     // no path that is never saved. Audio heard while the providers prepare waits for them, and a
     // provider that fails before any reached it hands all of it to the next.

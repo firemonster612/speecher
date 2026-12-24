@@ -325,6 +325,7 @@ QVariant QuickInsights::newestInHistory() const
     }
     HistoryQuery newest;
     newest.kinds = {HistoryKind::Dictation, HistoryKind::Edit};
+    newest.withText = true;
     newest.limit = 1;
     const QList<HistoryHit> hits = m_controller->history()->search(newest);
     if (hits.isEmpty()) {

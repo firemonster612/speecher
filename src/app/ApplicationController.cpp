@@ -35,6 +35,7 @@
 #include "core/SettingsStore.h"
 #include "core/settings/SettingsKeys.h"
 #include "dictation/DictationSession.h"
+#include "dictation/SessionRecording.h"
 #include "providers/LocalModelStore.h"
 #include "providers/ProviderRegistry.h"
 #include "recording/CallDetector.h"
@@ -151,8 +152,7 @@ ApplicationController::ApplicationController(bool popupOnly,
                                      m_providers,
                                      this);
     connect(m_session, &DictationSession::pasted, m_screenLearning, &ScreenLearning::observe);
-    // Paste Again delivers through its own adapter, since the session counts
-    // the answers of its own.
+    // On an adapter of its own: the session counts the answers of its one.
     m_pasteAgain = new PasteAgain(*m_settings, targetProvider,
                                   new ShortcutSuspendingDelivery(
                                       m_platform->createTextDelivery(targetProvider, this),
@@ -190,14 +190,13 @@ ApplicationController::ApplicationController(bool popupOnly,
 #else
     m_updates = new AppImageUpdater(m_settings, this);
 #endif
-    // A restart for an update waits out a dictation, a recording and a file
-    // transcription, with the transcripts it made that are only on screen. A
-    // recording still starting does not hold it back: a start that fails
-    // emits no stop to resume the restart on.
+    // A restart for an update waits for whatever it would lose. Not for a
+    // recording still starting: a start that fails emits no stop to resume on.
     m_updates->setRestartBlockerProvider([this] {
         using RestartBlocker = UpdateController::RestartBlocker;
         const DictationState state = m_session->state();
-        if (state != DictationState::Idle && state != DictationState::Error) {
+        if ((state != DictationState::Idle && state != DictationState::Error)
+            || m_session->recording()->isOnlyCopy()) {
             return RestartBlocker::Dictation;
         }
         if (m_recording->isRecording()) {
@@ -210,6 +209,9 @@ ApplicationController::ApplicationController(bool popupOnly,
                                                                              : RestartBlocker::None;
     });
     connect(m_session, &DictationSession::stateChanged, m_updates, &UpdateController::resumePendingRestart);
+    // Queued: a new dictation drops the last one's copy just before it starts.
+    connect(m_session->recording(), &SessionRecording::dropped, m_updates, &UpdateController::resumePendingRestart,
+            Qt::QueuedConnection);
     connect(m_fileTranscription, &FileTranscriptionSession::batchFinished, m_updates,
             &UpdateController::resumePendingRestart);
 
@@ -562,9 +564,8 @@ void ApplicationController::runDeferredStartup()
     const AppSettings settings = m_settings->dictationSnapshot();
     if (!settings.setupCompleted || m_session->state() != DictationState::Idle) return;
 
-    // Astra checks the account and audio model before the mic can open.
-    // Start the shared helper now. The normal preparation job joins an
-    // in-flight warm-up or retries a failed one at dictation time.
+    // Astra checks the account and audio model before the mic can open. The
+    // preparation job joins this warm-up, or retries it at dictation time.
     const QString service = settings.speech.services.main();
     if (service == providerKey(ProviderId::AstraPlan) && m_reachability->reachability() != Reachability::Offline) {
         if (auto *astra = m_providers->speechProvider(service)) {
@@ -906,8 +907,7 @@ void ApplicationController::showSetup()
 
 void ApplicationController::quitApplication()
 {
-    // The bounded pump below dispatches timers and socket notifiers, so an
-    // IPC "quit" arriving inside it re-enters here; once is enough.
+    // An IPC "quit" arriving inside the pump below re-enters; once is enough.
     if (m_quitting) {
         return;
     }
@@ -917,10 +917,10 @@ void ApplicationController::quitApplication()
     // cancelForShutdown() — never stopListening(), whose Refining branch
     // delivers the fallback transcript into whatever window has focus — then
     // pump the event loop briefly: the media controllers resume players over
-    // async D-Bus calls that would otherwise still be queued when the process
-    // exits.
+    // async D-Bus calls that would otherwise still be queued. So is letting go
+    // of a cancelled recording's file.
     dropPendingStart();
-    if (m_session->state() != DictationState::Idle) {
+    if (m_session->state() != DictationState::Idle || m_session->recording()->exists()) {
         m_session->cancelForShutdown();
         QEventLoop resumeWindow;
         QTimer::singleShot(mediaResumeGraceMs, &resumeWindow, &QEventLoop::quit);

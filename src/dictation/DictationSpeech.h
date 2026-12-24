@@ -8,6 +8,7 @@
 
 #include <QObject>
 #include <QPointer>
+#include <QTimer>
 
 #include <optional>
 
@@ -47,6 +48,10 @@ public:
     void start(const AppSettings &settings, TranscriptRefiner *refiner,
                std::optional<SpeechCleanup> cleanup = std::nullopt);
     bool cleanedUp() const { return m_attempts->cleanedUp(); }
+    // As start(), for a recording whose microphone is long off: the first
+    // provider that prepares gets all of it, and ended() follows.
+    void transcribe(const AppSettings &settings, const QList<QByteArray> &recording,
+                    std::optional<SpeechCleanup> cleanup);
     // The microphone has started for the first attempt; nothing is owed to
     // the provider.
     void listen();
@@ -142,8 +147,11 @@ private:
     // Opens the next attempt, after a pause, a rollover or a reconnect, and
     // sends it the audio held for it.
     void resumeAttempt();
-    // Sends the open attempt the audio that waited for one, in order.
+    // Sends the open attempt the audio that waited for one, in order: at
+    // once, or, past the connect budget's worth on a live stream, a chunk at
+    // a time.
     void sendHeldAudio();
+    void catchUp();
     void endedWhileStopping();
     // The speech ends on what the attempts heard: audio still held gets an
     // attempt of its own first, then ended().
@@ -160,6 +168,8 @@ private:
     // The refiner whose sign-in renews while starting; the registry owns it.
     QPointer<TranscriptRefiner> m_refiner;
     BetweenAttempts m_between;
+    // Runs while a live stream gets held audio a chunk at a time.
+    QTimer m_catchUp;
     // The failure that sent the speech on to the next provider, which ends
     // it if none takes over.
     SpeechFailure m_switchFailure;

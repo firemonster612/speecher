@@ -22,6 +22,8 @@ struct BetweenAttempts {
     bool heldPastTheBudget = false;
     // The current attempt was told its input ended: no audio may follow.
     bool inputEnded = false;
+    // It is to be told so once it has all that is held.
+    bool endOwed = false;
 
     // No open attempt can take audio now, or older audio still waits for
     // one: it is held, so the provider hears it all in order.

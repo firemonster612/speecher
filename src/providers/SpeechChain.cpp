@@ -48,9 +48,14 @@ QString SpeechChain::currentId() const
     return m_providerIds.value(m_index);
 }
 
+bool SpeechChain::nextRemains() const
+{
+    return m_index + 1 < m_providerIds.size();
+}
+
 bool SpeechChain::fallbackRemains(ProviderFailureKind kind) const
 {
-    return permitsProviderFallback(kind) && m_index + 1 < m_providerIds.size();
+    return permitsProviderFallback(kind) && nextRemains();
 }
 
 void SpeechChain::setOptions(const Options &options)

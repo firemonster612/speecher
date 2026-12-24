@@ -136,10 +136,14 @@ Item {
     readonly property real followUpDim: 0.5
     // The receipt's mark: what happened to the text, when it is not plainly
     // delivered.
-    readonly property string receiptMark: noticePhase === "error" ? "error"
+    readonly property string receiptMark: noticePhase === "error" ? noticeSaved ? "saved" : "error"
         : ["copied", "fallback", "cancelled"].includes(source.receipt.outcome) ? source.receipt.outcome : "delivered"
     readonly property var notice: noticePhase === "error" ? source.error : source.receipt
-    readonly property bool noticeFix: (notice.page || "").length > 0
+    // A saved dictation's Try again and a cancel's Undo, or the settings page
+    // that fixes it.
+    readonly property string noticeAction: notice.action || ""
+    readonly property bool noticeFix: (notice.page || "").length > 0 || noticeAction.length > 0
+    readonly property bool noticeSaved: noticePhase === "error" && notice.saved === true
 
     readonly property var t: ({
         transcribing: "Transcribing…",
@@ -152,6 +156,9 @@ Item {
         changesOnly: "Show changes only",
         renewing: "Renewing sign-in…",
         dismiss: "Dismiss",
+        tryAgain: "Try again",
+        later: "Later",
+        undo: "Undo",
         open: pageId => "Open " + Schema.page(pageId).title
     })
 
@@ -598,15 +605,15 @@ Item {
                         Button {
                             id: receiptAction
                             visible: popup.noticeFix
-                            text: visible ? popup.t.open(popup.notice.page) : ""
+                            text: !visible ? "" : popup.noticeAction ? popup.t[popup.noticeAction] : popup.t.open(popup.notice.page)
                             size: "small"
-                            variant: "primary"
+                            variant: popup.noticeAction === "undo" ? "secondary" : "primary"
                             onClicked: popup.source.errorActionRequested()
                         }
                         Button {
                             id: receiptDismiss
                             visible: popup.noticePhase === "error"
-                            text: popup.t.dismiss
+                            text: popup.noticeSaved ? popup.t.later : popup.t.dismiss
                             size: "small"
                             onClicked: popup.source.cancelRequested()
                         }
@@ -624,8 +631,8 @@ Item {
                     width: (parent.width - x - popup.barHeight / 2) * remaining
                     height: 2
                     radius: height / 2
-                    color: Theme.soft(Theme.negative, 0.55)
-                    opacity: popup.phase === "error" ? 1 : 0
+                    color: popup.noticeSaved ? Theme.textTertiary : Theme.soft(Theme.negative, 0.55)
+                    opacity: popup.phase === "error" && popup.source.error.dismissMs > 0 ? 1 : 0
                     visible: opacity > 0
                     Behavior on opacity { Ease { duration: Theme.slow } }
                     // Core's real dismiss time, so not a Theme duration.

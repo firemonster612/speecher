@@ -53,6 +53,7 @@ public:
     bool requiresRefresh(const SpeechSettings &settings, const AccountSettings &accounts) const override;
     bool streamsFinalText(const SpeechSettings &settings) const override;
     int utteranceAnswerTimeoutMs() const override;
+    bool takesRecordingAtOnce() const override { return true; }
     void startAttempt(quint64 attemptId, const SpeechSettings &settings, const SpeechAttemptOptions &options) override;
     void sendAudio(quint64 attemptId, const QByteArray &pcm) override;
     void finishInput(quint64 attemptId) override;

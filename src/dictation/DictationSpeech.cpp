@@ -1,6 +1,7 @@
 #include "dictation/DictationSpeech.h"
 
 #include "core/settings/SpokenLanguages.h"
+#include "providers/SpeechAudio.h"
 
 #include <QDebug>
 
@@ -17,6 +18,9 @@ DictationSpeech::DictationSpeech(ProviderRegistry *providers, TranscriptState *t
     : QObject(parent)
     , m_attempts(new SpeechAttempts(providers, SpeechAttempts::Transcribers::Shared, transcript, this))
 {
+    m_catchUp.setInterval(kSpeechCatchUpIntervalMs);
+    m_catchUp.setTimerType(Qt::PreciseTimer);
+    connect(&m_catchUp, &QTimer::timeout, this, &DictationSpeech::catchUp);
     // A late word never repaints the preview once refinement has it.
     m_attempts->setAcceptsText([this] { return m_phase != Phase::Idle; });
     connect(m_attempts, &SpeechAttempts::completed, this, &DictationSpeech::handleCompleted);
@@ -69,6 +73,17 @@ void DictationSpeech::start(const AppSettings &settings, TranscriptRefiner *refi
     m_refiner = cleanup && usesAstraSpeech(speech, speech.main()) ? nullptr : refiner;
     m_attempts->setCleanup(std::move(cleanup));
     m_attempts->chain()->prepare(settings, refinerToRenew());
+}
+
+void DictationSpeech::transcribe(const AppSettings &settings, const QList<QByteArray> &recording,
+                                 std::optional<SpeechCleanup> cleanup)
+{
+    m_phase = Phase::Stopping;
+    m_microphoneStopped = true;
+    for (const QByteArray &pcm : recording) {
+        m_between.hold(pcm);
+    }
+    start(settings, nullptr, std::move(cleanup));
 }
 
 // While starting, the refiner's sign-in renews alongside the speech
@@ -393,6 +408,7 @@ void DictationSpeech::resumeAttempt()
     const QString providerId = m_attempts->chain()->currentId();
     emit ran(providerId);
     m_between.inputEnded = false;
+    m_between.endOwed = false;
     m_attempts->startAttempt(chainSpeechSettings(m_settings->speech, providerId), {});
     sendHeldAudio();
 }
@@ -403,8 +419,31 @@ void DictationSpeech::resumeAttempt()
 // that just opened.
 void DictationSpeech::sendHeldAudio()
 {
-    while (!m_between.awaitingProvider && !m_between.inputEnded && m_between.hasHeldAudio()) {
+    const auto waiting = [this] {
+        return !m_between.awaitingProvider && !m_between.inputEnded && m_between.hasHeldAudio();
+    };
+    if (waiting() && m_between.heldBytes() > kMaxPendingAudioBytes
+        && !m_attempts->transcriber()->takesRecordingAtOnce()) {
+        m_catchUp.start();
+    }
+    while (waiting() && !m_catchUp.isActive()) {
         m_attempts->sendAudio(m_between.takeOldestHeld());
+    }
+}
+
+void DictationSpeech::catchUp()
+{
+    for (qsizetype sent = 0; sent < kSpeechChunkBytes; ) {
+        if (m_between.awaitingProvider || m_between.inputEnded || !m_between.hasHeldAudio()) {
+            m_catchUp.stop();
+            break;
+        }
+        const QByteArray pcm = m_between.takeOldestHeld();
+        sent += pcm.size();
+        m_attempts->sendAudio(pcm);
+    }
+    if (!m_catchUp.isActive() && m_between.endOwed) {
+        endInput();
     }
 }
 
@@ -416,6 +455,11 @@ void DictationSpeech::endInput()
     if (m_between.awaitingProvider || m_between.inputEnded) {
         return;
     }
+    if (m_catchUp.isActive()) {
+        m_between.endOwed = true;
+        return;
+    }
+    m_between.endOwed = false;
     m_between.inputEnded = true;
     m_attempts->finishInput();
 }
@@ -546,6 +590,7 @@ void DictationSpeech::handleFailure(const SpeechFailure &failure)
         switchProvider(failure);
         return;
     }
+    m_between.dropHeld();
     m_phase = Phase::Idle;
     emit failed(failure);
 }

@@ -49,6 +49,10 @@ public:
     // The most audio kept for a stream that cannot take it; past it the
     // oldest goes, with audioLost(). No limit unless set.
     void setMostKeptBytes(qsizetype bytes);
+    // Keeps all the input, and gives it to a provider from its start again
+    // after any failure: the same one for a stream that dropped, else the
+    // next. For the only copy of something, whatever sending it twice costs.
+    void startOverOnFailure();
 
     // Ready for a new input: no audio, utterance marks, text or providers'
     // issues.
@@ -137,6 +141,7 @@ private:
     SpeechAttemptOptions m_options;
     Recovery m_recovery;
     std::function<void()> m_rollover;
+    bool m_startsOver = false;
     qsizetype m_mostKeptBytes = 0;
     AppSettings m_settings;
     QTimer m_sendTimer;

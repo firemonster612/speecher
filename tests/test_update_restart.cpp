@@ -6,6 +6,7 @@
 #include "app/ApplicationController.h"
 #include "app/IpcCommandHandler.h"
 #include "core/SettingsStore.h"
+#include "dictation/DictationSession.h"
 #include "frontend/quick/host/QuickTranscription.h"
 #include "transcribe/FileTranscriptionSession.h"
 #include "transcribe/TranscribeQueue.h"
@@ -87,6 +88,47 @@ private slots:
         QVERIFY(stopRepliedFirst);
         QTRY_VERIFY(stopClient.canReadLine());
         QVERIFY(QJsonDocument::fromJson(stopClient.readLine()).object().value(QStringLiteral("ok")).toBool());
+    }
+
+    // While a cancelled dictation can still be undone, only this process has
+    // it: a restart waits for the offer to pass, also through the next start.
+    void anUpdateRestartWaitsForAnUndo()
+    {
+        const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
+        platform->audioInputs = [](QObject *parent) { return new test::FakeAudioInput(parent); };
+        ApplicationController controller(true, platform);
+        auto *updater = restartWatchableUpdater(controller);
+        if (!updater) {
+            QSKIP("Only the AppImage updater's restart can be watched without quitting");
+        }
+        controller.settings()->edit([](AppSettings &draft) {
+            draft.setupCompleted = true;
+            draft.speech.services.order = {QStringLiteral("claude")};
+            return true;
+        });
+        controller.providerRegistry()->registerSpeechProvider(
+            {QStringLiteral("claude"), QStringLiteral("Claude")},
+            [](QObject *parent) { return new test::FakeSpeechTranscriber(parent); });
+        DictationSession *session = controller.session();
+        session->startListening();
+        QTRY_COMPARE(session->state(), DictationState::Listening);
+        auto *audio = static_cast<test::FakeAudioInput *>(controller.findChild<AudioInput *>());
+        emit audio->levelChanged(0.5f);
+        audio->pushAudio(QByteArray(32000, '\1'));
+
+        ManifestUpdaterTestAccess::setState(*updater, UpdateController::State::ReadyToRestart);
+        QSignalSpy restartAttempts(updater, &UpdateController::openReleasePageRequested);
+        updater->installAndRestart();
+        session->cancel();
+        QCOMPARE(updater->state(), UpdateController::State::RestartPending);
+        session->startListening();
+        QTRY_COMPARE(session->state(), DictationState::Listening);
+        QVERIFY(restartAttempts.isEmpty());
+        emit audio->levelChanged(0.5f);
+        audio->pushAudio(QByteArray(32000, '\1'));
+        session->cancel();
+        QVERIFY(restartAttempts.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(restartAttempts.count(), 1, 10000);
     }
 
     // An update restart asked for while files are transcribed waits for the

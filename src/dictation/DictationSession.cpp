@@ -7,6 +7,7 @@
 #include "core/settings/SpokenLanguages.h"
 #include "dictation/DictationRefinement.h"
 #include "dictation/SessionDelivery.h"
+#include "dictation/SessionRecording.h"
 #include "dictation/SessionSound.h"
 #include "dictation/SessionTarget.h"
 #include "dictation/TranscriptPipeline.h"
@@ -44,7 +45,8 @@ DictationSession::DictationSession(SettingsStore *settings,
     , m_refinement(new DictationRefinement(providers, this))
     , m_sound(new SessionSound(audio, mediaController, this))
     , m_targets(new SessionTarget(targetProvider, this))
-    , m_delivery(new SessionDelivery(settings, delivery, this))
+    , m_recording(new SessionRecording(this))
+    , m_delivery(new SessionDelivery(settings, delivery, m_recording, this))
 {
     Q_ASSERT_X(m_settings, "DictationSession", "a session reads and records through the settings store");
     m_ui = m_settings->dictationSnapshot().ui;
@@ -54,6 +56,8 @@ DictationSession::DictationSession(SettingsStore *settings,
     m_receiptTimer.setSingleShot(true);
     m_receiptTimer.setTimerType(Qt::PreciseTimer);
     connect(&m_receiptTimer, &QTimer::timeout, this, [this] {
+        // A cancel nobody undid stands.
+        m_recording->drop();
         emit popupHideRequested();
         if (m_state == DictationState::Delivering) {
             setState(DictationState::Idle);
@@ -129,6 +133,8 @@ DictationSession::DictationSession(SettingsStore *settings,
     connect(m_transcript, &TranscriptState::changed, this, [this](const QString &text) {
         m_transcriptIncludesCleanedSpeech =
             !text.isEmpty() && (m_transcriptIncludesCleanedSpeech || m_speech->cleanedUp());
+        // A quiet microphone's level may never have said so.
+        m_heardSpeech = m_heardSpeech || !text.isEmpty();
         const int words = m_ui.previewWords;
         emit previewDisplayChanged(m_ui.transcriptionPreviewEnabled ? WordPreview::lastWords(text, words) : QString());
         qInfo() << "transcript changed length=" << text.size() << "previewWords=" << words;
@@ -147,8 +153,11 @@ DictationSession::DictationSession(SettingsStore *settings,
         if (!m_sessionSettings || !acceptsAudio) {
             return;
         }
+        // On its way to disk before any service has it.
+        if (!m_review.followingUp()) {
+            m_recording->hear(pcm);
+        }
         m_speech->hear(pcm);
-        m_delivery->hear(pcm);
     });
     connect(m_sound, &SessionSound::microphoneOpenChanged, this, &DictationSession::updateMicrophoneHeld);
     connect(m_sound, &SessionSound::microphoneStarted, this, &DictationSession::microphoneStarted);
@@ -176,7 +185,7 @@ bool DictationSession::canMuffleAudio() const
 
 void DictationSession::setHistoryAudioFolder(const QString &folder)
 {
-    m_delivery->setHistoryAudioFolder(folder);
+    m_recording->setFolder(folder);
 }
 
 DictationSession::~DictationSession()
@@ -252,6 +261,12 @@ void DictationSession::startListeningWith(const RunOverrides &overrides)
         startFollowUp();
         return;
     }
+    // Nor is an error that still holds the only copy of what was said talked
+    // over: the start tries that again.
+    if (m_state == DictationState::Error && m_recording->isOnlyCopy()) {
+        transcribeAgain();
+        return;
+    }
     const bool followUp = m_state == DictationState::Reviewing && m_review.followingUp();
     // A delivery that has answered only shows its receipt, which gives way to
     // the next dictation; one still on its way holds the shortcut. The start
@@ -262,6 +277,9 @@ void DictationSession::startListeningWith(const RunOverrides &overrides)
         return;
     }
     m_receiptTimer.stop();
+    if (!followUp) {
+        m_recording->drop();
+    }
 
     // A follow-up keeps the settings the edit was made with, and its plan.
     const AppSettings settings = followUp ? m_review.revision().settings : m_settings->dictationSnapshot();
@@ -312,14 +330,11 @@ void DictationSession::continueStartup(const Target &target)
     // runs as the edit it follows did.
     if (m_review.followingUp()) {
         m_plan = m_review.revision().plan;
+        m_target.category = m_plan.app.category;
     } else {
-        m_plan = planDictation(*m_sessionSettings, m_target, m_overrides, m_providers->offersSpeech());
-        LocalSpeechSettings &local = m_plan.settings.speech.local;
-        local.runsOn = local.dictationRunsOn.value_or(local.runsOn);
-        m_sessionSettings = m_plan.settings;
+        planSession();
+        m_recording->begin(m_plan, m_target);
     }
-    m_target.category = m_plan.app.category;
-    m_delivery->keepAudio(m_plan, m_target);
     // Lengths only: the text itself stays out of the log.
     qInfo().noquote() << (m_review.followingUp() ? "target kept for follow-up app=" : "target captured app=")
                              + m_target.applicationId
@@ -341,6 +356,16 @@ void DictationSession::continueStartup(const Target &target)
     // first provider that prepares takes the next attempt.
     const bool refines = !serviceChain(settings.refinement).isEmpty();
     m_speech->start(settings, refines ? m_refinement->refiner() : nullptr, std::move(cleanup));
+}
+
+// What the session runs with, for its Target.
+void DictationSession::planSession()
+{
+    m_plan = planDictation(*m_sessionSettings, m_target, m_overrides, m_providers->offersSpeech());
+    LocalSpeechSettings &local = m_plan.settings.speech.local;
+    local.runsOn = local.dictationRunsOn.value_or(local.runsOn);
+    m_sessionSettings = m_plan.settings;
+    m_target.category = m_plan.app.category;
 }
 
 // The chains as the plan leads them. A fallback that is missing or can't
@@ -370,12 +395,17 @@ bool DictationSession::selectProviders()
 // heard is refined as when the only provider fails.
 void DictationSession::speechChainExhausted(const SpeechFailure &switchFailure)
 {
-    if (m_state != DictationState::Starting) {
-        endSpeechAfterFailure(switchFailure);
-        return;
-    }
     const QList<ProviderAttemptIssue> &issues = m_receipt.providers().issues;
     const ProviderAttemptIssue only = issues.value(0);
+    if (m_state != DictationState::Starting) {
+        SpeechFailure failure = switchFailure;
+        // A recording transcribed again may find its first service unable.
+        if (failure.message.isEmpty()) {
+            failure.message = only.message;
+        }
+        endSpeechAfterFailure(failure);
+        return;
+    }
     // Without internet, no setting would help.
     const bool fixable = m_speech->triedFallbacks(issues) || !only.offline;
     failStartup(m_speech->failureText(only.message, issues), fixable ? modelsPageFix() : PopupErrorAction{});
@@ -430,15 +460,17 @@ void DictationSession::stopListening()
         return;
     }
     if (m_state == DictationState::Error) {
-        emit popupHideRequested();
-        setState(DictationState::Idle);
+        // As a push-to-talk key does, let go after it tried again.
+        if (!m_recording->isOnlyCopy()) {
+            dismissError();
+        }
         return;
     }
     if (m_state == DictationState::Refining) {
         // First: cancelling can make a refiner emit at once.
         m_refinement->cancel();
         if (m_target.hasSelection()) {
-            endSilently();
+            cancel();
         } else {
             m_receipt.setUsedRawTranscript(true);
             deliverFinal(m_refinement->spokenText());
@@ -474,83 +506,6 @@ void DictationSession::stopListening()
     // Stopping still takes the post-roll that arrives while the microphone
     // stops; the speech proceeds once it has stopped.
     m_sound->stopMicrophone();
-}
-
-// The quit path. stopListening() finalizes — its Refining branch delivers the
-// fallback transcript — so quitting must not go through it. No receipt either:
-// the popup goes away with the process.
-void DictationSession::cancelForShutdown()
-{
-    if (m_state == DictationState::Idle) {
-        return;
-    }
-    m_review.end();
-    endSilently();
-}
-
-void DictationSession::cancel()
-{
-    if (m_state == DictationState::Idle || m_state == DictationState::Delivering) {
-        return;
-    }
-    if (m_state == DictationState::Error) {
-        stopListening();
-        return;
-    }
-    if (m_state == DictationState::Reviewing) {
-        // Keep original: the selection was never touched, so there is
-        // nothing to report.
-        qInfo() << "selection edit kept the original";
-        m_review.end();
-        endSilently();
-        return;
-    }
-    if (m_review.followingUp()) {
-        qInfo().noquote() << "follow-up cancelled state=" + stateName();
-        discard();
-        returnToReview();
-        return;
-    }
-    qInfo().noquote() << "cancel requested state=" + stateName();
-    discard();
-    // A handler of Idle may start another session, which the receipt of
-    // this one must not cover.
-    if (const quint64 step = setState(DictationState::Idle); step == m_step) {
-        // The live setting: discard() has already dropped the session snapshot.
-        // Started first, so a session a handler of the message starts stops it.
-        m_receiptTimer.start(m_settings->dictationSnapshot().output.completionStatusDurationMs);
-        emit popupMessageRequested(cancelledOutcomeText(), PopupOutcome::Cancelled);
-    }
-}
-
-// Every completion still to come (the Target, speech, refinement, screenshot,
-// a delivery's answer) goes nowhere, the microphone stops at once and nothing
-// is delivered.
-void DictationSession::discard()
-{
-    m_targets->cancel();
-    m_sound->abortMicrophone();
-    m_speech->cancel();
-    m_refinement->cancel();
-    m_delivery->drop();
-    m_receiptTimer.stop();
-    forgetSession();
-    m_sound->restoreOthers();
-}
-
-void DictationSession::endSilently()
-{
-    discard();
-    emit popupHideRequested();
-    setState(DictationState::Idle);
-}
-
-// Drops what the session ran with: its settings, Target, words and screenshot.
-void DictationSession::forgetSession()
-{
-    m_refinement->forget();
-    m_sessionSettings.reset();
-    m_target = {};
 }
 
 // Media the session paused stays paused: the person is still mid-dictation.
@@ -605,6 +560,9 @@ void DictationSession::microphoneStarted()
         return;
     }
     qInfo() << "audio capture started";
+    if (!m_review.followingUp()) {
+        m_recording->announce();
+    }
     m_speech->listen();
     // Only once the microphone listens: moving other apps' audio can keep the
     // sound server busy for seconds, as moving Bluetooth output does, and a
@@ -654,7 +612,7 @@ void DictationSession::microphoneFailed(const QString &message, bool starting)
                              << "heardSpeech=" << m_heardSpeech << "message=" + message;
         // Speech heard may have no text yet: a provider that answers once the
         // input ends, as an endpoint does, still holds it.
-        if (!m_transcript->isEmpty() || m_heardSpeech) {
+        if (m_heardSpeech) {
             m_lastMessage = message;
             m_receipt.setUsedRawTranscript(true);
             stopListening();
@@ -708,10 +666,6 @@ quint64 DictationSession::setState(DictationState state, const QString &message,
     }
     qInfo().noquote() << "state changed state=" + stateName()
                       << "messagePresent=" + QString::number(!message.isEmpty());
-    // Audio no delivery took goes: a cancel, a failure, an empty result.
-    if (state == DictationState::Idle || state == DictationState::Error) {
-        m_delivery->discardAudio();
-    }
     emit stateChanged(state);
     // A handler that moved the session on has announced its own state.
     if (step != m_step) {
@@ -723,30 +677,6 @@ quint64 DictationSession::setState(DictationState state, const QString &message,
     return step;
 }
 
-void DictationSession::failStartup(const QString &message, const PopupErrorAction &fix)
-{
-    qWarning().noquote() << "speech unavailable message=" + message;
-    const quint64 step = m_step;
-    emit previewDisplayChanged({});
-    if (step == m_step) {
-        failSession(message, fix);
-    }
-}
-
-// Ends the session in Error; a follow-up goes back to its review instead
-// (setState). Paused media plays again.
-void DictationSession::failSession(const QString &message, const PopupErrorAction &fix)
-{
-    m_sound->abortMicrophone();
-    if (m_state != DictationState::Refining) {
-        m_refinement->releaseRefiner();
-    }
-    m_refinement->forget();
-    m_sessionSettings.reset();
-    m_sound->restoreOthers();
-    setState(DictationState::Error, message, fix);
-}
-
 void DictationSession::beginRefinement()
 {
     if (m_state != DictationState::Stopping) {
@@ -755,6 +685,10 @@ void DictationSession::beginRefinement()
     }
     if (m_transcript->isEmpty()) {
         qWarning() << "beginRefinement no transcript captured";
+        // The service heard no words either: it was silence.
+        if (!m_heardSpeech && !m_review.followingUp()) {
+            m_recording->drop();
+        }
         failSession(m_heardSpeech
                         ? QStringLiteral("No transcript was returned. Try again or check the speech connection.")
                         : QStringLiteral("No speech was detected. Check the selected microphone and input level, then try again."));
@@ -914,73 +848,6 @@ void DictationSession::deliverFinal(const QString &text, const QString &note, st
     m_delivery->deliver({text, count, m_listeningMs,
                          m_transcriptIncludesCleanedSpeech ? std::nullopt : std::optional(m_transcript->text()),
                          m_receipt.providers(), m_target, m_plan});
-}
-
-void DictationSession::finishDelivery(const DeliveryResult &result, const SessionDelivery::Words &words,
-                                      const HistoryEntry &entry)
-{
-    forgetSession();
-    if (!result.ok) {
-        qWarning().noquote() << "text delivery failed message=" + result.message;
-        // Words that never arrived are what a person most wants to find again.
-        emit dictationFinished(entry, words.target.secure);
-        setState(DictationState::Error, m_receipt.failureText(result.message));
-        return;
-    }
-    emit transcriptDelivered(words.text);
-    emit dictationFinished(entry, words.target.secure);
-    DictationOutcome outcome =
-        m_receipt.outcome(result, m_speech->providerIds(), m_refinement->providerIds(), m_providers->labels());
-    if (!m_deliveryNote.isEmpty()) {
-        outcome.message += popupMessageSeparator() + m_deliveryNote;
-    }
-    m_lastMessage = outcome.message;
-    emit popupMessageRequested(outcome.message, outcome.outcome, outcome.fix);
-    emit statusChanged(outcome.message);
-    // One that offers a fix stays up long enough to read and use it.
-    const int shownMs = words.plan.settings.output.completionStatusDurationMs;
-    m_receiptTimer.start(outcome.fix.fix == ErrorFix::None ? shownMs
-                                                           : std::max(popupErrorDismissMs(outcome.message), shownMs));
-}
-
-// The failure ends the speech: what was heard is refined, or the session
-// fails when nothing was.
-void DictationSession::endSpeechAfterFailure(const SpeechFailure &failure)
-{
-    qWarning().noquote() << "speech transcriber failed transcriptEmpty=" << m_transcript->isEmpty()
-                         << "message=" + failure.message;
-    const bool hearing = m_state == DictationState::Listening || m_state == DictationState::Paused;
-    if (!m_transcript->isEmpty() && (hearing || m_state == DictationState::Stopping)) {
-        m_receipt.noteWordsMissing(failure);
-        // Refinement may still replace it.
-        m_receipt.setUsedRawTranscript(true);
-        if (hearing) {
-            m_speech->cancel();
-            m_sound->abortMicrophone();
-            const quint64 step = setState(DictationState::Stopping, failure.message);
-            m_sound->restoreOthers();
-            if (step == m_step) {
-                beginRefinement();
-            }
-            return;
-        }
-        // No provider takes a post-roll still arriving, or the one a stop
-        // whose Stopping announcement brought the failure is about to ask
-        // for; the media it would have waited for plays now.
-        if (m_sound->microphoneOpen()) {
-            m_sound->abortMicrophone();
-            m_sound->restoreOthers();
-        }
-        m_lastMessage = failure.message;
-        beginRefinement();
-        return;
-    }
-
-    m_speech->cancel();
-    // With fallbacks, every provider tried says why it could not take over.
-    const QList<ProviderAttemptIssue> &issues = m_receipt.providers().issues;
-    failSession(m_speech->failureText(failure.message, issues),
-                m_speech->triedFallbacks(issues) ? modelsPageFix() : PopupErrorAction{});
 }
 
 } // namespace speecher

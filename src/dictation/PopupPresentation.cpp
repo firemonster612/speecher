@@ -117,6 +117,19 @@ QString cancelledOutcomeText()
     return QStringLiteral("Canceled");
 }
 
+QString asSentence(const QString &problem)
+{
+    return problem.isEmpty() || problem.endsWith(QLatin1Char('.')) ? problem : problem + QLatin1Char('.');
+}
+
+QString savedDictationText(const QString &title, const QString &problem, int audioMs)
+{
+    const int seconds = std::max(1, audioMs / 1000);
+    const QString length = seconds < 60 ? QStringLiteral("%1 s").arg(seconds)
+                                        : QStringLiteral("%1 min %2 s").arg(seconds / 60).arg(seconds % 60);
+    return title + popupMessageSeparator() + asSentence(problem) + QStringLiteral(" Your %1 are safe in History.").arg(length);
+}
+
 int popupErrorDismissMs(const QString &message)
 {
     return std::clamp(int(message.simplified().size()) * kPopupErrorMsPerCharacter,

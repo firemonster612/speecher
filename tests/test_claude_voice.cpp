@@ -9,6 +9,7 @@
 #include "providers/ClaudeSpeechTranscriber.h"
 #include "providers/ClaudeVoiceClient.h"
 #include "providers/ClaudeVoiceProtocol.h"
+#include "providers/SpeechAudio.h"
 
 #include <QScopeGuard>
 #include <QSignalSpy>
@@ -341,6 +342,9 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(partial.count(), 2, 1000);
 
         QSignalSpy clientMessages(socket.get(), &QWebSocket::textMessageReceived);
+        // The silence a microphone held back comes at once as it stops, and
+        // its answer still ends the stream straight away.
+        client.sendAudio(QByteArray(speechBytes(550), '\0'));
         client.stop();
         QTRY_VERIFY_WITH_TIMEOUT(!clientMessages.isEmpty(), 1000);
         QCOMPARE(clientMessages.last().first().toString(),
@@ -350,6 +354,47 @@ private slots:
 
         QTRY_COMPARE_WITH_TIMEOUT(final.count(), 2, 1000);
         QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 1, 1000);
+        QCOMPARE(failed.count(), 0);
+    }
+
+    // A recording goes faster than it was spoken, so sentences the service is
+    // still working on come after the one that answers first.
+    void aRecordingsLastSentencesAreWaitedFor_data()
+    {
+        QTest::addColumn<bool>("closes");
+        QTest::newRow("the service closes the stream") << true;
+        QTest::newRow("the service goes quiet") << false;
+    }
+
+    void aRecordingsLastSentencesAreWaitedFor()
+    {
+        QFETCH(bool, closes);
+        QWebSocketServer server(QStringLiteral("speecher-test"), QWebSocketServer::NonSecureMode);
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        ClaudeVoiceClient client;
+        QSignalSpy connected(&client, &ClaudeVoiceClient::connected);
+        QSignalSpy final(&client, &ClaudeVoiceClient::finalTranscript);
+        QSignalSpy completed(&client, &ClaudeVoiceClient::completed);
+        QSignalSpy failed(&client, &ClaudeVoiceClient::failed);
+        client.start(QUrl(QStringLiteral("ws://127.0.0.1:%1/voice").arg(server.serverPort())),
+                     QStringLiteral("test-token"), {}, QStringLiteral("en"));
+        QTRY_VERIFY_WITH_TIMEOUT(server.hasPendingConnections(), 1000);
+        std::unique_ptr<QWebSocket> socket(server.nextPendingConnection());
+        QTRY_COMPARE_WITH_TIMEOUT(connected.count(), 1, 1000);
+
+        client.sendAudio(QByteArray(speechBytes(10000), '\x11'));
+        client.stop();
+        socket->sendTextMessage(QStringLiteral(R"({"type":"TranscriptEndpoint","data":"first"})"));
+        QTRY_COMPARE_WITH_TIMEOUT(final.count(), 1, 1000);
+        QTest::qWait(300);
+        QCOMPARE(completed.count(), 0);
+        socket->sendTextMessage(QStringLiteral(R"({"type":"TranscriptInterim","data":"sec"})"));
+        socket->sendTextMessage(QStringLiteral(R"({"type":"TranscriptEndpoint","data":"second"})"));
+        if (closes) {
+            socket->close();
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 1, 4000);
+        QCOMPARE(final.count(), 2);
         QCOMPARE(failed.count(), 0);
     }
 

@@ -1,16 +1,18 @@
 ------------------------------ MODULE DictationSession ------------------------------
 (***************************************************************************)
-(* DictationSession's state machine (src/dictation/DictationSession.cpp)   *)
+(* DictationSession's state machine (src/dictation/DictationSession.cpp    *)
+(* and DictationSessionEnding.cpp)                                         *)
 (* and the owners it keeps its parts in: SessionTarget (waiting for the    *)
 (* popup, finding the Target, checking the selection), SessionSound (the   *)
 (* microphone sub-state and the AudioInput under it, the audio muffler and *)
 (* paused media), DictationRefinement, SessionDelivery (the delivery it    *)
-(* hands to TextDelivery) and EditReview with follow-up dictation.         *)
+(* hands to TextDelivery), SessionRecording (the safety copy of what was   *)
+(* said) and EditReview with follow-up dictation.                          *)
 (*                                                                         *)
 (* The session is one record, s. Each C++ method is an operator from       *)
 (* record to record, so a handler reads as the code does: what it calls,   *)
 (* in order. Each step is one entry point: a user command (toggle,         *)
-(* stopListening, togglePause, cancel, cancelForShutdown,                  *)
+(* stopListening, togglePause, cancel, cancelForShutdown, transcribeAgain, *)
 (* replaceSelection) or one callback (popup painted or its fallback timer, *)
 (* target captured, AudioInput, DictationSpeech, RefinementChain, the      *)
 (* delivery's answer, the receipt timer, Replace's selection check).       *)
@@ -27,6 +29,9 @@
 (*    stop() and proceed().                                                *)
 (*  - RefinementChain: begin() and cancel() silence it, and a refiner's    *)
 (*    answer counts only while the session's activeStep is non-zero.       *)
+(*  - The disk takes what SessionRecording writes and History its entry.   *)
+(*    Where one doesn't, the recording is not isSafe(): the popup and an   *)
+(*    update's restart go by that, tests/test_dictation_session_saved.cpp. *)
 (*  - The provider choices (target has a selection, providers selectable,  *)
 (*    refinement skipped, review turned on, outcomes) are free.            *)
 (***************************************************************************)
@@ -59,13 +64,17 @@ VARIABLE s
 \*   targetSel m_target has a selection, which a refinement then edits;
 \*   reviewUp / followingUp EditReview; revision counts its revisions;
 \*   unanswered SessionDelivery::m_unanswered; awaiting its m_awaited is set;
-\*   timer m_receiptTimer is active.
+\*   timer m_receiptTimer is active;
+\*   heard m_heardSpeech;
+\*   rec SessionRecording::exists(), recSel its Target has a selection.
 \* History, read only by the properties:
 \*   run the generation the session started with (startSession);
 \*   reviewRun the run whose edit is under review;
 \*   awaitRun the run whose words the awaited delivery carries;
 \*   cancelled runs a cancel, discard or shutdown threw away;
 \*   emitted runs reported delivered (transcriptDelivered);
+\*   recRun the run recorded;
+\*   kept runs History has, their recording saved or their words;
 \*   badDeref an empty m_sessionSettings was dereferenced.
 
 Init ==
@@ -77,7 +86,8 @@ Init ==
          revision |-> 0, unanswered |-> 0, awaiting |-> FALSE, timer |-> FALSE,
          popups |-> {}, captures |-> {}, replaces |-> {},
          run |-> 0, reviewRun |-> 0, awaitRun |-> 0, cancelled |-> {},
-         emitted |-> {}, badDeref |-> FALSE]
+         emitted |-> {}, badDeref |-> FALSE,
+         heard |-> FALSE, rec |-> FALSE, recSel |-> FALSE, recRun |-> 0, kept |-> {}]
 
 Gens == 0..MaxGen + 1
 
@@ -92,7 +102,8 @@ TypeOK ==
     /\ s.captures \subseteq Gens
     /\ s.replaces \subseteq [n : {1, 2}, fresh : BOOLEAN]
     /\ s.unanswered \in 0..3
-    /\ s.cancelled \subseteq Gens /\ s.emitted \subseteq Gens
+    /\ s.cancelled \subseteq Gens /\ s.emitted \subseteq Gens /\ s.kept \subseteq Gens
+    /\ s.heard \in BOOLEAN /\ s.rec \in BOOLEAN /\ s.recRun \in Gens
 
 -----------------------------------------------------------------------------
 (* Small pieces                                                            *)
@@ -146,7 +157,12 @@ Discard(t) ==
                 EXCEPT !.chain = "Idle", !.awaiting = FALSE, !.timer = FALSE])
     IN RestoreOtherAudio(d)
 
-EndSilently(t) == SetState(Discard(t), "Idle")
+\* SessionRecording. Dropping one that was saved only lets go of it.
+Saved(t) == t.rec /\ t.recRun \in t.kept
+SaveRecording(t) == [t EXCEPT !.kept = IF t.rec THEN t.kept \cup {t.recRun} ELSE t.kept]
+DropRecording(t) == [t EXCEPT !.rec = FALSE]
+
+EndSilently(t) == SetState(DropRecording(Discard(t)), "Idle")
 
 \* The activeStep given to DictationRefinement::run: a refiner's answer counts
 \* only while this is true.
@@ -158,7 +174,12 @@ ActiveStep(t) == t.state = "Refining"
 FailSession(t) ==
     LET a == AbortMicrophone(t)
         b == IF a.state # "Refining" THEN ReleaseRefiner(a) ELSE a
-    IN SetState(RestoreOtherAudio([b EXCEPT !.settings = FALSE]), "Error")
+        c == RestoreOtherAudio([b EXCEPT !.settings = FALSE])
+    IN SetState(IF c.followingUp THEN c
+                \* No audio comes before Listening, and what came may be speech
+                \* too quiet for its level to say so.
+                ELSE IF c.heard \/ c.state # "Starting" THEN SaveRecording(c)
+                ELSE DropRecording(c), "Error")
 
 FailSelectionEdit(t) ==
     FailSession([t EXCEPT !.targetSel = FALSE])
@@ -204,7 +225,8 @@ EnterRefining(t) ==
 \* skip: refinement is off, speech already cleaned up, or bindings alone do.
 BeginRefinement(t, skip) ==
     IF t.state # "Stopping" THEN t
-    ELSE IF ~t.words \/ ~t.settings THEN FailSession(t)
+    ELSE IF ~t.words \/ ~t.settings
+    THEN FailSession(IF t.heard \/ t.followingUp THEN t ELSE DropRecording(t))
     ELSE IF skip
     THEN IF t.targetSel THEN FailSelectionEdit(ReleaseRefiner(t))
          ELSE DeliverFinal(ReleaseRefiner(t), t.run)
@@ -245,15 +267,22 @@ CancelFollowUp(t) ==
     LET d == Discard([t EXCEPT !.cancelled = t.cancelled \cup {t.run}])
     IN ReturnToReview(d)
 
+\* The popup says it was cancelled until the receipt timer, and what was said
+\* can be had back until then.
+CancelDictation(t) ==
+    LET d == Discard([t EXCEPT !.cancelled = t.cancelled \cup {t.run}])
+        canUndo == t.heard /\ t.rec /\ ~Saved(t)
+    IN [SetState(IF canUndo THEN d ELSE DropRecording(d), "Idle") EXCEPT !.timer = TRUE]
+
 StopListening(t) ==
     IF t.followingUp /\ t.state \in {"Starting", "Refining"}
     THEN CancelFollowUp(t)
     ELSE IF t.state = "Error"
-    THEN SetState(t, "Idle")
+    THEN SetState(DropRecording(t), "Idle")
     ELSE IF t.state = "Refining"
     THEN LET a == [t EXCEPT !.chain = "Idle"]
          IN IF a.targetSel
-            THEN EndSilently([a EXCEPT !.cancelled = t.cancelled \cup {t.run}])
+            THEN CancelDictation(a)
             ELSE DeliverFinal(a, a.run)
     ELSE IF t.state = "Paused"
     THEN SpeechProceed(RestoreOtherAudio(SetState(SpeechStop(t), "Stopping")))
@@ -268,18 +297,17 @@ Cancel(t) ==
     ELSE IF t.state = "Error" THEN StopListening(t)
     ELSE IF t.state = "Reviewing"
     THEN EndSilently([t EXCEPT !.reviewUp = FALSE, !.followingUp = FALSE,
-                               !.cancelled = t.cancelled \cup {t.run, t.reviewRun}])
+                               !.cancelled = t.cancelled \cup {t.run, t.reviewRun, t.recRun}])
     ELSE IF t.followingUp
     THEN CancelFollowUp(t)
-    \* The popup says it was cancelled until the receipt timer.
-    ELSE [EndSilently([t EXCEPT !.cancelled = t.cancelled \cup {t.run}]) EXCEPT !.timer = TRUE]
+    ELSE CancelDictation(t)
 
 CancelForShutdown(t) ==
-    IF t.state = "Idle" THEN t
-    ELSE EndSilently(
-            [t EXCEPT !.reviewUp = FALSE, !.followingUp = FALSE,
+    IF t.state = "Idle" THEN DropRecording(t)
+    ELSE LET k == IF t.heard /\ ~t.reviewUp THEN SaveRecording(t) ELSE t IN EndSilently(
+            [k EXCEPT !.reviewUp = FALSE, !.followingUp = FALSE,
                       !.cancelled = t.cancelled \cup {t.run}
-                                    \cup (IF t.reviewUp THEN {t.reviewRun} ELSE {})
+                                    \cup (IF t.reviewUp THEN {t.reviewRun, t.recRun} ELSE {})
                                     \cup (IF t.state = "Delivering" THEN {t.awaitRun} ELSE {})])
 
 -----------------------------------------------------------------------------
@@ -300,13 +328,13 @@ SpeechChainExhausted(t, skip) ==
     IF t.state # "Starting" THEN EndSpeechAfterFailure(t, skip)
     ELSE FailSession(t)
 
-MicrophoneFailed(t, heard) ==
+MicrophoneFailed(t) ==
     LET was == t.mic
         a == [t EXCEPT !.mic = "Off"]
     IN IF was = "Off" THEN t
        ELSE IF a.state = "Starting" THEN FailSession(SpeechCancel(a))
        ELSE IF was = "Starting" THEN StopListening(a)
-       ELSE IF a.words \/ heard THEN StopListening(a)
+       ELSE IF a.heard THEN StopListening(a)
        ELSE FailSession(SpeechCancel(a))
 
 -----------------------------------------------------------------------------
@@ -319,6 +347,11 @@ ContinueStartup(t, sel, providersOk) ==
     LET a == [t EXCEPT !.targetSel = sel, !.badDeref = t.badDeref \/ ~t.settings]
     IN IF ~providersOk THEN FailSession(a)
        ELSE [a EXCEPT !.mediaPaused = TRUE, !.speech = "Preparing"]
+
+\* SessionRecording::begin, once the Target is known; a password field gets no
+\* recording.
+BeginRecording(t, sel, secure) ==
+    [t EXCEPT !.rec = ~secure, !.recSel = sel, !.recRun = t.run]
 
 \* SessionTarget::look.
 Look(t, providersOk) ==
@@ -340,7 +373,8 @@ StartSessionBody(t) ==
        ELSE LET g == t.gen + 1
                 a == [t EXCEPT !.timer = FALSE, !.gen = g, !.speech = "Idle",
                                !.settings = TRUE, !.targetSel = FALSE, !.chain = "Idle",
-                               !.words = FALSE, !.run = g]
+                               !.words = FALSE, !.run = g, !.heard = FALSE,
+                               !.rec = t.rec /\ followUp]
                 b == SetState(a, "Starting")
             IN [b EXCEPT !.popups = b.popups \cup {g}, !.popupWait = TRUE]
 
@@ -373,15 +407,29 @@ ReplaceSelection(t) ==
     IF t.state # "Reviewing" \/ ~t.settings THEN t
     ELSE ReplaceWithRevision(t)
 
-FinishDelivery(t, ok) ==
+\* The recording goes through the speech providers again, its microphone long
+\* off, as a session that has just stopped.
+TranscribeAgain(t, providersOk) ==
+    IF ~(t.state = "Error" \/ (t.state = "Idle" /\ t.timer)) \/ ~t.rec THEN t
+    ELSE LET a == [t EXCEPT !.timer = FALSE, !.settings = TRUE, !.targetSel = t.recSel,
+                            !.words = FALSE, !.chain = "Idle", !.run = t.recRun,
+                            !.cancelled = t.cancelled \ {t.recRun}]
+             b == SetState(a, "Stopping")
+         IN IF providersOk THEN [b EXCEPT !.speech = "Finishing"] ELSE FailSession(b)
+
+\* keepsText: History has the words of a delivery that failed; otherwise the
+\* recording is saved.
+FinishDelivery(t, ok, keepsText) ==
     IF t.unanswered > 1
     THEN [t EXCEPT !.unanswered = t.unanswered - 1]
     ELSE LET a == [t EXCEPT !.unanswered = 0, !.awaiting = FALSE]
          IN IF ~t.awaiting
             THEN a
             ELSE LET b == ForgetSession(a)
-                 IN IF ok THEN [b EXCEPT !.emitted = b.emitted \cup {t.awaitRun}, !.timer = TRUE]
-                    ELSE SetState(b, "Error")
+                 IN IF ok THEN [b EXCEPT !.emitted = b.emitted \cup {t.awaitRun}, !.timer = TRUE,
+                                         !.rec = FALSE, !.kept = b.kept \ {b.recRun}]
+                    ELSE LET k == SaveRecording(b)
+                         IN SetState(IF keepsText THEN DropRecording(k) ELSE k, "Error")
 
 -----------------------------------------------------------------------------
 (* Steps                                                                   *)
@@ -392,6 +440,7 @@ UserStep ==
     \/ s' = TogglePause(s)
     \/ s' = Cancel(s)
     \/ s' = CancelForShutdown(s)
+    \/ \E providersOk \in BOOLEAN : s' = TranscribeAgain(s, providersOk)
     \/ /\ Cardinality(s.replaces) < 2
        /\ s' = ReplaceSelection(s)
 
@@ -404,9 +453,9 @@ PopupWaitEnds ==
     /\ \E providersOk \in BOOLEAN : s' = Look(s, providersOk)
 
 CaptureAnswers(g) ==
-    \E sel, providersOk \in BOOLEAN :
+    \E sel, secure, providersOk \in BOOLEAN :
         LET a == [s EXCEPT !.captures = s.captures \ {g}]
-        IN s' = IF g = a.gen THEN ContinueStartup(a, sel, providersOk) ELSE a
+        IN s' = IF g = a.gen THEN ContinueStartup(BeginRecording(a, sel, secure), sel, providersOk) ELSE a
 
 ReplaceAnswers(x) ==
     LET a == [s EXCEPT !.replaces = s.replaces \ {x}]
@@ -419,7 +468,7 @@ SpeechStep ==
               \/ s' = SpeechChainExhausted([s EXCEPT !.speech = "Idle"], skip)
         \/ /\ s.speech \in {"MicStarting", "Listening", "Paused", "Stopping", "Finishing"}
            /\ \/ /\ ~s.words
-                 /\ s' = [s EXCEPT !.words = TRUE]
+                 /\ s' = [s EXCEPT !.words = TRUE, !.heard = TRUE]
               \/ s' = EndSpeechAfterFailure([s EXCEPT !.speech = "Idle"], skip)
         \/ /\ s.speech = "Finishing"
            /\ LET a == [s EXCEPT !.speech = "Idle"] IN s' = BeginRefinement(a, skip)
@@ -428,9 +477,11 @@ AudioStep ==
     \/ /\ s.dev = "starting"
        /\ s' = MicrophoneStarted([s EXCEPT !.dev = "on"])
     \/ /\ s.dev \in {"starting", "on"}
-       /\ \E heard \in BOOLEAN : s' = MicrophoneFailed([s EXCEPT !.dev = "off"], heard)
+       /\ s' = MicrophoneFailed([s EXCEPT !.dev = "off"])
     \/ /\ s.dev = "stopping"
        /\ s' = MicrophoneStopped([s EXCEPT !.dev = "off"])
+    \/ /\ s.dev = "on" /\ s.state = "Listening"
+       /\ s' = [s EXCEPT !.heard = TRUE]
 
 ChainCompletes ==
     /\ s.chain = "Refining"
@@ -452,9 +503,9 @@ ChainStep ==
 
 DeliveryStep ==
     \/ /\ s.unanswered > 0
-       /\ \E ok \in BOOLEAN : s' = FinishDelivery(s, ok)
+       /\ \E ok, keepsText \in BOOLEAN : s' = FinishDelivery(s, ok, keepsText)
     \/ /\ s.timer
-       /\ LET a == [s EXCEPT !.timer = FALSE]
+       /\ LET a == DropRecording([s EXCEPT !.timer = FALSE])
           IN s' = IF a.state = "Delivering" THEN SetState(a, "Idle") ELSE a
 
 Next ==
@@ -508,6 +559,18 @@ AwaitsOnlyWhileDelivering ==
 
 \* No path reads m_sessionSettings after it was reset.
 SettingsPresentWhenRead == ~s.badDeref
+
+\* The popup offers to try again only what History has too.
+ErrorIsSaved == s.state = "Error" /\ s.rec => Saved(s)
+
+\* What was said is let go of only once its words are out, History has it, or
+\* the person cancelled it and let that stand. Quitting is no cancel, but of an
+\* edit under review, which has its words.
+SaidIsNeverLost ==
+    [][s.rec /\ s.heard /\ ~s'.rec =>
+         \/ s.recRun \in s'.kept
+         \/ s.awaiting /\ s.awaitRun \in s'.emitted
+         \/ s.recRun \in s'.cancelled /\ (s.reviewUp \/ s.state = "Idle" \/ s' # CancelForShutdown(s))]_s
 
 \* A run that was cancelled, discarded or shut down never asks for a
 \* delivery, never shows Delivering, and its delivery already under way is

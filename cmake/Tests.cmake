@@ -51,6 +51,7 @@ set(SPEECHER_TEST_SUITES
   dictation_session_lifecycle
   dictation_session_pause
   dictation_session_history
+  dictation_session_saved
   dictation_session_ending
   dictation_session_refinement
   dictation_session_fallbacks

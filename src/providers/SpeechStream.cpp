@@ -84,6 +84,11 @@ void SpeechStream::setMostKeptBytes(qsizetype bytes)
     m_mostKeptBytes = bytes;
 }
 
+void SpeechStream::startOverOnFailure()
+{
+    m_startsOver = true;
+}
+
 void SpeechStream::reset()
 {
     m_pcm.clear();
@@ -289,7 +294,7 @@ void SpeechStream::sendNextChunk()
     // Once a stream has connected, no other provider takes the input from its
     // start (see handleFailure) and its next stream picks up at the next
     // unsent chunk, so what it was sent is never needed again.
-    if (m_attempts->attemptConnected()) {
+    if (m_attempts->attemptConnected() && !m_startsOver) {
         forgetAudioBefore(m_sent);
     }
 }
@@ -366,7 +371,9 @@ void SpeechStream::handleCompleted()
         return;
     }
     // The provider ended a stream before the input did (a clean server close).
-    if (!m_attempts->takeRollover()) {
+    // Input that isn't live goes faster than it is heard, so some of what was
+    // sent may have no words.
+    if (m_startsOver || !m_attempts->takeRollover()) {
         handleFailure(m_attempts->endedTooSoon());
         return;
     }
@@ -383,6 +390,12 @@ void SpeechStream::handleFailure(const SpeechFailure &failure)
     if (m_recovery && m_recovery(failure)) {
         return;
     }
+    if (m_startsOver && m_attempts->takeReconnect(failure, false)) {
+        qInfo().noquote() << "speech stream dropped, starting over: " + failure.message;
+        hold();
+        beginStreaming();
+        return;
+    }
     // Nothing reached a service yet. Then the next provider may take the
     // input instead, from the oldest audio kept; after, never: what was sent
     // is not sent again.
@@ -390,14 +403,15 @@ void SpeechStream::handleFailure(const SpeechFailure &failure)
     const ProviderAttemptIssue issue{ProviderRole::Speech, m_attempts->chain()->currentId(),
                                      nothingReachedService ? Stage::Connect : Stage::Interrupted, failure.kind,
                                      failure.message};
-    if (nothingReachedService && m_attempts->chain()->fallbackRemains(failure.kind)) {
+    if (m_startsOver ? m_attempts->chain()->nextRemains()
+                     : nothingReachedService && m_attempts->chain()->fallbackRemains(failure.kind)) {
         hold();
         m_issues.append(issue);
         m_attempts->release();
         m_attempts->chain()->prepareNext(m_settings);
         return;
     }
-    if (!m_inputFinished && m_attempts->takeReconnect(failure)) {
+    if (!m_startsOver && !m_inputFinished && m_attempts->takeReconnect(failure)) {
         qInfo().noquote() << "speech stream dropped, reconnecting: " + failure.message;
         startNextAttempt();
         return;

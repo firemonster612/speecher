@@ -151,6 +151,9 @@ Where HistorySearchIndex::matching(const HistoryQuery &query) const
         where.add(QStringLiteral("entries.profile = ?"), {query.profile});
     }
     where.addRange(query.from, query.to);
+    if (query.withText) {
+        where.add(QStringLiteral("entries.text IS NOT NULL"));
+    }
     return where;
 }
 

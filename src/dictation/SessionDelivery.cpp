@@ -1,8 +1,8 @@
 #include "dictation/SessionDelivery.h"
 
 #include "core/SettingsStore.h"
-#include "core/history/HistoryAudioWriter.h"
 #include "core/history/HistoryPolicy.h"
+#include "dictation/SessionRecording.h"
 
 #include <QDebug>
 
@@ -11,39 +11,14 @@
 
 namespace speecher {
 
-SessionDelivery::SessionDelivery(SettingsStore *settings, TextDeliveryAdapter *delivery, QObject *parent)
+SessionDelivery::SessionDelivery(SettingsStore *settings, TextDeliveryAdapter *delivery, SessionRecording *recording,
+                                 QObject *parent)
     : QObject(parent)
     , m_settings(settings)
     , m_delivery(delivery)
+    , m_recording(recording)
 {
     connect(m_delivery, &TextDeliveryAdapter::delivered, this, &SessionDelivery::answer);
-}
-
-void SessionDelivery::setHistoryAudioFolder(const QString &folder)
-{
-    m_audioFolder = folder;
-}
-
-void SessionDelivery::keepAudio(const DictationPlan &plan, const Target &target)
-{
-    discardAudio();
-    if (!m_audioFolder.isEmpty() && keepNow(plan, target) == HistoryKeep::Audio) {
-        m_audio = new HistoryAudioWriter(m_audioFolder, this);
-    }
-}
-
-void SessionDelivery::hear(const QByteArray &pcm)
-{
-    if (m_audio) {
-        m_audio->write(pcm);
-    }
-}
-
-void SessionDelivery::discardAudio()
-{
-    if (m_audio) {
-        std::exchange(m_audio, nullptr)->discard();
-    }
 }
 
 void SessionDelivery::deliver(const Words &words)
@@ -93,30 +68,25 @@ HistoryKeep SessionDelivery::keepNow(const DictationPlan &plan, const Target &ta
 HistoryEntry SessionDelivery::historyEntry(const Words &words, HistoryOutcome outcome)
 {
     const HistoryKeep keep = keepNow(words.plan, words.target);
+    const bool keepsAudio = keep == HistoryKeep::Audio;
+    // Words that reached nobody may still be only in the recording, which is
+    // the session's to let go of.
+    const QString audio = outcome != HistoryOutcome::Undelivered ? m_recording->take(keepsAudio)
+        : keepsAudio                                             ? m_recording->finishFile()
+                                                                 : QString();
     HistoryEntry entry;
-    if (keep == HistoryKeep::Audio && m_audio) {
-        entry.audioPath = std::exchange(m_audio, nullptr)->finish();
+    if (keep > HistoryKeep::Nothing) {
+        entry = dictationEntry(words.plan, words.target);
     }
-    discardAudio();
     entry.outcome = outcome;
     entry.kept = keep;
     if (keep == HistoryKeep::Nothing) {
         return entry;
     }
-    const Target &target = words.target;
-    const QString &profile = words.plan.profile.profile;
-    entry.kind = target.hasSelection() ? HistoryKind::Edit : HistoryKind::Dictation;
+    entry.audioPath = audio;
     entry.stats.finishedAt = QDateTime::currentDateTime();
     entry.stats.audioMs = words.listeningMs;
     entry.stats.words = words.count;
-    entry.stats.appName = !target.applicationName.isEmpty() ? target.applicationName
-        : !target.processName.isEmpty()                     ? target.processName
-                                                            : QStringLiteral("Unknown app");
-    entry.stats.applicationId = target.applicationId.trimmed();
-    entry.stats.profile = profile;
-    entry.stats.profileName = isBuiltInWritingProfile(profile)
-        ? QString()
-        : writingProfileLabel(profile, words.plan.settings.refinement.writingProfiles);
     entry.stats.speechProviders = words.providers.speechRan;
     entry.stats.refinementProviders = words.providers.refinementRan;
     if (keep >= HistoryKeep::Text) {

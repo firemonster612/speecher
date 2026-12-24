@@ -96,6 +96,9 @@ var text = {
     deleteRecordingDetail: "Its transcript file stays unless you check below.",
     alsoDeleteFile: "Also delete the transcript file and its audio",
     tryAgain: "Try again",
+    notTranscribed: "Not transcribed yet",
+    transcribing: "Transcribing…",
+    closedDuring: "Speecher closed before it was finished",
     dismiss: "Dismiss",
     removeOnly: "Remove from History only"
 }

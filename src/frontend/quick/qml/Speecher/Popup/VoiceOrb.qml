@@ -6,7 +6,8 @@ import Speecher.Controls
 // The popup's status mark. Listening, it is a red record dot with a ring
 // that swells with the voice; then a spinner, a blue pencil, a tick or a
 // warning as the dictation moves on. Besides the popup's phases, phase takes
-// the receipts that are not a plain delivery: copied, fallback, cancelled.
+// the receipts that are not a plain delivery: copied, fallback, cancelled,
+// and saved, a failed dictation History has.
 Item {
     id: mark
     property string phase: "listening"
@@ -62,6 +63,7 @@ Item {
             { phase: "copied", icon: "clipboard-check", tint: "positive" },
             { phase: "fallback", icon: "info", tint: "secondary" },
             { phase: "cancelled", icon: "x", tint: "secondary" },
+            { phase: "saved", icon: "shield-check", tint: "positive" },
             { phase: "error", icon: "triangle-alert", tint: "negative" }
         ]
         Icon {

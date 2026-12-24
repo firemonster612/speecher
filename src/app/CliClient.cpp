@@ -146,7 +146,8 @@ int printHistory(const HistorySearch &search, bool json, const std::shared_ptr<c
         const QString source = entry[u"kind"].toString() == u"file" ? entry[u"title"].toString()
                                                                      : entry[u"app"].toString();
         // One line each, so the output greps and pipes.
-        const QString text = entry[u"text"].toString().simplified();
+        const QString text = entry[u"outcome"].toString() == u"unfinished" ? QStringLiteral("(not transcribed yet)")
+                                                                           : entry[u"text"].toString().simplified();
         std::cout << (finished.toString(QStringLiteral("yyyy-MM-dd HH:mm")) + QStringLiteral("  ") + source
                       + QStringLiteral("  ") + text)
                          .toStdString()

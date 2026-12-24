@@ -9,6 +9,7 @@ set(SPEECHER_APP_SOURCES
   src/app/SecondPasses.cpp
   src/app/PasteAgain.cpp
   src/app/RefineAgain.cpp
+  src/app/TranscribeSaved.cpp
   src/app/FocusedFrames.cpp
   src/app/LearningFrames.cpp
   src/app/ScreenLearning.cpp
