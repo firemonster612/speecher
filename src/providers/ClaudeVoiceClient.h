@@ -2,6 +2,7 @@
 
 #include <QByteArray>
 #include <QList>
+#include <QDeadlineTimer>
 #include <QObject>
 #include <QStringList>
 #include <QTimer>
@@ -46,7 +47,9 @@ private:
     void queueAudio(const QByteArray &pcm);
     void flushPendingAudio();
     void clearPendingAudio();
+    void sendPcm(const QByteArray &pcm);
     void requestFinalization();
+    void complete();
     void fail(const QString &message, bool retryable, SpeechPhase phase, ProviderFailureKind kind);
     void handleTextMessage(const QString &message);
 
@@ -55,8 +58,14 @@ private:
 #endif
     QTimer m_keepAliveTimer;
     QTimer m_connectionTimer;
-    // From stop() until the stream has finalized.
+    // Since stop(), or since the service last sent words after it.
     QTimer m_stopTimer;
+    // When the service has heard what it was sent. Where the input ends before
+    // that, more sentences may follow the one that answers first: the stream is
+    // over once it closes or m_quietTimer runs out after one.
+    QDeadlineTimer m_heardBy;
+    bool m_behindAtStop = false;
+    QTimer m_quietTimer;
     QList<QByteArray> m_pendingAudio;
     QString m_lastInterim;
     qsizetype m_pendingAudioBytes = 0;

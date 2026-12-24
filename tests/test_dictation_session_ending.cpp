@@ -323,10 +323,11 @@ private slots:
             QCOMPARE(int(session.state()), int(DictationState::Idle));
             QCOMPARE(delivery->calls, 0);
             QCOMPARE(recorded.count(), 0);
-            // "Canceled" stays up for the result duration setting, timed when
-            // it went rather than by a wait, which load can stretch. Less 50 ms
-            // of slack for the timer, which still fails a hide straight away.
-            if (target == DictationState::Listening) {
+            // With nothing said to undo, "Canceled" stays up for the result
+            // duration setting, timed when it went rather than by a wait, which
+            // load can stretch. Less 50 ms of slack for the timer, which still
+            // fails a hide straight away.
+            if (target == DictationState::Starting) {
                 QTRY_COMPARE(hidden.count(), 1);
                 QVERIFY2(hiddenAfterMs >= settings.dictationSnapshot().output.completionStatusDurationMs - 50,
                          qPrintable(QString::number(hiddenAfterMs)));

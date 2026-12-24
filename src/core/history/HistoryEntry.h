@@ -24,8 +24,9 @@ enum class HistoryKeep { Nothing, Stats, Text, Audio };
 // What became of an entry's words. A dictation is Delivered, Copied (the
 // receipt said the words only reached the clipboard) or Undelivered; a file
 // transcription is Done; a Recording is Complete, or Missed when its
-// RecordingEnd says it missed speech.
-enum class HistoryOutcome { Delivered, Copied, Undelivered, Done, Complete, Missed };
+// RecordingEnd says it missed speech. An Unfinished dictation has no words yet,
+// only its audio, and while it still runs it has not finished either.
+enum class HistoryOutcome { Delivered, Copied, Undelivered, Done, Complete, Missed, Unfinished };
 
 // How a Recording ended and what it missed on the way, kept with its entry so
 // a warning outlives the recording.
@@ -110,6 +111,9 @@ struct HistoryEntry {
     // A finished Recording's end.
     RecordingEnd end;
     HistorySecondPass secondPass;
+    // Why an Unfinished dictation has no words; empty when Speecher closed
+    // during it.
+    QString problem;
 };
 
 // One page of History, newest first. Every field narrows; together they AND.
@@ -127,6 +131,8 @@ struct HistoryQuery {
     // Finished at or after from, and before to; invalid: open.
     QDateTime from{};
     QDateTime to{};
+    // Leaves out dictations still without words.
+    bool withText = false;
     int limit = 100;
     // The last entry of the previous page, for the next one; 0: the first page.
     qint64 beforeId = 0;

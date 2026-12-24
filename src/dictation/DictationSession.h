@@ -21,6 +21,7 @@ namespace speecher {
 
 class DictationRefinement;
 class ProviderRegistry;
+class SessionRecording;
 class SessionSound;
 class SessionTarget;
 class SettingsStore;
@@ -64,9 +65,12 @@ public:
     // Whether the system says it can reach the internet. Only an outcome's
     // wording uses it: every provider in a chain is still tried.
     void setReachability(Reachability reachability);
-    // Where History keeps a dictation's audio while What Speecher Keeps is
-    // Text and audio; empty keeps none.
+    // Where a dictation's audio is written as it is heard, and stays while
+    // its words haven't come out or What Speecher Keeps is Text and audio;
+    // empty keeps none.
     void setHistoryAudioFolder(const QString &folder);
+    // The session's safety copy, for History to follow.
+    SessionRecording *recording() const { return m_recording; }
     // The keys that keep and replace while a selection edit is reviewed, as
     // the review names them. The controller sets them whenever it takes or
     // lets go of keys; a review on screen is shown again with the new ones.
@@ -82,14 +86,18 @@ public slots:
     // Shutdown teardown: cancels everything in flight and resumes paused
     // media without ever delivering text — quitting mid-dictation must not
     // paste into whatever window has focus. A delivery already under way
-    // finishes, and its result is dropped.
+    // finishes, and its result is dropped. What was said is saved.
     void cancelForShutdown();
     // Throws the session away from Starting through Refining: nothing is
-    // pasted, copied or recorded, and the popup says "Canceled" for a moment.
+    // pasted or copied, and the popup says "Canceled" for a moment, with Undo
+    // where something was said; its recording goes when that moment is over.
     // While a selection edit is reviewed it keeps the original, silently.
     // Dismisses an error; does nothing while idle or delivering, when the text
     // is already out.
     void cancel();
+    // Transcribes and delivers the recording of a session that failed, or was
+    // cancelled while its Undo shows, with the settings as they are now.
+    void transcribeAgain();
     // Ends a review by putting the edit in place of the selection, or on the
     // clipboard when the selection is no longer the one it was made from.
     void replaceSelection();
@@ -159,12 +167,15 @@ private:
     using Stage = ProviderAttemptIssue::Stage;
     // The rest of the start, once the Target is known.
     void continueStartup(const Target &target);
+    void planSession();
     bool selectProviders();
     void speechChainExhausted(const SpeechFailure &switchFailure);
     void noteProviderIssue(ProviderRole role, const QString &providerId, Stage stage, const ProviderFailure &failure);
     void noteSignIn(const QString &providerId, bool signedIn);
     void failStartup(const QString &message, const PopupErrorAction &fix);
     void failSession(const QString &message, const PopupErrorAction &fix = {});
+    // Ends in Error with the recording saved, offering to try again.
+    void saveRecording(const QString &title, const QString &problem);
     void beginRefinement();
     void enterRefining();
     void finishRefinement(const QString &refined);
@@ -193,6 +204,7 @@ private:
     void discard();
     // Discards the session and takes the popup down with nothing to say.
     void endSilently();
+    void dismissError();
     void forgetSession();
 
     SettingsStore *m_settings = nullptr;
@@ -207,6 +219,7 @@ private:
     DictationRefinement *m_refinement = nullptr;
     SessionSound *m_sound = nullptr;
     SessionTarget *m_targets = nullptr;
+    SessionRecording *m_recording = nullptr;
     SessionDelivery *m_delivery = nullptr;
     // The popup shows how the session ended: the receipt of a delivery, still
     // Delivering, or that it was cancelled. The next session takes it over.
@@ -228,6 +241,7 @@ private:
     // What it runs with, once the Target is known.
     DictationPlan m_plan;
     Target m_target;
+    // By the microphone's level, or by the service.
     bool m_heardSpeech = false;
     // From Listening to Stopping: the audio a Dictation Session transcribed.
     QElapsedTimer m_listeningClock;

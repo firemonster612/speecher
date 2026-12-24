@@ -51,7 +51,9 @@ public:
     const QStringList &providerIds() const;
     // The provider the session is on.
     QString currentId() const;
-    // Whether the next provider may make up for a failure of this kind.
+    // Whether a provider comes after this one, and whether it may make up for
+    // a failure of this kind.
+    bool nextRemains() const;
     bool fallbackRemains(ProviderFailureKind kind) const;
 
     void setOptions(const Options &options);

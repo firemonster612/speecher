@@ -183,12 +183,14 @@ bool SpeechAttempts::nothingReachedService(const SpeechFailure &failure) const
         && (!m_attemptSentAudio || failure.phase == SpeechPhase::Connect);
 }
 
-bool SpeechAttempts::takeReconnect(const SpeechFailure &failure)
+bool SpeechAttempts::takeReconnect(const SpeechFailure &failure, bool gotFurther)
 {
     if (!failure.retryable || failure.phase != SpeechPhase::Streaming) {
         return false;
     }
-    m_policy.refillIfAttemptWasStable();
+    if (gotFurther) {
+        m_policy.refillIfAttemptWasStable();
+    }
     return m_policy.takeReconnect();
 }
 

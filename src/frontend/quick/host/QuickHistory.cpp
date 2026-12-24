@@ -197,6 +197,7 @@ QuickHistory::QuickHistory(ApplicationController *controller, QObject *parent)
     : QObject(parent)
     , m_controller(controller)
     , m_refineAgain(*controller->settings(), *controller->providerRegistry())
+    , m_transcribeSaved(*controller->history(), *controller->settings(), *controller->providerRegistry())
 {
     connect(&m_refineAgain, &RefineAgain::refined, this, &QuickHistory::refined);
     connect(&m_refineAgain, &RefineAgain::failed, this, &QuickHistory::refineFailed);
@@ -218,6 +219,7 @@ QuickHistory::QuickHistory(ApplicationController *controller, QObject *parent)
         emit changed();
     };
     connect(controller->history(), &HistoryStore::changed, this, refresh);
+    connect(&m_transcribeSaved, &TranscribeSaved::changed, this, refresh);
     connect(controller->settings(), &SettingsStore::snapshotApplied, this, [this, refresh](const AppSettings &previous) {
         if (m_controller->settings()->dictationSnapshot().refinement.writingProfiles != previous.refinement.writingProfiles) {
             refresh();
@@ -353,6 +355,8 @@ QVariantMap QuickHistory::resultOf(const HistoryHit &hit, const QList<WritingPro
         {QStringLiteral("durationMs"), entry.stats.audioMs},
         {QStringLiteral("words"), entry.stats.words},
         {QStringLiteral("outcome"), historyOutcomeName(entry.outcome)},
+        {QStringLiteral("problem"), entry.problem},
+        {QStringLiteral("transcribing"), m_transcribeSaved.has(entry.id)},
         {QStringLiteral("hasAudio"), !playableAudio(*m_controller->history(), entry).isEmpty()},
         {QStringLiteral("hasRaw"), entry.rawText && !entry.rawText->isEmpty() && entry.rawText != entry.text},
         {QStringLiteral("title"), entry.title},
@@ -619,6 +623,11 @@ void QuickHistory::refineAgain(qint64 id, const QString &profile)
         return;
     }
     m_refineAgain.refine(id, *found->rawText, profile);
+}
+
+void QuickHistory::tryAgain(qint64 id)
+{
+    m_transcribeSaved.transcribe(id);
 }
 
 bool QuickHistory::keepRefined(qint64 id, const QString &text)

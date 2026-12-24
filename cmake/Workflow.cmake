@@ -1,6 +1,7 @@
 set(SPEECHER_WORKFLOW_SOURCES
   src/core/history/HistoryAudioWriter.cpp
   src/dictation/DictationSession.cpp
+  src/dictation/DictationSessionEnding.cpp
   src/dictation/DictationPorts.cpp
   src/dictation/DictationRefinement.cpp
   src/dictation/DictationSpeech.cpp
@@ -8,6 +9,7 @@ set(SPEECHER_WORKFLOW_SOURCES
   src/dictation/ScreenshotContext.cpp
   src/dictation/SessionDelivery.cpp
   src/dictation/SessionReceipt.cpp
+  src/dictation/SessionRecording.cpp
   src/dictation/SessionSound.cpp
   src/dictation/SessionTarget.cpp
   src/dictation/TranscriptPipeline.cpp

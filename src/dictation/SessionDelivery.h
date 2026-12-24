@@ -4,21 +4,18 @@
 #include "dictation/DictationPlan.h"
 #include "dictation/DictationPorts.h"
 
-#include <QByteArray>
 #include <QObject>
-#include <QPointer>
 #include <QString>
 
 #include <optional>
 
 namespace speecher {
 
-class HistoryAudioWriter;
+class SessionRecording;
 class SettingsStore;
 
 // What a Dictation Session leaves behind: its words, handed to the platform's
-// delivery, and with the answer the entry History may keep of it, its audio
-// written as the session hears it.
+// delivery, and with the answer the entry History may keep of it.
 class SessionDelivery : public QObject {
     Q_OBJECT
 
@@ -36,16 +33,9 @@ public:
         DictationPlan plan;
     };
 
-    SessionDelivery(SettingsStore *settings, TextDeliveryAdapter *delivery, QObject *parent);
-
-    // Where History keeps dictations' audio while What Speecher Keeps is Text
-    // and audio; empty keeps none.
-    void setHistoryAudioFolder(const QString &folder);
-    // Keeps the audio heard from here on where History keeps audio of a
-    // session with this plan into target; audio no entry took goes.
-    void keepAudio(const DictationPlan &plan, const Target &target);
-    void hear(const QByteArray &pcm);
-    void discardAudio();
+    // recording is the session's, whose audio goes into the entry or goes.
+    SessionDelivery(SettingsStore *settings, TextDeliveryAdapter *delivery, SessionRecording *recording,
+                    QObject *parent);
 
     // answered() follows, never from inside, unless drop() comes first.
     void deliver(const Words &words);
@@ -69,12 +59,10 @@ private:
 
     SettingsStore *m_settings;
     TextDeliveryAdapter *m_delivery;
+    SessionRecording *m_recording;
     std::optional<Words> m_awaited;
     // Deliveries asked for and not yet answered, a dropped one's included.
     int m_unanswered = 0;
-    QString m_audioFolder;
-    // Deletes itself once done.
-    QPointer<HistoryAudioWriter> m_audio;
 };
 
 } // namespace speecher

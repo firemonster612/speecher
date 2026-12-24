@@ -90,6 +90,17 @@ public:
     // Sets a dictation's, edit's or file's Refined Transcript, keeping its raw
     // one, as Refine again's Keep this does. False for an entry without text.
     bool setText(qint64 id, const QString &text);
+    // A dictation without words yet is added Unfinished, with its audio, as it
+    // starts, and listed once finishUnfinished says it is over, and why it has
+    // none. setProblem says why another try failed, and transcribed gives it
+    // the words after all. False once it is gone.
+    bool finishUnfinished(qint64 id, const QDateTime &finishedAt, qint64 audioMs, const QString &problem);
+    bool setProblem(qint64 id, const QString &problem);
+    bool transcribed(qint64 id, const HistoryEntry &words);
+    // Finishes those a crash left running at their file's last change, and
+    // deletes those that heard nothing.
+    void recoverUnfinished();
+
     // Names a Recording, running or finished; its files keep the name they
     // started with. False for any other entry.
     bool setTitle(qint64 id, const QString &title);
@@ -133,8 +144,10 @@ public:
     // Applies retention as of now: dictations and files older than textDays
     // keep only their stats, and their audio older than audioDays (never
     // longer than text) goes, except audio whose file wouldn't go, which the
-    // next prune tries again. Recordings keep their text and audio until
-    // deleted.
+    // next prune tries again. Dictations still without words go after
+    // unfinishedDays, whatever the settings. Recordings keep their text and
+    // audio until deleted.
+    static constexpr int unfinishedDays = 7;
     void prune(const QDateTime &now, const HistorySettings &settings);
 
     // Home's stats: every delivered dictation and edit, oldest first.
@@ -152,6 +165,9 @@ private:
     // Deletes the audio files of the entries condition finds, returning the
     // ids of those whose file wouldn't go.
     QList<qint64> deleteAudioWhere(const QString &condition, const QVariantList &values);
+    // Deletes the dictations without words that finished in [from, to), and
+    // their audio. False when a file wouldn't go, whose entry stays.
+    bool removeUnfinished(const QDateTime &from, const QDateTime &to);
     // After a permanent delete: takes what was deleted out of the search
     // index's segments and the write-ahead log, which keep copies of it
     // until merged and checkpointed.

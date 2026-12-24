@@ -1,12 +1,14 @@
 #include "providers/ClaudeVoiceClient.h"
 
 #include "providers/ClaudeCredentials.h"
+#include "providers/SpeechAudio.h"
 
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QDebug>
 #include <QNetworkRequest>
 
+#include <algorithm>
 #include <utility>
 
 namespace speecher {
@@ -53,6 +55,10 @@ ClaudeVoiceClient::ClaudeVoiceClient(QObject *parent, int connectionTimeoutMs)
         }
         m_socket.abort();
     });
+    // Claude Code's own no-data timeout (docs/research/0002).
+    m_quietTimer.setSingleShot(true);
+    m_quietTimer.setInterval(1500);
+    connect(&m_quietTimer, &QTimer::timeout, this, &ClaudeVoiceClient::complete);
     m_keepAliveTimer.setInterval(8000);
     connect(&m_keepAliveTimer, &QTimer::timeout, this, [this] {
         if (m_socket.state() == QAbstractSocket::ConnectedState) {
@@ -81,7 +87,9 @@ ClaudeVoiceClient::ClaudeVoiceClient(QObject *parent, int connectionTimeoutMs)
         m_keepAliveTimer.stop();
         clearPendingAudio();
         qInfo() << "claude websocket disconnected closeCode=" << m_socket.closeCode();
-        if (m_state == State::Streaming) {
+        if (m_quietTimer.isActive()) {
+            complete();
+        } else if (m_state == State::Streaming) {
             m_state = State::Ended;
             emit completed();
         } else if (m_state != State::Ended) {
@@ -124,6 +132,8 @@ void ClaudeVoiceClient::start([[maybe_unused]] const QUrl &url,
 
     m_lastInterim.clear();
     m_state = State::Connecting;
+    m_heardBy = {};
+    m_quietTimer.stop();
     clearPendingAudio();
     m_stopTimer.stop();
     QNetworkRequest request(streamUrl);
@@ -154,7 +164,7 @@ void ClaudeVoiceClient::sendAudio([[maybe_unused]] const QByteArray &pcm)
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
     if (m_state == State::Streaming) {
-        m_socket.sendBinaryMessage(pcm);
+        sendPcm(pcm);
     } else if (canQueueAudio(m_state)) {
         queueAudio(pcm);
     }
@@ -187,6 +197,7 @@ void ClaudeVoiceClient::cancel()
     clearPendingAudio();
     m_connectionTimer.stop();
     m_stopTimer.stop();
+    m_quietTimer.stop();
     m_keepAliveTimer.stop();
     m_socket.abort();
 #endif
@@ -223,7 +234,7 @@ void ClaudeVoiceClient::flushPendingAudio()
     qInfo() << "claude websocket flushing pending audio bytes=" << m_pendingAudioBytes
             << "chunks=" << m_pendingAudio.size();
     for (const QByteArray &pcm : std::as_const(m_pendingAudio)) {
-        m_socket.sendBinaryMessage(pcm);
+        sendPcm(pcm);
     }
     clearPendingAudio();
 #endif
@@ -235,11 +246,24 @@ void ClaudeVoiceClient::clearPendingAudio()
     m_pendingAudioBytes = 0;
 }
 
+void ClaudeVoiceClient::sendPcm([[maybe_unused]] const QByteArray &pcm)
+{
+#ifdef SPEECHER_WITH_QT_WEBSOCKETS
+    m_socket.sendBinaryMessage(pcm);
+    // Taken to hear at least twice as fast as speech; nobody has measured it.
+    m_heardBy.setRemainingTime(std::max<qint64>(m_heardBy.remainingTime(), 0) + speechMs(pcm.size()) / 2);
+#endif
+}
+
 void ClaudeVoiceClient::requestFinalization()
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
     if (m_state != State::Streaming) return;
     m_state = State::Finalizing;
+    // The microphone's last chunk may come with the silence held back before it,
+    // half a second at once, which is no reason to keep the person waiting.
+    constexpr int mostBehindMs = 400;
+    m_behindAtStop = m_heardBy.remainingTime() > mostBehindMs;
     qInfo() << "claude finalize requested";
     m_socket.sendTextMessage(QStringLiteral("{\"type\":\"CloseStream\"}"));
     m_stopTimer.start();
@@ -255,9 +279,21 @@ void ClaudeVoiceClient::fail(const QString &message, bool retryable, SpeechPhase
     m_state = State::Ended;
     m_connectionTimer.stop();
     m_stopTimer.stop();
+    m_quietTimer.stop();
     m_keepAliveTimer.stop();
     clearPendingAudio();
     emit failed(message, retryable, phase, kind);
+}
+
+void ClaudeVoiceClient::complete()
+{
+    m_quietTimer.stop();
+    m_stopTimer.stop();
+    m_state = State::Ended;
+    emit completed();
+#ifdef SPEECHER_WITH_QT_WEBSOCKETS
+    m_socket.close();
+#endif
 }
 
 void ClaudeVoiceClient::handleTextMessage([[maybe_unused]] const QString &message)
@@ -294,9 +330,12 @@ void ClaudeVoiceClient::handleTextMessage([[maybe_unused]] const QString &messag
             m_lastInterim.clear();
         }
         if (m_state == State::Finalizing) {
-            m_state = State::Ended;
-            emit completed();
-            m_socket.close();
+            if (!m_behindAtStop) {
+                complete();
+                return;
+            }
+            m_stopTimer.start();
+            m_quietTimer.start();
         }
         return;
     }
@@ -319,6 +358,10 @@ void ClaudeVoiceClient::handleTextMessage([[maybe_unused]] const QString &messag
         return;
     }
     qInfo() << "claude partial transcript length=" << text.size();
+    if (m_state == State::Finalizing) {
+        m_quietTimer.stop();
+        m_stopTimer.start();
+    }
     m_lastInterim = text;
     emit partialTranscript(text);
 #endif

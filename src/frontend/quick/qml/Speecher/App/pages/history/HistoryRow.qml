@@ -30,6 +30,8 @@ Column {
     readonly property var whole: open ? History.entry(entry.id) : ({})
     readonly property bool playing: History.playing.id === entry.id
     readonly property bool recording: entry.kind === "recording"
+    // A dictation still without words: only its audio was kept.
+    readonly property bool unfinished: entry.outcome === "unfinished"
     // Files and meetings open in the reader; dictations in place.
     readonly property bool opensReader: recording || entry.kind === "file"
     readonly property alias rowItem: row
@@ -60,7 +62,8 @@ Column {
         clickable: true
         selected: root.open
         Accessible.role: Accessible.ListItem
-        Accessible.name: root.recording ? T.recordingTitle(root.entry) : root.opensReader ? T.fileName(root.entry) : root.entry.text
+        Accessible.name: root.recording ? T.recordingTitle(root.entry) : root.opensReader ? T.fileName(root.entry)
+                         : root.unfinished ? T.text.notTranscribed : root.entry.text
         Accessible.description: T.detail(root.entry)
         implicitHeight: content.implicitHeight + 22
         onClicked: root.opensReader ? root.readRequested(-1) : root.toggled()
@@ -69,8 +72,8 @@ Column {
         Keys.onDeletePressed: root.deleteRequested()
         Keys.onPressed: event => {
             const command = event.modifiers & Qt.ControlModifier
-            if (event.matches(StandardKey.Copy)) root.copy()
-            else if (command && !root.opensReader && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) root.pasteAgain()
+            if (event.matches(StandardKey.Copy) && !root.unfinished) root.copy()
+            else if (command && !root.opensReader && !root.unfinished && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) root.pasteAgain()
             else if (command && event.key === Qt.Key_Space) root.togglePlay()
             else return
             event.accepted = true
@@ -94,7 +97,8 @@ Column {
             Txt {
                 visible: !root.recording
                 width: parent.width
-                text: root.open && root.spoken ? RichText.escape(root.whole.raw || "") : root.entry.html
+                text: root.unfinished ? T.text.notTranscribed
+                    : root.open && root.spoken ? RichText.escape(root.whole.raw || "") : root.entry.html
                 textFormat: Text.StyledText
                 variant: "transcript"
                 tone: root.opensReader ? "secondary" : "primary"
@@ -127,6 +131,13 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                 }
             }
+            StatusText {
+                visible: root.unfinished
+                width: parent.width
+                text: root.entry.problem || T.text.closedDuring
+                tone: "warning"
+                wrap: true
+            }
             // A Recording's lines that match the search, each a link to it.
             Repeater {
                 model: root.recording ? root.entry.lines : []
@@ -156,6 +167,20 @@ Column {
                 busy: visible
                 anchors.verticalCenter: parent.verticalCenter
             }
+            StatusText {
+                visible: root.unfinished && root.entry.transcribing
+                text: T.text.transcribing
+                busy: true
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Button {
+                objectName: "historyTryAgain"
+                visible: root.unfinished && !root.entry.transcribing
+                text: T.text.tryAgain
+                size: "small"
+                variant: "primary"
+                onClicked: History.tryAgain(root.entry.id)
+            }
             Txt {
                 text: T.outcome(root.entry)
                 variant: "small"
@@ -165,6 +190,7 @@ Column {
         }
         actions: [
             CopyButton {
+                visible: !root.unfinished
                 subject: root.entry.id
                 tooltip: T.text.copy
                 copiedText: T.text.copied
@@ -196,7 +222,7 @@ Column {
                         parent: moreButton
                         items: [root.opensReader ? { id: "open", label: T.text.open, icon: "file-text" }
                                                  : { id: "paste", label: T.text.pasteAgain, icon: "clipboard-paste" },
-                                { id: "delete", label: T.text.delete_, icon: "trash-2" }]
+                                { id: "delete", label: T.text.delete_, icon: "trash-2" }].slice(root.unfinished ? 1 : 0)
                         onPicked: id => id === "paste" ? root.pasteAgain() : id === "open" ? root.readRequested(-1) : root.deleteRequested()
                     }
                 }

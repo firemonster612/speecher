@@ -67,6 +67,10 @@ private:
     void forgetLastRecord();
     // A file the Transcribe page finished, as an entry of kind File.
     void keepFile(const TranscribeFileResult &result);
+    // A dictation is one from its first word, Unfinished until its words are
+    // out, so neither a failure nor a crash loses what was said.
+    void keepUnfinished();
+    void dropUnfinished();
     // A Recording is a History Entry while it runs: added as it starts, a
     // line at a time, finished as it stops.
     void keepRecordings();
@@ -84,6 +88,8 @@ private:
     const TranscribeQueue *m_transcribeQueue = nullptr;
     const bool m_seeded;
     qint64 m_recordingEntry = 0;
+    // The dictation under way's Unfinished entry, 0 for none.
+    qint64 m_unfinished = 0;
     // Lines written while the recording starts, before its History Entry
     // exists; started replays them into it, and a start that fails drops them.
     QList<HistoryLine> m_startingRecordingLines;

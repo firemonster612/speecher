@@ -69,7 +69,7 @@ var rows = [
     // text already kept (GeneralPage).
     { id: "historyKeeps", page: "privacy", section: "", kind: "custom",
       label: "What Speecher keeps of dictations and files",
-      help: "Stays on this computer. Password fields are never kept.",
+      help: "Stays on this computer. A dictation that couldn't be transcribed keeps its audio for 7 days, so you can try again. Password fields are never kept.",
       keywords: "history insights stats statistics privacy tracking text audio record save keep what speecher keeps",
       options: [
           { id: "nothing", label: "Nothing", help: "Home counts nothing, and History keeps no dictations or files. Meetings still keep their transcripts." },

@@ -102,9 +102,9 @@ public:
     bool nothingReachedService(const SpeechFailure &failure) const;
     // Spends one of the provider's reconnects on a stream that dropped
     // (failure is retryable, while streaming): an attempt that streamed for
-    // a while refills them first. False for any other failure, or once none
-    // is left.
-    bool takeReconnect(const SpeechFailure &failure);
+    // a while refills them first, unless it only went over what the one before
+    // had heard. False for any other failure, or once none is left.
+    bool takeReconnect(const SpeechFailure &failure, bool gotFurther = true);
     // For an attempt the provider ended before the input did: true when it
     // streamed long enough to be a routine rollover, which refills the
     // reconnects; false when its end is a refusal, endedTooSoon().

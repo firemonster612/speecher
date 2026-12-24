@@ -21,10 +21,11 @@ using historysql::Where;
 using historysql::listed;
 using historysql::nonEmpty;
 using historysql::visible;
+using historysql::waiting;
 
 namespace {
 
-constexpr int schemaVersion = 9;
+constexpr int schemaVersion = 10;
 constexpr qint64 msPerDay = 24LL * 60 * 60 * 1000;
 const QString memoryPath = QStringLiteral(":memory:");
 
@@ -83,16 +84,20 @@ const char *const schemaUpgrades[] = {
     "ALTER TABLE entries ADD COLUMN room INTEGER NOT NULL DEFAULT 0",
     // Whether a Recording is of the microphone alone.
     "ALTER TABLE entries ADD COLUMN microphone_only INTEGER NOT NULL DEFAULT 0",
+    // Why an unfinished dictation has no words.
+    "ALTER TABLE entries ADD COLUMN problem TEXT",
 };
 
-// Kinds that clearing and text retention apply to.
-const QString clearedKinds = QStringLiteral("entries.kind IN ('dictation', 'edit', 'file')");
+// What clearing and text retention apply to. An unfinished dictation has a
+// retention of its own, and Clear takes it whole.
+const QString clearedKinds =
+    QStringLiteral("entries.kind IN ('dictation', 'edit', 'file') AND entries.outcome <> 'unfinished'");
 const QString columns = QStringLiteral(
     "entries.id, entries.kind, entries.started_at, entries.finished_at, entries.utc_offset_s, entries.audio_ms,"
     " entries.words, entries.app_name, entries.app_id, entries.profile, entries.profile_name, entries.speech,"
     " entries.refinement, entries.outcome, entries.title, entries.text, entries.raw_text, entries.audio_path,"
     " entries.source_path, entries.transcript_path, entries.kept, entries.ending,"
-    " entries.second_pass, entries.room, entries.microphone_only");
+    " entries.second_pass, entries.room, entries.microphone_only, entries.problem");
 
 QVariant optionalText(const std::optional<QString> &text)
 {
@@ -184,6 +189,7 @@ HistoryEntry entryFrom(const QSqlQuery &row)
     entry.secondPass = secondPassFromJson(QJsonDocument::fromJson(row.value(22).toString().toUtf8()).object());
     entry.room = row.value(23).toBool();
     entry.microphoneOnly = row.value(24).toBool();
+    entry.problem = row.value(25).toString();
     return entry;
 }
 
@@ -543,7 +549,7 @@ int HistoryStore::countIn(const QDateTime &from, const QDateTime &to) const
 {
     Where where;
     where.add(visible);
-    where.add(clearedKinds);
+    where.add(QStringLiteral("(%1 OR %2)").arg(clearedKinds, waiting));
     where.addRange(from, to);
     QSqlQuery select(QSqlDatabase::database(m_connection));
     select.prepare(QStringLiteral("SELECT count(*) FROM entries WHERE %1").arg(where.sql()));
@@ -558,6 +564,7 @@ bool HistoryStore::clear(const QDateTime &from, const QDateTime &to, bool withSt
     if (!m_index) {
         return false;
     }
+    const bool clearedUnfinished = removeUnfinished(from, to);
     Where where;
     where.add(clearedKinds);
     where.addRange(from, to);
@@ -580,7 +587,7 @@ bool HistoryStore::clear(const QDateTime &from, const QDateTime &to, bool withSt
     eraseDeletedText();
     forgetRecords();
     emit changed();
-    return stayed.isEmpty();
+    return stayed.isEmpty() && clearedUnfinished;
 }
 
 void HistoryStore::prune(const QDateTime &now, const HistorySettings &settings)
@@ -588,6 +595,7 @@ void HistoryStore::prune(const QDateTime &now, const HistorySettings &settings)
     if (!m_index) {
         return;
     }
+    removeUnfinished({}, now.addDays(-unfinishedDays));
     int changedRows = 0;
     const auto run = [this, &changedRows](const QString &sql, const QVariantList &values) {
         QSqlQuery change(QSqlDatabase::database(m_connection));

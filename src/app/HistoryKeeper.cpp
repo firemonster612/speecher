@@ -4,6 +4,7 @@
 #include "core/SettingsStore.h"
 #include "core/history/HistoryStore.h"
 #include "dictation/DictationSession.h"
+#include "dictation/SessionRecording.h"
 #include "recording/RecordingPresentation.h"
 #include "recording/RecordingSession.h"
 #include "recording/RecordingStatus.h"
@@ -56,11 +57,16 @@ HistoryKeeper::HistoryKeeper(HistoryStore &history, SeenApps &seenApps, Settings
     connect(&session, &DictationSession::stateChanged, this, [this] {
         if (m_session.state() == DictationState::Starting) {
             forgetLastRecord();
+            // An edit's follow-up is still of the edit's recording.
+            if (!m_session.reviewUp()) {
+                m_unfinished = 0;
+            }
         }
     });
     connect(&session, &DictationSession::transcriptDelivered, this, &HistoryKeeper::forgetLastRecord);
     connect(&files, &FileTranscriptionSession::fileFinished, this,
             [this](int, const TranscribeFileResult &result) { keepFile(result); });
+    keepUnfinished();
     keepRecordings();
     // Retention runs at start, hourly, after each entry and as it changes.
     prune();
@@ -92,6 +98,37 @@ bool HistoryKeeper::renameSpeaker(qint64 id, const QString &from, const QString 
         return true;
     }
     return m_history.renameSpeaker(id, from, to);
+}
+
+void HistoryKeeper::keepUnfinished()
+{
+    if (!m_seeded) {
+        m_history.recoverUnfinished();
+    }
+    SessionRecording *recording = m_session.recording();
+    connect(recording, &SessionRecording::started, this, [this, recording](const HistoryEntry &entry) {
+        m_unfinished = m_history.add(entry);
+        if (m_unfinished == 0) {
+            recording->refuse();
+        }
+    });
+    connect(recording, &SessionRecording::saved, this, [this, recording](int audioMs, const QString &problem) {
+        if (!m_history.finishUnfinished(m_unfinished, QDateTime::currentDateTime(), audioMs, problem)) {
+            recording->refuse();
+        }
+    });
+    connect(recording, &SessionRecording::taken, this, &HistoryKeeper::dropUnfinished);
+    connect(recording, &SessionRecording::dropped, this, &HistoryKeeper::dropUnfinished);
+}
+
+// Deleted meanwhile, its number may be another entry's.
+void HistoryKeeper::dropUnfinished()
+{
+    const qint64 id = std::exchange(m_unfinished, 0);
+    const std::optional<HistoryEntry> found = m_history.entry(id);
+    if (found && found->outcome == HistoryOutcome::Unfinished) {
+        m_history.remove(id);
+    }
 }
 
 void HistoryKeeper::keepRecordings()
@@ -194,7 +231,9 @@ void HistoryKeeper::keepDictation(const HistoryEntry &entry, bool intoPasswordFi
     if (entry.kept == HistoryKeep::Nothing) {
         return;
     }
-    m_history.add(entry);
+    if (m_history.add(entry) == 0) {
+        m_session.recording()->refuseWords();
+    }
     prune();
     if (entry.outcome == HistoryOutcome::Undelivered) {
         return;
@@ -257,6 +296,7 @@ QString HistoryKeeper::pasteAgainText() const
     }
     HistoryQuery newest;
     newest.kinds = {HistoryKind::Dictation, HistoryKind::Edit};
+    newest.withText = true;
     newest.limit = 1;
     const QList<HistoryHit> hits = m_history.search(newest);
     return hits.isEmpty() ? QString() : hits.first().entry.text.value_or(QString());

@@ -341,6 +341,22 @@ private slots:
         QCOMPARE(dictation.property("state").toString(), QStringLiteral("idle"));
     }
 
+    // Dismissing lets go of a dictation only this process has, so that is up
+    // to the person; one that History has goes by itself.
+    void theOnlyCopyWaitsForThePerson()
+    {
+        QuickDictation::setErrorDismissMs(50);
+        ApplicationController controller(true);
+        QuickDictation dictation(&controller);
+        dictation.showError(QStringLiteral("Out of usage"), {.fix = ErrorFix::TryAgain});
+        emit dictation.errorHoldRequested(true);
+        emit dictation.errorHoldRequested(false);
+        QTest::qWait(300);
+        QCOMPARE(dictation.property("state").toString(), QStringLiteral("error"));
+        dictation.showError(QStringLiteral("Out of usage"), {.fix = ErrorFix::TryAgain, .saved = true});
+        QTRY_COMPARE(dictation.property("state").toString(), QStringLiteral("idle"));
+    }
+
     // A session error with no words still shows as an error, with nothing
     // of the last one, and still goes.
     void anErrorWithoutWordsShowsNothingOfTheLastAndGoes()

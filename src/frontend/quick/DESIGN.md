@@ -176,6 +176,8 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   `refineAgain(id, profile)` refines an entry's Raw Transcript again, as a
   dictation into no app (core's `planDictation` with an empty Target),
   answering with `refined` or `refineFailed`; `keepRefined` keeps it.
+  An `unfinished` dictation has no words, only its audio and `problem`;
+  `tryAgain(id)` transcribes it, `transcribing` while it does.
   `cleanUp(id)` cleans up a finished meeting's lines, which happens by itself
   while Clean up the transcript is on; each line then has `asSpoken` too, for
   the reader's Refined and As spoken.
@@ -369,8 +371,9 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   `refined`, and `receipt`, `review` and `error`, whose fields
   `QuickDictation.h` documents. A receipt and an error are core's message
   split at its " • " into a title and a detail, with the settings page that
-  fixes it; the popup words that page's button. Its `*Requested` signals go
-  to the controller (start, stop, cancel, follow-up) and the session (pause,
+  fixes it; the popup words that page's button. A saved dictation's error and
+  a cancel's receipt have an `action` instead (`tryAgain`, `undo`), and `saved`
+  says History has all of it. Its `*Requested` signals go to the controller (start, stop, cancel, follow-up) and the session (pause,
   replace); the fix opens Main on that page. An error dismisses itself after
   core's `popupErrorDismissMs` (`error.dismissMs`), with Dismiss and a
   countdown that waits while the pointer rests on the popup

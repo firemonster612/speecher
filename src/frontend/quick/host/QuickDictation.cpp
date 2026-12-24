@@ -67,6 +67,8 @@ QString fixPage(const PopupErrorAction &fix)
     case ErrorFix::SettingsPage: return fix.pageId.isEmpty() ? QString() : QuickNavigation::canonicalPage(fix.pageId);
     case ErrorFix::MicrophonePermission: return QStringLiteral("audio");
     case ErrorFix::AccessibilityPermission: return QStringLiteral("pasting");
+    case ErrorFix::TryAgain:
+    case ErrorFix::Undo:
     case ErrorFix::None: break;
     }
     return {};
@@ -79,13 +81,21 @@ QVariantMap message(const QString &text, const PopupErrorAction &fix)
     const QStringList parts = text.split(popupMessageSeparator());
     return {{QStringLiteral("title"), parts.first()},
             {QStringLiteral("detail"), parts.mid(1).join(popupMessageSeparator())},
-            {QStringLiteral("page"), fixPage(fix)}};
+            {QStringLiteral("page"), fixPage(fix)},
+            {QStringLiteral("saved"), fix.saved},
+            {QStringLiteral("action"), fix.fix == ErrorFix::TryAgain ? QStringLiteral("tryAgain")
+                                       : fix.fix == ErrorFix::Undo   ? QStringLiteral("undo")
+                                                                     : QString()}};
 }
 
 QVariantMap errorMessage(const QString &text, const PopupErrorAction &fix)
 {
     QVariantMap error = message(text, fix);
-    error.insert(QStringLiteral("dismissMs"), g_errorDismissMs > 0 ? g_errorDismissMs : popupErrorDismissMs(text));
+    // Dismissing would let go of the only copy.
+    const bool stays = fix.fix == ErrorFix::TryAgain && !fix.saved;
+    error.insert(QStringLiteral("dismissMs"), stays ? 0
+                     : g_errorDismissMs > 0         ? g_errorDismissMs
+                                                    : popupErrorDismissMs(text));
     return error;
 }
 
@@ -279,7 +289,7 @@ void QuickDictation::showConfiguredReviewKeys()
 void QuickDictation::startErrorDismissal()
 {
     m_errorRemainingMs = m_error.value(QStringLiteral("dismissMs")).toInt();
-    if (m_errorHeld) {
+    if (m_errorHeld || m_errorRemainingMs == 0) {
         m_errorDismissal.stop();
         return;
     }
@@ -288,7 +298,8 @@ void QuickDictation::startErrorDismissal()
 
 void QuickDictation::holdError(bool held)
 {
-    if (std::exchange(m_errorHeld, held) == held || m_phase != PopupPhase::Error) {
+    if (std::exchange(m_errorHeld, held) == held || m_phase != PopupPhase::Error
+        || m_error.value(QStringLiteral("dismissMs")).toInt() == 0) {
         return;
     }
     if (held) {
@@ -305,7 +316,7 @@ void QuickDictation::dismissError()
 {
     DictationSession *session = m_controller->session();
     if (session->state() == DictationState::Error) {
-        session->stopListening();
+        session->cancel();
         return;
     }
     setPhase(PopupPhase::Idle);
@@ -316,7 +327,12 @@ void QuickDictation::dismissError()
 void QuickDictation::openFix()
 {
     const bool error = m_phase == PopupPhase::Error;
-    const QString page = (error ? m_error : m_receipt).value(QStringLiteral("page")).toString();
+    const QVariantMap &shown = error ? m_error : m_receipt;
+    if (!shown.value(QStringLiteral("action")).toString().isEmpty()) {
+        m_controller->session()->transcribeAgain();
+        return;
+    }
+    const QString page = shown.value(QStringLiteral("page")).toString();
     if (page.isEmpty()) {
         return;
     }

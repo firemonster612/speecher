@@ -171,6 +171,7 @@ private slots:
             QVERIFY(downgrade.exec(QStringLiteral("ALTER TABLE entries DROP COLUMN second_pass")));
             QVERIFY(downgrade.exec(QStringLiteral("ALTER TABLE entries DROP COLUMN room")));
             QVERIFY(downgrade.exec(QStringLiteral("ALTER TABLE entries DROP COLUMN microphone_only")));
+            QVERIFY(downgrade.exec(QStringLiteral("ALTER TABLE entries DROP COLUMN problem")));
             QVERIFY(downgrade.exec(QStringLiteral("PRAGMA user_version = 1")));
             db.close();
         }
@@ -825,8 +826,7 @@ private slots:
         QCOMPARE(store.lines(id).size(), 2);
     }
 
-    // A second of tone goes in as it is heard and comes out a second long,
-    // under its final name once the encoder is done.
+    // A second of tone goes in as it is heard and all of it comes out.
     void audioRoundTrips()
     {
         QTemporaryDir folder;
@@ -840,11 +840,11 @@ private slots:
             }
             writer->write(pcm);
         }
+        QSignalSpy finished(writer, &HistoryAudioWriter::finished);
         const QString name = writer->finish();
         QVERIFY(!name.isEmpty());
         const QString path = QDir(folder.path()).filePath(name);
-        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(path), 10000);
-        QTRY_VERIFY(QDir(folder.path()).entryList({QStringLiteral("*.part")}, QDir::Files).isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 10000);
 #ifdef Q_OS_UNIX
         QVERIFY(isOwnerOnly(folder.path()));
 #endif
@@ -858,7 +858,71 @@ private slots:
         connect(&decoder, qOverload<QAudioDecoder::Error>(&QAudioDecoder::error), &decoder, [&done] { done = true; });
         decoder.start();
         QTRY_VERIFY_WITH_TIMEOUT(done, 10000);
-        QVERIFY2(std::abs(decodedUs / 1000 - 1000) < 150, qPrintable(QStringLiteral("decoded %1 ms").arg(decodedUs / 1000)));
+        // ADTS has nowhere to say how much of it is the encoder's own silence:
+        // Apple's leads with 132 ms, and the last 64 ms frame is filled up.
+        const qint64 extraMs = decodedUs / 1000 - 1000;
+        QVERIFY2(extraMs > -150 && extraMs < 250, qPrintable(QStringLiteral("decoded %1 ms").arg(decodedUs / 1000)));
+    }
+
+    // A dictation is listed once it is over without words, whatever ended it,
+    // and stays out of Paste Again's reach. Its audio goes when it gets its
+    // words, when its days are over, and with a Clear, but not with a prune
+    // of what History keeps.
+    void anUnfinishedDictationWaitsForItsWords()
+    {
+        QTemporaryDir folder;
+        HistoryStore store(QStringLiteral(":memory:"), folder.path());
+        const auto start = [&](const QString &name, bool heard = true) {
+            QFile file(folder.filePath(name));
+            if (file.open(QIODevice::WriteOnly)) {
+                file.write(speecher::test::wavBytes(QByteArray(heard ? 32000 : 0, '\0'), 16000, 1));
+            }
+            HistoryEntry entry;
+            entry.outcome = HistoryOutcome::Unfinished;
+            entry.startedAt = kNow;
+            entry.audioPath = name;
+            entry.kept = HistoryKeep::Audio;
+            return store.add(entry);
+        };
+        const qint64 failed = start(QStringLiteral("failed.wav"));
+        QCOMPARE(store.count({}), 0);
+        QVERIFY(store.finishUnfinished(failed, kNow, 1000, QStringLiteral("Out of usage")));
+        const qint64 crashed = start(QStringLiteral("crashed.wav"));
+        const qint64 silent = start(QStringLiteral("silent.wav"), false);
+        store.recoverUnfinished();
+        QCOMPARE(store.count({}), 2);
+        QCOMPARE(store.count({.withText = true}), 0);
+        QCOMPARE(store.entry(failed)->problem, QStringLiteral("Out of usage"));
+        QCOMPARE(store.entry(crashed)->stats.audioMs, 1000);
+        QVERIFY(store.entry(crashed)->problem.isEmpty());
+        QVERIFY(!store.entry(silent));
+
+        HistoryEntry words;
+        words.text = QStringLiteral("Hello there.");
+        words.rawText = QStringLiteral("hello there");
+        words.stats.words = 2;
+        words.kept = HistoryKeep::Text;
+        QVERIFY(store.transcribed(crashed, words));
+        QCOMPARE(store.count({.text = QStringLiteral("hello"), .withText = true}), 1);
+        QVERIFY(!QFile::exists(folder.filePath(QStringLiteral("crashed.wav"))));
+
+        HistorySettings oneDay;
+        oneDay.textDays = 1;
+        oneDay.audioDays = 1;
+        store.prune(kNow.addDays(6), oneDay);
+        QVERIFY(store.entry(failed));
+        QVERIFY(QFile::exists(folder.filePath(QStringLiteral("failed.wav"))));
+        store.prune(kNow.addDays(8), oneDay);
+        QVERIFY(!store.entry(failed));
+        QVERIFY(!QFile::exists(folder.filePath(QStringLiteral("failed.wav"))));
+
+        const qint64 running = start(QStringLiteral("running.wav"));
+        const qint64 cleared = start(QStringLiteral("cleared.wav"));
+        QVERIFY(store.finishUnfinished(cleared, kNow, 1000, {}));
+        QCOMPARE(store.countIn({}, {}), 2);
+        QVERIFY(store.clear({}, {}, false));
+        QVERIFY(!QFile::exists(folder.filePath(QStringLiteral("cleared.wav"))));
+        QVERIFY(store.entry(running));
     }
 
     // Nothing heard, nothing written; thrown away, nothing left.

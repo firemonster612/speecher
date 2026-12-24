@@ -16,6 +16,8 @@ Item {
     property string raw
     property bool spoken: false
     property bool playing: false
+    // It has no words to copy or paste yet.
+    readonly property bool unfinished: entry.outcome === "unfinished"
     signal spokenPicked(bool spoken)
     signal copyRequested()
     signal pasteRequested()
@@ -39,8 +41,8 @@ Item {
                 currentId: root.spoken ? "spoken" : "refined"
                 onActivated: id => root.spokenPicked(id === "spoken")
             }
-            Button { text: T.text.copy; iconName: "copy"; size: "small"; onClicked: root.copyRequested() }
-            Button { text: T.text.pasteAgain; iconName: "clipboard-paste"; size: "small"; onClicked: root.pasteRequested() }
+            Button { visible: !root.unfinished; text: T.text.copy; iconName: "copy"; size: "small"; onClicked: root.copyRequested() }
+            Button { visible: !root.unfinished; text: T.text.pasteAgain; iconName: "clipboard-paste"; size: "small"; onClicked: root.pasteRequested() }
             Button {
                 visible: root.entry.hasAudio
                 iconName: root.playing ? "square" : "play"

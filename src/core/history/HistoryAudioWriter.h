@@ -14,16 +14,17 @@
 class QAudioBufferInput;
 class QMediaCaptureSession;
 class QMediaRecorder;
-class QFile;
 
 namespace speecher {
+
+class AudioOutputFile;
 
 class HistoryAudioWriter : public QObject {
     Q_OBJECT
 
 public:
-    // A dictation's: a mono file in folder, which is made the owner's alone,
-    // under a name of its own ending in .part until it is finished.
+    // A dictation's: as below, mono, under a name of its own in folder, which
+    // is made the owner's alone.
     explicit HistoryAudioWriter(const QString &folder, QObject *parent = nullptr);
     // stem.aac, or stem.wav, in folder, with channels interleaved in each
     // write. It has its name from the start and can be played while it is
@@ -44,22 +45,25 @@ public:
     // Throws the audio away, and the writer with it, with no finished.
     void discard();
 
+    // The file's name, relative to the folder, and whether it could be made.
+    QString fileName() const;
+    bool opened() const;
+    // Some of what it was given isn't in the file, and won't be: a full disk.
+    bool failed() const;
+
     // The format write() takes.
     static QAudioFormat pcmFormat(int channels = 1);
 
 signals:
-    // Once, after finish() or a failure on the way: the file's name once it
-    // has it, or empty with why it couldn't be written (empty too when
-    // nothing was heard). One that went on has its name whatever happens. The
+    // Once, after finish() or a failure on the way: the file's name, or empty
+    // when nothing was heard or written, and what went wrong, with a name when
+    // the file ends there. One that went on has its name whatever happens. The
     // writer deletes itself after.
     void finished(const QString &name, const QString &error);
 
 private:
-    HistoryAudioWriter(const QString &folder, const QString &stem, int channels, bool readable, bool goesOn,
-                       QObject *parent);
-    // Where it is written until it is finished.
-    QString writingPath() const;
     bool writeWavHeader();
+    bool holdsAudio() const;
     void sendPending();
     void finishEncoding(const QString &error);
     void goWhenStopped();
@@ -69,8 +73,6 @@ private:
     // The first write that failed, or the encoder's error.
     QString m_error;
     int m_channels = 1;
-    // Under its own name from the start, and playable as it grows.
-    bool m_readable = false;
     bool m_encoded = false;
     bool m_opened = false;
     // Finished, so it stays.
@@ -80,8 +82,7 @@ private:
     bool m_endSent = false;
     qint64 m_samples = 0;
     qint64 m_samplesSent = 0;
-    // What a readable file, or any WAV, is written through.
-    QFile *m_file = nullptr;
+    AudioOutputFile *m_file = nullptr;
     QMediaCaptureSession *m_session = nullptr;
     QAudioBufferInput *m_input = nullptr;
     QMediaRecorder *m_recorder = nullptr;

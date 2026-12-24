@@ -154,6 +154,14 @@ PYTHON
   mutant DictationSession CancelNeverDelivers \
     'IN IF ~t.awaiting' \
     'IN IF FALSE'
+  # cancelForShutdown() quits without saving what was said.
+  mutant DictationSession SaidIsNeverLost \
+    'k == IF t.heard /\ ~t.reviewUp THEN SaveRecording(t) ELSE t IN' \
+    'k == t IN'
+  # failSession() shows the error and saves nothing.
+  mutant DictationSession ErrorIsSaved \
+    'ELSE IF c.heard \/ c.state # "Starting" THEN SaveRecording(c)' \
+    'ELSE IF c.heard \/ c.state # "Starting" THEN c'
   # SessionTarget::popupPresented drops its generation check.
   mutant DictationSession StaleCallbackIgnored \
     'IF g # t.gen \/ ~t.popupWait' \

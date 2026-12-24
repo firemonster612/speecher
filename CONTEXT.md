@@ -102,8 +102,12 @@ _Avoid_: Log, archive, transcript list, insights log
 One dictation, selection edit, transcribed file or Recording in History: its time, length, words, app and profile, and, when kept, its Refined and Raw Transcripts and its audio; a Recording's are its lines and its transcript file. A delete waits a moment for Undo, then is gone for good; a Recording's asks first instead. Refine again refines an entry's Raw Transcript once more with a Writing Profile, as a dictation into no app would.
 _Avoid_: Record, item, transcript (alone)
 
+**Unfinished Dictation**:
+A Dictation Session whose words never came out, because its speech failed, Speecher closed during it, or its delivery failed where History may not keep the words. Every session's audio is written to disk as it is heard and goes once its words are out; an unfinished one's stays in History, "Not transcribed yet", until Try again gives it its words or 7 days pass. A password field is never recorded.
+_Avoid_: Backup (a later service in a Service Order), draft, recovered dictation
+
 **What Speecher Keeps**:
-How much of each dictation History holds, set in Privacy & data: Nothing, Stats, Text, or Text and audio. A new install keeps Text; an upgrade from Keep insights keeps Stats, or Nothing where insights were off. An App or App Type may lower it with its History choice, never raise it, and a password field always keeps Stats. Text and audio are deleted after their days (90 and 7 by default), and the stats stay; a cancelled dictation keeps nothing.
+How much of each dictation History holds, set in Privacy & data: Nothing, Stats, Text, or Text and audio. A new install keeps Text; an upgrade from Keep insights keeps Stats, or Nothing where insights were off. An App or App Type may lower it with its History choice, never raise it, and a password field always keeps Stats. Text and audio are deleted after their days (90 and 7 by default), and the stats stay; a cancelled dictation keeps nothing once its Undo has passed. An Unfinished Dictation keeps its audio whatever this says.
 _Avoid_: History mode, logging level, privacy level, Keep insights
 
 **Privacy & data**:
@@ -123,7 +127,7 @@ The system-wide key combination that toggles a Dictation Session from anywhere o
 _Avoid_: Hotkey, global hotkey, keybinding
 
 **Cancel Shortcut**:
-An optional Global Shortcut that cancels the Dictation Session in progress: nothing is pasted, copied or recorded, and the tray keeps the words heard so far to copy. Unbound until the user sets one. It acts only during a session, so where the desktop lets Speecher take a key just for the session (Windows, macOS, Plasma, X11) it may be a bare key such as C or Escape. On Windows and macOS, Escape also cancels while a session is active, unless Escape is the Cancel or Pause Shortcut. While a selection edit waits for review, the Cancel Shortcut and Escape keep the original selection and Enter replaces it; Plasma and X11 take Escape and Enter for the review as well. While a follow-up instruction is dictated, they drop the follow-up and keep the review.
+An optional Global Shortcut that cancels the Dictation Session in progress: nothing is pasted or copied, the popup offers Undo for a few seconds, and the tray keeps the words heard so far to copy. Unbound until the user sets one. It acts only during a session, so where the desktop lets Speecher take a key just for the session (Windows, macOS, Plasma, X11) it may be a bare key such as C or Escape. On Windows and macOS, Escape also cancels while a session is active, unless Escape is the Cancel or Pause Shortcut. While a selection edit waits for review, the Cancel Shortcut and Escape keep the original selection and Enter replaces it; Plasma and X11 take Escape and Enter for the review as well. While a follow-up instruction is dictated, they drop the follow-up and keep the review.
 _Avoid_: Abort key, escape shortcut
 
 **Pause Shortcut**:

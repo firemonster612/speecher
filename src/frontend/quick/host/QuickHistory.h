@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/RefineAgain.h"
+#include "app/TranscribeSaved.h"
 #include "core/history/HistoryEntry.h"
 #include "frontend/quick/host/HostSingleton.h"
 
@@ -70,7 +71,9 @@ class QuickHistory final : public QObject, public HostSingleton<QuickHistory> {
     // day ("yyyy-MM-dd", local), startedAt, finishedAt, text, html (the text,
     // HTML-escaped, each match in <b>), app, appId, profile, profileName,
     // durationMs, words, outcome (delivered, copied, undelivered, done,
-    // complete, missed), hasAudio, hasRaw, title, transcriptPath, fileMissing
+    // complete, missed, unfinished), problem (why an unfinished one has no
+    // words, empty when Speecher closed during it), transcribing (Try again
+    // is at it), hasAudio, hasRaw, title, transcriptPath, fileMissing
     // (a Recording's or a file's saved transcript is gone), sourceMissing (a
     // file's audio is gone), live (a Recording still running, which has no
     // finishedAt), ending (a finished Recording's, as recordingEndJson),
@@ -192,6 +195,9 @@ public:
     // message) answers. keepRefined makes text the entry's Refined
     // Transcript.
     Q_INVOKABLE void refineAgain(qint64 id, const QString &profile);
+    // Transcribes an unfinished dictation's audio; its entry then has the
+    // words, or the problem this time.
+    Q_INVOKABLE void tryAgain(qint64 id);
     Q_INVOKABLE bool keepRefined(qint64 id, const QString &text);
     // hour, today, 7d or all: how many dictations and files finished then,
     // and deleting their words (and with withStats, the entries). clear
@@ -242,6 +248,7 @@ private:
     QAudioOutput *m_output = nullptr;
     qint64 m_playingId = 0;
     RefineAgain m_refineAgain;
+    TranscribeSaved m_transcribeSaved;
 };
 
 } // namespace speecher

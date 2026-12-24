@@ -13,9 +13,14 @@ namespace speecher::historysql {
 // columns share their names.
 // What every question leaves out: entries waiting on an Undo.
 inline const QString visible = QStringLiteral("entries.deleted_at IS NULL");
-// What the list shows: entries with words to find. Recordings keep theirs.
+// Dictations without words yet, and those whose dictation is over.
+inline const QString unfinished = QStringLiteral("entries.outcome = 'unfinished'");
+inline const QString waiting = QStringLiteral("(entries.outcome = 'unfinished' AND entries.finished_at IS NOT NULL)");
+// What the list shows: entries with words to find, and those waiting for
+// theirs. Recordings keep theirs.
 inline const QString listed =
-    visible + QStringLiteral(" AND (entries.text IS NOT NULL OR entries.kind = 'recording')");
+    visible + QStringLiteral(" AND (entries.text IS NOT NULL OR entries.kind = 'recording' OR ") + waiting
+    + QStringLiteral(")");
 
 // Runs one statement on a named connection, logging why it failed.
 bool run(const QString &connection, const QString &statement);

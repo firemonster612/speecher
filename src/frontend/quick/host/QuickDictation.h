@@ -51,10 +51,11 @@ class QuickDictationState : public QObject {
     Q_PROPERTY(QString words MEMBER m_words NOTIFY wordsChanged)
     // The last words of the refined text as it streams in.
     Q_PROPERTY(QString refined MEMBER m_refined NOTIFY refinedChanged)
-    // delivered: { title, detail, outcome, page }. outcome is inserted,
+    // delivered: { title, detail, outcome, page, action }. outcome is inserted,
     // copied (on the clipboard only), fallback (another provider or the raw
     // transcript stood in) or cancelled; page is the settings page that
-    // fixes what a fallback stood in for, or empty.
+    // fixes what a fallback stood in for, or empty; action undo for a cancel
+    // that can be, or empty.
     Q_PROPERTY(QVariantMap receipt MEMBER m_receipt NOTIFY receiptChanged)
     // review: the edit to a selection. { instruction (what was said,
     // quoted), whole and folded (the edit as segments, { kind: same|added|
@@ -64,9 +65,10 @@ class QuickDictationState : public QObject {
     // empty for none), following (a follow-up is being dictated) }. While
     // idle, the keys are those the configured shortcuts would give a review.
     Q_PROPERTY(QVariantMap review MEMBER m_review NOTIFY reviewChanged)
-    // error: { title, detail, page, dismissMs }, page the settings page that
-    // fixes it, or empty; dismissMs how long it stays up before it dismisses
-    // itself, not counting while it is held.
+    // error: { title, detail, page, action, saved, dismissMs }, page the
+    // settings page that fixes it, or empty; action tryAgain or empty; saved
+    // that History has all of it; dismissMs how long it stays up before it dismisses
+    // itself, not counting while it is held, 0 for until the person does.
     Q_PROPERTY(QVariantMap error MEMBER m_error NOTIFY errorChanged)
 
 public:

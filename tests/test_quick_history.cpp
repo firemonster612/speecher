@@ -11,6 +11,7 @@
 #include "core/history/HistoryStore.h"
 #include "frontend/quick/host/QuickHistory.h"
 #include "providers/ProviderRegistry.h"
+#include "providers/SpeechChain.h"
 
 #include <QClipboard>
 #include <QFile>
@@ -50,6 +51,44 @@ QStringList textsOf(const QVariantList &results)
     }
     return texts;
 }
+
+// A second of audio in History without words, and the speech service that is to
+// transcribe it, made anew for each try.
+struct SavedDictation {
+    explicit SavedDictation(ApplicationController &controller)
+        : audio(folder.filePath(QStringLiteral("said.wav")))
+    {
+        controller.providerRegistry()->registerSpeechProvider(
+            {QStringLiteral("claude"), QStringLiteral("Claude")}, [this](QObject *parent) {
+                speech = new test::FakeSpeechTranscriber(parent);
+                speech->onAudio = onAudio;
+                speech->onFinishInput = onFinish;
+                return speech.data();
+            });
+        controller.settings()->edit([](AppSettings &draft) {
+            draft.speech.services.order = {QStringLiteral("claude")};
+            draft.refinement.enabled = false;
+            return true;
+        });
+        QFile file(audio);
+        if (file.open(QIODevice::WriteOnly)) {
+            file.write(test::wavBytes(QByteArray(32000, '\1'), 16000, 1));
+        }
+        HistoryEntry unfinished;
+        unfinished.outcome = HistoryOutcome::Unfinished;
+        unfinished.stats.finishedAt = QDateTime::currentDateTime();
+        unfinished.audioPath = audio;
+        unfinished.kept = HistoryKeep::Audio;
+        id = controller.history()->add(unfinished);
+    }
+
+    QTemporaryDir folder;
+    const QString audio;
+    qint64 id = 0;
+    QPointer<test::FakeSpeechTranscriber> speech;
+    std::function<void(const QByteArray &)> onAudio;
+    std::function<void()> onFinish;
+};
 
 } // namespace
 
@@ -350,6 +389,148 @@ private slots:
         QTRY_COMPARE(failed.count(), 1);
         QVERIFY(!failed.first().last().toString().isEmpty());
         QCOMPARE(refined.count(), 1);
+    }
+
+    // A dictation without words gets them from its audio, or says why not and
+    // can be tried again.
+    void tryAgainGivesADictationItsWords_data()
+    {
+        QTest::addColumn<bool>("closes");
+        QTest::newRow("dropped partway") << false;
+        // As a healthy stream's routine end.
+        QTest::newRow("closed partway") << true;
+    }
+
+    void tryAgainGivesADictationItsWords()
+    {
+        QFETCH(bool, closes);
+        const int stableMs = SpeechAttemptPolicy::stableAttemptMs();
+        SpeechAttemptPolicy::setStableAttemptMs(closes ? 0 : stableMs);
+        const auto restore = qScopeGuard([stableMs] { SpeechAttemptPolicy::setStableAttemptMs(stableMs); });
+        ApplicationController controller(true);
+        SavedDictation saved(controller);
+        QuickHistory history(&controller);
+        saved.onFinish = [&saved] {
+            saved.speech->autoCompleteOnFinish = false;
+            saved.speech->emitFailure(QStringLiteral("Out of usage"), false, SpeechPhase::Finalize);
+        };
+        history.tryAgain(saved.id);
+        QVERIFY(history.entry(saved.id).value(QStringLiteral("transcribing")).toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(history.entry(saved.id).value(QStringLiteral("problem")).toString(),
+                                  QStringLiteral("Out of usage"), 10000);
+        QVERIFY(!history.entry(saved.id).value(QStringLiteral("transcribing")).toBool());
+
+        // A stream that ends partway hears it all again, on this only copy.
+        QByteArray sent;
+        bool ended = false;
+        saved.onFinish = [&saved] { saved.speech->emitFinalText(QStringLiteral("There they are")); };
+        saved.onAudio = [&](const QByteArray &pcm) {
+            sent += pcm;
+            if (ended || sent.size() <= 16000) {
+                return;
+            }
+            ended = true;
+            sent.clear();
+            saved.speech->emitFinalText(QStringLiteral("There"));
+            if (closes) {
+                saved.speech->emitCompletion();
+            } else {
+                saved.speech->emitFailure(QStringLiteral("Dropped"), true, SpeechPhase::Streaming,
+                                          ProviderFailureKind::Network);
+            }
+        };
+        history.tryAgain(saved.id);
+        QTRY_COMPARE_WITH_TIMEOUT(textsOf(history.results()), QStringList{QStringLiteral("There they are")}, 10000);
+        QVERIFY(ended);
+        QCOMPARE(sent.size(), 32000);
+        QVERIFY(!QFile::exists(saved.audio));
+    }
+
+    // Another try changes why it failed, not when it was said, wherever the
+    // person is by now.
+    void tryAgainLeavesItsTimeAlone()
+    {
+        ApplicationController controller(true);
+        SavedDictation saved(controller);
+        HistoryEntry far = *controller.history()->entry(saved.id);
+        far.stats.finishedAt = QDateTime::currentDateTime().toOffsetFromUtc(45900);
+        const qint64 id = controller.history()->add(far);
+        const QDateTime before = controller.history()->entry(id)->stats.finishedAt;
+        saved.onFinish = [&saved] {
+            saved.speech->autoCompleteOnFinish = false;
+            saved.speech->emitFailure(QStringLiteral("Out of usage"), false, SpeechPhase::Finalize);
+        };
+        QuickHistory history(&controller);
+        history.tryAgain(id);
+        QTRY_COMPARE_WITH_TIMEOUT(history.entry(id).value(QStringLiteral("problem")).toString(),
+                                  QStringLiteral("Out of usage"), 10000);
+        QCOMPARE(controller.history()->entry(id)->stats.finishedAt, before);
+    }
+
+    // An app whose dictations History keeps less of keeps no audio here either.
+    void tryAgainKeepsNoMoreThanTheAppMay()
+    {
+        ApplicationController controller(true);
+        SavedDictation saved(controller);
+        controller.settings()->edit([](AppSettings &draft) {
+            draft.history.keeps = HistoryKeep::Audio;
+            draft.apps.apps.append(AppEntry{.id = QStringLiteral("app:bank"),
+                                            .name = QStringLiteral("Bank"),
+                                            .matches = {{AppMatchKind::Id, QStringLiteral("org.bank")}},
+                                            .history = HistoryKeep::Nothing});
+            return true;
+        });
+        HistoryEntry bank = *controller.history()->entry(saved.id);
+        bank.stats.applicationId = QStringLiteral("org.bank");
+        const qint64 id = controller.history()->add(bank);
+        saved.onFinish = [&saved] { saved.speech->emitFinalText(QStringLiteral("There they are")); };
+        QuickHistory history(&controller);
+        history.tryAgain(id);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.history()->entry(id)->outcome, HistoryOutcome::Done, 10000);
+        QVERIFY(!QFile::exists(saved.audio));
+        QCOMPARE(controller.history()->entry(id)->kept, HistoryKeep::Text);
+    }
+
+    // However long each try lasts, a stream that always ends at the same place
+    // is given up on.
+    void tryAgainGivesUpOnAStreamThatKeepsDropping()
+    {
+        ApplicationController controller(true);
+        SavedDictation saved(controller);
+        QuickHistory history(&controller);
+        const int stableMs = SpeechAttemptPolicy::stableAttemptMs();
+        SpeechAttemptPolicy::setStableAttemptMs(0);
+        const auto restore = qScopeGuard([stableMs] { SpeechAttemptPolicy::setStableAttemptMs(stableMs); });
+        saved.onAudio = [&saved](const QByteArray &) {
+            saved.speech->emitFailure(QStringLiteral("Dropped"), true, SpeechPhase::Streaming, ProviderFailureKind::Network);
+        };
+        history.tryAgain(saved.id);
+        QTRY_COMPARE_WITH_TIMEOUT(history.entry(saved.id).value(QStringLiteral("problem")).toString(),
+                                  QStringLiteral("Dropped"), 5000);
+        QVERIFY(QFile::exists(saved.audio));
+    }
+
+    // SQLite gives a deleted entry's number to the next one, which has nothing
+    // to do with the words still on their way.
+    void tryAgainLeavesTheEntryThatTookItsNumberAlone()
+    {
+        ApplicationController controller(true);
+        SavedDictation saved(controller);
+        QuickHistory history(&controller);
+        HistoryEntry next = *controller.history()->entry(saved.id);
+        next.audioPath = saved.folder.filePath(QStringLiteral("next.wav"));
+        QVERIFY(QFile::copy(saved.audio, next.audioPath));
+        bool replaced = false;
+        saved.onFinish = [&] {
+            controller.history()->remove(saved.id);
+            replaced = controller.history()->add(next) == saved.id;
+            saved.speech->emitFinalText(QStringLiteral("Old words"));
+        };
+        history.tryAgain(saved.id);
+        QTRY_VERIFY_WITH_TIMEOUT(replaced, 10000);
+        QTRY_VERIFY(!history.entry(saved.id).value(QStringLiteral("transcribing")).toBool());
+        QCOMPARE(controller.history()->entry(saved.id)->outcome, HistoryOutcome::Unfinished);
+        QVERIFY(QFile::exists(next.audioPath));
     }
 
     void clearDeletesASpan()

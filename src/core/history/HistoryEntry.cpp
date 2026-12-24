@@ -23,13 +23,14 @@ constexpr std::array<std::pair<HistoryKeep, const char *>, 4> keepNames{{
     {HistoryKeep::Text, "text"},
     {HistoryKeep::Audio, "audio"},
 }};
-constexpr std::array<std::pair<HistoryOutcome, const char *>, 6> outcomeNames{{
+constexpr std::array<std::pair<HistoryOutcome, const char *>, 7> outcomeNames{{
     {HistoryOutcome::Delivered, "delivered"},
     {HistoryOutcome::Copied, "copied"},
     {HistoryOutcome::Undelivered, "undelivered"},
     {HistoryOutcome::Done, "done"},
     {HistoryOutcome::Complete, "complete"},
     {HistoryOutcome::Missed, "missed"},
+    {HistoryOutcome::Unfinished, "unfinished"},
 }};
 constexpr std::array<std::pair<RecordingEnd::Reason, const char *>, 3> endReasonNames{{
     {RecordingEnd::Reason::Stopped, "stopped"},

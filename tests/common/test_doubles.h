@@ -459,6 +459,9 @@ public:
         }
         if (attemptId == currentAttemptId) {
             audioChunks << pcm;
+            if (onAudio) {
+                onAudio(pcm);
+            }
         }
     }
 
@@ -545,6 +548,8 @@ public:
     std::function<void()> duringBackgroundPrepare;
     // Runs inside startAttempt(), as a provider that fails at once would.
     std::function<void()> onStartAttempt;
+    // Runs inside sendAudio(), as a provider that answers or fails partway.
+    std::function<void(const QByteArray &)> onAudio;
     // Runs inside finishInput(), as a provider that sends its last words as
     // it finishes.
     std::function<void()> onFinishInput;
