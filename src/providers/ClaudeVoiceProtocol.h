@@ -7,6 +7,9 @@
 
 namespace speecher {
 
+// The silence that ends a sentence.
+constexpr int kClaudeEndpointingMs = 300;
+
 // spokenLanguage is a SpeechSettings::language; Automatic leaves the
 // language out, which Claude Voice takes as detect.
 QUrlQuery claudeVoiceStreamQuery(const QString &spokenLanguage);

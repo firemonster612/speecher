@@ -57,6 +57,9 @@ public:
     // (docs/research/0004). Before session.started, the flush follows the
     // audio that waits for it.
     void endUtterance();
+    // The audio up to the last flush, once every utterance it ended has its
+    // final; else 0.
+    qsizetype answeredBytes() const;
     void stop();
     void cancel();
 
@@ -97,6 +100,10 @@ private:
     // reads utterances side by side, so a short one's final can overtake the
     // one before it.
     QStringList m_openUtterances;
+    // What was sent in all and up to the last flush, and what that ended.
+    qsizetype m_sentBytes = 0;
+    qsizetype m_flushedBytes = 0;
+    QStringList m_flushedUtterances;
     QHash<QString, QString> m_heldFinals;
     // Runs while finals are held. The service may start an utterance at a
     // short sound and never answer it.

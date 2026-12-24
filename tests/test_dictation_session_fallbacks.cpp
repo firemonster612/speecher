@@ -6,6 +6,7 @@
 #include "core/ProviderAttemptIssueText.h"
 #include "core/ProviderReadiness.h"
 #include "core/settings/SettingsKeys.h"
+#include "dictation/SessionRecording.h"
 #include "providers/CloudSpeechRequest.h"
 
 #include <QScopeGuard>
@@ -168,8 +169,8 @@ private slots:
         QTest::newRow("switched mid-dictation")
             << ProviderHistory{{QStringLiteral("codex"), QStringLiteral("local")}, {},
                                {speechIssue(QStringLiteral("codex"), Stage::Interrupted, ProviderFailureKind::Network)}}
-            << false << dropped
-            << QStringLiteral("Pasted • ChatGPT Codex dropped, so Local Model finished. A few words may be missing.")
+            << false << QString()
+            << QStringLiteral("Pasted • ChatGPT Codex dropped, so Local Model finished.")
             << fallback << QString();
         QTest::newRow("sign-in rejected")
             << ProviderHistory{{QStringLiteral("local")}, {},
@@ -281,8 +282,7 @@ private slots:
     }
 
     // At start each provider is tried in turn, off the GUI thread when it
-    // has a job for it, and the microphone opens once, for the one that
-    // prepared.
+    // has a job for it, while the microphone, opened once, waits for none.
     void speechStartsOnTheFirstProviderThatPrepares()
     {
         ChainRig rig({QStringLiteral("codex"), QStringLiteral("claude"), QStringLiteral("endpoint")});
@@ -292,9 +292,9 @@ private slots:
             ProviderFailure{ProviderFailureKind::Authentication, QStringLiteral("expired")};
         QSignalSpy signIns(rig.session.get(), &DictationSession::providerSignInObserved);
         rig.listen();
+        QTRY_COMPARE(rig.speech[QStringLiteral("endpoint")]->startCalls, 1);
         QCOMPARE(rig.speech[QStringLiteral("codex")]->startCalls, 0);
         QCOMPARE(rig.speech[QStringLiteral("claude")]->startCalls, 0);
-        QCOMPARE(rig.speech[QStringLiteral("endpoint")]->startCalls, 1);
         QCOMPARE(rig.microphoneStarts, 1);
         // Turned down: noted for the settings status; a network failure says
         // nothing about the sign-in.
@@ -341,7 +341,7 @@ private slots:
                  QStringLiteral("Sent to the app • Transcribed with Local Model. ChatGPT Codex couldn't start."));
     }
 
-    void noSpeechProviderStartsAndTheErrorNamesEach()
+    void withNoSpeechProviderTheDictationIsRecordedAndTheErrorNamesEach()
     {
         ChainRig rig({QStringLiteral("codex"), QStringLiteral("endpoint"), QStringLiteral("local")});
         rig.speech[QStringLiteral("codex")]->prepareFailure = ProviderFailure{Network, QStringLiteral("refused")};
@@ -350,13 +350,18 @@ private slots:
         rig.speech[QStringLiteral("local")]->prepareFailure =
             ProviderFailure{ProviderFailureKind::Unavailable, QStringLiteral("no model")};
         QSignalSpy errors(rig.session.get(), &DictationSession::popupErrorRequested);
-        rig.session->startListening();
+        QSignalSpy notices(rig.session.get(), &DictationSession::popupNoticeRequested);
+        rig.listen();
+        // The person can talk all the same, and is told.
+        QTRY_COMPARE(notices.size(), 1);
+        QCOMPARE(notices.first().first().toString(), onlyRecordingNotice());
+        QCOMPARE(rig.session->state(), DictationState::Listening);
+        rig.session->stopListening();
         QTRY_COMPARE(rig.session->state(), DictationState::Error);
         QCOMPARE(errors.last().at(0).toString(),
                  QStringLiteral("No speech service is available. ChatGPT Codex couldn't be reached, Custom Endpoint "
                                 "didn't answer and Local Model has no model downloaded."));
         QCOMPARE(errors.last().at(1).value<PopupErrorAction>().pageId, QStringLiteral("models"));
-        QCOMPARE(rig.microphoneStarts, 0);
     }
 
     // A key the keyring can't give fails its own provider, read on the
@@ -372,9 +377,8 @@ private slots:
         });
         const auto restore = qScopeGuard([] { SecretStore::setKeyringBackend({}); });
         rig.session->startListening();
-        QTRY_COMPARE_WITH_TIMEOUT(rig.session->state(), DictationState::Listening, 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(rig.speech[QStringLiteral("local")]->startCalls, 1, 3000);
         QCOMPARE(rig.speech[QStringLiteral("endpoint")]->prepareCalls, 0);
-        QCOMPARE(rig.speech[QStringLiteral("local")]->startCalls, 1);
         QVERIFY2(rig.settings.secrets()->lastError().isEmpty(), qPrintable(rig.settings.secrets()->lastError()));
     }
 
@@ -390,7 +394,7 @@ private slots:
             codex->emitFailure(QStringLiteral("refused"), false, SpeechPhase::Connect, Network);
         };
         rig.listen();
-        QCOMPARE(rig.speech[QStringLiteral("local")]->startCalls, 1);
+        QTRY_COMPARE(rig.speech[QStringLiteral("local")]->startCalls, 1);
         QCOMPARE(openai->refreshRuns(), 1);
     }
 
@@ -518,14 +522,16 @@ private slots:
             QTRY_COMPARE(astra->stopCalls, 1);
             rig.session->resume();
             QCOMPARE(astra->startCalls, 2);
+            rig.audio.pushAudio("more");
             astra->autoCompleteOnFinish = false;
             astra->onFinishInput = [astra] {
                 astra->emitFailure(QStringLiteral("refused"), false, SpeechPhase::Finalize, Network);
             };
             rig.session->pause();
             QTRY_COMPARE(astra->stopCalls, 2);
+            // The next hears the pause's words, then what follows the resume.
             rig.session->resume();
-            QTRY_COMPARE(rig.speech[codexId]->startCalls, 1);
+            QTRY_COMPARE(rig.speech[codexId]->startCalls, 2);
             rig.speech[codexId]->emitFinalText(QStringLiteral("more words"));
         }
         rig.session->stopListening();
@@ -613,21 +619,20 @@ private slots:
         QVERIFY(needsInternet(ProviderRole::Speech, QStringLiteral("endpoint"), settings));
     }
 
-    // Guarded right after startAttempt(): a provider failing inside it never
-    // gets the microphone, and the next one opens it.
-    void aProviderFailingInsideStartAttemptNeverOpensTheMicrophoneForIt()
+    // A provider failing inside startAttempt() makes way for the next, with the
+    // microphone opened once for both.
+    void aProviderFailingInsideStartAttemptMakesWay()
     {
         ChainRig rig({QStringLiteral("codex"), QStringLiteral("local")});
         FakeSpeechTranscriber *codex = rig.speech[QStringLiteral("codex")];
-        FakeSpeechTranscriber *local = rig.speech[QStringLiteral("local")];
         codex->onStartAttempt = [codex] { codex->emitFailure(QStringLiteral("refused"), false, SpeechPhase::Connect, Network); };
-        rig.audio.onStart = [&rig, local] {
-            QCOMPARE(local->startCalls, 1);
-            ++rig.microphoneStarts;
-        };
+        QSignalSpy notices(rig.session.get(), &DictationSession::popupNoticeRequested);
         rig.listen();
+        QTRY_COMPARE(rig.speech[QStringLiteral("local")]->startCalls, 1);
         QCOMPARE(codex->cancelledAttempts, QList<quint64>{codex->currentAttemptId});
         QCOMPARE(rig.microphoneStarts, 1);
+        QCOMPARE(notices.last().first().toString(),
+                 QStringLiteral("ChatGPT Codex couldn't be reached. Local Model has this one."));
     }
 
     // Reconnects on the same provider come first, as without fallbacks; then
@@ -671,19 +676,19 @@ private slots:
         QCOMPARE(outcome.first().at(0).toString(), QStringLiteral("Sent to the app • No internet, so Local Model did this one."));
     }
 
-    // With no fallback, the start fails at once, and offers no settings page:
-    // none would bring the internet back.
+    // With no fallback, the dictation fails at its end, and offers no settings
+    // page: none would bring the internet back.
     void anOnlyProviderOfflineFailsWithoutASettingsFix()
     {
         ChainRig rig({QStringLiteral("codex")});
         rig.session->setReachability(Reachability::Offline);
         QSignalSpy errors(rig.session.get(), &DictationSession::popupErrorRequested);
-        rig.session->startListening();
+        rig.listen();
+        rig.session->stopListening();
         QTRY_COMPARE(rig.session->state(), DictationState::Error);
         QCOMPARE(errors.last().at(0).toString(), QStringLiteral("No internet connection"));
         QCOMPARE(errors.last().at(1).value<PopupErrorAction>().fix, ErrorFix::None);
         QCOMPARE(rig.speech[QStringLiteral("codex")]->prepareCalls, 0);
-        QCOMPARE(rig.microphoneStarts, 0);
     }
 
     // Offline, a dropped stream is not reconnected: the next provider takes
@@ -725,10 +730,9 @@ private slots:
         QCOMPARE(rig.speech[QStringLiteral("local")]->startCalls, 1);
     }
 
-    // Audio heard while the next provider prepares waits in the session and
-    // goes to it once, in order; what the failed provider got is never sent
-    // again (rule A7).
-    void audioHeardWhileTheNextProviderPreparesGoesToItOnce()
+    // The next provider gets what the failed one got, then what was heard
+    // while it prepared, each once and in order.
+    void theNextProviderHearsItAll()
     {
         ChainRig rig({QStringLiteral("codex"), QStringLiteral("local")});
         FakeSpeechTranscriber *codex = rig.speech[QStringLiteral("codex")];
@@ -744,38 +748,59 @@ private slots:
         QTRY_COMPARE(local->startCalls, 1);
         rig.audio.pushAudio("d");
         QCOMPARE(codex->audioChunks, QList<QByteArray>{"a"});
-        QCOMPARE(local->audioChunks, (QList<QByteArray>{"b", "c", "d"}));
+        QCOMPARE(local->audioChunks, (QList<QByteArray>{"a", "b", "c", "d"}));
     }
 
-    // The session holds no more than the connect budget's worth of audio,
-    // ten seconds, for a provider still preparing: past it the speech ends
-    // with what was heard, the provider is passed over, and the warning says
-    // it took too long.
-    void aProviderPreparingPastTheConnectBudgetEndsTheSpeech()
+    // A provider that takes too long to prepare is passed over while the person
+    // talks on, and the stop tries every provider once more with all of it.
+    void aProviderTooSlowToPrepareIsPassedOver()
     {
         ChainRig rig({QStringLiteral("codex"), QStringLiteral("local")});
         FakeSpeechTranscriber *codex = rig.speech[QStringLiteral("codex")];
         FakeSpeechTranscriber *local = rig.speech[QStringLiteral("local")];
         local->backgroundPrepare = true;
         local->backgroundPrepareDelayMs = 300;
-        QSignalSpy outcome(rig.session.get(), &DictationSession::popupMessageRequested);
+        DictationSpeech::setPrepareBudgetMs(50);
+        const auto restore = qScopeGuard([] { DictationSpeech::setPrepareBudgetMs(10000); });
+        QSignalSpy notices(rig.session.get(), &DictationSession::popupNoticeRequested);
         rig.listen();
-        codex->emitFinalText(QStringLiteral("said"));
+        rig.audio.pushAudio("a");
         codex->emitFailure(QStringLiteral("refused"), false, SpeechPhase::Connect, Network);
-        const QByteArray second(16000 * 2, '\0');
-        for (int seconds = 0; seconds < 10; ++seconds) {
-            rig.audio.pushAudio(second);
-        }
-        QCOMPARE(rig.session->state(), DictationState::Listening);
-        rig.audio.pushAudio(second);
-        QTRY_COMPARE(outcome.size(), 1);
-        QCOMPARE(rig.delivery.lastText, QStringLiteral("said"));
-        QCOMPARE(outcome.first().at(0).toString(),
-                 QStringLiteral("Used raw transcript • Sent to the app • ChatGPT Codex couldn't be reached and Local Model "
-                                "didn't answer. • Part of the dictation may be missing. A speech service took too long "
-                                "to start."));
-        QTest::qWait(400);
+        QTRY_COMPARE(notices.size(), 1);
+        QCOMPARE(notices.first().first().toString(), onlyRecordingNotice());
+        rig.audio.pushAudio("b");
+        codex->audioChunks.clear();
+        codex->onFinishInput = [codex] { codex->emitFinalText(QStringLiteral("back again")); };
+        rig.session->stopListening();
+        QTRY_COMPARE(rig.delivery.calls, 1);
+        QCOMPARE(codex->audioChunks, (QList<QByteArray>{"a", "b"}));
+        QCOMPARE(rig.delivery.lastText, QStringLiteral("back again"));
         QCOMPARE(local->startCalls, 0);
+    }
+
+    // A backup that hears nothing where the first service had words doesn't
+    // outdo it: the words stay, and the person is told they may not be all.
+    void aBackupThatHearsNothingLeavesTheWordsThatWereThere()
+    {
+        ChainRig rig({QStringLiteral("codex"), QStringLiteral("local")});
+        FakeSpeechTranscriber *codex = rig.speech[QStringLiteral("codex")];
+        QSignalSpy outcome(rig.session.get(), &DictationSession::popupErrorRequested);
+        rig.listen();
+        rig.audio.pushAudio("a");
+        codex->emitFinalText(QStringLiteral("first part"));
+        QVERIFY(pauseAndWait(*rig.session));
+        rig.session->resume();
+        QTRY_COMPARE(rig.microphoneStarts, 2);
+        rig.audio.pushAudio("b");
+        codex->emitFinalText(QStringLiteral("second part"));
+        codex->autoCompleteOnFinish = false;
+        rig.session->stopListening();
+        QTRY_COMPARE(codex->stopCalls, 2);
+        codex->emitFailure(QStringLiteral("no credit"), false, SpeechPhase::Finalize, ProviderFailureKind::RateLimited);
+        QTRY_COMPARE(outcome.size(), 1);
+        QCOMPARE(rig.delivery.lastText, QStringLiteral("first part second part"));
+        QVERIFY(outcome.first().at(0).toString().contains(QStringLiteral("Part of the dictation may be missing")));
+        QVERIFY(rig.session->recording()->exists());
     }
 
     // The attempt id moves on before the old provider is cancelled, so what
@@ -820,24 +845,33 @@ private slots:
         QCOMPARE(codex->startCalls, 1);
     }
 
-    // The known limit: a provider failing after stop already had all the
-    // audio, so no other provider is tried and the words that arrived are
-    // refined, with today's warning.
-    void aProviderFailingAtStopNeverHandsOver()
+    // A provider that fails once it has it all, as one out of usage does,
+    // makes way too: the next hears the whole recording. The next dictation
+    // starts on the one that worked.
+    void aProviderFailingAtStopHandsOver()
     {
         ChainRig rig({QStringLiteral("endpoint"), QStringLiteral("local")});
         FakeSpeechTranscriber *endpoint = rig.speech[QStringLiteral("endpoint")];
+        FakeSpeechTranscriber *local = rig.speech[QStringLiteral("local")];
         endpoint->autoCompleteOnFinish = false;
+        local->onFinishInput = [local] { local->emitFinalText(QStringLiteral("all of it")); };
+        QSignalSpy outcome(rig.session.get(), &DictationSession::popupMessageRequested);
         rig.listen();
-        endpoint->emitFinalText(QStringLiteral("kept"));
+        rig.audio.pushAudio("a");
+        rig.audio.pushAudio("b");
+        endpoint->emitPartialText(QStringLiteral("all"));
         rig.session->stopListening();
-        endpoint->emitFailure(QStringLiteral("upload failed"), false, SpeechPhase::Finalize,
-                              ProviderFailureKind::Server);
-        QTRY_COMPARE(rig.delivery.calls, 1);
-        QCOMPARE(rig.delivery.lastText, QStringLiteral("kept"));
-        QCOMPARE(rig.speech[QStringLiteral("local")]->prepareCalls, 0);
-        QTRY_COMPARE(rig.delivery.answers, 1);
-        QVERIFY(rig.session->lastMessage().contains(QStringLiteral("Part of the dictation may be missing")));
+        QTRY_COMPARE(endpoint->stopCalls, 1);
+        endpoint->emitFailure(QStringLiteral("no credit"), false, SpeechPhase::Finalize, ProviderFailureKind::RateLimited);
+        QTRY_COMPARE(outcome.size(), 1);
+        QCOMPARE(local->audioChunks, (QList<QByteArray>{"a", "b"}));
+        QCOMPARE(rig.delivery.lastText, QStringLiteral("all of it"));
+        QCOMPARE(outcome.first().at(0).toString(),
+                 QStringLiteral("Sent to the app • Transcribed with Local Model. Custom Endpoint hit a usage limit."));
+
+        rig.listen();
+        QTRY_COMPARE(local->startCalls, 2);
+        QCOMPARE(endpoint->startCalls, 1);
     }
 
     // Stopped with words from a quick resume still unsent: only those go to
@@ -1212,9 +1246,9 @@ private slots:
         QCOMPARE(record.refinementProviders, QStringList{QStringLiteral("local")});
     }
 
-    // A provider dropping mid-dictation: the note says words may be missing,
-    // in place of the speech warning, and both providers ran.
-    void aSwitchMidDictationSaysWordsMayBeMissing()
+    // A provider dropping mid-dictation: the note says who finished, and both
+    // providers ran.
+    void aSwitchMidDictationSaysWhoFinished()
     {
         ChainRig rig({QStringLiteral("codex"), QStringLiteral("local")});
         rig.settings.edit([](AppSettings &draft) { draft.history.keeps = HistoryKeep::Text; return true; });
@@ -1230,7 +1264,7 @@ private slots:
         rig.session->stopListening();
         QTRY_COMPARE(outcome.size(), 1);
         QCOMPARE(outcome.first().at(0).toString(),
-                 QStringLiteral("Sent to the app • ChatGPT Codex dropped, so Local Model finished. A few words may be missing."));
+                 QStringLiteral("Sent to the app • ChatGPT Codex dropped, so Local Model finished."));
         QCOMPARE(recorded.first().first().value<HistoryEntry>().stats.speechProviders,
                  (QStringList{QStringLiteral("codex"), QStringLiteral("local")}));
     }
@@ -1250,7 +1284,9 @@ private slots:
             local->emitFailure(QStringLiteral("model failed to load"), false, SpeechPhase::Load, ProviderFailureKind::Unavailable);
         };
         QSignalSpy errors(rig.session.get(), &DictationSession::popupErrorRequested);
-        rig.session->startListening();
+        rig.listen();
+        rig.audio.pushAudio("a");
+        rig.session->stopListening();
         QTRY_COMPARE(rig.session->state(), DictationState::Error);
         QCOMPARE(errors.last().at(0).toString(),
                  QStringLiteral("No speech service is available. ChatGPT Codex couldn't be reached and Local Model "
@@ -1262,22 +1298,30 @@ private slots:
         ChainRig rig({QStringLiteral("codex"), QStringLiteral("local")});
         FakeSpeechTranscriber *codex = rig.speech[QStringLiteral("codex")];
         FakeSpeechTranscriber *local = rig.speech[QStringLiteral("local")];
-        QSignalSpy outcome(rig.session.get(), &DictationSession::popupMessageRequested);
+        QSignalSpy outcome(rig.session.get(), &DictationSession::popupErrorRequested);
         rig.listen();
+        rig.audio.pushAudio("a");
         codex->emitFinalText(QStringLiteral("said"));
+        codex->onStartAttempt = [codex] {
+            codex->emitFailure(QStringLiteral("refused"), false, SpeechPhase::Streaming, Network);
+        };
+        local->onStartAttempt = [local] {
+            local->emitFailure(QStringLiteral("model failed to load"), false, SpeechPhase::Load, ProviderFailureKind::Unavailable);
+        };
         codex->emitFailure(QStringLiteral("refused"), false, SpeechPhase::Streaming, Network);
         QCOMPARE(local->startCalls, 1);
-        local->emitFailure(QStringLiteral("model failed to load"), false, SpeechPhase::Load, ProviderFailureKind::Unavailable);
+        // Stopping tries both once more.
+        rig.session->stopListening();
         QTRY_COMPARE(outcome.size(), 1);
+        QCOMPARE(local->startCalls, 2);
         QCOMPARE(rig.delivery.lastText, QStringLiteral("said"));
         QCOMPARE(outcome.first().at(0).toString(),
-                 QStringLiteral("Used raw transcript • Sent to the app • Part of the dictation may be missing. The "
-                                "connection dropped."));
+                 QStringLiteral("Used raw transcript • Sent to the app • Local Model couldn't load its model. • Part "
+                                "of the dictation may be missing. The connection dropped."));
     }
 
     // A provider that never connected, though the microphone was already
-    // open, couldn't be reached rather than dropped; what it was sent is
-    // lost all the same (rule A7).
+    // open, couldn't be reached rather than dropped.
     void aConnectFailureAfterListeningSaysCouldntBeReached()
     {
         ChainRig rig({QStringLiteral("codex"), QStringLiteral("local")});
@@ -1289,8 +1333,7 @@ private slots:
         rig.session->stopListening();
         QTRY_COMPARE(outcome.size(), 1);
         QCOMPARE(outcome.first().at(0).toString(),
-                 QStringLiteral("Sent to the app • Transcribed with Local Model. ChatGPT Codex couldn't be reached. A few "
-                                "words may be missing."));
+                 QStringLiteral("Sent to the app • Transcribed with Local Model. ChatGPT Codex couldn't be reached."));
     }
 
     // The microphone failing after words were heard delivers them, as it

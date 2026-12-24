@@ -713,14 +713,16 @@ private slots:
             std::optional<DictationState> stateWhileReading;
             QMetaObject::invokeMethod(this, [&] { stateWhileReading = session.state(); },
                                       Qt::QueuedConnection);
-            QTRY_COMPARE(session.state(), DictationState::Error);
+            // The person may talk whatever the read says.
+            QTRY_COMPARE(session.state(), DictationState::Listening);
             QCOMPARE(stateWhileReading, std::optional(DictationState::Starting));
+            session.stopListening();
+            QTRY_COMPARE(session.state(), DictationState::Error);
             QVERIFY2(session.lastMessage().contains(QStringLiteral("keyring unavailable")),
                      qPrintable(session.lastMessage()));
             QVERIFY2(session.lastMessage().contains(QStringLiteral("timed out")),
                      qPrintable(session.lastMessage()));
             QVERIFY(!session.lastMessage().contains(QStringLiteral("not set")));
-            QVERIFY(!audio.started);
         } else {
             QTRY_COMPARE(session.state(), DictationState::Listening);
         }
@@ -759,12 +761,10 @@ private slots:
 
         session.startListening();
         QTRY_VERIFY(keyring().requests > requestsBefore);
-        QCOMPARE(session.state(), DictationState::Starting);
-        keyring().release();
-
         QTRY_COMPARE(session.state(), DictationState::Listening);
         audio.pushAudio(QByteArray(640, '\0'));
         session.stopListening();
+        keyring().release();
         QTRY_COMPARE(delivery.calls, 1);
         QCOMPARE(delivery.lastText, QStringLiteral("Hello"));
         QCOMPARE(server.requests.size(), 1);

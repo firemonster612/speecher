@@ -112,6 +112,11 @@ void ClaudeSpeechTranscriber::sendAudio(quint64 attemptId, const QByteArray &pcm
     }
 }
 
+qsizetype ClaudeSpeechTranscriber::answeredBytes() const
+{
+    return m_client ? m_client->answeredBytes() : 0;
+}
+
 void ClaudeSpeechTranscriber::finishInput(quint64 attemptId)
 {
     if (m_client && attemptId == m_attemptId) {

@@ -25,8 +25,10 @@
 (*    any capture silently, stop() while starting drops the start and      *)
 (*    stopped() follows, abort() says nothing more.                        *)
 (*  - DictationSpeech moves through its phases; cancel() silences it.      *)
-(*    readyToListen only comes while it starts, ended() only after         *)
-(*    stop() and proceed().                                                *)
+(*    It asks for the microphone as it starts and finds providers beside   *)
+(*    it; words come and are taken back as attempts fail. With no provider *)
+(*    left it goes on while the person talks, and ended() and exhausted()  *)
+(*    after stop() and proceed() end it.                                   *)
 (*  - RefinementChain: begin() and cancel() silence it, and a refiner's    *)
 (*    answer counts only while the session's activeStep is non-zero.       *)
 (*  - The disk takes what SessionRecording writes and History its entry.   *)
@@ -43,8 +45,7 @@ States == {"Idle", "Starting", "Listening", "Paused", "Stopping", "Refining",
            "Reviewing", "Delivering", "Error"}
 Mics == {"Off", "Starting", "On", "Pausing", "Stopping"}
 Devices == {"off", "starting", "on", "stopping"}
-SpeechPhases == {"Idle", "Preparing", "MicStarting", "Listening", "Paused",
-                 "Stopping", "Finishing"}
+SpeechPhases == {"Idle", "Starting", "Listening", "Paused", "Stopping", "Finishing"}
 ChainPhases == {"Idle", "Walking", "Refining"}
 
 VARIABLE s
@@ -256,7 +257,7 @@ MicrophoneStarted(t) ==
     IF t.mic # "Starting" THEN t
     ELSE LET a == [t EXCEPT !.mic = "On"]
          IN IF a.state # "Starting" THEN a
-            ELSE SetState([a EXCEPT !.speech = IF a.speech = "MicStarting" THEN "Listening"
+            ELSE SetState([a EXCEPT !.speech = IF a.speech = "Starting" THEN "Listening"
                                                ELSE a.speech,
                                     !.muffled = a.muffled \/ a.settings], "Listening")
 
@@ -324,9 +325,13 @@ EndSpeechAfterFailure(t, skip) ==
                  IN BeginRefinement(a, skip)
        ELSE FailSession(SpeechCancel(t))
 
+\* While the person may still talk, a recorded dictation goes on without a
+\* provider.
 SpeechChainExhausted(t, skip) ==
-    IF t.state # "Starting" THEN EndSpeechAfterFailure(t, skip)
-    ELSE FailSession(t)
+    LET a == [t EXCEPT !.speech = "Idle"]
+    IN IF t.state \in {"Starting", "Listening", "Paused"} /\ t.rec /\ ~t.followingUp THEN t
+       ELSE IF t.state # "Starting" THEN EndSpeechAfterFailure(a, skip)
+       ELSE FailSession(a)
 
 MicrophoneFailed(t) ==
     LET was == t.mic
@@ -346,7 +351,7 @@ MicrophoneFailed(t) ==
 ContinueStartup(t, sel, providersOk) ==
     LET a == [t EXCEPT !.targetSel = sel, !.badDeref = t.badDeref \/ ~t.settings]
     IN IF ~providersOk THEN FailSession(a)
-       ELSE [a EXCEPT !.mediaPaused = TRUE, !.speech = "Preparing"]
+       ELSE StartMicrophone([a EXCEPT !.mediaPaused = TRUE, !.speech = "Starting"])
 
 \* SessionRecording::begin, once the Target is known; a password field gets no
 \* recording.
@@ -418,18 +423,21 @@ TranscribeAgain(t, providersOk) ==
          IN IF providersOk THEN [b EXCEPT !.speech = "Finishing"] ELSE FailSession(b)
 
 \* keepsText: History has the words of a delivery that failed; otherwise the
-\* recording is saved.
-FinishDelivery(t, ok, keepsText) ==
+\* recording is saved. missing: some of what was said isn't in the words.
+FinishDelivery(t, ok, keepsText, missing) ==
     IF t.unanswered > 1
     THEN [t EXCEPT !.unanswered = t.unanswered - 1]
     ELSE LET a == [t EXCEPT !.unanswered = 0, !.awaiting = FALSE]
          IN IF ~t.awaiting
             THEN a
             ELSE LET b == ForgetSession(a)
-                 IN IF ok THEN [b EXCEPT !.emitted = b.emitted \cup {t.awaitRun}, !.timer = TRUE,
+                 IN IF ok /\ missing
+                    THEN [SaveRecording(b) EXCEPT !.emitted = b.emitted \cup {t.awaitRun}, !.timer = TRUE]
+                    ELSE IF ok
+                    THEN [b EXCEPT !.emitted = b.emitted \cup {t.awaitRun}, !.timer = TRUE,
                                          !.rec = FALSE, !.kept = b.kept \ {b.recRun}]
                     ELSE LET k == SaveRecording(b)
-                         IN SetState(IF keepsText THEN DropRecording(k) ELSE k, "Error")
+                         IN SetState(IF keepsText /\ ~missing THEN DropRecording(k) ELSE k, "Error")
 
 -----------------------------------------------------------------------------
 (* Steps                                                                   *)
@@ -463,13 +471,11 @@ ReplaceAnswers(x) ==
 
 SpeechStep ==
     \E skip \in BOOLEAN :
-        \/ /\ s.speech = "Preparing"
-           /\ \/ s' = StartMicrophone([s EXCEPT !.speech = "MicStarting"])
-              \/ s' = SpeechChainExhausted([s EXCEPT !.speech = "Idle"], skip)
-        \/ /\ s.speech \in {"MicStarting", "Listening", "Paused", "Stopping", "Finishing"}
-           /\ \/ /\ ~s.words
-                 /\ s' = [s EXCEPT !.words = TRUE, !.heard = TRUE]
-              \/ s' = EndSpeechAfterFailure([s EXCEPT !.speech = "Idle"], skip)
+        \/ /\ s.speech # "Idle"
+           /\ s' = [s EXCEPT !.words = ~s.words, !.heard = TRUE]
+        \* The stop tries every provider once more, so none ends it before then.
+        \/ /\ s.speech \notin {"Idle", "Stopping"}
+           /\ s' = SpeechChainExhausted(s, skip)
         \/ /\ s.speech = "Finishing"
            /\ LET a == [s EXCEPT !.speech = "Idle"] IN s' = BeginRefinement(a, skip)
 
@@ -503,7 +509,7 @@ ChainStep ==
 
 DeliveryStep ==
     \/ /\ s.unanswered > 0
-       /\ \E ok, keepsText \in BOOLEAN : s' = FinishDelivery(s, ok, keepsText)
+       /\ \E ok, keepsText, missing \in BOOLEAN : s' = FinishDelivery(s, ok, keepsText, missing)
     \/ /\ s.timer
        /\ LET a == DropRecording([s EXCEPT !.timer = FALSE])
           IN s' = IF a.state = "Delivering" THEN SetState(a, "Idle") ELSE a

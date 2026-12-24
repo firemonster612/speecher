@@ -25,12 +25,29 @@ void SessionReceipt::noteIssue(const ProviderAttemptIssue &issue)
 {
     qWarning().noquote() << "provider unavailable role=" << int(issue.role) << "provider=" + issue.providerId
                          << "stage=" << int(issue.stage) << "message=" + issue.message;
+    // One tried twice is named once, for its last try.
+    m_providers.issues.removeIf([&issue](const ProviderAttemptIssue &earlier) {
+        return earlier.role == issue.role && earlier.providerId == issue.providerId;
+    });
     m_providers.issues.append(issue);
+}
+
+void SessionReceipt::forgetSpeechIssues()
+{
+    m_providers.issues.removeIf([](const ProviderAttemptIssue &issue) { return issue.role == ProviderRole::Speech; });
+}
+
+QList<ProviderAttemptIssue> SessionReceipt::speechIssues() const
+{
+    return issuesWhere(m_providers.issues,
+                       [](const ProviderAttemptIssue &issue) { return issue.role == ProviderRole::Speech; });
 }
 
 void SessionReceipt::noteRan(ProviderRole role, const QString &providerId)
 {
-    addMissing(role == ProviderRole::Speech ? m_providers.speechRan : m_providers.refinementRan, {providerId});
+    QStringList &ran = role == ProviderRole::Speech ? m_providers.speechRan : m_providers.refinementRan;
+    ran.removeAll(providerId);
+    ran.append(providerId);
 }
 
 // A failure while finishing says what went wrong; a service that never took
@@ -43,13 +60,6 @@ void SessionReceipt::noteWordsMissing(const SpeechFailure &failure)
         m_speechWarning = partMissing(QStringLiteral("A speech service took too long to start."));
     } else {
         m_speechWarning = partMissing(QStringLiteral("The connection dropped."));
-    }
-}
-
-void SessionReceipt::noteAudioDropped()
-{
-    if (m_speechWarning.isEmpty()) {
-        m_speechWarning = partMissing(QStringLiteral("Too much was said while earlier words were still transcribed."));
     }
 }
 

@@ -192,6 +192,8 @@ QuickDictation::QuickDictation(ApplicationController *controller, QObject *paren
     connect(session, &DictationSession::popupOAuthRefreshRequested, this, [this] {
         update(m_renewing, true, &QuickDictationState::renewingChanged);
     });
+    connect(session, &DictationSession::popupNoticeRequested, this,
+            [this](const QString &notice) { update(m_notice, notice, &QuickDictationState::noticeChanged); });
     connect(session, &DictationSession::popupMessageRequested, this, &QuickDictation::showReceipt);
     connect(session, &DictationSession::popupErrorRequested, this, &QuickDictation::showError);
     connect(session, &DictationSession::popupSelectionEditReviewRequested, this, &QuickDictation::setReview);
@@ -231,6 +233,10 @@ void QuickDictation::setErrorDismissMs(int ms)
 
 void QuickDictation::followSession(DictationState state)
 {
+    if (state == DictationState::Starting || state == DictationState::Stopping) {
+        // A notice is about the talking.
+        update(m_notice, QString(), &QuickDictationState::noticeChanged);
+    }
     if (state == DictationState::Starting) {
         // The last dictation's refinement and error are not this one's.
         update(m_refined, QString(), &QuickDictationState::refinedChanged);

@@ -58,9 +58,9 @@ private slots:
         QCOMPARE(delivery->lastText, QStringLiteral("first second third"));
     }
 
-    // A resume whose attempt fails as it opens delivers the words the pause
-    // kept, without starting the microphone again.
-    void aResumeFailingAtOnceDeliversWithoutTheMicrophone()
+    // A resume whose attempt fails as it opens is recorded all the same, and
+    // the stop delivers the words the pause kept.
+    void aResumeFailingAtOnceIsRecordedAllTheSame()
     {
         SettingsStore settings;
         settings.raw().clear();
@@ -79,10 +79,12 @@ private slots:
         audio.started = false;
 
         session.resume();
+        QCOMPARE(session.state(), DictationState::Listening);
+        QVERIFY(audio.started);
+        session.stopListening();
 
         QTRY_COMPARE_WITH_TIMEOUT(delivery.calls, 1, 250);
         QCOMPARE(delivery.lastText, QStringLiteral("kept"));
-        QVERIFY(!audio.started);
     }
 
     // Stop while paused delivers what was said, once the paused attempt's
@@ -227,9 +229,9 @@ private slots:
         session.cancel();
     }
 
-    // A paused attempt whose stream fails before it finishes may have lost its
-    // last words, and the receipt says so.
-    void aPausedAttemptThatFailsWarnsThatWordsMayBeMissing()
+    // A paused attempt whose stream fails before it finishes is heard again
+    // from its start, in place of what it had sent.
+    void aPausedAttemptThatFailsIsHeardAgain()
     {
         SettingsStore settings;
         settings.raw().clear();
@@ -250,16 +252,19 @@ private slots:
 
         session.startListening();
         QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 250);
-        speech->emitFinalText(QStringLiteral("kept"));
+        audio->pushAudio(QByteArrayLiteral("said"));
+        speech->emitFinalText(QStringLiteral("some"));
         speech->autoCompleteOnFinish = false;
         QVERIFY(pauseAndWait(session));
+        speech->autoCompleteOnFinish = true;
+        speech->onFinishInput = [speech] { speech->emitFinalText(QStringLiteral("all of it")); };
         speech->emitFailure(QStringLiteral("stream closed"), true, SpeechPhase::Streaming);
+        QCOMPARE(speech->audioChunks, QList<QByteArray>(2, QByteArrayLiteral("said")));
         session.stopListening();
 
         QTRY_COMPARE_WITH_TIMEOUT(message.count(), 1, 250);
-        QCOMPARE(message.first().at(0).toString(),
-                 QStringLiteral("Used raw transcript • Sent to the app • Part of the dictation may be missing. "
-                                "The connection dropped."));
+        QCOMPARE(delivery->lastText, QStringLiteral("all of it"));
+        QCOMPARE(message.first().at(0).toString(), QStringLiteral("Used raw transcript • Sent to the app"));
     }
 };
 

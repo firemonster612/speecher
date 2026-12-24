@@ -439,6 +439,11 @@ public:
         return streamsFinals;
     }
 
+    qsizetype answeredBytes() const override
+    {
+        return answered;
+    }
+
     void startAttempt(quint64 attemptId, const SpeechSettings &settings, const SpeechAttemptOptions &options) override
     {
         ++startCalls;
@@ -548,6 +553,8 @@ public:
     std::function<void()> duringBackgroundPrepare;
     // Runs inside startAttempt(), as a provider that fails at once would.
     std::function<void()> onStartAttempt;
+    // What answeredBytes() says.
+    qsizetype answered = 0;
     // Runs inside sendAudio(), as a provider that answers or fails partway.
     std::function<void(const QByteArray &)> onAudio;
     // Runs inside finishInput(), as a provider that sends its last words as

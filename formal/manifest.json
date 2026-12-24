@@ -19,9 +19,9 @@
       "spec": "DictationSession.tla",
       "cfg": "DictationSession.cfg",
       "covered-files": {
-        "src/dictation/DictationSession.h": "1060b2bb119072eacccd2217f328851dd73c71530cc5fc2aa48781b8d46b763b",
-        "src/dictation/DictationSession.cpp": "a4049d699a9ff9c1963da0dbde40465c74bd408e0b12c02f21f2bce8dcb52afc",
-        "src/dictation/DictationSessionEnding.cpp": "9754b35d78dae515e8d85fb2f0987faad69a85147616f97dc8d51c297ab8884b",
+        "src/dictation/DictationSession.h": "5f8242d45768433cfd6251bd4eb67175937054ed65c5b5bf256530f0dfdde3c6",
+        "src/dictation/DictationSession.cpp": "6b8f57cfe739883fffa0201d841d83cde95eaa804e7c5690b3bb6fc9c02ad37d",
+        "src/dictation/DictationSessionEnding.cpp": "b8207ff9178cd160b70608b0eca8238df878b962ee54b8c832ee6fc12401d13a",
         "src/dictation/SessionTarget.h": "aa2cb87a37c46802357740b4cd69f890e1c9c9c3f49c9bb7a429b2ee37f40cd1",
         "src/dictation/SessionTarget.cpp": "c48a6923e8db723bd3859f68edd32dde6a4d21ab02aeb8218e26b0b39c4d8df0",
         "src/dictation/SessionSound.h": "dfd7c39a2030276d49891de8c4546d50ac6de5efd9d0a1bb8b0a1daf48fd5a75",
@@ -30,12 +30,13 @@
         "src/dictation/DictationRefinement.cpp": "06e8ae7dd450e623b806c98cb356fbe2db50cfd724ac7939c9d55891b86e218c",
         "src/dictation/SessionRecording.h": "2de97e22afdc3353b900e92183a8c04ec7bffdcbdaf0301a83284379bbe2aac1",
         "src/dictation/SessionRecording.cpp": "3abb98ef66a3cd8d17dd8d7b91a5f09c351e359c08733206ea8d88efc8802db9",
-        "src/dictation/SessionDelivery.h": "0dbec4f405dc82b77197f93dc031b654f009ead693104f3ceda53c1835efa0d7",
-        "src/dictation/SessionDelivery.cpp": "c0ec53d6f73c647a5f7e5b16c39cadc698729fdc55dddaf4d7059121d6988671",
+        "src/dictation/SessionDelivery.h": "d88672da5e3524816b786a953e35ea9424d75fdca481d7f91a69e2c89d47ca6e",
+        "src/dictation/SessionDelivery.cpp": "d3ea0f59cff2598302b9ce2efa2c638b70a4aa2cfc52f70729f7bf923f3afb8d",
         "src/dictation/EditReview.h": "db86e675e25ca35984778fdfd9f2f61febf11e25acd211466094bc801fcc985c",
         "src/dictation/EditReview.cpp": "535c0a90a7113b784921d91c081fa55e9d5e03623eb2206d53e8a536bd7f7033",
         "src/dictation/DictationPorts.h": "a84133c9a2dc332aff5e23ae5d435df2e1d8426d61311cbd0794b6436eb76052",
-        "src/dictation/DictationSpeech.cpp": "5739d2ef93523756f2229be82ce928da32628e2de476b22174b571d068584b60",
+        "src/dictation/BetweenAttempts.h": "b96e2a8eb247c0cf556840fa6b07da5d49893636d981d673d943657948a53db7",
+        "src/dictation/DictationSpeech.cpp": "cbe96f9ac7cf4087830c30f09d84b318f127ea97f2fda9a6a4ea84242825f4e7",
         "src/providers/RefinementChain.cpp": "19d8335a4b717aad7ff67cb58d312f9a09029c3cdf3cb23e6672aa3e251b0801"
       }
     }

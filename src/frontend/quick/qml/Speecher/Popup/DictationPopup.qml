@@ -257,6 +257,8 @@ Item {
         y: (popup.figureLed ? figure.y + 16 : popup.capsule.y) - popup.offerGap - height
         active: popup.source === Dictation && popup.shown && !popup.reviewShown
         callRecording: popup.callRecording
+        // A receipt or an error says it itself.
+        notice: popup.live ? popup.source.notice : ""
     }
 
     RecordingPill {

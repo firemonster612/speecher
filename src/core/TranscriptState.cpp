@@ -17,9 +17,14 @@ QString TranscriptState::text() const
     if (const QString partial = m_partial.simplified(); !partial.isEmpty()) {
         pieces.append({partial});
     }
+    return joined(pieces);
+}
+
+QString TranscriptState::joined(const QList<Piece> &pieces)
+{
     QString joined;
     bool afterLines = false;
-    for (const Piece &piece : std::as_const(pieces)) {
+    for (const Piece &piece : pieces) {
         if (!joined.isEmpty()) {
             joined += QLatin1Char(afterLines || piece.inLines ? '\n' : ' ');
         }
@@ -50,8 +55,10 @@ void TranscriptState::clear()
     m_finals.clear();
     m_partial.clear();
     m_attemptBase.clear();
+    m_answered.clear();
     m_attemptLanguage.clear();
     m_heardLanguage.clear();
+    m_takenBack.clear();
     emit changed(text());
 }
 
@@ -78,7 +85,62 @@ void TranscriptState::commitFinal(const QString &finalText)
 void TranscriptState::startAttempt(const QString &spokenLanguage)
 {
     m_attemptBase = m_finals;
+    m_answered = m_finals;
     m_attemptLanguage = spokenLanguage;
+}
+
+bool TranscriptState::keepAttempt()
+{
+    const QString partial = m_partial.simplified();
+    const bool wordless = m_finals.size() <= m_attemptBase.size() && partial.isEmpty();
+    const bool restored = wordless && restoreTakenBack();
+    m_takenBack.clear();
+    m_attemptBase = m_finals;
+    if (!partial.isEmpty()) {
+        m_attemptBase.append({partial});
+    }
+    return restored;
+}
+
+void TranscriptState::markAnswered(bool coversTakenBack)
+{
+    m_answered = m_finals;
+    if (coversTakenBack) {
+        m_takenBack.clear();
+    }
+}
+
+void TranscriptState::keepAnswered()
+{
+    takeBackTo(m_answered);
+}
+
+void TranscriptState::takeBackAttempt()
+{
+    takeBackTo(m_attemptBase);
+}
+
+void TranscriptState::takeBackTo(const QList<Piece> &stays)
+{
+    commitFinal(m_partial);
+    if (m_finals.size() > stays.size() && joined(m_finals).size() > joined(m_takenBack).size()) {
+        m_takenBack = m_finals;
+        m_takenBackLanguage = m_heardLanguage;
+    }
+    m_finals = stays;
+    emit changed(text());
+}
+
+bool TranscriptState::restoreTakenBack()
+{
+    if (joined(m_takenBack).size() <= text().size()) {
+        return false;
+    }
+    m_finals = m_takenBack;
+    m_partial.clear();
+    m_heardLanguage = m_takenBackLanguage;
+    emit changed(text());
+    return true;
 }
 
 void TranscriptState::replaceAttemptFinals(const QString &attemptText, bool cleanedUp)

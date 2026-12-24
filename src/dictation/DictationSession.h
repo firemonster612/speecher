@@ -136,6 +136,9 @@ signals:
     // Last words of the refinement stream so far, for the popup preview while
     // Refining; the speech preview keeps flowing through previewDisplayChanged.
     void popupRefinementPreviewChanged(const QString &preview);
+    // Something to know while the dictation goes on, over the popup: a backup
+    // took over, or it is only being recorded.
+    void popupNoticeRequested(const QString &notice);
     // A provider's sign-in renews before the dictation can go on.
     void popupOAuthRefreshRequested();
     // A delivery's receipt, which kind of outcome it reports, and the fix it

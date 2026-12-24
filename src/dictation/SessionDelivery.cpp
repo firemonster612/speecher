@@ -68,12 +68,14 @@ HistoryKeep SessionDelivery::keepNow(const DictationPlan &plan, const Target &ta
 HistoryEntry SessionDelivery::historyEntry(const Words &words, HistoryOutcome outcome)
 {
     const HistoryKeep keep = keepNow(words.plan, words.target);
+    const bool undelivered = outcome == HistoryOutcome::Undelivered;
     const bool keepsAudio = keep == HistoryKeep::Audio;
-    // Words that reached nobody may still be only in the recording, which is
-    // the session's to let go of.
-    const QString audio = outcome != HistoryOutcome::Undelivered ? m_recording->take(keepsAudio)
-        : keepsAudio                                             ? m_recording->finishFile()
-                                                                 : QString();
+    // Words that aren't in the text, or that reached nobody, may still be only
+    // in the recording, which is the session's to let go of.
+    const QString audio = words.wordsMissing ? QString()
+        : !undelivered                       ? m_recording->take(keepsAudio)
+        : keepsAudio                         ? m_recording->finishFile()
+                                             : QString();
     HistoryEntry entry;
     if (keep > HistoryKeep::Nothing) {
         entry = dictationEntry(words.plan, words.target);

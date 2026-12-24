@@ -36,6 +36,7 @@ void SpeechChain::begin(const QStringList &chain)
     m_providerIds = serviceChain(ProviderRole::Speech, chain);
     m_index = 0;
     m_refinerRefreshed = false;
+    m_skippedOutOfUsage = false;
 }
 
 const QStringList &SpeechChain::providerIds() const
@@ -56,6 +57,16 @@ bool SpeechChain::nextRemains() const
 bool SpeechChain::fallbackRemains(ProviderFailureKind kind) const
 {
     return permitsProviderFallback(kind) && nextRemains();
+}
+
+void SpeechChain::noteOutOfUsage()
+{
+    m_outOfUsage.insert(currentId(), QDeadlineTimer(outOfUsageMs));
+}
+
+void SpeechChain::forgetOutOfUsage()
+{
+    m_outOfUsage.clear();
 }
 
 void SpeechChain::setOptions(const Options &options)
@@ -124,6 +135,12 @@ void SpeechChain::walk()
         }
         if (offlineFor(ProviderRole::Speech, providerId, m_settings)) {
             emit passedOver(providerId, Stage::Prepare, noInternetFailure());
+            continue;
+        }
+        if (nextRemains() && !m_outOfUsage.value(providerId).hasExpired()) {
+            m_skippedOutOfUsage = true;
+            emit passedOver(providerId, Stage::Prepare,
+                            {ProviderFailureKind::RateLimited, QStringLiteral("It hit a usage limit a moment ago")});
             continue;
         }
         SpeechTranscriber *transcriber = m_acquire(providerId);

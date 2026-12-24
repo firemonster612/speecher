@@ -111,24 +111,23 @@ DictationSession::DictationSession(SettingsStore *settings,
         }
         noteSignIn(providerId, signedIn);
     });
-    connect(m_speech, &DictationSpeech::ran, this,
-            [this](const QString &providerId) { m_receipt.noteRan(ProviderRole::Speech, providerId); });
+    connect(m_speech, &DictationSpeech::ran, this, [this](const QString &providerId) {
+        m_receipt.noteRan(ProviderRole::Speech, providerId);
+        if (providerId != m_speech->providerIds().first()) {
+            emit popupNoticeRequested(standInNotice(
+                m_receipt.speechIssues(), m_providers->speechProviderLabel(providerId), m_providers->labels()));
+        }
+    });
     connect(m_speech, &DictationSpeech::secretsResolved, this, [this](const AppSettings &settings) {
         if (m_sessionSettings) {
             m_sessionSettings = settings;
         }
     });
-    connect(m_speech, &DictationSpeech::wordsMayBeMissing, this,
-            [this](const SpeechFailure &failure) { m_receipt.noteWordsMissing(failure); });
-    connect(m_speech, &DictationSpeech::heldPastTheBudget, this, [this] {
-        m_receipt.noteAudioDropped();
-        if (m_state == DictationState::Listening) {
-            stopListening();
-        }
-    });
+    connect(m_speech, &DictationSpeech::startedOver, this, [this] { m_receipt.forgetSpeechIssues(); });
+    connect(m_speech, &DictationSpeech::wordsMissing, this,
+            [this](const SpeechFailure &reason) { m_receipt.noteWordsMissing(reason); });
     connect(m_speech, &DictationSpeech::readyToListen, m_sound, &SessionSound::startMicrophone);
     connect(m_speech, &DictationSpeech::ended, this, &DictationSession::beginRefinement);
-    connect(m_speech, &DictationSpeech::failed, this, &DictationSession::endSpeechAfterFailure);
     connect(m_speech, &DictationSpeech::exhausted, this, &DictationSession::speechChainExhausted);
     connect(m_transcript, &TranscriptState::changed, this, [this](const QString &text) {
         m_transcriptIncludesCleanedSpeech =
@@ -391,10 +390,19 @@ bool DictationSession::selectProviders()
     return true;
 }
 
-// No provider is left to take the dictation: the start fails, or what was
-// heard is refined as when the only provider fails.
+// No provider is left to take the dictation. While the person may still talk
+// it is recorded all the same, and the speech tries them all again at the stop.
+// After that, or where nothing is recorded, the start fails, or what was heard
+// is refined as when the only provider fails.
 void DictationSession::speechChainExhausted(const SpeechFailure &switchFailure)
 {
+    const bool talking = m_state == DictationState::Starting || m_state == DictationState::Listening
+        || m_state == DictationState::Paused;
+    if (talking && m_recording->exists() && !m_review.followingUp()) {
+        emit popupNoticeRequested(onlyRecordingNotice());
+        return;
+    }
+    m_speech->giveUp();
     const QList<ProviderAttemptIssue> &issues = m_receipt.providers().issues;
     const ProviderAttemptIssue only = issues.value(0);
     if (m_state != DictationState::Starting) {
@@ -418,10 +426,7 @@ void DictationSession::noteProviderIssue(ProviderRole role,
 {
     const bool offline =
         m_sessionSettings && failedOffline(role, providerId, failure.kind, *m_sessionSettings, m_reachability);
-    // Once the microphone is open, a speech provider has been sent audio.
-    const bool wordsLost = role == ProviderRole::Speech && stage == Stage::Connect
-        && m_state != DictationState::Starting;
-    m_receipt.noteIssue({role, providerId, stage, failure.kind, failure.message, offline, wordsLost});
+    m_receipt.noteIssue({role, providerId, stage, failure.kind, failure.message, offline});
     // Only a sign-in the service turned down is evidence: an unavailable
     // provider may have a keyring it can't read, not a missing sign-in.
     if (failure.kind == ProviderFailureKind::Authentication) {
@@ -847,7 +852,7 @@ void DictationSession::deliverFinal(const QString &text, const QString &note, st
     m_plan.settings = *m_sessionSettings;
     m_delivery->deliver({text, count, m_listeningMs,
                          m_transcriptIncludesCleanedSpeech ? std::nullopt : std::optional(m_transcript->text()),
-                         m_receipt.providers(), m_target, m_plan});
+                         m_receipt.providers(), m_target, m_plan, m_receipt.wordsMissing()});
 }
 
 } // namespace speecher

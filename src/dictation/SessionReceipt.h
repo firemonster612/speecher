@@ -16,19 +16,20 @@ namespace speecher {
 class SessionReceipt {
 public:
     void noteIssue(const ProviderAttemptIssue &issue);
+    void forgetSpeechIssues();
     void noteRan(ProviderRole role, const QString &providerId);
     // Part of the dictation may be missing, for this reason; the last one is
     // told.
     void noteWordsMissing(const SpeechFailure &failure);
-    // The same, for audio dropped because too much waited; a reason already
-    // noted stays.
-    void noteAudioDropped();
+    bool wordsMissing() const { return !m_speechWarning.isEmpty(); }
     // The Raw Transcript goes out in place of a refinement asked for.
     void setUsedRawTranscript(bool used);
     // A follow-up's receipt counts the services before it too, earliest first.
     void addEarlierServices(const SessionReceipt &before);
 
     const ProviderHistory &providers() const { return m_providers; }
+    // Why each speech service that couldn't take the dictation couldn't.
+    QList<ProviderAttemptIssue> speechIssues() const;
     // What the popup says of a delivery that went out. The chains are the
     // services the session could walk, by role: one without a fallback ends
     // as it always has, its failures unnamed.

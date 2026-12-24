@@ -62,6 +62,16 @@ The software renderer, which `spe` uses offscreen, draws only Ridges and Level b
 | Buttons | move the pointer onto the animation | the pill shows the time, Pause and Cancel; off it, the words again |
 | Finish | `$S cli stop` with the target focused | the animation closes and nothing is left on screen; the words are in the target |
 
+### Backups (Linux offscreen)
+
+Seed `[stt] services` with a first service that fails and `e2e-stub` after it, such as `endpoint` with `[endpoint] speech\baseUrl` at a local server that answers 429. `SPEECHER_POPUP_CAPTURE_DIR=<dir>` saves the popup's frames.
+
+| Action | Command | Proof |
+| --- | --- | --- |
+| Fails at the stop | `$S cli start`, wait 3 s, `$S cli stop`, poll until `idle` | `$S cli last` prints the stub's sentence; the receipt names the service and why |
+| Known to be out | dictate again within 5 minutes | the popup says who has this one from the start; the server gets no request |
+| None left | seed only the failing server, unreachable, and dictate | the popup says to keep talking; the stop saves it to [History](history.md) |
+
 ### Tray and shortcut (Linux desktop)
 
 Use a fresh screenshot to locate the tray menu on the current desktop.

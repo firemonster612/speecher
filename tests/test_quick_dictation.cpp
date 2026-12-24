@@ -1,4 +1,5 @@
 #include "common/test_suites.h"
+#include "common/fake_platform.h"
 
 #include "app/ApplicationController.h"
 #include "core/SettingsStore.h"
@@ -314,12 +315,13 @@ private slots:
     void aSessionsErrorDismissesItselfThroughTheSession()
     {
         QuickDictation::setErrorDismissMs(50);
-        // Not built in here, so the dictation cannot start.
-        SettingsStore().edit([](AppSettings &draft) {
-            draft.speech.services.order = {QStringLiteral("local")};
-            return true;
-        });
-        ApplicationController controller(true);
+        const auto platform = std::make_shared<test::FakePlatformComposition>(platformComposition());
+        platform->audioInputs = [](QObject *parent) {
+            auto *microphone = new test::FakeAudioInput(parent);
+            microphone->startResult = false;
+            return microphone;
+        };
+        ApplicationController controller(true, platform);
         QuickDictation dictation(&controller);
         QuickRecording recording(&controller);
         DictationSession *session = controller.session();
@@ -355,6 +357,18 @@ private slots:
         QCOMPARE(dictation.property("state").toString(), QStringLiteral("error"));
         dictation.showError(QStringLiteral("Out of usage"), {.fix = ErrorFix::TryAgain, .saved = true});
         QTRY_COMPARE(dictation.property("state").toString(), QStringLiteral("idle"));
+    }
+
+    // What a notice says while the person talks ends with the talking.
+    void aNoticeGoesOnceTheTalkingStops()
+    {
+        ApplicationController controller(true);
+        QuickDictation dictation(&controller);
+        DictationSession *session = controller.session();
+        emit session->popupNoticeRequested(QStringLiteral("Keep talking"));
+        QCOMPARE(dictation.property("notice").toString(), QStringLiteral("Keep talking"));
+        emit session->stateChanged(DictationState::Stopping);
+        QCOMPARE(dictation.property("notice").toString(), QString());
     }
 
     // A session error with no words still shows as an error, with nothing

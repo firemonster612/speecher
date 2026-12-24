@@ -11,6 +11,7 @@
 #include "providers/AudioPieces.h"
 #include "providers/CodexDictationClient.h"
 #include "providers/CodexSpeechTranscriber.h"
+#include "providers/SpeechAudio.h"
 
 using namespace speecher::test;
 
@@ -408,17 +409,23 @@ private slots:
         });
 
         QList<QWebSocket *> peers;
-        QList<QStringList> audioByPeer;
+        QList<QByteArray> audioByPeer;
+        // How much of it came before the last flush.
+        QList<qsizetype> flushedByPeer;
         connect(&server, &QWebSocketServer::newConnection, this, [&] {
             QWebSocket *peer = server.nextPendingConnection();
             const qsizetype index = peers.size();
             peers.append(peer);
-            audioByPeer.append(QStringList());
-            connect(peer, &QWebSocket::textMessageReceived, this, [&audioByPeer, index](const QString &message) {
+            audioByPeer.append(QByteArray());
+            flushedByPeer.append(0);
+            connect(peer, &QWebSocket::textMessageReceived, this, [&, index](const QString &message) {
                 const QJsonObject event = QJsonDocument::fromJson(message.toUtf8()).object();
-                if (event.value(QStringLiteral("type")).toString() == QStringLiteral("audio.append")) {
-                    audioByPeer[index].append(QString::fromLatin1(QByteArray::fromBase64(
-                        event.value(QStringLiteral("audio")).toString().toLatin1())));
+                const QString type = event.value(QStringLiteral("type")).toString();
+                if (type == QStringLiteral("audio.append")) {
+                    audioByPeer[index].append(QByteArray::fromBase64(
+                        event.value(QStringLiteral("audio")).toString().toLatin1()));
+                } else if (type == QStringLiteral("audio.flush")) {
+                    flushedByPeer[index] = audioByPeer[index].size();
                 }
             });
         });
@@ -454,24 +461,45 @@ private slots:
 
         // More rollovers than the error budget allows reconnects.
         constexpr int rollovers = 3;
+        // Long enough to be cut, and flushed, at the pause after it.
+        QByteArray sentence;
+        while (sentence.size() < speechBytes(21000)) {
+            sentence += QByteArrayLiteral("\x00\x20\x00\xe0");
+        }
+        sentence += QByteArray(speechBytes(500), '\0');
+        const QByteArray tail(speechBytes(100), '\x11');
         for (int round = 0; round <= rollovers; ++round) {
             QTRY_COMPARE_WITH_TIMEOUT(peers.size(), round + 1, 1000);
             // Audio captured while the new stream is still starting is held
             // for it, not dropped.
-            audio.pushAudio(QStringLiteral("handover %1").arg(round).toLatin1());
+            const QByteArray handover(speechBytes(100), '\x12');
+            audio.pushAudio(handover);
             peers[round]->sendTextMessage(QStringLiteral(
                 R"({"type":"session.started","sequence_no":1,"session":{"session_id":"s","status":"active","config":{}}})"));
-            audio.pushAudio(QStringLiteral("speech %1").arg(round).toLatin1());
-            QTRY_COMPARE_WITH_TIMEOUT(audioByPeer[round],
-                                      QStringList({QStringLiteral("handover %1").arg(round),
-                                                   QStringLiteral("speech %1").arg(round)}),
-                                      1000);
+            QSignalSpy pongs(peers[round], &QWebSocket::pong);
             peers[round]->sendTextMessage(QStringLiteral(
-                R"({"type":"transcript.final","sequence_no":2,"utterance_id":"u1","text":"part %1"})").arg(round));
+                R"({"type":"speech.started","sequence_no":1,"utterance_id":"u1"})"));
+            peers[round]->ping();
+            QTRY_COMPARE(pongs.count(), 1);
+            audio.pushAudio(sentence);
+            // First what the last stream never answered.
+            const QByteArray unanswered =
+                round > 0 ? audioByPeer[round - 1].sliced(flushedByPeer[round - 1]) : QByteArray();
+            QCOMPARE(unanswered.endsWith(tail), round > 0);
+            QTRY_COMPARE_WITH_TIMEOUT(audioByPeer[round].size(),
+                                      unanswered.size() + handover.size() + sentence.size(), 2000);
+            QVERIFY(audioByPeer[round] == unanswered + handover + sentence);
+            QVERIFY(flushedByPeer[round] > 0);
+            peers[round]->sendTextMessage(QStringLiteral(
+                R"({"type":"transcript.final","sequence_no":2,"utterance_id":"u1","text":"%1part %2"})")
+                    .arg(round > 0 ? QStringLiteral("tail %1 ").arg(round - 1) : QString()).arg(round));
             if (round == rollovers) {
                 break;
             }
-            // The current utterance never finalised: the rollover keeps it.
+            // The current utterance never finalised: the next stream hears it
+            // again.
+            audio.pushAudio(tail);
+            QTRY_VERIFY_WITH_TIMEOUT(audioByPeer[round].endsWith(tail), 1000);
             peers[round]->sendTextMessage(QStringLiteral(
                 R"({"type":"transcript.segment","sequence_no":3,"utterance_id":"u2","text":"tail %1"})").arg(round));
             QTRY_VERIFY_WITH_TIMEOUT(previews.last().first().toString().endsWith(
@@ -492,7 +520,7 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(http.hasPendingConnections(), 2000);
             std::unique_ptr<QTcpSocket> request(http.nextPendingConnection());
             QVERIFY(readHttpRequest(request.get(), 2000).startsWith("POST /transcribe"));
-            const QByteArray body = QByteArrayLiteral(R"({"text":"batch 3"})");
+            const QByteArray body = QByteArrayLiteral(R"({"text":"batch 2 and 3"})");
             request->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
                            + QByteArray::number(body.size()) + "\r\n\r\n" + body);
             request->flush();
@@ -500,8 +528,8 @@ private slots:
 
         QTRY_COMPARE_WITH_TIMEOUT(delivery.calls, 1, 2000);
         QCOMPARE(delivery.lastText,
-                 QStringLiteral("part 0 tail 0 part 1 tail 1 part 2 tail 2 ")
-                     + (retranscribe ? QStringLiteral("batch 3") : QStringLiteral("part 3")));
+                 QStringLiteral("part 0 tail 0 part 1 tail 1 part 2 ")
+                     + (retranscribe ? QStringLiteral("batch 2 and 3") : QStringLiteral("tail 2 part 3")));
         QCOMPARE(failures.count(), 0);
         QCOMPARE(errors.count(), 0);
         QVERIFY2(!session.lastMessage().contains(QStringLiteral("may be missing")),

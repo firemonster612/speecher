@@ -96,6 +96,7 @@ Local and Custom endpoint cards.
 - Batch speech endpoints need the whole recording after stop, so rule A7 now
   forbids re-sending audio after a provider failure rather than retaining it
   at all. Codex's final re-transcription already worked this way.
+  [0017](0017-backups-hear-everything.md) ends the rule for dictation.
 - Linux and Windows packages grow by about 20 MB (Vulkan shaders and per-ISA
   CPU backends); macOS by about 2 MB.
 - Vulkan builds need `glslc` and Vulkan headers in CI.

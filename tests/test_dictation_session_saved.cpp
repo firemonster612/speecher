@@ -226,9 +226,13 @@ private slots:
         SavedRig rig;
         QSignalSpy errors(rig.session.get(), &DictationSession::popupErrorRequested);
         rig.dictate(1);
-        rig.speech->emitFailure(QStringLiteral("Signed out"), false, SpeechPhase::Authentication,
-                                ProviderFailureKind::Authentication);
-        QCOMPARE(rig.session->state(), DictationState::Error);
+        rig.speech->onStartAttempt = [&rig] {
+            rig.speech->emitFailure(QStringLiteral("Signed out"), false, SpeechPhase::Authentication,
+                                    ProviderFailureKind::Authentication);
+        };
+        rig.speech->onStartAttempt();
+        rig.session->stopListening();
+        QTRY_COMPARE(rig.session->state(), DictationState::Error);
         QCOMPARE(errors.first().at(1).value<PopupErrorAction>().fix, ErrorFix::SettingsPage);
         QVERIFY(rig.session->recording()->isSaved());
     }
@@ -397,9 +401,36 @@ private slots:
         rig.dictate(1);
         QCOMPARE(started.count(), 0);
         QCOMPARE(rig.files(), 0);
+        // With no recording to fall back on, the words heard go out at once.
+        rig.speech->emitFinalText(QStringLiteral("hunter2"));
         rig.speech->emitFailure(QStringLiteral("Down"));
-        QCOMPARE(rig.session->state(), DictationState::Error);
+        QTRY_COMPARE(rig.delivery.calls, 1);
+        QCOMPARE(rig.delivery.lastText, QStringLiteral("hunter2"));
         QVERIFY(!rig.session->recording()->exists());
+    }
+
+    // The last service failing while it still gets a long recording ends on
+    // the words it had, and nothing more goes to it.
+    void aFailurePartwayThroughALongRecordingKeepsItsWords()
+    {
+        SavedRig rig;
+        QSignalSpy saved(rig.session->recording(), &SessionRecording::saved);
+        rig.dictate(12);
+        rig.session->cancel();
+        rig.speech->audioChunks.clear();
+        rig.speech->onAudio = [&rig](const QByteArray &) {
+            if (rig.speech->audioChunks.size() == 3) {
+                rig.speech->emitFinalText(QStringLiteral("the first of it"));
+                rig.speech->emitFailure(QStringLiteral("Out of usage"), false, SpeechPhase::Streaming,
+                                        ProviderFailureKind::RateLimited);
+            }
+        };
+        rig.session->transcribeAgain();
+        QTRY_COMPARE(rig.delivery.answers, 1);
+        QCOMPARE(rig.delivery.lastText, QStringLiteral("the first of it"));
+        QCOMPARE(saved.count(), 1);
+        QTest::qWait(50);
+        QCOMPARE(rig.speech->audioChunks.size(), 3);
     }
 
     // Words nobody got, which History may not keep, are still in the recording.
@@ -459,6 +490,251 @@ private slots:
         QTRY_COMPARE(errors.count(), 1);
         QCOMPARE(errors.first().at(1).value<PopupErrorAction>().fix, ErrorFix::TryAgain);
         QVERIFY(session->recording()->isSafe());
+    }
+
+    // A stream the service ends on its own may still have owed words for what
+    // it heard last. The next one hears that again, and none of what was
+    // answered; whether the person still talks, pauses or stops as it ends.
+    void aStreamThatEndsOnItsOwnLosesAndRepeatsNothing_data()
+    {
+        QTest::addColumn<QString>("during");
+        QTest::addColumn<QString>("words");
+        QTest::newRow("talking") << QStringLiteral("talking") << QStringLiteral("a bc");
+        QTest::newRow("a pause") << QStringLiteral("pause") << QStringLiteral("a b c");
+        QTest::newRow("the stop") << QStringLiteral("stop") << QStringLiteral("a b");
+    }
+
+    void aStreamThatEndsOnItsOwnLosesAndRepeatsNothing()
+    {
+        QFETCH(QString, during);
+        QFETCH(QString, words);
+        SavedRig rig;
+        const int stableMs = SpeechAttemptPolicy::stableAttemptMs();
+        SpeechAttemptPolicy::setStableAttemptMs(0);
+        const auto restore = qScopeGuard([stableMs] { SpeechAttemptPolicy::setStableAttemptMs(stableMs); });
+        QSignalSpy receipts(rig.session.get(), &DictationSession::popupMessageRequested);
+        // Writes down the letters it hears, and ends a sentence at a silence.
+        QString heard;
+        const auto endSentence = [&] {
+            if (!heard.isEmpty()) {
+                rig.speech->emitFinalText(std::exchange(heard, QString()));
+            }
+        };
+        rig.session->startListening();
+        QTRY_COMPARE(rig.session->state(), DictationState::Listening);
+        qsizetype sent = 0;
+        rig.speech->onStartAttempt = [&] {
+            heard.clear();
+            sent = rig.speech->answered = 0;
+        };
+        rig.speech->onAudio = [&](const QByteArray &pcm) {
+            sent += pcm.size();
+            if (pcm.front() == '\0') {
+                rig.speech->answered = sent;
+                endSentence();
+            } else {
+                heard += QLatin1Char(pcm.front());
+                rig.speech->emitPartialText(heard);
+            }
+        };
+        rig.speech->onFinishInput = endSentence;
+        const QByteArray silence(9600, '\0');
+        const auto say = [&rig](char letter) { rig.audio.pushAudio(QByteArray(3200, letter)); };
+        emit rig.audio.levelChanged(0.5f);
+        say('a');
+        rig.audio.pushAudio(silence);
+        say('b');
+        if (during == QStringLiteral("talking")) {
+            rig.speech->emitCompletion();
+        } else {
+            rig.audio.onStop = [&] {
+                rig.audio.onStop = {};
+                rig.speech->emitCompletion();
+            };
+        }
+        if (during == QStringLiteral("pause")) {
+            rig.session->pause();
+            QTRY_COMPARE(rig.session->state(), DictationState::Paused);
+            rig.session->resume();
+            QTRY_VERIFY(rig.audio.isActive());
+        }
+        if (during != QStringLiteral("stop")) {
+            say('c');
+        }
+        rig.session->stopListening();
+        QTRY_COMPARE(rig.delivery.answers, 1);
+        QCOMPARE(rig.delivery.lastText, words);
+        QCOMPARE(rig.speech->startCalls, during == QStringLiteral("pause") ? 3 : 2);
+        QCOMPARE(receipts.first().first().toString(), QStringLiteral("Sent to the app"));
+    }
+
+    // Once a later stream has answered the audio, what an earlier one made of
+    // it is neither put back nor missed, though the last hears only silence.
+    void wordsHeardAgainReplaceTheEarlierOnes_data()
+    {
+        QTest::addColumn<QString>("earlier");
+        QTest::newRow("longer") << QStringLiteral("it costs twenty five thousand dollars");
+        QTest::newRow("shorter") << QStringLiteral("it costs");
+    }
+
+    void wordsHeardAgainReplaceTheEarlierOnes()
+    {
+        QFETCH(QString, earlier);
+        SavedRig rig;
+        const int stableMs = SpeechAttemptPolicy::stableAttemptMs();
+        SpeechAttemptPolicy::setStableAttemptMs(0);
+        const auto restore = qScopeGuard([stableMs] { SpeechAttemptPolicy::setStableAttemptMs(stableMs); });
+        QSignalSpy receipts(rig.session.get(), &DictationSession::popupMessageRequested);
+        rig.dictate(1);
+        rig.speech->emitPartialText(earlier);
+        rig.speech->emitCompletion();
+        rig.audio.pushAudio(QByteArray(32000, 'b'));
+        rig.speech->answered = 64000;
+        rig.speech->emitFinalText(QStringLiteral("It costs $25,000. Call Bob."));
+        rig.audio.pushAudio(QByteArray(32000, '\0'));
+        rig.speech->emitCompletion();
+        rig.session->stopListening();
+        QTRY_COMPARE(rig.delivery.answers, 1);
+        QCOMPARE(rig.speech->startCalls, 3);
+        QCOMPARE(rig.delivery.lastText, QStringLiteral("It costs $25,000. Call Bob."));
+        QCOMPARE(receipts.first().first().toString(), QStringLiteral("Sent to the app"));
+    }
+
+    // A stream the service closes while it still gets a long recording had no
+    // time to hear it all, however healthy it was: the next hears it again.
+    void aStreamClosedPartwayThroughALongRecordingIsHeardAgain()
+    {
+        SavedRig rig;
+        rig.dictate(12);
+        rig.session->cancel();
+        rig.speech->audioChunks.clear();
+        const int stableMs = SpeechAttemptPolicy::stableAttemptMs();
+        SpeechAttemptPolicy::setStableAttemptMs(0);
+        const auto restore = qScopeGuard([stableMs] { SpeechAttemptPolicy::setStableAttemptMs(stableMs); });
+        bool closed = false;
+        rig.speech->onAudio = [&](const QByteArray &) {
+            if (!closed && rig.speech->audioChunks.size() == 6) {
+                closed = true;
+                rig.speech->audioChunks.clear();
+                rig.speech->emitFinalText(QStringLiteral("half"));
+                rig.speech->emitCompletion();
+            }
+        };
+        rig.speech->onFinishInput = [&rig] { rig.speech->emitFinalText(QStringLiteral("all of it")); };
+        rig.session->transcribeAgain();
+        QTRY_COMPARE(rig.delivery.answers, 1);
+        QCOMPARE(rig.speech->audioChunks, rig.said);
+        QCOMPARE(rig.delivery.lastText, QStringLiteral("all of it"));
+    }
+
+    // Part of the words went out, and what has the rest isn't on disk: it
+    // waits for the person, not for a receipt's time.
+    void aPartDeliveredKeepsTheOnlyCopy()
+    {
+        SavedRig rig;
+        QFile inTheWay(rig.folder.filePath(QStringLiteral("file")));
+        QVERIFY(inTheWay.open(QIODevice::WriteOnly));
+        rig.session->setHistoryAudioFolder(inTheWay.fileName());
+        QSignalSpy errors(rig.session.get(), &DictationSession::popupErrorRequested);
+        rig.dictate(1);
+        rig.speech->emitFinalText(QStringLiteral("Half"));
+        rig.speech->autoCompleteOnFinish = false;
+        rig.speech->onFinishInput = [&rig] {
+            rig.speech->emitFailure(QStringLiteral("Out of usage"), false, SpeechPhase::Finalize);
+        };
+        rig.session->stopListening();
+        QTRY_COMPARE(errors.count(), 1);
+        QCOMPARE(rig.delivery.lastText, QStringLiteral("Half"));
+        QVERIFY(errors.first().first().toString().contains(QStringLiteral("may be missing")));
+        const auto fix = errors.first().at(1).value<PopupErrorAction>();
+        QCOMPARE(fix.fix, ErrorFix::TryAgain);
+        QVERIFY(!fix.saved);
+        QVERIFY(rig.session->recording()->exists());
+    }
+
+    // A service skipped for the limit it hit a moment ago is still asked
+    // before the dictation is given up on.
+    void aSkippedServiceIsAskedBeforeGivingUp()
+    {
+        SavedRig rig;
+        rig.settings.edit([](AppSettings &draft) {
+            draft.speech.services.order = {QStringLiteral("claude"), QStringLiteral("codex")};
+            return true;
+        });
+        FakeSpeechTranscriber *codex = nullptr;
+        registerFakeSpeechProvider(rig.registry, &codex, QStringLiteral("codex"));
+        rig.registry.speechProvider(QStringLiteral("codex"));
+        rig.dictate(1);
+        rig.speech->emitFailure(QStringLiteral("Slow down"), false, SpeechPhase::Streaming,
+                                ProviderFailureKind::RateLimited);
+        QTRY_COMPARE(codex->startCalls, 1);
+        codex->onFinishInput = [codex] { codex->emitFinalText(QStringLiteral("First")); };
+        rig.session->stopListening();
+        QTRY_COMPARE(rig.delivery.answers, 1);
+
+        rig.said.clear();
+        rig.speech->audioChunks.clear();
+        rig.dictate(1);
+        QCOMPARE(codex->startCalls, 2);
+        codex->autoCompleteOnFinish = false;
+        codex->onFinishInput = [codex] {
+            codex->emitFailure(QStringLiteral("Down"), false, SpeechPhase::Finalize, ProviderFailureKind::Network);
+        };
+        rig.speech->onFinishInput = [&rig] { rig.speech->emitFinalText(QStringLiteral("Second")); };
+        rig.session->stopListening();
+        QTRY_COMPARE(rig.delivery.answers, 2);
+        QCOMPARE(rig.delivery.lastText, QStringLiteral("Second"));
+        QCOMPARE(rig.speech->audioChunks, rig.said);
+    }
+
+    // What failed while the person talked is no news once the try at the stop
+    // worked.
+    void aServiceThatRecoversIsNotBlamed()
+    {
+        SavedRig rig;
+        rig.settings.edit([](AppSettings &draft) {
+            draft.speech.services.order = {QStringLiteral("claude"), QStringLiteral("codex")};
+            return true;
+        });
+        FakeSpeechTranscriber *codex = nullptr;
+        registerFakeSpeechProvider(rig.registry, &codex, QStringLiteral("codex"));
+        rig.registry.speechProvider(QStringLiteral("codex"));
+        QSignalSpy notices(rig.session.get(), &DictationSession::popupNoticeRequested);
+        QSignalSpy receipts(rig.session.get(), &DictationSession::popupMessageRequested);
+        codex->onStartAttempt = [codex] {
+            codex->emitFailure(QStringLiteral("No network"), false, SpeechPhase::Connect, ProviderFailureKind::Network);
+        };
+        rig.dictate(1);
+        rig.speech->emitFailure(QStringLiteral("No network"), false, SpeechPhase::Connect, ProviderFailureKind::Network);
+        QTRY_VERIFY(!notices.isEmpty() && notices.last().first().toString() == onlyRecordingNotice());
+        rig.speech->onFinishInput = [&rig] { rig.speech->emitFinalText(QStringLiteral("All of it")); };
+        rig.session->stopListening();
+        QTRY_COMPARE(receipts.count(), 1);
+        QCOMPARE(rig.delivery.lastText, QStringLiteral("All of it"));
+        QCOMPARE(receipts.first().first().toString(), QStringLiteral("Sent to the app"));
+    }
+
+    // However long each try lasts, a service that always drops at the end is
+    // given up on, and the recording saved.
+    void aServiceThatKeepsDroppingIsGivenUpOn()
+    {
+        SavedRig rig;
+        rig.dictate(2);
+        const int stableMs = SpeechAttemptPolicy::stableAttemptMs();
+        SpeechAttemptPolicy::setStableAttemptMs(0);
+        const auto restore = qScopeGuard([stableMs] { SpeechAttemptPolicy::setStableAttemptMs(stableMs); });
+        rig.speech->autoCompleteOnFinish = false;
+        rig.speech->onFinishInput = [&rig] {
+            // A fuse, so that the bug fails rather than hangs.
+            if (rig.speech->startCalls < 20) {
+                rig.speech->emitFailure(QStringLiteral("Dropped"), true, SpeechPhase::Finalize,
+                                        ProviderFailureKind::Network);
+            }
+        };
+        rig.session->stopListening();
+        QTRY_COMPARE(rig.session->state(), DictationState::Error);
+        QVERIFY(rig.speech->startCalls < 5);
+        QVERIFY(rig.session->recording()->isSaved());
     }
 
     // A live stream gets a long recording at a file's pace, and is told the

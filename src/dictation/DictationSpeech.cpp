@@ -5,19 +5,22 @@
 
 #include <QDebug>
 
+#include <algorithm>
 #include <utility>
 
 namespace speecher {
 namespace {
-// The most audio held between attempts: the connect budget's worth, 10
-// seconds of 16 kHz mono 16-bit PCM.
-constexpr qsizetype kMaxPendingAudioBytes = 10 * 16000 * 2;
+// How much a live stream may get at once, as after a slow connect.
+constexpr qsizetype kMostAtOnceBytes = qsizetype(10) * kSpeechBytesPerSecond;
+int s_prepareBudgetMs = 10000;
 }
 
 DictationSpeech::DictationSpeech(ProviderRegistry *providers, TranscriptState *transcript, QObject *parent)
     : QObject(parent)
     , m_attempts(new SpeechAttempts(providers, SpeechAttempts::Transcribers::Shared, transcript, this))
 {
+    m_prepareBudget.setSingleShot(true);
+    connect(&m_prepareBudget, &QTimer::timeout, this, &DictationSpeech::passOverSlowProvider);
     m_catchUp.setInterval(kSpeechCatchUpIntervalMs);
     m_catchUp.setTimerType(Qt::PreciseTimer);
     connect(&m_catchUp, &QTimer::timeout, this, &DictationSpeech::catchUp);
@@ -25,8 +28,14 @@ DictationSpeech::DictationSpeech(ProviderRegistry *providers, TranscriptState *t
     m_attempts->setAcceptsText([this] { return m_phase != Phase::Idle; });
     connect(m_attempts, &SpeechAttempts::completed, this, &DictationSpeech::handleCompleted);
     connect(m_attempts, &SpeechAttempts::failed, this, &DictationSpeech::handleFailure);
+    connect(m_attempts, &SpeechAttempts::finalized, this, [this] {
+        if (m_between.noteAnswered(m_attempts->transcriber()->answeredBytes())) {
+            m_attempts->markAnswered(m_between.answeredWhatIsHeardAgain());
+        }
+    });
     SpeechChain *chain = m_attempts->chain();
     connect(chain, &SpeechChain::passedOver, this, &DictationSpeech::passedOver);
+    connect(chain, &SpeechChain::passedOver, this, [this] { m_prepareBudget.start(s_prepareBudgetMs); });
     connect(chain, &SpeechChain::renewingSignIn, this, &DictationSpeech::renewingSignIn);
     connect(chain, &SpeechChain::secretsResolved, this, [this](const AppSettings &settings) {
         if (m_between.awaitingProvider && m_settings) {
@@ -45,7 +54,8 @@ void DictationSpeech::begin()
     m_settings.reset();
     m_between = {};
     m_between.awaitingProvider = true;
-    m_microphoneStarting = false;
+    m_unserved = false;
+    m_furthestSent = 0;
     m_emptyResumedAttempt = 0;
     m_retiredAttempt = 0;
     m_finishOwed = false;
@@ -72,7 +82,18 @@ void DictationSpeech::start(const AppSettings &settings, TranscriptRefiner *refi
     const auto &speech = settings.speech.services;
     m_refiner = cleanup && usesAstraSpeech(speech, speech.main()) ? nullptr : refiner;
     m_attempts->setCleanup(std::move(cleanup));
+    // The microphone waits for no provider: what it hears is held for the
+    // first that prepares.
+    if (m_phase == Phase::Starting) {
+        emit readyToListen();
+    }
+    m_prepareBudget.start(s_prepareBudgetMs);
     m_attempts->chain()->prepare(settings, refinerToRenew());
+}
+
+void DictationSpeech::setPrepareBudgetMs(int ms)
+{
+    s_prepareBudgetMs = ms;
 }
 
 void DictationSpeech::transcribe(const AppSettings &settings, const QList<QByteArray> &recording,
@@ -83,6 +104,8 @@ void DictationSpeech::transcribe(const AppSettings &settings, const QList<QByteA
     for (const QByteArray &pcm : recording) {
         m_between.hold(pcm);
     }
+    // Asked for again, so every service gets its try.
+    m_attempts->chain()->forgetOutOfUsage();
     start(settings, nullptr, std::move(cleanup));
 }
 
@@ -116,35 +139,35 @@ QString DictationSpeech::failureText(const QString &providerMessage, const QList
 void DictationSpeech::hear(const QByteArray &pcm)
 {
     if (m_between.holdsAudio()) {
-        hold(pcm);
+        m_between.hold(pcm);
         return;
     }
     // None once no provider is left: the speech is ending.
     if (m_attempts->transcriber()) {
         m_emptyResumedAttempt = 0;
+        m_between.noteSent(pcm);
         m_attempts->sendAudio(pcm);
     }
 }
 
-// The prepared provider takes over where the session is: it opens the
-// first attempt while starting, and later the attempt for the audio heard
-// while it prepared.
+// The prepared provider takes over where the session is: it opens the attempt
+// for what was heard so far.
 void DictationSpeech::takeReadyProvider()
 {
     if (!m_between.awaitingProvider || !m_settings) {
         qInfo() << "speech preparation result ignored";
         return;
     }
+    m_prepareBudget.stop();
     emit signInObserved(m_attempts->chain()->currentId(), true);
     m_between.awaitingProvider = false;
+    openWhereItStands();
+}
+
+void DictationSpeech::openWhereItStands()
+{
     switch (m_phase) {
     case Phase::Starting:
-        if (m_microphoneStarting) {
-            resumeAttempt();
-        } else {
-            openFirstAttempt();
-        }
-        break;
     case Phase::Listening:
         resumeAttempt();
         break;
@@ -152,8 +175,7 @@ void DictationSpeech::takeReadyProvider()
         // What was heard before the pause goes to it now, as a pause would
         // send it; otherwise resume opens its first attempt.
         if (m_between.hasHeldAudio()) {
-            resumeAttempt();
-            if (!m_between.awaitingProvider) {
+            if (resumeAttempt()) {
                 m_between.finishingPausedAttempt = true;
                 endInput();
             }
@@ -167,78 +189,81 @@ void DictationSpeech::takeReadyProvider()
     }
 }
 
-// No provider is left to take the dictation.
-void DictationSpeech::exhaust()
+void DictationSpeech::passOverSlowProvider()
 {
-    m_between.awaitingProvider = false;
-    m_between.dropHeld();
-    m_phase = Phase::Idle;
-    emit exhausted(m_switchFailure);
-}
-
-// No more than the connect budget's worth of audio is held. A paused attempt
-// still finishing, or the last one ending during the stop, is never cut
-// short: past the budget, the audio is dropped from there on, and the
-// session stops listening, so the attempt finishes and what is held goes to
-// a final one. A provider still preparing past it is passed over and the
-// speech ends with what was heard.
-void DictationSpeech::hold(const QByteArray &pcm)
-{
-    // Whichever provider takes the held audio, nothing after the budget joins it.
-    if (m_between.heldPastTheBudget) {
-        return;
-    }
     if (!m_between.awaitingProvider) {
-        if (m_between.heldBytes() + pcm.size() <= kMaxPendingAudioBytes) {
-            m_between.hold(pcm);
-            return;
-        }
-        m_between.heldPastTheBudget = true;
-        qWarning() << "speech audio held past the connect budget while an attempt finishes; dropping";
-        emit heldPastTheBudget();
         return;
     }
-    m_between.hold(pcm);
-    if (m_between.heldBytes() <= kMaxPendingAudioBytes) {
-        return;
-    }
-    qWarning() << "speech provider still preparing past the connect budget";
-    m_attempts->chain()->cancel();
-    // Its slowness, not the failure that sent the speech on to it, is why
-    // what is held goes untranscribed.
+    qWarning() << "speech provider still preparing past its budget";
+    SpeechChain *chain = m_attempts->chain();
+    chain->cancel();
     m_switchFailure = {0, QStringLiteral("It took too long to start"), false, SpeechPhase::Connect,
                        ProviderFailureKind::Timeout};
-    emit passedOver(m_attempts->chain()->currentId(), Stage::Prepare,
-                    {m_switchFailure.kind, m_switchFailure.message});
-    exhaust();
+    emit passedOver(chain->currentId(), Stage::Prepare, {m_switchFailure.kind, m_switchFailure.message});
+    prepareNext();
 }
 
-// Retires the current attempt's provider and walks on to the next.
-void DictationSpeech::switchProvider(const SpeechFailure &failure)
+void DictationSpeech::prepareNext()
 {
-    m_switchFailure = failure;
-    retireAttempt();
+    if (!m_attempts->chain()->nextRemains()) {
+        exhaust();
+        return;
+    }
+    m_prepareBudget.start(s_prepareBudgetMs);
     m_attempts->chain()->prepareNext(*m_settings, refinerToRenew());
 }
 
-// The current speech provider is done with this dictation, whether another
-// takes over or none is left. One that never connected couldn't be reached;
-// any other dropped.
-void DictationSpeech::noteFailure(const SpeechFailure &failure)
+// No provider is left. While the person may still talk, what they say waits
+// for the stop, which tries them all once more; after that, the session gives
+// up, unless one was only skipped so far.
+void DictationSpeech::exhaust()
 {
-    const bool connecting = failure.phase == SpeechPhase::Connect || m_phase == Phase::Starting;
-    emit passedOver(m_attempts->chain()->currentId(), connecting ? Stage::Connect : Stage::Interrupted,
-                    {failure.kind, failure.message, failure.httpStatus});
+    m_prepareBudget.stop();
+    const bool ends = m_phase == Phase::Stopping && m_microphoneStopped;
+    if (ends && m_attempts->chain()->skippedOutOfUsage()) {
+        startOver();
+        return;
+    }
+    m_unserved = !ends;
+    if (ends || m_phase != Phase::Stopping) {
+        emit exhausted(m_switchFailure);
+    }
 }
 
-// Nothing the attempt's provider sends from here on counts, and audio waits
-// in m_between for the next provider, never in the failed one's buffers.
-void DictationSpeech::retireAttempt()
+void DictationSpeech::startOver()
 {
+    m_unserved = false;
+    SpeechChain *chain = m_attempts->chain();
+    chain->forgetOutOfUsage();
+    chain->begin(QStringList(chain->providerIds()));
+    emit startedOver();
+    m_prepareBudget.start(s_prepareBudgetMs);
+    chain->prepare(*m_settings);
+}
+
+// Retires the current attempt's provider and walks on to the next. Nothing it
+// sends from here on counts.
+void DictationSpeech::switchProvider(const SpeechFailure &failure)
+{
+    m_switchFailure = failure;
     m_between.awaitingProvider = true;
-    // The retired attempt will never finalise its last utterance.
-    m_attempts->commitPartial();
     m_attempts->release();
+    prepareNext();
+}
+
+// The current speech provider is done with this dictation, whether another
+// takes over or none is left. One that never connected couldn't be reached,
+// one that turned the audio away says why, and any other dropped.
+void DictationSpeech::noteFailure(const SpeechFailure &failure)
+{
+    const bool turnedAway = failure.kind == ProviderFailureKind::RateLimited
+        || failure.kind == ProviderFailureKind::Authentication || failure.kind == ProviderFailureKind::Unavailable;
+    if (failure.kind == ProviderFailureKind::RateLimited) {
+        m_attempts->chain()->noteOutOfUsage();
+    }
+    emit passedOver(m_attempts->chain()->currentId(),
+                    failure.phase == SpeechPhase::Connect || turnedAway ? Stage::Connect : Stage::Interrupted,
+                    {failure.kind, failure.message, failure.httpStatus});
 }
 
 bool DictationSpeech::offline() const
@@ -315,8 +340,7 @@ void DictationSpeech::proceed()
         if (std::exchange(m_openOwed, false) && !m_between.finishingPausedAttempt
             && !m_between.awaitingProvider) {
             const bool nothingHeld = !m_between.hasHeldAudio();
-            resumeAttempt();
-            if (nothingHeld) {
+            if (resumeAttempt() && nothingHeld) {
                 m_emptyResumedAttempt = m_attempts->currentId();
             }
         }
@@ -337,6 +361,10 @@ void DictationSpeech::finishStop()
         return;
     }
     cancelRetiredAttempt();
+    if (m_unserved) {
+        startOver();
+        return;
+    }
     // The last attempt ended during the stop and the post-roll since waits:
     // it gets an attempt of its own before the speech ends.
     if (std::exchange(m_between.endedDuringStop, false)) {
@@ -376,14 +404,19 @@ void DictationSpeech::end()
         return;
     }
     if (m_between.hasHeldAudio()) {
-        resumeAttempt();
-        if (!m_between.awaitingProvider) {
+        if (resumeAttempt()) {
             endInput();
         }
         return;
     }
     m_phase = Phase::Idle;
     emit ended();
+}
+
+void DictationSpeech::giveUp()
+{
+    cancel();
+    m_attempts->restoreTakenBack();
 }
 
 void DictationSpeech::cancel()
@@ -393,8 +426,10 @@ void DictationSpeech::cancel()
     cancelRetiredAttempt();
     m_attempts->cancel();
     m_settings.reset();
+    endSending();
     m_between = {};
-    m_microphoneStarting = false;
+    m_prepareBudget.stop();
+    m_unserved = false;
     m_emptyResumedAttempt = 0;
     m_finishOwed = false;
     m_openOwed = false;
@@ -403,18 +438,21 @@ void DictationSpeech::cancel()
 
 // Opens a fresh attempt on the same transcriber while the microphone keeps
 // running; the transcriber buffers audio until the new stream is ready.
-void DictationSpeech::resumeAttempt()
+bool DictationSpeech::resumeAttempt()
 {
     const QString providerId = m_attempts->chain()->currentId();
     emit ran(providerId);
     m_between.inputEnded = false;
-    m_between.endOwed = false;
-    m_attempts->startAttempt(chainSpeechSettings(m_settings->speech, providerId), {});
+    if (!m_attempts->startAttempt(chainSpeechSettings(m_settings->speech, providerId), {})) {
+        return false;
+    }
+    const quint64 attemptId = m_attempts->currentId();
     sendHeldAudio();
+    return attemptId == m_attempts->currentId();
 }
 
-// A provider that fails on the way makes way for the next, which gets what is
-// still waiting; what the failed one took is never sent again. Nothing goes
+// A provider that fails on the way makes way for the next, which gets what the
+// failed one took and what is still waiting. Nothing goes
 // to an attempt told its input ended, as a handler may have told the attempt
 // that just opened.
 void DictationSpeech::sendHeldAudio()
@@ -422,13 +460,20 @@ void DictationSpeech::sendHeldAudio()
     const auto waiting = [this] {
         return !m_between.awaitingProvider && !m_between.inputEnded && m_between.hasHeldAudio();
     };
-    if (waiting() && m_between.heldBytes() > kMaxPendingAudioBytes
+    if (waiting() && m_between.heldBytes() > kMostAtOnceBytes
         && !m_attempts->transcriber()->takesRecordingAtOnce()) {
         m_catchUp.start();
     }
     while (waiting() && !m_catchUp.isActive()) {
-        m_attempts->sendAudio(m_between.takeOldestHeld());
+        m_attempts->sendAudio(m_between.sendOldestHeld());
     }
+}
+
+// The attempt is over, however it ended: nothing more goes to it.
+void DictationSpeech::endSending()
+{
+    m_catchUp.stop();
+    m_between.endOwed = false;
 }
 
 void DictationSpeech::catchUp()
@@ -438,7 +483,7 @@ void DictationSpeech::catchUp()
             m_catchUp.stop();
             break;
         }
-        const QByteArray pcm = m_between.takeOldestHeld();
+        const QByteArray pcm = m_between.sendOldestHeld();
         sent += pcm.size();
         m_attempts->sendAudio(pcm);
     }
@@ -451,8 +496,9 @@ void DictationSpeech::catchUp()
 // attempt is told the input ended.
 void DictationSpeech::endInput()
 {
+    const quint64 attemptId = m_attempts->currentId();
     sendHeldAudio();
-    if (m_between.awaitingProvider || m_between.inputEnded) {
+    if (attemptId != m_attempts->currentId() || m_between.awaitingProvider || m_between.inputEnded) {
         return;
     }
     if (m_catchUp.isActive()) {
@@ -476,123 +522,118 @@ void DictationSpeech::endedWhileStopping()
     end();
 }
 
-// The first attempt, before the microphone starts. A provider can fail inside
-// startAttempt(), or as the audio that waited goes to it: the speech has
-// moved on to the next one, or ended, and the microphone must not start for
-// this one.
-void DictationSpeech::openFirstAttempt()
-{
-    const QString providerId = m_attempts->chain()->currentId();
-    emit ran(providerId);
-    m_between.inputEnded = false;
-    if (!m_attempts->startAttempt(chainSpeechSettings(m_settings->speech, providerId), {})) {
-        return;
-    }
-    const quint64 attemptId = m_attempts->currentId();
-    sendHeldAudio();
-    if (m_phase != Phase::Starting || attemptId != m_attempts->currentId()) {
-        return;
-    }
-    m_microphoneStarting = true;
-    emit readyToListen();
-}
-
 void DictationSpeech::listen()
 {
-    m_microphoneStarting = false;
     if (m_phase == Phase::Starting) {
         m_phase = Phase::Listening;
     }
 }
 
+// What the attempt sent stays, and nobody needs its audio again.
+void DictationSpeech::keepAttempt()
+{
+    endSending();
+    m_between.attemptEndedWell();
+    m_furthestSent = 0;
+    if (m_attempts->keepAttempt()) {
+        emit wordsMissing({0, QStringLiteral("The service that took over heard no words."), false,
+                           SpeechPhase::Finalize});
+    }
+}
+
+void DictationSpeech::keepAnswered()
+{
+    // With nothing to hear again, every word stays.
+    if (!m_between.hasUnanswered()) {
+        keepAttempt();
+        return;
+    }
+    endSending();
+    m_between.holdUnansweredAgain();
+    m_furthestSent = 0;
+    m_attempts->keepAnswered();
+}
+
 void DictationSpeech::rollOver()
 {
-    // The provider ended a healthy stream on its own (a clean server close)
-    // while the person is still talking. That is routine: no warning, and
-    // the healthy stream refills the error budget.
+    // The provider ended a healthy stream on its own while the person is
+    // still talking: a clean server close, or a drop, which looks the same.
+    // That is routine: no warning, and the healthy stream refills the error
+    // budget.
     if (!m_attempts->takeRollover()) {
         handleFailure(m_attempts->endedTooSoon());
         return;
     }
+    keepAnswered();
     qInfo() << "speech stream ended by the provider; rolling over to attempt" << m_attempts->currentId() + 1;
     resumeAttempt();
 }
 
 void DictationSpeech::handleCompleted()
 {
+    // Held audio goes faster than it is heard: one that ends before it has it
+    // all had words yet to send for what it got.
+    if (m_catchUp.isActive()) {
+        handleFailure(m_attempts->endedTooSoon());
+        return;
+    }
     const bool pausedAttempt = std::exchange(m_between.finishingPausedAttempt, false);
+    if (m_phase == Phase::Listening && !pausedAttempt) {
+        rollOver();
+        return;
+    }
+    if (m_between.inputEnded) {
+        keepAttempt();
+    } else {
+        keepAnswered();
+    }
     if (m_phase == Phase::Stopping) {
         endedWhileStopping();
     } else if (m_phase == Phase::Listening) {
-        pausedAttempt ? resumeAttempt() : rollOver();
+        resumeAttempt();
     }
     // While still paused the words are in; resume opens the next attempt.
 }
 
+// Another attempt hears again what the failed one heard since its last clean
+// start, on the same provider for a stream that dropped, else on the next.
 void DictationSpeech::handleFailure(const SpeechFailure &failure)
 {
     if (failure.kind == ProviderFailureKind::Authentication) {
         emit signInObserved(m_attempts->chain()->currentId(), false);
     }
-    const bool droppedStream = failure.retryable && failure.phase == SpeechPhase::Streaming;
-    // A paused attempt that fails to finish (a stream closed during a long
-    // pause) has still ended: resume opens a fresh one.
-    if (std::exchange(m_between.finishingPausedAttempt, false)) {
-        qInfo().noquote() << "paused speech attempt ended without finishing reason=" + failure.message;
-        // Its last words may not have arrived.
-        emit wordsMayBeMissing(failure);
-        // A provider that turned the attempt away, rather than a stream that
-        // closed, makes way for the next before the next attempt: at resume,
-        // or now for words heard since one. Offline, so does a closed stream.
-        const bool attemptNeeded = m_phase != Phase::Stopping || m_between.hasHeldAudio();
-        const bool isOffline = offline();
-        if ((!droppedStream || isOffline) && attemptNeeded && m_attempts->chain()->fallbackRemains(failure.kind)) {
-            noteFailure(failure);
-            switchProvider(failure);
-            return;
-        }
-        if (m_phase == Phase::Paused) {
-            return;
-        }
-        // Offline with no provider left, the speech ends below.
-        if (m_phase == Phase::Listening && !isOffline) {
-            resumeAttempt();
-            return;
-        }
-        if (m_phase == Phase::Stopping) {
-            // Nothing is left for it to hear: its part of the dictation ends here.
-            if (!attemptNeeded) {
-                noteFailure(failure);
-            }
-            endedWhileStopping();
-            return;
-        }
-    }
-    if (m_phase != Phase::Starting && m_phase != Phase::Listening && m_phase != Phase::Stopping) {
+    if (m_phase == Phase::Idle) {
         return;
     }
+    m_between.finishingPausedAttempt = false;
+    endSending();
+    const qsizetype sent = m_between.sentBytes();
+    const bool gotFurther = sent > m_furthestSent + kMostAtOnceBytes;
+    m_furthestSent = std::max(m_furthestSent, sent);
+    if (sent > 0) {
+        m_between.holdSentAgain();
+        m_attempts->takeBackAttempt();
+    } else {
+        m_attempts->commitPartial();
+    }
+    if (!m_between.hasHeldAudio() && (m_phase == Phase::Paused || m_phase == Phase::Stopping)) {
+        // It had heard nothing, and nothing waits for another.
+        if (m_phase == Phase::Stopping) {
+            endedWhileStopping();
+        }
+        return;
+    }
+    // Once stopped, another provider's try beats waiting for this one again.
     // Offline, a reconnect could only fail again.
-    if (m_phase == Phase::Listening && m_settings && !offline() && m_attempts->takeReconnect(failure)) {
-        // A dropped stream mid-sentence is a transient connection loss, not the
-        // end of the Dictation Session.
-        emit wordsMayBeMissing(failure);
+    const bool next = m_attempts->chain()->nextRemains();
+    if ((m_phase != Phase::Stopping || !next) && !offline() && m_attempts->takeReconnect(failure, gotFurther)) {
         qInfo().noquote() << "speech stream reconnecting attempt=" << m_attempts->currentId() + 1
                           << "reason=" + failure.message;
-        resumeAttempt();
+        openWhereItStands();
         return;
     }
-    // Reconnects spent, or a failure they can't mend: the provider is done
-    // with this dictation, and the next one takes over. Not once stopped,
-    // when the last attempt already has all the audio there is and none may
-    // be sent again.
     noteFailure(failure);
-    if (m_phase != Phase::Stopping && m_attempts->chain()->fallbackRemains(failure.kind)) {
-        switchProvider(failure);
-        return;
-    }
-    m_between.dropHeld();
-    m_phase = Phase::Idle;
-    emit failed(failure);
+    switchProvider(failure);
 }
 
 } // namespace speecher

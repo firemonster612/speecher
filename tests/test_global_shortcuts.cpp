@@ -197,8 +197,10 @@ private slots:
         QVERIFY(audio);
         // Only a microphone the session asked to start can fail its start.
         QTRY_VERIFY(audio->started);
+        // Nor does any come back.
+        audio->startResult = false;
         audio->emitFailure(QStringLiteral("Test microphone disconnected"));
-        QCOMPARE(controller.session()->state(), DictationState::Error);
+        QTRY_COMPARE(controller.session()->state(), DictationState::Error);
         QSignalSpy hidden(controller.session(), &DictationSession::popupHideRequested);
         emit platform->binder->deactivated(410);
         QCOMPARE(controller.session()->state(), DictationState::Error);

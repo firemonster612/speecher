@@ -49,6 +49,9 @@ class QuickDictationState : public QObject {
     // The last words heard, as many as the Live text length setting keeps;
     // empty while live text is off.
     Q_PROPERTY(QString words MEMBER m_words NOTIFY wordsChanged)
+    // What to know while it goes on, such as a backup having taken over;
+    // empty for nothing.
+    Q_PROPERTY(QString notice MEMBER m_notice NOTIFY noticeChanged)
     // The last words of the refined text as it streams in.
     Q_PROPERTY(QString refined MEMBER m_refined NOTIFY refinedChanged)
     // delivered: { title, detail, outcome, page, action }. outcome is inserted,
@@ -84,6 +87,7 @@ signals:
     void elapsedChanged();
     void wordsChanged();
     void refinedChanged();
+    void noticeChanged();
     void receiptChanged();
     void reviewChanged();
     void errorChanged();
@@ -117,6 +121,7 @@ protected:
     int m_elapsed = 0;
     QString m_words;
     QString m_refined;
+    QString m_notice;
     QVariantMap m_receipt;
     QVariantMap m_review;
     QVariantMap m_error;

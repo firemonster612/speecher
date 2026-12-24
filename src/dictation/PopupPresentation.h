@@ -41,6 +41,12 @@ int popupErrorDismissMs(const QString &message);
 // problem with a full stop, for more to follow.
 QString asSentence(const QString &problem);
 
+// What the popup says while the person talks: standIn takes the dictation in
+// place of the speech services that issues say couldn't, or none can and it is
+// only being recorded.
+QString standInNotice(const QList<ProviderAttemptIssue> &issues, const QString &standIn, const ProviderLabels &labels);
+QString onlyRecordingNotice();
+
 // What a failed dictation whose recording History has says: title, then why and
 // how much is saved ("ChatGPT reached a usage limit. Your 4 min 12 s are safe
 // in History.").

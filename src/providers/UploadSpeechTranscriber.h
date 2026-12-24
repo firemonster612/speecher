@@ -33,7 +33,8 @@ QString serverErrorMessage(const QByteArray &body, const QString &fallback);
 // Transcription by upload: the attempt's audio is posted once input
 // finishes, and the answer is its text. What the request looks like and
 // where the answer keeps the text is the subclass's; the rest is here.
-// Sends the audio once; a failure fails the attempt (rule A7).
+// Sends the audio once; a failure fails the attempt, and another attempt may
+// get the audio again.
 //
 // A recording cuts the audio into utterances instead: each is posted on its
 // own, after the one before has answered, with the end of the text before it

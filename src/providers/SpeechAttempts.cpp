@@ -162,6 +162,34 @@ void SpeechAttempts::commitPartial()
     emit finalized(partial);
 }
 
+bool SpeechAttempts::keepAttempt()
+{
+    const bool restored = m_transcript->keepAttempt();
+    m_cleanedUp = m_cleanedUp && !restored;
+    return restored;
+}
+
+void SpeechAttempts::markAnswered(bool coversTakenBack)
+{
+    m_transcript->markAnswered(coversTakenBack);
+}
+
+void SpeechAttempts::keepAnswered()
+{
+    m_transcript->keepAnswered();
+}
+
+void SpeechAttempts::takeBackAttempt()
+{
+    m_transcript->takeBackAttempt();
+}
+
+void SpeechAttempts::restoreTakenBack()
+{
+    m_transcript->restoreTakenBack();
+    m_cleanedUp = false;
+}
+
 bool SpeechAttempts::providerConnected() const
 {
     return m_providerConnected;
@@ -185,7 +213,7 @@ bool SpeechAttempts::nothingReachedService(const SpeechFailure &failure) const
 
 bool SpeechAttempts::takeReconnect(const SpeechFailure &failure, bool gotFurther)
 {
-    if (!failure.retryable || failure.phase != SpeechPhase::Streaming) {
+    if (!failure.retryable || (failure.phase != SpeechPhase::Streaming && failure.phase != SpeechPhase::Finalize)) {
         return false;
     }
     if (gotFurther) {

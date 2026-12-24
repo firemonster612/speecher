@@ -28,6 +28,9 @@ public:
     void start(const QUrl &url, const QString &accessToken, const QStringList &vocabulary,
                const QString &spokenLanguage);
     void sendAudio(const QByteArray &pcm);
+    // What a finished sentence answers: all that was sent, but for the silence
+    // that ended it. 0 while the service may still be behind.
+    qsizetype answeredBytes() const;
     void stop();
     void cancel();
 
@@ -64,6 +67,7 @@ private:
     // that, more sentences may follow the one that answers first: the stream is
     // over once it closes or m_quietTimer runs out after one.
     QDeadlineTimer m_heardBy;
+    qsizetype m_sentBytes = 0;
     bool m_behindAtStop = false;
     QTimer m_quietTimer;
     QList<QByteArray> m_pendingAudio;
