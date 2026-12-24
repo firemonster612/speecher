@@ -85,6 +85,13 @@ public:
     void beginUtterance();
     void endUtterance();
     void commitPartial();
+    // TranscriptState's: an attempt that ended well, and a failed one whose
+    // audio another gets.
+    bool keepAttempt();
+    void markAnswered(bool coversTakenBack);
+    void keepAnswered();
+    void takeBackAttempt();
+    void restoreTakenBack();
 
     // Whether an attempt of the provider the chain is on connected or sent
     // text.
@@ -101,9 +108,10 @@ public:
     // or failed while connecting.
     bool nothingReachedService(const SpeechFailure &failure) const;
     // Spends one of the provider's reconnects on a stream that dropped
-    // (failure is retryable, while streaming): an attempt that streamed for
-    // a while refills them first, unless it only went over what the one before
-    // had heard. False for any other failure, or once none is left.
+    // (failure is retryable, while streaming or finishing): an attempt that
+    // streamed for a while refills them first, unless it only went over what
+    // the one before had heard. False for any other failure, or once none is
+    // left.
     bool takeReconnect(const SpeechFailure &failure, bool gotFurther = true);
     // For an attempt the provider ended before the input did: true when it
     // streamed long enough to be a routine rollover, which refills the

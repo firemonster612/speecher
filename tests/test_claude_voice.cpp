@@ -265,19 +265,32 @@ private slots:
         QVERIFY(transcriber);
         QSignalSpy failures(transcriber, &SpeechTranscriber::failed);
 
+        // What a stream was sent, but for the silence.
+        const auto heardBy = [&audioByPeer](int round) {
+            return audioByPeer[round].join(QString()).remove(QChar(u'\0'));
+        };
         // More rollovers than the error budget allows reconnects.
         constexpr int rollovers = 3;
         for (int round = 0; round <= rollovers; ++round) {
             QTRY_COMPARE_WITH_TIMEOUT(peers.size(), round + 1, 1000);
-            audio.pushAudio(QStringLiteral("speech %1").arg(round).toLatin1());
-            QTRY_COMPARE_WITH_TIMEOUT(audioByPeer[round],
-                                      QStringList({QStringLiteral("speech %1").arg(round)}), 1000);
+            // The tail the last stream never answered, then what is new.
+            const QString tail = round > 0 ? QStringLiteral("tail %1").arg(round - 1) : QString();
+            const QString speech = QStringLiteral("speech %1").arg(round);
+            audio.pushAudio(speech.toLatin1());
+            QTRY_COMPARE_WITH_TIMEOUT(heardBy(round), tail + speech, 1000);
+            // The silence that ends the sentence, and time to have heard it.
+            audio.pushAudio(QByteArray(speechBytes(kClaudeEndpointingMs), '\0'));
+            QTRY_COMPARE_WITH_TIMEOUT(audioByPeer[round].last().size(), speechBytes(kClaudeEndpointingMs), 1000);
+            QTest::qWait(kClaudeEndpointingMs);
             peers[round]->sendTextMessage(QStringLiteral(
-                R"({"type":"TranscriptEndpoint","data":"part %1"})").arg(round));
+                R"({"type":"TranscriptEndpoint","data":"%1part %2"})").arg(tail.isEmpty() ? tail : tail + QLatin1Char(' ')).arg(round));
             if (round == rollovers) {
                 break;
             }
-            // The current utterance never reached an endpoint: the rollover keeps it.
+            // The current sentence never reached an endpoint: the next stream
+            // hears it again.
+            audio.pushAudio(QStringLiteral("tail %1").arg(round).toLatin1());
+            QTRY_VERIFY_WITH_TIMEOUT(audioByPeer[round].last().startsWith(QStringLiteral("tail")), 1000);
             peers[round]->sendTextMessage(QStringLiteral(
                 R"({"type":"TranscriptInterim","data":"tail %1"})").arg(round));
             QTRY_VERIFY_WITH_TIMEOUT(previews.last().first().toString().endsWith(

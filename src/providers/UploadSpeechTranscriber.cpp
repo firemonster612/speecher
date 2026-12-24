@@ -330,8 +330,8 @@ void UploadSpeechTranscriber::finishReply(QNetworkReply *reply, quint64 attemptI
             : !m_timeoutReason.isEmpty()
             ? ProviderFailure{ProviderFailureKind::Timeout, prefix + m_timeoutReason}
             : replyFailure(*reply, prefix + serverErrorMessage(body, reply->errorString()));
-        // Text the stream already produced is the dictation, cut short; the
-        // audio is not sent again (rule A7), so keep what arrived.
+        // Text the stream already produced is the dictation, cut short: keep
+        // what arrived, for where nobody hears the audio again.
         const QString kept = m_streaming ? m_streamedText.trimmed() : QString();
         if (!kept.isEmpty()) {
             qWarning().noquote() << failure.message << "- keeping the text streamed so far";

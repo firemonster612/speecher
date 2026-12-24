@@ -88,7 +88,7 @@ QString trayQuitCaption();
 
 // Which providers a Dictation Session used and which let it down.
 struct ProviderHistory {
-    // By id, in the order they ran, each once. A provider ran once its
+    // By id, each once, in the order they last ran. A provider ran once its
     // startAttempt() or refine() was called.
     QStringList speechRan;
     QStringList refinementRan;

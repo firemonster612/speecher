@@ -367,6 +367,8 @@ private slots:
         speech->prepareFailure = ProviderFailure{ProviderFailureKind::Unavailable, QStringLiteral("Sign in again")};
         message.clear();
         session.startListening();
+        QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 250);
+        session.stopListening();
         QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Error), 250);
         session.cancel();
         QCOMPARE(int(session.state()), int(DictationState::Idle));

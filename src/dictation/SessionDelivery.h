@@ -31,6 +31,8 @@ public:
         ProviderHistory providers;
         Target target;
         DictationPlan plan;
+        // Some of what was said isn't in the text.
+        bool wordsMissing = false;
     };
 
     // recording is the session's, whose audio goes into the entry or goes.

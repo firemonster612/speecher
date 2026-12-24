@@ -5,7 +5,9 @@
 #include "providers/SpeechTranscriber.h"
 #include "providers/TranscriptRefiner.h"
 
+#include <QDeadlineTimer>
 #include <QElapsedTimer>
+#include <QHash>
 #include <QPointer>
 #include <QStringList>
 
@@ -55,6 +57,12 @@ public:
     // a failure of this kind.
     bool nextRemains() const;
     bool fallbackRemains(ProviderFailureKind kind) const;
+    // The current provider is out of usage: walks pass it over for a while
+    // where another comes after it.
+    void noteOutOfUsage();
+    void forgetOutOfUsage();
+    // This walk passed a provider over for that alone.
+    bool skippedOutOfUsage() const { return m_skippedOutOfUsage; }
 
     void setOptions(const Options &options);
     // What the system says about the internet. Only providers that need it
@@ -93,6 +101,9 @@ signals:
     void signInRenewed(const std::optional<speecher::ProviderFailure> &failure);
 
 private:
+    // How long before a provider out of usage is tried first again.
+    static constexpr int outOfUsageMs = 5 * 60 * 1000;
+
     void walk();
     void finishPreparation(const std::optional<ProviderFailure> &failure);
     void useResolvedSecrets(const std::optional<ProviderFailure> &failure, const AppSettings &settings);
@@ -104,6 +115,9 @@ private:
     int m_index = 0;
     Options m_options;
     Reachability m_reachability = Reachability::Unknown;
+    // Until when each provider out of usage is passed over.
+    QHash<QString, QDeadlineTimer> m_outOfUsage;
+    bool m_skippedOutOfUsage = false;
     // What the walk under way prepares with.
     AppSettings m_settings;
     QPointer<TranscriptRefiner> m_refiner;

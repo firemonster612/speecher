@@ -133,6 +133,7 @@ void ClaudeVoiceClient::start([[maybe_unused]] const QUrl &url,
     m_lastInterim.clear();
     m_state = State::Connecting;
     m_heardBy = {};
+    m_sentBytes = 0;
     m_quietTimer.stop();
     clearPendingAudio();
     m_stopTimer.stop();
@@ -251,6 +252,7 @@ void ClaudeVoiceClient::sendPcm([[maybe_unused]] const QByteArray &pcm)
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
     m_socket.sendBinaryMessage(pcm);
     // Taken to hear at least twice as fast as speech; nobody has measured it.
+    m_sentBytes += pcm.size();
     m_heardBy.setRemainingTime(std::max<qint64>(m_heardBy.remainingTime(), 0) + speechMs(pcm.size()) / 2);
 #endif
 }
@@ -283,6 +285,12 @@ void ClaudeVoiceClient::fail(const QString &message, bool retryable, SpeechPhase
     m_keepAliveTimer.stop();
     clearPendingAudio();
     emit failed(message, retryable, phase, kind);
+}
+
+qsizetype ClaudeVoiceClient::answeredBytes() const
+{
+    constexpr int mostBehindMs = 100;
+    return m_heardBy.remainingTime() > mostBehindMs ? 0 : m_sentBytes - speechBytes(kClaudeEndpointingMs);
 }
 
 void ClaudeVoiceClient::complete()

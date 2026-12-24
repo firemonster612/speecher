@@ -26,10 +26,8 @@ QString standIn(const QStringList &ran, const QList<ProviderAttemptIssue> &roleI
     return lastFailed ? QString() : ran.last();
 }
 
-// What the fallbacks did and why, after the receipt. wordsMayBeMissing says
-// whether it already warns that a speech switch lost words.
-QString fallbackNote(const ProviderHistory &history, bool usedRawTranscript, const ProviderLabels &labels,
-                     bool *wordsMayBeMissing)
+// What the fallbacks did and why, after the receipt.
+QString fallbackNote(const ProviderHistory &history, bool usedRawTranscript, const ProviderLabels &labels)
 {
     const auto inRole = [&history](ProviderRole role) {
         return issuesWhere(history.issues, [role](const ProviderAttemptIssue &issue) { return issue.role == role; });
@@ -41,11 +39,6 @@ QString fallbackNote(const ProviderHistory &history, bool usedRawTranscript, con
     const bool speechInterrupted = !speechStandIn.isEmpty()
         && std::any_of(speechIssues.cbegin(), speechIssues.cend(),
                        [](const ProviderAttemptIssue &issue) { return issue.stage == Stage::Interrupted; });
-    const bool speechWordsLost = speechInterrupted
-        || (!speechStandIn.isEmpty()
-            && std::any_of(speechIssues.cbegin(), speechIssues.cend(),
-                           [](const ProviderAttemptIssue &issue) { return issue.wordsLost; }));
-    *wordsMayBeMissing = speechWordsLost;
 
     const bool allOffline = !history.issues.isEmpty()
         && std::all_of(history.issues.cbegin(), history.issues.cend(),
@@ -58,8 +51,7 @@ QString fallbackNote(const ProviderHistory &history, bool usedRawTranscript, con
         if (!refinementStandIn.isEmpty()) {
             names.append(labels(ProviderRole::Refinement, refinementStandIn));
         }
-        const QString note = QStringLiteral("No internet, so %1 did this one.").arg(joinedWithAnd(names));
-        return speechWordsLost ? note + QStringLiteral(" A few words may be missing.") : note;
+        return QStringLiteral("No internet, so %1 did this one.").arg(joinedWithAnd(names));
     }
 
     QStringList sentences;
@@ -72,14 +64,10 @@ QString fallbackNote(const ProviderHistory &history, bool usedRawTranscript, con
         if (!used.isEmpty()) {
             const QString usedName = labels(role, used);
             if (role == ProviderRole::Speech && speechInterrupted) {
-                QStringList dropped;
-                for (const ProviderAttemptIssue &issue : issues) {
-                    if (issue.stage == Stage::Interrupted) {
-                        dropped.append(labels(role, issue.providerId));
-                    }
-                }
-                sentences.append(QStringLiteral("%1 dropped, so %2 finished. A few words may be missing.")
-                                     .arg(joinedWithAnd(dropped), usedName));
+                const QString dropped = shortfallSentence(
+                    issuesWhere(issues, [](const ProviderAttemptIssue &issue) { return issue.stage == Stage::Interrupted; }),
+                    labels);
+                sentences.append(QStringLiteral("%1, so %2 finished.").arg(dropped.chopped(1), usedName));
             } else if (others.isEmpty()) {
                 sentences.append(QStringLiteral("Used %1.").arg(usedName));
             } else if (role == ProviderRole::Speech) {
@@ -90,10 +78,6 @@ QString fallbackNote(const ProviderHistory &history, bool usedRawTranscript, con
         }
         if (const QString sentence = shortfallSentence(others, labels); !sentence.isEmpty()) {
             sentences.append(sentence);
-        }
-        // The dropped sentence says so itself.
-        if (role == ProviderRole::Speech && speechWordsLost && !speechInterrupted) {
-            sentences.append(QStringLiteral("A few words may be missing."));
         }
         sentences += signInSentences(issues, labels);
     }
@@ -122,6 +106,22 @@ QString asSentence(const QString &problem)
     return problem.isEmpty() || problem.endsWith(QLatin1Char('.')) ? problem : problem + QLatin1Char('.');
 }
 
+QString standInNotice(const QList<ProviderAttemptIssue> &issues, const QString &standIn, const ProviderLabels &labels)
+{
+    const QList<ProviderAttemptIssue> others =
+        issuesWhere(issues, [](const ProviderAttemptIssue &issue) { return !rejectedSignIn(issue); });
+    QStringList sentences = signInSentences(issues, labels);
+    if (const QString sentence = shortfallSentence(others, labels); !sentence.isEmpty()) {
+        sentences.prepend(sentence);
+    }
+    return (sentences << QStringLiteral("%1 has this one.").arg(standIn)).join(QLatin1Char(' '));
+}
+
+QString onlyRecordingNotice()
+{
+    return QStringLiteral("No service can transcribe now. Keep talking, it's being recorded.");
+}
+
 QString savedDictationText(const QString &title, const QString &problem, int audioMs)
 {
     const int seconds = std::max(1, audioMs / 1000);
@@ -145,14 +145,13 @@ DictationOutcome dictationOutcome(const QString &receipt,
                                   const ProviderLabels &labels)
 {
     const QString separator = popupMessageSeparator();
-    bool wordsMayBeMissing = false;
-    const QString note = fallbackNote(history, usedRawTranscript, labels, &wordsMayBeMissing);
+    const QString note = fallbackNote(history, usedRawTranscript, labels);
     DictationOutcome outcome;
     outcome.message = usedRawTranscript ? QStringLiteral("Used raw transcript") + separator + receipt : receipt;
     if (!note.isEmpty()) {
         outcome.message += separator + note;
     }
-    if (!speechWarning.isEmpty() && !wordsMayBeMissing) {
+    if (!speechWarning.isEmpty()) {
         outcome.message += separator + speechWarning;
     }
     outcome.outcome = usedRawTranscript || !history.issues.isEmpty() ? PopupOutcome::Fallback

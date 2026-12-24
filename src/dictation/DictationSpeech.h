@@ -41,8 +41,8 @@ public:
     // Takes speech's provider and starts the chain over at it; false when the
     // registry does not offer it.
     bool selectProviders(const SpeechSettings &speech);
-    // Walks the chain on from the provider it is on; the first that prepares
-    // opens the first attempt and readyToListen() follows. refiner's sign-in
+    // readyToListen(), then walks the chain on from the provider it is on; the
+    // first that prepares gets what was heard meanwhile. refiner's sign-in
     // renews alongside. settings are the session's, which the speech runs
     // with from here on.
     void start(const AppSettings &settings, TranscriptRefiner *refiner,
@@ -76,6 +76,12 @@ public:
     void proceed();
     // Nothing running reports back, and nothing held is kept.
     void cancel();
+    // As cancel(), for a session that ends on what was heard: the words taken
+    // back for another attempt are in the transcript again.
+    void giveUp();
+    // How long a provider may take to prepare before the next is tried. Tests
+    // lower it.
+    static void setPrepareBudgetMs(int ms);
 
     // What the system says about the internet; providers that need it are
     // passed over while offline.
@@ -90,9 +96,7 @@ public:
     QString failureText(const QString &providerMessage, const QList<ProviderAttemptIssue> &issues) const;
 
 signals:
-    // The first provider is ready and its attempt open: the session starts
-    // the microphone, then listen() once it has. A provider ready meanwhile
-    // only opens its attempt.
+    // The session starts the microphone, then listen() once it has.
     void readyToListen();
     // Whether providerId's sign-in held: it prepared and takes the dictation
     // from here, or the service turned the sign-in down.
@@ -106,18 +110,17 @@ signals:
     void renewingSignIn();
     // The keys a provider's preparation read, in the session's settings.
     void secretsResolved(const speecher::AppSettings &settings);
-    // An attempt ended by failure, before its last words may have arrived.
-    void wordsMayBeMissing(const speecher::SpeechFailure &failure);
-    // Too much was said while an attempt finished: nothing more is held for
-    // the rest of the session, so the session stops listening.
-    void heldPastTheBudget();
+    // Every provider gets another try, whatever went wrong before.
+    void startedOver();
+    // The transcript holds a failed attempt's words, the most anyone had.
+    void wordsMissing(const speecher::SpeechFailure &reason);
     // Every word heard is in the transcript.
     void ended();
-    // failure ends the speech; no provider takes over.
-    void failed(const speecher::SpeechFailure &failure);
-    // No provider is left to take the dictation, after switchFailure sent it
-    // on, if one did.
-    void exhausted(const speecher::SpeechFailure &switchFailure);
+    // No provider is left to take the dictation, for failure where one had
+    // started. While the session still listens the speech goes on without
+    // one, and tries them all again once it stops; after that, the session is
+    // to give up.
+    void exhausted(const speecher::SpeechFailure &failure);
 
 private:
     using Stage = ProviderAttemptIssue::Stage;
@@ -134,24 +137,31 @@ private:
     };
 
     void takeReadyProvider();
+    // The current provider's next attempt, as the phase has it.
+    void openWhereItStands();
+    void passOverSlowProvider();
+    void prepareNext();
     void exhaust();
-    void hold(const QByteArray &pcm);
+    void startOver();
     TranscriptRefiner *refinerToRenew() const;
     void handleFailure(const SpeechFailure &failure);
     void handleCompleted();
     void noteFailure(const SpeechFailure &failure);
     void switchProvider(const SpeechFailure &failure);
-    void retireAttempt();
     void rollOver();
-    void openFirstAttempt();
+    void keepAttempt();
+    // What the attempt has answered stays; the next hears the rest again.
+    void keepAnswered();
     // Opens the next attempt, after a pause, a rollover or a reconnect, and
-    // sends it the audio held for it.
-    void resumeAttempt();
+    // sends it the audio held for it. False when it failed meanwhile, and what
+    // comes of that is under way.
+    bool resumeAttempt();
     // Sends the open attempt the audio that waited for one, in order: at
     // once, or, past the connect budget's worth on a live stream, a chunk at
     // a time.
     void sendHeldAudio();
     void catchUp();
+    void endSending();
     void endedWhileStopping();
     // The speech ends on what the attempts heard: audio still held gets an
     // attempt of its own first, then ended().
@@ -168,15 +178,18 @@ private:
     // The refiner whose sign-in renews while starting; the registry owns it.
     QPointer<TranscriptRefiner> m_refiner;
     BetweenAttempts m_between;
+    // The most of what is held or sent now that a failed attempt got. One that
+    // got no further isn't worth more reconnects, however long it lasted.
+    qsizetype m_furthestSent = 0;
     // Runs while a live stream gets held audio a chunk at a time.
     QTimer m_catchUp;
     // The failure that sent the speech on to the next provider, which ends
     // it if none takes over.
     SpeechFailure m_switchFailure;
-    // From readyToListen() until listen(): the session starts the
-    // microphone for the first attempt, and a provider that becomes ready
-    // meanwhile opens only its attempt.
-    bool m_microphoneStarting = false;
+    // No provider is left while the session listens on.
+    bool m_unserved = false;
+    // How long one may take to prepare.
+    QTimer m_prepareBudget;
     // While stopping: the microphone has stopped, and nothing more is heard.
     bool m_microphoneStopped = false;
     // The stop came while paused, or before a resume's attempt opened: no

@@ -101,6 +101,10 @@ public:
     // Whether sendAudio takes a whole recording in one go. A live stream gets
     // it no faster than kSpeechCatchUpIntervalMs allows.
     virtual bool takesRecordingAtOnce() const { return false; }
+    // Asked as a final comes: how much of the attempt's audio the finals so far
+    // are all the words of, never more, as a stream that ends on its own is
+    // heard again from there. 0 where it can't tell.
+    virtual qsizetype answeredBytes() const { return 0; }
     virtual void startAttempt(quint64 attemptId, const SpeechSettings &settings,
                               const SpeechAttemptOptions &options) = 0;
     virtual void sendAudio(quint64 attemptId, const QByteArray &pcm) = 0;

@@ -175,6 +175,11 @@ void CodexSpeechTranscriber::sendAudio(quint64 attemptId, const QByteArray &pcm)
     }
 }
 
+qsizetype CodexSpeechTranscriber::answeredBytes() const
+{
+    return m_client ? m_client->answeredBytes() : 0;
+}
+
 void CodexSpeechTranscriber::startFinalRetranscribe(quint64 attemptId)
 {
     QNetworkRequest request{QUrl(transcribeEndpoint())};

@@ -209,6 +209,11 @@ private slots:
     {
         const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
         platform->ipcName = uniqueControllerIpcName();
+        platform->audioInputs = [](QObject *parent) {
+            auto *microphone = new test::FakeAudioInput(parent);
+            microphone->startResult = false;
+            return microphone;
+        };
         ApplicationController controller(true, platform);
         QCOMPARE(controller.ipcCommands()->listen(), IpcListenResult::Listening);
 
@@ -225,11 +230,7 @@ private slots:
         watcher.write(QByteArrayLiteral("{\"command\":\"watchStatus\"}\n{\"command\":\"watchStatus\"}\n"));
         QTRY_VERIFY(watcher.canReadLine());
         watcher.write(QByteArrayLiteral("{\"command\":\"status\"}\n"));
-        // An unknown speech provider fails the session as it starts.
-        controller.settings()->edit([](AppSettings &draft) {
-            draft.speech.services.order = {QStringLiteral("missing")};
-            return true;
-        });
+        // The microphone fails the session as it starts.
         controller.session()->startListening();
         QTRY_COMPARE(controller.session()->stateName(), QStringLiteral("error"));
 

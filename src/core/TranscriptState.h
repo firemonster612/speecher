@@ -27,6 +27,22 @@ public slots:
     // spokenLanguage: the text so far stays when the attempt sends its whole
     // transcript.
     void startAttempt(const QString &spokenLanguage);
+    // The current attempt ended well: what it sent stays, whatever becomes of
+    // the next. Where it had no words for what another had some, true, and
+    // those are back.
+    bool keepAttempt();
+    // The service has answered all it heard so far. Should its stream end on
+    // its own, keepAnswered() takes back what came since, which another
+    // attempt hears again, as takeBackAttempt() does with the whole attempt.
+    // Where that covers the audio of words taken back before, those are done
+    // with.
+    void markAnswered(bool coversTakenBack);
+    void keepAnswered();
+    // Takes back what the current attempt sent: another hears its audio. The
+    // most any attempt taken back had is kept for restoreTakenBack(), which
+    // puts it back where nothing better came, and says whether it did.
+    void takeBackAttempt();
+    bool restoreTakenBack();
     // The current attempt's whole transcript, in place of what it sent before.
     // Cleaned-up text keeps its line breaks; a raw transcript breaks lines
     // only where the service cut it.
@@ -43,12 +59,19 @@ private:
         bool inLines = false;
     };
 
+    void takeBackTo(const QList<Piece> &stays);
+    static QString joined(const QList<Piece> &pieces);
+
     QList<Piece> m_finals;
     QString m_partial;
     // The finals from before the current attempt.
     QList<Piece> m_attemptBase;
+    // Those, and what markAnswered() found since.
+    QList<Piece> m_answered;
     QString m_attemptLanguage;
     QString m_heardLanguage;
+    QList<Piece> m_takenBack;
+    QString m_takenBackLanguage;
 };
 
 } // namespace speecher

@@ -162,9 +162,7 @@ void DictationSession::saveRecording(const QString &title, const QString &proble
 {
     const int audioMs = listeningMs();
     m_recording->save(audioMs, problem);
-    const QList<ProviderAttemptIssue> issues =
-        issuesWhere(m_receipt.providers().issues,
-                    [](const ProviderAttemptIssue &issue) { return issue.role == ProviderRole::Speech; });
+    const QList<ProviderAttemptIssue> issues = m_receipt.speechIssues();
     const auto needsSetUp = [&issues](const QString &service) {
         return std::any_of(issues.cbegin(), issues.cend(), [&service](const ProviderAttemptIssue &issue) {
             return issue.providerId == service
@@ -213,7 +211,7 @@ void DictationSession::finishDelivery(const DeliveryResult &result, const Sessio
         qWarning().noquote() << "text delivery failed message=" + result.message;
         // Words that never arrived are what a person most wants to find again.
         emit dictationFinished(entry, words.target.secure);
-        if (entry.kept >= HistoryKeep::Text && !m_recording->wordsRefused()) {
+        if (entry.kept >= HistoryKeep::Text && !words.wordsMissing && !m_recording->wordsRefused()) {
             m_recording->take(entry.kept == HistoryKeep::Audio);
         }
         const QString problem = m_receipt.failureText(result.message);
@@ -228,8 +226,19 @@ void DictationSession::finishDelivery(const DeliveryResult &result, const Sessio
     emit dictationFinished(entry, words.target.secure);
     DictationOutcome outcome =
         m_receipt.outcome(result, m_speech->providerIds(), m_refinement->providerIds(), m_providers->labels());
+    if (m_recording->exists()) {
+        m_recording->save(m_listeningMs, QStringLiteral("Only part of it was transcribed."));
+        if (m_recording->isSafe()) {
+            outcome.message += popupMessageSeparator() + QStringLiteral("The whole recording is in History.");
+        }
+    }
     if (!m_deliveryNote.isEmpty()) {
         outcome.message += popupMessageSeparator() + m_deliveryNote;
+    }
+    if (m_recording->isOnlyCopy()) {
+        // A receipt would go, and what has the missing words with it.
+        setState(DictationState::Error, outcome.message, {ErrorFix::TryAgain});
+        return;
     }
     m_lastMessage = outcome.message;
     emit popupMessageRequested(outcome.message, outcome.outcome, outcome.fix);

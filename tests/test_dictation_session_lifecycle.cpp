@@ -711,7 +711,9 @@ private slots:
         session.stopListening();
     }
 
-    void dictationSessionDoesNotReplayAudioAfterProviderFailure()
+    // An only provider that drops while it finishes hears it all again, until
+    // its reconnects are spent.
+    void anOnlyProviderDroppingAtTheEndHearsItAgain()
     {
         SettingsStore settings;
         settings.raw().clear();
@@ -730,10 +732,14 @@ private slots:
         speech->autoCompleteOnFinish = false;
         audio->pushAudio(QByteArrayLiteral("pcm"));
         session.stopListening();
+        QTRY_COMPARE(speech->stopCalls, 1);
         speech->emitFailure(QStringLiteral("temporary disconnect"), true, SpeechPhase::Finalize);
-
-        QCOMPARE(speech->startCalls, 1);
-        QCOMPARE(speech->audioChunks, QList<QByteArray>({QByteArrayLiteral("pcm")}));
+        QCOMPARE(speech->startCalls, 2);
+        QCOMPARE(speech->stopCalls, 2);
+        QCOMPARE(speech->audioChunks, QList<QByteArray>(2, QByteArrayLiteral("pcm")));
+        speech->emitFailure(QStringLiteral("temporary disconnect"), true, SpeechPhase::Finalize);
+        speech->emitFailure(QStringLiteral("temporary disconnect"), true, SpeechPhase::Finalize);
+        QCOMPARE(speech->startCalls, 3);
         QCOMPARE(delivery->calls, 0);
         QCOMPARE(int(session.state()), int(DictationState::Error));
     }
@@ -746,7 +752,8 @@ private slots:
     }
 
     // A sign-in due for renewal renews on the worker: the start is back
-    // before it ends, the popup says so meanwhile, and the microphone waits.
+    // before it ends, the popup says so meanwhile, and what the microphone
+    // hears then goes to the provider once it is ready.
     void aSignInRenewalDoesNotBlockStartup()
     {
         QFETCH(bool, refinement);
@@ -790,14 +797,16 @@ private slots:
         QVERIFY(!audio->started);
 
         QTRY_COMPARE(refreshSpy.count(), 1);
-        QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 1000);
+        QTRY_COMPARE(int(session.state()), int(DictationState::Listening));
+        QCOMPARE(speech->startCalls, 0);
+        audio->pushAudio(QByteArrayLiteral("first words"));
+        QTRY_COMPARE_WITH_TIMEOUT(speech->startCalls, 1, 1000);
         QCOMPARE(refinement ? refiner->refreshRuns() : speech->backgroundPrepareCalls(), 1);
         QCOMPARE(refinement ? refiner->refreshCalls : speech->prepareCalls, 1);
-        QCOMPARE(speech->startCalls, 1);
-        QVERIFY(audio->started);
+        QCOMPARE(speech->audioChunks, QList<QByteArray>{QByteArrayLiteral("first words")});
     }
 
-    void dictationStartupFailureKeepsPopupOpenWithMessage()
+    void aFailedDictationKeepsThePopupOpenWithItsMessage()
     {
         SettingsStore settings;
         settings.raw().clear();
@@ -827,12 +836,13 @@ private slots:
 
         QCOMPARE(int(session.state()), int(DictationState::Starting));
         QCOMPARE(shown.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 250);
         QCOMPARE(message.count(), 0);
+        session.stopListening();
         QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Error), 250);
         QCOMPARE(message.count(), 1);
         QCOMPARE(message.first().first().toString(),
                  QStringLiteral("Claude login cannot be refreshed"));
-        QCOMPARE(message.first().at(1).value<PopupErrorAction>().pageId, QStringLiteral("models"));
         QTest::qWait(100);
         QCOMPARE(int(session.state()), int(DictationState::Error));
         QCOMPARE(hidden.count(), 0);

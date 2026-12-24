@@ -73,6 +73,47 @@ private slots:
         state.setPartial(QString());
         QCOMPARE(state.heardLanguage(), QStringLiteral("de"));
     }
+
+    // Words taken back come back only where nothing better came: not in place
+    // of an attempt that has since heard the same audio and ended well.
+    void takenBackWordsGiveWayToTheAttemptThatHeardThemAgain()
+    {
+        TranscriptState transcript;
+        transcript.startAttempt(QStringLiteral("en"));
+        transcript.commitFinal(QStringLiteral("one two three four"));
+        transcript.takeBackAttempt();
+        QVERIFY(transcript.isEmpty());
+        transcript.restoreTakenBack();
+        QCOMPARE(transcript.text(), QStringLiteral("one two three four"));
+
+        transcript.clear();
+        transcript.startAttempt(QStringLiteral("en"));
+        transcript.commitFinal(QStringLiteral("one two three four"));
+        transcript.takeBackAttempt();
+        transcript.startAttempt(QStringLiteral("en"));
+        transcript.commitFinal(QStringLiteral("1 2 3 4"));
+        transcript.keepAttempt();
+        transcript.startAttempt(QStringLiteral("en"));
+        transcript.commitFinal(QStringLiteral("and"));
+        transcript.takeBackAttempt();
+        transcript.restoreTakenBack();
+        QCOMPARE(transcript.text(), QStringLiteral("1 2 3 4 and"));
+    }
+
+    // An attempt that heard nothing leaves nothing to bring back, whatever was
+    // kept before it: no words are missing from the silence after them.
+    void anAttemptWithoutWordsTakesNothingBack()
+    {
+        TranscriptState transcript;
+        transcript.startAttempt(QStringLiteral("en"));
+        transcript.commitFinal(QStringLiteral("one two"));
+        transcript.keepAttempt();
+        transcript.startAttempt(QStringLiteral("en"));
+        transcript.takeBackAttempt();
+        transcript.startAttempt(QStringLiteral("en"));
+        QVERIFY(!transcript.keepAttempt());
+        QCOMPARE(transcript.text(), QStringLiteral("one two"));
+    }
 };
 
 SPEECHER_TEST_SUITE(transcript_state, TranscriptStateTests)

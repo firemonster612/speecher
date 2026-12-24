@@ -15,13 +15,15 @@ Column {
 
     // The popup is up, and not asking about a selection's edit.
     property bool active
+    // What the dictation has to say while the person talks, empty for nothing.
+    property string notice
     // A call is recording.
     property bool callRecording
-    readonly property bool offering: whatsNewChip.open || updateChip.open || recordingChip.open
+    readonly property bool offering: noticeChip.open || whatsNewChip.open || updateChip.open || recordingChip.open
     // One chip's height, and the height with all open, which the popup keeps
     // clear for them however far they have opened.
     readonly property int chipHeight: 40
-    readonly property int fullHeight: chipHeight * 3 + spacing * 2
+    readonly property int fullHeight: chipHeight * 4 + spacing * 3
     spacing: 8
 
     // A browser window or a check now would take focus from the dictation's
@@ -59,6 +61,15 @@ Column {
         closable: false
         text: chips.t.recording(Recording.elapsedMs)
         Button { text: chips.t.stop; size: "small"; enabled: Recording.state === "recording"; onClicked: Recording.stop() }
+    }
+
+    OfferChip {
+        id: noticeChip
+        objectName: "noticeChip"
+        open: chips.active && chips.notice.length > 0
+        dot: Theme.warning
+        closable: false
+        text: chips.notice
     }
 
     OfferChip {

@@ -19,7 +19,7 @@ struct ProviderAttemptIssue {
         Prepare,
         // It can't listen for the Spoken Language, so it was passed over.
         LanguageSkipped,
-        // It failed before it heard any of the dictation.
+        // It could not be reached, or turned the dictation away.
         Connect,
         // It stopped after it had started hearing the dictation.
         Interrupted,
@@ -34,10 +34,6 @@ struct ProviderAttemptIssue {
     // while the system reported none; only then may an outcome say "No
     // internet".
     bool offline = false;
-    // A speech provider that never connected still took audio the
-    // microphone heard, which is never sent again (rule A7): a few words may
-    // be missing. Always so for one Interrupted.
-    bool wordsLost = false;
 };
 
 // The issues for which keep returns true, in their original order.

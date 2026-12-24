@@ -28,16 +28,13 @@ class DictationSessionRefinementTests : public QObject {
 private slots:
     void speechLossWarningSurvivesRefinement_data()
     {
-        QTest::addColumn<bool>("exhaustRecovery");
         QTest::addColumn<bool>("deliverySucceeds");
-        QTest::newRow("reconnected") << false << true;
-        QTest::newRow("exhausted") << true << true;
-        QTest::newRow("delivery failed") << false << false;
+        QTest::newRow("delivered") << true;
+        QTest::newRow("delivery failed") << false;
     }
 
     void speechLossWarningSurvivesRefinement()
     {
-        QFETCH(bool, exhaustRecovery);
         QFETCH(bool, deliverySucceeds);
         SettingsStore settings;
         settings.raw().clear();
@@ -53,18 +50,21 @@ private slots:
         registerFakeSpeechProvider(registry, &speech);
         registerFakeRefiner(registry, &refiner);
         DictationSession session(&settings, &audio, &media, &delivery, &registry);
+        QTemporaryDir folder;
+        session.setHistoryAudioFolder(folder.path());
         QSignalSpy status(&session, &DictationSession::statusChanged);
         session.startListening();
         QTRY_COMPARE(session.state(), DictationState::Listening);
+        audio.pushAudio(QByteArrayLiteral("said"));
         speech->emitPartialText(QStringLiteral("surviving words"));
+        speech->onStartAttempt = [speech] {
+            speech->emitFailure(QStringLiteral("stream closed"), true, SpeechPhase::Streaming);
+        };
         speech->emitFailure(QStringLiteral("stream closed"), true, SpeechPhase::Streaming);
-        if (exhaustRecovery) {
-            speech->emitFailure(QStringLiteral("stream closed"), true, SpeechPhase::Streaming);
-            speech->emitFailure(QStringLiteral("stream closed"), true, SpeechPhase::Streaming);
-        } else {
-            session.stopListening();
-        }
+        QCOMPARE(session.state(), DictationState::Listening);
+        session.stopListening();
         QTRY_COMPARE(refiner->refineCalls, 1);
+        speech->onStartAttempt = {};
         refiner->emitCompletedText(QStringLiteral("Surviving words."));
         QCOMPARE(delivery.calls, 1);
         QTRY_COMPARE(delivery.answers, 1);
@@ -1113,7 +1113,7 @@ private slots:
         QCOMPARE(delivery->lastText, QStringLiteral("raw fallback"));
     }
 
-    void dictationSessionStopsOnEmptySpeechFailure()
+    void aFailedServiceWithNothingHeardFailsAtTheStop()
     {
         SettingsStore settings;
         settings.raw().clear();
@@ -1129,16 +1129,19 @@ private slots:
 
         session.startListening();
         QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 250);
+        audio->pushAudio(QByteArrayLiteral("said"));
+        speech->onStartAttempt = [speech] { speech->emitFailure(QStringLiteral("provider failed")); };
         speech->emitFailure(QStringLiteral("provider failed"));
+        QCOMPARE(audio->isActive(), true);
+        session.stopListening();
 
         QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Error), 200);
         QCOMPARE(audio->isActive(), false);
-        QCOMPARE(media->resumeCalls, 1);
         QCOMPARE(delivery->calls, 0);
         QCOMPARE(session.lastMessage(), QStringLiteral("provider failed"));
     }
 
-    void dictationSessionDeliversTranscriptAfterSpeechFailureWhileListening()
+    void wordsKeptBeforeAFailureAreDeliveredAtTheStop()
     {
         SettingsStore settings;
         settings.raw().clear();
@@ -1157,19 +1160,19 @@ private slots:
         speech->autoCompleteOnFinish = false;
         speech->emitFinalText(QStringLiteral("keep this transcript"));
         QSignalSpy message(&session, &DictationSession::popupMessageRequested);
-        // Non-retryable: the session must not try to reconnect, only deliver.
+        // Non-retryable: no reconnect, and the person talks on.
         speech->emitFailure(QStringLiteral("provider disconnected"), false);
+        QCOMPARE(speech->startCalls, 1);
+        QCOMPARE(audio->isActive(), true);
+        QCOMPARE(delivery->calls, 0);
+        session.stopListening();
 
         QTRY_COMPARE_WITH_TIMEOUT(delivery->calls, 1, 250);
         QTRY_COMPARE(delivery->answers, 1);
         QCOMPARE(delivery->lastText, QStringLiteral("keep this transcript"));
-        QVERIFY(session.lastMessage().contains(QStringLiteral("Part of the dictation may be missing")));
-        QCOMPARE(audio->isActive(), false);
-        QCOMPARE(media->resumeCalls, 1);
+        // Nothing it heard went without words.
         QCOMPARE(message.count(), 1);
-        QCOMPARE(message.first().first().toString(),
-                 QStringLiteral("Used raw transcript • Sent to the app • Part of the dictation may be missing. The connection dropped."));
-        QCOMPARE(message.first().at(1).value<PopupOutcome>(), PopupOutcome::Fallback);
+        QCOMPARE(message.first().first().toString(), QStringLiteral("Sent to the app"));
     }
 
     void dictationSessionReconnectsSpeechStreamAfterRetryableFailureWhileListening()
@@ -1210,7 +1213,7 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(delivery->calls, 1, 250);
         QTRY_COMPARE(delivery->answers, 1);
         QCOMPARE(delivery->lastText, QStringLiteral("keep this and these words after reconnect"));
-        QVERIFY(session.lastMessage().contains(QStringLiteral("Part of the dictation may be missing")));
+        QVERIFY(!session.lastMessage().contains(QStringLiteral("may be missing")));
     }
 
     void dictationSessionDeliversTranscriptWhenSpeechReconnectsAreExhausted()
@@ -1238,14 +1241,13 @@ private slots:
         QCOMPARE(delivery->calls, 0);
 
         speech->emitFailure(QStringLiteral("stream closed"), true, SpeechPhase::Streaming);
+        QCOMPARE(int(session.state()), int(DictationState::Listening));
+        session.stopListening();
 
         QTRY_COMPARE_WITH_TIMEOUT(delivery->calls, 1, 250);
         QTRY_COMPARE(delivery->answers, 1);
         QCOMPARE(delivery->lastText, QStringLiteral("keep this transcript"));
-        QVERIFY(session.lastMessage().contains(QStringLiteral("Part of the dictation may be missing")));
         QCOMPARE(speech->startCalls, 3);
-        QCOMPARE(audio->isActive(), false);
-        QCOMPARE(media->resumeCalls, 1);
 
         // The reconnect budget belongs to the session: a new one starts fresh.
         QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Idle), 2000);
@@ -1272,10 +1274,12 @@ private slots:
 
         session.startListening();
         QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 250);
-        // Retryable, but the stream never came up: the user should see the error now.
+        // Retryable, but the stream never came up: the user should know now.
+        QSignalSpy notices(&session, &DictationSession::popupNoticeRequested);
         speech->emitFailure(QStringLiteral("connection refused"), true, SpeechPhase::Connect);
 
-        QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Error), 200);
+        QCOMPARE(notices.count(), 1);
+        QCOMPARE(int(session.state()), int(DictationState::Listening));
         QCOMPARE(speech->startCalls, 1);
     }
 
@@ -1300,11 +1304,11 @@ private slots:
         speech->emitFinalText(QStringLiteral("keep this transcript"));
         QSignalSpy message(&session, &DictationSession::popupMessageRequested);
         speech->emitFailure(QStringLiteral("provider disconnected"));
+        QCOMPARE(speech->cancelledAttempts, QList<quint64>({speech->currentAttemptId}));
+        session.stopListening();
 
         QTRY_COMPARE_WITH_TIMEOUT(refiner->refineCalls, 1, 250);
         QCOMPARE(refiner->lastRawTranscript, QStringLiteral("keep this transcript"));
-        QCOMPARE(speech->cancelledAttempts,
-                 QList<quint64>({speech->currentAttemptId}));
         QCOMPARE(session.state(), DictationState::Refining);
 
         QSignalSpy preview(&session, &DictationSession::previewChanged);
@@ -1316,7 +1320,7 @@ private slots:
         QTRY_COMPARE(delivery->answers, 1);
         QCOMPARE(delivery->lastText, QStringLiteral("Keep this transcript."));
         QCOMPARE(message.count(), 1);
-        QCOMPARE(message.first().first().toString(), QStringLiteral("Sent to the app • Part of the dictation may be missing. The connection dropped."));
+        QCOMPARE(message.first().first().toString(), QStringLiteral("Sent to the app"));
     }
 
     void dictationSessionIgnoresRefinerSignalsAfterFailureFallback()

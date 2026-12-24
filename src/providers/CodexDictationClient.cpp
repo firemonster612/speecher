@@ -8,6 +8,7 @@
 #include <QNetworkRequest>
 #include <QTimer>
 
+#include <algorithm>
 #include <utility>
 
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
@@ -103,6 +104,9 @@ void CodexDictationClient::start([[maybe_unused]] const QUrl &url,
     m_pendingAudio.clear();
     m_finalUtteranceIds.clear();
     m_openUtterances.clear();
+    m_sentBytes = 0;
+    m_flushedBytes = 0;
+    m_flushedUtterances.clear();
     m_heldFinals.clear();
     m_unansweredTimer.stop();
     m_state = State::Connecting;
@@ -165,6 +169,7 @@ void CodexDictationClient::sendAudio([[maybe_unused]] const QByteArray &pcm)
     if (canQueueAudio(m_state)) {
         m_pendingAudio.append(pcm);
     } else if (m_state == State::Streaming) {
+        m_sentBytes += pcm.size();
         sendAudioMessage(pcm);
     }
 #endif
@@ -187,6 +192,7 @@ void CodexDictationClient::flushPendingAudio()
         if (pcm.isEmpty()) {
             sendAudioFlush();
         } else {
+            m_sentBytes += pcm.size();
             sendAudioMessage(pcm);
         }
     }
@@ -208,6 +214,11 @@ void CodexDictationClient::sendAudioFlush()
 {
 #ifdef SPEECHER_WITH_QT_WEBSOCKETS
     m_socket.sendTextMessage(QStringLiteral("{\"type\":\"audio.flush\",\"reason\":\"client\"}"));
+    // With none begun, its finals can't be told from the next one's.
+    if (!m_openUtterances.isEmpty()) {
+        m_flushedBytes = m_sentBytes;
+        m_flushedUtterances = m_openUtterances;
+    }
 #endif
 }
 
@@ -230,6 +241,14 @@ void CodexDictationClient::requestFinalization()
     m_socket.sendTextMessage(QStringLiteral("{\"type\":\"session.close\"}"));
     m_closeTimer.start();
 #endif
+}
+
+qsizetype CodexDictationClient::answeredBytes() const
+{
+    const bool answered = m_state == State::Streaming
+        && std::none_of(m_flushedUtterances.cbegin(), m_flushedUtterances.cend(),
+                        [this](const QString &utterance) { return m_openUtterances.contains(utterance); });
+    return answered ? m_flushedBytes : 0;
 }
 
 void CodexDictationClient::extendCloseWait()

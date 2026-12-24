@@ -16,7 +16,8 @@ QString shortfall(const ProviderAttemptIssue &issue)
     case Stage::LanguageSkipped:
         return QStringLiteral("can't listen for your Spoken Language");
     case Stage::Interrupted:
-        return QStringLiteral("dropped");
+        return issue.kind == ProviderFailureKind::Timeout ? QStringLiteral("didn't answer")
+                                                          : QStringLiteral("dropped");
     case Stage::Prepare:
     case Stage::Connect:
         break;

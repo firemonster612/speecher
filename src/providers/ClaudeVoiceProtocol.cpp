@@ -78,7 +78,7 @@ QUrlQuery claudeVoiceStreamQuery(const QString &spokenLanguage)
     query.addQueryItem(QStringLiteral("encoding"), QStringLiteral("linear16"));
     query.addQueryItem(QStringLiteral("sample_rate"), QStringLiteral("16000"));
     query.addQueryItem(QStringLiteral("channels"), QStringLiteral("1"));
-    query.addQueryItem(QStringLiteral("endpointing_ms"), QStringLiteral("300"));
+    query.addQueryItem(QStringLiteral("endpointing_ms"), QString::number(kClaudeEndpointingMs));
     query.addQueryItem(QStringLiteral("utterance_end_ms"), QStringLiteral("1000"));
     if (const QString language = requestedSpokenLanguage(spokenLanguage); !language.isEmpty()) {
         query.addQueryItem(QStringLiteral("language"), language);
