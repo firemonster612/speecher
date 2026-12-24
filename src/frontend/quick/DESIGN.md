@@ -369,7 +369,8 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   phase: idle, starting, listening, paused, transcribing, refining,
   delivering, delivered, review, error), `level`, `elapsed`, `words`,
   `refined`, `notice` (a backup took over, or it is only being recorded, which
-  a chip over the capsule shows), and `receipt`, `review` and `error`, whose fields
+  a chip over the capsule shows), `notHearing` (only silence comes in, which
+  the same chip says first), and `receipt`, `review` and `error`, whose fields
   `QuickDictation.h` documents. A receipt and an error are core's message
   split at its " • " into a title and a detail, with the settings page that
   fixes it; the popup words that page's button. A saved dictation's error and

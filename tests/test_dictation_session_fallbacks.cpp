@@ -1371,6 +1371,7 @@ private slots:
         } else {
             codex->emitFinalText(QStringLiteral("spoken words"));
         }
+        rig.audio.startResult = false;
         rig.audio.emitFailure(QStringLiteral("The microphone was disconnected"));
         QTRY_COMPARE(outcome.size(), 1);
         QCOMPARE(rig.delivery.lastText, refines ? QStringLiteral("Spoken words.") : QStringLiteral("spoken words"));

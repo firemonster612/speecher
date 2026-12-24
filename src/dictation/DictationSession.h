@@ -114,6 +114,9 @@ public slots:
     // How long startup waits for the popup to paint before proceeding without
     // it. Tests raise it so a slow runner cannot fire it under an assertion.
     static void setPopupPaintFallbackMs(int ms);
+    // How long the microphone may send silence before the popup says so. Tests
+    // lower it.
+    static void setNotHearingMs(int ms);
 
 signals:
     void stateChanged(DictationState state);
@@ -139,6 +142,8 @@ signals:
     // Something to know while the dictation goes on, over the popup: a backup
     // took over, or it is only being recorded.
     void popupNoticeRequested(const QString &notice);
+    // The microphone sends only silence, as a muted one does, or no longer.
+    void popupNotHearingChanged(bool notHearing);
     // A provider's sign-in renews before the dictation can go on.
     void popupOAuthRefreshRequested();
     // A delivery's receipt, which kind of outcome it reports, and the fix it
@@ -191,10 +196,11 @@ private:
     // leaving it on the clipboard.
     void deliverRevision(bool selectionUnchanged);
     void endSpeechAfterFailure(const SpeechFailure &failure);
+    void listenForSilence();
     void microphoneStarted();
     void microphonePaused();
     void microphoneStopped();
-    void microphoneFailed(const QString &message, bool starting);
+    void microphoneFailed(const QString &message);
     void updateMicrophoneHeld();
     void updateListening();
     // note follows the receipt, such as why an edit went to the clipboard.
@@ -246,6 +252,12 @@ private:
     Target m_target;
     // By the microphone's level, or by the service.
     bool m_heardSpeech = false;
+    QTimer m_notHearing{this};
+    QTimer m_microphoneRestart{this};
+    // How often it was started again since the microphone was lost.
+    int m_microphoneRestarts = 0;
+    // And has yet to have it back.
+    bool m_microphoneLost = false;
     // From Listening to Stopping: the audio a Dictation Session transcribed.
     QElapsedTimer m_listeningClock;
     int m_listeningMs = 0;

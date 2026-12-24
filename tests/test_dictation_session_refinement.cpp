@@ -1436,9 +1436,12 @@ private slots:
 
         session.startListening();
         QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 250);
+        // Nor does any come back.
+        audio->startResult = false;
+        audio->startError = QStringLiteral("microphone blocked");
         audio->emitFailure(QStringLiteral("microphone blocked"));
 
-        QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Error), 200);
+        QTRY_COMPARE(int(session.state()), int(DictationState::Error));
         QCOMPARE(audio->isActive(), false);
         QCOMPARE(speech->stopCalls, 0);
         QCOMPARE(speech->cancelledAttempts, QList<quint64>({speech->currentAttemptId}));
@@ -1463,8 +1466,11 @@ private slots:
 
         session.startListening();
         QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Listening), 250);
+        // Nor does any come back.
+        audio->startResult = false;
+        audio->startError = QStringLiteral("microphone blocked");
         audio->emitFailure(QStringLiteral("microphone blocked"));
-        QTRY_COMPARE_WITH_TIMEOUT(int(session.state()), int(DictationState::Error), 200);
+        QTRY_COMPARE(int(session.state()), int(DictationState::Error));
 
         session.stopListening();
         QCOMPARE(int(session.state()), int(DictationState::Idle));
