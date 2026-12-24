@@ -19,6 +19,19 @@
 #include <utility>
 
 namespace speecher {
+namespace {
+
+// The level that counts as speech, and how long the microphone may go without
+// before the person is told. Once it has heard some, only silence no room has,
+// as a muted microphone sends, counts: they may be thinking.
+constexpr float kSpeechLevel = 0.02f;
+int s_notHearingMs = 4000;
+// A microphone lost while listening is opened again, whichever is there by
+// then, once the system has noticed that it went.
+constexpr int kMicrophoneRestartMs = 500;
+constexpr int kMostMicrophoneRestarts = 3;
+
+} // namespace
 
 DictationSession::DictationSession(SettingsStore *settings,
                                    AudioInput *audio,
@@ -141,8 +154,22 @@ DictationSession::DictationSession(SettingsStore *settings,
     });
     connect(audio, &AudioInput::levelChanged, this, [this](float level) {
         emit audioLevelChanged(level);
-        if (m_state == DictationState::Listening && level >= 0.02f) {
+        if (m_state == DictationState::Listening && (m_heardSpeech ? level > 0.0f : level >= kSpeechLevel)) {
             m_heardSpeech = true;
+            listenForSilence();
+        }
+    });
+    m_notHearing.setSingleShot(true);
+    connect(&m_notHearing, &QTimer::timeout, this, [this] {
+        if (m_state == DictationState::Listening) {
+            emit popupNotHearingChanged(true);
+        }
+    });
+    m_microphoneRestart.setSingleShot(true);
+    m_microphoneRestart.setInterval(kMicrophoneRestartMs);
+    connect(&m_microphoneRestart, &QTimer::timeout, this, [this] {
+        if (m_state == DictationState::Listening && !m_sound->microphoneOpen()) {
+            m_sound->startMicrophone();
         }
     });
     connect(audio, &AudioInput::audioChunk, this, [this](const QByteArray &pcm) {
@@ -287,6 +314,8 @@ void DictationSession::startListeningWith(const RunOverrides &overrides)
     m_sessionSettings = settings;
     m_overrides = overrides;
     m_heardSpeech = false;
+    m_microphoneRestarts = 0;
+    m_microphoneLost = false;
     m_target = {};
     // The chains wait for the target, whose Writing Profile may lead them.
     m_refinement->begin();
@@ -309,6 +338,11 @@ void DictationSession::startListeningWith(const RunOverrides &overrides)
     // A follow-up edits the same selection, so the Target is the review's:
     // capturing again would also replace the control the provider tracks.
     m_targets->find(m_review.followingUp() ? std::optional(m_review.revision().target) : std::nullopt);
+}
+
+void DictationSession::setNotHearingMs(int ms)
+{
+    s_notHearingMs = ms;
 }
 
 void DictationSession::setPopupPaintFallbackMs(int ms)
@@ -558,10 +592,28 @@ void DictationSession::resume()
     m_sound->resumeMicrophone();
 }
 
+// The microphone starts, or hears something: the wait to say it doesn't starts
+// over.
+void DictationSession::listenForSilence()
+{
+    if (!m_notHearing.isActive()) {
+        emit popupNotHearingChanged(false);
+    }
+    m_notHearing.start(s_notHearingMs);
+}
+
 void DictationSession::microphoneStarted()
 {
-    // A resume's microphone: the session listens already.
+    listenForSilence();
+    // A resume's microphone, or one that was lost: the session listens already.
     if (m_state != DictationState::Starting) {
+        if (std::exchange(m_microphoneLost, false)) {
+            m_microphoneRestarts = 0;
+            // That nothing is being transcribed matters more, and stays.
+            if (!m_speech->unserved()) {
+                emit popupNoticeRequested(microphoneCutOutNotice());
+            }
+        }
         return;
     }
     qInfo() << "audio capture started";
@@ -602,15 +654,15 @@ void DictationSession::microphoneStopped()
     m_speech->proceed();
 }
 
-void DictationSession::microphoneFailed(const QString &message, bool starting)
+void DictationSession::microphoneFailed(const QString &message)
 {
     if (m_state == DictationState::Starting) {
         qWarning().noquote() << "audio start failed message=" + message;
-    } else if (starting) {
-        qWarning().noquote() << "audio restart after pause failed message=" + message;
-        // The speech lets go of an attempt the resume opened that heard
-        // nothing, and delivers what the pause kept.
-        stopListening();
+    } else if (m_microphoneRestarts < kMostMicrophoneRestarts) {
+        qWarning().noquote() << "audio capture lost, starting it again message=" + message;
+        ++m_microphoneRestarts;
+        m_microphoneLost = true;
+        m_microphoneRestart.start();
         return;
     } else {
         qWarning().noquote() << "audio capture failed transcriptEmpty=" << m_transcript->isEmpty()

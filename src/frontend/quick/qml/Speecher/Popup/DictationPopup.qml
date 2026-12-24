@@ -155,6 +155,7 @@ Item {
         wholeEdit: "Show whole edit",
         changesOnly: "Show changes only",
         renewing: "Renewing sign-in…",
+        notHearing: "Not hearing you. Check that your microphone isn't muted.",
         dismiss: "Dismiss",
         tryAgain: "Try again",
         later: "Later",
@@ -258,7 +259,8 @@ Item {
         active: popup.source === Dictation && popup.shown && !popup.reviewShown
         callRecording: popup.callRecording
         // A receipt or an error says it itself.
-        notice: popup.live ? popup.source.notice : ""
+        notice: popup.phase === "listening" && popup.source.notHearing ? popup.t.notHearing
+              : popup.live ? popup.source.notice : ""
     }
 
     RecordingPill {

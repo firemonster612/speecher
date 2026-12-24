@@ -515,6 +515,14 @@ int main(int argc, char **argv)
         return runProvidersCommand(decision.json, platform, std::cout, std::cerr);
     }
 
+#ifdef Q_OS_LINUX
+    // Qt's PipeWire backend (6.11.2) can crash when a microphone goes away.
+    // PipeWire serves PulseAudio's clients too, under the same device ids.
+    if (!qEnvironmentVariableIsSet("QT_AUDIO_BACKEND")
+        && QFile::exists(qEnvironmentVariable("XDG_RUNTIME_DIR") + QStringLiteral("/pulse/native"))) {
+        qputenv("QT_AUDIO_BACKEND", "pulseaudio");
+    }
+#endif
     QuickFrontEnd::configureQmlEngine();
     // Qt Widgets, for the tray icon's QSystemTrayIcon.
     QApplication app(argc, argv);

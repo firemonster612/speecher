@@ -19,7 +19,7 @@ SessionSound::SessionSound(AudioInput *audio, MediaController *media, QObject *p
     connect(m_audio, &AudioInput::failed, this, [this](const QString &message) {
         const Microphone was = setMicrophone(Microphone::Off);
         if (was != Microphone::Off) {
-            emit microphoneFailed(message, was == Microphone::Starting);
+            emit microphoneFailed(message);
         }
     });
 }

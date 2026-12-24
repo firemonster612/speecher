@@ -122,6 +122,11 @@ QString onlyRecordingNotice()
     return QStringLiteral("No service can transcribe now. Keep talking, it's being recorded.");
 }
 
+QString microphoneCutOutNotice()
+{
+    return QStringLiteral("The microphone cut out. Still recording.");
+}
+
 QString savedDictationText(const QString &title, const QString &problem, int audioMs)
 {
     const int seconds = std::max(1, audioMs / 1000);

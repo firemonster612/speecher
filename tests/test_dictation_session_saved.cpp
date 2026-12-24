@@ -737,6 +737,96 @@ private slots:
         QVERIFY(rig.session->recording()->isSaved());
     }
 
+    // A microphone that is unplugged makes way for whichever is there by then,
+    // and the dictation goes on.
+    void aLostMicrophoneIsOpenedAgain()
+    {
+        SavedRig rig;
+        QSignalSpy notices(rig.session.get(), &DictationSession::popupNoticeRequested);
+        rig.speech->onFinishInput = [&rig] { rig.speech->emitFinalText(QStringLiteral("Before and after")); };
+        rig.dictate(1);
+        // However often, as a loose cable does it.
+        for (int cut = 1; cut <= 4; ++cut) {
+            rig.audio.emitFailure(QStringLiteral("Unplugged"));
+            QCOMPARE(rig.session->state(), DictationState::Listening);
+            QTRY_COMPARE(notices.count(), cut);
+        }
+        // An ordinary pause later is no cut.
+        rig.session->pause();
+        QTRY_COMPARE(rig.session->state(), DictationState::Paused);
+        rig.session->resume();
+        QTRY_VERIFY(rig.audio.isActive());
+        QTest::qWait(20);
+        QCOMPARE(notices.count(), 4);
+        rig.said.append(QByteArray("after"));
+        rig.audio.pushAudio(rig.said.last());
+        rig.session->stopListening();
+        QTRY_COMPARE(rig.delivery.answers, 1);
+        QCOMPARE(rig.speech->audioChunks, rig.said);
+    }
+
+    // Unplugged during a pause, it is missed only as the person goes on.
+    void aMicrophoneLostInAPauseIsOpenedAgain()
+    {
+        SavedRig rig;
+        rig.speech->onFinishInput = [&rig] { rig.speech->emitFinalText(QStringLiteral("Words")); };
+        rig.dictate(1);
+        rig.session->pause();
+        QTRY_COMPARE(rig.session->state(), DictationState::Paused);
+        rig.audio.startResult = false;
+        QSignalSpy failed(&rig.audio, &AudioInput::failed);
+        rig.session->resume();
+        QTRY_COMPARE(failed.count(), 1);
+        QCOMPARE(rig.session->state(), DictationState::Listening);
+        rig.audio.startResult = true;
+        QTRY_VERIFY(rig.audio.isActive());
+        rig.said.append(QByteArray("after"));
+        rig.audio.pushAudio(rig.said.last());
+        rig.session->stopListening();
+        QTRY_COMPARE(rig.delivery.answers, 1);
+        QCOMPARE(rig.speech->audioChunks, rig.said);
+    }
+
+    // That no service has the dictation matters more than a cut that mended.
+    void aCutKeepsTheNoticeThatItIsOnlySaved()
+    {
+        SavedRig rig;
+        QSignalSpy notices(rig.session.get(), &DictationSession::popupNoticeRequested);
+        rig.dictate(1);
+        rig.speech->emitFailure(QStringLiteral("Signed out"), false, SpeechPhase::Authentication,
+                                ProviderFailureKind::Authentication);
+        QTRY_COMPARE(notices.count(), 1);
+        rig.audio.emitFailure(QStringLiteral("Unplugged"));
+        QTRY_VERIFY(!rig.audio.isActive());
+        QTRY_VERIFY(rig.audio.isActive());
+        QCOMPARE(notices.last().first().toString(), onlyRecordingNotice());
+    }
+
+    // Silence from the start, and digital silence later on, is said while it
+    // lasts; a person who only pauses to think is left alone.
+    void aSilentMicrophoneIsSaid()
+    {
+        DictationSession::setNotHearingMs(300);
+        const auto restore = qScopeGuard([] { DictationSession::setNotHearingMs(4000); });
+        SavedRig rig;
+        QSignalSpy silent(rig.session.get(), &DictationSession::popupNotHearingChanged);
+        rig.session->startListening();
+        QTRY_COMPARE(rig.session->state(), DictationState::Listening);
+        emit rig.audio.levelChanged(0.001f);
+        QTRY_COMPARE(silent.count(), 2);
+        QCOMPARE(silent.last().first().toBool(), true);
+        emit rig.audio.levelChanged(0.3f);
+        QCOMPARE(silent.last().first().toBool(), false);
+        QTimer room;
+        connect(&room, &QTimer::timeout, &rig.audio, [&rig] { emit rig.audio.levelChanged(0.001f); });
+        room.start(20);
+        QTest::qWait(600);
+        QCOMPARE(silent.last().first().toBool(), false);
+        room.stop();
+        emit rig.audio.levelChanged(0.0f);
+        QTRY_COMPARE(silent.last().first().toBool(), true);
+    }
+
     // A live stream gets a long recording at a file's pace, and is told the
     // input ended once it has all of it.
     void aLiveStreamGetsALongRecordingInTime()

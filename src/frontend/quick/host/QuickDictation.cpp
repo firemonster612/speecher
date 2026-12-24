@@ -194,6 +194,9 @@ QuickDictation::QuickDictation(ApplicationController *controller, QObject *paren
     });
     connect(session, &DictationSession::popupNoticeRequested, this,
             [this](const QString &notice) { update(m_notice, notice, &QuickDictationState::noticeChanged); });
+    connect(session, &DictationSession::popupNotHearingChanged, this, [this](bool notHearing) {
+        update(m_notHearing, notHearing, &QuickDictationState::notHearingChanged);
+    });
     connect(session, &DictationSession::popupMessageRequested, this, &QuickDictation::showReceipt);
     connect(session, &DictationSession::popupErrorRequested, this, &QuickDictation::showError);
     connect(session, &DictationSession::popupSelectionEditReviewRequested, this, &QuickDictation::setReview);

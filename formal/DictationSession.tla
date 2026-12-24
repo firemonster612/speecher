@@ -66,7 +66,7 @@ VARIABLE s
 \*   reviewUp / followingUp EditReview; revision counts its revisions;
 \*   unanswered SessionDelivery::m_unanswered; awaiting its m_awaited is set;
 \*   timer m_receiptTimer is active;
-\*   heard m_heardSpeech;
+\*   heard m_heardSpeech; restart m_microphoneRestart is active;
 \*   rec SessionRecording::exists(), recSel its Target has a selection.
 \* History, read only by the properties:
 \*   run the generation the session started with (startSession);
@@ -88,7 +88,7 @@ Init ==
          popups |-> {}, captures |-> {}, replaces |-> {},
          run |-> 0, reviewRun |-> 0, awaitRun |-> 0, cancelled |-> {},
          emitted |-> {}, badDeref |-> FALSE,
-         heard |-> FALSE, rec |-> FALSE, recSel |-> FALSE, recRun |-> 0, kept |-> {}]
+         restart |-> FALSE, heard |-> FALSE, rec |-> FALSE, recSel |-> FALSE, recRun |-> 0, kept |-> {}]
 
 Gens == 0..MaxGen + 1
 
@@ -104,7 +104,7 @@ TypeOK ==
     /\ s.replaces \subseteq [n : {1, 2}, fresh : BOOLEAN]
     /\ s.unanswered \in 0..3
     /\ s.cancelled \subseteq Gens /\ s.emitted \subseteq Gens /\ s.kept \subseteq Gens
-    /\ s.heard \in BOOLEAN /\ s.rec \in BOOLEAN /\ s.recRun \in Gens
+    /\ s.restart \in BOOLEAN /\ s.heard \in BOOLEAN /\ s.rec \in BOOLEAN /\ s.recRun \in Gens
 
 -----------------------------------------------------------------------------
 (* Small pieces                                                            *)
@@ -333,12 +333,14 @@ SpeechChainExhausted(t, skip) ==
        ELSE IF t.state # "Starting" THEN EndSpeechAfterFailure(a, skip)
        ELSE FailSession(a)
 
-MicrophoneFailed(t) ==
+\* again: restarts are left for a microphone lost while listening, or gone as a
+\* pause ends.
+MicrophoneFailed(t, again) ==
     LET was == t.mic
         a == [t EXCEPT !.mic = "Off"]
     IN IF was = "Off" THEN t
        ELSE IF a.state = "Starting" THEN FailSession(SpeechCancel(a))
-       ELSE IF was = "Starting" THEN StopListening(a)
+       ELSE IF again THEN [a EXCEPT !.restart = TRUE]
        ELSE IF a.heard THEN StopListening(a)
        ELSE FailSession(SpeechCancel(a))
 
@@ -483,7 +485,10 @@ AudioStep ==
     \/ /\ s.dev = "starting"
        /\ s' = MicrophoneStarted([s EXCEPT !.dev = "on"])
     \/ /\ s.dev \in {"starting", "on"}
-       /\ s' = MicrophoneFailed([s EXCEPT !.dev = "off"])
+       /\ \E again \in BOOLEAN : s' = MicrophoneFailed([s EXCEPT !.dev = "off"], again)
+    \/ /\ s.restart
+       /\ LET a == [s EXCEPT !.restart = FALSE]
+          IN s' = IF a.state = "Listening" /\ a.mic = "Off" THEN StartMicrophone(a) ELSE a
     \/ /\ s.dev = "stopping"
        /\ s' = MicrophoneStopped([s EXCEPT !.dev = "off"])
     \/ /\ s.dev = "on" /\ s.state = "Listening"

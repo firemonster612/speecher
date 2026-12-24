@@ -47,8 +47,8 @@ signals:
     void microphoneStarted();
     void microphonePaused();
     void microphoneStopped();
-    // It could not start, when starting, or ended by itself.
-    void microphoneFailed(const QString &message, bool starting);
+    // It could not start, or ended by itself.
+    void microphoneFailed(const QString &message);
 
 private:
     enum class Microphone { Off, Starting, On, Pausing, Stopping };

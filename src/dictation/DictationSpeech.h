@@ -86,6 +86,8 @@ public:
     // What the system says about the internet; providers that need it are
     // passed over while offline.
     void setReachability(Reachability reachability);
+    // No provider has the dictation until the stop tries them again.
+    bool unserved() const { return m_unserved; }
     // The speech providers selected, primary first.
     const QStringList &providerIds() const;
     // Whether the chain has fallbacks and issues says why any provider it

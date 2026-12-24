@@ -52,6 +52,8 @@ class QuickDictationState : public QObject {
     // What to know while it goes on, such as a backup having taken over;
     // empty for nothing.
     Q_PROPERTY(QString notice MEMBER m_notice NOTIFY noticeChanged)
+    // The microphone sends only silence while listening, as a muted one does.
+    Q_PROPERTY(bool notHearing MEMBER m_notHearing NOTIFY notHearingChanged)
     // The last words of the refined text as it streams in.
     Q_PROPERTY(QString refined MEMBER m_refined NOTIFY refinedChanged)
     // delivered: { title, detail, outcome, page, action }. outcome is inserted,
@@ -88,6 +90,7 @@ signals:
     void wordsChanged();
     void refinedChanged();
     void noticeChanged();
+    void notHearingChanged();
     void receiptChanged();
     void reviewChanged();
     void errorChanged();
@@ -122,6 +125,7 @@ protected:
     QString m_words;
     QString m_refined;
     QString m_notice;
+    bool m_notHearing = false;
     QVariantMap m_receipt;
     QVariantMap m_review;
     QVariantMap m_error;

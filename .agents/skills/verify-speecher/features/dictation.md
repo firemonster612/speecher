@@ -72,6 +72,13 @@ Seed `[stt] services` with a first service that fails and `e2e-stub` after it, s
 | Known to be out | dictate again within 5 minutes | the popup says who has this one from the start; the server gets no request |
 | None left | seed only the failing server, unreachable, and dictate | the popup says to keep talking; the stop saves it to [History](history.md) |
 
+### Microphone trouble
+
+| Action | Command | Proof |
+| --- | --- | --- |
+| Muted | without `SPE_WAV`, which is silence: `$S cli start`, wait 5 s | the popup says "Not hearing you"; with `SPE_WAV` it doesn't |
+| Unplugged (Linux desktop) | with a second input there, `pactl unload-module` or unplug the one in use while dictating | the popup says "The microphone cut out. Still recording." and `$S cli status` stays `listening` |
+
 ### Tray and shortcut (Linux desktop)
 
 Use a fresh screenshot to locate the tray menu on the current desktop.
