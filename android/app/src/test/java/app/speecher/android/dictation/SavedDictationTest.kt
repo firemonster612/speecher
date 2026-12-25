@@ -374,6 +374,29 @@ class SavedDictationTest {
     }
 
     @Test
+    fun `words with an end nobody heard go in by themselves only where the recording is saved`() {
+        for (kept in listOf(true, false)) {
+            // A password field, or a disk that takes nothing.
+            val unsaved =
+                listOf(
+                    TestDictation(secrecy = FieldSecrecy(true)),
+                    TestDictation(file = File("/proc/no-such-folder/dictation.wav")),
+                )
+            for (t in if (kept) listOf(TestDictation()) else unsaved) {
+                t.start()
+                t.speak(SpeechEvent.Final("the start"))
+                t.speak(SpeechEvent.Failed(ProviderFailureKind.RateLimited))
+                t.engine.insert()
+                assertEquals(if (kept) listOf("the start") else emptyList(), t.commits)
+                if (kept) continue
+                assertTrue((t.engine.state as DictationState.Failed).unsaved)
+                t.engine.insert()
+                assertEquals(listOf("the start"), t.commits)
+            }
+        }
+    }
+
+    @Test
     fun `not being signed in is said at the Insert, with all of it saved`() {
         val t = TestDictation()
         t.connectFailure = ProviderFailure(ProviderFailureKind.Unavailable, "Not signed in")

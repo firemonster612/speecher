@@ -579,11 +579,14 @@ class DictationEngine(
 
     /**
      * No service heard the dictation to its end, because of [reason]. The words [heard] go in as
-     * the Insert [tapped] says, with the recording left to History, as on the desktop. With none,
-     * or only some of the instructions for an edit, the dictation fails.
+     * the Insert [tapped] says, with the recording left to History, as on the desktop. The
+     * dictation fails with none, with only some of the instructions for an edit, or where the
+     * recording can't be saved whole, as in a password field: the panel then says so.
      */
     private fun couldNotHear(reason: FailureReason, detail: String, heard: String) {
-        if (heard.isBlank() || selected != null) return fail(session, reason, detail, heard)
+        recording?.save(reason.problem, reason.tooLongFor)
+        val lost = recording?.run { bytes > 0 && !isSafe } == true
+        if (heard.isBlank() || selected != null || lost) return fail(session, reason, detail, heard)
         wordsMissing = true
         insertBest(heard)
     }
