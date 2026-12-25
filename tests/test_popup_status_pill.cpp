@@ -221,7 +221,7 @@ private slots:
             // As far out as Cancel fits, 8 px inside the capsule's end.
             qreal room;
         };
-        const auto place = [&popup, cancel, words = popup.words(), capsule = popup.capsule()] {
+        const auto place = [cancel, words = popup.words(), capsule = popup.capsule()] {
             const QPointF middle(capsule->width() / 2, 0);
             return Place{cancel->mapToItem(capsule, QPointF()) - middle, words->mapToItem(capsule, QPointF()) - middle,
                          std::max(shownOpacity(cancel), shownOpacity(words)), middle.x() - cancel->width() - 8};
