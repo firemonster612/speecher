@@ -5,7 +5,7 @@
 include(FetchContent)
 
 set(flm_commit f44769b70eb0015ffda8d7da9d61c89c9c2ea253)
-set(flm_dir "${CMAKE_BINARY_DIR}/_deps/fastflowlm-${flm_commit}")
+set(flm_dir "${CMAKE_BINARY_DIR}/_deps/fastflowlm")
 set(flm_files
     "90a65373191a0da56d9e2cf4c55d84687698129a572ab20fba8423b1729aac8e flm-dev-kit/FLM_DLL/include/buffer.hpp"
     "52241f59fde2b10499b95d83247937645eff24caada587174954a29192904fcd flm-dev-kit/FLM_DLL/include/hrx_cpp/hrx_cpp.hpp"
