@@ -7,9 +7,9 @@ import app.speecher.android.settings.SettingsStore
 
 /**
  * Commits [text] into [session]'s field, with what goes along with an insertion: its words count as
- * vocabulary use and the chip service watches the field for the person's correction, but never a
- * password field. False when there is no field, it is not the one Insert was tapped in, or it
- * refused the text.
+ * vocabulary use and the chip service watches the field for the person's correction, but not where
+ * a password field had a part in it. False when there is no field, it is not the one Insert was
+ * tapped in, or it refused the text.
  */
 fun commitToField(context: Context, session: DictationSession, text: String): Boolean {
     val target = session.target
@@ -19,14 +19,14 @@ fun commitToField(context: Context, session: DictationSession, text: String): Bo
         connection
             ?.takeIf {
                 session.settings.correctionLearningEnabled &&
-                    target?.secure == false &&
+                    session.secrecy.mayKeep &&
                     ActiveDictation.watchCorrections != null
             }
             ?.let { correctionWindow(it, text) }
     val committed = connection?.commitText(text, 1) == true
     // Off the engine's lock, which the commit runs under and the microphone and speech threads
     // wait on, and on the main thread, where screens save the vocabulary too.
-    if (committed)
+    if (committed && session.secrecy.mayKeep)
         Handler(Looper.getMainLooper()).post {
             SettingsStore(context).recordVocabularyUsage(text)
             // Read when it runs: the chip service may have gone in the meantime.

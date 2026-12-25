@@ -125,11 +125,8 @@ class DictationEngine(
     private val transcribeAgain: (SpeechProvider, Recording, Cancellation) -> String = { _, _, _ ->
         error("No recording")
     },
-    /**
-     * The safety copy of a dictation that starts, or null in a password field, which is never
-     * recorded.
-     */
-    private val record: () -> Recording? = { null },
+    /** The recording of a dictation that starts. */
+    private val record: () -> Recording,
     /** Puts non-blank text into the field; false when it could not. */
     private val commit: (String) -> Boolean,
     /**
@@ -152,8 +149,11 @@ class DictationEngine(
     private val replacements: () -> List<Replacement> = { emptyList() },
     /** The dictation is done: its words went in, or there were none to put in. */
     private val onCommitted: (Inserted) -> Unit = {},
-    /** The field turned the words down. They may still go in later, for [onCommitted] to hear. */
-    private val onRefused: (Inserted, FailureReason) -> Unit = { _, _ -> },
+    /**
+     * The field turned the words down; true when History has them. They may still go in later, for
+     * [onCommitted] to hear.
+     */
+    private val onRefused: (Inserted) -> Boolean = { false },
     /**
      * The field's selected text, null when nothing is selected or the field is a password field.
      * Read when Insert refined is tapped, and again before the edit replaces it.
@@ -214,7 +214,7 @@ class DictationEngine(
     var sourceProvider = providerOrder.first().speech
         private set
 
-    /** Null in a password field, and once the words are out. */
+    /** Null once the words are out. */
     private var recording: Recording? = null
     /** The microphone or the speech service heard something, so there are words to lose. */
     private var heardSpeech = false
@@ -339,6 +339,8 @@ class DictationEngine(
         val now = stoppable ?: return false
         bindField()
         tapped = Insert(cleanup)
+        // What is said into a field the person moves to from here on isn't in it.
+        recording?.settle()
         if (onlyRecording) {
             stopCapture()
             resumeMedia()
@@ -382,6 +384,7 @@ class DictationEngine(
         // before the last pause's stream ended, that stream is still finishing.
         phase = Phase.Listening(Mic.Paused, finishingPause = !onlyRecording)
         microphoneCutOut = false
+        recording?.settle()
         stopCapture()
         if (!now.finishingPause) client?.stop()
         publish(listening(0f))
@@ -411,13 +414,6 @@ class DictationEngine(
         resumeMedia()
         if (!underWay) return
         if (heardSpeech) recording?.save(problem) else recording?.drop()
-    }
-
-    /** The dictation goes into a password field after all: nothing of it stays recorded. */
-    @Synchronized
-    fun forgetRecording() {
-        recording?.erase()
-        recording = null
     }
 
     /**
@@ -691,9 +687,7 @@ class DictationEngine(
                     // A failed upload loses every word it carried, so going on would hide that.
                     sourceProvider.transcribesAfterStop ||
                         opening == heldAudioStream &&
-                            (now.mic is Mic.Stopped ||
-                                recording == null ||
-                                event.kind.needsSignIn) ->
+                            (now.mic is Mic.Stopped || event.kind.needsSignIn) ->
                         fail(current, FailureReason.Speech(sourceProvider, event.kind), detail)
                     // A paused stream that fails to finish, closed during a long pause, has still
                     // ended.
@@ -711,8 +705,7 @@ class DictationEngine(
      * A stream failed, or could not open. A retryable loss mid-dictation reconnects while the
      * budget lasts, as on the desktop. After that the person can keep talking, as it is all
      * recorded, and a pending Insert sends the recording once more. What signing in would fix fails
-     * at once. Without a recording, a pending Insert takes what a live stream heard and anything
-     * else fails.
+     * at once.
      */
     private fun streamFailed(
         current: Int,
@@ -721,23 +714,14 @@ class DictationEngine(
         kind: ProviderFailureKind,
         detail: String,
     ) {
-        val recorded = recording != null && !kind.needsSignIn
-        if (mic is Mic.Stopped && recorded && retryable) transcribeRecording(transcript())
-        else if (
-            mic is Mic.Stopped &&
-                recording == null &&
-                !sourceProvider.transcribesAfterStop &&
-                !kind.needsSignIn &&
-                transcript().isNotBlank()
-        )
-            insertBest(mic.cleanup)
+        if (mic is Mic.Stopped && retryable) transcribeRecording(transcript())
         else if (retryable && streamed && mic == Mic.On && reconnectsLeft > 0) {
             val backoff = RECONNECT_BACKOFF_MS[RECONNECT_BACKOFF_MS.size - reconnectsLeft]
             reconnectsLeft--
             reconnecting = true
             owesWords = true
             reopen(current, backoff)
-        } else if (recorded && mic !is Mic.Stopped) recordOnly()
+        } else if (!kind.needsSignIn && mic !is Mic.Stopped) recordOnly()
         else fail(current, FailureReason.Speech(sourceProvider, kind), detail)
     }
 
@@ -894,8 +878,8 @@ class DictationEngine(
         resumeMedia()
         phase = Phase.Failed(retry, raw)
         val recording = recording?.takeIf { it.bytes > 0 }
-        if (retry is Retry.Commit) onRefused(inserted(retry.text, raw), reason)
-        else recording?.save(reason.problem, reason.tooLongFor)
+        val kept = retry is Retry.Commit && onRefused(inserted(retry.text, raw))
+        if (!kept) recording?.save(reason.problem, reason.tooLongFor)
         publish(
             DictationState.Failed(
                 reason,
@@ -904,6 +888,7 @@ class DictationEngine(
                 editsSelection = selected != null,
                 savedMillis =
                     recording?.takeIf { it.isSafe }?.let { it.bytes / PCM_BYTES_PER_MILLI },
+                unsaved = !kept && recording?.isSafe == false,
             ),
         )
     }
@@ -971,7 +956,9 @@ class DictationEngine(
                 when {
                     mic != Mic.On -> null
                     silentMillis >= NOT_HEARING_MS -> ListeningNotice.NotHearing
-                    onlyRecording -> ListeningNotice.OnlyRecording
+                    onlyRecording ->
+                        if (recording?.secret == true) ListeningNotice.OnlyHeard
+                        else ListeningNotice.OnlyRecording
                     microphoneCutOut -> ListeningNotice.MicrophoneCutOut
                     else -> null
                 },

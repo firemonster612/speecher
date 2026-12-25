@@ -526,6 +526,7 @@ private val DictationState.Failed.advice: String
                     "Select the same text again, then tap Retry."
                 else -> reason.problem
             }
+        if (unsaved) return "$advice This isn't saved: closing it loses what you said."
         val seconds = savedMillis?.let { maxOf(1, it / 1000) } ?: return advice
         val length = if (seconds < 60) "$seconds s" else "${seconds / 60} min ${seconds % 60} s"
         return "$advice Your $length are safe in History."

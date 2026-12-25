@@ -33,13 +33,14 @@ class SavedDictationTest {
         SpeechEvent.Failed(ProviderFailureKind.Network, "closed 1006", retryable = true)
 
     @Test
-    fun `audio is on disk as it is heard, and gone from there once cancelled in silence`() {
+    fun `audio is on disk a second after it is heard, and gone once cancelled in silence`() {
         val t = TestDictation()
         t.engine.start(SpeechProvider.Claude)
-        t.hear(1, 2)
-        t.hear(3, 4)
-        assertEquals(listOf<Byte>(1, 2, 3, 4), t.file.readBytes().drop(44))
+        repeat(15) { t.hear(*ByteArray(3_200) { 1 }) }
+        assertEquals(16_000 + 44L, t.file.length())
         assertEquals(listOf<RecordingEvent>(RecordingEvent.Started), t.recording)
+        t.engine.pause()
+        assertEquals(48_000 + 44L, t.file.length())
         t.engine.cancel()
         assertFalse(t.file.exists())
         assertEquals(listOf(RecordingEvent.Started, RecordingEvent.Dropped), t.recording)
@@ -164,20 +165,17 @@ class SavedDictationTest {
     }
 
     @Test
-    fun `a password is never written, and one found late is erased, saved or not`() {
-        val password = TestDictation(recorded = false).start()
-        assertFalse(password.file.exists())
-        val late = TestDictation().start()
-        late.engine.forgetRecording()
-        assertFalse(late.file.exists())
-        late.hearSpeech()
-        late.engine.cancel("Canceled.")
-        val failed = TestDictation().start()
-        failed.speak(SpeechEvent.Failed(ProviderFailureKind.Authentication))
-        failed.engine.forgetRecording()
-        assertFalse(late.file.exists() || failed.file.exists())
-        assertEquals(RecordingEvent.Dropped, late.recording.last())
-        assertEquals(RecordingEvent.Dropped, failed.recording.last())
+    fun `nothing is written before the keyboard has seen an ordinary field, nor in a password's`() {
+        for (tapped in listOf(false, true)) {
+            val secrecy = FieldSecrecy(tapped)
+            val t = TestDictation(secrecy = secrecy).start()
+            t.hearSpeech(20)
+            t.engine.pause()
+            assertFalse(t.file.exists())
+            secrecy.sees(password = tapped)
+            t.engine.cancel("Canceled.")
+            assertEquals(!tapped, t.file.exists())
+        }
     }
 
     @Test
@@ -214,8 +212,8 @@ class SavedDictationTest {
         t.hearSpeech()
         val state = t.engine.state as DictationState.Listening
         assertEquals(ListeningNotice.MicrophoneCutOut, state.notice)
-        assertEquals(3_200 * 4 + 44L, t.file.length())
         t.engine.pause()
+        assertEquals(3_200 * 4 + 44L, t.file.length())
         assertNull((t.engine.state as DictationState.Listening).notice)
     }
 
@@ -317,18 +315,9 @@ class SavedDictationTest {
         assertEquals(1_500L, (noRoom.engine.state as DictationState.Failed).savedMillis)
         assertEquals(emptyList<String>(), noRoom.commits)
 
-        // A password has no recording to send again, so it can only say so.
-        val password = TestDictation(recorded = false)
-        password.start(SpeechProvider.Endpoint)
-        password.engine.pause()
-        password.engine.resume()
-        password.hearSpeech(5)
-        password.engine.insert()
-        password.connectFailure = IOException("No space left on device")
-        password.speak(SpeechEvent.Final("the first part"))
-        password.speak(SpeechEvent.Completed)
-        assertEquals("the first part", (password.engine.state as DictationState.Failed).transcript)
-        assertEquals(emptyList<String>(), password.commits)
+        // A password's is sent from memory, all the same.
+        val secret = TestDictation(secrecy = FieldSecrecy(true), transcribeAgain = { "both parts" })
+        assertEquals(listOf("both parts"), insertWithFullDisk(secret).commits)
     }
 
     @Test

@@ -108,7 +108,7 @@ class TranscribeSaved(
         val speech = resolveSpeech(settings.transcriptionProvider, signedIn)
         if (speech.name in entry.tooLongFor)
             throw TryFailed(FailureReason.Speech(speech, ProviderFailureKind.TooLong))
-        val services = DictationServices(context, settings, tokens) { null }
+        val services = DictationServices(context, settings, tokens, mayWrite = { true }) { null }
         val heard =
             try {
                 transcribe(services, speech, recording)

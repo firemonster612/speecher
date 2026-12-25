@@ -28,6 +28,7 @@ class DictationSession(
     onInserted: () -> Unit,
 ) {
     val settings = SettingsStore(context).load()
+    val secrecy = FieldSecrecy(tapped = target?.secure == true)
     private val signedIn = TokenStore(context).signedIn()
     val speech = resolveSpeech(settings.transcriptionProvider, signedIn)
     /** What Insert refined cleans up with. */
@@ -54,7 +55,7 @@ class DictationSession(
      * same one. Call on the main thread.
      */
     fun startInput(connection: InputConnection?, restarting: Boolean) {
-        if (target?.secure == true) engine.forgetRecording()
+        target?.let { secrecy.sees(it.secure) }
         input = Input(connection, if (restarting) input.field else input.field + 1)
     }
 

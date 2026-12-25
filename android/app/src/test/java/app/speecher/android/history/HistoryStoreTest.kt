@@ -1,6 +1,7 @@
 package app.speecher.android.history
 
 import app.speecher.android.dictation.DictationRecord
+import app.speecher.android.dictation.FieldSecrecy
 import app.speecher.android.dictation.Recording
 import java.io.File
 import java.time.LocalDate
@@ -71,7 +72,12 @@ class HistoryStoreTest {
 
     /** An audio file of [millis] as a process that died leaves it: its header says 0. */
     private fun audio(name: String, millis: Int = 1_000): File {
-        Recording(store.audioFile(name)) {}.hear(ByteArray(millis * 32) { 1 })
+        val ordinary = FieldSecrecy(false).apply { sees(password = false) }
+        Recording(store.audioFile(name), ordinary) {}
+            .run {
+                hear(ByteArray(millis * 32) { 1 })
+                settle()
+            }
         return store.audioFile(name)
     }
 

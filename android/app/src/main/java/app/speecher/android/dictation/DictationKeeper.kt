@@ -10,13 +10,14 @@ import java.time.temporal.ChronoUnit
 
 /**
  * Keeps one dictation's entry in [store]: unfinished, with its audio, from the first sound until
- * its words are out, then what [keeps] says as they go. A dictation into a password field leaves
- * its stats at most.
+ * its words are out, then what [keeps] says as they go, as far as [secrecy] allows: a dictation a
+ * password field had a part in leaves its stats at most.
  */
 class DictationKeeper(
     private val store: HistoryStore,
     private val settings: SpeecherSettings,
     private val target: () -> TargetApp?,
+    private val secrecy: FieldSecrecy,
     /** What Speecher Keeps now: lowering it mid-dictation applies to this one. */
     private val keeps: () -> HistoryKeep,
 ) {
@@ -28,11 +29,10 @@ class DictationKeeper(
     /** The keyboard lets go of its field before the dictation ends. */
     @Volatile private var lastTarget: TargetApp? = null
 
-    /** The dictation's recording, or null in a password field. */
-    fun record(): Recording? {
-        if (target()?.secure == true) return null
+    /** The dictation's recording. */
+    fun record(): Recording {
         val name = store.newAudioName()
-        return Recording(store.audioFile(name)) { event ->
+        return Recording(store.audioFile(name), secrecy) { event ->
                 when (event) {
                     RecordingEvent.Started -> {
                         audio = name
@@ -64,17 +64,17 @@ class DictationKeeper(
         store.applyRetention()
     }
 
-    /** The field turned the words down: History has them, or else the recording. */
-    fun refused(inserted: Inserted, reason: FailureReason) {
+    /** The field turned the words down. History takes them, unless it may not: then false. */
+    fun refused(inserted: Inserted): Boolean {
         val words = words(inserted, HistoryOutcome.Undelivered)
-        if (words.kept >= HistoryKeep.Text && !inserted.wordsMissing) put(words)
-        else recording?.save(reason.problem)
+        val takes = words.kept >= HistoryKeep.Text && !inserted.wordsMissing
+        if (takes) put(words)
+        return takes
     }
 
-    private fun put(entry: HistoryEntry) =
-        store.post({ recording?.refuse() }) {
-            if (entry.kept == HistoryKeep.Nothing) remove(id) else id = put(entry.copy(id = id))
-        }
+    private fun put(entry: HistoryEntry) = store.post {
+        if (entry.kept == HistoryKeep.Nothing) remove(id) else id = put(entry.copy(id = id))
+    }
 
     private fun currentTarget() = target()?.also { lastTarget = it } ?: lastTarget
 
@@ -102,7 +102,7 @@ class DictationKeeper(
                         speechProviders = listOf(inserted.speech.name),
                         refinementProviders = inserted.cleanups.map { it.name },
                     ),
-            kept = if (target?.secure == true) minOf(keeps(), HistoryKeep.Stats) else keeps(),
+            kept = if (secrecy.mayKeep) keeps() else minOf(keeps(), HistoryKeep.Stats),
             packageName = target?.packageName.orEmpty(),
             text = inserted.text,
             rawText = inserted.heard,

@@ -1,125 +1,29 @@
 package app.speecher.android.history
 
-import android.Manifest
-import android.view.View
-import android.view.inputmethod.BaseInputConnection
 import app.speecher.android.auth.ApiKey
 import app.speecher.android.auth.TokenStore
 import app.speecher.android.dictation.ActiveDictation
 import app.speecher.android.dictation.DictationRecord
-import app.speecher.android.dictation.DictationSession
 import app.speecher.android.dictation.DictationState
-import app.speecher.android.dictation.TargetApp
 import app.speecher.android.provider.SpeechProvider
 import app.speecher.android.settings.SettingsStore
-import app.speecher.android.settings.SpeecherSettings
-import app.speecher.android.speecher
-import app.speecher.protocol.SpeechEndpoint
 import app.speecher.protocol.WritingProfile
 import app.speecher.protocol.WritingProfileSettings
 import app.speecher.protocol.cloudSpeechService
 import java.io.File
 import java.io.RandomAccessFile
 import java.time.LocalDateTime
-import java.util.concurrent.CopyOnWriteArrayList
 import javax.crypto.KeyGenerator
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
-import mockwebserver3.MockWebServer
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
-import org.robolectric.shadows.ShadowAudioRecord
 
 /** Whole dictations, from the microphone through a speech server to the field and History. */
-@RunWith(RobolectricTestRunner::class)
-class DictationToHistoryTest {
-    private val app = RuntimeEnvironment.getApplication()
-    private val server = MockWebServer()
-    private val messages = TargetApp("org.example.messages", "Messages", null, secure = false)
-    /** What went into the field. */
-    private val committed = CopyOnWriteArrayList<String>()
-    private lateinit var store: HistoryStore
-
-    @Before
-    fun setUp() {
-        server.start()
-        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
-        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
-        ShadowAudioRecord.setSourceProvider {
-            object : ShadowAudioRecord.AudioRecordSource {
-                override fun readInShortArray(
-                    audio: ShortArray,
-                    offset: Int,
-                    size: Int,
-                    blocking: Boolean,
-                ): Int {
-                    Thread.sleep(5)
-                    audio.fill(8_000, offset, offset + size)
-                    return size
-                }
-            }
-        }
-        keep(HistoryKeep.Text)
-        store = app.speecher.history
-    }
-
-    @After
-    fun tearDown() {
-        ActiveDictation.end()
-        store.close()
-        ShadowAudioRecord.clearSource()
-        server.close()
-    }
-
-    private fun keep(keeps: HistoryKeep) =
-        SettingsStore(app)
-            .save(
-                SpeecherSettings(
-                    transcriptionProvider = SpeechProvider.Endpoint,
-                    speechEndpoint = SpeechEndpoint(server.url("/").toString()),
-                    refinementEnabled = false,
-                    history = HistorySettings(keeps),
-                ),
-            )
-
-    private fun answer(text: String) =
-        server.enqueue(MockResponse.Builder().body("{\"text\":\"$text\"}").build())
-
-    private val audioFiles: List<File>
-        get() = File(app.filesDir, "history-audio").listFiles().orEmpty().toList()
-
-    private fun waitUntil(condition: () -> Boolean) {
-        val deadline = System.nanoTime() + 10_000_000_000
-        while (!condition()) {
-            assertTrue("timed out", System.nanoTime() < deadline)
-            Thread.sleep(5)
-        }
-    }
-
-    private fun entries() = runBlocking { store.use { entries(HistoryQuery()) } }
-
-    /** Dictates into [target] until the microphone has heard something. */
-    private fun dictate(target: TargetApp = messages): DictationSession {
-        val session = ActiveDictation.start(app, target)
-        val field =
-            object : BaseInputConnection(View(app), false) {
-                override fun commitText(text: CharSequence, newCursorPosition: Int) =
-                    committed.add(text.toString())
-            }
-        session.startInput(field, false)
-        waitUntil { (session.engine.state as DictationState.Listening).level > 0.5f }
-        return session
-    }
-
+class DictationToHistoryTest : DictationRig() {
     @Test
     fun `a delivered dictation leaves its words, and its audio only where that is kept`() {
         listOf(HistoryKeep.Text, HistoryKeep.TextAndAudio).forEachIndexed { before, keeps ->
@@ -141,7 +45,8 @@ class DictationToHistoryTest {
     @Test
     fun `a dictation the process dies in is there after the next start`() {
         dictate()
-        // The entry is written just after the first sound; this waits its turn behind that.
+        speak(2_000)
+        // The entry is written with the first audio; this waits its turn behind that.
         runBlocking { store.use {} }
         // What the next process finds, while this one can't have ended anything.
         val next = HistoryStore(app)

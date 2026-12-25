@@ -22,9 +22,11 @@ fun createDictationEngine(
     onInserted: () -> Unit,
 ): DictationEngine {
     val settings = session.settings
-    val services = DictationServices(context, settings) { session.target }
+    val secrecy = session.secrecy
+    val services =
+        DictationServices(context, settings, mayWrite = secrecy::mayKeep) { session.target }
     val history =
-        DictationKeeper(context.speecher.history, settings, { session.target }) {
+        DictationKeeper(context.speecher.history, settings, { session.target }, secrecy) {
             SettingsStore(context).history().keeps
         }
     val microphone = Microphone(context)

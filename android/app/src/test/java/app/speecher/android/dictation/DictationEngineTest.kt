@@ -27,8 +27,8 @@ import org.junit.Test
 
 class DictationEngineTest {
     /** Starts dictating with [tasks] run by hand: the microphone, then a stream that goes live. */
-    private fun live(tasks: ManualExecutor, recorded: Boolean = true) =
-        TestDictation(executor = tasks, recorded = recorded).apply {
+    private fun live(tasks: ManualExecutor) =
+        TestDictation(executor = tasks).apply {
             engine.start(SpeechProvider.Claude)
             tasks.runNext() // The microphone.
             tasks.runNext() // The connection.
@@ -86,18 +86,15 @@ class DictationEngineTest {
         assertTrue(t.states.none { it is DictationState.Failed })
     }
 
-    /**
-     * Starts dictating into a password field, which is not recorded, with [tasks] run by hand, then
-     * loses the stream after it heard [heard].
-     */
+    /** Starts dictating with [tasks] run by hand, then loses the stream after it heard [heard]. */
     private fun dropAfter(heard: String, tasks: ManualExecutor) =
-        live(tasks, recorded = false).apply {
+        live(tasks).apply {
             speak(SpeechEvent.Final(heard))
             speak(SpeechEvent.Failed(ProviderFailureKind.Network, "closed 1006", retryable = true))
         }
 
     @Test
-    fun `a drop once the reconnect budget is spent fails with the transcript kept`() {
+    fun `a drop once the reconnect budget is spent keeps the transcript, and the microphone on`() {
         val tasks = ManualExecutor()
         val t = dropAfter("part 0", tasks)
         repeat(2) { stream ->
@@ -110,19 +107,18 @@ class DictationEngineTest {
         }
         assertEquals(listOf(1_000L, 3_000L), t.pauses)
         assertEquals(
-            DictationState.Failed(
-                FailureReason.Speech(SpeechProvider.Claude, ProviderFailureKind.Network),
-                "closed 1006",
+            DictationState.Listening(
                 "part 0 part 1 part 2",
+                textAfterStop = true,
+                notice = ListeningNotice.OnlyRecording,
             ),
             t.engine.state,
         )
         assertTrue(tasks.isEmpty())
-        assertTrue(t.engine.retry()) // Listens again, for the start vibration.
     }
 
     @Test
-    fun `a reconnect that cannot connect retries with the rest of the budget, or Insert takes what was heard`() {
+    fun `a reconnect that cannot connect retries with the rest of the budget, and Insert offers what was heard`() {
         val tasks = ManualExecutor()
         val t = dropAfter("before the drop", tasks)
         t.connectFailure = IOException("network down")
@@ -139,7 +135,10 @@ class DictationEngineTest {
         val inserted = dropAfter("heard so far", insertTasks)
         inserted.connectFailure = IOException("network down")
         inserted.engine.insert()
-        insertTasks.runNext()
+        insertTasks.runAll()
+        // The recording could not be sent either, so taking less than all of it is a choice.
+        assertEquals("heard so far", (inserted.engine.state as DictationState.Failed).transcript)
+        inserted.engine.insert()
         assertEquals(listOf("heard so far"), inserted.commits)
     }
 
@@ -223,13 +222,12 @@ class DictationEngineTest {
     }
 
     @Test
-    fun `a stream that fails as it is sent audio fails the dictation, and Retry listens again`() {
+    fun `streams that fail as they are sent audio leave the dictation to its recording`() {
         val transports = mutableListOf<FakeTransport>()
         val tasks = ManualExecutor()
         val t =
             TestDictation(
                 executor = tasks,
-                recorded = false,
                 speechClient = { events ->
                     val transport = FakeTransport(refusesAudio = true).also(transports::add)
                     ClaudeVoiceClient(transport, "token", emptyList(), "en", events)
@@ -244,14 +242,9 @@ class DictationEngineTest {
             t.hear(1)
         }
         assertEquals(
-            DictationState.Failed(
-                FailureReason.Speech(SpeechProvider.Claude, ProviderFailureKind.Network),
-                "send queue full",
-                "",
-            ),
-            t.engine.state,
+            ListeningNotice.OnlyRecording,
+            (t.engine.state as DictationState.Listening).notice,
         )
-        assertTrue(t.engine.retry())
     }
 
     /**

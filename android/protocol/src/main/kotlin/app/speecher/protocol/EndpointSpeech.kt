@@ -1,9 +1,8 @@
 package app.speecher.protocol
 
 import java.io.BufferedReader
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.IOException
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlinx.serialization.json.Json
@@ -16,7 +15,6 @@ import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
-import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
 import okio.source
 
@@ -114,8 +112,8 @@ fun endpointSpeechUpload(
 /**
  * Transcription by [upload]: the whole recording, as a WAV file, POSTed once [stop] is called. The
  * recording waits in a file in [cacheDir], deleted once sent or cancelled, so a long dictation does
- * not sit in memory; null keeps it in memory, for a password field. A server that streams answers
- * with server-sent events, shown as they arrive. The audio is sent once, so a failure ends the
+ * not sit in memory, but for what [mayWrite] keeps off the disk. A server that streams answers with
+ * server-sent events, shown as they arrive. The audio is sent once, so a failure ends the
  * dictation, keeping any text the stream already produced.
  *
  * A batch server sends nothing while it transcribes, so [inactivityMillis] allows a long recording
@@ -124,30 +122,21 @@ fun endpointSpeechUpload(
 class SpeechUploadClient(
     private val http: OkHttpClient,
     private val upload: SpeechUpload,
-    cacheDir: File?,
+    cacheDir: File,
     private val events: (SpeechEvent) -> Unit,
     private val inactivityMillis: Long = 60_000,
     private val deadlineMillis: Long = 300_000,
+    mayWrite: () -> Boolean = { true },
 ) : SpeechClient {
-    private val recordingFile = cacheDir?.let(::newRecording)
-    private val recordingInMemory = ByteArrayOutputStream()
-    private val recording = recordingFile?.outputStream()?.buffered() ?: recordingInMemory
-    /** Why the recording could not be written, as when the disk is full; reported at [stop]. */
-    private var writeFailure: IOException? = null
+    /** Used only under its own lock until [stopped]. */
+    private val recording = SpeechAudio(newRecording(cacheDir), mayWrite = mayWrite)
     private val cancellation = Cancellation()
     private val streamed = StringBuilder()
     private var stopped = false
     @Volatile private var cancelled = false
 
     override fun sendAudio(pcm: ByteArray) {
-        synchronized(recording) {
-            if (stopped || writeFailure != null) return
-            try {
-                recording.write(pcm)
-            } catch (error: IOException) {
-                writeFailure = error
-            }
-        }
+        synchronized(recording) { if (!stopped) recording.add(pcm) }
     }
 
     override fun stop() {
@@ -156,7 +145,7 @@ class SpeechUploadClient(
             try {
                 transcribe()
             } finally {
-                recordingFile?.delete()
+                recording.delete()
             }
         }
     }
@@ -165,30 +154,19 @@ class SpeechUploadClient(
         cancelled = true
         cancellation.cancel()
         // Once stopped, the upload deletes the recording as it ends.
-        if (endRecording()) recordingFile?.delete()
+        if (endRecording()) recording.delete()
     }
 
-    /** Closes the recording; false when it was closed already. */
+    /** Ends the recording; false when it had ended already. */
     private fun endRecording(): Boolean =
-        synchronized(recording) {
-            if (stopped) return false
-            stopped = true
-            try {
-                recording.close()
-            } catch (error: IOException) {
-                writeFailure = error
-            }
-            true
-        }
+        synchronized(recording) { !stopped.also { stopped = true } }
 
     private fun transcribe() {
-        val length = recordingFile?.length() ?: recordingInMemory.size().toLong()
-        if (writeFailure == null && length == 0L) {
+        if (recording.bytes == 0L) {
             emit(SpeechEvent.Completed)
             return
         }
         try {
-            writeFailure?.let { throw it }
             val text = upload().trim()
             if (text.isNotEmpty()) emit(SpeechEvent.Final(text))
             emit(SpeechEvent.Completed)
@@ -211,7 +189,7 @@ class SpeechUploadClient(
                 .newBuilder()
                 .readTimeout(inactivityMillis, TimeUnit.MILLISECONDS)
                 .build()
-                .newCall(upload.request(wavBody()))
+                .newCall(upload.request(wavBody(recording)))
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(deadlineMillis)
         return cancellation.request(call::cancel, deadline) {
             call.execute().use { response ->
@@ -232,11 +210,6 @@ class SpeechUploadClient(
             }
         }
     }
-
-    private fun wavBody(): RequestBody =
-        recordingFile?.let(::wavBody)
-            ?: wavFromPcm16Mono(recordingInMemory.toByteArray(), 16000)
-                .toRequestBody("audio/wav".toMediaType())
 
     /**
      * `transcript.text.delta` events carry pieces, `transcript.text.done` the whole. Speaches
@@ -275,30 +248,31 @@ class SpeechUploadClient(
 private val clearedDirs = mutableSetOf<File>()
 
 /**
- * A new, empty recording file in [cacheDir]. The first in each directory in a process deletes the
+ * A file for a new recording in [cacheDir]. The first in each directory in a process deletes the
  * recordings a dead process left there; no recording of this process exists yet.
  */
-private fun newRecording(cacheDir: File): File =
+private fun newRecording(cacheDir: File): File {
     synchronized(clearedDirs) {
         if (clearedDirs.add(cacheDir))
             cacheDir
                 .listFiles { file -> file.name.startsWith(RECORDING_PREFIX) }
                 ?.forEach { it.delete() }
-        File.createTempFile(RECORDING_PREFIX, ".pcm", cacheDir)
     }
+    return File(cacheDir, "$RECORDING_PREFIX${UUID.randomUUID()}.pcm")
+}
 
 private const val RECORDING_PREFIX = "speech-endpoint"
 
-/** [pcm], 16 kHz mono PCM16, as a WAV file read from disk as it is sent. */
-private fun wavBody(pcm: File): RequestBody =
+/** [audio], 16 kHz mono PCM16, as a WAV file, read from where it is as it is sent. */
+private fun wavBody(audio: SpeechAudio): RequestBody =
     object : RequestBody() {
         override fun contentType() = "audio/wav".toMediaType()
 
-        override fun contentLength() = WAV_HEADER_BYTES + pcm.length()
+        override fun contentLength() = WAV_HEADER_BYTES + audio.bytes
 
         override fun writeTo(sink: BufferedSink) {
-            sink.write(wavHeaderPcm16Mono(pcm.length().toInt(), 16000))
-            pcm.source().use(sink::writeAll)
+            sink.write(wavHeaderPcm16Mono(audio.bytes.toInt(), 16000))
+            audio.open().source().use(sink::writeAll)
         }
     }
 

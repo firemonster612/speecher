@@ -56,7 +56,8 @@ sealed interface DictationState {
      * diagnostic and never shown. [editsSelection] is set when the dictation was editing the
      * field's selection: the words are instructions, so the panel offers no Insert and the field
      * stays as it was. [savedMillis] is how much audio History has of it, all there was, or null
-     * where it has none or only a part.
+     * where it has none or only a part. [unsaved] is set when closing the panel would lose some of
+     * what was said, as of anything said into a password field.
      */
     data class Failed(
         val reason: FailureReason,
@@ -64,6 +65,7 @@ sealed interface DictationState {
         val transcript: String,
         val editsSelection: Boolean = false,
         val savedMillis: Long? = null,
+        val unsaved: Boolean = false,
     ) : DictationState
 }
 
@@ -72,6 +74,10 @@ enum class ListeningNotice(val text: String) {
     /** Only silence comes in, as from a muted microphone. */
     NotHearing("Not hearing you. Check that your microphone isn't muted."),
     OnlyRecording("No service can transcribe now. Keep talking, it's being recorded."),
+    /** [OnlyRecording] in a password field, of which nothing is saved. */
+    OnlyHeard(
+        "No service can transcribe now. Keep talking: Insert sends all of it. It isn't saved.",
+    ),
     MicrophoneCutOut("The microphone cut out. Still recording."),
 }
 

@@ -1,14 +1,12 @@
 package app.speecher.android.dictation
 
+import app.speecher.protocol.SpeechAudio
 import app.speecher.protocol.WAV_HEADER_BYTES
 import app.speecher.protocol.wavHeaderPcm16Mono
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.RandomAccessFile
-import java.io.SequenceInputStream
 
 /** What becomes of a [Recording], for History to follow. */
 sealed interface RecordingEvent {
@@ -30,88 +28,85 @@ sealed interface RecordingEvent {
 }
 
 /**
- * The safety copy of one dictation: everything its microphone heard, 16 kHz mono PCM16, written to
- * the WAV [file] as it is heard, so it survives the process dying at any point. What the disk no
- * longer takes stays in memory, so the panel can still try again with all of it.
+ * Everything one dictation's microphone heard, 16 kHz mono PCM16, for the speech service to hear
+ * again. It is written to the WAV [file] as it is heard, so it survives the process dying, as far
+ * as [secrecy] allows; what is said into a password field is only ever in memory.
  */
-class Recording(private val file: File, private val onEvent: (RecordingEvent) -> Unit) {
-    private var output: RandomAccessFile? = null
-    /** The audio [file] holds, and what came after the disk refused some. */
-    private var writtenBytes = 0L
-    private val unwritten = ByteArrayOutputStream()
+class Recording(
+    private val file: File,
+    private val secrecy: FieldSecrecy,
+    private val onEvent: (RecordingEvent) -> Unit,
+) {
+    private val sound =
+        SpeechAudio(file, wavHeaderPcm16Mono(0, RATE_HZ), mayWrite = secrecy::mayKeep)
+    private var started = false
     private var closed = false
     private var saved = false
-    private var refused = false
+
+    val secret: Boolean
+        get() = secrecy.secret
 
     val bytes: Long
-        @Synchronized get() = writtenBytes + unwritten.size()
+        @Synchronized get() = sound.bytes
 
     /** History has all of it, so nothing is lost with this copy. */
     val isSafe: Boolean
-        @Synchronized get() = saved && !refused && unwritten.size() == 0
+        @Synchronized get() = saved && sound.writtenBytes == sound.bytes
 
     @Synchronized
     fun hear(pcm: ByteArray) {
         if (closed) return
-        if (unwritten.size() > 0 || !write(pcm)) unwritten.write(pcm)
+        sound.add(pcm)
+        announce()
     }
 
-    private fun write(pcm: ByteArray): Boolean {
-        val first = output == null
-        try {
-            val output =
-                output
-                    ?: RandomAccessFile(file.apply { parentFile?.mkdirs() }, "rw").also {
-                        output = it
-                        it.write(wavHeaderPcm16Mono(0, RATE_HZ))
-                    }
-            output.write(pcm)
-            writtenBytes += pcm.size
-        } catch (_: IOException) {
-            // A chunk cut short is whole in memory.
-            try {
-                output?.setLength(WAV_HEADER_BYTES + writtenBytes)
-            } catch (_: IOException) {}
-            return false
-        }
-        if (first) onEvent(RecordingEvent.Started)
-        return true
+    /** The microphone is off, so all of it is of the fields seen so far. */
+    @Synchronized
+    fun settle() {
+        sound.settle()
+        announce()
+    }
+
+    private fun announce() {
+        if (started || sound.writtenBytes == 0L) return
+        started = true
+        onEvent(RecordingEvent.Started)
     }
 
     /** All of the audio, once it is [close]d or as far as it is heard. */
-    @Synchronized
-    fun audio(): InputStream {
-        val heard = ByteArrayInputStream(unwritten.toByteArray())
-        return if (writtenBytes == 0L) heard else SequenceInputStream(recordedAudio(file), heard)
-    }
+    @Synchronized fun audio(): InputStream = sound.open()
 
-    /** Ends the file, whose words may still go out. */
+    /** Ends the recording, whose words may still go out. */
     @Synchronized
     fun close() {
-        if (closed) return
         closed = true
+        settle()
+        sound.close()
         // Should that fail, the audio is there all the same, without its length in the header.
         try {
-            output?.close()
-            if (writtenBytes > 0) mendRecording(file)
+            if (started) mendRecording(file)
         } catch (_: IOException) {}
     }
 
     /**
-     * Leaves the recording to History because of [problem]. The panel can still transcribe it, and
-     * save it again with another problem.
+     * Leaves the recording to History because of [problem], as far as it is on disk. The panel can
+     * still transcribe all of it, and save it again with another problem.
      */
     @Synchronized
     fun save(problem: String?, tooLongFor: String? = null) {
         close()
-        if (writtenBytes == 0L) return
+        if (!started) return
         saved = true
-        val cutShort = "Only part of it could be written to disk."
+        val missing =
+            when {
+                sound.writtenBytes == sound.bytes -> null
+                secrecy.secret -> "What you said into a password field isn't saved."
+                else -> "Only part of it could be written to disk."
+            }
         onEvent(
             RecordingEvent.Saved(
-                writtenBytes / PCM_BYTES_PER_MILLI,
-                if (unwritten.size() == 0) problem
-                else listOfNotNull(problem, cutShort).joinToString(" "),
+                sound.writtenBytes / PCM_BYTES_PER_MILLI,
+                listOfNotNull(problem, missing).joinToString(" ").ifEmpty { null },
                 tooLongFor,
             ),
         )
@@ -120,25 +115,11 @@ class Recording(private val file: File, private val onEvent: (RecordingEvent) ->
     /** Deletes it, unless History has it. */
     @Synchronized
     fun drop() {
-        if (!saved) erase()
-    }
-
-    /** Deletes it, from History too. */
-    @Synchronized
-    fun erase() {
-        close()
-        saved = false
-        unwritten.reset()
-        if (writtenBytes == 0L) return
-        writtenBytes = 0
-        file.delete()
-        onEvent(RecordingEvent.Dropped)
-    }
-
-    /** History couldn't write its entry. */
-    @Synchronized
-    fun refuse() {
-        refused = true
+        if (saved) return
+        closed = true
+        sound.delete()
+        if (started) onEvent(RecordingEvent.Dropped)
+        started = false
     }
 }
 

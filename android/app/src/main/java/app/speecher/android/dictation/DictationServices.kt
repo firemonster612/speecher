@@ -71,6 +71,8 @@ class DictationServices(
     private val context: Context,
     private val settings: SpeecherSettings,
     private val store: TokenStore = TokenStore(context),
+    /** Whether what is heard may be on disk, however briefly. */
+    private val mayWrite: () -> Boolean,
     private val target: () -> TargetApp?,
 ) {
     private val http = sharedHttp
@@ -201,8 +203,6 @@ class DictationServices(
                     writingProfile(settings, target()),
                     settings.learnedCorrections,
                 )
-        // A password's audio is never on disk, however briefly.
-        val uploadDir = context.cacheDir.takeUnless { target()?.secure == true }
         // Each speech provider's client; a new provider adds its branch here.
         return when (selected) {
             SpeechProvider.Claude -> {
@@ -245,8 +245,9 @@ class DictationServices(
                         terms.joinToString(", "),
                         settings.spokenLanguage,
                     ),
-                    uploadDir,
+                    context.cacheDir,
                     events,
+                    mayWrite = mayWrite,
                 )
             }
             is SpeechProvider.Cloud ->
@@ -259,8 +260,9 @@ class DictationServices(
                         terms,
                         settings.spokenLanguage,
                     ),
-                    uploadDir,
+                    context.cacheDir,
                     events,
+                    mayWrite = mayWrite,
                 )
         }
     }

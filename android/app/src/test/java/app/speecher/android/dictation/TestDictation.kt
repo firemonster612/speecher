@@ -28,8 +28,8 @@ internal class TestDictation(
     replacements: () -> List<Replacement> = { emptyList() },
     executor: Executor = Executor(Runnable::run),
     speechClient: (((SpeechEvent) -> Unit) -> SpeechClient)? = null,
-    /** False in a password field, which is never recorded. */
-    recorded: Boolean = true,
+    /** The fields the dictation has had: an ordinary one, unless a test says otherwise. */
+    val secrecy: FieldSecrecy = FieldSecrecy(false).apply { sees(password = false) },
     /** Where the recording is written; a path that can't be written stands for a full disk. */
     val file: File = File(createTempDirectory().toFile(), "dictation.wav"),
     /** The speech service's answer to the whole recording, given its audio. */
@@ -84,7 +84,7 @@ internal class TestDictation(
             transcribeAgain = { _, recording, _ ->
                 transcribeAgain(recording.audio().use { it.readBytes() })
             },
-            record = { if (recorded) Recording(file, recording::add) else null },
+            record = { Recording(file, secrecy, recording::add) },
             commit = {
                 commits.add(it)
                 fieldTakesText
@@ -100,7 +100,7 @@ internal class TestDictation(
             resumeMedia = { media.add("resume") },
             replacements = replacements,
             onCommitted = inserted::add,
-            onRefused = { words, _ -> refused.add(words) },
+            onRefused = refused::add,
             selection = { selection },
             editSelection = editSelection,
         )
