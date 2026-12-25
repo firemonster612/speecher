@@ -22,6 +22,8 @@ const QString kTomas = QStringLiteral("Tomas");
 const QString kPriya = QStringLiteral("Priya");
 const QString kSpeaker1 = QStringLiteral("Speaker 1");
 const QString kSpeaker2 = QStringLiteral("Speaker 2");
+// Listening reads the meeting's audio, which took a busy CI Mac over 8 s.
+constexpr int kListening = 30000;
 
 VoicePrint at(double degrees, const QString &model = QStringLiteral("a"))
 {
@@ -86,7 +88,7 @@ struct Meetings {
     {
         bool done = false;
         voices().listen(id, &controller, [&done] { done = true; });
-        QTRY_VERIFY(done);
+        QTRY_VERIFY_WITH_TIMEOUT(done, kListening);
     }
     MeetingVoices &voices() const { return *controller.voices(); }
     QStringList speakers(qint64 id) const
@@ -185,7 +187,7 @@ private slots:
         const qint64 first = meetings.add({{kSpeaker1, 2000}, {kSpeaker2, 14000}});
         QVERIFY(meetings.voices().nameSpeaker(first, kSpeaker1, kTomas, true));
         QVERIFY(meetings.voices().nameSpeaker(first, kSpeaker2, kPriya, false));
-        QTRY_VERIFY(meetings.knows(kTomas));
+        QTRY_VERIFY_WITH_TIMEOUT(meetings.knows(kTomas), kListening);
         QCOMPARE(meetings.voices().memory().people.keys(), QStringList{kTomas});
 
         const qint64 second = meetings.add({{kSpeaker1, 14000}, {kSpeaker2, 3000}, {QStringLiteral("Speaker 3"), 9000}});
@@ -206,7 +208,7 @@ private slots:
         meetings.listen(third);
         QCOMPARE(meetings.voices().memory().guesses, (QList<VoiceGuess>{{third, kSpeaker1, kTomas, true}}));
         QVERIFY(meetings.voices().nameSpeaker(third, kSpeaker1, kTomas, true));
-        QTRY_VERIFY(!meetings.voices().memory().people.value(kTomas).last().print.values.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(!meetings.voices().memory().people.value(kTomas).last().print.values.isEmpty(), kListening);
 
         // Forgotten, and not learned again from what they said before.
         meetings.voices().forget(kTomas);
@@ -229,7 +231,7 @@ private slots:
         const auto who = [&meetings](qint64 id) { return meetings.speakers(id).first(); };
         const qint64 first = meetings.add({{kSpeaker1, 2000}});
         QVERIFY(meetings.voices().nameSpeaker(first, kSpeaker1, kTomas, true));
-        QTRY_VERIFY(meetings.knows(kTomas));
+        QTRY_VERIFY_WITH_TIMEOUT(meetings.knows(kTomas), kListening);
         QCOMPARE(who(hear(7600)), kSpeaker1);
         const qint64 plain = hear(5500);
         QCOMPARE(who(plain), kTomas);
@@ -257,7 +259,7 @@ private slots:
         Meetings meetings;
         const qint64 first = meetings.add({{kSpeaker1, 2000}});
         QVERIFY(meetings.voices().nameSpeaker(first, kSpeaker1, kTomas, true));
-        QTRY_VERIFY(meetings.knows(kTomas));
+        QTRY_VERIFY_WITH_TIMEOUT(meetings.knows(kTomas), kListening);
         const qint64 second = meetings.add({{kSpeaker1, 2000}});
         meetings.listen(second);
         QCOMPARE(meetings.speakers(second), QStringList{kTomas});
@@ -266,7 +268,7 @@ private slots:
         QCOMPARE(meetings.speakers(second), QStringList{kSpeaker1});
 
         QVERIFY(meetings.voices().nameSpeaker(first, kTomas, kPriya, true));
-        QTRY_VERIFY(meetings.knows(kPriya));
+        QTRY_VERIFY_WITH_TIMEOUT(meetings.knows(kPriya), kListening);
         QCOMPARE(meetings.voices().memory().people.keys(), QStringList{kPriya});
     }
 
@@ -276,7 +278,7 @@ private slots:
         Meetings meetings;
         const qint64 id = meetings.add({{kSpeaker1, 2000}, {kSpeaker2, 9000}}, true);
         QVERIFY(meetings.voices().nameSpeaker(id, kSpeaker1, kTomas, true));
-        QTRY_VERIFY(meetings.knows(kTomas));
+        QTRY_VERIFY_WITH_TIMEOUT(meetings.knows(kTomas), kListening);
         meetings.listen(id);
         QCOMPARE(meetings.speakers(id), QStringList({kTomas, kSpeaker2}));
     }
@@ -288,7 +290,7 @@ private slots:
         Meetings meetings;
         const qint64 first = meetings.add({{kSpeaker1, 2000}});
         QVERIFY(meetings.voices().nameSpeaker(first, kSpeaker1, kTomas, true));
-        QTRY_VERIFY(meetings.knows(kTomas));
+        QTRY_VERIFY_WITH_TIMEOUT(meetings.knows(kTomas), kListening);
         QVERIFY(meetings.controller.history()->remove(first));
         const qint64 next = meetings.add({{kSpeaker1, 9000}});
         QCOMPARE(next, first);
@@ -306,13 +308,13 @@ private slots:
         Meetings meetings;
         const qint64 known = meetings.add({{kSpeaker1, 2000}});
         QVERIFY(meetings.voices().nameSpeaker(known, kSpeaker1, kTomas, true));
-        QTRY_VERIFY(meetings.knows(kTomas));
+        QTRY_VERIFY_WITH_TIMEOUT(meetings.knows(kTomas), kListening);
         const qint64 deleted = meetings.add({{kSpeaker1, 8200}});
         bool done = false;
         meetings.voices().listen(deleted, &meetings.controller, [&done] { done = true; });
         QVERIFY(!done);
         QVERIFY(meetings.controller.history()->remove(deleted));
-        QTRY_VERIFY(done);
+        QTRY_VERIFY_WITH_TIMEOUT(done, kListening);
         const qint64 next = meetings.add({{kSpeaker1, 3000}});
         QCOMPARE(next, deleted);
         QVERIFY(meetings.voices().memory().guesses.isEmpty());
@@ -326,7 +328,7 @@ private slots:
         Meetings meetings;
         const qint64 id = meetings.add({{kSpeaker1, 2000}, {kSpeaker2, 9000}});
         QVERIFY(meetings.voices().nameSpeaker(id, kSpeaker1, kTomas, true));
-        QTRY_VERIFY(meetings.knows(kTomas));
+        QTRY_VERIFY_WITH_TIMEOUT(meetings.knows(kTomas), kListening);
         QVERIFY(QFile::remove(meetings.folder.filePath(QStringLiteral("%1.wav").arg(id))));
         QVERIFY(meetings.voices().nameSpeaker(id, kSpeaker2, kPriya, true));
         meetings.listen(id);
@@ -340,7 +342,7 @@ private slots:
         meetings.controller.settings()->edit([](AppSettings &draft) { draft.recording.secondPass = false; return true; });
         const qint64 known = meetings.add({{kSpeaker1, 14000}});
         QVERIFY(meetings.voices().nameSpeaker(known, kSpeaker1, kPriya, true));
-        QTRY_VERIFY(meetings.knows(kPriya));
+        QTRY_VERIFY_WITH_TIMEOUT(meetings.knows(kPriya), kListening);
         const qint64 id = meetings.add({{kSpeaker1, 14000}});
         HistoryStore &history = *meetings.controller.history();
         const QString audio = history.audioFile(*history.entry(id));
@@ -356,7 +358,7 @@ private slots:
         Meetings meetings;
         const qint64 first = meetings.add({{kSpeaker1, 2000}});
         QVERIFY(meetings.voices().nameSpeaker(first, kSpeaker1, kTomas, true));
-        QTRY_VERIFY(meetings.knows(kTomas));
+        QTRY_VERIFY_WITH_TIMEOUT(meetings.knows(kTomas), kListening);
         meetings.controller.settings()->edit([](AppSettings &draft) { draft.recording.rememberVoices = false; return true; });
         const qint64 second = meetings.add({{kSpeaker1, 2000}, {kSpeaker2, 14000}});
         QVERIFY(meetings.voices().nameSpeaker(second, kSpeaker2, kPriya, true));
