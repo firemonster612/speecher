@@ -228,8 +228,8 @@ class SettingsStore(private val context: Context) {
      * wipe them.
      */
     fun observe(lifecycle: Lifecycle, onChange: () -> Unit) {
-        // Preferences report each key a save changed; one call covers them all. It goes to the
-        // front of the queue, so no tap can save an older copy before it.
+        // Preferences report each key a save changed; one call covers them all, before the next
+        // frame is drawn.
         val main = Handler(Looper.getMainLooper())
         var waiting = false
         val listener = OnSharedPreferenceChangeListener { _, _ ->

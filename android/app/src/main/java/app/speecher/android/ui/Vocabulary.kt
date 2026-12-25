@@ -313,7 +313,7 @@ private fun Words(
     bottom: Dp,
 ) {
     val provider = settings.transcriptionProvider
-    // Both compare every pair of terms, too slow to repeat with each recomposition.
+    // Both go through the whole list, so not with each recomposition.
     val sent = remember(settings.vocabulary, provider) { keyTerms(settings) }
     val limit = remember(settings.vocabulary, provider) { vocabularyLimit(settings) }
     val profiles = remember(settings.writingProfiles) { profileChoices(settings) }
