@@ -168,6 +168,10 @@ data class SpeecherSettings(
     fun fastMode(provider: Provider): Boolean =
         if (provider == Provider.Claude) claudeFastMode else chatGptSpeed != OpenAiSpeed.Standard
 
+    /** Whether [SettingsStore.undoLastCorrection] has anything to remove. */
+    val canUndoCorrection: Boolean
+        get() = learnedCorrections.isNotEmpty() || vocabulary.any { it.isLearned }
+
     /** The level [profile] cleans up at: its own, or the default it follows. */
     fun cleanupLevel(profile: WritingProfile): CleanupStrength =
         writingProfiles.getValue(profile).cleanupLevel(cleanupLevel)

@@ -319,7 +319,9 @@ fun withEvidence(
     }
     return Corrections(
         if (listed) corrections.vocabulary
-        else listOf(VocabularyWord(corrected, source = LEARNED_SOURCE)) + corrections.vocabulary,
+        else
+            listOf(VocabularyWord(corrected, source = LEARNED_SOURCE, createdAtMs = nowMs)) +
+                corrections.vocabulary,
         replacements,
         corrections.pending.filterNot { sameTerm(it.corrected, corrected) },
     )

@@ -11,6 +11,7 @@ import kotlinx.serialization.Serializable
  * [keyTerm] goes to the speech service as a hint, and [priority] puts it first in line there;
  * refinement uses every word either way. [source] says where it came from (manual, csv, learned or
  * legacy), and [frequency] and [lastUsedMs] count the inserted dictations that contained it.
+ * [createdAtMs] is when a learned word was learned, 0 for others.
  */
 @Serializable
 data class VocabularyWord(
@@ -22,6 +23,7 @@ data class VocabularyWord(
     val source: String = "manual",
     val frequency: Int = 0,
     val lastUsedMs: Long = 0,
+    val createdAtMs: Long = 0,
 ) {
     /** Learned from an edit rather than added by the person. */
     val isLearned: Boolean

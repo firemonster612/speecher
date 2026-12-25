@@ -290,6 +290,7 @@ class TargetTest {
                     "com.microsoft.teams" to "Teams",
                     "com.microsoft.emmx" to "Edge",
                     "com.microsoft.office.word" to "Word",
+                    "com.samsung.android.email.provider" to "Email",
                 )
                 .map { (id, name) ->
                     resolve(id, name).let { "${it.category.id}/${it.profile.id}" }
@@ -301,10 +302,11 @@ class TargetTest {
                 "email/email",
                 "email/email",
                 "general/work",
-                "general/other",
+                "terminal/work",
                 "general/work",
                 "browser/other",
                 "office/work",
+                "email/email",
             ),
             results,
         )

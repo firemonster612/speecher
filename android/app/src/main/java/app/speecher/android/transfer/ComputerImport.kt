@@ -268,7 +268,8 @@ fun SpeecherSettings.withImported(computer: ComputerSettings): SpeecherSettings 
                         phone,
                         incoming ->
                         incoming.copy(
-                            source = phone.source,
+                            // The computer sends only words the person added there.
+                            source = if (phone.isLearned) incoming.source else phone.source,
                             frequency = maxOf(phone.frequency, incoming.frequency),
                             lastUsedMs = maxOf(phone.lastUsedMs, incoming.lastUsedMs),
                         )
@@ -330,14 +331,14 @@ data class ImportPreview(
 }
 
 /**
- * What importing [computer] into [phone] adds and changes. A word whose use counts alone change is
- * not updated, since the counts are not a setting.
+ * What importing [computer] into [phone] adds and changes. A word is not updated when only its use
+ * counts or where it came from change, since those are not settings.
  */
 fun importPreview(phone: SpeecherSettings, computer: ComputerSettings): ImportPreview {
     val merged = phone.withImported(computer)
     return ImportPreview(
         changes(phone.vocabulary, merged.vocabulary, ::termKey, VocabularyWord::term) {
-            it.copy(source = "", frequency = 0, lastUsedMs = 0)
+            it.copy(source = "", frequency = 0, lastUsedMs = 0, createdAtMs = 0)
         },
         changes(phone.replacements, merged.replacements, ::phraseKey, Replacement::phrase),
         changes(

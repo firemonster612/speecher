@@ -101,7 +101,7 @@ private fun LearnedCorrectionsCard(
         when {
             !learningOn -> "Learning is off."
             !chipEnabled -> "Turn on the dictation button to learn corrections."
-            count == 0 -> "Fix a dictated word the same way twice and it appears here."
+            count == 0 -> "Fix a dictated word the same way twice and it is added to Vocabulary."
             else -> "Speecher learned these from edits you made after dictating."
         }
     val action =

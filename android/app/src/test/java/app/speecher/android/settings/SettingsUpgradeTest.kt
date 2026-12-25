@@ -254,34 +254,55 @@ class SettingsUpgradeTest {
     }
 
     @Test
-    fun `a rule that set only an app type keeps the built-in profile until its type is set again`() {
+    fun `a rule that set only an app type keeps its profile until its type is set again`() {
+        // Each app's package and label, the type its rule set, then its profile in version 3 and
+        // once the type is set again.
+        val apps =
+            listOf(
+                listOf("com.slack", "Slack", "email", "work", "email"),
+                listOf("com.example.terminal", "Terminal", "ai_coding", "work", "ai_coding"),
+                // Version 3 had no built-in rule for these, and knew Outlook as an office app.
+                listOf("com.microsoft.teams", "Teams", "email", "email", "email"),
+                listOf("com.google.android.gm", "Gmail", "general", "other", "other"),
+                listOf("com.microsoft.office.outlook", "Outlook", "general", "work", "other"),
+                listOf("com.termux", "Termux", "email", "email", "email"),
+                listOf("com.samsung.android.email.provider", "Email", "general", "other", "other"),
+            )
         val context = RuntimeEnvironment.getApplication()
         context.getSharedPreferences("speecher-settings", Context.MODE_PRIVATE).edit(
             commit = true,
         ) {
             putInt("version", 3)
-            putString("appRules", """[{"match":"slack","category":"email","profile":""}]""")
+            putString(
+                "appRules",
+                apps.joinToString(",", "[", "]") { (id, _, type) ->
+                    """{"match":"$id","category":"$type","profile":""}"""
+                },
+            )
         }
         val store = SettingsStore(context)
-        fun profile() =
-            store.load().let {
-                resolveRefinementContext(
-                        "com.slack",
-                        "Slack",
-                        null,
-                        null,
-                        it.defaultWritingProfile,
-                        it.writingProfiles,
-                        rules = it.appRules,
-                    )
-                    .profile
+        fun profiles() =
+            store.load().let { settings ->
+                apps.map { (id, label) ->
+                    resolveRefinementContext(
+                            id,
+                            label,
+                            null,
+                            null,
+                            settings.defaultWritingProfile,
+                            settings.writingProfiles,
+                            rules = settings.appRules,
+                        )
+                        .profile
+                        .id
+                }
             }
-        assertEquals(WritingProfile.Work, profile())
+        assertEquals(apps.map { it[3] }, profiles())
         val settings = store.load()
         store.save(
-            settings.copy(appRules = settings.appRules.map { it.withCategory(AppCategory.Email) }),
+            settings.copy(appRules = settings.appRules.map { it.withCategory(it.category) }),
         )
-        assertEquals(WritingProfile.Email, profile())
+        assertEquals(apps.map { it[4] }, profiles())
     }
 
     @Test
@@ -354,7 +375,7 @@ class SettingsUpgradeTest {
         store.recordCorrection(CorrectionEvidence("cute", "Qt", 0.75), "com.Slack", 200)
         val learned = store.load()
         assertEquals(
-            VocabularyWord("Qt", source = "learned"),
+            VocabularyWord("Qt", source = "learned", createdAtMs = 200),
             learned.vocabulary.single { it.term == "Qt" },
         )
         assertEquals(settings.learnedCorrections, learned.learnedCorrections)

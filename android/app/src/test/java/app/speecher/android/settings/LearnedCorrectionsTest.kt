@@ -31,7 +31,7 @@ class LearnedCorrectionsTest {
     fun `an edit teaches a spelling for every app, never a replacement`() {
         learn("speaker", "Speecher", 0.9)
         assertEquals(
-            listOf(VocabularyWord("Speecher", source = "learned")),
+            listOf(VocabularyWord("Speecher", source = "learned", createdAtMs = 100)),
             store.load().vocabulary,
         )
         // However often it is seen.
@@ -127,6 +127,29 @@ class LearnedCorrectionsTest {
             store.load().learnedCorrections,
         )
         assertEquals(emptyList<String>(), terms)
+    }
+
+    @Test
+    fun `undo removes the newest thing learned, a word or an earlier release's replacement`() {
+        val github = LearnedCorrection("a1", "githab", "GitHub", "", 200, 0.98)
+        store.save(SpeecherSettings(vocabulary = listOf(VocabularyWord("Mine"))))
+        learn("speaker", "Speecher", 0.98, nowMs = 100)
+        learn("cute", "Qt", 0.98, nowMs = 300)
+        store.editCorrections { listOf(github) }
+        val left =
+            List(4) {
+                store.undoLastCorrection()
+                terms to store.load().learnedCorrections
+            }
+        assertEquals(
+            listOf(
+                listOf("Mine", "Speecher") to listOf(github),
+                listOf("Mine", "Speecher") to emptyList(),
+                listOf("Mine") to emptyList(),
+                listOf("Mine") to emptyList(),
+            ),
+            left,
+        )
     }
 
     @Test

@@ -238,11 +238,20 @@ val builtInRules: List<RecognitionRule> =
                 "rio",
                 "xterm",
                 "urxvt",
+                "termux",
             )
             .map { RecognitionRule(it, AppCategory.Terminal, WritingProfile.Work) } +
-        listOf("thunderbird", "kmail", "mail", "outlook", "com.google.android.gm").map {
-            RecognitionRule(it, AppCategory.Email, WritingProfile.Email)
-        } +
+        listOf(
+                "thunderbird",
+                "kmail",
+                "mail",
+                "outlook",
+                "com.google.android.gm",
+                "com.samsung.android.email.provider",
+            )
+            .map {
+                RecognitionRule(it, AppCategory.Email, WritingProfile.Email)
+            } +
         listOf(
                 "firefox",
                 "chrome",
@@ -265,6 +274,19 @@ val builtInRules: List<RecognitionRule> =
         listOf("slack", "microsoft teams", "com.microsoft.teams", "linear", "notion").map {
             RecognitionRule(it, null, WritingProfile.Work)
         }
+
+/**
+ * The built-in rules with a profile that came with [RecognitionRule.catalogPicksProfile]. A rule
+ * with it set is older, and its app keeps the profile it had without them.
+ */
+private val rulesSinceCatalogPicksProfile =
+    setOf(
+        "termux",
+        "outlook",
+        "com.google.android.gm",
+        "com.samsung.android.email.provider",
+        "com.microsoft.teams",
+    )
 
 private fun compact(value: String) = value.filter(Char::isLetterOrDigit).lowercase()
 
@@ -317,13 +339,14 @@ fun resolveRefinementContext(
             else AppCategory.General
     val profile =
         rules.firstOrNull { it.profile != null && it.matches(identity, builtIn = false) }?.profile
-            // The desktop's order: AI coding, then a built-in rule unless the person set the type,
-            // then the type.
+            // A built-in rule, unless the person set the type; then the type. The AI coding rules
+            // come first, so AI coding wins as on the desktop.
             ?: builtInRules
-                .takeIf {
-                    category != AppCategory.AiCoding && (typed == null || typed.catalogPicksProfile)
+                .filter {
+                    typed == null ||
+                        typed.catalogPicksProfile && it.match !in rulesSinceCatalogPicksProfile
                 }
-                ?.firstOrNull { it.profile != null && it.matches(identity) }
+                .firstOrNull { it.profile != null && it.matches(identity) }
                 ?.profile
             ?: when (category) {
                 AppCategory.Email -> WritingProfile.Email

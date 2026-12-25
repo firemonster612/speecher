@@ -270,6 +270,21 @@ class SettingsStore(private val context: Context) {
         preferences.edit { putList("learnedCorrections", edit(learned)) }
     }
 
+    /**
+     * Removes the newest thing learned: a vocabulary word, or a replacement an earlier release
+     * learned. The desktop's undoLastCorrection.
+     */
+    fun undoLastCorrection() {
+        val (vocabulary, learned) = loadCorrections()
+        val word = vocabulary.filter { it.isLearned }.maxByOrNull { it.createdAtMs }
+        val replacement = learned.maxByOrNull { it.createdAtMs }
+        preferences.edit {
+            if (replacement != null && (word == null || replacement.createdAtMs > word.createdAtMs))
+                putList("learnedCorrections", learned - replacement)
+            else if (word != null) putList("vocabulary", vocabulary - word)
+        }
+    }
+
     /** Just [SpeecherSettings.correctionLearningEnabled], read without loading the rest. */
     fun correctionLearningEnabled(): Boolean = preferences.getBoolean("correctionLearning", true)
 
