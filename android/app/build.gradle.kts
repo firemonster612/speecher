@@ -49,6 +49,9 @@ android {
         }
         release {
             buildConfigField("String", "FAKE_SPEECH_BASE", "\"\"")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
     }
