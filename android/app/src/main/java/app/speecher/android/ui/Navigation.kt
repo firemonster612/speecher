@@ -53,7 +53,8 @@ sealed interface Page {
 
     @Serializable data object ComputerImport : Page
 
-    @Serializable data object Accounts : Page
+    /** [closesAfterSignIn] when a sign-in opened it over the page it was asked from. */
+    @Serializable data class Accounts(val closesAfterSignIn: Boolean = false) : Page
 
     @Serializable data object Speech : Page
 

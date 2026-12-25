@@ -2,6 +2,9 @@ package app.speecher.android.dictation
 
 import android.content.Context
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import app.speecher.android.provider.Provider
 import app.speecher.android.provider.label
 import app.speecher.android.provider.speech
@@ -107,6 +110,10 @@ fun insightsFile(context: Context) = File(context.filesDir, "insights.jsonl")
  */
 internal val insightsDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
 
+/** How many records this process has written, for a page showing them to read them again. */
+var insightsRecorded by mutableIntStateOf(0)
+    private set
+
 /**
  * Queues [record] for the end of [file]. Insights are a side record: failing to keep one is logged
  * and never fails the insert.
@@ -114,6 +121,7 @@ internal val insightsDispatcher = Executors.newSingleThreadExecutor().asCoroutin
 fun recordInsight(file: File, record: DictationRecord) =
     insightsDispatcher.executor.execute {
         runCatching { appendInsight(file, record) }
+            .onSuccess { insightsRecorded++ }
             .onFailure { Log.w("Speecher", "insights log append failed", it) }
     }
 

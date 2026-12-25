@@ -271,7 +271,8 @@ internal fun <T> EntryList(
         }
         SmallExtendedFloatingActionButton(
             text = { Text(addLabel) },
-            icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
+            // The button reads out its icon, not its text.
+            icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = addLabel) },
             onClick = onAdd,
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom),
             containerColor = MaterialTheme.colorScheme.primary,

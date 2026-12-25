@@ -57,7 +57,7 @@ fun SettingsHome(
                     )
                 },
             ) {
-                onOpen(Page.Accounts)
+                onOpen(Page.Accounts())
             }
             SettingRow(
                 "Speech to text",
@@ -171,13 +171,16 @@ fun AccountsPage(
             providerOrder.forEach { provider ->
                 val signedIn = provider in status.signedIn
                 val ended = signedIn && provider in status.sessionEnded
+                val actions =
+                    @Composable {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (signedIn) TextButton({ onSignOut(provider) }) { Text("Sign out") }
+                            if (ended) Button({ onSignIn(provider) }) { Text("Sign in again") }
+                            if (!signedIn) Button({ onSignIn(provider) }) { Text("Sign in") }
+                        }
+                    }
                 SettingRow(
                     provider.label,
-                    when {
-                        ended -> "Session ended"
-                        signedIn -> "Signed in"
-                        else -> "Signed out"
-                    },
                     leading = {
                         RowIcon(
                             if (signedIn && !ended) R.drawable.ic_check else R.drawable.ic_account,
@@ -185,22 +188,27 @@ fun AccountsPage(
                             else if (signedIn) IconTone.Primary else IconTone.Secondary,
                         )
                     },
-                    trailing = {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (signedIn) TextButton({ onSignOut(provider) }) { Text("Sign out") }
-                            if (ended) Button({ onSignIn(provider) }) { Text("Sign in again") }
-                            if (!signedIn) Button({ onSignIn(provider) }) { Text("Sign in") }
+                    supportingContent = {
+                        Column {
+                            Text(
+                                when {
+                                    ended -> "Session ended"
+                                    signedIn -> "Signed in"
+                                    else -> "Signed out"
+                                },
+                            )
+                            // Two buttons leave no room beside them for the name.
+                            if (ended) actions()
                         }
                     },
+                    trailing = actions.takeIf { !ended },
                 )
             }
-            Reveal(signingIn != null) {
-                signingIn?.let { provider ->
-                    SettingRow(
-                        "Waiting for ${provider.label}",
-                        supportingContent = { PasteCode(onPasteCode) },
-                    )
-                }
+            Reveal(signingIn) { provider ->
+                SettingRow(
+                    "Waiting for ${provider.label}",
+                    supportingContent = { PasteCode(onPasteCode) },
+                )
             }
         }
     }

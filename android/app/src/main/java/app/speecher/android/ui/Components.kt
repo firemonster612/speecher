@@ -110,7 +110,14 @@ fun PageFrame(
         },
         topBar = {
             LargeFlexibleTopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = {
+                    Text(
+                        title,
+                        Modifier.semantics { heading() },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onBack) {
@@ -154,13 +161,12 @@ fun PageFrame(
 fun SpeecherScreen(
     title: String,
     onBack: (() -> Unit)?,
-    actions: @Composable RowScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     snackbarHost: @Composable () -> Unit = {},
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    PageFrame(title, onBack, actions, bottomBar, snackbarHost) { padding ->
+    PageFrame(title, onBack, bottomBar = bottomBar, snackbarHost = snackbarHost) { padding ->
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding),
             verticalArrangement,
@@ -226,6 +232,17 @@ internal fun ColumnScope.Reveal(visible: Boolean, content: @Composable ColumnSco
     }
 }
 
+/** As the other [Reveal], for a [value] that [content] still shows while it folds away. */
+@Composable
+internal fun <T : Any> ColumnScope.Reveal(
+    value: T?,
+    content: @Composable ColumnScope.(T) -> Unit,
+) {
+    var last by remember { mutableStateOf(value) }
+    if (value != null) last = value
+    Reveal(value != null) { last?.let { content(it) } }
+}
+
 @Composable
 internal fun rowColors(): ListItemColors =
     ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceBright)
@@ -285,28 +302,38 @@ internal fun SwitchRow(
         },
         enabled = enabled,
         leadingContent = leading,
-        trailingContent = {
-            Switch(
-                checked,
-                onCheckedChange = null,
-                thumbContent = {
-                    if (checked) {
-                        Icon(
-                            painterResource(R.drawable.ic_check),
-                            contentDescription = null,
-                            Modifier.size(SwitchDefaults.IconSize),
-                        )
-                    }
-                },
-                enabled = enabled,
-            )
-        },
+        trailingContent = { TickSwitch(checked, null, enabled = enabled) },
         supportingContent = description?.let { { Text(it) } },
         verticalAlignment = Alignment.CenterVertically,
         colors = rowColors(),
     ) {
         Text(title)
     }
+}
+
+/** A switch with a tick on its thumb while on. A null [onCheckedChange] leaves taps to its row. */
+@Composable
+internal fun TickSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Switch(
+        checked,
+        onCheckedChange,
+        modifier,
+        thumbContent = {
+            if (checked) {
+                Icon(
+                    painterResource(R.drawable.ic_check),
+                    contentDescription = null,
+                    Modifier.size(SwitchDefaults.IconSize),
+                )
+            }
+        },
+        enabled = enabled,
+    )
 }
 
 /** The colours a [RowIcon] can have, one per group of rows. */
@@ -487,14 +514,13 @@ private fun <T> ChoiceSheet(
 internal fun SearchField(
     text: String,
     modifier: Modifier = Modifier,
-    placeholder: String = "Search",
     onChange: (String) -> Unit,
 ) {
     TextField(
         text,
         onChange,
         modifier.fillMaxWidth(),
-        placeholder = { Text(placeholder) },
+        placeholder = { Text("Search") },
         leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
         trailingIcon = {
             if (text.isNotEmpty()) {

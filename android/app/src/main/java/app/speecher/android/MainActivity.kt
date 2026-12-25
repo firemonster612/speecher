@@ -37,6 +37,7 @@ import app.speecher.android.dictation.DictationRecord
 import app.speecher.android.dictation.Recovery
 import app.speecher.android.dictation.clearInsights
 import app.speecher.android.dictation.insightsFile
+import app.speecher.android.dictation.insightsRecorded
 import app.speecher.android.dictation.latestTranscript
 import app.speecher.android.dictation.loadInsights
 import app.speecher.android.provider.Provider
@@ -102,10 +103,6 @@ class MainActivity : ComponentActivity() {
     private val pages = mutableStateListOf<Page>(Page.Home)
     // The provider whose "Before you sign in" steps are up. The browser only opens from there.
     private var signInSteps by mutableStateOf<Provider?>(null)
-    // Whether a sign-in opened Accounts over the page it was asked from, to close it again once the
-    // sign-in succeeds or is left. Saved with the activity, so recreating it while the browser is
-    // up keeps it.
-    private var accountsForSignIn = false
     private val computerImport: ComputerImportViewModel by viewModels()
     private val snackbar = SnackbarHostState()
 
@@ -128,7 +125,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         signInAfterPrompt =
             savedInstanceState?.getString(SIGN_IN_AFTER_PROMPT)?.let(Provider::valueOf)
-        accountsForSignIn = savedInstanceState?.getBoolean(ACCOUNTS_FOR_SIGN_IN) == true
         settings = settingsStore.load()
         // A dictation into another app, beside this one, stores use counts meanwhile.
         settingsStore.observe(lifecycle) { settings = settingsStore.load() }
@@ -160,13 +156,15 @@ class MainActivity : ComponentActivity() {
                     if (signIn.activeProvider != null) return@LaunchedEffect
                     // Not over yet, only about to open the browser.
                     if (signInSteps != null || signInAfterPrompt != null) return@LaunchedEffect
-                    if (signIn.error == null) returnFromSignIn() else accountsForSignIn = false
+                    if (signIn.error == null) returnFromSignIn()
                 }
                 // The import outlives the activity, so a recreated one, or one a scan finished
                 // behind, shows it too.
                 LaunchedEffect(computerImport.state != null) {
                     if (computerImport.state != null) open(Page.ComputerImport)
                 }
+                // A dictation into Home's practice field leaves the app resumed.
+                LaunchedEffect(insightsRecorded) { reloadInsights() }
                 AppFrame(pages, ::showTab, ::back) { PageContent(it) }
             }
         }
@@ -247,14 +245,10 @@ class MainActivity : ComponentActivity() {
                     signInError = signIn.error,
                     onPasteCode = signIn::paste,
                 )
-            Page.Insights -> {
-                // A dictation into Home's practice field leaves the app resumed, so the history is
-                // read again whenever the page opens.
-                LaunchedEffect(Unit) { reloadInsights() }
-                InsightsPage(insights, settings, { open(Page.Privacy) }, close)
-            }
+            Page.Insights -> InsightsPage(insights, settings, { open(Page.Privacy) }, close)
             Page.WhatsNew -> {
-                LaunchedEffect(Unit) { if (updates.whatsNewNotes == null) updates.loadWhatsNew() }
+                val unread = updates.whatsNewNotes == null
+                LaunchedEffect(unread) { if (unread) updates.loadWhatsNew() }
                 WhatsNewPage(
                     updates.whatsNewNotes,
                     updates::loadWhatsNew,
@@ -275,7 +269,7 @@ class MainActivity : ComponentActivity() {
                     ComputerImport(it, settings, close, ::scanComputerCode, ::import, ::merge)
                 }
             }
-            Page.Accounts ->
+            is Page.Accounts ->
                 AccountsPage(
                     status,
                     { signInSteps = it },
@@ -352,7 +346,6 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(SIGN_IN_AFTER_PROMPT, signInAfterPrompt?.name)
-        outState.putBoolean(ACCOUNTS_FOR_SIGN_IN, accountsForSignIn)
         // So a file picked from a page, such as a vocabulary import, reaches it.
         outState.putString(PAGES, Json.encodeToString(pages.toList()))
     }
@@ -403,16 +396,15 @@ class MainActivity : ComponentActivity() {
 
     /** Signs in from Accounts, which shows the paste fallback, and comes back to this page. */
     private fun signInFrom(provider: Provider) {
-        accountsForSignIn = Page.Accounts !in pages
-        open(Page.Accounts)
+        if (pages.last() !is Page.Accounts) {
+            pages.removeAll { it is Page.Accounts }
+            pages += Page.Accounts(closesAfterSignIn = true)
+        }
         signInSteps = provider
     }
 
     // Only from the Accounts page the sign-in left the user on; anywhere else they have moved on.
-    private fun returnFromSignIn() {
-        if (accountsForSignIn) close(Page.Accounts)
-        accountsForSignIn = false
-    }
+    private fun returnFromSignIn() = close(Page.Accounts(closesAfterSignIn = true))
 
     /** Closes [page] if it is the one showing. */
     private fun close(page: Page) {
@@ -565,7 +557,6 @@ fun Context.openAppSettings() {
 const val RECOVERY = "recovery"
 
 private const val SIGN_IN_AFTER_PROMPT = "sign-in-after-prompt"
-private const val ACCOUNTS_FOR_SIGN_IN = "accounts-for-sign-in"
 private const val PAGES = "pages"
 
 private fun emptyStatus() = SetupStatus(emptySet(), false, false, false)

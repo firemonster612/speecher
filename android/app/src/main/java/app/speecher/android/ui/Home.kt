@@ -104,10 +104,19 @@ fun Home(
         }
         Section("Try it")
         PracticeField(Modifier.padding(horizontal = 16.dp))
-        Reveal(latest != null) { latest?.let { LatestTranscriptCard(it) } }
-        Reveal(settings.insightsEnabled && insights.isNotEmpty()) {
+        Reveal(latest) { LatestTranscriptCard(it) }
+        if (settings.insightsEnabled && insights.isNotEmpty())
             Figures(insights, today) { onOpen(Page.Insights) }
-        }
+        else
+            RowGroup {
+                SettingRow(
+                    "Insights",
+                    if (settings.insightsEnabled) "Nothing yet" else "Off",
+                    leading = { RowIcon(R.drawable.ic_insights, IconTone.Tertiary) },
+                ) {
+                    onOpen(Page.Insights)
+                }
+            }
     }
 }
 

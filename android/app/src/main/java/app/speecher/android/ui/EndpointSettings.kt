@@ -138,8 +138,8 @@ internal fun SpeechEndpointSettings(
             onChange(settings.copy(speechEndpoint = endpoint.copy(model = it)))
         }
         FilledTonalButton(::askAndTest) { Text("Test connection") }
-        Reveal(verdict != null) {
-            verdict?.let { StatusText(it, if (failed) colors.error else colors.onSurfaceVariant) }
+        Reveal(verdict) {
+            StatusText(it, if (failed) colors.error else colors.onSurfaceVariant)
         }
     }
 }

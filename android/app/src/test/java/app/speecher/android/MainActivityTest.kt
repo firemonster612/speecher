@@ -77,8 +77,11 @@ class MainActivityPagesTest {
 class MainActivityRecoveryTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    private fun open(recovery: Recovery): ActivityScenario<MainActivity> =
+        ActivityScenario.launch(sent(recovery))
+
     // Extras cross processes as a Parcel, so the recovery is read back from one.
-    private fun open(recovery: Recovery): ActivityScenario<MainActivity> {
+    private fun sent(recovery: Recovery): Intent {
         val sent =
             Intent(RuntimeEnvironment.getApplication(), MainActivity::class.java)
                 .putExtra(RECOVERY, recovery)
@@ -87,7 +90,7 @@ class MainActivityRecoveryTest {
         parcel.setDataPosition(0)
         val received = Intent.CREATOR.createFromParcel(parcel)
         parcel.recycle()
-        return ActivityScenario.launch(received)
+        return received
     }
 
     @Test
@@ -113,6 +116,19 @@ class MainActivityRecoveryTest {
                 .assertExists()
             // Under the sheet, for the paste fallback and any error.
             compose.onNodeWithText("Accounts").assertExists()
+        }
+    }
+
+    @Test
+    fun `leaving a sign-in returns to its page, though Accounts was already open under it`() {
+        val signIn = sent(Recovery.SignIn(Provider.ChatGpt))
+        Robolectric.buildActivity(MainActivity::class.java, signIn).use {
+            it.setup()
+            compose.waitForIdle()
+            it.newIntent(sent(Recovery.ChooseSpokenLanguage))
+            it.newIntent(sent(Recovery.SignIn(Provider.Claude)))
+            compose.onNodeWithText("Cancel").performClick()
+            compose.onNodeWithText("The language you dictate in.").assertExists()
         }
     }
 }

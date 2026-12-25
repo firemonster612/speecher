@@ -44,6 +44,7 @@ import app.speecher.android.settings.SpeecherSettings
 import app.speecher.protocol.modelRefusesNoEffort
 import app.speecher.protocol.modelSupportsFastMode
 import app.speecher.protocol.modelSupportsUltrafast
+import app.speecher.protocol.sentEffort
 
 /** Who cleans up the transcript, and that provider's model, thinking and speed. */
 @Composable
@@ -93,7 +94,8 @@ private fun ColumnScope.ModelRows(
     DropdownRow(
         "Thinking",
         if (refusesNone) provider.refinementEfforts - "none" else provider.refinementEfforts,
-        if (refusesNone && choice.effort == "none") "low" else choice.effort,
+        if (provider == Provider.ChatGpt) sentEffort(choice.model, choice.effort)
+        else choice.effort,
         description = "More thinking follows instructions more closely but takes longer.",
     ) {
         onChange(settings.withRefinement(provider, choice.copy(effort = it)))

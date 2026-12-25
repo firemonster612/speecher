@@ -245,15 +245,13 @@ private fun AccountStep(
     val serverOnly = status.ownServer && status.signedIn.isEmpty()
     val remaining = providerOrder.filter { it !in status.signedIn }
     val waiting: @Composable ColumnScope.() -> Unit = {
-        Reveal(signingIn != null) {
-            signingIn?.let {
-                Text(
-                    "Waiting for ${it.label}",
-                    Modifier.padding(vertical = 8.dp),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                PasteCode(onPasteCode)
-            }
+        Reveal(signingIn) {
+            Text(
+                "Waiting for ${it.label}",
+                Modifier.padding(vertical = 8.dp),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            PasteCode(onPasteCode)
         }
     }
     StepCard(
@@ -423,7 +421,7 @@ private fun StepCard(
                 Arrangement.spacedBy(16.dp),
                 Alignment.CenterVertically,
             ) {
-                StepMarker(step.ordinal + 1, done, isOpen)
+                StepMarker(step.ordinal + 1, title, done, isOpen)
                 Text(
                     title,
                     Modifier.weight(1f),
@@ -460,7 +458,7 @@ private fun StepCard(
 
 /** A step's number, which a tick springs in over once it is [done]. */
 @Composable
-private fun StepMarker(number: Int, done: Boolean, open: Boolean) {
+private fun StepMarker(number: Int, title: String, done: Boolean, open: Boolean) {
     val colors = MaterialTheme.colorScheme
     val spring = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
@@ -480,7 +478,7 @@ private fun StepMarker(number: Int, done: Boolean, open: Boolean) {
             if (ticked) {
                 Icon(
                     painterResource(R.drawable.ic_check),
-                    contentDescription = "Done",
+                    contentDescription = "$title done",
                     Modifier.size(20.dp),
                     tint = colors.onPrimary,
                 )

@@ -68,7 +68,7 @@ fun SpeechPage(
             ) {
                 onChange(settings.copy(spokenLanguage = it))
             }
-            Reveal(mismatch != null) { mismatch?.let { WarningRow(it.advice) } }
+            Reveal(mismatch) { WarningRow(it.advice) }
             Reveal(provider.hasBatchTranscription) {
                 SwitchRow(
                     "Extra transcription pass",

@@ -168,6 +168,10 @@ fun modelRefusesNoEffort(model: String): Boolean =
         it.startsWith("gpt-6.1-sol") || it == "gpt-6.3-astra" || it.startsWith("gpt-6.3-astra-")
     }
 
+/** The effort a ChatGPT [model] is asked for when the person chose [effort]. */
+fun sentEffort(model: String, effort: String): String =
+    if (effort == "none" && modelRefusesNoEffort(model)) "low" else effort
+
 /** A refinement request the provider answered with a non-2xx [status]. */
 private fun refinementHttpFailure(status: Int) =
     ProviderFailure(failureKindForHttpStatus(status), "Refinement failed with HTTP $status", status)
@@ -393,8 +397,7 @@ private fun chatGptBody(
     serviceTier: String?,
 ) = buildJsonObject {
     put("model", JsonPrimitive(model))
-    val sentEffort = if (effort == "none" && modelRefusesNoEffort(model)) "low" else effort
-    put("reasoning", buildJsonObject { put("effort", JsonPrimitive(sentEffort)) })
+    put("reasoning", buildJsonObject { put("effort", JsonPrimitive(sentEffort(model, effort))) })
     put("instructions", JsonPrimitive(refinementSystemPrompt(context)))
     put("stream", JsonPrimitive(true))
     put("store", JsonPrimitive(false))

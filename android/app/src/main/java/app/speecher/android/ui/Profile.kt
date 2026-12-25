@@ -209,15 +209,12 @@ private fun ColumnScope.CleanupLevel(
     default: CleanupStrength,
     onChange: (CleanupStrength?) -> Unit,
 ) {
-    // The level the choice shows as it folds away.
-    var shown by remember { mutableStateOf(own ?: default) }
-    if (own != null) shown = own
     RowGroup("Cleanup level") {
         SwitchRow("Follow the default", own == null, cleanupLabels.getValue(default)) {
             onChange(if (it) null else default)
         }
     }
-    Reveal(own != null) {
+    Reveal(own) { shown ->
         ConnectedChoice(
             cleanupLabels,
             shown,
