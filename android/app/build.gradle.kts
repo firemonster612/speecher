@@ -59,7 +59,13 @@ android {
     // exported.
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED") }
+        unitTests.all {
+            it.jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED")
+            // RandomDictationTest reads these, so another number of runs is another test.
+            listOf("SPEECHER_DICTATION_RUNS", "SPEECHER_DICTATION_SEED").forEach { name ->
+                it.inputs.property(name, providers.environmentVariable(name).orElse(""))
+            }
+        }
     }
 
     lint {

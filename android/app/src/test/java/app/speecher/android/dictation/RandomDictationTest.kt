@@ -8,15 +8,11 @@ import app.speecher.protocol.ProviderFailure
 import app.speecher.protocol.ProviderFailureKind
 import app.speecher.protocol.SpeechClient
 import app.speecher.protocol.SpeechEvent
+import app.speecher.protocol.WAV_HEADER_BYTES
 import app.speecher.protocol.WebSocketTransport
 import java.io.File
 import java.io.IOException
 import java.util.Base64
-import java.util.PriorityQueue
-import java.util.concurrent.Executor
-import java.util.concurrent.Executors
-import java.util.concurrent.Semaphore
-import java.util.concurrent.TimeUnit
 import kotlin.io.path.createTempDirectory
 import kotlin.random.Random
 import org.junit.Test
@@ -34,14 +30,15 @@ class RandomDictationTest {
     private val runs = System.getenv("SPEECHER_DICTATION_RUNS")?.toInt() ?: 80
 
     private fun run(kind: Kind) {
-        val failures =
-            (seed?.let { it..it } ?: 0 until runs).flatMap { seed ->
-                val run = RandomDictation(kind, seed)
-                run.play()
-                run.problems.map { (problem, log) ->
-                    Triple(problem, seed, if (this.seed == null) log.takeLast(60) else log)
-                }
+        val seeds = seed?.let { it..it } ?: 0 until runs
+        val failures = seeds.flatMap { seed ->
+            val run = RandomDictation(kind, seed)
+            run.play()
+            run.problems.map { (problem, log) ->
+                Triple(problem, seed, if (this.seed == null) log.takeLast(60) else log)
             }
+        }
+        println("$kind: ${seeds.count()} random dictations")
         if (failures.isEmpty()) return
         throw AssertionError(
             "$kind failed for ${failures.distinctBy { it.second }.size} of $runs seeds.\n" +
@@ -69,69 +66,6 @@ private enum class Kind(val provider: SpeechProvider) {
     Upload(SpeechProvider.Endpoint),
     Claude(SpeechProvider.Claude),
     ChatGpt(SpeechProvider.ChatGpt),
-}
-
-/** Runs one thing at a time, on a clock of its own, in an order the [random] seed decides. */
-private class VirtualTime(private val random: Random) : Executor {
-    private class Event(val at: Long, val order: Int, val run: () -> Unit)
-
-    /** In milliseconds. */
-    var now = 0L
-        private set
-
-    var failure: Throwable? = null
-    private val events = PriorityQueue<Event>(compareBy({ it.at }, { it.order }))
-    private val turn = Semaphore(0)
-    private val sleeper = ThreadLocal<Semaphore>()
-
-    fun after(millis: Long, first: Boolean = false, run: () -> Unit) {
-        events += Event(now + millis, if (first) -1 else random.nextInt(0, Int.MAX_VALUE), run)
-    }
-
-    override fun execute(task: Runnable) =
-        after(0) {
-            threads.execute {
-                sleeper.set(Semaphore(0))
-                try {
-                    task.run()
-                } catch (error: Throwable) {
-                    failure = error
-                } finally {
-                    turn.release()
-                }
-            }
-            awaitTurn()
-        }
-
-    /** Lets everything else run for [millis]; only for what [execute] runs. */
-    fun sleep(millis: Long) {
-        val me = sleeper.get() ?: error("Waited on a thread that may not")
-        after(millis) {
-            me.release()
-            awaitTurn()
-        }
-        turn.release()
-        me.acquire()
-    }
-
-    private fun awaitTurn() = check(turn.tryAcquire(5, TimeUnit.MINUTES)) { "Deadlock" }
-
-    /** Runs what is due in the next [millis], and [check] after each. */
-    fun pass(millis: Long, check: () -> Unit) {
-        val until = now + millis
-        while (events.isNotEmpty() && events.peek()!!.at <= until) {
-            val event = events.remove()
-            now = event.at
-            event.run()
-            failure?.let { throw it }
-            check()
-        }
-        now = until
-    }
-
-    private companion object {
-        val threads = Executors.newCachedThreadPool { Thread(it).apply { isDaemon = true } }
-    }
 }
 
 /** 100 ms of audio: part [index] of [of] of [word], a cough, or silence. */
@@ -268,10 +202,6 @@ private class RandomDictation(private val kind: Kind, private val seed: Int) {
         private val hears = !chance(0.06)
         private val closes = !chance(0.1)
         private var gave = false
-        /** The furthest it has said it answered. */
-        private var saidAnswered = 0L
-        /** It showed words it has not settled. */
-        private var guessed = false
         private var last = 0L
         override var answeredBytes = 0L
 
@@ -308,10 +238,9 @@ private class RandomDictation(private val kind: Kind, private val seed: Int) {
         private fun die() {
             if (over) return
             // Out with what it has, as ChatGPT's client does.
-            if (hears && chance(0.5)) {
-                val guess = guess()
+            if (hears && hearing.rest.isNotEmpty() && chance(0.5)) {
                 answeredBytes = 0
-                say(SpeechEvent.Final(guess))
+                say(SpeechEvent.Final(guess()))
             }
             when (random.nextInt(8)) {
                 in 0..3 -> fail(ProviderFailureKind.Network, "dropped", retryable = true)
@@ -341,17 +270,13 @@ private class RandomDictation(private val kind: Kind, private val seed: Int) {
 
         private fun say(event: SpeechEvent) {
             if (over) return
-            if (event is SpeechEvent.Final) saidAnswered = maxOf(saidAnswered, answeredBytes)
             log("$name: $event, answered ${answeredBytes / Sound.BYTES} of ${hearing.sounds.size}")
             events(event)
         }
 
         /** The words so far, with what it may have misheard. */
-        private fun guess(): String {
-            val unanswered = saidAnswered < hearing.sounds.size * Sound.BYTES
-            val um = List(if (unanswered) random.nextInt(3) else 0) { "um" }
-            return (hearing.rest.map(Int::toString) + um).joinToString(" ")
-        }
+        private fun guess() =
+            (hearing.rest.map(Int::toString) + List(random.nextInt(3)) { "um" }).joinToString(" ")
 
         override fun sendAudio(pcm: ByteArray) {
             if (over) return
@@ -364,20 +289,16 @@ private class RandomDictation(private val kind: Kind, private val seed: Int) {
         private fun answer() {
             if (over) return
             if (hearing.sounds.last().word == 0 && chance(0.3)) giveRest()
-            else if (chance(0.3)) {
-                guessed = true
-                say(SpeechEvent.Partial(guess()))
-            }
+            else if (hearing.rest.isNotEmpty() && chance(0.3)) say(SpeechEvent.Partial(guess()))
         }
 
         private fun giveRest() {
             val rest = hearing.rest
             hearing.given = hearing.sounds.size
+            if (rest.isEmpty()) return
             answeredBytes = if (chance(0.7)) hearing.answered() * Sound.BYTES.toLong() else 0
-            if (rest.isNotEmpty()) gave = true
-            if (rest.isNotEmpty() || guessed || chance(0.1))
-                say(SpeechEvent.Final(rest.joinToString(" ")))
-            guessed = false
+            gave = true
+            say(SpeechEvent.Final(rest.joinToString(" ")))
         }
 
         override fun stop() {
@@ -622,7 +543,42 @@ private class RandomDictation(private val kind: Kind, private val seed: Int) {
 
     private var streams = 0
 
+    /** Words a service finished for audio it said it answered: they are never to be lost. */
+    private val answered = mutableSetOf<Int>()
+
+    /**
+     * Everything said was given after all, whatever went wrong before. Not to a person who
+     * [tookEarly] what there was: then nobody waits for it.
+     */
+    private fun allGiven() {
+        deaf = false
+        troubled = false
+        unserved = false
+    }
+
     private fun connect(events: (SpeechEvent) -> Unit): SpeechClient {
+        val finals = mutableListOf<Int>()
+        lateinit var client: SpeechClient
+        client = open { event ->
+            if (event is SpeechEvent.Final) {
+                finals += event.text.split(' ').mapNotNull(String::toIntOrNull)
+                if (client.answeredBytes > 0) answered += finals
+            }
+            if (event == SpeechEvent.Completed && engine.isFinishing) {
+                answered += finals
+                // It heard the rest, so only what a stream before heard and never gave is missing.
+                if (stopped) troubled = false
+            }
+            events(event)
+        }
+        return client
+    }
+
+    /** The person has turned the microphone off, so a stream that completes has all its audio. */
+    private val DictationEngine.isFinishing
+        get() = (state as? DictationState.Listening)?.run { paused || stopping } == true
+
+    private fun open(events: (SpeechEvent) -> Unit): SpeechClient {
         opening++
         try {
             // Its sign-in may have to be renewed first.
@@ -694,6 +650,7 @@ private class RandomDictation(private val kind: Kind, private val seed: Int) {
                 time.sleep(100)
                 if (microphoneGone) error("Microphone read failed")
                 val sound = sound((time.now / 100).toInt())
+                if (goesOn()) said += sound
                 onAudio(sound.pcm(), if (sound.word == 0) 0f else 0.5f)
             }
         } finally {
@@ -702,37 +659,40 @@ private class RandomDictation(private val kind: Kind, private val seed: Int) {
     }
 
     private lateinit var recording: Recording
+    private val wav = File(folder, "dictation.wav")
+
+    /** All the microphone gave the dictation, which the recording is to have too. */
+    private val said = mutableListOf<Sound>()
 
     /** Where the person paused, which can be inside a word: then no service hears all of it. */
     private val cuts = mutableListOf<Int>()
 
-    private val recorded: List<Int>
-        get() =
-            sounds().let { sounds ->
-                val ends = (cuts.filter { it < sounds.size } + sounds.size).distinct().sorted()
-                (listOf(0) + ends).zipWithNext().flatMap { (from, to) ->
-                    words(sounds.subList(from, to))
-                }
+    private val saidWords: List<Int>
+        get() {
+            val ends = (cuts.filter { it < said.size } + said.size).distinct().sorted()
+            return (listOf(0) + ends).zipWithNext().flatMap { (from, to) ->
+                words(said.subList(from, to))
             }
+        }
 
-    private val recordedSounds
-        get() = (recording.bytes / Sound.BYTES).toInt()
+    private fun sounds(audio: ByteArray) =
+        (audio.indices step Sound.BYTES).map {
+            Sound.of(audio.copyOfRange(it, minOf(it + Sound.BYTES, audio.size)))
+        }
 
-    private fun sounds() =
-        recording
-            .audio()
-            .use { it.readBytes() }
-            .toList()
-            .chunked(Sound.BYTES)
-            .map {
-                Sound.of(it.toByteArray())
-            }
+    /** What a service hears in the whole recording. */
+    private fun recordedWords() =
+        words(sounds(recording.audio().use { it.readBytes() })).filter { it in saidWords }
+
+    /** The WAV file has everything that was said. */
+    private val isInFile
+        get() = wav.exists() && sounds(wav.readBytes().drop(WAV_HEADER_BYTES).toByteArray()) == said
 
     /** How much had been recorded, with the microphone off, before a password field came. */
     private var beforeSecret = 0
 
     private val savable
-        get() = !diskFull && (!secrecy.secret || recordedSounds == beforeSecret)
+        get() = !diskFull && (!secrecy.secret || said.size == beforeSecret)
 
     private var stopped = false
     /** What the panel showed as the person tapped, while the tap does its work. */
@@ -753,15 +713,14 @@ private class RandomDictation(private val kind: Kind, private val seed: Int) {
             transcribe =
                 if (chance(0.3))
                     { _, _ ->
-                        tidy(recorded.joinToString(" "))
+                        tidy(recordedWords().joinToString(" ")).also { allGiven() }
                     }
                 else null,
             transcribeAgain = { _, _, _ -> hearAgain() },
             record = {
-                val file =
-                    if (diskFull) File("/proc/no-such-folder/dictation.wav")
-                    else File(folder, "dictation.wav")
+                val file = if (diskFull) File("/proc/no-such-folder/dictation.wav") else wav
                 cuts.clear()
+                said.clear()
                 Recording(file, secrecy) {}.also { recording = it }
             },
             commit = ::commit,
@@ -788,7 +747,10 @@ private class RandomDictation(private val kind: Kind, private val seed: Int) {
 
     private fun hearAgain(): String {
         time.sleep(between(100, 8_000))
-        if (network == Network.Good && !chance(0.2)) return recorded.joinToString(" ")
+        if (network == Network.Good && !chance(0.2)) {
+            allGiven()
+            return recordedWords().joinToString(" ")
+        }
         trouble()
         log("the recording was turned down")
         throw ProviderFailure(ProviderFailureKind.Server, "HTTP 500")
@@ -806,7 +768,7 @@ private class RandomDictation(private val kind: Kind, private val seed: Int) {
         if (state is DictationState.Failed) {
             log("panel: $state")
             if (state.savedMillis != null)
-                require(savable) { "Promised a recording that can't be saved is safe" }
+                require(isInFile) { "Promised a recording is safe that isn't" }
         }
     }
 
@@ -822,7 +784,7 @@ private class RandomDictation(private val kind: Kind, private val seed: Int) {
         require(commits <= 1) { "Committed twice" }
         val given = inserted.text.split(' ').filter { it.isNotEmpty() && it != "edited" }
         val numbers = given.mapNotNull(String::toIntOrNull)
-        val said = recorded
+        val said = saidWords
         log("said $said, missing ${inserted.wordsMissing}, recording savable $savable")
         require(numbers == numbers.distinct()) { "Words twice" }
         require(numbers == numbers.sorted()) { "Words out of order" }
@@ -831,8 +793,11 @@ private class RandomDictation(private val kind: Kind, private val seed: Int) {
             require(deaf || tookEarly || troubled || unserved) {
                 "Said words were missing where none were"
             }
+            val lost = answered - numbers.toSet()
+            require(lost.isEmpty()) { "Lost words that a service had given" }
+            // As DictationKeeper does, whose own tests run it with the database.
             recording.save("Only part of it was transcribed.")
-            if (savable) require(recording.isSafe) { "Words are missing and so is the recording" }
+            if (savable) require(isInFile) { "Words are missing and so is the recording" }
             else {
                 require(tappedOn != null) { "Words that can't be saved went missing without a tap" }
                 require(tappedOn == null || warned(tappedOn)) {
@@ -844,6 +809,7 @@ private class RandomDictation(private val kind: Kind, private val seed: Int) {
             require(lost.isEmpty()) { "Lost words said to be all there" }
             require(numbers.size == given.size) { "Misheard words said to be right" }
             recording.erase()
+            require(!wav.exists()) { "Left the audio of a delivered dictation" }
         }
     }
 
@@ -916,14 +882,14 @@ private class RandomDictation(private val kind: Kind, private val seed: Int) {
 
     private fun pause() {
         log("paused")
-        cuts += recordedSounds
+        cuts += said.size
         engine.pause()
     }
 
     private fun password() {
         log("password")
         val state = engine.state as? DictationState.Listening
-        if (!secrecy.secret) beforeSecret = if (state?.paused == true) recordedSounds else -1
+        if (!secrecy.secret) beforeSecret = if (state?.paused == true) said.size else -1
         secrecy.sees(password = true)
     }
 
@@ -976,10 +942,10 @@ private class RandomDictation(private val kind: Kind, private val seed: Int) {
 
     /** The keyboard goes away. */
     private fun end() {
-        val heard = sounds().any { it.word != 0 }
+        val heard = said.any { it.word != 0 }
         log("keyboard gone")
         engine.cancel("Canceled.")
-        if (heard && savable) require(recording.isSafe) { "The keyboard took the recording" }
-        if (!savable && recordedSounds > 0) require(!recording.isSafe) { "Saved what can't be" }
+        if (heard && savable) require(isInFile) { "The keyboard took the recording" }
+        if (!savable && said.isNotEmpty()) require(!isInFile) { "Saved what can't be" }
     }
 }
