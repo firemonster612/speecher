@@ -13,11 +13,12 @@ import Speecher.Wording
 // hangs under it, black, with the time and the buttons over the words. With
 // the status pill setting off it has only the words, and the time and the
 // buttons take their place while the pointer rests on the popup or the
-// dictation is paused. It reads the dictation from source (the live one by default; the settings page passes a
-// demo) and the popup rows from Settings, and words it itself (t). The live
-// one carries the update and What's New offers over the capsule (OfferChips),
-// and while a call is recording, the recording pill in the capsule's place
-// when no dictation is up (RecordingPill), or a chip over it during one.
+// dictation is paused. It reads the dictation from source (the live one by
+// default; the settings page passes a demo) and the popup rows from Settings,
+// and words it itself (t). The live one carries the update and What's New
+// offers over the capsule (OfferChips), and while a call is recording, the
+// recording pill in the capsule's place when no dictation is up
+// (RecordingPill), or a chip over it during one.
 Item {
     id: popup
 

@@ -59,7 +59,7 @@ The software renderer, which `spe` uses offscreen, draws only Ridges and Level b
 | Gallery | open Settings → Popup | six cards play the same dictation; turning off both live text rows takes the words out of each, and Show status pill off then leaves the four animations alone. Show status pill is greyed out for Ridges and Level bars |
 | Choose | click a card | it gets the check; `$S conf` shows `popupStyle` |
 | Dictate | `$S cli start`, wait 2 s, screenshot | the animation over a black pill with the time, Pause and Cancel over the words; pointing at it moves nothing |
-| Buttons with the pill off | seed `showStatusPill` off (`statusPillEnabled=false`), dictate, move the pointer onto the animation | the pill shows the time, Pause and Cancel; off it, the words again |
+| Buttons with the pill off | seed `statusPillEnabled=false`, dictate, move the pointer onto the animation | the pill shows the time, Pause and Cancel; off it, the words again |
 | Finish | `$S cli stop` with the target focused | the animation closes and nothing is left on screen; the words are in the target |
 
 ### Backups (Linux offscreen)
