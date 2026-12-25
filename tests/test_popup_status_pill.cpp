@@ -1,36 +1,34 @@
 // The Show status pill setting: the time, Pause and Cancel under the popup
 // styles that have an animation of their own.
+#include "common/test_popup.h"
 #include "common/test_quick_windows.h"
 #include "common/test_suites.h"
 
 #include "app/ApplicationController.h"
 #include "core/SettingsStore.h"
 #include "dictation/DictationSession.h"
+#include "dictation/PopupPresentation.h"
+#include "dictation/SelectionEditPresentation.h"
 #include "frontend/quick/host/PopupWindowBase.h"
 #include "frontend/quick/host/QuickDictation.h"
 #include "frontend/quick/host/QuickPopupWindow.h"
 #include "frontend/quick/host/QuickRecording.h"
 #include "frontend/quick/host/QuickSettings.h"
 #include "frontend/quick/host/QuickUpdates.h"
-#include "platform/PopupPositioner.h"
 
 #include <QQmlEngine>
 #include <QSGRendererInterface>
 #include <QSignalSpy>
 
+#include <algorithm>
 #include <functional>
+#include <memory>
+#include <utility>
 
 using namespace speecher;
 using namespace speecher::test;
 
 namespace {
-
-class StillPositioner final : public PopupPositioner {
-public:
-    using PopupPositioner::PopupPositioner;
-    void configurePopup(PopupSurface &) override {}
-    void positionBottomCenter(PopupSurface &) override {}
-};
 
 QQuickItem *findWhere(QQuickItem *root, const std::function<bool(QQuickItem *)> &matches)
 {
@@ -45,19 +43,26 @@ QQuickItem *findWhere(QQuickItem *root, const std::function<bool(QQuickItem *)> 
     return nullptr;
 }
 
-// A person can see it: neither it nor anything it is in is hidden or faded.
-bool seen(const QQuickItem *item)
+// How much of it shows, with all it is in: 0 to 1.
+qreal shownOpacity(const QQuickItem *item)
 {
-    qreal opacity = 1;
+    qreal opacity = item->isVisible() && item->width() > 0 ? 1 : 0;
     for (const QQuickItem *at = item; at; at = at->parentItem()) {
         opacity *= at->opacity();
     }
-    return item->isVisible() && item->width() > 0 && opacity > 0.95;
+    return opacity;
+}
+
+bool seen(const QQuickItem *item)
+{
+    return shownOpacity(item) > 0.95;
 }
 
 // The live popup while the session it follows is driven through its signals.
 struct Popup {
-    explicit Popup(const QString &style, bool pill, bool words)
+    // wordCount is the Live text length: 30 leaves room for three lines, more
+    // than the words here fill.
+    explicit Popup(const QString &style, bool pill, bool words, int wordCount = 30)
         : dictation(&controller)
         , recording(&controller)
         , updates(&controller, controller.updates())
@@ -66,10 +71,9 @@ struct Popup {
         // On by default, so only turning it off is set.
         if (!pill) settings.set(QStringLiteral("showStatusPill"), false);
         settings.set(QStringLiteral("showLiveText"), words);
-        // Up to three lines, more than the words here fill.
-        settings.set(QStringLiteral("previewWords"), 30);
+        settings.set(QStringLiteral("previewWords"), wordCount);
         settings.set(QStringLiteral("showRefinementText"), words);
-        window = std::make_unique<QuickPopupWindow>(&engine, new StillPositioner);
+        window = std::make_unique<QuickPopupWindow>(&engine, new RecordingPositioner);
         emit session()->stateChanged(DictationState::Starting);
         window->show(1);
         emit session()->stateChanged(DictationState::Listening);
@@ -79,15 +83,10 @@ struct Popup {
     DictationSession *session() { return controller.session(); }
     PopupWindowBase *view() { return qobject_cast<PopupWindowBase *>(openWindow("PopupWindow")); }
     QQuickItem *root() { return view()->contentItem(); }
-    QQuickItem *capsule() { return findItem(root(), QStringLiteral("capsule")); }
+    QQuickItem *capsule() { return capsuleOf(view()); }
     // The capsule has grown or shrunk to its size for now, however slowly the
     // machine draws.
-    bool settled()
-    {
-        // The capsule's slot is the popup's.
-        const QSizeF target = capsule()->parentItem()->parentItem()->property("target").toSizeF();
-        return capsule()->size() == target;
-    }
+    bool settled() { return capsule()->size() == settledSize(capsule()); }
     QQuickItem *words()
     {
         return findWhere(root(), [](QQuickItem *item) { return QByteArray(item->metaObject()->className()).startsWith("LiveWords"); });
@@ -198,7 +197,93 @@ private slots:
         QTRY_VERIFY(!seen(cancel));
     }
 
+    // A cancel, an error or an edit's review takes the capsule while the
+    // words and the buttons fade out of it: they go from where they were.
+    void whatFadesOutHoldsItsPlace_data()
+    {
+        QTest::addColumn<DictationState>("from");
+        QTest::addColumn<QString>("ending");
+        for (const char *ending : {"cancel", "error", "review"}) {
+            QTest::addRow("%s from listening", ending) << DictationState::Listening << QString::fromLatin1(ending);
+            QTest::addRow("%s from paused", ending) << DictationState::Paused << QString::fromLatin1(ending);
+            QTest::addRow("%s from refining", ending) << DictationState::Refining << QString::fromLatin1(ending);
+        }
+    }
+    void whatFadesOutHoldsItsPlace()
+    {
+        QFETCH(DictationState, from);
+        QFETCH(QString, ending);
+        Popup popup(QStringLiteral("trace"), true, true);
+        QVERIFY(QTest::qWaitForWindowExposed(popup.view()));
+        emit popup.session()->stateChanged(from);
+        letSettle();
+        QTRY_VERIFY(popup.settled());
+        QQuickItem *cancel = popup.button(QStringLiteral("Cancel"));
+        QVERIFY(cancel && seen(cancel) && seen(popup.words()));
+
+        // Where each is from the capsule's top centre, frame by frame.
+        struct Place {
+            QPointF cancel;
+            QPointF words;
+            qreal opacity;
+            // As far out as Cancel fits, 8 px inside the capsule's end.
+            qreal room;
+        };
+        const auto place = [&popup, cancel, words = popup.words(), capsule = popup.capsule()] {
+            const QPointF middle(capsule->width() / 2, 0);
+            return Place{cancel->mapToItem(capsule, QPointF()) - middle, words->mapToItem(capsule, QPointF()) - middle,
+                         std::max(shownOpacity(cancel), shownOpacity(words)), middle.x() - cancel->width() - 8};
+        };
+        const Place before = place();
+        QList<Place> frames;
+        const auto watch = connect(popup.view(), &QQuickWindow::afterAnimating, this, [&] { frames.append(place()); });
+        DictationSession *session = popup.session();
+        if (ending == QLatin1String("cancel")) {
+            emit session->stateChanged(DictationState::Idle);
+            emit session->popupMessageRequested(cancelledOutcomeText(), PopupOutcome::Cancelled, {ErrorFix::Undo});
+        } else if (ending == QLatin1String("error")) {
+            emit session->stateChanged(DictationState::Error);
+            emit session->popupErrorRequested(QStringLiteral("Couldn't reach Claude • Check your connection."), {ErrorFix::TryAgain});
+        } else {
+            review(session, false);
+        }
+        QTRY_VERIFY(!frames.isEmpty() && frames.last().opacity < 0.01);
+        disconnect(watch);
+        int faded = 0;
+        for (const Place &frame : std::as_const(frames)) {
+            if (frame.opacity < 0.05) continue;
+            ++faded;
+            // A capsule closing on Cancel takes it along.
+            const QPointF cancelMoved = frame.cancel - QPointF(std::min(before.cancel.x(), frame.room), before.cancel.y());
+            const QPointF wordsMoved = frame.words - before.words;
+            QVERIFY2(cancelMoved.manhattanLength() < 1 && wordsMoved.manhattanLength() < 1,
+                     qPrintable(QStringLiteral("frame %1 at opacity %2: Cancel %3, %4 from its place, the words %5, %6")
+                                    .arg(faded).arg(frame.opacity).arg(cancelMoved.x()).arg(cancelMoved.y())
+                                    .arg(wordsMoved.x()).arg(wordsMoved.y())));
+        }
+        QVERIFY(faded > 0);
+
+        // A follow-up is dictated in the bar under the edit, its buttons at
+        // the capsule's foot.
+        if (ending == QLatin1String("review")) {
+            review(session, true);
+            emit session->stateChanged(DictationState::Listening);
+            QTRY_VERIFY(seen(cancel) && popup.settled());
+            const qreal foot = popup.capsule()->height() - cancel->mapToItem(popup.capsule(), QPointF(0, cancel->height())).y();
+            QCOMPARE(foot, 8.0);
+        }
+    }
+
 private:
+    static void review(DictationSession *session, bool following)
+    {
+        SelectionEditReview edit = selectionEditReview(QStringLiteral("Can you send me the deck?"), QStringLiteral("Send me the slides."),
+                                                       {QStringLiteral("make it shorter")},
+                                                       reviewKeysFor(true, true, QString(), QStringLiteral("Ctrl+Space")));
+        edit.following = following;
+        emit session->stateChanged(DictationState::Reviewing);
+        emit session->popupSelectionEditReviewRequested(edit);
+    }
     static void figures()
     {
         QTest::addColumn<QString>("style");
