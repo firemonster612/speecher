@@ -1,6 +1,8 @@
 package app.speecher.android
 
 import android.content.Intent
+import android.database.DatabaseUtils
+import android.database.sqlite.SQLiteDatabase
 import android.os.Bundle
 import android.os.Parcel
 import androidx.compose.ui.semantics.SemanticsActions
@@ -164,11 +166,11 @@ class MainActivityHistoryTest {
         )
 
     /** Opens the app on Home, past Setup, and does [test] there. */
-    private fun onHome(test: () -> Unit) =
+    private fun onHome(test: (ActivityScenario<MainActivity>) -> Unit) =
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             compose.waitForIdle()
-            test()
+            test(scenario)
         }
 
     private fun awaitText(text: String, there: Boolean = true, substring: Boolean = false) =
@@ -196,6 +198,33 @@ class MainActivityHistoryTest {
             awaitText("Ship it", there = false)
             compose.onNodeWithText("Undo").performClick()
             awaitText("Ship it")
+        }
+    }
+
+    @Test
+    fun `a deleted entry is gone for good once its Undo can't be answered`() {
+        put(entry("Ship it"))
+        onHome { scenario ->
+            awaitText("Ship it")
+            compose
+                .onNodeWithText("2 words, Slack")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitUntil(10_000) {
+                compose
+                    .onAllNodesWithContentDescription("Delete")
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            compose.onNodeWithContentDescription("Delete").performClick()
+            awaitText("Undo")
+            scenario.recreate()
+            compose.waitForIdle()
+            val database = app.getDatabasePath("history.sqlite3").path
+            fun rows() =
+                SQLiteDatabase.openDatabase(database, null, SQLiteDatabase.OPEN_READONLY).use {
+                    DatabaseUtils.queryNumEntries(it, "entries")
+                }
+            compose.waitUntil(5_000) { rows() == 0L }
         }
     }
 

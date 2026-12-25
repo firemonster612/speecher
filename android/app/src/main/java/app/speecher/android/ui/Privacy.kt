@@ -63,7 +63,7 @@ internal fun PrivacyHome(
     onBack: () -> Unit,
 ) {
     val kept by remember {
-        history.observe { count(HistoryDates(), withStats = false) }
+        history.observe(0) { count(HistoryDates(), withStats = false) }
     }
         .collectAsStateWithLifecycle(0)
     var clearing by rememberSaveable { mutableStateOf(false) }
@@ -227,7 +227,7 @@ internal fun ClearHistorySheet(
     var withStats by rememberSaveable { mutableStateOf(false) }
     val count by
         remember(range, withStats) {
-                history.observe { count(range.dates(LocalDateTime.now()), withStats) }
+                history.observe(0) { count(range.dates(LocalDateTime.now()), withStats) }
             }
             .collectAsStateWithLifecycle(0)
     ClearHistoryForm(range, { range = it }, withStats, { withStats = it }, count, onClosed) {

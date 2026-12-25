@@ -22,7 +22,7 @@ data class HistorySettings(
 )
 
 enum class HistoryOutcome {
-    /** The dictation is under way, or was when the process died, until the next start. */
+    /** The panel still has the dictation, or had when the process died, until the next start. */
     Running,
     /** It never got its words; its audio waits to be tried again. */
     Unfinished,

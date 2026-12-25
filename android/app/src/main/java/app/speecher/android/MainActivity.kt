@@ -99,6 +99,7 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import java.time.LocalDateTime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 
 class MainActivity : ComponentActivity() {
@@ -196,9 +197,11 @@ class MainActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch { speecher.history.observe { records() }.collect { insights = it } }
+                launch {
+                    speecher.history.observe(emptyList()) { records() }.collect { insights = it }
+                }
                 speecher.history
-                    .observe { entries(HistoryQuery(limit = 1)).firstOrNull() }
+                    .observe(null) { entries(HistoryQuery(limit = 1)).firstOrNull() }
                     .collect { latest = it }
             }
         }
@@ -565,15 +568,28 @@ class MainActivity : ComponentActivity() {
         speecher.history.post({ runOnUiThread { clearFailed = true } }) { clear(dates, withStats) }
     }
 
-    /** Hides entry [id], which closes its page, and deletes it once its Undo is gone. */
+    /**
+     * Hides entry [id], which closes its page, and deletes it once its Undo is gone, with the
+     * activity at the latest.
+     */
     private fun deleteEntry(id: Long) {
         speecher.history.post { delete(id) }
+        // The last one's Undo makes way for this one's.
+        snackbar.currentSnackbarData?.dismiss()
         lifecycleScope.launch {
-            // The last one's Undo makes way for this one's.
-            snackbar.currentSnackbarData?.dismiss()
-            val answer = snackbar.showSnackbar("Deleted", "Undo", duration = SnackbarDuration.Long)
-            speecher.history.post {
-                if (answer == SnackbarResult.ActionPerformed) restore(id) else remove(id)
+            var undone = false
+            try {
+                // A page without snackbars would never time it out.
+                withTimeoutOrNull(MOST_UNDO_MILLIS) {
+                    undone =
+                        snackbar.showSnackbar(
+                            "Deleted",
+                            "Undo",
+                            duration = SnackbarDuration.Long,
+                        ) == SnackbarResult.ActionPerformed
+                }
+            } finally {
+                speecher.history.post { if (undone) restore(id) else remove(id) }
             }
         }
     }
@@ -662,6 +678,9 @@ fun Context.openAppSettings() {
         ),
     )
 }
+
+/** The longest a deleted entry waits for its Undo. */
+private const val MOST_UNDO_MILLIS = 60_000L
 
 /** The extra carrying the [Recovery] a panel failure opens Speecher for. */
 const val RECOVERY = "recovery"

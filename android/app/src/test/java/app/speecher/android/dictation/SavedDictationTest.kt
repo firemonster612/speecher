@@ -43,14 +43,24 @@ class SavedDictationTest {
         assertEquals(48_000 + 44L, t.file.length())
         t.engine.cancel()
         assertFalse(t.file.exists())
-        assertEquals(listOf(RecordingEvent.Started, RecordingEvent.Dropped), t.recording)
+        assertEquals(
+            listOf(RecordingEvent.Started, RecordingEvent.Dropped, RecordingEvent.LetGo),
+            t.recording,
+        )
     }
 
     @Test
     fun `cancelling after speech saves it with why`() {
         val t = TestDictation().start()
         t.engine.cancel("Canceled.")
-        assertEquals(RecordingEvent.Saved(1_000, "Canceled."), t.recording.last())
+        assertEquals(
+            listOf(
+                RecordingEvent.Started,
+                RecordingEvent.Saved(1_000, "Canceled."),
+                RecordingEvent.LetGo,
+            ),
+            t.recording,
+        )
         assertEquals(32_000 + 44L, t.file.length())
     }
 
@@ -194,7 +204,7 @@ class SavedDictationTest {
         t.engine.insert() // The recording went on, so this sends it.
         assertEquals(32_000, sent)
         assertEquals(listOf("from memory"), t.commits)
-        assertEquals(emptyList<RecordingEvent>(), t.recording)
+        assertEquals(listOf<RecordingEvent>(RecordingEvent.LetGo), t.recording)
 
         val offline = TestDictation(file = File("/proc/no-such-folder/dictation.wav")).start()
         offline.engine.insert()

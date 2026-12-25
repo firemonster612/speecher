@@ -9,9 +9,10 @@ import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
 /**
- * Keeps one dictation's entry in [store]: unfinished, with its audio, from the first sound until
- * its words are out, then what [keeps] says as they go, as far as [secrecy] allows: a dictation a
- * password field had a part in leaves its stats at most.
+ * Keeps one dictation's entry in [store], as far as [secrecy] allows: a dictation a password field
+ * had a part in leaves its stats at most. The entry is there, with its audio, from the first sound.
+ * It stays [running][HistoryOutcome.Running], which only this writes and no one else sees, until
+ * the words are in or the panel lets go of it. Then it is History's, and this never touches it.
  */
 class DictationKeeper(
     private val store: HistoryStore,
@@ -36,17 +37,18 @@ class DictationKeeper(
                 when (event) {
                     RecordingEvent.Started -> {
                         audio = name
-                        put(unfinished(HistoryOutcome.Running, 0, null))
+                        put(running(0, null))
                     }
                     is RecordingEvent.Saved ->
                         put(
-                            unfinished(HistoryOutcome.Unfinished, event.audioMillis, event.problem)
+                            running(event.audioMillis, event.problem)
                                 .copy(tooLongFor = setOfNotNull(event.tooLongFor)),
                         )
                     RecordingEvent.Dropped -> {
                         audio = null
                         store.post { remove(id) }
                     }
+                    RecordingEvent.LetGo -> store.post { letGo(id) }
                 }
             }
             .also { recording = it }
@@ -66,7 +68,7 @@ class DictationKeeper(
 
     /** The field turned the words down. History takes them, unless it may not: then false. */
     fun refused(inserted: Inserted): Boolean {
-        val words = words(inserted, HistoryOutcome.Undelivered)
+        val words = words(inserted, HistoryOutcome.Running)
         val takes = words.kept >= HistoryKeep.Text && !inserted.wordsMissing
         if (takes) put(words)
         return takes
@@ -78,10 +80,10 @@ class DictationKeeper(
 
     private fun currentTarget() = target()?.also { lastTarget = it } ?: lastTarget
 
-    private fun unfinished(outcome: HistoryOutcome, audioMillis: Long, problem: String?) =
+    private fun running(audioMillis: Long, problem: String?) =
         currentTarget().let {
             HistoryEntry(
-                outcome = outcome,
+                outcome = HistoryOutcome.Running,
                 stats = dictationRecord(settings, it).copy(audioMillis = audioMillis),
                 kept = HistoryKeep.TextAndAudio,
                 packageName = it?.packageName.orEmpty(),

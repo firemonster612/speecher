@@ -11,7 +11,9 @@ import app.speecher.android.dictation.mendRecording
 import app.speecher.android.dictation.readInsightsLog
 import app.speecher.protocol.foldCase
 import java.io.File
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
@@ -80,8 +82,9 @@ internal constructor(
 
     init {
         insightsLog.delete()
-        remove("deleted = 1")
-        recover()
+        // A full disk refuses these, and leaves what is there to be read all the same.
+        attempt { remove("deleted = 1") }
+        attempt { recover() }
     }
 
     /**
@@ -140,7 +143,7 @@ internal constructor(
             )
             .all(::record)
 
-    /** Hides an entry until [restore], or until [purge] or the next start deletes it. */
+    /** Hides an entry until [restore], or until [remove] or the next start deletes it. */
     fun delete(id: Long) = setDeleted(id, true)
 
     fun restore(id: Long) = setDeleted(id, false)
@@ -149,9 +152,6 @@ internal constructor(
         db.update("entries", contentValuesOf("deleted" to deleted), "id = ?", arrayOf("$id"))
         onChange()
     }
-
-    /** Deletes for good what [delete] hid, with its audio. */
-    fun purge() = remove("deleted = 1")
 
     /** Deletes entry [id] and its audio for good, at once. */
     fun remove(id: Long) = remove("id = ?", arrayOf("$id"))
@@ -183,8 +183,7 @@ internal constructor(
 
     /**
      * Applies [settings]' retention as of [now]. A dictation without words goes after
-     * [UNFINISHED_DAYS], a fixed time, because the settings are about those that worked. Audio no
-     * entry has goes once it is a day old, when no dictation can still be about to add it.
+     * [UNFINISHED_DAYS], a fixed time, because the settings are about those that worked.
      */
     fun prune(settings: HistorySettings, now: LocalDateTime = LocalDateTime.now()) {
         fun before(days: Int) = arrayOf(time(now.minusDays(days.toLong())))
@@ -203,35 +202,70 @@ internal constructor(
             files.forEach(::deleteAudio)
             if (files.isNotEmpty()) onChange()
         }
-        val kept = audioWhere("1", emptyArray()).toSet()
-        val dayAgo = System.currentTimeMillis() - ChronoUnit.DAYS.duration.toMillis()
-        audioFolder
-            .listFiles { it.name !in kept && it.lastModified() < dayAgo }
-            ?.forEach(File::delete)
+        adoptRecordings(now)
+    }
+
+    /** Lists what the panel of a dead process still had. */
+    private fun recover() =
+        db.rawQuery("SELECT id FROM entries WHERE outcome = 'Running'", null)
+            .all { it.getLong(0) }
+            .forEach(::letGo)
+
+    /**
+     * Takes entry [id] over from its panel, if that still had it: with the words the field turned
+     * down, waiting for its words, as long as its audio is, or, having neither, not at all.
+     */
+    fun letGo(id: Long) {
+        val entry = entry(id)?.takeIf { it.outcome == HistoryOutcome.Running } ?: return
+        if (entry.text != null) {
+            put(entry.copy(outcome = HistoryOutcome.Undelivered))
+            return
+        }
+        val millis = entry.audio?.let { mendRecording(File(audioFolder, it)) } ?: 0
+        if (millis == 0L) remove(id) else put(waiting(entry, millis))
+    }
+
+    /** [entry] with [millis] of audio to try again, which ended that long after it began. */
+    private fun waiting(entry: HistoryEntry, millis: Long): HistoryEntry {
+        val stats = entry.stats
+        val ended =
+            if (stats.audioMillis > 0) stats.finishedAt
+            else stats.finishedAt.plus(millis, ChronoUnit.MILLIS)
+        return entry.copy(
+            outcome = HistoryOutcome.Unfinished,
+            stats = stats.copy(finishedAt = ended, audioMillis = millis),
+        )
     }
 
     /**
-     * Lists the dictations a dead process left running, as long as their audio is, and deletes
-     * those that heard nothing.
+     * Lists the recordings in the folder that no entry has, since the database refused theirs. One
+     * changed in the last minutes may be of a dictation under way, and one older than
+     * [UNFINISHED_DAYS] has had its time.
      */
-    private fun recover() {
-        val running =
-            db.rawQuery("SELECT $COLUMNS FROM entries WHERE outcome = 'Running'", null).all(::entry)
-        running.forEach { entry ->
-            val millis = entry.audio?.let { mendRecording(File(audioFolder, it)) } ?: 0
-            if (millis == 0L) remove(entry.id)
-            else
-                put(
-                    entry.copy(
-                        outcome = HistoryOutcome.Unfinished,
-                        stats =
-                            entry.stats.copy(
-                                finishedAt = entry.stats.finishedAt.plus(millis, ChronoUnit.MILLIS),
-                                audioMillis = millis,
-                            ),
-                    ),
-                )
-        }
+    private fun adoptRecordings(now: LocalDateTime) {
+        val known = audioWhere("1", emptyArray()).toSet()
+        audioFolder
+            .listFiles { it.name !in known }
+            ?.forEach { file ->
+                val at =
+                    LocalDateTime.ofInstant(
+                        Instant.ofEpochMilli(file.lastModified()),
+                        ZoneId.systemDefault(),
+                    )
+                if (at > now.minusMinutes(ADOPT_MINUTES)) return@forEach
+                val millis =
+                    if (at < now.minusDays(UNFINISHED_DAYS.toLong())) 0 else mendRecording(file)
+                if (millis == 0L) file.delete()
+                else
+                    put(
+                        HistoryEntry(
+                            outcome = HistoryOutcome.Unfinished,
+                            stats = DictationRecord(at, millis, 0, "Unknown app", ""),
+                            kept = HistoryKeep.TextAndAudio,
+                            audio = file.name,
+                        ),
+                    )
+            }
     }
 
     private fun remove(condition: String, values: Array<String> = emptyArray()) {
@@ -276,8 +310,12 @@ internal constructor(
 /** How long a dictation without words waits to be tried again. */
 const val UNFINISHED_DAYS = 7
 
+/** How long since a recording changed before its dictation is over for sure. */
+private const val ADOPT_MINUTES = 10L
+
 /** What the list shows: entries with words, and those still without them. */
-private const val LISTED = "deleted = 0 AND (text IS NOT NULL OR outcome = 'Unfinished')"
+private const val LISTED =
+    "deleted = 0 AND outcome <> 'Running' AND (text IS NOT NULL OR outcome = 'Unfinished')"
 
 private const val STATS =
     "finished_at, audio_ms, words, app, profile, profile_name, speech, refinement"

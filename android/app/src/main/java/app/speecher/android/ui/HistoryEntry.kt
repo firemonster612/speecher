@@ -62,7 +62,7 @@ internal fun HistoryEntryHome(
 ) {
     // A list, so that one that is gone differs from one not read yet.
     val found by
-        remember(id) { history.observe { listOfNotNull(entry(id)) } }
+        remember(id) { history.observe(emptyList()) { listOfNotNull(entry(id)) } }
             .collectAsStateWithLifecycle(null)
     var shown by remember { mutableStateOf<HistoryEntry?>(null) }
     LaunchedEffect(found) {

@@ -13,6 +13,8 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -31,6 +33,9 @@ class HistoryStore(private val context: Context) {
     private val dispatcher = executor.asCoroutineDispatcher()
     /** Counts the changes. */
     private val version = MutableStateFlow(0)
+    private val unreadable = MutableStateFlow(false)
+    /** Whether the last question had no answer, as the database can't be opened or read. */
+    val broken: StateFlow<Boolean> = unreadable.asStateFlow()
     private val opened =
         lazy(LazyThreadSafetyMode.NONE) {
             History(context, audioFolder, File(context.filesDir, "insights.jsonl")) {
@@ -41,26 +46,35 @@ class HistoryStore(private val context: Context) {
     init {
         CoroutineScope(dispatcher).launch {
             while (true) {
-                attempt { retain() }
+                attempt { opened.value.retain() }
                 delay(1.hours)
             }
         }
     }
 
-    /** What [block] answers. */
+    /** What [block] answers. Throws what kept the database from it. */
     suspend fun <T> use(block: History.() -> T): T =
         withContext(dispatcher) { opened.value.block() }
 
     /**
-     * What [block] answers now and again after each change. A list that pages asks for its
-     * [query][HistoryQuery] with a higher limit as it nears the end.
+     * What [block] answers now and again after each change, [whenBroken] while the database can't
+     * be read. A list that pages asks for its [query][HistoryQuery] with a higher limit as it nears
+     * the end.
      */
-    fun <T> observe(block: History.() -> T): Flow<T> =
-        version.map { use(block) }.distinctUntilChanged()
+    fun <T> observe(whenBroken: T, block: History.() -> T): Flow<T> =
+        version
+            .map {
+                withContext(dispatcher) {
+                    var answer = whenBroken
+                    unreadable.value = !attempt { answer = opened.value.block() }
+                    answer
+                }
+            }
+            .distinctUntilChanged()
 
     /** Queues [block], whoever asked going away; [onFailure] hears when it couldn't be done. */
     fun post(onFailure: () -> Unit = {}, block: History.() -> Unit) = executor.execute {
-        if (!attempt(block)) onFailure()
+        if (!attempt { opened.value.block() }) onFailure()
     }
 
     /** Applies retention, for a screen to call once it changed the settings of it. */
@@ -74,13 +88,6 @@ class HistoryStore(private val context: Context) {
     /** The WAV file an entry's [audio][HistoryEntry.audio] names. */
     fun audioFile(name: String) = File(audioFolder, name)
 
-    private fun attempt(block: History.() -> Unit): Boolean = runCatching {
-        opened.value.block()
-    }
-    // Only what kind of failure: its message may hold a path.
-    .onFailure { Log.w("Speecher", "history failed: ${it.javaClass.simpleName}") }
-        .isSuccess
-
     /** Closes it once everything asked is done, for a test that opens it again. */
     internal fun close() {
         executor.execute { if (opened.isInitialized()) opened.value.close() }
@@ -88,3 +95,14 @@ class HistoryStore(private val context: Context) {
         executor.awaitTermination(10, TimeUnit.SECONDS)
     }
 }
+
+/** Whether [block] went through; what kept it from that is logged. */
+internal fun attempt(block: () -> Unit): Boolean =
+    try {
+        block()
+        true
+    } catch (error: Exception) {
+        // Only what kind of failure: its message may hold a path.
+        Log.w("Speecher", "history failed: ${error.javaClass.simpleName}")
+        false
+    }

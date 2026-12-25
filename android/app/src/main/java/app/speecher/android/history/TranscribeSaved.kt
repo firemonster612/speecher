@@ -56,7 +56,8 @@ class TranscribeSaved(
         asked.update { it + id }
         executor.execute {
             try {
-                runBlocking { tryAgain(id) }
+                // A database that refuses the words leaves the entry waiting, with its audio.
+                attempt { runBlocking { tryAgain(id) } }
             } finally {
                 asked.update { it - id }
             }

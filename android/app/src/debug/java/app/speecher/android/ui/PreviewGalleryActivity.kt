@@ -276,6 +276,7 @@ private val states: Map<String, @Composable () -> Unit> =
             "history-trying-again" to { HistoryTryingPreview() },
             "history-search" to { HistorySearchPreview() },
             "history-no-match" to { HistoryNoMatchPreview() },
+            "history-broken" to { HistoryBrokenPreview() },
             "history-empty" to { HistoryEmptyPreview() },
             "history-stats-only" to { HistoryStatsOnlyPreview() },
             "history-off" to { HistoryOffPreview() },

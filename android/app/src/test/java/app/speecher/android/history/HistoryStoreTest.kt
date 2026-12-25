@@ -1,8 +1,10 @@
 package app.speecher.android.history
 
+import app.speecher.android.TestSpeecherApplication
 import app.speecher.android.dictation.DictationRecord
 import app.speecher.android.dictation.FieldSecrecy
 import app.speecher.android.dictation.Recording
+import app.speecher.android.speecher
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -172,16 +174,16 @@ class HistoryStoreTest {
     @Test
     fun `the list follows each change`() = runBlocking {
         val seen = async {
-            store.observe { entries(HistoryQuery()).map { it.text } }.take(2).toList()
+            store.observe(emptyList()) { entries(HistoryQuery()).map { it.text } }.take(2).toList()
         }
-        store.observe { entries(HistoryQuery()) }.first()
+        store.observe(emptyList()) { entries(HistoryQuery()) }.first()
         yield()
         ask { put(entry("new")) }
         assertEquals(listOf(emptyList(), listOf("new")), seen.await())
     }
 
     @Test
-    fun `a deleted entry can be restored until it is purged or Speecher starts again`() {
+    fun `a deleted entry can be restored until Speecher starts again`() {
         val file = audio("a.wav")
         val id = ask { put(entry("oops", audio = "a.wav")) }
         ask { delete(id) }
@@ -203,7 +205,7 @@ class HistoryStoreTest {
         val yesterday = LocalDate.now().minusDays(1)
         val id = ask {
             val running = unfinished("cut-off.wav", HistoryOutcome.Running)
-            put(running.copy(stats = running.stats.copy(yesterday.atTime(12, 0))))
+            put(running.copy(stats = running.stats.copy(yesterday.atTime(12, 0), audioMillis = 0)))
         }
         ask { put(unfinished("nothing.wav", HistoryOutcome.Running)) }
         assertEquals(0, ask { entries(HistoryQuery()) }.size)
@@ -241,6 +243,18 @@ class HistoryStoreTest {
         ask { prune(HistorySettings(textDays = 0, audioDays = 0), noon.plusYears(5)) }
         assertEquals(listOf("2 days", "8 days"), texts())
         assertTrue(files[1].exists())
+    }
+
+    @Test
+    fun `retention runs as the process starts, whatever it starts for`() {
+        val file = audio("old.wav")
+        val old = LocalDateTime.now().minusDays(8)
+        ask { put(unfinished("old.wav").let { it.copy(stats = it.stats.copy(old)) }) }
+        (app as TestSpeecherApplication).start()
+        val deadline = System.nanoTime() + 5_000_000_000
+        while (file.exists() && System.nanoTime() < deadline) Thread.sleep(5)
+        assertFalse(file.exists())
+        app.speecher.history.close()
     }
 
     @Test

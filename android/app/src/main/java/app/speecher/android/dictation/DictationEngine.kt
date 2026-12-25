@@ -412,8 +412,10 @@ class DictationEngine(
         ++session
         cancelSession()
         resumeMedia()
-        if (!underWay) return
-        if (heardSpeech) recording?.save(problem) else recording?.drop()
+        if (underWay) {
+            if (heardSpeech) recording?.save(problem) else recording?.drop()
+        }
+        letGoOfRecording()
     }
 
     /**
@@ -893,6 +895,11 @@ class DictationEngine(
         )
     }
 
+    private fun letGoOfRecording() {
+        recording?.letGo()
+        recording = null
+    }
+
     /** Commits words as heard, each spoken phrase replaced by its text. */
     private fun commitHeard(raw: String) = commitTranscript(replaced(raw).text, raw)
 
@@ -919,7 +926,7 @@ class DictationEngine(
             phase = Phase.Idle
             if (text.isBlank()) recording?.drop()
             onCommitted(inserted(text, heard))
-            recording = null
+            letGoOfRecording()
         } else failCommit(FailureReason.Commit, "Could not insert text", text, heard)
     }
 

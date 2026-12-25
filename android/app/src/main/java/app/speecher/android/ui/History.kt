@@ -107,7 +107,9 @@ internal fun HistoryHome(
         )
     // The entries of the last query stay until the next one's are there.
     val entries by
-        remember(query) { history.observe { entries(query) } }.collectAsStateWithLifecycle(null)
+        remember(query) { history.observe(emptyList()) { entries(query) } }
+            .collectAsStateWithLifecycle(null)
+    val broken by history.broken.collectAsStateWithLifecycle()
     HistoryPage(
         entries,
         search,
@@ -123,11 +125,15 @@ internal fun HistoryHome(
         onClear = { clearing = true },
         clearFailed,
         snackbarHost,
+        broken = broken,
     )
     if (filtering) {
-        val apps by remember { history.observe { apps() } }.collectAsStateWithLifecycle(emptyList())
+        val apps by remember {
+            history.observe(emptyList()) { apps() }
+        }
+            .collectAsStateWithLifecycle(emptyList())
         val profiles by remember {
-            history.observe { profiles() }
+            history.observe(emptyList()) { profiles() }
         }
             .collectAsStateWithLifecycle(emptyList())
         FilterSheet(filters, apps, profiles, settings, { filtering = false }) { filters = it }
@@ -153,6 +159,8 @@ internal fun HistoryPage(
     onClear: () -> Unit,
     clearFailed: Boolean = false,
     snackbarHost: @Composable () -> Unit = {},
+    /** The database can't be read. */
+    broken: Boolean = false,
     today: LocalDate = LocalDate.now(),
 ) {
     val narrowed = search.isNotBlank() || filters != HistoryFilters()
@@ -196,7 +204,14 @@ internal fun HistoryPage(
             }
             if (entries.isEmpty()) {
                 item("empty") {
-                    if (narrowed)
+                    if (broken)
+                        EmptyState(
+                            R.drawable.ic_error,
+                            "Speecher can't open History",
+                            "Your phone may be out of storage. Free some up, then open Speecher " +
+                                "again.",
+                        )
+                    else if (narrowed)
                         Note(
                             if (search.isBlank()) "Nothing matches these filters"
                             else "Nothing matches “${search.trim()}”",
@@ -513,6 +528,7 @@ private fun HistoryPreview(
     trying: Set<Long> = emptySet(),
     clearFailed: Boolean = false,
     snackbarHost: @Composable () -> Unit = {},
+    broken: Boolean = false,
 ) = SpeecherTheme {
     HistoryPage(
         entries,
@@ -529,7 +545,8 @@ private fun HistoryPreview(
         {},
         clearFailed,
         snackbarHost,
-        today = previewToday,
+        broken,
+        previewToday,
     )
 }
 
@@ -568,6 +585,10 @@ internal fun HistorySearchPreview() =
 @PreviewLightDark
 @Composable
 internal fun HistoryNoMatchPreview() = HistoryPreview(emptyList(), search = "403 retry")
+
+@PreviewLightDark
+@Composable
+internal fun HistoryBrokenPreview() = HistoryPreview(emptyList(), broken = true)
 
 @PreviewLightDark @Composable internal fun HistoryEmptyPreview() = HistoryPreview(emptyList())
 

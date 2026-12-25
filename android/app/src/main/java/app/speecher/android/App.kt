@@ -16,9 +16,15 @@ val sharedHttp = OkHttpClient.Builder().addInterceptor(BrotliInterceptor).build(
 val sharedExecutor = Executors.newCachedThreadPool()
 
 /** Holds what the process has one of, which goes on while screens and services come and go. */
-class SpeecherApplication : Application() {
+open class SpeecherApplication : Application() {
     val history by lazy { HistoryStore(this) }
     val transcribeSaved by lazy { TranscribeSaved(this, history) }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Retention starts with the process, which may be here for the dictation button alone.
+        history
+    }
 }
 
 /** The process's [SpeecherApplication]. */

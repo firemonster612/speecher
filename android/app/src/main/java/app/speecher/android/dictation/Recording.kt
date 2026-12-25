@@ -25,6 +25,9 @@ sealed interface RecordingEvent {
 
     /** Nobody wants it, and its file is gone. */
     data object Dropped : RecordingEvent
+
+    /** The panel is done with the dictation, so what it saved is History's now. */
+    data object LetGo : RecordingEvent
 }
 
 /**
@@ -121,6 +124,9 @@ class Recording(
         if (started) onEvent(RecordingEvent.Dropped)
         started = false
     }
+
+    /** The panel does nothing more with it. */
+    @Synchronized fun letGo() = onEvent(RecordingEvent.LetGo)
 }
 
 /** The audio of a recording's WAV [file], without its header. */
