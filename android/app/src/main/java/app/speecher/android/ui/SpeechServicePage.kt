@@ -97,9 +97,10 @@ fun SpeechServicePage(
                 }
             }
             if (service.models.isNotEmpty()) {
-                val listed = check?.models.orEmpty().filter { it !in service.models }
+                // What the service itself lists, once a test asked it, as on the desktop.
+                val listed = check?.models.orEmpty().associateWith { service.models[it] ?: it }
                 ModelField(
-                    service.models + listed.associateWith { it },
+                    listed.ifEmpty { service.models },
                     choice.model.ifEmpty { service.defaultModel },
                     service.defaultModel,
                 ) {

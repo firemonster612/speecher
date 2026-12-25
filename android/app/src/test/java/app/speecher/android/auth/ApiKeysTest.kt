@@ -31,7 +31,8 @@ class ApiKeysTest {
         assertEquals(setOf("api-key-SpeechEndpoint", "api-key-groq"), stored.keys)
         assertFalse(stored.values.any { "gsk_one" in it.toString() })
 
-        TokenStore(app, secret).saveApiKey(groq, "")
+        // A key of only spaces is no key, as on the desktop.
+        TokenStore(app, secret).saveApiKey(groq, " ")
         assertEquals(listOf("own-server", "", ""), keys())
     }
 }

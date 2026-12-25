@@ -95,11 +95,14 @@ class TokenStore(context: Context, secretKey: Lazy<SecretKey> = lazy(::keystoreK
         }
 
     /**
-     * Saves [key] in [slot] encrypted, or clears the slot when it is empty. Throws when it can't.
+     * Saves [key], trimmed, in [slot] encrypted, or clears the slot when it is blank. Throws when
+     * it can't.
      */
     fun saveApiKey(slot: ApiKey, key: String) {
+        val trimmed = key.trim()
         preferences.edit(commit = true) {
-            if (key.isEmpty()) remove(slot.preference) else putString(slot.preference, encrypt(key))
+            if (trimmed.isEmpty()) remove(slot.preference)
+            else putString(slot.preference, encrypt(trimmed))
         }
     }
 
