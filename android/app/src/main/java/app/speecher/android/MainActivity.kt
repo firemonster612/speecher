@@ -163,7 +163,8 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(computerImport.state != null) {
                     if (computerImport.state != null) open(Page.ComputerImport)
                 }
-                // A dictation into Home's practice field leaves the app resumed.
+                // At the start, and after each dictation, into another app or Home's practice
+                // field.
                 LaunchedEffect(insightsRecorded) { reloadInsights() }
                 AppFrame(pages, ::showTab, ::back) { PageContent(it) }
             }
@@ -173,8 +174,6 @@ class MainActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 // The chip's save offer writes settings too, so never edit a stale copy.
                 settings = settingsStore.load()
-                // Dictations inserted while the app was away are in the file by now.
-                reloadInsights()
                 while (true) {
                     refresh()
                     delay(1_000)

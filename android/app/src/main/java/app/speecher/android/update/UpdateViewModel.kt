@@ -18,6 +18,7 @@ import app.speecher.android.sharedHttp
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -50,6 +51,8 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
     /** The open What's New page's notes, null while they load. */
     var whatsNewNotes by mutableStateOf<Result<List<AndroidRelease>>?>(null)
         private set
+
+    private var notesLoad: Job? = null
 
     // What the open What's New page covers changes since.
     private var notesSince: String? = null
@@ -137,6 +140,7 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
     fun openWhatsNew() {
         notesSince = whatsNewPending
         dismissWhatsNew()
+        notesLoad?.cancel()
         whatsNewNotes = null
     }
 
@@ -145,9 +149,11 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
         preferences.edit { remove(WHATS_NEW_SINCE) }
     }
 
+    /** Loads the notes, unless they are on their way already. */
     fun loadWhatsNew() {
+        if (notesLoad?.isActive == true) return
         whatsNewNotes = null
-        viewModelScope.launch {
+        notesLoad = viewModelScope.launch {
             whatsNewNotes =
                 withContext(Dispatchers.IO) {
                     runCatching {

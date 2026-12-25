@@ -39,4 +39,14 @@ class SignInStepsTest {
         compose.onNodeWithText("1 of 4 done").assertExists()
         compose.onNodeWithText("Sign in to Claude").assertExists()
     }
+
+    @Test
+    fun `adding a second account moves setup on to the next step`() {
+        var status by mutableStateOf(SetupStatus(setOf(Provider.Claude), false, false, false))
+        compose.setContent { Onboarding(status, {}, {}, {}, {}, {}, {}) }
+        compose.onNodeWithText("Add account").performScrollTo().performClick()
+        compose.onNodeWithText("Add ChatGPT for a choice of provider").assertExists()
+        status = status.copy(signedIn = setOf(Provider.Claude, Provider.ChatGpt))
+        compose.onNodeWithText("Allow").assertExists()
+    }
 }

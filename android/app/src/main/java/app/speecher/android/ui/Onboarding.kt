@@ -119,8 +119,8 @@ fun Onboarding(
     onPasteCode: (String) -> Unit = {},
 ) {
     val finished = status.finished
-    // Forgotten when a step finishes, so the page moves on to the next one.
-    var chosen by rememberSaveable(finished) { mutableStateOf<SetupStep?>(null) }
+    // Forgotten when a step finishes or an account joins, so the page moves on to the next one.
+    var chosen by rememberSaveable(finished, status.signedIn) { mutableStateOf<SetupStep?>(null) }
     // A waiting sign-in stays open even when another account already finished the step, since the
     // paste fallback is there.
     val open =
