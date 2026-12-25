@@ -1,13 +1,31 @@
 #pragma once
 
 #include <QByteArray>
+#include <QDirIterator>
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTest>
 
+#include <functional>
+
 namespace speecher::test {
+
+// The UI's own fonts, which only the app carries. Without them the
+// offscreen platform on Windows has no font at all, and text
+// measures nothing like what the app draws.
+inline bool loadFonts()
+{
+    QDirIterator fonts(QStringLiteral(SPEECHER_SOURCE_DIR "/src/frontend/quick/assets"), {QStringLiteral("*.ttf")}, QDir::Files,
+                       QDirIterator::Subdirectories);
+    bool loaded = fonts.hasNext();
+    while (fonts.hasNext()) {
+        loaded = QFontDatabase::addApplicationFont(fonts.next()) >= 0 && loaded;
+    }
+    return loaded;
+}
 
 // Long enough for a page to load and its entrance animations to finish.
 inline constexpr int kSettleMs = 400;
@@ -48,19 +66,25 @@ inline QQuickWindow *openWindow(const QByteArray &typeName)
     return nullptr;
 }
 
-// The item named name under root, by the visual tree, which also holds
-// what a Repeater made.
-inline QQuickItem *findItem(QQuickItem *root, const QString &name)
+// The first item under root that matches, by the visual tree, which also
+// holds what a Repeater made.
+inline QQuickItem *findWhere(QQuickItem *root, const std::function<bool(QQuickItem *)> &matches)
 {
     for (QQuickItem *child : root->childItems()) {
-        if (child->objectName() == name) {
+        if (matches(child)) {
             return child;
         }
-        if (QQuickItem *found = findItem(child, name)) {
+        if (QQuickItem *found = findWhere(child, matches)) {
             return found;
         }
     }
     return nullptr;
+}
+
+// The one named name.
+inline QQuickItem *findItem(QQuickItem *root, const QString &name)
+{
+    return findWhere(root, [&name](QQuickItem *item) { return item->objectName() == name; });
 }
 
 } // namespace speecher::test

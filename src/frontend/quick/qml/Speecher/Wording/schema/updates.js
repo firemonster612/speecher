@@ -70,5 +70,6 @@ var since = {
     historyAudioDays: "0.3.1",
     historyExcludedApps: "0.3.1",
     pasteAgainShortcut: "0.3.1",
-    popupStyle: "0.3.1"
+    popupStyle: "0.3.1",
+    showStatusPill: "0.3.1"
 };

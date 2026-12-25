@@ -1176,6 +1176,7 @@ private slots:
             s.ui = {.previewWords = 12,
                     .transcriptionPreviewEnabled = false,
                     .refinementPreviewEnabled = false,
+                    .statusPillEnabled = false,
                     .selectionEditReviewEnabled = false,
                     .theme = QStringLiteral("dark"),
                     .colorScheme = QStringLiteral("installed:Breeze"),

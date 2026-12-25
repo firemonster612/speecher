@@ -179,6 +179,8 @@ const std::vector<SettingsCodecs::Field> &SettingsCodecs::fields()
                   SettingsKeys::UiTranscriptionPreviewEnabled, true),
         boolField("ui.refinementPreviewEnabled", member(&A::ui, &UiSettings::refinementPreviewEnabled),
                   SettingsKeys::UiRefinementPreviewEnabled, true),
+        boolField("ui.statusPillEnabled", member(&A::ui, &UiSettings::statusPillEnabled),
+                  SettingsKeys::UiStatusPillEnabled, true),
         boolField("ui.selectionEditReviewEnabled", member(&A::ui, &UiSettings::selectionEditReviewEnabled),
                   SettingsKeys::UiSelectionEditReviewEnabled, true),
         intField("ui.previewWords", member(&A::ui, &UiSettings::previewWords), SettingsKeys::UiPreviewWords, 7, 1, 40),
