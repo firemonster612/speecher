@@ -168,6 +168,9 @@ private slots:
         // The ChatGPT sign-in's check runs the test helper, never this
         // computer's Codex CLI.
         qputenv("SPEECHER_TEST_CODEX_EXECUTABLE", SPEECHER_TEST_PLAN_HELPER);
+        // It renews an expired account too, which fails at once here rather
+        // than ask OpenAI.
+        qputenv("SPEECHER_CLIPROXY_CODEX_TOKEN_URL", "none:");
         // No keyring reaches these tests (SecretStore): a write fails as a
         // missing one would, the settings file holds what may fall back
         // there, and reads fail at once, so none is left waiting on this
@@ -180,6 +183,7 @@ private slots:
     {
         qunsetenv("SPEECHER_TEST_CODEX_AUTH_PATH");
         qunsetenv("SPEECHER_TEST_CODEX_EXECUTABLE");
+        qunsetenv("SPEECHER_CLIPROXY_CODEX_TOKEN_URL");
         if (!m_openAiKey.isEmpty()) {
             qputenv("OPENAI_API_KEY", m_openAiKey);
         }
@@ -693,7 +697,6 @@ private slots:
         server.route("POST /token", httpResponse("200 OK", "application/json",
                                                  R"({"access_token": "rotated", "expires_in": 3600})"));
         qputenv("SPEECHER_CLIPROXY_CODEX_TOKEN_URL", (server.origin() + QStringLiteral("/token")).toUtf8());
-        const auto restore = qScopeGuard([] { qunsetenv("SPEECHER_CLIPROXY_CODEX_TOKEN_URL"); });
         QTemporaryDir dir;
         const QString fileName = useExpiredCodexAccount(dir.path());
         QVERIFY(!fileName.isEmpty());

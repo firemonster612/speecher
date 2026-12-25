@@ -18,7 +18,9 @@ namespace speecher {
 //   provider memory (observed as heap corruption in the macOS bridge before
 //   it joined its probe threads). The join is unbounded on purpose, matching
 //   the mac bridge: quitting with a probe in flight can wait as long as the
-//   job's own network timeout.
+//   job's own network timeout. The application can't be the owner: when its
+//   destroyed() fires, Qt no longer delivers events on any thread, so a job
+//   waiting for a reply or a timeout never ends, and neither does the quit.
 // - The QPointer covers the queued completion: `done` usually captures a
 //   provider too, and a context that outlives the owner would otherwise run
 //   it on a freed one.
