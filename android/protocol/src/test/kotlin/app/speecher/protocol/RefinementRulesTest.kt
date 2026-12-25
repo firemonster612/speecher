@@ -37,8 +37,9 @@ class RefinementRulesTest {
     @Test
     fun `a switch equal to the default is dropped, and only built-in switches count and reset`() {
         val rules = listOf(RefinementRule("custom_rule_1", "Mine", everyProfile = true))
+        // It follows the default level, Light here, so only the level passed in says what is on.
         val profile =
-            WritingProfileSettings(CleanupStrength.LightCleanup)
+            WritingProfileSettings()
                 .withRule(
                     "fillers",
                     true,
