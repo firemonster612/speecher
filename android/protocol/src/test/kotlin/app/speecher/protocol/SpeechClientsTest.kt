@@ -86,6 +86,188 @@ class SpeechClientsTest {
         client.cancel()
     }
 
+    /** A live Codex stream, the events it reports and what it sent. */
+    private class Codex(unansweredMillis: Long = 5_000) {
+        val transport = FakeTransport()
+        val events = LinkedBlockingQueue<SpeechEvent>()
+        val client =
+            CodexDictationClient(
+                transport,
+                "token",
+                "en",
+                events::add,
+                unansweredMillis = unansweredMillis,
+            )
+
+        init {
+            receive("session.started")
+            assertEquals(SpeechEvent.Connected, events.poll())
+        }
+
+        fun receive(type: String, utterance: String = "", text: String = "") =
+            transport.server.onText(
+                """{"type":"$type","utterance_id":"$utterance","text":"$text"}""",
+            )
+    }
+
+    @Test
+    fun `Codex finals come in spoken order, and only the oldest utterance shows`() {
+        val codex = Codex()
+        codex.receive("speech.started", "1")
+        codex.receive("speech.started", "2")
+        codex.receive("transcript.segment", "2", "and")
+        codex.receive("transcript.final", "2", "and more")
+        codex.receive("transcript.segment", "1", "hello")
+        codex.receive("transcript.final", "1", "hello there")
+
+        assertEquals(
+            listOf(
+                SpeechEvent.Partial("hello"),
+                SpeechEvent.Final("hello there"),
+                SpeechEvent.Final("and more"),
+            ),
+            codex.events.toList(),
+        )
+        codex.client.cancel()
+    }
+
+    @Test
+    fun `a Codex utterance that is never answered holds the next ones back only so long`() {
+        val codex = Codex(unansweredMillis = 100)
+        codex.receive("speech.started", "sound")
+        codex.receive("speech.started", "1")
+        codex.receive("speech.started", "2")
+        codex.receive("transcript.final", "2", "and more")
+        codex.receive("transcript.final", "1", "hello there")
+
+        assertEquals(null, codex.events.poll())
+        assertEquals(SpeechEvent.Final("hello there"), codex.events.poll(2, TimeUnit.SECONDS))
+        assertEquals(SpeechEvent.Final("and more"), codex.events.poll(2, TimeUnit.SECONDS))
+        // Its text still counts if it comes after all.
+        codex.receive("transcript.final", "sound", "hm")
+        assertEquals(SpeechEvent.Final("hm"), codex.events.poll())
+        codex.client.cancel()
+    }
+
+    @Test
+    fun `a Codex stream that ends gives out the words it held, in spoken order`() {
+        val ends =
+            listOf<Pair<(Codex) -> Unit, SpeechEvent>>(
+                { codex: Codex ->
+                    codex.transport.server.onClosed(1000, "")
+                } to SpeechEvent.Completed,
+                { codex: Codex ->
+                    codex.transport.server.onClosed(1006, "")
+                } to
+                    SpeechEvent.Failed(
+                        ProviderFailureKind.Network,
+                        "closed 1006",
+                        retryable = true,
+                    ),
+            )
+        for ((end, event) in ends) {
+            val codex = Codex()
+            codex.receive("speech.started", "1")
+            codex.receive("speech.started", "2")
+            codex.receive("transcript.segment", "1", "hello")
+            codex.receive("transcript.final", "2", "and more")
+            end(codex)
+
+            assertEquals(
+                listOf(
+                    SpeechEvent.Partial("hello"),
+                    SpeechEvent.Final("hello"),
+                    SpeechEvent.Final("and more"),
+                    event,
+                ),
+                codex.events.toList(),
+            )
+            codex.client.cancel()
+        }
+    }
+
+    @Test
+    fun `Codex hears a long dictation in utterances cut at a pause, at latest at 40 s`() {
+        val codex = Codex()
+        val voice = ByteArray(3_200) { if (it % 2 == 0) 0 else 16 }
+        val quiet = ByteArray(3_200)
+        // A pause at 10 s is too early to cut at, and 200 ms at 21 s too short a one.
+        repeat(100) { codex.client.sendAudio(voice) }
+        repeat(5) { codex.client.sendAudio(quiet) }
+        repeat(105) { codex.client.sendAudio(voice) }
+        repeat(2) { codex.client.sendAudio(quiet) }
+        repeat(10) { codex.client.sendAudio(voice) }
+        repeat(5) { codex.client.sendAudio(quiet) }
+        repeat(450) { codex.client.sendAudio(voice) }
+
+        assertEquals(
+            // The third 100 ms of the pause at 22.2 s, then 40 s later.
+            listOf(225, 626),
+            codex.transport.sent.indices.filter {
+                codex.transport.sent[it] == "{\"type\":\"audio.flush\",\"reason\":\"client\"}"
+            },
+        )
+        codex.client.cancel()
+    }
+
+    /**
+     * A Claude stream that opened after [heldBytes] of audio were spoken and the person stopped, so
+     * all of it went out at once.
+     */
+    private class StoppedClaude(heldBytes: Int) {
+        val transport = FakeTransport()
+        val events = LinkedBlockingQueue<SpeechEvent>()
+        val client = ClaudeVoiceClient(transport, "token", emptyList(), "en", events::add)
+
+        init {
+            client.sendAudio(ByteArray(heldBytes))
+            client.stop()
+            transport.server.onOpen()
+        }
+
+        fun receive(type: String, text: String) =
+            transport.server.onText("""{"type":"$type","data":"$text"}""")
+    }
+
+    @Test
+    fun `Claude still behind at the stop ends once it closes or goes quiet after a sentence`() {
+        for (closes in listOf(true, false)) {
+            val claude = StoppedClaude(heldBytes = 320_000)
+            claude.receive("TranscriptEndpoint", "first")
+            claude.receive("TranscriptInterim", "sec")
+            // Longer than the quiet that ends the stream, which words put off.
+            if (!closes) Thread.sleep(1_700)
+            claude.receive("TranscriptEndpoint", "second")
+            assertEquals(
+                listOf(
+                    SpeechEvent.Final("first"),
+                    SpeechEvent.Partial("sec"),
+                    SpeechEvent.Final("second"),
+                ),
+                List(3) { claude.events.poll() },
+            )
+            assertEquals(null, claude.events.poll())
+            if (closes) claude.transport.server.onClosed(1000, "")
+            assertEquals(
+                SpeechEvent.Completed,
+                claude.events.poll(if (closes) 0 else 3_000, TimeUnit.MILLISECONDS),
+            )
+            claude.client.cancel()
+        }
+    }
+
+    @Test
+    fun `Claude that kept up ends with the first sentence after the stop`() {
+        // 550 ms, a last chunk with the silence before it.
+        val claude = StoppedClaude(heldBytes = 17_600)
+        claude.receive("TranscriptEndpoint", "only")
+        assertEquals(
+            listOf(SpeechEvent.Final("only"), SpeechEvent.Completed),
+            claude.events.toList(),
+        )
+        claude.client.cancel()
+    }
+
     @Test
     fun `stopping a stream the provider already ended sends nothing`() {
         val transport = FakeTransport()

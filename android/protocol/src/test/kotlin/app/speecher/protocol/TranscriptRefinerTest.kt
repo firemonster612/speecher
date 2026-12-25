@@ -131,15 +131,20 @@ class TranscriptRefinerTest {
     }
 
     @Test
-    fun `ChatGPT ultrafast asks for the ultrafast tier only on GPT-6 Astra and Sol, and Sol never at none`() {
-        serving(OK, OK, OK).use { server ->
-            for (model in listOf("gpt-6-astra", "gpt-6.1-sol", "gpt-6-luna")) {
+    fun `ChatGPT ultrafast asks for the ultrafast tier only on GPT-6 Astra and Sol, and neither Sol nor the newer Astra at none`() {
+        serving(OK, OK, OK, OK).use { server ->
+            for (model in listOf("gpt-6-astra", "gpt-6.1-sol", "gpt-6-luna", "gpt-6.3-astra")) {
                 val fast = AtomicBoolean(true)
                 refine(server, OAuthProvider.ChatGpt, model, "none", fast = fast, ultrafast = true)
             }
             assertEquals(
-                listOf("ultrafast" to "none", "ultrafast" to "low", "priority" to "none"),
-                bodies(server, 3).map { body ->
+                listOf(
+                    "ultrafast" to "none",
+                    "ultrafast" to "low",
+                    "priority" to "none",
+                    "priority" to "low",
+                ),
+                bodies(server, 4).map { body ->
                     body["service_tier"]?.jsonPrimitive?.content to
                         body["reasoning"]!!.jsonObject["effort"]?.jsonPrimitive?.content
                 },

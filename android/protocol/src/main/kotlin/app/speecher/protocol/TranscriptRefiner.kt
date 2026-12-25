@@ -162,6 +162,12 @@ private fun anthropicEffort(model: String, effort: String): String =
 fun modelSupportsUltrafast(model: String): Boolean =
     model.trim().lowercase().let { it.startsWith("gpt-6-astra") || it.startsWith("gpt-6.1-sol") }
 
+/** GPT-6.1 Sol and GPT-6.3 Astra take no less than low, as on the desktop. */
+private fun modelRefusesNoEffort(model: String): Boolean =
+    model.trim().lowercase().let {
+        it.startsWith("gpt-6.1-sol") || it == "gpt-6.3-astra" || it.startsWith("gpt-6.3-astra-")
+    }
+
 /** A refinement request the provider answered with a non-2xx [status]. */
 private fun refinementHttpFailure(status: Int) =
     ProviderFailure(failureKindForHttpStatus(status), "Refinement failed with HTTP $status", status)
@@ -387,10 +393,7 @@ private fun chatGptBody(
     serviceTier: String?,
 ) = buildJsonObject {
     put("model", JsonPrimitive(model))
-    // GPT-6.1 Sol refuses "none"; low is the least effort it takes, as on the desktop.
-    val sentEffort =
-        if (effort == "none" && model.trim().lowercase().startsWith("gpt-6.1-sol")) "low"
-        else effort
+    val sentEffort = if (effort == "none" && modelRefusesNoEffort(model)) "low" else effort
     put("reasoning", buildJsonObject { put("effort", JsonPrimitive(sentEffort)) })
     put("instructions", JsonPrimitive(refinementSystemPrompt(context)))
     put("stream", JsonPrimitive(true))
