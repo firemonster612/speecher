@@ -246,8 +246,8 @@ class MainActivity : ComponentActivity() {
                 )
             Page.Insights -> InsightsPage(insights, settings, { open(Page.Privacy) }, close)
             Page.WhatsNew -> {
-                val unread = updates.whatsNewNotes == null
-                LaunchedEffect(unread) { if (unread) updates.loadWhatsNew() }
+                // For a page restored without them; opening it loads them already.
+                LaunchedEffect(Unit) { if (updates.whatsNewNotes == null) updates.loadWhatsNew() }
                 WhatsNewPage(
                     updates.whatsNewNotes,
                     updates::loadWhatsNew,
@@ -458,6 +458,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openWhatsNew() {
+        // A second tap, while the page slides in, changes nothing.
+        if (pages.last() == Page.WhatsNew) return
         open(Page.WhatsNew)
         updates.openWhatsNew()
     }
