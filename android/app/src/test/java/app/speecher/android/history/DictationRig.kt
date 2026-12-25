@@ -84,7 +84,6 @@ abstract class DictationRig {
         latestTranscript = null
         Thread.setDefaultUncaughtExceptionHandler(crashHandler)
         assertEquals(emptyList<Throwable>(), crashes)
-        assertEquals(emptyList<Throwable>(), crashes)
     }
 
     protected fun keep(keeps: HistoryKeep) =

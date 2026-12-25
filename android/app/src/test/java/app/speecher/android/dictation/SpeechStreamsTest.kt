@@ -362,4 +362,98 @@ class SpeechStreamsTest {
         t.engine.insert()
         assertEquals(listOf("1 2 3" to false), t.inserted.map { it.text to it.wordsMissing })
     }
+
+    @Test
+    fun `Insert after a failed cleanup still says that words are missing`() {
+        val t = dictation(refine = { throw IOException("offline") })
+        t.say(20)
+        drop(SpeechEvent.Failed(ProviderFailureKind.RateLimited))
+        t.say(20)
+        t.engine.insertRefined(CleanupProvider.Claude)
+        assertTrue((t.engine.state as DictationState.Failed).reason is FailureReason.Cleanup)
+        t.engine.insert()
+        assertEquals(listOf("1 2" to true), t.inserted.map { it.text to it.wordsMissing })
+    }
+
+    /** A dictation of a second, whose streams say only what the test has them say. */
+    private fun scripted(secrecy: FieldSecrecy = FieldSecrecy(false).apply { sees(false) }) =
+        TestDictation(secrecy = secrecy, speechClient = { Scripted(it).also(scripts::add) }).apply {
+            engine.start(SpeechProvider.Claude)
+            scripts.last().events(SpeechEvent.Connected)
+            say(10)
+        }
+
+    private class Scripted(val events: (SpeechEvent) -> Unit) : SpeechClient {
+        override var answeredBytes = 0L
+
+        override fun sendAudio(pcm: ByteArray) {}
+
+        override fun stop() {}
+
+        override fun cancel() {}
+    }
+
+    private val scripts = mutableListOf<Scripted>()
+
+    @Test
+    fun `the words of the stream that heard it again go in, though the lost one had more`() {
+        val t = scripted()
+        scripts.last().events(SpeechEvent.Partial("send it to the the store"))
+        t.engine.insert()
+        scripts.last().events(dropped)
+        // As Claude says it, less the silence that ended the sentence.
+        scripts.last().answeredBytes = 22_400
+        scripts.last().events(SpeechEvent.Final("send it to the store"))
+        scripts.last().events(SpeechEvent.Completed)
+        assertEquals(
+            listOf("send it to the store" to false),
+            t.inserted.map { it.text to it.wordsMissing },
+        )
+    }
+
+    @Test
+    fun `a pause whose stream had to be opened again doesn't stay reconnecting`() {
+        val t = scripted()
+        t.engine.pause()
+        scripts.last().events(dropped)
+        assertTrue((t.engine.state as DictationState.Listening).reconnecting)
+        // Told to end before it was live, it never says it connected.
+        scripts.last().events(SpeechEvent.Completed)
+        assertEquals(DictationState.Listening(paused = true), t.engine.state)
+    }
+
+    @Test
+    fun `a service that can't be reached is given up on, however long each try hangs`() {
+        val t = scripted()
+        scripts.last().events(dropped)
+        repeat(2) {
+            assertTrue((t.engine.state as DictationState.Listening).reconnecting)
+            t.say(110)
+            scripts
+                .last()
+                .events(
+                    SpeechEvent.Failed(ProviderFailureKind.Timeout, "no connect", retryable = true),
+                )
+        }
+        val state = t.engine.state as DictationState.Listening
+        assertEquals(ListeningNotice.OnlyRecording, state.notice)
+    }
+
+    @Test
+    fun `words put back for a stream that heard none stay on the panel where nothing is saved`() {
+        val t = scripted(FieldSecrecy(true))
+        scripts.last().events(SpeechEvent.Partial("correct horse"))
+        t.engine.insert()
+        scripts.last().events(dropped)
+        // Its Insert says what it costs while the audio is heard again.
+        val listening = t.engine.state as DictationState.Listening
+        assertEquals(
+            true to ListeningNotice.RestUnsaved,
+            listening.run { offersInsert to notice },
+        )
+        scripts.last().events(SpeechEvent.Completed)
+        assertEquals(emptyList<String>(), t.commits)
+        val failed = t.engine.state as DictationState.Failed
+        assertEquals("correct horse" to true, failed.run { transcript to unsaved })
+    }
 }

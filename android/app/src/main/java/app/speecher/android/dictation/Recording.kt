@@ -52,9 +52,13 @@ class Recording(
     val bytes: Long
         @Synchronized get() = sound.bytes
 
+    /** All of it is in the file, once the microphone is off. */
+    val isOnDisk: Boolean
+        @Synchronized get() = sound.writtenBytes == sound.bytes
+
     /** History has all of it, so nothing is lost with this copy. */
     val isSafe: Boolean
-        @Synchronized get() = saved && sound.writtenBytes == sound.bytes
+        @Synchronized get() = saved && isOnDisk
 
     @Synchronized
     fun hear(pcm: ByteArray) {
@@ -105,7 +109,7 @@ class Recording(
         saved = true
         val missing =
             when {
-                sound.writtenBytes == sound.bytes -> null
+                isOnDisk -> null
                 secrecy.secret -> "What you said into a password field isn't saved."
                 else -> "Only part of it could be written to disk."
             }

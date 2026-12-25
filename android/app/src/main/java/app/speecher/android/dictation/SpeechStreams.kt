@@ -68,7 +68,10 @@ internal class SpeechStreams(
     /** A stream opening or open. It hears the recording from [from], and ends at [until]. */
     private class Stream(val from: Long, var until: Long?) {
         var client: SpeechClient? = null
-        var openedAt = 0L
+        /** When it connected, if it has. */
+        var liveAt: Long? = null
+        /** It finished some words. */
+        var hadWords = false
         /** How far into the recording it has been sent. */
         var sent = from
         /** Audio heard before is on its way to it, a chunk at a time. */
@@ -91,9 +94,11 @@ internal class SpeechStreams(
     private var partial = ""
     /**
      * The most words there have been, with those of streams that ended early, until all the audio
-     * they had, up to [takenBackTo], is answered.
+     * they had, up to [takenBackTo], is answered. Those for the audio before [takenBackFrom] are
+     * the ones [kept] had then.
      */
     private var takenBack = ""
+    private var takenBackFrom = 0L
     private var takenBackTo = 0L
     private var wordsMissing = false
 
@@ -137,7 +142,6 @@ internal class SpeechStreams(
         run(next) {
             if (backoffMillis > 0) wait(backoffMillis)
             if (synchronized(lock) { next !== stream }) return@run
-            next.openedAt = clock()
             val opened = connect { event -> onSpeech(next, event) }
             synchronized(lock) {
                 if (next === stream) {
@@ -247,6 +251,7 @@ internal class SpeechStreams(
         when (event) {
             SpeechEvent.Connected -> {
                 streamed = true
+                from.liveAt = clock()
                 reconnecting = false
                 onChange()
             }
@@ -257,6 +262,7 @@ internal class SpeechStreams(
             is SpeechEvent.Final -> {
                 finals = join(finals, event.text)
                 partial = ""
+                if (event.text.isNotEmpty()) from.hadWords = true
                 val upTo = minOf(from.from + (from.client?.answeredBytes ?: 0), from.sent)
                 if (upTo > answered) keep(upTo)
                 onChange()
@@ -264,9 +270,11 @@ internal class SpeechStreams(
             SpeechEvent.Completed ->
                 when {
                     from.finishing -> {
-                        // Nobody will do better than the words a stream before had.
-                        if (join(finals, partial).isEmpty() && takenBack.length > kept.length) {
-                            kept = takenBack
+                        val hadWords = from.hadWords || partial.isNotEmpty()
+                        if (!hadWords && takenBack.length > kept.length) {
+                            // Nobody will do better than the words a stream before had, unless one
+                            // since has heard part of that audio.
+                            if (answered == takenBackFrom) kept = takenBack
                             wordsMissing = true
                         }
                         takenBackTo = 0
@@ -301,7 +309,7 @@ internal class SpeechStreams(
     }
 
     private val Stream.lasted: Boolean
-        get() = clock() - openedAt >= HEALTHY_NANOS
+        get() = liveAt?.let { clock() - it >= HEALTHY_NANOS } == true
 
     /** The words so far are all there are for the audio before [upTo]. */
     private fun keep(upTo: Long) {
@@ -315,7 +323,10 @@ internal class SpeechStreams(
     /** [ended] is over before its audio is: the next stream hears what it didn't answer. */
     private fun letGo(ended: Stream) {
         if (ended.sent > answered) {
-            takenBack = transcript
+            if (!showsTakenBack) {
+                takenBack = transcript
+                takenBackFrom = answered
+            }
             takenBackTo = maxOf(takenBackTo, ended.sent)
             finals = ""
             partial = ""
@@ -377,6 +388,7 @@ internal class SpeechStreams(
 
     /** No stream is open: the next one hears what is left, if there is or may be any. */
     private fun carryOn() {
+        reconnecting = false
         if (mic == Mic.Stopped && answered == recording.bytes)
             return onEnd(StreamsEnd.Complete(wordsMissing))
         onChange()

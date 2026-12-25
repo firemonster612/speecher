@@ -131,7 +131,10 @@ fun DictationPanel(
     val display = LocalWindowInfo.current.containerDpSize
     val height = panelHeight(size, display.height)
     val status =
-        state.wait
+        state.wait?.let { wait ->
+            val notice = (state as? DictationState.Listening)?.notice
+            listOfNotNull(wait, notice?.text).joinToString(" ")
+        }
             ?: when {
                 state is DictationState.Failed -> state.title
                 state is DictationState.Listening && state.paused -> "Paused"
@@ -226,16 +229,7 @@ fun DictationPanel(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        state.notice?.let {
-                            Text(
-                                it.text,
-                                // Clear of the buttons on each side.
-                                Modifier.padding(horizontal = 48.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
+                        state.notice?.let { NoticeText(it) }
                     }
                 } else {
                     // The microphone is off: the bars say the panel is busy, and the label what
@@ -249,6 +243,7 @@ fun DictationPanel(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        (state as? DictationState.Listening)?.notice?.let { NoticeText(it) }
                     }
                 }
                 IconButton(onToggleSize, Modifier.align(Alignment.CenterEnd)) {
@@ -406,6 +401,17 @@ private fun Transcript(state: DictationState, modifier: Modifier, placeholder: S
         }
     }
 }
+
+@Composable
+private fun NoticeText(notice: ListeningNotice) =
+    Text(
+        notice.text,
+        // Clear of the buttons on each side.
+        Modifier.padding(horizontal = 48.dp),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
 
 @Composable
 private fun RowScope.PanelButtons(
@@ -746,8 +752,15 @@ internal fun PanelStoppingPreview() =
 
 @PreviewLightDark
 @Composable
-internal fun PanelHearsAgainPreview() =
-    PanelPreview(DictationState.Listening(SAMPLE_TEXT, "", 0f, stopping = true, hearsAgain = true))
+internal fun PanelHearsAgainPreview(notice: ListeningNotice? = null) =
+    PanelPreview(
+        DictationState.Listening(
+            SAMPLE_TEXT,
+            stopping = true,
+            hearsAgain = true,
+            notice = notice,
+        ),
+    )
 
 @PreviewLightDark
 @Composable

@@ -119,6 +119,7 @@ private val states: Map<String, @Composable () -> Unit> =
         "panel-failed-saved" to bottom { PanelFailedSavedPreview() },
         "panel-stopping" to bottom { PanelStoppingPreview() },
         "panel-hears-again" to bottom { PanelHearsAgainPreview() },
+        "panel-rest-unsaved" to bottom { PanelHearsAgainPreview(ListeningNotice.RestUnsaved) },
         "panel-transcribing-again" to bottom { PanelTranscribingAgainPreview() },
         "panel-refining" to bottom { PanelRefiningPreview() },
         "panel-refining-refined-only" to bottom { PanelRefiningRefinedOnlyPreview() },

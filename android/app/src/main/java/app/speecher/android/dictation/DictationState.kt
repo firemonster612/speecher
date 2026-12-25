@@ -21,7 +21,7 @@ sealed interface DictationState {
      * [hearsAgain] is set then while the service hears audio again, which can take a while, so
      * Insert is there for the words so far. [textAfterStop] is set when the speech service only
      * transcribes once the recording stops, so Insert is there before any words are. [notice] is
-     * something to know while the person talks.
+     * something to know meanwhile.
      */
     data class Listening(
         val committed: String = "",
@@ -72,7 +72,7 @@ sealed interface DictationState {
     ) : DictationState
 }
 
-/** What the panel says while the person talks, in the desktop's words. */
+/** What the panel says besides, in the desktop's words where it has them. */
 enum class ListeningNotice(val text: String) {
     /** Only silence comes in, as from a muted microphone. */
     NotHearing("Not hearing you. Check that your microphone isn't muted."),
@@ -81,6 +81,8 @@ enum class ListeningNotice(val text: String) {
     OnlyHeard(
         "No service can transcribe now. Keep talking: Insert sends all of it. It isn't saved.",
     ),
+    /** Insert is there for the words so far, and nothing has the others but the panel. */
+    RestUnsaved("Insert now and you lose the rest. It isn't saved."),
     MicrophoneCutOut("The microphone cut out. Still recording."),
 }
 

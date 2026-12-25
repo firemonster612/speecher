@@ -64,15 +64,8 @@ private sealed interface Phase {
      */
     data class Transcribing(val request: Cancellation, val transcript: String) : Phase
 
-    /**
-     * [transcript] is what was heard before the failure, which Insert and Retry carry on from:
-     * every word, when [complete].
-     */
-    data class Failed(
-        val retry: Retry,
-        val transcript: String,
-        val complete: Boolean = false,
-    ) : Phase
+    /** [transcript] is what was heard before the failure, which Insert and Retry carry on from. */
+    data class Failed(val retry: Retry, val transcript: String) : Phase
 }
 
 /** What Retry repeats after a failure. */
@@ -180,8 +173,8 @@ class DictationEngine(
     private var heardSpeech = false
     /** The Insert tapped, once one was; it holds through a failure and its retry. */
     private var tapped: Insert? = null
-    /** The words are not all of what was said, as the recording has it. */
-    private var wordsMissing = false
+    /** The words may not be all of what was said, until a service has answered all of it. */
+    private var wordsMissing = true
     /** How long the microphone has sent nothing that counts as sound. */
     private var silentMillis = 0L
     private var microphoneCutOut = false
@@ -205,7 +198,7 @@ class DictationEngine(
         prepared = null
         selected = null
         tapped = null
-        wordsMissing = false
+        wordsMissing = true
         microphoneCutOut = false
         val recording = record()
         this.recording = recording
@@ -327,7 +320,6 @@ class DictationEngine(
                 if (selected != null) return false
                 bindField()
                 val retry = now.retry
-                wordsMissing = retry == Retry.Transcribe && !now.complete
                 if (retry is Retry.Commit) commitTranscript(retry.text, now.transcript)
                 else commitHeard(now.transcript)
             }
@@ -345,7 +337,6 @@ class DictationEngine(
         if (selected != null || heard.isBlank()) return
         bindField()
         cancelSession()
-        wordsMissing = true
         commitHeard(heard)
     }
 
@@ -546,12 +537,7 @@ class DictationEngine(
                         wordsMissing = false
                         insertBest(text)
                     }
-                    .onFailure { error ->
-                        val reason =
-                            (error as? CannotListen)?.reason
-                                ?: FailureReason.Speech(sourceProvider, failureKind(error))
-                        couldNotHear(reason, error.message.orEmpty(), heard)
-                    }
+                    .onFailure { error -> couldNotHear(error, heard) }
             }
         }
     }
@@ -559,19 +545,14 @@ class DictationEngine(
     /** The streams are done with the words, for the Insert [tapped] or a microphone that went. */
     private fun streamsEnded(end: StreamsEnd) {
         val heard = streams?.transcript.orEmpty()
+        wordsMissing = end != StreamsEnd.Complete(wordsMissing = false)
         when {
-            tapped == null ->
-                fail(
-                    session,
-                    FailureReason.MicrophoneUnavailable,
-                    "Microphone unavailable",
-                    heard,
-                    complete = end == StreamsEnd.Complete(wordsMissing = false),
-                )
-            end is StreamsEnd.Complete -> {
-                wordsMissing = end.wordsMissing
-                insertBest(heard)
+            tapped == null -> {
+                val gone = FailureReason.MicrophoneUnavailable
+                fail(session, gone, "Microphone unavailable", heard)
             }
+            !wordsMissing -> insertBest(heard)
+            end is StreamsEnd.Complete -> couldNotHear(noWords(), heard)
             end is StreamsEnd.Failed -> couldNotHear(end.reason, end.detail, heard)
             else -> transcribeRecording(heard)
         }
@@ -587,8 +568,14 @@ class DictationEngine(
         recording?.save(reason.problem, reason.tooLongFor)
         val lost = recording?.run { bytes > 0 && !isSafe } == true
         if (heard.isBlank() || selected != null || lost) return fail(session, reason, detail, heard)
-        wordsMissing = true
         insertBest(heard)
+    }
+
+    private fun couldNotHear(error: Throwable, heard: String) {
+        val reason =
+            (error as? CannotListen)?.reason
+                ?: FailureReason.Speech(sourceProvider, failureKind(error))
+        couldNotHear(reason, error.message.orEmpty(), heard)
     }
 
     /**
@@ -642,7 +629,6 @@ class DictationEngine(
         reason: FailureReason,
         detail: String,
         raw: String? = null,
-        complete: Boolean = false,
     ) {
         val now = phase
         if (current != session || now == Phase.Idle || now is Phase.Failed) return
@@ -655,7 +641,6 @@ class DictationEngine(
             raw ?: streams?.transcript.orEmpty(),
             cleanup?.let(Retry::Refine)
                 ?: if ((recording?.bytes ?: 0) > 0) Retry.Transcribe else Retry.Restart,
-            complete,
         )
     }
 
@@ -668,11 +653,10 @@ class DictationEngine(
         detail: String,
         raw: String,
         retry: Retry,
-        complete: Boolean = false,
     ) {
         cancelSession()
         resumeMedia()
-        val failed = Phase.Failed(retry, raw, complete)
+        val failed = Phase.Failed(retry, raw)
         phase = failed
         val recording = recording?.takeIf { it.bytes > 0 }
         val shown =
@@ -761,6 +745,7 @@ class DictationEngine(
                 now.transcript,
                 stopping = true,
                 hearsAgain = selected == null,
+                notice = restUnsaved(now.transcript),
             )
         val streams = streams ?: return DictationState.Listening()
         return DictationState.Listening(
@@ -774,6 +759,7 @@ class DictationEngine(
             textAfterStop = sourceProvider.transcribesAfterStop || streams.unserved,
             notice =
                 when {
+                    streams.hearsAgain -> restUnsaved(streams.transcript)
                     !micOn -> null
                     silentMillis >= NOT_HEARING_MS -> ListeningNotice.NotHearing
                     streams.unserved ->
@@ -784,6 +770,14 @@ class DictationEngine(
                 },
         )
     }
+
+    /**
+     * What Insert would cost while the service hears audio again, with the words [heard] so far.
+     */
+    private fun restUnsaved(heard: String) =
+        ListeningNotice.RestUnsaved.takeIf {
+            selected == null && heard.isNotBlank() && recording?.isOnDisk == false
+        }
 
     private fun publish(next: DictationState) {
         state = next

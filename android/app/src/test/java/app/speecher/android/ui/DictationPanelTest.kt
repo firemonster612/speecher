@@ -87,7 +87,8 @@ class DictationPanelTest {
         var state by mutableStateOf(DictationState.Listening("hello there", stopping = true))
         show { state }
         compose.onNodeWithText("Insert").assertIsNotEnabled()
-        state = state.copy(hearsAgain = true)
+        state = state.copy(hearsAgain = true, notice = ListeningNotice.RestUnsaved)
+        compose.onNodeWithText("Insert now and you lose the rest. It isn't saved.").assertExists()
         compose.onNodeWithText("Insert").performClick()
         assertEquals(1, inserts)
     }
