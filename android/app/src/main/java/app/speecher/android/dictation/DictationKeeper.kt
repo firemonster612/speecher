@@ -1,5 +1,6 @@
 package app.speecher.android.dictation
 
+import app.speecher.android.history.History
 import app.speecher.android.history.HistoryEntry
 import app.speecher.android.history.HistoryKeep
 import app.speecher.android.history.HistoryOutcome
@@ -61,22 +62,36 @@ class DictationKeeper(
         if (inserted.wordsMissing) {
             recording?.save("Only part of it was transcribed.")
             // An entry of its own, beside the one that waits.
-            if (words.kept != HistoryKeep.Nothing) store.post { put(words.copy(audio = null)) }
-        } else put(words)
+            if (words.kept != HistoryKeep.Nothing) store.post { write(words.copy(audio = null)) }
+        } else {
+            if (words.kept < HistoryKeep.TextAndAudio) recording?.erase()
+            put(words)
+        }
         store.applyRetention()
     }
 
-    /** The field turned the words down. History takes them, unless it may not: then false. */
-    fun refused(inserted: Inserted): Boolean {
+    /**
+     * The field turned the words down. History takes them, unless it may not: then false. [onLost]
+     * hears if it couldn't after all.
+     */
+    fun refused(inserted: Inserted, onLost: () -> Unit): Boolean {
         val words = words(inserted, HistoryOutcome.Running)
         val takes = words.kept >= HistoryKeep.Text && !inserted.wordsMissing
-        if (takes) put(words)
+        if (takes) put(words, onLost)
         return takes
     }
 
-    private fun put(entry: HistoryEntry) = store.post {
-        if (entry.kept == HistoryKeep.Nothing) remove(id) else id = put(entry.copy(id = id))
-    }
+    private fun put(entry: HistoryEntry, onLost: () -> Unit = {}) =
+        store.post(onLost) {
+            if (entry.kept == HistoryKeep.Nothing) remove(id) else id = write(entry.copy(id = id))
+        }
+
+    /** Once the words are there, Home has them from History. */
+    private fun History.write(entry: HistoryEntry): Long =
+        put(entry).also {
+            if (entry.kept >= HistoryKeep.Text && latestTranscript?.text == entry.text)
+                latestTranscript = null
+        }
 
     private fun currentTarget() = target()?.also { lastTarget = it } ?: lastTarget
 

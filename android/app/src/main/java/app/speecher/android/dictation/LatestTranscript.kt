@@ -10,7 +10,7 @@ data class LatestTranscript(val text: String, val app: String?, val at: LocalDat
 
 /**
  * Outlives the session, in memory only, so Home can copy the words again after they went into the
- * wrong field. Null once History keeps what is said, as deleting it there is then for good. Nothing
- * a password field had a part in is ever here.
+ * wrong field. Null once History has them, as deleting them there is then for good. Nothing a
+ * password field had a part in is ever here.
  */
 var latestTranscript by mutableStateOf<LatestTranscript?>(null)

@@ -140,7 +140,7 @@ class DictationEngine(
      * The field turned the words down; true when History takes them, unless it says later that it
      * couldn't. They may still go in later, for [onCommitted] to hear.
      */
-    private val onRefused: (Inserted) -> Boolean = { false },
+    private val onRefused: (Inserted, onLost: () -> Unit) -> Boolean = { _, _ -> false },
     /**
      * The field's selected text, null when nothing is selected or the field is a password field.
      * Read when Insert refined is tapped, and again before the edit replaces it.
@@ -669,16 +669,30 @@ class DictationEngine(
     ) {
         cancelSession()
         resumeMedia()
-        phase = Phase.Failed(retry, raw)
+        val failed = Phase.Failed(retry, raw, complete)
+        phase = failed
         val recording = recording?.takeIf { it.bytes > 0 }
-        val kept = retry is Retry.Commit && onRefused(inserted(retry.text, raw))
-        if (!kept) recording?.save(reason.problem, reason.tooLongFor)
-        publish(
+        val shown =
             DictationState.Failed(
                 reason,
                 detail,
                 (retry as? Retry.Commit)?.text ?: raw,
                 editsSelection = selected != null,
+            )
+        fun saveRecording() = recording?.save(reason.problem, reason.tooLongFor)
+        val kept =
+            retry is Retry.Commit &&
+                onRefused(inserted(retry.text, raw)) {
+                    synchronized(this) {
+                        if (phase === failed) {
+                            saveRecording()
+                            publish(shown.copy(unsaved = true))
+                        }
+                    }
+                }
+        if (!kept) saveRecording()
+        publish(
+            shown.copy(
                 savedMillis =
                     recording?.takeIf { it.isSafe }?.let { it.bytes / PCM_BYTES_PER_MILLI },
                 unsaved = !kept && recording?.isSafe == false,
@@ -753,6 +767,7 @@ class DictationEngine(
             streams.reconnecting,
             paused = streams.mic == Mic.Paused,
             stopping = streams.mic == Mic.Stopped,
+            hearsAgain = streams.hearsAgain && selected == null,
             textAfterStop = sourceProvider.transcribesAfterStop || streams.unserved,
             notice =
                 when {
@@ -767,7 +782,6 @@ class DictationEngine(
         )
     }
 
-            hearsAgain = streams.hearsAgain && selected == null,
     private fun publish(next: DictationState) {
         state = next
         onState(next)

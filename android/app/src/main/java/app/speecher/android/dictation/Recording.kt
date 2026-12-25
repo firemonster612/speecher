@@ -118,12 +118,18 @@ class Recording(
         )
     }
 
+    /** Deletes its file, as the words are in, whether or not History can be told. */
+    @Synchronized
+    fun erase() {
+        closed = true
+        sound.delete()
+    }
+
     /** Deletes it, unless History has it. */
     @Synchronized
     fun drop() {
         if (saved) return
-        closed = true
-        sound.delete()
+        erase()
         if (started) onEvent(RecordingEvent.Dropped)
         started = false
     }

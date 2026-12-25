@@ -7,6 +7,7 @@ import app.speecher.android.dictation.ActiveDictation
 import app.speecher.android.dictation.DictationSession
 import app.speecher.android.dictation.DictationState
 import app.speecher.android.dictation.TargetApp
+import app.speecher.android.dictation.latestTranscript
 import app.speecher.android.provider.SpeechProvider
 import app.speecher.android.settings.SettingsStore
 import app.speecher.android.settings.SpeecherSettings
@@ -18,6 +19,7 @@ import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.runner.RunWith
@@ -40,6 +42,14 @@ abstract class DictationRig {
     @Volatile protected var voice: Short = ORDINARY
     /** How much the microphone heard, in milliseconds. */
     @Volatile protected var heardMillis = 0
+
+    /** What no thread caught, which on a phone ends the app. */
+    protected val crashes = CopyOnWriteArrayList<Throwable>()
+    private val crashHandler = Thread.getDefaultUncaughtExceptionHandler()
+
+    init {
+        Thread.setDefaultUncaughtExceptionHandler { _, error -> crashes += error }
+    }
 
     @Before
     fun setUp() {
@@ -71,6 +81,10 @@ abstract class DictationRig {
         store.close()
         ShadowAudioRecord.clearSource()
         server.close()
+        latestTranscript = null
+        Thread.setDefaultUncaughtExceptionHandler(crashHandler)
+        assertEquals(emptyList<Throwable>(), crashes)
+        assertEquals(emptyList<Throwable>(), crashes)
     }
 
     protected fun keep(keeps: HistoryKeep) =

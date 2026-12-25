@@ -4,10 +4,6 @@ import android.os.Looper
 import android.view.View
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.SurroundingText
-import app.speecher.android.history.HistoryKeep
-import app.speecher.android.history.HistorySettings
-import app.speecher.android.settings.SettingsStore
-import app.speecher.android.settings.SpeecherSettings
 import app.speecher.protocol.CorrectionWindow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -31,12 +27,10 @@ class CommitToFieldTest {
         leave: Boolean = false,
         gone: Boolean = false,
         secure: Boolean = false,
-        keeps: HistoryKeep = HistoryKeep.Stats,
     ) =
         mutableListOf<Pair<CorrectionWindow, String>>().let { watched ->
             ActiveDictation.watchCorrections = { window, app -> watched += window to app }
             latestTranscript = null
-            SettingsStore(context).save(SpeecherSettings(history = HistorySettings(keeps)))
             val target = TargetApp("com.example", "Example", null, secure)
             val session = DictationSession(context, target, { _, _ -> }, {})
             val field =
@@ -71,8 +65,7 @@ class CommitToFieldTest {
         assertEquals(listOf(false, "hello, Example", emptyList<Any>()), commit(accepts = false))
         assertEquals(listOf(false, "hello, Example", emptyList<Any>()), commit(leave = true))
         assertEquals(listOf(true, "hello, Example", emptyList<Any>()), commit(gone = true))
-        // History has them, or a password field had a part in them.
-        assertEquals(listOf(true, null, watch), commit(keeps = HistoryKeep.Text))
+        // A password field had a part in them.
         assertEquals(listOf(true, null, emptyList<Any>()), commit(secure = true))
     }
 }

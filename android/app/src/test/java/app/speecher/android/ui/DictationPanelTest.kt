@@ -1,13 +1,12 @@
 package app.speecher.android.ui
 
-import org.junit.Assert.assertEquals
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import app.speecher.android.dictation.DictationState
 import app.speecher.android.dictation.FailureReason
 import app.speecher.android.dictation.ListeningNotice
@@ -17,6 +16,7 @@ import app.speecher.android.settings.ButtonLayout
 import app.speecher.android.settings.PanelSize
 import app.speecher.protocol.ProviderFailureKind
 import app.speecher.protocol.cloudSpeechService
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith

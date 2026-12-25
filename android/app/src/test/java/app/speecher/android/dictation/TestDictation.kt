@@ -108,9 +108,9 @@ internal class TestDictation(
                 inserted.add(it)
                 history?.delivered(it)
             },
-            onRefused = {
-                refused.add(it)
-                history?.refused(it) ?: true
+            onRefused = { inserted, onLost ->
+                refused.add(inserted)
+                history?.refused(inserted, onLost) ?: true
             },
             selection = { selection },
             editSelection = editSelection,

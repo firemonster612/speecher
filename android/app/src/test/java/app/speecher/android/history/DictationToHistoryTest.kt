@@ -5,6 +5,7 @@ import app.speecher.android.auth.TokenStore
 import app.speecher.android.dictation.ActiveDictation
 import app.speecher.android.dictation.DictationRecord
 import app.speecher.android.dictation.DictationState
+import app.speecher.android.dictation.latestTranscript
 import app.speecher.android.provider.SpeechProvider
 import app.speecher.android.settings.SettingsStore
 import app.speecher.protocol.WritingProfile
@@ -19,6 +20,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,6 +38,8 @@ class DictationToHistoryTest : DictationRig() {
             committed.clear()
             val entry = entries().first()
             assertEquals("hello there" to "Messages", entry.text to entry.stats.app)
+            // Home has them from here now.
+            assertNull(latestTranscript)
             assertEquals(2 to listOf("Endpoint"), entry.stats.run { words to speechProviders })
             assertEquals(listOfNotNull(entry.audio), audioFiles.map { it.name })
             assertEquals(keeps == HistoryKeep.TextAndAudio, entry.audio != null)
@@ -138,7 +142,7 @@ class DictationToHistoryTest : DictationRig() {
     }
 
     @Test
-    fun `inserting the part that was transcribed leaves the whole recording waiting, and no stats`() {
+    fun `a part that was transcribed goes in and leaves the whole recording waiting, and no stats`() {
         keep(HistoryKeep.Nothing)
         val answer =
             "data: {\"type\":\"transcript.text.delta\",\"delta\":\"the start\"}\n\n" +
@@ -151,8 +155,7 @@ class DictationToHistoryTest : DictationRig() {
         )
         val session = dictate()
         session.engine.insert()
-        waitUntil { session.engine.state is DictationState.Failed }
-        session.engine.insert()
+        waitUntil { entries().isNotEmpty() }
         assertEquals(listOf("the start"), committed)
         assertEquals("Only part of it was transcribed.", entries().single().problem)
         assertEquals(1, audioFiles.size)
