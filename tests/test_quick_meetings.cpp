@@ -9,6 +9,7 @@
 #include "app/TrayIcon.h"
 #include "core/history/HistoryStore.h"
 #include "core/SettingsStore.h"
+#include "dictation/DictationSession.h"
 #include "frontend/quick/host/QuickFrontEnd.h"
 #include "frontend/quick/host/QuickSettings.h"
 #include "providers/ProviderRegistry.h"
@@ -18,6 +19,8 @@
 #include <QGuiApplication>
 #include <QScopeGuard>
 #include <QSGRendererInterface>
+
+#include <algorithm>
 
 using namespace speecher;
 using speecher::test::findItem;
@@ -860,6 +863,28 @@ private slots:
         QVERIFY(pill->property("shown").toBool());
         QMetaObject::invokeMethod(part("pillCopyPath"), "copied");
         QVERIFY(QGuiApplication::clipboard()->text().contains(QStringLiteral("checkout-redesign")));
+    }
+
+    // The recording's pill and a dictation's are one box, which stays as one
+    // takes over from the other.
+    void theBoxStaysFromACallToADictation()
+    {
+        FakeCall call(false);
+        ApplicationController &controller = call.controller;
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        controller.recording()->start({.title = QStringLiteral("Checkout redesign")}, [](const QString &) {});
+        QQuickWindow *window = nullptr;
+        QTRY_VERIFY((window = openWindow("PopupWindow")));
+        QQuickItem *box = findItem(window->contentItem(), QStringLiteral("capsule"));
+        QTRY_COMPARE(box->opacity(), 1.0);
+        qreal faintest = 1;
+        connect(window, &QQuickWindow::afterAnimating, this, [&] { faintest = std::min(faintest, box->opacity()); });
+        for (const DictationState state : {DictationState::Starting, DictationState::Listening, DictationState::Idle}) {
+            emit controller.session()->stateChanged(state);
+            test::letSettle();
+        }
+        QCOMPARE(faintest, 1.0);
     }
 
     // On Models, Use for… gives a speech model one job and leaves the others

@@ -11,8 +11,6 @@ T.Button {
     property string iconName
     property string tooltip
     property int size: 30
-    // On the black pill rather than a sheet.
-    property bool onPill: false
 
     implicitWidth: size
     implicitHeight: size
@@ -27,16 +25,15 @@ T.Button {
 
     background: Rectangle {
         radius: width / 2
-        color: control.onPill ? Theme.soft(Theme.pillText, control.down ? 0.3 : control.hovered ? 0.24 : 0.14)
-             : control.down ? Theme.surfacePressed : control.hovered ? Theme.fillStrong : Theme.fill
-        border.width: control.onPill ? 0 : 1
+        color: control.down ? Theme.surfacePressed : control.hovered ? Theme.fillStrong : Theme.fill
+        border.width: 1
         border.color: Theme.rule
         Behavior on color { EaseColor {} }
     }
     contentItem: Icon {
         name: control.iconName
         size: Math.round(control.size * 0.5)
-        color: control.onPill ? Theme.pillText : control.hovered ? Theme.text : Theme.textSecondary
+        color: control.hovered ? Theme.text : Theme.textSecondary
         Behavior on color { EaseColor {} }
     }
     HoverTip { text: control.tooltip; shown: control.hovered }

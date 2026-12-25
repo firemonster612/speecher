@@ -30,8 +30,7 @@ inline QQuickItem *capsuleOf(QQuickWindow *window)
 // its words, which each platform's fonts set.
 inline QSizeF settledSize(QQuickItem *capsule)
 {
-    // The capsule's slot is the popup's.
-    return capsule->parentItem()->parentItem()->property("target").toSizeF();
+    return capsule->parentItem()->property("target").toSizeF();
 }
 
 // An edit to the selection up for review, or with a follow-up to it starting.

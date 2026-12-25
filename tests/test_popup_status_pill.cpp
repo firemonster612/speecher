@@ -16,6 +16,7 @@
 #include "frontend/quick/host/QuickUpdates.h"
 
 #include <QQmlEngine>
+#include <QSet>
 #include <QSGRendererInterface>
 #include <QSignalSpy>
 
@@ -269,6 +270,49 @@ private slots:
             const qreal foot = popup.capsule()->height() - cancel->mapToItem(popup.capsule(), QPointF(0, cancel->height())).y();
             QCOMPARE(foot, 8.0);
         }
+    }
+
+    // A dictation has one box, which becomes what it says as it ends and what
+    // Undo or Try again goes on with: it never goes and comes back, and keeps
+    // its colour. Live text alone, with the status pill off, leaves the box
+    // nothing to say as the words are refined.
+    void theBoxStaysAsItChanges_data()
+    {
+        QTest::addColumn<bool>("pill");
+        QTest::newRow("status pill") << true;
+        QTest::newRow("live text alone") << false;
+    }
+    void theBoxStaysAsItChanges()
+    {
+        QFETCH(bool, pill);
+        Popup popup(QStringLiteral("cut"), pill, true);
+        popup.settings.set(QStringLiteral("showRefinementText"), pill);
+        QVERIFY(QTest::qWaitForWindowExposed(popup.view()));
+        QQuickItem *box = popup.capsule();
+        QTRY_VERIFY(seen(box));
+        QQuickItem *sheet = findWhere(box, [](QQuickItem *item) {
+            return item->clip() && QByteArray(item->metaObject()->className()).startsWith("QQuickRectangle");
+        });
+        QVERIFY(sheet);
+        qreal faintest = 1;
+        QSet<QString> colors;
+        connect(popup.view(), &QQuickWindow::afterAnimating, this, [&] {
+            faintest = std::min(faintest, shownOpacity(box));
+            colors.insert(sheet->property("color").value<QColor>().name());
+        });
+        DictationSession *session = popup.session();
+        emit session->stateChanged(DictationState::Refining);
+        letSettle();
+        emit session->stateChanged(DictationState::Error);
+        emit session->popupErrorRequested(QStringLiteral("Couldn't reach Claude"), {ErrorFix::TryAgain});
+        letSettle();
+        emit session->stateChanged(DictationState::Refining);
+        letSettle();
+        emit session->stateChanged(DictationState::Idle);
+        emit session->popupMessageRequested(cancelledOutcomeText(), PopupOutcome::Cancelled, {ErrorFix::Undo});
+        letSettle();
+        QVERIFY2(faintest > 0.95, qPrintable(QString::number(faintest)));
+        QVERIFY2(colors.size() == 1, qPrintable(QStringList(colors.cbegin(), colors.cend()).join(u' ')));
     }
 
     // Words that fill the last line the Live text length allows stay: none

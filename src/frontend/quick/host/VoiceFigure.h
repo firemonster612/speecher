@@ -55,9 +55,6 @@ public:
         // No longer listening: the words are being worked on.
         bool working = false;
         qreal level = 0;
-        // How far the pill of words has come out, 0 to 1. The Cut and Hot
-        // Echo wait for it to be back in before they close.
-        qreal pill = 0;
         // Reduced motion: it fades in and out, and only swells slowly.
         bool calm = false;
     };
@@ -80,11 +77,9 @@ private:
     Phase m_phase = Phase::Gone;
     FigureFrame m_frame{};
     AutoLevel m_loudness;
-    // Since it arrived, since its phase began, and when in Leaving the pill
-    // was back in.
+    // Since it arrived, and since its phase began.
     qreal m_age = 0;
     qreal m_since = 0;
-    qreal m_pillIn = 0;
     qreal m_loud = 0;
     qreal m_slow = 0;
     // The spring the voice pulls on: the cut's opening or Hot Echo's depth.
@@ -111,7 +106,6 @@ class VoiceFigure : public QQuickItem {
     Q_PROPERTY(bool working MEMBER m_working)
     // The voice level, 0 to 1.
     Q_PROPERTY(qreal level MEMBER m_level)
-    Q_PROPERTY(qreal pill MEMBER m_pill)
     // Theme.movement: 0 is reduced motion.
     Q_PROPERTY(qreal movement MEMBER m_movement)
     Q_PROPERTY(bool gone READ gone NOTIFY goneChanged)
@@ -148,7 +142,6 @@ private:
     bool m_shown = false;
     bool m_working = false;
     qreal m_level = 0;
-    qreal m_pill = 0;
     qreal m_movement = 1;
 };
 

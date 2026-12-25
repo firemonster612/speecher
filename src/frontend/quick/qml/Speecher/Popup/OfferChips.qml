@@ -151,12 +151,11 @@ Column {
         Item {
             width: parent.width
             height: surface.height
-            Surface {
+            PopupBox {
                 id: surface
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: line.implicitWidth + 28
                 height: chips.chipHeight
-                color: Theme.sheet
                 Row {
                     id: line
                     anchors.centerIn: parent
