@@ -645,6 +645,18 @@ private slots:
             QtObject {
                 readonly property var keyboard: Schema.search("keyboard", 50, need => System[need]).map(r => r.id)
                 readonly property var remove: Schema.search("remove speecher", 50, need => System[need]).map(r => r.id)
+                // Names of the person's own that typed doesn't find.
+                readonly property var missed: [["İzmir ofisi", "İzmir"], ["i̇zmir", "İzmir"], ["GROẞE", "große"], ["große", "GROẞE"],
+                                               ["Łódź", "łódź"], ["łódź", "ŁÓDŹ"], ["(Qt) C++", "c++"], ["KDE", "kde"]]
+                    .filter(([name, typed]) => !Schema.search(typed, 50, need => System[need],
+                        [{ type: "app", id: "own", page: "writing", section: "", label: name, keywords: "" }]).some(r => r.id === "own"))
+                    .map(([name, typed]) => typed + " in " + name)
+                // A letter ASCII lacks, which a pattern can take for a capital I
+                // the first few times it runs. Only this row has the first word,
+                // so the second runs on it first.
+                readonly property var mistaken: ["zqx ınput", "zqx ın", "zqx ı"]
+                    .filter(typed => Schema.search(typed, 50, need => System[need],
+                        [{ type: "app", id: "own", page: "writing", section: "", label: "Zqx Input", keywords: "" }]).length > 0)
             }
         )");
         QVERIFY(probe);
@@ -655,6 +667,8 @@ private slots:
         const QStringList remove = plain(probe->property("remove")).toStringList();
         QCOMPARE(remove.contains(QStringLiteral("removeSpeecher")), onLinux);
         QCOMPARE(remove.contains(QStringLiteral("removeSpeecherGuide")), !onLinux);
+        QCOMPARE(plain(probe->property("missed")).toStringList(), QStringList());
+        QCOMPARE(plain(probe->property("mistaken")).toStringList(), QStringList());
 
         QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qt/qml/Speecher/App/setup/SetupChoices.qml")));
         const std::unique_ptr<QObject> choices(component.create());
