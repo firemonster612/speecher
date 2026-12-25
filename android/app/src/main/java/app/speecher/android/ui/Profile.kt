@@ -1,5 +1,6 @@
 package app.speecher.android.ui
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -26,13 +27,14 @@ import app.speecher.protocol.WritingProfileSettings
 import app.speecher.protocol.builtInProfileLabels
 import app.speecher.protocol.builtInRefinementRules
 import app.speecher.protocol.changedBuiltInRules
+import app.speecher.protocol.cleanupLevel
 import app.speecher.protocol.ruleOn
 import app.speecher.protocol.withRule
 import app.speecher.protocol.withoutBuiltInRules
 
 // One writing profile: its cleanup level, tone, output language and rules.
 
-private val cleanupLabels =
+internal val cleanupLabels =
     mapOf(
         CleanupStrength.None to "None",
         CleanupStrength.LightCleanup to "Light",
@@ -66,8 +68,9 @@ internal fun profileIcon(profile: WritingProfile): Int =
     }
 
 /** What sets a profile apart, as one line: "High cleanup · 1 changed · Formal · Spanish". */
-internal fun profileSummary(behavior: WritingProfileSettings): String {
-    val level = behavior.cleanupStrength
+internal fun profileSummary(settings: SpeecherSettings, profile: WritingProfile): String {
+    val behavior = settings.writingProfiles.getValue(profile)
+    val level = settings.cleanupLevel(profile)
     val changed = behavior.changedBuiltInRules
     return listOfNotNull(
             if (level == CleanupStrength.None) "No cleanup"
@@ -116,22 +119,23 @@ fun ProfilePage(
     fun update(next: WritingProfileSettings) =
         onChange(settings.copy(writingProfiles = settings.writingProfiles + (profile to next)))
     val name = builtInProfileLabels[profile] ?: behavior.name
+    val level = behavior.cleanupLevel(settings.cleanupLevel)
     var renaming by rememberSaveable { mutableStateOf(false) }
     var choosingLanguage by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     // None with no output language refines nothing, so the rules have nothing to act on.
-    val refines =
-        behavior.cleanupStrength != CleanupStrength.None || behavior.outputLanguage.isNotBlank()
+    val refines = level != CleanupStrength.None || behavior.outputLanguage.isNotBlank()
 
     SpeecherScreen(name, onBack) {
-        Section("Cleanup level")
-        CleanupLevel(behavior, ::update)
+        CleanupLevel(behavior.cleanupStrength, settings.cleanupLevel) {
+            onChange(settings.withProfileCleanupLevel(profile, it))
+        }
         Reveal(behavior.changedBuiltInRules > 0) {
             TextButton(
                 { update(behavior.withoutBuiltInRules()) },
                 Modifier.padding(start = 16.dp, top = 4.dp),
             ) {
-                Text("Reset to ${cleanupLabels.getValue(behavior.cleanupStrength)}")
+                Text("Reset to ${cleanupLabels.getValue(level)}")
             }
         }
         Reveal(!refines) { Note("None skips cleanup, so the tone and rules have no effect.") }
@@ -145,7 +149,7 @@ fun ProfilePage(
                 choosingLanguage = true
             }
         }
-        Reveal(refines) { RuleSwitches(settings, profile, behavior, ::update) }
+        Reveal(refines) { RuleSwitches(settings, profile, behavior, level, ::update) }
         if (!profile.isBuiltIn) {
             RowGroup {
                 SettingRow(
@@ -198,19 +202,28 @@ fun ProfilePage(
     }
 }
 
-/** The profile's level. Choosing one starts its built-in rules afresh, as on the desktop. */
+/** The profile's [own] level, or null while it follows the [default] one set on Writing. */
 @Composable
-private fun CleanupLevel(
-    behavior: WritingProfileSettings,
-    onChange: (WritingProfileSettings) -> Unit,
+private fun ColumnScope.CleanupLevel(
+    own: CleanupStrength?,
+    default: CleanupStrength,
+    onChange: (CleanupStrength?) -> Unit,
 ) {
-    ConnectedChoice(
-        cleanupLabels,
-        behavior.cleanupStrength,
-        Modifier.padding(horizontal = 16.dp),
-    ) {
-        if (it != behavior.cleanupStrength)
-            onChange(behavior.copy(cleanupStrength = it).withoutBuiltInRules())
+    // The level the choice shows as it folds away.
+    var shown by remember { mutableStateOf(own ?: default) }
+    if (own != null) shown = own
+    RowGroup("Cleanup level") {
+        SwitchRow("Follow the default", own == null, cleanupLabels.getValue(default)) {
+            onChange(if (it) null else default)
+        }
+    }
+    Reveal(own != null) {
+        ConnectedChoice(
+            cleanupLabels,
+            shown,
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            onSelect = onChange,
+        )
     }
 }
 
@@ -223,11 +236,12 @@ private fun RuleSwitches(
     settings: SpeecherSettings,
     profile: WritingProfile,
     behavior: WritingProfileSettings,
+    level: CleanupStrength,
     onChange: (WritingProfileSettings) -> Unit,
 ) {
     val rules = settings.refinementRules
-    fun on(id: String) = ruleOn(id, profile, behavior, behavior.cleanupStrength, rules)
-    fun switch(id: String, on: Boolean) = onChange(behavior.withRule(id, on, profile, rules))
+    fun on(id: String) = ruleOn(id, profile, behavior, level, rules)
+    fun switch(id: String, on: Boolean) = onChange(behavior.withRule(id, on, profile, level, rules))
     // A blank custom prompt leaves the built-in rules in place, as dictationSystemPrompt does.
     val customPrompt =
         settings.customSystemPromptEnabled && settings.customSystemPrompt.isNotBlank()

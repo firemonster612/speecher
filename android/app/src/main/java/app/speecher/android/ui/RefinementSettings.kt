@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenuItem
@@ -58,7 +57,7 @@ fun CleanupPage(
     val provider = resolveSignedIn(settings.refinementProvider.account, signedIn)
     SpeecherScreen("Cleanup model", onBack) {
         if (!settings.refinementEnabled) Note("Cleanup is off. Turn it on in the Writing tab.")
-        RowGroup("Provider", Modifier.selectableGroup()) {
+        ProviderGroup {
             providerOrder.forEach { option ->
                 ProviderRow(
                     option.label,

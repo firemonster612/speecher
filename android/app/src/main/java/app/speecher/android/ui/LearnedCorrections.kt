@@ -3,7 +3,6 @@ package app.speecher.android.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -24,19 +23,20 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import app.speecher.android.R
 import app.speecher.android.dictation.targetApp
 import app.speecher.android.settings.SpeecherSettings
 import app.speecher.protocol.LearnedCorrection
+import app.speecher.protocol.VocabularyWord
 import kotlin.math.roundToInt
 
 /**
- * The desktop's Learned corrections page: whether to learn, and each correction learned, newest
- * first, to turn off or open. Learning needs the dictation button, the accessibility service that
- * reads the field after an insertion; [onTurnOnChip] opens the place to turn it on. [onEdit] goes
- * straight to the store, so a correction learned while the page is open is kept; the store's
- * listener brings the change back in [settings].
+ * The desktop's Learned corrections page: whether to learn, the words learned, newest first, and
+ * the replacements an earlier release learned, each to turn off or open. Learning needs the
+ * dictation button, the accessibility service that reads the field after an insertion;
+ * [onTurnOnChip] opens the place to turn it on. [onEdit] goes straight to the store, so a
+ * correction learned while the page is open is kept; the store's listener brings the change back in
+ * [settings].
  */
 @Composable
 internal fun LearnedCorrections(
@@ -48,6 +48,12 @@ internal fun LearnedCorrections(
     bottom: Dp,
 ) {
     val corrections = settings.learnedCorrections
+    val words =
+        remember(settings.vocabulary) {
+            settings.vocabulary.filter { it.isLearned }.sortedByDescending { it.createdAtMs }
+        }
+    // The word open in the sheet.
+    var openedWord by rememberSaveable { mutableStateOf<String?>(null) }
     // The id of the correction open in the sheet.
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     LazyColumn(
@@ -56,7 +62,7 @@ internal fun LearnedCorrections(
         verticalArrangement = Arrangement.spacedBy(RowGap),
     ) {
         item("learn") {
-            RowGroup(modifier = Modifier.padding(bottom = 16.dp)) {
+            RowGroup {
                 SwitchRow(
                     "Learn corrections",
                     settings.correctionLearningEnabled,
@@ -75,17 +81,27 @@ internal fun LearnedCorrections(
                 }
             }
         }
-        if (corrections.isEmpty()) {
+        if (corrections.isEmpty() && words.isEmpty()) {
             item("empty") {
                 EmptyState(
                     R.drawable.ic_learn,
-                    "No learned corrections yet",
-                    "When you fix a dictated word the same way more than once, the correction " +
-                        "appears here.",
+                    "Nothing learned yet",
+                    "When you fix a dictated word the same way more than once, it appears here.",
                     Modifier.animateItem(),
                 )
             }
         }
+        if (words.isNotEmpty()) item("words") { Section("Words") }
+        itemsIndexed(words, key = { _, word -> "word ${word.term}" }) { index, word ->
+            EntryRow(
+                word.term,
+                word.context.ifEmpty { null },
+                ListItemDefaults.segmentedShapes(index, words.size),
+            ) {
+                openedWord = word.term
+            }
+        }
+        if (corrections.isNotEmpty()) item("replacements") { Section("Replacements") }
         itemsIndexed(corrections, key = { _, entry -> "entry ${entry.id}" }) { index, correction ->
             EntryRow(
                 correction.corrected,
@@ -105,6 +121,17 @@ internal fun LearnedCorrections(
             }
         }
     }
+    words
+        .firstOrNull { it.term == openedWord }
+        ?.let { word ->
+            FormSheet(
+                word.term,
+                onDelete = { onChange(settings.copy(vocabulary = settings.vocabulary - word)) },
+                onClosed = { openedWord = null },
+            ) {
+                Note(listOfNotNull(evidenceLine(word), usageLine(word)).joinToString("\n"))
+            }
+        }
     corrections
         .firstOrNull { it.id == opened }
         ?.let { correction ->
@@ -123,6 +150,13 @@ internal fun LearnedCorrections(
                 )
             }
         }
+}
+
+/** "Learned from 2 edits, 75% sure", or null for a word learned before that was kept. */
+private fun evidenceLine(word: VocabularyWord): String? {
+    if (word.evidenceCount == 0) return null
+    val edits = count(word.evidenceCount, "edit", "edits")
+    return "Learned from $edits, ${(word.confidence * 100).roundToInt()}% sure"
 }
 
 /** What was heard, and the app the correction was learned in. */
@@ -170,7 +204,11 @@ private val previewCorrections =
 @Composable
 internal fun SettingsCorrectionsPreview() =
     VocabularyPreview(
-        SpeecherSettings(learnedCorrections = previewCorrections),
+        SpeecherSettings(
+            vocabulary =
+                listOf(VocabularyWord("Qt", source = "learned", createdAtMs = 1_790_000_000_000)),
+            learnedCorrections = previewCorrections,
+        ),
         VocabularySegment.Learned,
     )
 

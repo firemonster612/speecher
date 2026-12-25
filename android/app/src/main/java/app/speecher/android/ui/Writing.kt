@@ -23,6 +23,7 @@ import app.speecher.protocol.WritingProfile
 import app.speecher.protocol.WritingProfileSettings
 import app.speecher.protocol.builtInDictationSystemPrompt
 import app.speecher.protocol.customChoiceId
+import app.speecher.protocol.defaultCleanupLevels
 
 // The Writing tab: whether dictation is cleaned up, the profiles that say how, and what applies to
 // all of them. And the pages for what cleanup can read and the custom prompt.
@@ -47,11 +48,19 @@ fun WritingHome(
             }
         }
         Reveal(settings.refinementEnabled) {
+            Section("Cleanup level")
+            ConnectedChoice(
+                cleanupLabels.filterKeys { it in defaultCleanupLevels },
+                settings.cleanupLevel,
+                Modifier.padding(horizontal = 16.dp),
+            ) {
+                onChange(settings.withCleanupLevel(it))
+            }
             RowGroup("Profiles") {
                 profiles.forEach { (profile, label) ->
                     SettingRow(
                         label,
-                        profileSummary(settings.writingProfiles.getValue(profile)),
+                        profileSummary(settings, profile),
                         leading = { RowIcon(profileIcon(profile)) },
                     ) {
                         onOpen(Page.Profile(profile))

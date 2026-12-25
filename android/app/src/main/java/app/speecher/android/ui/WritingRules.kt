@@ -204,7 +204,12 @@ private fun AppRuleSheet(
             { close {} },
             if (rule == null) "Add" else "Save",
         ) {
-            close { onSave(RecognitionRule(match.trim(), category, profile)) }
+            // An untouched type keeps what an old rule's profile comes from.
+            val saved =
+                if (rule != null && category == rule.category)
+                    rule.copy(match = match.trim(), profile = profile)
+                else RecognitionRule(match.trim(), category, profile)
+            close { onSave(saved) }
         }
     }
 }
@@ -273,7 +278,13 @@ fun YourRulesPage(
 private fun ruleReach(settings: SpeecherSettings, rule: RefinementRule): String {
     val on =
         settings.writingProfiles.count { (profile, behavior) ->
-            ruleOn(rule.id, profile, behavior, behavior.cleanupStrength, settings.refinementRules)
+            ruleOn(
+                rule.id,
+                profile,
+                behavior,
+                settings.cleanupLevel(profile),
+                settings.refinementRules,
+            )
         }
     return when (on) {
         0 -> "Off"

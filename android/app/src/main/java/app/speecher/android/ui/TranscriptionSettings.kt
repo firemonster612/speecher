@@ -1,5 +1,7 @@
 package app.speecher.android.ui
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -41,7 +43,7 @@ fun SpeechPage(
     val provider = resolveSpeech(settings.transcriptionProvider, signedIn)
     val mismatch = spokenLanguageMismatch(provider, settings.spokenLanguage)
     SpeecherScreen("Speech to text", onBack) {
-        RowGroup("Provider", Modifier.selectableGroup()) {
+        ProviderGroup {
             SpeechProvider.entries.forEach { option ->
                 ProviderRow(
                     option.label,
@@ -79,6 +81,12 @@ fun SpeechPage(
             }
         }
     }
+}
+
+/** The [rows] of a provider picker, which a screen reader counts as one choice. */
+@Composable
+internal fun ProviderGroup(rows: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.selectableGroup()) { RowGroup("Provider", rows) }
 }
 
 /**

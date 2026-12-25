@@ -114,11 +114,10 @@ internal fun VocabularyHome(
                 VocabularySegment.Words -> TextButton(wordImport.pick) { Text("Import CSV…") }
                 VocabularySegment.Replacements ->
                     TextButton(snippetImport.pick) { Text("Import JSON…") }
-                // The newest is first, so undoing the last correction learned removes the top one.
                 VocabularySegment.Learned ->
                     TextButton(
-                        { store.editCorrections { it.drop(1) } },
-                        enabled = settings.learnedCorrections.isNotEmpty(),
+                        store::undoLastCorrection,
+                        enabled = settings.canUndoCorrection,
                     ) {
                         Text("Undo last correction")
                     }
@@ -252,12 +251,14 @@ internal fun <T> EntryList(
             }
             if (importFailure != null) {
                 item("failure") {
-                    RowGroup(modifier = Modifier.animateItem().padding(bottom = 16.dp)) {
-                        SettingRow(
-                            "Nothing imported",
-                            importFailure,
-                            leading = { RowIcon(R.drawable.ic_error, IconTone.Error) },
-                        )
+                    Column(Modifier.animateItem().padding(bottom = 16.dp)) {
+                        RowGroup {
+                            SettingRow(
+                                "Nothing imported",
+                                importFailure,
+                                leading = { RowIcon(R.drawable.ic_error, IconTone.Error) },
+                            )
+                        }
                     }
                 }
             }
@@ -386,7 +387,7 @@ private fun KeyTermMark(sent: Boolean) {
 }
 
 /** The desktop's Source, Uses and Last used columns, on one line. */
-private fun usageLine(word: VocabularyWord): String {
+internal fun usageLine(word: VocabularyWord): String {
     val source =
         when (word.source) {
             "csv" -> "Imported"
