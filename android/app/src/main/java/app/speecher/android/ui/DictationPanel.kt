@@ -511,6 +511,7 @@ private fun providerAdvice(name: String, kind: ProviderFailureKind, signsIn: Boo
         ProviderFailureKind.Timeout -> "$name didn't answer. Try again."
         ProviderFailureKind.Server -> "$name had a server error. Try again."
         ProviderFailureKind.RateLimited -> "$name hit a usage limit. Try again later."
+        ProviderFailureKind.TooLong -> "That recording is too long for $name. Try a shorter one."
         ProviderFailureKind.InvalidResult -> "$name's answer was empty or cut short. Try again."
         ProviderFailureKind.Other,
         ProviderFailureKind.Cancelled -> "$name returned an error. Try again."

@@ -9,6 +9,7 @@ import app.speecher.android.provider.SpeechProvider
 import app.speecher.android.settings.ButtonLayout
 import app.speecher.android.settings.PanelSize
 import app.speecher.protocol.ProviderFailureKind
+import app.speecher.protocol.cloudSpeechService
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,6 +53,16 @@ class DictationPanelTest {
             .onNodeWithText("Your ChatGPT sign-in has expired. Sign in again to keep dictating.")
             .assertExists()
         compose.onNodeWithText("Sign in").assertExists()
+    }
+
+    @Test
+    fun `a recording too long for its service says so`() {
+        val groq = SpeechProvider.Cloud(cloudSpeechService("groq")!!)
+        show(FailureReason.Speech(groq, ProviderFailureKind.TooLong))
+        compose
+            .onNodeWithText("That recording is too long for Groq. Try a shorter one.")
+            .assertExists()
+        compose.onNodeWithText("Retry").assertExists()
     }
 
     @Test

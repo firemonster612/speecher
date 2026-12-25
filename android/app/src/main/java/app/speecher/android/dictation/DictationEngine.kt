@@ -541,7 +541,8 @@ class DictationEngine(
             is SpeechEvent.Failed -> {
                 val detail = event.detail.ifEmpty { "Speech connection failed" }
                 when {
-                    opening == heldAudioStream ->
+                    // Too long is said at once: going on would insert only what came before it.
+                    opening == heldAudioStream || event.kind == ProviderFailureKind.TooLong ->
                         fail(current, FailureReason.Speech(sourceProvider, event.kind), detail)
                     // A paused stream that fails to finish, closed during a long pause, has still
                     // ended.

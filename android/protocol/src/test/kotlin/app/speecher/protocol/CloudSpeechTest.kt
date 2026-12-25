@@ -277,6 +277,11 @@ class CloudSpeechTest {
                 failed(ProviderFailureKind.Authentication, "Mistral failed with HTTP 401"),
             ),
             Triple(
+                "mistral",
+                413 to "",
+                failed(ProviderFailureKind.TooLong, "Mistral failed with HTTP 413"),
+            ),
+            Triple(
                 "xai",
                 200 to "<html>login</html>",
                 failed(ProviderFailureKind.InvalidResult, "xAI's answer held no transcript"),
@@ -464,7 +469,7 @@ class CloudSpeechTest {
             }
             send(longest)
             val failure = assertThrows(ProviderFailure::class.java) { send(longest + 1_000) }
-            assertEquals(ProviderFailureKind.Unavailable, failure.kind)
+            assertEquals(ProviderFailureKind.TooLong, failure.kind)
             assertTrue(failure.message!!.endsWith("takes at most $limit"), failure.message)
         }
     }

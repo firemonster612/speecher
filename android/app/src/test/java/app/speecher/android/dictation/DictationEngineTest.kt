@@ -396,6 +396,32 @@ class DictationEngineTest {
     }
 
     @Test
+    fun `a recording too long for its service fails even with words from before a pause`() {
+        val tooLong = SpeechEvent.Failed(ProviderFailureKind.TooLong, "too long")
+        fun failed(transcript: String) =
+            DictationState.Failed(
+                FailureReason.Speech(SpeechProvider.Endpoint, ProviderFailureKind.TooLong),
+                "too long",
+                transcript,
+            )
+        val t = TestDictation()
+        t.engine.start(SpeechProvider.Endpoint)
+        t.engine.pause()
+        t.speak(tooLong)
+        assertEquals(failed(""), t.engine.state)
+
+        t.engine.start(SpeechProvider.Endpoint)
+        t.engine.pause()
+        t.speak(SpeechEvent.Final("the first part"))
+        t.speak(SpeechEvent.Completed)
+        t.engine.resume()
+        t.engine.insert()
+        t.speak(tooLong)
+        assertEquals(failed("the first part"), t.engine.state)
+        assertEquals(emptyList<String>(), t.commits)
+    }
+
+    @Test
     fun `a commit reports the text, the listening time and the providers the dictation called`() {
         // Dictates "hello there" over 150 ms of audio, taps Insert refined with [cleanup] (plain
         // Insert when null) while the cleanup does [refine], and inserts again if that failed.

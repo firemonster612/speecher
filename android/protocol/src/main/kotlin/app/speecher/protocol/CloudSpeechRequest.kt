@@ -19,8 +19,8 @@ import okio.BufferedSink
 /**
  * One dictation's upload to [service], as its row describes it, for a [SpeechUploadClient]. [terms]
  * are [speechTerms]', cut here to what the service takes. Fails as Unavailable when
- * [cloudSpeechProblem] stops the service, and so does its request for a recording longer than the
- * service takes, which is then not sent.
+ * [cloudSpeechProblem] stops the service. A recording longer than the service takes fails as
+ * TooLong without being sent, or once the service says so where it names no limit.
  */
 fun cloudSpeechUpload(
     service: CloudSpeechService,
@@ -37,7 +37,7 @@ fun cloudSpeechUpload(
     return SpeechUpload(
         service.label,
         { wav -> uploadRequest(service, target, fields, wav) },
-        ::failureKindForHttpStatus,
+        { if (it == 413) ProviderFailureKind.TooLong else failureKindForHttpStatus(it) },
         { transcriptAt(service.textPath, it) },
     )
 }
@@ -133,7 +133,7 @@ private fun uploadRequest(
         }
     if (limit != null)
         throw ProviderFailure(
-            ProviderFailureKind.Unavailable,
+            ProviderFailureKind.TooLong,
             "${service.label} failed: the dictation is too long for one request, which takes at " +
                 "most $limit",
         )

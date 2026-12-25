@@ -58,6 +58,7 @@ class ProviderFailureTest {
                 ProviderFailureKind.Timeout,
                 ProviderFailureKind.Server,
                 ProviderFailureKind.RateLimited,
+                ProviderFailureKind.TooLong,
             ),
             ProviderFailureKind.entries.filter { it.permitsFallback }.toSet(),
         )
