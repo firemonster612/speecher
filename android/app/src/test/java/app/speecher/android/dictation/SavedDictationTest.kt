@@ -2,10 +2,12 @@ package app.speecher.android.dictation
 
 import app.speecher.android.provider.CleanupProvider
 import app.speecher.android.provider.SpeechProvider
+import app.speecher.android.provider.transcribesAfterStop
 import app.speecher.protocol.ProviderFailure
 import app.speecher.protocol.ProviderFailureKind
 import app.speecher.protocol.SpeechEvent
 import java.io.File
+import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -22,7 +24,8 @@ class SavedDictationTest {
 
     private fun TestDictation.start(provider: SpeechProvider = SpeechProvider.Claude) = apply {
         engine.start(provider)
-        speak(SpeechEvent.Connected)
+        // An upload has nothing to connect until the stop.
+        if (!provider.transcribesAfterStop) speak(SpeechEvent.Connected)
         hearSpeech(10)
     }
 
@@ -271,6 +274,61 @@ class SavedDictationTest {
             Recovery.ChooseSpeechService,
             (t.engine.state as DictationState.Failed).reason.recovery,
         )
+    }
+
+    @Test
+    fun `an upload that fails after a pause saves all that was heard, the resume's words too`() {
+        val sent = mutableListOf<Int>()
+        val t =
+            TestDictation(
+                    transcribeAgain = {
+                        sent += it.size
+                        "before and after"
+                    },
+                )
+                .start(SpeechProvider.Endpoint)
+        t.engine.pause()
+        t.engine.resume()
+        t.hearSpeech(5)
+        t.speak(SpeechEvent.Failed(ProviderFailureKind.Server, "HTTP 500"))
+        assertEquals(1_500L, (t.engine.state as DictationState.Failed).savedMillis)
+        t.engine.retry()
+        assertEquals(listOf(48_000), sent)
+        assertEquals(listOf("before and after"), t.commits)
+    }
+
+    @Test
+    fun `an upload that can't be prepared after a pause never leaves only the first part`() {
+        // Dictates a part, pauses, goes on with the disk full and taps Insert.
+        fun insertWithFullDisk(t: TestDictation): TestDictation {
+            t.start(SpeechProvider.Endpoint)
+            t.engine.pause()
+            t.speak(SpeechEvent.Final("the first part"))
+            t.speak(SpeechEvent.Completed)
+            t.connectFailure = IOException("No space left on device")
+            t.engine.resume()
+            t.hearSpeech(5)
+            t.engine.insert()
+            return t
+        }
+        val room = insertWithFullDisk(TestDictation(transcribeAgain = { "both parts" }))
+        assertEquals(listOf("both parts"), room.commits)
+        val noRoom = insertWithFullDisk(TestDictation())
+        assertEquals(1_500L, (noRoom.engine.state as DictationState.Failed).savedMillis)
+        assertEquals(emptyList<String>(), noRoom.commits)
+
+        // A password has no recording to send again, so it can only say so.
+        val password = TestDictation(recorded = false)
+        password.start(SpeechProvider.Endpoint)
+        password.engine.pause()
+        password.engine.resume()
+        password.hearSpeech(5)
+        password.engine.insert()
+        password.connectFailure = IOException("No space left on device")
+        password.speak(SpeechEvent.Final("the first part"))
+        password.speak(SpeechEvent.Completed)
+        assertEquals("the first part", (password.engine.state as DictationState.Failed).transcript)
+        assertEquals(emptyList<String>(), password.commits)
     }
 
     @Test

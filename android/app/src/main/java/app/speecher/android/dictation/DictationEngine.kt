@@ -711,7 +711,8 @@ class DictationEngine(
      * A stream failed, or could not open. A retryable loss mid-dictation reconnects while the
      * budget lasts, as on the desktop. After that the person can keep talking, as it is all
      * recorded, and a pending Insert sends the recording once more. What signing in would fix fails
-     * at once. Without a recording, a pending Insert takes what was heard and anything else fails.
+     * at once. Without a recording, a pending Insert takes what a live stream heard and anything
+     * else fails.
      */
     private fun streamFailed(
         current: Int,
@@ -725,6 +726,7 @@ class DictationEngine(
         else if (
             mic is Mic.Stopped &&
                 recording == null &&
+                !sourceProvider.transcribesAfterStop &&
                 !kind.needsSignIn &&
                 transcript().isNotBlank()
         )
