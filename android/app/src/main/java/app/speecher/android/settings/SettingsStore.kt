@@ -263,7 +263,7 @@ class SettingsStore(private val context: Context) {
 
     /**
      * Applies [edit] to the stored learned corrections, newest first, rather than to a copy a
-     * screen loaded earlier, which may lack one learned since.
+     * screen loaded earlier, which may lack an edit counted since.
      */
     fun editCorrections(edit: (List<LearnedCorrection>) -> List<LearnedCorrection>) {
         val learned = loadCorrections().learned
@@ -277,7 +277,8 @@ class SettingsStore(private val context: Context) {
     fun undoLastCorrection() {
         val (vocabulary, learned) = loadCorrections()
         val word = vocabulary.filter { it.isLearned }.maxByOrNull { it.createdAtMs }
-        val replacement = learned.maxByOrNull { it.createdAtMs }
+        // Newest first: its time is when the edit was first seen, not when it was learned.
+        val replacement = learned.firstOrNull()
         preferences.edit {
             if (replacement != null && (word == null || replacement.createdAtMs > word.createdAtMs))
                 putList("learnedCorrections", learned - replacement)

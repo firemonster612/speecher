@@ -332,13 +332,20 @@ data class ImportPreview(
 
 /**
  * What importing [computer] into [phone] adds and changes. A word is not updated when only its use
- * counts or where it came from change, since those are not settings.
+ * counts or how it was learned change, since those are not settings.
  */
 fun importPreview(phone: SpeecherSettings, computer: ComputerSettings): ImportPreview {
     val merged = phone.withImported(computer)
     return ImportPreview(
         changes(phone.vocabulary, merged.vocabulary, ::termKey, VocabularyWord::term) {
-            it.copy(source = "", frequency = 0, lastUsedMs = 0, createdAtMs = 0)
+            it.copy(
+                source = "",
+                frequency = 0,
+                lastUsedMs = 0,
+                createdAtMs = 0,
+                evidenceCount = 0,
+                confidence = 0.0,
+            )
         },
         changes(phone.replacements, merged.replacements, ::phraseKey, Replacement::phrase),
         changes(

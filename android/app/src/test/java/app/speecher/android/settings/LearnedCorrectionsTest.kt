@@ -31,7 +31,15 @@ class LearnedCorrectionsTest {
     fun `an edit teaches a spelling for every app, never a replacement`() {
         learn("speaker", "Speecher", 0.9)
         assertEquals(
-            listOf(VocabularyWord("Speecher", source = "learned", createdAtMs = 100)),
+            listOf(
+                VocabularyWord(
+                    "Speecher",
+                    source = "learned",
+                    createdAtMs = 100,
+                    evidenceCount = 1,
+                    confidence = 0.9,
+                ),
+            ),
             store.load().vocabulary,
         )
         // However often it is seen.
@@ -149,6 +157,37 @@ class LearnedCorrectionsTest {
                 listOf("Mine") to emptyList(),
             ),
             left,
+        )
+    }
+
+    @Test
+    fun `undo takes the replacement learned last, not the one whose edit was seen last`() {
+        // As an earlier release stored them: Qt first seen at 100 and learned after OpenAI.
+        val openAi = LearnedCorrection("a1", "open ai", "OpenAI", "", 200, 0.98)
+        val qt = LearnedCorrection("a2", "cute", "Qt", "", 100, 0.75, evidenceCount = 2)
+        store.editCorrections { listOf(qt, openAi) }
+        store.undoLastCorrection()
+        assertEquals(listOf(openAi), store.load().learnedCorrections)
+    }
+
+    @Test
+    fun `a learned word keeps how many edits taught it and how sure they make it`() {
+        learn("cute", "Qt", 0.75, nowMs = 100)
+        learn("cute", "Qt", 0.65, nowMs = 200)
+        val qt =
+            VocabularyWord(
+                "Qt",
+                source = "learned",
+                createdAtMs = 200,
+                evidenceCount = 2,
+                confidence = 0.75,
+            )
+        assertEquals(listOf(qt), store.load().vocabulary)
+
+        learn("cutie", "Qt", 0.98, nowMs = 300)
+        assertEquals(
+            listOf(qt.copy(evidenceCount = 3, confidence = 0.98)),
+            store.load().vocabulary,
         )
     }
 

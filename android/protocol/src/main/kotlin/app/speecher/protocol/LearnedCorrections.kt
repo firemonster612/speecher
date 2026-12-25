@@ -295,10 +295,10 @@ fun withEvidence(
         corrections.vocabulary.any { similarSpelling(corrected, it.term) } ||
             replacements.any { similarSpelling(corrected, it.corrected) }
     val seenBefore =
-        corrections.pending.any {
+        corrections.pending.firstOrNull {
             sameTerm(it.original, original) && sameTerm(it.corrected, corrected)
         }
-    if (!listed && !seenBefore && evidence.confidence < LEARN_AT_ONCE_CONFIDENCE) {
+    if (!listed && seenBefore == null && evidence.confidence < LEARN_AT_ONCE_CONFIDENCE) {
         val seen =
             PendingCorrection(
                 original,
@@ -318,10 +318,26 @@ fun withEvidence(
         )
     }
     return Corrections(
-        if (listed) corrections.vocabulary
-        else
-            listOf(VocabularyWord(corrected, source = LEARNED_SOURCE, createdAtMs = nowMs)) +
-                corrections.vocabulary,
+        if (listed)
+            corrections.vocabulary.map {
+                if (it.isLearned && sameTerm(it.term, corrected))
+                    it.copy(
+                        evidenceCount = it.evidenceCount + 1,
+                        confidence = max(it.confidence, evidence.confidence),
+                    )
+                else it
+            }
+        else {
+            val word =
+                VocabularyWord(
+                    corrected,
+                    source = LEARNED_SOURCE,
+                    createdAtMs = nowMs,
+                    evidenceCount = if (seenBefore == null) 1 else 2,
+                    confidence = max(seenBefore?.confidence ?: 0.0, evidence.confidence),
+                )
+            listOf(word) + corrections.vocabulary
+        },
         replacements,
         corrections.pending.filterNot { sameTerm(it.corrected, corrected) },
     )

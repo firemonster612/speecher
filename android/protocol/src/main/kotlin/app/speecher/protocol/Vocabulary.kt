@@ -10,8 +10,9 @@ import kotlinx.serialization.Serializable
  * applies for refinement, and the profiles it is limited to. No profiles means every profile. A
  * [keyTerm] goes to the speech service as a hint, and [priority] puts it first in line there;
  * refinement uses every word either way. [source] says where it came from (manual, csv, learned or
- * legacy), and [frequency] and [lastUsedMs] count the inserted dictations that contained it.
- * [createdAtMs] is when a learned word was learned, 0 for others.
+ * legacy), and [frequency] and [lastUsedMs] count the inserted dictations that contained it. A
+ * learned word has when it was learned, how many edits taught it and how sure they make it;
+ * [createdAtMs], [evidenceCount] and [confidence] are 0 for others.
  */
 @Serializable
 data class VocabularyWord(
@@ -24,6 +25,8 @@ data class VocabularyWord(
     val frequency: Int = 0,
     val lastUsedMs: Long = 0,
     val createdAtMs: Long = 0,
+    val evidenceCount: Int = 0,
+    val confidence: Double = 0.0,
 ) {
     /** Learned from an edit rather than added by the person. */
     val isLearned: Boolean

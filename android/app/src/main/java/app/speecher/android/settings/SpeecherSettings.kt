@@ -142,7 +142,7 @@ data class SpeecherSettings(
     /**
      * The replacements an earlier release learned, newest first; an edit now teaches a word in
      * [vocabulary] instead. They apply whether or not learning is on. [SettingsStore.save] leaves
-     * them as stored, as the service may have learned one since; edit them with
+     * them as stored, as the service may have counted an edit since; edit them with
      * [SettingsStore.editCorrections].
      */
     val learnedCorrections: List<LearnedCorrection> = emptyList(),

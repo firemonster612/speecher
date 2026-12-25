@@ -375,7 +375,13 @@ class SettingsUpgradeTest {
         store.recordCorrection(CorrectionEvidence("cute", "Qt", 0.75), "com.Slack", 200)
         val learned = store.load()
         assertEquals(
-            VocabularyWord("Qt", source = "learned", createdAtMs = 200),
+            VocabularyWord(
+                "Qt",
+                source = "learned",
+                createdAtMs = 200,
+                evidenceCount = 2,
+                confidence = 0.75,
+            ),
             learned.vocabulary.single { it.term == "Qt" },
         )
         assertEquals(settings.learnedCorrections, learned.learnedCorrections)
