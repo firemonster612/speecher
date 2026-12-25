@@ -152,9 +152,12 @@ QuickInsights::QuickInsights(ApplicationController *controller, QObject *parent)
     , m_controller(controller)
 {
     SettingsStore *settings = controller->settings();
-    connect(controller->history(), &HistoryStore::changed, this, &QuickInsights::refresh);
+    // Once the event loop comes round, as QuickHistory does.
+    m_historyChanged.setSingleShot(true);
+    connect(controller->history(), &HistoryStore::changed, &m_historyChanged, qOverload<>(&QTimer::start));
+    connect(&m_historyChanged, &QTimer::timeout, this, &QuickInsights::refresh);
     // After a restart the latest is History's newest.
-    connect(controller->history(), &HistoryStore::changed, this, &QuickInsights::refreshLatest);
+    connect(&m_historyChanged, &QTimer::timeout, this, &QuickInsights::refreshLatest);
     // Summarizing every record is too much for every save: only What
     // Speecher Keeps, and the profile names the apps and profiles go by,
     // change what shows, the latest dictation's text and profile name too.

@@ -218,7 +218,11 @@ QuickHistory::QuickHistory(ApplicationController *controller, QObject *parent)
         readKept();
         emit changed();
     };
-    connect(controller->history(), &HistoryStore::changed, this, refresh);
+    // Once the event loop comes round: a dictation saves its entry before it
+    // listens, and at its end removes that entry and adds another.
+    m_refresh.setSingleShot(true);
+    connect(&m_refresh, &QTimer::timeout, this, refresh);
+    connect(controller->history(), &HistoryStore::changed, &m_refresh, qOverload<>(&QTimer::start));
     connect(&m_transcribeSaved, &TranscribeSaved::changed, this, refresh);
     connect(controller->settings(), &SettingsStore::snapshotApplied, this, [this, refresh](const AppSettings &previous) {
         if (m_controller->settings()->dictationSnapshot().refinement.writingProfiles != previous.refinement.writingProfiles) {
@@ -436,9 +440,6 @@ QVariantMap QuickHistory::entry(qint64 id) const
         }
         map.insert(QStringLiteral("lines"), lines);
         map.insert(QStringLiteral("hasRaw"), cleanedUp);
-        const QString folder = QDir(recordingFolder(settings.recording)).absolutePath();
-        map.insert(QStringLiteral("inRecordingsFolder"),
-                   QFileInfo(entry->transcriptPath).absolutePath() == folder);
         map.insert(QStringLiteral("fileDiverges"), !inStep);
     }
     return map;
