@@ -198,13 +198,11 @@ internal val RowGap = 2.dp
 @Composable
 internal fun RowGroup(
     title: String? = null,
-    modifier: Modifier = Modifier,
     rows: @Composable ColumnScope.() -> Unit,
 ) {
     if (title != null) Section(title)
     Column(
-        modifier
-            .fillMaxWidth()
+        Modifier.fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = if (title == null) 16.dp else 0.dp)
             .clip(MaterialTheme.shapes.large),
         Arrangement.spacedBy(RowGap),
@@ -238,7 +236,6 @@ internal fun rowColors(): ListItemColors =
 internal fun SettingRow(
     title: String,
     supporting: String? = null,
-    modifier: Modifier = Modifier,
     leading: (@Composable () -> Unit)? = null,
     supportingContent: (@Composable () -> Unit)? = supporting?.let { { Text(it) } },
     trailing: (@Composable () -> Unit)? = null,
@@ -246,7 +243,6 @@ internal fun SettingRow(
 ) {
     if (onClick == null) {
         ListItem(
-            modifier,
             leadingContent = leading,
             trailingContent = trailing,
             supportingContent = supportingContent,
@@ -259,7 +255,6 @@ internal fun SettingRow(
     }
     ListItem(
         onClick,
-        modifier,
         leadingContent = leading,
         trailingContent = trailing ?: { Chevron() },
         supportingContent = supportingContent,

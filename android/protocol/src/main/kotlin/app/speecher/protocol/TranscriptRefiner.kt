@@ -163,7 +163,7 @@ fun modelSupportsUltrafast(model: String): Boolean =
     model.trim().lowercase().let { it.startsWith("gpt-6-astra") || it.startsWith("gpt-6.1-sol") }
 
 /** GPT-6.1 Sol and GPT-6.3 Astra take no less than low, as on the desktop. */
-private fun modelRefusesNoEffort(model: String): Boolean =
+fun modelRefusesNoEffort(model: String): Boolean =
     model.trim().lowercase().let {
         it.startsWith("gpt-6.1-sol") || it == "gpt-6.3-astra" || it.startsWith("gpt-6.3-astra-")
     }
