@@ -174,10 +174,6 @@ QtObject {
     readonly property color fill: soft(text, 0.05)
     readonly property color fillStrong: soft(text, 0.09)
     readonly property color scrim: dark ? Qt.rgba(0.05, 0.07, 0.06, 0.55) : Qt.rgba(0.12, 0.16, 0.14, 0.22)
-    // The dictation popup's pill of words, black over any window in either
-    // theme, and what is on it.
-    readonly property color pill: "#000000"
-    readonly property color pillText: "#FFFFFF"
     readonly property color shadow: dark ? Qt.rgba(0, 0, 0, 0.45) : Qt.rgba(0.1, 0.15, 0.12, 0.16)
     // The low shadow under a card resting on the page.
     readonly property color cardShadow: dark ? Qt.rgba(0, 0, 0, 0.25) : Qt.rgba(0.1, 0.16, 0.12, 0.07)

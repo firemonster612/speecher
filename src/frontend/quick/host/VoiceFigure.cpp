@@ -21,8 +21,6 @@ static_assert(offsetof(FigureFrame, line) == 256 && offsetof(FigureFrame, middle
 constexpr qreal kPi = std::numbers::pi;
 // A stalled frame resumes the figure rather than leaping it on.
 constexpr qreal kLongestStep = 0.05;
-// From here the pill counts as back in.
-constexpr qreal kPillIn = 0.04;
 
 // The Cut: half its length, and how often its opening is sampled.
 constexpr qreal kReach = 112;
@@ -82,7 +80,6 @@ void FigureMotion::enter(Phase phase)
     }
     m_phase = phase;
     m_since = 0;
-    m_pillIn = 0;
 }
 
 void FigureMotion::step(qreal dt, const Now &now)
@@ -149,12 +146,9 @@ void FigureMotion::stepCut(qreal dt, const Now &now)
             along = (-0.9 + 1.8 * part) * (int(passes) % 2 ? -1 : 1);
             bulge = 9 * std::sin(kPi * part);
         }
-    } else if (now.pill > kPillIn && !now.calm) {
-        m_pillIn = m_since;
-        pull = 5;
     } else if (!now.calm) {
         // It heals from both ends to the middle.
-        const qreal heal = (m_since - m_pillIn) / kHeal;
+        const qreal heal = m_since / kHeal;
         to = kReach * (1 - ease(heal));
         from = -to;
         glint = heal < 1 ? 0.75 * ease(heal * 4) : std::exp(-(heal - 1) * 6);
@@ -163,8 +157,6 @@ void FigureMotion::stepCut(qreal dt, const Now &now)
             m_phase = Phase::Gone;
         }
     }
-    // Wider while the pill passes through.
-    pull += 26 * now.pill * (1 - now.pill);
     spring(m_pull, m_pullSpeed, pull, 620, now.calm ? 50 : 21, dt);
     for (m_sub += dt * kCutRate; m_sub >= 1; m_sub -= 1) {
         std::copy_backward(m_frame.history, m_frame.history + kCutHeld - 1, m_frame.history + kCutHeld);
@@ -198,11 +190,8 @@ void FigureMotion::stepEcho(qreal dt, const Now &now)
     } else {
         combed = kReach;
         m_frame.pulse = -1;
-        if (now.pill > kPillIn) {
-            m_pillIn = m_since;
-        }
         if (!now.calm) {
-            const qreal gone = (m_since - m_pillIn - 0.12) / 0.36;
+            const qreal gone = (m_since - 0.12) / 0.36;
             half = kEchoHalf * (1 - ease(gone));
             glint = gone < 1 ? 0.8 * ease(gone * 3) : std::exp(-(gone - 1) * 5);
             if (gone > 2) {
@@ -310,7 +299,7 @@ void VoiceFigure::advance(qreal seconds)
 {
     const bool wasGone = gone();
     m_motion.step(std::min(seconds, kLongestStep),
-                  {.shown = m_shown, .working = m_working, .level = m_level, .pill = m_pill, .calm = m_movement <= 0});
+                  {.shown = m_shown, .working = m_working, .level = m_level, .calm = m_movement <= 0});
     update();
     if (gone() != wasGone) {
         emit goneChanged();

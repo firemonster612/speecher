@@ -416,8 +416,8 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   answer), and hides itself once `PopupWindow.empty`, faded out, so the
   popup works whether or not Main was ever opened. While a recording runs
   and Show the meeting popup (Meeting settings) is on, it shows
-  too, for the recording pill (`RecordingPill`), which stands in the
-  capsule's place while no dictation is up: the time, who is talking and
+  too, for the recording pill (`RecordingPill`), which the capsule holds
+  while no dictation is up: the time, who is talking and
   the end of what was last written, with Stop, and opened upward the last
   three lines with Copy path and Pause. Its eye hides it until the next
   recording. Once stopped it says Saved with
@@ -434,20 +434,27 @@ Backend is the C++ types in `host/` plus `Library.qml`.
 - Popup style (`popupStyle`) is one of core's `popupStyles`. Ridges and Level
   bars show the voice in the capsule. The Cut, Exposure, Hot Echo and Trace
   are figures: `VoiceFigure` (`host/`, C++ and a shader each, sharing
-  `shaders/voicefigure.glsl`) draws one over the capsule, which is then a
-  black pill (`Theme.pill`) with the time, Pause and Cancel for the whole
-  dictation, over the live words while there are any. With Show status pill
-  (`showStatusPill`) off, the pill has only the live words, and the time and
-  the buttons take their place while the pointer rests on the popup, the
-  dictation is paused or a sign-in renews; with the live text off too, there
-  is no pill until then. A figure keeps moving for as
-  long as the words are worked on, and its ending says the text is out, so a
-  plain receipt doesn't show; one with more to say does, as do errors and
-  reviews, in the capsule. The software renderer draws no figures, and shows
+  `shaders/voicefigure.glsl`) draws one over the capsule, which then has the
+  time, Pause and Cancel for the whole dictation, over the live words while
+  there are any. With Show status pill (`showStatusPill`) off, it has only the
+  live words, and the time and the buttons take their place while the pointer
+  rests on the popup, the dictation is paused, a sign-in renews or the words
+  it showed go while they are worked on; before it has words there is no
+  capsule until the pointer, a pause or a message brings it. A figure keeps
+  moving for as long as the words are worked on, and its ending says the text
+  is out, so a plain receipt doesn't show; one with more to say does, as do
+  errors and reviews, in the capsule. The software renderer draws no figures, and shows
   the ridges. The gallery on the Popup page (`pages/popup/StyleGallery`) is
   the real popup in each style playing one demo, so it follows the settings
   below it. A new style is an id in `popupStyles`, an option in the schema row
   and, for a figure, a `FigureMotion::Style` and its shader.
+- Everything the popup says has one look, `PopupBox`: the capsule in every
+  style and phase, and the offers over it. While the capsule has something to
+  say it stays up and changes size and content in place: a message or a
+  review comes in it as the figure closes, and a recorded call's pill gives
+  it to a dictation and takes it back after. It goes when it has nothing to
+  say. The offers stand over the figure until that is gone, then over the
+  capsule.
 - Wording belongs to the UI. It comes from the schema row, `Words` (shared
   words such as Cancel, Save and Copied, and the shell's: `Words.shell`,
   `Words.results(count)`, and `Words.clock(ms)`, the one m:ss / h:mm:ss
