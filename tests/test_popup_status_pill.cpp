@@ -274,6 +274,23 @@ private slots:
         }
     }
 
+    // Words that fill the last line the Live text length allows stay: none
+    // drop out, and the pill doesn't shrink again.
+    void aFullLastLineKeepsTheFirst()
+    {
+        Popup popup(QStringLiteral("trace"), true, true, 12);
+        QVERIFY(QTest::qWaitForWindowExposed(popup.view()));
+        letSettle();
+        emit popup.session()->previewDisplayChanged(QStringLiteral("update on the launch, the onboarding flow is ready for review now"));
+        QTRY_VERIFY(popup.settled());
+        letSettle();
+        // Longer than the words wait to be trimmed once the pill has grown.
+        QTest::qWait(600);
+        QVERIFY(popup.settled());
+        QVERIFY(findWhere(popup.words(), [](QQuickItem *item) { return item->property("word").toString() == QLatin1String("update"); }));
+        QCOMPARE(popup.words()->height(), 44.0);
+    }
+
 private:
     static void review(DictationSession *session, bool following)
     {
