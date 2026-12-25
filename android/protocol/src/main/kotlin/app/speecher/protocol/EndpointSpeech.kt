@@ -1,6 +1,7 @@
 package app.speecher.protocol
 
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -15,6 +16,7 @@ import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
 import okio.source
 
@@ -112,7 +114,7 @@ fun endpointSpeechUpload(
 /**
  * Transcription by [upload]: the whole recording, as a WAV file, POSTed once [stop] is called. The
  * recording waits in a file in [cacheDir], deleted once sent or cancelled, so a long dictation does
- * not sit in memory. A server that streams answers with server-sent events, shown as they arrive.
+ * not sit in memory; null keeps it in memory, for a password field. A server that streams answers with server-sent events, shown as they arrive.
  * The audio is sent once, so a failure ends the dictation, keeping any text the stream already
  * produced.
  *
@@ -122,13 +124,14 @@ fun endpointSpeechUpload(
 class SpeechUploadClient(
     private val http: OkHttpClient,
     private val upload: SpeechUpload,
-    cacheDir: File,
+    cacheDir: File?,
     private val events: (SpeechEvent) -> Unit,
     private val inactivityMillis: Long = 60_000,
     private val deadlineMillis: Long = 300_000,
 ) : SpeechClient {
-    private val recordingFile = newRecording(cacheDir)
-    private val recording = recordingFile.outputStream().buffered()
+    private val recordingFile = cacheDir?.let(::newRecording)
+    private val recordingInMemory = ByteArrayOutputStream()
+    private val recording = recordingFile?.outputStream()?.buffered() ?: recordingInMemory
     /** Why the recording could not be written, as when the disk is full; reported at [stop]. */
     private var writeFailure: IOException? = null
     private val cancellation = Cancellation()
@@ -153,7 +156,7 @@ class SpeechUploadClient(
             try {
                 transcribe()
             } finally {
-                recordingFile.delete()
+                recordingFile?.delete()
             }
         }
     }
@@ -162,7 +165,7 @@ class SpeechUploadClient(
         cancelled = true
         cancellation.cancel()
         // Once stopped, the upload deletes the recording as it ends.
-        if (endRecording()) recordingFile.delete()
+        if (endRecording()) recordingFile?.delete()
     }
 
     /** Closes the recording; false when it was closed already. */
@@ -179,7 +182,8 @@ class SpeechUploadClient(
         }
 
     private fun transcribe() {
-        if (writeFailure == null && recordingFile.length() == 0L) {
+        val length = recordingFile?.length() ?: recordingInMemory.size().toLong()
+        if (writeFailure == null && length == 0L) {
             emit(SpeechEvent.Completed)
             return
         }
@@ -207,7 +211,7 @@ class SpeechUploadClient(
                 .newBuilder()
                 .readTimeout(inactivityMillis, TimeUnit.MILLISECONDS)
                 .build()
-                .newCall(upload.request(wavBody(recordingFile)))
+                .newCall(upload.request(wavBody()))
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(deadlineMillis)
         return cancellation.request(call::cancel, deadline) {
             call.execute().use { response ->
@@ -228,6 +232,11 @@ class SpeechUploadClient(
             }
         }
     }
+
+    private fun wavBody(): RequestBody =
+        recordingFile?.let(::wavBody)
+            ?: wavFromPcm16Mono(recordingInMemory.toByteArray(), 16000)
+                .toRequestBody("audio/wav".toMediaType())
 
     /**
      * `transcript.text.delta` events carry pieces, `transcript.text.done` the whole. Speaches
