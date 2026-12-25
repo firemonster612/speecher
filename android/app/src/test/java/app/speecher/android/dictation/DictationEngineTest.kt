@@ -27,8 +27,8 @@ import org.junit.Test
 
 class DictationEngineTest {
     /** Starts dictating with [tasks] run by hand: the microphone, then a stream that goes live. */
-    private fun live(tasks: ManualExecutor) =
-        TestDictation(executor = tasks).apply {
+    private fun live(tasks: ManualExecutor, recorded: Boolean = true) =
+        TestDictation(executor = tasks, recorded = recorded).apply {
             engine.start(SpeechProvider.Claude)
             tasks.runNext() // The microphone.
             tasks.runNext() // The connection.
@@ -86,9 +86,12 @@ class DictationEngineTest {
         assertTrue(t.states.none { it is DictationState.Failed })
     }
 
-    /** Starts dictating with [tasks] run by hand, then loses the stream after it heard [heard]. */
+    /**
+     * Starts dictating into a password field, which is not recorded, with [tasks] run by hand, then
+     * loses the stream after it heard [heard].
+     */
     private fun dropAfter(heard: String, tasks: ManualExecutor) =
-        live(tasks).apply {
+        live(tasks, recorded = false).apply {
             speak(SpeechEvent.Final(heard))
             speak(SpeechEvent.Failed(ProviderFailureKind.Network, "closed 1006", retryable = true))
         }
@@ -226,6 +229,7 @@ class DictationEngineTest {
         val t =
             TestDictation(
                 executor = tasks,
+                recorded = false,
                 speechClient = { events ->
                     val transport = FakeTransport(refusesAudio = true).also(transports::add)
                     ClaudeVoiceClient(transport, "token", emptyList(), "en", events)
@@ -440,7 +444,13 @@ class DictationEngineTest {
             Inserted("hello there", 150, SpeechProvider.Claude, cleanups.toList())
         assertEquals(heard(), inserted(null) { "unused" })
         assertEquals(
-            Inserted("Hello there.", 150, SpeechProvider.Claude, listOf(CleanupProvider.ChatGpt)),
+            Inserted(
+                "Hello there.",
+                150,
+                SpeechProvider.Claude,
+                listOf(CleanupProvider.ChatGpt),
+                heard = "hello there",
+            ),
             inserted(CleanupProvider.ChatGpt) { "Hello there." },
         )
         // A cleanup that failed was still called, though the transcript went in as heard.

@@ -17,7 +17,7 @@ class DictationSessionTest {
         session.screen = ScreenCapture("Chat", "private text")
         session.screenshotJpeg = "jpeg"
 
-        session.end()
+        session.end("Canceled.")
         session.screen = ScreenCapture("Chat", "late text")
         session.screenshotJpeg = "late jpeg"
 

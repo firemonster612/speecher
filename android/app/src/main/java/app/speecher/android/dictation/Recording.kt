@@ -152,4 +152,4 @@ fun mendRecording(file: File): Long {
 private const val RATE_HZ = 16_000
 
 /** 16 kHz mono PCM16, as the microphone captures it. */
-private const val PCM_BYTES_PER_MILLI = 16 * 2
+const val PCM_BYTES_PER_MILLI = 16 * 2

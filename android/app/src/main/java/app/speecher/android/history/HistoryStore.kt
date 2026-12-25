@@ -21,10 +21,11 @@ import kotlinx.coroutines.withContext
 
 /**
  * The way to [History]: opens it on first use and runs everything asked of it on one thread, in the
- * order asked, so nothing waits on the disk and a clear can't be undone by what came before it.
- * Applies retention at the start, every hour and after each dictation.
+ * order asked, so nothing waits on the disk and a clear can't be undone by what came before it. The
+ * process has one, [app.speecher.android.SpeecherApplication.history]. Applies retention at the
+ * start, every hour and after each dictation.
  */
-class HistoryStore internal constructor(private val context: Context) {
+class HistoryStore(private val context: Context) {
     private val audioFolder = File(context.filesDir, "history-audio")
     private val executor = Executors.newSingleThreadExecutor()
     private val dispatcher = executor.asCoroutineDispatcher()
@@ -40,7 +41,7 @@ class HistoryStore internal constructor(private val context: Context) {
     init {
         CoroutineScope(dispatcher).launch {
             while (true) {
-                applyRetention()
+                attempt { retain() }
                 delay(1.hours)
             }
         }
@@ -63,7 +64,9 @@ class HistoryStore internal constructor(private val context: Context) {
     }
 
     /** Applies retention, for a screen to call once it changed the settings of it. */
-    fun applyRetention() = post { prune(SettingsStore(context).history()) }
+    fun applyRetention() = post { retain() }
+
+    private fun History.retain() = prune(SettingsStore(context).history())
 
     /** A name for a new recording's file. */
     fun newAudioName(): String = "${UUID.randomUUID()}.wav"
@@ -80,20 +83,8 @@ class HistoryStore internal constructor(private val context: Context) {
 
     /** Closes it once everything asked is done, for a test that opens it again. */
     internal fun close() {
-        if (instance === this) instance = null
         executor.execute { if (opened.isInitialized()) opened.value.close() }
         executor.shutdown()
         executor.awaitTermination(10, TimeUnit.SECONDS)
-    }
-
-    companion object {
-        @Volatile private var instance: HistoryStore? = null
-
-        /** The process's one store. */
-        fun get(context: Context): HistoryStore =
-            instance
-                ?: synchronized(this) {
-                    instance ?: HistoryStore(context.applicationContext).also { instance = it }
-                }
     }
 }

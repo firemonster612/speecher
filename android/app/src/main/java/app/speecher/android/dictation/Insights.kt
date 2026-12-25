@@ -1,7 +1,6 @@
 package app.speecher.android.dictation
 
 import app.speecher.android.provider.Provider
-import app.speecher.android.settings.SpeecherSettings
 import java.io.File
 import java.text.BreakIterator
 import java.text.NumberFormat
@@ -74,25 +73,6 @@ private fun decode(line: String): DictationRecord? = runCatching {
 /** The records in the log [file], skipping any line that does not read; none without a file. */
 fun readInsightsLog(file: File): List<DictationRecord> =
     if (file.exists()) file.readLines().mapNotNull(::decode) else emptyList()
-
-/** The record of [inserted], made now. */
-fun dictationRecord(
-    inserted: Inserted,
-    settings: SpeecherSettings,
-    target: TargetApp?,
-): DictationRecord {
-    val profile = writingProfile(settings, target)
-    return DictationRecord(
-        LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS),
-        inserted.audioMillis,
-        countWords(inserted.dictated),
-        target?.label.orEmpty().ifEmpty { target?.packageName.orEmpty() }.ifEmpty { "Unknown app" },
-        profile.id,
-        if (profile.isBuiltIn) "" else settings.writingProfiles[profile]?.name.orEmpty(),
-        listOf(inserted.speech.name),
-        inserted.cleanups.map { it.name },
-    )
-}
 
 enum class InsightsRange(val label: String) {
     Last7Days("Last 7 days"),

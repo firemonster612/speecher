@@ -5,7 +5,10 @@ import app.speecher.protocol.Cancellation
 import app.speecher.protocol.Replacement
 import app.speecher.protocol.SpeechClient
 import app.speecher.protocol.SpeechEvent
+import java.io.File
+import java.io.IOException
 import java.util.concurrent.Executor
+import kotlin.io.path.createTempDirectory
 
 /**
  * A [DictationEngine] whose microphone, speech streams and field a test drives by hand, recording
@@ -25,6 +28,14 @@ internal class TestDictation(
     replacements: () -> List<Replacement> = { emptyList() },
     executor: Executor = Executor(Runnable::run),
     speechClient: (((SpeechEvent) -> Unit) -> SpeechClient)? = null,
+    /** False in a password field, which is never recorded. */
+    recorded: Boolean = true,
+    /** Where the recording is written; a path that can't be written stands for a full disk. */
+    val file: File = File(createTempDirectory().toFile(), "dictation.wav"),
+    /** The speech service's answer to the whole recording, given its audio. */
+    transcribeAgain: (ByteArray) -> String = { throw IOException("offline") },
+    /** How many times the microphone hears 100 ms of speech, then cuts out. */
+    private var cutsOut: Int = 0,
     onState: (DictationState) -> Unit = {},
 ) {
     /** Each fake stream the engine opened, in order. Empty when [speechClient] opens them. */
@@ -47,12 +58,20 @@ internal class TestDictation(
     var connectFailure: Exception? = null
     /** Thrown by the microphone as it starts while set. */
     var microphoneFailure: Exception? = null
+    /** What became of the recording, for History. */
+    val recording = mutableListOf<RecordingEvent>()
+    val refused = mutableListOf<Inserted>()
     private var microphone: ((ByteArray, Float) -> Unit)? = null
 
     val engine =
         DictationEngine(
             capture = { shouldContinue, onAudio ->
                 microphoneFailure?.let { throw it }
+                if (cutsOut > 0) {
+                    cutsOut--
+                    onAudio(ByteArray(3_200) { 1 }, 0.5f)
+                    error("Microphone read failed")
+                }
                 if (shouldContinue()) microphone = onAudio
             },
             stopCapture = { microphone = null },
@@ -62,6 +81,10 @@ internal class TestDictation(
             },
             refine = refine,
             transcribe = transcribe,
+            transcribeAgain = { _, recording, _ ->
+                transcribeAgain(recording.audio().use { it.readBytes() })
+            },
+            record = { if (recorded) Recording(file, recording::add) else null },
             commit = {
                 commits.add(it)
                 fieldTakesText
@@ -77,6 +100,7 @@ internal class TestDictation(
             resumeMedia = { media.add("resume") },
             replacements = replacements,
             onCommitted = inserted::add,
+            onRefused = { words, _ -> refused.add(words) },
             selection = { selection },
             editSelection = editSelection,
         )

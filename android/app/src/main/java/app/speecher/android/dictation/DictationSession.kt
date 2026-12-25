@@ -54,6 +54,7 @@ class DictationSession(
      * same one. Call on the main thread.
      */
     fun startInput(connection: InputConnection?, restarting: Boolean) {
+        if (target?.secure == true) engine.forgetRecording()
         input = Input(connection, if (restarting) input.field else input.field + 1)
     }
 
@@ -101,17 +102,17 @@ class DictationSession(
         )
 
     /**
-     * Closes the engine and drops what the chip captured of the screen, along with any capture or
-     * state that arrives later.
+     * Ends the dictation, because of [problem] when it is under way, and drops what the chip
+     * captured of the screen, along with any capture or state that arrives later.
      */
-    fun end() {
+    fun end(problem: String) {
         synchronized(this) {
             screen = null
             screenshotJpeg = null
             ended = true
         }
         // Outside the lock, so a capture callback never waits on the engine's.
-        engine.close()
+        engine.cancel(problem)
     }
 }
 
@@ -154,8 +155,9 @@ object ActiveDictation {
         return started
     }
 
-    fun end() {
-        session?.end()
+    /** Ends the running session; one that heard something waits in History with [problem]. */
+    fun end(problem: String = "The panel closed before it was finished.") {
+        session?.end(problem)
         session = null
     }
 }

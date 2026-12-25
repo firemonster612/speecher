@@ -36,8 +36,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.speecher.android.R
 import app.speecher.android.dictation.FailureReason
+import app.speecher.android.dictation.ListeningNotice
 import app.speecher.android.provider.CleanupProvider
 import app.speecher.android.provider.SpeechProvider
+import app.speecher.android.settings.PanelSize
 import app.speecher.protocol.ProviderFailureKind
 import app.speecher.protocol.cloudSpeechService
 
@@ -107,6 +109,13 @@ private val states: Map<String, @Composable () -> Unit> =
         "panel-live-text-off" to bottom { PanelLiveTextOffPreview() },
         "panel-minimized-live-text-off" to bottom { PanelMinimizedLiveTextOffPreview() },
         "panel-reconnecting" to bottom { PanelReconnectingPreview() },
+        "panel-not-hearing" to bottom { PanelNoticePreview(ListeningNotice.NotHearing) },
+        "panel-only-recording" to bottom { PanelNoticePreview() },
+        "panel-microphone-cut-out-compact" to
+            bottom { PanelNoticePreview(ListeningNotice.MicrophoneCutOut, PanelSize.Compact) },
+        "panel-not-hearing-minimized" to
+            bottom { PanelNoticePreview(ListeningNotice.NotHearing, PanelSize.Minimized) },
+        "panel-failed-saved" to bottom { PanelFailedSavedPreview() },
         "panel-stopping" to bottom { PanelStoppingPreview() },
         "panel-transcribing-again" to bottom { PanelTranscribingAgainPreview() },
         "panel-refining" to bottom { PanelRefiningPreview() },

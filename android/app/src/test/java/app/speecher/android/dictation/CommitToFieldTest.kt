@@ -46,7 +46,7 @@ class CommitToFieldTest {
             val committed = commitToField(context, session, "hello")
             if (gone) ActiveDictation.watchCorrections = null
             shadowOf(Looper.getMainLooper()).idle()
-            session.end()
+            session.end("Canceled.")
             ActiveDictation.watchCorrections = null
             listOf(committed, latestTranscript, watched).also { latestTranscript = null }
         }

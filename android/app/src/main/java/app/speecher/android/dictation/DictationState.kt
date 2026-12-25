@@ -19,7 +19,7 @@ sealed interface DictationState {
      * while the person paused: the microphone is off and the words so far are kept. [stopping] is
      * set once Insert is tapped: the microphone is off and the last words are on their way.
      * [textAfterStop] is set when the speech service only transcribes once the recording stops, so
-     * Insert is there before any words are.
+     * Insert is there before any words are. [notice] is something to know while the person talks.
      */
     data class Listening(
         val committed: String = "",
@@ -29,6 +29,7 @@ sealed interface DictationState {
         val paused: Boolean = false,
         val stopping: Boolean = false,
         val textAfterStop: Boolean = false,
+        val notice: ListeningNotice? = null,
     ) : DictationState {
         /** The whole live preview: committed text with the interim word appended. */
         val text: String
@@ -54,14 +55,24 @@ sealed interface DictationState {
      * Dictation stopped. [transcript] holds whatever was heard before the failure. [detail] is
      * diagnostic and never shown. [editsSelection] is set when the dictation was editing the
      * field's selection: the words are instructions, so the panel offers no Insert and the field
-     * stays as it was.
+     * stays as it was. [savedMillis] is how much audio History has of it, all there was, or null
+     * where it has none or only a part.
      */
     data class Failed(
         val reason: FailureReason,
         val detail: String,
         val transcript: String,
         val editsSelection: Boolean = false,
+        val savedMillis: Long? = null,
     ) : DictationState
+}
+
+/** What the panel says while the person talks, in the desktop's words. */
+enum class ListeningNotice(val text: String) {
+    /** Only silence comes in, as from a muted microphone. */
+    NotHearing("Not hearing you. Check that your microphone isn't muted."),
+    OnlyRecording("No service can transcribe now. Keep talking, it's being recorded."),
+    MicrophoneCutOut("The microphone cut out. Still recording."),
 }
 
 /**
@@ -84,7 +95,7 @@ sealed interface FailureReason {
     /** Recovery: open the app to grant the microphone. */
     data object MicrophoneDenied : FailureReason
 
-    /** Another app may hold the microphone. Recovery: retry. */
+    /** Another app may hold the microphone, or it cut out for good. Recovery: retry. */
     data object MicrophoneUnavailable : FailureReason
 
     /**
@@ -202,3 +213,42 @@ fun shownPanelSize(chosen: PanelSize, toggled: Boolean, state: DictationState): 
     val minimized = (chosen == PanelSize.Minimized) != toggled
     return if (minimized && state !is DictationState.Failed) PanelSize.Minimized else expanded
 }
+
+/**
+ * What went wrong and what to do next, in fixed words; a provider's in the desktop's. History keeps
+ * it too, with a dictation that never got its words.
+ */
+val FailureReason.problem: String
+    get() =
+        when (this) {
+            FailureReason.Commit -> "The app didn't take the text."
+            FailureReason.MicrophoneDenied -> "Open Speecher and allow the microphone."
+            FailureReason.MicrophoneUnavailable -> "The microphone cut out."
+            is FailureReason.SpokenLanguage -> advice
+            FailureReason.SelectionNeedsCleanup ->
+                "Editing a selection needs cleanup. Choose a cleanup level for this app's Writing Profile."
+            FailureReason.SelectionChanged -> "The selection changed."
+            FailureReason.LocalNetworkDenied ->
+                "Open Speecher, test the server's connection and allow Speecher to find nearby devices."
+            is FailureReason.ProviderFailed ->
+                providerProblem(label, kind, signsIn = account != null)
+        }
+
+private fun providerProblem(name: String, kind: ProviderFailureKind, signsIn: Boolean): String =
+    when (kind) {
+        ProviderFailureKind.Authentication ->
+            if (signsIn) "Your $name sign-in has expired. Sign in again to keep dictating."
+            else "$name turned down its key. Check the key in Speecher."
+        ProviderFailureKind.Unavailable ->
+            if (signsIn) "You're not signed in to $name. Sign in to keep dictating."
+            else "$name isn't set up. Set it up in Speecher."
+        ProviderFailureKind.Network ->
+            "$name couldn't be reached. Check your connection and try again."
+        ProviderFailureKind.Timeout -> "$name didn't answer. Try again."
+        ProviderFailureKind.Server -> "$name had a server error. Try again."
+        ProviderFailureKind.RateLimited -> "$name hit a usage limit. Try again later."
+        ProviderFailureKind.TooLong -> "That recording is too long for $name. Try a shorter one."
+        ProviderFailureKind.InvalidResult -> "$name's answer was empty or cut short. Try again."
+        ProviderFailureKind.Other,
+        ProviderFailureKind.Cancelled -> "$name returned an error. Try again."
+    }

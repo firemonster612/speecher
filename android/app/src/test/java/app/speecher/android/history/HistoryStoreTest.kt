@@ -193,7 +193,12 @@ class HistoryStoreTest {
     @Test
     fun `a dictation the process died in waits with its audio, and one that heard nothing goes`() {
         val file = audio("cut-off.wav", 2_500)
-        val id = ask { put(unfinished("cut-off.wav", HistoryOutcome.Running)) }
+        // Starting again applies retention as of today.
+        val yesterday = LocalDate.now().minusDays(1)
+        val id = ask {
+            val running = unfinished("cut-off.wav", HistoryOutcome.Running)
+            put(running.copy(stats = running.stats.copy(yesterday.atTime(12, 0))))
+        }
         ask { put(unfinished("nothing.wav", HistoryOutcome.Running)) }
         assertEquals(0, ask { entries(HistoryQuery()) }.size)
         restart()
@@ -202,7 +207,7 @@ class HistoryStoreTest {
         assertEquals(HistoryOutcome.Unfinished, found.outcome)
         assertNull(found.problem)
         assertEquals(2_500, found.stats.audioMillis)
-        assertEquals(LocalDateTime.of(2026, 12, 20, 12, 0, 2), found.stats.finishedAt)
+        assertEquals(yesterday.atTime(12, 0, 2), found.stats.finishedAt)
         // The header now says how much audio follows, for players: 80,000 bytes, little-endian.
         assertEquals(
             listOf(0x80, 0x38, 0x01, 0x00),

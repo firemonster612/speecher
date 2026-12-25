@@ -4,6 +4,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import app.speecher.android.dictation.DictationState
 import app.speecher.android.dictation.FailureReason
+import app.speecher.android.dictation.ListeningNotice
 import app.speecher.android.provider.CleanupProvider
 import app.speecher.android.provider.SpeechProvider
 import app.speecher.android.settings.ButtonLayout
@@ -19,9 +20,12 @@ import org.robolectric.RobolectricTestRunner
 class DictationPanelTest {
     @get:Rule val compose = createComposeRule()
 
-    private fun show(reason: FailureReason, transcript: String = "") = compose.setContent {
+    private fun show(reason: FailureReason, transcript: String = "", savedMillis: Long? = null) =
+        show(DictationState.Failed(reason, "", transcript, savedMillis = savedMillis))
+
+    private fun show(state: DictationState) = compose.setContent {
         DictationPanel(
-            DictationState.Failed(reason, "", transcript),
+            state,
             ButtonLayout.RefinedPrimary,
             PanelSize.Full,
             {},
@@ -43,6 +47,29 @@ class DictationPanelTest {
         compose.onNodeWithText("Claude hit a usage limit. Try again later.").assertExists()
         compose.onNodeWithText("Insert").assertExists()
         compose.onNodeWithText("Retry").assertExists()
+    }
+
+    @Test
+    fun `a saved dictation says why, how much is safe and offers Retry`() {
+        show(
+            FailureReason.Speech(SpeechProvider.ChatGpt, ProviderFailureKind.RateLimited),
+            savedMillis = 252_900,
+        )
+        compose.onNodeWithText("Saved, not transcribed yet").assertExists()
+        compose
+            .onNodeWithText(
+                "ChatGPT hit a usage limit. Try again later. Your 4 min 12 s are safe in History.",
+            )
+            .assertExists()
+        compose.onNodeWithText("Retry").assertExists()
+    }
+
+    @Test
+    fun `the panel says it hears nothing while it listens`() {
+        show(DictationState.Listening(notice = ListeningNotice.NotHearing))
+        compose
+            .onNodeWithText("Not hearing you. Check that your microphone isn't muted.")
+            .assertExists()
     }
 
     @Test

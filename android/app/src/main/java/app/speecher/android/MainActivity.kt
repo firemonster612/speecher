@@ -39,7 +39,6 @@ import app.speecher.android.dictation.DictationRecord
 import app.speecher.android.dictation.Recovery
 import app.speecher.android.dictation.latestTranscript
 import app.speecher.android.history.HistoryDates
-import app.speecher.android.history.HistoryStore
 import app.speecher.android.provider.Provider
 import app.speecher.android.provider.SpeechProvider
 import app.speecher.android.provider.oauth
@@ -498,13 +497,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun reloadInsights() {
-        insights = HistoryStore.get(this).use { records() }
+        insights = speecher.history.use { records() }
     }
 
     private fun deleteInsights() {
         clearInsightsFailed = false
         // Queued, so it happens though the activity goes away.
-        HistoryStore.get(this).post({ runOnUiThread { clearInsightsFailed = true } }) {
+        speecher.history.post({ runOnUiThread { clearInsightsFailed = true } }) {
             clear(HistoryDates(), withStats = true)
             runOnUiThread { insights = emptyList() }
         }

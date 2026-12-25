@@ -66,9 +66,10 @@ import androidx.compose.ui.unit.dp
 import app.speecher.android.R
 import app.speecher.android.dictation.DictationState
 import app.speecher.android.dictation.FailureReason
+import app.speecher.android.dictation.ListeningNotice
 import app.speecher.android.dictation.Recovery
-import app.speecher.android.dictation.advice
 import app.speecher.android.dictation.offersInsert
+import app.speecher.android.dictation.problem
 import app.speecher.android.dictation.recovery
 import app.speecher.android.provider.CleanupProvider
 import app.speecher.android.provider.SpeechProvider
@@ -134,6 +135,7 @@ fun DictationPanel(
             ?: when {
                 state is DictationState.Failed -> state.title
                 state is DictationState.Listening && state.paused -> "Paused"
+                state is DictationState.Listening && state.notice != null -> state.notice.text
                 state is DictationState.Listening && state.reconnecting -> "Reconnecting"
                 else -> "Listening"
             }
@@ -224,6 +226,16 @@ fun DictationPanel(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        state.notice?.let {
+                            Text(
+                                it.text,
+                                // Clear of the buttons on each side.
+                                Modifier.padding(horizontal = 48.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                     }
                 } else {
                     // The microphone is off: the bars say the panel is busy, and the label what
@@ -310,6 +322,25 @@ private fun RowScope.MinimizedBar(
     val wait = state.wait
     if (state is DictationState.Listening && wait == null) {
         Canvas(Modifier.size(8.dp)) { drawCircle(colors.error) }
+        if (state.notice != null) {
+            // What the person must know now takes the room of the waveform and the words.
+            Text(
+                state.notice.text,
+                Modifier.weight(1f),
+                color = colors.onSurfaceVariant,
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 3,
+                style = MaterialTheme.typography.labelSmall,
+            )
+            PrimaryInsertButton(
+                state,
+                layout,
+                onInsert,
+                onInsertRefined,
+                Modifier.height(40.dp),
+            )
+            return
+        }
         LiveBars(state.level, SMALL_BAR_WIDTH, SMALL_BARS_HEIGHT)
     } else {
         RefiningBars(SMALL_BAR_WIDTH, SMALL_BARS_HEIGHT)
@@ -462,59 +493,40 @@ private val InsertAction.label: String
             InsertAction.InsertRefined -> "Insert refined"
         }
 
-/** Which part failed: the speech service, the cleanup after it, or the phone itself. */
+/**
+ * Which part failed: the speech service, the cleanup after it, or the phone itself; or, in the
+ * desktop's words, that it waits for its transcription.
+ */
 private val DictationState.Failed.title: String
     get() =
         when (reason) {
+            is FailureReason.Cleanup -> "Cleanup failed"
             FailureReason.Commit -> "Couldn't insert the text"
+            FailureReason.SelectionNeedsCleanup -> "Couldn't edit the selection"
+            FailureReason.SelectionChanged -> "The selection changed"
+            else if savedMillis != null -> "Saved, not transcribed yet"
             FailureReason.MicrophoneDenied -> "Speecher can't use the microphone"
             FailureReason.MicrophoneUnavailable -> "Microphone unavailable"
             is FailureReason.SpokenLanguage -> "Spoken language not available"
-            FailureReason.SelectionNeedsCleanup -> "Couldn't edit the selection"
-            FailureReason.SelectionChanged -> "The selection changed"
             FailureReason.LocalNetworkDenied -> "Speecher can't reach your network"
             is FailureReason.Speech -> "Transcription failed"
-            is FailureReason.Cleanup -> "Cleanup failed"
         }
 
-/**
- * What went wrong and what to do next, in fixed words; a provider's in the desktop's. The raw
- * detail is diagnostic and never shown.
- */
+/** What went wrong, what to do next, and that nothing is lost where History has it all. */
 private val DictationState.Failed.advice: String
-    get() =
-        when (val reason = reason) {
-            FailureReason.Commit -> "Tap Retry to insert it again."
-            FailureReason.MicrophoneDenied -> "Open Speecher and allow the microphone."
-            FailureReason.MicrophoneUnavailable ->
-                "Another app may be using it. Try again when it's free."
-            is FailureReason.SpokenLanguage -> reason.advice
-            FailureReason.SelectionNeedsCleanup ->
-                "Editing a selection needs cleanup. Choose a cleanup level for this app's Writing Profile."
-            FailureReason.SelectionChanged -> "Select the same text again, then tap Retry."
-            FailureReason.LocalNetworkDenied ->
-                "Open Speecher, test the server's connection and allow Speecher to find nearby devices."
-            is FailureReason.ProviderFailed ->
-                providerAdvice(reason.label, reason.kind, signsIn = reason.account != null)
-        }
-
-private fun providerAdvice(name: String, kind: ProviderFailureKind, signsIn: Boolean): String =
-    when (kind) {
-        ProviderFailureKind.Authentication ->
-            if (signsIn) "Your $name sign-in has expired. Sign in again to keep dictating."
-            else "$name turned down its key. Check the key in Speecher."
-        ProviderFailureKind.Unavailable ->
-            if (signsIn) "You're not signed in to $name. Sign in to keep dictating."
-            else "$name isn't set up. Set it up in Speecher."
-        ProviderFailureKind.Network ->
-            "$name couldn't be reached. Check your connection and try again."
-        ProviderFailureKind.Timeout -> "$name didn't answer. Try again."
-        ProviderFailureKind.Server -> "$name had a server error. Try again."
-        ProviderFailureKind.RateLimited -> "$name hit a usage limit. Try again later."
-        ProviderFailureKind.TooLong -> "That recording is too long for $name. Try a shorter one."
-        ProviderFailureKind.InvalidResult -> "$name's answer was empty or cut short. Try again."
-        ProviderFailureKind.Other,
-        ProviderFailureKind.Cancelled -> "$name returned an error. Try again."
+    get() {
+        val advice =
+            when {
+                reason == FailureReason.Commit -> "Tap Retry to insert it again."
+                reason == FailureReason.MicrophoneUnavailable && savedMillis == null ->
+                    "Another app may be using it. Try again when it's free."
+                reason == FailureReason.SelectionChanged ->
+                    "Select the same text again, then tap Retry."
+                else -> reason.problem
+            }
+        val seconds = savedMillis?.let { maxOf(1, it / 1000) } ?: return advice
+        val length = if (seconds < 60) "$seconds s" else "${seconds / 60} min ${seconds % 60} s"
+        return "$advice Your $length are safe in History."
     }
 
 private val Recovery.label: String
@@ -746,6 +758,25 @@ internal fun PanelRefiningStreamPreview() =
         DictationState.Refining(
             SAMPLE_TEXT,
             "Can we move the design review to Thursday afternoon?",
+        ),
+    )
+
+@PreviewLightDark
+@Composable
+internal fun PanelNoticePreview(
+    notice: ListeningNotice = ListeningNotice.OnlyRecording,
+    size: PanelSize = PanelSize.Full,
+) = PanelPreview(DictationState.Listening(SAMPLE_TEXT, "", 0.5f, notice = notice), size = size)
+
+@PreviewLightDark
+@Composable
+internal fun PanelFailedSavedPreview() =
+    PanelPreview(
+        DictationState.Failed(
+            FailureReason.Speech(SpeechProvider.ChatGpt, ProviderFailureKind.RateLimited),
+            "",
+            "",
+            savedMillis = 252_000,
         ),
     )
 
