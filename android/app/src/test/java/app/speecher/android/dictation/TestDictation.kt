@@ -36,6 +36,8 @@ internal class TestDictation(
     transcribeAgain: (ByteArray) -> String = { throw IOException("offline") },
     /** How many times the microphone hears 100 ms of speech, then cuts out. */
     private var cutsOut: Int = 0,
+    /** Keeps the dictation in the real History, in place of [file]. */
+    history: DictationKeeper? = null,
     onState: (DictationState) -> Unit = {},
 ) {
     /** Each fake stream the engine opened, in order. Empty when [speechClient] opens them. */
@@ -84,7 +86,7 @@ internal class TestDictation(
             transcribeAgain = { _, recording, _ ->
                 transcribeAgain(recording.audio().use { it.readBytes() })
             },
-            record = { Recording(file, secrecy, recording::add) },
+            record = { history?.record() ?: Recording(file, secrecy, recording::add) },
             commit = {
                 commits.add(it)
                 fieldTakesText
@@ -99,8 +101,14 @@ internal class TestDictation(
             pauseMedia = { media.add("pause") },
             resumeMedia = { media.add("resume") },
             replacements = replacements,
-            onCommitted = inserted::add,
-            onRefused = refused::add,
+            onCommitted = {
+                inserted.add(it)
+                history?.delivered(it)
+            },
+            onRefused = {
+                refused.add(it)
+                history?.refused(it) ?: true
+            },
             selection = { selection },
             editSelection = editSelection,
         )

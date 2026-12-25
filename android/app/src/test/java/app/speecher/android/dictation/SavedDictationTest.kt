@@ -285,7 +285,7 @@ class SavedDictationTest {
     }
 
     @Test
-    fun `an upload that fails after a pause saves all that was heard, the resume's words too`() {
+    fun `an upload that fails after a pause is made up for by the Insert, the resume's words too`() {
         val sent = mutableListOf<Int>()
         val t =
             TestDictation(
@@ -299,9 +299,9 @@ class SavedDictationTest {
         t.engine.resume()
         t.hearSpeech(5)
         t.speak(SpeechEvent.Failed(ProviderFailureKind.Server, "HTTP 500"))
-        assertEquals(1_500L, (t.engine.state as DictationState.Failed).savedMillis)
-        t.engine.retry()
-        assertEquals(listOf(48_000), sent)
+        t.hearSpeech(5)
+        t.engine.insert()
+        assertEquals(listOf(64_000), sent)
         assertEquals(listOf("before and after"), t.commits)
     }
 
@@ -339,5 +339,123 @@ class SavedDictationTest {
         t.engine.insertRefined(CleanupProvider.Claude)
         t.speak(SpeechEvent.Completed)
         assertEquals("Hello." to "hello", t.refused.single().let { it.text to it.heard })
+    }
+
+    @Test
+    fun `a stream the service ends by itself may owe words, so Insert sends the whole recording`() {
+        val t = TestDictation(transcribeAgain = { "can we move the design review" }).start()
+        // ChatGPT closing its session gives the words in progress out as final ones.
+        t.speak(SpeechEvent.Final("can we move the"))
+        t.speak(SpeechEvent.Completed)
+        t.speak(SpeechEvent.Connected)
+        t.engine.insert()
+        t.speak(SpeechEvent.Completed)
+        assertEquals(listOf("can we move the design review"), t.commits)
+    }
+
+    @Test
+    fun `nothing a service does turns the microphone off while the person talks`() {
+        val failures =
+            mapOf(
+                "expired sign-in" to
+                    (SpeechProvider.Claude to
+                        SpeechEvent.Failed(ProviderFailureKind.Authentication)),
+                "upload out of usage" to
+                    (SpeechProvider.Endpoint to
+                        SpeechEvent.Failed(ProviderFailureKind.RateLimited)),
+            )
+        for ((name, failure) in failures) {
+            val sent = mutableListOf<Int>()
+            val t =
+                TestDictation(
+                        transcribeAgain = {
+                            sent += it.size
+                            throw ProviderFailure(failure.second.kind, "again")
+                        },
+                    )
+                    .start(failure.first)
+            t.engine.pause()
+            t.engine.resume()
+            t.speak(failure.second)
+            t.hearSpeech(10)
+            val state = t.engine.state as DictationState.Listening
+            assertEquals(name, ListeningNotice.OnlyRecording, state.notice)
+            t.engine.insert()
+            assertEquals(name, listOf(64_000), sent)
+            val failed = t.engine.state as DictationState.Failed
+            assertEquals(name, failure.second.kind, (failed.reason as FailureReason.Speech).kind)
+            assertEquals(name, 2_000L, failed.savedMillis)
+        }
+    }
+
+    @Test
+    fun `a pause before the first connection fails records on, for the Insert to send it all`() {
+        val tasks = ManualExecutor()
+        val t = TestDictation(executor = tasks, transcribeAgain = { "both parts" })
+        t.connectFailure = IOException("offline")
+        t.engine.start(SpeechProvider.Claude)
+        tasks.runNext() // The microphone.
+        t.hearSpeech(10)
+        t.engine.pause()
+        tasks.runNext() // The connection.
+        assertTrue(tasks.isEmpty())
+        t.engine.resume()
+        tasks.runNext() // The microphone again.
+        t.hearSpeech(10)
+        t.engine.insert()
+        tasks.runNext()
+        assertEquals(listOf("both parts"), t.commits)
+    }
+
+    @Test
+    fun `not being signed in is said at the Insert, with all of it saved`() {
+        val t = TestDictation()
+        t.connectFailure = ProviderFailure(ProviderFailureKind.Unavailable, "Not signed in")
+        t.engine.start(SpeechProvider.Claude)
+        t.hearSpeech(20)
+        assertTrue(t.engine.state is DictationState.Listening)
+        t.engine.insert()
+        assertEquals(2_000L, (t.engine.state as DictationState.Failed).savedMillis)
+    }
+
+    @Test
+    fun `a password found mid-dictation is sent whole from memory, and only what came before is saved`() {
+        for (live in listOf(true, false)) {
+            var sent = 0
+            val t =
+                TestDictation(
+                        transcribeAgain = {
+                            sent = it.size
+                            throw ProviderFailure(ProviderFailureKind.Server, "HTTP 500")
+                        },
+                    )
+                    .start(if (live) SpeechProvider.Claude else SpeechProvider.Endpoint)
+            t.hearSpeech(20)
+            t.secrecy.sees(password = true)
+            t.hearSpeech(10)
+            // However the field changes after that.
+            t.secrecy.sees(password = false)
+            t.engine.pause()
+            t.engine.resume()
+            t.speak(SpeechEvent.Failed(ProviderFailureKind.Server))
+            assertEquals(
+                ListeningNotice.OnlyHeard,
+                (t.engine.state as DictationState.Listening).notice,
+            )
+            t.engine.insert()
+            assertEquals(128_000, sent)
+            val failed = t.engine.state as DictationState.Failed
+            assertEquals(null to true, failed.savedMillis to failed.unsaved)
+            val service = if (live) "Claude" else "Custom Endpoint"
+            // Three seconds had been said before it, and the last of them still waited.
+            assertEquals(
+                RecordingEvent.Saved(
+                    2_000,
+                    "$service had a server error. Try again. " +
+                        "What you said into a password field isn't saved.",
+                ),
+                t.recording.last(),
+            )
+        }
     }
 }

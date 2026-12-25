@@ -143,9 +143,9 @@ class DictationEngineTest {
     }
 
     @Test
-    fun `failures a reconnect would not fix fail at once, keeping what was heard`() {
+    fun `failures a reconnect would not fix are not tried again, and only the microphone's stops it`() {
         // Dictation after [setup], then [meanwhile]; nothing may be left to run.
-        fun failure(setup: TestDictation.() -> Unit, meanwhile: TestDictation.() -> Unit = {}) =
+        fun after(setup: TestDictation.() -> Unit, meanwhile: TestDictation.() -> Unit = {}) =
             ManualExecutor().let { tasks ->
                 val t = TestDictation(executor = tasks).apply(setup)
                 t.engine.start(SpeechProvider.Claude)
@@ -155,21 +155,18 @@ class DictationEngineTest {
                 assertTrue(tasks.isEmpty())
                 t.engine.state
             }
-        fun speech(kind: ProviderFailureKind) = FailureReason.Speech(SpeechProvider.Claude, kind)
+        fun recordingOn(heard: String) =
+            DictationState.Listening(
+                heard,
+                textAfterStop = true,
+                notice = ListeningNotice.OnlyRecording,
+            )
         val language = FailureReason.SpokenLanguage(SpeechProvider.Claude, "cy")
         assertEquals(
             listOf(
-                DictationState.Failed(
-                    speech(ProviderFailureKind.Authentication),
-                    "HTTP 401",
-                    "kept",
-                ),
-                DictationState.Failed(
-                    speech(ProviderFailureKind.Unavailable),
-                    "Could not connect to the speech provider",
-                    "",
-                ),
-                DictationState.Failed(language, "SpokenLanguage(provider=Claude, language=cy)", ""),
+                recordingOn("kept"),
+                recordingOn(""),
+                recordingOn(""),
                 DictationState.Failed(
                     FailureReason.MicrophoneUnavailable,
                     "Microphone unavailable",
@@ -177,19 +174,19 @@ class DictationEngineTest {
                 ),
             ),
             listOf(
-                failure({}) {
+                after({}) {
                     speak(SpeechEvent.Connected)
                     speak(SpeechEvent.Final("kept"))
                     speak(SpeechEvent.Failed(ProviderFailureKind.Authentication, "HTTP 401"))
                 },
                 // No sign-in.
-                failure({
+                after({
                     connectFailure =
                         ProviderFailure(ProviderFailureKind.Unavailable, "Not signed in")
                 }),
-                failure({ connectFailure = CannotListen(language) }),
+                after({ connectFailure = CannotListen(language) }),
                 // Not as the provider's failure.
-                failure({ microphoneFailure = IllegalStateException("Microphone unavailable") }),
+                after({ microphoneFailure = IllegalStateException("Microphone unavailable") }),
             ),
         )
     }
@@ -393,27 +390,44 @@ class DictationEngineTest {
     }
 
     @Test
-    fun `a failed upload fails the dictation, whatever came before a pause`() {
+    fun `a failed upload fails the Insert, whatever came before a pause`() {
         for (kind in ProviderFailureKind.entries - ProviderFailureKind.Cancelled) {
-            // Each path ends with the upload failing and [words] kept, none of them inserted.
-            fun check(words: String, path: TestDictation.() -> Unit) {
-                val t = TestDictation()
+            // Each path has an upload fail, then an Insert, with [words] kept and none inserted.
+            fun check(words: String, path: TestDictation.(fail: () -> Unit) -> Unit) {
+                val t = TestDictation(transcribeAgain = { throw ProviderFailure(kind, "failed") })
                 t.engine.start(SpeechProvider.Endpoint)
-                t.engine.pause()
-                t.path()
-                t.speak(SpeechEvent.Failed(kind, "failed"))
+                t.path { t.speak(SpeechEvent.Failed(kind, "failed")) }
                 val reason = FailureReason.Speech(SpeechProvider.Endpoint, kind)
                 assertEquals(DictationState.Failed(reason, "failed", words), t.engine.state)
                 assertEquals(emptyList<Inserted>(), t.inserted)
             }
-            check("") {}
-            check("") { engine.insert() }
-            check("") { engine.resume() }
-            check("the first part") {
+            check("") { fail ->
+                engine.insert()
+                fail()
+            }
+            check("") { fail ->
+                engine.pause()
+                fail()
+                engine.insert()
+            }
+            check("") { fail ->
+                engine.pause()
+                engine.insert()
+                fail()
+            }
+            check("") { fail ->
+                engine.pause()
+                engine.resume()
+                fail()
+                engine.insert()
+            }
+            check("the first part") { fail ->
+                engine.pause()
                 speak(SpeechEvent.Final("the first part"))
                 speak(SpeechEvent.Completed)
                 engine.resume()
                 engine.insert()
+                fail()
             }
         }
     }
@@ -497,7 +511,12 @@ class DictationEngineTest {
             assertEquals(listOf("pause"), media)
             engine.insert()
         }
-        val failed = media { speak(SpeechEvent.Failed(ProviderFailureKind.Authentication)) }
+        val failed =
+            TestDictation().apply {
+                microphoneFailure = IllegalStateException("Microphone unavailable")
+                engine.start(SpeechProvider.Claude)
+                assertEquals(emptyList<FakeSpeechClient>(), clients)
+            }
         assertEquals(
             List(3) { listOf("pause", "resume") },
             listOf(inserted, canceled, failed).map { it.media },
@@ -552,8 +571,8 @@ class DictationEngineTest {
         online.speak(SpeechEvent.Completed)
         assertEquals(listOf("before after"), online.commits)
 
-        // Still offline, or the stream that took them fails before it finishes them: Insert fails
-        // rather than put the words in without them.
+        // Still offline, or the stream that took them fails before it finishes them, and the whole
+        // recording can't be sent either: Insert fails rather than put the words in without them.
         val offline = pausedWithUnsentWords()
         offline.engine.insert()
         val failing = pausedWithUnsentWords()
@@ -561,10 +580,7 @@ class DictationEngineTest {
         failing.engine.insert()
         failing.speak(SpeechEvent.Failed(ProviderFailureKind.Network, "closed"))
         assertEquals(
-            listOf(
-                "Could not connect to the speech provider" to listOf<String>(),
-                "closed" to listOf(),
-            ),
+            List(2) { "offline" to listOf<String>() },
             listOf(offline, failing).map {
                 val failed = it.engine.state as DictationState.Failed
                 assertEquals(
