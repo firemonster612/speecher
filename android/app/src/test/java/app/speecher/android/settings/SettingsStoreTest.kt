@@ -1,6 +1,8 @@
 package app.speecher.android.settings
 
 import android.content.Context
+import app.speecher.android.history.HistoryKeep
+import app.speecher.android.history.HistorySettings
 import app.speecher.android.provider.CleanupProvider
 import app.speecher.android.provider.OpenAiSpeed
 import app.speecher.android.provider.RefinementChoice
@@ -111,7 +113,7 @@ class SettingsStoreTest {
                 updateChannel = UpdateChannel.Nightly,
                 updateCheckMinutes = 480,
                 updateCheckUnit = IntervalUnit.Hours,
-                insightsEnabled = false,
+                history = HistorySettings(HistoryKeep.TextAndAudio, 30, -1),
                 correctionLearningEnabled = false,
             )
         // So a setting added later fails here until this test gives it a value, and then until

@@ -20,6 +20,7 @@ import app.speecher.android.dictation.Recovery
 import app.speecher.android.dictation.recovery
 import app.speecher.android.dictation.shownPanelSize
 import app.speecher.android.dictation.targetApp
+import app.speecher.android.settings.InsertAction
 import app.speecher.android.settings.SpeecherSettings
 import app.speecher.android.ui.DictationPanel
 import app.speecher.android.ui.SpeecherTheme
@@ -74,6 +75,8 @@ class SpeecherImeService : InputMethodService() {
                         settings.value.shownButtonLayout,
                         size,
                         onToggleSize = { sizeToggled.value = !sizeToggled.value },
+                        // The keyboard goes back at once, so there is no Undo here: what was said
+                        // waits in History.
                         onCancel = ::switchBack,
                         onInsert = {
                             if (ActiveDictation.session?.engine?.insert() == true)
@@ -190,7 +193,10 @@ class SpeecherImeService : InputMethodService() {
     private fun recover() {
         val recovery = (panelState.value as? DictationState.Failed)?.reason?.recovery ?: return
         if (recovery == Recovery.Retry) {
-            if (ActiveDictation.session?.engine?.retry() == true)
+            val session = ActiveDictation.session
+            val refines =
+                settings.value.shownButtonLayout.actions.last() == InsertAction.InsertRefined
+            if (session?.engine?.retry(session.cleanup.takeIf { refines }) == true)
                 panel?.vibrateForStartOrStop(settings.value)
             return
         }
@@ -203,7 +209,7 @@ class SpeecherImeService : InputMethodService() {
     }
 
     private fun switchBack() {
-        ActiveDictation.end()
+        ActiveDictation.end("Canceled.")
         sizeToggled.value = false
         keepScreenOn(null)
         ImeSwap(this).switchBack(this)

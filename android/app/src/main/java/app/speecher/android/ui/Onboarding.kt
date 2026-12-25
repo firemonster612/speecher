@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import app.speecher.android.R
+import app.speecher.android.history.HistorySettings
 import app.speecher.android.provider.Provider
 import app.speecher.android.provider.label
 import app.speecher.android.provider.providerOrder
@@ -114,6 +115,7 @@ fun Onboarding(
     onOpenChipSettings: () -> Unit,
     onOpenAppInfo: () -> Unit,
     onFinish: () -> Unit,
+    history: HistorySettings = HistorySettings(),
     onUseServer: () -> Unit = {},
     signingIn: Provider? = null,
     signInError: String? = null,
@@ -193,6 +195,7 @@ fun Onboarding(
             "Insert refined sends the text around your cursor to your provider. Change that in " +
                 "Writing. ChatGPT cleans up at Fast speed. Change that in Settings.",
         )
+        Note(firstRunKeeps(history))
     }
 }
 

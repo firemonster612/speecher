@@ -10,6 +10,8 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import app.speecher.android.auth.TokenStore
+import app.speecher.android.history.HistoryKeep
+import app.speecher.android.history.HistorySettings
 import app.speecher.android.provider.OpenAiSpeed
 import app.speecher.android.provider.Provider
 import app.speecher.android.provider.RefinementChoice
@@ -146,7 +148,7 @@ class SettingsStore(private val context: Context) {
                         .getString("updateCheckUnit", null)
                         ?.let { name -> IntervalUnit.entries.firstOrNull { it.name == name } }
                         ?.takeIf { updateCheckMinutes % it.minutes == 0 },
-                insightsEnabled = insightsEnabled(),
+                history = history(),
                 correctionLearningEnabled = correctionLearningEnabled(),
                 learnedCorrections = loadCorrections().learned,
             )
@@ -155,8 +157,16 @@ class SettingsStore(private val context: Context) {
             .withWritingProfiles()
     }
 
-    /** Just [SpeecherSettings.insightsEnabled], read without loading the rest. */
-    fun insightsEnabled(): Boolean = preferences.getBoolean("insightsEnabled", true)
+    /** Just [SpeecherSettings.history], read without loading the rest. */
+    fun history(): HistorySettings {
+        upgrade()
+        val default = HistorySettings()
+        return HistorySettings(
+            enumOf(preferences.getString("historyKeeps", null), default.keeps),
+            preferences.getInt("historyTextDays", default.textDays).coerceAtLeast(0),
+            preferences.getInt("historyAudioDays", default.audioDays).coerceAtLeast(-1),
+        )
+    }
 
     fun save(settings: SpeecherSettings) {
         val deletedProfiles = customProfileIds() - settings.writingProfiles.keys
@@ -215,7 +225,9 @@ class SettingsStore(private val context: Context) {
             putInt("updateCheckMinutes", settings.updateCheckMinutes)
             settings.updateCheckUnit?.let { putString("updateCheckUnit", it.name) }
                 ?: remove("updateCheckUnit")
-            putBoolean("insightsEnabled", settings.insightsEnabled)
+            putString("historyKeeps", settings.history.keeps.name)
+            putInt("historyTextDays", settings.history.textDays)
+            putInt("historyAudioDays", settings.history.audioDays)
             putBoolean("correctionLearning", settings.correctionLearningEnabled)
             putInt("version", VERSION)
         }
@@ -316,9 +328,16 @@ class SettingsStore(private val context: Context) {
      * offset moves up and left by half the difference to keep the pill put. Before version 3
      * refinement took prose rather than rules; see [migrateRules]. Before version 4 every profile
      * had its own cleanup level, and a rule that set only an app type left the profile to the
-     * built-in rules; see [migrateCleanupLevel] and [RecognitionRule.catalogPicksProfile].
+     * built-in rules; see [migrateCleanupLevel] and [RecognitionRule.catalogPicksProfile]. Before
+     * version 5 there was only Keep insights, which promised never text or audio, so an install
+     * that has any settings keeps stats, or nothing where insights were off, until the person
+     * chooses more. History's thread and the screens' both come here first.
      */
     private fun upgrade() {
+        synchronized(UPGRADE) { upgradeOnce() }
+    }
+
+    private fun upgradeOnce() {
         val version = preferences.getInt("version", 1)
         if (version >= VERSION) return
         val density = context.resources.displayMetrics.density
@@ -338,17 +357,31 @@ class SettingsStore(private val context: Context) {
                 )
             }
             if (version < 3) migrateRules()
-            putInt("version", 3)
+            // With the first thing written, which is what makes an install look old.
+            if (!preferences.contains("historyKeeps")) {
+                val keeps =
+                    when {
+                        preferences.all.isEmpty() -> HistorySettings().keeps
+                        preferences.getBoolean("insightsEnabled", true) -> HistoryKeep.Stats
+                        else -> HistoryKeep.Nothing
+                    }
+                putString("historyKeeps", keeps.name)
+            }
+            putInt("version", maxOf(version, 3))
         }
         // Apart, to read the levels migrateRules stored.
         preferences.edit(commit = true) {
-            migrateCleanupLevel()
-            putList(
-                "appRules",
-                list<StoredRule>("appRules").map {
-                    it.copy(catalogPicksProfile = it.category.isNotEmpty() && it.profile.isEmpty())
-                },
-            )
+            if (version < 4) {
+                migrateCleanupLevel()
+                putList(
+                    "appRules",
+                    list<StoredRule>("appRules").map {
+                        it.copy(
+                            catalogPicksProfile = it.category.isNotEmpty() && it.profile.isEmpty(),
+                        )
+                    },
+                )
+            }
             putInt("version", VERSION)
         }
     }
@@ -512,7 +545,10 @@ class SettingsStore(private val context: Context) {
 
     private companion object {
         const val NO_OFFSET = Int.MIN_VALUE
-        const val VERSION = 4
+        const val VERSION = 5
+
+        /** Held while one of the process's stores upgrades the settings they share. */
+        val UPGRADE = Any()
         const val NAME_FIELD = "Name"
         /** What save stores of each Writing Profile, under its key prefix plus the field's name. */
         val profileFields: Map<String, (WritingProfileSettings) -> String?> =
