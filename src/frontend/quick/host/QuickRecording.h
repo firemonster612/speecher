@@ -8,6 +8,7 @@
 #include <QUrl>
 #include <QVariant>
 
+#include <optional>
 #include <utility>
 
 namespace speecher {
@@ -125,6 +126,8 @@ signals:
     void speakerRenamed(const QString &from, const QString &to);
 
 private:
+    QVariantMap planNow() const;
+    void refreshPlan();
     // Each stream's lostAudioMs and unwrittenLines, which the clock watches.
     std::pair<QList<qint64>, int> problemCounts() const;
 
@@ -134,6 +137,9 @@ private:
     QVariantList m_earlierLines;
     QVariantMap m_levels;
     QString m_problem;
+    // Working the plan out decodes the settings and plans two passes, so it is
+    // kept from its first read, until what it is made of changes.
+    mutable std::optional<QVariantMap> m_plan;
     QVariantMap m_running;
     QTimer m_clock;
     std::pair<QList<qint64>, int> m_problemCounts;

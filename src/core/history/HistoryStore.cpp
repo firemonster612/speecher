@@ -25,7 +25,7 @@ using historysql::waiting;
 
 namespace {
 
-constexpr int schemaVersion = 10;
+constexpr int schemaVersion = 13;
 constexpr qint64 msPerDay = 24LL * 60 * 60 * 1000;
 const QString memoryPath = QStringLiteral(":memory:");
 
@@ -86,6 +86,13 @@ const char *const schemaUpgrades[] = {
     "ALTER TABLE entries ADD COLUMN microphone_only INTEGER NOT NULL DEFAULT 0",
     // Why an unfinished dictation has no words.
     "ALTER TABLE entries ADD COLUMN problem TEXT",
+    // What retention looks for after each dictation, few among many entries.
+    // This one first: it fits the next two's queries as well, and of indexes
+    // that fit alike SQLite takes the one made last.
+    R"(CREATE INDEX IF NOT EXISTS entries_expirable ON entries(finished_at)
+         WHERE text IS NOT NULL OR raw_text IS NOT NULL OR app_id IS NOT NULL OR audio_path IS NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS entries_audio ON entries(finished_at) WHERE audio_path IS NOT NULL",
+    "CREATE INDEX IF NOT EXISTS entries_unfinished ON entries(finished_at) WHERE outcome = 'unfinished'",
 };
 
 // What clearing and text retention apply to. An unfinished dictation has a
@@ -447,7 +454,10 @@ QStringList HistoryStore::appNames() const
     QStringList names;
     QSqlQuery select(QSqlDatabase::database(m_connection));
     if (m_index
-        && select.exec(QStringLiteral("SELECT app_name FROM entries WHERE %1 AND entries.app_name IS NOT NULL"
+        // Every entry is read either way, and in entries_app's order that takes
+        // three times as long.
+        && select.exec(QStringLiteral("SELECT app_name FROM entries NOT INDEXED"
+                                      " WHERE %1 AND entries.app_name IS NOT NULL"
                                       " GROUP BY app_name ORDER BY count(*) DESC, app_name")
                            .arg(listed))) {
         while (select.next()) {

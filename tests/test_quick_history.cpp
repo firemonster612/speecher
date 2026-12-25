@@ -149,10 +149,10 @@ private slots:
 
         const int token = history.remove(id);
         QVERIFY(token >= 0);
-        QVERIFY(history.results().isEmpty());
+        QTRY_VERIFY(history.results().isEmpty());
         QCOMPARE(history.kept(), 0);
         QVERIFY(history.undo(token));
-        QCOMPARE(textsOf(history.results()), QStringList{QStringLiteral("delete me")});
+        QTRY_COMPARE(textsOf(history.results()), QStringList{QStringLiteral("delete me")});
 
         const int again = history.remove(id);
         controller.history()->purgeDeleted();
@@ -235,8 +235,8 @@ private slots:
         // As many as showed, the newest first; the oldest waits for the next
         // page. The rows showing stay, so the list keeps its place.
         controller.history()->add(kept(QStringLiteral("the newest")));
+        QTRY_COMPARE(history.results().first().toMap().value(QStringLiteral("text")).toString(), QStringLiteral("the newest"));
         QCOMPARE(history.results().size(), QuickHistory::pageSize + 20);
-        QCOMPARE(history.results().first().toMap().value(QStringLiteral("text")).toString(), QStringLiteral("the newest"));
         QVERIFY(history.hasMore());
         QCOMPARE(history.resultsModel()->rowCount(), QuickHistory::pageSize + 20);
         QCOMPARE(history.resultsModel()->data(history.resultsModel()->index(0), HistoryResults::EntryRole)
@@ -544,10 +544,10 @@ private slots:
         QCOMPARE(history.clear(QStringLiteral("hour"), false),
                  (QVariantMap{{QStringLiteral("succeeded"), true},
                               {QStringLiteral("cleared"), 1}, {QStringLiteral("left"), 0}, {QStringLiteral("files"), QStringList()}}));
-        QCOMPARE(textsOf(history.results()), QStringList{QStringLiteral("last week")});
+        QTRY_COMPARE(textsOf(history.results()), QStringList{QStringLiteral("last week")});
         QCOMPARE(controller.history()->records().size(), 2);
         QCOMPARE(history.clear(QStringLiteral("all"), true).value(QStringLiteral("left")).toInt(), 0);
-        QCOMPARE(history.kept(), 0);
+        QTRY_COMPARE(history.kept(), 0);
         QVERIFY(controller.history()->records().isEmpty());
     }
 
@@ -575,7 +575,7 @@ private slots:
                               {QStringLiteral("cleared"), 1},
                               {QStringLiteral("left"), 1},
                               {QStringLiteral("files"), QStringList{withAudio.audioPath}}}));
-        QCOMPARE(textsOf(history.results()), QStringList{QStringLiteral("held")});
+        QTRY_COMPARE(textsOf(history.results()), QStringList{QStringLiteral("held")});
     }
 
     // A Recording copies as its plain text file has it; an edit made to its

@@ -73,7 +73,7 @@ Page {
     // Call audio is recorded only where both sources are chosen and this
     // computer can capture them; the page's words follow.
     readonly property bool micOnly: Recording.plan.sources !== "both"
-    findField: readingId ? reader.findField : inSettings ? null : transcript.open ? liveLines.findField : search
+    findField: readingId ? (readerSlot.item as EntryReader)?.findField ?? null : inSettings ? null : transcript.open ? liveLines.findField : search
     objectName: "meetingsPage"
     subtitle: micOnly ? page.t.subtitleMicOnly : Schema.page("meetings").subtitle
 
@@ -192,7 +192,7 @@ Page {
                                 first: index === 0
                                 // The one running is on this page already.
                                 onReadRequested: atMs => { if (!entry.live) page.read(entry.id, atMs) }
-                                onDeleteRequested: { if (!entry.live) { page.read(entry.id, -1); reader.askDelete = true } }
+                                onDeleteRequested: { if (!entry.live) { page.read(entry.id, -1); (readerSlot.item as EntryReader).askDelete = true } }
                             }
                         }
                     }
@@ -204,161 +204,168 @@ Page {
             }
         }
 
-        Column {
-            spacing: Theme.sectionGap
-            TextLink { objectName: "settingsBack"; text: page.t.back; iconName: "arrow-left"; onActivated: page.inSettings = false }
-            Section {
-                caption: page.nextRecording
-                SettingRow {
-                    title: page.t.models
-                    help: MeetingModels.summary
-                    Button { objectName: "openMeetingModels"; text: page.t.openSpeech; size: "small"; onClicked: Navigation.follow("models", "recordingService") }
-                }
-                ServiceStatus { role: "speech"; serviceId: MeetingModels.sentTo(MeetingModels.during) ? MeetingModels.during.service : "" }
-                SettingRow {
-                    id: profileRow
-                    title: Schema.row("recordingProfile").label
-                    help: Schema.row("recordingProfile").help
-                    SearchLanding { rowIds: ["recordingProfile"]; target: profileRow; onLanded: profileRow.highlight() }
-                    Row {
-                        spacing: Theme.space2
-                        Button {
-                            text: page.t.editProfile
-                            size: "small"
-                            anchors.verticalCenter: parent.verticalCenter
-                            onClicked: Navigation.follow("writing", "profile:" + Recording.plan.profile)
-                        }
-                        Select {
-                            objectName: "meetingProfile"
-                            options: Library.profileOptions
-                            currentId: Recording.plan.profile || ""
-                            onChosen: id => Settings.set("recordingProfile", id)
-                        }
+        // Built the first time it is opened, by hand or for a row in it.
+        Deferred {
+            when: page.inSettings
+            sourceComponent: Column {
+                spacing: Theme.sectionGap
+                TextLink { objectName: "settingsBack"; text: page.t.back; iconName: "arrow-left"; onActivated: page.inSettings = false }
+                Section {
+                    caption: page.nextRecording
+                    SettingRow {
+                        title: page.t.models
+                        help: MeetingModels.summary
+                        Button { objectName: "openMeetingModels"; text: page.t.openSpeech; size: "small"; onClicked: Navigation.follow("models", "recordingService") }
                     }
-                }
-                SchemaRow {
-                    rowId: "recordingCleanUp"
-                    note: T.cleanUpHelp(spec.help, MeetingModels.cleanerName)
-                }
-                ServiceStatus { role: "refinement"; serviceId: Settings.values.recordingCleanUp ? MeetingModels.cleaner : "" }
-            }
-
-            Section {
-                id: calls
-                readonly property var appsSpec: Schema.row("recordingCallApps")
-                title: Schema.row("recordingDetectCalls").section
-                SchemaRow { rowId: "recordingDetectCalls" }
-                Reveal {
-                    open: !!Settings.values.recordingDetectCalls
-                    Column {
-                        id: callApps
-                        width: parent.width
-                        SearchLanding { rowIds: ["recordingCallApps"]; target: callApps }
-                        Repeater {
-                            model: Settings.values.recordingCallApps || []
-                            SettingRow {
-                                id: callApp
-                                required property var modelData
-                                first: false
-                                title: modelData.name
-                                Select {
-                                    objectName: "callApp_" + callApp.modelData.app
-                                    options: calls.appsSpec.options
-                                    currentId: callApp.modelData.choice
-                                    onChosen: id => Settings.set("recordingCallApps", [{ app: callApp.modelData.app, choice: id }])
-                                }
+                    ServiceStatus { role: "speech"; serviceId: MeetingModels.sentTo(MeetingModels.during) ? MeetingModels.during.service : "" }
+                    SettingRow {
+                        id: profileRow
+                        title: Schema.row("recordingProfile").label
+                        help: Schema.row("recordingProfile").help
+                        SearchLanding { rowIds: ["recordingProfile"]; target: profileRow; onLanded: profileRow.highlight() }
+                        Row {
+                            spacing: Theme.space2
+                            Button {
+                                text: page.t.editProfile
+                                size: "small"
+                                anchors.verticalCenter: parent.verticalCenter
+                                onClicked: Navigation.follow("writing", "profile:" + Recording.plan.profile)
+                            }
+                            Select {
+                                objectName: "meetingProfile"
+                                options: Library.profileOptions
+                                currentId: Recording.plan.profile || ""
+                                onChosen: id => Settings.set("recordingProfile", id)
                             }
                         }
-                        SchemaRow { rowId: "recordingCallEnd"; first: false }
+                    }
+                    SchemaRow {
+                        rowId: "recordingCleanUp"
+                        note: T.cleanUpHelp(spec.help, MeetingModels.cleanerName)
+                    }
+                    ServiceStatus { role: "refinement"; serviceId: Settings.values.recordingCleanUp ? MeetingModels.cleaner : "" }
+                }
+
+                Section {
+                    id: calls
+                    readonly property var appsSpec: Schema.row("recordingCallApps")
+                    title: Schema.row("recordingDetectCalls").section
+                    SchemaRow { rowId: "recordingDetectCalls" }
+                    Reveal {
+                        open: !!Settings.values.recordingDetectCalls
+                        Column {
+                            id: callApps
+                            width: parent.width
+                            SearchLanding { rowIds: ["recordingCallApps"]; target: callApps }
+                            Repeater {
+                                model: Settings.values.recordingCallApps || []
+                                SettingRow {
+                                    id: callApp
+                                    required property var modelData
+                                    first: false
+                                    title: modelData.name
+                                    Select {
+                                        objectName: "callApp_" + callApp.modelData.app
+                                        options: calls.appsSpec.options
+                                        currentId: callApp.modelData.choice
+                                        onChosen: id => Settings.set("recordingCallApps", [{ app: callApp.modelData.app, choice: id }])
+                                    }
+                                }
+                            }
+                            SchemaRow { rowId: "recordingCallEnd"; first: false }
+                        }
                     }
                 }
-            }
 
-            Section {
-                visible: Voices.available
-                title: Schema.row("recordingVoices").section
-                SchemaRow { rowId: "recordingVoices" }
-                // Still here while it is off, to be forgotten.
-                RowList {
-                    id: people
-                    values: Voices.people
-                    keyOf: person => person.name
-                    delegate: SettingRow {
-                        id: person
-                        required property string key
-                        readonly property var of: people.entry(key) || ({ name: key, at: new Date() })
-                        objectName: "voiceOf_" + key
-                        first: false
-                        title: of.name
-                        help: T.lastHeard(of, H.dayHeading(Qt.formatDate(of.at, "yyyy-MM-dd"), Insights.today))
-                        Button { objectName: "forgetVoice"; text: page.t.forget; size: "small"; onClicked: Voices.forget(person.key) }
+                Section {
+                    visible: Voices.available
+                    title: Schema.row("recordingVoices").section
+                    SchemaRow { rowId: "recordingVoices" }
+                    // Still here while it is off, to be forgotten.
+                    RowList {
+                        id: people
+                        values: Voices.people
+                        keyOf: person => person.name
+                        delegate: SettingRow {
+                            id: person
+                            required property string key
+                            readonly property var of: people.entry(key) || ({ name: key, at: new Date() })
+                            objectName: "voiceOf_" + key
+                            first: false
+                            title: of.name
+                            help: T.lastHeard(of, H.dayHeading(Qt.formatDate(of.at, "yyyy-MM-dd"), Insights.today))
+                            Button { objectName: "forgetVoice"; text: page.t.forget; size: "small"; onClicked: Voices.forget(person.key) }
+                        }
                     }
                 }
-            }
 
-            SaveTranscripts {
-                caption: page.nextRecording
-                folder: Recording.plan.folder
-                folderUrl: Recording.plan.folderUrl
-                folderRowId: "recordingFolder"
-                formats: Schema.row("recordingFormat").options
-                format: Settings.values.recordingFormat
-                formatHelp: Schema.row("recordingFormat").help
-                formatRowId: "recordingFormat"
-                onFolderChosen: folder => Recording.setFolder(folder)
-                onFormatChosen: id => Settings.set("recordingFormat", id)
-                SchemaRow {
-                    rowId: "recordingKeepAudio"
-                    note: page.micOnly ? spec.micOnlyHelp : spec.help
+                SaveTranscripts {
+                    caption: page.nextRecording
+                    folder: Recording.plan.folder
+                    folderUrl: Recording.plan.folderUrl
+                    folderRowId: "recordingFolder"
+                    formats: Schema.row("recordingFormat").options
+                    format: Settings.values.recordingFormat
+                    formatHelp: Schema.row("recordingFormat").help
+                    formatRowId: "recordingFormat"
+                    onFolderChosen: folder => Recording.setFolder(folder)
+                    onFormatChosen: id => Settings.set("recordingFormat", id)
+                    SchemaRow {
+                        rowId: "recordingKeepAudio"
+                        note: page.micOnly ? spec.micOnlyHelp : spec.help
+                    }
                 }
-            }
 
-            Section {
-                title: Schema.row("recordingSources").section
-                caption: page.nextRecording
-                SchemaRow {
-                    rowId: "recordingSources"
-                    // Where this computer can't capture what it plays, the row
-                    // stays at Microphone only and says why.
-                    enabled: Recording.canRecordCallAudio
-                    value: Recording.canRecordCallAudio ? Settings.values.recordingSources : "mic"
-                    note: Recording.canRecordCallAudio ? spec.help : spec.fixedHelp
-                }
-                SchemaRow { rowId: "recordingPill" }
-                // Its help says what counts as speaking, with a link to where that
-                // is set, which stays usable while this is on.
-                SchemaRow {
-                    rowId: "recordingAutoStop"
-                    note: T.autoStopHelp(spec.help, Schema.valueLabel(Schema.row("vadThresholdPercent"), Settings.values.vadThresholdPercent))
-                    helpLink: Schema.row("vadThresholdPercent").label
-                    onHelpLinkActivated: Navigation.follow("audio", "vadThresholdPercent")
-                }
-                // The shortcut is set in Settings › Shortcuts with the others; this says
-                // which it is.
-                SettingRow {
-                    id: shortcutLine
-                    readonly property var spec: Schema.row("recordingShortcut")
-                    readonly property var keys: Settings.values.recordingShortcut || []
-                    shown: !!System.hasGlobalShortcuts
-                    title: spec.label
-                    help: keys.length ? spec.setOn : spec.notSet
-                    Row {
-                        spacing: Theme.space3
-                        KeyCombo { visible: shortcutLine.keys.length > 0; keys: shortcutLine.keys; anchors.verticalCenter: parent.verticalCenter }
-                        Button { text: shortcutLine.spec.change; size: "small"; onClicked: Navigation.follow("shortcuts", "recordingShortcut") }
+                Section {
+                    title: Schema.row("recordingSources").section
+                    caption: page.nextRecording
+                    SchemaRow {
+                        rowId: "recordingSources"
+                        // Where this computer can't capture what it plays, the row
+                        // stays at Microphone only and says why.
+                        enabled: Recording.canRecordCallAudio
+                        value: Recording.canRecordCallAudio ? Settings.values.recordingSources : "mic"
+                        note: Recording.canRecordCallAudio ? spec.help : spec.fixedHelp
+                    }
+                    SchemaRow { rowId: "recordingPill" }
+                    // Its help says what counts as speaking, with a link to where that
+                    // is set, which stays usable while this is on.
+                    SchemaRow {
+                        rowId: "recordingAutoStop"
+                        note: T.autoStopHelp(spec.help, Schema.valueLabel(Schema.row("vadThresholdPercent"), Settings.values.vadThresholdPercent))
+                        helpLink: Schema.row("vadThresholdPercent").label
+                        onHelpLinkActivated: Navigation.follow("audio", "vadThresholdPercent")
+                    }
+                    // The shortcut is set in Settings › Shortcuts with the others; this says
+                    // which it is.
+                    SettingRow {
+                        id: shortcutLine
+                        readonly property var spec: Schema.row("recordingShortcut")
+                        readonly property var keys: Settings.values.recordingShortcut || []
+                        shown: !!System.hasGlobalShortcuts
+                        title: spec.label
+                        help: keys.length ? spec.setOn : spec.notSet
+                        Row {
+                            spacing: Theme.space3
+                            KeyCombo { visible: shortcutLine.keys.length > 0; keys: shortcutLine.keys; anchors.verticalCenter: parent.verticalCenter }
+                            Button { text: shortcutLine.spec.change; size: "small"; onClicked: Navigation.follow("shortcuts", "recordingShortcut") }
+                        }
                     }
                 }
             }
         }
 
-        EntryReader {
-            id: reader
-            objectName: "meetingReader"
-            entryId: page.readingId
-            startAt: page.readAt
-            find: search.text
-            backText: page.t.back
-            onClosed: page.readingId = 0
+        Deferred {
+            id: readerSlot
+            when: page.readingId > 0
+            sourceComponent: EntryReader {
+                objectName: "meetingReader"
+                entryId: page.readingId
+                startAt: page.readAt
+                find: search.text
+                backText: page.t.back
+                onClosed: page.readingId = 0
+            }
         }
     }
 }

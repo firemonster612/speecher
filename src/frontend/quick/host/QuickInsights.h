@@ -121,6 +121,8 @@ private:
     QVariantMap m_corrections;
     QVariant m_latest;
     QTimer m_midnight;
+    // Summarizes again after a change to History.
+    QTimer m_historyChanged;
 };
 
 } // namespace speecher

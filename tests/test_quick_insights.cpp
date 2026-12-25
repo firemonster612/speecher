@@ -174,7 +174,7 @@ private slots:
         QCOMPARE(insights.state(), QStringLiteral("ready"));
         QCOMPARE(insights.kept(), 1);
         QCOMPARE(dateOf(insights.firstDictation()), kToday.addDays(-3));
-        QVERIFY(changed.count() >= 1);
+        QTRY_VERIFY(changed.count() >= 1);
 
         // Turned off, nothing shows, and what was kept stays until cleared.
         AppSettings settings = controller.settings()->snapshot();
