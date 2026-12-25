@@ -1,3 +1,5 @@
+#include "common/test_auth.h"
+#include "common/test_http.h"
 #include "core/ChatGptProfile.h"
 #include "providers/AstraPlanTranscriber.h"
 #include "providers/ChatGptAccount.h"
@@ -9,6 +11,7 @@
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QProcess>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QStandardPaths>
@@ -156,6 +159,22 @@ int serve()
             loginCompleted(marker.exists());
         }
     }
+    return 0;
+}
+
+// Quits, once told to on stdin, while it renews the CLI Proxy API sign-in in
+// directory.
+int quitWhileRenewing(int argc, char **argv)
+{
+    QStandardPaths::setTestModeEnabled(true);
+    QCoreApplication app(argc, argv);
+    AccountSettings accounts;
+    accounts.chatGptSignIn = ChatGptSignIn::Cliproxy;
+    accounts.cliproxyOauthDir = app.arguments().at(2);
+    ChatGptAccount::instance()->check(accounts);
+    std::string line;
+    std::getline(std::cin, line);
+    std::cout << "quitting" << std::endl;
     return 0;
 }
 
@@ -394,6 +413,37 @@ private slots:
         QVERIFY2(account->error().contains(QStringLiteral("codex login")), qPrintable(account->error()));
     }
 
+    // Quitting waits for a renewal in flight and keeps the token it brings:
+    // the old one may no longer renew.
+    void quittingFinishesARenewal()
+    {
+        QTemporaryDir directory;
+        const QString fileName = QStringLiteral("codex-a@example.com.json");
+        QVERIFY(test::writeCliProxyAccount(directory.path(), fileName, "codex", "token",
+                                           QDateTime::currentDateTimeUtc().addSecs(-60)));
+        QTcpServer tokens;
+        QVERIFY(tokens.listen(QHostAddress::LocalHost));
+        QProcess quitting;
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.insert("SPEECHER_CLIPROXY_CODEX_TOKEN_URL", QStringLiteral("http://127.0.0.1:%1/token").arg(tokens.serverPort()));
+        quitting.setProcessEnvironment(env);
+        quitting.start(QCoreApplication::applicationFilePath(), {"quit-while-renewing", directory.path()});
+        QTRY_VERIFY(tokens.hasPendingConnections());
+        QTcpSocket *renewal = tokens.nextPendingConnection();
+        QTRY_VERIFY(test::hasWholeRequest(renewal));
+
+        quitting.write("\n");
+        QTRY_VERIFY(quitting.canReadLine());
+        // Long enough for the application to be on its way out.
+        QTest::qWait(200);
+        renewal->write(test::httpResponse("200 OK", "application/json", R"({"access_token": "renewed", "expires_in": 3600})"));
+        QTRY_COMPARE(quitting.state(), QProcess::NotRunning);
+        QCOMPARE(quitting.exitStatus(), QProcess::NormalExit);
+        QFile account(directory.filePath(fileName));
+        QVERIFY(account.open(QIODevice::ReadOnly));
+        QCOMPARE(QJsonDocument::fromJson(account.readAll()).object().value("access_token").toString(), "renewed");
+    }
+
     void cleanupTestCase()
     {
         QDesktopServices::unsetUrlHandler("https");
@@ -408,6 +458,7 @@ private:
 int main(int argc, char **argv)
 {
     if (argc > 1 && QByteArray(argv[1]) == "app-server") return serve();
+    if (argc > 2 && QByteArray(argv[1]) == "quit-while-renewing") return quitWhileRenewing(argc, argv);
     QCoreApplication app(argc, argv);
     AstraPlanTests tests;
     return QTest::qExec(&tests, argc, argv);

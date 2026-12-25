@@ -46,6 +46,18 @@ QJsonObject tokenParams(const OpenAiAuth &auth)
     return {{"accessToken", auth.bearerToken}, {"chatgptAccountId", auth.accountId}};
 }
 
+// Owns the work that resolves tokens, which outlives any one helper. Quitting
+// deletes it, and so waits for that work, while the application still exists.
+QObject *tokenWork()
+{
+    static QPointer<QObject> owner;
+    if (!owner) {
+        owner = new QObject;
+        qAddPostRoutine([] { delete owner.data(); });
+    }
+    return owner;
+}
+
 } // namespace
 
 CodexAppServer::CodexAppServer(QObject *parent) : QObject(parent)
@@ -151,10 +163,10 @@ void CodexAppServer::openWithTokens(const OpenAiAuth &auth)
 
 void CodexAppServer::resolveTokens(bool renewExpired, std::function<void(const OpenAiAuth &)> done)
 {
-    // The work reads only its copy of the settings, so it needs no owner but
-    // the application; this object only has to be alive for done.
+    // The work reads only its copy of the settings, so this object only has
+    // to be alive for done.
     runProviderProbe<OpenAiAuth>(
-        QCoreApplication::instance(), this,
+        tokenWork(), this,
         [accounts = m_accounts, renewExpired] {
             return OpenAiAuthProvider::forChatGptSignIn(accounts).resolve(renewExpired);
         },
