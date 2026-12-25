@@ -47,7 +47,8 @@ const val MAX_SPEECH_TOKENS = 500
  * where the terms are sent. The desktop's normalizeVocabularyEntries.
  */
 fun normalizedVocabulary(words: List<VocabularyWord>): List<VocabularyWord> {
-    val kept = mutableListOf<VocabularyWord>()
+    // By folded term, so a long list isn't compared pair by pair.
+    val kept = linkedMapOf<String, VocabularyWord>()
     for (raw in words) {
         val word =
             raw.copy(
@@ -58,27 +59,25 @@ fun normalizedVocabulary(words: List<VocabularyWord>): List<VocabularyWord> {
                 lastUsedMs = raw.lastUsedMs.coerceAtLeast(0),
             )
         if (word.term.isEmpty()) continue
-        val index = kept.indexOfFirst { sameTerm(it.term, word.term) }
-        if (index < 0) {
-            kept += word
-            continue
-        }
-        val first = kept[index]
-        kept[index] =
-            first.copy(
+        val key = foldCase(word.term)
+        val first = kept[key]
+        kept[key] =
+            first?.copy(
                 priority = first.priority || word.priority,
                 frequency = maxOf(first.frequency, word.frequency),
                 lastUsedMs = maxOf(first.lastUsedMs, word.lastUsedMs),
                 context = first.context.ifEmpty { word.context },
-            )
+            ) ?: word
     }
     // Priority only counts for a key term.
-    return kept.sortedWith(
-        compareBy<VocabularyWord> { !(it.priority && it.keyTerm) }
-            .thenByDescending { it.frequency }
-            .thenByDescending { it.lastUsedMs }
-            .thenBy { foldCase(it.term) },
-    )
+    return kept.entries
+        .sortedWith(
+            compareBy<Map.Entry<String, VocabularyWord>> { (_, it) -> !(it.priority && it.keyTerm) }
+                .thenByDescending { it.value.frequency }
+                .thenByDescending { it.value.lastUsedMs }
+                .thenBy { it.key },
+        )
+        .map { it.value }
 }
 
 /**
@@ -136,14 +135,15 @@ fun refinementVocabulary(
             .map { it.copy(corrected = it.corrected.simplified()) }
             .filter { it.enabled && !vocabularyTermExcluded(words, it.corrected, profile) }
             .map { VocabularyWord(it.corrected, source = LEARNED_SOURCE) }
-    val kept = mutableListOf<VocabularyWord>()
+    val kept = linkedMapOf<String, VocabularyWord>()
     for (word in learned + words.filter { it.appliesTo(profile) }) {
-        val index = kept.indexOfFirst { sameTerm(it.term, word.term) }
-        if (index < 0) kept += word
-        else if (kept[index].context.isEmpty())
-            kept[index] = kept[index].copy(context = word.context)
+        val key = foldCase(word.term)
+        val first = kept[key]
+        kept[key] =
+            if (first == null) word
+            else if (first.context.isEmpty()) first.copy(context = word.context) else first
     }
-    return kept
+    return kept.values.toList()
 }
 
 /**
