@@ -119,7 +119,16 @@ Item {
     property string noticePhase: "delivered"
     // A new review opens folded; one followed up keeps its view.
     property bool wholeEdit: false
+    // Where the words and the buttons lie follows the dictation only while it
+    // goes on, so they fade out from where they were. By phase, as pillLeftOut.
+    function _layLive() {
+        if (!_isLive(phase)) return
+        liveLayer.hung = holder.hangs
+        liveLayer.barWidth = controlsWidth
+    }
+    onControlsWidthChanged: _layLive()
     onPhaseChanged: {
+        _layLive()
         if (phase === "transcribing" || phase === "refining") workPhase = phase
         if (phase === "delivered" || phase === "error") noticePhase = phase
         if (phase === "idle") wholeEdit = false
@@ -337,6 +346,7 @@ Item {
             // Under a figure it comes and goes with pill instead, The Cut's
             // out of the cut and back in, whole.
             readonly property bool hangs: popup.figureUp || popup.endsWithFigure
+            onHangsChanged: popup._layLive()
             readonly property bool slides: popup.cutting && Theme.movement > 0
             readonly property real hangOpacity: Math.min(1, popup.pill * (slides ? 8 : 1))
             readonly property real hangScale: slides ? 1 : Theme.motionScale(0.85 + 0.15 * popup.pill)
@@ -393,6 +403,9 @@ Item {
                 // Live: words above, the control bar below ----------------------
                 Item {
                     id: liveLayer
+                    // Laid out for a figure's pill, and that pill's bar (_layLive).
+                    property bool hung: false
+                    property real barWidth: popup.controlsWidth
                     width: parent.width
                     // Under the edit during a follow-up.
                     height: popup.followingUp ? popup.liveHeight : parent.height
@@ -405,9 +418,9 @@ Item {
                         id: words
                         // Under a figure, as wide as the pill is to be, so they
                         // don't wrap while it gets there.
-                        x: holder.hangs ? (parent.width - width) / 2 : popup.contentX
-                        y: !holder.hangs ? 12 : popup.statusPill ? popup.barHeight : 9
-                        width: holder.hangs ? popup.wordsWidth - 28 : parent.width - popup.contentX - 18
+                        x: liveLayer.hung ? (parent.width - width) / 2 : popup.contentX
+                        y: !liveLayer.hung ? 12 : popup.statusPill ? popup.barHeight : 9
+                        width: liveLayer.hung ? popup.wordsWidth - 28 : parent.width - popup.contentX - 18
                         ink: holder.hangs ? Theme.pillText : Theme.text
                         text: popup.liveText
                         maxWords: Settings.values.previewWords || 12
@@ -420,13 +433,13 @@ Item {
                         id: bar
                         // Under a figure it holds still over the words,
                         // however wide and tall they make the pill.
-                        property real ownWidth: popup.controlsWidth
+                        property real ownWidth: liveLayer.barWidth
                         Behavior on ownWidth { Ease { duration: Theme.page; curve: Theme.springy } }
-                        width: holder.hangs ? Math.min(parent.width, ownWidth) : parent.width
+                        width: liveLayer.hung ? Math.min(parent.width, ownWidth) : parent.width
                         height: popup.barHeight
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: holder.hangs ? 0 : parent.height - height
-                        opacity: popup.controlsShown || !holder.hangs ? 1 : 0
+                        y: liveLayer.hung ? 0 : parent.height - height
+                        opacity: popup.controlsShown || !liveLayer.hung ? 1 : 0
                         visible: opacity > 0
                         Behavior on opacity { Ease { duration: Theme.fast } }
 
@@ -494,7 +507,7 @@ Item {
                         }
 
                         MorphText {
-                            x: holder.hangs ? 18 : popup.contentX
+                            x: liveLayer.hung ? 18 : popup.contentX
                             color: holder.hangs ? Theme.pillText : Theme.text
                             anchors.verticalCenter: parent.verticalCenter
                             // While recording only a renewal shows here, and holds
