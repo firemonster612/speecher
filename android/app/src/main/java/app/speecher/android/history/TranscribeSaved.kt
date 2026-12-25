@@ -5,16 +5,15 @@ import app.speecher.android.auth.TokenStore
 import app.speecher.android.dictation.CannotListen
 import app.speecher.android.dictation.DictationServices
 import app.speecher.android.dictation.FailureReason
-import app.speecher.android.dictation.MAX_RETRANSCRIBE_BYTES
 import app.speecher.android.dictation.countWords
 import app.speecher.android.dictation.noWords
 import app.speecher.android.dictation.problem
 import app.speecher.android.dictation.recordedAudio
 import app.speecher.android.dictation.refinementContext
+import app.speecher.android.dictation.secondPass
 import app.speecher.android.dictation.tooLongFor
 import app.speecher.android.provider.SpeechProvider
 import app.speecher.android.provider.cleanup
-import app.speecher.android.provider.hasBatchTranscription
 import app.speecher.android.provider.resolveSignedIn
 import app.speecher.android.provider.resolveSpeech
 import app.speecher.android.settings.InsertAction
@@ -24,7 +23,6 @@ import app.speecher.protocol.ProviderFailureKind
 import app.speecher.protocol.WAV_HEADER_BYTES
 import app.speecher.protocol.WritingProfile
 import app.speecher.protocol.failureKind
-import app.speecher.protocol.preferredTranscript
 import app.speecher.protocol.replaceSpoken
 import app.speecher.protocol.replacementAliases
 import java.io.File
@@ -163,17 +161,10 @@ class TranscribeSaved(
         speech: SpeechProvider,
         recording: File,
     ): String {
-        val streamed = services.transcribe(speech, { recordedAudio(recording) }, Cancellation())
-        val batch =
-            services.transcribeBatch
-                ?.takeIf {
-                    speech.hasBatchTranscription &&
-                        recording.length() - WAV_HEADER_BYTES <= MAX_RETRANSCRIBE_BYTES
-                }
-                ?.let { transcribe ->
-                    val pcm = recordedAudio(recording).use { it.readBytes() }
-                    runCatching { transcribe(pcm, Cancellation()) }.getOrNull()
-                }
-        return preferredTranscript(batch, streamed).ifBlank { throw noWords() }
+        val audio = { recordedAudio(recording) }
+        val streamed = services.transcribe(speech, audio, Cancellation())
+        val bytes = recording.length() - WAV_HEADER_BYTES
+        val again = secondPass(services.transcribeBatch, speech, bytes, audio)
+        return (again?.invoke(streamed, Cancellation()) ?: streamed).ifBlank { throw noWords() }
     }
 }

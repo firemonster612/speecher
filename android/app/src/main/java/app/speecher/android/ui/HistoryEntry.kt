@@ -141,7 +141,9 @@ internal fun HistoryEntryPage(
             }
         }
         Actions(text, audio, entry.stats.audioMillis)
-        Note("${wordCount(entry.stats.words)} · ${entryDetail(entry, time, settings, app = null)}")
+        Note(
+            "${count(entry.stats.words, "word", "words")} · ${entryDetail(entry, time, settings, app = null)}",
+        )
     }
 }
 

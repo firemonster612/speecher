@@ -32,6 +32,7 @@ import app.speecher.android.settings.SpeecherSettings
 import app.speecher.android.update.UpdateState
 import app.speecher.android.update.versionDisplay
 import app.speecher.protocol.SpeechEndpoint
+import java.text.NumberFormat
 
 // The Settings tab: what dictation runs on, how it behaves on the phone, then the app itself. Each
 // row shows its current value and opens the page that changes it. And the Accounts page.
@@ -214,7 +215,9 @@ fun AccountsPage(
     }
 }
 
-internal fun count(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"
+/** "1 term", "2,300 terms". */
+internal fun count(n: Int, one: String, many: String) =
+    "${NumberFormat.getIntegerInstance().format(n)} ${if (n == 1) one else many}"
 
 /** The provider dictation will use, as the pickers show it, or null with no account. */
 internal fun shownProvider(preferred: Provider, signedIn: Set<Provider>): Provider? =

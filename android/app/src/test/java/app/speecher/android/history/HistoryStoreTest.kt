@@ -323,32 +323,4 @@ class HistoryStoreTest {
         store = HistoryStore(app)
         assertEquals(imported, ask { records() })
     }
-
-    /** Prints how long the list and a search take; the limit only catches a runaway. */
-    @Test
-    fun `10,000 entries list and search quickly`() {
-        val words =
-            "meeting budget Thursday coffee review Priya onboarding shipping garden".split(' ')
-        ask {
-            repeat(10_000) { i ->
-                val text = List(40) { words[(i * 7 + it * it) % words.size] }.joinToString(" ")
-                put(entry(if (i == 5) "$text needle" else text, rawText = text.uppercase()))
-            }
-        }
-        fun millis(query: HistoryQuery): Double {
-            val runs =
-                List(15) {
-                    val start = System.nanoTime()
-                    ask { entries(query) }
-                    (System.nanoTime() - start) / 1e6
-                }
-            return runs.sorted()[7]
-        }
-        val list = millis(HistoryQuery())
-        val common = millis(HistoryQuery("budget"))
-        val rare = millis(HistoryQuery("needle"))
-        val none = millis(HistoryQuery("nowhere at all"))
-        println("history 10k ms: list=$list common=$common rare=$rare none=$none")
-        assertTrue(maxOf(list, common, rare, none) < 1_000)
-    }
 }

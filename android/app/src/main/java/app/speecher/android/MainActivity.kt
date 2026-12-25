@@ -40,6 +40,7 @@ import app.speecher.android.auth.SignInViewModel
 import app.speecher.android.auth.TokenStore
 import app.speecher.android.dictation.DictationRecord
 import app.speecher.android.dictation.Recovery
+import app.speecher.android.dictation.latestTranscript
 import app.speecher.android.history.HistoryEntry
 import app.speecher.android.history.HistoryKeep
 import app.speecher.android.history.HistoryQuery
@@ -232,6 +233,7 @@ class MainActivity : ComponentActivity() {
                     settings,
                     insights,
                     latest,
+                    latestTranscript,
                     onOpen = ::open,
                     onSignIn = ::signInFrom,
                     entryActions,

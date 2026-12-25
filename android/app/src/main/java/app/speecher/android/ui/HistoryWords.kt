@@ -15,7 +15,6 @@ import app.speecher.android.history.HistoryOutcome
 import app.speecher.android.history.HistorySettings
 import app.speecher.android.settings.SpeecherSettings
 import app.speecher.protocol.WritingProfile
-import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -71,9 +70,6 @@ internal fun durationText(millis: Long): String {
         else -> "${minutes / 60} h" + if (minutes % 60 > 0) " ${minutes % 60} min" else ""
     }
 }
-
-internal fun wordCount(words: Int): String =
-    "${NumberFormat.getIntegerInstance().format(words)} ${if (words == 1) "word" else "words"}"
 
 /**
  * What kept an entry from its field, the [app] it went into unless that is null, when, how long it
@@ -153,9 +149,7 @@ internal enum class ClearRange(val label: String, val from: String) {
 /** "Delete the text and audio of 23 dictations from today?" */
 internal fun clearQuestion(count: Int, range: ClearRange, withStats: Boolean): String {
     if (count == 0) return "Nothing to clear"
-    val dictations =
-        "${NumberFormat.getIntegerInstance().format(count)} " +
-            if (count == 1) "dictation" else "dictations"
+    val dictations = count(count, "dictation", "dictations")
     val what = if (withStats) "text, audio and stats" else "text and audio"
     return "Delete the $what of $dictations${range.from}?"
 }

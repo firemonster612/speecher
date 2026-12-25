@@ -111,6 +111,7 @@ private val states: Map<String, @Composable () -> Unit> =
         "panel-reconnecting" to bottom { PanelReconnectingPreview() },
         "panel-not-hearing" to bottom { PanelNoticePreview(ListeningNotice.NotHearing) },
         "panel-only-recording" to bottom { PanelNoticePreview() },
+        "panel-only-heard" to bottom { PanelNoticePreview(ListeningNotice.OnlyHeard) },
         "panel-microphone-cut-out-compact" to
             bottom { PanelNoticePreview(ListeningNotice.MicrophoneCutOut, PanelSize.Compact) },
         "panel-not-hearing-minimized" to

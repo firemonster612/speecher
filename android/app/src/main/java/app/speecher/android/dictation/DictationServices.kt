@@ -267,10 +267,7 @@ class DictationServices(
         }
     }
 
-    /**
-     * ChatGPT's batch pass over 16 kHz mono PCM16, at most [MAX_RETRANSCRIBE_BYTES] of it, or null
-     * when it is off.
-     */
+    /** ChatGPT's batch pass over 16 kHz mono PCM16, for [secondPass], or null when it is off. */
     val transcribeBatch: ((ByteArray, Cancellation) -> String)? =
         if (settings.transcribePassEnabled)
             { pcm, cancellation ->

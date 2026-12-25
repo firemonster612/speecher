@@ -3,7 +3,6 @@ package app.speecher.android.dictation
 import app.speecher.android.provider.CleanupProvider
 import app.speecher.android.provider.SpeechProvider
 import app.speecher.android.provider.cleanup
-import app.speecher.android.provider.hasBatchTranscription
 import app.speecher.android.provider.providerOrder
 import app.speecher.android.provider.speech
 import app.speecher.android.provider.transcribesAfterStop
@@ -15,7 +14,6 @@ import app.speecher.protocol.Replacement
 import app.speecher.protocol.SpeechClient
 import app.speecher.protocol.SpeechEvent
 import app.speecher.protocol.failureKind
-import app.speecher.protocol.preferredTranscript
 import app.speecher.protocol.refineTranscript
 import app.speecher.protocol.replaceSpoken
 import java.util.concurrent.Executor
@@ -550,8 +548,8 @@ class DictationEngine(
                 }
             else if (cleanup != null && text.isNotBlank()) refineTranscript(cleanup, text)
             else commitHeard(text)
-        val audio = recording?.takeIf { it.bytes in 1..MAX_RETRANSCRIBE_BYTES }
-        if (transcribe == null || !sourceProvider.hasBatchTranscription || audio == null) {
+        val again = recording?.let { secondPass(transcribe, sourceProvider, it.bytes, it::audio) }
+        if (again == null) {
             finish(heard)
             return
         }
@@ -559,14 +557,9 @@ class DictationEngine(
         phase = Phase.Refining(cancellation, cleanup = null, heard)
         publish(DictationState.Refining(heard, transcribingAgain = true))
         executor.execute {
-            val batch =
-                try {
-                    transcribe(audio.audio().use { it.readBytes() }, cancellation)
-                } catch (_: Exception) {
-                    null
-                }
+            val text = again(heard, cancellation)
             synchronized(this) {
-                if (isRunning(cancellation)) finish(preferredTranscript(batch, heard))
+                if (isRunning(cancellation)) finish(text)
             }
         }
     }
@@ -730,13 +723,6 @@ private const val NOT_HEARING_MS = 4_000L
 /** When and how often in a row a microphone that cut out is opened again, the desktop's. */
 private const val MICROPHONE_RESTART_MS = 500L
 private const val MOST_MICROPHONE_RESTARTS = 3
-
-/**
- * 80 s of audio. The batch endpoint transcribes only the first ~86 s of a recording and returns
- * that prefix as a success (docs/research/0004), so a longer dictation keeps its streamed
- * transcript rather than lose its tail; 80 s keeps a margin under the observed cutoff.
- */
-const val MAX_RETRANSCRIBE_BYTES = 80_000 * PCM_BYTES_PER_MILLI
 
 /** The speech service answered with nothing, though there was something to hear. */
 internal fun noWords() =

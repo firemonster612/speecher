@@ -17,7 +17,9 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import app.speecher.android.dictation.DictationRecord
+import app.speecher.android.dictation.LatestTranscript
 import app.speecher.android.dictation.Recovery
+import app.speecher.android.dictation.latestTranscript
 import app.speecher.android.history.HistoryEntry
 import app.speecher.android.history.HistoryKeep
 import app.speecher.android.history.HistoryOutcome
@@ -177,6 +179,20 @@ class MainActivityHistoryTest {
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText(text, substring).fetchSemanticsNodes().isNotEmpty() == there
         }
+
+    @Test
+    fun `Home still has the last transcript to copy when History keeps none`() {
+        for (keeps in listOf(HistoryKeep.Nothing, HistoryKeep.Stats)) {
+            SettingsStore(app).save(SpeecherSettings(history = HistorySettings(keeps)))
+            latestTranscript = LatestTranscript("Ship it today", "Slack", LocalDateTime.now())
+            onHome {
+                awaitText("Ship it today")
+                compose.onNodeWithText("3 words, Slack").assertExists()
+                compose.onNodeWithContentDescription("Copy transcript").assertExists()
+            }
+        }
+        latestTranscript = null
+    }
 
     @Test
     fun `Home shows the latest transcript, whose page deletes it until Undo`() {

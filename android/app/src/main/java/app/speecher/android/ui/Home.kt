@@ -46,6 +46,8 @@ import androidx.compose.ui.unit.dp
 import app.speecher.android.R
 import app.speecher.android.dictation.DictationRecord
 import app.speecher.android.dictation.InsightsRange
+import app.speecher.android.dictation.LatestTranscript
+import app.speecher.android.dictation.countWords
 import app.speecher.android.dictation.insightTiles
 import app.speecher.android.dictation.summarize
 import app.speecher.android.history.HistoryEntry
@@ -71,6 +73,8 @@ fun Home(
     settings: SpeecherSettings,
     insights: List<DictationRecord>,
     latest: HistoryEntry?,
+    /** What was said last, when History doesn't keep it. */
+    inMemory: LatestTranscript?,
     onOpen: (Page) -> Unit,
     onSignIn: (Provider) -> Unit,
     actions: EntryActions = EntryActions(),
@@ -106,10 +110,14 @@ fun Home(
         }
         Section("Try it")
         PracticeField(Modifier.padding(horizontal = 16.dp))
-        val shown = latest?.takeIf {
+        val entry = latest?.takeIf {
             settings.history.keeps >= HistoryKeep.Text || it.outcome == HistoryOutcome.Unfinished
         }
-        Reveal(shown) { LatestCard(it, settings, actions) }
+        val transcript = inMemory?.takeIf { entry == null || it.at > entry.stats.finishedAt }
+        Reveal(transcript ?: entry) {
+            if (it is LatestTranscript) LatestTranscriptCard(it)
+            else if (it is HistoryEntry) LatestCard(it, settings, actions)
+        }
         if (settings.insightsEnabled && insights.isNotEmpty())
             Figures(insights, today) { onOpen(Page.Insights) }
         else
@@ -269,7 +277,7 @@ private fun LatestCard(
                 if (unfinished) {
                     val detail = entryDetail(latest, words.time(latest.stats.finishedAt), settings)
                     UnfinishedDetail(latest, detail, actions)
-                } else Text("${wordCount(latest.stats.words)}, ${latest.stats.app}")
+                } else Text("${count(latest.stats.words, "word", "words")}, ${latest.stats.app}")
             },
             trailingContent =
                 latest.text?.takeUnless { unfinished }?.let { { CopyTranscriptButton(it) } },
@@ -281,6 +289,24 @@ private fun LatestCard(
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+/** What was said last, which is nowhere else, so there is no page to open. */
+@Composable
+private fun LatestTranscriptCard(latest: LatestTranscript) {
+    RowGroup("Latest transcript") {
+        ListItem(
+            supportingContent = {
+                val words = count(countWords(latest.text), "word", "words")
+                Text(listOfNotNull(words, latest.app).joinToString())
+            },
+            trailingContent = { CopyTranscriptButton(latest.text) },
+            verticalAlignment = Alignment.CenterVertically,
+            colors = rowColors(),
+        ) {
+            Text(latest.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -417,7 +443,7 @@ private fun HomePreview(
     latest: HistoryEntry? = null,
     settings: SpeecherSettings = SpeecherSettings(),
 ) = SpeecherTheme {
-    Home(status, settings, previewRecords, latest, {}, {}, today = previewToday)
+    Home(status, settings, previewRecords, latest, null, {}, {}, today = previewToday)
 }
 
 @PreviewLightDark @Composable internal fun HomeReadyPreview() = HomePreview(previewReady)
@@ -448,6 +474,7 @@ private fun HomeUpdatePreview(update: UpdateState?) = SpeecherTheme {
         previewReady,
         SpeecherSettings(),
         emptyList(),
+        null,
         null,
         {},
         {},
