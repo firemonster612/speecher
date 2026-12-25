@@ -72,12 +72,14 @@ Column {
         Navigation.follow("transcribe", "")
     }
 
+    // The entry and startAt may not have followed the id yet, so nothing here
+    // reads them until later.
     onEntryIdChanged: {
         askDelete = false
         filesStayed = []
         spoken = false
-        alsoDeleteFiles = !!entry.inRecordingsFolder
-        if (startAt >= 0) Qt.callLater(() => lines.showAt(startAt))
+        alsoDeleteFiles = false
+        Qt.callLater(() => { if (startAt >= 0) lines.showAt(startAt) })
     }
 
     spacing: Theme.space3
@@ -259,6 +261,7 @@ Column {
             confirmText: T.text.delete_
             cancelText: Words.cancel
             leading: CheckBox {
+                objectName: "alsoDeleteFiles"
                 text: T.text.alsoDeleteFile
                 checked: root.alsoDeleteFiles
                 onToggled: root.alsoDeleteFiles = checked

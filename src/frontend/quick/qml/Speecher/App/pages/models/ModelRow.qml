@@ -320,6 +320,8 @@ Item {
             id: switcher
             width: row._actionWidth
             currentIndex: row._actions.indexOf(row.action)
+            // The first two are what most rows show; the rest are built when a
+            // row first needs them.
             Item {
                 implicitWidth: actionButton.width
                 implicitHeight: Theme.controlHeight
@@ -362,49 +364,61 @@ Item {
                           tone: row.cleanupOff ? "tertiary" : "accent"; anchors.verticalCenter: parent.verticalCenter }
                 }
             }
-            Item {
-                implicitWidth: cantRun.width
-                implicitHeight: Theme.controlHeight
-                Row {
-                    id: cantRun
-                    x: parent.width - width
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: Theme.space2
-                    StatusText { text: row.t.cantRunShort; tone: "warning"; anchors.verticalCenter: parent.verticalCenter }
-                    Button { objectName: "modelFix"; text: Words.fix; size: "small"; onClicked: row.panelRequested() }
-                }
-            }
-            Column {
-                spacing: Theme.space1
-                Item {
-                    width: row._actionWidth
-                    height: cancel.height
-                    // A plain line: it changes every tick, too often for
-                    // MorphText's roll to settle.
-                    Txt { text: Words.percent(row.progress || 0); variant: "mono"; tone: "secondary"; anchors.verticalCenter: parent.verticalCenter }
-                    Button {
-                        id: cancel
-                        objectName: "modelCancel"
-                        anchors.right: parent.right
-                        size: "small"
-                        text: Words.cancel
-                        onClicked: row.entry.pull ? Models.cancelPull() : ModelChoice.cancelDownload(row.role, row.entry.download)
+            Deferred {
+                when: row.action === "cantRun"
+                sourceComponent: Item {
+                    implicitWidth: cantRun.width
+                    implicitHeight: Theme.controlHeight
+                    Row {
+                        id: cantRun
+                        x: parent.width - width
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Theme.space2
+                        StatusText { text: row.t.cantRunShort; tone: "warning"; anchors.verticalCenter: parent.verticalCenter }
+                        Button { objectName: "modelFix"; text: Words.fix; size: "small"; onClicked: row.panelRequested() }
                     }
                 }
-                ProgressBar { width: row._actionWidth; value: row.progress || 0 }
             }
-            Item {
-                implicitWidth: checking.width
-                implicitHeight: Theme.controlHeight
-                StatusText { id: checking; x: parent.width - width; anchors.verticalCenter: parent.verticalCenter
-                             text: ModelText.checking; busy: true }
+            Deferred {
+                when: row.action === "progress"
+                sourceComponent: Column {
+                    spacing: Theme.space1
+                    Item {
+                        width: row._actionWidth
+                        height: cancel.height
+                        // A plain line: it changes every tick, too often for
+                        // MorphText's roll to settle.
+                        Txt { text: Words.percent(row.progress || 0); variant: "mono"; tone: "secondary"; anchors.verticalCenter: parent.verticalCenter }
+                        Button {
+                            id: cancel
+                            objectName: "modelCancel"
+                            anchors.right: parent.right
+                            size: "small"
+                            text: Words.cancel
+                            onClicked: row.entry.pull ? Models.cancelPull() : ModelChoice.cancelDownload(row.role, row.entry.download)
+                        }
+                    }
+                    ProgressBar { width: row._actionWidth; value: row.progress || 0 }
+                }
             }
-            Item {
-                implicitWidth: tooLargeText.implicitWidth
-                implicitHeight: Math.max(Theme.controlHeight, tooLargeText.height)
-                Txt { id: tooLargeText; width: parent.width; anchors.verticalCenter: parent.verticalCenter
-                      horizontalAlignment: Text.AlignRight; wrapMode: Text.WordWrap
-                      text: ModelText.tooLarge; variant: "small"; tone: "tertiary" }
+            Deferred {
+                when: row.action === "checking"
+                sourceComponent: Item {
+                    implicitWidth: checking.width
+                    implicitHeight: Theme.controlHeight
+                    StatusText { id: checking; x: parent.width - width; anchors.verticalCenter: parent.verticalCenter
+                                 text: ModelText.checking; busy: true }
+                }
+            }
+            Deferred {
+                when: row.action === "tooLarge"
+                sourceComponent: Item {
+                    implicitWidth: tooLargeText.implicitWidth
+                    implicitHeight: Math.max(Theme.controlHeight, tooLargeText.height)
+                    Txt { id: tooLargeText; width: parent.width; anchors.verticalCenter: parent.verticalCenter
+                          horizontalAlignment: Text.AlignRight; wrapMode: Text.WordWrap
+                          text: ModelText.tooLarge; variant: "small"; tone: "tertiary" }
+                }
             }
         }
         // An empty menu keeps its place, so the actions make a column.

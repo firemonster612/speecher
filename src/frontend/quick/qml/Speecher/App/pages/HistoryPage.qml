@@ -78,10 +78,11 @@ Page {
     function remove(id, entry) {
         if (openId === id) openId = 0
         entry = entry || History.entry(id)
-        // A Recording asks first, in its reader, as it may take its files.
+        // A Recording asks first, in its reader, as it may take its files. One
+        // still running opens Meetings instead.
         if (entry.kind === "recording") {
             read(id, -1, entry)
-            reader.askDelete = true
+            if (readingId === id) (readerSlot.item as EntryReader).askDelete = true
             return
         }
         const token = History.remove(id)
@@ -149,7 +150,7 @@ Page {
         property: "query"
         value: ({ text: search.text, kind: filters.kind, app: filters.app, profile: filters.profile, when: filters.when })
     }
-    findField: readingId ? reader.findField : listing ? search : null
+    findField: readingId ? (readerSlot.item as EntryReader)?.findField ?? null : listing ? search : null
     Shortcut { sequences: ["/"]; enabled: page.listing && !page.readingId && Navigation.dialogPage === ""; onActivated: search.forceActiveFocus() }
     Shortcut { sequences: [StandardKey.Undo]; enabled: page.lastUndo >= 0 && Navigation.dialogPage === ""; onActivated: page.undo() }
 
@@ -284,14 +285,17 @@ Page {
             }
         }
 
-        EntryReader {
-            id: reader
-            objectName: "entryReader"
-            entryId: page.readingId
-            startAt: page.readAt
-            find: search.text
-            onClosed: page.readingId = 0
-            onDeleteRequested: page.remove(page.readingId)
+        Deferred {
+            id: readerSlot
+            when: page.readingId > 0
+            sourceComponent: EntryReader {
+                objectName: "entryReader"
+                entryId: page.readingId
+                startAt: page.readAt
+                find: search.text
+                onClosed: page.readingId = 0
+                onDeleteRequested: page.remove(page.readingId)
+            }
         }
     }
 }

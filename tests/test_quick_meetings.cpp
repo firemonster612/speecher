@@ -195,6 +195,106 @@ private slots:
         runSteps(steps, main);
     }
 
+    // Delete on the meeting being recorded, listed in History, goes to it on
+    // Meetings, before History has opened anything in its reader.
+    void deletingTheRunningMeetingGoesToIt()
+    {
+        FakeCall call(false);
+        ApplicationController &controller = call.controller;
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        std::optional<QString> outcome;
+        controller.recording()->start({}, [&outcome](const QString &error) { outcome = error; });
+        QTRY_VERIFY(outcome.has_value());
+        QCOMPARE(*outcome, QString());
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                 QStringLiteral("Navigation"));
+        navigation->go(QStringLiteral("history"));
+        const qint64 meeting = controller.recordingHistoryId();
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = findItem(main->contentItem(), QStringLiteral("historyRow_%1").arg(meeting))));
+        // As Delete in the row's menu and the Delete key do.
+        QVERIFY(QMetaObject::invokeMethod(row->parentItem(), "deleteRequested"));
+        QTRY_COMPARE(navigation->current(), QStringLiteral("meetings"));
+        QVERIFY(controller.history()->entry(meeting));
+        QVERIFY(controller.recording()->isRecording());
+    }
+
+    // Deleting a meeting's files is asked for each time: the box starts
+    // unticked for the first meeting a page opens, the next one, and one a
+    // link goes to from there. The first opens at the line it is asked for at.
+    void deletingTheFilesIsAskedForEachTime_data()
+    {
+        QTest::addColumn<QString>("page");
+        QTest::addColumn<QString>("link");
+        QTest::addColumn<QString>("readerName");
+        QTest::newRow("history") << QStringLiteral("history") << QStringLiteral("recording:%1") << QStringLiteral("entryReader");
+        QTest::newRow("meetings") << QStringLiteral("meetings") << QStringLiteral("meeting:%1") << QStringLiteral("meetingReader");
+    }
+    void deletingTheFilesIsAskedForEachTime()
+    {
+        QFETCH(QString, page);
+        QFETCH(QString, link);
+        QFETCH(QString, readerName);
+        FakeCall call(false);
+        HistoryStore &history = *call.controller.history();
+        const auto meeting = [&](const QString &name) {
+            QFile transcript(QDir(call.folder.path()).filePath(name));
+            [&transcript] { QVERIFY(transcript.open(QIODevice::WriteOnly)); }();
+            HistoryEntry entry;
+            entry.kind = HistoryKind::Recording;
+            entry.outcome = HistoryOutcome::Complete;
+            entry.startedAt = QDateTime::currentDateTime();
+            entry.transcriptPath = transcript.fileName();
+            entry.kept = HistoryKeep::Text;
+            const qint64 id = history.add(entry);
+            for (int line = 0; line < 60; ++line) {
+                history.appendLine(id, {line * 1000, QStringLiteral("me"), QStringLiteral("Line %1").arg(line), line * 1000, line * 1000 + 900});
+            }
+            history.finishRecording(id, QDateTime::currentDateTime(), 60000, {}, {});
+            return id;
+        };
+        const qint64 first = meeting(QStringLiteral("first.md"));
+        const qint64 second = meeting(QStringLiteral("second.md"));
+        TrayIcon tray(&call.controller);
+        QuickFrontEnd ui(&call.controller, &tray);
+        ui.showMainWindow();
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        auto *navigation = qmlEngine(main)->singletonInstance<QuickNavigation *>(QStringLiteral("Speecher.Backend"),
+                                                                                 QStringLiteral("Navigation"));
+        navigation->go(page);
+        QQuickItem *reader = nullptr;
+        const auto asksUnticked = [&](qint64 id) {
+            QTRY_VERIFY((reader = findItem(main->contentItem(), readerName)));
+            QTRY_COMPARE(reader->property("entryId").toLongLong(), id);
+            reader->setProperty("askDelete", true);
+            QQuickItem *box = nullptr;
+            QTRY_VERIFY((box = findItem(reader, QStringLiteral("alsoDeleteFiles"))));
+            QVERIFY(!box->property("checked").toBool());
+        };
+        const auto openAt = [&](qint64 id, double atMs) {
+            QQuickItem *row = nullptr;
+            QTRY_VERIFY((row = findItem(main->contentItem(), QStringLiteral("historyRow_%1").arg(id))));
+            QVERIFY(QMetaObject::invokeMethod(row->parentItem(), "readRequested", Q_ARG(double, atMs)));
+        };
+        openAt(first, 50000);
+        asksUnticked(first);
+        QTRY_VERIFY(findItem(reader, QStringLiteral("transcriptLines"))->property("contentY").toReal() > 0);
+        QMetaObject::invokeMethod(reader, "closed");
+        openAt(second, -1);
+        asksUnticked(second);
+        navigation->goToRow(page, link.arg(first));
+        asksUnticked(first);
+        history.remove(first);
+        history.remove(second);
+    }
+
     // While a call is recorded, everyone who has spoken has a lane under their
     // name, the one talking now in stronger ink, the microphone first.
     void everyoneOnTheCallHasALane()
