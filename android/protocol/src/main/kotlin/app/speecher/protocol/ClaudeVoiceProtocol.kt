@@ -27,6 +27,9 @@ sealed interface ClaudeVoiceEvent {
     data object Unknown : ClaudeVoiceEvent
 }
 
+/** How long a silence ends a sentence. */
+internal const val CLAUDE_ENDPOINTING_MS = 300
+
 /** The spoken languages Claude Voice listens for, as codes, Automatic first. */
 val claudeVoiceLanguages: List<String> =
     listOf(AUTOMATIC_LANGUAGE) +
@@ -48,7 +51,7 @@ fun claudeVoiceStreamQuery(
     add("encoding" to "linear16")
     add("sample_rate" to "16000")
     add("channels" to "1")
-    add("endpointing_ms" to "300")
+    add("endpointing_ms" to "$CLAUDE_ENDPOINTING_MS")
     add("utterance_end_ms" to "1000")
     if (language != AUTOMATIC_LANGUAGE) add("language" to language)
     add("use_conversation_engine" to "true")

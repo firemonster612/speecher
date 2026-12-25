@@ -74,6 +74,8 @@ class CodexDictationClient(
     private class Asked(val bytes: Long, val utterances: Set<String>)
 
     @Volatile private var asked = Asked(0, emptySet())
+    /** The [asked] that a final from after it came out before, so the finals say more than it. */
+    private var passed: Asked? = null
     private var sentBytes = 0L
     /**
      * Set while finals are held, as ChatGPT may begin an utterance at a short sound and never
@@ -176,7 +178,7 @@ class CodexDictationClient(
         if (utterance != null) {
             utterance.final = text
             releaseFinals()
-        } else if (text.isNotEmpty()) events(SpeechEvent.Final(text))
+        } else giveFinal(id, text)
     }
 
     /** One given up on that never had a word was a sound, and is owed none. */
@@ -185,7 +187,17 @@ class CodexDictationClient(
     }
 
     override val answeredBytes: Long
-        get() = asked.run { if (utterances.none { it in owed }) bytes else 0 }
+        get() {
+            val asked = asked
+            val tells = !stream.stopped && !stream.ended && asked !== passed
+            return if (tells && asked.utterances.none { it in owed }) asked.bytes else 0
+        }
+
+    private fun giveFinal(id: String, text: String) {
+        if (text.isEmpty()) return
+        asked.let { if (id !in it.utterances) passed = it }
+        events(SpeechEvent.Final(text))
+    }
 
     /** Reports the oldest utterances' finals, up to the first utterance still being read. */
     private fun releaseFinals() {
@@ -194,7 +206,7 @@ class CodexDictationClient(
             val text = utterance.final ?: break
             open.remove(id)
             noteOwed()
-            if (text.isNotEmpty()) events(SpeechEvent.Final(text))
+            giveFinal(id, text)
         }
         if (open.values.none { it.final != null }) waiting = null
         else if (waiting == null) awaitAnswer()

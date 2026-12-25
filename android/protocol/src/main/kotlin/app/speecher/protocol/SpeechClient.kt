@@ -48,8 +48,9 @@ internal fun transportFailureKind(error: Throwable, statusCode: Int?): ProviderF
 
 interface SpeechClient {
     /**
-     * Asked as a final comes: how much of the audio sent the finals so far are all the words of,
-     * never more, as a stream that ends early is heard again from there. 0 where it can't tell.
+     * Asked as a final comes: how much of the audio sent the finals so far are the words of. They
+     * are all of its words and none of what follows, as a stream that ends early is heard again
+     * from there. 0 where it can't tell.
      */
     val answeredBytes: Long
         get() = 0

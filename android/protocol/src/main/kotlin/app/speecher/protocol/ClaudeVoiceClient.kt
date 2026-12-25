@@ -15,8 +15,8 @@ private const val MOST_BEHIND_NANOS = 400_000_000L
 /** The same for saying what a sentence answers, where nobody waits. */
 private const val MOST_BEHIND_ANSWERED_NANOS = 100_000_000L
 
-/** The 300 ms of silence that end a sentence, claudeVoiceStreamQuery's endpointing_ms. */
-private const val ENDPOINTING_BYTES = 300 * 32L
+/** The silence that ends a sentence, as 16 kHz PCM16. */
+private const val ENDPOINTING_BYTES = CLAUDE_ENDPOINTING_MS * 32L
 
 class ClaudeVoiceClient(
     private val transport: WebSocketTransport,

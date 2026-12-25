@@ -336,6 +336,26 @@ class SpeechClientsTest {
     }
 
     @Test
+    fun `Codex words past the last answered cut are never counted as answered`() {
+        val answered = mutableListOf<Pair<String, Long>>()
+        lateinit var codex: Codex
+        codex = Codex {
+            if (it is SpeechEvent.Final) answered += it.text to codex.client.answeredBytes
+        }
+        // A cough begins the utterance that is cut, and gets no words.
+        codex.hearUtterance("cough")
+        codex.receive("transcript.final", "cough")
+        codex.receive("speech.started", "1")
+        codex.receive("speech.started", "2")
+        codex.receive("transcript.final", "1", "well")
+        codex.receive("transcript.segment", "2", "hello")
+        // Out with what it has, for audio that is heard again.
+        codex.transport.server.onClosed(1006, "")
+        assertEquals(listOf("well" to 0L, "hello" to 0L), answered)
+        codex.client.cancel()
+    }
+
+    @Test
     fun `a provider that doesn't end the stream it was asked to can be tried again`() {
         val events = LinkedBlockingQueue<SpeechEvent>()
         val transport = FakeTransport()
