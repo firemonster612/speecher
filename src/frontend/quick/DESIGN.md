@@ -453,8 +453,10 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   say it stays up and changes size and content in place: a message or a
   review comes in it as the figure closes, and a recorded call's pill gives
   it to a dictation and takes it back after. It goes when it has nothing to
-  say. The offers stand over the figure until that is gone, then over the
-  capsule.
+  say. What leaves keeps its words until it is gone. The offers stand over
+  the figure, or over the capsule when there is none, and fade out and in
+  between the two. A closing figure fades at once when what comes grows up
+  over it.
 - Wording belongs to the UI. It comes from the schema row, `Words` (shared
   words such as Cancel, Save and Copied, and the shell's: `Words.shell`,
   `Words.results(count)`, and `Words.clock(ms)`, the one m:ss / h:mm:ss

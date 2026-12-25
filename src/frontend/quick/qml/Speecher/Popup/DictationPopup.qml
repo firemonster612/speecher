@@ -42,7 +42,7 @@ Item {
     function _isLive(phase) { return ["starting", "listening", "paused", "transcribing", "refining", "delivering"].includes(phase) }
     readonly property bool recording: phase === "starting" || phase === "listening" || phase === "paused"
     // The refined words show from refining until the text is out.
-    readonly property bool refinedPhase: phase === "refining" || phase === "delivering" && source.refined.length > 0
+    readonly property bool refinedPhase: phase === "refining" || phase === "delivering" && workPhase === "refining"
     readonly property string liveText: refinedPhase && popup.source.refined.length ? popup.source.refined : popup.source.words
     readonly property bool textOn: refinedPhase ? Settings.values.showRefinementText !== false
                                                 : Settings.values.showLiveText !== false
@@ -122,8 +122,20 @@ Item {
     // The last working phase, so its label holds while the bar fades out
     // and while the text is delivered.
     property string workPhase: "transcribing"
-    // The last of delivered and error, so its words hold while it fades out.
+    // The last of delivered and error and what it said, held while it fades
+    // out.
     property string noticePhase: "delivered"
+    property var notice: ({})
+    function _takeNotice() {
+        if (phase !== "delivered" && phase !== "error") return
+        noticePhase = phase
+        notice = phase === "error" ? source.error : source.receipt
+    }
+    Connections {
+        target: popup.source
+        function onReceiptChanged() { popup._takeNotice() }
+        function onErrorChanged() { popup._takeNotice() }
+    }
     // A new review opens folded; one followed up keeps its view.
     property bool wholeEdit: false
     // Where the words and the buttons lie follows the dictation only while it
@@ -139,9 +151,9 @@ Item {
     onPhaseChanged: {
         _layLive()
         if (phase === "transcribing" || phase === "refining") workPhase = phase
-        if (phase === "delivered" || phase === "error") noticePhase = phase
+        _takeNotice()
         if (phase === "idle") wholeEdit = false
-        if (phase === "transcribing") spokenWidth = wordsWidth
+        if (phase === "transcribing" || phase === "refining") spokenWidth = wordsWidth
         if (phase === "error" || phase === "delivered" && !plainReceipt) figureLed = false
         else if (phase !== "idle" && phase !== "delivered" && phase !== "delivering") _leadWithFigure()
         // An error may show under a pointer that is already resting there.
@@ -165,8 +177,7 @@ Item {
     // The receipt's mark: what happened to the text, when it is not plainly
     // delivered.
     readonly property string receiptMark: noticePhase === "error" ? noticeSaved ? "saved" : "error"
-        : ["copied", "fallback", "cancelled"].includes(source.receipt.outcome) ? source.receipt.outcome : "delivered"
-    readonly property var notice: noticePhase === "error" ? source.error : source.receipt
+        : ["copied", "fallback", "cancelled"].includes(notice.outcome) ? notice.outcome : "delivered"
     // A saved dictation's Try again and a cancel's Undo, or the settings page
     // that fixes it.
     readonly property string noticeAction: notice.action || ""
@@ -214,7 +225,7 @@ Item {
                                                                       Math.max(barHeight, receipt.implicitHeight + 20))
         if (controlsShown) return Qt.size(Math.max(controlsWidth, wordsShown ? wordsWidth : 0),
                                           wordsShown ? underBar(words.implicitHeight) : barHeight)
-        if (figureUp) return Qt.size(wordsShown ? Math.max(72, wordsWidth) : 84, wordsShown ? words.implicitHeight + 18 : 40)
+        if (figureUp) return wordsShown ? Qt.size(Math.max(72, wordsWidth), words.implicitHeight + 18) : Qt.size(0, 0)
         return Qt.size(showText ? liveWidth : Math.min(liveWidth, recording ? 280 : 220), liveHeight)
     }
     // The live bar, and the words above it when they show.
@@ -295,11 +306,12 @@ Item {
         id: offers
         width: popup.widest
         anchors.horizontalCenter: parent.horizontalCenter
-        // Over the figure until it is gone. Only a chip that is up moves:
-        // the others open where they stay.
+        // Over the figure until it is gone. A chip that is up fades out and
+        // in again there, rather than cross it; the others open there.
         property real overFigure: popup.figureLed || !figure.gone ? 1 : 0
-        Behavior on overFigure { enabled: offers.height > 0; Ease { duration: Theme.page; curve: Theme.easeInOut } }
-        y: popup.capsule.y + (figure.y + 16 - popup.capsule.y) * overFigure - popup.offerGap - height
+        Behavior on overFigure { enabled: offers.height > 0; Ease { curve: Theme.easeInOut } }
+        y: (overFigure > 0.5 ? figure.y + 16 : popup.capsule.y) - popup.offerGap - height
+        opacity: Math.abs(overFigure * 3 - 1.5) - 0.5
         active: popup.source === Dictation && popup.shown && !popup.reviewShown
         // Once a figure's ending has the call's pill back, that says it.
         callRecording: popup.callRecording && !recordingPill.shown
@@ -318,6 +330,9 @@ Item {
         working: !popup.recording
         level: popup.phase === "listening" ? popup.source.level : 0
         movement: Theme.movement
+        // What grows up over its ending would cut it in half.
+        opacity: popup.figureUp || popup.target.height <= Math.max(popup.barHeight, popup.boxMost) ? 1 : 0
+        Behavior on opacity { Ease { duration: Theme.fast } }
         FrameAnimation {
             running: figure.visible && !figure.gone
             onTriggered: figure.advance(frameTime)
@@ -347,7 +362,12 @@ Item {
         // eases as the height does.
         anchors.bottomMargin: popup.figured ? Math.max(0, popup.boxMost - (popup.opensUp ? popup.barHeight : popup.target.height)) : 0
         Behavior on anchors.bottomMargin { enabled: popup.out > 0; Ease { duration: Theme.page; curve: Theme.springy } }
-        Behavior on width { enabled: popup.out > 0; Ease { duration: Theme.page; curve: Theme.springy } }
+        // Closing past its size would squeeze what it holds.
+        Behavior on width {
+            id: widening
+            enabled: popup.out > 0
+            Ease { duration: Theme.page; curve: widening.targetValue > holder.width ? Theme.springy : Theme.easeOut }
+        }
         Behavior on height { enabled: popup.out > 0; Ease { duration: Theme.page; curve: Theme.springy } }
 
         // Arrives from below with a small overshoot, leaves quickly.
@@ -387,8 +407,9 @@ Item {
             LiveWords {
                 id: words
                 // Under a figure, as wide as the box is to be, so they
-                // don't wrap while it gets there.
-                x: liveLayer.hung ? (parent.width - width) / 2 : popup.contentX
+                // don't wrap while it gets there, from their first word.
+                readonly property real middle: (parent.width - width) / 2
+                x: !liveLayer.hung ? popup.contentX : popup.live ? Math.max(14, middle) : middle
                 y: !liveLayer.hung ? popup.wordsTop : popup.statusPill ? popup.barHeight : 9
                 width: liveLayer.hung ? popup.wordsWidth - 28 : parent.width - popup.contentX - 18
                 text: popup.liveText
@@ -486,6 +507,8 @@ Item {
                     variant: "label"
                     strong: true
                     opacity: popup.renewing || popup.phase === "transcribing" || popup.phase === "refining" || popup.phase === "delivering" ? 1 : 0
+                    // Hidden, it takes its next words at once.
+                    visible: opacity > 0
                     Behavior on opacity { Ease {} }
                 }
 

@@ -241,9 +241,8 @@ void QuickDictation::followSession(DictationState state)
         update(m_notice, QString(), &QuickDictationState::noticeChanged);
     }
     if (state == DictationState::Starting) {
-        // The last dictation's refinement and error are not this one's.
+        // The last dictation's refinement is not this one's.
         update(m_refined, QString(), &QuickDictationState::refinedChanged);
-        update(m_error, errorMessage({}, {}), &QuickDictationState::errorChanged);
     }
     // A cancel's receipt follows the session going idle, and a receipt or an
     // error stays up until the session hides the popup.
@@ -251,6 +250,10 @@ void QuickDictation::followSession(DictationState state)
         return;
     }
     setPhase(phaseFor(state));
+    if (state == DictationState::Starting) {
+        // Nor is its error, which the popup holds while it fades out.
+        update(m_error, errorMessage({}, {}), &QuickDictationState::errorChanged);
+    }
 }
 
 void QuickDictation::showReceipt(const QString &text, PopupOutcome outcome, const PopupErrorAction &fix)

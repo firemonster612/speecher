@@ -25,6 +25,7 @@
 #include <QSignalSpy>
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <utility>
 
@@ -412,6 +413,11 @@ private slots:
         DictationSession *session = popup.session();
         emit session->stateChanged(DictationState::Refining);
         QVERIFY(playThrough(popup.view()));
+        // The spoken words don't come back as the refined ones go out.
+        const QSizeF working = box->size();
+        emit session->stateChanged(DictationState::Delivering);
+        QVERIFY(playThrough(popup.view()));
+        QCOMPARE(box->size(), working);
         emit session->stateChanged(DictationState::Error);
         emit session->popupErrorRequested(QStringLiteral("Couldn't reach Claude"), {ErrorFix::TryAgain});
         QVERIFY(playThrough(popup.view()));
@@ -422,6 +428,51 @@ private slots:
         QVERIFY(playThrough(popup.view()));
         QVERIFY2(faintest > 0.95, qPrintable(QString::number(faintest)));
         QVERIFY2(colors.size() == 1, qPrintable(QStringList(colors.cbegin(), colors.cend()).join(u' ')));
+    }
+
+    // A notice, a message and the buttons' label say the same until they are
+    // gone, though what they say is over as they start to go.
+    void whatLeavesKeepsItsWords()
+    {
+        Popup popup(QStringLiteral("trace"), true, true);
+        QVERIFY(QTest::qWaitForWindowExposed(popup.view()));
+        DictationSession *session = popup.session();
+        const auto textItem = [&popup](const QString &start) {
+            return findWhere(popup.root(), [&start](QQuickItem *item) {
+                return shownOpacity(item) > 0.05 && item->property("text").toString().startsWith(start);
+            });
+        };
+        const auto keeps = [&](QQuickItem *item, const char *property, const std::function<void()> &leave) {
+            const QVariant before = item->property(property);
+            QStringList others;
+            const auto watch = connect(popup.view(), &QQuickWindow::afterAnimating, this, [&] {
+                if (shownOpacity(item) > 0.05 && item->property(property) != before) others.append(item->property(property).toString());
+                if (textItem(QStringLiteral("Renewing"))) others.append(QStringLiteral("Renewing"));
+            });
+            leave();
+            const bool played = playThrough(popup.view());
+            disconnect(watch);
+            if (shownOpacity(item) > 0) others.append(QStringLiteral("still there"));
+            return played ? others : QStringList(QStringLiteral("no frames"));
+        };
+        emit session->popupNoticeRequested(QStringLiteral("ChatGPT reached a usage limit."));
+        QVERIFY(playThrough(popup.view()));
+        QQuickItem *chip = findWhere(findItem(popup.root(), QStringLiteral("noticeChip")), [](QQuickItem *item) {
+            return QByteArray(item->metaObject()->className()).startsWith("PopupBox");
+        });
+        QVERIFY(chip);
+        QCOMPARE(keeps(chip, "width", [&] { emit session->stateChanged(DictationState::Stopping); }), QStringList());
+
+        emit session->popupErrorRequested(QStringLiteral("Couldn't reach Claude"), {ErrorFix::TryAgain, {}, true});
+        emit session->stateChanged(DictationState::Error);
+        QVERIFY(playThrough(popup.view()));
+        for (const char *said : {"Couldn't reach Claude", "Later"}) {
+            QQuickItem *item = textItem(QLatin1String(said));
+            QVERIFY2(item, said);
+            QCOMPARE(keeps(item, "text", [&] { emit session->stateChanged(DictationState::Starting); }), QStringList());
+            emit session->popupErrorRequested(QStringLiteral("Couldn't reach Claude"), {ErrorFix::TryAgain, {}, true});
+            QVERIFY(playThrough(popup.view()));
+        }
     }
 
     // Words that fill the last line the Live text length allows stay: none
