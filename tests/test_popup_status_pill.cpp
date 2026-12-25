@@ -66,8 +66,8 @@ struct Popup {
         // On by default, so only turning it off is set.
         if (!pill) settings.set(QStringLiteral("showStatusPill"), false);
         settings.set(QStringLiteral("showLiveText"), words);
-        // Two lines.
-        settings.set(QStringLiteral("previewWords"), 12);
+        // Up to three lines, more than the words here fill.
+        settings.set(QStringLiteral("previewWords"), 30);
         settings.set(QStringLiteral("showRefinementText"), words);
         window = std::make_unique<QuickPopupWindow>(&engine, new StillPositioner);
         emit session()->stateChanged(DictationState::Starting);
