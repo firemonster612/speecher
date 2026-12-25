@@ -1273,6 +1273,38 @@ private slots:
         }
     }
 
+    // Without shaders, as offscreen, the ridges stand in for Trace and always
+    // have the time and the buttons: the page and search grey the status
+    // pill's switch alike, and both still show what is saved.
+    void theStatusPillsSwitchIsGreyedWhereItDoesNothing()
+    {
+        ApplicationController controller(true);
+        QuickSettings(&controller).set(QStringLiteral("popupStyle"), QStringLiteral("trace"));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        ui.showPage(QStringLiteral("popup"));
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        if (main->rendererInterface()->graphicsApi() != QSGRendererInterface::Software) {
+            QSKIP("The figures can draw here");
+        }
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = schemaRow(main, QStringLiteral("showStatusPill"))));
+        QVERIFY(!row->isEnabled());
+        QCOMPARE(row->property("value").toBool(), true);
+        QVERIFY(row->property("help").toString().contains(QStringLiteral("always shows")));
+
+        auto *search = main->findChild<QObject *>(QStringLiteral("searchPalette"));
+        QVERIFY(search);
+        QMetaObject::invokeMethod(search, "open");
+        search->setProperty("query", QStringLiteral("status pill"));
+        QQuickItem *toggle = nullptr;
+        QTRY_VERIFY((toggle = findItem(main->contentItem(), QStringLiteral("searchSwitch_showStatusPill"))));
+        QVERIFY(!toggle->isEnabled());
+        QCOMPARE(toggle->property("checked").toBool(), true);
+    }
+
     void everyPopupStateLoads_data()
     {
         QTest::addColumn<QString>("theme");

@@ -17,8 +17,6 @@ Page {
     // live rows show; each row says when its service sends none.
     readonly property string speech: ModelText.mainSpeech
     readonly property bool refines: ModelText.refinersInUse().length > 0
-    // The popup's style has an animation of its own, and can draw it.
-    readonly property bool figured: gallery.canShade && Schema.popupFigure(Settings.values.popupStyle)
 
     Section {
         id: styles
@@ -41,11 +39,7 @@ Page {
 
     Section {
         title: Schema.row("showLiveText").section
-        SchemaRow {
-            rowId: "showStatusPill"
-            enabled: page.figured
-            note: !page.figured ? spec.disabledHelp : value ? spec.help : spec.offHelp
-        }
+        SchemaRow { rowId: "showStatusPill" }
         SchemaRow {
             rowId: "showLiveText"
             note: ModelText.streams(page.speech) ? spec.help : spec.afterStopHelp.arg(ModelText.service(page.speech).label)
@@ -57,7 +51,7 @@ Page {
         }
         SchemaRow {
             rowId: "resultDuration"
-            note: page.figured ? spec.figureHelp : spec.help
+            note: gallery.canShade && Schema.popupFigure(Settings.values.popupStyle) ? spec.figureHelp : spec.help
         }
     }
 }

@@ -17,7 +17,7 @@ var rows = [
     { id: "showStatusPill", page: "popup", section: "What you see while you dictate", kind: "toggle",
       label: "Show status pill", help: "The time, Pause and Cancel stay under the animation.",
       offHelp: "Point at the animation for the time, Pause and Cancel. They also show while paused.",
-      enabledWhen: { id: "popupStyle", equals: popupStyles.filter(s => s.figure).map(s => s.id) },
+      enabledWhen: { id: "popupStyle", equals: popupStyles.filter(s => s.figure).map(s => s.id) }, needsShaders: true,
       disabledHelp: "This popup style always shows the time, Pause and Cancel.",
       keywords: "timer clock elapsed buttons controls hover hide animation reactor" },
     { id: "showLiveText", page: "popup", section: "What you see while you dictate", kind: "toggle",
