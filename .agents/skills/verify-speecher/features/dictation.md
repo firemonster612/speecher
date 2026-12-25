@@ -1,6 +1,6 @@
 # Dictation
 
-The user presses a shortcut, clicks the tray or runs a command. A popup at the bottom of the screen shows the live transcript, a waveform, a timer, Pause and Cancel while they speak. Settings → Popup has a gallery of popup styles; four of them show an animation over a pill of words, and the timer and buttons only while the pointer rests on the popup. When they stop, Speecher refines the text and pastes it into the app that had focus, and the last transcript stays available.
+The user presses a shortcut, clicks the tray or runs a command. A popup at the bottom of the screen shows the live transcript, a waveform, a timer, Pause and Cancel while they speak. Settings → Popup has a gallery of popup styles; four of them show an animation over a black pill with the timer, the buttons and the words. With Show status pill off, the pill has only the words, and the timer and buttons come in their place while the pointer rests on the popup or the dictation is paused. When they stop, Speecher refines the text and pastes it into the app that had focus, and the last transcript stays available.
 
 ## Sub-features
 
@@ -56,10 +56,10 @@ The software renderer, which `spe` uses offscreen, draws only Ridges and Level b
 
 | Action | Command | Proof |
 | --- | --- | --- |
-| Gallery | open Settings → Popup | six cards play the same dictation; turning off both live text rows takes the words, and the pills, out of each |
+| Gallery | open Settings → Popup | six cards play the same dictation; turning off both live text rows takes the words out of each, and Show status pill off then leaves the four animations alone. Show status pill is greyed out for Ridges and Level bars |
 | Choose | click a card | it gets the check; `$S conf` shows `popupStyle` |
-| Dictate | `$S cli start`, wait 2 s, screenshot | the animation over a black pill with the words |
-| Buttons | move the pointer onto the animation | the pill shows the time, Pause and Cancel; off it, the words again |
+| Dictate | `$S cli start`, wait 2 s, screenshot | the animation over a black pill with the time, Pause and Cancel over the words; pointing at it moves nothing |
+| Buttons with the pill off | seed `showStatusPill` off (`statusPillEnabled=false`), dictate, move the pointer onto the animation | the pill shows the time, Pause and Cancel; off it, the words again |
 | Finish | `$S cli stop` with the target focused | the animation closes and nothing is left on screen; the words are in the target |
 
 ### Backups (Linux offscreen)

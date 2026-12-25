@@ -10,10 +10,10 @@ import Speecher.Wording
 // as a dictation moves from listening to delivered, with its state mark (the
 // orb) in its left end and its round buttons in its right. Four of the popup
 // styles have an animation of their own (VoiceFigure) instead: the pill then
-// hangs under it, black, with only the words, and holds the time and the
-// buttons while the pointer rests on the popup or the dictation is paused.
-// It reads the
-// dictation from source (the live one by default; the settings page passes a
+// hangs under it, black, with the time and the buttons over the words. With
+// the status pill setting off it has only the words, and the time and the
+// buttons take their place while the pointer rests on the popup or the
+// dictation is paused. It reads the dictation from source (the live one by default; the settings page passes a
 // demo) and the popup rows from Settings, and words it itself (t). The live
 // one carries the update and What's New offers over the capsule (OfferChips),
 // and while a call is recording, the recording pill in the capsule's place
@@ -64,10 +64,13 @@ Item {
     property bool figureLed: false
     readonly property bool plainReceipt: receiptMark === "delivered" && !notice.detail && !noticeFix
     readonly property bool endsWithFigure: figureLed && (phase === "idle" && !figure.gone || phase === "delivered" && plainReceipt)
-    // Whether the pill shows the time and the buttons in place of the words.
-    readonly property bool controlsShown: figureUp && (reach.within || renewing || phase === "paused")
+    // The pill under a figure keeps the time and the buttons, over the words.
+    readonly property bool statusPill: Settings.values.showStatusPill !== false
+    // Whether that pill shows them: without the setting, in place of the words.
+    readonly property bool controlsShown: figureUp && (statusPill || reach.within || renewing || phase === "paused")
+    readonly property bool wordsShown: showText && (statusPill || !controlsShown)
     // The pill is out, under the figure.
-    readonly property bool pillOut: figureUp && (controlsShown || showText)
+    readonly property bool pillOut: figureUp && (controlsShown || wordsShown)
     // Whether it was as the dictation ended. By phase: live may not have
     // followed it yet, here and in onPhaseChanged.
     property bool pillLeftOut: false
@@ -76,27 +79,31 @@ Item {
     // enough for the cut.
     readonly property bool cutting: figured && style === "cut"
     property real pill: pillOut || cutting && endsWithFigure && pillLeftOut && holder.width > 130 ? 1 : 0
-    // It takes over a message still up, as the pointer resting there makes it,
-    // without easing: the capsule only changes.
+    // Over a message still up it doesn't ease: the capsule only changes.
     Behavior on pill {
         enabled: popup.pill > 0 || holder.opacity < 0.5
         Ease { duration: popup.pillOut ? Theme.slow : Theme.base; curve: popup.pillOut ? Theme.easeOut : Theme.easeIn }
     }
     readonly property int pillGap: 44
     // The pill at its tallest, whose room the figure stands over, so it holds
-    // still while lines come in. A demo without words needs none.
-    readonly property int pillMost: Settings.values.showLiveText !== false || Settings.values.showRefinementText !== false
-                                    ? Math.max(barHeight, words.maxLines * words.lineHeight + 18)
-                                    : source === Dictation ? barHeight : 0
+    // still while lines come in. A demo that never shows it needs none.
+    readonly property int pillMost: {
+        const lines = Settings.values.showLiveText !== false || Settings.values.showRefinementText !== false ? words.maxLines : 0
+        if (statusPill) return lines ? underBar(lines * words.lineHeight) : barHeight
+        return lines ? Math.max(barHeight, lines * words.lineHeight + 18) : source === Dictation ? barHeight : 0
+    }
+    // The pill's height with the time and the buttons over words this tall.
+    function underBar(wordsHeight) { return barHeight + wordsHeight + 10 }
     readonly property real figureMiddle: height - pillGap - pillMost
     // The pill's width with the time and the buttons, or what it is doing.
     readonly property int controlsWidth: recording && !renewing ? 136 : 220
     // What takes the pointer around the figure and its pill, as wide as the
-    // widest of the figure, the words and the buttons, whichever show, so it
-    // holds still while they swap.
+    // widest of the figure, the words and the buttons, whichever show, and,
+    // where the words and the buttons swap, as tall as the pill gets, so it
+    // holds still while they do.
     readonly property rect figureReach: {
         const wide = Math.max(figure.reach.width, controlsWidth, showText ? wordsWidth : 0), top = figureMiddle - figure.reach.height
-        return Qt.rect((width - wide) / 2, top, wide, height - top)
+        return Qt.rect((width - wide) / 2, top, wide, figure.reach.height + pillGap + (statusPill ? target.height : pillMost))
     }
     readonly property real wordsWidth: Math.min(liveWidth, Math.max(refinedPhase ? spokenWidth : 0, words.naturalWidth + 32))
     // The refined words come in from the first again: the pill stays as wide
@@ -118,7 +125,7 @@ Item {
         if (phase === "transcribing") spokenWidth = wordsWidth
         if (phase === "error" || phase === "delivered" && !plainReceipt) figureLed = false
         else if (phase !== "idle" && phase !== "delivered" && phase !== "delivering") _leadWithFigure()
-        if (phase === "starting") pillLeftOut = false
+        if (phase === "starting") pillLeftOut = pillOut
         // An error may show under a pointer that is already resting there.
         if (phase === "error") source.errorHoldRequested(hover.hovered)
         // Each dictation starts as a new popup, even while the last one's is up.
@@ -172,8 +179,9 @@ Item {
         if (followingUp) return Qt.size(widest, review.y + review.implicitHeight + liveHeight)
         if (phase === "delivered" || phase === "error") return Qt.size(Math.min(widest, Math.max(160, receipt.x + receipt.implicitWidth + receiptEnd)),
                                                                       Math.max(barHeight, receipt.implicitHeight + 20))
-        if (controlsShown) return Qt.size(controlsWidth, barHeight)
-        if (figureUp) return Qt.size(showText ? Math.max(72, wordsWidth) : 84, showText ? words.implicitHeight + 18 : 40)
+        if (controlsShown) return Qt.size(Math.max(controlsWidth, wordsShown ? wordsWidth : 0),
+                                          wordsShown ? underBar(words.implicitHeight) : barHeight)
+        if (figureUp) return Qt.size(wordsShown ? Math.max(72, wordsWidth) : 84, wordsShown ? words.implicitHeight + 18 : 40)
         return Qt.size(showText ? liveWidth : Math.min(liveWidth, recording ? 280 : 220), liveHeight)
     }
     // The live bar, and the words above it when they show.
@@ -397,21 +405,26 @@ Item {
                         // Under a figure, as wide as the pill is to be, so they
                         // don't wrap while it gets there.
                         x: holder.hangs ? (parent.width - width) / 2 : popup.contentX
-                        y: holder.hangs ? 9 : 12
+                        y: !holder.hangs ? 12 : popup.statusPill ? popup.barHeight : 9
                         width: holder.hangs ? popup.wordsWidth - 28 : parent.width - popup.contentX - 18
                         ink: holder.hangs ? Theme.pillText : Theme.text
                         text: popup.liveText
                         maxWords: Settings.values.previewWords || 12
                         shimmer: popup.phase === "refining" && popup.source.refined.length === 0
-                        opacity: popup.showText && !popup.controlsShown ? 1 : 0
+                        opacity: popup.wordsShown ? 1 : 0
                         Behavior on opacity { Ease {} }
                     }
 
                     Item {
                         id: bar
-                        width: parent.width
+                        // Under a figure it holds still over the words,
+                        // however wide and tall they make the pill.
+                        property real ownWidth: popup.controlsWidth
+                        Behavior on ownWidth { Ease { duration: Theme.page; curve: Theme.springy } }
+                        width: holder.hangs ? Math.min(parent.width, ownWidth) : parent.width
                         height: popup.barHeight
-                        anchors.bottom: parent.bottom
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: holder.hangs ? 0 : parent.height - height
                         opacity: popup.controlsShown || !holder.hangs ? 1 : 0
                         visible: opacity > 0
                         Behavior on opacity { Ease { duration: Theme.fast } }

@@ -39,6 +39,7 @@ set(SPEECHER_TEST_SUITES
   quick_library
   quick_pages
   popup_animations
+  popup_status_pill
   migration
   platform_live
   single_instance_ipc

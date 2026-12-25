@@ -1,15 +1,25 @@
 .pragma library
 
+// figure: an animation of its own over a pill, which needs graphics that run
+// shaders.
+var popupStyles = [
+    { id: "ridges", label: "Ridges" }, { id: "bars", label: "Level bars" },
+    { id: "cut", label: "The Cut", figure: true }, { id: "exposure", label: "Exposure", figure: true },
+    { id: "hotEcho", label: "Hot Echo", figure: true }, { id: "trace", label: "Trace", figure: true }
+];
+
 var rows = [
-    // figure: an animation of its own over a pill of words, which needs
-    // graphics that run shaders.
     { id: "popupStyle", page: "popup", section: "Style", kind: "custom",
-      label: "Popup style", help: "In a style without buttons, point at the popup for the time, Pause and Cancel.",
+      label: "Popup style",
       noShadersHelp: "More styles need graphics acceleration, which isn't available on this computer.",
-      options: [ { id: "ridges", label: "Ridges" }, { id: "bars", label: "Level bars" },
-                 { id: "cut", label: "The Cut", figure: true }, { id: "exposure", label: "Exposure", figure: true },
-                 { id: "hotEcho", label: "Hot Echo", figure: true }, { id: "trace", label: "Trace", figure: true } ],
+      options: popupStyles,
       keywords: "voice display boring mode popup look theme animation gallery waveform level bars meter ridges wave light glow plain simple calm" },
+    { id: "showStatusPill", page: "popup", section: "What you see while you dictate", kind: "toggle",
+      label: "Show status pill", help: "The time, Pause and Cancel stay under the animation.",
+      offHelp: "Point at the animation for the time, Pause and Cancel. They also show while paused.",
+      enabledWhen: { id: "popupStyle", equals: popupStyles.filter(s => s.figure).map(s => s.id) },
+      disabledHelp: "This popup style always shows the time, Pause and Cancel.",
+      keywords: "timer clock elapsed buttons controls hover hide animation reactor" },
     { id: "showLiveText", page: "popup", section: "What you see while you dictate", kind: "toggle",
       label: "Show live text while you speak", help: "The popup shows your latest words as they are heard.",
       // Said when the speech service in use only sends text at the end.

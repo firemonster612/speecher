@@ -232,6 +232,8 @@ struct UiSettings {
     int previewWords = 7;
     bool transcriptionPreviewEnabled = true;
     bool refinementPreviewEnabled = true;
+    // The time and the buttons stay under a popup style's animation.
+    bool statusPillEnabled = true;
     // A selection edit waits for Replace before it replaces the selection.
     bool selectionEditReviewEnabled = true;
     QString theme = QStringLiteral("system");

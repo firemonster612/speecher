@@ -435,9 +435,12 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   bars show the voice in the capsule. The Cut, Exposure, Hot Echo and Trace
   are figures: `VoiceFigure` (`host/`, C++ and a shader each, sharing
   `shaders/voicefigure.glsl`) draws one over the capsule, which is then a
-  black pill (`Theme.pill`) with only the live words, or the time, Pause and
-  Cancel while the pointer rests on the popup or the dictation is paused. With
-  the live text off there is no pill until then. A figure keeps moving for as
+  black pill (`Theme.pill`) with the time, Pause and Cancel for the whole
+  dictation, over the live words while there are any. With Show status pill
+  (`showStatusPill`) off, the pill has only the live words, and the time and
+  the buttons take their place while the pointer rests on the popup, the
+  dictation is paused or a sign-in renews; with the live text off too, there
+  is no pill until then. A figure keeps moving for as
   long as the words are worked on, and its ending says the text is out, so a
   plain receipt doesn't show; one with more to say does, as do errors and
   reviews, in the capsule. The software renderer draws no figures, and shows
