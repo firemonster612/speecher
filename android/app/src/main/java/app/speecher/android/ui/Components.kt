@@ -284,6 +284,16 @@ internal fun SettingRow(
     }
 }
 
+/** Fields and buttons as one row of a [RowGroup]. */
+@Composable
+internal fun FormRow(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceBright).padding(16.dp),
+        Arrangement.spacedBy(8.dp),
+        content = content,
+    )
+}
+
 /** A row the whole of which is a switch. */
 @Composable
 internal fun SwitchRow(
@@ -484,10 +494,10 @@ private fun SelectedCheck() {
 /** A long list of [options] in a sheet, narrowed by what is typed in its search field. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun <T> ChoiceSheet(
+internal fun <T> ChoiceSheet(
     title: String,
     options: Map<T, String>,
-    selected: T,
+    selected: T?,
     onDismiss: () -> Unit,
     onSelect: (T) -> Unit,
 ) {

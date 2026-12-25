@@ -3,11 +3,7 @@ package app.speecher.android.ui
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
@@ -37,7 +33,6 @@ import androidx.compose.ui.semantics.editableText
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import app.speecher.android.KEY_NEEDS_LOCAL_NETWORK
 import app.speecher.android.auth.ApiKey
 import app.speecher.android.auth.TokenStore
@@ -119,10 +114,7 @@ internal fun SpeechEndpointSettings(
         }
     val failed = !checking && (localNetworkRefused || check?.ok == false)
     val colors = MaterialTheme.colorScheme
-    Column(
-        Modifier.fillMaxWidth().background(colors.surfaceBright).padding(16.dp),
-        Arrangement.spacedBy(8.dp),
-    ) {
+    FormRow {
         EndpointField(
             "Server URL",
             "Any server with an OpenAI-style audio transcriptions API.",
@@ -151,10 +143,11 @@ private const val LOCAL_NETWORK_REFUSED =
 
 /** A one-line address field, with what it is for under it. */
 @Composable
-private fun EndpointField(
+internal fun EndpointField(
     label: String,
     description: String,
     value: String,
+    isError: Boolean = false,
     onValueChange: (String) -> Unit,
 ) {
     OutlinedTextField(
@@ -163,6 +156,7 @@ private fun EndpointField(
         Modifier.fillMaxWidth(),
         label = { Text(label) },
         supportingText = { Text(description) },
+        isError = isError,
         singleLine = true,
         keyboardOptions =
             KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
@@ -170,11 +164,16 @@ private fun EndpointField(
 }
 
 /**
- * An optional key for a server or an API, saved encrypted in [slot] as it is typed, or cleared when
- * emptied. A key that could not be saved says so.
+ * A key for a server or an API, saved encrypted in [slot] as it is typed, or cleared when emptied.
+ * A key that could not be saved says so.
  */
 @Composable
-internal fun ApiKeyField(slot: ApiKey, key: String, onKeyChange: (String) -> Unit) {
+internal fun ApiKeyField(
+    slot: ApiKey,
+    key: String,
+    optional: Boolean = true,
+    onKeyChange: (String) -> Unit,
+) {
     val context = LocalContext.current
     val store = remember(context) { TokenStore(context) }
     var saveFailed by remember { mutableStateOf(false) }
@@ -199,7 +198,8 @@ internal fun ApiKeyField(slot: ApiKey, key: String, onKeyChange: (String) -> Uni
         supportingText = {
             Text(
                 if (saveFailed) "Couldn't save the key. Try again."
-                else "Optional. Stored encrypted on this phone.",
+                else if (optional) "Optional. Stored encrypted on this phone."
+                else "Stored encrypted on this phone.",
             )
         },
         isError = saveFailed,

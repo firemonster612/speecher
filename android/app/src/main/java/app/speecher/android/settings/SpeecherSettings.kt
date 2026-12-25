@@ -24,6 +24,7 @@ import app.speecher.protocol.VocabularyWord
 import app.speecher.protocol.WritingProfile
 import app.speecher.protocol.WritingProfileSettings
 import app.speecher.protocol.cleanupLevel
+import app.speecher.protocol.cloudAddressProblem
 import app.speecher.protocol.defaultCleanupLevels
 import app.speecher.protocol.isBuiltInRule
 import app.speecher.protocol.withoutBuiltInRules
@@ -155,23 +156,35 @@ data class SpeecherSettings(
     val learnedCorrections: List<LearnedCorrection> = emptyList(),
 ) {
     /**
-     * Whether dictation transcribes with a server of the person's own or a cloud service they have
-     * a key for, neither of which needs an account.
+     * Whether dictation transcribes with a server of the person's own or a cloud service that is
+     * set up, given the services with a saved key as [keyed]. Neither needs an account.
      */
-    val transcribesWithServer: Boolean
-        get() =
-            when (transcriptionProvider) {
-                SpeechProvider.ChatGpt,
-                SpeechProvider.Claude -> false
-                SpeechProvider.Endpoint -> speechEndpoint.server.isNotEmpty()
-                is SpeechProvider.Cloud -> true
-            }
+    fun transcribesWithoutAccount(keyed: Set<CloudSpeechService>): Boolean =
+        when (val provider = transcriptionProvider) {
+            SpeechProvider.ChatGpt,
+            SpeechProvider.Claude -> false
+            SpeechProvider.Endpoint -> speechEndpoint.server.isNotEmpty()
+            is SpeechProvider.Cloud -> cloudSpeechReady(provider.service, keyed)
+        }
+
+    /** Whether [service] has what a dictation needs, given the services with a saved key. */
+    fun cloudSpeechReady(service: CloudSpeechService, keyed: Set<CloudSpeechService>): Boolean =
+        service in keyed && cloudAddressProblem(service, cloudSpeech(service)) == null
 
     fun cloudSpeech(service: CloudSpeechService): CloudSpeechChoice =
         cloudSpeechChoices[service.id] ?: CloudSpeechChoice()
 
     fun withCloudSpeech(service: CloudSpeechService, choice: CloudSpeechChoice): SpeecherSettings =
         copy(cloudSpeechChoices = cloudSpeechChoices + (service.id to choice))
+
+    /** Without what was chosen for [service]; dictation that used it uses [fallback]. */
+    fun withoutCloudSpeech(service: CloudSpeechService, fallback: SpeechProvider) =
+        copy(
+            cloudSpeechChoices = cloudSpeechChoices - service.id,
+            transcriptionProvider =
+                if (transcriptionProvider == SpeechProvider.Cloud(service)) fallback
+                else transcriptionProvider,
+        )
 
     /**
      * The layout the panel shows. With refinement off there is nothing to refine, so only Insert.

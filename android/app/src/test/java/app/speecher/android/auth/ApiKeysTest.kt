@@ -26,6 +26,7 @@ class ApiKeysTest {
             saveApiKey(groq, "gsk_one")
         }
         assertEquals(listOf("own-server", "gsk_one", ""), keys())
+        assertEquals(setOf(groq.service), TokenStore(app, secret).keyedCloudSpeech())
         val stored = app.getSharedPreferences("accounts", Context.MODE_PRIVATE).all
         assertEquals(setOf("api-key-SpeechEndpoint", "api-key-groq"), stored.keys)
         assertFalse(stored.values.any { "gsk_one" in it.toString() })

@@ -48,7 +48,9 @@ class ProviderPickerTest {
     @Test
     fun `without an account, transcription offers only your own server`() {
         var settings by mutableStateOf(SpeecherSettings())
-        compose.setContent { SpeechPage(settings, emptySet(), { settings = it }, {}, {}) }
+        compose.setContent {
+            SpeechPage(settings, emptySet(), emptySet(), { settings = it }, {}, {}, {})
+        }
         compose.onAllNodesWithText("Sign in").assertCountEquals(2)
         compose.onNodeWithText("Server URL").assertDoesNotExist()
         compose.onNodeWithText("Custom Endpoint").performScrollTo().performClick()

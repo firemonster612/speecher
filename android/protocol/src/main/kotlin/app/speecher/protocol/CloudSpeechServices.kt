@@ -135,6 +135,16 @@ fun cloudAddressRefusal(address: String): String? =
         else -> null
     }
 
+/**
+ * What is wrong with the address chosen for the service, or null when requests have one to go to.
+ */
+fun cloudAddressProblem(service: CloudSpeechService, choice: CloudSpeechChoice): String? =
+    when {
+        choice.address.isNotBlank() -> cloudAddressRefusal(choice.address)
+        service.needsAddress -> "Enter your ${service.label} resource's address."
+        else -> null
+    }
+
 /** What stops the service before any request, as a person reads it, or null when nothing does. */
 fun cloudSpeechProblem(
     service: CloudSpeechService,
@@ -142,11 +152,7 @@ fun cloudSpeechProblem(
     apiKey: String,
 ): String? {
     val key = apiKey.trim()
-    return when {
-        choice.address.isNotBlank() -> cloudAddressRefusal(choice.address)
-        service.needsAddress -> "Enter your ${service.label} resource's address."
-        else -> null
-    }
+    return cloudAddressProblem(service, choice)
         ?: when {
             key.isEmpty() -> "Add your ${service.label} API key."
             // OkHttp would refuse such a header with an error that quotes the key.

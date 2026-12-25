@@ -39,6 +39,7 @@ import app.speecher.android.dictation.FailureReason
 import app.speecher.android.provider.CleanupProvider
 import app.speecher.android.provider.SpeechProvider
 import app.speecher.protocol.ProviderFailureKind
+import app.speecher.protocol.cloudSpeechService
 
 private val bottom: (@Composable () -> Unit) -> @Composable () -> Unit = { content ->
     { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) { content() } }
@@ -179,6 +180,15 @@ private val states: Map<String, @Composable () -> Unit> =
                     }
             } +
         mapOf(
+            "panel-failed-service-toolong" to
+                bottom {
+                    PanelFailedPreview(
+                        FailureReason.Speech(
+                            SpeechProvider.Cloud(cloudSpeechService("gemini")!!),
+                            ProviderFailureKind.TooLong,
+                        ),
+                    )
+                },
             "chip" to { ChipOverKeyboard() },
             "save-position-pill" to { SavePositionPillPreview() },
             "launcher-icon" to { LauncherIcons() },
@@ -235,6 +245,12 @@ private val states: Map<String, @Composable () -> Unit> =
             "custom-prompt" to { CustomPromptPreview() },
             "accounts" to { AccountsPreview() },
             "settings-transcription" to { SettingsTranscriptionPreview() },
+            "settings-transcription-services" to { SettingsTranscriptionServicesPreview() },
+            "add-speech-service" to { AddSpeechServicePreview() },
+            "speech-service-new" to { SpeechServiceNewPreview() },
+            "speech-service-in-use" to { SpeechServiceInUsePreview() },
+            "speech-service-key-refused" to { SpeechServiceKeyRefusedPreview() },
+            "speech-service-address" to { SpeechServiceAddressPreview() },
             "settings-transcription-language" to { SettingsTranscriptionLanguagePreview() },
             "settings-refinement-off" to { SettingsRefinementOffPreview() },
             "settings-dictation-button" to { SettingsDictationButtonPreview() },

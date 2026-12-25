@@ -12,6 +12,7 @@ import app.speecher.protocol.OAuthProvider
 import app.speecher.protocol.OAuthTokens
 import app.speecher.protocol.ProviderFailure
 import app.speecher.protocol.ProviderFailureKind
+import app.speecher.protocol.cloudSpeechServices
 import app.speecher.protocol.failureKindForHttpStatus
 import app.speecher.protocol.refreshTokens
 import java.security.KeyStore
@@ -86,6 +87,12 @@ class TokenStore(context: Context, secretKey: Lazy<SecretKey> = lazy(::keystoreK
         preferences.getString(slot.preference, null)?.let {
             runCatching { decrypt(it) }.getOrNull()
         } ?: ""
+
+    /** The cloud services with a saved key, read without decrypting as [signedIn] is. */
+    fun keyedCloudSpeech(): Set<CloudSpeechService> =
+        cloudSpeechServices.filterTo(mutableSetOf()) {
+            preferences.contains(ApiKey.CloudSpeech(it).preference)
+        }
 
     /**
      * Saves [key] in [slot] encrypted, or clears the slot when it is empty. Throws when it can't.

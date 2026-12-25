@@ -25,12 +25,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import app.speecher.android.auth.ApiKey
 import app.speecher.android.auth.SignInViewModel
 import app.speecher.android.auth.TokenStore
 import app.speecher.android.dictation.DictationRecord
@@ -42,7 +44,9 @@ import app.speecher.android.dictation.latestTranscript
 import app.speecher.android.dictation.loadInsights
 import app.speecher.android.provider.Provider
 import app.speecher.android.provider.SpeechProvider
+import app.speecher.android.provider.defaultProvider
 import app.speecher.android.provider.oauth
+import app.speecher.android.provider.speech
 import app.speecher.android.settings.SettingsStore
 import app.speecher.android.settings.SpeecherSettings
 import app.speecher.android.transfer.ComputerSettings
@@ -72,6 +76,7 @@ import app.speecher.android.ui.SettingsHome
 import app.speecher.android.ui.SetupStatus
 import app.speecher.android.ui.SignInStepsSheet
 import app.speecher.android.ui.SpeechPage
+import app.speecher.android.ui.SpeechServicePage
 import app.speecher.android.ui.SpeecherTheme
 import app.speecher.android.ui.VocabularyHome
 import app.speecher.android.ui.WhatsNewPage
@@ -81,6 +86,8 @@ import app.speecher.android.update.INSTALL_STATUS
 import app.speecher.android.update.INSTALL_VERSION
 import app.speecher.android.update.RELEASES_PAGE
 import app.speecher.android.update.UpdateViewModel
+import app.speecher.protocol.CloudSpeechService
+import app.speecher.protocol.cloudSpeechService
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -95,6 +102,8 @@ class MainActivity : ComponentActivity() {
 
     private var status by mutableStateOf(emptyStatus())
     private var settings by mutableStateOf(SpeecherSettings())
+    /** The cloud speech services with a saved key. */
+    private var keyedServices by mutableStateOf(emptySet<CloudSpeechService>())
     private var insights by mutableStateOf(emptyList<DictationRecord>())
     // Kept here, not on the page, so a clear that fails after the page closed still says so.
     private var clearInsightsFailed by mutableStateOf(false)
@@ -279,7 +288,31 @@ class MainActivity : ComponentActivity() {
                     onPasteCode = signIn::paste,
                 )
             Page.Speech ->
-                SpeechPage(settings, status.signedIn, ::changeSettings, ::signInFrom, close)
+                SpeechPage(
+                    settings,
+                    status.signedIn,
+                    keyedServices,
+                    ::changeSettings,
+                    ::signInFrom,
+                    { open(Page.SpeechService(it.id)) },
+                    close,
+                )
+            is Page.SpeechService -> {
+                val service = cloudSpeechService(page.id)!!
+                SpeechServicePage(
+                    service,
+                    settings,
+                    remember { tokens.apiKey(ApiKey.CloudSpeech(service)) },
+                    ::changeSettings,
+                    onKeyChange = ::refresh,
+                    onOpenLink = ::openPage,
+                    onRemove = {
+                        removeService(service)
+                        close()
+                    },
+                    close,
+                )
+            }
             Page.Cleanup ->
                 CleanupPage(settings, status.signedIn, ::changeSettings, ::signInFrom, close)
             Page.Panel -> PanelPage(settings, ::changeSettings, close)
@@ -371,8 +404,13 @@ class MainActivity : ComponentActivity() {
             val recovery = IntentCompat.getSerializableExtra(intent, RECOVERY, Recovery::class.java)
         ) {
             is Recovery.SignIn -> signInFrom(recovery.account)
-            Recovery.ChooseSpokenLanguage,
-            Recovery.CheckSpeechServer -> open(Page.Speech)
+            Recovery.ChooseSpokenLanguage -> open(Page.Speech)
+            Recovery.CheckSpeechServer -> {
+                open(Page.Speech)
+                (settings.transcriptionProvider as? SpeechProvider.Cloud)?.let {
+                    open(Page.SpeechService(it.service.id))
+                }
+            }
             Recovery.ChooseCleanup -> showTab(Page.Writing)
             // Speecher opens as it was; a fresh start lands on Setup, whose microphone step asks.
             Recovery.AllowMicrophone,
@@ -487,6 +525,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refresh() {
+        keyedServices = tokens.keyedCloudSpeech()
         status =
             SetupStatus(
                 signedIn = tokens.signedIn(),
@@ -494,8 +533,16 @@ class MainActivity : ComponentActivity() {
                 microphoneGranted = granted(Manifest.permission.RECORD_AUDIO),
                 keyboardEnabled = keyboardEnabled(),
                 chipEnabled = chipEnabled(),
-                ownServer = settings.transcribesWithServer,
+                ownServer = settings.transcribesWithoutAccount(keyedServices),
             )
+    }
+
+    private fun removeService(service: CloudSpeechService) {
+        tokens.saveApiKey(ApiKey.CloudSpeech(service), "")
+        changeSettings(
+            settings.withoutCloudSpeech(service, defaultProvider(status.signedIn).speech),
+        )
+        refresh()
     }
 
     private fun changeSettings(changed: SpeecherSettings) {
