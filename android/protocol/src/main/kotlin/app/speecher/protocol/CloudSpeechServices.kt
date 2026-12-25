@@ -49,6 +49,8 @@ class CloudSpeechService(
     /** What settings and the key are saved under; never changes. */
     val id: String,
     val label: String,
+    /** What else people call it, for search: its company, its models. */
+    val searchWords: String,
     val shape: CloudRequestShape = CloudRequestShape.Multipart(),
     /** The service's origin, or empty where the person's own resource names the host (Azure). */
     val baseUrl: String = "",
@@ -201,6 +203,7 @@ val cloudSpeechServices: List<CloudSpeechService> =
         CloudSpeechService(
             id = "openai-api",
             label = "OpenAI API",
+            searchWords = "ChatGPT GPT",
             baseUrl = "https://api.openai.com",
             path = "/v1/audio/transcriptions",
             // The desktop also offers GPT-6.3 Astra, which takes audio only on /v1/responses.
@@ -221,6 +224,7 @@ val cloudSpeechServices: List<CloudSpeechService> =
         CloudSpeechService(
             id = "groq",
             label = "Groq",
+            searchWords = "Whisper",
             baseUrl = "https://api.groq.com",
             path = "/openai/v1/audio/transcriptions",
             models =
@@ -242,6 +246,7 @@ val cloudSpeechServices: List<CloudSpeechService> =
         CloudSpeechService(
             id = "deepgram",
             label = "Deepgram",
+            searchWords = "Nova",
             shape = CloudRequestShape.RawAudio,
             baseUrl = "https://api.deepgram.com",
             path = "/v1/listen?smart_format=true",
@@ -262,6 +267,7 @@ val cloudSpeechServices: List<CloudSpeechService> =
         CloudSpeechService(
             id = "assemblyai",
             label = "AssemblyAI",
+            searchWords = "Assembly Universal",
             shape =
                 CloudRequestShape.AudioWithConfig(
                     filePart = "audio",
@@ -288,6 +294,7 @@ val cloudSpeechServices: List<CloudSpeechService> =
         CloudSpeechService(
             id = "elevenlabs",
             label = "ElevenLabs",
+            searchWords = "Eleven Labs Scribe",
             baseUrl = "https://api.elevenlabs.io",
             path = "/v1/speech-to-text",
             authHeader = "xi-api-key",
@@ -308,6 +315,7 @@ val cloudSpeechServices: List<CloudSpeechService> =
         CloudSpeechService(
             id = "openrouter",
             label = "OpenRouter",
+            searchWords = "Open Router Whisper",
             baseUrl = "https://openrouter.ai",
             path = "/api/v1/audio/transcriptions",
             models = mapOf("openai/whisper-large-v3" to "Whisper Large v3"),
@@ -324,6 +332,7 @@ val cloudSpeechServices: List<CloudSpeechService> =
         CloudSpeechService(
             id = "mistral",
             label = "Mistral",
+            searchWords = "Mistral AI Voxtral",
             baseUrl = "https://api.mistral.ai",
             path = "/v1/audio/transcriptions",
             models =
@@ -344,6 +353,7 @@ val cloudSpeechServices: List<CloudSpeechService> =
         CloudSpeechService(
             id = "xai",
             label = "xAI",
+            searchWords = "Grok",
             // Fields after the file may be ignored.
             shape = CloudRequestShape.Multipart(fileLast = true),
             baseUrl = "https://api.x.ai",
@@ -366,6 +376,7 @@ val cloudSpeechServices: List<CloudSpeechService> =
         CloudSpeechService(
             id = "gemini",
             label = "Google Gemini",
+            searchWords = "Google",
             shape = CloudRequestShape.Base64Json,
             baseUrl = "https://generativelanguage.googleapis.com",
             path = "/v1beta/interactions",
@@ -390,6 +401,7 @@ val cloudSpeechServices: List<CloudSpeechService> =
         CloudSpeechService(
             id = "azure-speech",
             label = "Azure Speech",
+            searchWords = "Microsoft Azure AI Speech MAI",
             shape =
                 CloudRequestShape.AudioWithConfig(
                     filePart = "audio",
@@ -428,6 +440,7 @@ val cloudSpeechServices: List<CloudSpeechService> =
         CloudSpeechService(
             id = "cohere",
             label = "Cohere",
+            searchWords = "Cohere Transcribe",
             baseUrl = "https://api.cohere.com",
             path = "/v2/audio/transcriptions",
             models =
@@ -449,6 +462,7 @@ val cloudSpeechServices: List<CloudSpeechService> =
         CloudSpeechService(
             id = "azure-openai",
             label = "Azure OpenAI",
+            searchWords = "Microsoft GPT",
             addressExample = "https://your-resource.openai.azure.com",
             path = "/openai/v1/audio/transcriptions",
             authHeader = "api-key",
@@ -469,6 +483,7 @@ val cloudSpeechServices: List<CloudSpeechService> =
         CloudSpeechService(
             id = "together",
             label = "Together AI",
+            searchWords = "Together Whisper Parakeet",
             // The model before the file.
             shape = CloudRequestShape.Multipart(fileLast = true),
             baseUrl = "https://api.together.ai",
@@ -490,6 +505,7 @@ val cloudSpeechServices: List<CloudSpeechService> =
         CloudSpeechService(
             id = "deepinfra",
             label = "DeepInfra",
+            searchWords = "Deep Infra Whisper",
             baseUrl = "https://api.deepinfra.com",
             path = "/v1/openai/audio/transcriptions",
             models =
@@ -509,6 +525,7 @@ val cloudSpeechServices: List<CloudSpeechService> =
         CloudSpeechService(
             id = "speechmatics",
             label = "Speechmatics",
+            searchWords = "Melia",
             shape =
                 CloudRequestShape.AudioWithConfig(
                     filePart = "data_file",

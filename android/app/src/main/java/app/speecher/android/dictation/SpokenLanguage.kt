@@ -4,7 +4,6 @@ import app.speecher.android.provider.SpeechProvider
 import app.speecher.android.provider.label
 import app.speecher.protocol.AUTOMATIC_LANGUAGE
 import app.speecher.protocol.claudeVoiceLanguages
-import app.speecher.protocol.cloudSpeechServices
 import app.speecher.protocol.codexDictationLanguages
 import app.speecher.protocol.endpointSpeechLanguages
 import java.util.Locale
@@ -17,18 +16,10 @@ val SpeechProvider.spokenLanguages: List<String>
             SpeechProvider.Claude -> claudeVoiceLanguages
             SpeechProvider.Endpoint -> endpointSpeechLanguages
             is SpeechProvider.Cloud ->
-                if (service.languages.isEmpty()) knownLanguages
+                if (service.languages.isEmpty()) endpointSpeechLanguages
                 else if (service.detectsLanguage) listOf(AUTOMATIC_LANGUAGE) + service.languages
                 else service.languages
         }
-
-/** Every language some service names, for a cloud service that takes any. */
-private val knownLanguages: List<String> =
-    (endpointSpeechLanguages +
-            codexDictationLanguages +
-            claudeVoiceLanguages +
-            cloudSpeechServices.flatMap { it.languages })
-        .distinct()
 
 /** The language's English name, such as "German", or "Automatic". */
 fun spokenLanguageName(code: String): String =

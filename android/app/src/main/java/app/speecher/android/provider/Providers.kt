@@ -97,6 +97,11 @@ val SpeechProvider.transcribesAfterStop: Boolean
  */
 val providerOrder = listOf(Provider.ChatGpt, Provider.Claude)
 
+/** The cloud services as the app lists them, alphabetical for the same reason. */
+val cloudSpeechByLabel: List<CloudSpeechService> = cloudSpeechServices.sortedBy {
+    it.label.lowercase()
+}
+
 /**
  * The provider to actually use: the one the user picked if they are signed into it, otherwise the
  * first signed-in provider in [providerOrder]. Keeps dictation working when only the other account

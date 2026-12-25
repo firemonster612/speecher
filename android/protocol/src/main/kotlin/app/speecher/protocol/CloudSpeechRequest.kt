@@ -226,7 +226,7 @@ fun checkCloudSpeechService(
                         choice,
                         apiKey,
                         emptyList(),
-                        if (service.detectsLanguage) AUTOMATIC_LANGUAGE else ENGLISH_LANGUAGE,
+                        AUTOMATIC_LANGUAGE,
                     )
                 checkAnswer(http, upload.request(silence.toRequestBody("audio/wav".toMediaType())))
             }

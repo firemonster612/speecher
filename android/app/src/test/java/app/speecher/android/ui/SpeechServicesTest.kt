@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import app.speecher.android.provider.Provider
 import app.speecher.android.provider.SpeechProvider
 import app.speecher.android.settings.SpeecherSettings
 import app.speecher.protocol.CloudSpeechChoice
@@ -62,7 +63,10 @@ class SpeechServicesTest {
         assertEquals(SpeechProvider.Cloud(groq), settings.transcriptionProvider)
 
         click("Add a service")
-        compose.onNodeWithText("Search").performTextInput("deepg")
+        // A service is also found by its company or a model it runs.
+        compose.onNodeWithText("Search").performTextInput("grok")
+        compose.onNodeWithText("xAI").assertExists()
+        compose.onNodeWithText("grok").performTextReplacement("deepg")
         compose.onNodeWithText("Mistral").assertDoesNotExist()
         compose.onNodeWithText("Deepgram").performClick()
         assertEquals(listOf(groq, azure, cloudSpeechService("deepgram")), opened)
@@ -108,7 +112,9 @@ class SpeechServicesTest {
             settings
                 .withCloudSpeech(groq, CloudSpeechChoice(model = "whisper-large-v3"))
                 .copy(transcriptionProvider = SpeechProvider.Cloud(groq))
-        showPage(groq) { settings = settings.withoutCloudSpeech(groq, SpeechProvider.Claude) }
+        showPage(groq) {
+            settings = settings.withoutCloudSpeech(groq, setOf(Provider.Claude), setOf(groq))
+        }
         click("Remove service")
         assertEquals(SpeechProvider.Cloud(groq), settings.transcriptionProvider)
         compose.onNodeWithText("Remove").performClick()

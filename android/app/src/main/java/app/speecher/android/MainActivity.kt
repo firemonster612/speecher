@@ -44,9 +44,7 @@ import app.speecher.android.dictation.latestTranscript
 import app.speecher.android.dictation.loadInsights
 import app.speecher.android.provider.Provider
 import app.speecher.android.provider.SpeechProvider
-import app.speecher.android.provider.defaultProvider
 import app.speecher.android.provider.oauth
-import app.speecher.android.provider.speech
 import app.speecher.android.settings.SettingsStore
 import app.speecher.android.settings.SpeecherSettings
 import app.speecher.android.transfer.ComputerSettings
@@ -539,9 +537,7 @@ class MainActivity : ComponentActivity() {
 
     private fun removeService(service: CloudSpeechService) {
         tokens.saveApiKey(ApiKey.CloudSpeech(service), "")
-        changeSettings(
-            settings.withoutCloudSpeech(service, defaultProvider(status.signedIn).speech),
-        )
+        changeSettings(settings.withoutCloudSpeech(service, status.signedIn, keyedServices))
         refresh()
     }
 

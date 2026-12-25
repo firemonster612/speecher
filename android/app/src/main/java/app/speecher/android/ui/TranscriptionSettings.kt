@@ -27,6 +27,7 @@ import app.speecher.android.dictation.spokenLanguageName
 import app.speecher.android.dictation.spokenLanguages
 import app.speecher.android.provider.Provider
 import app.speecher.android.provider.SpeechProvider
+import app.speecher.android.provider.cloudSpeechByLabel
 import app.speecher.android.provider.hasBatchTranscription
 import app.speecher.android.provider.label
 import app.speecher.android.provider.providerOrder
@@ -36,7 +37,6 @@ import app.speecher.android.settings.SpeecherSettings
 import app.speecher.protocol.AUTOMATIC_LANGUAGE
 import app.speecher.protocol.CloudSpeechService
 import app.speecher.protocol.cloudSpeechService
-import app.speecher.protocol.cloudSpeechServices
 
 /**
  * Who transcribes, the server's details when it is the person's own, and what to listen for. Of the
@@ -56,9 +56,7 @@ fun SpeechPage(
     val provider = resolveSpeech(settings.transcriptionProvider, signedIn)
     val mismatch = spokenLanguageMismatch(provider, settings.spokenLanguage)
     val (added, rest) =
-        cloudSpeechServices
-            .sortedBy { it.label.lowercase() }
-            .partition { it in keyed || provider == SpeechProvider.Cloud(it) }
+        cloudSpeechByLabel.partition { it in keyed || provider == SpeechProvider.Cloud(it) }
     var adding by rememberSaveable { mutableStateOf(false) }
     fun choose(option: SpeechProvider) = onChange(settings.copy(transcriptionProvider = option))
     SpeecherScreen("Speech to text", onBack) {
@@ -134,12 +132,27 @@ fun SpeechPage(
         }
     }
     if (adding) {
-        ChoiceSheet("Add a service", rest.associateWith { it.label }, null, { adding = false }) {
+        AddServiceSheet(rest, { adding = false }) {
             adding = false
             onOpenService(it)
         }
     }
 }
+
+@Composable
+private fun AddServiceSheet(
+    services: List<CloudSpeechService>,
+    onDismiss: () -> Unit,
+    onAdd: (CloudSpeechService) -> Unit,
+) =
+    ChoiceSheet(
+        "Add a service",
+        services.associateWith { it.label },
+        null,
+        onDismiss,
+        searchWords = { it.searchWords },
+        onSelect = onAdd,
+    )
 
 /** The [rows] of a provider picker, which a screen reader counts as one choice. */
 @Composable
@@ -250,13 +263,7 @@ internal fun SettingsTranscriptionServicesPreview() {
 @PreviewLightDark
 @Composable
 internal fun AddSpeechServicePreview() = SpeecherTheme {
-    ChoiceSheet(
-        "Add a service",
-        cloudSpeechServices.sortedBy { it.label.lowercase() }.associateWith { it.label },
-        null,
-        {},
-        {},
-    )
+    AddServiceSheet(cloudSpeechByLabel, {}, {})
 }
 
 @PreviewLightDark

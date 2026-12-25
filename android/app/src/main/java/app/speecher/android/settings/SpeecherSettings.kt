@@ -6,6 +6,8 @@ import app.speecher.android.provider.Provider
 import app.speecher.android.provider.RefinementChoice
 import app.speecher.android.provider.SpeechProvider
 import app.speecher.android.provider.cleanup
+import app.speecher.android.provider.cloudSpeechByLabel
+import app.speecher.android.provider.defaultProvider
 import app.speecher.android.provider.defaultRefinement
 import app.speecher.android.provider.providerOrder
 import app.speecher.android.provider.speech
@@ -177,14 +179,25 @@ data class SpeecherSettings(
     fun withCloudSpeech(service: CloudSpeechService, choice: CloudSpeechChoice): SpeecherSettings =
         copy(cloudSpeechChoices = cloudSpeechChoices + (service.id to choice))
 
-    /** Without what was chosen for [service]; dictation that used it uses [fallback]. */
-    fun withoutCloudSpeech(service: CloudSpeechService, fallback: SpeechProvider) =
-        copy(
-            cloudSpeechChoices = cloudSpeechChoices - service.id,
-            transcriptionProvider =
-                if (transcriptionProvider == SpeechProvider.Cloud(service)) fallback
-                else transcriptionProvider,
-        )
+    /**
+     * Without what was chosen for [service]. Dictation that used it uses an account in [signedIn],
+     * or with none, what else is set up, given the services with a saved key as [keyed].
+     */
+    fun withoutCloudSpeech(
+        service: CloudSpeechService,
+        signedIn: Set<Provider>,
+        keyed: Set<CloudSpeechService>,
+    ): SpeecherSettings {
+        val kept = copy(cloudSpeechChoices = cloudSpeechChoices - service.id)
+        if (transcriptionProvider != SpeechProvider.Cloud(service)) return kept
+        val account = kept.copy(transcriptionProvider = defaultProvider(signedIn).speech)
+        if (signedIn.isNotEmpty()) return account
+        val others =
+            (cloudSpeechByLabel - service).map(SpeechProvider::Cloud) + SpeechProvider.Endpoint
+        return others
+            .map { kept.copy(transcriptionProvider = it) }
+            .firstOrNull { it.transcribesWithoutAccount(keyed) } ?: account
+    }
 
     /**
      * The layout the panel shows. With refinement off there is nothing to refine, so only Insert.
