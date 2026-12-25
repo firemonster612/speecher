@@ -279,7 +279,16 @@ private slots:
         // Longer than the words wait to be trimmed once the pill has grown.
         QTest::qWait(600);
         QVERIFY(popup.settled());
-        QVERIFY(findWhere(popup.words(), [](QQuickItem *item) { return item->property("word").toString() == QLatin1String("update"); }));
+        QStringList placed;
+        QQuickItem *first = findWhere(popup.words(), [&placed](QQuickItem *item) {
+            const QString word = item->property("word").toString();
+            if (!word.isEmpty()) {
+                placed.append(QStringLiteral("%1 at %2,%3 %4x%5").arg(word).arg(item->x()).arg(item->y()).arg(item->width()).arg(item->height()));
+            }
+            return word == QLatin1String("update");
+        });
+        QVERIFY2(first, qPrintable(QStringLiteral("in %1 px, wanting %2: %3").arg(popup.words()->width())
+                                       .arg(popup.words()->property("naturalWidth").toReal()).arg(placed.join(QStringLiteral("; ")))));
         QCOMPARE(popup.words()->height(), 44.0);
     }
 
