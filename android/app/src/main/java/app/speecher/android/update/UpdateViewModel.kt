@@ -54,7 +54,7 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
 
     private var notesLoad: Job? = null
 
-    // What the open What's New page covers changes since.
+    // What the What's New page covers changes since.
     private var notesSince: String? = null
     // Counts checks begun and channel changes, so only the latest check reports what it found.
     private var checkCount = 0
@@ -138,7 +138,8 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Takes What's New's pending upgrade off Home and loads its notes for the page. */
     fun openWhatsNew() {
-        notesSince = whatsNewPending
+        // Opened again, it still covers the upgrade it did the first time.
+        whatsNewPending?.let { notesSince = it }
         dismissWhatsNew()
         notesLoad?.cancel()
         loadWhatsNew()
