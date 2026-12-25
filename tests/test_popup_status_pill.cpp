@@ -101,6 +101,10 @@ class PopupStatusPillTests : public QObject {
 private slots:
     void initTestCase()
     {
+        // Each frame moves the animations on by the same step, so a slow machine
+        // draws every part of a fade too.
+        qputenv("QSG_RENDER_LOOP", "threaded");
+        qputenv("QSG_FIXED_ANIMATION_STEP", "1");
         // Lays out and animates the figures without a GPU, which the software
         // renderer, offscreen's default, never shows.
         QQuickWindow::setSceneGraphBackend(QStringLiteral("rhi"));
