@@ -17,8 +17,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.speecher.android.auth.ApiKey
@@ -37,14 +40,15 @@ import app.speecher.android.auth.SignInViewModel
 import app.speecher.android.auth.TokenStore
 import app.speecher.android.dictation.DictationRecord
 import app.speecher.android.dictation.Recovery
-import app.speecher.android.dictation.clearInsights
-import app.speecher.android.dictation.insightsFile
-import app.speecher.android.dictation.insightsRecorded
 import app.speecher.android.dictation.latestTranscript
-import app.speecher.android.dictation.loadInsights
+import app.speecher.android.history.HistoryEntry
+import app.speecher.android.history.HistoryKeep
+import app.speecher.android.history.HistoryQuery
+import app.speecher.android.history.HistorySettings
 import app.speecher.android.provider.Provider
 import app.speecher.android.provider.SpeechProvider
 import app.speecher.android.provider.oauth
+import app.speecher.android.provider.resolveSpeech
 import app.speecher.android.settings.SettingsStore
 import app.speecher.android.settings.SpeecherSettings
 import app.speecher.android.transfer.ComputerSettings
@@ -59,16 +63,20 @@ import app.speecher.android.ui.ButtonPage
 import app.speecher.android.ui.ButtonPositionPage
 import app.speecher.android.ui.CleanupContextPage
 import app.speecher.android.ui.CleanupPage
+import app.speecher.android.ui.ClearRange
 import app.speecher.android.ui.ComputerImport
 import app.speecher.android.ui.ComputerImportViewModel
 import app.speecher.android.ui.CustomPromptPage
+import app.speecher.android.ui.EntryActions
+import app.speecher.android.ui.HistoryEntryHome
+import app.speecher.android.ui.HistoryHome
 import app.speecher.android.ui.Home
 import app.speecher.android.ui.ImportState
 import app.speecher.android.ui.InsightsPage
 import app.speecher.android.ui.Onboarding
 import app.speecher.android.ui.Page
 import app.speecher.android.ui.PanelPage
-import app.speecher.android.ui.PrivacyPage
+import app.speecher.android.ui.PrivacyHome
 import app.speecher.android.ui.ProfilePage
 import app.speecher.android.ui.SettingsHome
 import app.speecher.android.ui.SetupStatus
@@ -89,8 +97,10 @@ import app.speecher.protocol.cloudSpeechService
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import java.time.LocalDateTime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 
 class MainActivity : ComponentActivity() {
@@ -103,8 +113,10 @@ class MainActivity : ComponentActivity() {
     /** The cloud speech services with a saved key. */
     private var keyedServices by mutableStateOf(emptySet<CloudSpeechService>())
     private var insights by mutableStateOf(emptyList<DictationRecord>())
+    /** The newest dictation History has, with words or waiting for them. */
+    private var latest by mutableStateOf<HistoryEntry?>(null)
     // Kept here, not on the page, so a clear that fails after the page closed still says so.
-    private var clearInsightsFailed by mutableStateOf(false)
+    private var clearFailed by mutableStateOf(false)
     private val updates: UpdateViewModel by viewModels()
     /** The pages open, the last one showing. Home is always the first. */
     private val pages = mutableStateListOf<Page>(Page.Home)
@@ -170,9 +182,6 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(computerImport.state != null) {
                     if (computerImport.state != null) open(Page.ComputerImport)
                 }
-                // At the start, and after each dictation, into another app or Home's practice
-                // field.
-                LaunchedEffect(insightsRecorded) { reloadInsights() }
                 AppFrame(pages, ::showTab, ::back) { PageContent(it) }
             }
         }
@@ -187,6 +196,16 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    speecher.history.observe(emptyList()) { records() }.collect { insights = it }
+                }
+                speecher.history
+                    .observe(null) { entries(HistoryQuery(limit = 1)).firstOrNull() }
+                    .collect { latest = it }
+            }
+        }
         // Automatic update checks run only while the app is in the foreground.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { updates.checkPeriodically { settings } }
@@ -198,15 +217,27 @@ class MainActivity : ComponentActivity() {
         // Its own page and no other, as one sliding away can still be tapped.
         val close = { close(page) }
         val snackbarHost = @Composable { SnackbarHost(snackbar) }
+        val trying by speecher.transcribeSaved.running.collectAsStateWithLifecycle()
+        val entryActions =
+            EntryActions(
+                trying,
+                resolveSpeech(settings.transcriptionProvider, status.signedIn).name,
+                { open(Page.Entry(it)) },
+                speecher.transcribeSaved::transcribe,
+                { open(Page.Speech) },
+            )
         when (page) {
             Page.Home ->
                 Home(
                     status,
                     settings,
                     insights,
+                    latest,
                     latestTranscript,
                     onOpen = ::open,
                     onSignIn = ::signInFrom,
+                    entryActions,
+                    snackbarHost = snackbarHost,
                     update = updates.homeCard,
                     onUpdate = ::proceedWithUpdate,
                     onDismissUpdate = updates::dismissOffer,
@@ -214,6 +245,28 @@ class MainActivity : ComponentActivity() {
                         BuildConfig.VERSION_NAME.takeIf { updates.whatsNewPending != null },
                     onOpenWhatsNew = ::openWhatsNew,
                     onDismissWhatsNew = updates::dismissWhatsNew,
+                )
+            Page.History ->
+                HistoryHome(
+                    speecher.history,
+                    settings,
+                    entryActions,
+                    onKeepText = {
+                        changeHistory(settings.history.copy(keeps = HistoryKeep.Text))
+                    },
+                    onOpenPrivacy = { open(Page.Privacy) },
+                    ::clearHistory,
+                    clearFailed,
+                    snackbarHost,
+                )
+            is Page.Entry ->
+                HistoryEntryHome(
+                    page.id,
+                    speecher.history,
+                    settings,
+                    entryActions,
+                    ::deleteEntry,
+                    close,
                 )
             Page.Writing -> WritingHome(settings, ::changeSettings, ::open)
             Page.Vocabulary ->
@@ -241,6 +294,7 @@ class MainActivity : ComponentActivity() {
                     ::openAccessibilitySettings,
                     ::openAppSettings,
                     onFinish = close,
+                    history = settings.history,
                     onUseServer = {
                         changeSettings(
                             settingsStore
@@ -341,11 +395,12 @@ class MainActivity : ComponentActivity() {
                 )
             Page.Audio -> AudioPage(settings, ::changeSettings, close)
             Page.Privacy ->
-                PrivacyPage(
-                    settings,
-                    ::changeSettings,
-                    ::deleteInsights,
-                    clearInsightsFailed,
+                PrivacyHome(
+                    speecher.history,
+                    settings.history,
+                    ::changeHistory,
+                    ::clearHistory,
+                    clearFailed,
                     close,
                 )
             Page.About ->
@@ -404,7 +459,8 @@ class MainActivity : ComponentActivity() {
             val recovery = IntentCompat.getSerializableExtra(intent, RECOVERY, Recovery::class.java)
         ) {
             is Recovery.SignIn -> signInFrom(recovery.account)
-            Recovery.ChooseSpokenLanguage -> open(Page.Speech)
+            Recovery.ChooseSpokenLanguage,
+            Recovery.ChooseSpeechService -> open(Page.Speech)
             Recovery.CheckSpeechServer -> {
                 open(Page.Speech)
                 (settings.transcriptionProvider as? SpeechProvider.Cloud)?.let {
@@ -502,16 +558,40 @@ class MainActivity : ComponentActivity() {
         updates.openWhatsNew()
     }
 
-    private suspend fun reloadInsights() {
-        insights = loadInsights(insightsFile(this))
+    private fun changeHistory(changed: HistorySettings) {
+        changeSettings(settings.copy(history = changed))
+        speecher.history.applyRetention()
     }
 
-    private fun deleteInsights() {
-        clearInsightsFailed = false
-        clearInsights(insightsFile(this)) { cleared ->
-            runOnUiThread {
-                if (cleared) insights = emptyList()
-                clearInsightsFailed = !cleared
+    /** Queued, so it happens though the activity goes away. */
+    private fun clearHistory(range: ClearRange, withStats: Boolean) {
+        clearFailed = false
+        val dates = range.dates(LocalDateTime.now())
+        speecher.history.post({ runOnUiThread { clearFailed = true } }) { clear(dates, withStats) }
+    }
+
+    /**
+     * Hides entry [id], which closes its page, and deletes it once its Undo is gone, with the
+     * activity at the latest.
+     */
+    private fun deleteEntry(id: Long) {
+        speecher.history.post { delete(id) }
+        // The last one's Undo makes way for this one's.
+        snackbar.currentSnackbarData?.dismiss()
+        lifecycleScope.launch {
+            var undone = false
+            try {
+                // A page without snackbars would never time it out.
+                withTimeoutOrNull(MOST_UNDO_MILLIS) {
+                    undone =
+                        snackbar.showSnackbar(
+                            "Deleted",
+                            "Undo",
+                            duration = SnackbarDuration.Long,
+                        ) == SnackbarResult.ActionPerformed
+                }
+            } finally {
+                speecher.history.post { if (undone) restore(id) else remove(id) }
             }
         }
     }
@@ -600,6 +680,9 @@ fun Context.openAppSettings() {
         ),
     )
 }
+
+/** The longest a deleted entry waits for its Undo. */
+private const val MOST_UNDO_MILLIS = 60_000L
 
 /** The extra carrying the [Recovery] a panel failure opens Speecher for. */
 const val RECOVERY = "recovery"

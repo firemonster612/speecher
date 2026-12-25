@@ -18,15 +18,20 @@ class CommitToFieldTest {
     private val context = RuntimeEnvironment.getApplication()
 
     /**
-     * Whether "hello" went into Example's field, "Hi " before its caret, what was kept and what
-     * watched: the field takes it when it [accepts]; the person may [leave] the field after tapping
-     * Insert, and the chip service may be [gone] before the watch starts.
+     * Whether "hello" went into Example's field, "Hi " before its caret, what Home can copy again
+     * and what was watched: the field takes it when it [accepts]; the person may [leave] the field
+     * after tapping Insert, and the chip service may be [gone] before the watch starts.
      */
-    private fun commit(accepts: Boolean = true, leave: Boolean = false, gone: Boolean = false) =
+    private fun commit(
+        accepts: Boolean = true,
+        leave: Boolean = false,
+        gone: Boolean = false,
+        secure: Boolean = false,
+    ) =
         mutableListOf<Pair<CorrectionWindow, String>>().let { watched ->
             ActiveDictation.watchCorrections = { window, app -> watched += window to app }
             latestTranscript = null
-            val target = TargetApp("com.example", "Example", null, secure = false)
+            val target = TargetApp("com.example", "Example", null, secure)
             val session = DictationSession(context, target, { _, _ -> }, {})
             val field =
                 object : BaseInputConnection(View(context), true) {
@@ -46,18 +51,21 @@ class CommitToFieldTest {
             val committed = commitToField(context, session, "hello")
             if (gone) ActiveDictation.watchCorrections = null
             shadowOf(Looper.getMainLooper()).idle()
-            session.end()
+            session.end("Canceled.")
             ActiveDictation.watchCorrections = null
-            listOf(committed, latestTranscript, watched).also { latestTranscript = null }
+            listOf(committed, latestTranscript?.run { "$text, $app" }, watched).also {
+                latestTranscript = null
+            }
         }
 
     @Test
-    fun `words are kept whether or not they go in, and only words that go in are watched`() {
-        val kept = LatestTranscript("hello", "Example")
+    fun `words can be copied again whether or not they go in, and only words that go in are watched`() {
         val watch = listOf(CorrectionWindow("hello", "Hi ", "") to "com.example")
-        assertEquals(listOf(true, kept, watch), commit())
-        assertEquals(listOf(false, kept, emptyList<Any>()), commit(accepts = false))
-        assertEquals(listOf(false, kept, emptyList<Any>()), commit(leave = true))
-        assertEquals(listOf(true, kept, emptyList<Any>()), commit(gone = true))
+        assertEquals(listOf(true, "hello, Example", watch), commit())
+        assertEquals(listOf(false, "hello, Example", emptyList<Any>()), commit(accepts = false))
+        assertEquals(listOf(false, "hello, Example", emptyList<Any>()), commit(leave = true))
+        assertEquals(listOf(true, "hello, Example", emptyList<Any>()), commit(gone = true))
+        // A password field had a part in them.
+        assertEquals(listOf(true, null, emptyList<Any>()), commit(secure = true))
     }
 }

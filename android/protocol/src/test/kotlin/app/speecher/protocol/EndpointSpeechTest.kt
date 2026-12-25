@@ -220,11 +220,45 @@ class EndpointSpeechTest {
         awaitNoRecordings()
         val unused = endpointSpeechUpload(SpeechEndpoint("http://unused"), "", "", "")
         SpeechUploadClient(http, unused, cache, {}).run {
-            sendAudio(pcm)
+            repeat(2) { sendAudio(ByteArray(32_000)) }
             assertEquals(1, recordings().size)
             cancel()
         }
         awaitNoRecordings()
+    }
+
+    @Test
+    fun `what may not be written is sent from memory, with what was written before it`() {
+        val events = LinkedBlockingQueue<SpeechEvent>()
+        var mayWrite = true
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse.Builder().body("{\"text\":\"my hunter2\"}").build())
+            server.start()
+            val upload =
+                endpointSpeechUpload(SpeechEndpoint(server.url("/").toString()), "", "", "")
+            val client =
+                SpeechUploadClient(http, upload, cache, events::put, mayWrite = { mayWrite })
+            repeat(2) { client.sendAudio(ByteArray(32_000) { 1 }) }
+            // Said into a password field: neither it nor the second before it is written.
+            mayWrite = false
+            repeat(3) { client.sendAudio(ByteArray(32_000) { 2 }) }
+            assertEquals(List(32_000) { 1.toByte() }, recordings().single().readBytes().toList())
+            client.stop()
+            assertEquals(SpeechEvent.Final("my hunter2"), events.poll(5, TimeUnit.SECONDS))
+            val sent = server.takeRequest().body!!.toByteArray().toList()
+            assertEquals(listOf(64_000, 96_000), listOf(1, 2).map { s -> longestRun(sent, s) })
+        }
+        awaitNoRecordings()
+    }
+
+    private fun longestRun(bytes: List<Byte>, sample: Int): Int {
+        var longest = 0
+        var run = 0
+        bytes.forEach {
+            run = if (it.toInt() == sample) run + 1 else 0
+            longest = maxOf(longest, run)
+        }
+        return longest
     }
 
     private fun recordings() = cache.listFiles { file -> file.name.startsWith("speech-endpoint") }!!

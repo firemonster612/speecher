@@ -253,7 +253,12 @@ static QList<VocabularyEntry> withOfferedProfiles(QList<VocabularyEntry> entries
 
 QList<VocabularyEntry> SettingsCodecs::vocabularyEntries() const
 {
-    return withOfferedProfiles(VocabularySettingsCodec::load(m_settings), writingProfileSettings());
+    const QByteArray saved = m_settings.value(SettingsKeys::Vocabulary).toByteArray();
+    if (saved != m_vocabularySaved) {
+        m_vocabulary = VocabularySettingsCodec::load(m_settings);
+        m_vocabularySaved = saved;
+    }
+    return withOfferedProfiles(m_vocabulary, writingProfileSettings());
 }
 
 void SettingsCodecs::setVocabularyEntries(const QList<VocabularyEntry> &entries)

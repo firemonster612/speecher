@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 class SpeechClientsTest {
-    private class FakeTransport : WebSocketTransport {
+    private open class FakeTransport : WebSocketTransport {
         lateinit var server: WebSocketTransport.Listener
         val sent = mutableListOf<String>()
 
@@ -90,6 +90,7 @@ class SpeechClientsTest {
     private class Codex(unansweredMillis: Long = 5_000, onEvent: (SpeechEvent) -> Unit = {}) {
         val transport = FakeTransport()
         val events = LinkedBlockingQueue<SpeechEvent>()
+        var now = 0L
         val client =
             CodexDictationClient(
                 transport,
@@ -100,6 +101,7 @@ class SpeechClientsTest {
                     onEvent(it)
                 },
                 unansweredMillis = unansweredMillis,
+                clock = { now },
             )
 
         init {
@@ -275,6 +277,154 @@ class SpeechClientsTest {
 
         fun receive(type: String, text: String) =
             transport.server.onText("""{"type":"$type","data":"$text"}""")
+    }
+
+    @Test
+    fun `a Claude sentence answers what was sent, but for the 300 ms that ended it, unless it is behind`() {
+        var now = 0L
+        val transport = FakeTransport()
+        val answered = mutableListOf<Long>()
+        lateinit var client: ClaudeVoiceClient
+        client =
+            ClaudeVoiceClient(
+                transport,
+                "token",
+                emptyList(),
+                "en",
+                { if (it is SpeechEvent.Final) answered += client.answeredBytes },
+                clock = { now },
+            )
+        transport.server.onOpen()
+        val sentence = { transport.server.onText("""{"type":"TranscriptEndpoint","data":"a"}""") }
+        // Ten seconds, as fast as a file is sent: it takes five to hear.
+        client.sendAudio(ByteArray(320_000))
+        sentence()
+        now += 5_000_000_000
+        sentence()
+        assertEquals(listOf(0L, 310_400L), answered)
+        client.cancel()
+    }
+
+    /** Has Codex hear 25 s that end in a pause, where the client ends the utterance. */
+    private fun Codex.hearUtterance(id: String, millisPerChunk: Long = 100) {
+        receive("speech.started", id)
+        repeat(250) { chunk ->
+            val sample: Byte = if (chunk < 247) 32 else 0
+            client.sendAudio(ByteArray(3_200) { if (it % 2 == 0) 0 else sample })
+            now += millisPerChunk * 1_000_000
+        }
+    }
+
+    @Test
+    fun `Codex has answered up to the last utterance it was asked for, once it has all their words`() {
+        val answered = mutableListOf<Pair<String, Long>>()
+        lateinit var codex: Codex
+        codex =
+            Codex(unansweredMillis = 100) {
+                if (it is SpeechEvent.Final) answered += it.text to codex.client.answeredBytes
+            }
+        codex.hearUtterance("1")
+        codex.client.sendAudio(ByteArray(3_200))
+        codex.receive("transcript.final", "1", "one")
+        // The second's words are late, so nobody can say how far the third's reach.
+        codex.hearUtterance("2")
+        codex.receive("transcript.segment", "2", "tw")
+        codex.hearUtterance("3")
+        codex.receive("transcript.final", "3", "three")
+        while (answered.size < 2) Thread.sleep(5)
+        codex.receive("transcript.final", "2", "two")
+        assertEquals(
+            listOf("one" to 800_000L, "three" to 0L, "two" to 2_403_200L),
+            answered,
+        )
+        codex.client.cancel()
+    }
+
+    @Test
+    fun `Codex can't tell what is answered of audio sent faster than it is spoken`() {
+        val answered = mutableListOf<Pair<String, Long>>()
+        lateinit var codex: Codex
+        codex = Codex {
+            if (it is SpeechEvent.Final) answered += it.text to codex.client.answeredBytes
+        }
+        // Older audio, for a stream that takes over. Word of its last utterance comes after the
+        // cut.
+        codex.hearUtterance("1", millisPerChunk = 12)
+        codex.receive("speech.started", "2")
+        codex.receive("transcript.final", "1", "one")
+        // It has caught up by the next cut.
+        codex.hearUtterance("3")
+        codex.receive("transcript.final", "2", "two")
+        codex.receive("transcript.final", "3", "three")
+        assertEquals(listOf("one" to 0L, "two" to 0L, "three" to 1_600_000L), answered)
+        codex.client.cancel()
+    }
+
+    @Test
+    fun `Codex words past the last answered cut are never counted as answered`() {
+        val answered = mutableListOf<Pair<String, Long>>()
+        lateinit var codex: Codex
+        codex = Codex {
+            if (it is SpeechEvent.Final) answered += it.text to codex.client.answeredBytes
+        }
+        // A cough begins the utterance that is cut, and gets no words.
+        codex.hearUtterance("cough")
+        codex.receive("transcript.final", "cough")
+        codex.receive("speech.started", "1")
+        codex.receive("speech.started", "2")
+        codex.receive("transcript.final", "1", "well")
+        codex.receive("transcript.segment", "2", "hello")
+        // Out with what it has, for audio that is heard again.
+        codex.transport.server.onClosed(1006, "")
+        assertEquals(listOf("well" to 0L, "hello" to 0L), answered)
+        codex.client.cancel()
+    }
+
+    @Test
+    fun `an Insert as the held audio goes out still comes after all of it, and closes once`() {
+        lateinit var client: CodexDictationClient
+        lateinit var insert: Thread
+        val transport =
+            object : FakeTransport() {
+                override fun sendText(text: String): Boolean {
+                    if (sent.isEmpty()) {
+                        insert = Thread(client::stop).apply { start() }
+                        // It may only wait for the rest of the audio.
+                        insert.join(300)
+                    }
+                    return super.sendText(text)
+                }
+            }
+        client = CodexDictationClient(transport, "token", "en", {})
+        repeat(2) { client.sendAudio(byteArrayOf(it.toByte())) }
+        transport.server.onText("""{"type":"session.started"}""")
+        insert.join()
+        assertEquals(
+            listOf(
+                """{"type":"audio.append","audio":"AA=="}""",
+                """{"type":"audio.append","audio":"AQ=="}""",
+                """{"type":"audio.flush","reason":"client"}""",
+                """{"type":"session.close"}""",
+            ),
+            transport.sent,
+        )
+        client.cancel()
+    }
+
+    @Test
+    fun `a provider that doesn't end the stream it was asked to can be tried again`() {
+        val events = LinkedBlockingQueue<SpeechEvent>()
+        val transport = FakeTransport()
+        val client =
+            CodexDictationClient(transport, "token", "en", events::add, closeTimeoutMillis = 100)
+        transport.server.onText("""{"type":"session.started"}""")
+        client.stop()
+        assertEquals(SpeechEvent.Connected, events.poll())
+        assertEquals(
+            SpeechEvent.Failed(ProviderFailureKind.Timeout, "no close in 0s", retryable = true),
+            events.poll(2, TimeUnit.SECONDS),
+        )
+        client.cancel()
     }
 
     @Test

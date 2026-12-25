@@ -37,6 +37,8 @@ import app.speecher.android.dictation.InsightTile
 import app.speecher.android.dictation.InsightsRange
 import app.speecher.android.dictation.insightTiles
 import app.speecher.android.dictation.summarize
+import app.speecher.android.history.HistoryKeep
+import app.speecher.android.history.HistorySettings
 import app.speecher.android.settings.SpeecherSettings
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -59,8 +61,8 @@ fun InsightsPage(
                 EmptyState(
                     R.drawable.ic_insights,
                     "Insights are off",
-                    "Speecher isn't recording new dictation. History you already have stays on " +
-                        "this phone until you clear it.",
+                    "Speecher keeps nothing about new dictations. Stats you already have stay on " +
+                        "this phone until you clear them.",
                 )
             records.isEmpty() ->
                 EmptyState(
@@ -74,7 +76,7 @@ fun InsightsPage(
         RowGroup {
             SettingRow(
                 "Privacy and data",
-                "Turn insights on or off, or clear their history.",
+                "Choose what Speecher keeps, or clear it.",
                 leading = { RowIcon(R.drawable.ic_privacy, IconTone.Secondary) },
                 onClick = onOpenPrivacy,
             )
@@ -179,7 +181,15 @@ internal val previewRecords =
 @Composable
 private fun InsightsPreview(records: List<DictationRecord>, enabled: Boolean = true) =
     SpeecherTheme {
-        InsightsPage(records, SpeecherSettings(insightsEnabled = enabled), {}, {}, previewToday)
+        InsightsPage(
+            records,
+            SpeecherSettings(
+                history = HistorySettings(if (enabled) HistoryKeep.Stats else HistoryKeep.Nothing),
+            ),
+            {},
+            {},
+            previewToday,
+        )
     }
 
 @PreviewLightDark @Composable internal fun InsightsStatsPreview() = InsightsPreview(previewRecords)

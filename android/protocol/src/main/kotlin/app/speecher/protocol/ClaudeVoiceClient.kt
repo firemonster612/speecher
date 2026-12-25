@@ -3,14 +3,14 @@ package app.speecher.protocol
 import java.util.concurrent.ScheduledFuture
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
-/** Claude is taken to hear 16 kHz PCM16 twice as fast as speech, as on the desktop. */
-private const val HEARING_NANOS_PER_BYTE = 15_625L
-
 /** Claude Code's own no-data timeout (docs/research/0002). */
 private const val QUIET_MILLIS = 1_500L
 
 /** A last chunk that comes with the silence before it is no reason to keep the person waiting. */
 private const val MOST_BEHIND_NANOS = 400_000_000L
+
+/** The silence that ends a sentence, as 16 kHz PCM16. */
+private const val ENDPOINTING_BYTES = CLAUDE_ENDPOINTING_MS * 32L
 
 class ClaudeVoiceClient(
     private val transport: WebSocketTransport,
@@ -19,6 +19,8 @@ class ClaudeVoiceClient(
     language: String,
     private val events: (SpeechEvent) -> Unit,
     endpoint: String = "wss://claude.ai/api/ws/speech_to_text/voice_stream",
+    /** The time in nanoseconds, from any start. */
+    clock: () -> Long = System::nanoTime,
 ) : WebSocketTransport.Listener, SpeechClient {
     private val stream =
         StreamLifecycle(
@@ -26,14 +28,14 @@ class ClaudeVoiceClient(
             events,
             ::sendPcm,
             {
-                behindAtStop = heardByNanos - System.nanoTime() > MOST_BEHIND_NANOS
+                behindAtStop = pace.behindNanos > MOST_BEHIND_NANOS
                 transport.sendText("{\"type\":\"CloseStream\"}")
             },
             closeTimeoutMillis = 5_000,
         )
     private var lastInterim = ""
-    /** When Claude has heard what it was sent, by [System.nanoTime]. */
-    @Volatile private var heardByNanos = System.nanoTime()
+    private val pace = HearingPace(clock)
+    @Volatile private var sentBytes = 0L
     /**
      * Set as the client asks to close: whether Claude may still be behind on the audio. If so, more
      * sentences may follow the one that answers first, so the stream is over once it closes or
@@ -68,7 +70,7 @@ class ClaudeVoiceClient(
             headers["x-config-keyterms"] = it
         }
         transport.open(url.toString(), headers, null, this)
-        stream.failUnlessLiveWithin(10, "no connect in 10s", retryable = true)
+        stream.failUnlessLiveWithin(10, "no connect in 10s")
     }
 
     override fun onOpen() {
@@ -126,12 +128,16 @@ class ClaudeVoiceClient(
     override fun onClosed(code: Int, reason: String) =
         if (quiet?.isDone == false) stream.complete() else stream.onClosed(code, reason)
 
+    /** All that was sent, but for the silence that ended the sentence, unless Claude is behind. */
+    override val answeredBytes: Long
+        get() = if (pace.keepsUp) maxOf(sentBytes - ENDPOINTING_BYTES, 0) else 0
+
     override fun sendAudio(pcm: ByteArray) = stream.sendAudio(pcm)
 
     private fun sendPcm(pcm: ByteArray) {
         transport.sendBinary(pcm)
-        val now = System.nanoTime()
-        heardByNanos = now + maxOf(heardByNanos - now, 0) + pcm.size * HEARING_NANOS_PER_BYTE
+        sentBytes += pcm.size
+        pace.sent(pcm.size)
     }
 
     private fun complete() {

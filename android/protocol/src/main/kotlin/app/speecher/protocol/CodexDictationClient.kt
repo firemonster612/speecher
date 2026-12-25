@@ -19,6 +19,9 @@ val codexDictationLanguages: List<String> =
                 "ta te th tl tr uk ur vi yue zh")
             .split(' ')
 
+/** Ends the utterance sent so far, which ChatGPT answers only after this. */
+private const val FLUSH = """{"type":"audio.flush","reason":"client"}"""
+
 class CodexDictationClient(
     private val transport: WebSocketTransport,
     token: String,
@@ -29,6 +32,8 @@ class CodexDictationClient(
     closeTimeoutMillis: Long = 8_000,
     /** How long an utterance may go without a word while a later one's final waits for it. */
     private val unansweredMillis: Long = 5_000,
+    /** The time in nanoseconds, from any start. */
+    clock: () -> Long = System::nanoTime,
 ) : WebSocketTransport.Listener, SpeechClient {
     private val stream =
         StreamLifecycle(
@@ -36,7 +41,7 @@ class CodexDictationClient(
             events,
             ::sendAudioMessage,
             {
-                sendFlush()
+                transport.sendText(FLUSH)
                 transport.sendText("{\"type\":\"session.close\"}")
             },
             closeTimeoutMillis,
@@ -64,6 +69,17 @@ class CodexDictationClient(
      * words they had if the stream ends first.
      */
     private val overdue = linkedMapOf<String, Utterance>()
+    /** The ids of the utterances ChatGPT still owes words, for [endUtterance] to read unlocked. */
+    @Volatile private var owed = emptySet<String>()
+
+    /** The audio up to an utterance's end, and the utterances [owed] then, itself among them. */
+    private class Asked(val bytes: Long, val utterances: Set<String>)
+
+    @Volatile private var asked = Asked(0, emptySet())
+    /** The [asked] that a final from after it came out before, so the finals say more than it. */
+    private var passed: Asked? = null
+    private var sentBytes = 0L
+    private val pace = HearingPace(clock)
     /**
      * Set while finals are held, as ChatGPT may begin an utterance at a short sound and never
      * answer it. Each wait has its own, so one that was replaced as it ran out does nothing.
@@ -77,7 +93,7 @@ class CodexDictationClient(
             "chatgpt-dictation, openai-bearer.$token",
             this,
         )
-        stream.failUnlessLiveWithin(10, "no session.start in 10s", retryable = true)
+        stream.failUnlessLiveWithin(10, "no session.start in 10s")
     }
 
     override fun onOpen() {
@@ -124,6 +140,7 @@ class CodexDictationClient(
                 val id = event.string("utterance_id")
                 synchronized(results) {
                     if (id.isNotEmpty() && id !in finalIds && id !in open) open[id] = Utterance()
+                    noteOwed()
                 }
             }
             "transcript.segment",
@@ -150,6 +167,7 @@ class CodexDictationClient(
     /** Shows only the oldest open utterance: a later one's words come after its final. */
     private fun onPartial(id: String, text: String) {
         if (text.isNotEmpty()) (open[id] ?: overdue[id])?.partial = text
+        noteOwed()
         if (id in open && id != open.keys.first()) return
         if (waiting != null) awaitAnswer()
         if (text.isNotEmpty()) events(SpeechEvent.Partial(text))
@@ -158,11 +176,30 @@ class CodexDictationClient(
     private fun onFinal(id: String, text: String) {
         if (id.isNotEmpty() && text.isNotEmpty()) finalIds.add(id)
         overdue.remove(id)
+        noteOwed()
         val utterance = open[id]
         if (utterance != null) {
             utterance.final = text
             releaseFinals()
-        } else if (text.isNotEmpty()) events(SpeechEvent.Final(text))
+        } else giveFinal(id, text)
+    }
+
+    /** One given up on that never had a word was a sound, and is owed none. */
+    private fun noteOwed() {
+        owed = open.keys + overdue.filterValues { it.partial.isNotEmpty() }.keys
+    }
+
+    override val answeredBytes: Long
+        get() {
+            val asked = asked
+            val tells = !stream.stopped && !stream.ended && asked !== passed
+            return if (tells && asked.utterances.none { it in owed }) asked.bytes else 0
+        }
+
+    private fun giveFinal(id: String, text: String) {
+        if (text.isEmpty()) return
+        asked.let { if (id !in it.utterances) passed = it }
+        events(SpeechEvent.Final(text))
     }
 
     /** Reports the oldest utterances' finals, up to the first utterance still being read. */
@@ -171,7 +208,8 @@ class CodexDictationClient(
             val (id, utterance) = open.entries.firstOrNull() ?: break
             val text = utterance.final ?: break
             open.remove(id)
-            if (text.isNotEmpty()) events(SpeechEvent.Final(text))
+            noteOwed()
+            giveFinal(id, text)
         }
         if (open.values.none { it.final != null }) waiting = null
         else if (waiting == null) awaitAnswer()
@@ -194,8 +232,8 @@ class CodexDictationClient(
     }
 
     /**
-     * The stream ended with utterances open. Unlike the desktop, nothing sends the audio again, so
-     * an utterance without a final gives the words it had.
+     * The stream ended with utterances open. One without a final gives the words it had, which
+     * unlike on the desktop show until its audio is heard again.
      */
     private fun releaseHeld() =
         synchronized(results) {
@@ -243,12 +281,17 @@ class CodexDictationClient(
             }
                 .toString(),
         )
-        if (cuts.endsAfter(pcm)) sendFlush()
+        sentBytes += pcm.size
+        pace.sent(pcm.size)
+        if (cuts.endsAfter(pcm)) endUtterance()
     }
 
-    /** Ends the utterance sent so far, which ChatGPT answers only after this. */
-    private fun sendFlush() {
-        transport.sendText("{\"type\":\"audio.flush\",\"reason\":\"client\"}")
+    private fun endUtterance() {
+        // First, as the answer can overtake it. With no utterance begun, its final can't be told
+        // from the next one's, and while ChatGPT is behind, word of the last one is still to come.
+        val owed = owed
+        if (owed.isNotEmpty() && pace.keepsUp) asked = Asked(sentBytes, owed)
+        transport.sendText(FLUSH)
     }
 
     override fun stop() {

@@ -1,5 +1,7 @@
 package app.speecher.android.settings
 
+import app.speecher.android.history.HistoryKeep
+import app.speecher.android.history.HistorySettings
 import app.speecher.android.provider.CleanupProvider
 import app.speecher.android.provider.OpenAiSpeed
 import app.speecher.android.provider.Provider
@@ -140,10 +142,10 @@ data class SpeecherSettings(
     /** The unit a custom interval was entered in, or null for one of the presets. */
     val updateCheckUnit: IntervalUnit? = null,
     /**
-     * Keep word counts, times and app names of each inserted dictation for Insights. Turning it off
-     * stops recording; it does not delete what is kept.
+     * What Speecher Keeps of each dictation, and for how long. Keeping less from now on does not
+     * delete what is kept.
      */
-    val insightsEnabled: Boolean = true,
+    val history: HistorySettings = HistorySettings(),
     /**
      * Watch the field after an insertion for the person's edit, and learn repeated corrections. On
      * by default, as on the desktop.
@@ -198,6 +200,10 @@ data class SpeecherSettings(
             .map { kept.copy(transcriptionProvider = it) }
             .firstOrNull { it.transcribesWithoutAccount(keyed) } ?: account
     }
+
+    /** Whether Insights counts new dictations. */
+    val insightsEnabled: Boolean
+        get() = history.keeps != HistoryKeep.Nothing
 
     /**
      * The layout the panel shows. With refinement off there is nothing to refine, so only Insert.

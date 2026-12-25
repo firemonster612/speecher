@@ -36,8 +36,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.speecher.android.R
 import app.speecher.android.dictation.FailureReason
+import app.speecher.android.dictation.ListeningNotice
 import app.speecher.android.provider.CleanupProvider
 import app.speecher.android.provider.SpeechProvider
+import app.speecher.android.settings.PanelSize
 import app.speecher.protocol.ProviderFailureKind
 import app.speecher.protocol.cloudSpeechService
 
@@ -107,7 +109,17 @@ private val states: Map<String, @Composable () -> Unit> =
         "panel-live-text-off" to bottom { PanelLiveTextOffPreview() },
         "panel-minimized-live-text-off" to bottom { PanelMinimizedLiveTextOffPreview() },
         "panel-reconnecting" to bottom { PanelReconnectingPreview() },
+        "panel-not-hearing" to bottom { PanelNoticePreview(ListeningNotice.NotHearing) },
+        "panel-only-recording" to bottom { PanelNoticePreview() },
+        "panel-only-heard" to bottom { PanelNoticePreview(ListeningNotice.OnlyHeard) },
+        "panel-microphone-cut-out-compact" to
+            bottom { PanelNoticePreview(ListeningNotice.MicrophoneCutOut, PanelSize.Compact) },
+        "panel-not-hearing-minimized" to
+            bottom { PanelNoticePreview(ListeningNotice.NotHearing, PanelSize.Minimized) },
+        "panel-failed-saved" to bottom { PanelFailedSavedPreview() },
         "panel-stopping" to bottom { PanelStoppingPreview() },
+        "panel-hears-again" to bottom { PanelHearsAgainPreview() },
+        "panel-rest-unsaved" to bottom { PanelHearsAgainPreview(ListeningNotice.RestUnsaved) },
         "panel-transcribing-again" to bottom { PanelTranscribingAgainPreview() },
         "panel-refining" to bottom { PanelRefiningPreview() },
         "panel-refining-refined-only" to bottom { PanelRefiningRefinedOnlyPreview() },
@@ -229,7 +241,6 @@ private val states: Map<String, @Composable () -> Unit> =
             "insights" to { InsightsStatsPreview() },
             "insights-empty" to { InsightsEmptyPreview() },
             "insights-off" to { InsightsOffPreview() },
-            "insights-clear-fails" to { InsightsClearFailsPreview() },
             "custom-update-interval" to { CustomIntervalDialogPreview() },
             "button-layouts" to { ButtonLayoutPickerPreview() },
             "panel-sizes" to { PanelSizePickerPreview() },
@@ -264,8 +275,26 @@ private val states: Map<String, @Composable () -> Unit> =
             "about-available" to { AboutAvailablePreview() },
             "about-downloading" to { AboutDownloadingPreview() },
             "about-check-failed" to { AboutCheckFailedPreview() },
+            "history" to { HistoryListPreview() },
+            "history-trying-again" to { HistoryTryingPreview() },
+            "history-search" to { HistorySearchPreview() },
+            "history-no-match" to { HistoryNoMatchPreview() },
+            "history-broken" to { HistoryBrokenPreview() },
+            "history-empty" to { HistoryEmptyPreview() },
+            "history-stats-only" to { HistoryStatsOnlyPreview() },
+            "history-off" to { HistoryOffPreview() },
+            "history-filter" to { HistoryFilterPreview() },
+            "history-entry" to { HistoryEntryPreview() },
+            "history-entry-unfinished" to { HistoryEntryUnfinishedPreview() },
+            "history-entry-too-long" to { HistoryEntryTooLongPreview() },
+            "history-entry-trying-again" to { HistoryEntryTryingPreview() },
+            "home-unfinished" to { HomeUnfinishedPreview() },
             "privacy" to { PrivacyPreview() },
-            "clear-history" to { ClearHistoryDialogPreview() },
+            "privacy-audio" to { PrivacyAudioPreview() },
+            "privacy-clear-fails" to { PrivacyClearFailsPreview() },
+            "privacy-delete-kept" to { DeleteKeptDialogPreview() },
+            "clear-history" to { ClearHistoryPreview() },
+            "history-deleted" to { TabsPreview() },
             "onboarding-signing-in" to { OnboardingSigningInPreview() },
             "import-fetching" to { ComputerImportFetchingPreview() },
             "import-fetched" to { ComputerImportFetchedPreview() },

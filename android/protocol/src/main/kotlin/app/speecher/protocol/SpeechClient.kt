@@ -47,6 +47,14 @@ internal fun transportFailureKind(error: Throwable, statusCode: Int?): ProviderF
     statusCode?.let(::failureKindForHttpStatus) ?: failureKind(error)
 
 interface SpeechClient {
+    /**
+     * Asked as a final comes: how much of the audio sent the finals so far are the words of. They
+     * are all of its words and none of what follows, as a stream that ends early is heard again
+     * from there. 0 where it can't tell.
+     */
+    val answeredBytes: Long
+        get() = 0
+
     fun sendAudio(pcm: ByteArray)
 
     fun stop()

@@ -3,28 +3,28 @@ package app.speecher.android.dictation
 import app.speecher.android.provider.CleanupProvider
 import app.speecher.android.provider.SpeechProvider
 import app.speecher.android.provider.cleanup
-import app.speecher.android.provider.hasBatchTranscription
 import app.speecher.android.provider.providerOrder
 import app.speecher.android.provider.speech
 import app.speecher.android.provider.transcribesAfterStop
 import app.speecher.protocol.Cancellation
+import app.speecher.protocol.ProviderFailure
 import app.speecher.protocol.ProviderFailureKind
 import app.speecher.protocol.ReplacedTranscript
 import app.speecher.protocol.Replacement
 import app.speecher.protocol.SpeechClient
 import app.speecher.protocol.SpeechEvent
 import app.speecher.protocol.failureKind
-import app.speecher.protocol.preferredTranscript
 import app.speecher.protocol.refineTranscript
 import app.speecher.protocol.replaceSpoken
-import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executor
 
 /**
  * A commit that went through: the text, how long the microphone listened, the provider that
  * transcribed it and the cleanup providers this dictation called, in order, including any that
  * failed before the transcript went in as heard. [dictated] is what was said: the text, except for
- * a selection edit, whose words were the instructions the desktop counts.
+ * a selection edit, whose words were the instructions the desktop counts. [heard] is the words as
+ * the speech service had them. [wordsMissing] is set when the service never answered for all of the
+ * recording, and the person took what there was.
  */
 data class Inserted(
     val text: String,
@@ -32,6 +32,9 @@ data class Inserted(
     val speech: SpeechProvider,
     val cleanups: List<CleanupProvider>,
     val dictated: String = text,
+    val heard: String = text,
+    val edit: Boolean = false,
+    val wordsMissing: Boolean = false,
 )
 
 /**
@@ -42,12 +45,8 @@ private sealed interface Phase {
     /** Not dictating: before the start, once the words went in, or after Cancel. */
     data object Idle : Phase
 
-    /**
-     * A speech stream is open or opening. [finishingPause] is set while the stream a pause stopped
-     * has not ended: audio heard after a resume waits for it, since opening the next stream any
-     * sooner would drop its final words.
-     */
-    data class Listening(val mic: Mic, val finishingPause: Boolean = false) : Phase
+    /** The microphone and the [streams] are the person's, until an Insert has their last words. */
+    data class Listening(val streams: SpeechStreams) : Phase
 
     /**
      * ChatGPT's batch pass, while [cleanup] is null, or the [cleanup] runs as [request], which
@@ -59,22 +58,14 @@ private sealed interface Phase {
         val transcript: String,
     ) : Phase
 
+    /**
+     * The speech service has the whole recording again, as [request], as none had it at the end.
+     * [transcript] is what was heard before.
+     */
+    data class Transcribing(val request: Cancellation, val transcript: String) : Phase
+
     /** [transcript] is what was heard before the failure, which Insert and Retry carry on from. */
     data class Failed(val retry: Retry, val transcript: String) : Phase
-}
-
-/** The microphone while listening. */
-private sealed interface Mic {
-    data object On : Mic
-
-    /** Paused by the person: off, with the stream finishing the words already spoken. */
-    data object Paused : Mic
-
-    /**
-     * Insert was tapped: off, with the stream finishing the last words, which [cleanup], if any,
-     * then tidies.
-     */
-    data class Stopped(val cleanup: CleanupProvider?) : Mic
 }
 
 /** What Retry repeats after a failure. */
@@ -85,9 +76,15 @@ private sealed interface Retry {
     /** Runs [cleanup] again on the words as heard. */
     data class Refine(val cleanup: CleanupProvider) : Retry
 
-    /** Listens again, carrying on from the words heard so far. */
+    /** Sends the recording to the speech service again, then does what [Insert] was tapped. */
+    data object Transcribe : Retry
+
+    /** Listens again: nothing was recorded. */
     data object Restart : Retry
 }
+
+/** The Insert the person tapped, which [cleanup], if any, tidies. */
+private data class Insert(val cleanup: CleanupProvider?)
 
 class DictationEngine(
     private val capture: (() -> Boolean, (ByteArray, Float) -> Unit) -> Unit,
@@ -104,6 +101,10 @@ class DictationEngine(
      * aborts it; null skips that pass.
      */
     private val transcribe: ((ByteArray, Cancellation) -> String)?,
+    /** Transcribes the whole recording again, blocking until then; throws what kept it from it. */
+    private val transcribeAgain: (SpeechProvider, Recording, Cancellation) -> String,
+    /** The recording of a dictation that starts. */
+    private val record: () -> Recording,
     /** Puts non-blank text into the field; false when it could not. */
     private val commit: (String) -> Boolean,
     /**
@@ -113,8 +114,10 @@ class DictationEngine(
     private val bindField: () -> Unit,
     private val executor: Executor,
     private val onState: (DictationState) -> Unit,
-    /** Waits out a reconnect's backoff on the executor thread. */
+    /** Waits on the executor thread, before a reconnect and between chunks of older audio. */
     private val pause: (Long) -> Unit = Thread::sleep,
+    /** The time in nanoseconds, from any start. */
+    private val clock: () -> Long = System::nanoTime,
     /**
      * Pauses other apps' media from the tap until Insert, Cancel or a failure stops the microphone,
      * when [resumeMedia] lets it play again. A pause keeps it paused: the person is still
@@ -126,6 +129,11 @@ class DictationEngine(
     private val replacements: () -> List<Replacement> = { emptyList() },
     /** The dictation is done: its words went in, or there were none to put in. */
     private val onCommitted: (Inserted) -> Unit = {},
+    /**
+     * The field turned the words down; true when History takes them, unless it says later that it
+     * couldn't. They may still go in later, for [onCommitted] to hear.
+     */
+    private val onRefused: (Inserted, onLost: () -> Unit) -> Boolean = { _, _ -> false },
     /**
      * The field's selected text, null when nothing is selected or the field is a password field.
      * Read when Insert refined is tapped, and again before the edit replaces it.
@@ -147,33 +155,6 @@ class DictationEngine(
     /** Read off the lock by the capture loop, which stops once the microphone is no longer on. */
     @Volatile private var phase: Phase = Phase.Idle
 
-    private var client: SpeechClient? = null
-    /**
-     * Audio captured while no client is open, at the tap or during a reconnect, handed to the next
-     * client [connect] returns.
-     */
-    private val unsent = mutableListOf<ByteArray>()
-    /**
-     * Identifies the current stream within the session, so a replaced stream's events are dropped.
-     */
-    private var attempt = 0
-    /**
-     * Whether this dictation has had a live stream, so losing one, or failing to reopen it, is a
-     * mid-dictation drop worth reconnecting rather than a failure to connect at all.
-     */
-    private var streamed = false
-    /** Set while a dropped stream reopens, for the panel's hint. A session rollover shows none. */
-    private var reconnecting = false
-    private var reconnectsLeft = 0
-    private val finalText = StringBuilder()
-    private var interim = ""
-    /** Audio heard after a resume while the paused stream finishes; see [Phase.Listening]. */
-    private val heardAfterResume = mutableListOf<ByteArray>()
-    /**
-     * The [attempt] of the stream opened, with the microphone off, only for audio a resume heard.
-     * Those words reach no other stream, so its failure fails the dictation.
-     */
-    private var heldAudioStream = 0
     /** This dictation's replacement step, once an Insert ran it; see [replaced]. */
     private var prepared: ReplacedTranscript? = null
     /**
@@ -186,10 +167,17 @@ class DictationEngine(
     var sourceProvider = providerOrder.first().speech
         private set
 
-    /** The session's audio, kept for the batch pass. A retried session appends to it. */
-    private val recorded = ByteArrayOutputStream()
-    /** The dictation outgrew what the batch pass transcribes, so [recorded] is dropped. */
-    private var recordedTooLong = false
+    /** Null once the words are out. */
+    private var recording: Recording? = null
+    /** The microphone or the speech service heard something, so there are words to lose. */
+    private var heardSpeech = false
+    /** The Insert tapped, once one was; it holds through a failure and its retry. */
+    private var tapped: Insert? = null
+    /** The words may not be all of what was said, until a service has answered all of it. */
+    private var wordsMissing = true
+    /** How long the microphone has sent nothing that counts as sound. */
+    private var silentMillis = 0L
+    private var microphoneCutOut = false
     /** All the audio this dictation heard, retries included, pauses not. */
     private var heardBytes = 0L
     /** The cleanup providers this dictation called, retries included, each once. */
@@ -198,121 +186,71 @@ class DictationEngine(
 
     @Synchronized
     fun start(provider: SpeechProvider) {
-        recorded.reset()
-        recordedTooLong = false
         heardBytes = 0
         cleanupsCalled.clear()
-        startSession(provider, "")
+        heardSpeech = false
+        startSession(provider)
     }
 
-    private fun startSession(provider: SpeechProvider, priorTranscript: String) {
+    private fun startSession(provider: SpeechProvider) {
         cancelSession()
         val current = ++session
-        finalText.clear()
-        finalText.append(priorTranscript)
-        interim = ""
         prepared = null
         selected = null
+        tapped = null
+        wordsMissing = true
+        microphoneCutOut = false
+        val recording = record()
+        this.recording = recording
         sourceProvider = provider
-        streamed = false
-        reconnecting = false
-        reconnectsLeft = RECONNECT_BACKOFF_MS.size
-        phase = Phase.Listening(Mic.On)
+        phase =
+            Phase.Listening(
+                SpeechStreams(
+                    provider,
+                    { events -> connect(provider, events) },
+                    recording,
+                    lock = this,
+                    executor,
+                    pause,
+                    clock,
+                    onChange = {
+                        if (streams?.transcript.orEmpty().isNotBlank()) heardSpeech = true
+                        publishListening()
+                    },
+                    ::streamsEnded,
+                ),
+            )
         pauseMedia()
         // Listening from the tap: the microphone starts now and the clients hold audio until their
         // socket is up, so words spoken while it connects are sent, not lost.
         publish(listening(0f))
         executor.execute { captureAudio(current) }
-        openStream(current)
+        streams?.open()
     }
 
-    private fun openStream(current: Int, delayMillis: Long = 0) {
-        val opening = ++attempt
-        val provider = sourceProvider
-        executor.execute {
-            if (delayMillis > 0) pause(delayMillis)
-            if (synchronized(this) { listeningTo(current, opening) == null }) return@execute
-            try {
-                val opened = connect(provider) { event -> onSpeech(current, opening, event) }
-                synchronized(this) {
-                    val now = listeningTo(current, opening)
-                    if (now != null) {
-                        client = opened
-                        // One at a time: a client can fail as it is sent audio, replacing itself or
-                        // ending the dictation, and what is left is not its to send.
-                        while (client === opened && unsent.isNotEmpty()) {
-                            opened.sendAudio(unsent.removeAt(0))
-                        }
-                        // Paused while it connected, or opened only for what a resume heard: it
-                        // ends as it opens, whether or not the microphone is back on.
-                        if (client === opened && (now.mic != Mic.On || now.finishingPause))
-                            opened.stop()
-                    } else opened.cancel()
-                }
-            } catch (e: CannotListen) {
-                fail(current, e.reason, e.message.orEmpty())
-            } catch (e: Exception) {
-                synchronized(this) {
-                    val now = listeningTo(current, opening) ?: return@synchronized
-                    val kind = failureKind(e)
-                    // A stream opened while a pause finishes, after this dictation has streamed:
-                    // a blip ends it like a paused stream that failed, and the words stay.
-                    if (now.finishingPause && streamed && !kind.needsSignIn)
-                        pausedStreamEnded(current, now.mic, openFailure = kind)
-                    else
-                        streamFailed(
-                            current,
-                            now.mic,
-                            retryable = !kind.needsSignIn,
-                            kind,
-                            "Could not connect to the speech provider",
-                        )
-                }
-            }
-        }
-    }
-
-    /** The listening phase while [opening] is still the stream this dictation waits on. */
-    private fun listeningTo(current: Int, opening: Int): Phase.Listening? =
-        (phase as? Phase.Listening)?.takeIf { current == session && opening == attempt }
+    private val streams: SpeechStreams?
+        get() = (phase as? Phase.Listening)?.streams
 
     /** The listening an Insert can still stop: running or paused, not stopped already. */
-    private val stoppable: Phase.Listening?
-        get() = (phase as? Phase.Listening)?.takeIf { it.mic !is Mic.Stopped }
+    private val stoppable: SpeechStreams?
+        get() = streams?.takeIf { it.mic != Mic.Stopped }
 
-    /** Whether the microphone is on: listening, neither paused nor stopped for an Insert. */
     private val micOn: Boolean
-        get() = (phase as? Phase.Listening)?.mic == Mic.On
+        get() = streams?.mic == Mic.On
 
     /**
      * Ends the listening, running or paused, for an Insert that [cleanup], if any, tidies; false
      * when there was none to end.
      */
     private fun stop(cleanup: CleanupProvider?): Boolean {
-        val now = stoppable ?: return false
+        val streams = stoppable ?: return false
         bindField()
-        phase = now.copy(mic = Mic.Stopped(cleanup))
-        if (now.mic == Mic.Paused) {
-            resumeMedia()
-            // An Insert while paused takes what was heard once the paused stream has ended, and
-            // once words a resume heard, left when no stream for them could open, reach one.
-            when {
-                now.finishingPause -> publish(listening(0f))
-                unsent.isNotEmpty() -> {
-                    phase = Phase.Listening(Mic.Stopped(cleanup), finishingPause = true)
-                    sendHeldAudio(session)
-                }
-                else -> insertBest(cleanup)
-            }
-            return true
-        }
+        tapped = Insert(cleanup)
+        // What is said into a field the person moves to from here on isn't in it.
+        recording?.settle()
         stopCapture()
         resumeMedia()
-        // Shown before the stream is told, as a stream can end, and the dictation move on, inside
-        // its stop.
-        publish(listening(0f))
-        // A stream finishing a pause was already told; its end opens the one for what came after.
-        if (!now.finishingPause) client?.stop()
+        streams.finish()
         return true
     }
 
@@ -322,43 +260,50 @@ class DictationEngine(
      */
     @Synchronized
     fun pause() {
-        val now = phase as? Phase.Listening ?: return
-        if (now.mic != Mic.On) return
-        // A stream still connecting is stopped as it opens, and ends like any other. Paused again
-        // before the last pause's stream ended, that stream is still finishing.
-        phase = Phase.Listening(Mic.Paused, finishingPause = true)
+        val streams = streams?.takeIf { micOn } ?: return
+        microphoneCutOut = false
+        recording?.settle()
         stopCapture()
-        if (!now.finishingPause) client?.stop()
-        publish(listening(0f))
+        streams.pause()
     }
 
     @Synchronized
     fun resume() {
-        val now = phase as? Phase.Listening ?: return
-        if (now.mic != Mic.Paused) return
-        phase = now.copy(mic = Mic.On)
+        val streams = streams?.takeIf { it.mic == Mic.Paused } ?: return
         val current = session
-        publish(listening(0f))
+        silentMillis = 0
+        streams.resume()
         executor.execute { captureAudio(current) }
-        if (!now.finishingPause) reopen(current)
-    }
-
-    @Synchronized
-    fun cancel() {
-        ++session
-        cancelSession()
-        resumeMedia()
     }
 
     /**
-     * Inserts what was heard once the stream has finished it. True when this stopped the listening,
-     * the moment the desktop plays its stop sound; a repeated tap or a failure's Insert stops
-     * nothing.
+     * Stops the dictation. What was said so far is saved, with [problem] as the reason it has no
+     * words; a dictation that failed already is, with its own.
+     */
+    @Synchronized
+    fun cancel(problem: String? = null) {
+        val underWay = phase != Phase.Idle && phase !is Phase.Failed
+        ++session
+        cancelSession()
+        resumeMedia()
+        if (underWay) {
+            if (heardSpeech) recording?.save(problem) else recording?.drop()
+        }
+        letGoOfRecording()
+    }
+
+    /**
+     * Inserts what was heard once the stream has finished it, or, while the service hears some of
+     * it again, what there is. True when this stopped the listening, the moment the desktop plays
+     * its stop sound; a repeated tap or a failure's Insert stops nothing.
      */
     @Synchronized
     fun insert(): Boolean {
         when (val now = phase) {
-            is Phase.Listening -> return stop(null)
+            is Phase.Listening -> {
+                if (stop(null)) return true
+                if (now.streams.hearsAgain) insertHeard(now.streams.transcript)
+            }
             // During the cleanup, Insert stops it and takes the words as heard, as the desktop's
             // Cancel refinement does. Not during the batch pass, and an edit's words are
             // instructions, so it takes nothing there.
@@ -375,12 +320,24 @@ class DictationEngine(
                 if (selected != null) return false
                 bindField()
                 val retry = now.retry
-                if (retry is Retry.Commit) commitTranscript(retry.text)
+                if (retry is Retry.Commit) commitTranscript(retry.text, now.transcript)
                 else commitHeard(now.transcript)
             }
+            is Phase.Transcribing -> insertHeard(now.transcript)
             Phase.Idle -> {}
         }
         return false
+    }
+
+    /**
+     * Takes the words [heard] while the service hears the rest again, without waiting for it. Not
+     * for an edit, whose instructions they are, nor when there are none.
+     */
+    private fun insertHeard(heard: String) {
+        if (selected != null || heard.isBlank()) return
+        bindField()
+        cancelSession()
+        commitHeard(heard)
     }
 
     /** [insert] with [cleanup], if any, tidying the text first. */
@@ -392,54 +349,92 @@ class DictationEngine(
     }
 
     /**
-     * Repeats what failed. True when that starts listening again, the moment the desktop plays its
-     * start sound; a repeated refinement or commit does not listen.
+     * Repeats what failed. Words the speech service still owes go in once it has them, as the
+     * Insert tapped before the failure would have; [cleanup] is what the panel's main one uses, for
+     * a dictation that failed before any was. True when this starts listening again, the moment the
+     * desktop plays its start sound; nothing else listens.
      */
     @Synchronized
-    fun retry(): Boolean {
+    fun retry(cleanup: CleanupProvider? = null): Boolean {
         val failed = phase as? Phase.Failed ?: return false
         bindField()
         when (val retry = failed.retry) {
-            is Retry.Commit -> commitTranscript(retry.text)
+            is Retry.Commit -> commitTranscript(retry.text, failed.transcript)
             is Retry.Refine -> refineTranscript(retry.cleanup, failed.transcript)
+            Retry.Transcribe -> {
+                if (tapped == null) {
+                    tapped = Insert(cleanup)
+                    if (cleanup != null) selected = selection()
+                }
+                transcribeRecording(failed.transcript)
+            }
             Retry.Restart -> {
-                startSession(sourceProvider, failed.transcript)
+                startSession(sourceProvider)
                 return true
             }
         }
         return false
     }
 
+    /**
+     * Hears the microphone until it is off. One that cuts out is opened again, once the system has
+     * noticed it went, a few times in a row; one that never worked fails the dictation at once.
+     */
     private fun captureAudio(current: Int) {
-        try {
-            capture({ current == session && micOn }) { audio, level ->
-                synchronized(this) {
-                    val now = phase
-                    if (current == session && now is Phase.Listening && now.mic == Mic.On) {
-                        if (now.finishingPause) heardAfterResume.add(audio)
-                        else client?.sendAudio(audio) ?: unsent.add(audio)
-                        heardBytes += audio.size
-                        if (
-                            transcribe != null &&
-                                sourceProvider.hasBatchTranscription &&
-                                !recordedTooLong
-                        ) {
-                            recorded.write(audio)
-                            if (recorded.size() > MAX_RETRANSCRIBE_BYTES) {
-                                recorded.reset()
-                                recordedTooLong = true
-                            }
-                        }
-                        // The client can fail as it is sent audio, which can end the listening.
-                        if (micOn) publish(listening(level))
-                    }
+        var restarts = 0
+        while (true) {
+            try {
+                capture({ current == session && micOn }) { audio, level ->
+                    if (hear(current, audio, level, reopened = restarts > 0)) restarts = 0
                 }
+                return
+            } catch (_: SecurityException) {
+                val detail = "Grant microphone permission in Speecher"
+                fail(current, FailureReason.MicrophoneDenied, detail)
+                return
+            } catch (_: Exception) {
+                val over = synchronized(this) { current != session || !micOn }
+                if (over) return
+                if (heardBytes == 0L || restarts++ == MOST_MICROPHONE_RESTARTS) {
+                    microphoneGone(current)
+                    return
+                }
+                pause(MICROPHONE_RESTART_MS)
             }
-        } catch (_: SecurityException) {
-            fail(current, FailureReason.MicrophoneDenied, "Grant microphone permission in Speecher")
-        } catch (_: Exception) {
-            fail(current, FailureReason.MicrophoneUnavailable, "Microphone unavailable")
         }
+    }
+
+    /**
+     * The microphone is gone for good. What it heard is finished before that shows, as an Insert
+     * would, but nothing goes in without a tap.
+     */
+    @Synchronized
+    private fun microphoneGone(current: Int) {
+        val streams = streams
+        if (current == session && micOn && heardSpeech && streams != null) {
+            recording?.settle()
+            stopCapture()
+            resumeMedia()
+            streams.finish()
+        } else fail(current, FailureReason.MicrophoneUnavailable, "Microphone unavailable")
+    }
+
+    /** Takes in what the microphone heard; false once it is off. */
+    @Synchronized
+    private fun hear(current: Int, audio: ByteArray, level: Float, reopened: Boolean): Boolean {
+        val streams = streams
+        if (current != session || streams == null || !micOn) return false
+        recording?.hear(audio)
+        heardBytes += audio.size
+        if (reopened) microphoneCutOut = true
+        // Once it has heard some, only silence no room has, as a muted microphone sends, counts:
+        // the person may be thinking.
+        val sound = if (heardSpeech) audio.any { it != 0.toByte() } else level >= SPEECH_LEVEL
+        if (sound) heardSpeech = true
+        silentMillis = if (sound) 0 else silentMillis + audio.size / PCM_BYTES_PER_MILLI
+        streams.hear()
+        publish(listening(level))
+        return true
     }
 
     /**
@@ -451,7 +446,7 @@ class DictationEngine(
         val replaced = replaced(raw)
         val edited = selected
         if (edited == null && replaced.skipsRefinement) {
-            commitTranscript(replaced.text)
+            commitTranscript(replaced.text, raw)
             return
         }
         val current = session
@@ -477,11 +472,11 @@ class DictationEngine(
                     // Null when the profile does no cleanup, so no provider was called.
                     if (text != null) cleanupsCalled += provider
                     if (edited == null)
-                        commitTranscript(text?.let(replaced::restore) ?: replaced.text)
+                        commitTranscript(text?.let(replaced::restore) ?: replaced.text, raw)
                     else if (text == null)
                         fail(current, FailureReason.SelectionNeedsCleanup, "No cleanup", raw)
                     else
-                        replaced.restoreEdit(text, edited)?.let(::commitTranscript)
+                        replaced.restoreEdit(text, edited)?.let { commitTranscript(it, raw) }
                             ?: fail(
                                 current,
                                 FailureReason.Cleanup(provider, ProviderFailureKind.InvalidResult),
@@ -505,170 +500,118 @@ class DictationEngine(
         }
     }
 
-    /** Whether [request] is still the batch pass or cleanup this dictation waits on. */
-    private fun isRunning(request: Cancellation) = (phase as? Phase.Refining)?.request === request
+    /** Whether [request] is still the one this dictation waits on. */
+    private fun isRunning(request: Cancellation) = running === request
 
-    @Synchronized
-    private fun onSpeech(current: Int, opening: Int, event: SpeechEvent) {
-        val now = listeningTo(current, opening) ?: return
-        when (event) {
-            SpeechEvent.Connected -> {
-                streamed = true
-                if (reconnecting) {
-                    reconnecting = false
-                    publishListening()
-                }
+    /** The batch pass, cleanup or repeated transcription this dictation waits on. */
+    private val running: Cancellation?
+        get() =
+            when (val now = phase) {
+                is Phase.Refining -> now.request
+                is Phase.Transcribing -> now.request
+                else -> null
             }
-            is SpeechEvent.Partial -> {
-                interim = event.text
-                publishListening()
-            }
-            is SpeechEvent.Final -> {
-                if (finalText.isNotEmpty()) finalText.append(' ')
-                finalText.append(event.text)
-                interim = ""
-                publishListening()
-            }
-            SpeechEvent.Completed ->
-                when {
-                    now.finishingPause -> pausedStreamEnded(current, now.mic)
-                    now.mic is Mic.Stopped -> insertBest(now.mic.cleanup)
-                    // Still recording, so the provider ended the session itself, as ChatGPT does at
-                    // its session limit. That is not an error: carry on in a new session.
-                    now.mic == Mic.On -> reopen(current)
-                    else -> publish(listening(0f))
-                }
-            is SpeechEvent.Failed -> {
-                val detail = event.detail.ifEmpty { "Speech connection failed" }
-                when {
-                    // A failed upload loses every word it carried, so going on would hide that.
-                    opening == heldAudioStream || sourceProvider.transcribesAfterStop ->
-                        fail(current, FailureReason.Speech(sourceProvider, event.kind), detail)
-                    // A paused stream that fails to finish, closed during a long pause, has still
-                    // ended.
-                    now.finishingPause -> pausedStreamEnded(current, now.mic)
-                    else -> streamFailed(current, now.mic, event.retryable, event.kind, detail)
-                }
-            }
-        }
-    }
 
     /**
-     * A stream failed, or could not open. A pending Insert takes what was heard; a retryable loss
-     * mid-dictation reconnects while the budget lasts, as on the desktop; anything else fails.
+     * Has the speech service transcribe the whole recording again, then goes on as the Insert
+     * [tapped] does. [heard] is what the panel keeps, should that fail.
      */
-    private fun streamFailed(
-        current: Int,
-        mic: Mic,
-        retryable: Boolean,
-        kind: ProviderFailureKind,
-        detail: String,
-    ) {
-        if (mic is Mic.Stopped && !kind.needsSignIn && transcript().isNotBlank())
-            insertBest(mic.cleanup)
-        else if (retryable && streamed && mic == Mic.On && reconnectsLeft > 0) {
-            val backoff = RECONNECT_BACKOFF_MS[RECONNECT_BACKOFF_MS.size - reconnectsLeft]
-            reconnectsLeft--
-            reconnecting = true
-            reopen(current, backoff)
-        } else fail(current, FailureReason.Speech(sourceProvider, kind), detail)
-    }
-
-    /**
-     * Replaces the ended stream with a new one after [delayMillis]. The microphone keeps running
-     * into [unsent] meanwhile. The old stream will never finalise the words in progress, so they
-     * are committed now.
-     */
-    private fun reopen(current: Int, delayMillis: Long = 0) {
-        if (interim.isNotEmpty()) {
-            if (finalText.isNotEmpty()) finalText.append(' ')
-            finalText.append(interim)
-            interim = ""
-        }
-        client?.cancel()
-        client = null
+    private fun transcribeRecording(heard: String) {
+        val source = recording ?: return
+        cancelSession()
+        source.close()
+        val current = session
+        val cancellation = Cancellation()
+        phase = Phase.Transcribing(cancellation, heard)
         publishListening()
-        openStream(current, delayMillis)
+        executor.execute {
+            val result = runCatching {
+                transcribeAgain(sourceProvider, source, cancellation).also {
+                    if (it.isBlank() && heardSpeech) throw noWords()
+                }
+            }
+            synchronized(this) {
+                if (!isRunning(cancellation)) return@execute
+                result
+                    .onSuccess { text ->
+                        wordsMissing = false
+                        insertBest(text)
+                    }
+                    .onFailure { error -> couldNotHear(error, heard) }
+            }
+        }
+    }
+
+    /** The streams are done with the words, for the Insert [tapped] or a microphone that went. */
+    private fun streamsEnded(end: StreamsEnd) {
+        val heard = streams?.transcript.orEmpty()
+        wordsMissing = end != StreamsEnd.Complete(wordsMissing = false)
+        when {
+            tapped == null -> {
+                val gone = FailureReason.MicrophoneUnavailable
+                fail(session, gone, "Microphone unavailable", heard)
+            }
+            !wordsMissing -> insertBest(heard)
+            end is StreamsEnd.Complete -> couldNotHear(noWords(), heard)
+            end is StreamsEnd.Failed -> couldNotHear(end.reason, end.detail, heard)
+            else -> transcribeRecording(heard)
+        }
     }
 
     /**
-     * The paused stream ended. What was heard after a resume goes to the next stream: one that
-     * keeps listening, or, with the microphone off again, one that ends as it opens and is waited
-     * on like the paused one. Only then does an Insert go ahead. A stream that could not open, as
-     * [openFailure] says, leaves that audio in [unsent] for the next resume or Insert rather than
-     * retrying while paused; with an Insert waiting, the dictation fails instead of putting the
-     * words in without it.
+     * No service heard the dictation to its end, because of [reason]. The words [heard] go in as
+     * the Insert [tapped] says, with the recording left to History, as on the desktop. The
+     * dictation fails with none, with only some of the instructions for an edit, or where the
+     * recording can't be saved whole, as in a password field: the panel then says so.
      */
-    private fun pausedStreamEnded(
-        current: Int,
-        mic: Mic,
-        openFailure: ProviderFailureKind? = null,
-    ) {
-        client = null
-        unsent.addAll(heardAfterResume)
-        heardAfterResume.clear()
-        if (openFailure == null && mic != Mic.On && unsent.isNotEmpty()) {
-            sendHeldAudio(current)
-            return
-        }
-        if (openFailure != null && mic is Mic.Stopped && unsent.isNotEmpty()) {
-            fail(
-                current,
-                FailureReason.Speech(sourceProvider, openFailure),
-                "Could not connect to the speech provider",
-            )
-            return
-        }
-        phase = Phase.Listening(mic)
-        when (mic) {
-            is Mic.Stopped -> insertBest(mic.cleanup)
-            Mic.On -> reopen(current)
-            Mic.Paused -> publishListening()
-        }
+    private fun couldNotHear(reason: FailureReason, detail: String, heard: String) {
+        recording?.save(reason.problem, reason.tooLongFor)
+        val lost = recording?.run { bytes > 0 && !isSafe } == true
+        if (heard.isBlank() || selected != null || lost) return fail(session, reason, detail, heard)
+        insertBest(heard)
     }
 
-    /** Opens a stream for the audio in [unsent], which ends as it opens; see [heldAudioStream]. */
-    private fun sendHeldAudio(current: Int) {
-        reopen(current)
-        heldAudioStream = attempt
-    }
+    private fun couldNotHear(error: Throwable, heard: String) =
+        couldNotHear(speechFailure(sourceProvider, error), error.message.orEmpty(), heard)
 
     /**
      * Both Insert buttons: ChatGPT re-transcribes the whole recording for accuracy when the extra
-     * pass is on, then [cleanup], if any, tidies the text. A failed or truncated batch pass falls
-     * back to the streamed transcript, and a recording too long for it skips the pass.
+     * pass is on, then the cleanup [tapped], if any, tidies the text. A failed or truncated batch
+     * pass falls back to [heard], the streamed transcript, and a recording too long for it skips
+     * the pass.
      */
-    private fun insertBest(cleanup: CleanupProvider?) {
-        val streamed = transcript()
-        val audio = recorded.toByteArray()
-        // Nothing heard, as a server that transcribes after the stop can answer, is not cleaned up.
+    private fun insertBest(heard: String) {
+        val cleanup = tapped?.cleanup
+        recording?.close()
+        // Nothing heard, as a server that transcribes after the stop can answer, is not cleaned up;
+        // where the microphone did hear something, the service owes its words.
         fun finish(text: String) =
-            if (cleanup != null && text.isNotBlank()) refineTranscript(cleanup, text)
+            if (text.isBlank() && heardSpeech) couldNotHear(noWords(), text)
+            else if (cleanup != null && text.isNotBlank()) refineTranscript(cleanup, text)
             else commitHeard(text)
-        if (transcribe == null || !sourceProvider.hasBatchTranscription || audio.isEmpty()) {
-            finish(streamed)
+        val again = recording?.let { secondPass(transcribe, sourceProvider, it.bytes, it::audio) }
+        if (again == null) {
+            finish(heard)
             return
         }
         val cancellation = Cancellation()
-        phase = Phase.Refining(cancellation, cleanup = null, streamed)
-        publish(DictationState.Refining(streamed, transcribingAgain = true))
+        phase = Phase.Refining(cancellation, cleanup = null, heard)
+        publish(DictationState.Refining(heard, transcribingAgain = true))
         executor.execute {
-            val batch =
-                try {
-                    transcribe(audio, cancellation)
-                } catch (_: Exception) {
-                    null
-                }
+            val all = again(heard, cancellation)
             synchronized(this) {
-                if (isRunning(cancellation)) finish(preferredTranscript(batch, streamed))
+                if (!isRunning(cancellation)) return@execute
+                if (all != null) wordsMissing = false
+                finish(all ?: heard)
             }
         }
     }
 
     /**
      * Fails the dictation, unless it ended or failed already: the microphone and the connection
-     * start together and can both fail, and the first failure is the one shown. Retry repeats a
-     * failed cleanup, and otherwise listens again.
+     * start together and can both fail, and the first failure is the one shown. What was heard is
+     * saved. Retry repeats a failed cleanup, and otherwise sends the recording again, or, with
+     * nothing recorded, listens again.
      */
     @Synchronized
     private fun fail(
@@ -685,24 +628,62 @@ class DictationEngine(
         showFailure(
             reason,
             detail,
-            raw ?: transcript(),
-            cleanup?.let(Retry::Refine) ?: Retry.Restart,
+            raw ?: streams?.transcript.orEmpty(),
+            cleanup?.let(Retry::Refine)
+                ?: if ((recording?.bytes ?: 0) > 0) Retry.Transcribe else Retry.Restart,
         )
     }
 
     /** The field did not take [text]. This replaces any failure, with a retry that commits it. */
-    private fun failCommit(reason: FailureReason, detail: String, text: String) =
-        showFailure(reason, detail, text, Retry.Commit(text))
+    private fun failCommit(reason: FailureReason, detail: String, text: String, heard: String) =
+        showFailure(reason, detail, heard, Retry.Commit(text))
 
-    private fun showFailure(reason: FailureReason, detail: String, raw: String, retry: Retry) {
+    private fun showFailure(
+        reason: FailureReason,
+        detail: String,
+        raw: String,
+        retry: Retry,
+    ) {
         cancelSession()
         resumeMedia()
-        phase = Phase.Failed(retry, raw)
-        publish(DictationState.Failed(reason, detail, raw, editsSelection = selected != null))
+        val failed = Phase.Failed(retry, raw)
+        phase = failed
+        val recording = recording?.takeIf { it.bytes > 0 }
+        val shown =
+            DictationState.Failed(
+                reason,
+                detail,
+                (retry as? Retry.Commit)?.text ?: raw,
+                editsSelection = selected != null,
+            )
+        fun saveRecording() = recording?.save(reason.problem, reason.tooLongFor)
+        val kept =
+            retry is Retry.Commit &&
+                onRefused(inserted(retry.text, raw)) {
+                    synchronized(this) {
+                        if (phase === failed) {
+                            saveRecording()
+                            publish(shown.copy(unsaved = true))
+                        }
+                    }
+                }
+        if (!kept) saveRecording()
+        publish(
+            shown.copy(
+                savedMillis =
+                    recording?.takeIf { it.isSafe }?.let { it.bytes / PCM_BYTES_PER_MILLI },
+                unsaved = !kept && recording?.isSafe == false,
+            ),
+        )
+    }
+
+    private fun letGoOfRecording() {
+        recording?.letGo()
+        recording = null
     }
 
     /** Commits words as heard, each spoken phrase replaced by its text. */
-    private fun commitHeard(raw: String) = commitTranscript(replaced(raw).text)
+    private fun commitHeard(raw: String) = commitTranscript(replaced(raw).text, raw)
 
     /**
      * The replacement step for [raw], run once per dictation: a retried cleanup and the Insert
@@ -713,49 +694,80 @@ class DictationEngine(
     private fun replaced(raw: String): ReplacedTranscript =
         prepared ?: replaceSpoken(raw, replacements()).also { prepared = it }
 
-    private fun commitTranscript(text: String) {
+    /** Commits [text], made of the words [heard]. */
+    private fun commitTranscript(text: String, heard: String) {
         // commitText replaces whatever is selected now, so an edit goes in only over the text it
         // revised.
         val edited = selected
         if (edited != null && selection() != edited) {
-            failCommit(FailureReason.SelectionChanged, "The selection changed", text)
+            failCommit(FailureReason.SelectionChanged, "The selection changed", text, heard)
             return
         }
         // Nothing heard leaves the field as it was: committing no text would delete a selection.
         if (text.isBlank() || commit(text)) {
             phase = Phase.Idle
-            onCommitted(
-                Inserted(
-                    text,
-                    heardBytes / PCM_BYTES_PER_MILLI,
-                    sourceProvider,
-                    cleanupsCalled.toList(),
-                    if (edited != null) prepared?.text ?: text else text,
-                ),
-            )
-        } else failCommit(FailureReason.Commit, "Could not insert text", text)
+            if (text.isBlank()) recording?.drop()
+            onCommitted(inserted(text, heard))
+            letGoOfRecording()
+        } else failCommit(FailureReason.Commit, "Could not insert text", text, heard)
     }
 
+    private fun inserted(text: String, heard: String) =
+        Inserted(
+            text,
+            heardBytes / PCM_BYTES_PER_MILLI,
+            sourceProvider,
+            cleanupsCalled.toList(),
+            if (selected != null) prepared?.text ?: text else text,
+            heard,
+            edit = selected != null,
+            wordsMissing,
+        )
+
     private fun publishListening() =
-        publish(listening((state as? DictationState.Listening)?.level ?: 0f))
+        publish(listening((state as? DictationState.Listening)?.level?.takeIf { micOn } ?: 0f))
 
     /** The current preview split into its committed and interim parts for the panel to render. */
     private fun listening(level: Float): DictationState.Listening {
-        val mic = (phase as? Phase.Listening)?.mic
+        val now = phase
+        if (now is Phase.Transcribing)
+            return DictationState.Listening(
+                now.transcript,
+                stopping = true,
+                hearsAgain = selected == null,
+                notice = restUnsaved(now.transcript),
+            )
+        val streams = streams ?: return DictationState.Listening()
         return DictationState.Listening(
-            finalText.toString(),
-            interim,
+            streams.finished,
+            streams.interim,
             level,
-            reconnecting,
-            paused = mic == Mic.Paused,
-            stopping = mic is Mic.Stopped,
-            textAfterStop = sourceProvider.transcribesAfterStop,
+            streams.reconnecting,
+            paused = streams.mic == Mic.Paused,
+            stopping = streams.mic == Mic.Stopped,
+            hearsAgain = streams.hearsAgain && selected == null,
+            textAfterStop = sourceProvider.transcribesAfterStop || streams.unserved,
+            notice =
+                when {
+                    streams.hearsAgain -> restUnsaved(streams.transcript)
+                    !micOn -> null
+                    silentMillis >= NOT_HEARING_MS -> ListeningNotice.NotHearing
+                    streams.unserved ->
+                        if (recording?.secret == true) ListeningNotice.OnlyHeard
+                        else ListeningNotice.OnlyRecording
+                    microphoneCutOut -> ListeningNotice.MicrophoneCutOut
+                    else -> null
+                },
         )
     }
 
-    private fun transcript(): String =
-        if (finalText.isEmpty()) interim
-        else if (interim.isEmpty()) finalText.toString() else "$finalText $interim"
+    /**
+     * What Insert would cost while the service hears audio again, with the words [heard] so far.
+     */
+    private fun restUnsaved(heard: String) =
+        ListeningNotice.RestUnsaved.takeIf {
+            selected == null && heard.isNotBlank() && recording?.isOnDisk == false
+        }
 
     private fun publish(next: DictationState) {
         state = next
@@ -764,39 +776,31 @@ class DictationEngine(
 
     /** Stops everything the dictation runs and leaves it idle, for the caller to move on from. */
     private fun cancelSession() {
-        val request = (phase as? Phase.Refining)?.request
+        val streams = streams
+        val request = running
         phase = Phase.Idle
         stopCapture()
-        client?.cancel()
-        client = null
+        streams?.cancel()
         request?.cancel()
-        unsent.clear()
-        heardAfterResume.clear()
+        silentMillis = 0
     }
 
-    override fun close() {
-        cancel()
-    }
+    override fun close() = cancel()
 }
 
 /**
- * The wait before each reconnect after a dropped stream, so a Wi-Fi to mobile handoff can settle.
- * Its length is the desktop's budget of reconnects per dictation; session rollovers cost none.
+ * The [DictationState.Listening.level] that counts as speech: about -46 dBFS held, or one louder
+ * sound. The desktop's 0.02 is of another scale.
  */
-private val RECONNECT_BACKOFF_MS = longArrayOf(1_000, 3_000)
+private const val SPEECH_LEVEL = 0.1f
 
-// 16 kHz mono PCM16, as the microphone captures it.
-private const val PCM_BYTES_PER_MILLI = 16 * 2
+/** How long the microphone may go without sound before the person is told, the desktop's. */
+private const val NOT_HEARING_MS = 4_000L
 
-/**
- * 80 s of it. The batch endpoint transcribes only the first ~86 s of a recording and returns that
- * prefix as a success (docs/research/0004), so a longer dictation keeps its streamed transcript
- * rather than lose its tail; 80 s keeps a margin under the observed cutoff.
- */
-private const val MAX_RETRANSCRIBE_BYTES = 80_000 * PCM_BYTES_PER_MILLI
+/** When and how often in a row a microphone that cut out is opened again, the desktop's. */
+private const val MICROPHONE_RESTART_MS = 500L
+private const val MOST_MICROPHONE_RESTARTS = 3
 
-/**
- * The speech stream can't open, as [reason] says: the provider can't listen for the saved spoken
- * language, or Android keeps Speecher from reaching the server. Retrying would not change that.
- */
-class CannotListen(val reason: FailureReason) : Exception("$reason")
+/** The speech service answered with nothing, though there was something to hear. */
+internal fun noWords() =
+    ProviderFailure(ProviderFailureKind.InvalidResult, "No words for what was heard")

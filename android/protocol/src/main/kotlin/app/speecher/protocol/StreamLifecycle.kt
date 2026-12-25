@@ -35,7 +35,9 @@ internal class StreamLifecycle(
         private set
 
     /** Whether [stop] ran: no more audio comes, and the stream ends once the provider closes it. */
-    @Volatile private var stopped = false
+    @Volatile
+    var stopped = false
+        private set
 
     @Volatile private var cancelled = false
     /** Whether Completed or Failed was reported. */
@@ -50,10 +52,10 @@ internal class StreamLifecycle(
     val ended: Boolean
         get() = cancelled || finished
 
-    /** Fails the stream with a timeout unless it is live [seconds] from now. */
-    fun failUnlessLiveWithin(seconds: Long, detail: String, retryable: Boolean = false) {
+    /** Fails the stream with a timeout, which another may not have, unless it is live by then. */
+    fun failUnlessLiveWithin(seconds: Long, detail: String) {
         schedule(TimeUnit.SECONDS.toMillis(seconds)) {
-            if (!live) fail(ProviderFailureKind.Timeout, detail, retryable)
+            if (!live) fail(ProviderFailureKind.Timeout, detail, retryable = true)
         }
     }
 
@@ -88,15 +90,20 @@ internal class StreamLifecycle(
      * stopped meanwhile, or reports Connected. Only the first call counts.
      */
     fun goLive() {
-        // Flushed under the lock so audio captured meanwhile queues behind it, not ahead.
-        synchronized(lock) {
-            if (live) return
-            live = true
-            pending.forEach(sendChunk)
-            pending.clear()
-            pendingBytes = 0
-        }
-        if (stopped) close() else events(SpeechEvent.Connected)
+        // Flushed under the lock so audio captured meanwhile queues behind it, not ahead, and a
+        // stop comes after all of it.
+        val stops =
+            synchronized(lock) {
+                if (live) return
+                live = true
+                val held = pending.toList()
+                pending.clear()
+                pendingBytes = 0
+                // A send that can't be queued ends the stream.
+                for (pcm in held) if (!ended) sendChunk(pcm)
+                stopped
+            }
+        if (stops) close() else events(SpeechEvent.Connected)
     }
 
     /**
@@ -104,9 +111,13 @@ internal class StreamLifecycle(
      * the stream was already stopped or has ended, and nothing happened.
      */
     fun stop(): Boolean {
-        if (stopped || ended) return false
-        stopped = true
-        if (live) close()
+        synchronized(lock) {
+            if (stopped || ended) return false
+            stopped = true
+            // [goLive] closes it then.
+            if (!live) return true
+        }
+        close()
         return true
     }
 
@@ -124,7 +135,11 @@ internal class StreamLifecycle(
 
     private fun waitForClose() =
         schedule(closeTimeoutMillis) {
-            fail(ProviderFailureKind.Timeout, "no close in ${closeTimeoutMillis / 1000}s")
+            fail(
+                ProviderFailureKind.Timeout,
+                "no close in ${closeTimeoutMillis / 1000}s",
+                retryable = true,
+            )
         }
 
     fun cancel() {

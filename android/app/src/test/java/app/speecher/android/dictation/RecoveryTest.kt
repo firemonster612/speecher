@@ -21,6 +21,8 @@ class RecoveryTest {
                 FailureReason.MicrophoneDenied to Recovery.AllowMicrophone,
                 FailureReason.SpokenLanguage(SpeechProvider.Claude, "cy") to
                     Recovery.ChooseSpokenLanguage,
+                FailureReason.Speech(SpeechProvider.Endpoint, ProviderFailureKind.TooLong) to
+                    Recovery.ChooseSpeechService,
                 FailureReason.SelectionNeedsCleanup to Recovery.ChooseCleanup,
                 FailureReason.LocalNetworkDenied to Recovery.CheckSpeechServer,
                 FailureReason.Cleanup(CleanupProvider.Claude, ProviderFailureKind.Unavailable) to

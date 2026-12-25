@@ -50,6 +50,9 @@ import app.speecher.android.dictation.LatestTranscript
 import app.speecher.android.dictation.countWords
 import app.speecher.android.dictation.insightTiles
 import app.speecher.android.dictation.summarize
+import app.speecher.android.history.HistoryEntry
+import app.speecher.android.history.HistoryKeep
+import app.speecher.android.history.HistoryOutcome
 import app.speecher.android.provider.Provider
 import app.speecher.android.provider.label
 import app.speecher.android.provider.providerOrder
@@ -58,7 +61,6 @@ import app.speecher.android.provider.resolveSpeech
 import app.speecher.android.settings.SpeecherSettings
 import app.speecher.android.update.UpdateState
 import app.speecher.android.update.installFailure
-import java.text.NumberFormat
 import java.time.LocalDate
 
 /**
@@ -70,9 +72,13 @@ fun Home(
     status: SetupStatus,
     settings: SpeecherSettings,
     insights: List<DictationRecord>,
-    latest: LatestTranscript?,
+    latest: HistoryEntry?,
+    /** What was said last, when History doesn't keep it. */
+    inMemory: LatestTranscript?,
     onOpen: (Page) -> Unit,
     onSignIn: (Provider) -> Unit,
+    actions: EntryActions = EntryActions(),
+    snackbarHost: @Composable () -> Unit = {},
     update: UpdateState? = null,
     onUpdate: () -> Unit = {},
     onDismissUpdate: () -> Unit = {},
@@ -83,7 +89,7 @@ fun Home(
 ) {
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val size = MaterialTheme.motionScheme.defaultEffectsSpec<IntSize>()
-    SpeecherScreen("Speecher", onBack = null) {
+    SpeecherScreen("Speecher", onBack = null, snackbarHost = snackbarHost) {
         ReadyCard(status, settings, onOpen, onSignIn)
         // The update comes first, as on the desktop: What's New waits for it to go.
         AnimatedContent(
@@ -104,7 +110,14 @@ fun Home(
         }
         Section("Try it")
         PracticeField(Modifier.padding(horizontal = 16.dp))
-        Reveal(latest) { LatestTranscriptCard(it) }
+        val entry = latest?.takeIf {
+            settings.history.keeps >= HistoryKeep.Text || it.outcome == HistoryOutcome.Unfinished
+        }
+        val transcript = inMemory?.takeIf { entry == null || it.at > entry.stats.finishedAt }
+        Reveal(transcript ?: entry) {
+            if (it is LatestTranscript) LatestTranscriptCard(it)
+            else if (it is HistoryEntry) LatestCard(it, settings, actions)
+        }
         if (settings.insightsEnabled && insights.isNotEmpty())
             Figures(insights, today) { onOpen(Page.Insights) }
         else
@@ -248,11 +261,46 @@ private fun providersText(status: SetupStatus, settings: SpeecherSettings): Stri
     return "$transcribing, cleaning up with ${refinement.accountLabel(status.sessionEnded)}"
 }
 
+/** The newest dictation, which opens in History, or what it still needs. */
+@Composable
+private fun LatestCard(
+    latest: HistoryEntry,
+    settings: SpeecherSettings,
+    actions: EntryActions,
+) {
+    val unfinished = latest.outcome == HistoryOutcome.Unfinished
+    val words = rememberDateWords()
+    RowGroup(if (unfinished) "Latest dictation" else "Latest transcript") {
+        ListItem(
+            { actions.onOpen(latest.id) },
+            supportingContent = {
+                if (unfinished) {
+                    val detail = entryDetail(latest, words.time(latest.stats.finishedAt), settings)
+                    UnfinishedDetail(latest, detail, actions)
+                } else Text(latestSummary(latest.problem, latest.stats.words, latest.stats.app))
+            },
+            trailingContent =
+                latest.text?.takeUnless { unfinished }?.let { { CopyTranscriptButton(it) } },
+            verticalAlignment = Alignment.CenterVertically,
+            colors = rowColors(),
+        ) {
+            Text(
+                if (unfinished) NOT_TRANSCRIBED else latest.text.orEmpty(),
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** What was said last, which is nowhere else, so there is no page to open. */
 @Composable
 private fun LatestTranscriptCard(latest: LatestTranscript) {
     RowGroup("Latest transcript") {
         ListItem(
-            supportingContent = { Text(latestTranscriptSummary(latest)) },
+            supportingContent = {
+                Text(latestSummary(latest.problem, countWords(latest.text), latest.app))
+            },
             trailingContent = { CopyTranscriptButton(latest.text) },
             verticalAlignment = Alignment.CenterVertically,
             colors = rowColors(),
@@ -262,13 +310,10 @@ private fun LatestTranscriptCard(latest: LatestTranscript) {
     }
 }
 
-/** "12 words, Slack": the latest transcript's length and its app, as the desktop's Home puts it. */
-internal fun latestTranscriptSummary(latest: LatestTranscript): String {
-    val words = countWords(latest.text)
-    val count =
-        "${NumberFormat.getIntegerInstance().format(words)} ${if (words == 1) "word" else "words"}"
-    return if (latest.app == null) count else "$count, ${latest.app}"
-}
+/** "12 words, Slack", after the [problem] if there was one. */
+private fun latestSummary(problem: String?, words: Int, app: String?): String =
+    listOfNotNull(problem, listOfNotNull(count(words, "word", "words"), app).joinToString())
+        .joinToString(" ")
 
 /** Words, dictations and pace of the last 30 days. */
 @Composable
@@ -399,10 +444,10 @@ private fun ColumnScope.CardActions(action: String, onAction: () -> Unit, onDism
 @Composable
 private fun HomePreview(
     status: SetupStatus,
-    latest: LatestTranscript? = null,
+    latest: HistoryEntry? = null,
     settings: SpeecherSettings = SpeecherSettings(),
 ) = SpeecherTheme {
-    Home(status, settings, previewRecords, latest, {}, {}, today = previewToday)
+    Home(status, settings, previewRecords, latest, null, {}, {}, today = previewToday)
 }
 
 @PreviewLightDark @Composable internal fun HomeReadyPreview() = HomePreview(previewReady)
@@ -420,15 +465,11 @@ internal fun HomeSessionEndedPreview() =
 
 @PreviewLightDark
 @Composable
-internal fun HomeLatestTranscriptPreview() =
-    HomePreview(
-        previewReady,
-        LatestTranscript(
-            "Can we move the design review to Thursday afternoon? I'd like Priya to walk us " +
-                "through the new onboarding flow before we lock it",
-            "Slack",
-        ),
-    )
+internal fun HomeLatestTranscriptPreview() = HomePreview(previewReady, previewTranscripts.first())
+
+@PreviewLightDark
+@Composable
+internal fun HomeUnfinishedPreview() = HomePreview(previewReady, previewTranscripts[1])
 
 /** Home with [update] showing, or the What's New card for none. */
 @Composable
@@ -437,6 +478,7 @@ private fun HomeUpdatePreview(update: UpdateState?) = SpeecherTheme {
         previewReady,
         SpeecherSettings(),
         emptyList(),
+        null,
         null,
         {},
         {},
