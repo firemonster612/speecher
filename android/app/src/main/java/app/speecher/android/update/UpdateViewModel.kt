@@ -18,6 +18,7 @@ import app.speecher.android.sharedHttp
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -51,7 +52,9 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
     var whatsNewNotes by mutableStateOf<Result<List<AndroidRelease>>?>(null)
         private set
 
-    // What the open What's New page covers changes since.
+    private var notesLoad: Job? = null
+
+    // What the What's New page covers changes since.
     private var notesSince: String? = null
     // Counts checks begun and channel changes, so only the latest check reports what it found.
     private var checkCount = 0
@@ -135,8 +138,10 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Takes What's New's pending upgrade off Home and loads its notes for the page. */
     fun openWhatsNew() {
-        notesSince = whatsNewPending
+        // Opened again, it still covers the upgrade it did the first time.
+        whatsNewPending?.let { notesSince = it }
         dismissWhatsNew()
+        notesLoad?.cancel()
         loadWhatsNew()
     }
 
@@ -145,9 +150,11 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
         preferences.edit { remove(WHATS_NEW_SINCE) }
     }
 
+    /** Loads the notes, unless they are on their way already. */
     fun loadWhatsNew() {
+        if (notesLoad?.isActive == true) return
         whatsNewNotes = null
-        viewModelScope.launch {
+        notesLoad = viewModelScope.launch {
             whatsNewNotes =
                 withContext(Dispatchers.IO) {
                     runCatching {

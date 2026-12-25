@@ -1,20 +1,21 @@
 package app.speecher.android.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,11 +23,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import app.speecher.android.BuildConfig
+import app.speecher.android.R
 import app.speecher.android.settings.SpeecherSettings
 import app.speecher.android.update.ApkUpdate
 import app.speecher.android.update.IntervalUnit
@@ -106,58 +109,95 @@ internal fun retryCaption(state: UpdateState.InstallFailed) =
     if (state.manualInstall) "Open release page" else "Try again"
 
 /**
- * The Settings list's Updates section, as on the desktop: the channel, automatic checks and how
- * often, Check now with where things stand, the installed version, and What's New.
+ * The installed version with where its update stands, then the update settings, as on the desktop:
+ * the channel, and automatic checks with how often. [onCheckRow] does what the button says.
  */
 @Composable
-internal fun UpdatesSection(
+fun AboutPage(
     settings: SpeecherSettings,
     onChange: (SpeecherSettings) -> Unit,
     updateState: UpdateState,
     onCheckRow: () -> Unit,
     onOpenWhatsNew: () -> Unit,
+    onBack: () -> Unit,
 ) {
-    Section("Updates")
-    DropdownRow(
-        "Update channel",
-        UpdateChannel.entries.associateWith { it.label },
-        settings.updateChannel,
-        description = settings.updateChannel.description,
-    ) {
-        onChange(settings.copy(updateChannel = it))
+    SpeecherScreen("About and updates", onBack) {
+        VersionCard(updateState, settings.updateChannel, onCheckRow)
+        RowGroup {
+            SettingRow(
+                "What's New",
+                leading = { RowIcon(R.drawable.ic_info) },
+                onClick = onOpenWhatsNew,
+            )
+        }
+        RowGroup("Updates") {
+            DropdownRow(
+                "Update channel",
+                UpdateChannel.entries.associateWith { it.label },
+                settings.updateChannel,
+                description = settings.updateChannel.description,
+            ) {
+                onChange(settings.copy(updateChannel = it))
+            }
+            SwitchRow("Check for updates automatically", settings.autoCheckUpdates) {
+                onChange(settings.copy(autoCheckUpdates = it))
+            }
+            Reveal(settings.autoCheckUpdates) { UpdateCheckRow(settings, onChange) }
+        }
     }
-    ListItem(
-        trailingContent = {
-            Switch(settings.autoCheckUpdates, { onChange(settings.copy(autoCheckUpdates = it)) })
-        },
-        colors = rowColors(),
+}
+
+@Composable
+private fun VersionCard(state: UpdateState, channel: UpdateChannel, onAction: () -> Unit) {
+    val row = checkRow(state, channel)
+    Surface(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceBright,
     ) {
-        Text("Check for updates automatically")
+        Column(Modifier.padding(24.dp), Arrangement.spacedBy(16.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BrandTile(56.dp)
+                Column {
+                    Text("Speecher", style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        BuildConfig.VERSION_NAME,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            UpdateStatus(state, channel)
+            val button = Modifier.fillMaxWidth()
+            if (state.update == null) {
+                FilledTonalButton(onAction, button, enabled = row.enabled) { Text(row.caption) }
+            } else Button(onAction, button, enabled = row.enabled) { Text(row.caption) }
+        }
     }
-    if (settings.autoCheckUpdates) UpdateCheckRow(settings, onChange)
-    val row = checkRow(updateState, settings.updateChannel)
-    ListItem(
-        supportingContent = { Text(row.help) },
-        trailingContent = { TextButton(onCheckRow, enabled = row.enabled) { Text(row.caption) } },
-        colors = rowColors(),
-    ) {
-        Text("Check for updates")
-    }
-    ListItem(
-        trailingContent = {
-            Text(BuildConfig.VERSION_NAME, style = MaterialTheme.typography.bodyLarge)
-        },
-        colors = rowColors(),
-    ) {
-        Text("Current version")
-    }
-    ListItem(
-        supportingContent = { Text("Release notes for this version.") },
-        trailingContent = { Chevron() },
-        modifier = Modifier.clickable(onClick = onOpenWhatsNew),
-        colors = rowColors(),
-    ) {
-        Text("What's New")
+}
+
+/** Where the update stands, with the download's progress; a new state fades in over the last. */
+@Composable
+private fun UpdateStatus(state: UpdateState, channel: UpdateChannel) {
+    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    AnimatedContent(
+        state,
+        transitionSpec = { fadeIn(fade) togetherWith fadeOut(fade) },
+        // A download's percentage counts up in place.
+        contentKey = { it::class },
+    ) { shown ->
+        Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
+            val failed = shown is UpdateState.CheckFailed || shown is UpdateState.InstallFailed
+            Text(
+                checkRow(shown, channel).help,
+                color =
+                    if (failed) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (shown is UpdateState.Downloading) DownloadProgress(shown.percent)
+        }
     }
 }
 
@@ -225,17 +265,8 @@ private fun CustomIntervalDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                 )
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    IntervalUnit.entries.forEachIndexed { index, option ->
-                        SegmentedButton(
-                            selected = option == chosen,
-                            onClick = { chosen = option },
-                            shape =
-                                SegmentedButtonDefaults.itemShape(index, IntervalUnit.entries.size),
-                        ) {
-                            Text(option.name, maxLines = 1)
-                        }
-                    }
+                ConnectedChoice(IntervalUnit.entries.associateWith { it.name }, chosen) {
+                    chosen = it
                 }
             }
         },
@@ -248,31 +279,32 @@ internal fun CustomIntervalDialogPreview() = SpeecherTheme {
     CustomIntervalDialog(480, IntervalUnit.Hours, {}) { _, _ -> }
 }
 
+@Composable
+private fun AboutPreview(settings: SpeecherSettings, updateState: UpdateState) = SpeecherTheme {
+    AboutPage(settings, {}, updateState, {}, {}, {})
+}
+
 @PreviewLightDark
 @Composable
-internal fun UpdatesSectionPreview() = SpeecherTheme {
-    Surface {
-        Column(Modifier.statusBarsPadding()) {
-            UpdatesSection(
-                SpeecherSettings(updateChannel = UpdateChannel.Nightly),
-                {},
-                UpdateState.Downloading(
-                    previewUpdate.copy(version = "0.2.1-nightly.57+g1a2b3c4"),
-                    42,
-                ),
-                {},
-                {},
-            )
-            UpdatesSection(
-                SpeecherSettings(autoCheckUpdates = false),
-                {},
-                UpdateState.CheckFailed,
-                {},
-                {},
-            )
-        }
-    }
-}
+internal fun AboutPreview() = AboutPreview(SpeecherSettings(), UpdateState.UpToDate)
+
+@PreviewLightDark
+@Composable
+internal fun AboutAvailablePreview() =
+    AboutPreview(SpeecherSettings(), UpdateState.Available(previewUpdate))
+
+@PreviewLightDark
+@Composable
+internal fun AboutDownloadingPreview() =
+    AboutPreview(
+        SpeecherSettings(updateChannel = UpdateChannel.Nightly),
+        UpdateState.Downloading(previewUpdate.copy(version = "0.2.1-nightly.57+g1a2b3c4"), 42),
+    )
+
+@PreviewLightDark
+@Composable
+internal fun AboutCheckFailedPreview() =
+    AboutPreview(SpeecherSettings(autoCheckUpdates = false), UpdateState.CheckFailed)
 
 internal val previewUpdate =
     ApkUpdate("0.3.0", "https://example.com/speecher.apk", "https://example.com/release")

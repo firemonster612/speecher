@@ -1,15 +1,18 @@
 package app.speecher.android.ui
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import app.speecher.android.provider.CleanupProvider
 import app.speecher.android.provider.Provider
 import app.speecher.android.provider.SpeechProvider
@@ -25,48 +28,32 @@ class ProviderPickerTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
-    fun `a provider you aren't signed into is unchecked and offers sign-in`() {
+    fun `a provider you aren't signed into can't be chosen and offers sign-in`() {
         var signIn: Provider? = null
         compose.setContent {
-            Column {
-                SettingsPageContent(
-                    SettingsPage.Refinement,
-                    SpeecherSettings(refinementProvider = CleanupProvider.Claude),
-                    setOf(Provider.ChatGpt),
-                    {},
-                    { signIn = it },
-                    {},
-                    chipEnabled = true,
-                    onTurnOnChip = {},
-                )
-            }
+            CleanupPage(
+                SpeecherSettings(refinementProvider = CleanupProvider.Claude),
+                setOf(Provider.ChatGpt),
+                {},
+                { signIn = it },
+                {},
+            )
         }
         compose.onNodeWithText("ChatGPT").assertIsSelected()
-        compose.onNodeWithText("Claude").assertIsNotSelected().assertIsNotEnabled()
-        compose.onNodeWithText("Sign in to Claude to use it").performClick()
+        compose.onNodeWithText("Claude").assert(!isSelectable()).assertTextContains("Sign in")
+        compose.onNodeWithText("Claude").performScrollTo().performClick()
         assertEquals(Provider.Claude, signIn)
     }
 
     @Test
     fun `without an account, transcription offers only your own server`() {
         var settings by mutableStateOf(SpeecherSettings())
-        compose.setContent {
-            Column {
-                SettingsPageContent(
-                    SettingsPage.Transcription,
-                    settings,
-                    emptySet(),
-                    { settings = it },
-                    {},
-                    {},
-                    chipEnabled = true,
-                    onTurnOnChip = {},
-                )
-            }
-        }
-        compose.onNodeWithText("Not signed in").performClick()
-        compose.onNodeWithText("Custom Endpoint").performClick()
+        compose.setContent { SpeechPage(settings, emptySet(), { settings = it }, {}, {}) }
+        compose.onAllNodesWithText("Sign in").assertCountEquals(2)
+        compose.onNodeWithText("Server URL").assertDoesNotExist()
+        compose.onNodeWithText("Custom Endpoint").performScrollTo().performClick()
         assertEquals(SpeechProvider.Endpoint, settings.transcriptionProvider)
+        compose.onNodeWithText("Custom Endpoint").assertIsSelected()
         compose.onNodeWithText("Server URL").assertExists()
     }
 }

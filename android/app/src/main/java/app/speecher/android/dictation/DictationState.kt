@@ -88,8 +88,8 @@ sealed interface FailureReason {
     data object MicrophoneUnavailable : FailureReason
 
     /**
-     * [provider] can't listen for the saved spoken [language], a code. Recovery: open the
-     * Transcription settings to choose another.
+     * [provider] can't listen for the saved spoken [language], a code. Recovery: open the Speech to
+     * text page to choose another.
      */
     data class SpokenLanguage(val provider: SpeechProvider, val language: String) : FailureReason
 
@@ -99,10 +99,7 @@ sealed interface FailureReason {
      */
     data object Commit : FailureReason
 
-    /**
-     * A selection edit with the profile's cleanup set to None. Recovery: open the Profiles
-     * settings.
-     */
+    /** A selection edit with the profile's cleanup set to None. Recovery: open the Writing tab. */
     data object SelectionNeedsCleanup : FailureReason
 
     /**
@@ -113,8 +110,8 @@ sealed interface FailureReason {
 
     /**
      * The speech Custom Endpoint is on the local network, which Android keeps Speecher from
-     * reaching until the person allows it. Recovery: open the Transcription settings, whose
-     * connection test asks.
+     * reaching until the person allows it. Recovery: open the Speech to text page, whose connection
+     * test asks.
      */
     data object LocalNetworkDenied : FailureReason
 

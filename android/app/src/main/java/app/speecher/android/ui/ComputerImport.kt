@@ -1,18 +1,20 @@
 package app.speecher.android.ui
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,9 +30,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.speecher.android.R
 import app.speecher.android.settings.SpeecherSettings
 import app.speecher.android.transfer.Changes
 import app.speecher.android.transfer.ComputerSettings
@@ -41,6 +45,8 @@ import app.speecher.android.transfer.fetchSettings
 import app.speecher.android.transfer.importPreview
 import app.speecher.android.transfer.parseImportLink
 import app.speecher.android.transfer.withImported
+import app.speecher.protocol.Replacement
+import app.speecher.protocol.VocabularyWord
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -110,63 +116,30 @@ fun ComputerImport(
     onImport: (ComputerSettings) -> Unit,
     onDone: (ComputerSettings) -> Unit,
 ) {
-    when (state) {
-        is ImportState.Fetching ->
-            StatusScreen(onBack) {
-                CircularProgressIndicator()
-                Text(
-                    buildAnnotatedString {
-                        append("Getting your settings from ")
-                        bold(state.computer)
-                        append("…")
-                    },
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        is ImportState.Failed ->
-            StatusScreen(onBack) {
-                Text(
-                    state.failure.title,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-                if (state.failure.detail.isNotEmpty()) {
-                    Text(
-                        state.failure.detail,
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Button(onScanAgain) { Text("Scan again") }
-            }
-        is ImportState.Fetched -> {
-            val computer = state.settings
-            val preview = remember(phone, computer) { importPreview(phone, computer) }
-            if (preview.changesNothing) {
-                StatusScreen(
-                    onBack,
-                    bottomBar = { Buttons { Button({ onDone(computer) }) { Text("Done") } } },
-                ) {
-                    Text(
-                        "Everything from ${computer.computer} is already on this phone.",
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            } else {
-                SpeecherScreen(
-                    TITLE,
-                    onBack,
-                    bottomBar = {
-                        Buttons {
-                            TextButton(onBack) { Text("Cancel") }
-                            Button({ onImport(computer) }) { Text("Import") }
-                        }
-                    },
-                ) {
-                    ImportPreviewList(computer, phone, preview)
-                }
+    Crossfade(state, animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()) { shown ->
+        when (shown) {
+            is ImportState.Fetching -> Fetching(shown.computer, onBack)
+            is ImportState.Failed -> Failed(shown.failure, onBack, onScanAgain)
+            is ImportState.Fetched -> {
+                val computer = shown.settings
+                // Not again once imported, or the page would say so while it slides away.
+                val preview = remember(computer) { importPreview(phone, computer) }
+                if (preview.changesNothing) UpToDate(computer, onBack) { onDone(computer) }
+                else
+                    SpeecherScreen(
+                        TITLE,
+                        onBack,
+                        bottomBar = {
+                            BottomActions {
+                                OutlinedButton(onBack, Modifier.weight(1f)) { Text("Cancel") }
+                                Button({ onImport(computer) }, Modifier.weight(1f)) {
+                                    Text("Import")
+                                }
+                            }
+                        },
+                    ) {
+                        ImportPreviewList(computer, phone, preview)
+                    }
             }
         }
     }
@@ -174,12 +147,63 @@ fun ComputerImport(
 
 private const val TITLE = "Import from computer"
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Fetching(computer: String, onBack: () -> Unit) {
+    StatusScreen(onBack) {
+        LoadingIndicator(Modifier.size(64.dp))
+        Text(
+            buildAnnotatedString {
+                append("Getting your settings from ")
+                bold(computer)
+                append("…")
+            },
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun Failed(failure: ImportFailure, onBack: () -> Unit, onScanAgain: () -> Unit) {
+    StatusScreen(onBack) {
+        RowIcon(R.drawable.ic_error, IconTone.Error)
+        Text(
+            failure.title,
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.headlineSmall,
+        )
+        if (failure.detail.isNotEmpty()) {
+            Text(
+                failure.detail,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Button(onScanAgain) { Text("Scan again") }
+    }
+}
+
+@Composable
+private fun UpToDate(computer: ComputerSettings, onBack: () -> Unit, onDone: () -> Unit) {
+    StatusScreen(
+        onBack,
+        bottomBar = { BottomActions { Button(onDone, Modifier.weight(1f)) { Text("Done") } } },
+    ) {
+        RowIcon(R.drawable.ic_check)
+        Text(
+            "Everything from ${computer.computer} is already on this phone.",
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
 /** The page with [content] centred on it. */
 @Composable
 private fun StatusScreen(
     onBack: () -> Unit,
     bottomBar: @Composable () -> Unit = {},
-    content: @Composable () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     SpeecherScreen(
         TITLE,
@@ -191,16 +215,8 @@ private fun StatusScreen(
             Modifier.fillMaxWidth().padding(horizontal = 32.dp),
             Arrangement.spacedBy(16.dp),
             Alignment.CenterHorizontally,
-        ) {
-            content()
-        }
-    }
-}
-
-@Composable
-private fun Buttons(content: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(8.dp, Alignment.End)) {
-        content()
+            content,
+        )
     }
 }
 
@@ -210,19 +226,19 @@ private fun ImportPreviewList(
     phone: SpeecherSettings,
     preview: ImportPreview,
 ) {
-    Card(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
-        Text(
-            buildAnnotatedString {
-                append("From ")
-                bold(computer.computer)
-                append(
-                    ". Nothing on this phone is deleted. Where both have the same item, the " +
-                        "computer's version replaces the phone's.",
-                )
-            },
-            Modifier.padding(16.dp),
-        )
-    }
+    Text(
+        buildAnnotatedString {
+            append("From ")
+            bold(computer.computer)
+            append(
+                ". Nothing on this phone is deleted. Where both have the same item, the " +
+                    "computer's version replaces the phone's.",
+            )
+        },
+        Modifier.padding(horizontal = 28.dp, vertical = 8.dp),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     val vocabulary = preview.vocabulary
     Group(
         "Vocabulary",
@@ -270,46 +286,37 @@ private fun Group(
     updatedRow: Pair<String, String>,
 ) {
     if (changes.isEmpty) return
-    Section(title)
     val colors = MaterialTheme.colorScheme
-    if (changes.added.isNotEmpty()) {
-        ChangeRow(
-            addedRow.first,
-            addedRow.second,
-            "${changes.added.size} new",
-            colors.secondaryContainer,
-        )
-    }
-    if (changes.updated.isNotEmpty()) {
-        ChangeRow(
-            updatedRow.first,
-            updatedRow.second,
-            "${changes.updated.size} updated",
-            colors.tertiaryContainer,
-        )
+    RowGroup(title) {
+        if (changes.added.isNotEmpty()) {
+            ChangeRow(addedRow, "${changes.added.size} new", colors.secondaryContainer)
+        }
+        if (changes.updated.isNotEmpty()) {
+            ChangeRow(updatedRow, "${changes.updated.size} updated", colors.tertiaryContainer)
+        }
     }
 }
 
 /** A row of the preview, with a tag saying what the import does. */
 @Composable
-private fun ChangeRow(headline: String, supporting: String, tag: String, tagColor: Color) {
-    ListItem(
-        supportingContent = { Text(supporting, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        trailingContent = { Tag(tag, tagColor) },
-        colors = rowColors(),
-    ) {
-        Text(headline)
-    }
+private fun ChangeRow(row: Pair<String, String>, tag: String, tagColor: Color) {
+    SettingRow(
+        row.first,
+        supportingContent = {
+            Text(row.second, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        },
+        trailing = { Tag(tag, tagColor) },
+    )
 }
 
 private fun gets(n: Int) = if (n == 1) "1 gets" else "$n get"
 
 @Composable
 private fun Tag(text: String, color: Color) {
-    Surface(shape = MaterialTheme.shapes.small, color = color) {
+    Surface(shape = CircleShape, color = color) {
         Text(
             text,
-            Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             style = MaterialTheme.typography.labelMedium,
         )
     }
@@ -325,3 +332,36 @@ private const val SHOWN_NAMES = 4
 private fun AnnotatedString.Builder.bold(text: String) {
     withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(text) }
 }
+
+private val previewPhone = SpeecherSettings(vocabulary = listOf(VocabularyWord("Kubernetes")))
+
+private val previewComputer =
+    ComputerSettings(
+        "studio-pc",
+        listOf("Kubernetes", "Priya", "Grafana", "Postgres", "Tailscale", "ktfmt").map {
+            VocabularyWord(it, context = "work")
+        },
+        listOf(Replacement("my address", "12 Example Street")),
+        emptyMap(),
+        emptyList(),
+    )
+
+@Composable
+private fun ComputerImportPreview(state: ImportState) = SpeecherTheme {
+    ComputerImport(state, previewPhone, {}, {}, {}, {})
+}
+
+@PreviewLightDark
+@Composable
+internal fun ComputerImportFetchingPreview() =
+    ComputerImportPreview(ImportState.Fetching("studio-pc"))
+
+@PreviewLightDark
+@Composable
+internal fun ComputerImportFetchedPreview() =
+    ComputerImportPreview(ImportState.Fetched(previewComputer))
+
+@PreviewLightDark
+@Composable
+internal fun ComputerImportFailedPreview() =
+    ComputerImportPreview(ImportState.Failed(ImportFailure.Unreachable))

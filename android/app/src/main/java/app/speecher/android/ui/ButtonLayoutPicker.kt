@@ -1,18 +1,25 @@
 package app.speecher.android.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -22,6 +29,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import app.speecher.android.settings.ButtonLayout
@@ -35,38 +45,64 @@ internal val ButtonLayout.label: String
             ButtonLayout.RefinedOnly -> "Insert refined only"
         }
 
-/** One radio row per [ButtonLayout], each with a sketch of the panel's buttons. */
+/** A card per [ButtonLayout], each with a sketch of the panel's buttons. */
 @Composable
 fun ButtonLayoutPicker(selected: ButtonLayout, onSelect: (ButtonLayout) -> Unit) {
-    IllustratedPicker(ButtonLayout.entries, selected, onSelect, { it.label }) { layout, modifier ->
-        ButtonLayoutIllustration(layout, modifier)
+    IllustratedPicker(ButtonLayout.entries, selected, onSelect, { it.label }) {
+        ButtonLayoutIllustration(it)
     }
 }
 
-/** A radio row per option: the button, a sketch of the option, then its label. */
+/**
+ * The [options] side by side, each a card with its sketch over its name. The width is capped so the
+ * sketches stay small on a wide screen.
+ */
 @Composable
 internal fun <T> IllustratedPicker(
     options: List<T>,
     selected: T,
     onSelect: (T) -> Unit,
     label: (T) -> String,
-    illustration: @Composable (T, Modifier) -> Unit,
+    illustration: @Composable (T) -> Unit,
 ) {
-    Column(Modifier.selectableGroup()) {
+    val colors = MaterialTheme.colorScheme
+    val motion = MaterialTheme.motionScheme
+    Row(
+        Modifier.padding(horizontal = 16.dp)
+            .widthIn(max = 480.dp)
+            .height(IntrinsicSize.Min)
+            .selectableGroup(),
+        Arrangement.spacedBy(8.dp),
+    ) {
         options.forEach { option ->
-            Row(
-                Modifier.fillMaxWidth()
-                    .selectable(option == selected, role = Role.RadioButton) { onSelect(option) }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(option == selected, onClick = null)
-                illustration(option, Modifier.padding(start = 16.dp))
-                Text(
-                    label(option),
-                    Modifier.padding(start = 16.dp),
-                    style = MaterialTheme.typography.bodyLarge,
+            val chosen = option == selected
+            val borderColor by
+                animateColorAsState(
+                    if (chosen) colors.primary else colors.outlineVariant,
+                    motion.defaultEffectsSpec(),
                 )
+            val borderWidth by
+                animateDpAsState(if (chosen) 3.dp else 1.dp, motion.defaultSpatialSpec())
+            Surface(
+                selected = chosen,
+                onClick = { onSelect(option) },
+                Modifier.weight(1f).fillMaxHeight().semantics { role = Role.RadioButton },
+                shape = MaterialTheme.shapes.large,
+                color = colors.surfaceBright,
+                border = BorderStroke(borderWidth, borderColor),
+            ) {
+                Column(
+                    Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+                    Arrangement.spacedBy(8.dp),
+                    Alignment.CenterHorizontally,
+                ) {
+                    illustration(option)
+                    Text(
+                        label(option),
+                        style = MaterialTheme.typography.labelLarge,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
     }
@@ -78,9 +114,9 @@ internal fun <T> IllustratedPicker(
  * sparkle.
  */
 @Composable
-private fun ButtonLayoutIllustration(layout: ButtonLayout, modifier: Modifier = Modifier) {
+private fun ButtonLayoutIllustration(layout: ButtonLayout) {
     val colors = MaterialTheme.colorScheme
-    Canvas(modifier.size(112.dp, 64.dp)) {
+    Canvas(Modifier.fillMaxWidth().aspectRatio(7f / 4)) {
         val unit = size.height / 16
         drawRoundRect(colors.surfaceContainerHighest, cornerRadius = CornerRadius(unit * 2))
         val line = colors.onSurfaceVariant.copy(alpha = 0.4f)

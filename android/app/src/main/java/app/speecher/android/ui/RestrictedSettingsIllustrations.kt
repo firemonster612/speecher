@@ -1,10 +1,12 @@
 package app.speecher.android.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -34,7 +36,7 @@ import androidx.compose.ui.unit.dp
 internal fun BlockedRowIllustration(modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val text = rememberTextMeasurer()
-    Canvas(modifier.padding(vertical = 4.dp).size(ILLUSTRATION_WIDTH, 84.dp)) {
+    Canvas(modifier.illustrationSize()) {
         val unit = size.height / 21
         drawRoundRect(colors.surfaceContainerHighest, cornerRadius = CornerRadius(unit * 2))
         val placeholder = colors.onSurfaceVariant.copy(alpha = 0.4f)
@@ -77,7 +79,7 @@ internal fun BlockedRowIllustration(modifier: Modifier = Modifier) {
 internal fun AllowRestrictedIllustration(modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val text = rememberTextMeasurer()
-    Canvas(modifier.padding(vertical = 4.dp).size(ILLUSTRATION_WIDTH, 84.dp)) {
+    Canvas(modifier.illustrationSize()) {
         val unit = size.height / 21
         drawRoundRect(colors.surfaceContainerHighest, cornerRadius = CornerRadius(unit * 2))
         val placeholder = colors.onSurfaceVariant.copy(alpha = 0.4f)
@@ -130,7 +132,9 @@ internal fun AllowRestrictedIllustration(modifier: Modifier = Modifier) {
     }
 }
 
-private val ILLUSTRATION_WIDTH = 200.dp
+/** As wide as there is room for, up to a size where the sketches still read as sketches. */
+private fun Modifier.illustrationSize() =
+    widthIn(max = 280.dp).fillMaxWidth().aspectRatio(200f / 84f)
 
 /** A rounded placeholder line [fraction] of the illustration's width long. */
 private fun DrawScope.drawBar(color: Color, topLeft: Offset, fraction: Float) {
@@ -157,8 +161,8 @@ private fun DrawScope.drawTap(color: Color, center: Offset, unit: Float) {
 @PreviewLightDark
 @Composable
 internal fun RestrictedSettingsIllustrationsPreview() = SpeecherTheme {
-    Surface {
-        Column(Modifier.width(240.dp).padding(16.dp)) {
+    Surface(color = MaterialTheme.colorScheme.surfaceBright) {
+        Column(Modifier.padding(16.dp), Arrangement.spacedBy(16.dp)) {
             BlockedRowIllustration()
             AllowRestrictedIllustration()
         }

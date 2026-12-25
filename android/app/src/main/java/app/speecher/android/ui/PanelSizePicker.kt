@@ -1,7 +1,8 @@
 package app.speecher.android.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -10,7 +11,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.tooling.preview.PreviewLightDark
-import androidx.compose.ui.unit.dp
 import app.speecher.android.settings.PanelSize
 
 internal val PanelSize.label: String
@@ -21,11 +21,11 @@ internal val PanelSize.label: String
             PanelSize.Minimized -> "Minimized"
         }
 
-/** One radio row per [PanelSize], each with a sketch of how much of the screen the panel takes. */
+/** A card per [PanelSize], each with a sketch of how much of the screen the panel takes. */
 @Composable
 fun PanelSizePicker(selected: PanelSize, onSelect: (PanelSize) -> Unit) {
-    IllustratedPicker(PanelSize.entries, selected, onSelect, { it.label }) { size, modifier ->
-        PanelSizeIllustration(size, modifier)
+    IllustratedPicker(PanelSize.entries, selected, onSelect, { it.label }) {
+        PanelSizeIllustration(it)
     }
 }
 
@@ -34,9 +34,9 @@ fun PanelSizePicker(selected: PanelSize, onSelect: (PanelSize) -> Unit) {
  * [size]'s share of the height, with the waveform, transcript and Insert it has room for.
  */
 @Composable
-private fun PanelSizeIllustration(size: PanelSize, modifier: Modifier = Modifier) {
+private fun PanelSizeIllustration(size: PanelSize) {
     val colors = MaterialTheme.colorScheme
-    Canvas(modifier.size(36.dp, 64.dp)) {
+    Canvas(Modifier.fillMaxWidth(0.7f).aspectRatio(9f / 16)) {
         val unit = this.size.height / 32
         val width = this.size.width
         drawRoundRect(colors.surfaceContainerHighest, cornerRadius = CornerRadius(unit * 2))

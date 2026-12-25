@@ -26,7 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
-class ReplacementSettingsTest {
+class ReplacementsTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test
@@ -62,11 +62,12 @@ class ReplacementSettingsTest {
         var settings by mutableStateOf(SpeecherSettings())
         compose.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
-                ReplacementSettings(settings) { settings = it }
+                VocabularyHome(settings, { settings = it }, chipEnabled = true, onTurnOnChip = {})
             }
         }
 
-        compose.onNodeWithText("Import snippets JSON…").performClick()
+        compose.onNodeWithText("Replacements").performClick()
+        compose.onNodeWithText("Import JSON…").performClick()
         compose.waitUntil { settings.replacements.isNotEmpty() }
         assertEquals(listOf(Replacement("sig", "Best, Sam")), settings.replacements)
         assertEquals(setOf(false), readOnMain.toSet())

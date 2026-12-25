@@ -1,29 +1,27 @@
 package app.speecher.android.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Card
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
+import app.speecher.android.BuildConfig
+import app.speecher.android.R
 import app.speecher.android.provider.Provider
 import app.speecher.android.provider.SpeechProvider
 import app.speecher.android.provider.label
@@ -32,210 +30,191 @@ import app.speecher.android.provider.refinementModels
 import app.speecher.android.provider.resolveSignedIn
 import app.speecher.android.settings.SpeecherSettings
 import app.speecher.android.update.UpdateState
-import app.speecher.protocol.CleanupStrength
+import app.speecher.android.update.versionDisplay
 import app.speecher.protocol.SpeechEndpoint
-import app.speecher.protocol.VocabularyWord
-import app.speecher.protocol.WritingProfile
-import app.speecher.protocol.WritingProfileSettings
 
-/** The pages the Settings list opens, each under its own top bar with a back arrow. */
-enum class SettingsPage(val title: String) {
-    Transcription("Transcription"),
-    Refinement("Refinement"),
-    RefinementContext("What refinement can read"),
-    DictationPanel("Dictation panel"),
-    Vocabulary("Vocabulary"),
-    Replacements("Replacements & snippets"),
-    LearnedCorrections("Learned corrections"),
-    Profiles("Profiles"),
-    AppRules("Application rules"),
-    YourRules("Your rules"),
-    CustomPrompt("Custom prompt"),
-}
+// The Settings tab: what dictation runs on, how it behaves on the phone, then the app itself. Each
+// row shows its current value and opens the page that changes it. And the Accounts page.
 
-/**
- * The Settings list: accounts first, since nothing works without one, then a row per page with its
- * current value. The writing pages only matter with refinement on, so they show only then.
- */
 @Composable
-fun Settings(
+fun SettingsHome(
     settings: SpeecherSettings,
-    signedIn: Set<Provider>,
-    onOpen: (SettingsPage) -> Unit,
-    onSignIn: (Provider) -> Unit,
-    onSignOut: (Provider) -> Unit,
-    onChange: (SpeecherSettings) -> Unit,
-    modifier: Modifier = Modifier,
-    sessionEnded: Set<Provider> = emptySet(),
-    signingIn: Provider? = null,
-    signInError: String? = null,
-    onPasteCode: (String) -> Unit = {},
-    onRunSetup: () -> Unit = {},
-    onImportFromComputer: () -> Unit = {},
-    updateState: UpdateState = UpdateState.Idle,
-    onCheckForUpdates: () -> Unit = {},
-    onOpenWhatsNew: () -> Unit = {},
+    status: SetupStatus,
+    updateState: UpdateState,
+    onOpen: (Page) -> Unit,
+    onImportFromComputer: () -> Unit,
+    snackbarHost: @Composable () -> Unit = {},
 ) {
-    Column(modifier) {
-        if (signedIn.isEmpty() && !settings.transcribesWithServer) {
-            Card(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
-                Text(
-                    "Sign in to start dictating. Speecher uses your own ChatGPT or Claude account.",
-                    Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
-        }
-        Section("Accounts")
-        signInError?.let {
-            Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
-        }
-        providerOrder.forEach { provider ->
-            val isSignedIn = provider in signedIn
-            val ended = isSignedIn && provider in sessionEnded
-            ListItem(
-                supportingContent = {
-                    Text(
-                        when {
-                            ended -> "Session ended"
-                            isSignedIn -> "Signed in"
-                            else -> "Signed out"
-                        },
+    SpeecherScreen("Settings", onBack = null, snackbarHost = snackbarHost) {
+        RowGroup("Services") {
+            SettingRow(
+                "Accounts",
+                accountsSummary(status),
+                leading = {
+                    RowIcon(
+                        R.drawable.ic_account,
+                        if (status.needsSignIn) IconTone.Error else IconTone.Primary,
                     )
                 },
-                trailingContent = {
-                    Row {
-                        if (ended) TextButton({ onSignIn(provider) }) { Text("Sign in again") }
-                        if (isSignedIn) TextButton({ onSignOut(provider) }) { Text("Sign out") }
-                        else TextButton({ onSignIn(provider) }) { Text("Sign in") }
-                    }
-                },
-                colors = rowColors(),
             ) {
-                Text(provider.label)
+                onOpen(Page.Accounts())
+            }
+            SettingRow(
+                "Speech to text",
+                transcriptionSummary(settings, status.signedIn, status.sessionEnded),
+                leading = { RowIcon(R.drawable.ic_speech) },
+            ) {
+                onOpen(Page.Speech)
+            }
+            SettingRow(
+                "Cleanup model",
+                refinementSummary(settings, status.signedIn, status.sessionEnded),
+                leading = { RowIcon(R.drawable.ic_cleanup) },
+            ) {
+                onOpen(Page.Cleanup)
             }
         }
-        signingIn?.let { PasteCode(it, onPasteCode, Modifier.padding(horizontal = 16.dp)) }
-
-        Section("Dictation")
-        PageRow(
-            SettingsPage.Transcription,
-            transcriptionSummary(settings, signedIn, sessionEnded),
-            onOpen,
-        )
-        PageRow(
-            SettingsPage.Refinement,
-            refinementSummary(settings, signedIn, sessionEnded),
-            onOpen,
-        )
-        if (settings.refinementEnabled) {
-            PageRow(SettingsPage.RefinementContext, contextSummary(settings), onOpen)
+        RowGroup("Dictating") {
+            SettingRow(
+                "Dictation panel",
+                panelSummary(settings),
+                leading = { RowIcon(R.drawable.ic_keyboard, IconTone.Tertiary) },
+            ) {
+                onOpen(Page.Panel)
+            }
+            SettingRow(
+                "Dictation button",
+                when {
+                    !status.chipEnabled -> "Off"
+                    settings.chipDockOnMic -> "On the keyboard's mic key"
+                    settings.chipOffsetX == null -> "In its default place"
+                    else -> "In a place you chose"
+                },
+                leading = { RowIcon(R.drawable.ic_button, IconTone.Tertiary) },
+            ) {
+                onOpen(Page.Button)
+            }
+            SettingRow(
+                "Sound and microphone",
+                if (settings.pauseMedia) "Pauses media while you dictate"
+                else "Media plays while you dictate",
+                leading = { RowIcon(R.drawable.ic_audio, IconTone.Tertiary) },
+            ) {
+                onOpen(Page.Audio)
+            }
         }
-        PageRow(SettingsPage.DictationPanel, panelSummary(settings), onOpen)
-        PageRow(
-            SettingsPage.Vocabulary,
-            if (settings.vocabulary.isEmpty()) "No words"
-            else count(settings.vocabulary.size, "word", "words"),
-            onOpen,
-        )
-        PageRow(
-            SettingsPage.Replacements,
-            if (settings.replacements.isEmpty()) "No replacements or snippets"
-            else count(settings.replacements.size, "replacement", "replacements"),
-            onOpen,
-        )
-        PageRow(SettingsPage.LearnedCorrections, correctionsSummary(settings), onOpen)
-
-        if (settings.refinementEnabled) {
-            Section("Advanced")
-            PageRow(
-                SettingsPage.Profiles,
-                count(profileChoices(settings).size, "profile", "profiles"),
-                onOpen,
+        RowGroup("Speecher") {
+            SettingRow(
+                "Privacy and data",
+                if (settings.insightsEnabled) "Keeps insights on this phone" else "Insights off",
+                leading = { RowIcon(R.drawable.ic_privacy, IconTone.Secondary) },
+            ) {
+                onOpen(Page.Privacy)
+            }
+            SettingRow(
+                "Import from computer",
+                "Scan the code Speecher shows under General on your computer.",
+                leading = { RowIcon(R.drawable.ic_scan, IconTone.Secondary) },
+                onClick = onImportFromComputer,
             )
-            PageRow(
-                SettingsPage.AppRules,
-                if (settings.appRules.isEmpty()) "Built-in rules only"
-                else count(settings.appRules.size, "rule of your own", "rules of your own"),
-                onOpen,
-            )
-            PageRow(
-                SettingsPage.YourRules,
-                if (settings.refinementRules.isEmpty()) "No rules"
-                else count(settings.refinementRules.size, "rule", "rules"),
-                onOpen,
-            )
-            PageRow(
-                SettingsPage.CustomPrompt,
-                if (settings.customSystemPromptEnabled) "On" else "Off",
-                onOpen,
-            )
+            SettingRow(
+                "Setup assistant",
+                "Go through the first-run steps again.",
+                leading = { RowIcon(R.drawable.ic_checklist, IconTone.Secondary) },
+            ) {
+                onOpen(Page.Setup)
+            }
+            SettingRow(
+                "About and updates",
+                updateState.update?.let(::availableText)
+                    ?: "Speecher ${versionDisplay(BuildConfig.VERSION_NAME)}",
+                leading = { RowIcon(R.drawable.ic_info, IconTone.Secondary) },
+            ) {
+                onOpen(Page.About)
+            }
         }
-
-        Section("App")
-        ListItem(
-            supportingContent = { Text("Go through the first-run steps again.") },
-            trailingContent = { Chevron() },
-            modifier = Modifier.clickable(onClick = onRunSetup),
-            colors = rowColors(),
-        ) {
-            Text("Setup assistant")
-        }
-        ListItem(
-            supportingContent = {
-                Text("Scan the code Speecher shows under General on your computer.")
-            },
-            trailingContent = { Chevron() },
-            modifier = Modifier.clickable(onClick = onImportFromComputer),
-            colors = rowColors(),
-        ) {
-            Text("Import from computer")
-        }
-
-        UpdatesSection(settings, onChange, updateState, onCheckForUpdates, onOpenWhatsNew)
     }
 }
 
-/**
- * One page from the Settings list. Every change goes out whole through [onChange]; the caller
- * persists it.
- */
+/** Dictation has no account to run on, or one whose session ended. */
+private val SetupStatus.needsSignIn: Boolean
+    get() = sessionEnded.isNotEmpty() || (signedIn.isEmpty() && !ownServer)
+
+private fun accountsSummary(status: SetupStatus): String =
+    if (status.signedIn.isEmpty()) "Not signed in"
+    else
+        providerOrder
+            .filter { it in status.signedIn }
+            .joinToString(" and ") { it.accountLabel(status.sessionEnded) }
+
+/** ChatGPT and Claude: whether each is signed in, and the buttons that change it. */
 @Composable
-fun SettingsPageContent(
-    page: SettingsPage,
-    settings: SpeecherSettings,
-    signedIn: Set<Provider>,
-    onChange: (SpeecherSettings) -> Unit,
+fun AccountsPage(
+    status: SetupStatus,
     onSignIn: (Provider) -> Unit,
-    onSetChipPosition: () -> Unit,
-    chipEnabled: Boolean,
-    onTurnOnChip: () -> Unit,
+    onSignOut: (Provider) -> Unit,
+    onBack: () -> Unit,
+    signingIn: Provider? = null,
+    signInError: String? = null,
+    onPasteCode: (String) -> Unit = {},
 ) {
-    when (page) {
-        SettingsPage.Transcription -> TranscriptionSettings(settings, signedIn, onChange, onSignIn)
-        SettingsPage.Refinement -> RefinementSettings(settings, signedIn, onChange, onSignIn)
-        SettingsPage.RefinementContext -> RefinementContextSettings(settings, onChange)
-        SettingsPage.DictationPanel -> DictationPanelSettings(settings, onChange, onSetChipPosition)
-        SettingsPage.Vocabulary -> VocabularySettings(settings, onChange)
-        SettingsPage.Replacements -> ReplacementSettings(settings, onChange)
-        SettingsPage.LearnedCorrections ->
-            CorrectionSettings(settings, chipEnabled, onTurnOnChip, onChange)
-        SettingsPage.Profiles -> ProfileSettings(settings, onChange)
-        SettingsPage.AppRules -> AppRuleSettings(settings, onChange)
-        SettingsPage.YourRules -> YourRuleSettings(settings, onChange)
-        SettingsPage.CustomPrompt -> CustomPromptSettings(settings, onChange)
+    SpeecherScreen("Accounts", onBack) {
+        Note("Speecher transcribes with your own ChatGPT or Claude account. One is enough.")
+        signInError?.let {
+            Text(
+                it,
+                Modifier.padding(horizontal = 28.dp, vertical = 8.dp),
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        RowGroup {
+            providerOrder.forEach { provider ->
+                val signedIn = provider in status.signedIn
+                val ended = signedIn && provider in status.sessionEnded
+                val actions =
+                    @Composable {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (signedIn) TextButton({ onSignOut(provider) }) { Text("Sign out") }
+                            if (ended) Button({ onSignIn(provider) }) { Text("Sign in again") }
+                            if (!signedIn) Button({ onSignIn(provider) }) { Text("Sign in") }
+                        }
+                    }
+                SettingRow(
+                    provider.label,
+                    leading = {
+                        RowIcon(
+                            if (signedIn && !ended) R.drawable.ic_check else R.drawable.ic_account,
+                            if (ended) IconTone.Error
+                            else if (signedIn) IconTone.Primary else IconTone.Secondary,
+                        )
+                    },
+                    supportingContent = {
+                        Column {
+                            Text(
+                                when {
+                                    ended -> "Session ended"
+                                    signedIn -> "Signed in"
+                                    else -> "Signed out"
+                                },
+                            )
+                            // Two buttons leave no room beside them for the name.
+                            if (ended) actions()
+                        }
+                    },
+                    trailing = actions.takeIf { !ended },
+                )
+            }
+            Reveal(signingIn) { provider ->
+                SettingRow(
+                    "Waiting for ${provider.label}",
+                    supportingContent = { PasteCode(onPasteCode) },
+                )
+            }
+        }
     }
 }
 
 internal fun count(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"
-
-private fun correctionsSummary(settings: SpeecherSettings): String {
-    val corrections = settings.learnedCorrections
-    val learned =
-        if (corrections.isEmpty()) "No corrections"
-        else count(corrections.size, "correction", "corrections")
-    return if (settings.correctionLearningEnabled) learned else "$learned, learning off"
-}
 
 /** The provider dictation will use, as the pickers show it, or null with no account. */
 internal fun shownProvider(preferred: Provider, signedIn: Set<Provider>): Provider? =
@@ -266,193 +245,56 @@ private fun refinementSummary(
     return "${provider.accountLabel(sessionEnded)}, ${provider.refinementModels[model] ?: model}"
 }
 
-private fun contextSummary(settings: SpeecherSettings): String {
-    if (!settings.useTargetContext) return "Only the app's name"
-    return listOfNotNull(
-            "text around the cursor",
-            "screen text".takeIf { settings.includeScreenText },
-            "screenshot".takeIf { settings.includeScreenshot },
-        )
-        .joinToString(", ")
-        .replaceFirstChar(Char::uppercase)
-}
-
 private fun panelSummary(settings: SpeecherSettings): String =
     "${settings.panelSize.label} panel" +
         if (settings.refinementEnabled) ", ${settings.buttonLayout.label}" else ""
-
-/** A row that opens [page], showing its current value. */
-@Composable
-private fun PageRow(page: SettingsPage, summary: String, onOpen: (SettingsPage) -> Unit) {
-    ListItem(
-        supportingContent = { Text(summary) },
-        trailingContent = { Chevron() },
-        modifier = Modifier.clickable { onOpen(page) },
-        colors = rowColors(),
-    ) {
-        Text(page.title)
-    }
-}
-
-@Composable
-private fun RefinementContextSettings(
-    settings: SpeecherSettings,
-    onChange: (SpeecherSettings) -> Unit,
-) {
-    Text(
-        "Refinement always gets the app's name, to pick a writing profile.",
-        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    ListItem(
-        supportingContent = { Text("Sends the field's placeholder and the text near the cursor.") },
-        trailingContent = {
-            Switch(settings.useTargetContext, { onChange(settings.copy(useTargetContext = it)) })
-        },
-        colors = rowColors(),
-    ) {
-        Text("Text around the cursor")
-    }
-    if (!settings.useTargetContext) return
-    ListItem(
-        supportingContent = { Text("Sends the visible text of the app you're dictating into.") },
-        trailingContent = {
-            Switch(settings.includeScreenText, { onChange(settings.copy(includeScreenText = it)) })
-        },
-        colors = rowColors(),
-    ) {
-        Text("Screen text")
-    }
-    ListItem(
-        supportingContent = { Text("Sends a picture of that app. Needs a vision model.") },
-        trailingContent = {
-            Switch(settings.includeScreenshot, { onChange(settings.copy(includeScreenshot = it)) })
-        },
-        colors = rowColors(),
-    ) {
-        Text("Screenshot")
-    }
-}
-
-@Composable
-private fun DictationPanelSettings(
-    settings: SpeecherSettings,
-    onChange: (SpeecherSettings) -> Unit,
-    onSetChipPosition: () -> Unit,
-) {
-    // With refinement off the panel only offers Insert, so there is no layout to choose.
-    if (settings.refinementEnabled) {
-        Section("Insert buttons")
-        ButtonLayoutPicker(settings.buttonLayout) { onChange(settings.copy(buttonLayout = it)) }
-    }
-    Section("Panel size")
-    PanelSizePicker(settings.panelSize) { onChange(settings.copy(panelSize = it)) }
-
-    Section("Dictation button")
-    ListItem(
-        supportingContent = { Text("Dragging the button moves it until the keyboard closes.") },
-        trailingContent = {
-            Switch(settings.chipDockOnMic, { onChange(settings.copy(chipDockOnMic = it)) })
-        },
-        colors = rowColors(),
-    ) {
-        Text("Dock on the keyboard's mic key")
-    }
-    if (!settings.chipDockOnMic) {
-        ListItem(
-            supportingContent = { Text(if (settings.chipOffsetX == null) "Default" else "Saved") },
-            trailingContent = { Chevron() },
-            modifier = Modifier.clickable(onClick = onSetChipPosition),
-            colors = rowColors(),
-        ) {
-            Text("Button position")
-        }
-    }
-
-    Section("While dictating")
-    SwitchRow(
-        "Pause media while dictating",
-        settings.pauseMedia,
-        "Asks apps playing audio to pause until you insert or cancel.",
-    ) {
-        onChange(settings.copy(pauseMedia = it))
-    }
-    SwitchRow(
-        "Vibrate when dictation starts and stops",
-        settings.vibrationEnabled,
-        "Follows your phone's touch feedback setting.",
-    ) {
-        onChange(settings.copy(vibrationEnabled = it))
-    }
-    SwitchRow("Show live text while you speak", settings.transcriptionPreviewEnabled) {
-        onChange(settings.copy(transcriptionPreviewEnabled = it))
-    }
-    if (settings.refinementEnabled) {
-        SwitchRow("Show live text during refinement", settings.refinementPreviewEnabled) {
-            onChange(settings.copy(refinementPreviewEnabled = it))
-        }
-    }
-}
 
 /**
  * Shown the whole time a sign-in waits, so anyone back from a browser that didn't return them finds
  * the fallback without looking for it.
  */
 @Composable
-internal fun PasteCode(
-    provider: Provider,
-    onPasteCode: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun PasteCode(onPasteCode: (String) -> Unit, modifier: Modifier = Modifier) {
     var code by rememberSaveable { mutableStateOf("") }
-    Column(modifier) {
+    Column(modifier, Arrangement.spacedBy(8.dp)) {
         Text(
-            "Waiting for ${provider.label}. If the browser didn't bring you back, copy its " +
-                "address bar (it starts with http://localhost) and paste it here.",
+            "If the browser didn't bring you back, copy its address bar (it starts with " +
+                "http://localhost) and paste it here.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                code,
-                { code = it },
-                Modifier.weight(1f),
-                label = { Text("Pasted link or code") },
-                singleLine = true,
-            )
-            TextButton({ onPasteCode(code) }, enabled = code.isNotBlank()) { Text("Continue") }
+        OutlinedTextField(
+            code,
+            { code = it },
+            Modifier.fillMaxWidth(),
+            label = { Text("Pasted link or code") },
+            singleLine = true,
+        )
+        FilledTonalButton(
+            { onPasteCode(code) },
+            Modifier.align(Alignment.End),
+            enabled = code.isNotBlank(),
+        ) {
+            Text("Continue")
         }
     }
 }
 
 @Composable
-private fun SettingsPreview(settings: SpeecherSettings, signedIn: Set<Provider>) = SpeecherTheme {
-    Surface { Settings(settings, signedIn, {}, {}, {}, {}) }
+private fun SettingsPreview(settings: SpeecherSettings, status: SetupStatus) = SpeecherTheme {
+    SettingsHome(settings, status, UpdateState.Idle, {}, {})
 }
 
-@PreviewLightDark
-@Composable
-internal fun SettingsPreview() =
-    SettingsPreview(
-        SpeecherSettings(
-            vocabulary = listOf("Speecher", "Kirigami", "Priya Raman").map(::VocabularyWord),
-        ),
-        Provider.entries.toSet(),
-    )
-
-/** The list under its top bar and scrolling, as the app shows it, so its last rows can be seen. */
-@PreviewLightDark
-@Composable
-internal fun SettingsScreenPreview() = SpeecherTheme {
-    SpeecherScreen("Settings", onBack = {}) {
-        Settings(SpeecherSettings(), Provider.entries.toSet(), {}, {}, {}, {})
-    }
-}
+internal val previewReady = SetupStatus(Provider.entries.toSet(), true, true, true)
 
 @PreviewLightDark
 @Composable
-internal fun SettingsSignedOutPreview() = SettingsPreview(SpeecherSettings(), emptySet())
+internal fun SettingsPreview() = SettingsPreview(SpeecherSettings(), previewReady)
+
+@PreviewLightDark
+@Composable
+internal fun SettingsSignedOutPreview() =
+    SettingsPreview(SpeecherSettings(), SetupStatus(emptySet(), true, true, false))
 
 /** Transcribing with a server on the home network, no account. */
 internal val previewServerSettings =
@@ -463,52 +305,20 @@ internal val previewServerSettings =
 
 @PreviewLightDark
 @Composable
-internal fun SettingsServerPreview() = SettingsPreview(previewServerSettings, emptySet())
+internal fun SettingsServerPreview() =
+    SettingsPreview(
+        previewServerSettings,
+        SetupStatus(emptySet(), true, true, true, ownServer = true),
+    )
 
 @PreviewLightDark
 @Composable
-internal fun SettingsDictationPanelPreview() = SpeecherTheme {
-    var settings by remember { mutableStateOf(SpeecherSettings()) }
-    SpeecherScreen(SettingsPage.DictationPanel.title, onBack = {}) {
-        SettingsPageContent(
-            SettingsPage.DictationPanel,
-            settings,
-            Provider.entries.toSet(),
-            { settings = it },
-            {},
-            {},
-            chipEnabled = true,
-            onTurnOnChip = {},
-        )
-    }
-}
-
-@PreviewLightDark
-@Composable
-internal fun SettingsProfilesPreview() = SpeecherTheme {
-    var settings by remember {
-        mutableStateOf(
-            SpeecherSettings(
-                writingProfiles =
-                    SpeecherSettings().writingProfiles +
-                        (WritingProfile.Work to
-                            WritingProfileSettings(
-                                CleanupStrength.None,
-                                outputLanguage = "Spanish",
-                            )),
-            ),
-        )
-    }
-    SpeecherScreen(SettingsPage.Profiles.title, onBack = {}) {
-        SettingsPageContent(
-            SettingsPage.Profiles,
-            settings,
-            Provider.entries.toSet(),
-            { settings = it },
-            {},
-            {},
-            chipEnabled = true,
-            onTurnOnChip = {},
-        )
-    }
+internal fun AccountsPreview() = SpeecherTheme {
+    AccountsPage(
+        SetupStatus(setOf(Provider.Claude), true, true, true, setOf(Provider.Claude)),
+        {},
+        {},
+        {},
+        signingIn = Provider.Claude,
+    )
 }

@@ -1,10 +1,13 @@
 package app.speecher.android
 
 import android.content.Intent
+import android.os.Bundle
 import android.os.Parcel
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import app.speecher.android.dictation.Recovery
@@ -13,6 +16,7 @@ import app.speecher.android.ui.ComputerImportViewModel
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
@@ -30,13 +34,54 @@ class MainActivityTest {
     }
 }
 
+/** The import page over Setup, which a fresh install opens on. */
+@RunWith(RobolectricTestRunner::class)
+class MainActivityPagesTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private fun showImport(activity: MainActivity) =
+        ViewModelProvider(activity)[ComputerImportViewModel::class.java].importFrom("not a code")
+
+    @Test
+    fun `an import that died with the process doesn't leave its empty page`() {
+        val saved = Bundle()
+        Robolectric.buildActivity(MainActivity::class.java).use {
+            showImport(it.setup().get())
+            compose.onNodeWithText("That isn't a Speecher code").assertExists()
+            it.saveInstanceState(saved)
+        }
+        Robolectric.buildActivity(MainActivity::class.java).use {
+            it.setup(saved)
+            compose.onNodeWithText("Set up Speecher").assertExists()
+        }
+    }
+
+    @Test
+    fun `tapping Back twice closes only the page it is on`() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity(::showImport)
+            compose.waitForIdle()
+            compose.mainClock.autoAdvance = false
+            val back = compose.onNodeWithContentDescription("Back")
+            back.performClick()
+            compose.mainClock.advanceTimeByFrame()
+            back.performClick()
+            compose.mainClock.autoAdvance = true
+            compose.onNodeWithText("Set up Speecher").assertExists()
+        }
+    }
+}
+
 /** A panel failure's recovery, delivered the way the IME sends it. */
 @RunWith(RobolectricTestRunner::class)
 class MainActivityRecoveryTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    private fun open(recovery: Recovery): ActivityScenario<MainActivity> =
+        ActivityScenario.launch(sent(recovery))
+
     // Extras cross processes as a Parcel, so the recovery is read back from one.
-    private fun open(recovery: Recovery): ActivityScenario<MainActivity> {
+    private fun sent(recovery: Recovery): Intent {
         val sent =
             Intent(RuntimeEnvironment.getApplication(), MainActivity::class.java)
                 .putExtra(RECOVERY, recovery)
@@ -45,12 +90,20 @@ class MainActivityRecoveryTest {
         parcel.setDataPosition(0)
         val received = Intent.CREATOR.createFromParcel(parcel)
         parcel.recycle()
-        return ActivityScenario.launch(received)
+        return received
     }
 
     @Test
-    fun `a spoken language recovery opens the Transcription settings`() {
+    fun `a spoken language recovery opens the Speech to text page`() {
         open(Recovery.ChooseSpokenLanguage).use {
+            compose.onNodeWithText("The language you dictate in.").assertExists()
+        }
+    }
+
+    @Test
+    fun `a recreated activity shows the page it had open`() {
+        open(Recovery.ChooseSpokenLanguage).use {
+            it.recreate()
             compose.onNodeWithText("The language you dictate in.").assertExists()
         }
     }
@@ -61,6 +114,21 @@ class MainActivityRecoveryTest {
             compose
                 .onNodeWithText("A browser opens to ChatGPT's sign-in page", substring = true)
                 .assertExists()
+            // Under the sheet, for the paste fallback and any error.
+            compose.onNodeWithText("Accounts").assertExists()
+        }
+    }
+
+    @Test
+    fun `leaving a sign-in returns to its page, though Accounts was already open under it`() {
+        val signIn = sent(Recovery.SignIn(Provider.ChatGpt))
+        Robolectric.buildActivity(MainActivity::class.java, signIn).use {
+            it.setup()
+            compose.waitForIdle()
+            it.newIntent(sent(Recovery.ChooseSpokenLanguage))
+            it.newIntent(sent(Recovery.SignIn(Provider.Claude)))
+            compose.onNodeWithText("Cancel").performClick()
+            compose.onNodeWithText("The language you dictate in.").assertExists()
         }
     }
 }
