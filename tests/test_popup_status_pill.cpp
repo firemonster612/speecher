@@ -153,6 +153,13 @@ private slots:
         QSignalSpy paused(&popup.dictation, &QuickDictationState::pauseRequested);
         QTest::mouseClick(popup.view(), Qt::LeftButton, {}, button.center().toPoint());
         QCOMPARE(paused.count(), 1);
+
+        // A follow-up leaves the figure for the capsule, in the same window.
+        const int height = popup.view()->height();
+        showReview(popup.session(), true);
+        emit popup.session()->stateChanged(DictationState::Listening);
+        QTRY_VERIFY(seen(cancel) && popup.settled());
+        QCOMPARE(popup.view()->height(), height);
     }
 
     void offItComesOnlyWhenNeeded_data() { figures(); }

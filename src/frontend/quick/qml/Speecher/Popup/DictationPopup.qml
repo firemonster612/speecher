@@ -195,12 +195,14 @@ Item {
         return Qt.size(showText ? liveWidth : Math.min(liveWidth, recording ? 280 : 220), liveHeight)
     }
     // The live bar, and the words above it when they show.
-    readonly property real liveHeight: showText ? barHeight + words.y + words.implicitHeight - 4 : barHeight
+    readonly property real liveHeight: showText ? barHeight + wordsTop + words.implicitHeight - 4 : barHeight
     // The tallest it gets while words come in: every line of live text
     // shown, for a stage that holds it.
     readonly property real tallestLive: figured ? figure.middle - 16 + pillGap + pillMost
-                                                : barHeight + words.y + words.maxLines * words.lineHeight - 4
+                                                : barHeight + wordsTop + words.maxLines * words.lineHeight - 4
     readonly property int barHeight: 44
+    // Over the words in the capsule; a figure's pill lays them out its own way.
+    readonly property int wordsTop: 12
 
     // The orb sits in the pill's round left end, and words and sound start
     // after it.
@@ -229,7 +231,7 @@ Item {
     // while it lays out.
     readonly property size largest: Qt.size(widest, Math.max(reviewHeading.height + review.spacing + textMax
         + Math.max(review.spacing + reviewActions.height + review.y * 2,
-                   review.y + barHeight + words.y + words.maxLines * words.lineHeight - 4),
+                   review.y + barHeight + wordsTop + words.maxLines * words.lineHeight - 4),
         figured ? figure.middle + pillGap + pillMost + offerRoom : 0))
 
     // Where the capsule is drawn, in the popup's coordinates, frame by frame
@@ -419,7 +421,7 @@ Item {
                         // Under a figure, as wide as the pill is to be, so they
                         // don't wrap while it gets there.
                         x: liveLayer.hung ? (parent.width - width) / 2 : popup.contentX
-                        y: !liveLayer.hung ? 12 : popup.statusPill ? popup.barHeight : 9
+                        y: !liveLayer.hung ? popup.wordsTop : popup.statusPill ? popup.barHeight : 9
                         width: liveLayer.hung ? popup.wordsWidth - 28 : parent.width - popup.contentX - 18
                         ink: holder.hangs ? Theme.pillText : Theme.text
                         text: popup.liveText
