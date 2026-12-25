@@ -22,6 +22,9 @@ inline const QString listed =
     visible + QStringLiteral(" AND (entries.text IS NOT NULL OR entries.kind = 'recording' OR ") + waiting
     + QStringLiteral(")");
 
+// Takes what was deleted out of the write-ahead log too.
+inline const QString checkpoint = QStringLiteral("PRAGMA wal_checkpoint(TRUNCATE)");
+
 // Runs one statement on a named connection, logging why it failed.
 bool run(const QString &connection, const QString &statement);
 

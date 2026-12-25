@@ -60,12 +60,14 @@ file, `history.sqlite3`, written as Speecher runs by `app/HistoryKeeper`
 (dictations, files and Recordings, retention, Paste Again's text) and
 opened through Qt Sql's SQLite driver, with an FTS5
 trigram index for search and an `instr` scan where the SQLite lacks the
-trigram tokenizer (before 3.34). What Speecher Keeps (Nothing, Stats, Text,
+trigram tokenizer (before 3.34) or the index is being filled again, which
+misses a few rare capitals, as of the German sharp s. What Speecher Keeps (Nothing, Stats, Text,
 Text and audio) decides what each entry holds when it is written, lowered
 by the App's or App Type's History choice and always Stats for a password
 field (`historyKeep`). Text and audio are deleted after their days; the
 stats stay. `secure_delete` is on, the index deletes with FTS5's
-`secure-delete` (merging its segments where SQLite is older than 3.42),
+`secure-delete` (merging its segments where SQLite is older than 3.42), or,
+where many entries or long ones go at once, is emptied and indexes the rest again in steps,
 every permanent delete checkpoints the write-ahead log, and an Everything
 clear runs `VACUUM`, so deleted text is overwritten in the file. Upgrades
 import `insights.jsonl` once, marked imported in the same transaction as
