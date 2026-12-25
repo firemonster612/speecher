@@ -284,6 +284,16 @@ internal fun SettingRow(
     }
 }
 
+/** Fields and buttons as one row of a [RowGroup]. */
+@Composable
+internal fun FormRow(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceBright).padding(16.dp),
+        Arrangement.spacedBy(8.dp),
+        content = content,
+    )
+}
+
 /** A row the whole of which is a switch. */
 @Composable
 internal fun SwitchRow(
@@ -469,7 +479,7 @@ internal fun <T> DropdownRow(
         Text(title)
     }
     if (expanded && options.size > MENU_OPTIONS)
-        ChoiceSheet(title, options, selected, { expanded = false }, ::choose)
+        ChoiceSheet(title, options, selected, { expanded = false }, onSelect = ::choose)
 }
 
 @Composable
@@ -481,18 +491,25 @@ private fun SelectedCheck() {
     )
 }
 
-/** A long list of [options] in a sheet, narrowed by what is typed in its search field. */
+/**
+ * A long list of [options] in a sheet, narrowed by what is typed in its search field, which also
+ * finds an option by its [searchWords].
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun <T> ChoiceSheet(
+internal fun <T> ChoiceSheet(
     title: String,
     options: Map<T, String>,
-    selected: T,
+    selected: T?,
     onDismiss: () -> Unit,
+    searchWords: (T) -> String = { "" },
     onSelect: (T) -> Unit,
 ) {
     var search by rememberSaveable { mutableStateOf("") }
-    val shown = options.entries.filter { it.value.contains(search.trim(), ignoreCase = true) }
+    val shown =
+        options.entries.filter { (value, label) ->
+            "$label ${searchWords(value)}".contains(search.trim(), ignoreCase = true)
+        }
     ModalBottomSheet(onDismiss, sheetState = rememberFullSheetState()) {
         SheetTitle(title)
         SearchField(search, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { search = it }

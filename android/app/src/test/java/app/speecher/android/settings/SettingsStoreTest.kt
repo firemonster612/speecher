@@ -5,10 +5,12 @@ import app.speecher.android.provider.CleanupProvider
 import app.speecher.android.provider.OpenAiSpeed
 import app.speecher.android.provider.RefinementChoice
 import app.speecher.android.provider.SpeechProvider
+import app.speecher.android.provider.label
 import app.speecher.android.update.IntervalUnit
 import app.speecher.android.update.UpdateChannel
 import app.speecher.protocol.AppCategory
 import app.speecher.protocol.CleanupStrength
+import app.speecher.protocol.CloudSpeechChoice
 import app.speecher.protocol.RecognitionRule
 import app.speecher.protocol.RefinementRule
 import app.speecher.protocol.Replacement
@@ -39,6 +41,14 @@ class SettingsStoreTest {
                 refinementProvider = CleanupProvider.Claude,
                 transcribePassEnabled = false,
                 speechEndpoint = SpeechEndpoint("http://192.168.1.20:8080", "/v1/audio", "large"),
+                cloudSpeechChoices =
+                    mapOf(
+                        "azure-speech" to
+                            CloudSpeechChoice(
+                                "mine.cognitiveservices.azure.com",
+                                "MAI-Transcribe-2",
+                            ),
+                    ),
                 spokenLanguage = "de",
                 chatGptRefinement = RefinementChoice("gpt-6.1-sol", "low"),
                 claudeRefinement = RefinementChoice("claude-opus-5-5", "high"),
@@ -129,6 +139,25 @@ class SettingsStoreTest {
                 .keys
                 .filter { it.startsWith(standup.id) },
         )
+    }
+
+    @Test
+    fun `the speech service loads by the name it was saved under`() {
+        val context = RuntimeEnvironment.getApplication()
+        val preferences = context.getSharedPreferences("speecher-settings", Context.MODE_PRIVATE)
+        // The first three are what earlier releases stored.
+        val names = listOf("ChatGpt", "Claude", "Endpoint", "groq", "azure-openai")
+        val loaded = names.map {
+            preferences.edit().putString("transcription", it).commit()
+            SettingsStore(context).load().transcriptionProvider.label
+        }
+        assertEquals(
+            listOf("ChatGPT", "Claude", "Custom Endpoint", "Groq", "Azure OpenAI"),
+            loaded,
+        )
+        // One a later release added loads as the default.
+        preferences.edit().putString("transcription", "nosuch").commit()
+        assertEquals(SpeechProvider.ChatGpt, SettingsStore(context).load().transcriptionProvider)
     }
 
     @Test

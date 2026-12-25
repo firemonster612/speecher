@@ -25,6 +25,8 @@ enum class ProviderFailureKind {
     Server,
     /** 429, or a quota the server streamed. */
     RateLimited,
+    /** More audio than the service takes in one request, so sending it again can't help. */
+    TooLong,
     /** An empty, truncated or cut-short answer. */
     InvalidResult,
     Cancelled;

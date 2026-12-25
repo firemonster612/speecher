@@ -66,4 +66,6 @@ row needs no QML beyond that mark in `brands.js`.
   its company's mark in `brands.js`.
 - Every service is built from its documentation and tested against a fake
   server; none has been called for real.
-- The Android client does not have them yet.
+- The Android client has them too, from its own copy of the table
+  (`CloudSpeechServices.kt`), without GPT-6.3 Astra and with `https://`
+  addresses only. A change to a row here needs the same change there.

@@ -68,8 +68,9 @@ internal enum class SetupStep {
 
 /**
  * What the setup checklist needs to know. Each flag is one step; the first is done by an account or
- * by [ownServer], a speech server of the person's own. [sessionEnded] holds the signed-in providers
- * whose sign-in was rejected during a dictation; they still count as signed in here.
+ * by [ownServer], a speech server of the person's own or a cloud service they set up.
+ * [sessionEnded] holds the signed-in providers whose sign-in was rejected during a dictation; they
+ * still count as signed in here.
  */
 data class SetupStatus(
     val signedIn: Set<Provider>,
@@ -256,8 +257,8 @@ private fun AccountStep(
     }
     StepCard(
         SetupStep.Account,
-        if (serverOnly) "Use your own speech server" else "Sign in to one account",
-        if (serverOnly) "Speecher transcribes with your Custom Endpoint, no account needed."
+        if (serverOnly) "Transcribe without an account" else "Sign in to one account",
+        if (serverOnly) "Speecher transcribes with the speech service you set up."
         else "Speecher transcribes with your own ChatGPT or Claude account. One is enough.",
         status.finished,
         open,

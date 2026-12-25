@@ -396,6 +396,32 @@ class DictationEngineTest {
     }
 
     @Test
+    fun `a failed upload fails the dictation, whatever came before a pause`() {
+        for (kind in ProviderFailureKind.entries - ProviderFailureKind.Cancelled) {
+            // Each path ends with the upload failing and [words] kept, none of them inserted.
+            fun check(words: String, path: TestDictation.() -> Unit) {
+                val t = TestDictation()
+                t.engine.start(SpeechProvider.Endpoint)
+                t.engine.pause()
+                t.path()
+                t.speak(SpeechEvent.Failed(kind, "failed"))
+                val reason = FailureReason.Speech(SpeechProvider.Endpoint, kind)
+                assertEquals(DictationState.Failed(reason, "failed", words), t.engine.state)
+                assertEquals(emptyList<Inserted>(), t.inserted)
+            }
+            check("") {}
+            check("") { engine.insert() }
+            check("") { engine.resume() }
+            check("the first part") {
+                speak(SpeechEvent.Final("the first part"))
+                speak(SpeechEvent.Completed)
+                engine.resume()
+                engine.insert()
+            }
+        }
+    }
+
+    @Test
     fun `a commit reports the text, the listening time and the providers the dictation called`() {
         // Dictates "hello there" over 150 ms of audio, taps Insert refined with [cleanup] (plain
         // Insert when null) while the cleanup does [refine], and inserts again if that failed.

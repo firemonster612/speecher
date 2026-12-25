@@ -58,6 +58,9 @@ sealed interface Page {
 
     @Serializable data object Speech : Page
 
+    /** The cloud speech service with this [id]. */
+    @Serializable data class SpeechService(val id: String) : Page
+
     @Serializable data object Cleanup : Page
 
     @Serializable data object Panel : Page

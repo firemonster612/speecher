@@ -6,12 +6,16 @@ import app.speecher.android.provider.Provider
 import app.speecher.android.provider.RefinementChoice
 import app.speecher.android.provider.SpeechProvider
 import app.speecher.android.provider.cleanup
+import app.speecher.android.provider.cloudSpeechByLabel
+import app.speecher.android.provider.defaultProvider
 import app.speecher.android.provider.defaultRefinement
 import app.speecher.android.provider.providerOrder
 import app.speecher.android.provider.speech
 import app.speecher.android.update.IntervalUnit
 import app.speecher.android.update.UpdateChannel
 import app.speecher.protocol.CleanupStrength
+import app.speecher.protocol.CloudSpeechChoice
+import app.speecher.protocol.CloudSpeechService
 import app.speecher.protocol.ENGLISH_LANGUAGE
 import app.speecher.protocol.LearnedCorrection
 import app.speecher.protocol.RecognitionRule
@@ -22,6 +26,7 @@ import app.speecher.protocol.VocabularyWord
 import app.speecher.protocol.WritingProfile
 import app.speecher.protocol.WritingProfileSettings
 import app.speecher.protocol.cleanupLevel
+import app.speecher.protocol.cloudAddressProblem
 import app.speecher.protocol.defaultCleanupLevels
 import app.speecher.protocol.isBuiltInRule
 import app.speecher.protocol.withoutBuiltInRules
@@ -63,6 +68,11 @@ data class SpeecherSettings(
      * The server [SpeechProvider.Endpoint] sends recordings to. Its key is kept encrypted apart.
      */
     val speechEndpoint: SpeechEndpoint = SpeechEndpoint(),
+    /**
+     * The address and model chosen for each cloud speech service, by its id; read one with
+     * [cloudSpeech]. Their keys are kept encrypted apart.
+     */
+    val cloudSpeechChoices: Map<String, CloudSpeechChoice> = emptyMap(),
     /**
      * The language code the speech service listens for, or
      * [app.speecher.protocol.AUTOMATIC_LANGUAGE] to have it detect the language.
@@ -147,10 +157,47 @@ data class SpeecherSettings(
      */
     val learnedCorrections: List<LearnedCorrection> = emptyList(),
 ) {
-    /** Whether dictation transcribes with a server of the person's own, which needs no account. */
-    val transcribesWithServer: Boolean
-        get() =
-            transcriptionProvider == SpeechProvider.Endpoint && speechEndpoint.server.isNotEmpty()
+    /**
+     * Whether dictation transcribes with a server of the person's own or a cloud service that is
+     * set up, given the services with a saved key as [keyed]. Neither needs an account.
+     */
+    fun transcribesWithoutAccount(keyed: Set<CloudSpeechService>): Boolean =
+        when (val provider = transcriptionProvider) {
+            SpeechProvider.ChatGpt,
+            SpeechProvider.Claude -> false
+            SpeechProvider.Endpoint -> speechEndpoint.server.isNotEmpty()
+            is SpeechProvider.Cloud -> cloudSpeechReady(provider.service, keyed)
+        }
+
+    /** Whether [service] has what a dictation needs, given the services with a saved key. */
+    fun cloudSpeechReady(service: CloudSpeechService, keyed: Set<CloudSpeechService>): Boolean =
+        service in keyed && cloudAddressProblem(service, cloudSpeech(service)) == null
+
+    fun cloudSpeech(service: CloudSpeechService): CloudSpeechChoice =
+        cloudSpeechChoices[service.id] ?: CloudSpeechChoice()
+
+    fun withCloudSpeech(service: CloudSpeechService, choice: CloudSpeechChoice): SpeecherSettings =
+        copy(cloudSpeechChoices = cloudSpeechChoices + (service.id to choice))
+
+    /**
+     * Without what was chosen for [service]. Dictation that used it uses an account in [signedIn],
+     * or with none, what else is set up, given the services with a saved key as [keyed].
+     */
+    fun withoutCloudSpeech(
+        service: CloudSpeechService,
+        signedIn: Set<Provider>,
+        keyed: Set<CloudSpeechService>,
+    ): SpeecherSettings {
+        val kept = copy(cloudSpeechChoices = cloudSpeechChoices - service.id)
+        if (transcriptionProvider != SpeechProvider.Cloud(service)) return kept
+        val account = kept.copy(transcriptionProvider = defaultProvider(signedIn).speech)
+        if (signedIn.isNotEmpty()) return account
+        val others =
+            (cloudSpeechByLabel - service).map(SpeechProvider::Cloud) + SpeechProvider.Endpoint
+        return others
+            .map { kept.copy(transcriptionProvider = it) }
+            .firstOrNull { it.transcribesWithoutAccount(keyed) } ?: account
+    }
 
     /**
      * The layout the panel shows. With refinement off there is nothing to refine, so only Insert.

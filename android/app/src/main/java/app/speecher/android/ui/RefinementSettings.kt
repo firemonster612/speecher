@@ -144,13 +144,13 @@ private fun ColumnScope.ModelRows(
 }
 
 /**
- * The refinement model as free text whose menu suggests [models], as the desktop's editable combo
- * does: a suggested model shows by name and saves as its id, any other id as typed. A cleared field
- * saves [default], since every request needs a model, and shows it once the field is left.
+ * A model as free text whose menu suggests [models], as the desktop's editable combo does: a
+ * suggested model shows by name and saves as its id, any other id as typed. A cleared field saves
+ * [default], since every request needs a model, and shows it once the field is left.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ModelField(
+internal fun ModelField(
     models: Map<String, String>,
     model: String,
     default: String,

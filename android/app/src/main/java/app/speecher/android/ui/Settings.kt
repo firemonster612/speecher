@@ -229,7 +229,8 @@ private fun transcriptionSummary(
     signedIn: Set<Provider>,
     sessionEnded: Set<Provider>,
 ): String {
-    val account = settings.transcriptionProvider.account ?: return SpeechProvider.Endpoint.label
+    val provider = settings.transcriptionProvider
+    val account = provider.account ?: return provider.label
     return shownProvider(account, signedIn)?.accountLabel(sessionEnded) ?: "Not signed in"
 }
 

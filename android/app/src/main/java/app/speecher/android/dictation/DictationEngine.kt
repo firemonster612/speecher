@@ -541,7 +541,8 @@ class DictationEngine(
             is SpeechEvent.Failed -> {
                 val detail = event.detail.ifEmpty { "Speech connection failed" }
                 when {
-                    opening == heldAudioStream ->
+                    // A failed upload loses every word it carried, so going on would hide that.
+                    opening == heldAudioStream || sourceProvider.transcribesAfterStop ->
                         fail(current, FailureReason.Speech(sourceProvider, event.kind), detail)
                     // A paused stream that fails to finish, closed during a long pause, has still
                     // ended.

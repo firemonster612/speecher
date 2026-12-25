@@ -15,6 +15,10 @@ val SpeechProvider.spokenLanguages: List<String>
             SpeechProvider.ChatGpt -> codexDictationLanguages
             SpeechProvider.Claude -> claudeVoiceLanguages
             SpeechProvider.Endpoint -> endpointSpeechLanguages
+            is SpeechProvider.Cloud ->
+                if (service.languages.isEmpty()) endpointSpeechLanguages
+                else if (service.detectsLanguage) listOf(AUTOMATIC_LANGUAGE) + service.languages
+                else service.languages
         }
 
 /** The language's English name, such as "German", or "Automatic". */
@@ -46,5 +50,8 @@ fun spokenLanguageMismatch(
 /** What went wrong and what to do, as Settings and the panel show it. */
 val FailureReason.SpokenLanguage.advice: String
     get() =
-        "${provider.label} can't listen for ${spokenLanguageName(language)}. " +
-            "Choose another spoken language."
+        if (language == AUTOMATIC_LANGUAGE)
+            "${provider.label} can't detect the language. Choose the language you speak."
+        else
+            "${provider.label} can't listen for ${spokenLanguageName(language)}. " +
+                "Choose another spoken language."

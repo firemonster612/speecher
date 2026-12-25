@@ -6,11 +6,13 @@ import android.security.keystore.KeyProperties
 import androidx.core.content.edit
 import app.speecher.android.provider.Provider
 import app.speecher.android.provider.oauth
+import app.speecher.protocol.CloudSpeechService
 import app.speecher.protocol.OAuthHttpException
 import app.speecher.protocol.OAuthProvider
 import app.speecher.protocol.OAuthTokens
 import app.speecher.protocol.ProviderFailure
 import app.speecher.protocol.ProviderFailureKind
+import app.speecher.protocol.cloudSpeechServices
 import app.speecher.protocol.failureKindForHttpStatus
 import app.speecher.protocol.refreshTokens
 import java.security.KeyStore
@@ -22,9 +24,11 @@ import javax.crypto.spec.GCMParameterSpec
 import okhttp3.OkHttpClient
 import org.json.JSONObject
 
-/** A key the person typed for a server or an API, by the slot it is saved under. */
-enum class ApiKey {
-    SpeechEndpoint,
+/** A key the person typed for a server or an API, by the [name] it is saved under. */
+sealed class ApiKey(val name: String) {
+    data object SpeechEndpoint : ApiKey("SpeechEndpoint")
+
+    data class CloudSpeech(val service: CloudSpeechService) : ApiKey(service.id)
 }
 
 /**
@@ -84,12 +88,21 @@ class TokenStore(context: Context, secretKey: Lazy<SecretKey> = lazy(::keystoreK
             runCatching { decrypt(it) }.getOrNull()
         } ?: ""
 
+    /** The cloud services with a saved key, read without decrypting as [signedIn] is. */
+    fun keyedCloudSpeech(): Set<CloudSpeechService> =
+        cloudSpeechServices.filterTo(mutableSetOf()) {
+            preferences.contains(ApiKey.CloudSpeech(it).preference)
+        }
+
     /**
-     * Saves [key] in [slot] encrypted, or clears the slot when it is empty. Throws when it can't.
+     * Saves [key], trimmed, in [slot] encrypted, or clears the slot when it is blank. Throws when
+     * it can't.
      */
     fun saveApiKey(slot: ApiKey, key: String) {
+        val trimmed = key.trim()
         preferences.edit(commit = true) {
-            if (key.isEmpty()) remove(slot.preference) else putString(slot.preference, encrypt(key))
+            if (trimmed.isEmpty()) remove(slot.preference)
+            else putString(slot.preference, encrypt(trimmed))
         }
     }
 
