@@ -197,7 +197,14 @@ class SpeechStreamsTest {
         val t =
             dictation(provider = SpeechProvider.ChatGpt) { events ->
                 val chatGpt = ChatGpt(lastsTenths = 2_950)
-                CodexDictationClient(chatGpt, "token", "en", events).also { chatGpt.goLive() }
+                CodexDictationClient(
+                        chatGpt,
+                        "token",
+                        "en",
+                        events,
+                        clock = { spoken * 100_000_000L },
+                    )
+                    .also { chatGpt.goLive() }
             }
         t.say(2_949)
         // Fifteen seconds since the last utterance ended, sent on while the person talks.

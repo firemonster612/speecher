@@ -32,6 +32,8 @@ class CodexDictationClient(
     closeTimeoutMillis: Long = 8_000,
     /** How long an utterance may go without a word while a later one's final waits for it. */
     private val unansweredMillis: Long = 5_000,
+    /** The time in nanoseconds, from any start. */
+    clock: () -> Long = System::nanoTime,
 ) : WebSocketTransport.Listener, SpeechClient {
     private val stream =
         StreamLifecycle(
@@ -77,6 +79,7 @@ class CodexDictationClient(
     /** The [asked] that a final from after it came out before, so the finals say more than it. */
     private var passed: Asked? = null
     private var sentBytes = 0L
+    private val pace = HearingPace(clock)
     /**
      * Set while finals are held, as ChatGPT may begin an utterance at a short sound and never
      * answer it. Each wait has its own, so one that was replaced as it ran out does nothing.
@@ -279,13 +282,15 @@ class CodexDictationClient(
                 .toString(),
         )
         sentBytes += pcm.size
+        pace.sent(pcm.size)
         if (cuts.endsAfter(pcm)) endUtterance()
     }
 
     private fun endUtterance() {
         // First, as the answer can overtake it. With no utterance begun, its final can't be told
-        // from the next one's.
-        owed.takeIf { it.isNotEmpty() }?.let { asked = Asked(sentBytes, it) }
+        // from the next one's, and while ChatGPT is behind, word of the last one is still to come.
+        val owed = owed
+        if (owed.isNotEmpty() && pace.keepsUp) asked = Asked(sentBytes, owed)
         transport.sendText(FLUSH)
     }
 

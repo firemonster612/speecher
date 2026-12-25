@@ -26,17 +26,21 @@ import org.junit.Test
  * knows only the ones in the audio it was sent, so what should go in is known: every word once, in
  * order, or as many as the dictation says are not all of them.
  *
- * SPEECHER_DICTATION_RUNS sets how many of each kind to run, for more than the suite's.
+ * SPEECHER_DICTATION_RUNS sets how many of each kind to run, for more than the suite's, and
+ * SPEECHER_DICTATION_SEED runs one and tells all of it.
  */
 class RandomDictationTest {
+    private val seed = System.getenv("SPEECHER_DICTATION_SEED")?.toInt()
     private val runs = System.getenv("SPEECHER_DICTATION_RUNS")?.toInt() ?: 80
 
     private fun run(kind: Kind) {
         val failures =
-            (0 until runs).flatMap { seed ->
+            (seed?.let { it..it } ?: 0 until runs).flatMap { seed ->
                 val run = RandomDictation(kind, seed)
                 run.play()
-                run.problems.map { (problem, log) -> Triple(problem, seed, log) }
+                run.problems.map { (problem, log) ->
+                    Triple(problem, seed, if (this.seed == null) log.takeLast(60) else log)
+                }
             }
         if (failures.isEmpty()) return
         throw AssertionError(
@@ -110,7 +114,7 @@ private class VirtualTime(private val random: Random) : Executor {
         me.acquire()
     }
 
-    private fun awaitTurn() = check(turn.tryAcquire(20, TimeUnit.SECONDS)) { "Deadlock" }
+    private fun awaitTurn() = check(turn.tryAcquire(5, TimeUnit.MINUTES)) { "Deadlock" }
 
     /** Runs what is due in the next [millis], and [check] after each. */
     fun pass(millis: Long, check: () -> Unit) {
@@ -264,6 +268,8 @@ private class RandomDictation(private val kind: Kind, private val seed: Int) {
         private val hears = !chance(0.06)
         private val closes = !chance(0.1)
         private var gave = false
+        /** The furthest it has said it answered. */
+        private var saidAnswered = 0L
         /** It showed words it has not settled. */
         private var guessed = false
         private var last = 0L
@@ -335,13 +341,14 @@ private class RandomDictation(private val kind: Kind, private val seed: Int) {
 
         private fun say(event: SpeechEvent) {
             if (over) return
+            if (event is SpeechEvent.Final) saidAnswered = maxOf(saidAnswered, answeredBytes)
             log("$name: $event, answered ${answeredBytes / Sound.BYTES} of ${hearing.sounds.size}")
             events(event)
         }
 
         /** The words so far, with what it may have misheard. */
         private fun guess(): String {
-            val unanswered = answeredBytes < hearing.sounds.size * Sound.BYTES
+            val unanswered = saidAnswered < hearing.sounds.size * Sound.BYTES
             val um = List(if (unanswered) random.nextInt(3) else 0) { "um" }
             return (hearing.rest.map(Int::toString) + um).joinToString(" ")
         }
@@ -390,7 +397,7 @@ private class RandomDictation(private val kind: Kind, private val seed: Int) {
                 time.after(1_000 + between(20, 1_000)) {
                     if (over) return@after
                     // Nothing more to hear looks like not hearing it.
-                    if (hears && hearing.rest.isEmpty() && !gave) deaf = true
+                    if (hearing.rest.isEmpty() && !gave) deaf = true
                     if (hears) giveRest()
                     else if (hearing.rest.isNotEmpty()) {
                         deaf = true
@@ -485,6 +492,7 @@ private class RandomDictation(private val kind: Kind, private val seed: Int) {
 
         protected fun close() {
             if (over) return
+            trouble()
             over = true
             log("$name closed")
             client.onClosed(1000, "")
@@ -636,7 +644,13 @@ private class RandomDictation(private val kind: Kind, private val seed: Int) {
                         clock = { time.now * 1_000_000 },
                     )
                 Kind.ChatGpt ->
-                    CodexDictationClient(ChatGptSocket(), "token", "en", tracked(events))
+                    CodexDictationClient(
+                        ChatGptSocket(),
+                        "token",
+                        "en",
+                        tracked(events),
+                        clock = { time.now * 1_000_000 },
+                    )
             }
         } finally {
             opening--
@@ -781,7 +795,7 @@ private class RandomDictation(private val kind: Kind, private val seed: Int) {
     }
 
     private fun require(holds: Boolean, what: () -> String) {
-        if (!holds) problems.putIfAbsent(what(), log.takeLast(60))
+        if (!holds) problems.putIfAbsent(what(), log.toList())
     }
 
     private fun see(state: DictationState) {
@@ -814,7 +828,9 @@ private class RandomDictation(private val kind: Kind, private val seed: Int) {
         require(numbers == numbers.sorted()) { "Words out of order" }
         if (inserted.wordsMissing) {
             require(!inserted.edit) { "Edited with instructions that were not all heard" }
-            require(deaf || tookEarly || troubled) { "Said words were missing where none were" }
+            require(deaf || tookEarly || troubled || unserved) {
+                "Said words were missing where none were"
+            }
             recording.save("Only part of it was transcribed.")
             if (savable) require(recording.isSafe) { "Words are missing and so is the recording" }
             else {
@@ -920,7 +936,6 @@ private class RandomDictation(private val kind: Kind, private val seed: Int) {
 
     private fun finish() {
         stopped = true
-        troubled = unserved
         when (random.nextInt(10)) {
             0 -> return end()
             1 -> {

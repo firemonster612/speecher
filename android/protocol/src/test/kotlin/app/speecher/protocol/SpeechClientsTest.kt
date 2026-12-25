@@ -90,6 +90,7 @@ class SpeechClientsTest {
     private class Codex(unansweredMillis: Long = 5_000, onEvent: (SpeechEvent) -> Unit = {}) {
         val transport = FakeTransport()
         val events = LinkedBlockingQueue<SpeechEvent>()
+        var now = 0L
         val client =
             CodexDictationClient(
                 transport,
@@ -100,6 +101,7 @@ class SpeechClientsTest {
                     onEvent(it)
                 },
                 unansweredMillis = unansweredMillis,
+                clock = { now },
             )
 
         init {
@@ -304,10 +306,13 @@ class SpeechClientsTest {
     }
 
     /** Has Codex hear 25 s that end in a pause, where the client ends the utterance. */
-    private fun Codex.hearUtterance(id: String) {
+    private fun Codex.hearUtterance(id: String, millisPerChunk: Long = 100) {
         receive("speech.started", id)
-        repeat(247) { client.sendAudio(ByteArray(3_200) { i -> if (i % 2 == 0) 0 else 32 }) }
-        repeat(3) { client.sendAudio(ByteArray(3_200)) }
+        repeat(250) { chunk ->
+            val sample: Byte = if (chunk < 247) 32 else 0
+            client.sendAudio(ByteArray(3_200) { if (it % 2 == 0) 0 else sample })
+            now += millisPerChunk * 1_000_000
+        }
     }
 
     @Test
@@ -332,6 +337,26 @@ class SpeechClientsTest {
             listOf("one" to 800_000L, "three" to 0L, "two" to 2_403_200L),
             answered,
         )
+        codex.client.cancel()
+    }
+
+    @Test
+    fun `Codex can't tell what is answered of audio sent faster than it is spoken`() {
+        val answered = mutableListOf<Pair<String, Long>>()
+        lateinit var codex: Codex
+        codex = Codex {
+            if (it is SpeechEvent.Final) answered += it.text to codex.client.answeredBytes
+        }
+        // Older audio, for a stream that takes over. Word of its last utterance comes after the
+        // cut.
+        codex.hearUtterance("1", millisPerChunk = 12)
+        codex.receive("speech.started", "2")
+        codex.receive("transcript.final", "1", "one")
+        // It has caught up by the next cut.
+        codex.hearUtterance("3")
+        codex.receive("transcript.final", "2", "two")
+        codex.receive("transcript.final", "3", "three")
+        assertEquals(listOf("one" to 0L, "two" to 0L, "three" to 1_600_000L), answered)
         codex.client.cancel()
     }
 
