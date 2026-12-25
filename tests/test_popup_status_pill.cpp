@@ -80,6 +80,14 @@ struct Popup {
     PopupWindowBase *view() { return qobject_cast<PopupWindowBase *>(openWindow("PopupWindow")); }
     QQuickItem *root() { return view()->contentItem(); }
     QQuickItem *capsule() { return findItem(root(), QStringLiteral("capsule")); }
+    // The capsule has grown or shrunk to its size for now, however slowly the
+    // machine draws.
+    bool settled()
+    {
+        // The capsule's slot is the popup's.
+        const QSizeF target = capsule()->parentItem()->parentItem()->property("target").toSizeF();
+        return capsule()->size() == target;
+    }
     QQuickItem *words()
     {
         return findWhere(root(), [](QQuickItem *item) { return QByteArray(item->metaObject()->className()).startsWith("LiveWords"); });
@@ -134,7 +142,7 @@ private slots:
         QQuickItem *pause = popup.button(QStringLiteral("Pause"));
         QQuickItem *cancel = popup.button(QStringLiteral("Cancel"));
         QVERIFY(pause && cancel);
-        QTRY_VERIFY(seen(pause) && seen(cancel));
+        QTRY_VERIFY(seen(pause) && seen(cancel) && popup.settled());
         QCOMPARE(seen(popup.words()), words);
         const QRectF capsule = popup.drawn(popup.capsule());
         QVERIFY(capsule.contains(popup.drawn(cancel)));
@@ -154,8 +162,7 @@ private slots:
         // More words make the pill grow around the buttons.
         if (words) {
             emit popup.session()->previewDisplayChanged(QStringLiteral("Quick update on the launch, the onboarding flow is ready for review now"));
-            letSettle();
-            QTRY_VERIFY(popup.drawn(popup.capsule()).height() > capsule.height());
+            QTRY_VERIFY(popup.drawn(popup.capsule()).height() > capsule.height() && popup.settled());
             QCOMPARE(popup.drawn(pause), button);
         }
 
