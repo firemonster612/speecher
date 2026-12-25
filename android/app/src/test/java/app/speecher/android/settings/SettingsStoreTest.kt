@@ -70,6 +70,7 @@ class SettingsStoreTest {
                 includeScreenText = true,
                 includeScreenshot = true,
                 defaultWritingProfile = standup,
+                cleanupLevel = CleanupStrength.LightCleanup,
                 writingProfiles =
                     SpeecherSettings().writingProfiles +
                         mapOf(
@@ -86,7 +87,7 @@ class SettingsStoreTest {
                                     name = "Standup",
                                 ),
                         ),
-                appRules = listOf(RecognitionRule("zulip", AppCategory.Browser, standup)),
+                appRules = listOf(RecognitionRule("zulip", AppCategory.Browser, standup, true)),
                 customSystemPromptEnabled = true,
                 customSystemPrompt = "Clean up my dictation.",
                 refinementRules =

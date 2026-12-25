@@ -82,8 +82,8 @@ internal fun CorrectionSettings(
         ListItem(
             supportingContent = {
                 Text(
-                    "When you fix a dictated word the same way more than once, the correction " +
-                        "appears here.",
+                    "When you fix a dictated word the same way more than once, it is added to " +
+                        "Vocabulary.",
                 )
             },
             colors = colors,
@@ -139,11 +139,10 @@ internal fun CorrectionSettings(
             Text(correction.corrected)
         }
     }
-    // The newest is first, so undoing the last correction learned removes the top one.
     OutlinedButton(
-        { store.editCorrections { it.drop(1) } },
+        store::undoLastCorrection,
         Modifier.padding(16.dp),
-        enabled = settings.learnedCorrections.isNotEmpty(),
+        enabled = settings.canUndoCorrection,
     ) {
         Text("Undo last correction")
     }

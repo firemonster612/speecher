@@ -169,9 +169,16 @@ class ComputerImportTest {
             SpeecherSettings(
                 vocabulary =
                     listOf(
-                        VocabularyWord("kubernetes", frequency = 50, lastUsedMs = 100),
+                        // Learned here, added by the person on the computer.
+                        VocabularyWord(
+                            "kubernetes",
+                            source = "learned",
+                            frequency = 50,
+                            lastUsedMs = 100,
+                        ),
                         VocabularyWord("Grafana", frequency = 3, source = "csv"),
                         VocabularyWord("Phone only"),
+                        VocabularyWord("Qt", source = "learned", createdAtMs = 5),
                     ),
                 replacements =
                     listOf(Replacement("My Address", "Old flat"), Replacement("shrug", ":/")),
@@ -184,7 +191,13 @@ class ComputerImportTest {
                         RefinementRule("custom_rule_mine", "Mine"),
                     ),
             )
-        val work = WritingProfileSettings(rules = mapOf("custom_rule_dry" to true))
+        val work =
+            WritingProfileSettings(
+                CleanupStrength.StrongPolish,
+                rules = mapOf("custom_rule_dry" to true),
+            )
+        // The computer names every profile's level, here the phone's default.
+        val medium = WritingProfileSettings(CleanupStrength.Balanced)
         val computer =
             ComputerSettings(
                 "enzo-thinkpad",
@@ -198,6 +211,7 @@ class ComputerImportTest {
                     ),
                     VocabularyWord("Grafana", frequency = 9),
                     VocabularyWord("Aoife  Byrne"),
+                    VocabularyWord("Qt"),
                 ),
                 listOf(
                     Replacement("my address!", "Flat 3"),
@@ -206,8 +220,8 @@ class ComputerImportTest {
                 ),
                 mapOf(
                     WritingProfile.Work to work,
-                    WritingProfile.Email to WritingProfileSettings(),
-                    standup to WritingProfileSettings(name = "Standup"),
+                    WritingProfile.Email to medium,
+                    standup to medium.copy(name = "Standup"),
                 ),
                 listOf(
                     RefinementRule("custom_rule_dry", "Dry", "Understated."),
@@ -229,6 +243,7 @@ class ComputerImportTest {
                         VocabularyWord("Grafana", frequency = 9, source = "csv"),
                         VocabularyWord("Aoife Byrne"),
                         VocabularyWord("Phone only"),
+                        VocabularyWord("Qt"),
                     ),
                 replacements =
                     listOf(
@@ -251,7 +266,8 @@ class ComputerImportTest {
             ),
             phone.withImported(computer),
         )
-        // Grafana's use count alone and Email's identical settings are no update.
+        // Grafana's use count alone, Qt no longer being learned and Email's identical settings are
+        // no update.
         assertEquals(
             ImportPreview(
                 vocabulary = Changes(added = listOf("Aoife Byrne"), updated = listOf("Kubernetes")),

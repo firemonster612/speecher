@@ -234,7 +234,7 @@ fun parseComputerSettings(json: String): ComputerSettings {
                 WritingProfileSettings(
                     CleanupStrength.entries.firstOrNull { level ->
                         level.id == it.getString("cleanupLevel")
-                    } ?: default.cleanupStrength,
+                    } ?: CleanupStrength.Balanced,
                     Tone.entries.firstOrNull { tone -> tone.id == it.getString("tone") }
                         ?: default.tone,
                     switches.keys().asSequence().associateWith(switches::getBoolean),
@@ -268,7 +268,8 @@ fun SpeecherSettings.withImported(computer: ComputerSettings): SpeecherSettings 
                         phone,
                         incoming ->
                         incoming.copy(
-                            source = phone.source,
+                            // The computer sends only words the person added there.
+                            source = if (phone.isLearned) incoming.source else phone.source,
                             frequency = maxOf(phone.frequency, incoming.frequency),
                             lastUsedMs = maxOf(phone.lastUsedMs, incoming.lastUsedMs),
                         )
@@ -278,7 +279,16 @@ fun SpeecherSettings.withImported(computer: ComputerSettings): SpeecherSettings 
                 merged(replacements, computer.replacements, ::phraseKey) { phone, incoming ->
                     phone.copy(text = incoming.text)
                 },
-            writingProfiles = writingProfiles + computer.writingProfiles,
+            writingProfiles =
+                writingProfiles +
+                    computer.writingProfiles.mapValues { (id, incoming) ->
+                        // The computer names the level each profile cleans up at, not whether it
+                        // follows the default, so a profile already at that level stays as it is.
+                        val own = writingProfiles[id]?.cleanupStrength
+                        if (incoming.cleanupStrength == (own ?: cleanupLevel))
+                            incoming.copy(cleanupStrength = own)
+                        else incoming
+                    },
         )
         .withRefinementRules(
             merged(refinementRules, computer.rules, RefinementRule::id) { _, it -> it },
@@ -321,14 +331,21 @@ data class ImportPreview(
 }
 
 /**
- * What importing [computer] into [phone] adds and changes. A word whose use counts alone change is
- * not updated, since the counts are not a setting.
+ * What importing [computer] into [phone] adds and changes. A word is not updated when only its use
+ * counts or how it was learned change, since those are not settings.
  */
 fun importPreview(phone: SpeecherSettings, computer: ComputerSettings): ImportPreview {
     val merged = phone.withImported(computer)
     return ImportPreview(
         changes(phone.vocabulary, merged.vocabulary, ::termKey, VocabularyWord::term) {
-            it.copy(source = "", frequency = 0, lastUsedMs = 0)
+            it.copy(
+                source = "",
+                frequency = 0,
+                lastUsedMs = 0,
+                createdAtMs = 0,
+                evidenceCount = 0,
+                confidence = 0.0,
+            )
         },
         changes(phone.replacements, merged.replacements, ::phraseKey, Replacement::phrase),
         changes(

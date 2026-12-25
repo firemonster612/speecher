@@ -140,16 +140,20 @@ val WritingProfileSettings.changedBuiltInRules: Int
 fun WritingProfileSettings.withoutBuiltInRules(): WritingProfileSettings =
     copy(rules = rules.filterKeys { !isBuiltInRule(it) })
 
-/** With [profile]'s switch for [ruleId] set to [on], dropped when it equals the default. */
+/**
+ * With [profile]'s switch for [ruleId] set to [on], dropped when it equals the default at [level],
+ * the one the profile cleans up at.
+ */
 fun WritingProfileSettings.withRule(
     ruleId: String,
     on: Boolean,
     profile: WritingProfile,
+    level: CleanupStrength,
     rules: List<RefinementRule>,
 ): WritingProfileSettings =
     copy(
         rules =
-            if (on == ruleDefault(ruleId, profile, cleanupStrength, rules)) this.rules - ruleId
+            if (on == ruleDefault(ruleId, profile, level, rules)) this.rules - ruleId
             else this.rules + (ruleId to on),
     )
 

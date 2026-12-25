@@ -33,11 +33,11 @@ import app.speecher.protocol.VocabularyWord
 import app.speecher.protocol.WritingProfile
 import app.speecher.protocol.WritingProfileSettings
 import app.speecher.protocol.builtInProfileLabels
+import app.speecher.protocol.defaultCleanupLevels
 import app.speecher.protocol.newRuleId
 import app.speecher.protocol.normalizedVocabulary
 import app.speecher.protocol.withEvidence
 import app.speecher.protocol.withUsage
-import java.util.UUID
 import kotlin.enums.enumEntries
 import kotlin.math.roundToInt
 import kotlinx.serialization.Serializable
@@ -102,15 +102,16 @@ class SettingsStore(private val context: Context) {
                 includeScreenshot = preferences.getBoolean("includeScreenshot", false),
                 defaultWritingProfile =
                     profileOf(preferences.getString("defaultWritingProfile", null)),
+                cleanupLevel =
+                    enumOf(preferences.getString("cleanupLevel", null), CleanupStrength.Balanced),
                 writingProfiles =
                     (WritingProfile.entries + customProfileIds()).associateWith { profile ->
                         val key = profile.key
                         val default = WritingProfileSettings()
                         WritingProfileSettings(
-                            enumOf(
-                                preferences.getString("${key}Cleanup", null),
-                                default.cleanupStrength,
-                            ),
+                            CleanupStrength.entries.firstOrNull {
+                                it.name == preferences.getString("${key}Cleanup", null)
+                            },
                             enumOf(preferences.getString("${key}Tone", null), default.tone),
                             json.decodeFromString(preferences.getString("${key}Rules", "{}")!!),
                             preferences.getString("${key}Name", "")!!,
@@ -185,6 +186,7 @@ class SettingsStore(private val context: Context) {
             putBoolean("includeScreenText", settings.includeScreenText)
             putBoolean("includeScreenshot", settings.includeScreenshot)
             putString("defaultWritingProfile", settings.defaultWritingProfile.key)
+            putString("cleanupLevel", settings.cleanupLevel.name)
             settings.writingProfiles.forEach { (profile, choice) ->
                 profileFields.forEach { (field, value) ->
                     // A built-in profile's name is the app's, never stored.
@@ -240,8 +242,8 @@ class SettingsStore(private val context: Context) {
 
     /**
      * Learns from [evidence] of an edit in the app [applicationId], unless learning is off. Writes
-     * only the corrections and the edits waiting to be seen again, leaving every other setting as
-     * stored.
+     * only the vocabulary, the corrections and the edits waiting to be seen again, leaving every
+     * other setting as stored.
      */
     fun recordCorrection(
         evidence: CorrectionEvidence,
@@ -250,12 +252,10 @@ class SettingsStore(private val context: Context) {
     ) {
         if (!correctionLearningEnabled()) return
         val corrections = loadCorrections()
-        val next =
-            withEvidence(corrections, evidence, applicationId, nowMs) {
-                UUID.randomUUID().toString()
-            }
+        val next = withEvidence(corrections, evidence, applicationId, nowMs)
         if (next != corrections)
             preferences.edit {
+                putList("vocabulary", next.vocabulary)
                 putList("learnedCorrections", next.learned)
                 putList("correctionEvidence", next.pending)
             }
@@ -263,11 +263,27 @@ class SettingsStore(private val context: Context) {
 
     /**
      * Applies [edit] to the stored learned corrections, newest first, rather than to a copy a
-     * screen loaded earlier, which may lack one learned since.
+     * screen loaded earlier, which may lack an edit counted since.
      */
     fun editCorrections(edit: (List<LearnedCorrection>) -> List<LearnedCorrection>) {
         val learned = loadCorrections().learned
         preferences.edit { putList("learnedCorrections", edit(learned)) }
+    }
+
+    /**
+     * Removes the newest thing learned: a vocabulary word, or a replacement an earlier release
+     * learned. The desktop's undoLastCorrection.
+     */
+    fun undoLastCorrection() {
+        val (vocabulary, learned) = loadCorrections()
+        val word = vocabulary.filter { it.isLearned }.maxByOrNull { it.createdAtMs }
+        // Newest first: its time is when the edit was first seen, not when it was learned.
+        val replacement = learned.firstOrNull()
+        preferences.edit {
+            if (replacement != null && (word == null || replacement.createdAtMs > word.createdAtMs))
+                putList("learnedCorrections", learned - replacement)
+            else if (word != null) putList("vocabulary", vocabulary - word)
+        }
     }
 
     /** Just [SpeecherSettings.correctionLearningEnabled], read without loading the rest. */
@@ -277,7 +293,9 @@ class SettingsStore(private val context: Context) {
      * Keeps what settings from an earlier release meant, once. Before version 2 the chip was placed
      * by the corner of a 52 x 36 dp window, now 56 x 48 dp with the same pill centred, so a saved
      * offset moves up and left by half the difference to keep the pill put. Before version 3
-     * refinement took prose rather than rules; see [migrateRules].
+     * refinement took prose rather than rules; see [migrateRules]. Before version 4 every profile
+     * had its own cleanup level, and a rule that set only an app type left the profile to the
+     * built-in rules; see [migrateCleanupLevel] and [RecognitionRule.catalogPicksProfile].
      */
     private fun upgrade() {
         val version = preferences.getInt("version", 1)
@@ -299,8 +317,42 @@ class SettingsStore(private val context: Context) {
                 )
             }
             if (version < 3) migrateRules()
+            putInt("version", 3)
+        }
+        // Apart, to read the levels migrateRules stored.
+        preferences.edit(commit = true) {
+            migrateCleanupLevel()
+            putList(
+                "appRules",
+                list<StoredRule>("appRules").map {
+                    it.copy(catalogPicksProfile = it.category.isNotEmpty() && it.profile.isEmpty())
+                },
+            )
             putInt("version", VERSION)
         }
+    }
+
+    /**
+     * Makes the Other profile's level the default, or Medium for None, and has each profile at that
+     * level follow it, so no profile's level changes. The desktop's migrateCleanupLevel.
+     */
+    private fun SharedPreferences.Editor.migrateCleanupLevel() {
+        // A default already stored, by a later release before a downgrade, is the person's own.
+        if (preferences.contains("cleanupLevel")) return
+        // Until now a missing or unknown level read as Medium.
+        fun stored(profile: WritingProfile) =
+            enumOf(
+                preferences.getString("${profile.key}Cleanup", null),
+                CleanupStrength.Balanced,
+            )
+        val level =
+            stored(WritingProfile.Other).takeIf { it in defaultCleanupLevels }
+                ?: CleanupStrength.Balanced
+        (WritingProfile.entries + customProfileIds()).forEach { profile ->
+            val own = stored(profile).takeIf { it != level }
+            putString("${profile.key}Cleanup", own?.name.orEmpty())
+        }
+        putString("cleanupLevel", level.name)
     }
 
     /**
@@ -409,6 +461,7 @@ class SettingsStore(private val context: Context) {
      */
     private fun loadCorrections(): Corrections =
         Corrections(
+            loadVocabulary(),
             list<LearnedCorrection>("learnedCorrections").filter {
                 it.id.isNotEmpty() && it.original.isNotBlank() && it.corrected.isNotBlank()
             },
@@ -438,12 +491,13 @@ class SettingsStore(private val context: Context) {
 
     private companion object {
         const val NO_OFFSET = Int.MIN_VALUE
-        const val VERSION = 3
+        const val VERSION = 4
         const val NAME_FIELD = "Name"
         /** What save stores of each Writing Profile, under its key prefix plus the field's name. */
         val profileFields: Map<String, (WritingProfileSettings) -> String?> =
             mapOf(
-                "Cleanup" to { it.cleanupStrength.name },
+                // Blank follows the default level.
+                "Cleanup" to { it.cleanupStrength?.name.orEmpty() },
                 "Tone" to { it.tone.name },
                 "Rules" to { json.encodeToString(it.rules) },
                 NAME_FIELD to { it.name },
@@ -472,10 +526,20 @@ class SettingsStore(private val context: Context) {
 
 /** A [RecognitionRule] as stored, with an empty id for no app type or no profile. */
 @Serializable
-private data class StoredRule(val match: String, val category: String, val profile: String) {
+private data class StoredRule(
+    val match: String,
+    val category: String,
+    val profile: String,
+    val catalogPicksProfile: Boolean = false,
+) {
     constructor(
         rule: RecognitionRule,
-    ) : this(rule.match, rule.category?.id.orEmpty(), rule.profile?.id.orEmpty())
+    ) : this(
+        rule.match,
+        rule.category?.id.orEmpty(),
+        rule.profile?.id.orEmpty(),
+        rule.catalogPicksProfile,
+    )
 
     val rule: RecognitionRule
         get() =
@@ -483,6 +547,7 @@ private data class StoredRule(val match: String, val category: String, val profi
                 match,
                 AppCategory.entries.firstOrNull { it.id == category },
                 profile.takeIf(String::isNotEmpty)?.let(::WritingProfile),
+                catalogPicksProfile,
             )
 }
 

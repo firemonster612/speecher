@@ -52,6 +52,12 @@ enum class CleanupStrength(val id: String) {
     StrongPolish("strong_polish"),
 }
 
+/**
+ * The levels the default can be; None is only a profile's own. The desktop's isDefaultCleanupLevel.
+ */
+val defaultCleanupLevels =
+    listOf(CleanupStrength.LightCleanup, CleanupStrength.Balanced, CleanupStrength.StrongPolish)
+
 enum class Tone(val id: String) {
     None("none"),
     Formal("formal"),
@@ -88,19 +94,24 @@ fun customChoiceId(name: String, taken: Collection<String>): String {
 }
 
 /**
- * How one writing profile refines. Every profile defaults to balanced with no tone override.
- * [rules] are the rules this profile switched away from their default, by rule id, built-in rules
- * and the user's alike; an entry equal to the default is never kept (see [withRule]). [name] is a
- * custom profile's; a built-in is called by its label. A non-blank [outputLanguage] has refinement
- * write in that language.
+ * How one writing profile refines, with no tone override unless it sets one. A null
+ * [cleanupStrength] follows the default cleanup level; see [cleanupLevel]. [rules] are the rules
+ * this profile switched away from their default, by rule id, built-in rules and the user's alike;
+ * an entry equal to the default is never kept (see [withRule]). [name] is a custom profile's; a
+ * built-in is called by its label. A non-blank [outputLanguage] has refinement write in that
+ * language.
  */
 data class WritingProfileSettings(
-    val cleanupStrength: CleanupStrength = CleanupStrength.Balanced,
+    val cleanupStrength: CleanupStrength? = null,
     val tone: Tone = Tone.None,
     val rules: Map<String, Boolean> = emptyMap(),
     val name: String = "",
     val outputLanguage: String = "",
 )
+
+/** The level the profile cleans up at: its own, or [default]. The desktop's cleanupLevelOf. */
+fun WritingProfileSettings.cleanupLevel(default: CleanupStrength): CleanupStrength =
+    cleanupStrength ?: default
 
 /**
  * The field's text around the caret: [before] the selection start, [after] the selection end.
@@ -162,14 +173,26 @@ data class RefinementContext(
     val selectedText: String? = null,
 )
 
-/** An app a rule recognises by [match], and the app type and profile it gets. */
+/**
+ * An app a rule recognises by [match], and the app type and profile it gets. With
+ * [catalogPicksProfile] its type doesn't stop the built-in rules choosing the profile. Only the
+ * settings upgrade sets it, for an older rule that set only a type, which left the profile to them.
+ */
 data class RecognitionRule(
     val match: String,
     val category: AppCategory?,
     val profile: WritingProfile?,
-)
+    val catalogPicksProfile: Boolean = false,
+) {
+    /** With the app type the person chose, which takes that type's profile. */
+    fun withCategory(category: AppCategory?): RecognitionRule =
+        copy(category = category, catalogPicksProfile = false)
+}
 
-/** The desktop's built-in rules, in its order. */
+/**
+ * The desktop's built-in rules, in its order, without the names only a computer's apps have. An app
+ * whose label or package doesn't hold the desktop's name for it is matched by package.
+ */
 val builtInRules: List<RecognitionRule> =
     listOf(
             "t3code",
@@ -215,14 +238,30 @@ val builtInRules: List<RecognitionRule> =
                 "rio",
                 "xterm",
                 "urxvt",
+                "termux",
             )
             .map { RecognitionRule(it, AppCategory.Terminal, WritingProfile.Work) } +
-        listOf("thunderbird", "kmail", "mail").map {
-            RecognitionRule(it, AppCategory.Email, WritingProfile.Email)
-        } +
-        listOf("firefox", "chrome", "chromium", "helium", "browser").map {
-            RecognitionRule(it, AppCategory.Browser, null)
-        } +
+        listOf(
+                "thunderbird",
+                "kmail",
+                "mail",
+                "outlook",
+                "com.google.android.gm",
+                "com.samsung.android.email.provider",
+            )
+            .map {
+                RecognitionRule(it, AppCategory.Email, WritingProfile.Email)
+            } +
+        listOf(
+                "firefox",
+                "chrome",
+                "chromium",
+                "helium",
+                "browser",
+                // Microsoft Edge
+                "com.microsoft.emmx",
+            )
+            .map { RecognitionRule(it, AppCategory.Browser, null) } +
         listOf("libreoffice", "soffice", "writer", "office").map {
             RecognitionRule(it, AppCategory.Office, WritingProfile.Work)
         } +
@@ -232,9 +271,22 @@ val builtInRules: List<RecognitionRule> =
         listOf("signal", "discord", "telegram", "whatsapp", "messenger", "element").map {
             RecognitionRule(it, null, WritingProfile.Personal)
         } +
-        listOf("slack", "microsoft teams", "linear", "notion").map {
+        listOf("slack", "microsoft teams", "com.microsoft.teams", "linear", "notion").map {
             RecognitionRule(it, null, WritingProfile.Work)
         }
+
+/**
+ * The built-in rules with a profile that came with [RecognitionRule.catalogPicksProfile]. A rule
+ * with it set is older, and its app keeps the profile it had without them.
+ */
+private val rulesSinceCatalogPicksProfile =
+    setOf(
+        "termux",
+        "outlook",
+        "com.google.android.gm",
+        "com.samsung.android.email.provider",
+        "com.microsoft.teams",
+    )
 
 private fun compact(value: String) = value.filter(Char::isLetterOrDigit).lowercase()
 
@@ -259,7 +311,8 @@ private fun RecognitionRule.matches(identity: List<String>, builtIn: Boolean = t
 /**
  * The category and profile for an app, then that profile's cleanup, tone and rules. The user's app
  * [rules] are checked before the built-in ones. [platformCategory] is what the OS reports, used
- * only when no rule names the app; the desktop has no such signal.
+ * only when no rule names the app; the desktop has no such signal. [defaultLevel] is the cleanup
+ * level of a profile that sets none.
  */
 fun resolveRefinementContext(
     applicationId: String,
@@ -270,21 +323,31 @@ fun resolveRefinementContext(
     profiles: Map<WritingProfile, WritingProfileSettings>,
     refinementRules: List<RefinementRule> = emptyList(),
     rules: List<RecognitionRule> = emptyList(),
+    defaultLevel: CleanupStrength = CleanupStrength.Balanced,
 ): RefinementContext {
     // The desktop also matches the process name, the accessibility role and, outside AI coding
     // rules, the window title. Android has no process name apart from the package, the role here is
     // an input type rather than an app's own role, and the window title is only read when the user
     // opts into screen text, so apps are recognised by id and name alone.
     val identity = listOf(applicationId, applicationName)
+    val typed = rules.firstOrNull { it.category != null && it.matches(identity, builtIn = false) }
     val category =
-        rules.firstOrNull { it.category != null && it.matches(identity, builtIn = false) }?.category
+        typed?.category
             ?: builtInRules.firstOrNull { it.category != null && it.matches(identity) }?.category
             ?: platformCategory
             ?: if (applicationId.isEmpty() && applicationName.isEmpty()) AppCategory.Unknown
             else AppCategory.General
     val profile =
         rules.firstOrNull { it.profile != null && it.matches(identity, builtIn = false) }?.profile
-            ?: builtInRules.firstOrNull { it.profile != null && it.matches(identity) }?.profile
+            // A built-in rule, unless the person set the type; then the type. The AI coding rules
+            // come first, so AI coding wins as on the desktop.
+            ?: builtInRules
+                .filter {
+                    typed == null ||
+                        typed.catalogPicksProfile && it.match !in rulesSinceCatalogPicksProfile
+                }
+                .firstOrNull { it.profile != null && it.matches(identity) }
+                ?.profile
             ?: when (category) {
                 AppCategory.Email -> WritingProfile.Email
                 AppCategory.AiCoding -> WritingProfile.AiCoding
@@ -296,14 +359,13 @@ fun resolveRefinementContext(
                 AppCategory.Unknown -> fallbackProfile
             }
     val settings = profiles[profile] ?: WritingProfileSettings()
+    val level = settings.cleanupLevel(defaultLevel)
     // Translating is refining, so a profile set to None that has an output language refines at
     // Light, as the desktop's refinedCleanupLevel.
     val style =
-        if (
-            settings.cleanupStrength == CleanupStrength.None && settings.outputLanguage.isNotBlank()
-        )
+        if (level == CleanupStrength.None && settings.outputLanguage.isNotBlank())
             CleanupStrength.LightCleanup
-        else settings.cleanupStrength
+        else level
     // The desktop's fillRules: the rules on for this profile at the level refinement runs at.
     fun on(ruleId: String) = ruleOn(ruleId, profile, settings, style, refinementRules)
     return RefinementContext(
