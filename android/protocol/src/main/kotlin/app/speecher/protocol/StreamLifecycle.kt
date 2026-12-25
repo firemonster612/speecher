@@ -21,6 +21,8 @@ internal class StreamLifecycle(
     private val requestClose: () -> Unit,
     /** How long the provider has to end the stream once asked to close. */
     private val closeTimeoutMillis: Long,
+    /** Reports the results the client still holds, as the stream ends and before that is told. */
+    private val releaseHeld: () -> Unit = {},
 ) {
     private val lock = Any()
     private val pending = mutableListOf<ByteArray>()
@@ -33,9 +35,7 @@ internal class StreamLifecycle(
         private set
 
     /** Whether [stop] ran: no more audio comes, and the stream ends once the provider closes it. */
-    @Volatile
-    var stopped = false
-        private set
+    @Volatile private var stopped = false
 
     @Volatile private var cancelled = false
     /** Whether Completed or Failed was reported. */
@@ -117,7 +117,7 @@ internal class StreamLifecycle(
 
     /**
      * Restarts the wait for the provider to close, if it is waiting: a provider still sending
-     * results is finishing, not stuck, as the desktop's ChatGPT client treats it.
+     * results is finishing, not stuck, as on the desktop.
      */
     fun extendCloseWait() =
         synchronized(lock) { if (closeWait?.cancel(false) == true) closeWait = waitForClose() }
@@ -160,12 +160,14 @@ internal class StreamLifecycle(
     /** Reports Completed, unless the stream already ended. */
     fun complete() {
         if (!finish()) return
+        releaseHeld()
         events(SpeechEvent.Completed)
     }
 
     /** Reports the failure and drops the connection, unless the stream already ended. */
     fun fail(kind: ProviderFailureKind, detail: String, retryable: Boolean = false) {
         if (!finish()) return
+        releaseHeld()
         events(SpeechEvent.Failed(kind, detail, retryable))
         transport.cancel()
     }
@@ -180,8 +182,11 @@ internal class StreamLifecycle(
         return true
     }
 
-    // A timer set as the stream ends finds the executor shut down; it has nothing left to time.
-    private fun schedule(millis: Long, task: () -> Unit): ScheduledFuture<*>? =
+    /**
+     * Runs [task] in [millis], unless the stream ends first: a timer set as it ends finds the
+     * executor shut down, and has nothing left to time.
+     */
+    fun schedule(millis: Long, task: () -> Unit): ScheduledFuture<*>? =
         try {
             timer.schedule(task, millis, TimeUnit.MILLISECONDS)
         } catch (_: RejectedExecutionException) {

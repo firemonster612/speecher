@@ -114,6 +114,7 @@ val Provider.refinementModels: Map<String, String>
             Provider.ChatGpt ->
                 mapOf(
                     "gpt-6-luna" to "GPT-6 Luna",
+                    "gpt-6.3-astra" to "GPT-6.3 Astra",
                     "gpt-6.1-sol" to "GPT-6.1 Sol",
                     "gpt-6-astra" to "GPT-6 Astra",
                     "gpt-5.6-luna" to "GPT-5.6 Luna",
@@ -134,9 +135,9 @@ val Provider.refinementModels: Map<String, String>
 
 /**
  * The efforts Settings offers, as API id to label, as on the desktop. OpenAI's `reasoning.effort`
- * can turn reasoning off and goes as chosen, so a model may reject one, except that GPT-6.1 Sol,
- * which refuses None, gets Low; Anthropic's `output_config.effort` starts at low, and a model
- * without the chosen one gets the nearest it has.
+ * can turn reasoning off and goes as chosen, so a model may reject one, except that GPT-6.1 Sol and
+ * GPT-6.3 Astra, which refuse None, get Low; Anthropic's `output_config.effort` starts at low, and
+ * a model without the chosen one gets the nearest it has.
  */
 val Provider.refinementEfforts: Map<String, String>
     get() =
