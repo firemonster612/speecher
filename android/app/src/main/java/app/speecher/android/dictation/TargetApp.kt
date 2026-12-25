@@ -167,4 +167,5 @@ private fun resolvedContext(settings: SpeecherSettings, target: TargetApp?): Ref
         settings.writingProfiles,
         settings.refinementRules,
         settings.appRules,
+        settings.cleanupLevel,
     )

@@ -122,73 +122,6 @@ class LearnedCorrectionsTest {
         assertFalse(cleared.active)
     }
 
-    private fun record(
-        corrections: Corrections,
-        evidence: CorrectionEvidence,
-        app: String,
-        nowMs: Long = 100,
-    ) = withEvidence(corrections, evidence, app, nowMs) { "id${corrections.learned.size}" }
-
-    @Test
-    fun `an edit is learned the second time, or at once when only its spelling changed`() {
-        val medium = CorrectionEvidence("cute", "Qt", 0.75)
-        val once = record(Corrections(), medium, "org.kde.kate", 100)
-        assertEquals(
-            Corrections(
-                pending =
-                    listOf(PendingCorrection("cute", "Qt", "org.kde.kate", 1, 100, 100, 0.75)),
-            ),
-            once,
-        )
-        val twice = record(once, medium, "org.kde.kate", 200)
-        assertEquals(
-            Corrections(
-                listOf(
-                    LearnedCorrection("id0", "cute", "Qt", "org.kde.kate", 100, 0.75, true, 2, 200),
-                ),
-            ),
-            twice,
-        )
-        assertEquals(3, record(twice, medium, "org.kde.kate").learned.single().evidenceCount)
-
-        val spelling =
-            record(Corrections(), CorrectionEvidence("open ai", "OpenAI", 0.98), "org.kde.kate")
-        assertEquals(
-            listOf(LearnedCorrection("id0", "open ai", "OpenAI", "org.kde.kate", 100, 0.98)),
-            spelling.learned,
-        )
-        // A contradiction does not overwrite what was learned, and too unsure evidence is dropped.
-        assertEquals(
-            spelling,
-            record(spelling, CorrectionEvidence("open ai", "Open API", 0.98), "org.kde.kate"),
-        )
-        assertEquals(
-            Corrections(),
-            record(Corrections(), CorrectionEvidence("cute", "Qt", 0.4), "org.kde.kate"),
-        )
-    }
-
-    @Test
-    fun `the same edit in a second app applies in every app`() {
-        val spelling = CorrectionEvidence("open ai", "OpenAI", 0.98)
-        val learned =
-            record(
-                record(Corrections(), spelling, "org.kde.kate"),
-                spelling,
-                "org.mozilla.firefox",
-                200,
-            )
-        assertEquals(
-            listOf(LearnedCorrection("id0", "open ai", "OpenAI", "", 100, 0.98, true, 2, 200)),
-            learned.learned,
-        )
-
-        val medium = CorrectionEvidence("cute", "Qt", 0.75)
-        val pending =
-            record(record(Corrections(), medium, "org.kde.kate"), medium, "org.mozilla.firefox")
-        assertEquals("", pending.learned.single().applicationId)
-    }
-
     private val learned =
         listOf(
             LearnedCorrection("0", "post grass", "global choice", "", 1, 0.98),
@@ -257,8 +190,20 @@ class LearnedCorrectionsTest {
     }
 
     @Test
-    fun `a full speech request leaves the corrections out`() {
+    fun `a full speech request leaves what was learned out before a word the person typed`() {
         val full = List(MAX_SPEECH_TERMS) { VocabularyWord("term$it") }
         assertFalse("Qt" in speechTerms(full, WritingProfile.Other, learned))
+
+        // Used most, a learned word still goes after the person's own.
+        val word = VocabularyWord("GitHub", source = "learned", frequency = 9)
+        assertEquals(
+            listOf("Speecher", "GitHub", "Qt"),
+            speechTerms(
+                listOf(word, VocabularyWord("Speecher")),
+                WritingProfile.Other,
+                listOf(learned[1]),
+            ),
+        )
+        assertFalse("GitHub" in speechTerms(full + word))
     }
 }

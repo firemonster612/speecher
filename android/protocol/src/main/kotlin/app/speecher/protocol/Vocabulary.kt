@@ -22,7 +22,13 @@ data class VocabularyWord(
     val source: String = "manual",
     val frequency: Int = 0,
     val lastUsedMs: Long = 0,
-)
+) {
+    /** Learned from an edit rather than added by the person. */
+    val isLearned: Boolean
+        get() = source == LEARNED_SOURCE
+}
+
+internal const val LEARNED_SOURCE = "learned"
 
 /** How many terms a speech request carries, and how many whitespace-separated tokens in all. */
 const val MAX_SPEECH_TERMS = 100
@@ -73,10 +79,15 @@ fun normalizedVocabulary(words: List<VocabularyWord>): List<VocabularyWord> {
 /**
  * The key terms among [words] a speech request carries, in order: no more than [MAX_SPEECH_TERMS]
  * terms of [MAX_SPEECH_TOKENS] tokens in all. A term that does not fit is skipped and shorter ones
- * after it can still go. The desktop's speechVocabulary and VocabularyLimit::limited.
+ * after it can still go. Learned words sit last, so an over-cap list drops them before any term the
+ * person typed. The desktop's speechVocabulary and VocabularyLimit::limited.
  */
 fun speechTerms(words: List<VocabularyWord>): List<String> =
-    limitedSpeechTerms(normalizedVocabulary(words).filter { it.keyTerm }.map { it.term })
+    limitedSpeechTerms(keyTerms(normalizedVocabulary(words)))
+
+/** The key terms among the [normalized][normalizedVocabulary] [words], learned ones last. */
+private fun keyTerms(words: List<VocabularyWord>): List<String> =
+    words.filter { it.keyTerm }.sortedBy { it.isLearned }.map { it.term }
 
 /**
  * The speech terms of a dictation under [profile]: [vocabulary]'s key terms for it, then each
@@ -90,8 +101,7 @@ fun speechTerms(
     corrections: List<LearnedCorrection>,
 ): List<String> {
     val words = normalizedVocabulary(vocabulary)
-    val terms =
-        words.filter { it.keyTerm && it.appliesTo(profile) }.mapTo(mutableListOf()) { it.term }
+    val terms = keyTerms(words.filter { it.appliesTo(profile) }).toMutableList()
     for (correction in corrections) {
         val spelling = correction.corrected.simplified()
         if (
@@ -120,7 +130,7 @@ fun refinementVocabulary(
         corrections
             .map { it.copy(corrected = it.corrected.simplified()) }
             .filter { it.enabled && !vocabularyTermExcluded(words, it.corrected, profile) }
-            .map { VocabularyWord(it.corrected, source = "learned") }
+            .map { VocabularyWord(it.corrected, source = LEARNED_SOURCE) }
     val kept = mutableListOf<VocabularyWord>()
     for (word in learned + words.filter { it.appliesTo(profile) }) {
         val index = kept.indexOfFirst { sameTerm(it.term, word.term) }

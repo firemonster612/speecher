@@ -234,7 +234,7 @@ fun parseComputerSettings(json: String): ComputerSettings {
                 WritingProfileSettings(
                     CleanupStrength.entries.firstOrNull { level ->
                         level.id == it.getString("cleanupLevel")
-                    } ?: default.cleanupStrength,
+                    } ?: CleanupStrength.Balanced,
                     Tone.entries.firstOrNull { tone -> tone.id == it.getString("tone") }
                         ?: default.tone,
                     switches.keys().asSequence().associateWith(switches::getBoolean),
@@ -278,7 +278,16 @@ fun SpeecherSettings.withImported(computer: ComputerSettings): SpeecherSettings 
                 merged(replacements, computer.replacements, ::phraseKey) { phone, incoming ->
                     phone.copy(text = incoming.text)
                 },
-            writingProfiles = writingProfiles + computer.writingProfiles,
+            writingProfiles =
+                writingProfiles +
+                    computer.writingProfiles.mapValues { (id, incoming) ->
+                        // The computer names the level each profile cleans up at, not whether it
+                        // follows the default, so a profile already at that level stays as it is.
+                        val own = writingProfiles[id]?.cleanupStrength
+                        if (incoming.cleanupStrength == (own ?: cleanupLevel))
+                            incoming.copy(cleanupStrength = own)
+                        else incoming
+                    },
         )
         .withRefinementRules(
             merged(refinementRules, computer.rules, RefinementRule::id) { _, it -> it },

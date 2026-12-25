@@ -66,6 +66,25 @@ class RefinementContextTest {
     }
 
     @Test
+    fun `a profile cleans up at its own level, else at the default`() {
+        val settings =
+            SpeecherSettings(
+                cleanupLevel = CleanupStrength.StrongPolish,
+                writingProfiles =
+                    SpeecherSettings().writingProfiles +
+                        (WritingProfile.Work to
+                            WritingProfileSettings(CleanupStrength.LightCleanup)),
+            )
+        val slack = messages.copy(packageName = "com.slack", label = "Slack")
+        assertEquals(
+            listOf(CleanupStrength.StrongPolish, CleanupStrength.LightCleanup),
+            listOf(messages, slack).map { target ->
+                refinementContext(settings, target, null, null) { null }.style
+            },
+        )
+    }
+
+    @Test
     fun `rules reach the context, and the custom prompt only while it is on`() {
         val settings =
             SpeecherSettings(

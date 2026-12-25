@@ -193,6 +193,97 @@ class SettingsUpgradeTest {
         )
     }
 
+    /** A version 3 install with [level] stored for the Other profile. */
+    private fun storedLevels(level: String): SettingsStore {
+        val context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("speecher-settings", Context.MODE_PRIVATE).edit(
+            commit = true,
+        ) {
+            clear()
+            putInt("version", 3)
+            putString("WorkCleanup", "None")
+            // A level this release doesn't know, and none for Personal, both of which read as
+            // Medium.
+            putString("EmailCleanup", "Extreme")
+            putString("AiCodingCleanup", "StrongPolish")
+            putString("AiCodingRules", """{"headings":false}""")
+            putString("OtherCleanup", level)
+            putString("customProfiles", """["custom_lab"]""")
+            putString("custom_labCleanup", "LightCleanup")
+        }
+        return SettingsStore(context)
+    }
+
+    @Test
+    fun `the Other profile's level becomes the default, and no profile's level changes`() {
+        val other = listOf("StrongPolish", "Balanced", "None")
+        val upgraded = other.map { storedLevels(it).load() }
+        assertEquals(
+            other.map {
+                listOf("None", "Balanced", "Balanced", "StrongPolish", it, "LightCleanup")
+            },
+            upgraded.map { settings ->
+                settings.writingProfiles.keys.map { settings.cleanupLevel(it).name }
+            },
+        )
+        // None can't be the default.
+        assertEquals(
+            listOf("StrongPolish", "Balanced", "Balanced"),
+            upgraded.map { it.cleanupLevel.name },
+        )
+        // Those at the default follow it.
+        assertEquals(
+            listOf(
+                listOf("ai_coding", "other"),
+                listOf("email", "personal", "other"),
+                listOf("email", "personal"),
+            ),
+            upgraded.map { settings ->
+                settings.writingProfiles
+                    .filterValues { it.cleanupStrength == null }
+                    .keys
+                    .map { it.id }
+            },
+        )
+        // A switch that differs from the level stays.
+        assertEquals(
+            mapOf("headings" to false),
+            upgraded.first().writingProfiles.getValue(WritingProfile.AiCoding).rules,
+        )
+        assertEquals(upgraded.last(), storedLevels("None").run { load().let { load() } })
+    }
+
+    @Test
+    fun `a rule that set only an app type keeps the built-in profile until its type is set again`() {
+        val context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("speecher-settings", Context.MODE_PRIVATE).edit(
+            commit = true,
+        ) {
+            putInt("version", 3)
+            putString("appRules", """[{"match":"slack","category":"email","profile":""}]""")
+        }
+        val store = SettingsStore(context)
+        fun profile() =
+            store.load().let {
+                resolveRefinementContext(
+                        "com.slack",
+                        "Slack",
+                        null,
+                        null,
+                        it.defaultWritingProfile,
+                        it.writingProfiles,
+                        rules = it.appRules,
+                    )
+                    .profile
+            }
+        assertEquals(WritingProfile.Work, profile())
+        val settings = store.load()
+        store.save(
+            settings.copy(appRules = settings.appRules.map { it.withCategory(AppCategory.Email) }),
+        )
+        assertEquals(WritingProfile.Email, profile())
+    }
+
     @Test
     fun `lists stored by the previous release load as they were`() {
         val context = RuntimeEnvironment.getApplication()
@@ -222,7 +313,7 @@ class SettingsUpgradeTest {
             )
             putString(
                 "correctionEvidence",
-                """[{"original":"speaker","corrected":"Speecher","applicationId":"com.Slack",""" +
+                """[{"original":"cute","corrected":"Qt","applicationId":"com.Slack",""" +
                     """"count":1,"firstObservedAtMs":100,"lastObservedAtMs":100,"confidence":0.75}]""",
             )
         }
@@ -249,7 +340,7 @@ class SettingsUpgradeTest {
         assertEquals(
             listOf(
                 RecognitionRule("zulip", null, standup),
-                RecognitionRule("mattermost", AppCategory.Browser, null),
+                RecognitionRule("mattermost", AppCategory.Browser, null, true),
             ),
             settings.appRules,
         )
@@ -258,11 +349,14 @@ class SettingsUpgradeTest {
             settings.learnedCorrections,
         )
 
-        // The stored edit was seen once; seeing it again learns it, from its first sighting.
-        store.recordCorrection(CorrectionEvidence("speaker", "Speecher", 0.75), "com.Slack", 200)
+        // The stored edit was seen once; seeing it again teaches the spelling, and the
+        // replacement learned before stays as it was.
+        store.recordCorrection(CorrectionEvidence("cute", "Qt", 0.75), "com.Slack", 200)
+        val learned = store.load()
         assertEquals(
-            LearnedCorrection("", "speaker", "Speecher", "com.Slack", 100, 0.75, true, 2, 200),
-            store.load().learnedCorrections.first().copy(id = ""),
+            VocabularyWord("Qt", source = "learned"),
+            learned.vocabulary.single { it.term == "Qt" },
         )
+        assertEquals(settings.learnedCorrections, learned.learnedCorrections)
     }
 }

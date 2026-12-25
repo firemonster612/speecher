@@ -1,5 +1,6 @@
 package app.speecher.protocol
 
+import java.text.Normalizer
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.serialization.Serializable
@@ -8,9 +9,10 @@ import kotlinx.serialization.Serializable
 // and src/core/settings/CorrectionSettingsCodec.cpp.
 
 /**
- * A local Vocabulary Entry inferred from a user's edit shortly after insertion: the words Speecher
- * inserted as [original] and the person's [corrected] spelling, learned in the app with
- * [applicationId], or in every app when that is empty.
+ * A replacement an earlier release learned from a user's edit shortly after insertion: the words
+ * Speecher inserted as [original] and the person's [corrected] spelling, for the app with
+ * [applicationId], or every app when that is empty. New edits teach a vocabulary word instead; see
+ * [withEvidence].
  */
 @Serializable
 data class LearnedCorrection(
@@ -28,7 +30,10 @@ data class LearnedCorrection(
 /** One observed edit: the words as inserted, as corrected, and how sure the diff is of it. */
 data class CorrectionEvidence(val original: String, val corrected: String, val confidence: Double)
 
-/** An edit seen too few times to learn yet. It never leaves the device and is never shown. */
+/**
+ * An edit seen too few times to learn yet. It never leaves the device and is never shown. An
+ * earlier release needs every field to read what is stored.
+ */
 @Serializable
 data class PendingCorrection(
     val original: String,
@@ -40,8 +45,12 @@ data class PendingCorrection(
     val confidence: Double,
 )
 
-/** The learned corrections, newest first, and the edits waiting to be seen again. */
+/**
+ * What an edit can change: the words listed, the replacements an earlier release [learned], newest
+ * first, and the edits waiting to be seen again.
+ */
 data class Corrections(
+    val vocabulary: List<VocabularyWord> = emptyList(),
     val learned: List<LearnedCorrection> = emptyList(),
     val pending: List<PendingCorrection> = emptyList(),
 )
@@ -68,6 +77,10 @@ private const val EDIT_CONFIDENCE = 0.75
 /** Evidence below this is dropped; below the second it must be seen twice to be learned. */
 private const val MIN_CONFIDENCE = 0.65
 private const val LEARN_AT_ONCE_CONFIDENCE = 0.9
+/** How many edits wait to be seen again, the most recent ones. */
+private const val MAX_PENDING = 128
+/** Shorter words that differ by one letter are often two words. */
+private const val MIN_TYPO_CHARS = 6
 
 /**
  * The text a dictation inserted, pinned by up to [CORRECTION_CONTEXT_CHARS] characters on each
@@ -236,76 +249,57 @@ fun analyzeCorrection(inserted: String, edited: String): CorrectionEvidence? {
 }
 
 /**
- * [corrections] with [evidence] from the app [applicationId] counted at [nowMs]. A correction
- * already learned for that app, or for every app, counts it; one learned in another app becomes a
- * correction for every app. Otherwise the edit waits in pending until it has been seen twice, or
- * learns at once when it is only a fix of case, spaces or hyphens. Evidence that contradicts a
- * learned correction, or that is too unsure, changes nothing. [newId] names a new correction.
+ * [corrections] with [evidence] from the app [applicationId] counted at [nowMs]. An edit teaches
+ * only a spelling, as a vocabulary word for every app: at once when it is only a fix of case,
+ * spaces or hyphens, otherwise the second time it is seen, in whichever app. One like a word or a
+ * replacement's text already listed teaches nothing. A replacement an earlier release learned
+ * counts the edit when it would have made it. The desktop's recordEvidence, for evidence from a
+ * text diff, which it never learns a replacement from.
  */
 fun withEvidence(
     corrections: Corrections,
     evidence: CorrectionEvidence,
     applicationId: String,
     nowMs: Long,
-    newId: () -> String,
 ): Corrections {
-    val original = evidence.original.trim(Char::isQtWhitespace)
-    val corrected = evidence.corrected.trim(Char::isQtWhitespace)
+    val original = evidence.original.simplified()
+    val corrected = evidence.corrected.simplified()
     val application = applicationId.trim(Char::isQtWhitespace)
+    val phrase = normalizedPhrase(original)
     if (
-        original.isEmpty() ||
-            corrected.isEmpty() ||
-            application.isEmpty() ||
+        phrase.isEmpty() ||
+            normalizedPhrase(corrected).isEmpty() ||
             original == corrected ||
-            evidence.confidence < MIN_CONFIDENCE
+            original.length > MAX_CORRECTION_CHARS ||
+            corrected.length > MAX_CORRECTION_CHARS ||
+            evidence.confidence !in MIN_CONFIDENCE..1.0
     )
         return corrections
 
-    val learned = corrections.learned
-    fun seenAgain(index: Int, scope: String) =
-        corrections.copy(
-            learned =
-                learned.toMutableList().apply {
-                    this[index] =
-                        this[index].let {
-                            it.copy(
-                                applicationId = scope,
-                                evidenceCount = it.evidenceCount + 1,
-                                lastObservedAtMs = nowMs,
-                                confidence = max(it.confidence, evidence.confidence),
-                            )
-                        }
-                },
-        )
-    val inScope = learned.indexOfFirst {
-        sameTerm(it.original, original) &&
-            (sameTerm(it.applicationId, application) || it.applicationId.isEmpty())
-    }
-    if (inScope >= 0) {
-        if (!sameTerm(learned[inScope].corrected, corrected)) return corrections
-        return seenAgain(inScope, learned[inScope].applicationId)
-    }
-    val elsewhere = learned.indexOfFirst {
-        sameTerm(it.original, original) &&
-            sameTerm(it.corrected, corrected) &&
-            !sameTerm(it.applicationId, application)
-    }
-    if (elsewhere >= 0) return seenAgain(elsewhere, "")
-
-    val pending = corrections.pending.toMutableList()
-    var index = pending.indexOfFirst {
-        sameTerm(it.original, original) &&
-            sameTerm(it.corrected, corrected) &&
-            sameTerm(it.applicationId, application)
-    }
-    if (index < 0) {
-        index = pending.indexOfFirst {
+    val replacements =
+        corrections.learned.map {
+            val made =
+                it.enabled &&
+                    normalizedPhrase(it.original) == phrase &&
+                    sameTerm(it.corrected, corrected) &&
+                    (it.applicationId.isEmpty() || sameTerm(it.applicationId, application))
+            if (made)
+                it.copy(
+                    evidenceCount = it.evidenceCount + 1,
+                    lastObservedAtMs = nowMs,
+                    confidence = max(it.confidence, evidence.confidence),
+                )
+            else it
+        }
+    val listed =
+        corrections.vocabulary.any { similarSpelling(corrected, it.term) } ||
+            replacements.any { similarSpelling(corrected, it.corrected) }
+    val seenBefore =
+        corrections.pending.any {
             sameTerm(it.original, original) && sameTerm(it.corrected, corrected)
         }
-        if (index >= 0) pending[index] = pending[index].copy(applicationId = "")
-    }
-    if (index < 0) {
-        pending +=
+    if (!listed && !seenBefore && evidence.confidence < LEARN_AT_ONCE_CONFIDENCE) {
+        val seen =
             PendingCorrection(
                 original,
                 corrected,
@@ -315,34 +309,58 @@ fun withEvidence(
                 nowMs,
                 evidence.confidence,
             )
-        index = pending.lastIndex
-    } else {
-        pending[index] =
-            pending[index].let {
-                it.copy(
-                    count = it.count + 1,
-                    lastObservedAtMs = nowMs,
-                    confidence = max(it.confidence, evidence.confidence),
-                )
-            }
-    }
-
-    val seen = pending[index]
-    if (evidence.confidence < LEARN_AT_ONCE_CONFIDENCE && seen.count < 2)
-        return Corrections(learned, pending)
-    pending.removeAt(index)
-    val activated =
-        LearnedCorrection(
-            newId(),
-            seen.original,
-            seen.corrected,
-            seen.applicationId,
-            seen.firstObservedAtMs,
-            seen.confidence,
-            evidenceCount = seen.count,
-            lastObservedAtMs = seen.lastObservedAtMs,
+        return Corrections(
+            corrections.vocabulary,
+            replacements,
+            (listOf(seen) + corrections.pending)
+                .sortedByDescending { it.lastObservedAtMs }
+                .take(MAX_PENDING),
         )
-    return Corrections(listOf(activated) + learned, pending)
+    }
+    return Corrections(
+        if (listed) corrections.vocabulary
+        else listOf(VocabularyWord(corrected, source = LEARNED_SOURCE)) + corrections.vocabulary,
+        replacements,
+        corrections.pending.filterNot { sameTerm(it.corrected, corrected) },
+    )
+}
+
+/** Whether [a] and [b] are one spelling, or so close that one is likely a typo of the other. */
+private fun similarSpelling(a: String, b: String): Boolean {
+    val (shorter, longer) = listOf(spellingKey(a), spellingKey(b)).sortedBy { it.length }
+    if (shorter == longer || oneLetterEdit(shorter, longer)) return true
+    // For short names, only an extra repeated letter: a different letter can easily name a
+    // different tool or person.
+    if (shorter.length < 3 || longer.length != shorter.length + 1) return false
+    val at = shorter.commonPrefixWith(longer).length
+    return at > 0 &&
+        longer[at].isLetter() &&
+        longer[at] == longer[at - 1] &&
+        shorter.drop(at) == longer.drop(at + 1)
+}
+
+/** [term] without its case, spaces and possessive ending. */
+private fun spellingKey(term: String): String =
+    foldCase(Normalizer.normalize(term, Normalizer.Form.NFC))
+        .filterNot(Char::isQtWhitespace)
+        .removeSuffix("'s")
+        .removeSuffix("’s")
+
+/** Whether one added, changed or swapped letter tells apart two words of at least six letters. */
+private fun oneLetterEdit(shorter: String, longer: String): Boolean {
+    if (
+        shorter.length < MIN_TYPO_CHARS ||
+            longer.length - shorter.length > 1 ||
+            !(shorter + longer).all(Char::isLetter)
+    )
+        return false
+    val at = shorter.commonPrefixWith(longer).length
+    if (shorter.length != longer.length) return shorter.drop(at) == longer.drop(at + 1)
+    return shorter.drop(at + 1) == longer.drop(at + 1) ||
+        (at + 1 < shorter.length &&
+            shorter[at] == longer[at + 1] &&
+            shorter[at + 1] == longer[at] &&
+            shorter.drop(at + 2) == longer.drop(at + 2))
 }
 
 private val wordPattern = Regex("[\\p{L}\\p{N}]+")

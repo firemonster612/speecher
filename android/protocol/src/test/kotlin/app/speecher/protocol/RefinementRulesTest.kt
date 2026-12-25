@@ -39,10 +39,28 @@ class RefinementRulesTest {
         val rules = listOf(RefinementRule("custom_rule_1", "Mine", everyProfile = true))
         val profile =
             WritingProfileSettings(CleanupStrength.LightCleanup)
-                .withRule("fillers", true, WritingProfile.Other, rules)
-                .withRule("digits", true, WritingProfile.Other, rules)
-                .withRule("custom_rule_1", false, WritingProfile.Other, rules)
-                .withRule("codingAgent", true, WritingProfile.AiCoding, rules)
+                .withRule(
+                    "fillers",
+                    true,
+                    WritingProfile.Other,
+                    CleanupStrength.LightCleanup,
+                    rules,
+                )
+                .withRule("digits", true, WritingProfile.Other, CleanupStrength.LightCleanup, rules)
+                .withRule(
+                    "custom_rule_1",
+                    false,
+                    WritingProfile.Other,
+                    CleanupStrength.LightCleanup,
+                    rules,
+                )
+                .withRule(
+                    "codingAgent",
+                    true,
+                    WritingProfile.AiCoding,
+                    CleanupStrength.LightCleanup,
+                    rules,
+                )
         assertEquals(mapOf("fillers" to true, "custom_rule_1" to false), profile.rules)
         assertEquals(1, profile.changedBuiltInRules)
         assertEquals(mapOf("custom_rule_1" to false), profile.withoutBuiltInRules().rules)

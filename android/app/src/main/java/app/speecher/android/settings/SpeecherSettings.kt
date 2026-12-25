@@ -11,6 +11,7 @@ import app.speecher.android.provider.providerOrder
 import app.speecher.android.provider.speech
 import app.speecher.android.update.IntervalUnit
 import app.speecher.android.update.UpdateChannel
+import app.speecher.protocol.CleanupStrength
 import app.speecher.protocol.ENGLISH_LANGUAGE
 import app.speecher.protocol.LearnedCorrection
 import app.speecher.protocol.RecognitionRule
@@ -20,7 +21,10 @@ import app.speecher.protocol.SpeechEndpoint
 import app.speecher.protocol.VocabularyWord
 import app.speecher.protocol.WritingProfile
 import app.speecher.protocol.WritingProfileSettings
+import app.speecher.protocol.cleanupLevel
+import app.speecher.protocol.defaultCleanupLevels
 import app.speecher.protocol.isBuiltInRule
+import app.speecher.protocol.withoutBuiltInRules
 
 enum class InsertAction {
     Insert,
@@ -100,6 +104,11 @@ data class SpeecherSettings(
     val includeScreenshot: Boolean = false,
     /** The profile used when the target app does not imply one. */
     val defaultWritingProfile: WritingProfile = WritingProfile.Other,
+    /**
+     * The default level, one of [defaultCleanupLevels], which a profile follows unless it sets its
+     * own. Change it with [withCleanupLevel].
+     */
+    val cleanupLevel: CleanupStrength = CleanupStrength.Balanced,
     /** The built-in profiles, then the custom ones in the order they were added. */
     val writingProfiles: Map<WritingProfile, WritingProfileSettings> =
         WritingProfile.entries.associateWith { WritingProfileSettings() },
@@ -131,8 +140,9 @@ data class SpeecherSettings(
      */
     val correctionLearningEnabled: Boolean = true,
     /**
-     * Newest first. They apply whether or not learning is on. [SettingsStore.save] leaves them as
-     * stored, as the service may have learned one since; edit them with
+     * The replacements an earlier release learned, newest first; an edit now teaches a word in
+     * [vocabulary] instead. They apply whether or not learning is on. [SettingsStore.save] leaves
+     * them as stored, as the service may have learned one since; edit them with
      * [SettingsStore.editCorrections].
      */
     val learnedCorrections: List<LearnedCorrection> = emptyList(),
@@ -157,6 +167,45 @@ data class SpeecherSettings(
 
     fun fastMode(provider: Provider): Boolean =
         if (provider == Provider.Claude) claudeFastMode else chatGptSpeed != OpenAiSpeed.Standard
+
+    /** The level [profile] cleans up at: its own, or the default it follows. */
+    fun cleanupLevel(profile: WritingProfile): CleanupStrength =
+        writingProfiles.getValue(profile).cleanupLevel(cleanupLevel)
+
+    /**
+     * With [level], one of [defaultCleanupLevels], as the default. Each profile that follows it
+     * loses its switches for built-in rules, so they start as the new level starts them. The
+     * desktop's followDefaultCleanupLevel.
+     */
+    fun withCleanupLevel(level: CleanupStrength): SpeecherSettings {
+        require(level in defaultCleanupLevels) { "$level can't be the default" }
+        if (level == cleanupLevel) return this
+        return copy(
+            cleanupLevel = level,
+            writingProfiles =
+                writingProfiles.mapValues { (_, profile) ->
+                    if (profile.cleanupStrength == null) profile.withoutBuiltInRules() else profile
+                },
+        )
+    }
+
+    /**
+     * With [level] as [profile]'s own, or null to follow the default. The profile loses its
+     * switches for built-in rules when the level it cleans up at changes.
+     */
+    fun withProfileCleanupLevel(
+        profile: WritingProfile,
+        level: CleanupStrength?,
+    ): SpeecherSettings {
+        val changed = writingProfiles.getValue(profile).copy(cleanupStrength = level)
+        return copy(
+            writingProfiles =
+                writingProfiles +
+                    (profile to
+                        if (changed.cleanupLevel(cleanupLevel) == cleanupLevel(profile)) changed
+                        else changed.withoutBuiltInRules()),
+        )
+    }
 
     /**
      * With these refinement rules in place of the old ones. Each profile loses its switch for a

@@ -47,6 +47,7 @@ import app.speecher.protocol.builtInRefinementRules
 import app.speecher.protocol.builtInRules
 import app.speecher.protocol.changedBuiltInRules
 import app.speecher.protocol.customChoiceId
+import app.speecher.protocol.defaultCleanupLevels
 import app.speecher.protocol.newRuleId
 import app.speecher.protocol.ruleOn
 import app.speecher.protocol.withRule
@@ -116,6 +117,13 @@ internal fun ProfileSettings(settings: SpeecherSettings, onChange: (SpeecherSett
         "Choose a cleanup level, a tone and the rules for each profile. An output language " +
             "translates what you say, with at least Light cleanup.",
     )
+    DropdownRow(
+        "Default cleanup",
+        cleanupLabels.filterKeys { it in defaultCleanupLevels },
+        settings.cleanupLevel,
+    ) {
+        onChange(settings.withCleanupLevel(it))
+    }
     val profiles = profileChoices(settings)
     profiles.forEach { (profile, label) ->
         val behavior = settings.writingProfiles.getValue(profile)
@@ -132,17 +140,19 @@ internal fun ProfileSettings(settings: SpeecherSettings, onChange: (SpeecherSett
                 isError = behavior.name.isBlank(),
             )
         }
-        val level = cleanupLabels.getValue(behavior.cleanupStrength)
+        val level = cleanupLabels.getValue(settings.cleanupLevel(profile))
+        val levels =
+            mapOf(null to "Default (${cleanupLabels.getValue(settings.cleanupLevel)})") +
+                cleanupLabels
+        val chosen = levels.getValue(behavior.cleanupStrength)
         val changed = behavior.changedBuiltInRules
-        // Choosing a level starts its built-in rules afresh, as on the desktop.
         DropdownRow(
             "Cleanup",
-            cleanupLabels,
+            levels,
             behavior.cleanupStrength,
-            selectedLabel = if (changed == 0) level else "$level, $changed changed",
+            selectedLabel = if (changed == 0) chosen else "$chosen, $changed changed",
         ) {
-            if (it != behavior.cleanupStrength)
-                update(behavior.copy(cleanupStrength = it).withoutBuiltInRules())
+            onChange(settings.withProfileCleanupLevel(profile, it))
         }
         if (changed > 0) {
             TextButton(
@@ -198,8 +208,8 @@ private fun RuleSwitches(
     onChange: (WritingProfileSettings) -> Unit,
 ) {
     val rules = settings.refinementRules
-    val refines =
-        behavior.cleanupStrength != CleanupStrength.None || behavior.outputLanguage.isNotBlank()
+    val level = settings.cleanupLevel(profile)
+    val refines = level != CleanupStrength.None || behavior.outputLanguage.isNotBlank()
     @Composable
     fun Group(title: String) =
         Text(
@@ -213,8 +223,8 @@ private fun RuleSwitches(
             supportingContent = help.takeIf(String::isNotBlank)?.let { { Text(it) } },
             trailingContent = {
                 Switch(
-                    ruleOn(id, profile, behavior, behavior.cleanupStrength, rules),
-                    { onChange(behavior.withRule(id, it, profile, rules)) },
+                    ruleOn(id, profile, behavior, level, rules),
+                    { onChange(behavior.withRule(id, it, profile, level, rules)) },
                     enabled = enabled,
                 )
             },
@@ -305,7 +315,13 @@ internal fun YourRuleSettings(settings: SpeecherSettings, onChange: (SpeecherSet
 private fun ruleReach(settings: SpeecherSettings, rule: RefinementRule): String {
     val on =
         settings.writingProfiles.count { (profile, behavior) ->
-            ruleOn(rule.id, profile, behavior, behavior.cleanupStrength, settings.refinementRules)
+            ruleOn(
+                rule.id,
+                profile,
+                behavior,
+                settings.cleanupLevel(profile),
+                settings.refinementRules,
+            )
         }
     return when (on) {
         0 -> "Off"
@@ -559,7 +575,7 @@ private fun RuleEditor(
             Icon(painterResource(R.drawable.ic_close), contentDescription = "Delete ${rule.match}")
         }
     }
-    DropdownRow("App type", appTypes, rule.category) { onEdit(rule.copy(category = it)) }
+    DropdownRow("App type", appTypes, rule.category) { onEdit(rule.withCategory(it)) }
     DropdownRow("Profile", profiles, rule.profile) { onEdit(rule.copy(profile = it)) }
 }
 

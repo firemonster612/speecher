@@ -272,7 +272,7 @@ class TargetTest {
             "\n- The attached screenshot shows the screen. Use it the same way.\n{" in prompt,
         )
         assertEquals(
-            "{\"application_category\":\"general\",\"application_id\":\"com.google.android.gm\",\"application_name\":\"Gmail\",\"control_role\":\"email subject\",\"field_hint\":\"Subject\",\"refinement_style\":\"balanced\",\"screen_text\":\"To: Sam\\nSubject\",\"window_title\":\"Compose\",\"writing_profile\":\"Other\"}",
+            "{\"application_category\":\"email\",\"application_id\":\"com.google.android.gm\",\"application_name\":\"Gmail\",\"control_role\":\"email subject\",\"field_hint\":\"Subject\",\"refinement_style\":\"balanced\",\"screen_text\":\"To: Sam\\nSubject\",\"window_title\":\"Compose\",\"writing_profile\":\"Email\"}",
             prompt.substringAfterLast('\n'),
         )
     }
@@ -287,6 +287,9 @@ class TargetTest {
                     "com.microsoft.office.outlook" to "Outlook",
                     "com.slack" to "Slack",
                     "com.termux" to "Termux",
+                    "com.microsoft.teams" to "Teams",
+                    "com.microsoft.emmx" to "Edge",
+                    "com.microsoft.office.word" to "Word",
                 )
                 .map { (id, name) ->
                     resolve(id, name).let { "${it.category.id}/${it.profile.id}" }
@@ -295,10 +298,13 @@ class TargetTest {
             listOf(
                 "general/personal",
                 "browser/other",
-                "general/other",
-                "office/work",
+                "email/email",
+                "email/email",
                 "general/work",
                 "general/other",
+                "general/work",
+                "browser/other",
+                "office/work",
             ),
             results,
         )
@@ -330,12 +336,50 @@ class TargetTest {
         )
     }
 
+    /** The profile of Slack, a Work app by the built-in rules, under the person's [rules]. */
+    private fun slackProfile(vararg rules: RecognitionRule) =
+        resolveRefinementContext(
+                "com.slack",
+                "Slack",
+                null,
+                null,
+                WritingProfile.Personal,
+                emptyMap(),
+                rules = rules.toList(),
+            )
+            .profile
+            .id
+
+    @Test
+    fun `an app type the person sets chooses the profile over a built-in rule`() {
+        fun typed(type: AppCategory) = RecognitionRule("slack", type, null)
+        assertEquals(
+            // A type with no profile of its own takes the fallback, Personal here.
+            listOf("email", "ai_coding", "personal", "personal"),
+            listOf(
+                    AppCategory.Email,
+                    AppCategory.AiCoding,
+                    AppCategory.Browser,
+                    AppCategory.General,
+                )
+                .map { slackProfile(typed(it)) },
+        )
+        // A profile the person sets wins over any type.
+        assertEquals(
+            "other",
+            slackProfile(
+                typed(AppCategory.Email),
+                RecognitionRule("slack", null, WritingProfile.Other),
+            ),
+        )
+    }
+
     @Test
     fun `the platform category applies only when no rule names the app`() {
         assertEquals(
-            listOf(AppCategory.Email, AppCategory.AiCoding),
+            listOf(AppCategory.Office, AppCategory.AiCoding),
             listOf(
-                    resolve("com.google.android.gm", "Gmail", category = AppCategory.Email),
+                    resolve("com.example.notes", "Notes", category = AppCategory.Office),
                     resolve("com.openai.chatgpt", "ChatGPT", category = AppCategory.General),
                 )
                 .map { it.category },

@@ -184,7 +184,13 @@ class ComputerImportTest {
                         RefinementRule("custom_rule_mine", "Mine"),
                     ),
             )
-        val work = WritingProfileSettings(rules = mapOf("custom_rule_dry" to true))
+        val work =
+            WritingProfileSettings(
+                CleanupStrength.StrongPolish,
+                rules = mapOf("custom_rule_dry" to true),
+            )
+        // The computer names every profile's level, here the phone's default.
+        val medium = WritingProfileSettings(CleanupStrength.Balanced)
         val computer =
             ComputerSettings(
                 "enzo-thinkpad",
@@ -206,8 +212,8 @@ class ComputerImportTest {
                 ),
                 mapOf(
                     WritingProfile.Work to work,
-                    WritingProfile.Email to WritingProfileSettings(),
-                    standup to WritingProfileSettings(name = "Standup"),
+                    WritingProfile.Email to medium,
+                    standup to medium.copy(name = "Standup"),
                 ),
                 listOf(
                     RefinementRule("custom_rule_dry", "Dry", "Understated."),
