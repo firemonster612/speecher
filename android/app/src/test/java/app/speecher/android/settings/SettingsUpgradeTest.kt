@@ -2,6 +2,7 @@ package app.speecher.android.settings
 
 import android.content.Context
 import androidx.core.content.edit
+import app.speecher.android.history.HistoryKeep
 import app.speecher.android.provider.CleanupProvider
 import app.speecher.android.provider.SpeechProvider
 import app.speecher.protocol.AppCategory
@@ -40,6 +41,31 @@ class SettingsUpgradeTest {
         val settings = store.load()
         assertEquals(-204, settings.chipOffsetX)
         assertEquals(-112, settings.chipOffsetY)
+    }
+
+    @Test
+    fun `an upgrade keeps stats, or nothing with insights off, and a new install keeps text`() {
+        val context = RuntimeEnvironment.getApplication()
+        val stored = context.getSharedPreferences("speecher-settings", Context.MODE_PRIVATE)
+        fun keeps(before: Map<String, Boolean>): HistoryKeep {
+            stored.edit(commit = true) {
+                clear()
+                before.forEach { (key, value) -> putBoolean(key, value) }
+            }
+            // A choice made after the upgrade is not upgraded again.
+            val store = SettingsStore(context)
+            assertEquals(store.load().history, SettingsStore(context).history())
+            return store.load().history.keeps
+        }
+        assertEquals(
+            listOf(HistoryKeep.Text, HistoryKeep.Stats, HistoryKeep.Stats, HistoryKeep.Nothing),
+            listOf(
+                keeps(emptyMap()),
+                keeps(mapOf("refinement" to true)),
+                keeps(mapOf("insightsEnabled" to true)),
+                keeps(mapOf("insightsEnabled" to false)),
+            ),
+        )
     }
 
     @Test

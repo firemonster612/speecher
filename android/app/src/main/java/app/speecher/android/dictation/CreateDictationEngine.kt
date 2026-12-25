@@ -11,6 +11,10 @@ import app.speecher.android.BuildConfig
 import app.speecher.android.auth.ApiKey
 import app.speecher.android.auth.TokenStore
 import app.speecher.android.exposesApiKey
+import app.speecher.android.history.HistoryEntry
+import app.speecher.android.history.HistoryKeep
+import app.speecher.android.history.HistoryOutcome
+import app.speecher.android.history.HistoryStore
 import app.speecher.android.keyedEndpointHttp
 import app.speecher.android.lacksLocalNetwork
 import app.speecher.android.onLocalNetwork
@@ -334,11 +338,14 @@ fun createDictationEngine(
         onCommitted = { inserted ->
             // The live setting, not the session's: turning insights off mid-dictation stops this
             // one being recorded, as on the desktop.
-            if (SettingsStore(context).insightsEnabled()) {
-                recordInsight(
-                    insightsFile(context),
-                    dictationRecord(inserted, settings, session.target),
-                )
+            if (SettingsStore(context).history().keeps != HistoryKeep.Nothing) {
+                val entry =
+                    HistoryEntry(
+                        outcome = HistoryOutcome.Delivered,
+                        stats = dictationRecord(inserted, settings, session.target),
+                        kept = HistoryKeep.Stats,
+                    )
+                HistoryStore.get(context).post { put(entry) }
             }
             main.post(onInserted)
         },

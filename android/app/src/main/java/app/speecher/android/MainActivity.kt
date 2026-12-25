@@ -37,11 +37,9 @@ import app.speecher.android.auth.SignInViewModel
 import app.speecher.android.auth.TokenStore
 import app.speecher.android.dictation.DictationRecord
 import app.speecher.android.dictation.Recovery
-import app.speecher.android.dictation.clearInsights
-import app.speecher.android.dictation.insightsFile
-import app.speecher.android.dictation.insightsRecorded
 import app.speecher.android.dictation.latestTranscript
-import app.speecher.android.dictation.loadInsights
+import app.speecher.android.history.HistoryDates
+import app.speecher.android.history.HistoryStore
 import app.speecher.android.provider.Provider
 import app.speecher.android.provider.SpeechProvider
 import app.speecher.android.provider.oauth
@@ -170,9 +168,6 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(computerImport.state != null) {
                     if (computerImport.state != null) open(Page.ComputerImport)
                 }
-                // At the start, and after each dictation, into another app or Home's practice
-                // field.
-                LaunchedEffect(insightsRecorded) { reloadInsights() }
                 AppFrame(pages, ::showTab, ::back) { PageContent(it) }
             }
         }
@@ -503,16 +498,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun reloadInsights() {
-        insights = loadInsights(insightsFile(this))
+        insights = HistoryStore.get(this).use { records() }
     }
 
     private fun deleteInsights() {
         clearInsightsFailed = false
-        clearInsights(insightsFile(this)) { cleared ->
-            runOnUiThread {
-                if (cleared) insights = emptyList()
-                clearInsightsFailed = !cleared
-            }
+        // Queued, so it happens though the activity goes away.
+        HistoryStore.get(this).post({ runOnUiThread { clearInsightsFailed = true } }) {
+            clear(HistoryDates(), withStats = true)
+            runOnUiThread { insights = emptyList() }
         }
     }
 

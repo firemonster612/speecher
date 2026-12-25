@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import app.speecher.android.R
+import app.speecher.android.history.HistoryKeep
 import app.speecher.android.settings.SpeecherSettings
 
 /**
@@ -37,7 +38,8 @@ fun PrivacyPage(
                 "Word counts, times and app names, never text or audio. Stays on this phone.",
                 leading = { RowIcon(R.drawable.ic_insights) },
             ) {
-                onChange(settings.copy(insightsEnabled = it))
+                val keeps = if (it) HistoryKeep.Stats else HistoryKeep.Nothing
+                onChange(settings.copy(history = settings.history.copy(keeps = keeps)))
             }
             SettingRow(
                 "Clear insights history",

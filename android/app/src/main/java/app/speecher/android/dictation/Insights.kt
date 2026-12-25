@@ -1,37 +1,21 @@
 package app.speecher.android.dictation
 
-import android.content.Context
-import android.util.Log
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
 import app.speecher.android.provider.Provider
-import app.speecher.android.provider.label
-import app.speecher.android.provider.speech
 import app.speecher.android.settings.SpeecherSettings
 import java.io.File
-import java.io.RandomAccessFile
 import java.text.BreakIterator
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.floor
-import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
-import kotlinx.serialization.json.put
 
 /**
  * What one inserted dictation leaves behind for Insights, never the text or the audio. [profile] is
@@ -67,23 +51,9 @@ fun countWords(text: String): Int {
     return count
 }
 
-// The desktop's line format, one JSON object per line, finishedAt in local time without a zone:
+// The insights log History replaced, one JSON object per line, finishedAt in local time without a
+// zone:
 // {"finishedAt":"2025-10-03T09:55:00","audioMs":38000,"words":90,"app":"Mail","profile":"email"}
-// The optional keys, and the provider lists, appear only when not empty.
-private fun encode(record: DictationRecord): String = buildJsonObject {
-    put("finishedAt", record.finishedAt.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME))
-    put("audioMs", record.audioMillis)
-    put("words", record.words)
-    put("app", record.app)
-    put("profile", record.profile)
-    if (record.profileName.isNotEmpty()) put("profileName", record.profileName)
-    if (record.speechProviders.isNotEmpty())
-        put("speechProviders", JsonArray(record.speechProviders.map(::JsonPrimitive)))
-    if (record.refinementProviders.isNotEmpty())
-        put("refinementProviders", JsonArray(record.refinementProviders.map(::JsonPrimitive)))
-}
-    .toString()
-
 private fun decode(line: String): DictationRecord? = runCatching {
     val record = Json.parseToJsonElement(line).jsonObject
     fun text(key: String) = record[key]?.jsonPrimitive?.content.orEmpty()
@@ -101,59 +71,9 @@ private fun decode(line: String): DictationRecord? = runCatching {
 }
     .getOrNull()
 
-/** The insights history, private to the app. */
-fun insightsFile(context: Context) = File(context.filesDir, "insights.jsonl")
-
-/**
- * Every insights file operation runs here, one at a time in the order asked, so a clear lands after
- * any record queued before it and cannot be undone by it.
- */
-internal val insightsDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
-
-/** How many records this process has written, for a page showing them to read them again. */
-var insightsRecorded by mutableIntStateOf(0)
-    private set
-
-/**
- * Queues [record] for the end of [file]. Insights are a side record: failing to keep one is logged
- * and never fails the insert.
- */
-fun recordInsight(file: File, record: DictationRecord) =
-    insightsDispatcher.executor.execute {
-        runCatching { appendInsight(file, record) }
-            .onSuccess { insightsRecorded++ }
-            .onFailure { Log.w("Speecher", "insights log append failed", it) }
-    }
-
-private fun appendInsight(file: File, record: DictationRecord) {
-    // A line cut short by a crash would swallow this record on reload.
-    val brokenLine =
-        file.length() > 0 &&
-            RandomAccessFile(file, "r").use {
-                it.seek(file.length() - 1)
-                it.read() != '\n'.code
-            }
-    file.appendText((if (brokenLine) "\n" else "") + encode(record) + "\n")
-}
-
-/**
- * The records in [file], skipping any line that does not read; none when there is no file, or when
- * it cannot be read, which is logged.
- */
-suspend fun loadInsights(file: File): List<DictationRecord> =
-    withContext(insightsDispatcher) {
-        if (!file.exists()) return@withContext emptyList()
-        runCatching { file.readLines().filter(String::isNotBlank).mapNotNull(::decode) }
-            .onFailure { Log.w("Speecher", "insights log read failed", it) }
-            .getOrDefault(emptyList())
-    }
-
-/**
- * Queues the deletion of the history. Once asked it happens, whoever asked going away, and
- * [onCleared] hears on the insights thread whether it did; false keeps the history.
- */
-fun clearInsights(file: File, onCleared: (Boolean) -> Unit) =
-    insightsDispatcher.executor.execute { onCleared(!file.exists() || file.delete()) }
+/** The records in the log [file], skipping any line that does not read; none without a file. */
+fun readInsightsLog(file: File): List<DictationRecord> =
+    if (file.exists()) file.readLines().mapNotNull(::decode) else emptyList()
 
 /** The record of [inserted], made now. */
 fun dictationRecord(
