@@ -1,9 +1,11 @@
 #include "frontend/quick/host/QuickRecording.h"
 
+#include "app/Accounts.h"
 #include "app/ApplicationController.h"
 #include "app/HistoryKeeper.h"
 #include "app/PlatformComposition.h"
 #include "core/Apps.h"
+#include "core/SecretStore.h"
 #include "core/SettingsStore.h"
 #include "core/history/HistoryStore.h"
 #include "core/settings/SpokenLanguages.h"
@@ -101,7 +103,10 @@ QuickRecording::QuickRecording(ApplicationController *controller, QObject *paren
             emit problemChanged();
         }
     });
-    connect(controller->settings(), &SettingsStore::snapshotApplied, this, &QuickRecording::planChanged);
+    connect(controller->settings(), &SettingsStore::snapshotApplied, this, &QuickRecording::refreshPlan);
+    // A cloud service can record once its key is known.
+    connect(controller->settings()->secrets(), &SecretStore::readFinished, this, &QuickRecording::refreshPlan);
+    connect(controller->accounts(), &Accounts::secretsChanged, this, &QuickRecording::refreshPlan);
     if (controller->calls()) {
         connect(controller->calls(), &CallDetector::callChanged, this, &QuickRecording::callChanged);
     }
@@ -205,6 +210,21 @@ QString QuickRecording::refusal() const
 }
 
 QVariantMap QuickRecording::plan() const
+{
+    if (!m_plan) {
+        m_plan = planNow();
+    }
+    return *m_plan;
+}
+
+void QuickRecording::refreshPlan()
+{
+    if (m_plan && assignIfChanged(*m_plan, planNow())) {
+        emit planChanged();
+    }
+}
+
+QVariantMap QuickRecording::planNow() const
 {
     const AppSettings settings = m_controller->settings()->dictationSnapshot();
     const StreamsFinalText streams = streamsFinalText(*m_controller->providerRegistry());

@@ -594,7 +594,7 @@ private fun LiveBars(level: Float, barWidth: Dp = 4.dp, height: Dp = 40.dp) {
     // The envelope keeps the mark's silhouette, tall in the middle, but only softens the edges now
     // that the level spans the range, so speech visibly moves every bar instead of a faint few.
     Bars(
-        history.mapIndexed { i, sample -> sample * (0.5f + 0.5f * Envelope[i]) },
+        { i -> history[i] * (0.5f + 0.5f * Envelope[i]) },
         MaterialTheme.colorScheme.onSurface,
         barWidth,
         height,
@@ -611,21 +611,24 @@ private fun RefiningBars(barWidth: Dp = 4.dp, height: Dp = 40.dp) {
                 infiniteRepeatable(tween(1200, easing = LinearEasing)),
             )
     Bars(
-        List(BAR_COUNT) { 0.2f + 0.2f * (1 + sin(phase - it * 0.45f)) / 2 },
+        { 0.2f + 0.2f * (1 + sin(phase - it * 0.45f)) / 2 },
         MaterialTheme.colorScheme.onSurfaceVariant,
         barWidth,
         height,
     )
 }
 
-/** Rounded bars in the mark's proportions: 7 wide on a 13 step. [levels] run from 0 to 1. */
+/**
+ * Rounded bars in the mark's proportions: 7 wide on a 13 step. [level] gives each bar's height from
+ * 0 to 1, read only while drawing, so an animation redraws the bars without recomposing the panel.
+ */
 @Composable
-private fun Bars(levels: List<Float>, color: Color, barWidth: Dp, height: Dp) {
+private fun Bars(level: (Int) -> Float, color: Color, barWidth: Dp, height: Dp) {
     val step = barWidth * 13 / 7
-    Canvas(Modifier.width(step * (levels.size - 1) + barWidth).height(height)) {
+    Canvas(Modifier.width(step * (BAR_COUNT - 1) + barWidth).height(height)) {
         val width = barWidth.toPx()
-        levels.forEachIndexed { index, level ->
-            val height = width + (size.height - width) * level.coerceIn(0f, 1f)
+        repeat(BAR_COUNT) { index ->
+            val height = width + (size.height - width) * level(index).coerceIn(0f, 1f)
             drawRoundRect(
                 color,
                 Offset(step.toPx() * index, (size.height - height) / 2),

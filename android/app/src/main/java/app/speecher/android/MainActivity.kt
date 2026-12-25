@@ -243,7 +243,9 @@ class MainActivity : ComponentActivity() {
                     onFinish = close,
                     onUseServer = {
                         changeSettings(
-                            settings.copy(transcriptionProvider = SpeechProvider.Endpoint),
+                            settingsStore
+                                .load()
+                                .copy(transcriptionProvider = SpeechProvider.Endpoint),
                         )
                         open(Page.Speech)
                     },
@@ -328,11 +330,11 @@ class MainActivity : ComponentActivity() {
                     settings.chipOffsetX,
                     settings.chipOffsetY,
                     onSave = { x, y ->
-                        changeSettings(settings.copy(chipOffsetX = x, chipOffsetY = y))
+                        changeSettings(settingsStore.load().copy(chipOffsetX = x, chipOffsetY = y))
                         close()
                     },
                     onDock = {
-                        changeSettings(settings.copy(chipDockOnMic = true))
+                        changeSettings(settingsStore.load().copy(chipDockOnMic = true))
                         close()
                     },
                     onBack = close,
@@ -537,7 +539,9 @@ class MainActivity : ComponentActivity() {
 
     private fun removeService(service: CloudSpeechService) {
         tokens.saveApiKey(ApiKey.CloudSpeech(service), "")
-        changeSettings(settings.withoutCloudSpeech(service, status.signedIn, keyedServices))
+        changeSettings(
+            settingsStore.load().withoutCloudSpeech(service, status.signedIn, keyedServices),
+        )
         refresh()
     }
 

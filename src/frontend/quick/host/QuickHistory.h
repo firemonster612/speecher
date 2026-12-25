@@ -133,10 +133,10 @@ public:
     // One entry in full: what a result holds, with raw (the Raw
     // Transcript), speech and refinement (the services that ran, by id),
     // sourcePath and sourceUrl, and a Recording's lines ([{ atMs, speaker,
-    // text, startMs, endMs }]), inRecordingsFolder (its file is in the folder Meetings
-    // saves to) and fileDiverges (its file was changed into something
-    // History can't read as lines). A Recording's lines are first taken
-    // again from its file where that was edited. Empty for one that's gone.
+    // text, startMs, endMs }]) and fileDiverges (its file was changed into
+    // something History can't read as lines). A Recording's lines are first
+    // taken again from its file where that was edited. Empty for one that's
+    // gone.
     Q_INVOKABLE QVariantMap entry(qint64 id) const;
     // The parts of a search as History matches them, quoted phrases whole,
     // for a reader to find the same.
@@ -244,6 +244,8 @@ private:
     QVariantList m_profiles;
     QTimer m_searchDelay;
     QTimer m_purge;
+    // Lists History again after a change.
+    QTimer m_refresh;
     QMediaPlayer *m_player = nullptr;
     QAudioOutput *m_output = nullptr;
     qint64 m_playingId = 0;

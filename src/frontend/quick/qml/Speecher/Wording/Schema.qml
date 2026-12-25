@@ -150,13 +150,22 @@ QtObject {
     function search(query, limit, has, extra) {
         const words = query.toLowerCase().split(/\s+/).filter(w => w.length > 0)
         if (!words.length) return []
+        // Looked for as patterns: lower-casing every row's text at each letter
+        // typed leaves enough strings behind to set the garbage collector off.
+        // Only in ASCII, as patterns don't know every other letter's cases. A
+        // word with such a letter isn't in ASCII text, so it needs none.
+        const beyondAscii = /[^\x00-\x7f]/
+        const sought = words.map(w => ({ word: w, pattern: beyondAscii.test(w) ? null
+                                             : new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") }))
         const score = (fields) => {
             let total = 0
-            for (const w of words) {
+            for (const w of sought) {
                 let best = 0
                 for (const [text, weight] of fields) {
-                    const t = (text || "").toLowerCase()
-                    const i = t.indexOf(w)
+                    if (!text) continue
+                    const lowered = beyondAscii.test(text)
+                    const t = lowered ? text.toLowerCase() : text
+                    const i = lowered ? t.indexOf(w.word) : w.pattern ? t.search(w.pattern) : -1
                     if (i < 0) continue
                     const atWord = i === 0 || /[\s\-&(]/.test(t[i - 1])
                     best = Math.max(best, weight * (atWord ? 1.6 : 1) * (i === 0 ? 1.3 : 1))

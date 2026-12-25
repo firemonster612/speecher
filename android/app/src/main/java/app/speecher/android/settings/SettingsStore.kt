@@ -3,6 +3,8 @@ package app.speecher.android.settings
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
+import android.os.Handler
+import android.os.Looper
 import androidx.core.content.edit
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
@@ -158,7 +160,8 @@ class SettingsStore(private val context: Context) {
 
     fun save(settings: SpeecherSettings) {
         val deletedProfiles = customProfileIds() - settings.writingProfiles.keys
-        preferences.edit(commit = true) {
+        // In memory at once and on disk soon after, as this runs on the main thread per keystroke.
+        preferences.edit {
             deletedProfiles.forEach { profile ->
                 profileFields.keys.forEach { field -> remove("${profile.key}$field") }
             }
@@ -225,7 +228,19 @@ class SettingsStore(private val context: Context) {
      * wipe them.
      */
     fun observe(lifecycle: Lifecycle, onChange: () -> Unit) {
-        val listener = OnSharedPreferenceChangeListener { _, _ -> onChange() }
+        // Preferences report each key a save changed; one call covers them all, before the next
+        // frame is drawn.
+        val main = Handler(Looper.getMainLooper())
+        var waiting = false
+        val listener = OnSharedPreferenceChangeListener { _, _ ->
+            if (!waiting) {
+                waiting = true
+                main.postAtFrontOfQueue {
+                    waiting = false
+                    onChange()
+                }
+            }
+        }
         // Preferences hold a listener weakly; the lifecycle observer keeps this one.
         preferences.registerOnSharedPreferenceChangeListener(listener)
         lifecycle.addObserver(
