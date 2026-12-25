@@ -49,8 +49,16 @@ class MainActivityRecoveryTest {
     }
 
     @Test
-    fun `a spoken language recovery opens the Transcription settings`() {
+    fun `a spoken language recovery opens the Speech to text page`() {
         open(Recovery.ChooseSpokenLanguage).use {
+            compose.onNodeWithText("The language you dictate in.").assertExists()
+        }
+    }
+
+    @Test
+    fun `a recreated activity shows the page it had open`() {
+        open(Recovery.ChooseSpokenLanguage).use {
+            it.recreate()
             compose.onNodeWithText("The language you dictate in.").assertExists()
         }
     }

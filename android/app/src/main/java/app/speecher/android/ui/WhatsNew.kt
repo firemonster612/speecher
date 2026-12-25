@@ -1,18 +1,28 @@
 package app.speecher.android.ui
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
+import app.speecher.android.R
 import app.speecher.android.update.AndroidRelease
 import app.speecher.android.update.versionDisplay
 
@@ -49,58 +59,85 @@ internal fun noteLines(markdown: String): List<NoteLine> {
 }
 
 /**
- * Release notes for the installed version and those since the last one seen; null while they load.
- * [onViewReleases] adds a link to every release, for a build without notes of its own.
+ * Release notes for the installed version and those since the last one seen, a card each; null
+ * while they load. [onViewReleases] adds a link to every release, for a build without notes of its
+ * own.
  */
 @Composable
-fun WhatsNew(
+fun WhatsNewPage(
     notes: Result<List<AndroidRelease>>?,
     onRetry: () -> Unit,
+    onBack: () -> Unit,
     onViewReleases: (() -> Unit)? = null,
 ) {
-    val padding = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-    when {
-        notes == null ->
-            Row(padding) {
-                CircularProgressIndicator()
-                Text("Loading release notes…", Modifier.padding(start = 16.dp, top = 8.dp))
+    SpeecherScreen("What's New", onBack) {
+        val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+        Crossfade(notes, animationSpec = fade) { shown ->
+            Column(Modifier.fillMaxWidth()) {
+                when {
+                    shown == null -> Loading()
+                    shown.isFailure -> {
+                        EmptyState(
+                            R.drawable.ic_error,
+                            "Couldn't load the release notes",
+                            "Check your connection and try again.",
+                        )
+                        Button(onRetry, Modifier.align(Alignment.CenterHorizontally)) {
+                            Text("Try again")
+                        }
+                    }
+                    else -> Releases(shown.getOrThrow(), onViewReleases)
+                }
             }
-        notes.isFailure ->
-            Column(padding) {
-                Text(
-                    "Couldn't load the release notes. Check your connection and try again.",
-                    color = MaterialTheme.colorScheme.error,
-                )
-                Button(onRetry, Modifier.padding(top = 8.dp)) { Text("Try again") }
-            }
-        notes.getOrThrow().isEmpty() -> Text("No release notes for this version yet.", padding)
-        else ->
-            notes.getOrThrow().forEach { release ->
-                Section("Speecher ${versionDisplay(release.version)}")
-                noteLines(release.notes).forEach { NoteRow(it, padding) }
-            }
+        }
     }
-    if (notes?.isSuccess == true && onViewReleases != null) {
-        TextButton(onViewReleases, Modifier.padding(horizontal = 4.dp)) { Text("View releases") }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ColumnScope.Loading() {
+    LoadingIndicator(
+        Modifier.align(Alignment.CenterHorizontally).padding(48.dp).size(64.dp).semantics {
+            contentDescription = "Loading release notes"
+        },
+    )
+}
+
+@Composable
+private fun Releases(releases: List<AndroidRelease>, onViewReleases: (() -> Unit)?) {
+    if (releases.isEmpty()) Note("No release notes for this version yet.")
+    releases.forEach { release ->
+        RowGroup("Speecher ${versionDisplay(release.version)}") {
+            Column(
+                Modifier.fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceBright)
+                    .padding(16.dp),
+                Arrangement.spacedBy(8.dp),
+            ) {
+                noteLines(release.notes).forEach { NoteRow(it) }
+            }
+        }
+    }
+    if (onViewReleases != null) {
+        RowGroup { SettingRow("View releases", onClick = onViewReleases) }
     }
 }
 
 @Composable
-private fun NoteRow(line: NoteLine, modifier: Modifier) {
+private fun NoteRow(line: NoteLine) {
     when (line.kind) {
         NoteKind.Heading ->
             Text(
                 line.text,
-                modifier.padding(top = 8.dp),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
+                Modifier.padding(top = 4.dp).semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
             )
         NoteKind.Bullet ->
-            Row(modifier) {
+            Row {
                 Text("•", Modifier.padding(end = 8.dp))
                 Text(line.text)
             }
-        NoteKind.Text -> Text(line.text, modifier)
+        NoteKind.Text -> Text(line.text)
     }
 }
 
@@ -115,39 +152,36 @@ internal fun WhatsNewNightlyPreview() = WhatsNewPreview(onViewReleases = {})
 
 @Composable
 private fun WhatsNewPreview(onViewReleases: (() -> Unit)?) = SpeecherTheme {
-    SpeecherScreen("What's New", onBack = {}) {
-        WhatsNew(
-            Result.success(
-                listOf(
-                    AndroidRelease(
-                        "0.3.0",
-                        """
-                        ## Added
+    WhatsNewPage(
+        Result.success(
+            listOf(
+                AndroidRelease(
+                    "0.3.0",
+                    """
+                    ## Added
 
-                        - Check for updates from Settings, see the download's progress, and read
-                          these notes after an update.
-                        - A Nightly update channel with a build of every push to master.
+                    - Check for updates from Settings, see the download's progress, and read
+                      these notes after an update.
+                    - A Nightly update channel with a build of every push to master.
 
-                        ## Fixed
+                    ## Fixed
 
-                        - An update no longer installs in the middle of a dictation.
-                        """
-                            .trimIndent(),
-                        "",
-                        null,
-                    ),
+                    - An update no longer installs in the middle of a dictation.
+                    """
+                        .trimIndent(),
+                    "",
+                    null,
                 ),
             ),
-            {},
-            onViewReleases,
-        )
-    }
+        ),
+        {},
+        {},
+        onViewReleases,
+    )
 }
 
 @PreviewLightDark
 @Composable
 internal fun WhatsNewFailedPreview() = SpeecherTheme {
-    SpeecherScreen("What's New", onBack = {}) {
-        WhatsNew(Result.failure(IllegalStateException("offline")), {})
-    }
+    WhatsNewPage(Result.failure(IllegalStateException("offline")), {}, {})
 }

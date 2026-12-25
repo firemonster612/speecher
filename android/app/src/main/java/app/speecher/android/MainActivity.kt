@@ -13,15 +13,17 @@ import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.IntentCompat
@@ -45,20 +47,35 @@ import app.speecher.android.settings.SpeecherSettings
 import app.speecher.android.transfer.ComputerSettings
 import app.speecher.android.transfer.ImportFailure
 import app.speecher.android.transfer.withImported
-import app.speecher.android.ui.ChipPosition
+import app.speecher.android.ui.AboutPage
+import app.speecher.android.ui.AccountsPage
+import app.speecher.android.ui.AppFrame
+import app.speecher.android.ui.AppRulesPage
+import app.speecher.android.ui.AudioPage
+import app.speecher.android.ui.ButtonPage
+import app.speecher.android.ui.ButtonPositionPage
+import app.speecher.android.ui.CleanupContextPage
+import app.speecher.android.ui.CleanupPage
 import app.speecher.android.ui.ComputerImport
 import app.speecher.android.ui.ComputerImportViewModel
+import app.speecher.android.ui.CustomPromptPage
 import app.speecher.android.ui.Home
 import app.speecher.android.ui.ImportState
-import app.speecher.android.ui.Insights
+import app.speecher.android.ui.InsightsPage
 import app.speecher.android.ui.Onboarding
-import app.speecher.android.ui.SettingsPage
-import app.speecher.android.ui.SettingsPageContent
+import app.speecher.android.ui.Page
+import app.speecher.android.ui.PanelPage
+import app.speecher.android.ui.PrivacyPage
+import app.speecher.android.ui.ProfilePage
+import app.speecher.android.ui.SettingsHome
 import app.speecher.android.ui.SetupStatus
 import app.speecher.android.ui.SignInStepsSheet
-import app.speecher.android.ui.SpeecherScreen
+import app.speecher.android.ui.SpeechPage
 import app.speecher.android.ui.SpeecherTheme
-import app.speecher.android.ui.WhatsNew
+import app.speecher.android.ui.VocabularyHome
+import app.speecher.android.ui.WhatsNewPage
+import app.speecher.android.ui.WritingHome
+import app.speecher.android.ui.YourRulesPage
 import app.speecher.android.update.INSTALL_STATUS
 import app.speecher.android.update.INSTALL_VERSION
 import app.speecher.android.update.RELEASES_PAGE
@@ -68,16 +85,7 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-private enum class Page {
-    Home,
-    Setup,
-    Settings,
-    ChipPosition,
-    Insights,
-    WhatsNew,
-    ComputerImport,
-}
+import kotlinx.serialization.json.Json
 
 class MainActivity : ComponentActivity() {
     private val tokens by lazy { TokenStore(this) }
@@ -90,28 +98,14 @@ class MainActivity : ComponentActivity() {
     // Kept here, not on the page, so a clear that fails after the page closed still says so.
     private var clearInsightsFailed by mutableStateOf(false)
     private val updates: UpdateViewModel by viewModels()
-    private var whatsNewFrom = Page.Home
-    private var shownPage by mutableStateOf(Page.Home)
-    // Leaving the import page by any route ends the import, so showing the page whenever an import
-    // is under way never brings back an old one.
-    private var page: Page
-        get() = shownPage
-        set(value) {
-            if (shownPage == Page.ComputerImport && value != Page.ComputerImport) {
-                computerImport.dismiss()
-            }
-            shownPage = value
-        }
-
-    // Where leaving setup goes: Settings when its Setup assistant row opened it, otherwise Home.
-    private var setupFrom = Page.Home
-    // The page open from the Settings list, or null for the list itself.
-    private var settingsPage by mutableStateOf<SettingsPage?>(null)
+    /** The pages open, the last one showing. Home is always the first. */
+    private val pages = mutableStateListOf<Page>(Page.Home)
     // The provider whose "Before you sign in" steps are up. The browser only opens from there.
     private var signInSteps by mutableStateOf<Provider?>(null)
-    // The Settings page a sign-in started from, to go back to once it succeeds or is left. Saved
-    // with the activity, so recreating it while the browser is up keeps it.
-    private var signInFrom: SettingsPage? = null
+    // Whether a sign-in opened Accounts over the page it was asked from, to close it again once the
+    // sign-in succeeds or is left. Saved with the activity, so recreating it while the browser is
+    // up keeps it.
+    private var accountsForSignIn = false
     private val computerImport: ComputerImportViewModel by viewModels()
     private val snackbar = SnackbarHostState()
 
@@ -134,21 +128,18 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         signInAfterPrompt =
             savedInstanceState?.getString(SIGN_IN_AFTER_PROMPT)?.let(Provider::valueOf)
-        signInFrom = savedInstanceState?.getString(SIGN_IN_FROM)?.let(SettingsPage::valueOf)
+        accountsForSignIn = savedInstanceState?.getBoolean(ACCOUNTS_FOR_SIGN_IN) == true
         settings = settingsStore.load()
         // A dictation into another app, beside this one, stores use counts meanwhile.
         settingsStore.observe(lifecycle) { settings = settingsStore.load() }
         refresh()
         signIn.restore(status.working)
-        page = if (status.complete && signIn.activeProvider == null) Page.Home else Page.Setup
         updates.showSavedOffer(settings.updateChannel)
-        // A page an earlier release saved may no longer exist, as Tones and Cleanup levels.
-        SettingsPage.entries
-            .find { it.name == savedInstanceState?.getString(SETTINGS_PAGE) }
-            ?.let {
-                page = Page.Settings
-                settingsPage = it
-            }
+        val saved = savedInstanceState?.getString(PAGES)
+        if (saved != null) {
+            pages.clear()
+            pages += Json.decodeFromString<List<Page>>(saved)
+        } else if (!status.complete || signIn.activeProvider != null) open(Page.Setup)
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
             SpeecherTheme {
@@ -162,166 +153,17 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 }
-                // A failed attempt leaves the list up, since its Accounts section holds the error.
+                // A failed attempt leaves Accounts up, since it shows the error.
                 LaunchedEffect(signIn.activeProvider) {
                     if (signIn.activeProvider != null) return@LaunchedEffect
-                    if (signIn.error == null) returnFromSignIn() else signInFrom = null
+                    if (signIn.error == null) returnFromSignIn() else accountsForSignIn = false
                 }
                 // The import outlives the activity, so a recreated one, or one a scan finished
                 // behind, shows it too.
                 LaunchedEffect(computerImport.state != null) {
-                    if (computerImport.state != null) page = Page.ComputerImport
+                    if (computerImport.state != null) open(Page.ComputerImport)
                 }
-                BackHandler(page != Page.Home, ::back)
-                when (page) {
-                    Page.Home ->
-                        SpeecherScreen("Speecher", onBack = null) {
-                            Home(
-                                status,
-                                settings,
-                                { page = Page.Setup },
-                                { page = Page.Settings },
-                                ::signInFromSettings,
-                                ::openAccessibilitySettings,
-                                { page = Page.Insights },
-                                update = updates.homeCard,
-                                onUpdate = ::proceedWithUpdate,
-                                onDismissUpdate = updates::dismissOffer,
-                                whatsNewVersion =
-                                    BuildConfig.VERSION_NAME.takeIf {
-                                        updates.whatsNewPending != null
-                                    },
-                                onOpenWhatsNew = ::openWhatsNew,
-                                onDismissWhatsNew = updates::dismissWhatsNew,
-                                latest = latestTranscript,
-                            )
-                        }
-                    Page.Setup ->
-                        SpeecherScreen("Set up Speecher", onBack = null) {
-                            Onboarding(
-                                status,
-                                { signInSteps = it },
-                                { microphone.launch(Manifest.permission.RECORD_AUDIO) },
-                                { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },
-                                ::openAccessibilitySettings,
-                                this@MainActivity::openAppSettings,
-                                onFinish = ::leaveSetup,
-                                onUseServer = {
-                                    changeSettings(
-                                        settings.copy(
-                                            transcriptionProvider = SpeechProvider.Endpoint,
-                                        ),
-                                    )
-                                    page = Page.Settings
-                                    settingsPage = SettingsPage.Transcription
-                                },
-                                signingIn = signIn.activeProvider,
-                                signInError = signIn.error,
-                                onPasteCode = signIn::paste,
-                            )
-                        }
-                    Page.Settings -> {
-                        val open = settingsPage
-                        if (open == null) {
-                            SpeecherScreen(
-                                "Settings",
-                                onBack = ::back,
-                                snackbarHost = { SnackbarHost(snackbar) },
-                            ) {
-                                app.speecher.android.ui.Settings(
-                                    settings,
-                                    status.signedIn,
-                                    { settingsPage = it },
-                                    { signInSteps = it },
-                                    ::signOut,
-                                    ::changeSettings,
-                                    sessionEnded = status.sessionEnded,
-                                    signingIn = signIn.activeProvider,
-                                    signInError = signIn.error,
-                                    onPasteCode = signIn::paste,
-                                    updateState = updates.state,
-                                    onCheckForUpdates = ::proceedWithUpdate,
-                                    onOpenWhatsNew = ::openWhatsNew,
-                                    onRunSetup = {
-                                        setupFrom = Page.Settings
-                                        page = Page.Setup
-                                    },
-                                    onImportFromComputer = ::scanComputerCode,
-                                )
-                            }
-                        } else {
-                            SpeecherScreen(open.title, onBack = ::back) {
-                                SettingsPageContent(
-                                    open,
-                                    settings,
-                                    status.signedIn,
-                                    ::changeSettings,
-                                    ::signInFromSettings,
-                                    { page = Page.ChipPosition },
-                                    status.chipEnabled,
-                                    ::openAccessibilitySettings,
-                                )
-                            }
-                        }
-                    }
-                    Page.Insights -> {
-                        // A dictation into Home's practice field leaves the app resumed, so the
-                        // history is read again whenever the page opens.
-                        LaunchedEffect(Unit) { reloadInsights() }
-                        SpeecherScreen("Insights", onBack = ::back) {
-                            Insights(
-                                insights,
-                                settings,
-                                ::changeSettings,
-                                ::deleteInsights,
-                                clearInsightsFailed,
-                                status.chipEnabled,
-                                {
-                                    page = Page.Settings
-                                    settingsPage = SettingsPage.LearnedCorrections
-                                },
-                            )
-                        }
-                    }
-                    Page.ChipPosition ->
-                        SpeecherScreen("Button position", onBack = ::back) {
-                            ChipPosition(
-                                settings.chipOffsetX,
-                                settings.chipOffsetY,
-                                onSave = { x, y ->
-                                    changeSettings(settings.copy(chipOffsetX = x, chipOffsetY = y))
-                                    page = Page.Settings
-                                },
-                                onDock = {
-                                    changeSettings(settings.copy(chipDockOnMic = true))
-                                    page = Page.Settings
-                                },
-                            )
-                        }
-                    Page.ComputerImport ->
-                        computerImport.state?.let {
-                            ComputerImport(
-                                it,
-                                settings,
-                                ::back,
-                                ::scanComputerCode,
-                                ::import,
-                                ::merge,
-                            )
-                        }
-                    Page.WhatsNew ->
-                        SpeecherScreen("What's New", onBack = ::back) {
-                            WhatsNew(
-                                updates.whatsNewNotes,
-                                updates::loadWhatsNew,
-                                // A Nightly Build has no notes of its own, as on the desktop.
-                                onViewReleases =
-                                    { openPage(RELEASES_PAGE) }.takeIf {
-                                        "-nightly." in BuildConfig.VERSION_NAME
-                                    },
-                            )
-                        }
-                }
+                AppFrame(pages, ::showTab, ::back) { PageContent(it) }
             }
         }
         // The keyboard and accessibility toggles change outside the app, so poll while visible.
@@ -343,6 +185,152 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @Composable
+    private fun PageContent(page: Page) {
+        val snackbarHost = @Composable { SnackbarHost(snackbar) }
+        when (page) {
+            Page.Home ->
+                Home(
+                    status,
+                    settings,
+                    insights,
+                    latestTranscript,
+                    onOpen = ::open,
+                    onSignIn = ::signInFrom,
+                    update = updates.homeCard,
+                    onUpdate = ::proceedWithUpdate,
+                    onDismissUpdate = updates::dismissOffer,
+                    whatsNewVersion =
+                        BuildConfig.VERSION_NAME.takeIf { updates.whatsNewPending != null },
+                    onOpenWhatsNew = ::openWhatsNew,
+                    onDismissWhatsNew = updates::dismissWhatsNew,
+                )
+            Page.Writing -> WritingHome(settings, ::changeSettings, ::open)
+            Page.Vocabulary ->
+                VocabularyHome(
+                    settings,
+                    ::changeSettings,
+                    status.chipEnabled,
+                    ::openAccessibilitySettings,
+                )
+            Page.Settings ->
+                SettingsHome(
+                    settings,
+                    status,
+                    updates.state,
+                    ::open,
+                    onImportFromComputer = ::scanComputerCode,
+                    snackbarHost = snackbarHost,
+                )
+            Page.Setup ->
+                Onboarding(
+                    status,
+                    { signInSteps = it },
+                    { microphone.launch(Manifest.permission.RECORD_AUDIO) },
+                    { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },
+                    ::openAccessibilitySettings,
+                    ::openAppSettings,
+                    onFinish = ::back,
+                    onUseServer = {
+                        changeSettings(
+                            settings.copy(transcriptionProvider = SpeechProvider.Endpoint),
+                        )
+                        open(Page.Speech)
+                    },
+                    signingIn = signIn.activeProvider,
+                    signInError = signIn.error,
+                    onPasteCode = signIn::paste,
+                )
+            Page.Insights -> {
+                // A dictation into Home's practice field leaves the app resumed, so the history is
+                // read again whenever the page opens.
+                LaunchedEffect(Unit) { reloadInsights() }
+                InsightsPage(insights, settings, { open(Page.Privacy) }, ::back)
+            }
+            Page.WhatsNew ->
+                WhatsNewPage(
+                    updates.whatsNewNotes,
+                    updates::loadWhatsNew,
+                    ::back,
+                    // A Nightly Build has no notes of its own, as on the desktop.
+                    onViewReleases =
+                        { openPage(RELEASES_PAGE) }.takeIf {
+                            "-nightly." in BuildConfig.VERSION_NAME
+                        },
+                )
+            Page.ComputerImport -> {
+                // Leaving the page by any route ends the import; recreating the activity doesn't.
+                DisposableEffect(Unit) {
+                    onDispose { if (Page.ComputerImport !in pages) computerImport.dismiss() }
+                }
+                computerImport.state?.let {
+                    ComputerImport(it, settings, ::back, ::scanComputerCode, ::import, ::merge)
+                }
+            }
+            Page.Accounts ->
+                AccountsPage(
+                    status,
+                    { signInSteps = it },
+                    ::signOut,
+                    ::back,
+                    signingIn = signIn.activeProvider,
+                    signInError = signIn.error,
+                    onPasteCode = signIn::paste,
+                )
+            Page.Speech ->
+                SpeechPage(settings, status.signedIn, ::changeSettings, ::signInFrom, ::back)
+            Page.Cleanup ->
+                CleanupPage(settings, status.signedIn, ::changeSettings, ::signInFrom, ::back)
+            Page.Panel -> PanelPage(settings, ::changeSettings, ::back)
+            Page.Button ->
+                ButtonPage(
+                    settings,
+                    status.chipEnabled,
+                    ::changeSettings,
+                    { open(Page.ButtonPosition) },
+                    ::openAccessibilitySettings,
+                    ::back,
+                )
+            Page.ButtonPosition ->
+                ButtonPositionPage(
+                    settings.chipOffsetX,
+                    settings.chipOffsetY,
+                    onSave = { x, y ->
+                        changeSettings(settings.copy(chipOffsetX = x, chipOffsetY = y))
+                        back()
+                    },
+                    onDock = {
+                        changeSettings(settings.copy(chipDockOnMic = true))
+                        back()
+                    },
+                    onBack = ::back,
+                )
+            Page.Audio -> AudioPage(settings, ::changeSettings, ::back)
+            Page.Privacy ->
+                PrivacyPage(
+                    settings,
+                    ::changeSettings,
+                    ::deleteInsights,
+                    clearInsightsFailed,
+                    ::back,
+                )
+            Page.About ->
+                AboutPage(
+                    settings,
+                    ::changeSettings,
+                    updates.state,
+                    ::proceedWithUpdate,
+                    ::openWhatsNew,
+                    ::back,
+                )
+            is Page.Profile -> ProfilePage(page.profile, settings, ::changeSettings, ::back)
+            Page.AppRules -> AppRulesPage(settings, ::changeSettings, ::back)
+            Page.YourRules -> YourRulesPage(settings, ::changeSettings, ::back)
+            Page.CleanupContext -> CleanupContextPage(settings, ::changeSettings, ::back)
+            Page.CustomPrompt -> CustomPromptPage(settings, ::changeSettings, ::back)
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         updates.onScreen = true
@@ -356,9 +344,9 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(SIGN_IN_AFTER_PROMPT, signInAfterPrompt?.name)
-        outState.putString(SIGN_IN_FROM, signInFrom?.name)
+        outState.putBoolean(ACCOUNTS_FOR_SIGN_IN, accountsForSignIn)
         // So a file picked from a page, such as a vocabulary import, reaches it.
-        outState.putString(SETTINGS_PAGE, settingsPage?.name?.takeIf { page == Page.Settings })
+        outState.putString(PAGES, Json.encodeToString(pages.toList()))
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -382,10 +370,10 @@ class MainActivity : ComponentActivity() {
         when (
             val recovery = IntentCompat.getSerializableExtra(intent, RECOVERY, Recovery::class.java)
         ) {
-            is Recovery.SignIn -> signInFromSettings(recovery.account)
+            is Recovery.SignIn -> signInFrom(recovery.account)
             Recovery.ChooseSpokenLanguage,
-            Recovery.CheckSpeechServer -> openSettings(SettingsPage.Transcription)
-            Recovery.ChooseCleanup -> openSettings(SettingsPage.Profiles)
+            Recovery.CheckSpeechServer -> open(Page.Speech)
+            Recovery.ChooseCleanup -> showTab(Page.Writing)
             // Speecher opens as it was; a fresh start lands on Setup, whose microphone step asks.
             Recovery.AllowMicrophone,
             Recovery.Retry,
@@ -393,42 +381,33 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openSettings(settings: SettingsPage) {
-        page = Page.Settings
-        settingsPage = settings
+    /** Opens [page] over the one showing, or goes back to it when it is already open. */
+    private fun open(page: Page) {
+        val at = pages.indexOf(page)
+        if (at < 0) pages += page else pages.removeRange(at + 1, pages.size)
     }
 
-    /**
-     * Signs in from the Settings list, whose Accounts section shows the paste fallback, and comes
-     * back to the page it was asked from.
-     */
-    private fun signInFromSettings(provider: Provider) {
-        signInFrom = settingsPage.takeIf { page == Page.Settings }
-        page = Page.Settings
-        settingsPage = null
+    /** Switches to the tab [page], whose Back is Home. */
+    private fun showTab(page: Page) {
+        pages.removeRange(1, pages.size)
+        if (page != Page.Home) pages += page
+    }
+
+    /** Signs in from Accounts, which shows the paste fallback, and comes back to this page. */
+    private fun signInFrom(provider: Provider) {
+        accountsForSignIn = Page.Accounts !in pages
+        open(Page.Accounts)
         signInSteps = provider
     }
 
-    // Only from the Settings list the sign-in left the user on; anywhere else they have moved on.
+    // Only from the Accounts page the sign-in left the user on; anywhere else they have moved on.
     private fun returnFromSignIn() {
-        if (page == Page.Settings && settingsPage == null) settingsPage = signInFrom
-        signInFrom = null
+        if (accountsForSignIn && pages.last() == Page.Accounts) back()
+        accountsForSignIn = false
     }
 
     private fun back() {
-        when {
-            page == Page.ChipPosition -> page = Page.Settings
-            page == Page.WhatsNew -> page = whatsNewFrom
-            page == Page.ComputerImport -> page = Page.Settings
-            page == Page.Settings && settingsPage != null -> settingsPage = null
-            page == Page.Setup -> leaveSetup()
-            else -> page = Page.Home
-        }
-    }
-
-    private fun leaveSetup() {
-        page = setupFrom
-        setupFrom = Page.Home
+        if (pages.size > 1) pages.removeAt(pages.lastIndex)
     }
 
     // From Android 17 a socket to the computer's private address fails until the app holds this.
@@ -466,7 +445,7 @@ class MainActivity : ComponentActivity() {
      */
     private fun merge(computer: ComputerSettings) {
         changeSettings(settingsStore.load().withImported(computer))
-        page = Page.Settings
+        back()
     }
 
     private fun proceedWithUpdate() {
@@ -474,8 +453,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openWhatsNew() {
-        whatsNewFrom = page
-        page = Page.WhatsNew
+        open(Page.WhatsNew)
         updates.openWhatsNew()
     }
 
@@ -573,7 +551,7 @@ fun Context.openAppSettings() {
 const val RECOVERY = "recovery"
 
 private const val SIGN_IN_AFTER_PROMPT = "sign-in-after-prompt"
-private const val SIGN_IN_FROM = "sign-in-from"
-private const val SETTINGS_PAGE = "settings-page"
+private const val ACCOUNTS_FOR_SIGN_IN = "accounts-for-sign-in"
+private const val PAGES = "pages"
 
 private fun emptyStatus() = SetupStatus(emptySet(), false, false, false)

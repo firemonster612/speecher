@@ -37,7 +37,7 @@ base64 -w0 ~/.config/speecher-android/release.jks | gh secret set ANDROID_RELEAS
 gh secret set ANDROID_RELEASE_PASSWORD < ~/.config/speecher-android/release.password
 ```
 
-While it is open, the app checks GitHub's release list as often as Settings > Updates says (once a day unless changed, and never with automatic checks off; Check now works either way). On the Stable channel it takes the highest non-prerelease `android-v*` version; on Nightly the `android-nightly` build counts too. If that release has an APK attached and is newer than the installed version, Home shows an update card. Tapping Update downloads the APK, showing its progress, and installs it in place, waiting for a dictation in progress to end first. The first time, Android asks the user to let Speecher install apps, and they tap Update again after allowing it. After that, Android installs Speecher's own updates without a confirmation prompt.
+While it is open, the app checks GitHub's release list as often as Settings > About and updates says (once a day unless changed, and never with automatic checks off; Check now works either way). On the Stable channel it takes the highest non-prerelease `android-v*` version; on Nightly the `android-nightly` build counts too. If that release has an APK attached and is newer than the installed version, Home shows an update card. Tapping Update downloads the APK, showing its progress, and installs it in place, waiting for a dictation in progress to end first. The first time, Android asks the user to let Speecher install apps, and they tap Update again after allowing it. After that, Android installs Speecher's own updates without a confirmation prompt.
 
 ## Installing on a phone
 

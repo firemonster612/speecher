@@ -2,6 +2,8 @@ package app.speecher.android.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -10,6 +12,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import app.speecher.android.R
 
 // The fallback schemes, used only where there is no wallpaper to draw dynamic colour from
 // (previews).
@@ -95,6 +102,30 @@ private val Dark =
         surfaceContainerHighest = Color(0xFF353532),
     )
 
+/** The desktop's font. */
+private val Atkinson =
+    FontFamily(
+        Font(R.font.atkinson_regular, FontWeight.Normal),
+        Font(R.font.atkinson_medium, FontWeight.Medium),
+        Font(R.font.atkinson_semibold, FontWeight.SemiBold),
+        Font(R.font.atkinson_bold, FontWeight.Bold),
+    )
+
+private fun TextStyle.semiBold() = copy(fontWeight = FontWeight.SemiBold)
+
+private val SpeecherTypography =
+    Typography(Atkinson).let {
+        it.copy(
+            displaySmall = it.displaySmall.semiBold(),
+            headlineLarge = it.headlineLarge.semiBold(),
+            headlineMedium = it.headlineMedium.semiBold(),
+            headlineSmall = it.headlineSmall.semiBold(),
+            titleLarge = it.titleLarge.semiBold(),
+            titleMedium = it.titleMedium.semiBold(),
+            titleSmall = it.titleSmall.semiBold(),
+        )
+    }
+
 /**
  * Speecher's Material 3 theme, in the wallpaper's dynamic colours (minSdk 31 always has them).
  * Previews have no wallpaper, so they keep the ink-and-bone schemes.
@@ -109,5 +140,10 @@ fun SpeecherTheme(content: @Composable () -> Unit) {
             dark -> dynamicDarkColorScheme(context)
             else -> dynamicLightColorScheme(context)
         }
-    MaterialTheme(colorScheme = colors, content = content)
+    MaterialTheme(
+        colorScheme = colors,
+        motionScheme = MotionScheme.expressive(),
+        typography = SpeecherTypography,
+        content = content,
+    )
 }

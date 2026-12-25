@@ -1,13 +1,11 @@
 package app.speecher.android.ui
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import app.speecher.android.provider.CleanupProvider
@@ -33,22 +31,11 @@ class ModelFieldTest {
         )
 
     private fun show() = compose.setContent {
-        Column {
-            SettingsPageContent(
-                SettingsPage.Refinement,
-                settings,
-                setOf(Provider.Claude),
-                { settings = it },
-                {},
-                {},
-                chipEnabled = true,
-                onTurnOnChip = {},
-            )
-        }
+        CleanupPage(settings, setOf(Provider.Claude), { settings = it }, {}, {})
     }
 
     private val field
-        get() = compose.onAllNodes(hasSetTextAction()).onFirst()
+        get() = compose.onNode(hasSetTextAction())
 
     @Test
     fun `deleting a model letter by letter saves the default, shown by name once left`() {

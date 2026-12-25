@@ -3,6 +3,8 @@ package app.speecher.android.ui
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -16,7 +18,6 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
@@ -101,35 +102,44 @@ internal fun SpeechEndpointSettings(
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) test() else localNetworkRefused = true
         }
-    Section("Custom Endpoint")
-    EndpointField(
-        "Server URL",
-        "Any server with an OpenAI-style audio transcriptions API.",
-        endpoint.baseUrl,
-        KeyboardType.Uri,
-    ) {
-        onChange(settings.copy(speechEndpoint = endpoint.copy(baseUrl = it)))
-    }
-    EndpointField("Path", "whisper.cpp uses /inference.", endpoint.path, KeyboardType.Uri) {
-        onChange(settings.copy(speechEndpoint = endpoint.copy(path = it)))
-    }
-    ApiKeyField(ApiKey.SpeechEndpoint, key) { key = it }
-    ModelField(endpoint.model, check?.models.orEmpty()) {
-        onChange(settings.copy(speechEndpoint = endpoint.copy(model = it)))
-    }
-    val verdict =
-        when {
-            checking -> "Checking…"
-            localNetworkRefused -> LOCAL_NETWORK_REFUSED
-            else -> check?.message ?: "Not tested yet."
-        }
-    ConnectionTest(verdict) {
+    fun askAndTest() {
         checking = true
         scope.launch {
             val local = withContext(Dispatchers.IO) { onLocalNetwork(endpoint.server) }
             val allowed =
                 !local || activity?.mayUseLocalNetwork(localNetwork, localNetworkRefused) ?: true
             if (allowed) test() else checking = false
+        }
+    }
+    val verdict =
+        when {
+            checking -> "Checking…"
+            localNetworkRefused -> LOCAL_NETWORK_REFUSED
+            else -> check?.message
+        }
+    val failed = !checking && (localNetworkRefused || check?.ok == false)
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth().background(colors.surfaceBright).padding(16.dp),
+        Arrangement.spacedBy(8.dp),
+    ) {
+        EndpointField(
+            "Server URL",
+            "Any server with an OpenAI-style audio transcriptions API.",
+            endpoint.baseUrl,
+        ) {
+            onChange(settings.copy(speechEndpoint = endpoint.copy(baseUrl = it)))
+        }
+        EndpointField("Path", "whisper.cpp uses /inference.", endpoint.path) {
+            onChange(settings.copy(speechEndpoint = endpoint.copy(path = it)))
+        }
+        ApiKeyField(ApiKey.SpeechEndpoint, key) { key = it }
+        ModelField(endpoint.model, check?.models.orEmpty()) {
+            onChange(settings.copy(speechEndpoint = endpoint.copy(model = it)))
+        }
+        FilledTonalButton(::askAndTest) { Text("Test connection") }
+        Reveal(verdict != null) {
+            verdict?.let { StatusText(it, if (failed) colors.error else colors.onSurfaceVariant) }
         }
     }
 }
@@ -139,34 +149,23 @@ private const val LOCAL_NETWORK_REFUSED =
         "Android no longer asks, Test connection opens Speecher's settings, where Nearby devices " +
         "is under Permissions."
 
-/** A one-line field under its [title] and what it is for. */
+/** A one-line address field, with what it is for under it. */
 @Composable
 private fun EndpointField(
-    title: String,
+    label: String,
     description: String,
     value: String,
-    keyboard: KeyboardType,
     onValueChange: (String) -> Unit,
 ) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        FieldHeading(title, description)
-        OutlinedTextField(
-            value,
-            onValueChange,
-            Modifier.fillMaxWidth(),
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = keyboard),
-        )
-    }
-}
-
-@Composable
-private fun FieldHeading(title: String, description: String) {
-    Text(title, style = MaterialTheme.typography.bodyLarge)
-    Text(
-        description,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    OutlinedTextField(
+        value,
+        onValueChange,
+        Modifier.fillMaxWidth(),
+        label = { Text(label) },
+        supportingText = { Text(description) },
+        singleLine = true,
+        keyboardOptions =
+            KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri),
     )
 }
 
@@ -190,70 +189,57 @@ internal fun ApiKeyField(slot: ApiKey, key: String, onKeyChange: (String) -> Uni
                 keyChanged(it)
             }
     }
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        FieldHeading("API key", "Optional. Stored encrypted on this phone.")
-        OutlinedSecureTextField(
-            field,
-            // The field itself hands accessibility services the key; they get what it shows.
-            Modifier.fillMaxWidth().semantics {
-                editableText = AnnotatedString("•".repeat(field.text.length))
-            },
-            textObfuscationMode = TextObfuscationMode.Hidden,
-        )
-    }
-    if (saveFailed) {
-        Text(
-            "Couldn't save the key. Try again.",
-            Modifier.padding(horizontal = 16.dp),
-            color = MaterialTheme.colorScheme.error,
-        )
-    }
+    OutlinedSecureTextField(
+        field,
+        // The field itself hands accessibility services the key; they get what it shows.
+        Modifier.fillMaxWidth().semantics {
+            editableText = AnnotatedString("•".repeat(field.text.length))
+        },
+        label = { Text("API key") },
+        supportingText = {
+            Text(
+                if (saveFailed) "Couldn't save the key. Try again."
+                else "Optional. Stored encrypted on this phone.",
+            )
+        },
+        isError = saveFailed,
+        textObfuscationMode = TextObfuscationMode.Hidden,
+    )
 }
 
 /** The model to ask for: typed, or picked from the [models] the last connection test listed. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ModelField(model: String, models: List<String>, onModelChange: (String) -> Unit) {
+private fun ModelField(model: String, models: List<String>, onModelChange: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        FieldHeading("Model", "Test the connection to list the server's models, or type one.")
-        ExposedDropdownMenuBox(expanded && models.isNotEmpty(), { expanded = it }) {
-            OutlinedTextField(
-                model,
-                onModelChange,
-                Modifier.fillMaxWidth()
-                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, models.isNotEmpty()),
-                singleLine = true,
-                trailingIcon =
-                    if (models.isEmpty()) null
-                    else {
-                        { ExposedDropdownMenuDefaults.TrailingIcon(expanded) }
+    ExposedDropdownMenuBox(expanded && models.isNotEmpty(), { expanded = it }) {
+        OutlinedTextField(
+            model,
+            onModelChange,
+            Modifier.fillMaxWidth()
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, models.isNotEmpty()),
+            label = { Text("Model") },
+            supportingText = {
+                Text("Test the connection to list the server's models, or type one.")
+            },
+            singleLine = true,
+            trailingIcon =
+                if (models.isEmpty()) null
+                else {
+                    { ExposedDropdownMenuDefaults.TrailingIcon(expanded) }
+                },
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+        )
+        ExposedDropdownMenu(expanded && models.isNotEmpty(), { expanded = false }) {
+            models.forEach {
+                DropdownMenuItem(
+                    { Text(it) },
+                    onClick = {
+                        onModelChange(it)
+                        expanded = false
                     },
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-            )
-            ExposedDropdownMenu(expanded && models.isNotEmpty(), { expanded = false }) {
-                models.forEach {
-                    DropdownMenuItem(
-                        { Text(it) },
-                        onClick = {
-                            onModelChange(it)
-                            expanded = false
-                        },
-                    )
-                }
+                )
             }
         }
-    }
-}
-
-/** The last connection test's [verdict] and the button that runs one. */
-@Composable
-internal fun ConnectionTest(verdict: String, onTest: () -> Unit) {
-    ListItem(
-        supportingContent = { Text(verdict) },
-        trailingContent = { FilledTonalButton(onTest) { Text("Test connection") } },
-        colors = rowColors(),
-    ) {
-        Text("Connection")
     }
 }

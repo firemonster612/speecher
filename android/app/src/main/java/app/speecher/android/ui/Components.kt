@@ -1,112 +1,178 @@
 package app.speecher.android.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.speecher.android.R
-import app.speecher.android.provider.Provider
-import app.speecher.android.provider.label
-import app.speecher.android.provider.providerOrder
 
-// The screen frame, headings, rows and sheet buttons the app's screens share.
+// The page frame, cards of rows, choices and sheet parts every page is built from.
 
 /**
- * A full-screen page with a scrolling body. Pages you navigate to get a top bar with [title] and a
- * back arrow; root pages ([onBack] null) have none, because their body starts with its own title.
- * [verticalArrangement] places a body shorter than the page.
+ * A page under a large title that shrinks as [content] scrolls. A tab has no [onBack]. [content]
+ * takes the padding that keeps it clear of the bars; most pages want [SpeecherScreen], which
+ * scrolls a column, and a long list puts a LazyColumn here.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SpeecherScreen(
+fun PageFrame(
     title: String,
     onBack: (() -> Unit)?,
-    actions: @Composable () -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     snackbarHost: @Composable () -> Unit = {},
-    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
-    content: @Composable () -> Unit,
+    content: @Composable (PaddingValues) -> Unit,
 ) {
+    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val background = MaterialTheme.colorScheme.surfaceContainer
     Scaffold(
+        Modifier.nestedScroll(scroll.nestedScrollConnection),
+        containerColor = background,
         bottomBar = bottomBar,
         snackbarHost = snackbarHost,
         topBar = {
-            if (onBack != null) {
-                TopAppBar(
-                    title = { Text(title) },
-                    navigationIcon = {
+            LargeFlexibleTopAppBar(
+                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = {
+                    if (onBack != null) {
                         IconButton(onBack) {
                             Icon(
                                 painterResource(R.drawable.ic_arrow_back),
                                 contentDescription = "Back",
                             )
                         }
-                    },
-                    actions = { actions() },
-                )
-            }
+                    }
+                },
+                actions = actions,
+                colors =
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = background,
+                        scrolledContainerColor = background,
+                    ),
+                scrollBehavior = scroll,
+            )
         },
     ) { padding ->
-        Column(
-            // The keyboard shrinks the page rather than panning the window under the status bar.
-            Modifier.fillMaxSize()
-                .padding(padding)
-                .consumeWindowInsets(padding)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 24.dp),
-            verticalArrangement,
-        ) {
-            content()
+        // The keyboard shrinks the page rather than panning the window under the status bar.
+        Box(Modifier.fillMaxSize().consumeWindowInsets(padding).imePadding()) {
+            val direction = LocalLayoutDirection.current
+            content(
+                PaddingValues(
+                    padding.calculateStartPadding(direction),
+                    padding.calculateTopPadding(),
+                    padding.calculateEndPadding(direction),
+                    padding.calculateBottomPadding() + LocalTabBarHeight.current + 24.dp,
+                ),
+            )
         }
     }
 }
 
+/**
+ * A [PageFrame] with a scrolling column of [content]. [verticalArrangement] places a body shorter
+ * than the page.
+ */
+@Composable
+fun SpeecherScreen(
+    title: String,
+    onBack: (() -> Unit)?,
+    actions: @Composable RowScope.() -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
+    snackbarHost: @Composable () -> Unit = {},
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    PageFrame(title, onBack, actions, bottomBar, snackbarHost) { padding ->
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding),
+            verticalArrangement,
+            content = content,
+        )
+    }
+}
+
+/** The heading over a card of rows. */
 @Composable
 internal fun Section(title: String) {
     Text(
         title,
-        Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp).semantics {
+        Modifier.padding(start = 28.dp, end = 28.dp, top = 24.dp, bottom = 8.dp).semantics {
             heading()
         },
         style = MaterialTheme.typography.titleSmall,
@@ -114,9 +180,203 @@ internal fun Section(title: String) {
     )
 }
 
+/** Grey text under a page's title or a card, for what its rows can't say themselves. */
+@Composable
+internal fun Note(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        modifier.padding(horizontal = 28.dp, vertical = 8.dp),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** The space between the rows of one card. */
+internal val RowGap = 2.dp
+
+/** Rows that belong together, as one card under [title]. */
+@Composable
+internal fun RowGroup(
+    title: String? = null,
+    modifier: Modifier = Modifier,
+    rows: @Composable ColumnScope.() -> Unit,
+) {
+    if (title != null) Section(title)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = if (title == null) 16.dp else 0.dp)
+            .clip(MaterialTheme.shapes.large),
+        Arrangement.spacedBy(RowGap),
+        content = rows,
+    )
+}
+
+/** Rows that come and go with a choice above them, unfolding in place. */
+@Composable
+internal fun ColumnScope.Reveal(visible: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    val size = MaterialTheme.motionScheme.defaultEffectsSpec<IntSize>()
+    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    AnimatedVisibility(
+        visible,
+        enter = expandVertically(size, Alignment.Top) + fadeIn(fade),
+        exit = shrinkVertically(size, Alignment.Top) + fadeOut(fade),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(RowGap), content = content)
+    }
+}
+
+@Composable
+internal fun rowColors(): ListItemColors =
+    ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceBright)
+
+/**
+ * One row of a [RowGroup]: [title], what it is set to or does, and, when it opens something, a
+ * chevron. [supporting] text that needs more than a string goes in [supportingContent].
+ */
+@Composable
+internal fun SettingRow(
+    title: String,
+    supporting: String? = null,
+    modifier: Modifier = Modifier,
+    leading: (@Composable () -> Unit)? = null,
+    supportingContent: (@Composable () -> Unit)? = supporting?.let { { Text(it) } },
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    if (onClick == null) {
+        ListItem(
+            modifier,
+            leadingContent = leading,
+            trailingContent = trailing,
+            supportingContent = supportingContent,
+            verticalAlignment = Alignment.CenterVertically,
+            colors = rowColors(),
+        ) {
+            Text(title)
+        }
+        return
+    }
+    ListItem(
+        onClick,
+        modifier,
+        leadingContent = leading,
+        trailingContent = trailing ?: { Chevron() },
+        supportingContent = supportingContent,
+        verticalAlignment = Alignment.CenterVertically,
+        colors = rowColors(),
+    ) {
+        Text(title)
+    }
+}
+
+/** A row the whole of which is a switch. */
+@Composable
+internal fun SwitchRow(
+    title: String,
+    checked: Boolean,
+    description: String? = null,
+    leading: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    ListItem(
+        { onCheckedChange(!checked) },
+        Modifier.semantics {
+            role = Role.Switch
+            toggleableState = ToggleableState(checked)
+        },
+        enabled = enabled,
+        leadingContent = leading,
+        trailingContent = {
+            Switch(
+                checked,
+                onCheckedChange = null,
+                thumbContent = {
+                    if (checked) {
+                        Icon(
+                            painterResource(R.drawable.ic_check),
+                            contentDescription = null,
+                            Modifier.size(SwitchDefaults.IconSize),
+                        )
+                    }
+                },
+                enabled = enabled,
+            )
+        },
+        supportingContent = description?.let { { Text(it) } },
+        verticalAlignment = Alignment.CenterVertically,
+        colors = rowColors(),
+    ) {
+        Text(title)
+    }
+}
+
+/** The colours a [RowIcon] can have, one per group of rows. */
+internal enum class IconTone {
+    Primary,
+    Secondary,
+    Tertiary,
+    Error,
+}
+
+/** [icon] in a tinted circle, at the start of a row. */
+@Composable
+internal fun RowIcon(icon: Int, tone: IconTone = IconTone.Primary) {
+    val colors = MaterialTheme.colorScheme
+    val (container, content) =
+        when (tone) {
+            IconTone.Primary -> colors.primaryContainer to colors.onPrimaryContainer
+            IconTone.Secondary -> colors.secondaryContainer to colors.onSecondaryContainer
+            IconTone.Tertiary -> colors.tertiaryContainer to colors.onTertiaryContainer
+            IconTone.Error -> colors.errorContainer to colors.onErrorContainer
+        }
+    Box(Modifier.size(40.dp).background(container, CircleShape), Alignment.Center) {
+        Icon(painterResource(icon), contentDescription = null, Modifier.size(22.dp), content)
+    }
+}
+
 @Composable
 internal fun Chevron() {
     Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null)
+}
+
+/** A few exclusive [options] side by side, the chosen one filled. */
+@Composable
+internal fun <T> ConnectedChoice(
+    options: Map<T, String>,
+    selected: T,
+    modifier: Modifier = Modifier,
+    enabled: (T) -> Boolean = { true },
+    onSelect: (T) -> Unit,
+) {
+    Row(
+        modifier.fillMaxWidth().selectableGroup(),
+        Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        options.entries.forEachIndexed { index, (option, label) ->
+            ToggleButton(
+                option == selected,
+                { onSelect(option) },
+                Modifier.weight(1f).semantics { role = Role.RadioButton },
+                enabled = enabled(option),
+                shapes =
+                    when (index) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        options.size - 1 -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    },
+                // The default matches the page behind it.
+                colors =
+                    ToggleButtonDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    ),
+                contentPadding = PaddingValues(horizontal = 8.dp),
+            ) {
+                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
 }
 
 /** For a sheet that is either hidden or fully open, never half. */
@@ -128,13 +388,12 @@ internal fun rememberFullSheetState(): SheetState =
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
 
-@Composable
-internal fun rowColors(): ListItemColors =
-    ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface)
+/** More options than this open in a sheet with a search field rather than a menu. */
+private const val MENU_OPTIONS = 10
 
 /**
- * A row named [title] whose value opens a menu of [options]; the whole row is the target. The value
- * shows as [selectedLabel], which names a [selected] value the menu doesn't offer.
+ * A row named [title] whose value opens its [options]; the whole row is the target. The value shows
+ * as [selectedLabel], which names a [selected] value the options don't offer.
  */
 @Composable
 internal fun <T> DropdownRow(
@@ -142,39 +401,203 @@ internal fun <T> DropdownRow(
     options: Map<T, String>,
     selected: T,
     description: String? = null,
+    leading: (@Composable () -> Unit)? = null,
     selectedLabel: String = options[selected] ?: selected.toString(),
     onSelect: (T) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    fun choose(value: T) {
+        expanded = false
+        onSelect(value)
+    }
     ListItem(
+        { expanded = true },
+        Modifier.semantics { role = Role.DropdownList },
+        leadingContent = leading,
         supportingContent = description?.let { { Text(it) } },
         trailingContent = {
             Box {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         selectedLabel,
-                        style = MaterialTheme.typography.bodyLarge,
+                        Modifier.widthIn(max = 160.dp),
+                        style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Icon(painterResource(R.drawable.ic_arrow_drop_down), contentDescription = null)
                 }
-                DropdownMenu(expanded, { expanded = false }) {
+                DropdownMenu(expanded && options.size <= MENU_OPTIONS, { expanded = false }) {
                     options.forEach { (value, label) ->
                         DropdownMenuItem(
                             text = { Text(label) },
-                            onClick = {
-                                expanded = false
-                                onSelect(value)
-                            },
+                            onClick = { choose(value) },
+                            trailingIcon = { if (value == selected) SelectedCheck() },
                         )
                     }
                 }
             }
         },
-        modifier = Modifier.clickable(role = Role.DropdownList) { expanded = true },
+        verticalAlignment = Alignment.CenterVertically,
         colors = rowColors(),
     ) {
         Text(title)
+    }
+    if (expanded && options.size > MENU_OPTIONS)
+        ChoiceSheet(title, options, selected, { expanded = false }, ::choose)
+}
+
+@Composable
+private fun SelectedCheck() {
+    Icon(
+        painterResource(R.drawable.ic_check),
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.primary,
+    )
+}
+
+/** A long list of [options] in a sheet, narrowed by what is typed in its search field. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun <T> ChoiceSheet(
+    title: String,
+    options: Map<T, String>,
+    selected: T,
+    onDismiss: () -> Unit,
+    onSelect: (T) -> Unit,
+) {
+    var search by rememberSaveable { mutableStateOf("") }
+    val shown = options.entries.filter { it.value.contains(search.trim(), ignoreCase = true) }
+    ModalBottomSheet(onDismiss, sheetState = rememberFullSheetState()) {
+        SheetTitle(title)
+        SearchField(search, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { search = it }
+        LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.8f)) {
+            items(shown) { (value, label) ->
+                ListItem(
+                    { onSelect(value) },
+                    trailingContent = { if (value == selected) SelectedCheck() },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                ) {
+                    Text(label)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SearchField(
+    text: String,
+    modifier: Modifier = Modifier,
+    placeholder: String = "Search",
+    onChange: (String) -> Unit,
+) {
+    TextField(
+        text,
+        onChange,
+        modifier.fillMaxWidth(),
+        placeholder = { Text(placeholder) },
+        leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
+        trailingIcon = {
+            if (text.isNotEmpty()) {
+                IconButton({ onChange("") }) {
+                    Icon(painterResource(R.drawable.ic_close), contentDescription = "Clear search")
+                }
+            }
+        },
+        singleLine = true,
+        shape = CircleShape,
+        colors =
+            TextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceBright,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceBright,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+            ),
+    )
+}
+
+/** What a list says while it has nothing in it. */
+@Composable
+internal fun EmptyState(icon: Int, title: String, text: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 48.dp),
+        Arrangement.spacedBy(8.dp),
+        Alignment.CenterHorizontally,
+    ) {
+        RowIcon(icon, IconTone.Secondary)
+        Text(
+            title,
+            Modifier.padding(top = 8.dp),
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+internal fun SheetTitle(title: String) {
+    Text(
+        title,
+        Modifier.padding(horizontal = 16.dp).semantics { heading() },
+        style = MaterialTheme.typography.headlineSmall,
+    )
+}
+
+/**
+ * A bottom sheet titled [title] holding [form], with a delete button when there is [onDelete]. The
+ * form's Cancel and Save call its `close`, which slides the sheet away and then does what it was
+ * given, so the change shows on the page behind. Only the first call counts.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun FormSheet(
+    title: String,
+    onClosed: () -> Unit,
+    onDelete: (() -> Unit)? = null,
+    form: @Composable ColumnScope.(close: (then: () -> Unit) -> Unit) -> Unit,
+) {
+    val sheet = rememberFullSheetState()
+    var closing by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun close(then: () -> Unit) {
+        if (closing == null) closing = then
+    }
+    LaunchedEffect(closing) {
+        val then = closing ?: return@LaunchedEffect
+        // A drag on the sheet, or leaving the app's page, cancels the slide but not the change.
+        try {
+            sheet.hide()
+        } finally {
+            onClosed()
+            then()
+        }
+    }
+    ModalBottomSheet(onClosed, sheetState = sheet) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
+            Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(end = 4.dp),
+                Arrangement.SpaceBetween,
+                Alignment.CenterVertically,
+            ) {
+                SheetTitle(title)
+                if (onDelete != null) {
+                    IconButton({ close(onDelete) }) {
+                        Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete")
+                    }
+                }
+            }
+            form(::close)
+        }
     }
 }
 
@@ -195,36 +618,15 @@ internal fun SheetActions(
     }
 }
 
+/** The buttons a page ends with, over whatever scrolls behind them. */
 @Composable
-internal fun SwitchRow(
-    title: String,
-    checked: Boolean,
-    description: String? = null,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    ListItem(
-        supportingContent = description?.let { { Text(it) } },
-        trailingContent = { Switch(checked, onCheckedChange) },
-        colors = rowColors(),
-    ) {
-        Text(title)
-    }
-}
-
-/** A link to sign in to each account that isn't, so a provider picker can offer it. */
-@Composable
-internal fun SignInLinks(
-    signedIn: Set<Provider>,
-    onSignIn: (Provider) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier) {
-        providerOrder
-            .filter { it !in signedIn }
-            .forEach { provider ->
-                TextButton({ onSignIn(provider) }, Modifier.offset(x = (-12).dp)) {
-                    Text("Sign in to ${provider.label} to use it")
-                }
-            }
-    }
+internal fun BottomActions(content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .navigationBarsPadding()
+            .padding(16.dp),
+        Arrangement.spacedBy(8.dp),
+        content = content,
+    )
 }

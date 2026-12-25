@@ -1,27 +1,40 @@
 package app.speecher.android.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,16 +45,26 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.lerp
 import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import app.speecher.android.R
 import app.speecher.android.provider.Provider
 import app.speecher.android.provider.label
 import app.speecher.android.provider.providerOrder
+
+/** The steps dictation needs, in the order setup lists them. */
+internal enum class SetupStep {
+    Account,
+    Microphone,
+    Keyboard,
+    Button,
+}
 
 /**
  * What the setup checklist needs to know. Each flag is one step; the first is done by an account or
@@ -56,12 +79,19 @@ data class SetupStatus(
     val sessionEnded: Set<Provider> = emptySet(),
     val ownServer: Boolean = false,
 ) {
-    val complete: Boolean
+    internal val finished: List<SetupStep>
         get() =
-            (signedIn.isNotEmpty() || ownServer) &&
-                microphoneGranted &&
-                keyboardEnabled &&
-                chipEnabled
+            SetupStep.entries.filter {
+                when (it) {
+                    SetupStep.Account -> signedIn.isNotEmpty() || ownServer
+                    SetupStep.Microphone -> microphoneGranted
+                    SetupStep.Keyboard -> keyboardEnabled
+                    SetupStep.Button -> chipEnabled
+                }
+            }
+
+    val complete: Boolean
+        get() = finished.size == SetupStep.entries.size
 
     /** The signed-in providers whose sign-in still works. */
     val working: Set<Provider>
@@ -69,9 +99,9 @@ data class SetupStatus(
 }
 
 /**
- * First-run checklist: the four steps dictation needs, then Done. Each row reads one [SetupStatus]
- * flag, so the list updates as the app re-reads the system while it is open. Every other choice
- * lives in Settings.
+ * First-run checklist: the four steps dictation needs, then Done. One step is open at a time, the
+ * first unfinished one unless another is tapped. Each reads one [SetupStatus] flag, so the page
+ * moves on as the app re-reads the system while it is open. Every other choice lives in Settings.
  */
 @Composable
 fun Onboarding(
@@ -82,71 +112,117 @@ fun Onboarding(
     onOpenChipSettings: () -> Unit,
     onOpenAppInfo: () -> Unit,
     onFinish: () -> Unit,
-    modifier: Modifier = Modifier,
     onUseServer: () -> Unit = {},
     signingIn: Provider? = null,
     signInError: String? = null,
     onPasteCode: (String) -> Unit = {},
 ) {
-    Column(modifier) {
-        ScreenTitle(
-            "Set up Speecher",
-            "A few one-time steps so you can dictate into any text field.",
-        )
-        var step = 1
-        SignInStep(step++, status, signingIn, onSignIn, onUseServer, onPasteCode)
-        signInError?.let {
-            Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
-        }
-        Step(
-            step++,
-            "Allow the microphone",
-            "The keyboard can't ask for it, so Speecher asks here.",
-            status.microphoneGranted,
-            whenDone = { MicrophoneTestControls() },
+    val finished = status.finished
+    // Forgotten when a step finishes, so the page moves on to the next one.
+    var chosen by rememberSaveable(finished) { mutableStateOf<SetupStep?>(null) }
+    // A waiting sign-in stays open even when another account already finished the step, since the
+    // paste fallback is there.
+    val open =
+        chosen
+            ?: SetupStep.Account.takeIf { signingIn != null }
+            ?: SetupStep.entries.firstOrNull { it !in finished }
+    SpeecherScreen(
+        "Set up Speecher",
+        onBack = null,
+        bottomBar = { DoneBar(status.complete, onFinish) },
+    ) {
+        SetupProgress(finished.size)
+        Column(
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            Arrangement.spacedBy(8.dp),
         ) {
-            StepButton("Allow", onRequestMicrophone)
-        }
-        Step(
-            step++,
-            "Turn on the Speecher keyboard",
-            "It only listens. You keep typing with your usual keyboard.",
-            status.keyboardEnabled,
-        ) {
-            StepButton("Open settings", onOpenKeyboardSettings)
-        }
-        Step(
-            step++,
-            "Turn on the dictation button",
-            "Puts a dictation button on your keyboard. Speecher uses accessibility for this " +
-                "alone, unless you turn on Screen text or Screenshot in Settings.",
-            status.chipEnabled,
-        ) {
-            DictationButtonSteps(onOpenAppInfo, onOpenChipSettings)
-        }
-        Text(
-            "Insert refined sends the text around your cursor to your provider. ChatGPT " +
-                "refines at Fast speed. Change these in Settings.",
-            Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Button(
-            onFinish,
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 24.dp),
-            enabled = status.complete,
-        ) {
-            Text("Done")
-        }
-        if (!status.complete) {
-            Text(
-                "Finish the steps above",
-                Modifier.fillMaxWidth().padding(16.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
+            AccountStep(
+                status,
+                open,
+                { chosen = it },
+                signingIn,
+                onSignIn,
+                onUseServer,
+                onPasteCode,
             )
+            // Outside the step, so it shows whichever one is open.
+            signInError?.let {
+                Text(
+                    it,
+                    Modifier.padding(horizontal = 12.dp),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            StepCard(
+                SetupStep.Microphone,
+                "Allow the microphone",
+                "The keyboard can't ask for it, so Speecher asks here.",
+                finished,
+                open,
+                { chosen = it },
+                more = "Test",
+                whenDone = { MicrophoneTestControls() },
+            ) {
+                StepButton("Allow", onRequestMicrophone)
+            }
+            StepCard(
+                SetupStep.Keyboard,
+                "Turn on the Speecher keyboard",
+                "It only listens. You keep typing with your usual keyboard.",
+                finished,
+                open,
+                { chosen = it },
+            ) {
+                StepButton("Open settings", onOpenKeyboardSettings)
+            }
+            StepCard(
+                SetupStep.Button,
+                "Turn on the dictation button",
+                "Puts a dictation button on your keyboard. Speecher uses accessibility for this " +
+                    "alone, unless you turn on Screen text or Screenshot in Settings.",
+                finished,
+                open,
+                { chosen = it },
+            ) {
+                DictationButtonSteps(onOpenAppInfo, onOpenChipSettings)
+            }
         }
+        Note(
+            "Insert refined sends the text around your cursor to your provider. ChatGPT " +
+                "cleans up at Fast speed. Change these in Settings.",
+        )
+    }
+}
+
+@Composable
+private fun SetupProgress(done: Int) {
+    val total = SetupStep.entries.size
+    val progress by
+        animateFloatAsState(
+            done / total.toFloat(),
+            MaterialTheme.motionScheme.slowSpatialSpec(),
+        )
+    Row(
+        Modifier.padding(horizontal = 28.dp, vertical = 8.dp),
+        Arrangement.spacedBy(16.dp),
+        Alignment.CenterVertically,
+    ) {
+        LinearProgressIndicator({ progress }, Modifier.weight(1f))
+        Text("$done of $total done", style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/** Done, which slides in once every step is. */
+@Composable
+private fun DoneBar(complete: Boolean, onFinish: () -> Unit) {
+    val slide = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    AnimatedVisibility(
+        complete,
+        enter = slideInVertically(slide) { it } + fadeIn(fade),
+        exit = slideOutVertically(slide) { it } + fadeOut(fade),
+    ) {
+        BottomActions { Button(onFinish, Modifier.weight(1f)) { Text("Done") } }
     }
 }
 
@@ -156,48 +232,52 @@ fun Onboarding(
  * the person's own does without an account, so it is done by that too.
  */
 @Composable
-private fun SignInStep(
-    number: Int,
+private fun AccountStep(
     status: SetupStatus,
+    open: SetupStep?,
+    onOpen: (SetupStep?) -> Unit,
     signingIn: Provider?,
     onSignIn: (Provider) -> Unit,
     onUseServer: () -> Unit,
     onPasteCode: (String) -> Unit,
 ) {
-    val signedIn = status.signedIn
-    val serverOnly = status.ownServer && signedIn.isEmpty()
-    val title = if (serverOnly) "Use your own speech server" else "Sign in to one account"
-    val done = signedIn.isNotEmpty() || status.ownServer
-    val remaining = providerOrder.filter { it !in signedIn }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
-        StepMarker(number, title, done)
-        Column(Modifier.padding(start = 16.dp).weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                if (serverOnly) "Speecher transcribes with your Custom Endpoint, no account needed."
-                else "Speecher transcribes with your own ChatGPT or Claude account. One is enough.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (!done) {
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    remaining.forEach { provider ->
-                        StepButton("Sign in to ${provider.label}") { onSignIn(provider) }
-                    }
-                }
-                TextButton(onUseServer, Modifier.offset(x = (-12).dp)) {
-                    Text("Or use your own speech server")
-                }
-            } else {
-                remaining.forEach { provider ->
-                    TextButton({ onSignIn(provider) }, Modifier.offset(x = (-12).dp)) {
-                        Text("Add ${provider.label} for a choice of provider")
-                    }
+    val serverOnly = status.ownServer && status.signedIn.isEmpty()
+    val remaining = providerOrder.filter { it !in status.signedIn }
+    val waiting: @Composable ColumnScope.() -> Unit = {
+        Reveal(signingIn != null) {
+            signingIn?.let {
+                Text(
+                    "Waiting for ${it.label}",
+                    Modifier.padding(vertical = 8.dp),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                PasteCode(onPasteCode)
+            }
+        }
+    }
+    StepCard(
+        SetupStep.Account,
+        if (serverOnly) "Use your own speech server" else "Sign in to one account",
+        if (serverOnly) "Speecher transcribes with your Custom Endpoint, no account needed."
+        else "Speecher transcribes with your own ChatGPT or Claude account. One is enough.",
+        status.finished,
+        open,
+        onOpen,
+        more = if (remaining.isEmpty()) null else "Add account",
+        whenDone = {
+            remaining.forEach { provider ->
+                FilledTonalButton({ onSignIn(provider) }, Modifier.fillMaxWidth()) {
+                    Text("Add ${provider.label} for a choice of provider")
                 }
             }
-            signingIn?.let { PasteCode(it, onPasteCode) }
+            waiting()
+        },
+    ) {
+        remaining.forEach { provider ->
+            StepButton("Sign in to ${provider.label}") { onSignIn(provider) }
         }
+        TextButton(onUseServer, Modifier.fillMaxWidth()) { Text("Or use your own speech server") }
+        waiting()
     }
 }
 
@@ -209,30 +289,54 @@ private fun SignInStep(
  * state.
  */
 @Composable
-private fun DictationButtonSteps(onOpenAppInfo: () -> Unit, onOpenChipSettings: () -> Unit) {
+private fun ColumnScope.DictationButtonSteps(
+    onOpenAppInfo: () -> Unit,
+    onOpenChipSettings: () -> Unit,
+) {
     var shown by rememberSaveable { mutableStateOf(false) }
     StepButton("Open accessibility settings", onOpenChipSettings)
-    TextButton({ shown = !shown }, Modifier.offset(x = (-12).dp)) {
+    TextButton({ shown = !shown }, Modifier.fillMaxWidth()) {
         Text(if (shown) "Hide steps" else "Android blocked it? Show steps")
     }
-    if (!shown) return
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(
-                "In Accessibility, find Speecher dictation button. Android marks it as restricted.",
-                "Tap its greyed-out row. Android says it's blocked. Close that message.",
-                "Open App info, tap the three-dot menu, then Allow restricted settings.",
-                "Go back to Accessibility and turn Speecher dictation button on.",
-            )
-            .forEachIndexed { index, step ->
-                Text("${'a' + index}. $step", style = MaterialTheme.typography.bodyMedium)
-                when (index) {
-                    1 -> BlockedRowIllustration()
-                    2 -> {
-                        AllowRestrictedIllustration()
-                        StepButton("Open app info", onOpenAppInfo)
-                    }
-                }
-            }
+    Reveal(shown) {
+        BlockedStep(
+            "a",
+            "In Accessibility, find Speecher dictation button. Android marks it as restricted.",
+        )
+        BlockedStep(
+            "b",
+            "Tap its greyed-out row. Android says it's blocked. Close that message.",
+        ) {
+            BlockedRowIllustration()
+        }
+        BlockedStep(
+            "c",
+            "Open App info, tap the three-dot menu, then Allow restricted settings.",
+        ) {
+            AllowRestrictedIllustration()
+            FilledTonalButton(onOpenAppInfo) { Text("Open app info") }
+        }
+        BlockedStep("d", "Go back to Accessibility and turn Speecher dictation button on.")
+    }
+}
+
+/** One of the steps past Android's block, with what helps to do it below its [text]. */
+@Composable
+private fun BlockedStep(
+    letter: String,
+    text: String,
+    content: @Composable ColumnScope.() -> Unit = {},
+) {
+    Row(Modifier.padding(vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
+        Text(
+            letter,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+            content()
+        }
     }
 }
 
@@ -250,88 +354,149 @@ fun SignInStepsSheet(provider: Provider, onOpen: () -> Unit, onDismiss: () -> Un
 
 @Composable
 internal fun SignInSteps(provider: Provider, onOpen: () -> Unit, onCancel: () -> Unit) {
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp)) {
-        Text("Sign in to ${provider.label}", style = MaterialTheme.typography.headlineSmall)
+    Column(
+        Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
+        Arrangement.spacedBy(16.dp),
+    ) {
+        SheetTitle("Sign in to ${provider.label}")
         Text(
             "A browser opens to ${provider.label}'s sign-in page and brings you back when you're " +
                 "done. If it doesn't, long-press its address bar, copy the link (it starts with " +
                 "http://localhost) and paste it in Speecher.",
-            Modifier.padding(top = 16.dp),
-            style = MaterialTheme.typography.bodyMedium,
+            Modifier.padding(horizontal = 16.dp),
         )
         // Shown before the button that asks for the notification permission.
         Text(
             "A \"Signing in\" notification keeps Speecher running while the browser is open.",
-            Modifier.padding(top = 16.dp, bottom = 8.dp),
-            style = MaterialTheme.typography.bodySmall,
+            Modifier.padding(horizontal = 16.dp),
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-        ) {
-            TextButton(onCancel) { Text("Cancel") }
-            Button(onOpen) { Text("Open ${provider.label} sign-in") }
+        SheetActions(
+            canConfirm = true,
+            onCancel,
+            confirm = "Open ${provider.label} sign-in",
+            onConfirm = onOpen,
+        )
+    }
+}
+
+/**
+ * A step of the checklist. The [open] one is a prominent card with its [action]; the rest are
+ * compact rows, ticked once [finished]. An unfinished step opens when tapped, and a finished one
+ * does if it has [more] to offer, which [whenDone] shows.
+ */
+@Composable
+private fun StepCard(
+    step: SetupStep,
+    title: String,
+    description: String,
+    finished: List<SetupStep>,
+    open: SetupStep?,
+    onOpen: (SetupStep?) -> Unit,
+    more: String? = null,
+    whenDone: @Composable ColumnScope.() -> Unit = {},
+    action: @Composable ColumnScope.() -> Unit,
+) {
+    val done = step in finished
+    val isOpen = step == open
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val size = MaterialTheme.motionScheme.defaultEffectsSpec<IntSize>()
+    // The card's colour, corners and title all follow this one value as it opens and closes.
+    val openness by animateFloatAsState(if (isOpen) 1f else 0f, fade)
+    Surface(
+        shape = RoundedCornerShape(lerp(16.dp, 28.dp, openness)),
+        color = lerp(colors.surfaceContainerHigh, colors.surfaceBright, openness),
+    ) {
+        Column {
+            val canToggle = if (done) more != null else !isOpen
+            Row(
+                Modifier.fillMaxWidth()
+                    .then(
+                        if (canToggle) Modifier.clickable { onOpen(step.takeIf { !isOpen }) }
+                        else Modifier,
+                    )
+                    .padding(16.dp),
+                Arrangement.spacedBy(16.dp),
+                Alignment.CenterVertically,
+            ) {
+                StepMarker(step.ordinal + 1, done, isOpen)
+                Text(
+                    title,
+                    Modifier.weight(1f),
+                    style = lerp(type.titleMedium, type.titleLarge, openness),
+                    color = lerp(colors.onSurfaceVariant, colors.onSurface, openness),
+                )
+                if (done && !isOpen && more != null) {
+                    Text(more, style = type.labelLarge, color = colors.primary)
+                }
+            }
+            // Null while closed. A step that finishes closes with its action still in place.
+            AnimatedContent(
+                if (isOpen) done else null,
+                transitionSpec = {
+                    fadeIn(fade) togetherWith fadeOut(fade) using SizeTransform { _, _ -> size }
+                },
+            ) { shown ->
+                if (shown == null) Spacer(Modifier.fillMaxWidth())
+                else
+                    Column(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    ) {
+                        Text(
+                            description,
+                            Modifier.padding(bottom = 16.dp),
+                            color = colors.onSurfaceVariant,
+                        )
+                        if (shown) whenDone() else action()
+                    }
+            }
         }
     }
 }
 
+/** A step's number, which a tick springs in over once it is [done]. */
 @Composable
-private fun Step(
-    number: Int,
-    title: String,
-    description: String,
-    done: Boolean,
-    whenDone: (@Composable () -> Unit)? = null,
-    action: @Composable () -> Unit,
-) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
-        StepMarker(number, title, done)
-        Column(Modifier.padding(start = 16.dp).weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            val content = if (done) whenDone else action
-            if (content != null) {
-                Spacer(Modifier.height(10.dp))
-                content()
+private fun StepMarker(number: Int, done: Boolean, open: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val spring = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    AnimatedContent(
+        done,
+        transitionSpec = { scaleIn(spring) + fadeIn(fade) togetherWith fadeOut(fade) },
+    ) { ticked ->
+        val circle = Modifier.size(32.dp)
+        Box(
+            when {
+                ticked -> circle.background(colors.primary, CircleShape)
+                open -> circle.background(colors.primaryContainer, CircleShape)
+                else -> circle.border(1.5.dp, colors.outline, CircleShape)
+            },
+            Alignment.Center,
+        ) {
+            if (ticked) {
+                Icon(
+                    painterResource(R.drawable.ic_check),
+                    contentDescription = "Done",
+                    Modifier.size(20.dp),
+                    tint = colors.onPrimary,
+                )
+            } else {
+                Text(
+                    "$number",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (open) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun StepMarker(number: Int, title: String, done: Boolean) {
-    val colors = MaterialTheme.colorScheme
-    val shape = Modifier.size(28.dp)
-    Box(
-        if (done) shape.background(colors.primary, CircleShape)
-        else shape.border(1.5.dp, colors.outline, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (done) {
-            Icon(
-                painterResource(R.drawable.ic_check),
-                contentDescription = "$title done",
-                Modifier.size(18.dp),
-                tint = colors.onPrimary,
-            )
-        } else {
-            Text(
-                "$number",
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
 private fun StepButton(text: String, onClick: () -> Unit) {
-    FilledTonalButton(onClick) { Text(text) }
+    Button(onClick, Modifier.fillMaxWidth()) { Text(text) }
 }
 
 /** A field to try the dictation button on. Its text is thrown away. */
@@ -344,31 +509,18 @@ internal fun PracticeField(modifier: Modifier = Modifier) {
         modifier.fillMaxWidth(),
         placeholder = { Text("Tap here, then tap the dictation button") },
         minLines = 3,
+        shape = MaterialTheme.shapes.large,
+        colors =
+            OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceBright,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceBright,
+            ),
     )
 }
 
 @Composable
-internal fun ScreenTitle(title: String, subtitle: String? = null) {
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp)) {
-        Text(
-            title,
-            Modifier.semantics { heading() },
-            style = MaterialTheme.typography.headlineMedium,
-        )
-        if (subtitle != null) {
-            Text(
-                subtitle,
-                Modifier.padding(top = 8.dp),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun OnboardingPreview(status: SetupStatus) = SpeecherTheme {
-    Surface { Onboarding(status, {}, {}, {}, {}, {}, {}) }
+private fun OnboardingPreview(status: SetupStatus, signingIn: Provider? = null) = SpeecherTheme {
+    Onboarding(status, {}, {}, {}, {}, {}, {}, signingIn = signingIn)
 }
 
 @PreviewLightDark
@@ -381,6 +533,11 @@ internal fun SignInStepsPreview() = SpeecherTheme {
 @Composable
 internal fun OnboardingFreshPreview() =
     OnboardingPreview(SetupStatus(emptySet(), false, false, false))
+
+@PreviewLightDark
+@Composable
+internal fun OnboardingSigningInPreview() =
+    OnboardingPreview(SetupStatus(emptySet(), false, false, false), Provider.Claude)
 
 @PreviewLightDark
 @Composable
