@@ -165,7 +165,7 @@ Add `--language <code>` to `toggle` or `start` to dictate one session in another
 
 ## Android
 
-Speecher for Android is a dictation keyboard with a button that docks beside your usual keyboard. Tap the button, speak, then insert the text into the field you were typing in. It transcribes with your own ChatGPT or Claude account, signed in on the phone. It is not on the Play Store.
+Speecher for Android is a dictation keyboard with a button that docks beside your usual keyboard. Tap the button, speak, then insert the text into the field you were typing in. It transcribes with your own ChatGPT or Claude account, signed in on the phone, or with your key for a cloud speech service. It is not on the Play Store.
 
 1. Download `Speecher-<version>.apk` from the newest [`android-v*` release](https://github.com/firemonster612/speecher/releases) on the phone and open it. Allow your browser to install unknown apps when Android asks.
 2. Open Speecher and work through the setup list: sign in, allow the microphone, turn on the Speecher keyboard, and turn on the dictation button.
