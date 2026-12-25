@@ -66,6 +66,8 @@ struct Popup {
         // On by default, so only turning it off is set.
         if (!pill) settings.set(QStringLiteral("showStatusPill"), false);
         settings.set(QStringLiteral("showLiveText"), words);
+        // Two lines.
+        settings.set(QStringLiteral("previewWords"), 12);
         settings.set(QStringLiteral("showRefinementText"), words);
         window = std::make_unique<QuickPopupWindow>(&engine, new StillPositioner);
         emit session()->stateChanged(DictationState::Starting);
@@ -108,7 +110,8 @@ private slots:
     void initTestCase()
     {
         // Lays out and animates the figures without a GPU, which the software
-        // renderer never shows.
+        // renderer, offscreen's default, never shows.
+        QQuickWindow::setSceneGraphBackend(QStringLiteral("rhi"));
         QQuickWindow::setGraphicsApi(QSGRendererInterface::Null);
     }
 
@@ -126,6 +129,7 @@ private slots:
         Popup popup(style, true, words);
         QVERIFY(QTest::qWaitForWindowExposed(popup.view()));
         letSettle();
+        QVERIFY(seen(findItem(popup.root(), QStringLiteral("figure"))));
 
         QQuickItem *pause = popup.button(QStringLiteral("Pause"));
         QQuickItem *cancel = popup.button(QStringLiteral("Cancel"));
@@ -168,6 +172,7 @@ private slots:
         Popup popup(style, false, words);
         QVERIFY(QTest::qWaitForWindowExposed(popup.view()));
         letSettle();
+        QVERIFY(seen(findItem(popup.root(), QStringLiteral("figure"))));
         QQuickItem *cancel = popup.button(QStringLiteral("Cancel"));
         QVERIFY(cancel);
         QTRY_COMPARE(seen(popup.words()), words);
