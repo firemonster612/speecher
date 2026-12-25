@@ -46,6 +46,8 @@ internal class TestDictation(
     val commits = mutableListOf<String>()
     val states = mutableListOf<DictationState>()
     val inserted = mutableListOf<Inserted>()
+    /** The time, in seconds, which passes as a test says. */
+    var seconds = 0L
     /** The reconnect backoffs the engine waited out, which take no time here. */
     val pauses = mutableListOf<Long>()
     /** "pause" and "resume", as the engine paused and resumed other apps' media. */
@@ -98,6 +100,7 @@ internal class TestDictation(
                 onState(it)
             },
             pause = pauses::add,
+            clock = { seconds * 1_000_000_000 },
             pauseMedia = { media.add("pause") },
             resumeMedia = { media.add("resume") },
             replacements = replacements,
@@ -128,6 +131,7 @@ internal class TestDictation(
 internal class FakeSpeechClient(val events: (SpeechEvent) -> Unit) : SpeechClient {
     var stopped = false
     var cancelled = false
+    override var answeredBytes = 0L
     val audio = mutableListOf<ByteArray>()
     /** [audio] as lists, which compare by value. */
     val heard: List<List<Byte>>
@@ -154,7 +158,9 @@ internal class ManualExecutor : Executor {
         queue.add(task)
     }
 
-    fun runNext() = queue.removeFirst().run()
+    fun runNext() = takeFirst().run()
+
+    fun takeFirst(): Runnable = queue.removeFirst()
 
     fun runAll() {
         while (queue.isNotEmpty()) runNext()

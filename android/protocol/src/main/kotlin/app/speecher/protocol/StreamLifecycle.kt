@@ -50,10 +50,10 @@ internal class StreamLifecycle(
     val ended: Boolean
         get() = cancelled || finished
 
-    /** Fails the stream with a timeout unless it is live [seconds] from now. */
-    fun failUnlessLiveWithin(seconds: Long, detail: String, retryable: Boolean = false) {
+    /** Fails the stream with a timeout, which another may not have, unless it is live by then. */
+    fun failUnlessLiveWithin(seconds: Long, detail: String) {
         schedule(TimeUnit.SECONDS.toMillis(seconds)) {
-            if (!live) fail(ProviderFailureKind.Timeout, detail, retryable)
+            if (!live) fail(ProviderFailureKind.Timeout, detail, retryable = true)
         }
     }
 
@@ -92,9 +92,11 @@ internal class StreamLifecycle(
         synchronized(lock) {
             if (live) return
             live = true
-            pending.forEach(sendChunk)
+            val held = pending.toList()
             pending.clear()
             pendingBytes = 0
+            // A send that can't be queued ends the stream.
+            for (pcm in held) if (!ended) sendChunk(pcm)
         }
         if (stopped) close() else events(SpeechEvent.Connected)
     }
@@ -124,7 +126,11 @@ internal class StreamLifecycle(
 
     private fun waitForClose() =
         schedule(closeTimeoutMillis) {
-            fail(ProviderFailureKind.Timeout, "no close in ${closeTimeoutMillis / 1000}s")
+            fail(
+                ProviderFailureKind.Timeout,
+                "no close in ${closeTimeoutMillis / 1000}s",
+                retryable = true,
+            )
         }
 
     fun cancel() {

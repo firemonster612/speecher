@@ -18,8 +18,10 @@ sealed interface DictationState {
      * speech stream is being reopened; the microphone keeps recording meanwhile. [paused] is set
      * while the person paused: the microphone is off and the words so far are kept. [stopping] is
      * set once Insert is tapped: the microphone is off and the last words are on their way.
-     * [textAfterStop] is set when the speech service only transcribes once the recording stops, so
-     * Insert is there before any words are. [notice] is something to know while the person talks.
+     * [hearsAgain] is set then while the service hears audio again, which can take a while, so
+     * Insert is there for the words so far. [textAfterStop] is set when the speech service only
+     * transcribes once the recording stops, so Insert is there before any words are. [notice] is
+     * something to know while the person talks.
      */
     data class Listening(
         val committed: String = "",
@@ -28,6 +30,7 @@ sealed interface DictationState {
         val reconnecting: Boolean = false,
         val paused: Boolean = false,
         val stopping: Boolean = false,
+        val hearsAgain: Boolean = false,
         val textAfterStop: Boolean = false,
         val notice: ListeningNotice? = null,
     ) : DictationState {
@@ -83,14 +86,17 @@ enum class ListeningNotice(val text: String) {
 
 /**
  * Whether the panel offers Insert. While listening, until it is tapped, once there are words or
- * when the service transcribes only after the stop. During the cleanup, which Insert stops to take
- * the words as heard. After a failure that kept words, unless its recovery commits them already.
- * Never during the batch pass, and never for a selection edit, whose words are instructions.
+ * when the service transcribes only after the stop. After that, while the service hears audio again
+ * and there are words to take without waiting. During the cleanup, which Insert stops to take the
+ * words as heard. After a failure that kept words, unless its recovery commits them already. Never
+ * during the batch pass, and never for a selection edit, whose words are instructions.
  */
 val DictationState.offersInsert: Boolean
     get() =
         when (this) {
-            is DictationState.Listening -> !stopping && (text.isNotBlank() || textAfterStop)
+            is DictationState.Listening ->
+                if (stopping) hearsAgain && text.isNotBlank()
+                else text.isNotBlank() || textAfterStop
             is DictationState.Refining -> !transcribingAgain && !editsSelection
             is DictationState.Failed ->
                 reason != FailureReason.Commit && !editsSelection && transcript.isNotBlank()

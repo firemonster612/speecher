@@ -423,9 +423,9 @@ private fun RowScope.PanelButtons(
         Button(onRecover, button) { Text(state.recoveryLabel) }
         return
     }
-    // While the cleanup runs, Insert stops it and inserts the words as heard, whatever the layout.
-    val cleaningUp = state is DictationState.Refining && state.offersInsert
-    val secondary = if (cleaningUp) listOf(InsertAction.Insert) else layout.actions.dropLast(1)
+    // While it waits, Insert takes the words as heard, whatever the layout.
+    val takesHeard = state.wait != null && state.offersInsert
+    val secondary = if (takesHeard) listOf(InsertAction.Insert) else layout.actions.dropLast(1)
     secondary.forEach { action ->
         FilledTonalButton(
             action.pick(onInsert, onInsertRefined),
@@ -743,6 +743,11 @@ internal fun PanelReconnectingPreview() =
 @Composable
 internal fun PanelStoppingPreview() =
     PanelPreview(DictationState.Listening(SAMPLE_TEXT, "", 0f, stopping = true))
+
+@PreviewLightDark
+@Composable
+internal fun PanelHearsAgainPreview() =
+    PanelPreview(DictationState.Listening(SAMPLE_TEXT, "", 0f, stopping = true, hearsAgain = true))
 
 @PreviewLightDark
 @Composable

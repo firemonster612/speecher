@@ -2,9 +2,13 @@ package app.speecher.android.dictation
 
 import app.speecher.android.provider.SpeechProvider
 import app.speecher.android.provider.transcribesAfterStop
+import app.speecher.protocol.CATCH_UP_INTERVAL_MILLIS
+import app.speecher.protocol.ProviderFailureKind
+import app.speecher.protocol.SPEECH_CHUNK_BYTES
 import app.speecher.protocol.SpeechClient
 import app.speecher.protocol.SpeechEvent
 import app.speecher.protocol.failureKind
+import app.speecher.protocol.reconnectBackoffMillis
 import java.util.concurrent.Executor
 
 /** The microphone, as the person set it. */
@@ -12,26 +16,35 @@ internal enum class Mic {
     On,
     /** Off, with the stream finishing the words already spoken. */
     Paused,
-    /** Off for an Insert, which waits for the last words. */
+    /** Off for good, with the stream finishing the last words. */
     Stopped,
 }
 
 /** How the streams left the words once the microphone [stopped][Mic.Stopped]. */
 internal sealed interface StreamsEnd {
-    /** All of them are in the transcript. */
-    data object Complete : StreamsEnd
+    /**
+     * All of the audio was answered. [wordsMissing] is set where a stream that failed had words for
+     * some of it and the one that heard it again had none.
+     */
+    data class Complete(val wordsMissing: Boolean) : StreamsEnd
 
-    /** Some are only in the recording, for the service to hear again. */
-    data object Owed : StreamsEnd
+    /** No service had the dictation at the end, so it is to be sent once more, all of it. */
+    data object Unserved : StreamsEnd
 
-    /** The service failed, in a way that sending it the recording again would not change. */
+    /** The service failed, so the words for the end of the audio are missing. */
     data class Failed(val reason: FailureReason, val detail: String) : StreamsEnd
 }
 
 /**
- * One dictation's streams to [provider], one after the other, and the words they heard. A stream
- * that ends or fails never stops the microphone: another takes over, or none does and the dictation
- * goes on [unserved], as on the desktop. What that costs is known at the [end][StreamsEnd].
+ * One dictation's streams to [provider], one after the other, and the words they heard.
+ *
+ * All of it is positions in the [recording]: a [Stream] hears it from one on, has been sent it up
+ * to another and, once the microphone is off, ends at a third. [answered] says how far the finished
+ * sentences reach. A stream that ends early, however it does, leaves the audio after that to the
+ * next one, which hears it while the person goes on talking, and takes back the words it had for
+ * it. That is the desktop's rule (ADR 0017).
+ *
+ * No stream's end stops the microphone. With no service left the dictation goes on [unserved].
  *
  * Everything here runs under [lock], the engine's own, which its callers hold; the streams' events
  * take it.
@@ -39,30 +52,56 @@ internal sealed interface StreamsEnd {
 internal class SpeechStreams(
     private val provider: SpeechProvider,
     private val connect: ((SpeechEvent) -> Unit) -> SpeechClient,
+    /** Everything the microphone has heard. */
+    private val recording: Recording,
     private val lock: Any,
     private val executor: Executor,
-    /** Waits out a reconnect's backoff on the executor thread. */
+    /** Waits on the executor thread, before a reconnect and between chunks of older audio. */
     private val wait: (Long) -> Unit,
+    /** The time in nanoseconds, from any start. */
+    private val clock: () -> Long,
     /** The words or the state of the streams changed. */
     private val onChange: () -> Unit,
     /** The last words are in, or won't come. Nothing follows. */
     private val onEnd: (StreamsEnd) -> Unit,
 ) {
+    /** A stream opening or open. It hears the recording from [from], and ends at [until]. */
+    private class Stream(val from: Long, var until: Long?) {
+        var client: SpeechClient? = null
+        var openedAt = 0L
+        /** How far into the recording it has been sent. */
+        var sent = from
+        /** Audio heard before is on its way to it, a chunk at a time. */
+        var catchingUp = false
+        /** It has all its audio, and was told so. */
+        var finishing = false
+    }
+
     /** Read off the lock by the capture loop, which stops once the microphone is no longer on. */
     @Volatile
     var mic = Mic.On
         private set
 
-    /** The words the streams are done with. */
-    var finished = ""
-        private set
+    private var stream: Stream? = null
+    /** The audio before this has all its words, in [kept]. */
+    private var answered = 0L
+    private var kept = ""
+    /** The current stream's words for what comes after, finished and still in progress. */
+    private var finals = ""
+    private var partial = ""
+    /**
+     * The most words there have been, with those of streams that ended early, until all the audio
+     * they had, up to [takenBackTo], is answered.
+     */
+    private var takenBack = ""
+    private var takenBackTo = 0L
+    private var wordsMissing = false
 
-    /** The words in progress, which may still change. */
-    var interim = ""
-        private set
-
-    val transcript: String
-        get() = join(finished, interim)
+    /** Whether a stream was live, so one that can't open is worth another try. */
+    private var streamed = false
+    private var reconnectsLeft = reconnectBackoffMillis.size
+    /** The furthest any failed stream was sent. One that got no further isn't worth more tries. */
+    private var furthest = 0L
 
     /** Set while a dropped stream reopens, for the panel's hint. A session rollover shows none. */
     var reconnecting = false
@@ -72,107 +111,139 @@ internal class SpeechStreams(
     var unserved = false
         private set
 
-    private var client: SpeechClient? = null
-    /** Identifies the current stream, so a replaced one's events are dropped. */
-    private var attempt = 0
-    /** Audio captured while no client is open, handed to the next one [connect] returns. */
-    private val unsent = mutableListOf<ByteArray>()
-    /**
-     * The stream a pause stopped has not ended. Audio heard after a resume waits for it in
-     * [heardAfterResume], since opening the next stream any sooner would drop its final words.
-     */
-    private var finishingPause = false
-    private val heardAfterResume = mutableListOf<ByteArray>()
-    /**
-     * Whether a stream was live, so losing one, or failing to reopen it, is a mid-dictation drop
-     * worth reconnecting rather than a failure to connect at all.
-     */
-    private var streamed = false
-    private var reconnectsLeft = RECONNECT_BACKOFF_MS.size
-    /** A stream ended with words it may not have answered, which only the recording has. */
-    private var owes = false
+    private val showsTakenBack
+        get() = takenBack.length > join(kept, join(finals, partial)).length
 
-    /** Opens the next stream after [delayMillis]. The microphone fills [unsent] meanwhile. */
-    fun open(delayMillis: Long = 0) {
-        val opening = ++attempt
-        executor.execute {
-            if (delayMillis > 0) wait(delayMillis)
-            if (synchronized(lock) { opening != attempt }) return@execute
-            try {
-                val opened = connect { event -> onSpeech(opening, event) }
-                synchronized(lock) {
-                    if (opening != attempt) {
-                        opened.cancel()
-                        return@execute
-                    }
-                    client = opened
-                    // One at a time: a client can fail as it is sent audio, and what is left is
-                    // then not its to send.
-                    while (opening == attempt && unsent.isNotEmpty()) {
-                        opened.sendAudio(unsent.removeAt(0))
-                    }
-                    // Paused while it connected, or opened only for what a resume heard: it ends
-                    // as it opens, whether or not the microphone is back on.
-                    if (opening == attempt && (mic != Mic.On || finishingPause)) opened.stop()
-                }
-            } catch (e: Exception) {
-                synchronized(lock) { if (opening == attempt) couldNotOpen(e) }
+    /** The words the streams are done with. */
+    val finished: String
+        get() = if (showsTakenBack) takenBack else join(kept, finals)
+
+    /** The words in progress, which may still change. */
+    val interim: String
+        get() = if (showsTakenBack) "" else partial
+
+    /** The most words any stream had. */
+    val transcript: String
+        get() = join(finished, interim)
+
+    /** The microphone is off, and the service hears audio again that a stream before had. */
+    val hearsAgain: Boolean
+        get() = mic == Mic.Stopped && (reconnecting || answered < takenBackTo)
+
+    /** Opens a stream for the audio not [answered] yet, after [backoffMillis]. */
+    fun open(backoffMillis: Long = 0) {
+        val next = Stream(answered, recording.bytes.takeIf { mic != Mic.On })
+        stream = next
+        run(next) {
+            if (backoffMillis > 0) wait(backoffMillis)
+            if (synchronized(lock) { next !== stream }) return@run
+            next.openedAt = clock()
+            val opened = connect { event -> onSpeech(next, event) }
+            synchronized(lock) {
+                if (next === stream) {
+                    next.client = opened
+                    send(next)
+                } else opened.cancel()
             }
         }
     }
 
-    fun hear(audio: ByteArray) {
-        if (finishingPause) heardAfterResume.add(audio)
-        else if (!unserved) client?.sendAudio(audio) ?: unsent.add(audio)
+    /** Runs [task] of [of] on the executor; what it throws fails the stream. */
+    private fun run(of: Stream, task: () -> Unit) = executor.execute {
+        try {
+            task()
+        } catch (e: Exception) {
+            synchronized(lock) { if (of === stream) couldNotOpen(of, e) }
+        }
+    }
+
+    /** The recording has more. */
+    fun hear() {
+        stream?.let(::send)
     }
 
     /** Lets the stream finish the words already spoken; [resume] carries on in a new one. */
     fun pause() {
         mic = Mic.Paused
         onChange()
-        // Paused again before the last pause's stream ended, that one is still finishing.
-        if (finishingPause || unserved) return
-        finishingPause = true
-        client?.stop()
+        endInput()
     }
 
     fun resume() {
         mic = Mic.On
         onChange()
-        if (!finishingPause && !unserved) open()
+        // One still finishing opens the next as it ends, or its last words would be lost.
+        if (stream == null && !unserved) open()
     }
 
     /** Has the last words finished, for [onEnd] to say how that went. */
     fun finish() {
-        val wasOn = mic == Mic.On
         mic = Mic.Stopped
         // Shown before the stream is told, as a stream can end, and the dictation move on, inside
         // its stop.
         onChange()
-        when {
-            // Its end sees to what came after it.
-            finishingPause -> {}
-            unserved -> end()
-            wasOn -> client?.stop()
-            // Words a resume heard, left when no stream for them could open, still reach one.
-            unsent.isNotEmpty() -> {
-                finishingPause = true
-                open()
-            }
-            else -> end()
-        }
+        if (unserved) onEnd(StreamsEnd.Unserved) else if (stream == null) carryOn() else endInput()
     }
 
     fun cancel() {
-        attempt++
-        client?.cancel()
-        client = null
+        stream?.client?.cancel()
+        stream = null
     }
 
-    private fun onSpeech(opening: Int, event: SpeechEvent) =
-        synchronized(lock) { if (opening == attempt) take(event) }
+    /** The current stream, unless it has an end already, gets what was heard up to now. */
+    private fun endInput() {
+        val now = stream?.takeIf { it.until == null } ?: return
+        now.until = recording.bytes
+        send(now)
+    }
 
-    private fun take(event: SpeechEvent) {
+    /**
+     * Sends [to] what it hasn't got of its audio, then its end. More than 10 s goes a chunk at a
+     * time, where the service listens live. A client can fail as it is sent audio, and is then no
+     * longer the current stream's.
+     */
+    private fun send(to: Stream) {
+        val client = to.client ?: return
+        if (to.catchingUp) return
+        if (to.waiting > MOST_AT_ONCE_BYTES && !provider.transcribesAfterStop) {
+            to.catchingUp = true
+            run(to) { catchUp(to) }
+            return
+        }
+        while (to === stream && to.waiting > 0) sendChunk(to)
+        if (to === stream && to.until != null && !to.finishing) {
+            to.finishing = true
+            client.stop()
+        }
+    }
+
+    private fun catchUp(to: Stream) {
+        while (true) {
+            synchronized(lock) {
+                if (to !== stream) return
+                if (to.waiting == 0L) {
+                    to.catchingUp = false
+                    return send(to)
+                }
+                sendChunk(to)
+            }
+            wait(CATCH_UP_INTERVAL_MILLIS)
+        }
+    }
+
+    private val Stream.waiting: Long
+        get() = (until ?: recording.bytes) - sent
+
+    private fun sendChunk(to: Stream) {
+        val pcm = recording.read(to.sent, minOf(SPEECH_CHUNK_BYTES.toLong(), to.waiting).toInt())
+        to.sent += pcm.size
+        to.client?.sendAudio(pcm)
+    }
+
+    private fun onSpeech(from: Stream, event: SpeechEvent) =
+        synchronized(lock) { if (from === stream) take(from, event) }
+
+    private fun take(from: Stream, event: SpeechEvent) {
         when (event) {
             SpeechEvent.Connected -> {
                 streamed = true
@@ -180,27 +251,48 @@ internal class SpeechStreams(
                 onChange()
             }
             is SpeechEvent.Partial -> {
-                interim = event.text
+                partial = event.text
                 onChange()
             }
             is SpeechEvent.Final -> {
-                finished = join(finished, event.text)
-                interim = ""
+                finals = join(finals, event.text)
+                partial = ""
+                val upTo = minOf(from.from + (from.client?.answeredBytes ?: 0), from.sent)
+                if (upTo > answered) keep(upTo)
                 onChange()
             }
             SpeechEvent.Completed ->
                 when {
-                    finishingPause -> pauseFinished()
-                    mic == Mic.Stopped -> end()
-                    else -> {
-                        // The provider ended the session itself, as ChatGPT does at its session
-                        // limit. That is not an error, but it answers nothing it still had.
-                        owes = true
-                        reopen()
+                    from.finishing -> {
+                        // Nobody will do better than the words a stream before had.
+                        if (join(finals, partial).isEmpty() && takenBack.length > kept.length) {
+                            kept = takenBack
+                            wordsMissing = true
+                        }
+                        takenBackTo = 0
+                        keep(from.sent)
+                        cancel()
+                        carryOn()
                     }
+                    // The provider ended the session itself, as ChatGPT does at its session limit.
+                    // That is routine for one that lasted, and else a refusal, which opening
+                    // another at once would only repeat.
+                    !from.catchingUp && from.lasted -> {
+                        reconnectsLeft = reconnectBackoffMillis.size
+                        letGo(from)
+                        carryOn()
+                    }
+                    else ->
+                        failed(
+                            from,
+                            FailureReason.Speech(provider, ProviderFailureKind.Network),
+                            "The stream ended within seconds of starting",
+                            retryable = true,
+                        )
                 }
             is SpeechEvent.Failed ->
                 failed(
+                    from,
                     FailureReason.Speech(provider, event.kind),
                     event.detail.ifEmpty { "Speech connection failed" },
                     event.retryable,
@@ -208,15 +300,40 @@ internal class SpeechStreams(
         }
     }
 
-    private fun couldNotOpen(error: Exception) {
+    private val Stream.lasted: Boolean
+        get() = clock() - openedAt >= HEALTHY_NANOS
+
+    /** The words so far are all there are for the audio before [upTo]. */
+    private fun keep(upTo: Long) {
+        kept = join(kept, join(finals, partial))
+        finals = ""
+        partial = ""
+        answered = upTo
+        if (upTo >= takenBackTo) takenBack = ""
+    }
+
+    /** [ended] is over before its audio is: the next stream hears what it didn't answer. */
+    private fun letGo(ended: Stream) {
+        if (ended.sent > answered) {
+            takenBack = transcript
+            takenBackTo = maxOf(takenBackTo, ended.sent)
+            finals = ""
+            partial = ""
+        } else keep(answered)
+        cancel()
+    }
+
+    private fun couldNotOpen(failed: Stream, error: Exception) {
         val kind = failureKind(error)
         val retryable = error !is CannotListen && !kind.needsSignIn
         if (mic == Mic.Paused && streamed && retryable) {
-            // What it was for waits in [unsent], for the next resume or Insert.
-            finishingPause = false
+            // The audio it was for waits for the next resume or Insert.
+            letGo(failed)
+            reconnecting = false
             onChange()
         } else
             failed(
+                failed,
                 (error as? CannotListen)?.reason ?: FailureReason.Speech(provider, kind),
                 if (error is CannotListen) error.message.orEmpty()
                 else "Could not connect to the speech provider",
@@ -225,92 +342,56 @@ internal class SpeechStreams(
     }
 
     /**
-     * A stream failed, or could not open. While the person talks or pauses, another one takes over
-     * if that can help. An upload's failure is not one it helps: its words come after the stop, and
-     * the Insert sends all of them.
+     * [ended] failed, or could not open. Another one takes over if that can help and tries are
+     * left. An upload's failure is not one it helps.
      */
-    private fun failed(reason: FailureReason, detail: String, retryable: Boolean) {
-        val another = retryable && !provider.transcribesAfterStop
+    private fun failed(ended: Stream, reason: FailureReason, detail: String, retryable: Boolean) {
+        val gotFurther = ended.sent > furthest + MOST_AT_ONCE_BYTES
+        furthest = maxOf(furthest, ended.sent)
+        if (gotFurther && ended.lasted) reconnectsLeft = reconnectBackoffMillis.size
+        letGo(ended)
+        val another =
+            retryable &&
+                !provider.transcribesAfterStop &&
+                reconnectsLeft > 0 &&
+                (streamed || mic == Mic.Stopped)
         when {
-            mic == Mic.Stopped -> {
-                owes = owes || another || finishingPause
-                end(if (owes) StreamsEnd.Owed else StreamsEnd.Failed(reason, detail))
-            }
-            !another -> goUnserved()
-            // Closed during a long pause, say, it has still ended.
-            finishingPause && streamed -> {
-                owes = true
-                pauseFinished()
-            }
-            streamed && reconnectsLeft > 0 -> {
-                val backoff = RECONNECT_BACKOFF_MS[RECONNECT_BACKOFF_MS.size - reconnectsLeft--]
+            // It had answered all there was.
+            retryable && mic != Mic.On && answered == recording.bytes -> carryOn()
+            another -> {
+                val tries = reconnectBackoffMillis
                 reconnecting = true
-                owes = true
-                reopen(backoff)
+                onChange()
+                open(tries[tries.size - reconnectsLeft--])
             }
-            else -> goUnserved()
-        }
-    }
-
-    private fun goUnserved() {
-        endStream()
-        finishingPause = false
-        unsent.clear()
-        heardAfterResume.clear()
-        reconnecting = false
-        owes = true
-        unserved = true
-        onChange()
-    }
-
-    /**
-     * The stream a pause stopped ended. What was heard after a resume goes to the next one: one
-     * that keeps listening, or, with the microphone off again, one that ends as it opens and is
-     * waited on like the paused one.
-     */
-    private fun pauseFinished() {
-        unsent.addAll(heardAfterResume)
-        heardAfterResume.clear()
-        finishingPause = mic != Mic.On && unsent.isNotEmpty()
-        when {
-            finishingPause || mic == Mic.On -> reopen()
-            mic == Mic.Stopped -> end()
-            else -> {
-                endStream()
+            mic != Mic.Stopped -> {
+                reconnecting = false
+                unserved = true
                 onChange()
             }
+            // The part of the dictation before a pause went well, so all of it is worth a try.
+            provider.transcribesAfterStop && ended.from > 0 -> onEnd(StreamsEnd.Unserved)
+            else -> onEnd(StreamsEnd.Failed(reason, detail))
         }
     }
 
-    /** Replaces the ended stream with a new one after [delayMillis]. */
-    private fun reopen(delayMillis: Long = 0) {
-        endStream()
+    /** No stream is open: the next one hears what is left, if there is or may be any. */
+    private fun carryOn() {
+        if (mic == Mic.Stopped && answered == recording.bytes)
+            return onEnd(StreamsEnd.Complete(wordsMissing))
         onChange()
-        open(delayMillis)
-    }
-
-    /** Lets go of the stream, keeping the words in progress: it will never finish them. */
-    private fun endStream() {
-        if (interim.isNotEmpty()) owes = true
-        finished = transcript
-        interim = ""
-        cancel()
-    }
-
-    private fun end(how: StreamsEnd = if (owes) StreamsEnd.Owed else StreamsEnd.Complete) {
-        attempt++
-        onEnd(how)
+        if (mic == Mic.On || answered < recording.bytes) open()
     }
 }
 
 private fun join(before: String, after: String) =
     if (before.isEmpty()) after else if (after.isEmpty()) before else "$before $after"
 
-/**
- * The wait before each reconnect after a dropped stream, so a Wi-Fi to mobile handoff can settle.
- * Its length is the desktop's budget of reconnects per dictation; session rollovers cost none.
- */
-private val RECONNECT_BACKOFF_MS = longArrayOf(1_000, 3_000)
+/** 10 s of audio, the most a live stream gets at once. */
+private const val MOST_AT_ONCE_BYTES = 10_000L * PCM_BYTES_PER_MILLI
+
+/** How long a stream lasts before its end is routine, the desktop's 10 s. */
+private const val HEALTHY_NANOS = 10_000_000_000L
 
 /**
  * The speech stream can't open, as [reason] says: the provider can't listen for the saved spoken

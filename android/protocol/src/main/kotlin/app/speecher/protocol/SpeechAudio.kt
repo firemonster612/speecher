@@ -77,6 +77,21 @@ class SpeechAudio(
         return SequenceInputStream(Collections.enumeration(parts))
     }
 
+    /** At most [most] bytes of it, from byte [from] on. */
+    fun read(from: Long, most: Int): ByteArray {
+        if (from < writtenBytes)
+            return RandomAccessFile(file, "r").use {
+                it.seek(header.size + from)
+                ByteArray(minOf(most.toLong(), writtenBytes - from).toInt()).also(it::readFully)
+            }
+        var at = (from - writtenBytes).toInt()
+        for (chunk in held) {
+            if (at < chunk.size) return chunk.copyOfRange(at, minOf(at + most, chunk.size))
+            at -= chunk.size
+        }
+        return ByteArray(0)
+    }
+
     /** Lets go of the file, which stays; [settle] can still add to it. */
     fun close() {
         try {

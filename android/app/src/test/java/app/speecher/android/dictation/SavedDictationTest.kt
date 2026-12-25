@@ -95,22 +95,6 @@ class SavedDictationTest {
     }
 
     @Test
-    fun `words a dropped or paused stream still owed come from the recording at the Insert`() {
-        val reconnected = TestDictation(transcribeAgain = { "every word" }).start()
-        reconnected.speak(SpeechEvent.Final("every"))
-        reconnected.speak(dropped)
-        reconnected.speak(SpeechEvent.Connected)
-        reconnected.engine.insert()
-        reconnected.speak(SpeechEvent.Completed)
-        val paused = TestDictation(transcribeAgain = { "every word" }).start()
-        paused.speak(SpeechEvent.Final("every"))
-        paused.engine.pause()
-        paused.speak(dropped)
-        paused.engine.insert()
-        assertEquals(List(2) { "every word" }, reconnected.commits + paused.commits)
-    }
-
-    @Test
     fun `a failed service leaves the dictation saved, and Retry inserts its words once, refined`() {
         var answers = 0
         val t =
@@ -123,8 +107,8 @@ class SavedDictationTest {
                     },
                 )
                 .start()
+        t.speak(SpeechEvent.Failed(ProviderFailureKind.RateLimited))
         t.engine.insertRefined(CleanupProvider.Claude)
-        t.speak(dropped)
         val failed =
             DictationState.Failed(
                 FailureReason.Speech(SpeechProvider.Claude, ProviderFailureKind.RateLimited),
@@ -142,17 +126,6 @@ class SavedDictationTest {
         t.engine.retry()
         t.engine.retry()
         assertEquals(listOf("hello, refined"), t.commits)
-    }
-
-    @Test
-    fun `Insert after a failure takes what was heard, and says the rest is missing`() {
-        val t = TestDictation().start()
-        t.speak(SpeechEvent.Final("the start"))
-        t.engine.insert()
-        t.speak(dropped)
-        t.engine.insert()
-        assertEquals(listOf("the start"), t.commits)
-        assertTrue(t.inserted.single().wordsMissing)
     }
 
     @Test
@@ -208,7 +181,7 @@ class SavedDictationTest {
 
         val offline = TestDictation(file = File("/proc/no-such-folder/dictation.wav")).start()
         offline.engine.insert()
-        offline.speak(dropped)
+        repeat(3) { offline.speak(dropped) }
         assertNull((offline.engine.state as DictationState.Failed).savedMillis)
     }
 
@@ -234,8 +207,11 @@ class SavedDictationTest {
         t.hearSpeech()
         t.engine.pause()
         t.microphoneFailure = IllegalStateException("Microphone unavailable")
+        t.speak(SpeechEvent.Completed)
         t.engine.resume()
         assertEquals(listOf(500L, 500L, 500L), t.pauses)
+        // The stream the resume opened finishes first.
+        t.speak(SpeechEvent.Completed)
         assertEquals(RecordingEvent.Saved(100, "The microphone cut out."), t.recording.last())
     }
 
@@ -306,7 +282,7 @@ class SavedDictationTest {
     }
 
     @Test
-    fun `an upload that can't be prepared after a pause never leaves only the first part`() {
+    fun `an upload that can't be prepared after a pause never drops the second part in silence`() {
         // Dictates a part, pauses, goes on with the disk full and taps Insert.
         fun insertWithFullDisk(t: TestDictation): TestDictation {
             t.start(SpeechProvider.Endpoint)
@@ -322,8 +298,10 @@ class SavedDictationTest {
         val room = insertWithFullDisk(TestDictation(transcribeAgain = { "both parts" }))
         assertEquals(listOf("both parts"), room.commits)
         val noRoom = insertWithFullDisk(TestDictation())
-        assertEquals(1_500L, (noRoom.engine.state as DictationState.Failed).savedMillis)
-        assertEquals(emptyList<String>(), noRoom.commits)
+        assertEquals(
+            listOf("the first part" to true),
+            noRoom.inserted.map { it.text to it.wordsMissing },
+        )
 
         // A password's is sent from memory, all the same.
         val secret = TestDictation(secrecy = FieldSecrecy(true), transcribeAgain = { "both parts" })
@@ -339,18 +317,6 @@ class SavedDictationTest {
         t.engine.insertRefined(CleanupProvider.Claude)
         t.speak(SpeechEvent.Completed)
         assertEquals("Hello." to "hello", t.refused.single().let { it.text to it.heard })
-    }
-
-    @Test
-    fun `a stream the service ends by itself may owe words, so Insert sends the whole recording`() {
-        val t = TestDictation(transcribeAgain = { "can we move the design review" }).start()
-        // ChatGPT closing its session gives the words in progress out as final ones.
-        t.speak(SpeechEvent.Final("can we move the"))
-        t.speak(SpeechEvent.Completed)
-        t.speak(SpeechEvent.Connected)
-        t.engine.insert()
-        t.speak(SpeechEvent.Completed)
-        assertEquals(listOf("can we move the design review"), t.commits)
     }
 
     @Test

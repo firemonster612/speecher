@@ -1,5 +1,11 @@
 package app.speecher.android.ui
 
+import org.junit.Assert.assertEquals
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import app.speecher.android.dictation.DictationState
@@ -23,14 +29,18 @@ class DictationPanelTest {
     private fun show(reason: FailureReason, transcript: String = "", savedMillis: Long? = null) =
         show(DictationState.Failed(reason, "", transcript, savedMillis = savedMillis))
 
-    private fun show(state: DictationState) = compose.setContent {
+    private var inserts = 0
+
+    private fun show(state: DictationState) = show { state }
+
+    private fun show(state: () -> DictationState) = compose.setContent {
         DictationPanel(
-            state,
+            state(),
             ButtonLayout.RefinedPrimary,
             PanelSize.Full,
             {},
             {},
-            {},
+            { inserts++ },
             {},
             {},
         )
@@ -70,6 +80,16 @@ class DictationPanelTest {
         compose
             .onNodeWithText("Not hearing you. Check that your microphone isn't muted.")
             .assertExists()
+    }
+
+    @Test
+    fun `Insert waits for the last words, but not while the service hears audio again`() {
+        var state by mutableStateOf(DictationState.Listening("hello there", stopping = true))
+        show { state }
+        compose.onNodeWithText("Insert").assertIsNotEnabled()
+        state = state.copy(hearsAgain = true)
+        compose.onNodeWithText("Insert").performClick()
+        assertEquals(1, inserts)
     }
 
     @Test

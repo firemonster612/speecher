@@ -193,6 +193,9 @@ class DictationServices(
         val events = { event: SpeechEvent ->
             if (account != null && (event == SpeechEvent.Connected || event is SpeechEvent.Final))
                 store.clearSessionEnded(account.oauth)
+            // The words so far can go in all the same, with no failure to show.
+            if (event is SpeechEvent.Failed)
+                endRejectedSession(FailureReason.Speech(selected, event.kind))
             onEvent(event)
         }
         val terms =

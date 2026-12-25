@@ -76,6 +76,9 @@ class Recording(
         onEvent(RecordingEvent.Started)
     }
 
+    /** At most [most] bytes of the audio, from byte [from] on. */
+    @Synchronized fun read(from: Long, most: Int): ByteArray = sound.read(from, most)
+
     /** All of the audio, once it is [close]d or as far as it is heard. */
     @Synchronized fun audio(): InputStream = sound.open()
 

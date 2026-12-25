@@ -3,14 +3,12 @@ package app.speecher.android.dictation
 import app.speecher.android.provider.CleanupProvider
 import app.speecher.android.provider.SpeechProvider
 import app.speecher.protocol.ClaudeVoiceClient
-import app.speecher.protocol.CodexDictationClient
 import app.speecher.protocol.OAuthProvider
 import app.speecher.protocol.OAuthTokens
 import app.speecher.protocol.ProviderFailure
 import app.speecher.protocol.ProviderFailureKind
 import app.speecher.protocol.RefinementContext
 import app.speecher.protocol.Replacement
-import app.speecher.protocol.SpeechClient
 import app.speecher.protocol.SpeechEvent
 import app.speecher.protocol.WebSocketTransport
 import app.speecher.protocol.refineTranscript
@@ -118,7 +116,7 @@ class DictationEngineTest {
     }
 
     @Test
-    fun `a reconnect that cannot connect retries with the rest of the budget, and Insert offers what was heard`() {
+    fun `a reconnect that cannot connect retries with the rest of the budget, and Insert takes what was heard`() {
         val tasks = ManualExecutor()
         val t = dropAfter("before the drop", tasks)
         t.connectFailure = IOException("network down")
@@ -136,9 +134,6 @@ class DictationEngineTest {
         inserted.connectFailure = IOException("network down")
         inserted.engine.insert()
         insertTasks.runAll()
-        // The recording could not be sent either, so taking less than all of it is a choice.
-        assertEquals("heard so far", (inserted.engine.state as DictationState.Failed).transcript)
-        inserted.engine.insert()
         assertEquals(listOf("heard so far"), inserted.commits)
     }
 
@@ -244,74 +239,6 @@ class DictationEngineTest {
         )
     }
 
-    /**
-     * Dictates through four provider sessions that each end on the server's side, with a word
-     * spoken after each end and before the next session opens, and returns what each session after
-     * the first was sent that [isAudio]. More rollovers than the reconnect budget, and none of them
-     * may fail.
-     */
-    private fun rollOver(
-        provider: SpeechProvider,
-        client: (WebSocketTransport, (SpeechEvent) -> Unit) -> SpeechClient,
-        isAudio: (String) -> Boolean,
-        session: (WebSocketTransport.Listener, String) -> Unit,
-    ): List<List<String>> {
-        val transports = mutableListOf<FakeTransport>()
-        val tasks = ManualExecutor()
-        val t =
-            TestDictation(
-                executor = tasks,
-                speechClient = { events -> client(FakeTransport().also(transports::add), events) },
-            )
-        t.engine.start(provider)
-        tasks.runNext() // The microphone.
-        repeat(4) { index ->
-            tasks.runNext() // The session's connection.
-            session(transports[index].server, "part $index")
-            t.hear(index.toByte())
-        }
-        assertEquals(
-            DictationState.Listening("part 0 part 1 part 2 part 3", "", 0f),
-            t.engine.state,
-        )
-        assertTrue(t.states.none { it is DictationState.Failed })
-        t.engine.close()
-        return transports.drop(1).map { it.sent.filter(isAudio) }
-    }
-
-    @Test
-    fun `ChatGPT and Claude closing the session mid-dictation roll over to a new one every time`() {
-        assertEquals(
-            listOf("AA==", "AQ==", "Ag==").map {
-                listOf("""{"type":"audio.append","audio":"$it"}""")
-            },
-            rollOver(
-                SpeechProvider.ChatGpt,
-                { transport, events -> CodexDictationClient(transport, "token", "en", events) },
-                { it.startsWith("""{"type":"audio.append"""") },
-            ) { server, words ->
-                server.onOpen()
-                server.onText("""{"type":"session.started"}""")
-                server.onText("""{"type":"transcript.final","utterance_id":"1","text":"$words"}""")
-                server.onText("""{"type":"session.updated","session":{"status":"closed"}}""")
-            },
-        )
-        assertEquals(
-            listOf(listOf("binary:0"), listOf("binary:1"), listOf("binary:2")),
-            rollOver(
-                SpeechProvider.Claude,
-                { transport, events ->
-                    ClaudeVoiceClient(transport, "token", emptyList(), "en", events)
-                },
-                { it.startsWith("binary:") },
-            ) { server, words ->
-                server.onOpen()
-                server.onText("""{"type":"TranscriptEndpoint","data":"$words"}""")
-                server.onClosed(1000, "")
-            },
-        )
-    }
-
     @Test
     fun `refinement streams into the panel and commits the final text once`() {
         lateinit var t: TestDictation
@@ -390,44 +317,36 @@ class DictationEngineTest {
     }
 
     @Test
-    fun `a failed upload fails the Insert, whatever came before a pause`() {
+    fun `a failed upload with no words fails the Insert, wherever the pauses were`() {
         for (kind in ProviderFailureKind.entries - ProviderFailureKind.Cancelled) {
-            // Each path has an upload fail, then an Insert, with [words] kept and none inserted.
-            fun check(words: String, path: TestDictation.(fail: () -> Unit) -> Unit) {
+            // Each path has an upload fail and an Insert.
+            fun check(path: TestDictation.(fail: () -> Unit) -> Unit) {
                 val t = TestDictation(transcribeAgain = { throw ProviderFailure(kind, "failed") })
                 t.engine.start(SpeechProvider.Endpoint)
                 t.path { t.speak(SpeechEvent.Failed(kind, "failed")) }
                 val reason = FailureReason.Speech(SpeechProvider.Endpoint, kind)
-                assertEquals(DictationState.Failed(reason, "failed", words), t.engine.state)
+                assertEquals(DictationState.Failed(reason, "failed", ""), t.engine.state)
                 assertEquals(emptyList<Inserted>(), t.inserted)
             }
-            check("") { fail ->
+            check { fail ->
                 engine.insert()
                 fail()
             }
-            check("") { fail ->
+            check { fail ->
                 engine.pause()
                 fail()
                 engine.insert()
             }
-            check("") { fail ->
+            check { fail ->
                 engine.pause()
                 engine.insert()
                 fail()
             }
-            check("") { fail ->
+            check { fail ->
                 engine.pause()
                 engine.resume()
                 fail()
                 engine.insert()
-            }
-            check("the first part") { fail ->
-                engine.pause()
-                speak(SpeechEvent.Final("the first part"))
-                speak(SpeechEvent.Completed)
-                engine.resume()
-                engine.insert()
-                fail()
             }
         }
     }
@@ -548,7 +467,7 @@ class DictationEngineTest {
     }
 
     @Test
-    fun `words heard after a resume that no stream took are sent on Insert, or the dictation fails`() {
+    fun `words heard after a resume that no stream took are sent on Insert, or said to be missing`() {
         fun pausedWithUnsentWords() =
             TestDictation().apply {
                 engine.start(SpeechProvider.Claude)
@@ -571,24 +490,21 @@ class DictationEngineTest {
         online.speak(SpeechEvent.Completed)
         assertEquals(listOf("before after"), online.commits)
 
-        // Still offline, or the stream that took them fails before it finishes them, and the whole
-        // recording can't be sent either: Insert fails rather than put the words in without them.
+        // Still offline, or no stream finishes them: the words there are go in, as not all.
         val offline = pausedWithUnsentWords()
         offline.engine.insert()
         val failing = pausedWithUnsentWords()
         failing.connectFailure = null
         failing.engine.insert()
-        failing.speak(SpeechEvent.Failed(ProviderFailureKind.Network, "closed"))
+        repeat(3) {
+            failing.speak(
+                SpeechEvent.Failed(ProviderFailureKind.Network, "closed", retryable = true),
+            )
+        }
         assertEquals(
-            List(2) { "offline" to listOf<String>() },
-            listOf(offline, failing).map {
-                val failed = it.engine.state as DictationState.Failed
-                assertEquals(
-                    FailureReason.Speech(SpeechProvider.Claude, ProviderFailureKind.Network),
-                    failed.reason,
-                )
-                assertEquals("before", failed.transcript)
-                failed.detail to it.commits
+            List(2) { listOf("before" to true) },
+            listOf(offline, failing).map { t ->
+                t.inserted.map { it.text to it.wordsMissing }
             },
         )
     }
