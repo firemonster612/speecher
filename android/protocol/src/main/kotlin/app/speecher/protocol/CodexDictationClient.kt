@@ -188,17 +188,15 @@ class CodexDictationClient(
     }
 
     /**
-     * The stream ended with finals held. Unlike the desktop, nothing sends the audio again, so an
-     * utterance without a final gives the words it had.
+     * The stream ended with utterances open. Unlike the desktop, nothing sends the audio again, so
+     * an utterance without a final gives the words it had.
      */
     private fun releaseHeld() =
         synchronized(results) {
-            if (open.values.any { it.final != null }) {
-                open.values
-                    .map { it.final ?: it.partial }
-                    .filter(String::isNotEmpty)
-                    .forEach { events(SpeechEvent.Final(it)) }
-            }
+            open.values
+                .map { it.final ?: it.partial }
+                .filter(String::isNotEmpty)
+                .forEach { events(SpeechEvent.Final(it)) }
             open.clear()
         }
 

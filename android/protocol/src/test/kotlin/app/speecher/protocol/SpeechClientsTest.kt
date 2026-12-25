@@ -165,12 +165,14 @@ class SpeechClientsTest {
                         retryable = true,
                     ),
             )
-        for ((end, event) in ends) {
+        // The second utterance's words, final or not, when the stream ends.
+        val lasts = listOf("transcript.final", "transcript.segment")
+        for ((end, event) in ends) for (last in lasts) {
             val codex = Codex()
             codex.receive("speech.started", "1")
             codex.receive("speech.started", "2")
             codex.receive("transcript.segment", "1", "hello")
-            codex.receive("transcript.final", "2", "and more")
+            codex.receive(last, "2", "and more")
             end(codex)
 
             assertEquals(
