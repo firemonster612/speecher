@@ -1,5 +1,6 @@
 #include "common/test_suites.h"
 #include "common/fake_platform.h"
+#include "common/test_popup.h"
 
 #include "app/ApplicationController.h"
 #include "core/SettingsStore.h"
@@ -11,7 +12,6 @@
 #include "frontend/quick/host/QuickPopupWindow.h"
 #include "frontend/quick/host/QuickSettings.h"
 #include "frontend/quick/host/QuickUpdates.h"
-#include "platform/PopupPositioner.h"
 
 #include <QGuiApplication>
 #include <QQmlComponent>
@@ -31,20 +31,11 @@
 // imports their plugins for the whole binary.
 
 using namespace speecher;
+using speecher::test::capsuleOf;
+using speecher::test::RecordingPositioner;
+using speecher::test::settledSize;
 
 namespace {
-
-// Says where the popup went and leaves it there.
-class RecordingPositioner final : public PopupPositioner {
-public:
-    using PopupPositioner::PopupPositioner;
-
-    void configurePopup(PopupSurface &) override { ++configured; }
-    void positionBottomCenter(PopupSurface &) override { ++positioned; }
-
-    int configured = 0;
-    int positioned = 0;
-};
 
 QQuickWindow *popupWindow()
 {
@@ -72,19 +63,6 @@ QString readAs(const QVariantList &segments, const QStringList &kinds)
 QString withoutSpaces(QString text)
 {
     return text.remove(QRegularExpression(QStringLiteral("\\s")));
-}
-
-QQuickItem *capsuleOf(QQuickWindow *window)
-{
-    return window->findChild<QQuickItem *>(QStringLiteral("capsule"));
-}
-
-// The size the capsule settles at for the popup's phase; a receipt's hugs
-// its words, which each platform's fonts set.
-QSizeF settledSize(QQuickItem *capsule)
-{
-    // The capsule's slot is the popup's.
-    return capsule->parentItem()->parentItem()->property("target").toSizeF();
 }
 
 // The key a review's Replace names: the Mac keyboard's Return is Enter

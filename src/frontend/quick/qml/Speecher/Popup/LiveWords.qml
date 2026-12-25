@@ -17,9 +17,12 @@ Item {
     property color ink: Theme.text
 
     readonly property int lineHeight: 22
+    // After each word, as its padding: the Flow's own spacing would part the
+    // lines too, and a full last line would count as one too many.
+    readonly property int wordGap: 5
     // The width of the words on one line. Only the last ones: more than
     // these fill any popup's line.
-    readonly property real naturalWidth: _all.slice(-40).reduce((sum, word) => sum + Math.ceil(metrics.advanceWidth(word)) + flow.spacing, -flow.spacing)
+    readonly property real naturalWidth: _all.slice(-40).reduce((sum, word) => sum + Math.ceil(metrics.advanceWidth(word)) + wordGap, -wordGap)
     FontMetrics { id: metrics; font: live._font }
     readonly property font _font: {
         const font = Theme.textFont("transcript", false)
@@ -116,9 +119,9 @@ Item {
 
     Flow {
         id: flow
-        width: parent.width
+        // The gap after a line's last word needs no room.
+        width: parent.width + live.wordGap
         y: live.height - implicitHeight
-        spacing: 5
         Behavior on y {
             enabled: !live._trimming && Theme.movement > 0
             Ease {}
@@ -134,6 +137,7 @@ Item {
                 readonly property real age: (words.count - 1 - index) / Math.max(1, live.maxWords)
                 readonly property real wave: live.shimmer ? Math.max(0, 1 - Math.abs(live._sweep - index / Math.max(1, words.count)) * 4) : 0
                 text: word
+                rightPadding: live.wordGap
                 variant: "transcript"
                 font.weight: Font.Medium
                 lineHeight: live.lineHeight

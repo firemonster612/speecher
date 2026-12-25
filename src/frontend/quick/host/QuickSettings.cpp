@@ -213,6 +213,7 @@ const SettingRow settingRows[] = {
          }
      }},
 
+    FIELD_ROW("showStatusPill", ui.statusPillEnabled),
     FIELD_ROW("showLiveText", ui.transcriptionPreviewEnabled),
     FIELD_ROW("showRefinementText", ui.refinementPreviewEnabled),
     FIELD_ROW("previewWords", ui.previewWords),

@@ -36,6 +36,8 @@ import "schema/updates.js" as Updates
 // accessibility, automaticDownloads, screenshotReader; Usable in
 // Speecher.App holds them): without it the row is off and greyed on its page
 // and in search, showing its disabledHelp, and its saved value stays.
+// needsShaders greys a row out too where the window can't run the shaders
+// that what it sets needs (Usable.turnedOn); its saved value still shows.
 // needs names what a row or an option needs of the computer, a System
 // property such as hasVirtualKeyboard, or "!" and one for a row only a
 // computer without it has; without it, its page and search leave it out,
@@ -44,9 +46,9 @@ import "schema/updates.js" as Updates
 // On Models, view names the job's view a row is in (speech or refinement),
 // and panel the service panel that holds it (chatgpt, claude, computer,
 // servers, cliproxy); a search for the row opens both first.
-// Custom rows may also carry wording for their own controls: emptyText and
-// addLabel for lists, disabledHelp for help shown while the row is greyed
-// out, and offHelp for help shown while its switch is off.
+// disabledHelp is help shown while the row is greyed out, and offHelp while
+// its switch is off. Custom rows may also carry wording for their own
+// controls: emptyText and addLabel for lists.
 QtObject {
     readonly property var pages: Pages.pages
     // The sidebar's pages and the Settings dialog's, each in order.

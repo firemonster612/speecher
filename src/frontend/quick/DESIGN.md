@@ -435,9 +435,12 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   bars show the voice in the capsule. The Cut, Exposure, Hot Echo and Trace
   are figures: `VoiceFigure` (`host/`, C++ and a shader each, sharing
   `shaders/voicefigure.glsl`) draws one over the capsule, which is then a
-  black pill (`Theme.pill`) with only the live words, or the time, Pause and
-  Cancel while the pointer rests on the popup or the dictation is paused. With
-  the live text off there is no pill until then. A figure keeps moving for as
+  black pill (`Theme.pill`) with the time, Pause and Cancel for the whole
+  dictation, over the live words while there are any. With Show status pill
+  (`showStatusPill`) off, the pill has only the live words, and the time and
+  the buttons take their place while the pointer rests on the popup, the
+  dictation is paused or a sign-in renews; with the live text off too, there
+  is no pill until then. A figure keeps moving for as
   long as the words are worked on, and its ending says the text is out, so a
   plain receipt doesn't show; one with more to say does, as do errors and
   reviews, in the capsule. The software renderer draws no figures, and shows
@@ -995,7 +998,7 @@ In Speecher.App, besides SchemaRow:
 - `ServiceStatus { role; serviceId }`: under Run with (Transcribe files and Meetings), what a service the batch runs with still needs and how to sign in, with Check again and Fix; folded away while it is ready and before the first check answers.
 - `FixSheet { openFor(role, serviceId) }`: the part of a service's panel on Models that fixes it (ChatGPT's or Claude's sign-in, This computer's part for the job, or the job's server) in a modal sheet over the page, with Open Models (Open This computer for its part), which opens the panel and leads back to setup when opened from there.
 - `ShortcutRecorder { rowId }`: a shortcut setting's ShortcutField wired to Settings, for the shortcut rows on Shortcuts, Home's Your setup and setup's hero.
-- `Usable.usable(spec)`: whether a row can be used now, by its schema `usableWhen` (blur, accessibility, automaticDownloads, screenshotReader). SchemaRow and search both read it; a page doesn't disable a row by its own logic.
+- `Usable.usable(spec)`: whether a row can be used now, by its schema `usableWhen` (blur, accessibility, automaticDownloads, screenshotReader). `Usable.turnedOn(spec, GraphicsInfo.api)`: whether a greyed row's condition holds, its `enabledWhen` and, with `needsShaders`, a window that can draw the popup's figures; the saved value still shows. SchemaRow and search read both; a page doesn't disable a row by its own logic.
 - `CommandChip { command }`: a command in code type with a copy button.
 - `StartCommandRow`: the `startCommand` row, the command that starts one dictation with a copy button, wherever the desktop gives no shortcut.
 - `CommandsRow { rowId }`: a schema row's `commands`, each with a copy button: the commands that finish, cancel and toggle a dictation and those that record a call, beside the start command in Shortcuts' Commands fold (on the page itself where the desktop gives no shortcuts) and setup's Shortcut step.

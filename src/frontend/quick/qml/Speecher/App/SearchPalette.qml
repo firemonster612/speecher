@@ -257,10 +257,11 @@ FocusScope {
                         // on its page, and greyed while the row that turns it
                         // on is off.
                         Switch {
+                            objectName: "searchSwitch_" + hit.modelData.id
                             readonly property bool usable: !!hit.spec && Usable.usable(hit.spec)
                             visible: !!hit.spec && hit.spec.kind === "toggle"
                             checked: usable && !!Settings.values[hit.modelData.id]
-                            enabled: usable && !!hit.spec && Schema.rowEnabled(hit.spec, Settings.values)
+                            enabled: usable && Usable.turnedOn(hit.spec, GraphicsInfo.api)
                             onToggled: Settings.set(hit.modelData.id, checked)
                         }
                         KeyCombo {

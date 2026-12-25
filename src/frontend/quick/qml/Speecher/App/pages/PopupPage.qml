@@ -21,7 +21,6 @@ Page {
     Section {
         id: styles
         title: Schema.row("popupStyle").section
-        caption: Schema.row("popupStyle").help
         plain: true
         SearchLanding { rowIds: ["popupStyle"]; target: styles }
         Column {
@@ -40,6 +39,7 @@ Page {
 
     Section {
         title: Schema.row("showLiveText").section
+        SchemaRow { rowId: "showStatusPill" }
         SchemaRow {
             rowId: "showLiveText"
             note: ModelText.streams(page.speech) ? spec.help : spec.afterStopHelp.arg(ModelText.service(page.speech).label)

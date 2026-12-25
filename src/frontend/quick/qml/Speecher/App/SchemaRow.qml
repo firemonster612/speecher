@@ -20,10 +20,10 @@ SettingRow {
     property var value: _usable ? Settings.values[rowId] : false
 
     // Whether the row that turns this one on is on (enabledWhen).
-    readonly property bool _turnedOn: Schema.rowEnabled(spec, Settings.values)
+    readonly property bool _turnedOn: Usable.turnedOn(spec, GraphicsInfo.api)
     // The row's help; a page may give its own. Why the row's last save was
     // refused shows in its place.
-    property string note: (!_usable || !_turnedOn ? spec.disabledHelp || spec.help : spec.help) || ""
+    property string note: (!_usable || !_turnedOn ? spec.disabledHelp : spec.kind === "toggle" && !value ? spec.offHelp : "") || spec.help || ""
     readonly property string _secretError: spec.kind === "secret" && rowId in Accounts.secretErrors
                                            ? Words.secretError(Accounts.secretErrors[rowId]) : ""
 
