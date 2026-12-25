@@ -1,7 +1,6 @@
 package app.speecher.protocol
 
 import java.util.Base64
-import java.util.concurrent.ScheduledFuture
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -61,10 +60,15 @@ class CodexDictationClient(
      */
     private val open = linkedMapOf<String, Utterance>()
     /**
-     * Runs while finals are held: ChatGPT may begin an utterance at a short sound and never answer
-     * it.
+     * The utterances given up on, by id. Their final still counts if it comes after all, and the
+     * words they had if the stream ends first.
      */
-    private var unanswered: ScheduledFuture<*>? = null
+    private val overdue = linkedMapOf<String, Utterance>()
+    /**
+     * Set while finals are held, as ChatGPT may begin an utterance at a short sound and never
+     * answer it. Each wait has its own, so one that was replaced as it ran out does nothing.
+     */
+    private var waiting: Any? = null
 
     init {
         transport.open(
@@ -145,15 +149,15 @@ class CodexDictationClient(
 
     /** Shows only the oldest open utterance: a later one's words come after its final. */
     private fun onPartial(id: String, text: String) {
-        val utterance = open[id]
-        if (text.isNotEmpty()) utterance?.partial = text
-        if (utterance != null && utterance !== open.values.first()) return
-        if (unanswered?.cancel(false) == true) awaitAnswer()
+        if (text.isNotEmpty()) (open[id] ?: overdue[id])?.partial = text
+        if (id in open && id != open.keys.first()) return
+        if (waiting != null) awaitAnswer()
         if (text.isNotEmpty()) events(SpeechEvent.Partial(text))
     }
 
     private fun onFinal(id: String, text: String) {
         if (id.isNotEmpty() && text.isNotEmpty()) finalIds.add(id)
+        overdue.remove(id)
         val utterance = open[id]
         if (utterance != null) {
             utterance.final = text
@@ -169,22 +173,24 @@ class CodexDictationClient(
             open.remove(id)
             if (text.isNotEmpty()) events(SpeechEvent.Final(text))
         }
-        if (open.values.none { it.final != null }) unanswered?.cancel(false)
-        else if (unanswered?.isDone != false) awaitAnswer()
+        if (open.values.none { it.final != null }) waiting = null
+        else if (waiting == null) awaitAnswer()
     }
 
     private fun awaitAnswer() {
-        unanswered =
-            stream.schedule(unansweredMillis) {
-                synchronized(results) {
-                    if (stream.ended) return@synchronized
-                    while (open.isNotEmpty() && open.values.first().final == null) {
-                        open.remove(open.keys.first())
-                    }
-                    unanswered = null
-                    releaseFinals()
+        val wait = Any()
+        waiting = wait
+        stream.schedule(unansweredMillis) {
+            synchronized(results) {
+                if (stream.ended || waiting !== wait) return@synchronized
+                while (open.isNotEmpty() && open.values.first().final == null) {
+                    val id = open.keys.first()
+                    overdue[id] = open.remove(id)!!
                 }
+                waiting = null
+                releaseFinals()
             }
+        }
     }
 
     /**
@@ -193,10 +199,11 @@ class CodexDictationClient(
      */
     private fun releaseHeld() =
         synchronized(results) {
-            open.values
+            (overdue.values + open.values)
                 .map { it.final ?: it.partial }
                 .filter(String::isNotEmpty)
                 .forEach { events(SpeechEvent.Final(it)) }
+            overdue.clear()
             open.clear()
         }
 

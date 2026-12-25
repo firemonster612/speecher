@@ -35,9 +35,7 @@ internal class StreamLifecycle(
         private set
 
     /** Whether [stop] ran: no more audio comes, and the stream ends once the provider closes it. */
-    @Volatile
-    var stopped = false
-        private set
+    @Volatile private var stopped = false
 
     @Volatile private var cancelled = false
     /** Whether Completed or Failed was reported. */

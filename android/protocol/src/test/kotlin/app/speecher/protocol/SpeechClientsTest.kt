@@ -87,7 +87,7 @@ class SpeechClientsTest {
     }
 
     /** A live Codex stream, the events it reports and what it sent. */
-    private class Codex(unansweredMillis: Long = 5_000) {
+    private class Codex(unansweredMillis: Long = 5_000, onEvent: (SpeechEvent) -> Unit = {}) {
         val transport = FakeTransport()
         val events = LinkedBlockingQueue<SpeechEvent>()
         val client =
@@ -95,7 +95,10 @@ class SpeechClientsTest {
                 transport,
                 "token",
                 "en",
-                events::add,
+                {
+                    events.add(it)
+                    onEvent(it)
+                },
                 unansweredMillis = unansweredMillis,
             )
 
@@ -146,6 +149,49 @@ class SpeechClientsTest {
         // Its text still counts if it comes after all.
         codex.receive("transcript.final", "sound", "hm")
         assertEquals(SpeechEvent.Final("hm"), codex.events.poll())
+        codex.client.cancel()
+    }
+
+    @Test
+    fun `a Codex utterance given up on still gives its words when the stream ends`() {
+        val codex = Codex(unansweredMillis = 100)
+        codex.receive("speech.started", "1")
+        codex.receive("speech.started", "2")
+        codex.receive("transcript.segment", "1", "hello")
+        codex.receive("transcript.final", "2", "and more")
+        assertEquals(SpeechEvent.Partial("hello"), codex.events.poll())
+        assertEquals(SpeechEvent.Final("and more"), codex.events.poll(2, TimeUnit.SECONDS))
+
+        codex.receive("transcript.segment", "1", "hello there")
+        codex.transport.server.onClosed(1000, "")
+        assertEquals(
+            listOf(
+                SpeechEvent.Partial("hello there"),
+                SpeechEvent.Final("hello there"),
+                SpeechEvent.Completed,
+            ),
+            codex.events.toList(),
+        )
+        codex.client.cancel()
+    }
+
+    @Test
+    fun `a Codex wait that ends as the answer arrives gives up on nothing`() {
+        // The wait for the first utterance runs out while its final is being reported.
+        val codex =
+            Codex(unansweredMillis = 200) {
+                if (it == SpeechEvent.Final("one")) Thread.sleep(400)
+            }
+        for (id in listOf("1", "2", "3", "4")) codex.receive("speech.started", id)
+        codex.receive("transcript.final", "2", "two")
+        codex.receive("transcript.final", "1", "one")
+        Thread.sleep(50)
+        codex.receive("transcript.final", "4", "four")
+        codex.receive("transcript.final", "3", "three")
+        assertEquals(
+            listOf("one", "two", "three", "four").map { SpeechEvent.Final(it) },
+            codex.events.toList(),
+        )
         codex.client.cancel()
     }
 
