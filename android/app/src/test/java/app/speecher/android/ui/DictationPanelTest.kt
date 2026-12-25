@@ -61,7 +61,7 @@ class DictationPanelTest {
                 "ChatGPT hit a usage limit. Try again later. Your 4 min 12 s are safe in History.",
             )
             .assertExists()
-        compose.onNodeWithText("Retry").assertExists()
+        compose.onNodeWithText("Try again").assertExists()
     }
 
     @Test

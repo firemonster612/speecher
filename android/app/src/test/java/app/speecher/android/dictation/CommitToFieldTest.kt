@@ -18,14 +18,13 @@ class CommitToFieldTest {
     private val context = RuntimeEnvironment.getApplication()
 
     /**
-     * Whether "hello" went into Example's field, "Hi " before its caret, what was kept and what
-     * watched: the field takes it when it [accepts]; the person may [leave] the field after tapping
-     * Insert, and the chip service may be [gone] before the watch starts.
+     * Whether "hello" went into Example's field, "Hi " before its caret, and what was watched: the
+     * field takes it when it [accepts]; the person may [leave] the field after tapping Insert, and
+     * the chip service may be [gone] before the watch starts.
      */
     private fun commit(accepts: Boolean = true, leave: Boolean = false, gone: Boolean = false) =
         mutableListOf<Pair<CorrectionWindow, String>>().let { watched ->
             ActiveDictation.watchCorrections = { window, app -> watched += window to app }
-            latestTranscript = null
             val target = TargetApp("com.example", "Example", null, secure = false)
             val session = DictationSession(context, target, { _, _ -> }, {})
             val field =
@@ -48,16 +47,15 @@ class CommitToFieldTest {
             shadowOf(Looper.getMainLooper()).idle()
             session.end("Canceled.")
             ActiveDictation.watchCorrections = null
-            listOf(committed, latestTranscript, watched).also { latestTranscript = null }
+            listOf(committed, watched)
         }
 
     @Test
-    fun `words are kept whether or not they go in, and only words that go in are watched`() {
-        val kept = LatestTranscript("hello", "Example")
+    fun `only words that go in are watched`() {
         val watch = listOf(CorrectionWindow("hello", "Hi ", "") to "com.example")
-        assertEquals(listOf(true, kept, watch), commit())
-        assertEquals(listOf(false, kept, emptyList<Any>()), commit(accepts = false))
-        assertEquals(listOf(false, kept, emptyList<Any>()), commit(leave = true))
-        assertEquals(listOf(true, kept, emptyList<Any>()), commit(gone = true))
+        assertEquals(listOf(true, watch), commit())
+        assertEquals(listOf(false, emptyList<Any>()), commit(accepts = false))
+        assertEquals(listOf(false, emptyList<Any>()), commit(leave = true))
+        assertEquals(listOf(true, emptyList<Any>()), commit(gone = true))
     }
 }

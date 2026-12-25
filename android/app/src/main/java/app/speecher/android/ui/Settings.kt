@@ -106,7 +106,7 @@ fun SettingsHome(
         RowGroup("Speecher") {
             SettingRow(
                 "Privacy and data",
-                if (settings.insightsEnabled) "Keeps insights on this phone" else "Insights off",
+                keepsSummary(settings.history),
                 leading = { RowIcon(R.drawable.ic_privacy, IconTone.Secondary) },
             ) {
                 onOpen(Page.Privacy)

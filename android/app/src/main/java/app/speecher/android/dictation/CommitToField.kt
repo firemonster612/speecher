@@ -6,16 +6,13 @@ import android.os.Looper
 import app.speecher.android.settings.SettingsStore
 
 /**
- * Commits [text] into [session]'s field, with what goes along with an insertion: the text is kept
- * as the latest transcript whether or not it goes in, and once it does its words count as
- * vocabulary use and the chip service watches the field for the person's correction. A password
- * field's text is neither kept nor watched. False when there is no field, it is not the one Insert
- * was tapped in, or it refused the text.
+ * Commits [text] into [session]'s field, with what goes along with an insertion: its words count as
+ * vocabulary use and the chip service watches the field for the person's correction, but never a
+ * password field. False when there is no field, it is not the one Insert was tapped in, or it
+ * refused the text.
  */
 fun commitToField(context: Context, session: DictationSession, text: String): Boolean {
-    // Kept before the commit, as the desktop does, so words that fail to go in stay too.
     val target = session.target
-    if (target?.secure != true) latestTranscript = LatestTranscript(text, target?.label)
     val connection = session.insertConnection
     // Read before the commit: the text on each side pins the words for an edit after it.
     val window =

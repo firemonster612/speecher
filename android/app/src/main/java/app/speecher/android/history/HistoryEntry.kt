@@ -2,7 +2,7 @@ package app.speecher.android.history
 
 import app.speecher.android.dictation.DictationRecord
 import app.speecher.protocol.foldCase
-import java.time.LocalDate
+import java.time.LocalDateTime
 
 /** What Speecher Keeps of a dictation. A lower level keeps less. */
 enum class HistoryKeep {
@@ -73,10 +73,10 @@ data class HistoryQuery(
     val limit: Int = 50,
 )
 
-/** The days from [from] up to and including [to]; null is open. */
+/** What ended at or after [from], and before [before]; null is open. */
 data class HistoryDates(
-    val from: LocalDate? = null,
-    val to: LocalDate? = null,
+    val from: LocalDateTime? = null,
+    val before: LocalDateTime? = null,
 )
 
 /**

@@ -61,8 +61,8 @@ fun InsightsPage(
                 EmptyState(
                     R.drawable.ic_insights,
                     "Insights are off",
-                    "Speecher isn't recording new dictation. History you already have stays on " +
-                        "this phone until you clear it.",
+                    "Speecher keeps nothing about new dictations. Stats you already have stay on " +
+                        "this phone until you clear them.",
                 )
             records.isEmpty() ->
                 EmptyState(
@@ -76,7 +76,7 @@ fun InsightsPage(
         RowGroup {
             SettingRow(
                 "Privacy and data",
-                "Turn insights on or off, or clear their history.",
+                "Choose what Speecher keeps, or clear it.",
                 leading = { RowIcon(R.drawable.ic_privacy, IconTone.Secondary) },
                 onClick = onOpenPrivacy,
             )

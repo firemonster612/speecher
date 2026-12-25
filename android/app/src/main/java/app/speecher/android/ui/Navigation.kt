@@ -24,6 +24,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -39,6 +40,8 @@ import kotlinx.serialization.Serializable
 sealed interface Page {
     @Serializable data object Home : Page
 
+    @Serializable data object History : Page
+
     @Serializable data object Writing : Page
 
     @Serializable data object Vocabulary : Page
@@ -46,6 +49,8 @@ sealed interface Page {
     @Serializable data object Settings : Page
 
     @Serializable data object Setup : Page
+
+    @Serializable data class Entry(val id: Long) : Page
 
     @Serializable data object Insights : Page
 
@@ -89,6 +94,7 @@ sealed interface Page {
 /** The pages the bottom bar switches between. */
 enum class Tab(val page: Page, val label: String, val icon: Int, val selectedIcon: Int) {
     Home(Page.Home, "Home", R.drawable.ic_home, R.drawable.ic_home_filled),
+    History(Page.History, "History", R.drawable.ic_history, R.drawable.ic_history),
     Writing(Page.Writing, "Writing", R.drawable.ic_writing, R.drawable.ic_writing_filled),
     Vocabulary(
         Page.Vocabulary,
@@ -181,3 +187,9 @@ private const val IS_TAB = "isTab"
 
 private val Scene<Page>.isTab: Boolean
     get() = entries.last().metadata[IS_TAB] == true
+
+@PreviewLightDark
+@Composable
+internal fun TabsPreview() = SpeecherTheme {
+    AppFrame(listOf(Page.Home, Page.History), {}, {}) { HistoryDeletedPreview() }
+}

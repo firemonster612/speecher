@@ -106,6 +106,7 @@ fun PageFrame(
         containerColor = background,
         bottomBar = bottomBar,
         snackbarHost = {
+            // Clear of the tab bar, which is drawn over the page.
             Box(Modifier.padding(bottom = LocalTabBarHeight.current)) { snackbarHost() }
         },
         topBar = {

@@ -151,12 +151,12 @@ class HistoryStoreTest {
             put(entry("two", "Mail", LocalDateTime.of(2026, 12, 19, 0, 0)))
             put(entry("three", "Chat", LocalDateTime.of(2026, 12, 20, 23, 59)))
         }
-        val nineteenth = LocalDate.of(2026, 12, 19)
+        val nineteenth = LocalDateTime.of(2026, 12, 19, 0, 0)
         assertEquals(listOf("two", "one"), texts(HistoryQuery(app = "Mail")))
         assertEquals(listOf("three", "two"), texts(HistoryQuery(limit = 2)))
         assertEquals(
             listOf("two"),
-            texts(HistoryQuery(dates = HistoryDates(nineteenth, nineteenth))),
+            texts(HistoryQuery(dates = HistoryDates(nineteenth, nineteenth.plusDays(1)))),
         )
         assertEquals(emptyList<String>(), texts(HistoryQuery(profile = "work")))
         assertEquals(listOf("Mail", "Chat"), ask { apps() })
@@ -243,12 +243,15 @@ class HistoryStoreTest {
         ask {
             put(entry("older", at = noon.minusDays(3), audio = "a"))
             put(entry("newer", audio = "b"))
+            put(entry("counted", kept = HistoryKeep.Stats))
             put(unfinished("waiting"))
-            clear(HistoryDates(from = LocalDate.of(2026, 12, 20)), withStats = false)
         }
+        val twentieth = HistoryDates(from = LocalDateTime.of(2026, 12, 20, 0, 0))
+        assertEquals(2 to 3, ask { count(twentieth, false) to count(twentieth, true) })
+        ask { clear(twentieth, withStats = false) }
         assertEquals(listOf("older"), texts())
         assertEquals(listOf(true, false, false), files.map(File::exists))
-        assertEquals(2, ask { records() }.size)
+        assertEquals(3, ask { records() }.size)
         ask { clear(HistoryDates(), withStats = true) }
         assertEquals(0, ask { records() }.size)
         assertFalse(files[0].exists())

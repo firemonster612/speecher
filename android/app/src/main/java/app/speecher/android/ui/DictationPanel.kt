@@ -420,7 +420,7 @@ private fun RowScope.PanelButtons(
     TextButton(onCancel, Modifier.heightIn(min = 52.dp)) { Text("Cancel") }
     if (state is DictationState.Failed) {
         if (state.offersInsert) FilledTonalButton(onInsert, button) { Text("Insert") }
-        Button(onRecover, button) { Text(state.reason.recovery.label) }
+        Button(onRecover, button) { Text(state.recoveryLabel) }
         return
     }
     // While the cleanup runs, Insert stops it and inserts the words as heard, whatever the layout.
@@ -500,7 +500,9 @@ private val InsertAction.label: String
 private val DictationState.Failed.title: String
     get() =
         when (reason) {
-            is FailureReason.Cleanup -> "Cleanup failed"
+            is FailureReason.Cleanup ->
+                if (editsSelection && savedMillis != null) "Saved, edit not made"
+                else "Cleanup failed"
             FailureReason.Commit -> "Couldn't insert the text"
             FailureReason.SelectionNeedsCleanup -> "Couldn't edit the selection"
             FailureReason.SelectionChanged -> "The selection changed"
@@ -529,10 +531,11 @@ private val DictationState.Failed.advice: String
         return "$advice Your $length are safe in History."
     }
 
-private val Recovery.label: String
+/** Trying a saved dictation again has the name it has in History. */
+private val DictationState.Failed.recoveryLabel: String
     get() =
-        when (this) {
-            Recovery.Retry -> "Retry"
+        when (reason.recovery) {
+            Recovery.Retry -> if (savedMillis != null) "Try again" else "Retry"
             is Recovery.SignIn -> "Sign in"
             is Recovery.OpenApp -> "Open Speecher"
         }
@@ -564,9 +567,11 @@ private fun FailureMessage(state: DictationState.Failed, modifier: Modifier) {
 /** How long Copy shows its check, the desktop's. */
 private const val COPIED_FEEDBACK_MILLIS = 1_500L
 
-/** Puts [text] on the clipboard when tapped, then shows a check for a moment, as on the desktop. */
+/** Puts a text on the clipboard with [copy], after which it is [copied] for a moment. */
+internal class CopyState(val copied: Boolean, val copy: () -> Unit)
+
 @Composable
-internal fun CopyTranscriptButton(text: String) {
+internal fun rememberCopy(text: String): CopyState {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     var copied by remember { mutableStateOf(false) }
@@ -575,15 +580,22 @@ internal fun CopyTranscriptButton(text: String) {
         delay(COPIED_FEEDBACK_MILLIS)
         copied = false
     }
-    IconButton({
+    return CopyState(copied) {
         scope.launch {
             clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Transcript", text)))
         }
         copied = true
-    }) {
+    }
+}
+
+/** Puts [text] on the clipboard when tapped, then shows a check for a moment, as on the desktop. */
+@Composable
+internal fun CopyTranscriptButton(text: String) {
+    val copy = rememberCopy(text)
+    IconButton(copy.copy) {
         Icon(
-            painterResource(if (copied) R.drawable.ic_check else R.drawable.ic_copy),
-            contentDescription = if (copied) "Copied" else "Copy transcript",
+            painterResource(if (copy.copied) R.drawable.ic_check else R.drawable.ic_copy),
+            contentDescription = if (copy.copied) "Copied" else "Copy transcript",
         )
     }
 }

@@ -155,6 +155,16 @@ internal constructor(
     /** Deletes entry [id] and its audio for good, at once. */
     fun remove(id: Long) = remove("id = ?", arrayOf("$id"))
 
+    /** How many dictations [clear] with the same [dates] and [withStats] would touch. */
+    fun count(dates: HistoryDates, withStats: Boolean): Int {
+        val where = Where("deleted = 0 AND outcome <> 'Running'").apply { add(dates) }
+        if (!withStats) where.add("kept IN ('Text', 'TextAndAudio')")
+        return db.rawQuery("SELECT count(*) FROM entries WHERE ${where.sql}", where.values).use {
+            it.moveToFirst()
+            it.getInt(0)
+        }
+    }
+
     /**
      * Deletes the text and audio of the dictations that ended on [dates], and [withStats] the
      * entries themselves, which Insights then no longer counts. One without words goes whole.
@@ -282,14 +292,14 @@ private class Where(condition: String) {
     val values: Array<String>
         get() = bound.toTypedArray()
 
-    fun add(condition: String, value: String) {
+    fun add(condition: String, vararg values: String) {
         conditions += condition
-        bound += value
+        bound += values
     }
 
     fun add(dates: HistoryDates) {
-        dates.from?.let { add("finished_at >= ?", time(it.atStartOfDay())) }
-        dates.to?.let { add("finished_at < ?", time(it.plusDays(1).atStartOfDay())) }
+        dates.from?.let { add("finished_at >= ?", time(it)) }
+        dates.before?.let { add("finished_at < ?", time(it)) }
     }
 }
 
