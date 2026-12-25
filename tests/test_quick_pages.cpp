@@ -1267,6 +1267,41 @@ private slots:
         }
     }
 
+    // Each card's popup takes its size again as its demo starts over, before
+    // any words, and in the narrowest cards too, which are as wide as it.
+    void aGalleryCardHoldsItsPopup()
+    {
+        ApplicationController controller(true);
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        QuickSettings(&controller).set(QStringLiteral("showLiveText"), false);
+        ui.showPage(QStringLiteral("popup"));
+        QQuickWindow *main = openWindow("Main");
+        QVERIFY(main);
+        QVERIFY(QTest::qWaitForWindowExposed(main));
+        letSettle();
+        const auto popupIn = [main](const char *style) {
+            QQuickItem *card = findItem(main->contentItem(), QStringLiteral("popupStyle_") + QLatin1String(style));
+            return findItem(card, QStringLiteral("capsule"))->parentItem();
+        };
+        // The cards are narrowest where one more just fits a row.
+        for (int width = main->minimumWidth(); popupIn("ridges")->width() >= 220 && width < 1200; width += 10) {
+            main->resize(width, main->height());
+            drawFrames();
+        }
+        QVERIFY(popupIn("ridges")->width() < 220);
+        auto *demo = popupIn("ridges")->property("source").value<QObject *>();
+        for (const char *state : {"delivered", "idle", "listening"}) {
+            demo->setProperty("state", QLatin1String(state));
+            letSettle();
+        }
+        for (const char *style : {"ridges", "bars"}) {
+            QQuickItem *popup = popupIn(style);
+            // Before the demo gets to its refined words, which size it anyway.
+            QTRY_COMPARE_WITH_TIMEOUT(findItem(popup, QStringLiteral("capsule"))->width(), std::floor(popup->width()), 2000);
+        }
+    }
+
     // Without shaders, as offscreen, the ridges stand in for Trace and always
     // have the time and the buttons: the page and search grey the status
     // pill's switch alike, and both still show what is saved.

@@ -61,6 +61,7 @@ The software renderer, which `spe` uses offscreen, draws only Ridges and Level b
 | Dictate | `$S cli start`, wait 2 s, screenshot | the animation over a box with the time, Pause and Cancel over the words, in the app's own colours; pointing at it moves nothing |
 | Cancel | `$S cli cancel` while it listens | the animation closes; the same box becomes Canceled with Undo, without going away or changing colour |
 | Buttons with the pill off | seed `statusPillEnabled=false`, dictate, move the pointer onto the animation | the box shows the time, Pause and Cancel; off it, the words again |
+| No words with the pill off | also turn off both live text rows (`transcriptionPreviewEnabled`, `refinementPreviewEnabled`), dictate, `$S cli stop` | only the animation, from the start until the words are in the target |
 | Finish | `$S cli stop` with the target focused | the animation closes and nothing is left on screen; the words are in the target |
 
 ### Backups (Linux offscreen)

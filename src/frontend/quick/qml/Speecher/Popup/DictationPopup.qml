@@ -50,9 +50,11 @@ Item {
     // A sign-in renews before the dictation goes on; the bar says so in
     // place of the sound.
     readonly property bool renewing: recording && source.renewing
+    // The time and Pause show.
+    readonly property bool timed: phase === "listening" || phase === "paused"
     // The voice shows while listening and paused: as the reflected range, or
     // in the Level bars style as level bars beside the record dot.
-    readonly property bool voiceShown: (phase === "listening" || phase === "paused") && !renewing
+    readonly property bool voiceShown: timed && !renewing
     readonly property bool barred: style === "bars"
     readonly property bool rangeShown: !barred && voiceShown && !figureUp
     // The figure is up and follows the dictation, except under an edit being
@@ -68,18 +70,23 @@ Item {
     readonly property bool statusPill: Settings.values.showStatusPill !== false
     // Whether it has words at some point.
     readonly property bool hasText: Settings.values.showLiveText !== false || Settings.values.showRefinementText !== false
+    // The words it showed went while they are worked on, as when only the live
+    // text is on, so it stays with what is being done.
+    property bool wordsLeft: false
+    onShowTextChanged: wordsLeft = !showText && ["transcribing", "refining", "delivering"].includes(phase)
     // Whether it shows the time and the buttons: without the setting, in
-    // place of the words, and where there are none while they are worked on.
-    readonly property bool controlsShown: figureUp && (statusPill || reach.within || renewing || phase === "paused"
-                                                       || hasText && !recording && !showText)
+    // place of the words.
+    readonly property bool controlsShown: figureUp && (statusPill || reach.within || renewing || phase === "paused" || wordsLeft)
     readonly property bool wordsShown: showText && (statusPill || !controlsShown)
     // The box is up. Under a figure only for the words and the buttons, and
     // it goes with a figure whose ending says it all.
     readonly property bool boxUp: recordingPill.shown || (figureUp ? controlsShown || wordsShown : shown && !endsWithFigure)
     // How far it has come, 0 to 1.
     property real out: boxUp ? 1 : 0
+    // By where it is going: boxUp may not have been read again as it sets off.
     Behavior on out {
-        Ease { duration: popup.boxUp ? Theme.page : Theme.base; curve: popup.boxUp ? Theme.springy : Theme.easeIn }
+        id: coming
+        Ease { duration: coming.targetValue ? Theme.page : Theme.base; curve: coming.targetValue ? Theme.springy : Theme.easeIn }
     }
     readonly property int boxGap: 44
     // The box at its tallest under a figure, which stands over the room for
@@ -93,8 +100,11 @@ Item {
     // The box's height with the time and the buttons over words this tall.
     function underBar(wordsHeight) { return barHeight + wordsHeight + 10 }
     readonly property real figureMiddle: height - boxGap - boxMost
-    // The box's width with the time and the buttons, or what it is doing.
-    readonly property int controlsWidth: recording && !renewing ? 136 : 220
+    // The box's width with the time and the buttons, or what it is doing
+    // beside the buttons there are.
+    readonly property int controlsWidth: recording && !renewing ? 136
+        : Math.ceil(labelX + doing.restingWidth) + 12 + (timed ? 108 : 36)
+    readonly property int labelX: 18
     // What takes the pointer around the figure and its box, as wide as the
     // widest of the figure, the words and the buttons, whichever show, and,
     // where the words and the buttons swap, as tall as the box gets, so it
@@ -137,7 +147,10 @@ Item {
         // An error may show under a pointer that is already resting there.
         if (phase === "error") source.errorHoldRequested(hover.hovered)
         // Each dictation starts as a new popup, even while the last one's is up.
-        if (phase === "starting") offers.newPopup()
+        if (phase === "starting") {
+            wordsLeft = false
+            offers.newPopup()
+        }
     }
     function _leadWithFigure() { figureLed = figured && _isLive(phase) && selectionEdit.following !== true }
     // The style changed while a dictation goes on.
@@ -181,11 +194,20 @@ Item {
     // The box's size, which its width and height animate to, so the shape
     // morphs between phases: what the phase needs, held while the box leaves.
     property size target: Qt.size(0, 0)
-    onNeededChanged: if (phase !== "idle" || endsWithFigure || recordingPill.shown) target = needed
+    // Under a figure a recorded call's pill opens up from its row, and all
+    // else grows down from there. Held as the size is.
+    property bool opensUp: false
+    onNeededChanged: {
+        if (needed.width === 0) return
+        target = needed
+        opensUp = recordingPill.shown
+    }
+    // Nothing while there is nothing to show.
     readonly property size needed: {
         if (recordingPill.shown) return Qt.size(recordingPill.implicitWidth, recordingPill.implicitHeight)
         // It closes with the figure.
         if (endsWithFigure) return Qt.size(84, 40)
+        if (!shown) return Qt.size(0, 0)
         if (phase === "review") return Qt.size(widest, review.y * 2 + review.implicitHeight)
         if (followingUp) return Qt.size(widest, review.y + review.implicitHeight + liveHeight)
         if (phase === "delivered" || phase === "error") return Qt.size(Math.min(widest, Math.max(160, receipt.x + receipt.implicitWidth + receiptEnd)),
@@ -273,12 +295,14 @@ Item {
         id: offers
         width: popup.widest
         anchors.horizontalCenter: parent.horizontalCenter
-        // Over the figure while the dictation has one.
-        property real overFigure: popup.figureLed ? 1 : 0
-        Behavior on overFigure { Ease { duration: Theme.page; curve: Theme.easeInOut } }
+        // Over the figure until it is gone. Only a chip that is up moves:
+        // the others open where they stay.
+        property real overFigure: popup.figureLed || !figure.gone ? 1 : 0
+        Behavior on overFigure { enabled: offers.height > 0; Ease { duration: Theme.page; curve: Theme.easeInOut } }
         y: popup.capsule.y + (figure.y + 16 - popup.capsule.y) * overFigure - popup.offerGap - height
         active: popup.source === Dictation && popup.shown && !popup.reviewShown
-        callRecording: popup.callRecording
+        // Once a figure's ending has the call's pill back, that says it.
+        callRecording: popup.callRecording && !recordingPill.shown
         // A receipt or an error says it itself.
         notice: popup.phase === "listening" && popup.source.notHearing ? popup.t.notHearing
               : popup.live ? popup.source.notice : ""
@@ -319,8 +343,10 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         // In a figure's style its top holds still while it is no taller
-        // than it gets under the figure, and lines are added below.
-        anchors.bottomMargin: popup.figured ? Math.max(0, popup.boxMost - height) : 0
+        // than it gets under the figure, and lines are added below: this
+        // eases as the height does.
+        anchors.bottomMargin: popup.figured ? Math.max(0, popup.boxMost - (popup.opensUp ? popup.barHeight : popup.target.height)) : 0
+        Behavior on anchors.bottomMargin { enabled: popup.out > 0; Ease { duration: Theme.page; curve: Theme.springy } }
         Behavior on width { enabled: popup.out > 0; Ease { duration: Theme.page; curve: Theme.springy } }
         Behavior on height { enabled: popup.out > 0; Ease { duration: Theme.page; curve: Theme.springy } }
 
@@ -450,7 +476,8 @@ Item {
                 }
 
                 MorphText {
-                    x: liveLayer.hung ? 18 : popup.contentX
+                    id: doing
+                    x: liveLayer.hung ? popup.labelX : popup.contentX
                     color: Theme.text
                     anchors.verticalCenter: parent.verticalCenter
                     // While recording only a renewal shows here, and holds
@@ -470,7 +497,7 @@ Item {
                     text: Math.floor(popup.source.elapsed / 60) + ":" + String(popup.source.elapsed % 60).padStart(2, "0")
                     variant: "mono"
                     color: Theme.tone(popup.phase === "paused" ? "warning" : "secondary")
-                    opacity: popup.phase === "listening" || popup.phase === "paused" ? 1 : 0
+                    opacity: popup.timed ? 1 : 0
                     Behavior on opacity { Ease {} }
                 }
 
@@ -483,7 +510,7 @@ Item {
                     spacing: 6
                     Reveal {
                         sideways: true
-                        open: popup.phase === "listening" || popup.phase === "paused"
+                        open: popup.timed
                         anchors.verticalCenter: parent.verticalCenter
                         CircleButton {
                             size: 28

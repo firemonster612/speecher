@@ -32,6 +32,8 @@ Shows who says what, with nothing sent anywhere. It needs a build without the st
 
 To see a voice remembered, build with `-DSPEECHER_WITH_QUICK_CLEANUP=ON` (Rust) and link CAM++ into `models` as `campplus-voices.onnx` (`voiceModel()` in `src/core/LocalModelCatalog.cpp` has its address). Play two people for 10 s each, press a name in the live lanes, type one and keep Remember this voice on. Stop, then record a second call with other recordings of the same people: their names replace Speaker 1 and 2 after 5 to 20 s of each, and Meeting settings › Speakers lists them. Meetings opens the second meeting as it stops, with both names and no question. Press a name: "Is this <name>?" asks. No makes them a number again, with a "Name Speaker 1" button under the lanes. Someone who only may be a person you named has the question under the lanes at once.
 
+The popup's pill opens upward with its chevron, which stays under the pointer. A dictation takes the pill's place, with a "Recording" chip and Stop over it, until the dictation is over. To see just this, `$S cli meetings start --mic-only` with `SPEECHER_AUDIO_WAV` needs no sound server.
+
 The eye on the popup's pill hides it until the next recording. Turning Show the meeting popup off and on in Meeting settings brings it back sooner.
 
 To see a transcript cleaned up, set `[recording] cleanUp=true`, `[refinement] enabled=true` and `services="{\"order\":[\"anthropic\"]}"`, with a signed-in `claude` on the app's `PATH`. This sends the sample's transcript to that service. After the stop, the meeting says it is being cleaned up, then shows Refined and As spoken; the file has the refined lines, with the same speakers and times.

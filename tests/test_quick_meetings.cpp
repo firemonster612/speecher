@@ -1,3 +1,4 @@
+#include "common/fake_call.h"
 #include "common/fake_platform.h"
 #include "common/test_quick_steps.h"
 #include "common/test_suites.h"
@@ -23,66 +24,10 @@
 #include <algorithm>
 
 using namespace speecher;
+using speecher::test::FakeCall;
 using speecher::test::findItem;
 using speecher::test::openWindow;
 using speecher::test::runSteps;
-
-namespace {
-
-// A call Speecher can record: fake microphone and call audio, a service that
-// writes what endUtterance says, and a tracker the test settles.
-struct FakeCall {
-    explicit FakeCall(bool keepAudio)
-        : platform(std::make_shared<test::FakePlatformComposition>(platformComposition()))
-        , controller(true, withAudio(platform, &audio))
-    {
-        controller.settings()->edit([&](AppSettings &draft) {
-            draft.recording.first = ServiceChoice{QStringLiteral("codex")};
-            draft.recording.folder = folder.path();
-            draft.recording.keepAudio = keepAudio;
-            return true;
-        });
-        controller.providerRegistry()->registerSpeechProvider(
-            {QStringLiteral("codex"), QStringLiteral("Codex")}, [this](QObject *parent) {
-                auto *codex = new test::FakeSpeechTranscriber(parent);
-                codex->providerId = QStringLiteral("codex");
-                codex->streamsFinals = true;
-                codex->onStartAttempt = [codex] { codex->emitConnected(); };
-                heard << codex;
-                return codex;
-            });
-        controller.providerRegistry()->registerSpeakerTracker([this](const LocalRunsOn &, SpeakerTracker::Mode, QObject *parent) {
-            return tracker = new test::FakeSpeakerTracker(parent);
-        });
-    }
-
-    static std::shared_ptr<test::FakePlatformComposition> withAudio(std::shared_ptr<test::FakePlatformComposition> platform,
-                                                                    QPointer<test::FakeAudioInput> *audio)
-    {
-        platform->audioInputs = [](QObject *parent) { return new test::FakeAudioInput(parent); };
-        platform->systemAudioInputs = [audio](QObject *parent) { return *audio = new test::FakeAudioInput(parent); };
-        return platform;
-    }
-
-    // Someone on the call says words for a second, then stops.
-    void say(const QString &words)
-    {
-        test::FakeSpeechTranscriber *them = heard.last();
-        them->onEndUtterance = [them, words] { them->emitFinalText(words); };
-        for (int chunk = 0; chunk < 30; ++chunk) {
-            audio->pushAudio(QByteArray(3200, chunk < 10 ? '\x20' : '\0'));
-        }
-    }
-
-    QTemporaryDir folder;
-    QPointer<test::FakeAudioInput> audio;
-    QPointer<test::FakeSpeakerTracker> tracker;
-    QList<QPointer<test::FakeSpeechTranscriber>> heard;
-    std::shared_ptr<test::FakePlatformComposition> platform;
-    ApplicationController controller;
-};
-
-} // namespace
 
 class QuickMeetingsTests : public QObject {
     Q_OBJECT

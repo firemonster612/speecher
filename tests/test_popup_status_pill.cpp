@@ -1,19 +1,23 @@
 // The Show status pill setting: the time, Pause and Cancel under the popup
 // styles that have an animation of their own.
+#include "common/fake_call.h"
 #include "common/test_popup.h"
 #include "common/test_quick_windows.h"
 #include "common/test_suites.h"
 
 #include "app/ApplicationController.h"
+#include "app/TrayIcon.h"
 #include "core/SettingsStore.h"
 #include "dictation/DictationSession.h"
 #include "dictation/PopupPresentation.h"
 #include "frontend/quick/host/PopupWindowBase.h"
 #include "frontend/quick/host/QuickDictation.h"
+#include "frontend/quick/host/QuickFrontEnd.h"
 #include "frontend/quick/host/QuickPopupWindow.h"
 #include "frontend/quick/host/QuickRecording.h"
 #include "frontend/quick/host/QuickSettings.h"
 #include "frontend/quick/host/QuickUpdates.h"
+#include "recording/RecordingSession.h"
 
 #include <QQmlEngine>
 #include <QSet>
@@ -70,9 +74,12 @@ struct Popup {
     PopupWindowBase *view() { return qobject_cast<PopupWindowBase *>(openWindow("PopupWindow")); }
     QQuickItem *root() { return view()->contentItem(); }
     QQuickItem *capsule() { return capsuleOf(view()); }
-    // The capsule has grown or shrunk to its size for now, however slowly the
-    // machine draws.
-    bool settled() { return capsule()->size() == settledSize(capsule()); }
+    // The capsule has come all the way, with its scale, opacity and lift, and
+    // has its size for now, however slowly the machine draws.
+    bool settled()
+    {
+        return capsule()->parentItem()->property("out").toReal() == 1 && capsule()->size() == settledSize(capsule());
+    }
     QQuickItem *words()
     {
         return findWhere(root(), [](QQuickItem *item) { return QByteArray(item->metaObject()->className()).startsWith("LiveWords"); });
@@ -193,6 +200,108 @@ private slots:
         QTRY_VERIFY(popup.button(QStringLiteral("Resume")) && seen(popup.button(QStringLiteral("Resume"))));
         emit popup.session()->stateChanged(DictationState::Listening);
         QTRY_VERIFY(!seen(cancel));
+
+        // Nor does the work on words that a service only sends at the end.
+        if (words) return;
+        popup.settings.set(QStringLiteral("showLiveText"), true);
+        QTRY_COMPARE(popup.capsule()->opacity(), 0.0);
+        for (const DictationState state : {DictationState::Stopping, DictationState::Refining, DictationState::Delivering}) {
+            emit popup.session()->stateChanged(state);
+            QVERIFY(playThrough(popup.view(), 20));
+            QCOMPARE(popup.capsule()->opacity(), 0.0);
+        }
+    }
+
+    // The box pops up and leaves quickly each time, not only the first.
+    void theBoxComesTheSameEachTime()
+    {
+        Popup popup(QStringLiteral("trace"), true, false);
+        PopupWindowBase *view = popup.view();
+        QVERIFY(QTest::qWaitForWindowExposed(view));
+        QQuickItem *box = popup.capsule();
+        QTRY_VERIFY(popup.settled());
+        QList<qreal> scales;
+        connect(view, &QQuickWindow::afterAnimating, this, [&] { scales.append(box->scale()); });
+        for (int time = 2; time <= 3; ++time) {
+            scales.clear();
+            emit popup.session()->stateChanged(DictationState::Idle);
+            QTRY_VERIFY(!view->isVisible());
+            QVERIFY(std::is_sorted(scales.crbegin(), scales.crend()));
+            scales.clear();
+            emit popup.session()->stateChanged(DictationState::Starting);
+            popup.window->show(time);
+            QTRY_VERIFY(popup.settled());
+            // Past its size and back.
+            QVERIFY(*std::max_element(scales.cbegin(), scales.cend()) > 1);
+        }
+    }
+
+    // A call's pill opens up from its row, whose buttons stay under the
+    // pointer. In a dictation a chip over the figure stands for it: it opens
+    // there, comes down once the figure is gone, and never shows with the pill.
+    void aCallsPillAndChipHoldTheirPlace()
+    {
+        FakeCall call(false);
+        ApplicationController &controller = call.controller;
+        QuickSettings(&controller).set(QStringLiteral("popupStyle"), QStringLiteral("trace"));
+        TrayIcon tray(&controller);
+        QuickFrontEnd ui(&controller, &tray);
+        controller.recording()->start({.title = QStringLiteral("Checkout redesign")}, [](const QString &) {});
+        QQuickWindow *window = nullptr;
+        QTRY_VERIFY((window = openWindow("PopupWindow")));
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        const auto part = [window](const char *name) { return findItem(window->contentItem(), QString::fromLatin1(name)); };
+        const auto foot = [](QQuickItem *item) { return item->mapToScene(QPointF(0, item->height())).y(); };
+        QQuickItem *expand = part("pillExpand");
+        QTRY_VERIFY(seen(expand));
+        QVERIFY(playThrough(window));
+
+        const qreal row = foot(expand);
+        const qreal closed = capsuleOf(window)->height();
+        qreal strayed = 0;
+        const auto watch = connect(window, &QQuickWindow::afterAnimating, this,
+                                   [&] { strayed = std::max(strayed, std::abs(foot(expand) - row)); });
+        const QPoint pointer = expand->mapToScene(expand->boundingRect().center()).toPoint();
+        for (const bool open : {true, false}) {
+            QTest::mouseClick(window, Qt::LeftButton, {}, pointer);
+            QVERIFY(playThrough(window));
+            QCOMPARE(capsuleOf(window)->height() > closed, open);
+        }
+        QVERIFY2(strayed < 1, qPrintable(QString::number(strayed)));
+        disconnect(watch);
+
+        QQuickItem *chip = part("recordingChip");
+        QQuickItem *figure = part("figure");
+        QList<qreal> feet;
+        bool both = false;
+        connect(window, &QQuickWindow::afterAnimating, this, [&] {
+            if (shownOpacity(chip) > 0 && !figure->property("gone").toBool()) feet.append(foot(chip));
+            // Each fades as the other takes over.
+            both |= shownOpacity(chip) > 0 && chip->height() > 20 && shownOpacity(part("recordingPill")) > 0.5;
+        });
+        DictationSession *session = controller.session();
+        const auto dictate = [&] {
+            for (const DictationState state : {DictationState::Starting, DictationState::Listening}) {
+                emit session->stateChanged(state);
+                if (!playThrough(window)) return false;
+            }
+            return true;
+        };
+        QVERIFY(dictate());
+        emit session->stateChanged(DictationState::Delivering);
+        emit session->stateChanged(DictationState::Idle);
+        emit session->popupMessageRequested(QStringLiteral("Sent to the app"), PopupOutcome::Inserted, {});
+        QVERIFY(playThrough(window));
+        QVERIFY(!both);
+        emit session->popupHideRequested();
+        QVERIFY(dictate());
+        emit session->stateChanged(DictationState::Idle);
+        emit session->popupMessageRequested(cancelledOutcomeText(), PopupOutcome::Cancelled, {ErrorFix::Undo});
+        QVERIFY(playThrough(window, 120));
+        QVERIFY(!feet.isEmpty());
+        const auto [highest, lowest] = std::minmax_element(feet.cbegin(), feet.cend());
+        QVERIFY2(*lowest - *highest < 1, qPrintable(QStringLiteral("%1 to %2").arg(*highest).arg(*lowest)));
+        QVERIFY(figure->property("gone").toBool() && foot(chip) > *lowest + 40);
     }
 
     // A cancel, an error or an edit's review takes the capsule while the
@@ -302,15 +411,15 @@ private slots:
         });
         DictationSession *session = popup.session();
         emit session->stateChanged(DictationState::Refining);
-        letSettle();
+        QVERIFY(playThrough(popup.view()));
         emit session->stateChanged(DictationState::Error);
         emit session->popupErrorRequested(QStringLiteral("Couldn't reach Claude"), {ErrorFix::TryAgain});
-        letSettle();
+        QVERIFY(playThrough(popup.view()));
         emit session->stateChanged(DictationState::Refining);
-        letSettle();
+        QVERIFY(playThrough(popup.view()));
         emit session->stateChanged(DictationState::Idle);
         emit session->popupMessageRequested(cancelledOutcomeText(), PopupOutcome::Cancelled, {ErrorFix::Undo});
-        letSettle();
+        QVERIFY(playThrough(popup.view()));
         QVERIFY2(faintest > 0.95, qPrintable(QString::number(faintest)));
         QVERIFY2(colors.size() == 1, qPrintable(QStringList(colors.cbegin(), colors.cend()).join(u' ')));
     }

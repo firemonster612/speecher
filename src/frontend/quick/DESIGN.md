@@ -438,21 +438,23 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   time, Pause and Cancel for the whole dictation, over the live words while
   there are any. With Show status pill (`showStatusPill`) off, it has only the
   live words, and the time and the buttons take their place while the pointer
-  rests on the popup, the dictation is paused, a sign-in renews or there are
-  no words to show while they are worked on; with the live text off too, there
-  is no capsule until the pointer, a pause or a message brings it.
-- Everything the popup says lies in one look, `PopupBox`: the capsule in
-  every style and phase, and the offers over it. A dictation has one capsule:
-  a message or a review changes its size and content in place while the
-  figure closes, so it never goes and comes back, and a recorded call's pill
-  is the same capsule before and after. A figure keeps moving for as
-  long as the words are worked on, and its ending says the text is out, so a
-  plain receipt doesn't show; one with more to say does, as do errors and
-  reviews, in the capsule. The software renderer draws no figures, and shows
+  rests on the popup, the dictation is paused, a sign-in renews or the words
+  it showed go while they are worked on; before it has words there is no
+  capsule until the pointer, a pause or a message brings it. A figure keeps
+  moving for as long as the words are worked on, and its ending says the text
+  is out, so a plain receipt doesn't show; one with more to say does, as do
+  errors and reviews, in the capsule. The software renderer draws no figures, and shows
   the ridges. The gallery on the Popup page (`pages/popup/StyleGallery`) is
   the real popup in each style playing one demo, so it follows the settings
   below it. A new style is an id in `popupStyles`, an option in the schema row
   and, for a figure, a `FigureMotion::Style` and its shader.
+- Everything the popup says has one look, `PopupBox`: the capsule in every
+  style and phase, and the offers over it. While the capsule has something to
+  say it stays up and changes size and content in place: a message or a
+  review comes in it as the figure closes, and a recorded call's pill gives
+  it to a dictation and takes it back after. It goes when it has nothing to
+  say. The offers stand over the figure until that is gone, then over the
+  capsule.
 - Wording belongs to the UI. It comes from the schema row, `Words` (shared
   words such as Cancel, Save and Copied, and the shell's: `Words.shell`,
   `Words.results(count)`, and `Words.clock(ms)`, the one m:ss / h:mm:ss
