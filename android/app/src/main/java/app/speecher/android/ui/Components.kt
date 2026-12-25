@@ -105,7 +105,9 @@ fun PageFrame(
         Modifier.nestedScroll(scroll.nestedScrollConnection),
         containerColor = background,
         bottomBar = bottomBar,
-        snackbarHost = snackbarHost,
+        snackbarHost = {
+            Box(Modifier.padding(bottom = LocalTabBarHeight.current)) { snackbarHost() }
+        },
         topBar = {
             LargeFlexibleTopAppBar(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },

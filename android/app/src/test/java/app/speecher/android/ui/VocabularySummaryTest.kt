@@ -15,17 +15,17 @@ class VocabularySummaryTest {
         val words = listOf("Speecher", "Kotlin").map(::VocabularyWord)
         assertEquals("2 of 100 key terms", vocabularyLimit(settings(SpeechProvider.Claude, words)))
         assertEquals(
-            "3 terms. 2 are key terms, and all are used for refinement.",
+            "3 terms. 2 are key terms, and all are used for cleanup.",
             vocabularyLimit(
                 settings(SpeechProvider.Claude, words + VocabularyWord("Grafana", keyTerm = false)),
             ),
         )
         assertEquals(
-            "1 term, used for refinement",
+            "1 term, used for cleanup",
             vocabularyLimit(settings(SpeechProvider.ChatGpt, words.take(1))),
         )
         assertEquals(
-            "1001 terms, the first 1000 are used for refinement",
+            "1001 terms, the first 1000 are used for cleanup",
             vocabularyLimit(
                 settings(SpeechProvider.ChatGpt, List(1001) { VocabularyWord("t$it") }),
             ),

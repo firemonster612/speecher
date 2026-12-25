@@ -314,7 +314,8 @@ private fun UpdateCard(state: UpdateState, onUpdate: () -> Unit, onDismiss: () -
                 color = MaterialTheme.colorScheme.error,
             )
         }
-        if (state is UpdateState.Downloading) DownloadProgress(state.percent)
+        if (state is UpdateState.Downloading)
+            DownloadProgress(state.percent, Modifier.padding(top = 16.dp))
         if (state is UpdateState.Available || state is UpdateState.InstallFailed) {
             CardActions(
                 if (state is UpdateState.InstallFailed) retryCaption(state) else "Update",
@@ -327,15 +328,14 @@ private fun UpdateCard(state: UpdateState, onUpdate: () -> Unit, onDismiss: () -
 
 /** [percent] is null while the download's size is unknown. */
 @Composable
-private fun DownloadProgress(percent: Int?) {
-    val modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
+internal fun DownloadProgress(percent: Int?, modifier: Modifier = Modifier) {
     if (percent == null) {
-        LinearWavyProgressIndicator(modifier)
+        LinearWavyProgressIndicator(modifier.fillMaxWidth())
         return
     }
     val progress by
         animateFloatAsState(percent / 100f, MaterialTheme.motionScheme.defaultEffectsSpec())
-    LinearWavyProgressIndicator({ progress }, modifier)
+    LinearWavyProgressIndicator({ progress }, modifier.fillMaxWidth())
 }
 
 /** After an upgrade, until seen or dismissed, as the desktop's What's New banner. */

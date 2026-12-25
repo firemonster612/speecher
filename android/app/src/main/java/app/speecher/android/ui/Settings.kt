@@ -87,6 +87,7 @@ fun SettingsHome(
                 when {
                     !status.chipEnabled -> "Off"
                     settings.chipDockOnMic -> "On the keyboard's mic key"
+                    settings.chipOffsetX == null -> "In its default place"
                     else -> "In a place you chose"
                 },
                 leading = { RowIcon(R.drawable.ic_button, IconTone.Tertiary) },

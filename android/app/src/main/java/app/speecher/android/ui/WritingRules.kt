@@ -8,8 +8,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -205,10 +205,9 @@ private fun AppRuleSheet(
             if (rule == null) "Add" else "Save",
         ) {
             // An untouched type keeps what an old rule's profile comes from.
-            val saved =
-                if (rule != null && category == rule.category)
-                    rule.copy(match = match.trim(), profile = profile)
-                else RecognitionRule(match.trim(), category, profile)
+            val before = rule ?: RecognitionRule("", null, null)
+            val typed = if (category == before.category) before else before.withCategory(category)
+            val saved = typed.copy(match = match.trim(), profile = profile)
             close { onSave(saved) }
         }
     }
@@ -346,21 +345,10 @@ private fun YourRuleSheet(
 /** The [row] at [index] of a card of [count] rows, for a lazy list, where no RowGroup can clip. */
 @Composable
 private fun LazyItemScope.CardRow(index: Int, count: Int, row: @Composable () -> Unit) {
-    val card = MaterialTheme.shapes.large
-    val square = CornerSize(0.dp)
-    val first = index == 0
-    val last = index == count - 1
     Box(
         Modifier.animateItem()
-            .padding(start = 16.dp, end = 16.dp, top = if (first) 16.dp else RowGap)
-            .clip(
-                card.copy(
-                    topStart = if (first) card.topStart else square,
-                    topEnd = if (first) card.topEnd else square,
-                    bottomEnd = if (last) card.bottomEnd else square,
-                    bottomStart = if (last) card.bottomStart else square,
-                ),
-            ),
+            .padding(start = 16.dp, end = 16.dp, top = if (index == 0) 16.dp else RowGap)
+            .clip(ListItemDefaults.segmentedShapes(index, count).shape),
     ) {
         row()
     }

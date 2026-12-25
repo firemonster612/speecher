@@ -321,7 +321,6 @@ private fun Words(
     fun replace(term: String, next: VocabularyWord?) {
         val words = settings.vocabulary.filter { it.term != term } + listOfNotNull(next)
         onChange(settings.copy(vocabulary = normalizedVocabulary(words)))
-        editing = null
     }
     EntryList(
         settings.vocabulary,
@@ -424,7 +423,9 @@ private fun WordEditor(
     var context by rememberSaveable { mutableStateOf(word.context) }
     var keyTerm by rememberSaveable { mutableStateOf(word.keyTerm) }
     var limited by rememberSaveable { mutableStateOf(word.profiles.isNotEmpty()) }
-    var chosen by remember { mutableStateOf(word.profiles) }
+    // By id, which survives the activity being recreated.
+    var chosenIds by rememberSaveable { mutableStateOf(word.profiles.map { it.id }) }
+    val chosen = chosenIds.map(::WritingProfile).toSet()
     val duplicate = term.trim() != word.term && taken.any { sameTerm(it, term.trim()) }
     FormSheet(word.term.ifEmpty { "New term" }, onDismiss, onDelete) { close ->
         OutlinedTextField(
@@ -448,7 +449,7 @@ private fun WordEditor(
                 )
             },
             supportingText = {
-                Text("Refinement reads this to decide when the words you said mean this term.")
+                Text("Cleanup reads this to decide when the words you said mean this term.")
             },
             minLines = 2,
             maxLines = 6,
@@ -463,7 +464,7 @@ private fun WordEditor(
                         "Sent to Claude Voice as a hint, so it hears the term."
                     else -> "Sent to the Custom Endpoint in its prompt, so it hears the term."
                 }
-            SwitchRow("Key term", keyTerm, "$hint Refinement uses every term either way.") {
+            SwitchRow("Key term", keyTerm, "$hint Cleanup uses every term either way.") {
                 keyTerm = it
             }
         }
@@ -481,7 +482,7 @@ private fun WordEditor(
                     ListItem(
                         checked = profile in chosen,
                         onCheckedChange = {
-                            chosen = if (it) chosen + profile else chosen - profile
+                            chosenIds = if (it) chosenIds + profile.id else chosenIds - profile.id
                         },
                         leadingContent = { Checkbox(profile in chosen, null) },
                         colors = rowColors(),
@@ -491,7 +492,7 @@ private fun WordEditor(
                 }
             }
             Note(
-                "Under any other profile, neither refinement nor the speech service gets this " +
+                "Under any other profile, neither cleanup nor the speech service gets this " +
                     "term.",
             )
         }
@@ -532,10 +533,10 @@ internal fun keyTerms(settings: SpeecherSettings): Set<String> {
 internal fun vocabularyLimit(settings: SpeecherSettings): String {
     val terms = settings.vocabulary.size
     val refinement =
-        if (terms > MAX_REFINEMENT_TERMS) "the first $MAX_REFINEMENT_TERMS are used for refinement"
-        else "all are used for refinement"
+        if (terms > MAX_REFINEMENT_TERMS) "the first $MAX_REFINEMENT_TERMS are used for cleanup"
+        else "all are used for cleanup"
     if (!settings.transcriptionProvider.takesKeyTerms)
-        return if (terms == 1) "1 term, used for refinement" else "$terms terms, $refinement"
+        return if (terms == 1) "1 term, used for cleanup" else "$terms terms, $refinement"
     val sent = keyTerms(settings).size
     if (sent < terms) {
         val keyTerms = if (sent == 1) "1 is a key term" else "$sent are key terms"

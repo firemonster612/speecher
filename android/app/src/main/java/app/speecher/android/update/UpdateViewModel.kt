@@ -133,11 +133,11 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
         state = installFailure(update, status)
     }
 
-    /** Takes What's New's pending upgrade off Home and loads its notes for the page. */
+    /** Takes What's New's pending upgrade off Home, for the page to load its notes. */
     fun openWhatsNew() {
         notesSince = whatsNewPending
         dismissWhatsNew()
-        loadWhatsNew()
+        whatsNewNotes = null
     }
 
     fun dismissWhatsNew() {

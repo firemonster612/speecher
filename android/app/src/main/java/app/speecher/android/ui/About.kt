@@ -1,7 +1,6 @@
 package app.speecher.android.ui
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -14,7 +13,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -198,14 +196,7 @@ private fun UpdateStatus(state: UpdateState, channel: UpdateChannel) {
                     if (failed) MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (shown is UpdateState.Downloading) {
-                val percent = shown.percent
-                if (percent == null) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
-                else {
-                    val progress by animateFloatAsState(percent / 100f, fade)
-                    LinearWavyProgressIndicator({ progress }, Modifier.fillMaxWidth())
-                }
-            }
+            if (shown is UpdateState.Downloading) DownloadProgress(shown.percent)
         }
     }
 }

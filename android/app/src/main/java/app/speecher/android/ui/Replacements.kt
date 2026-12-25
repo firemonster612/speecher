@@ -34,7 +34,6 @@ internal fun Replacements(
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     fun save(replacements: List<Replacement>) {
         onChange(settings.copy(replacements = replacements))
-        editing = null
     }
     EntryList(
         settings.replacements,

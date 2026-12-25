@@ -139,7 +139,6 @@ internal fun LearnedCorrections(
                 correction.corrected,
                 onDelete = {
                     onEdit { stored -> stored.filter { it.id != correction.id } }
-                    opened = null
                 },
                 onClosed = { opened = null },
             ) {

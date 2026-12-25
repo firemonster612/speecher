@@ -139,6 +139,8 @@ class MainActivity : ComponentActivity() {
         if (saved != null) {
             pages.clear()
             pages += Json.decodeFromString<List<Page>>(saved)
+            // Its import went with the process, if that ended.
+            if (computerImport.state == null) pages.remove(Page.ComputerImport)
         } else if (!status.complete || signIn.activeProvider != null) open(Page.Setup)
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
@@ -156,6 +158,8 @@ class MainActivity : ComponentActivity() {
                 // A failed attempt leaves Accounts up, since it shows the error.
                 LaunchedEffect(signIn.activeProvider) {
                     if (signIn.activeProvider != null) return@LaunchedEffect
+                    // Not over yet, only about to open the browser.
+                    if (signInSteps != null || signInAfterPrompt != null) return@LaunchedEffect
                     if (signIn.error == null) returnFromSignIn() else accountsForSignIn = false
                 }
                 // The import outlives the activity, so a recreated one, or one a scan finished
@@ -187,6 +191,8 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun PageContent(page: Page) {
+        // Its own page and no other, as one sliding away can still be tapped.
+        val close = { close(page) }
         val snackbarHost = @Composable { SnackbarHost(snackbar) }
         when (page) {
             Page.Home ->
@@ -230,7 +236,7 @@ class MainActivity : ComponentActivity() {
                     { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) },
                     ::openAccessibilitySettings,
                     ::openAppSettings,
-                    onFinish = ::back,
+                    onFinish = close,
                     onUseServer = {
                         changeSettings(
                             settings.copy(transcriptionProvider = SpeechProvider.Endpoint),
@@ -245,26 +251,28 @@ class MainActivity : ComponentActivity() {
                 // A dictation into Home's practice field leaves the app resumed, so the history is
                 // read again whenever the page opens.
                 LaunchedEffect(Unit) { reloadInsights() }
-                InsightsPage(insights, settings, { open(Page.Privacy) }, ::back)
+                InsightsPage(insights, settings, { open(Page.Privacy) }, close)
             }
-            Page.WhatsNew ->
+            Page.WhatsNew -> {
+                LaunchedEffect(Unit) { if (updates.whatsNewNotes == null) updates.loadWhatsNew() }
                 WhatsNewPage(
                     updates.whatsNewNotes,
                     updates::loadWhatsNew,
-                    ::back,
+                    close,
                     // A Nightly Build has no notes of its own, as on the desktop.
                     onViewReleases =
                         { openPage(RELEASES_PAGE) }.takeIf {
                             "-nightly." in BuildConfig.VERSION_NAME
                         },
                 )
+            }
             Page.ComputerImport -> {
                 // Leaving the page by any route ends the import; recreating the activity doesn't.
                 DisposableEffect(Unit) {
                     onDispose { if (Page.ComputerImport !in pages) computerImport.dismiss() }
                 }
                 computerImport.state?.let {
-                    ComputerImport(it, settings, ::back, ::scanComputerCode, ::import, ::merge)
+                    ComputerImport(it, settings, close, ::scanComputerCode, ::import, ::merge)
                 }
             }
             Page.Accounts ->
@@ -272,16 +280,16 @@ class MainActivity : ComponentActivity() {
                     status,
                     { signInSteps = it },
                     ::signOut,
-                    ::back,
+                    close,
                     signingIn = signIn.activeProvider,
                     signInError = signIn.error,
                     onPasteCode = signIn::paste,
                 )
             Page.Speech ->
-                SpeechPage(settings, status.signedIn, ::changeSettings, ::signInFrom, ::back)
+                SpeechPage(settings, status.signedIn, ::changeSettings, ::signInFrom, close)
             Page.Cleanup ->
-                CleanupPage(settings, status.signedIn, ::changeSettings, ::signInFrom, ::back)
-            Page.Panel -> PanelPage(settings, ::changeSettings, ::back)
+                CleanupPage(settings, status.signedIn, ::changeSettings, ::signInFrom, close)
+            Page.Panel -> PanelPage(settings, ::changeSettings, close)
             Page.Button ->
                 ButtonPage(
                     settings,
@@ -289,7 +297,7 @@ class MainActivity : ComponentActivity() {
                     ::changeSettings,
                     { open(Page.ButtonPosition) },
                     ::openAccessibilitySettings,
-                    ::back,
+                    close,
                 )
             Page.ButtonPosition ->
                 ButtonPositionPage(
@@ -297,22 +305,22 @@ class MainActivity : ComponentActivity() {
                     settings.chipOffsetY,
                     onSave = { x, y ->
                         changeSettings(settings.copy(chipOffsetX = x, chipOffsetY = y))
-                        back()
+                        close()
                     },
                     onDock = {
                         changeSettings(settings.copy(chipDockOnMic = true))
-                        back()
+                        close()
                     },
-                    onBack = ::back,
+                    onBack = close,
                 )
-            Page.Audio -> AudioPage(settings, ::changeSettings, ::back)
+            Page.Audio -> AudioPage(settings, ::changeSettings, close)
             Page.Privacy ->
                 PrivacyPage(
                     settings,
                     ::changeSettings,
                     ::deleteInsights,
                     clearInsightsFailed,
-                    ::back,
+                    close,
                 )
             Page.About ->
                 AboutPage(
@@ -321,13 +329,13 @@ class MainActivity : ComponentActivity() {
                     updates.state,
                     ::proceedWithUpdate,
                     ::openWhatsNew,
-                    ::back,
+                    close,
                 )
-            is Page.Profile -> ProfilePage(page.profile, settings, ::changeSettings, ::back)
-            Page.AppRules -> AppRulesPage(settings, ::changeSettings, ::back)
-            Page.YourRules -> YourRulesPage(settings, ::changeSettings, ::back)
-            Page.CleanupContext -> CleanupContextPage(settings, ::changeSettings, ::back)
-            Page.CustomPrompt -> CustomPromptPage(settings, ::changeSettings, ::back)
+            is Page.Profile -> ProfilePage(page.profile, settings, ::changeSettings, close)
+            Page.AppRules -> AppRulesPage(settings, ::changeSettings, close)
+            Page.YourRules -> YourRulesPage(settings, ::changeSettings, close)
+            Page.CleanupContext -> CleanupContextPage(settings, ::changeSettings, close)
+            Page.CustomPrompt -> CustomPromptPage(settings, ::changeSettings, close)
         }
     }
 
@@ -402,8 +410,13 @@ class MainActivity : ComponentActivity() {
 
     // Only from the Accounts page the sign-in left the user on; anywhere else they have moved on.
     private fun returnFromSignIn() {
-        if (accountsForSignIn && pages.last() == Page.Accounts) back()
+        if (accountsForSignIn) close(Page.Accounts)
         accountsForSignIn = false
+    }
+
+    /** Closes [page] if it is the one showing. */
+    private fun close(page: Page) {
+        if (pages.last() == page) back()
     }
 
     private fun back() {
@@ -435,6 +448,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun import(computer: ComputerSettings) {
+        if (pages.last() != Page.ComputerImport) return
         merge(computer)
         lifecycleScope.launch { snackbar.showSnackbar("Imported from ${computer.computer}") }
     }
@@ -445,7 +459,7 @@ class MainActivity : ComponentActivity() {
      */
     private fun merge(computer: ComputerSettings) {
         changeSettings(settingsStore.load().withImported(computer))
-        back()
+        close(Page.ComputerImport)
     }
 
     private fun proceedWithUpdate() {

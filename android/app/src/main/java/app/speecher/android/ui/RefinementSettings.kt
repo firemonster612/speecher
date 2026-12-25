@@ -102,7 +102,7 @@ private fun ColumnScope.ModelRows(
         SwitchRow(
             "Fast mode",
             settings.claudeFastMode,
-            if (modelSupportsFastMode(choice.model)) "Faster refinement for a little more usage."
+            if (modelSupportsFastMode(choice.model)) "Faster cleanup for a little more usage."
             else "Only works with Opus models.",
         ) {
             onChange(settings.copy(claudeFastMode = it))

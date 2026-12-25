@@ -101,7 +101,8 @@ data class SetupStatus(
 /**
  * First-run checklist: the four steps dictation needs, then Done. One step is open at a time, the
  * first unfinished one unless another is tapped. Each reads one [SetupStatus] flag, so the page
- * moves on as the app re-reads the system while it is open. Every other choice lives in Settings.
+ * moves on as the app re-reads the system while it is open. Every other choice lives in Writing and
+ * Settings.
  */
 @Composable
 fun Onboarding(
@@ -179,7 +180,7 @@ fun Onboarding(
                 SetupStep.Button,
                 "Turn on the dictation button",
                 "Puts a dictation button on your keyboard. Speecher uses accessibility for this " +
-                    "alone, unless you turn on Screen text or Screenshot in Settings.",
+                    "alone, unless you turn on Screen text or Screenshot in Writing.",
                 finished,
                 open,
                 { chosen = it },
@@ -188,8 +189,8 @@ fun Onboarding(
             }
         }
         Note(
-            "Insert refined sends the text around your cursor to your provider. ChatGPT " +
-                "cleans up at Fast speed. Change these in Settings.",
+            "Insert refined sends the text around your cursor to your provider. Change that in " +
+                "Writing. ChatGPT cleans up at Fast speed. Change that in Settings.",
         )
     }
 }

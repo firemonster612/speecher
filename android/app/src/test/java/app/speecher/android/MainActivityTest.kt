@@ -1,10 +1,13 @@
 package app.speecher.android
 
 import android.content.Intent
+import android.os.Bundle
 import android.os.Parcel
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import app.speecher.android.dictation.Recovery
@@ -13,6 +16,7 @@ import app.speecher.android.ui.ComputerImportViewModel
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
@@ -27,6 +31,44 @@ class MainActivityTest {
             ViewModelProvider(it)[ComputerImportViewModel::class.java].importFrom("not a code")
         }
         compose.onNodeWithText("That isn't a Speecher code").assertExists()
+    }
+}
+
+/** The import page over Setup, which a fresh install opens on. */
+@RunWith(RobolectricTestRunner::class)
+class MainActivityPagesTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private fun showImport(activity: MainActivity) =
+        ViewModelProvider(activity)[ComputerImportViewModel::class.java].importFrom("not a code")
+
+    @Test
+    fun `an import that died with the process doesn't leave its empty page`() {
+        val saved = Bundle()
+        Robolectric.buildActivity(MainActivity::class.java).use {
+            showImport(it.setup().get())
+            compose.onNodeWithText("That isn't a Speecher code").assertExists()
+            it.saveInstanceState(saved)
+        }
+        Robolectric.buildActivity(MainActivity::class.java).use {
+            it.setup(saved)
+            compose.onNodeWithText("Set up Speecher").assertExists()
+        }
+    }
+
+    @Test
+    fun `tapping Back twice closes only the page it is on`() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity(::showImport)
+            compose.waitForIdle()
+            compose.mainClock.autoAdvance = false
+            val back = compose.onNodeWithContentDescription("Back")
+            back.performClick()
+            compose.mainClock.advanceTimeByFrame()
+            back.performClick()
+            compose.mainClock.autoAdvance = true
+            compose.onNodeWithText("Set up Speecher").assertExists()
+        }
     }
 }
 
@@ -69,6 +111,8 @@ class MainActivityRecoveryTest {
             compose
                 .onNodeWithText("A browser opens to ChatGPT's sign-in page", substring = true)
                 .assertExists()
+            // Under the sheet, for the paste fallback and any error.
+            compose.onNodeWithText("Accounts").assertExists()
         }
     }
 }
