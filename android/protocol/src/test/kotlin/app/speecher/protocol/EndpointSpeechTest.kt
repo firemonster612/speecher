@@ -235,10 +235,11 @@ class EndpointSpeechTest {
             server.enqueue(MockResponse.Builder().body("{\"text\":\"hunter2\"}").build())
             server.start()
             val endpoint = SpeechEndpoint(server.url("/").toString())
-            SpeechUploadClient(http, endpointSpeechUpload(endpoint, "", "", ""), null, events::put).run {
-                sendAudio(pcm)
-                stop()
-            }
+            SpeechUploadClient(http, endpointSpeechUpload(endpoint, "", "", ""), null, events::put)
+                .run {
+                    sendAudio(pcm)
+                    stop()
+                }
             assertEquals(SpeechEvent.Final("hunter2"), events.poll(5, TimeUnit.SECONDS))
             val body = server.takeRequest().body!!.string(Charsets.ISO_8859_1)
             assertTrue(String(wavFromPcm16Mono(pcm, 16000), Charsets.ISO_8859_1) in body)

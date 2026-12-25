@@ -70,9 +70,9 @@ private data class Endpoints(
 class DictationServices(
     private val context: Context,
     private val settings: SpeecherSettings,
+    private val store: TokenStore = TokenStore(context),
     private val target: () -> TargetApp?,
 ) {
-    private val store = TokenStore(context)
     private val http = sharedHttp
     private val fake = BuildConfig.FAKE_SPEECH_BASE.takeIf(String::isNotEmpty)
     private val endpoints =

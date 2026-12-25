@@ -63,6 +63,7 @@ internal constructor(
                         package TEXT NOT NULL,
                         audio TEXT,
                         problem TEXT,
+                        too_long_for TEXT NOT NULL,
                         text TEXT,
                         raw_text TEXT,
                         search TEXT)""",
@@ -281,7 +282,7 @@ private const val LISTED = "deleted = 0 AND (text IS NOT NULL OR outcome = 'Unfi
 private const val STATS =
     "finished_at, audio_ms, words, app, profile, profile_name, speech, refinement"
 private const val COLUMNS =
-    "$STATS, id, outcome, kept, package, text, raw_text, edit, audio, problem"
+    "$STATS, id, outcome, kept, package, text, raw_text, edit, audio, problem, too_long_for"
 
 private class Where(condition: String) {
     private val conditions = mutableListOf(condition)
@@ -331,6 +332,7 @@ private fun values(entry: HistoryEntry): ContentValues {
         "edit" to entry.edit,
         "audio" to entry.audio.takeIf { entry.kept == HistoryKeep.TextAndAudio },
         "problem" to entry.problem,
+        "too_long_for" to entry.tooLongFor.joinToString(","),
         "search" to
             if (hasText)
                 foldCase(
@@ -356,21 +358,22 @@ private fun entry(row: Cursor) =
         edit = row.getInt(14) != 0,
         audio = row.getString(15),
         problem = row.getString(16),
+        tooLongFor = names(row.getString(17)).toSet(),
     )
 
-private fun record(row: Cursor): DictationRecord {
-    fun list(column: Int) = row.getString(column).split(',').filter(String::isNotEmpty)
-    return DictationRecord(
+private fun names(joined: String): List<String> = joined.split(',').filter(String::isNotEmpty)
+
+private fun record(row: Cursor) =
+    DictationRecord(
         LocalDateTime.parse(row.getString(0)),
         row.getLong(1),
         row.getInt(2),
         row.getString(3),
         row.getString(4),
         row.getString(5),
-        list(6),
-        list(7),
+        names(row.getString(6)),
+        names(row.getString(7)),
     )
-}
 
 private fun imported(record: DictationRecord) =
     HistoryEntry(outcome = HistoryOutcome.Delivered, stats = record, kept = HistoryKeep.Stats)

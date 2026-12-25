@@ -255,6 +255,25 @@ class SavedDictationTest {
     }
 
     @Test
+    fun `one too long for its service is saved as that, for History not to send it there again`() {
+        val t = TestDictation().start(SpeechProvider.Endpoint)
+        t.engine.insert()
+        t.speak(SpeechEvent.Failed(ProviderFailureKind.TooLong))
+        assertEquals(
+            RecordingEvent.Saved(
+                1_000,
+                "That recording is too long for Custom Endpoint. Choose another speech service.",
+                "Endpoint",
+            ),
+            t.recording.last(),
+        )
+        assertEquals(
+            Recovery.ChooseSpeechService,
+            (t.engine.state as DictationState.Failed).reason.recovery,
+        )
+    }
+
+    @Test
     fun `words the field refuses go to History as they were to go in`() {
         val t = TestDictation(refine = { _, _, _, _ -> "Hello." })
         t.fieldTakesText = false

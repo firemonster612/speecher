@@ -105,8 +105,7 @@ internal fun HistoryEntryPage(
                         UnfinishedDetail(
                             entry,
                             entryDetail(entry, time, settings, app = null),
-                            entry.id in actions.trying,
-                            actions.onTryAgain,
+                            actions,
                         )
                     },
                 )
@@ -276,7 +275,7 @@ private fun EntryPreview(entry: HistoryEntry, audio: File? = null, trying: Set<L
             entry,
             audio,
             SpeecherSettings(),
-            EntryActions(trying, {}, {}),
+            EntryActions(trying, speech = "groq"),
             {},
             {},
             previewToday,
@@ -294,6 +293,18 @@ internal fun HistoryEntryPreview() =
 @PreviewLightDark
 @Composable
 internal fun HistoryEntryUnfinishedPreview() = EntryPreview(previewTranscripts[1], File("2.wav"))
+
+/** The speech service chosen takes no recording this long. */
+@PreviewLightDark
+@Composable
+internal fun HistoryEntryTooLongPreview() =
+    EntryPreview(
+        previewTranscripts[1].copy(
+            problem = "That recording is too long for Groq. Choose another speech service.",
+            tooLongFor = setOf("groq"),
+        ),
+        File("2.wav"),
+    )
 
 @PreviewLightDark
 @Composable

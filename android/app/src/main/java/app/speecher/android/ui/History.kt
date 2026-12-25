@@ -64,11 +64,14 @@ internal data class HistoryFilters(
 ) : Serializable
 
 /** What a screen does with the entries it shows. */
-internal class EntryActions(
+class EntryActions(
     /** The entries being tried again. */
-    val trying: Set<Long>,
-    val onOpen: (Long) -> Unit,
-    val onTryAgain: (Long) -> Unit,
+    val trying: Set<Long> = emptySet(),
+    /** The name of the speech service that would get one. */
+    val speech: String = "",
+    val onOpen: (Long) -> Unit = {},
+    val onTryAgain: (Long) -> Unit = {},
+    val onChooseService: () -> Unit = {},
 )
 
 /** How many entries the list starts with; it asks for twice as many each time it nears the end. */
@@ -261,14 +264,7 @@ private fun LazyItemScope.HistoryRow(
         shapes,
         Modifier.animateItem().padding(horizontal = 16.dp),
         supportingContent = {
-            if (unfinished)
-                UnfinishedDetail(
-                    entry,
-                    detail,
-                    entry.id in actions.trying,
-                    actions.onTryAgain,
-                )
-            else Text(detail)
+            if (unfinished) UnfinishedDetail(entry, detail, actions) else Text(detail)
         },
         colors = rowColors(),
     ) {
@@ -284,23 +280,29 @@ private fun LazyItemScope.HistoryRow(
 
 internal const val NOT_TRANSCRIBED = "Not transcribed yet"
 
-/** Why an unfinished dictation has no words, its [detail], and Try again. */
+/**
+ * Why an unfinished dictation has no words, its [detail], and Try again, or the way to another
+ * speech service while the one chosen takes none this long.
+ */
 @Composable
-internal fun UnfinishedDetail(
-    entry: HistoryEntry,
-    detail: String,
-    trying: Boolean,
-    onTryAgain: (Long) -> Unit,
-) {
+internal fun UnfinishedDetail(entry: HistoryEntry, detail: String, actions: EntryActions) {
+    val trying = entry.id in actions.trying
+    val tooLong = actions.speech in entry.tooLongFor
     Column {
         Text(entry.unfinishedReason, color = MaterialTheme.colorScheme.error)
         Text(detail)
         FilledTonalButton(
-            { onTryAgain(entry.id) },
+            { if (tooLong) actions.onChooseService() else actions.onTryAgain(entry.id) },
             Modifier.padding(top = 8.dp),
             enabled = !trying,
         ) {
-            Text(if (trying) "Transcribing…" else "Try again")
+            Text(
+                when {
+                    trying -> "Transcribing…"
+                    tooLong -> "Choose a service"
+                    else -> "Try again"
+                },
+            )
         }
     }
 }
@@ -519,7 +521,7 @@ private fun HistoryPreview(
         filters,
         {},
         SpeecherSettings(history = HistorySettings(keeps)),
-        EntryActions(trying, {}, {}),
+        EntryActions(trying),
         {},
         {},
         {},

@@ -47,6 +47,7 @@ import app.speecher.android.history.HistorySettings
 import app.speecher.android.provider.Provider
 import app.speecher.android.provider.SpeechProvider
 import app.speecher.android.provider.oauth
+import app.speecher.android.provider.resolveSpeech
 import app.speecher.android.settings.SettingsStore
 import app.speecher.android.settings.SpeecherSettings
 import app.speecher.android.transfer.ComputerSettings
@@ -214,7 +215,13 @@ class MainActivity : ComponentActivity() {
         val snackbarHost = @Composable { SnackbarHost(snackbar) }
         val trying by speecher.transcribeSaved.running.collectAsStateWithLifecycle()
         val entryActions =
-            EntryActions(trying, { open(Page.Entry(it)) }, speecher.transcribeSaved::transcribe)
+            EntryActions(
+                trying,
+                resolveSpeech(settings.transcriptionProvider, status.signedIn).name,
+                { open(Page.Entry(it)) },
+                speecher.transcribeSaved::transcribe,
+                { open(Page.Speech) },
+            )
         when (page) {
             Page.Home ->
                 Home(
@@ -224,8 +231,7 @@ class MainActivity : ComponentActivity() {
                     latest,
                     onOpen = ::open,
                     onSignIn = ::signInFrom,
-                    onTryAgain = entryActions.onTryAgain,
-                    trying = trying,
+                    entryActions,
                     snackbarHost = snackbarHost,
                     update = updates.homeCard,
                     onUpdate = ::proceedWithUpdate,
@@ -448,7 +454,8 @@ class MainActivity : ComponentActivity() {
             val recovery = IntentCompat.getSerializableExtra(intent, RECOVERY, Recovery::class.java)
         ) {
             is Recovery.SignIn -> signInFrom(recovery.account)
-            Recovery.ChooseSpokenLanguage -> open(Page.Speech)
+            Recovery.ChooseSpokenLanguage,
+            Recovery.ChooseSpeechService -> open(Page.Speech)
             Recovery.CheckSpeechServer -> {
                 open(Page.Speech)
                 (settings.transcriptionProvider as? SpeechProvider.Cloud)?.let {

@@ -40,7 +40,8 @@ class DictationKeeper(
                     }
                     is RecordingEvent.Saved ->
                         put(
-                            unfinished(HistoryOutcome.Unfinished, event.audioMillis, event.problem),
+                            unfinished(HistoryOutcome.Unfinished, event.audioMillis, event.problem)
+                                .copy(tooLongFor = setOfNotNull(event.tooLongFor)),
                         )
                     RecordingEvent.Dropped -> {
                         audio = null

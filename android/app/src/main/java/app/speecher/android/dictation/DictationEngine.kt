@@ -893,7 +893,7 @@ class DictationEngine(
         phase = Phase.Failed(retry, raw)
         val recording = recording?.takeIf { it.bytes > 0 }
         if (retry is Retry.Commit) onRefused(inserted(retry.text, raw), reason)
-        else recording?.save(reason.problem)
+        else recording?.save(reason.problem, reason.tooLongFor)
         publish(
             DictationState.Failed(
                 reason,

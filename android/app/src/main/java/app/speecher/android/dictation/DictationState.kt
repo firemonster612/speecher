@@ -180,6 +180,9 @@ sealed interface Recovery : Serializable {
 
     data object ChooseSpokenLanguage : OpenApp
 
+    /** The one chosen takes no recording this long. */
+    data object ChooseSpeechService : OpenApp
+
     /** Check a Custom Endpoint's key and address, or test it to allow the local network. */
     data object CheckSpeechServer : OpenApp
 
@@ -198,7 +201,8 @@ val FailureReason.recovery: Recovery
             FailureReason.SelectionNeedsCleanup -> Recovery.ChooseCleanup
             FailureReason.LocalNetworkDenied -> Recovery.CheckSpeechServer
             is FailureReason.ProviderFailed ->
-                if (!kind.needsSignIn) Recovery.Retry
+                if (kind == ProviderFailureKind.TooLong) Recovery.ChooseSpeechService
+                else if (!kind.needsSignIn) Recovery.Retry
                 // A server the person chose has no sign-in; its settings hold the key.
                 else account?.let(Recovery::SignIn) ?: Recovery.CheckSpeechServer
         }
@@ -213,6 +217,14 @@ fun shownPanelSize(chosen: PanelSize, toggled: Boolean, state: DictationState): 
     val minimized = (chosen == PanelSize.Minimized) != toggled
     return if (minimized && state !is DictationState.Failed) PanelSize.Minimized else expanded
 }
+
+/** The name of the speech service that takes no recording this long, if that is what failed. */
+val FailureReason.tooLongFor: String?
+    get() =
+        (this as? FailureReason.Speech)
+            ?.takeIf { it.kind == ProviderFailureKind.TooLong }
+            ?.provider
+            ?.name
 
 /**
  * What went wrong and what to do next, in fixed words; a provider's in the desktop's. History keeps
@@ -247,7 +259,8 @@ private fun providerProblem(name: String, kind: ProviderFailureKind, signsIn: Bo
         ProviderFailureKind.Timeout -> "$name didn't answer. Try again."
         ProviderFailureKind.Server -> "$name had a server error. Try again."
         ProviderFailureKind.RateLimited -> "$name hit a usage limit. Try again later."
-        ProviderFailureKind.TooLong -> "That recording is too long for $name. Try a shorter one."
+        ProviderFailureKind.TooLong ->
+            "That recording is too long for $name. Choose another speech service."
         ProviderFailureKind.InvalidResult -> "$name's answer was empty or cut short. Try again."
         ProviderFailureKind.Other,
         ProviderFailureKind.Cancelled -> "$name returned an error. Try again."

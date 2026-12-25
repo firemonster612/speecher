@@ -87,9 +87,9 @@ class DictationPanelTest {
         val groq = SpeechProvider.Cloud(cloudSpeechService("groq")!!)
         show(FailureReason.Speech(groq, ProviderFailureKind.TooLong))
         compose
-            .onNodeWithText("That recording is too long for Groq. Try a shorter one.")
+            .onNodeWithText("That recording is too long for Groq. Choose another speech service.")
             .assertExists()
-        compose.onNodeWithText("Retry").assertExists()
+        compose.onNodeWithText("Open Speecher").assertExists()
     }
 
     @Test

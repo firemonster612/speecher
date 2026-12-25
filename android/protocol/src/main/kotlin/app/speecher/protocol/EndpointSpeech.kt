@@ -114,9 +114,9 @@ fun endpointSpeechUpload(
 /**
  * Transcription by [upload]: the whole recording, as a WAV file, POSTed once [stop] is called. The
  * recording waits in a file in [cacheDir], deleted once sent or cancelled, so a long dictation does
- * not sit in memory; null keeps it in memory, for a password field. A server that streams answers with server-sent events, shown as they arrive.
- * The audio is sent once, so a failure ends the dictation, keeping any text the stream already
- * produced.
+ * not sit in memory; null keeps it in memory, for a password field. A server that streams answers
+ * with server-sent events, shown as they arrive. The audio is sent once, so a failure ends the
+ * dictation, keeping any text the stream already produced.
  *
  * A batch server sends nothing while it transcribes, so [inactivityMillis] allows a long recording
  * on a slow machine; [deadlineMillis] caps a server that keeps trickling.

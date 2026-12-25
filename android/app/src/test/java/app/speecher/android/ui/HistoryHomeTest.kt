@@ -35,6 +35,7 @@ class HistoryHomeTest {
     private val noon = LocalDateTime.now().withHour(12).withMinute(0)
     private val opened = mutableListOf<Long>()
     private val tried = mutableListOf<Long>()
+    private var chose = 0
     private val cleared = mutableListOf<Pair<ClearRange, Boolean>>()
     private var settings by mutableStateOf(SpeecherSettings())
 
@@ -47,7 +48,12 @@ class HistoryHomeTest {
             HistoryHome(
                 history,
                 settings,
-                EntryActions(emptySet(), opened::add, tried::add),
+                EntryActions(
+                    speech = "groq",
+                    onOpen = opened::add,
+                    onTryAgain = tried::add,
+                    onChooseService = { chose++ },
+                ),
                 { settings = settings.copy(history = HistorySettings(HistoryKeep.Text)) },
                 {},
                 { range, withStats -> cleared += range to withStats },
@@ -149,6 +155,18 @@ class HistoryHomeTest {
         compose.onNodeWithText("ChatGPT hit a usage limit. Try again later.").assertExists()
         compose.onNodeWithText("Try again").performClick()
         assertEquals(listOf(id), tried)
+    }
+
+    @Test
+    fun `one too long for the chosen service asks for another instead of trying it again`() {
+        runBlocking {
+            history.use { put(previewTranscripts[1].copy(id = 0, tooLongFor = setOf("groq"))) }
+        }
+        show()
+        awaitText("Choose a service")
+        compose.onNodeWithText("Try again").assertDoesNotExist()
+        compose.onNodeWithText("Choose a service").performClick()
+        assertEquals(1 to emptyList<Long>(), chose to tried)
     }
 
     @Test

@@ -11,6 +11,7 @@ import app.speecher.android.dictation.noWords
 import app.speecher.android.dictation.problem
 import app.speecher.android.dictation.recordedAudio
 import app.speecher.android.dictation.refinementContext
+import app.speecher.android.dictation.tooLongFor
 import app.speecher.android.provider.SpeechProvider
 import app.speecher.android.provider.cleanup
 import app.speecher.android.provider.hasBatchTranscription
@@ -19,6 +20,7 @@ import app.speecher.android.provider.resolveSpeech
 import app.speecher.android.settings.InsertAction
 import app.speecher.android.settings.SettingsStore
 import app.speecher.protocol.Cancellation
+import app.speecher.protocol.ProviderFailureKind
 import app.speecher.protocol.WAV_HEADER_BYTES
 import app.speecher.protocol.WritingProfile
 import app.speecher.protocol.failureKind
@@ -38,7 +40,11 @@ import kotlinx.coroutines.runBlocking
  * words, one at a time, with the settings as they are now and the Writing Profile each had. The
  * words go into the entry and nowhere else.
  */
-class TranscribeSaved(private val context: Context, private val store: HistoryStore) {
+class TranscribeSaved(
+    private val context: Context,
+    private val store: HistoryStore,
+    private val tokens: TokenStore = TokenStore(context),
+) {
     private val executor = Executors.newSingleThreadExecutor()
     private val asked = MutableStateFlow(emptySet<Long>())
     /** The ids of the entries that wait their turn or have it. */
@@ -65,7 +71,13 @@ class TranscribeSaved(private val context: Context, private val store: HistorySt
             try {
                 words(entry, store.audioFile(entry.audio ?: return))
             } catch (failure: TryFailed) {
-                store.use { waiting()?.let { put(it.copy(problem = failure.reason.problem)) } }
+                val reason = failure.reason
+                store.use {
+                    waiting()?.let {
+                        val tooLongFor = it.tooLongFor + setOfNotNull(reason.tooLongFor)
+                        put(it.copy(problem = reason.problem, tooLongFor = tooLongFor))
+                    }
+                }
                 return
             }
         val keepsAudio = SettingsStore(context).history().keeps == HistoryKeep.TextAndAudio
@@ -92,9 +104,11 @@ class TranscribeSaved(private val context: Context, private val store: HistorySt
             if (profile in stored.writingProfiles)
                 stored.copy(defaultWritingProfile = profile, appRules = emptyList())
             else stored
-        val signedIn = TokenStore(context).signedIn()
+        val signedIn = tokens.signedIn()
         val speech = resolveSpeech(settings.transcriptionProvider, signedIn)
-        val services = DictationServices(context, settings) { null }
+        if (speech.name in entry.tooLongFor)
+            throw TryFailed(FailureReason.Speech(speech, ProviderFailureKind.TooLong))
+        val services = DictationServices(context, settings, tokens) { null }
         val heard =
             try {
                 transcribe(services, speech, recording)
@@ -138,6 +152,7 @@ class TranscribeSaved(private val context: Context, private val store: HistorySt
             text = text,
             rawText = heard,
             problem = null,
+            tooLongFor = emptySet(),
         )
     }
 

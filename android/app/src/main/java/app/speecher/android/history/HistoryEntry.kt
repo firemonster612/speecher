@@ -56,6 +56,8 @@ data class HistoryEntry(
      * during it.
      */
     val problem: String? = null,
+    /** The speech services, by name, that take no recording this long, so none gets it again. */
+    val tooLongFor: Set<String> = emptySet(),
 )
 
 /** The [limit] newest entries that have words, or wait for them, and match every field set. */

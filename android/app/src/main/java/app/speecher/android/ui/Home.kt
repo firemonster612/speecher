@@ -73,8 +73,7 @@ fun Home(
     latest: HistoryEntry?,
     onOpen: (Page) -> Unit,
     onSignIn: (Provider) -> Unit,
-    onTryAgain: (Long) -> Unit = {},
-    trying: Set<Long> = emptySet(),
+    actions: EntryActions = EntryActions(),
     snackbarHost: @Composable () -> Unit = {},
     update: UpdateState? = null,
     onUpdate: () -> Unit = {},
@@ -110,9 +109,7 @@ fun Home(
         val shown = latest?.takeIf {
             settings.history.keeps >= HistoryKeep.Text || it.outcome == HistoryOutcome.Unfinished
         }
-        Reveal(shown) {
-            LatestCard(it, settings, it.id in trying, onTryAgain) { onOpen(Page.Entry(it.id)) }
-        }
+        Reveal(shown) { LatestCard(it, settings, actions) }
         if (settings.insightsEnabled && insights.isNotEmpty())
             Figures(insights, today) { onOpen(Page.Insights) }
         else
@@ -261,19 +258,17 @@ private fun providersText(status: SetupStatus, settings: SpeecherSettings): Stri
 private fun LatestCard(
     latest: HistoryEntry,
     settings: SpeecherSettings,
-    trying: Boolean,
-    onTryAgain: (Long) -> Unit,
-    onOpen: () -> Unit,
+    actions: EntryActions,
 ) {
     val unfinished = latest.outcome == HistoryOutcome.Unfinished
     val words = rememberDateWords()
     RowGroup(if (unfinished) "Latest dictation" else "Latest transcript") {
         ListItem(
-            onOpen,
+            { actions.onOpen(latest.id) },
             supportingContent = {
                 if (unfinished) {
                     val detail = entryDetail(latest, words.time(latest.stats.finishedAt), settings)
-                    UnfinishedDetail(latest, detail, trying, onTryAgain)
+                    UnfinishedDetail(latest, detail, actions)
                 } else Text("${wordCount(latest.stats.words)}, ${latest.stats.app}")
             },
             trailingContent =

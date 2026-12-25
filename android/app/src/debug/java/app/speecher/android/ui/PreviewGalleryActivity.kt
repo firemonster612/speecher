@@ -282,6 +282,7 @@ private val states: Map<String, @Composable () -> Unit> =
             "history-filter" to { HistoryFilterPreview() },
             "history-entry" to { HistoryEntryPreview() },
             "history-entry-unfinished" to { HistoryEntryUnfinishedPreview() },
+            "history-entry-too-long" to { HistoryEntryTooLongPreview() },
             "history-entry-trying-again" to { HistoryEntryTryingPreview() },
             "home-unfinished" to { HomeUnfinishedPreview() },
             "privacy" to { PrivacyPreview() },

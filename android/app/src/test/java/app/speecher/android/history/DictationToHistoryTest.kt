@@ -3,7 +3,10 @@ package app.speecher.android.history
 import android.Manifest
 import android.view.View
 import android.view.inputmethod.BaseInputConnection
+import app.speecher.android.auth.ApiKey
+import app.speecher.android.auth.TokenStore
 import app.speecher.android.dictation.ActiveDictation
+import app.speecher.android.dictation.DictationRecord
 import app.speecher.android.dictation.DictationSession
 import app.speecher.android.dictation.DictationState
 import app.speecher.android.dictation.TargetApp
@@ -14,8 +17,12 @@ import app.speecher.android.speecher
 import app.speecher.protocol.SpeechEndpoint
 import app.speecher.protocol.WritingProfile
 import app.speecher.protocol.WritingProfileSettings
+import app.speecher.protocol.cloudSpeechService
 import java.io.File
+import java.io.RandomAccessFile
+import java.time.LocalDateTime
 import java.util.concurrent.CopyOnWriteArrayList
+import javax.crypto.KeyGenerator
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -173,6 +180,56 @@ class DictationToHistoryTest {
         assertEquals(emptyList<String>(), committed)
         // Every try had the same recording.
         assertEquals(1, List(3) { server.takeRequest().bodySize / 1_000 }.toSet().size)
+    }
+
+    @Test
+    fun `a recording too long for a service waits, playable, and goes to another but never back`() {
+        val groq = SpeechProvider.Cloud(cloudSpeechService("groq")!!)
+        val tokens = TokenStore(app, lazyOf(KeyGenerator.getInstance("AES").generateKey()))
+        tokens.saveApiKey(ApiKey.CloudSpeech(groq.service), "gsk_one")
+        fun choose(speech: SpeechProvider) =
+            SettingsStore(app).run { save(load().copy(transcriptionProvider = speech)) }
+        val again = TranscribeSaved(app, store, tokens)
+        // Over the 25 MB Groq takes in one request.
+        RandomAccessFile(store.audioFile("long.wav").apply { parentFile!!.mkdirs() }, "rw").use {
+            it.setLength(26_000_000)
+        }
+        val id = runBlocking {
+            store.use {
+                put(
+                    HistoryEntry(
+                        outcome = HistoryOutcome.Unfinished,
+                        stats =
+                            DictationRecord(LocalDateTime.now(), 812_000, 0, "Messages", "other"),
+                        kept = HistoryKeep.TextAndAudio,
+                        audio = "long.wav",
+                    ),
+                )
+            }
+        }
+        fun tryAgain(): HistoryEntry {
+            again.transcribe(id)
+            runBlocking { withTimeout(20_000) { again.running.first { it.isEmpty() } } }
+            return entries().single()
+        }
+        choose(groq)
+        val tooLong = tryAgain()
+        assertEquals(
+            "That recording is too long for Groq. Choose another speech service.",
+            tooLong.problem,
+        )
+        assertEquals(setOf("groq"), tooLong.tooLongFor)
+        assertEquals(listOf("long.wav"), audioFiles.map { it.name })
+
+        choose(SpeechProvider.Endpoint)
+        // One that said so itself isn't asked twice either.
+        runBlocking { store.use { put(tooLong.copy(tooLongFor = setOf("groq", "Endpoint"))) } }
+        tryAgain()
+        assertEquals(0, server.requestCount)
+
+        runBlocking { store.use { put(tooLong) } }
+        answer("all of it")
+        assertEquals("all of it" to null, tryAgain().run { text to problem })
     }
 
     @Test

@@ -15,8 +15,15 @@ sealed interface RecordingEvent {
     /** Its first audio is on disk. */
     data object Started : RecordingEvent
 
-    /** The words never came out, because of [problem]; null when there is nothing to say of it. */
-    data class Saved(val audioMillis: Long, val problem: String?) : RecordingEvent
+    /**
+     * The words never came out, because of [problem]; null when there is nothing to say of it. It
+     * is longer than the speech service [tooLongFor] takes, when that is set.
+     */
+    data class Saved(
+        val audioMillis: Long,
+        val problem: String?,
+        val tooLongFor: String? = null,
+    ) : RecordingEvent
 
     /** Nobody wants it, and its file is gone. */
     data object Dropped : RecordingEvent
@@ -95,7 +102,7 @@ class Recording(private val file: File, private val onEvent: (RecordingEvent) ->
      * save it again with another problem.
      */
     @Synchronized
-    fun save(problem: String?) {
+    fun save(problem: String?, tooLongFor: String? = null) {
         close()
         if (writtenBytes == 0L) return
         saved = true
@@ -105,6 +112,7 @@ class Recording(private val file: File, private val onEvent: (RecordingEvent) ->
                 writtenBytes / PCM_BYTES_PER_MILLI,
                 if (unwritten.size() == 0) problem
                 else listOfNotNull(problem, cutShort).joinToString(" "),
+                tooLongFor,
             ),
         )
     }
