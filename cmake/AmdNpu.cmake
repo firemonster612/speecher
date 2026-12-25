@@ -27,6 +27,20 @@ set(flm_files
     "4b11dcc34346b7769f5b6a727aa0cd604c8a1dc7634bc487b4048231ad9a9392 src/xclbins/Cohere-Transcribe-2.0-Nano-NPU2/audio_gemm.xclbin"
     "95d96fdae3e10ccea85bffed21e72fbad098ab7a016c67129d2ba7d5d375825a THIRD_PARTY_NOTICES.txt"
 )
+# All at once with git: GitHub refuses some of them to a CI machine that asks
+# for each by itself, which is left for what git didn't bring.
+find_package(Git QUIET)
+if(GIT_FOUND AND NOT EXISTS "${flm_dir}/.git")
+  list(TRANSFORM flm_files REPLACE "^[^ ]+ " "/" OUTPUT_VARIABLE flm_paths)
+  execute_process(COMMAND "${GIT_EXECUTABLE}" init --quiet "${flm_dir}")
+  set(flm_git "${GIT_EXECUTABLE}" -C "${flm_dir}" -c core.autocrlf=false)
+  execute_process(
+    COMMAND ${flm_git} remote add origin https://github.com/ROCm/FastFlowLM.git
+    COMMAND_ERROR_IS_FATAL ANY)
+  execute_process(COMMAND ${flm_git} fetch --quiet --depth 1 --filter=blob:none origin ${flm_commit})
+  execute_process(COMMAND ${flm_git} sparse-checkout set --no-cone ${flm_paths})
+  execute_process(COMMAND ${flm_git} checkout --quiet FETCH_HEAD)
+endif()
 speecher_fetch_pinned("https://raw.githubusercontent.com/ROCm/FastFlowLM/${flm_commit}" "${flm_dir}" ${flm_files})
 
 if(WIN32)
