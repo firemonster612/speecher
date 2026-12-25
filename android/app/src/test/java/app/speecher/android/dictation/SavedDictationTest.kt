@@ -397,6 +397,22 @@ class SavedDictationTest {
     }
 
     @Test
+    fun `a second pass that hears all of it leaves no words missing`() {
+        for (secondPass in listOf("the start and the end", null)) {
+            val t =
+                TestDictation(transcribe = { _, _ -> secondPass ?: throw IOException("offline") })
+                    .start(SpeechProvider.ChatGpt)
+            t.speak(SpeechEvent.Final("the start"))
+            t.speak(SpeechEvent.Failed(ProviderFailureKind.RateLimited))
+            t.engine.insert()
+            assertEquals(
+                listOf((secondPass ?: "the start") to (secondPass == null)),
+                t.inserted.map { it.text to it.wordsMissing },
+            )
+        }
+    }
+
+    @Test
     fun `not being signed in is said at the Insert, with all of it saved`() {
         val t = TestDictation()
         t.connectFailure = ProviderFailure(ProviderFailureKind.Unavailable, "Not signed in")

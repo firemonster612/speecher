@@ -52,8 +52,8 @@ data class HistoryEntry(
     /** The name of its WAV file; see [HistoryStore.audioFile]. */
     val audio: String? = null,
     /**
-     * Why an [HistoryOutcome.Unfinished] one has no words, as a sentence; null when Speecher closed
-     * during it.
+     * Why an [HistoryOutcome.Unfinished] one has no words, as a sentence, null when Speecher closed
+     * during it; or that the text of another isn't all of what was said.
      */
     val problem: String? = null,
     /** The speech services, by name, that take no recording this long, so none gets it again. */

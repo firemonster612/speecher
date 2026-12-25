@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 class SpeechClientsTest {
-    private class FakeTransport : WebSocketTransport {
+    private open class FakeTransport : WebSocketTransport {
         lateinit var server: WebSocketTransport.Listener
         val sent = mutableListOf<String>()
 
@@ -378,6 +378,37 @@ class SpeechClientsTest {
         codex.transport.server.onClosed(1006, "")
         assertEquals(listOf("well" to 0L, "hello" to 0L), answered)
         codex.client.cancel()
+    }
+
+    @Test
+    fun `an Insert as the held audio goes out still comes after all of it, and closes once`() {
+        lateinit var client: CodexDictationClient
+        lateinit var insert: Thread
+        val transport =
+            object : FakeTransport() {
+                override fun sendText(text: String): Boolean {
+                    if (sent.isEmpty()) {
+                        insert = Thread(client::stop).apply { start() }
+                        // It may only wait for the rest of the audio.
+                        insert.join(300)
+                    }
+                    return super.sendText(text)
+                }
+            }
+        client = CodexDictationClient(transport, "token", "en", {})
+        repeat(2) { client.sendAudio(byteArrayOf(it.toByte())) }
+        transport.server.onText("""{"type":"session.started"}""")
+        insert.join()
+        assertEquals(
+            listOf(
+                """{"type":"audio.append","audio":"AA=="}""",
+                """{"type":"audio.append","audio":"AQ=="}""",
+                """{"type":"audio.flush","reason":"client"}""",
+                """{"type":"session.close"}""",
+            ),
+            transport.sent,
+        )
+        client.cancel()
     }
 
     @Test

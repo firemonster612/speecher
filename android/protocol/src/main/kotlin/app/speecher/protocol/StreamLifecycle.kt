@@ -90,17 +90,20 @@ internal class StreamLifecycle(
      * stopped meanwhile, or reports Connected. Only the first call counts.
      */
     fun goLive() {
-        // Flushed under the lock so audio captured meanwhile queues behind it, not ahead.
-        synchronized(lock) {
-            if (live) return
-            live = true
-            val held = pending.toList()
-            pending.clear()
-            pendingBytes = 0
-            // A send that can't be queued ends the stream.
-            for (pcm in held) if (!ended) sendChunk(pcm)
-        }
-        if (stopped) close() else events(SpeechEvent.Connected)
+        // Flushed under the lock so audio captured meanwhile queues behind it, not ahead, and a
+        // stop comes after all of it.
+        val stops =
+            synchronized(lock) {
+                if (live) return
+                live = true
+                val held = pending.toList()
+                pending.clear()
+                pendingBytes = 0
+                // A send that can't be queued ends the stream.
+                for (pcm in held) if (!ended) sendChunk(pcm)
+                stopped
+            }
+        if (stops) close() else events(SpeechEvent.Connected)
     }
 
     /**
@@ -108,9 +111,13 @@ internal class StreamLifecycle(
      * the stream was already stopped or has ended, and nothing happened.
      */
     fun stop(): Boolean {
-        if (stopped || ended) return false
-        stopped = true
-        if (live) close()
+        synchronized(lock) {
+            if (stopped || ended) return false
+            stopped = true
+            // [goLive] closes it then.
+            if (!live) return true
+        }
+        close()
         return true
     }
 

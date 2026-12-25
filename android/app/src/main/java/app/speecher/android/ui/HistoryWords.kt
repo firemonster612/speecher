@@ -72,8 +72,9 @@ internal fun durationText(millis: Long): String {
 }
 
 /**
- * What kept an entry from its field, the [app] it went into unless that is null, when, how long it
- * was and its profile. It wraps between those rather than inside one.
+ * What kept an entry from its field or its text from being whole, the [app] it went into unless
+ * that is null, when, how long it was and its profile. It wraps between those rather than inside
+ * one.
  */
 internal fun entryDetail(
     entry: HistoryEntry,
@@ -83,6 +84,7 @@ internal fun entryDetail(
 ): String =
     listOfNotNull(
             "Not delivered".takeIf { entry.outcome == HistoryOutcome.Undelivered },
+            entry.problem?.takeIf { entry.outcome != HistoryOutcome.Unfinished }?.removeSuffix("."),
             "Edit to a selection".takeIf { entry.edit },
             app,
             time,

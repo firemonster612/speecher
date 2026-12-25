@@ -131,6 +131,7 @@ internal class TestDictation(
 internal class FakeSpeechClient(val events: (SpeechEvent) -> Unit) : SpeechClient {
     var stopped = false
     var cancelled = false
+    override var answeredBytes = 0L
     val audio = mutableListOf<ByteArray>()
     /** [audio] as lists, which compare by value. */
     val heard: List<List<Byte>>

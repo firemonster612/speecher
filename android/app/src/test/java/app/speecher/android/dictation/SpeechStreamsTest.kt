@@ -384,36 +384,40 @@ class SpeechStreamsTest {
 
     /** A dictation of a second, whose streams say only what the test has them say. */
     private fun scripted(secrecy: FieldSecrecy = FieldSecrecy(false).apply { sees(false) }) =
-        TestDictation(secrecy = secrecy, speechClient = { Scripted(it).also(scripts::add) }).apply {
+        TestDictation(secrecy = secrecy).apply {
             engine.start(SpeechProvider.Claude)
-            scripts.last().events(SpeechEvent.Connected)
+            speak(SpeechEvent.Connected)
             say(10)
         }
-
-    private class Scripted(val events: (SpeechEvent) -> Unit) : SpeechClient {
-        override var answeredBytes = 0L
-
-        override fun sendAudio(pcm: ByteArray) {}
-
-        override fun stop() {}
-
-        override fun cancel() {}
-    }
-
-    private val scripts = mutableListOf<Scripted>()
 
     @Test
     fun `the words of the stream that heard it again go in, though the lost one had more`() {
         val t = scripted()
-        scripts.last().events(SpeechEvent.Partial("send it to the the store"))
+        t.speak(SpeechEvent.Partial("send it to the the store"))
         t.engine.insert()
-        scripts.last().events(dropped)
+        t.speak(dropped)
         // As Claude says it, less the silence that ended the sentence.
-        scripts.last().answeredBytes = 22_400
-        scripts.last().events(SpeechEvent.Final("send it to the store"))
-        scripts.last().events(SpeechEvent.Completed)
+        t.client.answeredBytes = 22_400
+        t.speak(SpeechEvent.Final("send it to the store"))
+        t.speak(SpeechEvent.Completed)
         assertEquals(
             listOf("send it to the store" to false),
+            t.inserted.map { it.text to it.wordsMissing },
+        )
+    }
+
+    @Test
+    fun `lost words aren't put back over those a later stream finished for part of that audio`() {
+        val t = scripted()
+        t.speak(SpeechEvent.Partial("send it to the the store on on Monday"))
+        t.engine.insert()
+        t.speak(dropped)
+        t.client.answeredBytes = 16_000
+        t.speak(SpeechEvent.Final("send it to the store"))
+        t.speak(dropped)
+        t.speak(SpeechEvent.Completed)
+        assertEquals(
+            listOf("send it to the store" to true),
             t.inserted.map { it.text to it.wordsMissing },
         )
     }
@@ -422,25 +426,23 @@ class SpeechStreamsTest {
     fun `a pause whose stream had to be opened again doesn't stay reconnecting`() {
         val t = scripted()
         t.engine.pause()
-        scripts.last().events(dropped)
+        t.speak(dropped)
         assertTrue((t.engine.state as DictationState.Listening).reconnecting)
         // Told to end before it was live, it never says it connected.
-        scripts.last().events(SpeechEvent.Completed)
+        t.speak(SpeechEvent.Completed)
         assertEquals(DictationState.Listening(paused = true), t.engine.state)
     }
 
     @Test
     fun `a service that can't be reached is given up on, however long each try hangs`() {
         val t = scripted()
-        scripts.last().events(dropped)
+        t.speak(dropped)
         repeat(2) {
             assertTrue((t.engine.state as DictationState.Listening).reconnecting)
             t.say(110)
-            scripts
-                .last()
-                .events(
-                    SpeechEvent.Failed(ProviderFailureKind.Timeout, "no connect", retryable = true),
-                )
+            t.speak(
+                SpeechEvent.Failed(ProviderFailureKind.Timeout, "no connect", retryable = true),
+            )
         }
         val state = t.engine.state as DictationState.Listening
         assertEquals(ListeningNotice.OnlyRecording, state.notice)
@@ -449,16 +451,16 @@ class SpeechStreamsTest {
     @Test
     fun `words put back for a stream that heard none stay on the panel where nothing is saved`() {
         val t = scripted(FieldSecrecy(true))
-        scripts.last().events(SpeechEvent.Partial("correct horse"))
+        t.speak(SpeechEvent.Partial("correct horse"))
         t.engine.insert()
-        scripts.last().events(dropped)
+        t.speak(dropped)
         // Its Insert says what it costs while the audio is heard again.
         val listening = t.engine.state as DictationState.Listening
         assertEquals(
             true to ListeningNotice.RestUnsaved,
             listening.run { offersInsert to notice },
         )
-        scripts.last().events(SpeechEvent.Completed)
+        t.speak(SpeechEvent.Completed)
         assertEquals(emptyList<String>(), t.commits)
         val failed = t.engine.state as DictationState.Failed
         assertEquals("correct horse" to true, failed.run { transcript to unsaved })

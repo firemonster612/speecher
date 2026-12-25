@@ -571,12 +571,8 @@ class DictationEngine(
         insertBest(heard)
     }
 
-    private fun couldNotHear(error: Throwable, heard: String) {
-        val reason =
-            (error as? CannotListen)?.reason
-                ?: FailureReason.Speech(sourceProvider, failureKind(error))
-        couldNotHear(reason, error.message.orEmpty(), heard)
-    }
+    private fun couldNotHear(error: Throwable, heard: String) =
+        couldNotHear(speechFailure(sourceProvider, error), error.message.orEmpty(), heard)
 
     /**
      * Both Insert buttons: ChatGPT re-transcribes the whole recording for accuracy when the extra
@@ -590,15 +586,7 @@ class DictationEngine(
         // Nothing heard, as a server that transcribes after the stop can answer, is not cleaned up;
         // where the microphone did hear something, the service owes its words.
         fun finish(text: String) =
-            if (text.isBlank() && heardSpeech && recording != null)
-                noWords().let {
-                    fail(
-                        session,
-                        FailureReason.Speech(sourceProvider, it.kind),
-                        it.message!!,
-                        text,
-                    )
-                }
+            if (text.isBlank() && heardSpeech) couldNotHear(noWords(), text)
             else if (cleanup != null && text.isNotBlank()) refineTranscript(cleanup, text)
             else commitHeard(text)
         val again = recording?.let { secondPass(transcribe, sourceProvider, it.bytes, it::audio) }
@@ -610,9 +598,11 @@ class DictationEngine(
         phase = Phase.Refining(cancellation, cleanup = null, heard)
         publish(DictationState.Refining(heard, transcribingAgain = true))
         executor.execute {
-            val text = again(heard, cancellation)
+            val all = again(heard, cancellation)
             synchronized(this) {
-                if (isRunning(cancellation)) finish(text)
+                if (!isRunning(cancellation)) return@execute
+                if (all != null) wordsMissing = false
+                finish(all ?: heard)
             }
         }
     }

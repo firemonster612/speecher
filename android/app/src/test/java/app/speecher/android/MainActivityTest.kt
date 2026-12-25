@@ -195,6 +195,17 @@ class MainActivityHistoryTest {
     }
 
     @Test
+    fun `Home says when the last transcript is only a part, wherever it has it from`() {
+        val part = "Only part of it was transcribed."
+        put(entry("Ship it").copy(problem = part))
+        onHome { awaitText("$part 2 words, Slack") }
+        SettingsStore(app).save(SpeecherSettings(history = HistorySettings(HistoryKeep.Stats)))
+        latestTranscript = LatestTranscript("Ship it today", "Slack", LocalDateTime.now(), part)
+        onHome { awaitText("$part 3 words, Slack") }
+        latestTranscript = null
+    }
+
+    @Test
     fun `Home shows the latest transcript, whose page deletes it until Undo`() {
         put(entry("Ship it"))
         onHome {

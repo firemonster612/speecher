@@ -60,9 +60,16 @@ class DictationKeeper(
         if (inserted.text.isBlank()) return
         val words = words(inserted, HistoryOutcome.Delivered)
         if (inserted.wordsMissing) {
-            recording?.save("Only part of it was transcribed.")
+            recording?.save(ONLY_PART)
+            // One of an earlier dictation, where a password field had a part in this one.
+            latestTranscript
+                ?.takeIf { it.text == inserted.text }
+                ?.let {
+                    latestTranscript = it.copy(problem = ONLY_PART)
+                }
             // An entry of its own, beside the one that waits.
-            if (words.kept != HistoryKeep.Nothing) store.post { write(words.copy(audio = null)) }
+            val part = words.copy(audio = null, problem = ONLY_PART)
+            if (part.kept != HistoryKeep.Nothing) store.post { write(part) }
         } else {
             if (words.kept < HistoryKeep.TextAndAudio) recording?.erase()
             put(words)
@@ -128,6 +135,8 @@ class DictationKeeper(
         )
     }
 }
+
+private const val ONLY_PART = "Only part of it was transcribed."
 
 /** A dictation into [target] that ends now, before anything is known of its words. */
 private fun dictationRecord(settings: SpeecherSettings, target: TargetApp?): DictationRecord {

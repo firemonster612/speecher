@@ -501,18 +501,17 @@ private val InsertAction.label: String
 
 /**
  * Which part failed: the speech service, the cleanup after it, or the phone itself; or, in the
- * desktop's words, that it waits for its transcription.
+ * desktop's words, what a saved dictation still waits for.
  */
 private val DictationState.Failed.title: String
     get() =
         when (reason) {
-            is FailureReason.Cleanup ->
-                if (editsSelection && savedMillis != null) "Saved, edit not made"
-                else "Cleanup failed"
             FailureReason.Commit -> "Couldn't insert the text"
             FailureReason.SelectionNeedsCleanup -> "Couldn't edit the selection"
             FailureReason.SelectionChanged -> "The selection changed"
-            else if savedMillis != null -> "Saved, not transcribed yet"
+            else if savedMillis != null && transcript.isBlank() -> "Saved, not transcribed yet"
+            else if savedMillis != null && editsSelection -> "Saved, edit not made"
+            is FailureReason.Cleanup -> "Cleanup failed"
             FailureReason.MicrophoneDenied -> "Speecher can't use the microphone"
             FailureReason.MicrophoneUnavailable -> "Microphone unavailable"
             is FailureReason.SpokenLanguage -> "Spoken language not available"

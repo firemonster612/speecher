@@ -2,7 +2,6 @@ package app.speecher.android.history
 
 import android.content.Context
 import app.speecher.android.auth.TokenStore
-import app.speecher.android.dictation.CannotListen
 import app.speecher.android.dictation.DictationServices
 import app.speecher.android.dictation.FailureReason
 import app.speecher.android.dictation.countWords
@@ -11,6 +10,7 @@ import app.speecher.android.dictation.problem
 import app.speecher.android.dictation.recordedAudio
 import app.speecher.android.dictation.refinementContext
 import app.speecher.android.dictation.secondPass
+import app.speecher.android.dictation.speechFailure
 import app.speecher.android.dictation.tooLongFor
 import app.speecher.android.provider.SpeechProvider
 import app.speecher.android.provider.cleanup
@@ -112,9 +112,7 @@ class TranscribeSaved(
             try {
                 transcribe(services, speech, recording)
             } catch (error: Exception) {
-                val reason =
-                    (error as? CannotListen)?.reason
-                        ?: FailureReason.Speech(speech, failureKind(error))
+                val reason = speechFailure(speech, error)
                 services.endRejectedSession(reason)
                 throw TryFailed(reason)
             }

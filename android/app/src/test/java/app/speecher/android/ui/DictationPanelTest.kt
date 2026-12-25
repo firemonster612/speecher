@@ -75,6 +75,19 @@ class DictationPanelTest {
     }
 
     @Test
+    fun `a saved dictation is called not transcribed only when it has no words`() {
+        val gone = FailureReason.MicrophoneUnavailable
+        val saved = DictationState.Failed(gone, "", "", savedMillis = 3_000)
+        var state by mutableStateOf(saved)
+        show { state }
+        compose.onNodeWithText("Saved, not transcribed yet").assertExists()
+        state = saved.copy(transcript = "hello there")
+        compose.onNodeWithText("Microphone unavailable").assertExists()
+        state = saved.copy(transcript = "make it shorter", editsSelection = true)
+        compose.onNodeWithText("Saved, edit not made").assertExists()
+    }
+
+    @Test
     fun `the panel says it hears nothing while it listens`() {
         show(DictationState.Listening(notice = ListeningNotice.NotHearing))
         compose

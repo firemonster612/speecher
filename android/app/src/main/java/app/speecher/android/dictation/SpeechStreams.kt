@@ -262,7 +262,7 @@ internal class SpeechStreams(
             is SpeechEvent.Final -> {
                 finals = join(finals, event.text)
                 partial = ""
-                if (event.text.isNotEmpty()) from.hadWords = true
+                from.hadWords = true
                 val upTo = minOf(from.from + (from.client?.answeredBytes ?: 0), from.sent)
                 if (upTo > answered) keep(upTo)
                 onChange()
@@ -345,7 +345,7 @@ internal class SpeechStreams(
         } else
             failed(
                 failed,
-                (error as? CannotListen)?.reason ?: FailureReason.Speech(provider, kind),
+                speechFailure(provider, error),
                 if (error is CannotListen) error.message.orEmpty()
                 else "Could not connect to the speech provider",
                 retryable,
@@ -410,3 +410,7 @@ private const val HEALTHY_NANOS = 10_000_000_000L
  * language, or Android keeps Speecher from reaching the server. Retrying would not change that.
  */
 class CannotListen(val reason: FailureReason) : Exception("$reason")
+
+/** Why [provider] gave no words, as [error] has it. */
+internal fun speechFailure(provider: SpeechProvider, error: Throwable): FailureReason =
+    (error as? CannotListen)?.reason ?: FailureReason.Speech(provider, failureKind(error))

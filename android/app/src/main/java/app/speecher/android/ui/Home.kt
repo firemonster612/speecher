@@ -277,7 +277,7 @@ private fun LatestCard(
                 if (unfinished) {
                     val detail = entryDetail(latest, words.time(latest.stats.finishedAt), settings)
                     UnfinishedDetail(latest, detail, actions)
-                } else Text("${count(latest.stats.words, "word", "words")}, ${latest.stats.app}")
+                } else Text(latestSummary(latest.problem, latest.stats.words, latest.stats.app))
             },
             trailingContent =
                 latest.text?.takeUnless { unfinished }?.let { { CopyTranscriptButton(it) } },
@@ -299,8 +299,7 @@ private fun LatestTranscriptCard(latest: LatestTranscript) {
     RowGroup("Latest transcript") {
         ListItem(
             supportingContent = {
-                val words = count(countWords(latest.text), "word", "words")
-                Text(listOfNotNull(words, latest.app).joinToString())
+                Text(latestSummary(latest.problem, countWords(latest.text), latest.app))
             },
             trailingContent = { CopyTranscriptButton(latest.text) },
             verticalAlignment = Alignment.CenterVertically,
@@ -310,6 +309,11 @@ private fun LatestTranscriptCard(latest: LatestTranscript) {
         }
     }
 }
+
+/** "12 words, Slack", after the [problem] if there was one. */
+private fun latestSummary(problem: String?, words: Int, app: String?): String =
+    listOfNotNull(problem, listOfNotNull(count(words, "word", "words"), app).joinToString())
+        .joinToString(" ")
 
 /** Words, dictations and pace of the last 30 days. */
 @Composable

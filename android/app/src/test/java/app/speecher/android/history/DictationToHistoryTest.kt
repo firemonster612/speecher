@@ -141,9 +141,8 @@ class DictationToHistoryTest : DictationRig() {
         assertEquals("all of it" to null, tryAgain().run { text to problem })
     }
 
-    @Test
-    fun `a part that was transcribed goes in and leaves the whole recording waiting, and no stats`() {
-        keep(HistoryKeep.Nothing)
+    /** The service sends the start of the words, then fails. */
+    private fun answerPart() {
         val answer =
             "data: {\"type\":\"transcript.text.delta\",\"delta\":\"the start\"}\n\n" +
                 "data: {\"type\":\"error\",\"error\":{}}\n\n"
@@ -153,6 +152,29 @@ class DictationToHistoryTest : DictationRig() {
                 .body(answer)
                 .build(),
         )
+    }
+
+    @Test
+    fun `a part that goes in says it is one, in History and until then on Home`() {
+        for (keeps in listOf(HistoryKeep.Text, HistoryKeep.Stats)) {
+            keep(keeps)
+            answerPart()
+            dictate().engine.insert()
+            waitUntil { runBlocking { store.use { records() } }.isNotEmpty() }
+            val kept =
+                if (keeps == HistoryKeep.Text) entries().first().run { text to problem }
+                else latestTranscript?.run { text to problem }
+            assertEquals("the start" to "Only part of it was transcribed.", kept)
+            // The recording waits beside it, to be tried again.
+            assertEquals(1, entries().count { it.outcome == HistoryOutcome.Unfinished })
+            runBlocking { store.use { clear(HistoryDates(), withStats = true) } }
+        }
+    }
+
+    @Test
+    fun `a part that was transcribed goes in and leaves the whole recording waiting, and no stats`() {
+        keep(HistoryKeep.Nothing)
+        answerPart()
         val session = dictate()
         session.engine.insert()
         waitUntil { entries().isNotEmpty() }
