@@ -16,6 +16,8 @@ import app.speecher.protocol.VocabularyWord
 import app.speecher.protocol.WritingProfile
 import app.speecher.protocol.WritingProfileSettings
 import app.speecher.protocol.resolveRefinementContext
+import java.util.concurrent.CyclicBarrier
+import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,6 +68,27 @@ class SettingsUpgradeTest {
                 keeps(mapOf("insightsEnabled" to false)),
             ),
         )
+    }
+
+    @Test
+    fun `a new install keeps text whoever reads the settings first, or both at once`() {
+        val context = RuntimeEnvironment.getApplication()
+        val stored = context.getSharedPreferences("speecher-settings", Context.MODE_PRIVATE)
+        val kept =
+            List(100) {
+                stored.edit(commit = true) { clear() }
+                val together = CyclicBarrier(2)
+                // As at the first launch: History's thread and the screen's.
+                val history = thread {
+                    together.await()
+                    SettingsStore(context).history()
+                }
+                together.await()
+                SettingsStore(context).load()
+                history.join()
+                SettingsStore(context).history().keeps
+            }
+        assertEquals(setOf(HistoryKeep.Text), kept.toSet())
     }
 
     @Test

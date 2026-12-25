@@ -331,9 +331,13 @@ class SettingsStore(private val context: Context) {
      * built-in rules; see [migrateCleanupLevel] and [RecognitionRule.catalogPicksProfile]. Before
      * version 5 there was only Keep insights, which promised never text or audio, so an install
      * that has any settings keeps stats, or nothing where insights were off, until the person
-     * chooses more.
+     * chooses more. History's thread and the screens' both come here first.
      */
     private fun upgrade() {
+        synchronized(UPGRADE) { upgradeOnce() }
+    }
+
+    private fun upgradeOnce() {
         val version = preferences.getInt("version", 1)
         if (version >= VERSION) return
         val density = context.resources.displayMetrics.density
@@ -353,13 +357,15 @@ class SettingsStore(private val context: Context) {
                 )
             }
             if (version < 3) migrateRules()
-            // First, while a new install still has no settings.
-            if (preferences.all.isNotEmpty() && !preferences.contains("historyKeeps")) {
-                val insights = preferences.getBoolean("insightsEnabled", true)
-                putString(
-                    "historyKeeps",
-                    (if (insights) HistoryKeep.Stats else HistoryKeep.Nothing).name,
-                )
+            // With the first thing written, which is what makes an install look old.
+            if (!preferences.contains("historyKeeps")) {
+                val keeps =
+                    when {
+                        preferences.all.isEmpty() -> HistorySettings().keeps
+                        preferences.getBoolean("insightsEnabled", true) -> HistoryKeep.Stats
+                        else -> HistoryKeep.Nothing
+                    }
+                putString("historyKeeps", keeps.name)
             }
             putInt("version", maxOf(version, 3))
         }
@@ -540,6 +546,9 @@ class SettingsStore(private val context: Context) {
     private companion object {
         const val NO_OFFSET = Int.MIN_VALUE
         const val VERSION = 5
+
+        /** Held while one of the process's stores upgrades the settings they share. */
+        val UPGRADE = Any()
         const val NAME_FIELD = "Name"
         /** What save stores of each Writing Profile, under its key prefix plus the field's name. */
         val profileFields: Map<String, (WritingProfileSettings) -> String?> =
