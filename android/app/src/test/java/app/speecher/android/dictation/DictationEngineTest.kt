@@ -396,29 +396,29 @@ class DictationEngineTest {
     }
 
     @Test
-    fun `a recording too long for its service fails even with words from before a pause`() {
-        val tooLong = SpeechEvent.Failed(ProviderFailureKind.TooLong, "too long")
-        fun failed(transcript: String) =
-            DictationState.Failed(
-                FailureReason.Speech(SpeechProvider.Endpoint, ProviderFailureKind.TooLong),
-                "too long",
-                transcript,
-            )
-        val t = TestDictation()
-        t.engine.start(SpeechProvider.Endpoint)
-        t.engine.pause()
-        t.speak(tooLong)
-        assertEquals(failed(""), t.engine.state)
-
-        t.engine.start(SpeechProvider.Endpoint)
-        t.engine.pause()
-        t.speak(SpeechEvent.Final("the first part"))
-        t.speak(SpeechEvent.Completed)
-        t.engine.resume()
-        t.engine.insert()
-        t.speak(tooLong)
-        assertEquals(failed("the first part"), t.engine.state)
-        assertEquals(emptyList<String>(), t.commits)
+    fun `a failed upload fails the dictation, whatever came before a pause`() {
+        for (kind in ProviderFailureKind.entries - ProviderFailureKind.Cancelled) {
+            // Each path ends with the upload failing and [words] kept, none of them inserted.
+            fun check(words: String, path: TestDictation.() -> Unit) {
+                val t = TestDictation()
+                t.engine.start(SpeechProvider.Endpoint)
+                t.engine.pause()
+                t.path()
+                t.speak(SpeechEvent.Failed(kind, "failed"))
+                val reason = FailureReason.Speech(SpeechProvider.Endpoint, kind)
+                assertEquals(DictationState.Failed(reason, "failed", words), t.engine.state)
+                assertEquals(emptyList<Inserted>(), t.inserted)
+            }
+            check("") {}
+            check("") { engine.insert() }
+            check("") { engine.resume() }
+            check("the first part") {
+                speak(SpeechEvent.Final("the first part"))
+                speak(SpeechEvent.Completed)
+                engine.resume()
+                engine.insert()
+            }
+        }
     }
 
     @Test
