@@ -100,6 +100,11 @@ private:
     // Every AppSettings field once (see SettingsFields.cpp).
     static const std::vector<Field> &fields();
 
+    // The Vocabulary as last read, and the saved bytes it was read from. Every
+    // snapshot holds it, and a long one takes longer to decode than all the rest.
+    mutable QByteArray m_vocabularySaved;
+    mutable QList<VocabularyEntry> m_vocabulary;
+
 protected:
     SettingsFile m_settings;
 };
