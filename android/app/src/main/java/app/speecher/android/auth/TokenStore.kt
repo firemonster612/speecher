@@ -6,6 +6,7 @@ import android.security.keystore.KeyProperties
 import androidx.core.content.edit
 import app.speecher.android.provider.Provider
 import app.speecher.android.provider.oauth
+import app.speecher.protocol.CloudSpeechService
 import app.speecher.protocol.OAuthHttpException
 import app.speecher.protocol.OAuthProvider
 import app.speecher.protocol.OAuthTokens
@@ -22,9 +23,11 @@ import javax.crypto.spec.GCMParameterSpec
 import okhttp3.OkHttpClient
 import org.json.JSONObject
 
-/** A key the person typed for a server or an API, by the slot it is saved under. */
-enum class ApiKey {
-    SpeechEndpoint,
+/** A key the person typed for a server or an API, by the [name] it is saved under. */
+sealed class ApiKey(val name: String) {
+    data object SpeechEndpoint : ApiKey("SpeechEndpoint")
+
+    data class CloudSpeech(val service: CloudSpeechService) : ApiKey(service.id)
 }
 
 /**

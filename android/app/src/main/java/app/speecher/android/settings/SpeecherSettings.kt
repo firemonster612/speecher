@@ -12,6 +12,8 @@ import app.speecher.android.provider.speech
 import app.speecher.android.update.IntervalUnit
 import app.speecher.android.update.UpdateChannel
 import app.speecher.protocol.CleanupStrength
+import app.speecher.protocol.CloudSpeechChoice
+import app.speecher.protocol.CloudSpeechService
 import app.speecher.protocol.ENGLISH_LANGUAGE
 import app.speecher.protocol.LearnedCorrection
 import app.speecher.protocol.RecognitionRule
@@ -63,6 +65,11 @@ data class SpeecherSettings(
      * The server [SpeechProvider.Endpoint] sends recordings to. Its key is kept encrypted apart.
      */
     val speechEndpoint: SpeechEndpoint = SpeechEndpoint(),
+    /**
+     * The address and model chosen for each cloud speech service, by its id; read one with
+     * [cloudSpeech]. Their keys are kept encrypted apart.
+     */
+    val cloudSpeechChoices: Map<String, CloudSpeechChoice> = emptyMap(),
     /**
      * The language code the speech service listens for, or
      * [app.speecher.protocol.AUTOMATIC_LANGUAGE] to have it detect the language.
@@ -147,10 +154,24 @@ data class SpeecherSettings(
      */
     val learnedCorrections: List<LearnedCorrection> = emptyList(),
 ) {
-    /** Whether dictation transcribes with a server of the person's own, which needs no account. */
+    /**
+     * Whether dictation transcribes with a server of the person's own or a cloud service they have
+     * a key for, neither of which needs an account.
+     */
     val transcribesWithServer: Boolean
         get() =
-            transcriptionProvider == SpeechProvider.Endpoint && speechEndpoint.server.isNotEmpty()
+            when (transcriptionProvider) {
+                SpeechProvider.ChatGpt,
+                SpeechProvider.Claude -> false
+                SpeechProvider.Endpoint -> speechEndpoint.server.isNotEmpty()
+                is SpeechProvider.Cloud -> true
+            }
+
+    fun cloudSpeech(service: CloudSpeechService): CloudSpeechChoice =
+        cloudSpeechChoices[service.id] ?: CloudSpeechChoice()
+
+    fun withCloudSpeech(service: CloudSpeechService, choice: CloudSpeechChoice): SpeecherSettings =
+        copy(cloudSpeechChoices = cloudSpeechChoices + (service.id to choice))
 
     /**
      * The layout the panel shows. With refinement off there is nothing to refine, so only Insert.

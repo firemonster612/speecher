@@ -4,6 +4,7 @@ import app.speecher.android.provider.SpeechProvider
 import app.speecher.android.provider.label
 import app.speecher.protocol.AUTOMATIC_LANGUAGE
 import app.speecher.protocol.claudeVoiceLanguages
+import app.speecher.protocol.cloudSpeechServices
 import app.speecher.protocol.codexDictationLanguages
 import app.speecher.protocol.endpointSpeechLanguages
 import java.util.Locale
@@ -15,7 +16,19 @@ val SpeechProvider.spokenLanguages: List<String>
             SpeechProvider.ChatGpt -> codexDictationLanguages
             SpeechProvider.Claude -> claudeVoiceLanguages
             SpeechProvider.Endpoint -> endpointSpeechLanguages
+            is SpeechProvider.Cloud ->
+                if (service.languages.isEmpty()) knownLanguages
+                else if (service.detectsLanguage) listOf(AUTOMATIC_LANGUAGE) + service.languages
+                else service.languages
         }
+
+/** Every language some service names, for a cloud service that takes any. */
+private val knownLanguages: List<String> =
+    (endpointSpeechLanguages +
+            codexDictationLanguages +
+            claudeVoiceLanguages +
+            cloudSpeechServices.flatMap { it.languages })
+        .distinct()
 
 /** The language's English name, such as "German", or "Automatic". */
 fun spokenLanguageName(code: String): String =
@@ -46,5 +59,8 @@ fun spokenLanguageMismatch(
 /** What went wrong and what to do, as Settings and the panel show it. */
 val FailureReason.SpokenLanguage.advice: String
     get() =
-        "${provider.label} can't listen for ${spokenLanguageName(language)}. " +
-            "Choose another spoken language."
+        if (language == AUTOMATIC_LANGUAGE)
+            "${provider.label} can't detect the language. Choose the language you speak."
+        else
+            "${provider.label} can't listen for ${spokenLanguageName(language)}. " +
+                "Choose another spoken language."

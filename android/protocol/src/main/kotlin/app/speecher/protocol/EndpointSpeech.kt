@@ -53,31 +53,76 @@ fun endpointServerBase(url: String): String {
  * The spoken languages a Custom Endpoint is offered, as codes, Automatic first. Its server is
  * unknown; most speak Whisper's languages.
  */
-val endpointSpeechLanguages: List<String> =
-    listOf(AUTOMATIC_LANGUAGE) +
-        ("af am ar as az ba be bg bn bo br bs ca cs cy da de el en es et eu fa fi fo fr gl gu " +
-                "haw ha he hi hr ht hu hy id is it ja jw ka kk km kn ko la lb ln lo lt lv mg mi mk " +
-                "ml mn mr ms mt my ne nl nn no oc pa pl ps pt ro ru sa sd si sk sl sn so sq sr su " +
-                "sv sw ta te tg th tk tl tr tt uk ur uz vi yi yo yue zh")
-            .split(' ')
+val endpointSpeechLanguages: List<String>
+    get() = listOf(AUTOMATIC_LANGUAGE) + whisperLanguages
+
+/** The codes Whisper listens for. */
+internal val whisperLanguages: List<String> =
+    ("af am ar as az ba be bg bn bo br bs ca cs cy da de el en es et eu fa fi fo fr gl gu " +
+            "haw ha he hi hr ht hu hy id is it ja jw ka kk km kn ko la lb ln lo lt lv mg mi mk " +
+            "ml mn mr ms mt my ne nl nn no oc pa pl ps pt ro ru sa sd si sk sl sn so sq sr su " +
+            "sv sw ta te tg th tk tl tr tt uk ur uz vi yi yo yue zh")
+        .split(' ')
+
+/** What one service is sent and how it answers; [SpeechUploadClient] does the rest. */
+class SpeechUpload(
+    /** Names the service in failure details. */
+    val name: String,
+    /** The request carrying the recording, a WAV file. Throws when the service can't take it. */
+    val request: (wav: RequestBody) -> Request,
+    /** What an HTTP status that isn't a success means. */
+    val failureKind: (status: Int) -> ProviderFailureKind,
+    /** The text in an answer that wasn't streamed, or null when it holds none. */
+    val transcript: (body: String) -> String?,
+)
 
 /**
- * Transcription through the speech Custom Endpoint: the whole recording, as a WAV file, POSTed to
- * the server once [stop] is called. The recording waits in a file in [cacheDir], deleted once sent
- * or cancelled, so a long dictation does not sit in memory. A server that streams answers with
- * server-sent events, shown as they arrive. The audio is sent once, so a failure ends the
- * dictation, keeping any text the stream already produced. [prompt] goes in the OpenAI `prompt`
- * field, left out when empty, and [language] in `language`, left out for Automatic.
+ * The upload to the speech Custom Endpoint. [prompt] goes in the OpenAI `prompt` field, left out
+ * when empty, and [language] in `language`, left out for Automatic.
+ */
+fun endpointSpeechUpload(
+    endpoint: SpeechEndpoint,
+    apiKey: String,
+    prompt: String,
+    language: String,
+) =
+    SpeechUpload(
+        "Speech endpoint",
+        { wav ->
+            val form =
+                MultipartBody.Builder()
+                    .setType(MultipartBody.FORM)
+                    .addFormDataPart("file", "dictation.wav", wav)
+            val model = endpoint.model.trim()
+            if (model.isNotEmpty()) form.addFormDataPart("model", model)
+            form.addFormDataPart("response_format", "json")
+            if (language != AUTOMATIC_LANGUAGE) form.addFormDataPart("language", language)
+            if (prompt.isNotEmpty()) form.addFormDataPart("prompt", prompt)
+            // Servers that stream answer with text/event-stream; the rest ignore it.
+            form.addFormDataPart("stream", "true")
+            Request.Builder()
+                .url(endpoint.transcriptionsUrl)
+                .headers(bearer(apiKey).toHeaders())
+                .post(form.build())
+                .build()
+        },
+        ::selfHostedFailureKind,
+        { jsonObject(it)?.text("text").orEmpty() },
+    )
+
+/**
+ * Transcription by [upload]: the whole recording, as a WAV file, POSTed once [stop] is called. The
+ * recording waits in a file in [cacheDir], deleted once sent or cancelled, so a long dictation does
+ * not sit in memory. A server that streams answers with server-sent events, shown as they arrive.
+ * The audio is sent once, so a failure ends the dictation, keeping any text the stream already
+ * produced.
  *
  * A batch server sends nothing while it transcribes, so [inactivityMillis] allows a long recording
  * on a slow machine; [deadlineMillis] caps a server that keeps trickling.
  */
-class EndpointSpeechClient(
+class SpeechUploadClient(
     private val http: OkHttpClient,
-    private val endpoint: SpeechEndpoint,
-    private val apiKey: String,
-    private val prompt: String,
-    private val language: String,
+    private val upload: SpeechUpload,
     cacheDir: File,
     private val events: (SpeechEvent) -> Unit,
     private val inactivityMillis: Long = 60_000,
@@ -158,41 +203,29 @@ class EndpointSpeechClient(
     }
 
     private fun upload(): String {
-        val form =
-            MultipartBody.Builder()
-                .setType(MultipartBody.FORM)
-                .addFormDataPart("file", "dictation.wav", wavBody(recordingFile))
-        val model = endpoint.model.trim()
-        if (model.isNotEmpty()) form.addFormDataPart("model", model)
-        form.addFormDataPart("response_format", "json")
-        if (language != AUTOMATIC_LANGUAGE) form.addFormDataPart("language", language)
-        if (prompt.isNotEmpty()) form.addFormDataPart("prompt", prompt)
-        // Servers that stream answer with text/event-stream; the rest ignore it.
-        form.addFormDataPart("stream", "true")
         val call =
             serverHttp(http)
                 .newBuilder()
                 .readTimeout(inactivityMillis, TimeUnit.MILLISECONDS)
                 .build()
-                .newCall(
-                    Request.Builder()
-                        .url(endpoint.transcriptionsUrl)
-                        .headers(bearer(apiKey).toHeaders())
-                        .post(form.build())
-                        .build(),
-                )
+                .newCall(upload.request(wavBody(recordingFile)))
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(deadlineMillis)
         return cancellation.request(call::cancel, deadline) {
             call.execute().use { response ->
                 if (!response.isSuccessful)
                     throw ProviderFailure(
-                        selfHostedFailureKind(response.code),
-                        "Speech endpoint failed with HTTP ${response.code}",
+                        upload.failureKind(response.code),
+                        "${upload.name} failed with HTTP ${response.code}",
                         response.code,
                     )
                 if (response.header("Content-Type").orEmpty().startsWith("text/event-stream"))
                     readStream(response.body.charStream().buffered())
-                else jsonObject(response.body.string())?.text("text").orEmpty()
+                else
+                    upload.transcript(response.body.string())
+                        ?: throw ProviderFailure(
+                            ProviderFailureKind.InvalidResult,
+                            "${upload.name}'s answer held no transcript",
+                        )
             }
         }
     }
@@ -209,7 +242,7 @@ class EndpointSpeechClient(
             if (type == "error" || name == "error")
                 throw ProviderFailure(
                     streamedErrorKind(event["error"] as? JsonObject ?: JsonObject(emptyMap())),
-                    "Speech endpoint streamed an error",
+                    "${upload.name} streamed an error",
                 )
             val piece =
                 when (type) {
@@ -355,13 +388,7 @@ fun checkModelListing(
 ): EndpointCheck {
     val (status, body) =
         try {
-            serverHttp(http)
-                .newBuilder()
-                .callTimeout(5, TimeUnit.SECONDS)
-                .build()
-                .newCall(Request.Builder().url(url).headers(headers.toHeaders()).build())
-                .execute()
-                .use { it.code to it.body.string() }
+            checkAnswer(http, Request.Builder().url(url).headers(headers.toHeaders()).build())
         } catch (error: Exception) {
             return EndpointCheck(false, "Could not reach $server: ${error.message}")
         }
@@ -372,6 +399,16 @@ fun checkModelListing(
         return EndpointCheck(true, "Connected. The server does not list its models; type one.")
     return EndpointCheck(true, "Connected. Models available: ${models.size}.", models)
 }
+
+/** A connection test's answer to [request], as its status and body, within five seconds. */
+internal fun checkAnswer(http: OkHttpClient, request: Request): Pair<Int, String> =
+    serverHttp(http)
+        .newBuilder()
+        .callTimeout(5, TimeUnit.SECONDS)
+        .build()
+        .newCall(request)
+        .execute()
+        .use { it.code to it.body.string() }
 
 /**
  * Model ids from an OpenAI-style `{"data":[{"id":..}]}` or Ollama-style `{"models":[{"name":..}]}`
@@ -395,7 +432,7 @@ fun bearer(apiKey: String): Map<String, String> =
 private fun serverHttp(http: OkHttpClient): OkHttpClient =
     http.newBuilder().followRedirects(false).build()
 
-private fun jsonObject(text: String): JsonObject? = runCatching {
+internal fun jsonObject(text: String): JsonObject? = runCatching {
     Json.parseToJsonElement(text) as? JsonObject
 }
     .getOrNull()

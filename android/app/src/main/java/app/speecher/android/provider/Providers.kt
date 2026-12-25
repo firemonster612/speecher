@@ -1,6 +1,9 @@
 package app.speecher.android.provider
 
+import app.speecher.protocol.CloudSpeechService
+import app.speecher.protocol.CloudVocabulary
 import app.speecher.protocol.OAuthProvider
+import app.speecher.protocol.cloudSpeechServices
 
 /** The two accounts Speecher can sign in to. Each one can transcribe and refine. */
 enum class Provider {
@@ -20,21 +23,37 @@ val Provider.label: String
         }
 
 /**
- * Who turns speech into the transcript: an account's speech service, or a server the person chose,
- * which has no [account]. The values are saved by name, the names the accounts were saved by
- * before.
+ * Who turns speech into the transcript: an account's speech service, or, with no [account], a
+ * server the person chose or a named cloud service they have a key for. Settings and Insights keep
+ * the [name], so it never changes.
  */
-enum class SpeechProvider(val account: Provider?) {
-    ChatGpt(Provider.ChatGpt),
-    Claude(Provider.Claude),
-    Endpoint(null),
+sealed class SpeechProvider(val name: String, val account: Provider?) {
+    data object ChatGpt : SpeechProvider("ChatGpt", Provider.ChatGpt)
+
+    data object Claude : SpeechProvider("Claude", Provider.Claude)
+
+    data object Endpoint : SpeechProvider("Endpoint", null)
+
+    data class Cloud(val service: CloudSpeechService) : SpeechProvider(service.id, null)
+
+    companion object {
+        val entries: List<SpeechProvider> by lazy {
+            listOf(ChatGpt, Claude, Endpoint) + cloudSpeechServices.map(::Cloud)
+        }
+    }
 }
 
 /** The provider's name in the app and the panel. */
 val SpeechProvider.label: String
-    get() = account?.label ?: "Custom Endpoint"
+    get() =
+        when (this) {
+            SpeechProvider.ChatGpt -> Provider.ChatGpt.label
+            SpeechProvider.Claude -> Provider.Claude.label
+            SpeechProvider.Endpoint -> "Custom Endpoint"
+            is SpeechProvider.Cloud -> service.label
+        }
 
-/** Who cleans up the transcript. As with [SpeechProvider], each one is an account for now. */
+/** Who cleans up the transcript; each one is an account for now. */
 enum class CleanupProvider(val account: Provider) {
     ChatGpt(Provider.ChatGpt),
     Claude(Provider.Claude),
@@ -53,14 +72,24 @@ val SpeechProvider.hasBatchTranscription: Boolean
     get() = this == SpeechProvider.ChatGpt
 
 /**
- * Claude Voice and a Custom Endpoint take key terms as hints; ChatGPT's speech service takes none.
+ * Claude Voice, a Custom Endpoint and most cloud services take key terms as hints; ChatGPT's speech
+ * service takes none.
  */
 val SpeechProvider.takesKeyTerms: Boolean
-    get() = this != SpeechProvider.ChatGpt
+    get() =
+        when (this) {
+            SpeechProvider.ChatGpt -> false
+            SpeechProvider.Claude,
+            SpeechProvider.Endpoint -> true
+            is SpeechProvider.Cloud -> service.vocabulary != CloudVocabulary.None
+        }
 
-/** A Custom Endpoint transcribes the whole recording once it stops, so no words show before. */
+/**
+ * A Custom Endpoint and the cloud services transcribe the whole recording once it stops, so no
+ * words show before.
+ */
 val SpeechProvider.transcribesAfterStop: Boolean
-    get() = this == SpeechProvider.Endpoint
+    get() = account == null
 
 /**
  * The order providers are listed in everywhere in the UI: alphabetical, chosen deliberately so it

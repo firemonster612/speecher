@@ -3,6 +3,7 @@ package app.speecher.android.ui
 import app.speecher.android.provider.SpeechProvider
 import app.speecher.android.settings.SpeecherSettings
 import app.speecher.protocol.VocabularyWord
+import app.speecher.protocol.cloudSpeechService
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -49,6 +50,11 @@ class VocabularySummaryTest {
         assertEquals(
             "4 of 100 key terms",
             vocabularyLimit(settings(SpeechProvider.Endpoint, words)),
+        )
+        // ElevenLabs takes terms of up to 50 characters.
+        assertEquals(
+            setOf("Speecher", "Kotlin", "KWin"),
+            keyTerms(settings(SpeechProvider.Cloud(cloudSpeechService("elevenlabs")!!), words)),
         )
     }
 }

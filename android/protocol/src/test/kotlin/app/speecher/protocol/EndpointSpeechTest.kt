@@ -27,7 +27,12 @@ class EndpointSpeechTest {
     ): List<SpeechEvent> {
         val events = LinkedBlockingQueue<SpeechEvent>()
         val client =
-            EndpointSpeechClient(http, endpoint, apiKey, prompt, language, cache, events::put)
+            SpeechUploadClient(
+                http,
+                endpointSpeechUpload(endpoint, apiKey, prompt, language),
+                cache,
+                events::put,
+            )
         client.sendAudio(pcm)
         client.stop()
         return buildList {
@@ -213,7 +218,8 @@ class EndpointSpeechTest {
         }
         assertFalse(leftover.exists())
         awaitNoRecordings()
-        EndpointSpeechClient(http, SpeechEndpoint("http://unused"), "", "", "", cache, {}).run {
+        val unused = endpointSpeechUpload(SpeechEndpoint("http://unused"), "", "", "")
+        SpeechUploadClient(http, unused, cache, {}).run {
             sendAudio(pcm)
             assertEquals(1, recordings().size)
             cancel()

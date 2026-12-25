@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.speecher.android.R
 import app.speecher.android.provider.SpeechProvider
+import app.speecher.android.provider.label
 import app.speecher.android.provider.takesKeyTerms
 import app.speecher.android.settings.SettingsStore
 import app.speecher.android.settings.SpeecherSettings
@@ -62,6 +63,7 @@ import app.speecher.protocol.VocabularyWord
 import app.speecher.protocol.WritingProfile
 import app.speecher.protocol.WritingProfileSettings
 import app.speecher.protocol.claudeVoiceKeyterms
+import app.speecher.protocol.cloudVocabularyTerms
 import app.speecher.protocol.importReplacements
 import app.speecher.protocol.normalizedVocabulary
 import app.speecher.protocol.parseVocabularyCsv
@@ -460,9 +462,11 @@ private fun WordEditor(
                 when {
                     dropped && keyTerm ->
                         "The speech service does not take this one, so it is not sent."
-                    provider == SpeechProvider.ChatGpt -> "This speech service takes no key terms."
+                    !provider.takesKeyTerms -> "This speech service takes no key terms."
                     provider == SpeechProvider.Claude ->
                         "Sent to Claude Voice as a hint, so it hears the term."
+                    provider is SpeechProvider.Cloud ->
+                        "Sent to ${provider.label} as a hint, so it hears the term."
                     else -> "Sent to the Custom Endpoint in its prompt, so it hears the term."
                 }
             SwitchRow("Key term", keyTerm, "$hint Cleanup uses every term either way.") {
@@ -518,13 +522,18 @@ private fun WordEditor(
 
 /**
  * The words the speech service receives as key terms: those that fit both speech limits, then, for
- * Claude Voice, its header. A Custom Endpoint takes them all as its prompt; ChatGPT takes none.
+ * Claude Voice, its header, and for a cloud service, its own limits. A Custom Endpoint takes them
+ * all as its prompt; ChatGPT takes none.
  */
 internal fun keyTerms(settings: SpeecherSettings): Set<String> {
     val provider = settings.transcriptionProvider
     if (!provider.takesKeyTerms) return emptySet()
     val terms = speechTerms(settings.vocabulary)
-    return (if (provider == SpeechProvider.Claude) claudeVoiceKeyterms(terms) else terms).toSet()
+    return when (provider) {
+        SpeechProvider.Claude -> claudeVoiceKeyterms(terms)
+        is SpeechProvider.Cloud -> cloudVocabularyTerms(provider.service, terms)
+        else -> terms
+    }.toSet()
 }
 
 /**

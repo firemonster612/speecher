@@ -28,13 +28,15 @@ import app.speecher.protocol.Cancellation
 import app.speecher.protocol.ClaudeVoiceClient
 import app.speecher.protocol.CleanupStrength
 import app.speecher.protocol.CodexDictationClient
-import app.speecher.protocol.EndpointSpeechClient
 import app.speecher.protocol.OAuthTokens
 import app.speecher.protocol.ProviderFailure
 import app.speecher.protocol.ProviderFailureKind
 import app.speecher.protocol.RefinementContext
 import app.speecher.protocol.Replacement
 import app.speecher.protocol.SpeechEvent
+import app.speecher.protocol.SpeechUploadClient
+import app.speecher.protocol.cloudSpeechUpload
+import app.speecher.protocol.endpointSpeechUpload
 import app.speecher.protocol.modelSupportsUltrafast
 import app.speecher.protocol.refineTranscript
 import app.speecher.protocol.refinementVocabulary
@@ -265,16 +267,31 @@ fun createDictationEngine(
                             ProviderFailureKind.Unavailable,
                             "API key over plain http",
                         )
-                    EndpointSpeechClient(
+                    SpeechUploadClient(
                         keyedEndpointHttp(http, settings.speechEndpoint.server, key),
-                        settings.speechEndpoint,
-                        key,
-                        terms.joinToString(", "),
-                        settings.spokenLanguage,
+                        endpointSpeechUpload(
+                            settings.speechEndpoint,
+                            key,
+                            terms.joinToString(", "),
+                            settings.spokenLanguage,
+                        ),
                         context.cacheDir,
                         events,
                     )
                 }
+                is SpeechProvider.Cloud ->
+                    SpeechUploadClient(
+                        http,
+                        cloudSpeechUpload(
+                            selected.service,
+                            settings.cloudSpeech(selected.service),
+                            store.apiKey(ApiKey.CloudSpeech(selected.service)),
+                            terms,
+                            settings.spokenLanguage,
+                        ),
+                        context.cacheDir,
+                        events,
+                    )
             }
         },
         { selected, raw, cancellation, onRefined ->

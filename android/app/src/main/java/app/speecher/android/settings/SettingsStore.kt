@@ -11,6 +11,7 @@ import app.speecher.android.auth.TokenStore
 import app.speecher.android.provider.OpenAiSpeed
 import app.speecher.android.provider.Provider
 import app.speecher.android.provider.RefinementChoice
+import app.speecher.android.provider.SpeechProvider
 import app.speecher.android.provider.cleanup
 import app.speecher.android.provider.defaultProvider
 import app.speecher.android.provider.defaultRefinement
@@ -62,7 +63,9 @@ class SettingsStore(private val context: Context) {
                 .coerceIn(checkIntervalMinutes)
         return SpeecherSettings(
                 transcriptionProvider =
-                    enumOf(preferences.getString("transcription", null), default.speech),
+                    preferences.getString("transcription", null).let { name ->
+                        SpeechProvider.entries.firstOrNull { it.name == name }
+                    } ?: default.speech,
                 refinementEnabled = preferences.getBoolean("refinement", true),
                 refinementProvider =
                     enumOf(preferences.getString("refinementProvider", null), default.cleanup),
@@ -73,6 +76,8 @@ class SettingsStore(private val context: Context) {
                         preferences.getString("speechEndpointPath", DEFAULT_SPEECH_ENDPOINT_PATH)!!,
                         preferences.getString("speechEndpointModel", "")!!,
                     ),
+                cloudSpeechChoices =
+                    json.decodeFromString(preferences.getString("cloudSpeech", "{}")!!),
                 spokenLanguage = preferences.getString("spokenLanguage", ENGLISH_LANGUAGE)!!,
                 chatGptRefinement = loadRefinement(Provider.ChatGpt),
                 claudeRefinement = loadRefinement(Provider.Claude),
@@ -164,6 +169,7 @@ class SettingsStore(private val context: Context) {
             putString("speechEndpointUrl", settings.speechEndpoint.baseUrl)
             putString("speechEndpointPath", settings.speechEndpoint.path)
             putString("speechEndpointModel", settings.speechEndpoint.model)
+            putString("cloudSpeech", json.encodeToString(settings.cloudSpeechChoices))
             putString("spokenLanguage", settings.spokenLanguage)
             Provider.entries.forEach { provider ->
                 val choice = settings.refinement(provider)
