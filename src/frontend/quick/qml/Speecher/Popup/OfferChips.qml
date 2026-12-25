@@ -143,6 +143,9 @@ Column {
     component OfferChip: Reveal {
         id: offer
         property string text
+        // What it says, held while it closes.
+        property string said
+        Binding on said { when: offer.open; value: offer.text; delayed: true; restoreMode: Binding.RestoreNone }
         property color dot: "transparent"
         property bool closable: true
         default property alias actions: actionRow.data
@@ -164,7 +167,7 @@ Column {
                     Txt {
                         // The words give way so the buttons always fit the widest capsule.
                         width: Math.min(implicitWidth, offer.width - actionRow.width - close.width - 80)
-                        text: offer.text
+                        text: offer.said
                         variant: "small"
                         elide: Text.ElideRight
                         anchors.verticalCenter: parent.verticalCenter
