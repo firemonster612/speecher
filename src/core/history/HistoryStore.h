@@ -12,6 +12,7 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 
 #include <optional>
 
@@ -32,8 +33,9 @@ public:
     // keeps and finds nothing.
     bool isOpen() const;
     // Whether search goes through the trigram index. Without it (an SQLite
-    // older than 3.34) every search scans the entries with instr, matching
-    // ASCII letters of either case only.
+    // older than 3.34), and while the index starts over after many entries
+    // were deleted at once, every search scans the entries with instr. That
+    // finds the same but for a few rare capitals, as of the German sharp s.
     bool searchesByTrigram() const;
     // Where an entry's audio file is; empty when it has none.
     QString audioFile(const HistoryEntry &entry) const;
@@ -172,6 +174,11 @@ private:
     // index's segments and the write-ahead log, which keep copies of it
     // until merged and checkpointed.
     void eraseDeletedText();
+    // Before the entries condition finds lose their words: starts the index
+    // over where they are many, or long.
+    void startIndexOverForMany(const QString &condition, const QVariantList &values);
+    // One step of the index starting over.
+    void indexStep();
     // True once file is gone, or never was.
     static bool deleteFile(const QString &file);
     void forgetRecords();
@@ -187,6 +194,8 @@ private:
     QString m_audioFolder;
     // Only once the file is open with its schema.
     std::optional<HistorySearchIndex> m_index;
+    // Runs indexStep between the app's other events.
+    QTimer m_indexing;
     mutable std::optional<QList<DictationRecord>> m_records;
 };
 

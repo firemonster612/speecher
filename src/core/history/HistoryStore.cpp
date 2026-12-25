@@ -99,6 +99,11 @@ const char *const schemaUpgrades[] = {
 // retention of its own, and Clear takes it whole.
 const QString clearedKinds =
     QStringLiteral("entries.kind IN ('dictation', 'edit', 'file') AND entries.outcome <> 'unfinished'");
+// Up to this many entries' words, of this many characters together, go from
+// the search index one entry at a time: about a third of a second at most for
+// ordinary text.
+constexpr int fewEntries = 20;
+constexpr qint64 fewCharacters = 200000;
 const QString columns = QStringLiteral(
     "entries.id, entries.kind, entries.started_at, entries.finished_at, entries.utc_offset_s, entries.audio_ms,"
     " entries.words, entries.app_name, entries.app_id, entries.profile, entries.profile_name, entries.speech,"
@@ -231,8 +236,12 @@ HistoryStore::HistoryStore(const QString &databasePath, const QString &audioFold
     // Deleted text is overwritten in the file, not left in free pages.
     historysql::run(m_connection, QStringLiteral("PRAGMA secure_delete = ON"));
     historysql::run(m_connection, QStringLiteral("PRAGMA foreign_keys = ON"));
+    connect(&m_indexing, &QTimer::timeout, this, &HistoryStore::indexStep);
     if (createSchema()) {
         m_index.emplace(m_connection);
+        if (!m_index->complete()) {
+            m_indexing.start();
+        }
     }
     purgeDeleted();
     qInfo().noquote() << "history store opened path=" + databasePath
@@ -579,6 +588,7 @@ bool HistoryStore::clear(const QDateTime &from, const QDateTime &to, bool withSt
     where.add(clearedKinds);
     where.addRange(from, to);
     const QList<qint64> stayed = deleteAudioWhere(where.sql(), where.values);
+    startIndexOverForMany(where.sql() + except(stayed), where.values);
     QSqlQuery change(QSqlDatabase::database(m_connection));
     change.prepare(withStats ? QStringLiteral("DELETE FROM entries WHERE %1%2").arg(where.sql(), except(stayed))
                              : QStringLiteral("UPDATE entries SET text = NULL, raw_text = NULL, app_id = NULL,"
@@ -591,13 +601,15 @@ bool HistoryStore::clear(const QDateTime &from, const QDateTime &to, bool withSt
         qWarning().noquote() << "history could not be cleared:" << change.lastError().text();
         return false;
     }
+    // The words are gone when this returns; only indexing the rest again waits.
+    const bool emptied = m_index->complete() || m_index->empty();
     if (!from.isValid() && !to.isValid()) {
         historysql::run(m_connection, QStringLiteral("VACUUM"));
     }
     eraseDeletedText();
     forgetRecords();
     emit changed();
-    return stayed.isEmpty() && clearedUnfinished;
+    return emptied && stayed.isEmpty() && clearedUnfinished;
 }
 
 void HistoryStore::prune(const QDateTime &now, const HistorySettings &settings)
@@ -626,6 +638,7 @@ void HistoryStore::prune(const QDateTime &now, const HistorySettings &settings)
                              " OR app_id IS NOT NULL OR audio_path IS NOT NULL)");
         const QVariantList cutoff{nowMs - settings.textDays * msPerDay};
         const QList<qint64> stayed = deleteAudioWhere(expired, cutoff);
+        startIndexOverForMany(expired + except(stayed), cutoff);
         run(QStringLiteral("UPDATE entries SET text = NULL, raw_text = NULL, app_id = NULL, audio_path = NULL,"
                            " kept = 'stats' WHERE ")
                 + expired + except(stayed),
@@ -645,6 +658,39 @@ void HistoryStore::prune(const QDateTime &now, const HistorySettings &settings)
     }
     if (changedRows > 0) {
         eraseDeletedText();
+        emit changed();
+    }
+    // Also what a step that failed left.
+    if (!m_index->complete()) {
+        m_indexing.start();
+    }
+}
+
+void HistoryStore::startIndexOverForMany(const QString &condition, const QVariantList &values)
+{
+    QSqlQuery going(QSqlDatabase::database(m_connection));
+    going.prepare(QStringLiteral("SELECT count(*), sum(size) FROM (SELECT ifnull(length(text), 0) + ifnull(length(raw_text), 0)"
+                                 " AS size FROM entries WHERE %1 LIMIT %2)")
+                      .arg(condition, QString::number(fewEntries + 1)));
+    for (const QVariant &value : values) {
+        going.addBindValue(value);
+    }
+    const bool many = going.exec() && going.next()
+        && (going.value(0).toInt() > fewEntries || going.value(1).toLongLong() > fewCharacters);
+    going.finish();
+    if (many && m_index->startOver()) {
+        m_indexing.start();
+    }
+}
+
+void HistoryStore::indexStep()
+{
+    const bool worked = m_index->step();
+    if (!worked || m_index->complete()) {
+        m_indexing.stop();
+    }
+    // A search may find what the scan standing in for the index missed.
+    if (m_index->complete()) {
         emit changed();
     }
 }
@@ -702,7 +748,7 @@ QList<qint64> HistoryStore::deleteAudioWhere(const QString &condition, const QVa
 void HistoryStore::eraseDeletedText()
 {
     m_index->eraseDeletedText();
-    historysql::run(m_connection, QStringLiteral("PRAGMA wal_checkpoint(TRUNCATE)"));
+    historysql::run(m_connection, historysql::checkpoint);
 }
 
 QStringList HistoryStore::deleteRecordingFiles(const HistoryEntry &entry) const

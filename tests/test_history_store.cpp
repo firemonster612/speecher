@@ -18,10 +18,12 @@
 #include <QFileInfo>
 #include <QSignalSpy>
 #include <QSqlDatabase>
+#include <QSqlError>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <functional>
 #include <memory>
 
 #include <algorithm>
@@ -66,6 +68,181 @@ HistoryQuery searchFor(const QString &text)
     HistoryQuery query;
     query.text = text;
     return query;
+}
+
+// Dictations of forty words: many too old to keep a month, each with a word
+// only they have, and a few recent ones.
+constexpr int kOldEntries = 2500;
+constexpr int kRecentEntries = 300;
+// More than one step takes on a slow test machine, by far, and less than
+// erasing those, one at a time, takes on a fast one.
+constexpr qint64 kOneStepMs = 3000;
+const HistorySettings kKeepsAMonth{HistoryKeep::Text, 30, -1};
+
+QList<HistoryEntry> manyEntries(int oldEntries = kOldEntries)
+{
+    QList<HistoryEntry> entries;
+    for (int i = 0; i < oldEntries + kRecentEntries; ++i) {
+        const bool old = i < oldEntries;
+        QStringList words{old ? QStringLiteral("zqx") : QStringLiteral("keepsake")};
+        for (int word = 0; word < 40; ++word) {
+            words.append(QString::number((i * 7919 + word * 104729) % 61440 + 4096, 16));
+        }
+        entries.append(dictation(words.join(QLatin1Char(' ')), old ? QStringLiteral("Kate") : QStringLiteral("Slack"),
+                                 (old ? 40 * 24 * 60 : 60) + (oldEntries + kRecentEntries - i)));
+    }
+    return entries;
+}
+
+// What is in the database's file and its write-ahead log.
+QByteArray bytesOf(const QString &path)
+{
+    QByteArray bytes;
+    for (const QString &file : {path, path + QStringLiteral("-wal")}) {
+        QFile stored(file);
+        if (stored.open(QIODevice::ReadOnly)) {
+            bytes += stored.readAll();
+        }
+    }
+    return bytes;
+}
+
+// The search index's pages, read as FTS5 lays them out, for what no search
+// would find: each trigram they still file under an entry that doesn't have
+// it, "trigram of id", deleted or not.
+QStringList leftInIndex(const QString &path)
+{
+    const QString connection = QStringLiteral("left-in-index");
+    QStringList left;
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+        db.setDatabaseName(path);
+        [[maybe_unused]] const bool opened = db.open();
+        QHash<qint64, QByteArray> said;
+        QSqlQuery query(db);
+        query.exec(QStringLiteral("SELECT id, lower(concat_ws(char(10), text, raw_text, app_name, title)) FROM entries"));
+        while (query.next()) {
+            said.insert(query.value(0).toLongLong(), query.value(1).toByteArray());
+        }
+        QByteArray page;
+        qsizetype at = 0;
+        const auto varint = [&page, &at] {
+            quint64 value = 0;
+            for (int i = 0; i < 9 && at < page.size(); ++i) {
+                const uchar byte = uchar(page.at(at++));
+                value = i == 8 ? (value << 8) | byte : (value << 7) | (byte & 0x7f);
+                if (i < 8 && byte < 0x80) {
+                    break;
+                }
+            }
+            return qint64(value);
+        };
+        const auto number = [&page](qsizetype from) { return (uchar(page.at(from)) << 8) | uchar(page.at(from + 1)); };
+        QByteArray term;
+        qint64 id = 0;
+        qint64 positions = 0;
+        // Ids 1 and 10 are its totals and structure; bits 31 to 36 mark pages
+        // that only point at others.
+        query.exec(QStringLiteral("SELECT block FROM entries_fts_data WHERE id > 10 AND (id >> 31) & 63 = 0 ORDER BY id"));
+        while (query.next()) {
+            page = query.value(0).toByteArray();
+            const qsizetype firstId = number(0);
+            const qsizetype end = number(2);
+            QList<qsizetype> terms;
+            for (at = end; at < page.size();) {
+                terms.append(varint() + (terms.isEmpty() ? 0 : terms.last()));
+            }
+            bool anew = false;
+            qsizetype nextTerm = 0;
+            for (at = 4; at < end;) {
+                if (nextTerm < terms.size() && at == terms.at(nextTerm)) {
+                    const qint64 shared = nextTerm++ == 0 ? 0 : varint();
+                    const qint64 size = varint();
+                    term = term.left(shared) + page.mid(at, size);
+                    at += size;
+                    anew = true;
+                    positions = 0;
+                } else if (positions > 0) {
+                    const qint64 here = std::min<qint64>(positions, end - at);
+                    at += here;
+                    positions -= here;
+                } else {
+                    const bool whole = anew || at == firstId;
+                    id = varint() + (whole ? 0 : id);
+                    anew = false;
+                    positions = varint() / 2;
+                    // A term's first byte says which index it is of.
+                    if (!said.value(id).contains(term.mid(1))) {
+                        left.append(QStringLiteral("%1 of %2").arg(QString::fromUtf8(term.mid(1))).arg(id));
+                    }
+                }
+            }
+        }
+        query.finish();
+        db.close();
+    }
+    QSqlDatabase::removeDatabase(connection);
+    return left;
+}
+
+// What statement answers, over a connection of its own.
+QVariant onTheSide(const QString &path, const QString &statement)
+{
+    QVariant answer;
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("on-the-side"));
+        db.setDatabaseName(path);
+        QSqlQuery query(db);
+        if (!db.open() || !query.exec(statement)) {
+            qWarning() << "refused on the side:" << statement << query.lastError().text();
+        } else if (!query.isSelect()) {
+            answer = true;
+        } else if (query.next()) {
+            answer = query.value(0);
+        }
+        query.finish();
+        db.close();
+    }
+    QSqlDatabase::removeDatabase(QStringLiteral("on-the-side"));
+    return answer;
+}
+
+bool indexStartsOver(const QString &path)
+{
+    return onTheSide(path, QStringLiteral("SELECT count(*) FROM sqlite_master WHERE name = 'search_state'")).toInt() != 0;
+}
+
+// Processes events until the index is done starting over, which fails the test
+// after a minute. Returns how long the longest step took. What processEvents
+// returns doesn't say whether more is to come: Qt's Unix and macOS dispatchers
+// leave out timers of no interval, though they run them.
+qint64 letItFinish(const QString &path, const std::function<void()> &betweenSteps = {})
+{
+    QElapsedTimer waited;
+    waited.start();
+    QElapsedTimer step;
+    qint64 longest = 0;
+    while (indexStartsOver(path)) {
+        if (waited.elapsed() > 60000) {
+            QTest::qFail("the index was not done starting over", __FILE__, __LINE__);
+            break;
+        }
+        if (betweenSteps) {
+            betweenSteps();
+        }
+        step.start();
+        QCoreApplication::processEvents();
+        longest = std::max(longest, step.elapsed());
+    }
+    return longest;
+}
+
+// Whether the index is done starting over, and has every word of every entry,
+// as FTS5 finds comparing the two.
+bool indexIsWhole(const QString &path)
+{
+    return !indexStartsOver(path)
+        && onTheSide(path, QStringLiteral("INSERT INTO entries_fts(entries_fts, rank) VALUES ('integrity-check', 1)")).toBool();
 }
 
 } // namespace
@@ -442,18 +619,294 @@ private slots:
         QVERIFY(store->clear(kNow.addDays(-4), kNow.addDays(-2), true));
         store->prune(kNow, HistorySettings{HistoryKeep::Text, 30, -1});
 
-        QByteArray bytes;
-        for (const QString &file : {path, path + QStringLiteral("-wal")}) {
-            QFile stored(file);
-            if (stored.open(QIODevice::ReadOnly)) {
-                bytes += stored.readAll();
-            }
-        }
+        const QByteArray bytes = bytesOf(path);
         // What stays is there to find, so the words gone are gone.
         QVERIFY(bytes.contains("keepsake"));
         for (const char *word : {"zqx", "jvq", "kxw", "wqj"}) {
             QVERIFY2(!bytes.contains(word), word);
         }
+    }
+
+    // Shortening how long text is kept can expire years of entries at once. No
+    // step of that takes long, and nothing shows them from the start.
+    void expiringManyEntriesLeavesTheAppResponsive()
+    {
+        const QString path = databasePath(QStringLiteral("many-expire.sqlite3"));
+        HistoryStore store(path, QString());
+        QVERIFY(store.addAll(manyEntries()));
+        const qint64 oldest = store.search({.limit = kOldEntries + kRecentEntries}).last().entry.id;
+        QCOMPARE(store.count(searchFor(QStringLiteral("zqx"))), kOldEntries);
+        QSignalSpy changed(&store, &HistoryStore::changed);
+
+        QElapsedTimer step;
+        step.start();
+        store.prune(kNow, kKeepsAMonth);
+        qint64 longest = step.elapsed();
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(store.count({}), kRecentEntries);
+        QVERIFY(store.search(searchFor(QStringLiteral("zqx"))).isEmpty());
+        QCOMPARE(store.appNames(), QStringList{QStringLiteral("Slack")});
+        QVERIFY(!store.entry(oldest)->text && !store.entry(oldest)->rawText);
+        QCOMPARE(store.entry(oldest)->kept, HistoryKeep::Stats);
+        QVERIFY(store.entry(oldest)->stats.applicationId.isEmpty());
+        QVERIFY(!store.setText(oldest, QStringLiteral("back again")));
+
+        // While the index starts over, search finds what stays without it.
+        QCOMPARE(store.count(searchFor(QStringLiteral("keepsake"))), kRecentEntries);
+        longest = std::max(longest, letItFinish(path));
+        // It takes a few hundredths of a second; one entry at a time, all of
+        // them take several seconds.
+        QVERIFY2(longest < kOneStepMs, qPrintable(QStringLiteral("one step took %1 ms").arg(longest)));
+        // Then what shows is asked for again, as the index may find more.
+        QCOMPARE(changed.count(), 2);
+        QVERIFY(!bytesOf(path).contains("zqx"));
+        QCOMPARE(leftInIndex(path), QStringList());
+        QVERIFY(indexIsWhole(path));
+        QCOMPARE(store.count(searchFor(QStringLiteral("keepsake"))), kRecentEntries);
+        QCOMPARE(store.records().size(), kOldEntries + kRecentEntries);
+    }
+
+    // Stopped at any step of that, the next start goes on: search finds what
+    // stays from the first moment, and the words are gone from the file.
+    void expiringManyEntriesGoesOnAfterACrash()
+    {
+        const QString path = databasePath(QStringLiteral("many-crash.sqlite3"));
+        HistoryStore store(path, QString());
+        QVERIFY(store.addAll(manyEntries(400)));
+        store.prune(kNow, kKeepsAMonth);
+        QStringList crashed;
+        letItFinish(path, [&] {
+            crashed.append(databasePath(QStringLiteral("many-crash-%1.sqlite3").arg(crashed.size())));
+            for (const char *file : {"", "-wal"}) {
+                QFile::copy(path + QLatin1String(file), crashed.last() + QLatin1String(file));
+            }
+        });
+        QVERIFY(crashed.size() > 5);
+        QVERIFY(!leftInIndex(crashed.first()).isEmpty());
+        for (const QString &copy : std::as_const(crashed)) {
+            HistoryStore next(copy, QString());
+            QCOMPARE(next.count({}), kRecentEntries);
+            QCOMPARE(next.records().size(), 400 + kRecentEntries);
+            QCOMPARE(next.count(searchFor(QStringLiteral("keepsake"))), kRecentEntries);
+            // Used before it is done, as by a dictation right after the start.
+            const qint64 added = next.add(dictation(QStringLiteral("jvq said meanwhile")));
+            QCoreApplication::processEvents();
+            QVERIFY(next.remove(next.search(searchFor(QStringLiteral("keepsake"))).last().entry.id));
+            letItFinish(copy);
+            QCOMPARE(leftInIndex(copy), QStringList());
+            QVERIFY(indexIsWhole(copy));
+            QVERIFY(!bytesOf(copy).contains("zqx"));
+            QCOMPARE(next.count(searchFor(QStringLiteral("keepsake"))), kRecentEntries - 1);
+            QCOMPARE(next.search(searchFor(QStringLiteral("jvq"))).first().entry.id, added);
+        }
+    }
+
+    // A clear of as many is over before it returns, words and all, and is not
+    // much slower than a clear of a few.
+    void clearingManyEntriesTakesNoLonger()
+    {
+        const QString path = databasePath(QStringLiteral("many-clear.sqlite3"));
+        HistoryStore store(path, QString());
+        QVERIFY(store.addAll(manyEntries()));
+        QElapsedTimer clearing;
+        clearing.start();
+        QVERIFY(store.clear({}, kNow.addDays(-30), false));
+        QVERIFY2(clearing.elapsed() < kOneStepMs, qPrintable(QStringLiteral("it took %1 ms").arg(clearing.elapsed())));
+        QVERIFY(!bytesOf(path).contains("zqx"));
+        QCOMPARE(leftInIndex(path), QStringList());
+        QCOMPARE(store.count({}), kRecentEntries);
+        QCOMPARE(store.count(searchFor(QStringLiteral("keepsake"))), kRecentEntries);
+        letItFinish(path);
+        QVERIFY(indexIsWhole(path));
+        QCOMPARE(store.count(searchFor(QStringLiteral("keepsake"))), kRecentEntries);
+    }
+
+    // A few entries can hold as many words as thousands do, as transcripts of
+    // files do.
+    void expiringAFewLongEntriesLeavesTheAppResponsive()
+    {
+        const QString path = databasePath(QStringLiteral("long-expire.sqlite3"));
+        HistoryStore store(path, QString());
+        QList<HistoryEntry> entries = manyEntries(20);
+        for (int i = 0; i < 20; ++i) {
+            QStringList words;
+            for (qint64 word = 0; word < 12000; ++word) {
+                words.append(QString::number((i * 7919 + word * 104729) % 1999993 + 4096, 36));
+            }
+            entries[i].text = words.join(QLatin1Char(' '));
+            entries[i].rawText = entries[i].text;
+        }
+        QVERIFY(store.addAll(entries));
+        QElapsedTimer step;
+        step.start();
+        store.prune(kNow, kKeepsAMonth);
+        qint64 longest = step.elapsed();
+        longest = std::max(longest, letItFinish(path));
+        QVERIFY2(longest < kOneStepMs, qPrintable(QStringLiteral("one step took %1 ms").arg(longest)));
+        QCOMPARE(leftInIndex(path), QStringList());
+        QVERIFY(indexIsWhole(path));
+    }
+
+    // While the index starts over, a search finds what it finds after.
+    void searchFindsTheSameWhileTheIndexStartsOver()
+    {
+        const QString path = databasePath(QStringLiteral("same.sqlite3"));
+        HistoryStore store(path, QString());
+        QList<HistoryEntry> entries = manyEntries(25).mid(0, 25);
+        // One more of these than a search for so short a word looks at.
+        for (int i = 0; i < 2001; ++i) {
+            entries.append(dictation(i < 5 ? QStringLiteral("\u00dcber den Flu\u00df") : QStringLiteral("ok"), QStringLiteral("Slack"), 60));
+        }
+        QVERIFY(store.addAll(entries));
+        store.prune(kNow, kKeepsAMonth);
+        for (const bool over : {false, true}) {
+            QCOMPARE(indexIsWhole(path), over);
+            QCOMPARE(store.count(searchFor(QStringLiteral("\u00fcber"))), 5);
+            QCOMPARE(store.count(searchFor(QStringLiteral("\u00dcBER flu\u00df"))), 5);
+            QCOMPARE(store.count(searchFor(QStringLiteral("\u00fcb"))), 4);
+            QCOMPARE(store.count(searchFor(QStringLiteral("ok"))), 1996);
+            letItFinish(path);
+        }
+    }
+
+    // Started again after a crash with the file busy, as another program's
+    // write holds it, a half emptied index is still not taken for a whole one.
+    void aStartWhileTheFileIsBusyGoesOnAfterACrash()
+    {
+        const QString path = databasePath(QStringLiteral("busy.sqlite3"));
+        const QString copy = databasePath(QStringLiteral("busy-crash.sqlite3"));
+        HistoryStore store(path, QString());
+        QVERIFY(store.addAll(manyEntries(400)));
+        store.prune(kNow, kKeepsAMonth);
+        QCoreApplication::processEvents();
+        for (const char *file : {"", "-wal"}) {
+            QFile::copy(path + QLatin1String(file), copy + QLatin1String(file));
+        }
+        letItFinish(path);
+        std::unique_ptr<HistoryStore> next;
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("holds"));
+            db.setDatabaseName(copy);
+            QVERIFY(db.open());
+            QVERIFY(QSqlQuery(db).exec(QStringLiteral("BEGIN IMMEDIATE")));
+            next = std::make_unique<HistoryStore>(copy, QString());
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(QStringLiteral("holds"));
+        QCOMPARE(next->count(searchFor(QStringLiteral("keepsake"))), kRecentEntries);
+        QVERIFY(next->remove(next->search({}).first().entry.id));
+        letItFinish(copy);
+        QCOMPARE(leftInIndex(copy), QStringList());
+        QVERIFY(indexIsWhole(copy));
+        QCOMPARE(next->count(searchFor(QStringLiteral("keepsake"))), kRecentEntries - 1);
+    }
+
+    // Erased one time after another, with a few dictations in between, no
+    // entry's words are left in the index, whatever they leave it looking
+    // like: not even filed as deleted, where no search finds them.
+    void erasingAgainLeavesNothingInTheIndex_data()
+    {
+        QTest::addColumn<int>("kept");
+        QTest::addColumn<bool>("clears");
+        QTest::addColumn<bool>("clearsAgain");
+        QTest::addColumn<bool>("withStats");
+        QTest::newRow("clear, clear with stats") << 0 << true << true << true;
+        QTest::newRow("clear, clear") << 0 << true << true << false;
+        QTest::newRow("clear, expire") << 0 << true << false << false;
+        QTest::newRow("expire, clear with stats") << 10 << false << true << true;
+        QTest::newRow("expire, expire") << 10 << false << false << false;
+        QTest::newRow("expire, expire, more kept") << 100 << false << false << false;
+    }
+    void erasingAgainLeavesNothingInTheIndex()
+    {
+        QFETCH(int, kept);
+        QFETCH(bool, clears);
+        QFETCH(bool, clearsAgain);
+        QFETCH(bool, withStats);
+        const QList<HistoryEntry> many = manyEntries(300);
+        for (const int since : {1, 25, 41}) {
+            const QString path = databasePath(QStringLiteral("again-%1-%2.sqlite3").arg(QLatin1String(QTest::currentDataTag())).arg(since));
+            HistoryStore store(path, QString());
+            QVERIFY(store.addAll(many.mid(0, 300) + many.mid(300, kept)));
+            QCOMPARE(leftInIndex(path), QStringList());
+            const auto erase = [&store, &path](bool clear, bool stats) {
+                if (clear) {
+                    QVERIFY(store.clear({}, {}, stats));
+                } else {
+                    store.prune(kNow, kKeepsAMonth);
+                }
+                letItFinish(path);
+            };
+            erase(clears, true);
+            for (int i = 0; i < since; ++i) {
+                store.add(many.at(i));
+            }
+            store.add(dictation(QStringLiteral("keepsake of today")));
+            erase(clearsAgain, withStats);
+            QCOMPARE(leftInIndex(path), QStringList());
+            QVERIFY(indexIsWhole(path));
+            QCOMPARE(store.count(searchFor(QStringLiteral("keepsake"))), clearsAgain ? 0 : kept + 1);
+        }
+    }
+
+    // Clear everything gives the space back.
+    void clearingEverythingShrinksTheFile()
+    {
+        const QString path = databasePath(QStringLiteral("shrinks.sqlite3"));
+        HistoryStore store(path, QString());
+        QVERIFY(store.addAll(manyEntries(500)));
+        QVERIFY(store.clear({}, {}, true));
+        const qsizetype left = bytesOf(path).size();
+        QVERIFY2(left < 200 * 1024, qPrintable(QStringLiteral("%1 KB left").arg(left / 1024)));
+    }
+
+    // A write the disk refuses stops the erasing until the next retention,
+    // which finishes it.
+    void anEraseThatFailsIsTriedAgain_data()
+    {
+        QTest::addColumn<bool>("whenEmptied");
+        QTest::addColumn<QString>("refuses");
+        QTest::newRow("emptying the index") << false << QStringLiteral("DELETE ON entries_fts_data");
+        QTest::newRow("filling it again") << true << QStringLiteral("INSERT ON entries_fts_docsize");
+        // Its pages are written as the transaction commits.
+        QTest::newRow("committing that") << true << QStringLiteral("INSERT ON entries_fts_data");
+    }
+    void anEraseThatFailsIsTriedAgain()
+    {
+        QFETCH(bool, whenEmptied);
+        QFETCH(QString, refuses);
+        const QString path = databasePath(QStringLiteral("refused-%1.sqlite3").arg(QLatin1String(QTest::currentDataTag())));
+        HistoryStore store(path, QString());
+        QVERIFY(store.addAll(manyEntries(300)));
+        store.prune(kNow, kKeepsAMonth);
+        while (whenEmptied && onTheSide(path, QStringLiteral("SELECT count(*) FROM entries_fts_docsize")).toInt() > 0) {
+            QCoreApplication::processEvents();
+        }
+        onTheSide(path, QStringLiteral("CREATE TRIGGER refuses BEFORE %1 BEGIN SELECT RAISE(ABORT, 'refused'); END").arg(refuses));
+        static int warnings = 0;
+        warnings = 0;
+        const auto before = qInstallMessageHandler([](QtMsgType type, const QMessageLogContext &, const QString &) {
+            warnings += type == QtWarningMsg;
+        });
+        QElapsedTimer waited;
+        waited.start();
+        while (warnings == 0 && waited.elapsed() < 60000) {
+            QCoreApplication::processEvents();
+        }
+        // It would come again if it went on.
+        QTest::qWait(50);
+        qInstallMessageHandler(before);
+        QCOMPARE(warnings, 1);
+        QCOMPARE(store.count(searchFor(QStringLiteral("zqx"))), 0);
+        QCOMPARE(store.count(searchFor(QStringLiteral("keepsake"))), kRecentEntries);
+
+        onTheSide(path, QStringLiteral("DROP TRIGGER refuses"));
+        store.prune(kNow, kKeepsAMonth);
+        letItFinish(path);
+        QCOMPARE(leftInIndex(path), QStringList());
+        QVERIFY(indexIsWhole(path));
+        QVERIFY(!bytesOf(path).contains("zqx"));
+        QCOMPARE(store.count(searchFor(QStringLiteral("keepsake"))), kRecentEntries);
     }
 
     // Clearing deletes the words of a range; with the stats, the entries too.
@@ -496,6 +949,8 @@ private slots:
         qunsetenv("SPEECHER_HISTORY_WITHOUT_TRIGRAM");
         HistoryStore store(path, QString());
         QVERIFY(store.searchesByTrigram());
+        letItFinish(path);
+        QVERIFY(indexIsWhole(path));
         QCOMPARE(store.count(searchFor(QStringLiteral("without"))), 1);
         QCOMPARE(store.count(searchFor(QStringLiteral("index"))), 2);
     }
