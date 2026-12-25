@@ -1,5 +1,7 @@
 #pragma once
 
+#include "dictation/DictationSession.h"
+#include "dictation/SelectionEditPresentation.h"
 #include "platform/PopupPositioner.h"
 
 #include <QQuickItem>
@@ -30,6 +32,18 @@ inline QSizeF settledSize(QQuickItem *capsule)
 {
     // The capsule's slot is the popup's.
     return capsule->parentItem()->parentItem()->property("target").toSizeF();
+}
+
+// An edit to the selection up for review, or with a follow-up to it starting.
+inline void showReview(DictationSession *session, bool following)
+{
+    SelectionEditReview edit = selectionEditReview(
+        QStringLiteral("Can you send me the deck when you get a chance?"),
+        QStringLiteral("Can you send me the slides when you can?"), {QStringLiteral("make it shorter")},
+        reviewKeysFor(true, true, QString(), QStringLiteral("Ctrl+Space")));
+    edit.following = following;
+    emit session->stateChanged(DictationState::Reviewing);
+    emit session->popupSelectionEditReviewRequested(edit);
 }
 
 } // namespace speecher::test

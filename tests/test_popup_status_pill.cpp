@@ -8,7 +8,6 @@
 #include "core/SettingsStore.h"
 #include "dictation/DictationSession.h"
 #include "dictation/PopupPresentation.h"
-#include "dictation/SelectionEditPresentation.h"
 #include "frontend/quick/host/PopupWindowBase.h"
 #include "frontend/quick/host/QuickDictation.h"
 #include "frontend/quick/host/QuickPopupWindow.h"
@@ -21,7 +20,6 @@
 #include <QSignalSpy>
 
 #include <algorithm>
-#include <functional>
 #include <memory>
 #include <utility>
 
@@ -29,19 +27,6 @@ using namespace speecher;
 using namespace speecher::test;
 
 namespace {
-
-QQuickItem *findWhere(QQuickItem *root, const std::function<bool(QQuickItem *)> &matches)
-{
-    for (QQuickItem *child : root->childItems()) {
-        if (matches(child)) {
-            return child;
-        }
-        if (QQuickItem *found = findWhere(child, matches)) {
-            return found;
-        }
-    }
-    return nullptr;
-}
 
 // How much of it shows, with all it is in: 0 to 1.
 qreal shownOpacity(const QQuickItem *item)
@@ -245,7 +230,7 @@ private slots:
             emit session->stateChanged(DictationState::Error);
             emit session->popupErrorRequested(QStringLiteral("Couldn't reach Claude • Check your connection."), {ErrorFix::TryAgain});
         } else {
-            review(session, false);
+            showReview(session, false);
         }
         QTRY_VERIFY(!frames.isEmpty() && frames.last().opacity < 0.01);
         disconnect(watch);
@@ -266,7 +251,7 @@ private slots:
         // A follow-up is dictated in the bar under the edit, its buttons at
         // the capsule's foot.
         if (ending == QLatin1String("review")) {
-            review(session, true);
+            showReview(session, true);
             emit session->stateChanged(DictationState::Listening);
             QTRY_VERIFY(seen(cancel) && popup.settled());
             const qreal foot = popup.capsule()->height() - cancel->mapToItem(popup.capsule(), QPointF(0, cancel->height())).y();
@@ -292,15 +277,6 @@ private slots:
     }
 
 private:
-    static void review(DictationSession *session, bool following)
-    {
-        SelectionEditReview edit = selectionEditReview(QStringLiteral("Can you send me the deck?"), QStringLiteral("Send me the slides."),
-                                                       {QStringLiteral("make it shorter")},
-                                                       reviewKeysFor(true, true, QString(), QStringLiteral("Ctrl+Space")));
-        edit.following = following;
-        emit session->stateChanged(DictationState::Reviewing);
-        emit session->popupSelectionEditReviewRequested(edit);
-    }
     static void figures()
     {
         QTest::addColumn<QString>("style");

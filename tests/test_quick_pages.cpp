@@ -5,6 +5,7 @@
 // toasts, setup's draft and the popup's styles.
 #include "common/service_order_rows.h"
 #include "common/test_doubles.h"
+#include "common/test_popup.h"
 #include "common/test_quick_steps.h"
 #include "common/test_quick_windows.h"
 #include "common/test_suites.h"
@@ -22,7 +23,6 @@
 #include "core/history/HistoryStore.h"
 #include "dictation/DictationSession.h"
 #include "dictation/PopupPresentation.h"
-#include "dictation/SelectionEditPresentation.h"
 #include "frontend/quick/host/QuickFrontEnd.h"
 #include "frontend/quick/host/QuickSettings.h"
 #include "frontend/quick/host/QuickSystem.h"
@@ -64,6 +64,7 @@ using speecher::test::letSettle;
 using speecher::test::openWindow;
 using speecher::test::captureDir;
 using speecher::test::runSteps;
+using speecher::test::showReview;
 using speecher::test::themeIsDark;
 
 namespace {
@@ -1333,15 +1334,6 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(popup));
         QCOMPARE(themeIsDark(popup), theme == QLatin1String("dark"));
 
-        const auto review = [session](bool following) {
-            SelectionEditReview edit = selectionEditReview(
-                QStringLiteral("Can you send me the deck when you get a chance?"),
-                QStringLiteral("Can you send me the slides when you can?"), {QStringLiteral("make it shorter")},
-                reviewKeysFor(true, true, QString(), QStringLiteral("Ctrl+Space")));
-            edit.following = following;
-            emit session->stateChanged(DictationState::Reviewing);
-            emit session->popupSelectionEditReviewRequested(edit);
-        };
         runSteps({
             {QStringLiteral("starting"), [] {}},
             {QStringLiteral("renewing"), [session] { emit session->popupOAuthRefreshRequested(); }},
@@ -1363,8 +1355,8 @@ private slots:
             {QStringLiteral("delivering"), [session] { emit session->stateChanged(DictationState::Delivering); }},
             {QStringLiteral("delivered"),
              [session] { emit session->popupMessageRequested(QStringLiteral("Sent to the app"), PopupOutcome::Inserted); }},
-            {QStringLiteral("review"), [review] { review(false); }},
-            {QStringLiteral("following"), [review] { review(true); }},
+            {QStringLiteral("review"), [session] { showReview(session, false); }},
+            {QStringLiteral("following"), [session] { showReview(session, true); }},
             {QStringLiteral("error"),
              [session] {
                  emit session->stateChanged(DictationState::Error);
