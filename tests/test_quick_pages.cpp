@@ -36,7 +36,6 @@
 #include <QDirIterator>
 #include <QElapsedTimer>
 #include <QFile>
-#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QJSValue>
 #include <QSet>
@@ -61,6 +60,7 @@ using namespace speecher;
 using speecher::test::findItem;
 using speecher::test::drawFrames;
 using speecher::test::letSettle;
+using speecher::test::loadFonts;
 using speecher::test::openWindow;
 using speecher::test::captureDir;
 using speecher::test::runSteps;
@@ -263,14 +263,7 @@ private slots:
     {
         // Frames without a GPU, so a shown window really renders one.
         QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
-        // The UI's own fonts, which only the app carries. Without them the
-        // offscreen platform on Windows has no font at all, and text
-        // measures nothing like what the app draws.
-        QDirIterator fonts(QStringLiteral(SPEECHER_SOURCE_DIR "/src/frontend/quick/assets"), {QStringLiteral("*.ttf")}, QDir::Files,
-                           QDirIterator::Subdirectories);
-        while (fonts.hasNext()) {
-            QVERIFY(QFontDatabase::addApplicationFont(fonts.next()) >= 0);
-        }
+        QVERIFY(loadFonts());
     }
 
     void init()

@@ -105,6 +105,7 @@ private slots:
         // renderer, offscreen's default, never shows.
         QQuickWindow::setSceneGraphBackend(QStringLiteral("rhi"));
         QQuickWindow::setGraphicsApi(QSGRendererInterface::Null);
+        QVERIFY(loadFonts());
     }
 
     void init()

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QByteArray>
+#include <QDirIterator>
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -10,6 +12,20 @@
 #include <functional>
 
 namespace speecher::test {
+
+// The UI's own fonts, which only the app carries. Without them the
+// offscreen platform on Windows has no font at all, and text
+// measures nothing like what the app draws.
+inline bool loadFonts()
+{
+    QDirIterator fonts(QStringLiteral(SPEECHER_SOURCE_DIR "/src/frontend/quick/assets"), {QStringLiteral("*.ttf")}, QDir::Files,
+                       QDirIterator::Subdirectories);
+    bool loaded = fonts.hasNext();
+    while (fonts.hasNext()) {
+        loaded = QFontDatabase::addApplicationFont(fonts.next()) >= 0 && loaded;
+    }
+    return loaded;
+}
 
 // Long enough for a page to load and its entrance animations to finish.
 inline constexpr int kSettleMs = 400;
