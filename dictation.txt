@@ -1,0 +1,74 @@
+Live Antigravity CLI, Speecher provider status
+Speech      gemini-ai      Gemini               Yes         Yes        Yes
+Refinement  gemini-ai      Gemini               Yes         Yes        Yes
+
+File, Helium for speech and cleanup
+{"file":"meeting.wav","ok":true,"text":"Please move the meeting from Monday to Friday at 4:15."}
+{"failed":0,"files":1,"succeeded":1,"summary":true}
+
+File, Neon for speech and Helium for cleanup
+{"file":"meeting.wav","ok":true,"text":"Please move the meeting from Monday to Friday at 4:15."}
+{"failed":0,"files":1,"succeeded":1,"summary":true}
+
+Daemon dictation history, Helium for speech and cleanup
+[{"app":"Unknown app","audioMs":4507,"finishedAt":"2026-12-27T13:44:01","id":1,"kind":"dictation","outcome":"copied","profile":"other","text":"Please move the meeting from Monday to Friday at 4:15.","title":"","words":11}]
+
+CLI model and tool events in run order
+Model gemini-api://gemini-helium
+ACTIVE read_file
+DONE read_file
+Result SUCCESS Please move the meeting from Monday to Friday at 4:15.
+
+Model gemini-4-neon
+ACTIVE read_file
+DONE read_file
+Result SUCCESS Um, please move the meeting from Monday to Friday at 4:15.
+
+Model gemini-api://gemini-helium
+Result SUCCESS Please move the meeting from Monday to Friday at 4:15.
+
+Model gemini-api://gemini-helium
+ACTIVE read_file
+DONE read_file
+Result SUCCESS Please move the meeting from Monday to Friday at 4:15.
+
+
+Direct CLI Proxy API, Helium with cleanup, then raw
+{"file":"meeting.wav","ok":true,"text":"Please move the meeting from Monday to Friday at 4:15."}
+{"failed":0,"files":1,"succeeded":1,"summary":true}
+{"file":"meeting.wav","ok":true,"text":"Um, please move the meeting from Monday to Friday at 4:15."}
+{"failed":0,"files":1,"succeeded":1,"summary":true}
+
+Direct CLI Proxy API, Helium on meeting.wav, Neon with Helium cleanup on sample.wav
+{"file":"meeting.wav","ok":true,"text":"Please move the meeting from Monday to Friday at 4:15."}
+{"failed":0,"files":1,"succeeded":1,"summary":true}
+{"file":"sample.wav","ok":true,"text":"Please put the blue notebook on the kitchen table at 7:30."}
+{"failed":0,"files":1,"succeeded":1,"summary":true}
+sample.wav: Refining… 80%
+
+Direct CLI Proxy API, daemon dictation then cancel
+Speech      gemini-ai      Gemini               Yes         -          Yes
+Refinement  gemini-ai      Gemini               Yes         -          Yes
+starting
+stopping
+Please move the meeting from Monday to Friday at 4:15.
+[{"app":"Unknown app","audioMs":4499,"finishedAt":"2026-12-27T13:43:44","id":1,"kind":"dictation","outcome":"copied","profile":"other","text":"Please move the meeting from Monday to Friday at 4:15.","title":"","words":11}]
+starting
+idle
+idle
+[{"app":"Unknown app","audioMs":4499,"finishedAt":"2026-12-27T13:43:44","id":1,"kind":"dictation","outcome":"copied","profile":"other","text":"Please move the meeting from Monday to Friday at 4:15.","title":"","words":11}]
+2026-12-27T13:43:37.443Z info state changed state=starting messagePresent=0
+2026-12-27T13:43:37.460Z info startListening speechProvider=gemini-ai refinementProvider=gemini-ai
+2026-12-27T13:43:37.461Z info state changed state=listening messagePresent=0
+2026-12-27T13:43:41.960Z info state changed state=stopping messagePresent=0
+2026-12-27T13:43:44.477Z info state changed state=delivering messagePresent=0
+2026-12-27T13:43:44.477Z info deliverFinal length= 54
+2026-12-27T13:43:44.981Z info state changed state=idle messagePresent=0
+2026-12-27T13:43:45.035Z info state changed state=starting messagePresent=0
+2026-12-27T13:43:45.039Z info startListening speechProvider=gemini-ai refinementProvider=gemini-ai
+2026-12-27T13:43:45.039Z info state changed state=listening messagePresent=0
+2026-12-27T13:43:45.752Z info state changed state=idle messagePresent=0
+
+
+Dedicated speech model through this proxy
+Gemini Transcribe 1, /v1beta/interactions 400 b'{"error":{"message":"unknown provider for model gemini-transcribe-1","type":"invalid_request_error","code":"model_not_found","param":"model"}}'
