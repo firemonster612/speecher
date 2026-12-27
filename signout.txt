@@ -1,0 +1,14 @@
+Antigravity test CLI with the E2E speech backup. Configured, signed in, usable.
+Before sign-out, after sign-out and dictation, after signing back in and starting dictation again.
+
+Speech      gemini-ai      Gemini               Yes         Yes        Yes
+Refinement  gemini-ai      Gemini               Yes         Yes        Yes
+starting
+stopping
+Speech      gemini-ai      Gemini               Yes         No         No       Run agy login to sign in.
+Refinement  gemini-ai      Gemini               Yes         No         No       Run agy login to sign in.
+the quick brown fox jumps over the lazy dog and keeps going
+starting
+Speech      gemini-ai      Gemini               Yes         Yes        Yes
+Refinement  gemini-ai      Gemini               Yes         Yes        Yes
+idle
