@@ -1,0 +1,13 @@
+File transcription with a test CLI and a local HTTP speech server
+
+Before
+baseline CLI turn started: False backup requests: ['WAV'] ['{"file":"meeting.wav","ok":true,"text":"Backup received the recording."}']
+signed out CLI turn started: True backup requests: [] ['{"error":"No speech service is available. Gemini dropped.","file":"meeting.wav","ok":false,"text":""}']
+invalid model CLI turn started: False backup requests: [] ['{"error":"No speech service is available. Gemini dropped.","file":"meeting.wav","ok":false,"text":""}']
+failure after launch CLI turn started: True backup requests: [] ['{"error":"No speech service is available. Gemini dropped.","file":"meeting.wav","ok":false,"text":""}']
+
+After
+baseline CLI turn started: False backup requests: ['WAV'] ['{"file":"meeting.wav","ok":true,"text":"Backup received the recording."}']
+signed out CLI turn started: False backup requests: ['WAV'] ['{"file":"meeting.wav","ok":true,"text":"Backup received the recording."}']
+invalid model CLI turn started: False backup requests: ['WAV'] ['{"file":"meeting.wav","ok":true,"text":"Backup received the recording."}']
+failure after launch CLI turn started: True backup requests: [] ['{"error":"No speech service is available. Gemini dropped.","file":"meeting.wav","ok":false,"text":""}']
