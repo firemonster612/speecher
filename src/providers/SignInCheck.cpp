@@ -90,18 +90,7 @@ SignInCheck checkGemini(const AccountSettings &accounts)
     if (accounts.geminiAuthMode == GeminiAuthMode::ApiKey) {
         return {SignInState::SignedIn, QStringLiteral("Using a Gemini API key at %1.").arg(accounts.geminiBaseUrl)};
     }
-    QProcess status;
-    status.setStandardInputFile(QProcess::nullDevice());
-    status.setStandardOutputFile(QProcess::nullDevice());
-    status.setStandardErrorFile(QProcess::nullDevice());
-    status.start(CliToolDiscovery::antigravityExecutable(), {QStringLiteral("login"), QStringLiteral("--status")});
-    if (!status.waitForFinished(5000) || status.exitStatus() != QProcess::NormalExit || status.exitCode() > 1) {
-        status.kill();
-        status.waitForFinished(1000);
-        return {SignInState::Unknown, QStringLiteral("Could not check Antigravity CLI sign-in.")};
-    }
-    return status.exitCode() == 0 ? SignInCheck{SignInState::SignedIn, QStringLiteral("Signed in with Antigravity CLI.")}
-                                  : SignInCheck{SignInState::Missing, QStringLiteral("Run agy login to sign in.")};
+    return checkAntigravitySignIn();
 }
 
 SignInCheck checkAnthropic(const AppSettings &settings)
@@ -235,6 +224,22 @@ QString renew(SignInService service, const AppSettings &settings, SecretStore *s
 }
 
 } // namespace
+
+SignInCheck checkAntigravitySignIn()
+{
+    QProcess status;
+    status.setStandardInputFile(QProcess::nullDevice());
+    status.setStandardOutputFile(QProcess::nullDevice());
+    status.setStandardErrorFile(QProcess::nullDevice());
+    status.start(CliToolDiscovery::antigravityExecutable(), {QStringLiteral("login"), QStringLiteral("--status")});
+    if (!status.waitForFinished(5000) || status.exitStatus() != QProcess::NormalExit || status.exitCode() > 1) {
+        status.kill();
+        status.waitForFinished(1000);
+        return {SignInState::Unknown, QStringLiteral("Could not check Antigravity CLI sign-in.")};
+    }
+    return status.exitCode() == 0 ? SignInCheck{SignInState::SignedIn, QStringLiteral("Signed in with Antigravity CLI.")}
+                                  : SignInCheck{SignInState::Missing, QStringLiteral("Run agy login to sign in.")};
+}
 
 SignInCheck checkSignIn(SignInService service, AppSettings settings, SecretStore *secrets)
 {

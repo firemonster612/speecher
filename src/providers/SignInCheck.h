@@ -15,7 +15,7 @@ enum class SignInState {
     // A token that has run out, which its refresh token may renew.
     Expired,
     Missing,
-    // The keyring did not answer for a secret the sign-in needs.
+    // The keyring or a CLI could not answer.
     Unknown,
 };
 
@@ -34,6 +34,9 @@ struct SignInCheck {
     // mode's setting names it (chatgpt); empty otherwise.
     QString source{};
 };
+
+// Runs agy login --status on a worker, shared by Accounts and speech preparation.
+SignInCheck checkAntigravitySignIn();
 
 // Reads the credentials the sign-in mode points at, the way dictation would,
 // without renewing anything. settings is a dictation snapshot: of the secrets

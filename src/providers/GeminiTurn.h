@@ -16,7 +16,7 @@ public:
     explicit GeminiTurn(QObject *parent);
     ~GeminiTurn() override;
 
-    static std::optional<ProviderFailure> check(const AccountSettings &accounts);
+    static std::optional<ProviderFailure> check(const AccountSettings &accounts, const QString &model = kGeminiModel);
     void start(const AccountSettings &accounts, const QString &model, const QString &instructions,
                const QString &message, const RefinementContext &context, const QByteArray &wav = {});
     bool active() const { return m_process || m_reply; }

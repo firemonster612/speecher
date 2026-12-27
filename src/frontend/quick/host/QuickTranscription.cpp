@@ -51,13 +51,13 @@ constexpr IdPair<TranscribeQueue::FileState> fileStateIds[]{
 // applies to the whole batch, including Copy all and Export all.
 bool offersRaw(const QList<TranscribeFileResult> &results)
 {
-    bool refined = false;
+    bool differs = false;
     for (const auto &result : results) {
         if (result.failed()) continue;
         if (result.raw.isEmpty()) return false;
-        refined = refined || !result.refinementLabel.isEmpty();
+        differs = differs || result.raw != result.refined;
     }
-    return refined;
+    return differs;
 }
 
 int wordCount(const QString &text)

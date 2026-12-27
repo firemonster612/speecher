@@ -10,7 +10,8 @@ class GeminiTurn;
 class GeminiSpeechTranscriber final : public UploadSpeechTranscriber {
 public:
     explicit GeminiSpeechTranscriber(QObject *parent);
-    std::optional<ProviderFailure> prepare(const SpeechSettings &, const AccountSettings &accounts) override;
+    std::optional<PreparationJob> createPrepareJob(const SpeechSettings &settings, const AccountSettings &accounts) override;
+    std::optional<ProviderFailure> prepare(const SpeechSettings &settings, const AccountSettings &accounts) override;
     void startAttempt(quint64 id, const SpeechSettings &settings, const SpeechAttemptOptions &options) override;
     void cancelAttempt(quint64 id) override;
 

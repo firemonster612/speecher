@@ -4,6 +4,7 @@
 #include "core/settings/SpokenLanguages.h"
 #include "providers/GeminiTurn.h"
 #include "providers/PcmWav.h"
+#include "providers/SignInCheck.h"
 #include "providers/SpeechAudio.h"
 #include "providers/TranscriptRefinementPrompt.h"
 
@@ -18,15 +19,32 @@ GeminiSpeechTranscriber::GeminiSpeechTranscriber(QObject *parent)
     connect(m_turn, &GeminiTurn::failed, this, [this](const ProviderFailure &failure) { rejectUpload(failure); });
 }
 
-std::optional<ProviderFailure> GeminiSpeechTranscriber::prepare(const SpeechSettings &, const AccountSettings &accounts)
+// A definite sign-out can hand off to a backup before the upload accepts
+// audio. If the CLI can't report status, let the actual request decide.
+std::optional<PreparationJob> GeminiSpeechTranscriber::createPrepareJob(const SpeechSettings &settings,
+                                                                        const AccountSettings &accounts)
+{
+    if (accounts.geminiAuthMode != GeminiAuthMode::Antigravity) return std::nullopt;
+    return PreparationJob{.run = [failure = prepare(settings, accounts)]() -> std::optional<ProviderFailure> {
+        if (failure) return failure;
+        const auto login = checkAntigravitySignIn();
+        if (login.state == SignInState::Missing) {
+            return ProviderFailure{ProviderFailureKind::Authentication, login.detail};
+        }
+        return std::nullopt;
+    }};
+}
+
+std::optional<ProviderFailure> GeminiSpeechTranscriber::prepare(const SpeechSettings &settings,
+                                                                const AccountSettings &accounts)
 {
     m_accounts = accounts;
-    return GeminiTurn::check(accounts);
+    m_model = geminiModel(settings.services);
+    return GeminiTurn::check(accounts, m_model);
 }
 
 void GeminiSpeechTranscriber::readSettings(const SpeechSettings &settings)
 {
-    m_model = geminiModel(settings.services);
     m_language = requestedSpokenLanguage(settings.language);
     m_vocabulary = VocabularyLimit::limited(settings.vocabulary);
 }
@@ -71,9 +89,10 @@ GeminiTranscriptRefiner::GeminiTranscriptRefiner(QObject *parent)
     connect(m_turn, &GeminiTurn::failed, this, &TranscriptRefiner::failed);
 }
 
-std::optional<ProviderFailure> GeminiTranscriptRefiner::prepare(const RefinementSettings &, const AccountSettings &accounts)
+std::optional<ProviderFailure> GeminiTranscriptRefiner::prepare(const RefinementSettings &settings,
+                                                                const AccountSettings &accounts)
 {
-    return GeminiTurn::check(accounts);
+    return GeminiTurn::check(accounts, geminiModel(settings.services));
 }
 
 void GeminiTranscriptRefiner::refine(const QString &rawTranscript, const QStringList &vocabulary,

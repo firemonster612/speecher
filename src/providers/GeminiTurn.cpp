@@ -59,9 +59,13 @@ GeminiTurn::~GeminiTurn()
     cancel();
 }
 
-std::optional<ProviderFailure> GeminiTurn::check(const AccountSettings &accounts)
+std::optional<ProviderFailure> GeminiTurn::check(const AccountSettings &accounts, const QString &model)
 {
     using enum ProviderFailureKind;
+    static const QRegularExpression modelName(QStringLiteral("^[a-zA-Z0-9][a-zA-Z0-9._-]*\\z"));
+    if (!modelName.match(model).hasMatch()) {
+        return ProviderFailure{Unavailable, QStringLiteral("Invalid Gemini model name.")};
+    }
     if (accounts.geminiAuthMode == GeminiAuthMode::Antigravity) {
         if (CliToolDiscovery::antigravityExecutable().isEmpty()) {
             return ProviderFailure{Unavailable, QStringLiteral("Install Antigravity CLI and run agy login.")};
@@ -120,11 +124,6 @@ void GeminiTurn::start(const AccountSettings &accounts, const QString &model, co
 {
     cancel();
     const bool cli = accounts.geminiAuthMode == GeminiAuthMode::Antigravity;
-    static const QRegularExpression modelName(QStringLiteral("^[a-zA-Z0-9][a-zA-Z0-9._-]*$"));
-    if (!modelName.match(model).hasMatch()) {
-        fail({ProviderFailureKind::Unavailable, QStringLiteral("Invalid Gemini model name.")});
-        return;
-    }
     m_timer.start(60000);
     const bool includeImage = context.hasScreenshot() && !context.target.secure
         && !context.editSelection && !context.target.hasSelection();
