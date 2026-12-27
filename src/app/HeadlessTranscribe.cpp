@@ -271,7 +271,6 @@ int runHeadlessTranscribe(const QStringList &files,
     }
     const QStringList inputs = stdinPath.isEmpty() ? files : QStringList{stdinPath};
     const bool refines = refinesTranscripts(plan);
-    const QString speechProvider = batchLabels(plan, *providers).speech;
 
     FileTranscriptionSession session(settings, providers);
     QEventLoop loop;
@@ -338,7 +337,7 @@ int runHeadlessTranscribe(const QStringList &files,
                          // file's does.
                          const bool exportable = canExportAs(result, options.format);
                          if (!result.failed() && !exportable) {
-                             result.error = subtitlesNeedTimings(speechProvider);
+                             result.error = subtitlesNeedTimings(result.speechLabel);
                          }
                          const QString text = exportable ? exportedTranscript(result, options.format, options.raw)
                                                          : shownTranscript(result, options.raw);

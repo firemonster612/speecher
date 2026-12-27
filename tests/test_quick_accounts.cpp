@@ -216,10 +216,13 @@ private slots:
 
         settings.set(mode, QStringLiteral("antigravity"));
         const auto speech = [&] { return entry(models.speechServices(), id); };
+        const auto cleanup = [&] { return entry(models.refinementProviders(), id); };
         QVERIFY(speech().value("signInChecking").toBool());
+        QVERIFY(cleanup().value("signInChecking").toBool());
         QTRY_VERIFY(checked(accounts));
         QVERIFY(!notedSignIns(controller).contains(id));
         QVERIFY(!speech().value("signInCheckFailure").toString().isEmpty());
+        QCOMPARE(cleanup().value("signInCheckFailure"), speech().value("signInCheckFailure"));
         for (int code : {0, 1, 2}) {
             QVERIFY(status(code));
             accounts.recheck(id);

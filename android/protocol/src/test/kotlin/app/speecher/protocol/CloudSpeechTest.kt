@@ -382,7 +382,7 @@ class CloudSpeechTest {
                     """{"custom_vocabulary":["Speecher","Kubernetes, Helm","a <b>"],""" +
                     """"language_codes":["de"]}},"input":[{"data":"<wav>",""" +
                     """"mime_type":"audio/wav","type":"audio"}],""" +
-                    """"model":"models/gemini-3.5-transcribe"}""",
+                    """"model":"gemini-3.5-transcribe"}""",
             ),
         )
         answer("""{"status":"completed","steps":[{"content":[]}]}""")

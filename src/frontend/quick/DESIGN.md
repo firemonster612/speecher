@@ -140,8 +140,9 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   `Models.checkComputer()` when it opens, which probes the hardware the
   first time; the daemon never loads the speech engine's backends for that
   on its own. The Local Runner rows look for runners when they load, and
-  setup's Transcription step asks `Models.checkSignIns()` for the speech
-  sign-ins.
+  setup's Transcription step rechecks speech sign-ins on each visit.
+  `Accounts` checks Antigravity for both jobs. `Models.checkSignIns()`
+  checks the other speech services.
 - `Insights` carries core's summary of History for Home's period, and the
   latest dictation (this run's, else History's newest while it keeps
   text); `pages/home/words.js` words it.

@@ -194,7 +194,6 @@ bool TranscribeQueue::start()
     // Pinned, so a retry hears in this batch's language after the setting
     // changes.
     m_batchOverrides.spokenLanguage = batchPlan.settings.speech.language;
-    m_batchLabels = speecher::batchLabels(batchPlan, *m_providers);
     m_batchRefines = refinesTranscripts(batchPlan);
     m_results.clear();
     m_exported.clear();
@@ -256,16 +255,6 @@ const RunOverrides &TranscribeQueue::batchOverrides() const
 const TranscribeOptions &TranscribeQueue::batchOptions() const
 {
     return m_batchOptions;
-}
-
-const TranscribeBatchLabels &TranscribeQueue::batchLabels() const
-{
-    return m_batchLabels;
-}
-
-bool TranscribeQueue::batchRefines() const
-{
-    return m_batchRefines;
 }
 
 int TranscribeQueue::current() const

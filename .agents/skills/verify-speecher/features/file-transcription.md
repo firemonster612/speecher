@@ -29,6 +29,10 @@ Preconditions: baseline (`up --daemon` is enough for headless). Needs the stub, 
 | Open in window | `$S shot transcribe transcribe /tmp/spe-verify/clip.wav` | the PNG shows Transcribe files, step Configure, `clip.wav` listed |
 | Run in window (desktop) | after `$S cli transcribe /tmp/spe-verify/clip.wav`, click `Transcribe` | after about 10 s, step Export with the refined sentence and "Saved to /tmp/spe-verify/clip-transcribed.txt"; `Copy all` and `Export all` appear |
 
+### One-pass backup
+
+With an authorized Gemini connection, put a speech service missing its key first, Gemini Helium second and Helium first for cleanup. Transcribe a spoken WAV. The result should credit Gemini, show the cleaned text and omit **As spoken**. Select a different cleanup model for a separate pass and check that **As spoken** returns the original words.
+
 ## Gotchas
 
 - `--model e2e-stub` is rejected as unknown. Leave `--model` out; the seeded settings pick the stub.

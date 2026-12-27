@@ -195,6 +195,9 @@ private slots:
         QVERIFY2(!results.first().failed(), qPrintable(results.first().error));
         QCOMPARE(server.requests.size(), separate ? 2 : 1);
         QCOMPARE(refinesTranscripts(session.plan()), separate);
+        QCOMPARE(results.first().speechLabel, QStringLiteral("Gemini Helium"));
+        QCOMPARE(results.first().refinementLabel, separate ? QStringLiteral("Gemini 4 Neon") : QString());
+        QCOMPARE(results.first().raw.isEmpty(), !separate);
         QCOMPARE(server.requests.first().contains("Rewrite for clarity and flow"), !separate);
         QCOMPARE(shownTranscript(results.first(), false),
                  separate ? QStringLiteral("Cleaned by Neon.") : QStringLiteral("Heard by Helium."));

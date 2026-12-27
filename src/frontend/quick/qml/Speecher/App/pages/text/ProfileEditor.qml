@@ -76,8 +76,9 @@ Column {
     readonly property bool refinementOff: !runMode && ModelText.mainRefiner === "none"
     readonly property var refiner: ModelText.provider(refinementOff ? "none"
         : profile.refinement || (runMode ? inherited.refinement : ModelText.mainRefiner))
+    readonly property string effectiveSpeechModel: (!speechSkipped && profile.speechModel) || ModelText.entryModel("speech", speech.id)
     readonly property bool onePass: !runMode && ModelText.onePass(
-        speech.id, (!speechSkipped && profile.speechModel) || ModelText.entryModel("speech", speech.id),
+        speech.id, effectiveSpeechModel,
         refiner.id, profile.refinementModel || ModelText.entryModel("refinement", refiner.id))
     readonly property bool refinerOff: refiner.id === "none"
     // Where a service the profile or run leaves alone comes from, and what
@@ -114,7 +115,7 @@ Column {
         const said = p => { const status = ModelText.status(p); return (status.includes(p.label) ? status : p.label + ": " + status) + "." }
         const problems = used.filter(p => p.state !== "ready").map(said)
         const caption = onePass && !skipsRefinement && !refinerOff
-            ? ModelText.onePassText(speech.id, profile.speechModel || ModelText.entryModel("speech", speech.id))
+            ? ModelText.onePassText(speech.id, effectiveSpeechModel)
             : Library.pipelineCaption(speech.id, separate ? refiner.id : "none", model) + "."
         return [caption]
             .concat(runMode || profile.speech || profile.refinement ? [] : [Library.profilesText.everyProfile]).concat(problems).join(" ")

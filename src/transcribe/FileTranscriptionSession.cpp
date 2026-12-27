@@ -1,6 +1,7 @@
 #include "transcribe/FileTranscriptionSession.h"
 
 #include "core/ProviderChain.h"
+#include "core/ProviderRatings.h"
 #include "core/SettingsStore.h"
 #include "core/TranscriptState.h"
 #include "platform/audio/AudioPcmConverter.h"
@@ -27,6 +28,16 @@ namespace speecher {
 namespace {
 
 using Stage = ProviderAttemptIssue::Stage;
+
+QString geminiLabel(const ServiceOrder &order)
+{
+    const QString id = geminiModel(order);
+    const QString service = providerKey(ProviderId::Gemini);
+    for (const auto &model : refinementServiceModels(service)) {
+        if (model.id == id) return model.name;
+    }
+    return id;
+}
 
 // Waveform resolution handed to the front end.
 constexpr int kPeakCount = 240;
@@ -211,6 +222,12 @@ FileTranscriptionSession::FileTranscriptionSession(SettingsStore *settings,
     connect(m_refinementChain, &RefinementChain::secretsResolved, this,
             [this](const AppSettings &settings) { m_plan.settings = settings; });
     connect(m_refinementChain, &RefinementChain::completed, this, [this](const std::optional<QString> &text) {
+        if (text) {
+            const QString id = m_refinementChain->currentId();
+            const auto &settings = m_plan.settings.refinement;
+            m_current.refinementLabel = id == providerKey(ProviderId::Gemini) ? geminiLabel(settings.services)
+                : QStringLiteral("%1 %2").arg(m_providers->refinementProviderLabel(id), refinementModel(id, settings)).trimmed();
+        }
         completeFile(text.value_or(m_pipeline.deliveryFallback));
     });
     connect(m_refinementChain, &RefinementChain::exhausted, this, &FileTranscriptionSession::completeUnrefined);
@@ -522,11 +539,15 @@ void FileTranscriptionSession::finishTranscription()
 
 void FileTranscriptionSession::refine(const QString &text)
 {
+    const SpeechSettings speech = m_stream->speechSettings();
+    const QString id = speech.services.main();
+    m_current.speechLabel = id == providerKey(ProviderId::Gemini) ? geminiLabel(speech.services)
+                                                                 : m_providers->speechProviderLabel(id);
     const bool cleanedUp = m_stream->attempts()->cleanedUp();
     if (!cleanedUp) {
         m_current.raw = text;
     }
-    m_pipeline = TranscriptPipeline::prepare(text, m_plan, Target{}, m_stream->speechSettings().language, cleanedUp);
+    m_pipeline = TranscriptPipeline::prepare(text, m_plan, Target{}, speech.language, cleanedUp);
     const RefinementSettings &refinement = m_pipeline.refinementSettings;
     if (serviceChain(m_plan.settings.refinement).isEmpty() || refinement.style == QStringLiteral("none")
         || cleanedUp || m_pipeline.bindingResult.canSkipRefinement) {

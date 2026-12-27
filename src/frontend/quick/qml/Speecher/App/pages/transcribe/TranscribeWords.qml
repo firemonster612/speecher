@@ -112,6 +112,7 @@ QtObject {
         const done = results.length - failed
         const count = batch.cancelled ? "Cancelled after " + done + " of " + batch.files.length + " files"
                                       : done + " done"
+        if (!done) return count + " and " + failed + " failed."
         const saved = results.some(r => r.savedPath)
         const saving = !saved ? "" : batch.destination === "folder" ? ", and saved in " + batch.folder
                                                                     : ", and saved next to each audio file"

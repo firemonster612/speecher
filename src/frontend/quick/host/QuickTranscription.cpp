@@ -47,6 +47,19 @@ constexpr IdPair<TranscribeQueue::FileState> fileStateIds[]{
     {TranscribeQueue::FileState::Failed, "failed"},
 };
 
+// One-pass backups can leave a file without a raw transcript. The switch
+// applies to the whole batch, including Copy all and Export all.
+bool offersRaw(const QList<TranscribeFileResult> &results)
+{
+    bool refined = false;
+    for (const auto &result : results) {
+        if (result.failed()) continue;
+        if (result.raw.isEmpty()) return false;
+        refined = refined || !result.refinementLabel.isEmpty();
+    }
+    return refined;
+}
+
 int wordCount(const QString &text)
 {
     static const QRegularExpression space(QStringLiteral("\\s+"));
@@ -89,7 +102,14 @@ QuickTranscription::QuickTranscription(ApplicationController *controller, QObjec
     connect(&m_queue, &TranscribeQueue::partialChanged, this, &QuickTranscription::partialChanged);
     connect(&m_queue, &TranscribeQueue::filesChanged, this, &QuickTranscription::filesChanged);
     connect(&m_queue, &TranscribeQueue::optionsChanged, this, &QuickTranscription::optionsChanged);
-    connect(&m_queue, &TranscribeQueue::resultsChanged, this, &QuickTranscription::resultsChanged);
+    connect(&m_queue, &TranscribeQueue::resultsChanged, this, [this] {
+        // A retry can add a one-pass result to a batch showing raw text.
+        if (m_queue.step() == TranscribeQueue::Step::Export) {
+            if (m_showRaw && !offersRaw(m_queue.results())) m_showRaw = false;
+            emit batchChanged();
+        }
+        emit resultsChanged();
+    });
     connect(&m_queue, &TranscribeQueue::problemChanged, this, &QuickTranscription::problemChanged);
 }
 
@@ -205,12 +225,21 @@ QVariantMap QuickTranscription::batch() const
     for (const QString &path : m_queue.batch()) {
         files << fileMap(path, m_queue.listedFile(path));
     }
+    QStringList speech;
+    QStringList refinement;
+    for (const auto &result : m_queue.results()) {
+        if (result.failed()) continue;
+        if (!speech.contains(result.speechLabel)) speech.append(result.speechLabel);
+        if (!result.refinementLabel.isEmpty() && !refinement.contains(result.refinementLabel)) {
+            refinement.append(result.refinementLabel);
+        }
+    }
     const TranscribeOptions &options = m_queue.batchOptions();
     return {
         {QStringLiteral("files"), files},
-        {QStringLiteral("speech"), m_queue.batchLabels().speech},
-        {QStringLiteral("refinement"), m_queue.batchLabels().refinement},
-        {QStringLiteral("refines"), m_queue.batchRefines()},
+        {QStringLiteral("speech"), speech.join(QStringLiteral(", "))},
+        {QStringLiteral("refinement"), refinement.join(QStringLiteral(", "))},
+        {QStringLiteral("refines"), offersRaw(m_queue.results())},
         {QStringLiteral("destination"), idOf(kDestinations, options.destination)},
         {QStringLiteral("folder"), QDir::toNativeSeparators(options.folder)},
         {QStringLiteral("cancelled"), m_queue.cancelled()},

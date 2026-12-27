@@ -65,7 +65,7 @@ private fun fields(
     language: String,
 ): List<Field> = buildList {
     val model = choice.model.trim().ifEmpty { service.defaultModel }
-    service.modelField?.let { add(it to JsonPrimitive(service.modelPrefix + model)) }
+    service.modelField?.let { add(it to JsonPrimitive(model)) }
     val detect =
         language == AUTOMATIC_LANGUAGE || service.twoLetterLanguages && language.length != 2
     if (detect) service.automatic?.let { (field, value) -> add(field to JsonPrimitive(value)) }

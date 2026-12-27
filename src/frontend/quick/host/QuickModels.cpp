@@ -338,6 +338,18 @@ void QuickModels::refresh()
         if (report.id == providerKey(ProviderId::Gemini)) {
             const auto &order = report.role == ProviderRole::Speech ? settings.speech.services : settings.refinement.services;
             entry.insert(QStringLiteral("model"), geminiModel(order));
+            if (report.signsIn) {
+                const Accounts &accounts = *m_controller->accounts();
+                const bool checking = accounts.checking(SignInService::Gemini);
+                const auto check = accounts.signIn(SignInService::Gemini);
+                entry.insert(QStringLiteral("signInChecking"), checking);
+                if (!checking && check && check->state == SignInState::Unknown) {
+                    entry.insert(QStringLiteral("signInCheckFailure"), check->detail);
+                }
+            }
+        } else if (report.role == ProviderRole::Speech) {
+            entry.insert(QStringLiteral("signInChecking"), availability.checkingSignIn(report.id));
+            entry.insert(QStringLiteral("signInCheckFailure"), availability.signInCheckFailure(report.id));
         }
         if (report.role == ProviderRole::Speech) {
             const SpeechSettings speech = chainSpeechSettings(settings.speech, report.id);
@@ -347,16 +359,6 @@ void QuickModels::refresh()
             entry.insert(QStringLiteral("languages"), languages);
             entry.insert(QStringLiteral("detects"), detects);
             entry.insert(QStringLiteral("spokenLanguage"), speech.language);
-            bool checking = availability.checkingSignIn(report.id);
-            QString failure = availability.signInCheckFailure(report.id);
-            if (report.id == providerKey(ProviderId::Gemini) && report.signsIn) {
-                const Accounts &accounts = *m_controller->accounts();
-                checking = accounts.checking(SignInService::Gemini);
-                const auto check = accounts.signIn(SignInService::Gemini);
-                if (!checking && check && check->state == SignInState::Unknown) failure = check->detail;
-            }
-            entry.insert(QStringLiteral("signInChecking"), checking);
-            entry.insert(QStringLiteral("signInCheckFailure"), failure);
             speechServices.append(entry);
             continue;
         }

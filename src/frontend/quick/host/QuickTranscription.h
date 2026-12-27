@@ -51,9 +51,8 @@ class QuickTranscription final : public QObject, public HostSingleton<QuickTrans
     // profile: what each "Same as …" option names. Its profile is the one
     // without the batch's either.
     Q_PROPERTY(QVariantMap inherited READ inherited NOTIFY optionsChanged)
-    // The batch as it started: { files, speech and refinement (who hears
-    // it and who refines it, refinement empty when it does not), refines,
-    // destination, folder, cancelled }.
+    // The files and destination as chosen, with the services that answered.
+    // refines means the batch can show both versions of the text.
     Q_PROPERTY(QVariantMap batch READ batch NOTIFY batchChanged)
     // The file being transcribed, or -1.
     Q_PROPERTY(int current READ current NOTIFY fileChanged)

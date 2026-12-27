@@ -267,6 +267,7 @@ QList<CloudSpeechService> buildServices()
         .modelsPath = QStringLiteral("/v1beta/models"),
         .modelsFilter = {QStringLiteral("transcribe")},
         .keyUrl = QStringLiteral("https://aistudio.google.com/apikey"),
+        .wordErrorRate = 2.60,
     });
     // learn.microsoft.com/azure/ai-services/speech-service/fast-transcription-create,
     // /mai-transcribe
