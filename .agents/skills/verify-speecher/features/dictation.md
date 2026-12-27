@@ -57,6 +57,7 @@ Use an account authorized for the model. Set `SPE_WAV` to a short 16 kHz mono WA
 3. Run `$S cli transcribe --headless --json --output none --raw "$SPE_WAV"`. Expect the original words. Switch only cleanup to a different supported model and repeat without `--raw`. Expect a separate refining step. Check the request model names and count in the provider log when available.
 4. Cancel a new dictation and verify history gained no entry. Run `$S down`. Record which connection and models actually answered. Repeat for each available connection.
 5. In a separate instance, use a test Antigravity CLI that reports signed in and put `e2e-stub` second for speech. Have the CLI report signed out before dictating. The popup should point to `agy login`, the backup should transcribe, and `$S cli providers` should show both Gemini jobs signed out.
+6. Repeat with Gemini only for cleanup, then with different Gemini models for speech and cleanup. Use `e2e-stub` as the backup for each job. Expect one login instruction on the receipt and no model request to the signed-out CLI.
 
 ### Popup and paste (Linux desktop)
 

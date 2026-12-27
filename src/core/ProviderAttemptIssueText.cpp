@@ -68,7 +68,7 @@ bool rejectedSignIn(const ProviderAttemptIssue &issue)
     // Only Antigravity checks the login during preparation. Gemini key
     // rejections come from the HTTP request itself.
     if (parseProviderId(issue.providerId) == ProviderId::Gemini) {
-        return issue.role == ProviderRole::Speech && issue.stage == Stage::Prepare;
+        return issue.stage == Stage::Prepare;
     }
     return providerSignsIn(issue.providerId);
 }

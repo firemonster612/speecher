@@ -9,6 +9,25 @@
 #include "providers/TranscriptRefinementPrompt.h"
 
 namespace speecher {
+
+namespace {
+
+// Only a definite sign-out rules out a turn. An inconclusive status check
+// leaves the decision to the request.
+PreparationJob antigravityLoginCheck(const std::optional<ProviderFailure> &failure)
+{
+    return PreparationJob{.run = [failure]() -> std::optional<ProviderFailure> {
+        if (failure) return failure;
+        const auto login = checkAntigravitySignIn();
+        if (login.state == SignInState::Missing) {
+            return ProviderFailure{ProviderFailureKind::Authentication, login.detail};
+        }
+        return std::nullopt;
+    }};
+}
+
+} // namespace
+
 GeminiSpeechTranscriber::GeminiSpeechTranscriber(QObject *parent)
     : UploadSpeechTranscriber(QStringLiteral("Gemini"), parent, 60000, 60000)
     , m_turn(new GeminiTurn(this))
@@ -19,20 +38,11 @@ GeminiSpeechTranscriber::GeminiSpeechTranscriber(QObject *parent)
     connect(m_turn, &GeminiTurn::failed, this, [this](const ProviderFailure &failure) { rejectUpload(failure); });
 }
 
-// A definite sign-out can hand off to a backup before the upload accepts
-// audio. If the CLI can't report status, let the actual request decide.
 std::optional<PreparationJob> GeminiSpeechTranscriber::createPrepareJob(const SpeechSettings &settings,
                                                                         const AccountSettings &accounts)
 {
     if (accounts.geminiAuthMode != GeminiAuthMode::Antigravity) return std::nullopt;
-    return PreparationJob{.run = [failure = prepare(settings, accounts)]() -> std::optional<ProviderFailure> {
-        if (failure) return failure;
-        const auto login = checkAntigravitySignIn();
-        if (login.state == SignInState::Missing) {
-            return ProviderFailure{ProviderFailureKind::Authentication, login.detail};
-        }
-        return std::nullopt;
-    }};
+    return antigravityLoginCheck(prepare(settings, accounts));
 }
 
 std::optional<ProviderFailure> GeminiSpeechTranscriber::prepare(const SpeechSettings &settings,
@@ -87,6 +97,13 @@ GeminiTranscriptRefiner::GeminiTranscriptRefiner(QObject *parent)
 {
     connect(m_turn, &GeminiTurn::completed, this, &TranscriptRefiner::completed);
     connect(m_turn, &GeminiTurn::failed, this, &TranscriptRefiner::failed);
+}
+
+std::optional<PreparationJob> GeminiTranscriptRefiner::createRefreshJob(const RefinementSettings &settings,
+                                                                         const AccountSettings &accounts)
+{
+    if (accounts.geminiAuthMode != GeminiAuthMode::Antigravity) return std::nullopt;
+    return antigravityLoginCheck(prepare(settings, accounts));
 }
 
 std::optional<ProviderFailure> GeminiTranscriptRefiner::prepare(const RefinementSettings &settings,

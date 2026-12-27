@@ -33,6 +33,7 @@ private:
 class GeminiTranscriptRefiner final : public TranscriptRefiner {
 public:
     explicit GeminiTranscriptRefiner(QObject *parent);
+    std::optional<PreparationJob> createRefreshJob(const RefinementSettings &settings, const AccountSettings &accounts) override;
     std::optional<ProviderFailure> prepare(const RefinementSettings &, const AccountSettings &accounts) override;
     void refine(const QString &rawTranscript, const QStringList &vocabulary, const RefinementContext &context,
                 const RefinementSettings &settings, const AccountSettings &accounts) override;
