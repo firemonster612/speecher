@@ -76,9 +76,9 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(queue.step(), TranscribeQueue::Step::Export, 10000);
 
         QCOMPARE(queue.batchOverrides().speech->service, QStringLiteral("claude"));
-        QCOMPARE(queue.batchLabels().speech, QStringLiteral("Scripted"));
-        QVERIFY(!queue.batchRefines());
         QCOMPARE(queue.results().size(), 2);
+        QCOMPARE(queue.results().first().speechLabel, QStringLiteral("Scripted"));
+        QVERIFY(queue.results().first().refinementLabel.isEmpty());
         QCOMPARE(queue.results().at(1).path, second);
         QVERIFY(queue.results().at(1).raw.startsWith(QStringLiteral("heard ")));
         QCOMPARE(queue.fileState(1), TranscribeQueue::FileState::Done);

@@ -76,11 +76,11 @@ private slots:
         QCOMPARE(registry.refinementProviders().size(), 1);
         QVERIFY(registry.speechProvider(QStringLiteral("missing")) == nullptr);
         QVERIFY(registry.refinementProvider(QStringLiteral("missing")) == nullptr);
-        SpeechTranscriber *speechProvider = registry.speechProvider(QStringLiteral("claude"));
+        SpeechTranscriber *speechProvider = registry.speechProvider(defaultSpeechServices().main());
         TranscriptRefiner *refinementProvider = registry.refinementProvider(QStringLiteral("openai"));
         QVERIFY(speechProvider);
         QVERIFY(refinementProvider);
-        QCOMPARE(registry.speechProvider(QStringLiteral("claude")), speechProvider);
+        QCOMPARE(registry.speechProvider(defaultSpeechServices().main()), speechProvider);
         QCOMPARE(registry.refinementProvider(QStringLiteral("openai")), refinementProvider);
         QCOMPARE(speechProvider, speech);
         QCOMPARE(refinementProvider, refiner);
@@ -100,7 +100,7 @@ private slots:
         registerProviders(registry, nullptr, nullptr);
         QVERIFY(!providerIds(registry.speechProviders()).contains(id));
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
-        QCOMPARE(defaultRefinementServices().order, QStringList({QStringLiteral("openai"), id}));
+        QCOMPARE(defaultRefinementServices().order, QStringList({QStringLiteral("gemini-ai"), id}));
         QVERIFY(providerIds(registry.refinementProviders()).contains(id));
         QCOMPARE(registry.refinementProviderLabel(id), QStringLiteral("Quick cleanup"));
         QVERIFY(registry.refinementProvider(id));

@@ -6,12 +6,10 @@
 #include "core/settings/ServiceOrderSettingsCodec.h"
 #include "core/settings/SettingsKeys.h"
 
-#include <algorithm>
-
 namespace speecher {
 namespace {
 
-using ServiceOrderSettingsCodec::defaultRefinementProvider;
+using ServiceOrderSettingsCodec::legacyRefinementProvider;
 
 ServiceOrder legacySpeechServices(const QSettings &settings)
 {
@@ -40,7 +38,7 @@ ServiceOrder legacySpeechServices(const QSettings &settings)
 ServiceOrder legacyRefinementServices(const QSettings &settings, bool *enabled)
 {
     const QString key = SettingsKeys::RefinementProvider;
-    const QString provider = settings.contains(key) ? settings.value(key).toString() : defaultRefinementProvider();
+    const QString provider = settings.contains(key) ? settings.value(key).toString() : legacyRefinementProvider();
     *enabled = provider != kNoRefinementProvider;
     ServiceOrder services = defaultRefinementServices();
     // None kept no order, nor did a release that saved only a model or
@@ -49,7 +47,7 @@ ServiceOrder legacyRefinementServices(const QSettings &settings, bool *enabled)
     if (*enabled && (settings.contains(key) || settings.contains(SettingsKeys::RefinementFallbackProviders))) {
         services.order = QStringList{provider} + settings.value(SettingsKeys::RefinementFallbackProviders).toStringList();
     } else {
-        services.order.first() = defaultRefinementProvider();
+        services.order.first() = legacyRefinementProvider();
     }
     const auto speedOf = [&settings](const QString &fastModeKey) {
         return settings.value(fastModeKey, true).toBool() ? QStringLiteral("fast") : QStringLiteral("standard");
@@ -75,36 +73,38 @@ ServiceOrder legacyRefinementServices(const QSettings &settings, bool *enabled)
 
 } // namespace
 
-void migrateServiceOrder(QSettings &settings)
+void migrateServiceOrder(QSettings &settings, bool existingInstall)
 {
-    constexpr int currentMigrationVersion = 1;
-    if (settings.value(SettingsKeys::ServiceOrderMigrationVersion, 0).toInt() >= currentMigrationVersion) {
+    constexpr int currentMigrationVersion = 2;
+    const int version = settings.value(SettingsKeys::ServiceOrderMigrationVersion, 0).toInt();
+    if (version >= currentMigrationVersion) return;
+    settings.setValue(SettingsKeys::ServiceOrderMigrationVersion, currentMigrationVersion);
+    if (!existingInstall) return;
+    if (version == 1) {
+        // The previous release left unchanged defaults out of the settings file.
+        if (!settings.contains(SettingsKeys::SpeechServices)) {
+            ServiceOrder services = defaultSpeechServices();
+            services.order = {providerKey(ProviderId::Claude)};
+            ServiceOrderSettingsCodec::storeSpeech(settings, services);
+        }
+        if (!settings.contains(SettingsKeys::RefinementServices)) {
+            ServiceOrder services = defaultRefinementServices();
+            services.order.first() = legacyRefinementProvider();
+            ServiceOrderSettingsCodec::storeChosenRefinement(settings, services);
+        }
         return;
     }
-    settings.setValue(SettingsKeys::ServiceOrderMigrationVersion, currentMigrationVersion);
-    const auto storedAny = [&settings](std::initializer_list<QString> keys) {
-        return std::any_of(keys.begin(), keys.end(), [&settings](const QString &key) { return settings.contains(key); });
-    };
-    const bool fallbackLanguages = std::ranges::any_of(settings.allKeys(), [](const QString &key) {
-        return key.startsWith(SettingsKeys::SpeechFallbackLanguages + QLatin1Char('/'));
-    });
-    if (!settings.contains(SettingsKeys::SpeechServices)
-        && (fallbackLanguages
-            || storedAny({SettingsKeys::SpeechProvider, SettingsKeys::SpeechFallbackProviders, SettingsKeys::LocalModel,
-                          SettingsKeys::SpeechEndpointModel}))) {
+    if (!settings.contains(SettingsKeys::SpeechServices)) {
         ServiceOrderSettingsCodec::storeSpeech(settings, legacySpeechServices(settings));
     }
-    if (!settings.contains(SettingsKeys::RefinementServices)
-        && storedAny({SettingsKeys::RefinementProvider, SettingsKeys::RefinementFallbackProviders,
-                      SettingsKeys::OpenAiModel, SettingsKeys::OpenAiEffort, SettingsKeys::OpenAiSpeed,
-                      SettingsKeys::OpenAiFastMode, SettingsKeys::AnthropicModel, SettingsKeys::AnthropicEffort,
-                      SettingsKeys::AnthropicFastMode, SettingsKeys::LocalRunnerModel,
-                      SettingsKeys::RefinementEndpointModel})) {
+    if (!settings.contains(SettingsKeys::RefinementServices)) {
         bool enabled = true;
         // Saved even when it matches the default: the person's saved order
         // is a choice.
         ServiceOrderSettingsCodec::storeChosenRefinement(settings, legacyRefinementServices(settings, &enabled));
-        settings.setValue(SettingsKeys::RefinementEnabled, enabled);
+        if (!settings.contains(SettingsKeys::RefinementEnabled)) {
+            settings.setValue(SettingsKeys::RefinementEnabled, enabled);
+        }
     }
     // The CLI Proxy preset becomes the server at the proxy's address with no
     // key of its own, which sends the proxy's (usesProxyKey). A key kept for

@@ -76,8 +76,9 @@ Column {
     readonly property bool refinementOff: !runMode && ModelText.mainRefiner === "none"
     readonly property var refiner: ModelText.provider(refinementOff ? "none"
         : profile.refinement || (runMode ? inherited.refinement : ModelText.mainRefiner))
-    readonly property bool astra: !runMode && ModelText.onePass(
-        speech.id, (!speechSkipped && profile.speechModel) || ModelText.entryModel("speech", speech.id),
+    readonly property string effectiveSpeechModel: (!speechSkipped && profile.speechModel) || ModelText.entryModel("speech", speech.id)
+    readonly property bool onePass: !runMode && ModelText.onePass(
+        speech.id, effectiveSpeechModel,
         refiner.id, profile.refinementModel || ModelText.entryModel("refinement", refiner.id))
     readonly property bool refinerOff: refiner.id === "none"
     // Where a service the profile or run leaves alone comes from, and what
@@ -87,7 +88,9 @@ Column {
     readonly property string refinementPlace: runMode ? inherited.refinementPlace : refinementOrderPage
     readonly property string inheritedSpeech: runMode ? inherited.speech : ModelText.mainSpeech
     readonly property string inheritedRefiner: runMode ? inherited.refinement : ModelText.mainRefiner
-    function speechModelName(model) { return (ModelText.catalogModel(model) || { name: model }).name || Library.profilesText.serviceDefault }
+    function speechModelName(model) {
+        return ModelText.modelName("speech", modelSpeech, model) || Library.profilesText.serviceDefault
+    }
     // The services whose models the editor chooses: the profile's own, or
     // in run mode the ones the run hears and refines with.
     readonly property string modelSpeech: runMode ? speech.id : profile.speech || ""
@@ -96,7 +99,7 @@ Column {
     // model; any other service runs its page's entry.
     readonly property string inheritedSpeechModel: runMode && speech.id === inheritedSpeech
         ? Words.sameAs(speechPlace, speechModelName(inherited.speechModel))
-        : Words.sameAs(ModelText.viewLabel("speech"), speechModelName(ModelText.entry("speech", modelSpeech).model || ""))
+        : Words.sameAs(ModelText.viewLabel("speech"), speechModelName(ModelText.entryModel("speech", modelSpeech)))
     readonly property string inheritedRefinementModel: runMode && refiner.id === inheritedRefiner
         ? Words.sameAs(refinementPlace, inherited.refinementModel || Library.profilesText.serviceDefault)
         : Words.sameAs(refinementOrderPage, ModelText.refinementModel(refiner.id) || Library.profilesText.serviceDefault)
@@ -107,11 +110,12 @@ Column {
     // way of either, so a profile that seems to ignore a change says why.
     readonly property string pipeline: {
         const model = profile.refinementModel || ModelText.refinementModel(refiner.id)
-        const separate = !skipsRefinement && !refinerOff && !astra
+        const separate = !skipsRefinement && !refinerOff && !onePass
         const used = separate ? [speech, refiner] : [speech]
         const said = p => { const status = ModelText.status(p); return (status.includes(p.label) ? status : p.label + ": " + status) + "." }
         const problems = used.filter(p => p.state !== "ready").map(said)
-        const caption = astra && !skipsRefinement && !refinerOff ? ModelText.astraCleanup
+        const caption = onePass && !skipsRefinement && !refinerOff
+            ? ModelText.onePassText(speech.id, effectiveSpeechModel)
             : Library.pipelineCaption(speech.id, separate ? refiner.id : "none", model) + "."
         return [caption]
             .concat(runMode || profile.speech || profile.refinement ? [] : [Library.profilesText.everyProfile]).concat(problems).join(" ")
@@ -464,7 +468,7 @@ Column {
         // chooses it.
         SettingRow {
             title: Library.profilesText.speechModel
-            help: editor.astra ? ModelText.astraNote(editor.speech.id) : ""
+            help: editor.onePass && editor.speech.id !== "gemini-ai" ? ModelText.astraNote(editor.speech.id) : ""
             shown: !!editor.modelSpeech && ModelText.choosesModel("speech", editor.modelSpeech)
             ServiceModelField {
                 role: "speech"

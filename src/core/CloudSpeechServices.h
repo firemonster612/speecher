@@ -75,7 +75,7 @@ struct CloudSpeechService {
     // Where the model goes: a form field, a query parameter or a dotted JSON
     // path; empty for a service that takes none.
     QString modelField{};
-    // Put before the model id, "models/" for Gemini.
+    // Strip from model ids returned by the listing, "models/" for Gemini.
     QString modelPrefix{};
     // Where the language code goes, as modelField; empty sends none.
     QString languageField;

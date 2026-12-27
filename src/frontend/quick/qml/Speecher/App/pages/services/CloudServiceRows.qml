@@ -15,6 +15,7 @@ import Speecher.App
 Column {
     id: rows
 
+    property bool keyOnly: false
     required property string serviceId
     readonly property var service: ModelText.cloud(serviceId)
     readonly property var t: ModelsCatalog.cloudText
@@ -45,13 +46,15 @@ Column {
                                         ? Words.secretError(Accounts.cloudKeyErrors[rows.serviceId]) : ""
         readonly property bool waiting: Accounts.cloudKeysSaving.includes(rows.serviceId)
         objectName: "cloudKey"
-        title: rows.t.apiKey
+        stacked: rows.keyOnly
+        title: rows.serviceId === "gemini" ? "Shared Gemini API key" : rows.t.apiKey
         // Saving, or why the last save failed, in place of the link.
         help: waiting ? rows.t.saving : error || rows.t.getKey
         helpLink: waiting || error ? "" : rows.t.getKey
         onHelpLinkActivated: Qt.openUrlExternally(rows.service.keyUrl)
         TextField {
             id: key
+            width: rows.keyOnly ? parent.width : implicitWidth
             objectName: "cloudKeyField"
             readonly property bool saved: rows.service.keySaved
             // Whether the field changed since its key went to Accounts, as
@@ -90,6 +93,7 @@ Column {
     // regional host's.
     Loader {
         width: parent.width
+        active: !rows.keyOnly
         sourceComponent: rows.service.needsAddress ? addressNeeded : addressOptional
     }
     // Why Settings refused the address typed, in place of the help, until
@@ -136,7 +140,7 @@ Column {
         readonly property var check: rows.shownCheck(rows.service)
         objectName: "cloudTest"
         // There is nothing to test before a key is saved.
-        shown: rows.service.keySaved
+        shown: !rows.keyOnly && rows.service.keySaved
         title: rows.t.connection
         help: rows.service.checkSendsAudio ? rows.t.sendsAudio : ""
         Row {

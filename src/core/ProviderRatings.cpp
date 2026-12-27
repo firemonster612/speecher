@@ -228,6 +228,14 @@ QList<Rating> localModelRating(const LocalModel &model, const HardwareProfile &h
 
 const QList<RefinementModel> &refinementServiceModels(const QString &providerId)
 {
+    static const QList<RefinementModel> gemini{
+        {kGeminiModel, QStringLiteral("Gemini Helium")},
+        {QStringLiteral("gemini-4-neon"), QStringLiteral("Gemini 4 Neon")},
+        {QStringLiteral("gemini-4-argon"), QStringLiteral("Gemini 4 Argon")},
+        {QStringLiteral("gemini-4-carbon"), QStringLiteral("Gemini 4 Carbon")},
+        {QStringLiteral("gemini-4-hydrogen"), QStringLiteral("Gemini 4 Hydrogen")},
+        {QStringLiteral("gemini-3.8-flash"), QStringLiteral("Gemini 3.8 Flash")},
+    };
     static const QList<RefinementModel> openAi{
         {QStringLiteral("gpt-6-luna"), QStringLiteral("GPT-6 Luna")},
         {QStringLiteral("gpt-6.3-astra"), QStringLiteral("GPT-6.3 Astra")},
@@ -251,6 +259,7 @@ const QList<RefinementModel> &refinementServiceModels(const QString &providerId)
     if (provider == ProviderId::OpenAi) {
         return openAi;
     }
+    if (provider == ProviderId::Gemini) return gemini;
     return provider == ProviderId::Anthropic ? anthropic : none;
 }
 

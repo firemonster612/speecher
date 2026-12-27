@@ -19,7 +19,7 @@ struct ServiceChoice {
     // A provider key ("claude", "openai", "local", "endpoint").
     QString service{};
     // The model it runs: a Local Model id, a Local Runner's or a server's
-    // model name, an OpenAI or Anthropic model. Claude Voice and ChatGPT
+    // model name, a Gemini, OpenAI or Anthropic model. Claude Voice and ChatGPT
     // dictation have none to choose.
     QString model{};
     // Speech, for every entry but the first, which listens for the Spoken
@@ -61,10 +61,10 @@ struct ServiceOrder {
 // choice over the order's entry for the same service.
 ServiceChoice mergedServiceChoice(const ServiceChoice &base, const ServiceChoice &over);
 
-// What a new install runs: Claude Voice for speech, with Parakeet as the
-// Local Model once one is chosen; ChatGPT for refinement, then Quick cleanup
-// as its backup in a build with it, each of ChatGPT and Claude with its
-// model, effort and speed.
+inline const QString kGeminiModel = QStringLiteral("gemini-helium");
+QString geminiModel(const ServiceOrder &services);
+
+// New installs use the same Gemini model for speech and cleanup.
 ServiceOrder defaultSpeechServices();
 ServiceOrder defaultRefinementServices();
 

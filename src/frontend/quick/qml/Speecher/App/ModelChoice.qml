@@ -5,8 +5,8 @@ import Speecher.Backend
 import Speecher.Wording
 
 // Saves Service Orders on Models and in setup. Use puts the chosen model
-// first and the old first leaves the order. Choosing Astra for speech also
-// puts Astra first for cleanup. Undo restores the orders that changed.
+// first and the old first leaves the order. Choosing Gemini or Astra also
+// puts that model first for cleanup. Undo restores the orders that changed.
 //
 // A choice that can't run yet (a Local Model or Quick cleanup to download,
 // a cleanup model for Ollama to pull, a sign-in to check) waits in pending, one per job: the
@@ -39,31 +39,37 @@ QtObject {
     function _localModel(role, service, model) { return ModelText.modelSource(role, service) === "localModel" ? model : "" }
     // A copy of a job's order: Settings' list reads anew after each save.
     function _entries(role) { return Array.from(ModelText.entries(role), e => Object.assign({}, e)) }
-    function _astraFirst() {
-        const first = ModelText.mainSpeech
-        return ModelText.astraSpeech(first, ModelText.entryModel("speech", first))
+    // Profiles can inherit Gemini's model even when it isn't in the order.
+    function _snapshot(role, changesGemini) {
+        const entries = _entries(role)
+        if (changesGemini && !entries.some(e => e.service === "gemini-ai"))
+            entries.push({ service: "gemini-ai", model: ModelText.entryModel(role, "gemini-ai"), inactive: true })
+        return entries
     }
-    // Save the Local Model before making it first. Only the transition to
-    // Astra speech pairs the orders, so a later cleanup choice sticks.
-    // Returns whether the cleanup order changed too.
+    function _pair() {
+        const first = ModelText.mainSpeech
+        return ModelText.pairedRefiner(first, ModelText.entryModel("speech", first))
+    }
+    // Only a switch to a different speech model pairs the orders.
     function saveOrder(role, entries, localModel) {
-        const wasAstra = role === "speech" && _astraFirst()
+        const before = role === "speech" ? _pair() : null
         if (role === "speech" && localModel && localModel !== Settings.values.speechLocalModel)
             Settings.set("speechLocalModel", localModel)
         Settings.set(ModelText.orderRow(role), entries)
-        if (role !== "speech" || wasAstra || !_astraFirst()) return false
-
+        if (role !== "speech") return false
+        const pair = _pair()
+        if (!pair || before?.service === pair.service && before.model === pair.model) return false
         const cleanup = ModelText.entries("refinement")
-        const astra = { service: "openai", model: "gpt-6.3-astra" }
-        if (cleanup[0]?.service === astra.service && Models.isAstraModel(cleanup[0].model || "")) return false
-        Settings.set("refinementServices", [astra].concat(cleanup.filter(e => e.service !== astra.service)))
+        if (ModelText.onePass(ModelText.mainSpeech, pair.model, cleanup[0]?.service, cleanup[0]?.model)) return false
+        Settings.set("refinementServices", [pair].concat(cleanup.filter(e => e.service !== pair.service)))
         return true
     }
     // Saves the order and returns { paired, undo } to restore what changed.
     function _save(role, entries, localModel) {
-        const before = _entries(role)
+        const changesGemini = entries.some(e => e.service === "gemini-ai")
+        const before = _snapshot(role, changesGemini)
         const local = role === "speech" ? Settings.values.speechLocalModel || "" : ""
-        const cleanup = role === "speech" ? _entries("refinement") : null
+        const cleanup = role === "speech" ? _snapshot("refinement", entries[0]?.service === "gemini-ai") : null
         const paired = saveOrder(role, entries, localModel)
         return { paired: paired, undo: () => {
             if (role === "speech" && local !== Settings.values.speechLocalModel)
@@ -91,7 +97,7 @@ QtObject {
         if (ModelText.usesChatGpt(service)) return ModelText.needsChatGpt(service) ? "setUp" : ""
         // A runner, a server, a key or an address, which its panel sets up.
         const p = ModelText.serviceOf(role, service)
-        if (["noRunner", "noServer", "noKey"].includes(p.state)) return "setUp"
+        if (["noRunner", "noServer", "noKey"].includes(p.state) || service === "gemini-ai" && p.state === "signedOut") return "setUp"
         // The first service isn't checked again to change its model.
         const unchecked = p.state === "unknown" && ModelText.order(role)[0] !== service
         return p.signsIn && (p.state === "signedOut" || unchecked) ? "signIn" : ""

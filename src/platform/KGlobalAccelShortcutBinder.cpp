@@ -12,6 +12,7 @@ namespace speecher {
 namespace {
 
 constexpr auto shortcutComponent = "io.github.firemonster612.speecher";
+#ifdef SPEECHER_WITH_KGLOBALACCEL
 constexpr auto legacyShortcutComponent = "local.speecher";
 
 // KGlobalAccel's key list for one sequence; an unbound shortcut has none.
@@ -19,6 +20,7 @@ QList<QKeySequence> keyList(const QKeySequence &sequence)
 {
     return sequence.isEmpty() ? QList<QKeySequence>{} : QList<QKeySequence>{sequence};
 }
+#endif
 
 bool kglobalaccelAvailable()
 {

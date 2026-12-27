@@ -292,7 +292,7 @@ Item {
             id: languages
             objectName: "modelLanguages"
             visible: row.columns.languages && (!row.narrow || plainText.length > 0)
-            width: row.narrow ? implicitWidth : 84
+            width: row.narrow ? undefined : 84
             plainText: row.entry.languages.length ? ModelText.languageCount(row.entry.languages) : row.entry.languagesText || ""
             link: ModelText.languageLink(row.entry.languages)
             variant: "small"
@@ -303,7 +303,7 @@ Item {
         Txt {
             id: size
             visible: row.columns.size
-            width: row.narrow ? implicitWidth : 64
+            width: row.narrow ? undefined : 64
             text: row.entry.sizeBytes ? ModelText.size(row.entry.sizeBytes) : ""
             variant: "small"
             tone: "secondary"

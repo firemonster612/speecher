@@ -684,7 +684,7 @@ private slots:
         FakeDelivery delivery;
         ProviderRegistry registry;
         FakeSpeechTranscriber *speech = nullptr;
-        registerFakeSpeechProvider(registry, &speech);
+        registerFakeSpeechProvider(registry, &speech, QStringLiteral("claude"));
         registry.registerSpeechProvider({QStringLiteral("endpoint"), QStringLiteral("Endpoint")},
             [](QObject *parent) { return new EndpointSpeechTranscriber(parent); });
         FakeRefiner *fakeRefiner = nullptr;

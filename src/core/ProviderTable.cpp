@@ -18,6 +18,7 @@ const struct ProviderInfo {
     // Null for one that needs no sign-in.
     const char *account;
 } kProviders[] = {
+    {ProviderId::Gemini, "gemini-ai", true, true, nullptr},
     {ProviderId::Claude, "claude", true, false, "Claude"},
     {ProviderId::Codex, "codex", true, false, "ChatGPT"},
     {ProviderId::AstraPlan, "chatgpt-astra", true, false, "ChatGPT"},
@@ -75,7 +76,7 @@ bool servicePicksModel(ProviderRole role, const QString &providerKey)
     if (id == ProviderId::QuickCleanup) {
         return false;
     }
-    return role == ProviderRole::Refinement || id == ProviderId::Local || id == ProviderId::Endpoint;
+    return role == ProviderRole::Refinement || id == ProviderId::Gemini || id == ProviderId::Local || id == ProviderId::Endpoint;
 }
 
 } // namespace speecher

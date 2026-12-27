@@ -14,14 +14,14 @@ The sidebar lists Home, History, Transcribe files and Meetings, then Writing, Vo
 
 | Flow | What to verify |
 | --- | --- |
-| [Dictation](dictation.md) | Start, stop, read back and cancel. Check the popup, paste, tray and shortcut on a desktop. |
+| [Dictation](dictation.md) | Start, stop, read back and cancel. Check [Gemini dictation](dictation.md#gemini-dictation-linux) with matching and separate cleanup models. Check the popup, paste, tray and shortcut on a desktop. |
 | [File transcription](file-transcription.md) | Transcribe a WAV into text or JSON and open it in Transcribe files. |
 | [Main window](main-window.md) | Navigate the sidebar, open Settings, search, switch themes and check the build. |
 | [Vocabulary](vocabulary.md) | Add terms, reject duplicates and check both the saved entries and the page. |
 | [History](history.md) | Find a dictation by text, kind and date. Compare its delivery outcome with the page. |
 | [Noticing and recording calls](calls.md) | A call app takes the microphone: the question, its buttons, and the recording's end. A call with real models: who speaks, naming them, and knowing their voices in the next. |
 
-Setup and model management have no recipes yet.
+The Gemini recipe covers model selection and the Gemini, ChatGPT and Claude sign-in panels. Setup has no recipe yet.
 
 ## Conventions
 

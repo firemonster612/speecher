@@ -95,7 +95,7 @@ bool SpeechAttempts::startAttempt(const SpeechSettings &speech, const SpeechAtte
     SpeechAttemptOptions request = options;
     // One-pass cleanup can only cover the words this attempt hears.
     if (m_cleanup && (m_cleanedUp || m_transcript->isEmpty())
-        && usesAstraSpeech(speech.services, speech.services.main())) {
+        && m_cleanup->services.contains(speech.services.main())) {
         request.cleanup = m_cleanup;
         request.cleanup->context.spokenLanguage = speech.language;
     }

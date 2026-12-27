@@ -22,7 +22,7 @@ class QuickAccounts final : public QObject, public HostSingleton<QuickAccounts> 
     QML_NAMED_ELEMENT(Accounts)
     QML_SINGLETON
     // [{ id, name, state, found, detail, server, directory, source, inUse }] for
-    // openai, anthropic and cliproxy. state is signedIn, expired, missing,
+    // openai, anthropic, gemini-ai and cliproxy. state is signedIn, expired, missing,
     // unknown (the keyring did not answer) or checking. found is the last
     // check's state, which the rest describe: detail is core's line, server
     // the CLI Proxy API server the sign-in goes through, directory the account

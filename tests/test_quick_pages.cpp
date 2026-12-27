@@ -546,8 +546,22 @@ private slots:
                                   QVERIFY(openServicePanel(main, navigation, QLatin1String(group)));
                               }});
             }
-            steps.append({QStringLiteral("close models panel"), [main] {
+            steps.append({QStringLiteral("models panel Gemini"), [main, navigation, &settings] {
+                              const auto gemini = test::serviceOrder({QStringLiteral("gemini-ai")});
+                              settings.set(QStringLiteral("speechServices"), gemini);
+                              settings.set(QStringLiteral("refinementServices"), gemini);
+                              QVERIFY(openServicePanel(main, navigation, QStringLiteral("gemini-ai")));
+                          }});
+            for (const char *mode : {"cliproxy", "apiKey"}) {
+                steps.append({QStringLiteral("Gemini ") + QLatin1String(mode), [&settings, mode] {
+                                  settings.set(QStringLiteral("geminiAuthMode"), QString::fromLatin1(mode));
+                              }});
+            }
+            steps.append({QStringLiteral("close models panel"), [main, &settings] {
                               QMetaObject::invokeMethod(findItem(main->contentItem(), QStringLiteral("servicePanel")), "close");
+                              settings.set(QStringLiteral("geminiAuthMode"), QStringLiteral("antigravity"));
+                              settings.set(QStringLiteral("speechServices"), test::serviceOrder({"claude", "codex", "endpoint"}));
+                              settings.set(QStringLiteral("refinementServices"), test::serviceOrder({"openai", "anthropic", "local"}));
                           }});
             // Writing: each section as its jump bar scrolls to it, a
             // profile in the side panel, an app's editor, the App Types

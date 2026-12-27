@@ -26,7 +26,7 @@ var text = {
 
     promptCaption: "A custom system prompt. Most people keep the built-in rules.",
     customPrompt: "Custom prompt",
-    contextCaption: "Context helps it spell names and match what you're writing. Nothing is kept after the dictation."
+    contextCaption: "Context helps it spell names and match what you're writing."
 };
 
 // "Cleaned up by ChatGPT with GPT-6 Luna.", or why nothing cleans up.

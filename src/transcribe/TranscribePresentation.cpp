@@ -1,11 +1,7 @@
 #include "transcribe/TranscribePresentation.h"
 
-#include "providers/ProviderRegistry.h"
-
 #include <QDir>
 #include <QFileInfo>
-#include <QLocale>
-#include <QRegularExpression>
 
 #include <algorithm>
 #include <cmath>
@@ -15,16 +11,6 @@
 // escapes come out the same either way.
 
 namespace speecher {
-namespace {
-
-QString providerLabel(const QList<ProviderDescriptor> &providers, const QString &id)
-{
-    const auto found = std::find_if(providers.cbegin(), providers.cend(),
-                                    [&id](const ProviderDescriptor &provider) { return provider.id == id; });
-    return found == providers.cend() ? id : found->label;
-}
-
-} // namespace
 
 QString transcribePhaseLabel(TranscribePhase phase)
 {
@@ -103,7 +89,7 @@ QString speechModel(const SpeechSettings &speech)
 bool refinesTranscripts(const DictationPlan &plan)
 {
     const auto &speech = plan.settings.speech.services;
-    if (usesAstraSpeech(speech, speech.main()) && astraRefinesFirst(plan.settings.refinement)) {
+    if (onePassServices(speech, plan.settings.refinement).contains(speech.main())) {
         return false; // One-pass transcription produces no separate raw version.
     }
     return !serviceChain(plan.settings.refinement).isEmpty()
@@ -142,20 +128,6 @@ QString allTranscripts(const QList<TranscribeFileResult> &results, bool raw)
 QString subtitlesNeedTimings(const QString &speechProvider)
 {
     return QStringLiteral("Subtitles need timings, and %1 returned none.").arg(speechProvider);
-}
-
-TranscribeBatchLabels batchLabels(const DictationPlan &plan, const ProviderRegistry &providers)
-{
-    TranscribeBatchLabels labels;
-    labels.speech = providerLabel(providers.speechProviders(), plan.settings.speech.services.main());
-    if (refinesTranscripts(plan)) {
-        const QString refiner = plan.settings.refinement.services.main();
-        labels.refinement = QStringLiteral("%1 %2")
-                                .arg(providerLabel(providers.refinementProviders(), refiner),
-                                     refinementModel(refiner, plan.settings.refinement))
-                                .trimmed();
-    }
-    return labels;
 }
 
 } // namespace speecher

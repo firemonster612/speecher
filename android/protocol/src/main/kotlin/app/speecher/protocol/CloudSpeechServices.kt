@@ -382,7 +382,11 @@ val cloudSpeechServices: List<CloudSpeechService> =
             path = "/v1beta/interactions",
             authHeader = "x-goog-api-key",
             authPrefix = "",
-            models = mapOf("gemini-3.5-transcribe" to "Gemini 3.5 Transcribe"),
+            models =
+                mapOf(
+                    "gemini-3.5-transcribe" to "Gemini 3.5 Transcribe",
+                    "gemini-transcribe-1" to "Gemini Transcribe 1",
+                ),
             modelField = "model",
             modelPrefix = "models/",
             languageField = "generation_config.transcription_config.language_codes",

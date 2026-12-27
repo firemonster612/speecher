@@ -14,9 +14,31 @@ Loader {
     required property string serviceId
     property string fixRole
     readonly property bool openAi: serviceId === "openai"
-    readonly property bool cliproxy: openAi ? Settings.values.chatGptSignIn === "cliproxy" || fixRole !== "speech" && ModelText.openAiProxy
-                                            : Settings.values.anthropicAuthMode === Accounts.authModes.anthropic.cliproxy
-    sourceComponent: openAi ? chatGpt : claude
+    readonly property bool gemini: serviceId === "gemini-ai"
+    readonly property bool cliproxy: {
+        if (gemini) return Settings.values.geminiAuthMode === "cliproxy"
+        if (openAi) return Settings.values.chatGptSignIn === "cliproxy" || fixRole !== "speech" && ModelText.openAiProxy
+        return Settings.values.anthropicAuthMode === Accounts.authModes.anthropic.cliproxy
+    }
+    sourceComponent: gemini ? google : openAi ? chatGpt : claude
+
+    Component {
+        id: google
+        ServiceCard {
+            serviceId: card.serviceId
+            SchemaRow {
+                rowId: "geminiAuthMode"
+                stacked: true
+                note: value === "antigravity" ? "Helium needs access to the Gemini API through agy."
+                    : value === "apiKey" ? "Shares the API key and server address with Google Gemini transcription." : spec.help
+            }
+            Loader {
+                width: parent.width
+                active: Settings.values.geminiAuthMode === "apiKey"
+                sourceComponent: CloudServiceRows { serviceId: "gemini"; keyOnly: true }
+            }
+        }
+    }
 
     Component {
         id: chatGpt

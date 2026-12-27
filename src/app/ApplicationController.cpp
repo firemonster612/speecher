@@ -170,7 +170,7 @@ ApplicationController::ApplicationController(bool popupOnly,
     m_session->setReachability(m_reachability->reachability());
     connect(m_reachability, &NetworkReachability::changed, m_session,
             [this] { m_session->setReachability(m_reachability->reachability()); });
-    connect(m_session, &DictationSession::providerSignInObserved, m_availability, &ProviderAvailability::noteSignIn);
+    connect(m_session, &DictationSession::providerSignInObserved, m_accounts, &Accounts::observeSignIn);
     m_fileTranscription = new FileTranscriptionSession(m_settings, m_providers, this);
     m_recording = new RecordingSession(
         m_settings, m_providers,

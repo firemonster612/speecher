@@ -8,9 +8,11 @@ import Speecher.App
 // sheet: the directory its account files are in, and the optional server
 // cleanup goes through, with that server's key.
 Section {
+    id: section
+    property bool serverOnly: false
     title: Schema.row("cliproxyOauthDir").section
     caption: Schema.row("cliproxyOauthDir").sectionHelp
-    SchemaRow { rowId: "cliproxyOauthDir" }
+    SchemaRow { rowId: "cliproxyOauthDir"; shown: !section.serverOnly }
     SchemaRow { rowId: "cliproxyBaseUrl" }
     SchemaRow { rowId: "cliproxyApiKey"; shown: !!Settings.values.cliproxyBaseUrl }
 }

@@ -15,7 +15,8 @@ LibraryLists {
     // A refinement provider's model by its name in the provider's list, or
     // as given.
     function modelLabel(providerId, model) {
-        const models = providerId === "openai" ? Models.openAiModels
+        const models = providerId === "gemini-ai" ? Models.geminiModels
+                     : providerId === "openai" ? Models.openAiModels
                      : providerId === "anthropic" ? Models.anthropicModels : []
         return (models.find(m => m.id === model) || { label: model || "" }).label
     }

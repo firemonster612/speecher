@@ -278,7 +278,7 @@ private slots:
             registerFakeRefiner(registry, &refiner);
             // Made now: a session canceled while starting never got as far
             // as asking for them, and the late events below still need them.
-            registry.speechProvider(QStringLiteral("claude"));
+            registry.speechProvider(defaultSpeechServices().main());
             registry.refinementProvider(QStringLiteral("openai"));
             DictationSession session(&settings, audio.get(), media.get(), delivery.get(), &registry);
             QSignalSpy recorded(&session, &DictationSession::dictationFinished);

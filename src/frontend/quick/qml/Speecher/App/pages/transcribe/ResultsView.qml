@@ -38,7 +38,7 @@ Section {
             options: [{ id: "refined", label: TranscribeWords.refined, icon: "pencil-line" }, { id: "raw", label: TranscribeWords.raw, icon: "audio-lines" }]
             currentId: Transcription.showRaw ? "raw" : "refined"
             onActivated: id => Transcription.showRaw = id === "raw"
-            // A batch that didn't refine has only the raw transcript.
+            // One-pass results have no separate raw transcript.
             enabled: Transcription.batch.refines
             opacity: enabled ? 1 : 0
             Behavior on opacity { Ease {} }

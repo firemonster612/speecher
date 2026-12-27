@@ -296,7 +296,7 @@ void migrateSavedSettings()
     migrateHistory(newSettings, existingInstall);
     migrateRecording(newSettings);
     // After the model renames, which it carries into the orders.
-    migrateServiceOrder(newSettings);
+    migrateServiceOrder(newSettings, existingInstall);
     // After the order's, as it asks whether Codex dictation was in use.
     migrateChatGptSignIn(newSettings);
     migrateAstraCleanup(newSettings);
@@ -396,6 +396,14 @@ struct ProviderSecret {
     void (*fill)(AppSettings &, const QString &value);
 };
 
+void loadCloudKeys(AppSettings &settings, const QString &value)
+{
+    settings.speech.cloudKeys = parseCloudSpeechKeys(value);
+    const auto &gemini = *findCloudSpeechService(QStringLiteral("gemini"));
+    settings.accounts.geminiApiKey = cloudServiceKey(settings.speech, gemini.id);
+    settings.accounts.geminiBaseUrl = cloudServiceAddress(gemini, settings.speech);
+}
+
 // The keyring keys a provider reads in a role that the snapshot has not read.
 QList<ProviderSecret> unreadProviderSecrets(const AppSettings &settings, ProviderRole role,
                                             const QString &providerId)
@@ -404,15 +412,14 @@ QList<ProviderSecret> unreadProviderSecrets(const AppSettings &settings, Provide
     const std::optional<ProviderId> provider = parseProviderId(providerId);
     const bool endpoint = provider == ProviderId::Endpoint;
     QList<ProviderSecret> secrets;
-    // Speech uses local OAuth account files, never the remote proxy API key.
+    const bool gemini = provider == ProviderId::Gemini;
     if (role == ProviderRole::Speech && endpoint) {
         secrets.append({Secret::SpeechEndpointKey,
                         [](AppSettings &s, const QString &value) { s.speech.server.apiKey = value; }});
     }
-    if (role == ProviderRole::Speech && provider == ProviderId::Cloud) {
-        secrets.append({Secret::CloudSpeechKeys, [](AppSettings &s, const QString &value) {
-                            s.speech.cloudKeys = parseCloudSpeechKeys(value);
-                        }});
+    if ((role == ProviderRole::Speech && provider == ProviderId::Cloud)
+        || (gemini && settings.accounts.geminiAuthMode == GeminiAuthMode::ApiKey)) {
+        secrets.append({Secret::CloudSpeechKeys, &loadCloudKeys});
     }
     const RefinementSettings &refinement = settings.refinement;
     const bool refines = role == ProviderRole::Refinement;
@@ -428,7 +435,8 @@ QList<ProviderSecret> unreadProviderSecrets(const AppSettings &settings, Provide
     const bool remoteProxy = !settings.accounts.cliproxyBaseUrl.isEmpty()
         && ((provider == ProviderId::OpenAi && settings.accounts.openAiAuthMode == OpenAiAuthMode::Cliproxy)
             || (provider == ProviderId::Anthropic && settings.accounts.anthropicAuthMode == AnthropicAuthMode::Cliproxy));
-    if (refines && (endpointProxyKey || remoteProxy)) {
+    if ((refines && (endpointProxyKey || remoteProxy))
+        || (gemini && settings.accounts.geminiAuthMode == GeminiAuthMode::Cliproxy)) {
         secrets.append({Secret::CliproxyApiKey,
                         [](AppSettings &s, const QString &value) { s.accounts.cliproxyApiKey = value; }});
     }
@@ -481,7 +489,7 @@ AppSettings SettingsStore::snapshotReading(bool waitForKeyring) const
     settings.accounts.cliproxyApiKey = read(SecretStore::Secret::CliproxyApiKey);
     settings.refinement.server.apiKey = read(SecretStore::Secret::RefinementEndpointKey);
     settings.speech.server.apiKey = read(SecretStore::Secret::SpeechEndpointKey);
-    settings.speech.cloudKeys = parseCloudSpeechKeys(read(SecretStore::Secret::CloudSpeechKeys));
+    loadCloudKeys(settings, read(SecretStore::Secret::CloudSpeechKeys));
     return settings;
 }
 

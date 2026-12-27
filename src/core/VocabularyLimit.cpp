@@ -76,7 +76,7 @@ bool takesKeyterms(const QString &speechProviderId)
     if (provider == ProviderId::Cloud) {
         return findCloudSpeechService(speechProviderId)->vocabulary != CloudVocabulary::None;
     }
-    return provider == ProviderId::Claude || provider == ProviderId::Endpoint;
+    return provider == ProviderId::Claude || provider == ProviderId::Endpoint || provider == ProviderId::Gemini;
 }
 
 QStringList speechKeyterms(const QStringList &terms, const QString &speechProviderId)
@@ -85,7 +85,7 @@ QStringList speechKeyterms(const QStringList &terms, const QString &speechProvid
     if (provider == ProviderId::Claude) {
         return claudeVoiceKeyterms(limited(terms));
     }
-    if (provider == ProviderId::Endpoint) {
+    if (provider == ProviderId::Endpoint || provider == ProviderId::Gemini) {
         return limited(terms);
     }
     if (provider == ProviderId::Cloud) {

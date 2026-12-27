@@ -21,6 +21,8 @@ bool isChainProviderId(ProviderRole role, const QString &id)
 ServiceOrder normalizedServiceOrder(ProviderRole role, ServiceOrder services)
 {
     services.order = serviceChain(role, services.order);
+    const QString gemini = providerKey(ProviderId::Gemini);
+    if (services.order.contains(gemini)) services.choice(gemini).model = geminiModel(services);
     for (auto it = services.choices.begin(); it != services.choices.end();) {
         if (!isChainProviderId(role, it.key())) {
             it = services.choices.erase(it);
@@ -53,10 +55,20 @@ QStringList serviceChain(const RefinementSettings &refinement)
     return refinement.enabled ? serviceChain(ProviderRole::Refinement, refinement.services.order) : QStringList();
 }
 
-bool astraRefinesFirst(const RefinementSettings &refinement)
+QStringList onePassServices(const ServiceOrder &speech, const RefinementSettings &refinement)
 {
-    const QString openAi = providerKey(ProviderId::OpenAi);
-    return serviceChain(refinement).value(0) == openAi && isAstraModel(refinement.services.choice(openAi).model);
+    const QString first = serviceChain(refinement).value(0);
+    if (first == providerKey(ProviderId::Gemini) && speech.order.contains(first)
+        && geminiModel(speech) == geminiModel(refinement.services)) {
+        return {first};
+    }
+    QStringList matches;
+    if (first == providerKey(ProviderId::OpenAi) && isAstraModel(refinement.services.choice(first).model)) {
+        for (const QString &id : speech.order) {
+            if (usesAstraSpeech(speech, id)) matches.append(id);
+        }
+    }
+    return matches;
 }
 
 } // namespace speecher

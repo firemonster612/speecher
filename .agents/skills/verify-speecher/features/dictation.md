@@ -24,7 +24,7 @@ The user presses a shortcut, clicks the tray or runs a command. A popup at the b
 
 ## Driving it
 
-Needs the stub, so Linux and macOS only. On Windows a release build has no provider until someone signs in.
+The baseline checks use the stub on Linux and macOS. The Gemini check uses a real provider. On Windows a release build has no provider until someone signs in.
 
 ### CLI (Linux offscreen, Linux desktop, macOS)
 
@@ -39,6 +39,25 @@ Preconditions: baseline.
 | Cancel | `$S cli start; sleep 0.6; $S cli cancel` | `$S cli status` prints `idle`; `$S cli history` gains no entry, and `data/…/history/audio` is empty 7 s later |
 | JSON status | `$S cli status --json` | `{"recording":false,"state":"idle"}` |
 | Log | `$S log \| grep -E 'state changed\|deliverFinal'` | `starting`, `listening`, `stopping`, `refining`, `delivering`, `idle`, and `deliverFinal length= 60` |
+
+### Gemini dictation (Linux)
+
+Use an account authorized for the model. Set `SPE_WAV` to a short 16 kHz mono WAV with a distinctive phrase and a filler word. The launcher uses a temporary home. Configure the connection in that instance, or put an authenticated `agy` launcher on its PATH. Keep credentials out of the evidence directory.
+
+1. Run `$S up` and `$S doctor`. On **Models**, open the Gemini, ChatGPT and Claude panels. Check that each offers sign-in and has no model pickers or empty job sections. Check Gemini's star and connection choices. Close the panel, choose Helium for dictation on the page and check it leads **Cleanup** too. Check Undo restores both orders, then select Helium again. For an offscreen Antigravity run, export the following before launch.
+
+   ```sh
+   export SPE_INI='[stt]
+   services="{\"order\":[\"gemini-ai\"]}"
+   [refinement]
+   services="{\"order\":[\"gemini-ai\"]}"'
+   ```
+
+2. Run `$S cli start`, wait for the clip to finish, then `$S cli stop`. At idle, compare `$S cli last` with `$S cli history --json --limit 1`. Expect the spoken phrase with cleanup applied. Check `$S log` for `speechProvider=gemini-ai refinementProvider=gemini-ai` and delivery without a separate refining state.
+3. Run `$S cli transcribe --headless --json --output none --raw "$SPE_WAV"`. Expect the original words. Switch only cleanup to a different supported model and repeat without `--raw`. Expect a separate refining step. Check the request model names and count in the provider log when available.
+4. Cancel a new dictation and verify history gained no entry. Run `$S down`. Record which connection and models actually answered. Repeat for each available connection.
+5. In a separate instance, use a test Antigravity CLI that reports signed in and put `e2e-stub` second for speech. Have the CLI report signed out before dictating. The popup should point to `agy login`, the backup should transcribe, and `$S cli providers` should show both Gemini jobs signed out.
+6. Repeat with Gemini only for cleanup, then with different Gemini models for speech and cleanup. Use `e2e-stub` as the backup for each job. Expect one login instruction on the receipt and no model request to the signed-out CLI.
 
 ### Popup and paste (Linux desktop)
 

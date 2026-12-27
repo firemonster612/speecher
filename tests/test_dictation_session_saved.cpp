@@ -23,11 +23,12 @@ struct SavedRig {
     {
         settings.raw().clear();
         settings.edit([keeps](AppSettings &draft) {
+            draft.speech.services.order = {QStringLiteral("claude")};
             draft.refinement.enabled = false;
             draft.history.keeps = keeps;
             return true;
         });
-        registerFakeSpeechProvider(registry, &speech);
+        registerFakeSpeechProvider(registry, &speech, QStringLiteral("claude"));
         registry.speechProvider(QStringLiteral("claude"));
         session = std::make_unique<DictationSession>(&settings, &audio, &media, &targets, &delivery, &registry);
         session->setHistoryAudioFolder(folder.path());
@@ -465,7 +466,7 @@ private slots:
             return true;
         });
         FakeSpeechTranscriber *speech = nullptr;
-        registerFakeSpeechProvider(*controller.providerRegistry(), &speech);
+        registerFakeSpeechProvider(*controller.providerRegistry(), &speech, QStringLiteral("claude"));
         DictationSession *session = controller.session();
         QSignalSpy errors(session, &DictationSession::popupErrorRequested);
         session->startListening();

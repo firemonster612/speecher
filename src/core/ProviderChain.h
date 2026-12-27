@@ -33,7 +33,7 @@ QStringList serviceChain(ProviderRole role, const QStringList &order);
 QStringList serviceChain(const SpeechSettings &speech);
 // Empty while refinement is off (Clean up my words).
 QStringList serviceChain(const RefinementSettings &refinement);
-// Whether that chain starts with ChatGPT running an Astra model.
-bool astraRefinesFirst(const RefinementSettings &refinement);
+// Speech services that can do the first cleanup model's work in the audio request.
+QStringList onePassServices(const ServiceOrder &speech, const RefinementSettings &refinement);
 
 } // namespace speecher

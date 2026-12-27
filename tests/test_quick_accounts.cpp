@@ -189,6 +189,51 @@ private slots:
         }
     }
 
+#ifdef Q_OS_UNIX
+    void geminiChecksTheCliIndependentlyOfTheProxyKey()
+    {
+        const QString id = QStringLiteral("gemini-ai");
+        const QString mode = QStringLiteral("geminiAuthMode");
+        QTemporaryDir dir;
+        const QString cli = dir.filePath(QStringLiteral("agy"));
+        const auto status = [&](int code) {
+            return !writeFakeClaudeScript(cli, QStringLiteral("test \"$*\" = 'login --status' || exit 3\nexit %1\n").arg(code)).isEmpty();
+        };
+        QVERIFY(status(2));
+        constexpr auto variable = "SPEECHER_TEST_ANTIGRAVITY_EXECUTABLE";
+        const QByteArray previous = qgetenv(variable);
+        const auto restore = qScopeGuard([&] { previous.isNull() ? qunsetenv(variable) : qputenv(variable, previous); });
+        qputenv(variable, QFile::encodeName(cli));
+        SettingsStore().raw().setValue(SettingsKeys::CliproxyApiKey, QStringLiteral("test-key"));
+        ApplicationController controller(true);
+        QuickSettings settings(&controller);
+        settings.set(QStringLiteral("cliproxyBaseUrl"), QStringLiteral("http://localhost:8317"));
+        settings.set(mode, QStringLiteral("cliproxy"));
+        QuickModels models(&controller, &settings);
+        QuickAccounts accounts(&controller);
+        QCOMPARE(QuickAccounts::create(nullptr, nullptr), &accounts);
+        QTRY_COMPARE(serviceState(accounts, id), QStringLiteral("signedIn"));
+
+        settings.set(mode, QStringLiteral("antigravity"));
+        const auto speech = [&] { return entry(models.speechServices(), id); };
+        const auto cleanup = [&] { return entry(models.refinementProviders(), id); };
+        QVERIFY(speech().value("signInChecking").toBool());
+        QVERIFY(cleanup().value("signInChecking").toBool());
+        QTRY_VERIFY(checked(accounts));
+        QVERIFY(!notedSignIns(controller).contains(id));
+        QVERIFY(!speech().value("signInCheckFailure").toString().isEmpty());
+        QCOMPARE(cleanup().value("signInCheckFailure"), speech().value("signInCheckFailure"));
+        for (int code : {0, 1, 2}) {
+            QVERIFY(status(code));
+            accounts.recheck(id);
+            QTRY_VERIFY(checked(accounts));
+            const auto noted = notedSignIns(controller);
+            QCOMPARE(noted.contains(id), code != 2);
+            if (code != 2) QCOMPARE(noted.value(id), code == 0);
+        }
+    }
+#endif
+
     void servicesAndAccountFilesComeFromCore()
     {
         ApplicationController controller(true);

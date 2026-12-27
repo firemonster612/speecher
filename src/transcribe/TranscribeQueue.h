@@ -20,7 +20,7 @@ class SettingsStore;
 // The Transcribe page's work: the files listed for the next batch and its
 // choices, the batch while it runs, and its results. A batch starts only when
 // the refusal it is given has none, so it and dictation never run at once,
-// and its files, choices and labels are copied when it starts, so a later
+// and its files and choices are copied when it starts, so a later
 // change describes the next batch, not this one.
 class TranscribeQueue : public QObject {
     Q_OBJECT
@@ -86,9 +86,6 @@ public:
     const QStringList &batch() const;
     const RunOverrides &batchOverrides() const;
     const TranscribeOptions &batchOptions() const;
-    const TranscribeBatchLabels &batchLabels() const;
-    // Whether the batch refines, so its results offer the raw text too.
-    bool batchRefines() const;
     // The file being transcribed, or -1 before the first.
     int current() const;
     FileState fileState(int index) const;
@@ -155,7 +152,6 @@ private:
     QStringList m_batch;
     RunOverrides m_batchOverrides;
     TranscribeOptions m_batchOptions;
-    TranscribeBatchLabels m_batchLabels;
     bool m_batchRefines = false;
     int m_current = -1;
     TranscribePhase m_phase = TranscribePhase::Reading;

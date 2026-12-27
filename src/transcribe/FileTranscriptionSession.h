@@ -44,6 +44,9 @@ struct TranscribeOptions {
 
 struct TranscribeFileResult {
     QString path;
+    // The services that actually returned text, including any backup.
+    QString speechLabel;
+    QString refinementLabel;
     // The Raw Transcript, when the provider returned one. On failure this
     // holds any text received before the error.
     QString raw;

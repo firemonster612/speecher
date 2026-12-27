@@ -35,7 +35,7 @@ Column {
     // to save effort on. An Anthropic-format server ignores effort.
     readonly property var efforts: speech || place < 0 || (modelData === "endpoint" && Settings.values.refinementEndpointFormat === "anthropic")
         ? [] : refineSpec.effortOptions[modelData] || []
-    readonly property bool speedFromSpeech: modelData === "openai" && ModelText.astraCleans
+    readonly property bool speedFromSpeech: modelData === "openai" && ModelText.mainRefiner === modelData && ModelText.cleansInSpeech
     readonly property bool choosesSpeed: astraSpeech || (!speech && !keyBilling
         && (modelData === "openai" || (modelData === "anthropic"
             && Settings.values.anthropicAuthMode === Accounts.authModes.anthropic.cliproxy)))

@@ -12,6 +12,7 @@
 #include "providers/CloudSpeechRequest.h"
 #include "providers/CustomEndpoints.h"
 #include "providers/EndpointSpeechTranscriber.h"
+#include "providers/GeminiProvider.h"
 #include "providers/SpeechAudio.h"
 
 #include <QHttpMultiPart>
@@ -221,7 +222,7 @@ private slots:
             << QStringList{"body (application/json)={\"generation_config\":{\"transcription_config\":{\"custom_vocabulary\":"
                            "[\"Speecher\",\"Kubernetes, Helm\",\"a <b>\"],\"language_codes\":[\"de\"]}},\"input\":"
                            "[{\"data\":\"<wav>\",\"mime_type\":\"audio/wav\",\"type\":\"audio\"}],"
-                           "\"model\":\"models/gemini-3.5-transcribe\"}"}
+                           "\"model\":\"gemini-transcribe-1\"}"}
             << httpResponse("200 OK", "application/json",
                             "{\"id\":\"interactions/1\",\"status\":\"completed\",\"steps\":[{\"type\":\"model_output\","
                             "\"content\":[{\"type\":\"text\",\"text\":\"Hallo Welt\"}]}]}");
@@ -275,7 +276,11 @@ private slots:
         QSignalSpy transcript(&transcriber, &SpeechTranscriber::attemptTranscript);
         QSignalSpy completed(&transcriber, &SpeechTranscriber::attemptCompleted);
         QSignalSpy failed(&transcriber, &SpeechTranscriber::failed);
-        const SpeechSettings speech = cloudSettings(id, server.origin());
+        SpeechSettings speech = cloudSettings(id, server.origin());
+        if (id == QStringLiteral("gemini")) {
+            QCOMPARE(findCloudSpeechService(id)->defaultModel(), QStringLiteral("gemini-3.5-transcribe"));
+            speech.services.choice(id).model = QStringLiteral("gemini-transcribe-1");
+        }
         QCOMPARE(transcriber.prepare(speech, {}).has_value(), false);
 
         dictate(transcriber, speech);
@@ -289,6 +294,142 @@ private slots:
         QCOMPARE(failed.size(), 0);
         QCOMPARE(transcript.size(), 1);
         QCOMPARE(transcript.first().at(1).toString(), QStringLiteral("Hallo Welt"));
+    }
+
+    void geminiSendsAudioAndRefinesTextThroughTheProxy()
+    {
+        FakeServer server;
+        const QByteArray complete = httpResponse("200 OK", "application/json",
+            R"({"candidates":[{"finishReason":"STOP","content":{"parts":[{"thought":true,"text":"hidden"},{"text":"    Hallo "},{"text":"Welt!"}]}}]})");
+        server.route("POST /v1beta/models/gemini-helium:generateContent", complete);
+        server.route("POST /v1beta/models/gemini-4-neon:generateContent", complete);
+        AccountSettings accounts;
+        accounts.geminiAuthMode = GeminiAuthMode::Cliproxy;
+        accounts.cliproxyBaseUrl = server.origin() + QStringLiteral("/v1/");
+        accounts.cliproxyApiKey = QStringLiteral("proxy-key");
+        accounts.geminiApiKey = QStringLiteral("google-key");
+
+        GeminiSpeechTranscriber transcriber(nullptr);
+        SpeechSettings speech;
+        speech.language = QStringLiteral("de");
+        speech.vocabulary = kTerms;
+        QVERIFY(!transcriber.prepare(speech, accounts));
+        QSignalSpy words(&transcriber, &SpeechTranscriber::attemptTranscript);
+        dictate(transcriber, speech);
+        QTRY_COMPARE(words.size(), 1);
+        QCOMPARE(words.first().last().toString(), QStringLiteral("Hallo Welt!"));
+        QCOMPARE(server.requests.size(), 1);
+        QCOMPARE(headerValue(headersOf(server.requests.first()), "x-goog-api-key"), "proxy-key");
+        const auto body = server.jsonBody(0);
+        QVERIFY(body.contains("systemInstruction"));
+        const auto parts = body["contents"].toArray().first().toObject()["parts"].toArray();
+        QCOMPARE(parts.size(), 2);
+        const auto prompt = parts.first().toObject()["text"].toString();
+        QVERIFY(prompt.contains(QStringLiteral("Speecher")));
+        QVERIFY(prompt.contains(QStringLiteral("\"spoken_language\":\"de\"")));
+        const auto audio = parts.last().toObject()["inlineData"].toObject();
+        QCOMPARE(audio["mimeType"].toString(), QStringLiteral("audio/wav"));
+        const auto wav = QByteArray::fromBase64(audio["data"].toString().toLatin1());
+        QVERIFY(wav.startsWith("RIFF"));
+        QCOMPARE(wav.mid(44), QByteArray(640, '\0'));
+
+        GeminiTranscriptRefiner refiner(nullptr);
+        RefinementSettings cleanup;
+        cleanup.services.choice(QStringLiteral("gemini-ai")).model = QStringLiteral("gemini-4-neon");
+        RefinementContext context;
+        context.target.secure = true;
+        context.screenshotMediaType = QStringLiteral("image/png");
+        context.screenshotData = QByteArray("private");
+        QSignalSpy result(&refiner, &TranscriptRefiner::completed);
+        refiner.refine(QStringLiteral("hallo welt"), {}, context, cleanup, accounts);
+        QTRY_COMPARE(result.size(), 1);
+        QCOMPARE(result.first().first().toString(), QStringLiteral("    Hallo Welt!"));
+        QCOMPARE(server.requests.size(), 2);
+        const auto text = server.jsonBody(1)["contents"].toArray().first().toObject()["parts"].toArray();
+        QCOMPARE(text.size(), 1);
+        QVERIFY(text.first().toObject()["text"].toString().contains(QStringLiteral("hallo welt")));
+    }
+
+    void geminiKeyUsesItsSavedAddressAndAllowsBackupForMissingModelsAndInvalidKeys()
+    {
+        FakeServer server;
+        const QByteArray route = "POST /v1beta/models/gemini-helium:generateContent";
+        server.route(route, httpResponse("404 Not Found", "application/json", "{}"));
+        server.route(route, httpResponse("400 Bad Request", "application/json",
+            R"({"error":{"details":[{"reason":"API_KEY_INVALID"}]}})"));
+        SettingsStore store;
+        store.raw().clear();
+        store.raw().setValue(SettingsKeys::CloudSpeechKeys, storedCloudSpeechKeys({{"gemini", "google-key"}}));
+        QVERIFY(store.edit([&](AppSettings &draft) {
+            draft.accounts.geminiAuthMode = GeminiAuthMode::ApiKey;
+            draft.speech.cloudAddresses.insert(QStringLiteral("gemini"), server.origin());
+            return true;
+        }));
+        const auto settings = store.snapshot();
+        LiveFacts facts;
+        facts.signedIn.insert(QStringLiteral("gemini-ai"), false); // Previous CLI sign-in.
+        QCOMPARE(fallbackProblem(ProviderRole::Speech, QStringLiteral("gemini-ai"), settings, facts), FallbackProblem::None);
+        GeminiTranscriptRefiner refiner(nullptr);
+        QSignalSpy failed(&refiner, &TranscriptRefiner::failed);
+        refiner.refine(QStringLiteral("hello"), {}, {}, settings.refinement, settings.accounts);
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(server.requests.size(), 1);
+        QCOMPARE(headerValue(headersOf(server.requests.first()), "x-goog-api-key"), "google-key");
+        QCOMPARE(failed.first().first().value<ProviderFailure>().kind, ProviderFailureKind::Unavailable);
+        refiner.refine(QStringLiteral("hello"), {}, {}, settings.refinement, settings.accounts);
+        QTRY_COMPARE(failed.size(), 2);
+        QCOMPARE(failed.last().first().value<ProviderFailure>().kind, ProviderFailureKind::Authentication);
+        store.raw().clear();
+    }
+
+#ifdef Q_OS_UNIX
+    void antigravityChecksAudioReadsBeforeAcceptingTheFinalResult()
+    {
+        QTemporaryDir dir;
+        QFile cli(dir.filePath(QStringLiteral("agy")));
+        QVERIFY(cli.open(QIODevice::WriteOnly));
+        const QByteArray script = R"sh(#!/bin/sh
+set -eu
+read -r prompt
+test -s speech.wav
+case "$prompt" in *speech.wav*) ;; *) exit 1 ;; esac
+for path in speech.wav ./speech.wav; do
+    printf '{"step_update":{"step_type":"tool","tool_name":"read_file","state":"DONE","tool_info":{"parameters":{"Path":"%s"}}}}\n' "$path"
+done
+printf '%s' '{"event":"result","result":{"status":"SUCCESS","response":"Hello."}}'
+)sh";
+        QCOMPARE(cli.write(script), script.size());
+        cli.close();
+        QVERIFY(cli.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        constexpr auto variable = "SPEECHER_TEST_ANTIGRAVITY_EXECUTABLE";
+        const QByteArray previous = qgetenv(variable);
+        const auto restore = qScopeGuard([&] { previous.isNull() ? qunsetenv(variable) : qputenv(variable, previous); });
+        QVERIFY(qputenv(variable, QFile::encodeName(cli.fileName())));
+        GeminiSpeechTranscriber transcriber(nullptr);
+        QVERIFY(!transcriber.prepare({}, {}));
+        QSignalSpy words(&transcriber, &SpeechTranscriber::attemptTranscript);
+        dictate(transcriber, {});
+        QTRY_COMPARE(words.size(), 1);
+        QCOMPARE(words.first().last().toString(), QStringLiteral("Hello."));
+    }
+#endif
+
+    void geminiRejectsTruncatedOutput()
+    {
+        FakeServer server;
+        server.route("POST /v1beta/models/gemini-helium:generateContent", httpResponse("200 OK", "application/json",
+            R"({"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[{"text":"partial"}]}}]})"));
+        AccountSettings accounts;
+        accounts.geminiAuthMode = GeminiAuthMode::Cliproxy;
+        accounts.cliproxyBaseUrl = server.origin();
+        accounts.cliproxyApiKey = QStringLiteral("proxy-key");
+        GeminiTranscriptRefiner refiner(nullptr);
+        QSignalSpy result(&refiner, &TranscriptRefiner::completed);
+        QSignalSpy failed(&refiner, &TranscriptRefiner::failed);
+        refiner.refine(QStringLiteral("rough"), {}, {}, {}, accounts);
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(failed.first().first().value<ProviderFailure>().kind, ProviderFailureKind::InvalidResult);
+        QVERIFY(result.isEmpty());
     }
 
     // Automatic leaves the language to the service: no field, or the value

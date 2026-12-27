@@ -41,7 +41,11 @@ ClientWindow {
     Component {
         id: transcriptionStep
         StepPage {
-            Component.onCompleted: { Models.checkComputer(); Models.checkSignIns() }
+            Component.onCompleted: {
+                Models.checkComputer()
+                Models.checkSignIns()
+                if (ModelText.service("gemini-ai").signsIn) Accounts.recheck("gemini-ai")
+            }
             SpokenLanguageSection {}
             ServiceOrderSection { role: "speech" }
         }

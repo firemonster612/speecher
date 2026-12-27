@@ -9,8 +9,6 @@
 
 namespace speecher {
 
-class ProviderRegistry;
-
 // What file transcription says about its progress and results, and how it
 // exports them, for `speecher transcribe` and the file transcription session.
 
@@ -48,9 +46,7 @@ QString refinementModel(const QString &providerId, const RefinementSettings &set
 // The model the chosen speech service is set to use where it has one to
 // choose (a Local Model, or a server's), otherwise empty.
 QString speechModel(const SpeechSettings &speech);
-// Whether a batch with this plan refines its transcripts, which is when the
-// results offer the raw text beside the refined one. A profile that
-// translates refines even at None.
+// Predict the separate cleanup pass for progress. A fallback can change it.
 bool refinesTranscripts(const DictationPlan &plan);
 // Shows the Raw Transcript when available and requested, or partial text
 // when transcription failed. Otherwise shows the finished transcript.
@@ -66,14 +62,6 @@ QString exportedTranscript(const TranscribeFileResult &result, TranscriptFormat 
 // "# file name" heading when there are several.
 QString allTranscripts(const QList<TranscribeFileResult> &results, bool raw);
 
-// What the results summary names the batch's choices, read when it starts so
-// a later settings change does not rewrite a finished batch's description.
-struct TranscribeBatchLabels {
-    QString speech;
-    // Provider and model; empty when the batch does not refine.
-    QString refinement;
-};
-TranscribeBatchLabels batchLabels(const DictationPlan &plan, const ProviderRegistry &providers);
 // Why a speech provider's transcripts cannot be subtitles: it returned no
 // timings.
 QString subtitlesNeedTimings(const QString &speechProvider);

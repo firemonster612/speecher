@@ -97,12 +97,8 @@ void storeSpeech(QSettings &settings, const ServiceOrder &value)
 
 ServiceOrder refinement(const QSettings &settings)
 {
-    ServiceOrder defaults = defaultRefinementServices();
-    if (!settings.contains(SettingsKeys::RefinementServices)) {
-        defaults.order.first() = defaultRefinementProvider();
-    }
     return withValidRefinementChoices(normalizedServiceOrder(
-        ProviderRole::Refinement, fromJson(settings, SettingsKeys::RefinementServices, defaults)));
+        ProviderRole::Refinement, fromJson(settings, SettingsKeys::RefinementServices, defaultRefinementServices())));
 }
 
 void storeRefinement(QSettings &settings, const ServiceOrder &value)
@@ -118,12 +114,12 @@ void storeChosenRefinement(QSettings &settings, const ServiceOrder &value)
 {
     ServiceOrder services = withValidRefinementChoices(normalizedServiceOrder(ProviderRole::Refinement, value));
     if (services.order.isEmpty()) {
-        services.order = {defaultRefinementProvider()};
+        services.order = defaultRefinementServices().order;
     }
     settings.setValue(SettingsKeys::RefinementServices, toJson(services));
 }
 
-QString defaultRefinementProvider()
+QString legacyRefinementProvider()
 {
     if (CliToolDiscovery::isCodexInstalled()) {
         return providerKey(ProviderId::OpenAi);

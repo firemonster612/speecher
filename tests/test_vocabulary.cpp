@@ -246,7 +246,7 @@ private slots:
 
     }
 
-    void claudeKeyTermsAreWhatItsHeaderCarries()
+    void speechKeyTermsRespectProviderLimits()
     {
         // 東京 is six bytes of UTF-8, and 90 twelve-byte terms after it fill
         // 1176 bytes, past the header's 1024: Claude gets 東京 and the first
@@ -259,6 +259,8 @@ private slots:
         QCOMPARE(claude.size(), 79);
         QCOMPARE(claude.first(), QString::fromUtf8("東京"));
         QCOMPARE(VocabularyLimit::speechKeyterms(terms, QStringLiteral("endpoint")).size(), 91);
+        QVERIFY(VocabularyLimit::takesKeyterms(QStringLiteral("gemini-ai")));
+        QCOMPARE(VocabularyLimit::speechKeyterms(terms, QStringLiteral("gemini-ai")).size(), 91);
         QCOMPARE(VocabularyLimit::speechKeyterms(terms, QStringLiteral("codex")), QStringList());
     }
 

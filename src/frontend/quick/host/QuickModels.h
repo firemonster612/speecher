@@ -142,6 +142,7 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
 
     // The OpenAI and Anthropic models refinement suggests, [{id, label}],
     // the default first.
+    Q_PROPERTY(QVariantList geminiModels READ geminiModels CONSTANT)
     Q_PROPERTY(QVariantList openAiModels READ openAiModels CONSTANT)
     Q_PROPERTY(QVariantList anthropicModels READ anthropicModels CONSTANT)
     // Ollama, LM Studio and llama-server: [{id, label, running, models}],
@@ -190,6 +191,7 @@ public:
     QString inUse() const { return m_inUse; }
     QVariantMap speechEndpoint() const { return m_speechEndpoint; }
     QVariantMap refinementEndpoint() const { return m_refinementEndpoint; }
+    QVariantList geminiModels() const;
     QVariantList openAiModels() const;
     QVariantList anthropicModels() const;
     QVariantList runners() const { return m_runners; }

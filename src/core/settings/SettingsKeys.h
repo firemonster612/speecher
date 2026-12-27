@@ -140,6 +140,7 @@ inline const QString OpenAiApiKey = QStringLiteral("openai/apiKey");
 inline const QString OpenAiCliproxyAccount = QStringLiteral("openai/cliproxyAccount");
 inline const QString ChatGptSignIn = QStringLiteral("openai/signIn");
 inline const QString AnthropicModel = QStringLiteral("anthropic/model");
+inline const QString GeminiAuthMode = QStringLiteral("gemini/auth/mode");
 inline const QString AnthropicAuthMode = QStringLiteral("anthropic/auth/mode");
 inline const QString AnthropicEffort = QStringLiteral("anthropic/effort");
 inline const QString AnthropicFastMode = QStringLiteral("anthropic/fastMode");

@@ -11,7 +11,7 @@ namespace speecher {
 // Writes the speech and refinement Service Orders, Clean up my words and
 // the refinement server from the keys an older release saved them in,
 // once, as migration/serviceOrderVersion records. An order already saved
-// stays; a file that stored none of the older keys stores no order.
-void migrateServiceOrder(QSettings &settings);
+// stays. Preserve implicit defaults on upgrade, leave fresh installs alone.
+void migrateServiceOrder(QSettings &settings, bool existingInstall);
 
 } // namespace speecher

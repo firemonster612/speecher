@@ -18,7 +18,6 @@ namespace speecher {
 namespace {
 
 constexpr int answerTimeoutMs = 60000;
-const auto silenceMarker = QStringLiteral("[SPEECHER_NO_SPEECH]");
 
 } // namespace
 
@@ -34,7 +33,7 @@ AstraPlanTranscriber::AstraPlanTranscriber(QObject *parent)
     });
     connect(m_turn, &ChatGptTurn::completed, this, [this](const QString &text) {
         m_uploading = false;
-        acceptTranscript(text == silenceMarker ? QString() : text);
+        acceptTranscript(text.trimmed() == kSilenceMarker ? QString() : text);
     });
     connect(this, &SpeechTranscriber::attemptConnected, this, [this] { m_attemptActive = true; });
     connect(this, &SpeechTranscriber::attemptCompleted, this, [this] { m_attemptActive = false; });
@@ -151,7 +150,7 @@ void AstraPlanTranscriber::postAudio(const QByteArray &pcm, const QString &)
     const QString instructions = audioTranscriptionSystemPrompt(m_cleanup ? m_cleanup->style : QString(), context,
                                                                 m_cleanup.has_value())
         + QStringLiteral("\n\nReply with one final message. For audio with no speech, return exactly "
-                         "%1 as the entire final message instead of returning an empty reply.").arg(silenceMarker);
+                         "%1 as the entire final message instead of returning an empty reply.").arg(kSilenceMarker);
     m_uploading = true;
     const QString effort = m_cleanup ? openAiReasoningEffort(m_cleanup->effort, kAstraModel) : QStringLiteral("low");
     m_turn->start(m_accounts, kAstraModel, effort, m_tier, instructions, input);

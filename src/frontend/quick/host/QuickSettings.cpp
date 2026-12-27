@@ -106,7 +106,7 @@ void setServiceOrder(ServiceOrder &services, const QVariant &v)
     for (const QVariant &value : v.toList()) {
         const QVariantMap entry = value.toMap();
         const QString id = entry.value(QStringLiteral("service")).toString();
-        services.order.append(id);
+        if (!entry.value(QStringLiteral("inactive")).toBool()) services.order.append(id);
         ServiceChoice &choice = services.choice(id);
         for (const auto &[name, field] : {std::pair{"model", &ServiceChoice::model},
                                           std::pair{"language", &ServiceChoice::language},
@@ -302,6 +302,9 @@ const SettingRow settingRows[] = {
      [](AppSettings &s, const QVariant &v) { s.accounts.openAiAuthMode = openAiAuthModeFromName(v.toString()); }},
     {"chatGptSignIn", [](const AppSettings &s) { return QVariant(chatGptSignInName(s.accounts.chatGptSignIn)); },
      [](AppSettings &s, const QVariant &v) { s.accounts.chatGptSignIn = chatGptSignInFromName(v.toString()); }},
+    {"geminiAuthMode",
+     [](const AppSettings &s) { return QVariant(geminiAuthModeName(s.accounts.geminiAuthMode)); },
+     [](AppSettings &s, const QVariant &v) { s.accounts.geminiAuthMode = geminiAuthModeFromName(v.toString()); }},
     {"anthropicAuthMode",
      [](const AppSettings &s) { return QVariant(anthropicAuthModeName(s.accounts.anthropicAuthMode)); },
      [](AppSettings &s, const QVariant &v) { s.accounts.anthropicAuthMode = anthropicAuthModeFromName(v.toString()); }},

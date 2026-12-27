@@ -81,6 +81,7 @@ QString fallbackNote(const ProviderHistory &history, bool usedRawTranscript, con
         }
         sentences += signInSentences(issues, labels);
     }
+    sentences.removeDuplicates();
     return sentences.join(QLatin1Char(' '));
 }
 

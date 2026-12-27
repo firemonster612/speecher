@@ -20,7 +20,7 @@
       "cfg": "DictationSession.cfg",
       "covered-files": {
         "src/dictation/DictationSession.h": "7ed74e88d98667b6dd2f7782246fdaaa697e08945d126f53046c61736a09f69d",
-        "src/dictation/DictationSession.cpp": "dd21ce8b72b2a6667d188e54ef85c362cadba09e6d5628465525a768bdf63905",
+        "src/dictation/DictationSession.cpp": "932b74568630217d71459be20a7bf76c22e5ee05fa43d37067c4f2b32cbfcf3e",
         "src/dictation/DictationSessionEnding.cpp": "b8207ff9178cd160b70608b0eca8238df878b962ee54b8c832ee6fc12401d13a",
         "src/dictation/SessionTarget.h": "aa2cb87a37c46802357740b4cd69f890e1c9c9c3f49c9bb7a429b2ee37f40cd1",
         "src/dictation/SessionTarget.cpp": "c48a6923e8db723bd3859f68edd32dde6a4d21ab02aeb8218e26b0b39c4d8df0",
@@ -36,7 +36,7 @@
         "src/dictation/EditReview.cpp": "535c0a90a7113b784921d91c081fa55e9d5e03623eb2206d53e8a536bd7f7033",
         "src/dictation/DictationPorts.h": "a84133c9a2dc332aff5e23ae5d435df2e1d8426d61311cbd0794b6436eb76052",
         "src/dictation/BetweenAttempts.h": "b96e2a8eb247c0cf556840fa6b07da5d49893636d981d673d943657948a53db7",
-        "src/dictation/DictationSpeech.cpp": "cbe96f9ac7cf4087830c30f09d84b318f127ea97f2fda9a6a4ea84242825f4e7",
+        "src/dictation/DictationSpeech.cpp": "5423964d7d6bc04fd23466d4e77c96067de341cc8d57d63ea2393ad7a2cdd1d4",
         "src/providers/RefinementChain.cpp": "19d8335a4b717aad7ff67cb58d312f9a09029c3cdf3cb23e6672aa3e251b0801"
       }
     }

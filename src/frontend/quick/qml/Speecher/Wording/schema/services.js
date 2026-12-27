@@ -47,6 +47,14 @@ var rows = [
       hiddenWhen: { id: "chatGptSignIn", notEquals: "cliproxy" },
       keywords: "chatgpt codex cli proxy account" },
 
+    { id: "geminiAuthMode", page: "models", panel: "gemini-ai", section: "Gemini", kind: "choice", control: "select",
+      label: "Sign in with", help: "Every Gemini model uses this sign-in.",
+      keywords: "google gemini antigravity agy login cli proxy api key",
+      options: [
+          { id: "antigravity", label: "Antigravity CLI" },
+          { id: "cliproxy", label: "CLI Proxy API" },
+          { id: "apiKey", label: "Gemini API key" }
+      ] },
     { id: "anthropicAuthMode", page: "models", panel: "claude", section: "Claude", kind: "choice", control: "select",
       label: "Sign in with",
       help: "For local cleanup, install Claude Code and use /login in the CLI. With CLI Proxy API, cleanup needs a server URL and key.",
@@ -66,7 +74,7 @@ var rows = [
       placeholder: "Detected automatically",
       keywords: "cli proxy api oauth folder path files auth dir" },
     { id: "cliproxyBaseUrl", page: "models", panel: "cliproxy", section: "CLI Proxy API", kind: "text",
-      label: "Server URL", help: "Optional. Cleanup goes through this server instead of the account files on this computer. ChatGPT and Claude Voice can use local account files instead.",
+      label: "Server URL", help: "Required for Gemini through CLI Proxy API. ChatGPT and Claude can also use local account files.",
       placeholder: "https://…",
       keywords: "cli proxy api endpoint host address base url remote" },
     { id: "cliproxyApiKey", page: "models", panel: "cliproxy", section: "CLI Proxy API", kind: "secret",
