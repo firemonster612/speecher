@@ -1,3 +1,4 @@
+#include "common/test_http.h"
 #include "common/test_suites.h"
 #include "common/transcription_fixtures.h"
 
@@ -6,6 +7,8 @@
 #include "core/VocabularyLimit.h"
 #include "core/history/HistoryStore.h"
 #include "dictation/DictationSession.h"
+#include "core/settings/SettingsKeys.h"
+#include "providers/GeminiProvider.h"
 #include "providers/SpeechChain.h"
 #include "recording/RecordingSession.h"
 #include "transcribe/TranscribePresentation.h"
@@ -146,7 +149,59 @@ private slots:
         resetProviders();
     }
 
-    void onlyAstraAppliesTheWritingProfileDuringSpeech_data()
+    void geminiUsesOneRequestOnlyForMatchingModels_data()
+    {
+        QTest::addColumn<QString>("cleanupModel");
+        QTest::addColumn<bool>("separate");
+        QTest::newRow("Helium") << "gemini-helium" << false;
+        QTest::newRow("implicit Helium") << QString() << false;
+        QTest::newRow("Neon") << "gemini-4-neon" << true;
+    }
+
+    void geminiUsesOneRequestOnlyForMatchingModels()
+    {
+        QFETCH(QString, cleanupModel);
+        QFETCH(bool, separate);
+        const QString service = QStringLiteral("gemini-ai");
+        m_registry->registerSpeechProvider({service, "Gemini"}, [](QObject *parent) {
+            return new GeminiSpeechTranscriber(parent);
+        });
+        m_registry->registerRefinementProvider({service, "Gemini"}, [](QObject *parent) {
+            return new GeminiTranscriptRefiner(parent);
+        });
+        FakeServer server;
+        server.route("POST /v1beta/models/gemini-helium:generateContent", httpResponse("200 OK", "application/json",
+            R"({"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"Heard by Helium."}]}}]})"));
+        server.route("POST /v1beta/models/gemini-4-neon:generateContent", httpResponse("200 OK", "application/json",
+            R"({"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"Cleaned by Neon."}]}}]})"));
+        SettingsStore settings;
+        settings.raw().setValue(SettingsKeys::CliproxyApiKey, QStringLiteral("proxy-key"));
+        QVERIFY(settings.edit([&](AppSettings &draft) {
+            draft.accounts.geminiAuthMode = GeminiAuthMode::Cliproxy;
+            draft.accounts.cliproxyBaseUrl = server.origin();
+            draft.refinement.services.choice(service).model = cleanupModel;
+            return true;
+        }));
+        const QString audio = m_dir.filePath(QStringLiteral("gemini.wav"));
+        writeWav(audio);
+        FileTranscriptionSession session(&settings, m_registry.get());
+        QSignalSpy finished(&session, &FileTranscriptionSession::batchFinished);
+        RunOverrides options;
+        options.cleanupLevel = QStringLiteral("strong_polish");
+        QVERIFY(session.start({audio}, options));
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 10000);
+        const auto results = finished.first().first().value<QList<TranscribeFileResult>>();
+        QCOMPARE(results.size(), 1);
+        QVERIFY2(!results.first().failed(), qPrintable(results.first().error));
+        QCOMPARE(server.requests.size(), separate ? 2 : 1);
+        QCOMPARE(refinesTranscripts(session.plan()), separate);
+        QCOMPARE(server.requests.first().contains("Rewrite for clarity and flow"), !separate);
+        QCOMPARE(shownTranscript(results.first(), false),
+                 separate ? QStringLiteral("Cleaned by Neon.") : QStringLiteral("Heard by Helium."));
+        if (separate) QVERIFY(server.requests.last().contains("Heard by Helium."));
+    }
+
+    void astraAppliesTheWritingProfileDuringSpeech_data()
     {
         QTest::addColumn<QString>("model");
         QTest::addColumn<QString>("cleanupModel");
@@ -158,7 +213,7 @@ private slots:
         QTest::newRow("conventional") << "gpt-transcribe" << "gpt-6.3-astra" << false << true;
     }
 
-    void onlyAstraAppliesTheWritingProfileDuringSpeech()
+    void astraAppliesTheWritingProfileDuringSpeech()
     {
         QFETCH(QString, model);
         QFETCH(QString, cleanupModel);

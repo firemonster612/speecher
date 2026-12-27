@@ -33,7 +33,7 @@ Card {
         first: true
         label: card.role === "speech" ? MeetingModels.t.dictation : ModelText.viewLabel(card.role)
         title: card.ids.length ? ModelText.entryName(card.role, card.ids[0]) : ""
-        help: card.role === "refinement" && ModelText.astraCleans ? ModelText.astraCleanup : ModelsCatalog.orderNote(card.role)
+        help: card.role === "refinement" && ModelText.cleansInSpeech ? ModelText.cleanupSummary : ModelsCatalog.orderNote(card.role)
         Row {
             spacing: Theme.space2
             Reveal {

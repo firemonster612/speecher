@@ -54,8 +54,8 @@ var rows = [
       disabledHelp: "Turn on desktop accessibility to send the app's text.", usableWhen: "accessibility",
       keywords: "context surrounding text accessibility" },
     { id: "includeScreenshotContext", page: "writing", section: "What cleanup sees", kind: "toggle",
-      label: "A screenshot", help: "Kept only for the current dictation. Only ChatGPT and Claude can read it.",
-      disabledHelp: "Only ChatGPT and Claude refinement can use screenshots.", usableWhen: "screenshotReader",
+      label: "A screenshot", help: "Sends a screenshot to Gemini, ChatGPT or Claude for cleanup.",
+      disabledHelp: "Choose Gemini, ChatGPT or Claude for cleanup to use screenshots.", usableWhen: "screenshotReader",
       keywords: "screen capture image context vision screen recording permission" },
     // macOS's grant for screenshots, a System check while they are on.
     { id: "screenRecording", page: "writing", section: "What cleanup sees", kind: "custom",

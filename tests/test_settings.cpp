@@ -103,7 +103,7 @@ private slots:
         SettingsStore settings;
         settings.raw().clear();
         // Nothing written reads as the default, with nothing behind it.
-        QCOMPARE(settings.dictationSnapshot().speech.services.order, QStringList{claude});
+        QCOMPARE(settings.dictationSnapshot().speech.services.order, QStringList{QStringLiteral("gemini-ai")});
 
         settings.edit([&](AppSettings &draft) {
             draft.speech.services.order = {codex, local, codex, endpoint, claude};
@@ -184,7 +184,7 @@ private slots:
         set(SettingsKeys::SecretsInKeyring, QStringList{QStringLiteral("refinement-endpoint-key")});
         settings.raw().sync();
 
-        migrateServiceOrder(settings.raw());
+        migrateServiceOrder(settings.raw(), true);
 
         const AppSettings migrated = SettingsStore().snapshot();
         const ServiceOrder &speech = migrated.speech.services;
@@ -222,18 +222,17 @@ private slots:
             draft.speech.services.order = {QStringLiteral("claude")};
             return true;
         });
-        migrateServiceOrder(settings.raw());
+        migrateServiceOrder(settings.raw(), true);
         QCOMPARE(SettingsStore().snapshot().speech.services.order, QStringList{QStringLiteral("claude")});
         settings.raw().clear();
     }
 
-    // Settings with nothing to migrate keep their defaults, Refinement's
-    // still free to follow the coding apps installed.
+    // A fresh install has no saved choices.
     void aFreshInstallMigratesNothing()
     {
         SettingsStore settings;
         settings.raw().clear();
-        migrateServiceOrder(settings.raw());
+        migrateServiceOrder(settings.raw(), false);
         QVERIFY(!settings.raw().contains(SettingsKeys::SpeechServices));
         QVERIFY(!settings.raw().contains(SettingsKeys::RefinementServices));
         settings.raw().clear();
@@ -300,17 +299,18 @@ private slots:
         raw.clear();
     }
 
-    // A release that saved only a model kept no order, so the migrated one
-    // is today's default, with the model kept.
+    // A release that saved only a model kept no order. Keep its implicit
+    // speech and cleanup choices together with that model.
     void aSavedModelAloneMigratesToTheDefaultOrder()
     {
         SettingsStore settings;
         settings.raw().clear();
         settings.raw().setValue(SettingsKeys::OpenAiModel, QStringLiteral("gpt-6-astra"));
-        migrateServiceOrder(settings.raw());
+        migrateServiceOrder(settings.raw(), true);
+        QCOMPARE(settings.dictationSnapshot().speech.services.main(), QStringLiteral("claude"));
         const RefinementSettings refinement = SettingsStore().snapshot().refinement;
         QStringList order = defaultRefinementServices().order;
-        order.first() = ServiceOrderSettingsCodec::defaultRefinementProvider();
+        order.first() = ServiceOrderSettingsCodec::legacyRefinementProvider();
         QCOMPARE(refinement.services.order, order);
         QCOMPARE(refinement.services.choice(QStringLiteral("openai")).model, QStringLiteral("gpt-6-astra"));
         settings.raw().clear();
@@ -612,7 +612,7 @@ private slots:
         // Fast mode turned off before Speed existed migrates as Standard.
         settings.raw().clear();
         settings.raw().setValue(QStringLiteral("openai/fastMode"), false);
-        migrateServiceOrder(settings.raw());
+        migrateServiceOrder(settings.raw(), true);
         QCOMPARE(settings.dictationSnapshot().refinement.services.choice(QStringLiteral("openai")).speed,
                  QStringLiteral("standard"));
         settings.raw().clear();
@@ -662,44 +662,44 @@ private slots:
         QCOMPARE(chainSpeechSettings(speech, QStringLiteral("codex")).language, spoken);
     }
 
-    void settingsDefaultRefinementProviderUsesInstalledCli()
+    void upgradeKeepsImplicitClaudeOrders()
     {
+        SettingsStore settings;
+        settings.raw().clear();
+        settings.raw().setValue(SettingsKeys::ServiceOrderMigrationVersion, 1);
         const auto cleanup = qScopeGuard([] {
             qunsetenv("SPEECHER_TEST_CODEX_INSTALLED");
             qunsetenv("SPEECHER_TEST_CLAUDE_INSTALLED");
         });
+        qputenv("SPEECHER_TEST_CODEX_INSTALLED", "0");
+        qputenv("SPEECHER_TEST_CLAUDE_INSTALLED", "1");
+        migrateServiceOrder(settings.raw(), true);
+        QCOMPARE(settings.dictationSnapshot().speech.services.main(), QStringLiteral("claude"));
+        QCOMPARE(settings.dictationSnapshot().refinement.services.main(), QStringLiteral("anthropic"));
+        settings.raw().clear();
+    }
 
+    void freshInstallPairsHeliumAndKeepsExplicitChoices()
+    {
         SettingsStore settings;
         settings.raw().clear();
-
-        qputenv("SPEECHER_TEST_CODEX_INSTALLED", "0");
-        qputenv("SPEECHER_TEST_CLAUDE_INSTALLED", "1");
-        QCOMPARE(settings.dictationSnapshot().refinement.services.main(), QStringLiteral("anthropic"));
+        const auto defaults = settings.dictationSnapshot();
+        const QString gemini = QStringLiteral("gemini-ai");
+        QCOMPARE(defaults.speech.services.main(), gemini);
+        QCOMPARE(defaults.refinement.services.main(), gemini);
+        QCOMPARE(defaults.speech.services.choice(gemini).model, QStringLiteral("gemini-helium"));
+        QCOMPARE(defaults.refinement.services.choice(gemini).model, QStringLiteral("gemini-helium"));
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
-        // Quick cleanup stays the backup behind whichever comes first.
-        QCOMPARE(settings.dictationSnapshot().refinement.services.order,
-                 QStringList({QStringLiteral("anthropic"), QStringLiteral("quickcleanup")}));
+        QCOMPARE(defaults.refinement.services.order, QStringList({gemini, QStringLiteral("quickcleanup")}));
 #endif
-
-        qputenv("SPEECHER_TEST_CODEX_INSTALLED", "1");
-        qputenv("SPEECHER_TEST_CLAUDE_INSTALLED", "1");
-        QCOMPARE(settings.dictationSnapshot().refinement.services.main(), QStringLiteral("openai"));
-
-        qputenv("SPEECHER_TEST_CODEX_INSTALLED", "1");
-        qputenv("SPEECHER_TEST_CLAUDE_INSTALLED", "0");
-        QCOMPARE(settings.dictationSnapshot().refinement.services.main(), QStringLiteral("openai"));
-
-        qputenv("SPEECHER_TEST_CODEX_INSTALLED", "0");
-        qputenv("SPEECHER_TEST_CLAUDE_INSTALLED", "0");
-        QCOMPARE(settings.dictationSnapshot().refinement.services.main(), QStringLiteral("openai"));
-
         settings.edit([](AppSettings &draft) {
+            draft.speech.services.order = {QStringLiteral("claude")};
             draft.refinement.services.order = {QStringLiteral("anthropic")};
             return true;
         });
-        qputenv("SPEECHER_TEST_CODEX_INSTALLED", "1");
-        qputenv("SPEECHER_TEST_CLAUDE_INSTALLED", "1");
-        QCOMPARE(settings.dictationSnapshot().refinement.services.main(), QStringLiteral("anthropic"));
+        const auto saved = SettingsStore().dictationSnapshot();
+        QCOMPARE(saved.speech.services.main(), QStringLiteral("claude"));
+        QCOMPARE(saved.refinement.services.main(), QStringLiteral("anthropic"));
     }
 
     // The user's rules and each profile's switches survive a save and a

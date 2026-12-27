@@ -1,5 +1,7 @@
 #include "core/ServiceOrder.h"
 
+#include "core/ProviderTable.h"
+
 namespace speecher {
 
 ServiceChoice ServiceOrder::choice(const QString &service) const
@@ -31,16 +33,24 @@ ServiceChoice mergedServiceChoice(const ServiceChoice &base, const ServiceChoice
             pick(over.effort, base.effort), pick(over.speed, base.speed)};
 }
 
+QString geminiModel(const ServiceOrder &services)
+{
+    const QString model = services.choice(providerKey(ProviderId::Gemini)).model;
+    return model.isEmpty() ? kGeminiModel : model;
+}
+
 ServiceOrder defaultSpeechServices()
 {
-    return {{QStringLiteral("claude")},
-            {{QStringLiteral("local"), {QStringLiteral("local"), QStringLiteral("parakeet")}}}};
+    return {{QStringLiteral("gemini-ai")},
+            {{QStringLiteral("gemini-ai"), {QStringLiteral("gemini-ai"), kGeminiModel}},
+             {QStringLiteral("local"), {QStringLiteral("local"), QStringLiteral("parakeet")}}}};
 }
 
 ServiceOrder defaultRefinementServices()
 {
-    ServiceOrder services{{QStringLiteral("openai")},
-                          {{QStringLiteral("openai"),
+    ServiceOrder services{{QStringLiteral("gemini-ai")},
+                          {{QStringLiteral("gemini-ai"), {QStringLiteral("gemini-ai"), kGeminiModel}},
+                           {QStringLiteral("openai"),
                             {QStringLiteral("openai"), QStringLiteral("gpt-6-luna"), {}, QStringLiteral("none"),
                              QStringLiteral("fast")}},
                            {QStringLiteral("anthropic"),

@@ -514,6 +514,10 @@ private slots:
     {
         failOnUnexpectedWarnings();
         ApplicationController controller(true);
+        controller.settings()->edit([](AppSettings &draft) {
+            draft.speech.services.order = {QStringLiteral("claude")};
+            return true;
+        });
         QuickSettings settings(&controller);
         QuickDictation dictation(&controller);
         QuickRecording recording(&controller);

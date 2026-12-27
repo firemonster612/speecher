@@ -23,6 +23,7 @@ const struct ServiceRow {
 } serviceRows[] = {
     {"openai", "ChatGPT", SignInService::OpenAi},
     {"anthropic", "Claude", SignInService::Anthropic},
+    {"gemini-ai", "Gemini", SignInService::Gemini},
     {"cliproxy", "CLI Proxy API", SignInService::CliProxy},
 };
 

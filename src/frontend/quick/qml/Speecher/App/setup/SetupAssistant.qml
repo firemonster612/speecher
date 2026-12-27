@@ -41,7 +41,7 @@ ClientWindow {
     Component {
         id: transcriptionStep
         StepPage {
-            Component.onCompleted: { Models.checkComputer(); Models.checkSignIns() }
+            Component.onCompleted: { Models.checkComputer(); ModelText.checkUnknownSignIns() }
             SpokenLanguageSection {}
             ServiceOrderSection { role: "speech" }
         }

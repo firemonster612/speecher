@@ -45,6 +45,7 @@ struct SpeechCleanup {
     RefinementContext context{};
     QStringList vocabulary{};
     QString effort{};
+    QStringList services{}; // Only these attempts may clean up in the same request.
     // Dictation may get its screenshot after the speech attempt starts.
     std::function<void(RefinementContext &)> addScreenshotContext = {};
 };

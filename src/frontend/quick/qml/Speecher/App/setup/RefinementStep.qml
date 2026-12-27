@@ -26,7 +26,7 @@ StepPage {
         readonly property string primary: ModelText.mainRefiner
         readonly property string sampleCaption: {
             if (primary === "none") return "An example, pasted as spoken. Turn on Clean up my words to clean it up."
-            if (ModelText.astraCleans) return ModelText.astraCleanup
+            if (ModelText.cleansInSpeech) return ModelText.cleanupSummary
             const model = ModelText.refinementModel(primary)
             return "An example of cleanup by " + ModelText.provider(primary).label + (model ? " with " + model : "") + "."
         }

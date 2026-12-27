@@ -25,6 +25,8 @@ set(SPEECHER_PROVIDER_SOURCES
   src/providers/SignInCheck.cpp
   src/providers/AudioPieces.cpp
   src/providers/CodexDictationClient.cpp
+  src/providers/GeminiProvider.cpp
+  src/providers/GeminiTurn.cpp
   src/providers/AstraPlanTranscriber.cpp
   src/providers/CodexAppServer.cpp
   src/providers/ChatGptAccount.cpp

@@ -326,6 +326,7 @@ private slots:
         SettingsStore settings;
         AppSettings stored = settings.snapshot();
         stored.refinement.services.order = {QStringLiteral("openai")};
+        stored.speech.services.order = {QStringLiteral("claude")};
         stored.refinement.writingProfiles[1].refinementFirst = ServiceChoice{QStringLiteral("anthropic"), QStringLiteral("claude-sonnet-5-5")};
         settings.applySnapshot(stored);
         RunOverrides run;

@@ -28,6 +28,7 @@ public:
     // reads a keyring or refreshes a sign-in just to fill this in, so a
     // provider never noted stays unknown.
     void noteSignIn(const QString &providerId, bool signedIn);
+    void forgetSignIn(const QString &providerId);
     // Reads each speech service's sign-in the way a dictation does before it
     // starts, which may renew one that has run out, off the GUI thread, and
     // notes what it finds. Setup's Transcription step asks, since nothing else

@@ -45,6 +45,11 @@ void ProviderAvailability::noteSignIn(const QString &providerId, bool signedIn)
     emit changed();
 }
 
+void ProviderAvailability::forgetSignIn(const QString &providerId)
+{
+    if (m_signedIn.remove(providerId)) emit changed();
+}
+
 void ProviderAvailability::checkSpeechSignIns(ProviderRegistry &registry, const AppSettings &settings)
 {
     for (const ProviderDescriptor &descriptor : registry.speechProviders()) {

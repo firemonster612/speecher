@@ -471,6 +471,9 @@ ReplaceAnswers(x) ==
     LET a == [s EXCEPT !.replaces = s.replaces \ {x}]
     IN s' = IF x.fresh THEN DeliverRevision(a) ELSE a
 
+\* Matching Gemini or Astra models can skip a separate cleanup pass.
+\* A selection needs that pass. Disabled cleanup also skips it, in which
+\* case BeginRefinement fails the selection edit.
 SpeechStep ==
     \E skip \in BOOLEAN :
         \/ /\ s.speech # "Idle"

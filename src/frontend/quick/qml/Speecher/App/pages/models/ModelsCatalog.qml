@@ -122,7 +122,7 @@ QtObject {
             return { text: Words.signInStates[state], tone: inOrder ? States.tone(state) : "neutral", busy: chat.busy }
         }
         // A cleanup key or proxy can be ready without a plan sign-in.
-        if (g.id === "chatgpt" || role === "speech" && g.panel === "account") {
+        if (g.id === "chatgpt" || role === "speech" && g.id === "claude") {
             const service = ModelText.serviceOf(role, id)
             return { text: ModelText.status(service), tone: inOrder ? States.tone(service.state) : "neutral",
                      busy: ModelText.checkingSignIn(role, service) }
@@ -244,6 +244,7 @@ QtObject {
         remove: "Remove service",
         removeQuestion: name => "Remove " + name + "?",
         removeBody: "Its saved API key is deleted and it leaves the speech order.",
+        removeGemini: "This removes Google Gemini from the speech order and deletes the API key and server address shared with Gemini dictation and cleanup.",
         removeAfterSetup: "You can remove this service once setup is closed.",
         anyLanguage: "Any language"
     })
@@ -300,7 +301,7 @@ QtObject {
         unused: job => "None of its models is used for " + job.toLowerCase() + ".",
         noModels: "No models listed for this job yet.",
         serverEmpty: "Add your server's address and test it, and Speecher lists its models here.",
-        cliproxyLine: "Optional server for text cleanup and local accounts for ChatGPT and Claude Voice.",
+        cliproxyLine: "Server for Gemini, ChatGPT and Claude. ChatGPT and Claude can also use local accounts.",
         setUp: "Set up",
         // A row's action and its state.
         use: "Use",

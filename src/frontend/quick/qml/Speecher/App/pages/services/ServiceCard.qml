@@ -76,7 +76,7 @@ Card {
                 Reveal {
                     id: why
                     property bool expanded: false
-                    open: root.service.state === "unknown" && !!root.service.detail
+                    open: root.service.state === "unknown" && !!root.service.detail && root.detail !== root.service.detail
                     TextLink {
                         text: Words.details
                         iconName: why.expanded ? "chevron-down" : "chevron-right"

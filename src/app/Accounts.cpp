@@ -15,7 +15,8 @@ namespace speecher {
 
 namespace {
 
-constexpr SignInService services[] = {SignInService::OpenAi, SignInService::Anthropic, SignInService::CliProxy};
+constexpr SignInService services[] = {
+    SignInService::OpenAi, SignInService::Anthropic, SignInService::Gemini, SignInService::CliProxy};
 
 // The refinement provider whose sign-in the service is, if any.
 std::optional<ProviderId> refinementProvider(SignInService service)
@@ -25,6 +26,8 @@ std::optional<ProviderId> refinementProvider(SignInService service)
         return ProviderId::OpenAi;
     case SignInService::Anthropic:
         return ProviderId::Anthropic;
+    case SignInService::Gemini:
+        return ProviderId::Gemini;
     case SignInService::CliProxy:
         break;
     }
@@ -86,7 +89,8 @@ QStringList signInSettings(const AppSettings &settings)
 {
     const AccountSettings &accounts = settings.accounts;
     return {openAiAuthModeName(accounts.openAiAuthMode), anthropicAuthModeName(accounts.anthropicAuthMode),
-            accounts.anthropicCliproxyAccount, accounts.cliproxyBaseUrl, accounts.claudeCredentialsPath};
+            geminiAuthModeName(accounts.geminiAuthMode), accounts.geminiBaseUrl, accounts.anthropicCliproxyAccount,
+            accounts.cliproxyBaseUrl, accounts.claudeCredentialsPath};
 }
 
 } // namespace
@@ -178,7 +182,13 @@ void Accounts::run(SignInService service, SignInRun signIn)
                     m_cliproxyAccounts = answer.accounts;
                     emit cliproxyAccountsChanged();
                 }
-                noteSignIn(m_availability, refinementProvider(service), answer.signIn);
+                // A saved key says nothing about the Antigravity login.
+                if (service == SignInService::Gemini && answer.signIn.state == SignInState::Unknown) {
+                    m_availability.forgetSignIn(providerKey(ProviderId::Gemini));
+                } else if (service != SignInService::Gemini
+                           || m_settings.dictationSnapshot().accounts.geminiAuthMode == GeminiAuthMode::Antigravity) {
+                    noteSignIn(m_availability, refinementProvider(service), answer.signIn);
+                }
                 emit signInsChanged();
             }
             if (!renewing) {
@@ -368,6 +378,10 @@ void Accounts::settingsSaved(const AppSettings &previous)
     const AppSettings settings = m_settings.dictationSnapshot();
     const AccountSettings &accounts = settings.accounts;
     const AccountSettings &before = previous.accounts;
+    if (accounts.geminiAuthMode != before.geminiAuthMode) {
+        m_checks.remove(SignInService::Gemini);
+        m_availability.forgetSignIn(providerKey(ProviderId::Gemini));
+    }
     if (!sameChatGptSignIn(accounts, before)) {
         m_availability.recheckChatGptSignIn(m_registry, settings);
     }

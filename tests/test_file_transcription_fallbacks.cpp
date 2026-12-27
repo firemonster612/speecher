@@ -374,7 +374,7 @@ private slots:
         writeWav(audio);
         SettingsStore settings;
         settings.edit([](AppSettings &draft) {
-            draft.refinement.services.order = {draft.refinement.services.main(), QStringLiteral("local")};
+            draft.refinement.services.order = {QStringLiteral("openai"), QStringLiteral("local")};
             return true;
         });
         FileTranscriptionSession session(&settings, m_registry.get());
@@ -415,7 +415,7 @@ private slots:
         writeWav(audio);
         SettingsStore settings;
         settings.edit([](AppSettings &draft) {
-            draft.refinement.services.order = {draft.refinement.services.main(), QStringLiteral("local")};
+            draft.refinement.services.order = {QStringLiteral("openai"), QStringLiteral("local")};
             return true;
         });
         FileTranscriptionSession session(&settings, m_registry.get());

@@ -748,7 +748,7 @@ public:
 
 inline void registerFakeSpeechProvider(ProviderRegistry &registry,
                                        FakeSpeechTranscriber **speech,
-                                       const QString &id = QStringLiteral("claude"),
+                                       const QString &id = defaultSpeechServices().main(),
                                        const QString &label = QStringLiteral("Fake Speech"))
 {
     registry.registerSpeechProvider({id, label}, [speech, id](QObject *parent) {

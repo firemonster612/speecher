@@ -8,7 +8,7 @@ import Speecher.Wording
 import "pages/services"
 
 // The card that fixes one service, over the page that found it can't run,
-// so the person never leaves that page: ChatGPT's or Claude's sign-in, This
+// so the person never leaves that page: a service's sign-in, This
 // computer's part for the job, the job's server, a cloud service's key,
 // address and check, or Quick cleanup's download. Open Models (or Open
 // This computer) leads to the service's panel on Models.
@@ -121,7 +121,7 @@ T.Popup {
             }
             Reveal {
                 open: signInCard.cliproxy
-                CliproxySection {}
+                CliproxySection { serverOnly: signInCard.gemini }
             }
         }
     }

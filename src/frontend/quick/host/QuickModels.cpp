@@ -304,6 +304,7 @@ QuickModels::QuickModels(ApplicationController *controller, QuickSettings *setti
     connect(controller->settings(), &SettingsStore::snapshotApplied, this, &QuickModels::refresh);
     // A cloud key saved or cleared changes which services are added.
     connect(controller->accounts(), &Accounts::secretsChanged, this, &QuickModels::refresh);
+    connect(controller->accounts(), &Accounts::signInsChanged, this, &QuickModels::refresh);
     // A draft edit changes the shown settings without a save.
     connect(settings, &QuickSettings::valuesChanged, this, &QuickModels::refresh);
     // LocalSetup records the bytes from this signal, so it reads them after.
@@ -333,15 +334,29 @@ void QuickModels::refresh()
     for (const ProviderReport &report :
          providerReports(settings, facts, speechIds, refinementIds, registry.labels())) {
         QVariantMap entry = providerEntry(report);
+        // A profile can inherit the last Gemini choice even outside the order.
+        if (report.id == providerKey(ProviderId::Gemini)) {
+            const auto &order = report.role == ProviderRole::Speech ? settings.speech.services : settings.refinement.services;
+            entry.insert(QStringLiteral("model"), geminiModel(order));
+        }
         if (report.role == ProviderRole::Speech) {
             const SpeechSettings speech = chainSpeechSettings(settings.speech, report.id);
             QStringList languages = spokenLanguages(speech);
-            const bool detects = languages.removeAll(QLatin1String(kAutomaticSpokenLanguage)) > 0;
+            const bool detects = languages.removeAll(QLatin1String(kAutomaticSpokenLanguage)) > 0
+                || report.id == providerKey(ProviderId::Gemini);
             entry.insert(QStringLiteral("languages"), languages);
             entry.insert(QStringLiteral("detects"), detects);
             entry.insert(QStringLiteral("spokenLanguage"), speech.language);
-            entry.insert(QStringLiteral("signInChecking"), availability.checkingSignIn(report.id));
-            entry.insert(QStringLiteral("signInCheckFailure"), availability.signInCheckFailure(report.id));
+            bool checking = availability.checkingSignIn(report.id);
+            QString failure = availability.signInCheckFailure(report.id);
+            if (report.id == providerKey(ProviderId::Gemini) && report.signsIn) {
+                const Accounts &accounts = *m_controller->accounts();
+                checking = accounts.checking(SignInService::Gemini);
+                const auto check = accounts.signIn(SignInService::Gemini);
+                if (!checking && check && check->state == SignInState::Unknown) failure = check->detail;
+            }
+            entry.insert(QStringLiteral("signInChecking"), checking);
+            entry.insert(QStringLiteral("signInCheckFailure"), failure);
             speechServices.append(entry);
             continue;
         }
@@ -488,6 +503,11 @@ QVariantList QuickModels::speakerModels() const
     }
 #endif
     return models;
+}
+
+QVariantList QuickModels::geminiModels() const
+{
+    return namedModels(providerKey(ProviderId::Gemini));
 }
 
 QVariantList QuickModels::openAiModels() const

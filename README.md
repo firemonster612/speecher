@@ -12,6 +12,7 @@
 
 Speecher needs one way to turn speech into text:
 
+- [Gemini Helium](#gemini-for-speech-and-cleanup) through Antigravity CLI, CLI Proxy API or a Gemini API key. New installs use Helium for speech and cleanup.
 - A ChatGPT plan with Astra access. [Sign in once in Speecher](#gpt-63-astra-for-speech) for speech and text cleanup. Desktop releases include everything you need.
 - For live text as you speak, the same ChatGPT sign-in (GPT Live Transcribe), or a Claude Voice sign-in.
 - An OpenAI API key for GPT Transcribe or GPT-6.3 Astra, or a key for another cloud speech service.
@@ -373,7 +374,7 @@ On Windows, uninstall Speecher from **Settings > Apps > Installed apps**.
 
 ## Transcription
 
-Sign in to Claude or ChatGPT, add a cloud speech service's API key, or set up a Local Model or your own server, in its panel on the Models page, then pick the model to use there. The cloud speech services are AssemblyAI, Azure OpenAI, Azure Speech, Cohere, Deepgram, DeepInfra, ElevenLabs, Google Gemini, Groq, Mistral, OpenAI API, OpenRouter, Speechmatics, Together AI and xAI; Speecher tries each job's order first to last. The setup assistant reads the same provider registry, so newly registered transcription services appear in both places without separate wizard changes.
+On the Models page, open the service panel to connect Gemini, sign in to Claude or ChatGPT, add a cloud speech service's API key or set up your own server. Choose a model from the list on the page. The cloud speech services are AssemblyAI, Azure OpenAI, Azure Speech, Cohere, Deepgram, DeepInfra, ElevenLabs, Google Gemini, Groq, Mistral, OpenAI API, OpenRouter, Speechmatics, Together AI and xAI; Speecher tries each job's order first to last. The setup assistant reads the same provider registry, so newly registered transcription services appear in both places without separate wizard changes.
 
 ChatGPT has one sign-in, under **Models → ChatGPT → Sign in with**, for all its models: [GPT-6.3 Astra](#gpt-63-astra-for-speech), **GPT Live Transcribe**, plan text cleanup and `speecher live`. Choose how Speecher signs in:
 
@@ -427,7 +428,7 @@ When the view changes, Speecher sends the pasted text, applicable vocabulary hin
 
 ## Refinement
 
-OpenAI and Anthropic refinement can be tuned in Settings. On first run, Speecher defaults refinement to OpenAI when the Codex CLI is installed; if Codex is not installed but Claude Code is installed, it defaults to Anthropic. Explicit provider choices in Settings are preserved. The default style is `Balanced` with adaptive Markdown-compatible output. Refinement is built from composable rules: always-on preservation rules, cumulative level rules, output-style rules, and conflict-resolution rules.
+New installs use Gemini Helium for speech and cleanup. Speecher keeps your saved service orders on upgrade. Change either job on the Models page. The default style is `Balanced` with adaptive Markdown-compatible output. Refinement is built from composable rules: always-on preservation rules, cumulative level rules, output-style rules, and conflict-resolution rules.
 
 Anthropic refinement defaults to Claude Opus 5.5. The Settings model picker shows one simple display name per built-in Claude model, such as Claude Opus 5.5, Claude Opus 5, Claude Sonnet 5.5, and Claude Haiku 5.5. It intentionally excludes Fable 5 and Mythos 5 after their June 13, 2026 access suspension. The field is editable for newer or account-specific model IDs.
 
@@ -457,6 +458,24 @@ Technical text is preserved more literally. Commands, paths, URLs, environment v
 
 ## Credentials
 
+### Gemini for speech and cleanup
+
+In **Models → Gemini → Sign in with**, choose how Speecher reaches Gemini.
+
+- **Antigravity CLI** uses the installed `agy` and its own sign-in. Run `agy login` to sign in, then use the refresh button in the Gemini panel to check your sign-in. Helium uses `gemini-api://gemini-helium`, which needs a Gemini API connection in the CLI. Other models use their names in `agy models`. Speecher gives the CLI a private temporary directory with the recording and any screenshot you opted to include. The CLI's own history settings apply.
+- **CLI Proxy API** uses the server URL and server key shared with the other services. The server needs to offer the model on its Gemini API. Check `GET /v1beta/models` for availability.
+- **Gemini API key** shares the [Google AI Studio key](https://aistudio.google.com/apikey) and server address with the Google Gemini speech service. Removing that service clears both. Direct requests use Google's [audio input](https://ai.google.dev/gemini-api/docs/audio) with a 20 MB limit including encoded audio, instructions and images.
+
+Choosing a Gemini speech model also puts it first for cleanup. With cleanup enabled and the same model first for both jobs, Speecher applies your writing profile while transcribing. Text arrives after you stop. Pick a different cleanup model for a separate pass. Selection edits still have a review step.
+
+To try the models selected under Gemini, run the following command. Add `--raw` to keep fillers and repetitions.
+
+```sh
+speecher transcribe --model gemini-ai --refine gemini-ai --cleanup medium --stdout --output none recording.wav
+```
+
+For Google's dedicated [Gemini Transcribe 1](https://ai.google.dev/gemini-api/docs/transcribe), add **Google Gemini** under **Models → More speech services → Add a service**, then select **Gemini Transcribe 1**. The default remains Gemini 3.5 Transcribe. This speech-only service keeps the CLI id `gemini`. It sends audio to `POST /v1beta/interactions` and uses a separate model for cleanup.
+
 ### GPT-6.3 Astra for speech
 
 In **Models → Speech to text**, find **GPT-6.3 Astra** under **ChatGPT**.
@@ -485,7 +504,7 @@ speecher transcribe --model chatgpt-astra --refine openai --cleanup medium --std
 - **Claude Code** — Install Claude Code and sign in there. Speecher starts the CLI while you speak and passes one transcript over standard input. Tools, slash commands and session persistence are disabled. The CLI handles its own authentication. See [Anthropic's terms for using Claude Code](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use). Claude Voice continues to use its existing speech credentials.
 - **CLI Proxy API** — Cleanup through a configured server uses its URL and server key. Without a server, ChatGPT cleanup uses the ChatGPT sign-in and Claude cleanup requires switching to Claude Code or configuring a server.
 
-GPT-6.3 Astra uses the cleanup row's **Thinking** setting, with Low as its minimum. For a separate cleanup request, a saved Ultrafast preference uses Fast on Astra, and a public API key runs at Standard speed. The default text model is GPT-6 Luna.
+GPT-6.3 Astra uses the cleanup row's **Thinking** setting, with Low as its minimum. For a separate cleanup request, a saved Ultrafast preference uses Fast on Astra, and a public API key runs at Standard speed. ChatGPT's default text model is GPT-6 Luna.
 
 For a Local Runner or an OpenAI-compatible server, choose None, Low, Medium or High under **Thinking**. The default is None. Anthropic-compatible servers ignore this setting.
 

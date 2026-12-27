@@ -80,7 +80,7 @@ void DictationSpeech::start(const AppSettings &settings, TranscriptRefiner *refi
     m_settings = settings;
     // Don't wait on an unrelated account before starting one-pass dictation.
     const auto &speech = settings.speech.services;
-    m_refiner = cleanup && usesAstraSpeech(speech, speech.main()) ? nullptr : refiner;
+    m_refiner = cleanup && cleanup->services.contains(speech.main()) ? nullptr : refiner;
     m_attempts->setCleanup(std::move(cleanup));
     // The microphone waits for no provider: what it hears is held for the
     // first that prepares.

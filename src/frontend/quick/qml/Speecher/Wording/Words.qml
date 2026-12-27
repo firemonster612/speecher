@@ -81,6 +81,8 @@ QtObject {
     // a sign-in is missing or expired; else core's own words, else where
     // its last check found the sign-in (Accounts.services).
     function signInDetail(service, oauth) {
+        if (service.id === "gemini-ai" && service.state === "unknown")
+            return service.detail || "Could not check the Gemini sign-in."
         if (service.id === "anthropic" && oauth && service.detail) return service.detail
         if (service.state === "unknown") return keychainUnreadable(service)
         const fix = oauth && ({
@@ -121,6 +123,7 @@ QtObject {
     // What each service on Models is used for, by its id.
     readonly property var serviceUses: ({
         openai: "Speech to text and cleanup.",
+        "gemini-ai": "Speech to text and cleanup.",
         anthropic: "Speech to text and cleanup."
     })
 

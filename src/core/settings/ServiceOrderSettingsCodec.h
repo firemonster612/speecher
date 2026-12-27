@@ -19,19 +19,17 @@ ServiceOrder speech(const QSettings &settings);
 // as the default one.
 void storeSpeech(QSettings &settings, const ServiceOrder &services);
 
-// Until one is saved, the order is the default one with
-// defaultRefinementProvider first.
 ServiceOrder refinement(const QSettings &settings);
 // Saving the order read while none is saved leaves it a default, which the
 // setup assistant may replace; only a different order is a choice.
 void storeRefinement(QSettings &settings, const ServiceOrder &services);
 // Saves services as the person's choice, even where it matches the default.
-// An empty order saves as defaultRefinementProvider alone.
+// An empty order saves as the default order.
 void storeChosenRefinement(QSettings &settings, const ServiceOrder &services);
 
 // ChatGPT where the Codex app is installed, else Claude where Claude Code
 // is, else ChatGPT.
-QString defaultRefinementProvider();
+QString legacyRefinementProvider();
 // ChatGPT's and Claude's choices with a model, an effort and a speed each
 // can run, fallbacks' where the stored one is missing or unknown. Clears
 // unknown thinking levels for Local Runners and OpenAI-compatible Servers.

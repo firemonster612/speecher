@@ -102,8 +102,8 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   (`SpokenLanguages`, the catalog). `QuickModels.h` documents each field.
   `ModelText` (in Speecher.App) words all of it and looks entries up by id, so
   pages read `ModelText.service(id)` or `ModelText.catalogModel(id)` rather
-  than Models' lists. `ModelText.onePass` checks whether both jobs use Astra.
-  `astraCleans` checks the speech service a dictation starts with and the
+  than Models' lists. `ModelText.onePass` checks whether both jobs use Astra or the same Gemini model.
+  `cleansInSpeech` checks the speech service a dictation starts with and the
   first enabled cleanup service. The Models page's own view model is
   `ModelsCatalog` (Speecher.App, `pages/models/`): `catalogRows(role, group)`
   is the page's catalog. `rowTags(role, entry)` gives each model's badges in
@@ -129,9 +129,9 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   ChatGPT's second pass.
   `ModelChoice` (Speecher.App) saves the Service Orders on Models and in
   setup. Use puts the model first and the old first leaves the order.
-  Switching to Astra for speech also puts ChatGPT's GPT-6.3 Astra first for
-  cleanup, keeping the other services as backups. A later cleanup choice
-  stays until the person switches to Astra for speech again. Undo restores
+  Switching to a Gemini model or Astra for speech puts that model first for
+  cleanup and keeps other services as backups. A later cleanup choice
+  stays until the person switches speech models again. Undo restores
   the order the choice changed, or both orders if it paired them. Setup
   drafts changes quietly. A choice waiting on a download, an Ollama pull or
   a sign-in check stays in `ModelChoice.pending`, one per job. The
@@ -572,8 +572,9 @@ Choosing:
   What runs is the row's title, a size up beside a quiet label for its job
   (`SettingRow { label }`).
   Each model in the order shows its choices under its note in a compact
-  `ServiceChoiceRow`. The service panel keeps the full row, except This
-  computer's cleanup entry, which is compact.
+  `ServiceChoiceRow`. Gemini, ChatGPT and Claude use the catalog for model
+  selection. Their panels show a compact row only when the job has other
+  controls. This computer's cleanup row is compact too.
   Each added cloud service is a group of its own, by name, between This
   computer and Your server; directly before Your server, More speech
   services (`AddServiceCard`) offers those not added, by name, then Your
@@ -1005,7 +1006,7 @@ In Speecher.App, besides SchemaRow:
 - `ModelText.hasFix(service, signInInDoubt)`: whether a Fix for the service has a panel on Models to open, which ServiceStatus, ServiceOrderList and Home's readiness ask alike.
 - `AppsGroup { rowId; entries; detailOf; changeActivated() }` (pages/apps): the Apps and App Types a dialog page lists under a row's label (Pasting's apps that paste differently, Privacy & data's apps that keep less), each an `AppLinkRow` opening its row on Writing, or one quiet line and a link to Writing when there are none; `Schema.apps.typeLink` and `appLink` make its entries.
 - `ServiceStatus { role; serviceId }`: under Run with (Transcribe files and Meetings), what a service the batch runs with still needs and how to sign in, with Check again and Fix; folded away while it is ready and before the first check answers.
-- `FixSheet { openFor(role, serviceId) }`: the part of a service's panel on Models that fixes it (ChatGPT's or Claude's sign-in, This computer's part for the job, or the job's server) in a modal sheet over the page, with Open Models (Open This computer for its part), which opens the panel and leads back to setup when opened from there.
+- `FixSheet { openFor(role, serviceId) }`: the part of a service's panel on Models that fixes it (Gemini's, ChatGPT's or Claude's sign-in, This computer's part for the job, or the job's server) in a modal sheet over the page, with Open Models (Open This computer for its part), which opens the panel and leads back to setup when opened from there.
 - `ShortcutRecorder { rowId }`: a shortcut setting's ShortcutField wired to Settings, for the shortcut rows on Shortcuts, Home's Your setup and setup's hero.
 - `Usable.usable(spec)`: whether a row can be used now, by its schema `usableWhen` (blur, accessibility, automaticDownloads, screenshotReader). `Usable.turnedOn(spec, GraphicsInfo.api)`: whether a greyed row's condition holds, its `enabledWhen` and, with `needsShaders`, a window that can draw the popup's figures; the saved value still shows. SchemaRow and search read both; a page doesn't disable a row by its own logic.
 - `CommandChip { command }`: a command in code type with a copy button.

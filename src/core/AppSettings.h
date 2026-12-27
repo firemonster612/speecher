@@ -495,7 +495,22 @@ struct RefinementSettings {
     bool operator==(const RefinementSettings &other) const = default;
 };
 
-// CLI Proxy API uses local account files for speech and a server for cleanup.
+enum class GeminiAuthMode { Antigravity, Cliproxy, ApiKey };
+
+inline QString geminiAuthModeName(GeminiAuthMode mode)
+{
+    if (mode == GeminiAuthMode::Cliproxy) return QStringLiteral("cliproxy");
+    if (mode == GeminiAuthMode::ApiKey) return QStringLiteral("apiKey");
+    return QStringLiteral("antigravity");
+}
+
+inline GeminiAuthMode geminiAuthModeFromName(const QString &name)
+{
+    if (name == QStringLiteral("cliproxy")) return GeminiAuthMode::Cliproxy;
+    if (name == QStringLiteral("apiKey")) return GeminiAuthMode::ApiKey;
+    return GeminiAuthMode::Antigravity;
+}
+
 struct AccountSettings {
     OpenAiAuthMode openAiAuthMode = OpenAiAuthMode::Auto;
     ChatGptSignIn chatGptSignIn = ChatGptSignIn::Speecher;
@@ -516,6 +531,11 @@ struct AccountSettings {
     QString cliproxyBaseUrl;
     QString cliproxyApiKey;
     QString claudeCredentialsPath;
+
+    GeminiAuthMode geminiAuthMode = GeminiAuthMode::Antigravity;
+    // The Google Gemini cloud key, shared with cleanup. Never persisted here.
+    QString geminiApiKey;
+    QString geminiBaseUrl;
 
     bool operator==(const AccountSettings &other) const = default;
 };

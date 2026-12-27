@@ -8,6 +8,7 @@
 #include "core/SettingsStore.h"
 #include "providers/ClaudeCodeEnvironment.h"
 #include "providers/CliProxyCredentials.h"
+#include "providers/GeminiTurn.h"
 #include "providers/OpenAiAuthProvider.h"
 
 #include <QJsonDocument>
@@ -51,6 +52,9 @@ QString readSecrets(SignInService service, AppSettings &settings, SecretStore *s
     case SignInService::Anthropic:
         return SettingsStore::resolveProviderSecrets(settings, ProviderRole::Refinement,
                                                      providerKey(ProviderId::Anthropic));
+    case SignInService::Gemini:
+        return SettingsStore::resolveProviderSecrets(settings, ProviderRole::Refinement,
+                                                     providerKey(ProviderId::Gemini));
     case SignInService::CliProxy:
         return readServerKey(settings, secrets);
     }
@@ -73,6 +77,31 @@ SignInCheck checkOpenAi(const AppSettings &settings, SecretStore *secrets)
         }
     }
     return {SignInState::Missing, status.text};
+}
+
+SignInCheck checkGemini(const AccountSettings &accounts)
+{
+    if (const auto failure = GeminiTurn::check(accounts)) {
+        return {SignInState::Missing, failure->message};
+    }
+    if (accounts.geminiAuthMode == GeminiAuthMode::Cliproxy) {
+        return {SignInState::SignedIn, {}, accounts.cliproxyBaseUrl};
+    }
+    if (accounts.geminiAuthMode == GeminiAuthMode::ApiKey) {
+        return {SignInState::SignedIn, QStringLiteral("Using a Gemini API key at %1.").arg(accounts.geminiBaseUrl)};
+    }
+    QProcess status;
+    status.setStandardInputFile(QProcess::nullDevice());
+    status.setStandardOutputFile(QProcess::nullDevice());
+    status.setStandardErrorFile(QProcess::nullDevice());
+    status.start(CliToolDiscovery::antigravityExecutable(), {QStringLiteral("login"), QStringLiteral("--status")});
+    if (!status.waitForFinished(5000) || status.exitStatus() != QProcess::NormalExit || status.exitCode() > 1) {
+        status.kill();
+        status.waitForFinished(1000);
+        return {SignInState::Unknown, QStringLiteral("Could not check Antigravity CLI sign-in.")};
+    }
+    return status.exitCode() == 0 ? SignInCheck{SignInState::SignedIn, QStringLiteral("Signed in with Antigravity CLI.")}
+                                  : SignInCheck{SignInState::Missing, QStringLiteral("Run agy login to sign in.")};
 }
 
 SignInCheck checkAnthropic(const AppSettings &settings)
@@ -153,6 +182,8 @@ SignInCheck check(SignInService service, const AppSettings &settings, SecretStor
         return checkOpenAi(settings, secrets);
     case SignInService::Anthropic:
         return checkAnthropic(settings);
+    case SignInService::Gemini:
+        return checkGemini(settings.accounts);
     case SignInService::CliProxy:
         return checkCliproxy(settings);
     }
@@ -195,7 +226,8 @@ QString renew(SignInService service, const AppSettings &settings, SecretStore *s
         return renewed.ok ? QString() : renewed.status;
     }
     case SignInService::Anthropic:
-        return {}; // Claude Code and remote servers manage their own sign-ins.
+    case SignInService::Gemini:
+        return {}; // The CLI or remote server manages its own sign-in.
     case SignInService::CliProxy:
         return renewCliproxyAccounts(settings);
     }
@@ -230,7 +262,8 @@ bool signInInUse(SignInService service, const AppSettings &settings)
 {
     const RefinementSettings &refinement = settings.refinement;
     if (service == SignInService::CliProxy) {
-        return settings.accounts.chatGptSignIn == ChatGptSignIn::Cliproxy
+        return settings.accounts.geminiAuthMode == GeminiAuthMode::Cliproxy
+            || settings.accounts.chatGptSignIn == ChatGptSignIn::Cliproxy
             || settings.accounts.anthropicAuthMode == AnthropicAuthMode::Cliproxy
             || !settings.accounts.cliproxyBaseUrl.isEmpty();
     }
@@ -241,6 +274,9 @@ bool signInInUse(SignInService service, const AppSettings &settings)
         if (refinement.enabled && profile.refinementFirst) {
             refiners << profile.refinementFirst->service;
         }
+    }
+    if (service == SignInService::Gemini) {
+        return speech.contains(providerKey(ProviderId::Gemini)) || refiners.contains(providerKey(ProviderId::Gemini));
     }
     if (service == SignInService::OpenAi) {
         return speech.contains(providerKey(ProviderId::AstraPlan)) || speech.contains(providerKey(ProviderId::Codex))

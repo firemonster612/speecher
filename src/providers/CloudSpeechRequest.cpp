@@ -62,7 +62,7 @@ QList<Field> fields(const CloudSpeechService &service, const CloudSpeechInput &i
 {
     QList<Field> fields;
     if (!service.modelField.isEmpty() && !input.model.isEmpty()) {
-        fields.append({service.modelField, service.modelPrefix + input.model});
+        fields.append({service.modelField, input.model});
     }
     if (const std::optional<Field> language = languageField(service, input.spokenLanguage)) {
         fields.append(*language);

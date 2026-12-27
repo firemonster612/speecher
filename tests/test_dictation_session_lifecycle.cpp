@@ -469,6 +469,7 @@ private slots:
         settings.raw().clear();
         settings.edit([](AppSettings &draft) {
             draft.refinement.enabled = false;
+            draft.speech.services.order = {QStringLiteral("claude")};
             draft.speech.language = QStringLiteral("cy");
             return true;
         });
@@ -477,7 +478,7 @@ private slots:
         auto delivery = std::make_unique<FakeDelivery>();
         ProviderRegistry registry;
         FakeSpeechTranscriber *speech = nullptr;
-        registerFakeSpeechProvider(registry, &speech);
+        registerFakeSpeechProvider(registry, &speech, QStringLiteral("claude"));
         DictationSession session(&settings, audio.get(), media.get(), delivery.get(), &registry);
         QSignalSpy message(&session, &DictationSession::popupErrorRequested);
 
@@ -774,7 +775,7 @@ private slots:
         FakeRefiner *refiner = nullptr;
         registerFakeSpeechProvider(registry, &speech);
         registerFakeRefiner(registry, &refiner);
-        registry.speechProvider(QStringLiteral("claude"));
+        registry.speechProvider(defaultSpeechServices().main());
         registry.refinementProvider(QStringLiteral("openai"));
         DictationSession session(&settings, audio.get(), media.get(), delivery.get(), &registry);
         if (refinement) {
@@ -823,7 +824,7 @@ private slots:
         ProviderRegistry registry;
         FakeSpeechTranscriber *speech = nullptr;
         registerFakeSpeechProvider(registry, &speech);
-        registry.speechProvider(QStringLiteral("claude"));
+        registry.speechProvider(defaultSpeechServices().main());
         DictationSession session(&settings, audio.get(), media.get(), delivery.get(), &registry);
         speech->prepareFailure =
             ProviderFailure{ProviderFailureKind::Unavailable, QStringLiteral("Claude login cannot be refreshed")};

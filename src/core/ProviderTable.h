@@ -16,13 +16,14 @@ enum class ProviderRole {
     Refinement,
 };
 
-// Local and Endpoint each serve both roles: Local is This computer (the
+// Gemini, Local and Endpoint serve both roles. Local is This computer (the
 // Local Model in speech, the Local Runner in refinement), Endpoint the job's
 // server among Your servers. Cloud is every named cloud speech service, each
 // with a key of its own: CloudSpeechServices.h has one row per service.
 enum class ProviderId {
     Claude,
     Codex,
+    Gemini,
     AstraPlan,
     OpenAi,
     Anthropic,
@@ -49,7 +50,7 @@ bool providerServes(ProviderId id, ProviderRole role);
 QString providerAccountName(ProviderId id);
 
 // Whether a person names the model this service runs in this role: every
-// refinement service, and the Local Model, a server and a cloud service with
+// refinement service except Quick cleanup, and Gemini, the Local Model, a server and a cloud service with
 // models for speech. Claude Voice and ChatGPT dictation have no model to
 // choose.
 bool servicePicksModel(ProviderRole role, const QString &providerKey);

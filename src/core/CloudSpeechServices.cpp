@@ -250,7 +250,8 @@ QList<CloudSpeechService> buildServices()
         .path = QStringLiteral("/v1beta/interactions"),
         .authHeader = QStringLiteral("x-goog-api-key"),
         .authPrefix = QString(),
-        .models = {{QStringLiteral("gemini-3.5-transcribe"), QStringLiteral("Gemini 3.5 Transcribe")}},
+        .models = {{QStringLiteral("gemini-3.5-transcribe"), QStringLiteral("Gemini 3.5 Transcribe")},
+                   {QStringLiteral("gemini-transcribe-1"), QStringLiteral("Gemini Transcribe 1")}},
         .modelField = QStringLiteral("model"),
         .modelPrefix = QStringLiteral("models/"),
         .languageField = QStringLiteral("generation_config.transcription_config.language_codes"),
@@ -266,7 +267,6 @@ QList<CloudSpeechService> buildServices()
         .modelsPath = QStringLiteral("/v1beta/models"),
         .modelsFilter = {QStringLiteral("transcribe")},
         .keyUrl = QStringLiteral("https://aistudio.google.com/apikey"),
-        .wordErrorRate = 2.60,
     });
     // learn.microsoft.com/azure/ai-services/speech-service/fast-transcription-create,
     // /mai-transcribe

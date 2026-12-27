@@ -205,8 +205,6 @@ const std::vector<SettingsCodecs::Field> &SettingsCodecs::fields()
 
         boolField("refinement.enabled", member(&A::refinement, &RefinementSettings::enabled),
                   SettingsKeys::RefinementEnabled, true),
-        // Until one is saved, the order starts with defaultRefinementProvider
-        // (ServiceOrderSettingsCodec).
         codecField("refinement.services", member(&A::refinement, &RefinementSettings::services),
                    &ServiceOrderSettingsCodec::refinement, &ServiceOrderSettingsCodec::storeRefinement),
         // Before the profiles, which drop their switches for a rule gone.
@@ -256,6 +254,8 @@ const std::vector<SettingsCodecs::Field> &SettingsCodecs::fields()
                   SettingsKeys::ChatGptSignIn, QString(), &chatGptSignInFromName, &chatGptSignInName),
         stringField("accounts.openAiCliproxyAccount", member(&A::accounts, &AccountSettings::openAiCliproxyAccount),
                     SettingsKeys::OpenAiCliproxyAccount, QString(), trimmed),
+        enumField("accounts.geminiAuthMode", member(&A::accounts, &AccountSettings::geminiAuthMode),
+                  SettingsKeys::GeminiAuthMode, QString(), &geminiAuthModeFromName, &geminiAuthModeName),
         enumField("accounts.anthropicAuthMode", member(&A::accounts, &AccountSettings::anthropicAuthMode),
                   SettingsKeys::AnthropicAuthMode, QString(), &anthropicAuthModeFromName, &anthropicAuthModeName),
         stringField("accounts.anthropicCliproxyAccount",

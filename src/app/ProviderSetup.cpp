@@ -12,6 +12,7 @@
 #endif
 #include "providers/CloudSpeechRequest.h"
 #include "providers/EndpointSpeechTranscriber.h"
+#include "providers/GeminiProvider.h"
 #include "providers/EndpointTranscriptRefiner.h"
 #include "providers/LocalRunner.h"
 #ifdef SPEECHER_WITH_LOCAL_SPEECH
@@ -46,6 +47,12 @@ void registerProviders(ProviderRegistry &registry, SecretStore *secrets, [[maybe
                                             createE2ETranscriptRefiner);
     }
 #endif
+    registry.registerSpeechProvider(
+        {providerKey(ProviderId::Gemini), QStringLiteral("Gemini")},
+        [](QObject *parent) { return new GeminiSpeechTranscriber(parent); });
+    registry.registerRefinementProvider(
+        {providerKey(ProviderId::Gemini), QStringLiteral("Gemini"), true},
+        [](QObject *parent) { return new GeminiTranscriptRefiner(parent); });
     registry.registerSpeechProvider(
         {providerKey(ProviderId::Claude), QStringLiteral("Claude")},
         [](QObject *parent) {

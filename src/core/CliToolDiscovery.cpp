@@ -55,6 +55,13 @@ std::optional<bool> forcedAvailability(const char *name)
 
 } // namespace
 
+QString CliToolDiscovery::antigravityExecutable()
+{
+    return executableFromCandidates(QStringLiteral("agy"), QStringLiteral("SPEECHER_TEST_ANTIGRAVITY_EXECUTABLE"),
+                                    {QDir::homePath() + QStringLiteral("/.local/bin/agy"),
+                                     QStringLiteral("/usr/local/bin/agy"), QStringLiteral("/usr/bin/agy")});
+}
+
 QString CliToolDiscovery::codexExecutable()
 {
     return executableFromCandidates(QStringLiteral("codex"),

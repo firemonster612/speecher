@@ -7,16 +7,8 @@ import Speecher.Wording
 import Speecher.App
 import "../services"
 
-// What a service's panel on Models holds, under which of its models each job
-// uses: ChatGPT's and Claude's sign-in card, then each job's own choices for
-// each of its services while that job's order holds it (a later speech
-// service's language, cleanup's model, thinking and speed), and ChatGPT's
-// second pass for streaming accuracy; This computer's library, runner and performance, and its
-// language as a later speech service; Your server's two servers, the view's
-// first, each with its job's choices and the model typed for it, which
-// adds the server to the order; a cloud service's key, address and check,
-// its speech choices and Remove service; Quick cleanup's limits and its
-// download; CLI Proxy API's shared rows.
+// Account panels handle sign-in and per-job settings. Choose Gemini,
+// ChatGPT and Claude models in the Models catalog.
 Column {
     id: panel
 
@@ -82,6 +74,7 @@ Column {
         required property string role
         required property string serviceId
         property bool compact: false
+        readonly property bool hasControls: choices.hasControls
         readonly property int place: ModelText.order(role).indexOf(serviceId)
         objectName: "jobChoices_" + role
         Section {
@@ -120,10 +113,8 @@ Column {
             }
             Reveal {
                 open: signIn.cliproxy
-                CliproxySection { objectName: "signInCliproxy" }
+                CliproxySection { objectName: "signInCliproxy"; serverOnly: signIn.gemini }
             }
-            // Each job's own choices for each service, while its order
-            // holds it.
             Repeater {
                 model: ["speech", "refinement"].reduce((jobs, role) => jobs.concat(
                     ModelText.groupServices(panel.info, role).map(id => ({ role: role, id: id }))), [])
@@ -131,7 +122,8 @@ Column {
                     required property var modelData
                     role: modelData.role
                     serviceId: modelData.id
-                    open: place >= 0
+                    compact: true
+                    open: place >= 0 && hasControls
                 }
             }
             // GPT Live Transcribe's second pass.
@@ -216,7 +208,8 @@ Column {
                         inset: 0
                         ruled: false
                         text: ModelsCatalog.cloudText.removeQuestion(panel.cloud.label)
-                        detail: cloudPanel.removeRefusal || ModelsCatalog.cloudText.removeBody
+                        detail: cloudPanel.removeRefusal || (panel.groupId === "gemini"
+                            ? ModelsCatalog.cloudText.removeGemini : ModelsCatalog.cloudText.removeBody)
                         confirmText: ModelsCatalog.cloudText.remove
                         cancelText: Words.cancel
                         onCancelled: cloudPanel.confirmingRemove = false

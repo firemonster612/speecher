@@ -116,7 +116,7 @@ import Speecher.Controls
 QtObject {
     id: harness
     readonly property QtObject choice: ModelChoice
-    readonly property bool astraCleans: ModelText.astraCleans
+    readonly property bool cleansInSpeech: ModelText.cleansInSpeech
     property var toast: null
     readonly property string toastText: toast ? toast.text : ""
     readonly property Connections posts: Connections {
@@ -514,6 +514,39 @@ private slots:
         QCOMPARE(choosing.toast(), QStringLiteral("Deepgram Nova 3 is in use."));
     }
 
+    void geminiSpeechPairsTheChosenModelAndUndoRestoresBothJobs()
+    {
+        Choosing choosing;
+        QVERIFY(choosing.choice);
+        const QString speech = QStringLiteral("speechServices");
+        const QString cleanup = QStringLiteral("refinementServices");
+        const QString gemini = QStringLiteral("gemini-ai");
+        const QString neon = QStringLiteral("gemini-4-neon");
+        const QString helium = QStringLiteral("gemini-helium");
+        choosing.settings.set(speech, test::serviceOrder({"claude"}));
+        choosing.settings.set(cleanup, test::serviceOrder({"openai"}));
+        choosing.call("use", QStringLiteral("speech"), gemini, neon);
+        QCOMPARE(choosing.model(speech, gemini), neon);
+        QCOMPARE(choosing.order(cleanup), (QStringList{gemini, "openai"}));
+        QCOMPARE(choosing.model(cleanup, gemini), neon);
+        choosing.press(QStringLiteral("Undo"));
+        QCOMPARE(choosing.order(speech), QStringList{"claude"});
+        QCOMPARE(choosing.order(cleanup), QStringList{"openai"});
+        const auto restored = choosing.controller.settings()->dictationSnapshot();
+        QCOMPARE(geminiModel(restored.speech.services), helium);
+        QCOMPARE(geminiModel(restored.refinement.services), helium);
+
+        choosing.call("use", QStringLiteral("speech"), gemini, helium);
+        choosing.call("use", QStringLiteral("refinement"), gemini, neon);
+        QCOMPARE(choosing.model(speech, gemini), helium);
+        QCOMPARE(choosing.model(cleanup, gemini), neon);
+        choosing.call("use", QStringLiteral("speech"), gemini, neon);
+        QCOMPARE(choosing.model(speech, gemini), neon);
+        choosing.press(QStringLiteral("Undo"));
+        QCOMPARE(choosing.model(speech, gemini), helium);
+        QCOMPARE(choosing.model(cleanup, gemini), neon);
+    }
+
     void astraSpeechPairsBothOrdersAndUndoRestoresThem()
     {
         Choosing choosing;
@@ -534,7 +567,7 @@ private slots:
         choosing.settings.set(cleanup, test::serviceOrder({local, openai, endpoint}));
         choosing.call("setField", QStringLiteral("refinement"), openai, QStringLiteral("effort"), QStringLiteral("high"));
         choosing.controller.providerAvailability()->noteSignIn(plan, true);
-        const auto onePass = [&] { return choosing.harness->property("astraCleans").toBool(); };
+        const auto onePass = [&] { return choosing.harness->property("cleansInSpeech").toBool(); };
         const auto speechBefore = choosing.settings.values().value(speech);
         const auto cleanupBefore = choosing.settings.values().value(cleanup);
 

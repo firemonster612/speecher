@@ -8,7 +8,7 @@ class SecretStore;
 struct AppSettings;
 
 // The services whose sign-ins the Accounts page shows.
-enum class SignInService { OpenAi, Anthropic, CliProxy };
+enum class SignInService { OpenAi, Anthropic, Gemini, CliProxy };
 
 enum class SignInState {
     SignedIn,
