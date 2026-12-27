@@ -306,6 +306,10 @@ bool failedOffline(ProviderRole role, const QString &providerId, ProviderFailure
 
 bool signInDescribes(const QString &providerId, const AccountSettings &accounts, const AccountSettings &saved)
 {
+    if (providerId == providerKey(ProviderId::Gemini)) {
+        return accounts.geminiAuthMode == GeminiAuthMode::Antigravity && saved.geminiAuthMode == GeminiAuthMode::Antigravity;
+    }
+    if (!providerSignsIn(providerId)) return false;
     const bool chatGpt =
         providerId == providerKey(ProviderId::Codex) || providerId == providerKey(ProviderId::AstraPlan);
     return !chatGpt || sameChatGptSignIn(accounts, saved);

@@ -470,9 +470,8 @@ void DictationSession::noteProviderIssue(ProviderRole role,
 
 void DictationSession::noteSignIn(const QString &providerId, bool signedIn)
 {
-    if (!providerSignsIn(providerId)
-        || (m_sessionSettings
-            && !signInDescribes(providerId, m_sessionSettings->accounts, m_settings->dictationSnapshot().accounts))) {
+    if (!m_sessionSettings
+        || !signInDescribes(providerId, m_sessionSettings->accounts, m_settings->dictationSnapshot().accounts)) {
         return;
     }
     emit providerSignInObserved(providerId, signedIn);

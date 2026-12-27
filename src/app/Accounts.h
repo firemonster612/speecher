@@ -74,6 +74,7 @@ public:
     // files, and reads which secrets are saved again. Only the latest check
     // of a service counts.
     void recheck(SignInService service);
+    void observeSignIn(const QString &providerId, bool signedIn);
     // Renews an expired sign-in with its refresh token, then checks it and,
     // since renewing rewrites credentials they may share, the other services
     // and the speech providers' sign-ins.

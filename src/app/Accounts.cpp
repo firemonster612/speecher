@@ -137,6 +137,20 @@ void Accounts::recheck(SignInService service)
     run(service, checkSignIn);
 }
 
+void Accounts::observeSignIn(const QString &providerId, bool signedIn)
+{
+    if (providerId != providerKey(ProviderId::Gemini)) {
+        m_availability.noteSignIn(providerId, signedIn);
+        return;
+    }
+    // Successful preparation alone can't prove an Antigravity login.
+    // Check changes with the CLI so the panel and both jobs stay in sync.
+    const auto service = SignInService::Gemini;
+    const auto expected = signedIn ? SignInState::SignedIn : SignInState::Missing;
+    const auto previous = signIn(service);
+    if (!previous || previous->state != expected) run(service, checkSignIn);
+}
+
 void Accounts::renew(SignInService service)
 {
     run(service, renewSignIn);

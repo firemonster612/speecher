@@ -36,6 +36,9 @@
 (*    update's restart go by that, tests/test_dictation_session_saved.cpp. *)
 (*  - The provider choices (target has a selection, providers selectable,  *)
 (*    refinement skipped, review turned on, outcomes) are free.            *)
+(*    Sign-in observations update account status outside the session. A   *)
+(*    failed Antigravity check follows the same provider walk as any      *)
+(*    other preparation failure.                                         *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
 
