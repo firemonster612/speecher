@@ -1,0 +1,65 @@
+Daemon with a test Antigravity CLI and an E2E backup. Columns show configured, signed in and usable.
+The CLI logs checked for a login check and launch for a model request. The one-pass control logs audio or cleanup for each request.
+
+cleanup-before
+Speech      gemini-ai      Gemini               Yes         Yes        Yes
+Refinement  gemini-ai      Gemini               Yes         Yes        Yes
+starting
+stopping
+Speech      gemini-ai      Gemini               Yes         Yes        Yes
+Refinement  gemini-ai      Gemini               Yes         Yes        Yes
+The quick brown fox jumps over the lazy dog and keeps going.
+checked
+launch
+
+cleanup-after
+Speech      gemini-ai      Gemini               Yes         Yes        Yes
+Refinement  gemini-ai      Gemini               Yes         Yes        Yes
+starting
+stopping
+Speech      gemini-ai      Gemini               Yes         No         No       Run agy login to sign in.
+Refinement  gemini-ai      Gemini               Yes         No         No       Run agy login to sign in.
+The quick brown fox jumps over the lazy dog and keeps going.
+checked
+checked
+checked
+
+both-before
+Speech      gemini-ai      Gemini               Yes         Yes        Yes
+Refinement  gemini-ai      Gemini               Yes         Yes        Yes
+starting
+stopping
+Speech      gemini-ai      Gemini               Yes         No         No       Run agy login to sign in.
+Refinement  gemini-ai      Gemini               Yes         No         No       Run agy login to sign in.
+The quick brown fox jumps over the lazy dog and keeps going.
+checked
+checked
+checked
+checked
+launch
+
+both-after
+Speech      gemini-ai      Gemini               Yes         Yes        Yes
+Refinement  gemini-ai      Gemini               Yes         Yes        Yes
+starting
+stopping
+Speech      gemini-ai      Gemini               Yes         No         No       Run agy login to sign in.
+Refinement  gemini-ai      Gemini               Yes         No         No       Run agy login to sign in.
+The quick brown fox jumps over the lazy dog and keeps going.
+checked
+checked
+checked
+checked
+
+onepass-after
+Speech      gemini-ai      Gemini               Yes         Yes        Yes
+Refinement  gemini-ai      Gemini               Yes         Yes        Yes
+starting
+stopping
+Speech      gemini-ai      Gemini               Yes         Yes        Yes
+Refinement  gemini-ai      Gemini               Yes         Yes        Yes
+A one-pass result.
+checked
+start-dictation
+checked
+audio
