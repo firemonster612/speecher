@@ -46,7 +46,6 @@ var text = {
     aMicrophone: "a microphone",
     yourMicrophone: "the microphone you chose",
     aSpeechService: "a working speech service",
-    aShortcut: "a shortcut",
     aWayToDeliver: "a way to deliver your words",
 
     privacyNote: "Insights are stored only on this computer and never sent anywhere.",

@@ -32,6 +32,9 @@ T.Button {
     hoverEnabled: true
     opacity: enabled ? 1 : Theme.disabledOpacity
     Accessible.description: tooltip
+    // Return presses it as Space does; with Ctrl, Alt or Meta held it is left
+    // to the row around it.
+    Keys.onReturnPressed: event => { if (event.modifiers) event.accepted = false; else if (!event.isAutoRepeat) click() }
 
     background: Rectangle {
         id: bg

@@ -19,6 +19,7 @@ Section {
     // Set shortcut was pressed: Home focuses Your setup's recorder.
     signal setShortcut()
     readonly property bool live: Dictation.state === "listening" || Dictation.state === "paused"
+    readonly property bool dictating: live || Dictation.state === "transcribing" || Dictation.state === "refining"
     readonly property var shortcutKeys: Settings.values.globalShortcut || []
     readonly property bool hasShortcut: shortcutKeys.length > 0
     // The desktop gives Speecher no shortcut, so there is none to set.
@@ -30,7 +31,7 @@ Section {
     title: status[Dictation.state] || (readiness.blocked ? t.notReady : readiness.speechState === "checking" ? t.checking
                                        : readiness.speechState === "notChecked" ? t.notChecked : t.ready)
     // What the listed things do to dictation, in words, else how to start.
-    caption: live && Dictation.words ? Dictation.words : T.readiness(readiness.missing) || (readiness.speechState === "notChecked" ? t.tryIt : "")
+    caption: dictating && Dictation.words ? Dictation.words : T.readiness(readiness.missing) || (readiness.speechState === "notChecked" ? t.tryIt : "")
            || (hasShortcut ? t.pressShortcut : noShortcuts ? t.noShortcutHere : t.noShortcut)
     actions: Switcher {
         id: controls

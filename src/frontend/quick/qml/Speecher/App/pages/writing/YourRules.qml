@@ -107,8 +107,10 @@ Section {
             readonly property bool edited: ruleForm.open && ruleForm.editing === key
             onEditedChanged: {
                 if (edited) { section._editedRow = slot; return }
+                // Asked first: leaving takes the form out of the row.
+                const held = ruleForm.keysHeld()
                 if (section._editedRow === slot) section._editedRow = null
-                if (!ruleForm.open && ruleForm.keysHeld()) row.takeFocus(ruleForm.byKeys)
+                if (!ruleForm.open && held) row.takeFocus(ruleForm.byKeys)
             }
             Component.onDestruction: if (section._editedRow === slot) section._editedRow = null
             width: ListView.view.width

@@ -103,11 +103,11 @@ Column {
     readonly property var optionalItems: pastingDegraded && !pastingNeeded ? [pastingItem] : []
 
     // What dictation needs and doesn't have, as a caption names it, from the
-    // same results as the rows.
+    // same results as the rows. Not a shortcut: Start dictation needs none.
     readonly property var missing: checks.filter(c => c.needed && !Health.passes(c)).map(c => Schema.row(c.id).label.toLowerCase())
         .concat(accessFails ? [Schema.row("microphoneAccess").label.toLowerCase()] : [],
                 !Audio.hasMicrophones ? [t.aMicrophone] : Microphones.deviceMissing ? [t.yourMicrophone] : [],
-                speechState === "attention" ? [t.aSpeechService] : [], noShortcut ? [t.aShortcut] : [],
+                speechState === "attention" ? [t.aSpeechService] : [],
                 pastingNeeded ? [t.aWayToDeliver] : [])
     // Without microphone access or a microphone nothing can start; with no
     // working speech service it can, to try again, but isn't ready.

@@ -215,8 +215,10 @@ Page {
         readonly property bool edited: editor.open && editor.entry?.id === key
         onEditedChanged: {
             if (edited) { page._editedRow = editSlot; return }
+            // Asked first: leaving takes the form out of the row.
+            const held = editor.keysHeld()
             _leave()
-            if (!editor.open && editor.keysHeld()) row.takeFocus(editor.byKeys)
+            if (!editor.open && held) row.takeFocus(editor.byKeys)
         }
         function _leave() { if (page._editedRow === editSlot) page._editedRow = null }
         Component.onDestruction: _leave()

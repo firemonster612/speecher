@@ -145,6 +145,7 @@ Item {
         liveLayer.renewing = renewing
         liveLayer.controls = controlsShown || !figureUp
         liveLayer.words = wordsShown
+        liveLayer.text = liveText
         liveLayer.followUp = followingUp
     }
     Component.onCompleted: _layLive()
@@ -153,6 +154,7 @@ Item {
     onRenewingChanged: _layLive()
     onControlsShownChanged: _layLive()
     onWordsShownChanged: _layLive()
+    onLiveTextChanged: _layLive()
     onFollowingUpChanged: _layLive()
     onPhaseChanged: {
         _layLive()
@@ -400,6 +402,7 @@ Item {
             property bool renewing: false
             property bool controls: false
             property bool words: false
+            property string text
             property bool followUp: false
             readonly property bool timed: phase === "listening" || phase === "paused"
             // The voice, as the reflected range, or in the Level bars style as
@@ -421,7 +424,7 @@ Item {
                 x: !liveLayer.hung ? popup.contentX : popup.live ? Math.max(14, middle) : middle
                 y: !liveLayer.hung ? popup.wordsTop : popup.statusPill ? popup.barHeight : 9
                 width: liveLayer.hung ? popup.wordsWidth - 28 : (liveLayer.followUp ? popup.widest : popup.liveWidth) - popup.contentX - 18
-                text: popup.liveText
+                text: liveLayer.text
                 maxWords: Settings.values.previewWords || 12
                 shimmer: popup.phase === "refining" && popup.source.refined.length === 0
                 visible: liveLayer.words
