@@ -689,8 +689,8 @@ Press, hover, selection:
 - Hover and press are colour changes, at once: `fill` under the
   pointer, `fillStrong` while pressed (`surfaceHover`/`surfacePressed` on
   raised buttons and fields). Nothing grows or shrinks under the pointer.
-- A row's actions (`ListRow { actions }`) take the place of its trailing
-  text under the pointer, so that text ends on the card's inset at rest.
+- A row's trailing text ends on the card's inset at rest and makes room for
+  its actions (`ListRow { actions }`) under the pointer.
 - A card that opens is a `Card` whose header has the row wash and a chevron
   that turns. Opening never selects
   it. `SettingRow { clickable }` and `Disclosure` work this way.
@@ -912,7 +912,7 @@ Layout and rows:
 - `Card`: the raised card on its own. `Surface`: a floating panel (menus, palettes). `Plate`: the recessed panel a page's or setup step's picture sits on.
 - `SettingRow { title; help; helpLink; iconName; stacked; clickable; trailingText; shown; first; highlight() }`: one setting with its control on the right; `helpLink` makes that part of the help a link (`helpLinkActivated(at)`).
 - `SchemaRow { rowId }` (in Speecher.App): a SettingRow built from the schema.
-- `ListRow { title; detail; iconName; titleVariant; titleTone; wrapTitle; detailLines; first; clickable; selected; trailing; actions }`: a data row, not a setting. `trailing` is a value or a status; `actions` are buttons that take its place on hover or focus, or show beside it with `trailingStays`, for a trailing that can be pressed. Rows that need more lay out their own content in the default slot. Return and Space with Ctrl, Alt or Meta held are left to the row's user, as History's rows use Ctrl+Return to paste again.
+- `ListRow { title; detail; iconName; titleVariant; titleTone; wrapTitle; detailLines; first; clickable; selected; trailing; actions }`: a data row, not a setting. `trailing` is a value or a status; `actions` are buttons that show beside it on hover or focus; `trailingStays` keeps their room, for a trailing that can be pressed. Rows that need more lay out their own content in the default slot. Return and Space with Ctrl, Alt or Meta held are left to the row's user, as History's rows use Ctrl+Return to paste again.
 - `RowList { values; keyOf; entry(key); first }`: a non-scrolling list of rows, which slide to a new place when their order changes. Delegates take `required property string key`, read `list.entry(key)` and set `first: index === 0 && list.first`.
 - `KeyedRows { values; keyOf; scopeOf; entry(key) }`: the model under a RowList, and under a page's long list: a new `values` array inserts, removes and moves rows by key instead of resetting them, and a new scope lists them afresh.
 - `Disclosure { title; help; trailingText; open; highlight() }`: a row that opens to more rows.
@@ -923,7 +923,7 @@ Layout and rows:
 - `JumpBar { labels; currentIndex; picked(index) }`: links to a long page's sections, the one in view lit; the page scrolls and follows the scroll. Tab reaches it once; Left and Right move within.
 - `FocusTrap`: keeps Tab inside something modal that is an item in the window (the Settings dialog, a SidePanel).
 - `PointerShield { color; around; takesHover; takesWheel; closeRequested() }`: a rectangle that takes every press, hover and wheel turn over it, leaving a press to the control on it that grabbed it: the scrim under the Settings dialog, the search palette, a fix sheet and a SidePanel, and the pinned jump bar's strip. A left tap on it beside `around`, the card it lies around, says `closeRequested()`. The pinned jump bar's strip sets `takesWheel: false` and stops short of the scroll bar, so the page still scrolls under the pointer. A fix sheet, a `T.Popup` whose own modal handling already keeps hover and the wheel from the page, sets both `takesHover` and `takesWheel` to false.
-- `InlineForm { open; title; saveText; canSave; error }`: an add or edit form in place, instead of a dialog; `error` says why a save was refused.
+- `InlineForm { open; title; saveText; canSave; error; changed; unsavedText; leave() }`: an add or edit form in place, instead of a dialog; `error` says why a save was refused. Escape cancels. While `changed`, Escape and `leave()`, which a page asks before the form gives way to another entry, keep it open and say `unsavedText`.
 - `InlineConfirm { open; text; detail; confirmText; variant; leading }`: the question before an action that can't be undone: always a question and what it costs; leading (a check box) goes under them.
 - `EmptyState { iconName; title; text; compact }`: what an empty list says. compact on a card, centred elsewhere.
 
@@ -934,7 +934,7 @@ Choosing:
 - `Select { options; currentId; placeholder; emptyText; chosen(id) }`: a dropdown. Its menu, like every menu, is as wide as its widest option (up to `Theme.menuMaxWidth`, past which a label elides before the check); with no options it says `emptyText`.
 - `InheritSelect { inheritedText; choices; currentId; chosen(id) }`: the Select for a value a narrower place may change. Its first option, id "", is `inheritedText`, the wider place's value as `Words.sameAs(place, value)` words it, marked with a link; `choices` follow. Without `inheritedText` it is a plain Select, for the widest place.
 - `LanguageSelect { options; currentId; shownId; placeholder; searchText; clearText; emptyText; chosen(id) }`: the current language's flag and name, opening a `LanguagePopover` to choose from. `shownId` is what the button shows when the checked option stands for another language, as a later speech service's "Same as Spoken language" does.
-- `LanguagePopover { languages; currentId; choosing; searchText; clearText; emptyText; align; openFrom(item); chosen(id) }`: languages with their flags under a search field that filters by English name, own name or code; arrows, Return and Escape. `choosing` checks `currentId` and picks; without it the list only shows. It grows from what opened it, as menus do. An option's `icon` stands in for the flag (Automatic).
+- `LanguagePopover { languages; currentId; choosing; searchText; clearText; emptyText; align; openFrom(item); chosen(id) }`: languages with their flags under a search field that filters by English name, own name or code; arrows, Return and Escape. `choosing` checks `currentId` and picks; without it the list only shows. An option's `icon` stands in for the flag (Automatic).
 - `OptionCards { options; currentId; activated(id) }`: a few choices as cards with help, as tall as the tallest, each with its icon if it has one, and with a `sample` (what the choice makes of the same words) under a rule if it has one, as Writing's cleanup levels do. `ChoiceCard` is its card.
 - `Chip { text; iconName; checkable }`: small choices or snippet buttons in a Flow.
 - `OrderedList { ids; options; statusOf; rowControl; rowDetail; minCount; addLabel; allAddedText; emptyText }`: an ordered list to drag, reorder, add to and remove from; `rowControl` puts a control at each row's end, such as a Fix, and `rowDetail` a line of choices under its name; `minCount` rows always stay. An option's `help` shows under it in the add choices; once every option is listed, the add row says `allAddedText` instead.

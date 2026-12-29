@@ -114,6 +114,11 @@ Column {
     readonly property bool allPass: !blocked && checks.every(Health.passes) && microphoneItem.state === "ok"
                                     && speechState === "ok" && !pastingDegraded
 
+    // The fold opens for a landing on a row in it, which lands itself.
+    function _land() { if (optionalChecks.includes(Navigation.pendingRow)) optional.open = true }
+    Component.onCompleted: _land()
+    Connections { target: Navigation; function onPendingRowChanged() { root._land() } }
+
     width: parent ? parent.width : implicitWidth
 
     component Checks: RowList {
@@ -183,11 +188,6 @@ Column {
             Items { values: root.neededItems; first: root.neededChecks.length === 0 }
             Reveal {
                 open: root.optionalChecks.length + root.optionalItems.length > 0
-                SearchLanding {
-                    rowIds: root.optionalChecks
-                    target: optional
-                    onLanded: { optional.open = true; optional.highlight() }
-                }
                 Disclosure {
                     id: optional
                     objectName: "readinessOptional"

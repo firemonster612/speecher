@@ -178,6 +178,9 @@ Item {
             saveText: Words.save
             cancelText: Words.cancel
             canSave: editor.draftMatches.some(m => m.value.trim().length > 0)
+            changed: nameField.text !== (editor.entry.name || "")
+                     || JSON.stringify(editor.draftMatches) !== JSON.stringify((editor.entry.matches || []).map(m => ({ kind: m.kind, value: m.value })))
+            unsavedText: Words.saveOrCancelFirst
             onCancelled: editor.editing = false
             onSaved: {
                 const refused = Apps.update(editor.entry.id, { name: nameField.text, matches: editor.draftMatches })

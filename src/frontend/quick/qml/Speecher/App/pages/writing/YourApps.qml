@@ -127,6 +127,8 @@ Section {
         saveText: Words.save
         cancelText: Words.cancel
         canSave: typeName.text.trim().length > 0
+        changed: canSave
+        unsavedText: Words.saveOrCancelFirst
         onCancelled: open = false
         onSaved: {
             const added = Apps.addType(typeName.text)

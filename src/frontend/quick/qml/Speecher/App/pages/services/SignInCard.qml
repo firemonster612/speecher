@@ -113,12 +113,13 @@ Loader {
                 title: "Claude Voice"
                 help: card.cliproxy ? "Speech uses your local CLI Proxy API account." : "Speech uses your Claude Voice sign-in."
                 Row {
-                    spacing: Theme.space3
+                    spacing: Theme.space1
                     StateText { stateId: speechRow.speech.state; text: ModelText.status(speechRow.speech); anchors.verticalCenter: parent.verticalCenter }
-                    Button {
-                        text: Words.checkAgain
-                        size: "small"
-                        busy: !!speechRow.speech.signInChecking
+                    IconButton {
+                        iconName: "refresh-cw"
+                        tooltip: Words.checkAgain
+                        size: 26
+                        enabled: !speechRow.speech.signInChecking
                         onClicked: Models.checkSignIns()
                     }
                 }

@@ -82,13 +82,13 @@ Item {
     // Scrolls so item sits near the top of the view, for search jumps and
     // the jump bar, and keeps it there while the page still places its
     // content, as one just opened does, until the person scrolls. The jump
-    // bar then lights where it lands, not a link pressed before.
+    // bar lights the section it is in.
     function reveal(item) { _scrollTo(item, false) }
     // Scrolls the least that shows item whole, or its top when it is taller
     // than the view, as a form that opens low on the page.
     function bringIntoView(item) { _scrollTo(item, true) }
     function _scrollTo(item, least) {
-        _jumped = -1
+        _jumped = jumps.findIndex(j => _within(item, j.target))
         _placeEndOf(item)
         _least = least
         _revealed = item
@@ -116,7 +116,10 @@ Item {
     function _revealTo() {
         const flick = flickable
         const y = _least ? _leastTo(_revealed) : _revealed.mapToItem(flick.contentItem, 0, 0).y - _revealGap
-        return Math.max(flick.originY, Math.min(y, flick.originY + flick.contentHeight - flick.height))
+        return _clamped(y)
+    }
+    function _clamped(y) {
+        return Math.max(flickable.originY, Math.min(y, flickable.originY + flickable.contentHeight - flickable.height))
     }
     // Clear of the jump bar, which lies over the top of the page.
     function _leastTo(item) {
@@ -148,7 +151,6 @@ Item {
     property int _jumped: -1
     function _jumpTo(i) {
         reveal(jumps[i].target)
-        _jumped = i
     }
 
     // The page's content, which the Flickable holds, or the list's header.
@@ -307,7 +309,7 @@ Item {
             // ListView only estimates a current row's position outside the cache.
             if (row) rowAt(row.index)
             _placeEndOf(focused)
-            listView.contentY = _leastTo(focused)
+            listView.contentY = _clamped(_leastTo(focused))
         }
     }
     function _inList(item) { return _within(item, listView.contentItem) }

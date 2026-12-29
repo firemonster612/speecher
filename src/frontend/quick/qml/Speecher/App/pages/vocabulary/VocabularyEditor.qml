@@ -25,10 +25,17 @@ InlineForm {
     property var draftApps: []
     readonly property bool spelling: write.text.trim().length === 0
 
+    // What the fields hold, and held as the form opened.
+    readonly property string _held: JSON.stringify([say.text, write.text, context.text, keyTerm.checked, use.checked, draftProfiles, draftApps])
+    property string _opened
+    changed: _held !== _opened
+    unsavedText: Words.saveOrCancelFirst
+
     function startAdd() {
         entry = null
         say.text = ""; write.text = ""; context.text = ""; keyTerm.checked = true; use.checked = true
         draftProfiles = []; draftApps = []
+        _opened = _held
         error = ""; open = true
         say.forceActiveFocus()
     }
@@ -37,6 +44,7 @@ InlineForm {
         say.text = e.term; write.text = e.replacement; context.text = e.context; keyTerm.checked = e.keyTerm
         use.checked = e.enabled
         draftProfiles = e.profiles.slice(); draftApps = e.apps.slice()
+        _opened = _held
         error = ""; open = true
         say.forceActiveFocus()
     }

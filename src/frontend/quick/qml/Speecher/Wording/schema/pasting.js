@@ -148,7 +148,7 @@ var rows = [
     { id: "insertThroughAccessibility", page: "pasting", section: "Steps", kind: "custom", step: "insert",
       label: stepLabels.insert, icon: "text-cursor-input",
       help: "Writes your words straight into the field you're in, through accessibility.",
-      keywords: "direct insertion type accessibility at-spi ui automation delivery output" },
+      keywords: "direct insertion type desktop accessibility permission at-spi ui automation delivery output" },
     { id: "pressPasteKeys", page: "pasting", section: "Steps", kind: "custom", step: "press",
       label: stepLabels.press, icon: "keyboard",
       help: "Copies your words and presses " + pasteKeys + ". With Keep off, your clipboard goes back to what it was.",

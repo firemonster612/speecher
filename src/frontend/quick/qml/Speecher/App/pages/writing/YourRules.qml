@@ -46,7 +46,12 @@ Section {
         // The profile whose editor asked for the form, which a new
         // rule not on in every profile is switched on for; or empty.
         property string forProfile
+        readonly property string _held: JSON.stringify([ruleName.text, ruleText.text, everyProfile.checked])
+        property string _opened
+        changed: _held !== _opened
+        unsavedText: Words.saveOrCancelFirst
         function startAdd(profile) {
+            if (!leave()) { section.page.bringIntoView(ruleForm); return }
             editing = ""
             forProfile = profile
             ruleName.text = ""
@@ -56,6 +61,7 @@ Section {
             _show()
         }
         function _show() {
+            _opened = _held
             open = true
             ruleName.forceActiveFocus()
             section.page.bringIntoView(ruleForm)
@@ -63,6 +69,7 @@ Section {
         function startEdit(id) {
             const rule = Library.rules.find(r => r.id === id)
             if (!rule) return
+            if (!leave()) { section.page.bringIntoView(ruleForm); return }
             editing = id
             forProfile = ""
             ruleName.text = rule.name
@@ -111,7 +118,7 @@ Section {
             onEditedChanged: {
                 if (edited) { section._editedRow = slot; return }
                 if (section._editedRow === slot) section._editedRow = null
-                if (!ruleForm.open) row.forceActiveFocus()
+                if (!ruleForm.open) row.takeFocus(ruleForm.byKeys)
             }
             Component.onDestruction: if (section._editedRow === slot) section._editedRow = null
             width: ListView.view.width
@@ -126,6 +133,8 @@ Section {
                 title: rule.name
                 detail: rule.instruction || ""
                 detailLines: 2
+                clickable: true
+                onClicked: ruleForm.startEdit(slot.key)
                 trailing: Txt {
                     text: T.ruleWhere(row.profilesOn.map(p => p.name), row.profilesOn.length === Library.profiles.length)
                     variant: "small"

@@ -41,10 +41,23 @@ Page {
         .concat(Apps.entries.map(a => "vocabularyFor:app/" + a.id))
         .concat(Library.vocabulary.map(e => "vocab:" + e.id))
 
+    function add() {
+        if (editor.leave()) {
+            picker.close()
+            editor.startAdd()
+        }
+        bringIntoView(editing)
+    }
     function edit(entry) {
-        picker.close()
-        editor.startEdit(entry)
-        const index = shown.findIndex(e => e.id === entry.id)
+        if (editor.leave()) {
+            picker.close()
+            editor.startEdit(entry)
+        }
+        _showEditor()
+    }
+    // In the row of the entry it edits, built if the list has not.
+    function _showEditor() {
+        const index = editor.entry ? shown.findIndex(e => e.id === editor.entry.id) : -1
         if (index >= 0) rowAt(index)
         bringIntoView(editing)
     }
@@ -66,12 +79,9 @@ Page {
             limit = ""
         }
     }
-    // Whether the page has applied the link it opened with, so the list
-    // loads with that filter rather than fading the other rows out.
-    property bool _opened: false
     // An empty state shows in the card's place of rows.
     readonly property bool _emptyShown: Library.vocabulary.length === 0 ? !editor.open : shown.length === 0
-    onOpened: { _land(Navigation.pendingRow); _opened = true }
+    onOpened: _land(Navigation.pendingRow)
     Connections { target: page.showing ? Navigation : null; function onPendingRowChanged() { page._land(Navigation.pendingRow) } }
 
     // Imports from a file the desktop's chooser picks: spellings from a CSV
@@ -118,11 +128,11 @@ Page {
         title: page.t.yourVocabulary
         caption: Library.spellings.length ? Library.keyTermsText : Schema.row("vocabularyEntries").help
         actions: [
-            Button { text: page.t.import_; iconName: "file-up"; size: "small"; onClicked: { editor.open = false; importChooser.open() } },
-            Button { objectName: "vocabularyAdd"; text: page.t.add; iconName: "plus"; size: "small"; onClicked: { picker.close(); editor.startAdd() } }
+            Button { text: page.t.import_; iconName: "file-up"; size: "small"; onClicked: if (editor.leave()) { editor.open = false; importChooser.open() } },
+            Button { objectName: "vocabularyAdd"; text: page.t.add; iconName: "plus"; size: "small"; onClicked: page.add() }
         ]
         SearchLanding { rowIds: page.kindRows; target: listSection }
-        SearchLanding { rowIds: page.linkRows; target: listSection; onLanded: rowId => { if (rowId.startsWith("vocab:")) page.bringIntoView(editing) } }
+        SearchLanding { rowIds: page.linkRows; target: listSection; onLanded: rowId => { if (rowId.startsWith("vocab:")) page._showEditor() } }
 
         // The card's top: the editor and the filters. The rows and the
         // card's end follow in the page's list.
@@ -181,9 +191,9 @@ Page {
     // otherwise build every row, each on its stretch of the card.
     listModel: KeyedRows {
         id: rows
-        values: page._opened ? page.shown : []
+        values: page.shown
         // A new filter, limit or search lists the rows afresh.
-        scopeOf: () => [page._opened, page.filter, page.limit, page.query].join("\n")
+        scopeOf: () => [page.filter, page.limit, page.query].join("\n")
     }
     listDelegate: FocusScope {
         id: listed
@@ -193,14 +203,17 @@ Page {
         onEditedChanged: {
             if (edited) { page._editedRow = editSlot; return }
             _leave()
-            if (!editor.open) row.forceActiveFocus()
+            if (!editor.open) row.takeFocus(editor.byKeys)
         }
         function _leave() { if (page._editedRow === editSlot) page._editedRow = null }
         Component.onDestruction: _leave()
         width: ListView.view.width
         height: slice.height
         ListView.onPooled: { _leave(); Reuse.pooled(listed) }
-        ListView.onReused: Reuse.reused(listed)
+        ListView.onReused: {
+            Reuse.reused(listed)
+            if (edited) page._editedRow = editSlot
+        }
         CardSlice {
             id: slice
             x: (listed.width - width) / 2

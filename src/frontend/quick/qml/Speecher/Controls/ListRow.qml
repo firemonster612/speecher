@@ -6,9 +6,9 @@ import Speecher.Theme
 // out as SettingRow lays out its title and help; an inset divider above
 // every row but the first; a faint fill under the pointer. At the right
 // end, trailing holds what goes with the row and always shows (a value, a
-// status, a switch), and actions holds buttons that take its place while
-// the row is hovered or one of them has keyboard focus, or show beside it
-// with trailingStays, for a trailing that can be pressed. Rows that need more than a
+// status, a switch), and actions holds buttons that show beside it while
+// the row is hovered or one of them has keyboard focus. trailingStays keeps
+// their room, for a trailing that can be pressed. Rows that need more than a
 // title and detail put their own content in the default slot, which fills
 // the inset left of the right end. In a RowList, set first from the
 // delegate's index and the list's first. A clickable row is a button: it
@@ -34,6 +34,12 @@ Item {
     property alias trailing: trailingRow.data
     property alias actions: actionRow.data
     signal clicked()
+    // Takes focus back, as from a form that stood in the row's place, showing
+    // its ring only where the keys closed that.
+    function takeFocus(byKeys) {
+        if (!byKeys) focusVisible.pointed()
+        forceActiveFocus()
+    }
 
     width: parent ? parent.width : implicitWidth
     implicitHeight: title.length ? Math.max(Theme.rowHeight, words.implicitHeight + 22) : Theme.rowHeight
@@ -117,24 +123,23 @@ Item {
             }
         }
     }
-    // The actions show in trailing's place, or beside it where it holds
-    // something to press.
+    // trailing ends on the inset, and makes room for the actions while they
+    // show, or always where it holds something to press, which must not move
+    // from under the pointer.
     Item {
         id: ends
         readonly property bool acting: actionRow.width > 0 && (row.hovered || actionScope.activeFocus)
         anchors.right: parent.right
         anchors.rightMargin: row.inset
         anchors.verticalCenter: parent.verticalCenter
-        width: row.trailingStays ? trailingRow.width + (actionRow.width > 0 ? Theme.space2 + actionRow.width : 0)
-                                 : Math.max(trailingRow.width, actionRow.width)
+        width: trailingRow.width + (actionRow.width > 0 ? Theme.space2 + actionRow.width : 0)
         height: Math.max(trailingRow.height, actionRow.height)
         Row {
             id: trailingRow
-            anchors.right: row.trailingStays && actionRow.width > 0 ? actionScope.left : parent.right
-            anchors.rightMargin: row.trailingStays && actionRow.width > 0 ? Theme.space2 : 0
+            anchors.right: parent.right
+            anchors.rightMargin: ends.acting || row.trailingStays && actionRow.width > 0 ? actionRow.width + Theme.space2 : 0
             anchors.verticalCenter: parent.verticalCenter
             spacing: Theme.space2
-            opacity: ends.acting && !row.trailingStays ? 0 : 1
         }
         FocusScope {
             id: actionScope

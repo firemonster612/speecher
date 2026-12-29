@@ -177,7 +177,9 @@ FocusScope {
                     const at = point.position
                     const moved = _at !== null && (at.x !== _at.x || at.y !== _at.y)
                     _at = at
-                    const index = moved ? list.indexAt(at.x - list.x, at.y - list.y + list.contentY) : -1
+                    const x = at.x - list.x, y = at.y - list.y
+                    const over = x >= 0 && x < list.width - bar.gutter && y >= 0 && y < list.height
+                    const index = moved && over ? list.indexAt(x, y + list.contentY) : -1
                     if (index >= 0) list.currentIndex = index
                 }
             }

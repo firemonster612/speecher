@@ -68,7 +68,7 @@ inline void capture(QQuickWindow *window, int index, const QString &step)
     };
     // Waits until the window and the page hold their heights: a window
     // manager can apply a resize late, and a page can grow a little as it
-    // lays out at the new height, easing there (Grow).
+    // lays out at the new height.
     const auto settle = [&overflow] {
         letSettle();
         for (int wait = 0; wait < 20; ++wait) {

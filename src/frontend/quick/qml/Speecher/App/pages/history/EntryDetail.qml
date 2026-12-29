@@ -7,8 +7,8 @@ import Speecher.Wording
 import "HistoryWords.js" as T
 
 // An opened dictation's actions, under its row: Refined or As spoken where
-// they differ, then Copy, Paste again, Play with where it is, Refine again
-// and Delete. Files and meetings open in EntryReader instead.
+// they differ, then Copy, Paste again, Play with where it is, Clean up again.
+// Delete is in the row's menu. Files and meetings open in EntryReader instead.
 Item {
     id: root
     required property var entry
@@ -22,7 +22,6 @@ Item {
     signal copyRequested()
     signal pasteRequested()
     signal playRequested()
-    signal deleteRequested()
 
     width: parent ? parent.width : implicitWidth
     implicitHeight: column.y + column.implicitHeight + Theme.space4
@@ -60,13 +59,6 @@ Item {
                 enabled: !refine.refining
                 items: refine.profiles
                 onPicked: id => refine.start(id)
-            }
-            Button {
-                text: T.text.delete_
-                iconName: "trash-2"
-                size: "small"
-                variant: "danger"
-                onClicked: root.deleteRequested()
             }
         }
         RefineAgain { id: refine; entry: root.entry }
