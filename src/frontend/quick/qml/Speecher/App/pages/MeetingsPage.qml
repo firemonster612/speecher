@@ -19,7 +19,8 @@ import "meetings/MeetingWords.js" as T
 // are for the next.
 Page {
     id: page
-    title: Schema.page("meetings").title
+    // The reader has a heading of its own.
+    title: readingId > 0 && !inSettings ? "" : Schema.page("meetings").title
 
     readonly property var t: T.text
     readonly property bool running: Recording.state !== "off"
@@ -162,7 +163,7 @@ Page {
                 Item {
                     width: parent.width
                     implicitHeight: search.implicitHeight
-                    Txt { x: 2; text: page.t.yours; variant: "heading"; anchors.verticalCenter: parent.verticalCenter }
+                    Txt { text: page.t.yours; variant: "heading"; anchors.verticalCenter: parent.verticalCenter }
                     SearchField {
                         id: search
                         objectName: "meetingSearch"

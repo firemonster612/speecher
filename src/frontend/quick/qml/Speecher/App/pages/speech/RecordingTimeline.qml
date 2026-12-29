@@ -27,7 +27,6 @@ Item {
         height: 40
         radius: Theme.radius
         color: Theme.accentSoft
-        Behavior on width { Ease { duration: Theme.slow } }
     }
     // A phrase as bars filling its width; seed varies the shape.
     component Phrase: Row {
@@ -91,8 +90,6 @@ Item {
                 height: strip.skipSilence ? 18 : 2
                 radius: height / 2
                 color: strip.skipSilence ? Theme.soft(Theme.fillStrong, 0) : Theme.fillStrong
-                Behavior on height { Ease {} }
-                Behavior on color { EaseColor {} }
                 // The outline a left-out pause shows as.
                 Rectangle {
                     anchors.fill: parent
@@ -100,29 +97,27 @@ Item {
                     color: "transparent"
                     border.width: 1
                     border.color: Theme.borderStrong
-                    opacity: strip.skipSilence ? 1 : 0
-                    Behavior on opacity { Ease {} }
+                    visible: strip.skipSilence
                 }
                 Icon {
                     anchors.centerIn: parent
                     name: "scissors"
                     size: 12
                     color: Theme.textTertiary
-                    opacity: strip.skipSilence ? 1 : 0
-                    Behavior on opacity { Ease {} }
+                    visible: strip.skipSilence
                 }
             }
         }
     }
 
     // Labels over the padding, ticks at the moments you start and stop.
-    MorphText {
+    Txt {
         x: Math.max(0, before.width / 2 - width / 2)
         text: strip.beforeLabel
         variant: "mono"
         tone: "secondary"
     }
-    MorphText {
+    Txt {
         x: Math.min(strip.width - width, strip.width - after.width / 2 - width / 2)
         text: strip.afterLabel
         variant: "mono"

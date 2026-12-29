@@ -8,7 +8,7 @@ import Speecher.App
 import "../pages/home"
 import "../pages/history/HistoryWords.js" as HistoryWords
 
-// The finish: a check that lands once, how to dictate with the chosen
+// The finish: a check, how to dictate with the chosen
 // shortcut or, where the desktop gives none, the command, and Home's
 // readiness card, the same checks over setup's draft, then what History
 // keeps of each dictation and where that is changed. While a step still
@@ -29,7 +29,6 @@ StepPage {
     Column {
         width: parent.width
         spacing: Theme.space3
-        // Finishing setup is a rare moment, so its check springs in.
         Reveal {
             open: page._open.length === 0
             Rectangle {
@@ -37,13 +36,10 @@ StepPage {
                 height: 52
                 radius: width / 2
                 color: Theme.accent
-                scale: Theme.motionScale(0.4)
-                Component.onCompleted: scale = 1
-                Behavior on scale { Ease { duration: Theme.page; curve: Theme.springy } }
                 Icon { anchors.centerIn: parent; name: "check"; size: 28; color: Theme.accentText }
             }
         }
-        MorphText { text: page._needed.length ? Setup.text.notReady : page._open.length ? Setup.text.almostReady : page.info.title; variant: "display" }
+        Txt { text: page._needed.length ? Setup.text.notReady : page._open.length ? Setup.text.almostReady : page.info.title; variant: "display" }
         // The shortcut, and what pressing it does as the Shortcuts page set it.
         Reveal {
             open: page._keys.length > 0 && !page._command

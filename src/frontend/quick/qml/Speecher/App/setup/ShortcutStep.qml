@@ -40,7 +40,7 @@ StepPage {
                 y: Theme.space4
                 Accessible.name: hero.spec.label
             }
-            MorphText {
+            Txt {
                 objectName: "shortcutCaption"
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.top: recorder.bottom

@@ -11,7 +11,7 @@ var rows = [
     { id: "refinementEnabled", page: "writing", section: "Cleanup level", kind: "toggle",
       label: "Clean up my words", help: "A service tidies what you said before it's pasted. Off, your words are pasted as spoken.",
       // What a Writing Profile says over its cleanup while this is off.
-      offNote: "Refinement is off.",
+      offNote: "Cleanup is off.",
       keywords: "refinement cleanup enable disable off none raw as spoken" },
     { id: "cleanupLevel", page: "writing", section: "Cleanup level", kind: "choice",
       label: "Cleanup level", help: "How much Speecher may change your words. A writing profile can set its own.",
@@ -46,7 +46,7 @@ var rows = [
       speedFromSpeech: "When GPT-6.3 Astra does both jobs in one request, it runs at the speech model's speed.",
       apiSpeed: "An OpenAI API key cleans up at Standard speed, billed at the API's regular rate. Your speed choice applies again with a ChatGPT sign-in.",
       ultrafastPlans: "Ultrafast only works on ChatGPT Pro $500 and eligible Enterprise and Edu plans. Other plans run it at Standard.",
-      ultrafastModels: "Ultrafast needs GPT-6 Astra or GPT-6.1 Sol. This model refines at Fast.",
+      ultrafastModels: "Ultrafast needs GPT-6 Astra or GPT-6.1 Sol. This model cleans up at Fast.",
       keywords: "provider service llm ai openai anthropic claude chatgpt local runner server model thinking effort reasoning speed fast ultrafast fallback backup order cleanup model server model runner model ollama qwen" },
 
     { id: "targetContextControl", page: "writing", section: "What cleanup sees", kind: "toggle",

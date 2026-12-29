@@ -24,5 +24,4 @@ Text {
     lineHeight: wrapMode === Text.NoWrap ? 1 : variant === "transcript" || variant === "lead" ? 1.25 : variant === "body" || variant === "small" ? 1.15 : 1
     textFormat: Text.PlainText
 
-    Behavior on color { EaseColor {} }
 }

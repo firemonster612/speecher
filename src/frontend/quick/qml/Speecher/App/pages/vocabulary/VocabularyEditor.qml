@@ -45,7 +45,6 @@ InlineForm {
     title: entry ? t.editEntry : t.newEntry
     saveText: entry ? Words.save : t.add
     cancelText: Words.cancel
-    note: Words.savesOnPress(saveText)
     canSave: say.text.trim().length > 0
     onCancelled: open = false
     onSaved: {

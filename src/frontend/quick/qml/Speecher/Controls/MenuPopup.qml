@@ -4,7 +4,7 @@ import Speecher.Theme
 
 // The floating panel menus open in: it drops under the item that opened it,
 // or rises over it where there is more room, lined up with its right or left
-// edge, and grows from that corner, kept inside the window's frame.
+// edge and kept inside the window's frame.
 T.Popup {
     id: popup
 
@@ -69,17 +69,6 @@ T.Popup {
     x: align === "right" ? openerRect.x + openerRect.width - width : openerRect.x
     padding: Theme.menuInset
     margins: (_window && _window.margin ? _window.margin : 0) + Theme.space2
-    transformOrigin: _up ? (align === "right" ? Item.BottomRight : Item.BottomLeft)
-                         : (align === "right" ? Item.TopRight : Item.TopLeft)
-
-    enter: Transition {
-        Ease { property: "opacity"; from: 0; to: 1; duration: Theme.fast }
-        Ease { property: "scale"; from: Theme.motionScale(0.94); to: 1; duration: Theme.slow }
-    }
-    exit: Transition {
-        Ease { property: "opacity"; to: 0; duration: Theme.fast; curve: Theme.easeIn }
-        Ease { property: "scale"; to: Theme.motionScale(0.97); duration: Theme.fast; curve: Theme.easeIn }
-    }
     background: Surface {}
 
     // It goes when the item it is declared in is hidden, as a list's row is

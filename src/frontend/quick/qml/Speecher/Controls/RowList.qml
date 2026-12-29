@@ -1,13 +1,13 @@
 import QtQuick
+import Speecher.Theme
 
-// The list for rows on a card, and the add, remove and move motion for every
-// list: it does not scroll on its own and is as tall as its rows, easing to
-// a new height. Give it the data as values, an array; its KeyedRows moves
-// rows instead of rebuilding them, so new rows fade and grow in, removed
-// ones fade and shrink out, and the rest glide into their new places. keyOf
-// picks an entry's key: its id by default, or the value itself for an array
-// of strings. Each delegate gets its key, and entry(key) gives its entry
-// back, even while the row is fading out.
+// The list for rows on a card: it does not scroll on its own and is as tall
+// as its rows. Give it the data as values, an array; its KeyedRows moves
+// rows instead of rebuilding them, so a row keeps its state. Rows come and go
+// at once; one that changes place slides there, so the eye can follow it.
+// keyOf picks an entry's key: its id by default, or the value itself for an
+// array of strings. Each delegate gets its key, and entry(key) gives its
+// entry back.
 //   RowList {
 //       id: terms
 //       values: Library.vocabulary
@@ -34,8 +34,6 @@ ListView {
     function moveRow(from, to) { rows.moveRow(from, to) }
     function keys() { return rows.keys() }
 
-    Settle { id: settle }
-
     model: KeyedRows {
         id: rows
         values: list.values
@@ -45,16 +43,7 @@ ListView {
     implicitHeight: contentHeight
     height: implicitHeight
     interactive: false
-    Grow on implicitHeight { id: grow }
-    // A row added shows, and takes presses, only as far as the list has
-    // grown, rather than over what follows the list.
-    clip: grow.running
 
-    // The rows there on load are simply there.
-    RowMotion { id: motion; ready: settle.done }
-    add: motion.add
-    remove: motion.remove
-    displaced: motion.displaced
-    move: motion.move
-    moveDisplaced: motion.moveDisplaced
+    move: Transition { Ease { property: "y"; duration: Theme.base * Theme.movement } }
+    moveDisplaced: Transition { Ease { property: "y"; duration: Theme.base * Theme.movement } }
 }

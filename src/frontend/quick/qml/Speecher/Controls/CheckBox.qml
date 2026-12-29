@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Templates as T
 import Speecher.Theme
 
-// A check box whose tick pops in.
+// A check box.
 T.CheckBox {
     id: control
     implicitWidth: indicator.width + (text.length ? 8 + label.implicitWidth : 0)
@@ -11,7 +11,6 @@ T.CheckBox {
     focusPolicy: Qt.StrongFocus
     spacing: 8
     opacity: enabled ? 1 : Theme.disabledOpacity
-    Behavior on opacity { Ease {} }
 
     indicator: Rectangle {
         id: box
@@ -24,16 +23,12 @@ T.CheckBox {
         color: control.pressed ? Qt.tint(shade, Theme.fillStrong) : shade
         border.width: control.checked ? 0 : 1
         border.color: Theme.borderStrong
-        Behavior on color { EaseColor {} }
         Icon {
             anchors.centerIn: parent
             name: "check"
             size: 13
             color: Theme.accentText
-            scale: control.checked ? 1 : Theme.motionScale(0.3)
-            opacity: control.checked ? 1 : 0
-            Behavior on scale { Ease { duration: Theme.base; curve: Theme.springy } }
-            Behavior on opacity { Ease { duration: Theme.fast } }
+            visible: control.checked
         }
         FocusRing { target: box; shown: control.visualFocus }
     }

@@ -26,8 +26,7 @@ Item {
     // that opens in place.
     property string trailingIcon: "chevron-right"
     property real trailingRotation: 0
-    // Set false to fold the row away (and true to bring it back) with an
-    // animation; use this rather than visible, which pops.
+    // Set false to fold the row away, and true to bring it back.
     property bool shown: true
     property bool first: Positioner.isFirstItem
     default property alias control: slot.data
@@ -39,17 +38,14 @@ Item {
     property bool _lit: false
     SequentialAnimation {
         id: flash
-        PauseAnimation { duration: Theme.ms(380) }
         PropertyAction { target: row; property: "_lit"; value: true }
         PauseAnimation { duration: Theme.ms(900) }
         PropertyAction { target: row; property: "_lit"; value: false }
     }
 
-    // The title, icon and chevron fade together when the row is disabled;
-    // the help, which says why, stays readable; the control in the slot fades
-    // itself.
-    property real _ink: enabled ? 1 : Theme.disabledOpacity
-    Behavior on _ink { Ease {} }
+    // A disabled row's title goes quiet, but no quieter than the help that
+    // says why; its icon and chevron dim, as the control does itself.
+    readonly property real _ink: enabled ? 1 : Theme.disabledOpacity
     readonly property int _inset: Theme.rowInset
     // Room a clickable row keeps at its right end for its text and chevron.
     readonly property real _trail: clickable ? trail.width + 6 : 0
@@ -59,12 +55,8 @@ Item {
 
     width: parent ? parent.width : implicitWidth
     height: shown ? implicitHeight : 0
-    visible: height > 0.5
-    opacity: shown ? 1 : 0
-    clip: fold.running
-    Grow on height { id: fold }
-    Behavior on opacity { Ease { duration: row.shown ? Theme.slow : Theme.fast } }
-    implicitHeight: stacked ? textCol.implicitHeight + slot.height + 36
+    visible: shown
+    implicitHeight: stacked ? textCol.implicitHeight + slot.height + 40
                             : Math.max(Theme.rowHeight, Math.max(textCol.implicitHeight, slot.height) + 22)
     Accessible.role: clickable ? Accessible.Button : Accessible.Grouping
     Accessible.name: label.length ? label + ": " + title : title
@@ -80,7 +72,6 @@ Item {
         anchors.margins: Theme.washInset
         radius: Theme.washRadius
         color: !row.clickable ? "transparent" : tap.pressed ? Theme.fillStrong : hover.hovered ? Theme.fill : "transparent"
-        Behavior on color { EaseColor {} }
         FocusRing { target: wash; shown: focusVisible.shown }
     }
     // The search landing's wash lingers as it goes.
@@ -89,7 +80,7 @@ Item {
         radius: wash.radius
         color: Theme.accentSoft
         opacity: row._lit ? 1 : 0
-        Behavior on opacity { Ease { duration: row._lit ? Theme.fast : Theme.slow * 2 } }
+        Behavior on opacity { Ease { duration: row._lit ? 0 : Theme.ms(400) } }
     }
     Rectangle {
         visible: !row.first
@@ -126,7 +117,7 @@ Item {
         width: row.stacked ? row.width - x - row._inset : slot.x - x - (slot.width > 0 ? 20 : row._trail)
         spacing: 3
         Txt { visible: row._labelAbove; text: row.label; variant: "small"; tone: "secondary"; width: parent.width; wrapMode: Text.WordWrap }
-        Txt { text: row.title; variant: row.label.length ? "transcript" : "label"; width: parent.width; wrapMode: Text.WordWrap; opacity: row._ink }
+        Txt { text: row.title; variant: row.label.length ? "transcript" : "label"; tone: row.enabled ? "primary" : "secondary"; width: parent.width; wrapMode: Text.WordWrap }
         LinkedText {
             id: helpText
             visible: row.help.length > 0
@@ -163,12 +154,6 @@ Item {
             color: hover.hovered ? Theme.textSecondary : Theme.textTertiary
             anchors.verticalCenter: parent.verticalCenter
             rotation: row.trailingRotation
-            Behavior on rotation { Ease {} }
-            // A chevron that leads somewhere nudges that way.
-            transform: Translate {
-                x: hover.hovered && row.trailingIcon === "chevron-right" ? 2 * Theme.movement : 0
-                Behavior on x { Ease { duration: Theme.fast } }
-            }
         }
     }
 

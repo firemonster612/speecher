@@ -62,7 +62,6 @@ Item {
         y: (wave.height - height) / 2
         radius: Theme.radiusSmall
         color: Theme.fill
-        Behavior on height { Ease {} }
     }
     Txt {
         id: label
@@ -93,7 +92,6 @@ Item {
                      : Qt.rgba(wave.color.r, wave.color.g, wave.color.b, wave.active ? 0.35 + 0.65 * Math.min(1, v * 1.6) : 0.3)
                 opacity: wave.fadeOlder && !silent ? 0.3 + 0.7 * index / Math.max(1, wave.bars - 1) : 1
                 Behavior on height { Ease { duration: wave.interval * 1.6 } }
-                Behavior on color { EaseColor {} }
             }
         }
     }

@@ -60,16 +60,15 @@ Column {
                             height: parent.height
                             radius: parent.radius
                             color: root.color
-                            Behavior on width { Ease { duration: Theme.slow } }
-                            Behavior on color { EaseColor { duration: Theme.base } }
                         }
                     }
                 }
             }
-            MorphText {
+            Txt {
                 width: root._wide ? implicitWidth : 22
                 text: line.known ? root.scoreFormat(line.modelData.value) : root.unknownText
                 variant: "mono"
+                horizontalAlignment: root._wide ? Text.AlignLeft : Text.AlignRight
                 tone: line.known && !root._wide ? "primary" : root._wide ? "secondary" : "tertiary"
                 anchors.verticalCenter: parent.verticalCenter
             }

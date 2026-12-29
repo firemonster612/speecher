@@ -482,7 +482,7 @@ private slots:
                           QQuickItem *reader = nullptr;
                           QTRY_VERIFY((reader = findItem(main->contentItem(), QStringLiteral("entryReader"))));
                           QTRY_COMPARE(reader->property("entryId").toLongLong(), file);
-                          QVERIFY(findItem(reader, QStringLiteral("transcribeAgain")));
+                          QVERIFY(findItem(reader, QStringLiteral("readerMore")));
                       }});
         steps.append({QStringLiteral("history with a recording open"), [navigation, main, &newest] {
                           navigation->goToRow(QStringLiteral("history"), QStringLiteral("recording:%1").arg(newest(HistoryKind::Recording)));

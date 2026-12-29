@@ -13,9 +13,10 @@ import "HistoryWords.js" as T
 // and where and when it ran, one row of actions, what went wrong, then its
 // whole transcript, a Recording's lines with their times and speakers, a
 // file's paragraphs. Both have Play with Stop and the position while its
-// audio plays, Copy, Open transcript, Show in folder and Delete; a
-// Recording adds Export, a file Refined or As spoken, Refine again and
-// Transcribe again, or Locate… once its audio has moved. Delete asks first
+// audio plays, Copy, and under More Open transcript, Copy path, Show in
+// folder and Delete; a Recording adds Export, a file Cleaned up or As
+// spoken, Clean up again and Transcribe again, or Locate… once its audio has
+// moved. Delete asks first
 // for a Recording, which may take its files and has no Undo; a file's goes
 // at once with Undo (deleteRequested, which the page does). History's
 // search carries over into Find, and a matching line it was opened at shows
@@ -67,6 +68,17 @@ Column {
         if (recording) askDelete = true
         else deleteRequested()
     }
+    // What More offers.
+    function act(id) {
+        if (id === "transcribe") transcribeAgain(entry.sourceUrl)
+        else if (id === "open") History.openFile(entryId)
+        else if (id === "folder") History.showInFolder(entryId)
+        else if (id === "delete") requestDelete()
+        else {
+            History.copyPath(entryId)
+            Toaster.show(T.text.pathCopied, { icon: "copy" })
+        }
+    }
     function transcribeAgain(url) {
         Transcription.addUrls([url])
         Navigation.follow("transcribe", "")
@@ -87,6 +99,13 @@ Column {
 
     TextLink { text: root.backText; iconName: "arrow-left"; onActivated: root.closed() }
 
+    Txt {
+        visible: !root.recording && root.entryId > 0
+        width: parent.width
+        text: visible ? T.fileName(root.entry) : ""
+        variant: "title"
+        elide: Text.ElideMiddle
+    }
     MeetingName {
         visible: root.recording
         width: parent.width
@@ -97,7 +116,6 @@ Column {
 
     Section {
         width: parent.width
-        title: root.entryId <= 0 || root.recording ? "" : T.fileName(root.entry)
         caption: root.entryId > 0 ? T.readerDetail(root.entry, Insights.today, root.home) : ""
 
         Item {
@@ -111,6 +129,7 @@ Column {
                 spacing: Theme.space2
                 SegmentedControl {
                     visible: !!root.entry.hasRaw
+                    size: "small"
                     options: [{ id: "refined", label: T.text.refined }, { id: "spoken", label: T.text.spoken }]
                     currentId: root.spoken ? "spoken" : "refined"
                     onActivated: id => root.spoken = id === "spoken"
@@ -161,54 +180,19 @@ Column {
                     size: "small"
                     onClicked: History.cleanUp(root.entryId)
                 }
-                Button {
-                    objectName: "transcribeAgain"
-                    visible: !root.recording && !root.entry.sourceMissing
-                    text: T.text.transcribeAgain
-                    iconName: "audio-lines"
+                MenuButton {
+                    objectName: "readerMore"
+                    label: T.text.more
                     size: "small"
-                    onClicked: root.transcribeAgain(root.entry.sourceUrl)
+                    items: [
+                        { id: "transcribe", label: T.text.transcribeAgain, icon: "audio-lines", shown: !root.recording && !root.entry.sourceMissing },
+                        { id: "open", label: T.text.openTranscript, icon: "external-link", shown: !!root.entry.transcriptPath && !root.entry.fileMissing },
+                        { id: "path", label: T.text.copyPath, icon: "copy", shown: !!root.entry.transcriptPath && !root.entry.fileMissing },
+                        { id: "folder", label: T.text.showInFolder, icon: "folder-open", shown: true },
+                        { id: "delete", label: T.text.delete_, icon: "trash-2", shown: true }
+                    ].filter(item => item.shown)
+                    onPicked: id => root.act(id)
                 }
-                Button {
-                    visible: !!root.entry.transcriptPath
-                    text: T.text.openTranscript
-                    iconName: "external-link"
-                    size: "small"
-                    enabled: !root.entry.fileMissing
-                    onClicked: History.openFile(root.entryId)
-                }
-                Button {
-                    objectName: "copyPath"
-                    visible: !!root.entry.transcriptPath && !root.entry.fileMissing
-                    text: T.text.copyPath
-                    iconName: "copy"
-                    size: "small"
-                    onClicked: {
-                        History.copyPath(root.entryId)
-                        Toaster.show(T.text.pathCopied, { icon: "copy" })
-                    }
-                }
-                Button { text: T.text.showInFolder; iconName: "folder-open"; size: "small"; onClicked: History.showInFolder(root.entryId) }
-                Button {
-                    objectName: "deleteEntry"
-                    text: T.text.delete_
-                    iconName: "trash-2"
-                    size: "small"
-                    variant: "danger"
-                    onClicked: root.requestDelete()
-                }
-            }
-        }
-        Reveal {
-            open: !root.recording && root.entryId > 0
-            Txt {
-                x: Theme.rowInset
-                width: parent.width - 2 * Theme.rowInset
-                bottomPadding: Theme.space3
-                text: T.fileStays(root.entry)
-                variant: "small"
-                tone: "secondary"
-                wrapMode: Text.WordWrap
             }
         }
         Reveal {

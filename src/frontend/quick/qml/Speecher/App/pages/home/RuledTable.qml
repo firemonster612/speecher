@@ -5,8 +5,7 @@ import Speecher.Controls
 
 // Text in columns on a card, one ruled row per entry. columns: [{ width,
 // align, tone, variant }]; the column without a width takes what is left.
-// values: one array of cell strings per row, keyed by the first cell, so
-// new figures roll in place and rows that come or go fold in and out.
+// values: one array of cell strings per row, keyed by the first cell.
 RowList {
     id: table
 
@@ -36,7 +35,7 @@ RowList {
                     required property int index
                     width: modelData.width || table._rest
                     height: cellText.implicitHeight
-                    MorphText {
+                    Txt {
                         id: cellText
                         anchors.right: column.modelData.align === "right" ? parent.right : undefined
                         text: line.cells[column.index] || ""

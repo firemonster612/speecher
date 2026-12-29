@@ -99,7 +99,7 @@ Everything Speecher kept on this computer of your Dictation Sessions, file trans
 _Avoid_: Log, archive, transcript list, insights log
 
 **History Entry**:
-One dictation, selection edit, transcribed file or Recording in History: its time, length, words, app and profile, and, when kept, its Refined and Raw Transcripts and its audio; a Recording's are its lines and its transcript file. A delete waits a moment for Undo, then is gone for good; a Recording's asks first instead. Refine again refines an entry's Raw Transcript once more with a Writing Profile, as a dictation into no app would.
+One dictation, selection edit, transcribed file or Recording in History: its time, length, words, app and profile, and, when kept, its Refined and Raw Transcripts and its audio; a Recording's are its lines and its transcript file. A delete waits a moment for Undo, then is gone for good; a Recording's asks first instead. Clean up again refines an entry's Raw Transcript once more with a Writing Profile, as a dictation into no app would.
 _Avoid_: Record, item, transcript (alone)
 
 **Unfinished Dictation**:

@@ -6,8 +6,7 @@ import Speecher.Theme
 // red. segments: [{ kind: same|added|removed, text }], whose spacing and
 // line breaks are kept. mode: marked (the
 // marks), spoken (what was said: removed words kept, added ones left out) or
-// result (what is pasted). Changing mode or segments cross-fades the text and
-// eases the height to fit.
+// result (what is pasted).
 Item {
     id: root
 
@@ -50,36 +49,15 @@ Item {
     }
 
     readonly property string _html: html(segments, mode)
-    // Two layers take turns: the new text fades in on one as the old fades
-    // out on the other.
-    property bool _onA: true
-
     width: parent ? parent.width : implicitWidth
-    implicitHeight: _onA ? a.implicitHeight : b.implicitHeight
-    Grow on implicitHeight {}
-
-    on_HtmlChanged: {
-        (_onA ? b : a).text = _html
-        _onA = !_onA
-    }
-    Component.onCompleted: a.text = _html
+    implicitHeight: marks.implicitHeight
 
     Txt {
-        id: a
+        id: marks
         width: parent.width
+        text: root._html
         variant: root.variant
         textFormat: Text.RichText
         wrapMode: Text.WordWrap
-        opacity: root._onA ? 1 : 0
-        Behavior on opacity { Ease { duration: Theme.slow; curve: Theme.easeInOut } }
-    }
-    Txt {
-        id: b
-        width: parent.width
-        variant: root.variant
-        textFormat: Text.RichText
-        wrapMode: Text.WordWrap
-        opacity: root._onA ? 0 : 1
-        Behavior on opacity { Ease { duration: Theme.slow; curve: Theme.easeInOut } }
     }
 }

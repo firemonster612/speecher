@@ -26,7 +26,7 @@ var rows = [
       afterStopHelp: "%1 sends its text after you stop, so the popup shows it then.",
       keywords: "preview transcript overlay" },
     { id: "showRefinementText", page: "popup", section: "What you see while you dictate", kind: "toggle",
-      label: "Show live text during refinement", help: "Watch the cleaned-up text arrive before it is pasted.",
+      label: "Show live text during cleanup", help: "Watch the cleaned-up text arrive before it is pasted.",
       noRefinerHelp: "No service cleans up, so there is no cleaned-up text to show.",
       keywords: "streaming preview cleanup" },
     { id: "previewWords", page: "popup", section: "What you see while you dictate", kind: "slider",

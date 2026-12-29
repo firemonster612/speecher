@@ -26,7 +26,6 @@ Item {
         anchors.fill: parent
         radius: cap._radius
         color: cap.lit ? Theme.keyBaseLit : Theme.keyBase
-        Behavior on color { EaseColor { duration: Theme.base } }
     }
     Rectangle {
         width: parent.width
@@ -36,8 +35,6 @@ Item {
         color: cap.lit ? Theme.text : Theme.raised
         border.width: 1
         border.color: cap.lit ? Theme.text : Theme.border
-        Behavior on y { enabled: Theme.movement > 0; Ease { duration: Theme.fast } }
-        Behavior on color { EaseColor { duration: Theme.base } }
 
         Icon {
             id: glyph

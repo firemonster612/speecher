@@ -18,6 +18,8 @@ Column {
     // Hides the line naming the model and its languages, the model field
     // and Astra's speech note, which a catalog row already shows.
     property bool compact: false
+    // It starts its card, with nothing above to keep clear of.
+    property bool first: false
     // The service, and its place in the order or -1 outside it.
     property string modelData
     property int place
@@ -89,7 +91,7 @@ Column {
     Flow {
         visible: choice.hasControls || (!choice.compact && choice.choosesModel)
         width: parent.width
-        topPadding: choice.compact || facts.visible ? Theme.space2 : 0
+        topPadding: !choice.first && choice.compact || facts.visible ? Theme.space2 : 0
         spacing: Theme.space3
         Labelled {
             visible: !choice.compact && choice.choosesModel

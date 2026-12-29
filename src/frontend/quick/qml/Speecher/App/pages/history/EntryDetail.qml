@@ -25,11 +25,12 @@ Item {
     signal deleteRequested()
 
     width: parent ? parent.width : implicitWidth
-    implicitHeight: column.implicitHeight + Theme.space3
+    implicitHeight: column.y + column.implicitHeight + Theme.space4
 
     Column {
         id: column
         x: Theme.rowInset
+        y: Theme.space2
         width: parent.width - 2 * Theme.rowInset
         spacing: Theme.space3
         Flow {
@@ -37,6 +38,7 @@ Item {
             spacing: Theme.space2
             SegmentedControl {
                 visible: root.entry.hasRaw
+                size: "small"
                 options: [{ id: "refined", label: T.text.refined }, { id: "spoken", label: T.text.spoken }]
                 currentId: root.spoken ? "spoken" : "refined"
                 onActivated: id => root.spokenPicked(id === "spoken")

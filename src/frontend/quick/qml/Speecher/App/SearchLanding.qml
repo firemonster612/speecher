@@ -32,12 +32,12 @@ QtObject {
         console.info("search landing", step, String(landing), "rows:", rowIds,
                      "pending:", Navigation.pendingRow, "target:", target ? String(target) : "gone")
     }
-    // After the page has slid in and laid out. QML empties a landing it has
+    // After the page has laid out. QML empties a landing it has
     // begun destroying, and its Timer can still fire then; such a landing has
     // no _land, so it only logs. Nothing runs on destruction: QML can run
     // that after emptying the landing too, when even reading _wait warns.
     readonly property Timer _wait: Timer {
-        interval: Theme.ms(260)
+        interval: 0
         onTriggered: {
             if (!landing._land) {
                 console.info("search landing fired after QML emptied it; pending:", Navigation.pendingRow)

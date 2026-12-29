@@ -94,6 +94,7 @@ Column {
     })
     readonly property bool pastingDegraded: toolsWaiting.length > 0
                                             || (System.pastingOutcome !== "delivers" && waitingChecks.length === 0)
+    readonly property int optionalOff: checks.filter(c => optionalChecks.includes(c.id) && !Health.passes(c)).length + optionalItems.length
     readonly property var neededItems: [microphoneItem, speechItem].concat(pastingDegraded && pastingNeeded ? [pastingItem] : [])
     readonly property var optionalItems: pastingDegraded && !pastingNeeded ? [pastingItem] : []
 
@@ -113,20 +114,17 @@ Column {
 
     width: parent ? parent.width : implicitWidth
 
-    component GroupLabel: Txt {
-        x: Theme.rowInset
-        width: root.width - 2 * Theme.rowInset
-        topPadding: Theme.space3
-        variant: "label"
-        tone: "secondary"
-    }
     component Checks: RowList {
+        id: checkList
+        // Nothing here stops dictation, so its states stay in plain ink.
+        property bool optional: false
         delegate: HealthRow {
             id: checkRow
             objectName: "readiness_" + key
             required property string key
             required property int index
-            first: checkRow.index === 0
+            first: checkRow.index === 0 && checkList.first
+            statusTone: checkList.optional || Health.settledHere(check) ? "neutral" : States.tone(check.state ?? "")
             rowId: checkRow.key
             clickable: true
             // Off, accessibility says everything it turns on, as the line
@@ -179,16 +177,22 @@ Column {
         open: !root.allPass
         Column {
             width: parent.width
-            GroupLabel { text: root.t.needsThese }
             Checks { values: root.neededChecks }
             Items { values: root.neededItems; first: root.neededChecks.length === 0 }
             Reveal {
                 open: root.optionalChecks.length + root.optionalItems.length > 0
-                Column {
-                    width: parent.width
-                    GroupLabel { text: root.t.worksWithout }
-                    Checks { values: root.optionalChecks }
-                    Items { values: root.optionalItems; first: root.optionalChecks.length === 0 }
+                SearchLanding {
+                    rowIds: root.optionalChecks
+                    target: optional
+                    onLanded: { optional.open = true; optional.highlight() }
+                }
+                Disclosure {
+                    id: optional
+                    objectName: "readinessOptional"
+                    title: root.t.optional
+                    trailingText: root.optionalOff > 0 ? root.t.off(root.optionalOff) : ""
+                    Checks { values: root.optionalChecks; optional: true }
+                    Items { values: root.optionalItems }
                 }
             }
             SettingRow {

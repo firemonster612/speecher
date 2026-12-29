@@ -134,13 +134,12 @@ function accessibilityNotice(identifiesApps) {
 var accessibilityLink = "Turn it on from Home";
 var accessibilityLinkAbove = "Turn it on above";
 // What each card needs it for, by what the card does.
-var accessibilityUses = { learning: "Learning your corrections", context: "Reading the text around the cursor",
-                          apps: "Telling which app you're in", inserting: "Inserting your words",
-                          profiles: "Picking a profile by app" };
+var accessibilityUses = { learning: "Learning your corrections", writing: "Reading the text around the cursor",
+                          writingByApp: "Picking a profile by app and reading the text around the cursor" };
 function accessibilityLine(what, reason, link) {
     const state = reason === "unsupported" ? "which this build of Speecher doesn't include."
                 : mac ? "which isn't granted. " + link : "which is off. " + link;
-    return what + " needs " + needs.accessibility.label + ", " + state;
+    return what + (what.includes(" and ") ? " need " : " needs ") + needs.accessibility.label + ", " + state;
 }
 
 // The step rows are custom: the Pasting page draws each one's switch with

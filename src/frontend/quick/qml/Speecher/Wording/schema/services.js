@@ -115,23 +115,23 @@ var rows = [
       label: "Connection", help: "Lists the server's models on Models.", actionLabel: "Test connection", actionIcon: "plug-zap",
       keywords: "server test connection check reachable" },
 
-    { id: "refinementEndpointUrl", page: "models", view: "refinement", panel: "servers", section: "Your server for refinement", kind: "text",
+    { id: "refinementEndpointUrl", page: "models", view: "refinement", panel: "servers", section: "Your server for cleanup", kind: "text",
       label: "Server URL", help: "The API base.", placeholder: "http://localhost:11434/v1",
       // Fills in the CLI Proxy API server the sign-in names, which then
       // sends its key.
       cliproxyLabel: "Use the CLI Proxy API server", cliproxyHelp: "Fills in %1, which takes the CLI Proxy API server key.",
       keywords: "your server custom endpoint url base address host cli proxy api cleanup" },
-    { id: "refinementEndpointFormat", page: "models", view: "refinement", panel: "servers", section: "Your server for refinement", kind: "choice", control: "select",
+    { id: "refinementEndpointFormat", page: "models", view: "refinement", panel: "servers", section: "Your server for cleanup", kind: "choice", control: "select",
       label: "Format", help: "The API the server speaks.",
       keywords: "api compatible chat completions messages",
       options: [
           { id: "openai", label: "OpenAI-compatible", help: "Chat Completions" },
           { id: "anthropic", label: "Anthropic-compatible", help: "Messages" }
       ] },
-    { id: "refinementEndpointApiKey", page: "models", view: "refinement", panel: "servers", section: "Your server for refinement", kind: "secret",
+    { id: "refinementEndpointApiKey", page: "models", view: "refinement", panel: "servers", section: "Your server for cleanup", kind: "secret",
       label: "API key", help: "Optional. Stored in the system keychain when there is one.",
       placeholder: "sk-…", keywords: "token secret key server" },
-    { id: "refinementEndpointTest", page: "models", view: "refinement", panel: "servers", section: "Your server for refinement", kind: "custom",
+    { id: "refinementEndpointTest", page: "models", view: "refinement", panel: "servers", section: "Your server for cleanup", kind: "custom",
       label: "Connection", help: "Checks the server answers, and lists its models on Models.", actionLabel: "Test connection", actionIcon: "plug-zap",
       keywords: "test check verify server" }
 ];

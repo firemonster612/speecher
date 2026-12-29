@@ -25,7 +25,8 @@ QtObject {
         sends: name => "Sends the call's audio to " + name,
         cleans: name => name + " gets the transcript to clean up.",
         off: "Off",
-        offNote: "You keep what was written during the call",
+        offDuring: "Nothing is written while people talk",
+        offAfter: "You keep what was written during the call",
         turnOn: "Turn on",
         turnOff: "Turn off",
         useFor: "Use for…",
@@ -56,7 +57,7 @@ QtObject {
     // "Parakeet 0.6B during the call, then Cohere Transcribe 2 after it. No
     // audio leaves this computer."
     readonly property string summary: {
-        if (!during.service) return ""
+        if (!during.service) return t.offDuring + "."
         const to = [sentTo(during), sentTo(after)].filter((name, i, all) => name && all.indexOf(name) === i)
         return nameOf(during) + " during the call" + (after.service ? ", then " + nameOf(after) + " after it. " : ". ")
             + (to.length ? t.sends(Words.list(to)) + "." : "No audio leaves this computer.")

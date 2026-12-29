@@ -18,6 +18,5 @@ T.ScrollBar {
         implicitWidth: 6
         radius: width / 2
         color: control.pressed || control.hovered ? Theme.textTertiary : Theme.borderStrong
-        Behavior on color { EaseColor {} }
     }
 }

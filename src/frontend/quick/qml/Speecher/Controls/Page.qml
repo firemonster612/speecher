@@ -35,7 +35,7 @@ import Speecher.Theme
 // The row with keyboard focus stays as it is: the list makes it current,
 // which focuses it, so a row is a FocusScope, giving focus back to the
 // control in it that had it. Given a KeyedRows, the list keeps its place as
-// entries change, and moves the rows it has built as a RowList does.
+// entries change.
 // What goes under the rows, such as a section after a long list, goes in
 // afterList: right under the last row, columnWidth wide. Without a
 // listModel the page scrolls as a Flickable, afterList following its
@@ -46,6 +46,9 @@ Item {
 
     property string title
     property string subtitle
+    // The part of the subtitle that is a link, if any.
+    property string subtitleLink
+    signal subtitleLinkActivated()
     property bool inDialog: false
     property string backText
     signal backPicked()
@@ -56,9 +59,6 @@ Item {
     // The page's own search field while it shows one, or null: Ctrl+F puts
     // the cursor there, and opens the search palette without one.
     property Item findField: null
-    // Kept while the link folds away, so its words don't vanish first.
-    property string _shownBack
-    onBackTextChanged: if (backText.length) _shownBack = backText
     default property alias content: body.data
     property alias overlay: overlayLayer.data
     property alias headerActions: actions.data
@@ -80,17 +80,15 @@ Item {
     readonly property int _revealGap: 90
 
     // Scrolls so item sits near the top of the view, for search jumps and
-    // the jump bar. On the way it follows the item as the page still places
-    // its content, as one just opened does. The jump bar then lights where
-    // it lands, not a link pressed before.
+    // the jump bar, and keeps it there while the page still places its
+    // content, as one just opened does, until the person scrolls. The jump
+    // bar then lights where it lands, not a link pressed before.
     function reveal(item) {
         _jumped = -1
         _placeEndOf(item)
         _revealed = item
-        _revealFrom = flickable.contentY
-        // Under reduced motion the page jumps there.
-        if (Theme.movement === 0) flickable.contentY = _revealTo()
-        else scrollTo.restart()
+        flickable.contentY = _revealTo()
+        placing.restart()
     }
     // A list lays out its header above its first row and its footer under
     // its last only while it has built that row; far from it, the list
@@ -104,25 +102,33 @@ Item {
         else if (_within(item, listView.footerItem) && !listView.itemAtIndex(listView.count - 1)) listView.positionViewAtEnd()
     }
     property Item _revealed: null
-    property real _revealFrom
-    // How far the scroll has come from _revealFrom to the item, 0 to 1.
-    property real _revealDone
+    Timer { id: placing; interval: 300; onTriggered: page._revealed = null }
+    Connections {
+        target: page._revealed ? page.Window.window : null
+        function onAfterAnimating() { page.flickable.contentY = page._revealTo() }
+    }
     function _revealTo() {
         const flick = flickable
         const p = _revealed.mapToItem(flick.contentItem, 0, 0)
         return Math.max(flick.originY, Math.min(p.y - _revealGap, flick.originY + flick.contentHeight - flick.height))
     }
-    on_RevealDoneChanged: if (_revealed) flickable.contentY = _revealFrom + (_revealTo() - _revealFrom) * _revealDone
-    Ease { id: scrollTo; objectName: "revealScroll"; target: page; property: "_revealDone"; from: 0; to: 1; duration: Theme.page; curve: Theme.easeInOut }
+    // The person scrolling on, as the page's WheelScroll says, unlights the
+    // link pressed. The page moving as it lays out again, its content above
+    // changing height or its end moving up as the window grows, scrolls nobody.
+    function _personScrolled() {
+        _jumped = -1
+        _revealed = null
+    }
 
     // The section in view: the last whose top has reached where reveal()
     // puts it, or the last of all once the page can scroll no further. One
-    // pressed stays lit while the page scrolls to it and until the person
-    // scrolls on, as a short section at the end may not reach that far.
-    readonly property int _inView: {
-        const flick = flickable
+    // pressed stays lit until the person scrolls on, as a short section at the end may not reach that far.
+    // Takes where the page is and how tall, so it is worked out again as either
+    // changes: the sections have no places before the first layout.
+    readonly property int _inView: _litAt(flickable.contentY - flickable.originY, flickable.contentHeight - flickable.height)
+    function _litAt(scrolled, furthest) {
         if (_jumped >= 0) return _jumped
-        if (flick.contentY >= flick.originY + flick.contentHeight - flick.height - 1) return jumps.length - 1
+        if (scrolled > 0 && scrolled >= furthest - 1) return jumps.length - 1
         let lit = 0
         jumps.forEach((j, i) => { if (j.target.mapToItem(page, 0, 0).y < _revealGap + 1) lit = i })
         return lit
@@ -132,9 +138,6 @@ Item {
         reveal(jumps[i].target)
         _jumped = i
     }
-    // The person scrolling on, as the page's WheelScroll says, unlights it.
-    // The page moving as it lays out again, its content above changing
-    // height or its end moving up as the window grows, scrolls nobody.
 
     // The page's content, which the Flickable holds, or the list's header.
     Item {
@@ -161,16 +164,18 @@ Item {
                         open: page.backText.length > 0 && !page.inDialog
                         TextLink {
                             objectName: "backLink"
-                            text: page._shownBack
+                            text: page.backText
                             iconName: "arrow-left"
                             onActivated: page.backPicked()
                         }
                         Item { width: 1; height: Theme.space2 }
                     }
                     Txt { visible: !page.inDialog; text: page.title; variant: "display" }
-                    Txt {
+                    LinkedText {
                         visible: page.subtitle.length > 0
-                        text: page.subtitle
+                        plainText: page.subtitle
+                        link: page.subtitleLink
+                        onActivated: page.subtitleLinkActivated()
                         tone: "secondary"
                         width: Math.min(parent.width, 680)
                         wrapMode: Text.WordWrap
@@ -219,7 +224,7 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         // A mouse drags nothing on a desktop; touch still does.
         acceptedButtons: Qt.NoButton
-        WheelScroll { onScrolled: page._jumped = -1 }
+        WheelScroll { onScrolled: page._personScrolled() }
         clip: true
         T.ScrollBar.vertical: ScrollBar { id: plainBar }
     }
@@ -231,7 +236,7 @@ Item {
         objectName: visible ? "pageScroll" : ""
         boundsBehavior: Flickable.StopAtBounds
         acceptedButtons: Qt.NoButton
-        WheelScroll { onScrolled: page._jumped = -1 }
+        WheelScroll { onScrolled: page._personScrolled() }
         clip: true
         T.ScrollBar.vertical: ScrollBar { id: listBar }
         // Up and Down belong to the page's controls, not the list.
@@ -249,28 +254,6 @@ Item {
         section.property: page.listSection
         header: Item { width: lead.width }
         footer: Item { width: lead.width; height: tail.implicitHeight + 44 }
-        // A KeyedRows moves the rows built as entries come, go and move.
-        // The rows the page opens with, and the rows a KeyedRows lists
-        // afresh, are simply there: without motion until the list has laid
-        // them out, in the frame after.
-        readonly property bool _keyed: model instanceof KeyedRows
-        readonly property bool _moves: _keyed && !_restarting
-        property bool _restarting: false
-        RowMotion { id: rowMotion; ready: listSettle.done }
-        Settle { id: listSettle }
-        add: _moves ? rowMotion.add : null
-        remove: _moves ? rowMotion.remove : null
-        displaced: _moves ? rowMotion.displaced : null
-        move: _moves ? rowMotion.move : null
-        moveDisplaced: _moves ? rowMotion.moveDisplaced : null
-    }
-    Connections {
-        target: listView._keyed ? listView.model : null
-        function onRestarted() { listView._restarting = true }
-    }
-    Connections {
-        target: listView._restarting ? page.Window.window : null
-        function onAfterAnimating() { listView._restarting = false }
     }
     // The row holding keyboard focus, on itself or on any control in it, is
     // the list's current row, which the list keeps built while it scrolls
@@ -305,7 +288,7 @@ Item {
             }
         }
         // reveal() already scrolls there.
-        if (moved && !scrollTo.running) {
+        if (moved && !_revealed) {
             // ListView only estimates a current row's position outside the cache.
             if (row) rowAt(row.index)
             _bringIntoView(focused)
@@ -343,7 +326,7 @@ Item {
     // row to reuse, where it would hold the focus for another entry. The
     // list then holds the focus.
     Connections {
-        target: listView._keyed ? listView.model : null
+        target: listView.model instanceof KeyedRows ? listView.model : null
         function onRowsAboutToBeRemoved(parent, first, last) {
             const focused = page._focusedIndex()
             if (focused >= first && focused <= last) page._focusedRow().focus = false
@@ -469,8 +452,7 @@ Item {
                 width: parent.width
                 height: 1
                 color: Theme.rule
-                opacity: jumpStrip.pinned ? 1 : 0
-                Behavior on opacity { Ease { duration: Theme.fast } }
+                visible: jumpStrip.pinned
             }
         }
     }

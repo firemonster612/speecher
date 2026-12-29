@@ -28,7 +28,6 @@ T.AbstractButton {
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     opacity: enabled ? 1 : Theme.disabledOpacity
-    Behavior on opacity { Ease {} }
     Accessible.role: Accessible.ComboBox
     Accessible.name: _current ? _current.label : placeholder
     onClicked: popover.opened ? popover.close() : popover.open()
@@ -41,8 +40,6 @@ T.AbstractButton {
         color: control.pressed ? Theme.surfacePressed : control.hovered || popover.visible ? Theme.surfaceHover : Theme.surface
         border.width: 1
         border.color: control.hovered || popover.visible ? Theme.borderStrong : Theme.border
-        Behavior on color { EaseColor {} }
-        Behavior on border.color { EaseColor {} }
         FocusRing { target: bg; shown: control.visualFocus }
     }
     contentItem: Item {

@@ -18,7 +18,7 @@ StepPage {
         && order.every(id => ModelText.provider(id).state === "signedOut")
 
     // What refinement does to a sentence, marked like a proof. With no
-    // service the marks fade and it reads as it will be pasted; under it, who
+    // service it has no marks and reads as it will be pasted; under it, who
     // would clean it up, or that nothing does.
     Section {
         id: sample
@@ -45,9 +45,9 @@ StepPage {
                     mode: sample.primary === "none" ? "spoken" : "marked"
                     variant: "lead"
                 }
-                MorphText {
+                Txt {
                     width: parent.width
-                    wrap: true
+                    wrapMode: Text.WordWrap
                     text: sample.sampleCaption
                     variant: "small"
                     tone: "secondary"

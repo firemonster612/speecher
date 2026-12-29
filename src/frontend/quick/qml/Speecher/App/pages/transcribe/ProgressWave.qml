@@ -26,7 +26,7 @@ Item {
         return out
     }
     property real _shown: progress
-    Behavior on _shown { Ease { duration: Theme.slow } }
+    Behavior on _shown { Ease { duration: Theme.base } }
 
     implicitHeight: 56
     Accessible.role: Accessible.ProgressBar
@@ -44,7 +44,6 @@ Item {
                 radius: 1
                 anchors.verticalCenter: parent.verticalCenter
                 color: heard ? Theme.text : Theme.rule
-                Behavior on color { EaseColor { duration: Theme.base } }
             }
         }
     }

@@ -41,7 +41,9 @@ SettingRow {
     property string shownAs: spec.control || ""
     shown: Schema.available(spec, need => System[need])
            && !Schema.rowHidden(spec, Settings.values)
-    stacked: spec.kind === "choice" && shownAs === "cards"
+    // A field takes a line of its own where beside its help it would crush
+    // both, as in a side panel.
+    stacked: spec.kind === "choice" && shownAs === "cards" || ["text", "secret"].includes(spec.kind) && width < 520
 
     Loader {
         sourceComponent: {

@@ -28,7 +28,6 @@ Card {
                  card.failed ? "" : TranscribeWords.wordsLabel(card.result.words)].filter(Boolean).join(", ")
         trailing: Switcher {
             width: implicitWidth
-            travel: 0
             currentIndex: card.failed ? 1 : 0
             Row {
                 spacing: Theme.space2
@@ -65,17 +64,16 @@ Card {
     }
 
     Switcher {
-        travel: 0
         currentIndex: card.failed ? 1 : 0
 
         // The transcript, the button that unfolds it, and where it was saved.
         ListRow {
             implicitHeight: transcript.height + more.height + Theme.space3 * 2
-            MorphText {
+            Txt {
                 id: transcript
                 y: Theme.space3
                 width: parent.width
-                wrap: true
+                wrapMode: Text.WordWrap
                 text: card.result.text
                 variant: "transcript"
                 maximumLineCount: card.expanded ? 100000 : 5
@@ -88,7 +86,6 @@ Card {
                 y: transcript.y + transcript.height + Theme.space1
                 opacity: shown ? 1 : 0
                 enabled: shown
-                Behavior on opacity { Ease {} }
                 text: card.expanded ? TranscribeWords.showLess : TranscribeWords.showAll
                 trailingIcon: card.expanded ? "chevron-up" : "chevron-down"
                 size: "small"

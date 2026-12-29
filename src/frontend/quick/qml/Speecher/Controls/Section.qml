@@ -3,8 +3,7 @@ import Speecher.Theme
 
 // A titled group on a page: the title and caption above, then the rows on a
 // raised card. plain drops the card for content that brings its own
-// surface; cardPadding insets content that is not rows. A title or caption
-// that changes rolls or fades to its new wording.
+// surface; cardPadding insets content that is not rows.
 //
 // Two sections side by side line up when each takes the other's natural
 // sizes as its minimums: their titles share the top line and their cards
@@ -35,14 +34,13 @@ Column {
         height: Math.max(section.naturalHeaderHeight, section.minimumHeaderHeight)
         Column {
             id: head
-            x: 2
             width: parent.width - actionSlot.childrenRect.width - Theme.space3
             // On its own a title sits on the card; paired, it hangs from the top.
             anchors.top: section.minimumHeaderHeight > 0 ? parent.top : undefined
             anchors.bottom: section.minimumHeaderHeight > 0 ? undefined : parent.bottom
             spacing: 2
-            MorphText { text: section.title; variant: "heading"; visible: text.length > 0; width: parent.width; wrap: true }
-            MorphText { text: section.caption; variant: "small"; tone: "secondary"; visible: text.length > 0; width: parent.width; wrap: true }
+            Txt { text: section.title; variant: "heading"; visible: text.length > 0; width: parent.width; wrapMode: Text.WordWrap }
+            Txt { text: section.caption; variant: "small"; tone: "secondary"; visible: text.length > 0; width: parent.width; wrapMode: Text.WordWrap }
         }
         Row {
             id: actionSlot

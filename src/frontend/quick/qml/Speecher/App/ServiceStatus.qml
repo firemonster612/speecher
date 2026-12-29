@@ -41,7 +41,6 @@ Reveal {
             Button {
                 objectName: "fixService"
                 text: Words.fix
-                variant: "primary"
                 size: "small"
                 onClicked: sheet.openFor(status.role, status.serviceId)
             }

@@ -11,7 +11,7 @@ ShortcutField {
     id: field
     required property string rowId
 
-    emptyText: Words.notSet; listeningText: Words.pressShortcut; clearText: Words.clearShortcut
+    emptyText: Words.setShortcut; listeningText: Words.pressShortcut; clearText: Words.clearShortcut
     // The keys that act while dictating may be Escape itself.
     escapeRecords: rowId === "cancelShortcut" || rowId === "pauseShortcut"
     keys: Settings.values[rowId] || []

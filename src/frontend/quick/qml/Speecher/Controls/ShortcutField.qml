@@ -72,7 +72,6 @@ T.AbstractButton {
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     opacity: enabled ? 1 : Theme.disabledOpacity
-    Behavior on opacity { Ease {} }
     onClicked: if (recordsKeys) { listening = true; _alone = []; forceActiveFocus() }
 
     // While listening, a combination such as Ctrl+K goes to the field rather
@@ -113,33 +112,24 @@ T.AbstractButton {
     background: Rectangle {
         id: bg
         radius: Theme.radius
-        color: control.listening ? Theme.accentSoft : control.down ? Theme.surfacePressed : control.hovered ? Theme.surfaceHover : Theme.surface
+        color: control.listening ? Theme.accentSoft : control.down ? Theme.surfacePressed : control.hovered ? Theme.surfaceHover
+             : control.keys.length ? Theme.surface : Theme.raised
         border.width: 1
         border.color: control.listening ? Theme.accent : control.hovered ? Theme.borderStrong : Theme.border
-        Behavior on color { EaseColor {} }
-        Behavior on border.color { EaseColor {} }
-        SequentialAnimation on opacity {
-            running: control.listening
-            loops: Animation.Infinite
-            onStopped: bg.opacity = 1
-            Ease { to: 0.6; duration: Theme.ms(700); curve: Theme.breathe }
-            Ease { to: 1; duration: Theme.ms(700); curve: Theme.breathe }
-        }
         FocusRing { target: bg; shown: control.visualFocus && !control.listening }
     }
     contentItem: Item {
-        // The keys, or the prompt while listening, fading between the two.
+        // The keys, or the prompt while listening.
         Switcher {
             id: content
             anchors.centerIn: parent
             anchors.horizontalCenterOffset: -clear.width / 2
             width: implicitWidth
-            travel: 0
             currentIndex: control.listening || control.keys.length === 0 ? 1 : 0
             KeyCombo { keys: control.keys; size: control.size }
             Txt {
                 text: control.listening ? control.listeningText : control.emptyText
-                tone: control.listening ? "accent" : "secondary"
+                tone: control.listening ? "accent" : "primary"
                 variant: control.size === "large" ? "title" : "label"
             }
         }

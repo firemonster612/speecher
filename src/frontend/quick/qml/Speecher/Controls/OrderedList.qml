@@ -4,8 +4,7 @@ import Speecher.Theme
 
 // An ordered list, first to last: drag a row by its grip or use its arrows
 // to reorder, remove one, or add one of the options left. Rows slide out of
-// each other's way as the order changes, and fold in and out as they come
-// and go. The page owns the data and adapts it:
+// each other's way as the order changes. The page owns the data and adapts it:
 //   options: every option that may be listed, [{ id, label, icon?, help?, status?, tone? }];
 //            help shows under it in the choices that add one
 //            (a tone of negative or warning marks a row that can't run)
@@ -84,9 +83,7 @@ Column {
                 onEntered: if (root._dragIndex >= 0 && root._dragIndex !== slot.index) list.moveRow(root._dragIndex, slot.index)
             }
 
-            // What a drag moves. It stays unscaled and the row in it lifts:
-            // once the item a Drag rides on is scaled, the drag reaches no
-            // DropArea (Qt 6.11), and no row would take another's place.
+            // What a drag moves.
             Item {
                 id: dragged
                 width: slot.width
@@ -101,12 +98,11 @@ Column {
                     when: grip.active
                     ParentChange { target: dragged; parent: list }
                     AnchorChanges { target: dragged; anchors.verticalCenter: undefined }
-                    PropertyChanges { dragged.z: 10; row.scale: Theme.motionScale(1.02); lift.opacity: 1 }
+                    PropertyChanges { dragged.z: 10; lift.visible: true }
                 }
                 transitions: Transition {
                     from: "*"; to: ""
                     ParentAnimation { AnchorAnimation { duration: Theme.base; easing.type: Easing.BezierSpline; easing.bezierCurve: Theme.easeOut } }
-                    Ease { property: "scale"; duration: Theme.base; curve: Theme.springy }
                 }
 
                 ListRow {
@@ -126,8 +122,7 @@ Column {
                         color: Theme.raised
                         border.width: 1
                         border.color: Theme.borderStrong
-                        opacity: 0
-                        Behavior on opacity { Ease { duration: Theme.fast } }
+                        visible: false
                     }
 
                     Item {

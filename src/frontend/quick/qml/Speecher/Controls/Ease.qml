@@ -5,7 +5,6 @@ import Speecher.Theme
 // Behavior and transition instead of a bare NumberAnimation, which falls back
 // to Qt's linear default:
 //   Behavior on opacity { Ease {} }
-//   Behavior on x { Ease { duration: Theme.slow; curve: Theme.springy } }
 NumberAnimation {
     property var curve: Theme.easeOut
     duration: Theme.base

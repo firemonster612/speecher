@@ -23,7 +23,7 @@ Item {
         SequentialAnimation on scale {
             running: root.pulse && root.visible && root.Window.window !== null
             loops: Animation.Infinite
-            Ease { from: 1; to: Theme.motionScale(2.6); duration: Theme.ms(1600) }
+            Ease { from: 1; to: 1 + 1.6 * Theme.movement; duration: Theme.ms(1600) }
             PauseAnimation { duration: Theme.ms(400) }
         }
         SequentialAnimation on opacity {

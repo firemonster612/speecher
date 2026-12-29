@@ -252,8 +252,8 @@ RULES = {
         "use a Theme.* palette token (DESIGN.md: colours come from Theme only)"),
     "design-no-bare-animations": (
         lambda root: grep(root, QML, QML_EXTS, ANIMATION,
-                          skip=(f"{CONTROLS}/Ease.qml", f"{CONTROLS}/EaseColor.qml", f"{QML}/Speecher/Theme/")),
-        "use Ease {} for numbers or EaseColor {} for colours, which carry the shared duration and curve"),
+                          skip=(f"{CONTROLS}/Ease.qml", f"{QML}/Speecher/Theme/")),
+        "use Ease {}, which carries the shared duration and curve; colours change at once (docs/ui-guide.md)"),
     "design-controls-no-backend": (
         lambda root: grep(root, CONTROLS, QML_EXTS, BACKEND_IMPORT),
         "Controls stay backend-free: take the data as a property and let the page bind it"),
@@ -366,11 +366,10 @@ CASES = [
 CLEAN = {
     "cmake/Targets.cmake": "# src/core/Unbuilt.cpp\nset(SPEECHER_TEST_SUITES built)\nadd_library(Targets src/app/A.cpp src/core/A.cpp src/output/A.cpp tests/A.cpp "
                              "src/core/Core.cpp src/output/Covered.cpp tests/Keyring.cpp)\n",
-    f"{QML}/names.js": "[A, Badge, ClientWindow, Ease, EaseColor, Page]\n",
+    f"{QML}/names.js": "[A, Badge, ClientWindow, Ease, Page]\n",
     f"{CONTROLS}/icons.js": 'var codes = {\n    "check": 0xe06c,\n};\n',
     f"{CONTROLS}/brands.js": 'var paths = {\n    openai: ["M0"],\n};\n',
     f"{CONTROLS}/Ease.qml": "NumberAnimation {}\n",
-    f"{CONTROLS}/EaseColor.qml": "ColorAnimation {}\n",
     f"{CONTROLS}/Badge.qml": 'import QtQuick\nimport QtQuick.Templates as T\nItem { Icon { name: "openai" } }\n',
     f"{PAGES}/Page.qml": 'Text { id: note; font: Theme.textFont("body"); font.strikeout: true; y: note.font.pixelSize * 2; '
                          'color: Theme.accent; text: "#1 of 3"; icon: on ? "check" : "" }\n'

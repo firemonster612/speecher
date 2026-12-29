@@ -6,15 +6,14 @@ import Speecher.Controls
 // steps), in either layout. Framed, it is a sheet inset under the title
 // strip, 8px from the window's edges. Split, it runs edge to edge beside the
 // column, divided from it by a rule, and its content starts under the strip.
-// Switching eases from one to the other; content goes inside.
+// Content goes inside.
 Item {
     id: sheet
     required property Item side
     default property alias content: body.data
 
-    // 1 framed, 0 split, and between while the layout changes.
-    property real framing: Theme.split ? 0 : 1
-    Behavior on framing { enabled: Theme.movement > 0; Ease { duration: Theme.page; curve: Theme.easeInOut } }
+    // 1 framed, 0 split.
+    readonly property int framing: Theme.split ? 0 : 1
     // Split, the sheet's outer corners are the window's.
     readonly property real _windowRadius: (Window.window as ClientWindow)?.cornerRadius ?? 0
     readonly property real _outerRadius: Theme.radiusPanel * framing + _windowRadius * (1 - framing)
@@ -43,7 +42,7 @@ Item {
         width: 1
         height: parent.height
         color: Theme.sheetBorder
-        opacity: 1 - sheet.framing
+        visible: Theme.split
     }
 
     Item {

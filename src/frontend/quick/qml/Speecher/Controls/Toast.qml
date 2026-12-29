@@ -4,7 +4,7 @@ import Speecher.Theme
 
 // The window's toast: it rises in at the bottom centre when something posts
 // to Toaster, leaves on its own after a while, longer with a button (not
-// while the pointer is on it), and a new toast rolls its words into the one
+// while the pointer is on it), and a new toast takes the place of the one
 // already showing rather than stacking. Its buttons (up to two) sit after
 // its words, or under them when the toast would grow wider than the window
 // allows. Put one in the window, over everything else.
@@ -18,10 +18,9 @@ Item {
     readonly property var _actions: (current.actions && current.actions.length ? current.actions
         : current.actionText ? [{ text: current.actionText, action: current.action }] : []).slice(0, 2)
     readonly property real _maxWidth: Math.min(560, (parent ? parent.width : 600) - Theme.space6 * 2)
-    // The toast's width with its words on one line once they have rolled
-    // in, and whether the buttons go under them instead. The box eases to
-    // it alongside the words, on the same curve.
-    readonly property real _oneLineWidth: (icon.visible ? icon.width + lead.spacing : 0) + words.restingWidth
+    // The toast's width with its words on one line, and whether the buttons
+    // go under them instead.
+    readonly property real _oneLineWidth: (icon.visible ? icon.width + lead.spacing : 0) + words.implicitWidth
         + (buttons.width > 0 ? Theme.space2 + buttons.width : 0) + Theme.space4 * 2
     readonly property bool _wraps: _oneLineWidth > _maxWidth
 
@@ -55,20 +54,12 @@ Item {
         height: toast._wraps ? lead.height + Theme.space2 + buttons.height + Theme.space3 * 2 : 44
         opacity: toast.shown ? 1 : 0
         visible: opacity > 0
-        scale: toast.shown ? 1 : Theme.motionScale(0.96)
-        transform: Translate { y: toast.shown ? 0 : 14 * Theme.movement; Behavior on y { Ease { duration: toast.shown ? Theme.slow : Theme.base; curve: toast.shown ? Theme.easeOut : Theme.easeIn } } }
+        transform: Translate { y: toast.shown ? 0 : 8 * Theme.movement; Behavior on y { Ease { duration: toast.shown ? Theme.base : Theme.fast } } }
         Behavior on opacity { Ease { duration: toast.shown ? Theme.base : Theme.fast } }
-        Behavior on scale { Ease { duration: Theme.slow } }
-        // A toast coming in is already the size of its words.
-        Behavior on width { enabled: body.visible; Ease { duration: Theme.slow } }
-        Behavior on height { enabled: body.visible; Ease { duration: Theme.slow } }
 
         Surface { anchors.fill: parent; radius: Theme.radiusLarge }
-        // The words and buttons, cut at the box while it eases to a new
-        // size, so they never show outside it.
         Item {
             anchors.fill: parent
-            clip: true
             Row {
                 id: lead
                 x: Theme.space4
@@ -82,11 +73,11 @@ Item {
                     color: toast.current.tone === "neutral" ? Theme.textSecondary : Theme.tone(toast.current.tone)
                     anchors.verticalCenter: toast._wraps ? undefined : parent.verticalCenter
                 }
-                MorphText {
+                Txt {
                     id: words
                     text: toast.current.text
                     variant: "label"
-                    wrap: toast._wraps
+                    wrapMode: toast._wraps ? Text.WordWrap : Text.NoWrap
                     width: toast._wraps ? toast._maxWidth - Theme.space4 * 2 - (icon.visible ? icon.width + lead.spacing : 0) : implicitWidth
                     anchors.verticalCenter: toast._wraps ? undefined : parent.verticalCenter
                 }

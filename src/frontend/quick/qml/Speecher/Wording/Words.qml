@@ -60,6 +60,7 @@ QtObject {
     readonly property string resume: "Resume"
     // A shortcut field: unset, listening for keys, and its clear button.
     readonly property string notSet: "Not set"
+    readonly property string setShortcut: "Set shortcut"
     // Where the desktop gives Speecher no shortcut, and why.
     readonly property string noShortcutHere: "Your desktop has no global shortcut service for apps, so start a dictation with the speecher command."
     readonly property string pressShortcut: "Press a shortcut…"
@@ -116,10 +117,6 @@ QtObject {
     readonly property string checkAll: "Check all"
     readonly property string signInAgain: "Sign in again"
     readonly property string openModels: "Open Models"
-    // When a record editor's changes save, said the same way in each: one
-    // that saves each change at once, and a form that saves on its button.
-    readonly property string savesAsYouGo: "Changes save as you make them."
-    function savesOnPress(button) { return "Saves when you press " + button + "." }
     // What each service on Models is used for, by its id.
     readonly property var serviceUses: ({
         openai: "Speech to text and cleanup.",

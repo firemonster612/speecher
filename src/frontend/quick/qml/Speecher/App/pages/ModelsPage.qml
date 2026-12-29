@@ -39,7 +39,8 @@ Page {
     // in the view of the job it has.
     function openPanel(groupId) {
         const g = ModelText.group(groupId)
-        if (g && !g[view] && !g.account) view = ModelText.views.find(v => !!g[v.id]).id
+        if (!g) return
+        if (!g[view] && !g.account) view = ModelText.views.find(v => !!g[v.id]).id
         panelGroup = groupId
         panel.open()
     }

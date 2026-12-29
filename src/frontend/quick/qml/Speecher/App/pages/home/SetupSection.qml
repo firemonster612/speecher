@@ -129,7 +129,7 @@ Section {
                         onCancelled: ModelChoice.cancelDownload("speech", Models.localModelChoice)
                     }
                 }
-                MorphText {
+                Txt {
                     objectName: "homeSpeechModelState"
                     text: modelRow.downloading ? setup.t.downloading(DictationStatus.downloadProgress) : DictationStatus.speechStatus
                     variant: "small"

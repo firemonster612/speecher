@@ -67,7 +67,6 @@ Item {
             height: map.cell
             radius: Math.min(Theme.radiusSmall - 1, map.cell / 4)
             color: map.colorOf(map.levels[index] || 0)
-            Behavior on color { EaseColor { duration: Theme.slow } }
         }
     }
 
@@ -82,7 +81,7 @@ Item {
     // The ring around the hovered day.
     Rectangle {
         id: ring
-        property int day: 0
+        readonly property int day: Math.max(0, hover.index)
         x: map.labelWidth + Math.floor(day / 7) * map.pitch - 2
         y: map.headHeight + (day % 7) * map.pitch - 2
         width: map.cell + 4
@@ -91,10 +90,7 @@ Item {
         color: "transparent"
         border.width: 1.5
         border.color: Theme.text
-        opacity: hover.index >= 0 ? 1 : 0
-        Behavior on opacity { Ease { duration: Theme.fast } }
-        // Holds the last day while it fades out.
-        Binding on day { when: hover.index >= 0; value: hover.index; restoreMode: Binding.RestoreNone }
+        visible: hover.index >= 0
     }
 
     PointTip {

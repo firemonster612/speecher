@@ -36,7 +36,7 @@ The popup's pill opens upward with its chevron, which stays under the pointer. A
 
 The eye on the popup's pill hides it until the next recording. Turning Show the meeting popup off and on in Meeting settings brings it back sooner.
 
-To see a transcript cleaned up, set `[recording] cleanUp=true`, `[refinement] enabled=true` and `services="{\"order\":[\"anthropic\"]}"`, with a signed-in `claude` on the app's `PATH`. This sends the sample's transcript to that service. After the stop, the meeting says it is being cleaned up, then shows Refined and As spoken; the file has the refined lines, with the same speakers and times.
+To see a transcript cleaned up, set `[recording] cleanUp=true`, `[refinement] enabled=true` and `services="{\"order\":[\"anthropic\"]}"`, with a signed-in `claude` on the app's `PATH`. This sends the sample's transcript to that service. After the stop, the meeting says it is being cleaned up, then shows Cleaned up and As spoken; the file has the refined lines, with the same speakers and times.
 
 To see a crash, `kill -9` the app mid-call and start it again. Meetings offers Finish it and Keep recording.
 

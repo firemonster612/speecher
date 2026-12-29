@@ -32,13 +32,14 @@ var text = {
     tryIt: "Start a dictation to try it.",
     // What the delivery steps that are on wait for, by name.
     needs: labels => labels.length ? "Needs " + (labels.length > 1 ? labels.slice(0, -1).join(", ") + " and " + labels[labels.length - 1] : labels[0]) + "." : "",
-    // The readiness card: one line while everything passes, else its groups.
+    // The readiness card: one line while everything passes, else what
+    // dictation needs, and a fold of what it works without.
     allWorking: "Everything Speecher checks works",
     runSetupAgain: "Run setup again",
     setupAssistant: "Setup assistant",
     setupAgainHelp: "Goes through each of these with you.",
-    needsThese: "Dictation needs these",
-    worksWithout: "Works without these",
+    optional: "Optional features",
+    off: count => count + " off",
     // The microphone's row, on the Audio page in Settings.
     microphone: "Microphone",
     // What dictation needs, as the caption names it.
@@ -47,7 +48,6 @@ var text = {
     aSpeechService: "a working speech service",
     aWayToDeliver: "a way to deliver your words",
 
-    setShortcut: "Set shortcut",
     privacyNote: "Insights are stored only on this computer and never sent anywhere.",
     insightsSettings: "Privacy & data",
     offTitle: "Insights are off",

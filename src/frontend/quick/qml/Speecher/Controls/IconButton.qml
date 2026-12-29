@@ -18,24 +18,18 @@ T.Button {
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     opacity: enabled ? 1 : Theme.disabledOpacity
-    Behavior on opacity { Ease {} }
     Accessible.name: tooltip
-
-    scale: down ? Theme.motionScale(0.92) : 1
-    Behavior on scale { Ease { duration: Theme.fast; curve: Theme.springy } }
 
     background: Rectangle {
         id: bg
         radius: Theme.radius
         color: control.down ? Theme.fillStrong : control.hovered || control.checked ? Theme.fill : "transparent"
-        Behavior on color { EaseColor {} }
         FocusRing { target: bg; shown: control.visualFocus }
     }
     contentItem: Icon {
         name: control.iconName
         size: Math.round(control.size * 0.53)
         color: control.iconColor
-        Behavior on color { EaseColor {} }
     }
 
     HoverTip { text: control.tooltip; shown: control.hovered }

@@ -33,23 +33,13 @@ SchemaRow {
             tone: row.statusTone
             anchors.verticalCenter: parent.verticalCenter
         }
-        // The button's room eases open and shut as it fades.
-        Item {
-            width: row._canFix ? fixButton.implicitWidth : 0
-            height: fixButton.implicitHeight
+        Button {
+            id: fixButton
+            visible: row._canFix
+            text: row._fix
+            size: "small"
             anchors.verticalCenter: parent.verticalCenter
-            Behavior on width { Ease {} }
-            Button {
-                id: fixButton
-                anchors.right: parent.right
-                text: row._fix
-                size: "small"
-                enabled: row._canFix
-                opacity: row._canFix ? 1 : 0
-                visible: opacity > 0
-                Behavior on opacity { Ease { duration: row._canFix ? Theme.base : Theme.fast } }
-                onClicked: System.fix(row.checkId)
-            }
+            onClicked: System.fix(row.checkId)
         }
     }
 }

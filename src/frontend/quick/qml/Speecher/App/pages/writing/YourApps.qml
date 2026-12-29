@@ -102,7 +102,6 @@ Section {
     SearchLanding { rowIds: ["apps", "appHistory"]; target: section }
     SearchLanding { rowIds: ["newAppType"]; target: section; onLanded: section.startType() }
     SearchLanding { rowIds: ["addApp"]; target: section; onLanded: picker.start() }
-    AccessibilityNotice { what: Schema.pasting.accessibilityUses[System.identifiesAppsWithoutAccessibility ? "inserting" : "apps"] }
 
     Item {
         width: parent.width
@@ -125,7 +124,6 @@ Section {
         title: section.t.newType
         saveText: Words.save
         cancelText: Words.cancel
-        note: Words.savesOnPress(saveText)
         canSave: typeName.text.trim().length > 0
         onCancelled: open = false
         onSaved: {
@@ -244,7 +242,6 @@ Section {
             size: 16
             color: Theme.textSecondary
             rotation: section.typesShown ? 90 : 0
-            Behavior on rotation { Ease { duration: Theme.base } }
         }
         Column {
             id: foldWords

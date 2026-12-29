@@ -3,8 +3,8 @@ import QtQuick
 import Speecher.Theme
 import Speecher.Controls
 
-// The latest words of a dictation, set like captions: each new word rises
-// into place, a new line pushes the text up, and older words dim. Words
+// The latest words of a dictation, set like captions: each new word takes its
+// place, a new line pushes the text up, and older words dim. Words
 // never shift sideways, so nothing jumps while you read. maxWords (the
 // Live text length setting) decides how many lines show.
 // shimmer sweeps blue pencil across the words while they are being refined.
@@ -44,7 +44,7 @@ Item {
     onWidthChanged: { _resizing = true; settled.restart() }
     Timer {
         id: settled
-        interval: Theme.page
+        interval: Theme.slow
         onTriggered: { live._resizing = false; live._trim() }
     }
 
@@ -142,15 +142,7 @@ Item {
                 lineHeight: live.lineHeight
                 lineHeightMode: Text.FixedHeight
                 color: wave > 0 ? Qt.tint(Theme.text, Theme.soft(Theme.accent, wave * 0.9)) : Theme.text
-                opacity: (1 - Math.min(1, age) * 0.62) * appear
-                property real appear: 0
-                transform: Translate { id: rise; y: 8 * Theme.movement }
-                Component.onCompleted: arrive.start()
-                ParallelAnimation {
-                    id: arrive
-                    Ease { target: wordItem; property: "appear"; to: 1; duration: Theme.slow }
-                    Ease { target: rise; property: "y"; to: 0; duration: Theme.slow }
-                }
+                opacity: 1 - Math.min(1, age) * 0.62
             }
         }
     }

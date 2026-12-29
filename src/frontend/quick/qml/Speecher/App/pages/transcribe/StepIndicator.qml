@@ -42,14 +42,11 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 color: Theme.rule
                 Rectangle {
-                    // How much of the line is filled; eased on its own so a
-                    // change of the page's width does not animate.
-                    property real fill: stop.index < root.current ? 1 : 0
                     height: 2
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width * fill
+                    visible: stop.index < root.current
+                    width: parent.width
                     color: Theme.accent
-                    Behavior on fill { Ease { duration: Theme.page; curve: Theme.easeInOut } }
                 }
             }
         }

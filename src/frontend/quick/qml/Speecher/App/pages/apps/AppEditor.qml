@@ -177,7 +177,6 @@ Item {
             title: editor.t.editMatching
             saveText: Words.save
             cancelText: Words.cancel
-            note: Words.savesOnPress(saveText)
             canSave: editor.draftMatches.some(m => m.value.trim().length > 0)
             onCancelled: editor.editing = false
             onSaved: {
@@ -343,22 +342,13 @@ Item {
                 onClicked: Navigation.follow("vocabulary", "vocabularyFor:app/" + editor.entry.id)
             }
         }
-        Txt {
-            x: Theme.rowInset
-            width: parent.width - Theme.rowInset * 2
-            topPadding: Theme.space2
-            bottomPadding: Theme.space2
-            text: Words.savesAsYouGo
-            variant: "small"
-            tone: "tertiary"
-        }
         SettingRow {
             shown: !editor.isType || editor.isCustom
             title: editor.isCustom ? editor.t.removeType : editor.t.remove
             help: editor.isCustom ? editor.t.removeTypeHelp : editor.t.removeHelp
             Button {
                 objectName: "appRemove"
-                text: editor.isCustom ? editor.t.removeType : editor.t.remove
+                text: Words.remove
                 iconName: "trash-2"
                 variant: "danger"
                 size: "small"

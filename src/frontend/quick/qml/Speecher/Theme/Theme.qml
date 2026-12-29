@@ -180,6 +180,9 @@ QtObject {
     // The hairline around a switch knob or slider handle, so it holds its
     // shape on a pale track.
     readonly property color knobEdge: Qt.rgba(0, 0, 0, 0.16)
+    // The chosen segment, raised over its recessed track. Cards are the raised
+    // colour themselves, so in dark it goes a shade past them.
+    readonly property color thumb: dark ? mix(raised, text, 0.14) : raised
     // A slider's handle. It sits on a raised card, so in dark it takes ink
     // rather than the card's own colour, which would hide it.
     readonly property color sliderHandle: dark ? text : raised
@@ -338,7 +341,7 @@ QtObject {
     // How far a row's content sits in from the edge of its card.
     readonly property int rowInset: space4
     // Between the sections of a page.
-    readonly property int sectionGap: 22
+    readonly property int sectionGap: space6
     readonly property int sidebarWidth: 232
     // Where text starts in from a window's side column and setup's footer.
     readonly property int sideInset: 22
@@ -350,17 +353,15 @@ QtObject {
     readonly property int marginWidth: 190
 
     // Motion -------------------------------------------------------------
-    // Durations already include the time scale. Use these with the curves
-    // below for every animation so the whole app moves as one. Most motion
-    // stays under 300 ms; page is for whole-page changes only.
-    readonly property int fast: 120 * timeScale
-    readonly property int base: 200 * timeScale
-    readonly property int slow: 280 * timeScale
-    readonly property int page: 340 * timeScale
+    // Most changes have none (docs/ui-guide.md): hover, press, focus, tabs,
+    // pages, menus and text change at once. What does move uses these, which
+    // include the time scale: fast for a fade or what leaves, base for
+    // something that opens or arrives, slow for the popup's box and a scroll
+    // to a place.
+    readonly property int fast: 100 * timeScale
+    readonly property int base: 150 * timeScale
+    readonly property int slow: 200 * timeScale
     function ms(value) { return value * timeScale }
-    // A scale something passes through as it presses, grows or pops in;
-    // reduced motion flattens it to 1, as movement does an offset.
-    function motionScale(value) { return 1 + (value - 1) * movement }
     // How long the pointer rests on a control before its tooltip shows.
     readonly property int tipDelay: 450 * timeScale
     // How long a toast stays before it leaves on its own, and one with a
@@ -368,14 +369,8 @@ QtObject {
     readonly property int toastTime: 3600 * timeScale
     readonly property int toastActionTime: 8000 * timeScale
 
-    // Decelerates hard: things arriving.
+    // Fast to start and soft to land: everything that moves to a place.
     readonly property var easeOut: [0.16, 1, 0.3, 1, 1, 1]
-    // Even in and out: things moving between two places.
-    readonly property var easeInOut: [0.65, 0, 0.35, 1, 1, 1]
-    // A small overshoot: knobs, thumbs and pills that land.
-    readonly property var springy: [0.34, 1.45, 0.64, 1, 1, 1]
-    // Accelerates away: things leaving.
-    readonly property var easeIn: [0.5, 0, 0.75, 0, 1, 1]
     // Soft at both ends: pulses and breathing that loop.
     readonly property var breathe: [0.37, 0, 0.63, 1, 1, 1]
     // Constant speed: only for motion that never settles, such as a

@@ -37,9 +37,7 @@ Page {
     headerActions: MenuButton {
         id: share
         objectName: "homeShare"
-        opacity: Insights.hasData ? 1 : 0
-        enabled: Insights.hasData
-        Behavior on opacity { Ease {} }
+        visible: Insights.hasData
         label: T.share.label
         leadingIcon: "share-2"
         items: [
@@ -188,7 +186,7 @@ Page {
                             first: index === 0 && recordList.first
                             title: record.title
                             detail: record.detail
-                            trailing: MorphText { text: recordRow.record.value; variant: "label" }
+                            trailing: Txt { text: recordRow.record.value; variant: "label" }
                         }
                     }
                 }
@@ -196,7 +194,6 @@ Page {
                     id: milestones
                     width: (parent.width - parent.spacing) / 2
                     minimumHeaderHeight: records.naturalHeaderHeight
-                    minimumCardHeight: records.naturalCardHeight
                     title: page.t.milestones
                     caption: page.summary ? T.milestoneCaption(page.summary) : ""
                     RowList {
@@ -215,16 +212,14 @@ Page {
                             // Not reached yet, in quiet ink rather than faded like a disabled row.
                             titleTone: entry.state === "later" ? "tertiary" : "primary"
                             trailing: Row {
-                                spacing: milestone.next ? Theme.space3 : 0
+                                spacing: Theme.space3
                                 ProgressBar {
-                                    width: milestone.next ? 96 : 0
-                                    opacity: milestone.next ? 1 : 0
+                                    visible: milestone.next
+                                    width: 96
                                     value: milestone.entry.progress
                                     anchors.verticalCenter: parent.verticalCenter
-                                    Behavior on width { Ease { duration: Theme.slow } }
-                                    Behavior on opacity { Ease {} }
                                 }
-                                MorphText {
+                                Txt {
                                     text: milestone.entry.status
                                     variant: "small"
                                     tone: "secondary"
@@ -247,9 +242,7 @@ Page {
                     objectName: "learnedCorrectionsAction"
                     text: learned.action.label
                     size: "small"
-                    opacity: learned.action.label ? 1 : 0
-                    enabled: learned.action.label !== ""
-                    Behavior on opacity { Ease {} }
+                    visible: learned.action.label !== ""
                     onClicked: Navigation.goToRow(Schema.row(learned.action.row).page, learned.action.row)
                 }
                 AccessibilityNotice {
@@ -296,8 +289,7 @@ Page {
 
             // A tip and where Insights live, in a quiet voice under the page.
             Column {
-                x: 2
-                width: parent.width - 4
+                width: parent.width
                 spacing: Theme.space1
                 Flow {
                     width: parent.width

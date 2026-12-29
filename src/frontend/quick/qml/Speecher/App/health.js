@@ -26,12 +26,12 @@ var words = {
     globalShortcuts: {
         checking: { status: "Checking…", detail: "" },
         unsupported: { status: "Not available", detail: "Your desktop has no global shortcut service for apps, so Speecher can't take a key of its own. Bind the speecher command to a key instead." },
-        notSet: { status: "Not set", detail: "Choose a dictation shortcut in Settings › Shortcuts." },
+        notSet: { status: "Not set", detail: "No key starts a dictation yet." },
         registered: { status: "Registered", detail: "Your desktop delivers the shortcut in every app." }
     },
     screenRecording: {
-        allowed: { status: "Allowed", detail: "Refinement gets a screenshot of the app you dictate into." },
-        denied: { status: "Not allowed", detail: "Allow Speecher under Privacy & Security › Screen Recording, then quit and reopen it. Until then refinement gets no screenshot.", fix: "Open settings" }
+        allowed: { status: "Allowed", detail: "Cleanup gets a screenshot of the app you dictate into." },
+        denied: { status: "Not allowed", detail: "Allow Speecher under Privacy & Security › Screen Recording, then quit and reopen it. Until then cleanup gets no screenshot.", fix: "Open settings" }
     },
     virtualKeyboardHealth: {
         settingUp: { status: "Setting up…", detail: "Your computer asks for your password to finish." },

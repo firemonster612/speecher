@@ -14,7 +14,7 @@ Column {
 
     visible: !!latest
     width: parent ? parent.width : implicitWidth
-    padding: Theme.space5
+    padding: Theme.rowInset
     topPadding: Theme.space4
     bottomPadding: Theme.space3
     spacing: Theme.space2

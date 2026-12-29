@@ -44,7 +44,6 @@ T.ComboBox {
     leftPadding: 11
     rightPadding: 30
     opacity: enabled ? 1 : Theme.disabledOpacity
-    Behavior on opacity { Ease {} }
 
     readonly property var _current: currentIndex >= 0 ? options[currentIndex] : null
 
@@ -54,8 +53,6 @@ T.ComboBox {
         color: control.pressed ? Theme.surfacePressed : control.hovered || control.popup.visible ? Theme.surfaceHover : Theme.surface
         border.width: 1
         border.color: control.hovered || control.popup.visible ? Theme.borderStrong : Theme.border
-        Behavior on color { EaseColor {} }
-        Behavior on border.color { EaseColor {} }
         FocusRing { target: bg; shown: control.visualFocus }
     }
     contentItem: Row {
@@ -106,6 +103,11 @@ T.ComboBox {
     popup: MenuPopup {
         id: menu
         width: control.menuWidth
+        // From the top, as far down as the choice needs.
+        onOpened: {
+            list.positionViewAtBeginning()
+            if (control.currentIndex >= 0) list.positionViewAtIndex(control.currentIndex, ListView.Contain)
+        }
 
         contentItem: ListView {
             id: list

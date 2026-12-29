@@ -20,13 +20,11 @@ TextField {
     placeholderText: standIn
     implicitHeight: 38
     leftPadding: activeFocus || hovered ? 11 : 0
-    Behavior on leftPadding { Ease { duration: Theme.fast } }
     Accessible.name: T.text.rename
     background: InputFrame {
         focused: field.activeFocus
         hovered: field.hovered
-        opacity: field.activeFocus || field.hovered ? 1 : 0
-        Behavior on opacity { Ease { duration: Theme.fast } }
+        visible: field.activeFocus || field.hovered
     }
     onTitleChanged: if (!activeFocus) text = title
     Component.onCompleted: text = title

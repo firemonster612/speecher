@@ -27,7 +27,7 @@ FocusScope {
     function _pick(i) { if (i >= 0 && i < labels.length) picked(i) }
     FocusVisible { id: focusVisible }
 
-    // The lit link's pill, gliding to the next one lit.
+    // The lit link's pill.
     Rectangle {
         id: thumb
         readonly property Item target: repeater.count > root.currentIndex ? repeater.itemAt(root.currentIndex) : null
@@ -36,8 +36,6 @@ FocusScope {
         height: root.height
         radius: Theme.radius
         color: Theme.fillStrong
-        Behavior on x { enabled: Theme.movement > 0; Ease { duration: Theme.slow; curve: Theme.springy } }
-        Behavior on width { enabled: Theme.movement > 0; Ease { duration: Theme.slow } }
     }
     FocusRing { target: thumb; shown: focusVisible.shown }
 
@@ -64,8 +62,7 @@ FocusScope {
                     anchors.fill: parent
                     radius: Theme.radius
                     color: tap.pressed ? Theme.fillStrong : Theme.fill
-                    opacity: (hover.hovered || tap.pressed) && !link.lit ? 1 : 0
-                    Behavior on opacity { Ease { duration: Theme.fast } }
+                    visible: (hover.hovered || tap.pressed) && !link.lit
                 }
                 Txt {
                     id: label

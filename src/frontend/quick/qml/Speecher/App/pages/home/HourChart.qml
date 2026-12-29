@@ -41,8 +41,6 @@ Item {
             y: chart.plotHeight - height
             radius: 1
             color: lit ? Theme.accent : count ? Theme.soft(Theme.text, 0.24) : Theme.rule
-            Behavior on color { EaseColor {} }
-            Behavior on height { Ease { duration: Theme.slow } }
         }
     }
 

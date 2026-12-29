@@ -27,7 +27,6 @@ TextField {
         size: 24
         tooltip: field.suggestionsText
         rotation: menu.visible ? 180 : 0
-        Behavior on rotation { Ease {} }
         onClicked: menu.visible ? menu.close() : menu.open()
     }
 

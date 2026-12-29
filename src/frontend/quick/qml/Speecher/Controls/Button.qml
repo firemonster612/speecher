@@ -6,8 +6,7 @@ import Speecher.Theme
 // A push button. variant: primary, secondary, ghost, danger. size: small,
 // medium, large. iconName goes before the text, trailingIcon after it, and
 // trailing takes an item to end the button with, such as the KeyCombo of its
-// key; busy swaps the icon for a spinner. When the text changes, only the
-// changed words roll, and the button eases to its new width.
+// key; busy swaps the icon for a spinner.
 T.Button {
     id: control
 
@@ -20,7 +19,9 @@ T.Button {
     property alias trailing: trailingSlot.data
 
     readonly property int _h: size === "small" ? 26 : size === "large" ? 38 : Theme.controlHeight
-    readonly property bool _primary: variant === "primary"
+    // Its fill is the loudest thing on a page, so disabled it goes rather
+    // than fades.
+    readonly property bool _primary: variant === "primary" && enabled
     readonly property color _ink: _primary ? Theme.sheet : variant === "danger" ? Theme.negative : Theme.text
 
     implicitHeight: _h
@@ -32,16 +33,12 @@ T.Button {
     opacity: enabled ? 1 : Theme.disabledOpacity
     Accessible.description: tooltip
 
-    scale: down ? Theme.motionScale(0.965) : 1
-    Behavior on scale { Ease { duration: Theme.fast; curve: Theme.springy } }
-    Behavior on opacity { Ease {} }
-
     background: Rectangle {
         id: bg
         radius: Theme.radius
         color: {
             switch (control.variant) {
-            case "primary": return control.down ? Theme.textPressed : control.hovered ? Theme.textHover : Theme.text
+            case "primary": return !control.enabled ? Theme.fillStrong : control.down ? Theme.textPressed : control.hovered ? Theme.textHover : Theme.text
             case "danger": return control.down ? Theme.soft(Theme.negative, 0.22) : control.hovered ? Theme.soft(Theme.negative, 0.14) : "transparent"
             case "ghost": return control.down ? Theme.fillStrong : control.hovered ? Theme.fill : "transparent"
             default: return control.down ? Theme.surfacePressed : control.hovered ? Theme.surfaceHover : Theme.raised
@@ -49,28 +46,23 @@ T.Button {
         }
         border.width: control.variant === "secondary" || control.variant === "danger" ? 1 : 0
         border.color: control.variant === "danger" ? Theme.soft(Theme.negative, 0.45) : control.hovered ? Theme.borderStrong : Theme.border
-        Behavior on color { EaseColor {} }
-        Behavior on border.color { EaseColor {} }
         FocusRing { target: bg; shown: control.visualFocus }
     }
 
     contentItem: Row {
         spacing: 6
-        // The icon and the spinner share one place and cross-fade; it opens
-        // and closes when only one of them is there. The spinner is built
-        // only while it shows or fades.
+        // The spinner takes the icon's place, and is built only while it
+        // shows.
         Item {
             id: mark
             readonly property int size: control.size === "small" ? 14 : 16
-            width: control.busy || control.iconName.length > 0 ? size : 0
+            visible: control.busy || control.iconName.length > 0
+            width: size
             height: size
             anchors.verticalCenter: parent.verticalCenter
-            Behavior on width { Ease {} }
             Loader {
                 anchors.centerIn: parent
-                active: opacity > 0
-                opacity: control.busy ? 1 : 0
-                Behavior on opacity { Ease {} }
+                active: control.busy
                 sourceComponent: Spinner {
                     size: 14
                     color: control._primary ? Theme.sheet : Theme.textSecondary
@@ -81,11 +73,10 @@ T.Button {
                 name: control.iconName
                 size: mark.size
                 color: control._ink
-                opacity: control.busy ? 0 : 1
-                Behavior on opacity { Ease {} }
+                visible: !control.busy
             }
         }
-        MorphText {
+        Txt {
             visible: control.text.length > 0
             text: control.text
             variant: control.size === "small" ? "labelSmall" : "label"

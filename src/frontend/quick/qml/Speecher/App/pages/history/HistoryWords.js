@@ -49,7 +49,7 @@ var text = {
     emptyTitle: "Nothing here yet",
     emptyText: "What you dictate, transcribe or record shows here.",
 
-    refined: "Refined",
+    refined: "Cleaned up",
     spoken: "As spoken",
     copy: "Copy",
     copied: "Copied",
@@ -63,11 +63,11 @@ var text = {
 
     recording: "Recording",
     open: "Open",
-    refineAgain: "Refine again",
+    refineAgain: "Clean up again",
     cleanUp: "Clean up",
-    refining: "Refining…",
+    refining: "Cleaning up…",
     keepThis: "Keep this",
-    refineFailed: "Couldn't refine it again.",
+    refineFailed: "Couldn't clean it up again.",
     openTranscript: "Open transcript",
     copyPath: "Copy path",
     pathCopied: "Path copied",
@@ -101,14 +101,6 @@ var text = {
     closedDuring: "Speecher closed before it was finished",
     dismiss: "Dismiss",
     removeOnly: "Remove from History only"
-}
-
-// The line under a file's actions, saying what Delete leaves, by its name:
-// "Deleting it from History leaves interview-03.wav and its saved
-// transcript where they are."
-function fileStays(r) {
-    return "Deleting it from History leaves " + fileName(r) + (r.transcriptPath ? " and its saved transcript" : "")
-        + " where " + (r.transcriptPath ? "they are." : "it is.")
 }
 
 // What a file's Delete says once it's done, with Undo.

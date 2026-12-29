@@ -15,8 +15,7 @@ import Speecher.Theme
 // shows while open (its title, content) leaves it where it is. Tab stays
 // inside; Escape (after an open menu), the close button and a press on the
 // scrim close it, giving focus back to what had it, and say closed().
-// reveal(item) scrolls the content to an item in it, as Page.reveal does,
-// following it until it and what holds it have stopped growing.
+// reveal(item) scrolls the content to an item in it, as Page.reveal does.
 // The page hands it every word it shows, closeText (the close button's
 // tooltip) included.
 //   Page { overlay: SidePanel { id: panel; title: …; closeText: Words.shell.close; SettingRow { … } } }
@@ -52,36 +51,20 @@ FocusScope {
     }
     function reveal(item) {
         _revealed = item
-        _revealFrom = scroll.contentY
-        if (Theme.movement > 0) scrollTo.restart()
-        else { scrollTo.stop(); _revealDone = 1 }
-        // A frame comes even with nothing to animate.
-        panel.Window.window?.update()
+        _place()
+        placing.restart()
     }
-    // Where reveal() is going is read again each frame, once the frame has
-    // laid out, until the scroll has ended and no Reveal that holds the item
-    // is still growing, so an item still opening, such as a question, and the
-    // Reveals around it that grow after it, end whole in view however slowly
-    // their growing starts or the frames come. The person's own scroll ends it.
+    // The item reveal() scrolls to, held in place while the panel still lays
+    // out, until the person scrolls.
     property Item _revealed: null
-    property real _revealFrom
-    // How far the scroll has come, 0 to 1.
-    property real _revealDone
-    function _revealTo() {
-        return Math.max(0, Math.min(_revealed.mapToItem(scroll.contentItem, 0, 0).y - Theme.space6,
-                                    scroll.contentHeight - scroll.height))
+    function _place() {
+        scroll.contentY = Math.max(0, Math.min(_revealed.mapToItem(scroll.contentItem, 0, 0).y - Theme.space6,
+                                               scroll.contentHeight - scroll.height))
     }
-    function _revealGrowing() {
-        for (let item = _revealed; item && item !== scroll.contentItem; item = item.parent)
-            if ((item as Reveal)?.moving) return true
-        return false
-    }
+    Timer { id: placing; interval: 300; onTriggered: panel._revealed = null }
     Connections {
         target: panel._revealed ? panel.Window.window : null
-        function onAfterAnimating() {
-            scroll.contentY = panel._revealFrom + (panel._revealTo() - panel._revealFrom) * panel._revealDone
-            if (!scrollTo.running && !panel._revealGrowing()) panel._revealed = null
-        }
+        function onAfterAnimating() { panel._place() }
     }
     // The first control in the content, else the close button.
     function _focusFirst() {
@@ -100,14 +83,14 @@ FocusScope {
     Keys.onEscapePressed: close()
     FocusTrap { id: trap; scope: card }
 
-    PointerShield { anchors.fill: parent; color: Theme.scrim; around: card; onCloseRequested: panel.close() }
+    PointerShield { anchors.fill: parent; radius: Theme.split ? 0 : Theme.radiusPanel - 1; color: Theme.scrim; around: card; onCloseRequested: panel.close() }
 
     Item {
         id: card
         width: Math.min(520, panel.width)
         height: panel.height
-        x: panel.width - width + (panel._shown ? 0 : 40 * Theme.movement)
-        Behavior on x { Ease { duration: panel._shown ? Theme.slow : Theme.base; curve: panel._shown ? Theme.easeOut : Theme.easeIn } }
+        x: panel.width - width + (panel._shown ? 0 : 24 * Theme.movement)
+        Behavior on x { Ease { duration: panel._shown ? Theme.base : Theme.fast } }
 
         Surface { anchors.fill: parent; radius: Theme.radiusPanel; color: Theme.sheet }
 
@@ -133,14 +116,14 @@ FocusScope {
                     width: parent.width - (panel.iconName.length > 0 ? 20 + parent.spacing : 0)
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 2
-                    MorphText { width: parent.width; text: panel.title; variant: "heading"; strong: true; elide: Text.ElideRight }
-                    MorphText {
+                    Txt { width: parent.width; text: panel.title; variant: "heading"; strong: true; elide: Text.ElideRight }
+                    Txt {
                         visible: panel.status.length > 0
                         width: parent.width
                         text: panel.status
                         variant: "small"
                         tone: panel.statusTone
-                        wrap: true
+                        wrapMode: Text.WordWrap
                     }
                 }
             }
@@ -163,7 +146,6 @@ FocusScope {
             Rectangle { anchors.bottom: parent.bottom; x: 1; width: parent.width - 2; height: 1; color: Theme.rule }
         }
 
-        Ease { id: scrollTo; objectName: "sidePanelRevealScroll"; target: panel; property: "_revealDone"; from: 0; to: 1; duration: Theme.page; curve: Theme.easeInOut }
         Flickable {
             id: scroll
             objectName: "sidePanelScroll"
@@ -176,12 +158,7 @@ FocusScope {
             boundsBehavior: Flickable.StopAtBounds
             // A mouse drags nothing on a desktop; touch still does.
             acceptedButtons: Qt.NoButton
-            WheelScroll {
-                onScrolled: {
-                    scrollTo.stop()
-                    panel._revealed = null
-                }
-            }
+            WheelScroll { onScrolled: panel._revealed = null }
             clip: true
             T.ScrollBar.vertical: ScrollBar {}
 

@@ -22,7 +22,6 @@ FocusScope {
     implicitWidth: 520
     implicitHeight: row.height
     opacity: enabled ? 1 : Theme.disabledOpacity
-    Behavior on opacity { Ease {} }
     activeFocusOnTab: true
     Accessible.role: Accessible.List
     Keys.onLeftPressed: { focusVisible.keyed(); _choose(Math.max(0, currentIndex - 1)) }

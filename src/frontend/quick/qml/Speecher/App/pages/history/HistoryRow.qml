@@ -61,6 +61,7 @@ Column {
         first: root.first
         clickable: true
         selected: root.open
+        trailingStays: root.unfinished
         Accessible.role: Accessible.ListItem
         Accessible.name: root.recording ? T.recordingTitle(root.entry) : root.opensReader ? T.fileName(root.entry)
                          : root.unfinished ? T.text.notTranscribed : root.entry.text

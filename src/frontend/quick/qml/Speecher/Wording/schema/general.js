@@ -122,7 +122,7 @@ var rows = [
 
     { id: "privacyRefinementSees", page: "privacy", section: "Also kept, whatever the choice above", kind: "custom",
       label: "What cleanup sees",
-      help: "Besides your words, what Speecher sends the refinement service for each dictation. Never kept afterwards.",
+      help: "Besides your words, what Speecher sends the cleanup service for each dictation. Never kept afterwards.",
       keywords: "privacy context nearby text cursor screenshot screen share send cloud refinement" },
     { id: "privacyLearnedCorrections", page: "privacy", section: "Also kept, whatever the choice above", kind: "custom",
       label: "Learning from your edits",

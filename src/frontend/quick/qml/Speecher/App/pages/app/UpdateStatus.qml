@@ -6,8 +6,7 @@ import Speecher.Backend
 import Speecher.Wording
 
 // Where the updater is, from checking through downloading to restarting, as
-// the version's card. Each state fades in as the last one leaves, and the
-// card grows or shrinks to fit it.
+// the version's card. One state shows at a time.
 Item {
     id: root
 
@@ -33,7 +32,6 @@ Item {
 
     width: parent ? parent.width : implicitWidth
     implicitHeight: Math.max(Theme.rowHeight, _current.implicitHeight + Theme.space4 * 2)
-    Grow on implicitHeight {}
 
     StateLine {
         id: idle
@@ -84,13 +82,13 @@ Item {
                 value: Updates.progress
                 anchors.verticalCenter: parent.verticalCenter
             }
-            // A fixed column, so the bar does not jitter as the digits roll.
+            // A fixed column, so the bar keeps its width as the digits change.
             Item {
                 id: percentColumn
                 anchors.right: parent.right
                 width: 40
                 height: parent.height
-                MorphText {
+                Txt {
                     id: percent
                     anchors.right: parent.right
                     text: Words.percent(Updates.progress)
@@ -152,9 +150,7 @@ Item {
         y: Theme.space4
         width: parent.width - Theme.rowInset * 2
         implicitHeight: Math.max(textColumn.implicitHeight, actionRow.height)
-        visible: opacity > 0
-        opacity: shown ? 1 : 0
-        Behavior on opacity { Ease { duration: line.shown ? Theme.slow : Theme.fast } }
+        visible: shown
 
         Column {
             id: textColumn

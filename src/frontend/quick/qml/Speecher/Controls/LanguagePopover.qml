@@ -173,7 +173,6 @@ MenuPopup {
                 tone: "secondary"
                 wrapMode: Text.WordWrap
                 opacity: popover._shown.length ? 0 : 1
-                Behavior on opacity { Ease { duration: Theme.fast } }
             }
         }
     }

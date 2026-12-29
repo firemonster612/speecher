@@ -6,8 +6,9 @@ import Speecher.Theme
 // out as SettingRow lays out its title and help; an inset divider above
 // every row but the first; a faint fill under the pointer. At the right
 // end, trailing holds what goes with the row and always shows (a value, a
-// status, a switch), and actions holds buttons that show while the row is
-// hovered or one of them has keyboard focus. Rows that need more than a
+// status, a switch), and actions holds buttons that take its place while
+// the row is hovered or one of them has keyboard focus, or show beside it
+// with trailingStays, for a trailing that can be pressed. Rows that need more than a
 // title and detail put their own content in the default slot, which fills
 // the inset left of the right end. In a RowList, set first from the
 // delegate's index and the list's first. A clickable row is a button: it
@@ -26,6 +27,7 @@ Item {
     property bool first: Positioner.isFirstItem
     property bool clickable: false
     property bool selected: false
+    property bool trailingStays: false
     readonly property int inset: Theme.rowInset
     readonly property alias hovered: hover.hovered
     default property alias content: body.data
@@ -62,7 +64,6 @@ Item {
         radius: Theme.washRadius
         color: row.selected ? Theme.accentSoft : !row.clickable ? "transparent"
              : tap.pressed ? Theme.fillStrong : row.hovered ? Theme.fill : "transparent"
-        Behavior on color { EaseColor {} }
     }
     FocusRing { target: wash; shown: focusVisible.shown }
     Rectangle {
@@ -79,7 +80,6 @@ Item {
         anchors.rightMargin: ends.width > 0 ? row.width - ends.x + Theme.space2 : row.inset
         // The trailing controls fade themselves when the row is disabled.
         opacity: row.enabled ? 1 : Theme.disabledOpacity
-        Behavior on opacity { Ease {} }
 
         Icon {
             visible: row.iconName.length > 0
@@ -117,19 +117,34 @@ Item {
             }
         }
     }
-    Row {
+    // The actions show in trailing's place, or beside it where it holds
+    // something to press.
+    Item {
         id: ends
+        readonly property bool acting: actionRow.width > 0 && (row.hovered || actionScope.activeFocus)
         anchors.right: parent.right
-        anchors.rightMargin: row.inset - (actionRow.width > 0 ? 4 : 0)
+        anchors.rightMargin: row.inset
         anchors.verticalCenter: parent.verticalCenter
-        spacing: Theme.space2
-        Row { id: trailingRow; spacing: Theme.space2; anchors.verticalCenter: parent.verticalCenter }
+        width: row.trailingStays ? trailingRow.width + (actionRow.width > 0 ? Theme.space2 + actionRow.width : 0)
+                                 : Math.max(trailingRow.width, actionRow.width)
+        height: Math.max(trailingRow.height, actionRow.height)
+        Row {
+            id: trailingRow
+            anchors.right: row.trailingStays && actionRow.width > 0 ? actionScope.left : parent.right
+            anchors.rightMargin: row.trailingStays && actionRow.width > 0 ? Theme.space2 : 0
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Theme.space2
+            opacity: ends.acting && !row.trailingStays ? 0 : 1
+        }
         FocusScope {
+            id: actionScope
+            anchors.right: parent.right
+            // The icons' own margin, so they end where text does.
+            anchors.rightMargin: -6
+            anchors.verticalCenter: parent.verticalCenter
             width: actionRow.width
             height: actionRow.height
-            anchors.verticalCenter: parent.verticalCenter
-            opacity: row.hovered || activeFocus ? 1 : 0
-            Behavior on opacity { Ease { duration: Theme.fast } }
+            opacity: ends.acting ? 1 : 0
             Row { id: actionRow; spacing: 2 }
         }
     }

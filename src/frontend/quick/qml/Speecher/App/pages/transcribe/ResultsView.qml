@@ -29,8 +29,7 @@ Section {
             text: TranscribeWords.inHistory
             variant: "ghost"
             enabled: kept && Transcription.results.some(r => !r.failed)
-            opacity: enabled ? 1 : 0
-            Behavior on opacity { Ease {} }
+            visible: enabled
             onClicked: Navigation.follow("history")
         },
         SegmentedControl {
@@ -40,8 +39,7 @@ Section {
             onActivated: id => Transcription.showRaw = id === "raw"
             // One-pass results have no separate raw transcript.
             enabled: Transcription.batch.refines
-            opacity: enabled ? 1 : 0
-            Behavior on opacity { Ease {} }
+            visible: enabled
         },
         CopyButton {
             text: TranscribeWords.copyAll
@@ -113,8 +111,7 @@ Section {
         Notice { tone: "negative"; text: Transcription.problem }
     }
     Txt {
-        x: 2
-        width: parent.width - 4
+        width: parent.width
         topPadding: Theme.space3
         text: TranscribeWords.subtitlesNote(Transcription.batch, Transcription.results)
         variant: "small"

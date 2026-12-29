@@ -71,7 +71,6 @@ Column {
             size: 16
             color: Theme.textSecondary
             rotation: root.open ? 90 : 0
-            Behavior on rotation { Ease { duration: Theme.base } }
         }
         AppIcon {
             id: icon

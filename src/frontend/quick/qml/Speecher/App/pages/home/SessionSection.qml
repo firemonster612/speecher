@@ -9,8 +9,8 @@ import "words.js" as T
 
 // The dictation itself, at the top of Home: whether Speecher is ready and
 // its shortcut. While dictating, the level meter and the session's buttons
-// take the shortcut's place and the words heard so far take the readiness
-// card's. While a call records, a row says so first, with Stop and Open.
+// take the shortcut's place and the words heard last take the caption's, so
+// the page holds still. While a call records, a row says so first, with Stop and Open.
 Section {
     id: session
     objectName: "homeSession"
@@ -25,17 +25,16 @@ Section {
     readonly property bool noShortcuts: Health.noShortcuts(System.checks)
     // What the dictation is doing, as the heading says it.
     readonly property var status: ({ starting: "Listening", listening: "Listening", paused: "Paused",
-                                     transcribing: "Transcribing", refining: "Refining", error: "Dictation failed" })
+                                     transcribing: "Transcribing", refining: "Cleaning up", error: "Dictation failed" })
 
     title: status[Dictation.state] || (readiness.blocked ? t.notReady : readiness.speechState === "checking" ? t.checking
                                        : readiness.speechState === "notChecked" ? t.notChecked : t.ready)
     // What the listed things do to dictation, in words, else how to start.
-    caption: T.readiness(readiness.missing) || (readiness.speechState === "notChecked" ? t.tryIt : "")
+    caption: live && Dictation.words ? Dictation.words : T.readiness(readiness.missing) || (readiness.speechState === "notChecked" ? t.tryIt : "")
            || (hasShortcut ? t.pressShortcut : noShortcuts ? t.noShortcutHere : t.noShortcut)
     actions: Switcher {
         id: controls
         width: implicitWidth
-        travel: 0
         currentIndex: session.live ? 1 : 0
 
         // Start dictation, which needs no shortcut, after Set shortcut while
@@ -49,7 +48,7 @@ Section {
                 sideways: true
                 open: !readiness.cantStart && !session.hasShortcut && !session.noShortcuts
                 anchors.verticalCenter: parent.verticalCenter
-                Button { objectName: "homeSetShortcut"; text: session.t.setShortcut; size: "small"; onClicked: session.setShortcut() }
+                Button { objectName: "homeSetShortcut"; text: Words.setShortcut; size: "small"; onClicked: session.setShortcut() }
             }
             Reveal {
                 sideways: true
@@ -104,19 +103,5 @@ Section {
         }
     }
 
-    Switcher {
-        travel: 0
-        currentIndex: session.live ? 1 : 0
-
-        // How ready Speecher is.
-        Readiness { id: readiness }
-        // What is being heard now.
-        Txt {
-            padding: Theme.space5
-            topPadding: Theme.space4
-            text: Dictation.words
-            variant: "lead"
-            wrapMode: Text.WordWrap
-        }
-    }
+    Readiness { id: readiness }
 }

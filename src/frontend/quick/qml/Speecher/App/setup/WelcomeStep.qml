@@ -30,7 +30,6 @@ StepPage {
         readonly property bool command: !keys.length && Health.noShortcuts(System.checks)
         implicitHeight: picture.implicitHeight + (keys.length ? 56 : 44)
         height: implicitHeight
-        Grow on implicitHeight {}
         Column {
             id: picture
             anchors.centerIn: parent
