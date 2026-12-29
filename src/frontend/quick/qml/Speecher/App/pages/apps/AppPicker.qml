@@ -51,6 +51,7 @@ Reveal {
         return [[type, profile].filter(s => s).join(", "), also].filter(s => s).join(". ")
     }
 
+    Keys.onEscapePressed: close()
     PageWatch { item: picker; active: picker.open; onPutAway: picker.close() }
     Connections {
         target: picker.open ? Apps : null

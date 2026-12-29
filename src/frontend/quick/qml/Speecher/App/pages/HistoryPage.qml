@@ -21,7 +21,7 @@ Page {
     id: page
     // The reader has a heading of its own, and Clear… is about them all.
     title: readingId ? "" : Schema.page("history").title
-    subtitle: T.keeping(keeps, Number(Settings.values.historyTextDays), Number(Settings.values.historyAudioDays)) + " " + t.settings
+    subtitle: !title ? "" : T.keeping(keeps, Number(Settings.values.historyTextDays), Number(Settings.values.historyAudioDays)) + " " + t.settings
     subtitleLink: t.settings
     onSubtitleLinkActivated: openPrivacy()
 

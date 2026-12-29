@@ -204,7 +204,7 @@ Page {
 
     YourApps { id: appsSection; page: page }
 
-    YourRules { id: rulesSection; page: page }
+    YourRules { id: rulesSection }
 
     // The system prompt, which few people change, folded away until opened
     // or searched for.

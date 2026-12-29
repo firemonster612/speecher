@@ -57,7 +57,7 @@ Column {
         label: rows.t.during
         choice: MeetingModels.during
         note: rows.t.duringNote
-        offNote: rows.t.offDuring
+        offNote: rows.t.pickDuring
     }
     PassRow {
         id: after

@@ -41,12 +41,15 @@ Page {
         .concat(Apps.entries.map(a => "vocabularyFor:app/" + a.id))
         .concat(Library.vocabulary.map(e => "vocab:" + e.id))
 
+    function clearFilters() {
+        filter = "all"
+        limit = ""
+        search.text = ""
+    }
     function add() {
-        if (editor.leave()) {
-            picker.close()
-            editor.startAdd()
-        }
-        bringIntoView(editing)
+        if (!editor.leave()) return _showEditor()
+        picker.close()
+        editor.startAdd()
     }
     function edit(entry) {
         if (editor.leave()) {
@@ -55,8 +58,10 @@ Page {
         }
         _showEditor()
     }
-    // In the row of the entry it edits, built if the list has not.
+    // In the row of the entry it edits, listed again if a filter hides it
+    // and built if the list has not.
     function _showEditor() {
+        if (editor.entry && !shown.some(e => e.id === editor.entry.id)) clearFilters()
         const index = editor.entry ? shown.findIndex(e => e.id === editor.entry.id) : -1
         if (index >= 0) rowAt(index)
         bringIntoView(editing)
@@ -69,10 +74,6 @@ Page {
         } else if (rowId.startsWith("vocab:")) {
             const entry = Library.vocabulary.find(e => "vocab:" + e.id === rowId)
             if (!entry) return
-            // Listed, whatever the filters, so it opens in its row's place.
-            filter = "all"
-            limit = ""
-            search.text = ""
             edit(entry)
         } else if (kindRows.includes(rowId)) {
             filter = Schema.vocabulary.filterFor(rowId) || "all"
@@ -105,9 +106,11 @@ Page {
     // there in its row's place. The page holds it, so what is typed outlasts
     // a row the list sets aside.
     property Item _editedRow: null
+    // Holds the editor while its entry's row is filtered out or far away.
+    Item { id: parked; visible: false }
     Column {
         id: editing
-        parent: page._editedRow ?? addSlot
+        parent: page._editedRow ?? (editor.open && editor.entry ? parked : addSlot)
         width: parent.width
         VocabularyEditor {
             id: editor
@@ -117,6 +120,7 @@ Page {
         }
         AppPicker {
             id: picker
+            onStarted: page.bringIntoView(picker)
             onPicked: id => editor.addApp(id)
         }
     }
@@ -128,7 +132,7 @@ Page {
         title: page.t.yourVocabulary
         caption: Library.spellings.length ? Library.keyTermsText : Schema.row("vocabularyEntries").help
         actions: [
-            Button { text: page.t.import_; iconName: "file-up"; size: "small"; onClicked: if (editor.leave()) { editor.open = false; importChooser.open() } },
+            Button { text: page.t.import_; iconName: "file-up"; size: "small"; onClicked: if (!editor.leave()) page._showEditor(); else { editor.open = false; importChooser.open() } },
             Button { objectName: "vocabularyAdd"; text: page.t.add; iconName: "plus"; size: "small"; onClicked: page.add() }
         ]
         SearchLanding { rowIds: page.kindRows; target: listSection }

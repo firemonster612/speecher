@@ -48,8 +48,10 @@ Column {
     readonly property var checks: System.checks.filter(c => Health.applies(c) && c.id !== "microphoneAccess"
                                                              && (c.id !== "virtualKeyboardHealth" || pressRelies))
     function isNeeded(c) {
-        return c.needed || (pastingNeeded && waitingChecks.includes(c.id)) || (c.id === "globalShortcuts" && c.reason === "notSet")
+        return c.needed || (pastingNeeded && waitingChecks.includes(c.id)) || (c.id === "globalShortcuts" && noShortcut)
     }
+    // One can be set and isn't.
+    readonly property bool noShortcut: Health.find(System.checks, "globalShortcuts").reason === "notSet"
     readonly property var neededChecks: checks.filter(c => isNeeded(c)).map(c => c.id)
     readonly property var optionalChecks: checks.filter(c => !isNeeded(c)).map(c => c.id)
 
@@ -105,7 +107,7 @@ Column {
     readonly property var missing: checks.filter(c => c.needed && !Health.passes(c)).map(c => Schema.row(c.id).label.toLowerCase())
         .concat(accessFails ? [Schema.row("microphoneAccess").label.toLowerCase()] : [],
                 !Audio.hasMicrophones ? [t.aMicrophone] : Microphones.deviceMissing ? [t.yourMicrophone] : [],
-                speechState === "attention" ? [t.aSpeechService] : [],
+                speechState === "attention" ? [t.aSpeechService] : [], noShortcut ? [t.aShortcut] : [],
                 pastingNeeded ? [t.aWayToDeliver] : [])
     // Without microphone access or a microphone nothing can start; with no
     // working speech service it can, to try again, but isn't ready.

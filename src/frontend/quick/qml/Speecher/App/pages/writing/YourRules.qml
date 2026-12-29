@@ -13,7 +13,6 @@ import "WritingWords.js" as T
 Section {
     id: section
 
-    required property Page page
     // The row being edited, whose place the form takes.
     property Item _editedRow: null
     function startAdd(profile) { ruleForm.startAdd(profile) }
@@ -46,37 +45,28 @@ Section {
         // The profile whose editor asked for the form, which a new
         // rule not on in every profile is switched on for; or empty.
         property string forProfile
-        readonly property string _held: JSON.stringify([ruleName.text, ruleText.text, everyProfile.checked])
-        property string _opened
-        changed: _held !== _opened
+        holds: JSON.stringify([ruleName.text, ruleText.text, everyProfile.checked])
         unsavedText: Words.saveOrCancelFirst
+        returnsFocus: !editing
         function startAdd(profile) {
-            if (!leave()) { section.page.bringIntoView(ruleForm); return }
+            if (!leave()) return
             editing = ""
             forProfile = profile
             ruleName.text = ""
             ruleText.text = ""
             everyProfile.checked = false
-            error = ""
-            _show()
-        }
-        function _show() {
-            _opened = _held
-            open = true
-            ruleName.forceActiveFocus()
-            section.page.bringIntoView(ruleForm)
+            show()
         }
         function startEdit(id) {
             const rule = Library.rules.find(r => r.id === id)
             if (!rule) return
-            if (!leave()) { section.page.bringIntoView(ruleForm); return }
+            if (!leave()) return
             editing = id
             forProfile = ""
             ruleName.text = rule.name
             ruleText.text = rule.instruction
             everyProfile.checked = rule.everyProfile
-            error = ""
-            _show()
+            show()
         }
         title: editing ? Library.rulesText.editRule : Library.rulesText.newRule
         saveText: editing ? Words.save : Library.rulesText.addRule

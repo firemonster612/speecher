@@ -7,8 +7,12 @@ import Speecher.Theme
 // rows around it. Fields go in the default slot, one per line, each a
 // FormField; put two in a Row with spacing Theme.space4 to set them side by
 // side. error says why the last save was refused, beside the buttons; the
-// caller sets it and clears it. Escape cancels, unless changed says there is
-// something to lose.
+// caller sets it.
+// Opening, it takes the keys and comes into view. Given holds, what its
+// fields hold as one string, it knows when there is something to lose: then
+// Escape, and leave(), which a page asks before anything takes the form's
+// place, keep it open and say unsavedText. show() opens it, or starts it
+// over for another entry.
 Reveal {
     id: root
 
@@ -18,20 +22,51 @@ Reveal {
     property bool canSave: true
     property string error
     default property alias fields: fieldColumn.data
-    // Whether what is typed would be lost, and what to say then.
-    property bool changed: false
+    property string holds
     property string unsavedText
+    property string _opened
+    readonly property bool changed: holds !== _opened
+    onChangedChanged: if (!changed && error === unsavedText) error = ""
+    // Closing, what had the keys as it opened gets them back; off where the
+    // form stood in for a row, which takes them itself.
+    property bool returnsFocus: true
+    property Item _opener: null
     // The keys closed it, so what gets the focus back shows its ring.
     property bool byKeys: false
     signal saved()
     signal cancelled()
 
-    // Whether the form can give way to another; with changes it stays and
-    // says why.
+    onOpenChanged: {
+        if (open) {
+            _opener = Window.activeFocusItem
+            _start()
+        } else if (returnsFocus && _opener) {
+            _opener.forceActiveFocus(byKeys ? Qt.TabFocusReason : Qt.MouseFocusReason)
+        }
+    }
+    function show() { open ? _start() : open = true }
+    function _start() {
+        _opened = holds
+        error = ""
+        _bringIntoView()
+        // Once it shows: the focus chain passes by what doesn't yet.
+        Qt.callLater(_focusFirst)
+    }
+    function _focusFirst() { if (open) fieldColumn.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason) }
     function leave() {
         if (!open || !changed) return true
         error = unsavedText
+        _bringIntoView()
+        let item = Window.activeFocusItem
+        while (item && item !== root) item = item.parent
+        if (!item) Qt.callLater(_focusFirst)
         return false
+    }
+    function _bringIntoView() {
+        let item = parent
+        while (item && !(item as Page) && !(item as SidePanel)) item = item.parent
+        if (item as Page) (item as Page).bringIntoView(root)
+        else if (item) (item as SidePanel).reveal(root)
     }
     Keys.onEscapePressed: { byKeys = true; if (leave()) cancelled() }
 
@@ -74,6 +109,7 @@ Reveal {
                 Row {
                     id: buttons
                     anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
                     spacing: Theme.space2
                     Button { text: root.cancelText; variant: "ghost"; onClicked: { root.byKeys = visualFocus; root.cancelled() } }
                     Button { text: root.saveText; variant: "primary"; enabled: root.canSave; onClicked: { root.byKeys = visualFocus; root.saved() } }

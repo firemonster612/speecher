@@ -26,6 +26,7 @@ QtObject {
         cleans: name => name + " gets the transcript to clean up.",
         off: "Off",
         offDuring: "Nothing is written while people talk",
+        pickDuring: "Nothing is written while people talk. Pick a model below with Use for…",
         offAfter: "You keep what was written during the call",
         turnOn: "Turn on",
         turnOff: "Turn off",

@@ -170,7 +170,8 @@ Item {
 
             Item {
                 id: heading
-                visible: page.inDialog ? page.subtitle.length > 0 || actions.children.length > 0 : page.title.length > 0
+                visible: page.inDialog ? page.subtitle.length > 0 || actions.children.length > 0
+                                       : page.title.length > 0 || page.backText.length > 0
                 width: parent.width
                 height: Math.max(headText.implicitHeight, actions.childrenRect.height)
                 Column {
@@ -187,7 +188,7 @@ Item {
                         }
                         Item { width: 1; height: Theme.space2 }
                     }
-                    Txt { visible: !page.inDialog; text: page.title; variant: "display" }
+                    Txt { visible: !page.inDialog && text.length > 0; text: page.title; variant: "display" }
                     LinkedText {
                         visible: page.subtitle.length > 0
                         plainText: page.subtitle
@@ -440,6 +441,7 @@ Item {
             y: Math.max(0, placeY - Theme.space2)
             // The page still scrolls under the pointer, and its scroll bar
             // stays free beside the strip.
+            topLeftRadius: Theme.split ? 0 : Theme.radiusPanel - 1
             width: page.width - (page.showsList ? listBar : plainBar).width
             takesWheel: false
             height: jumpBar.implicitHeight + Theme.space2 * 2

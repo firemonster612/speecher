@@ -27,7 +27,18 @@ Section {
     property bool typesOpen: false
     // The editor, picker, Test and New type form open one at a time.
     onOpenIdChanged: if (openId) { picker.close(); tester.close(); newType.open = false }
-    function toggle(id) { openId = openId === id ? "" : id }
+    function toggle(id) { if (_clear()) openId = openId === id ? "" : id }
+    // Whether nothing typed here would be lost by opening something else; a
+    // form with changes stays and says so.
+    function _clear() {
+        for (const list of [appRows, titledRows, typeRows]) {
+            for (let i = 0; i < list.count; ++i) {
+                const row = list.itemAtIndex(i) as AppRow
+                if (row && row.open && !row.leave()) return false
+            }
+        }
+        return newType.leave()
+    }
 
     readonly property string query: find.text.trim().toLowerCase()
     function _found(name) { return !query || name.toLowerCase().includes(query) }
@@ -42,14 +53,14 @@ Section {
     readonly property bool typesShown: typesOpen || (query.length > 0 && types.length > 0)
 
     function startType() {
+        if (!_clear()) return
         openId = ""
         picker.close()
         tester.close()
         typeName.text = ""
-        newType.error = ""
-        newType.open = true
-        typeName.forceActiveFocus()
+        newType.show()
     }
+    function _addApp() { if (_clear()) picker.start() }
     // The apps Speecher puts in type `id` that have nothing of their own:
     // installed ones, and those dictated into lately. Other apps lists only
     // the latter, not every app Speecher doesn't recognize.
@@ -92,16 +103,16 @@ Section {
             iconName: "scan-search"
             size: "small"
             variant: "ghost"
-            onClicked: tester.start()
+            onClicked: if (section._clear()) tester.start()
         },
         Button { objectName: "newAppType"; text: section.t.newType; iconName: "plus"; size: "small"; variant: "ghost"; onClicked: section.startType() },
-        Button { objectName: "addApp"; text: section.t.addApp; iconName: "plus"; size: "small"; onClicked: picker.start() }
+        Button { objectName: "addApp"; text: section.t.addApp; iconName: "plus"; size: "small"; onClicked: section._addApp() }
     ]
     // The History row is in each editor; a search for it lands on the
     // list.
     SearchLanding { rowIds: ["apps", "appHistory"]; target: section }
     SearchLanding { rowIds: ["newAppType"]; target: section; onLanded: section.startType() }
-    SearchLanding { rowIds: ["addApp"]; target: section; onLanded: picker.start() }
+    SearchLanding { rowIds: ["addApp"]; target: section; onLanded: section._addApp() }
 
     Item {
         // The picker has a search of its own.
@@ -127,7 +138,7 @@ Section {
         saveText: Words.save
         cancelText: Words.cancel
         canSave: typeName.text.trim().length > 0
-        changed: canSave
+        holds: typeName.text
         unsavedText: Words.saveOrCancelFirst
         onCancelled: open = false
         onSaved: {
@@ -152,6 +163,7 @@ Section {
     AppPicker {
         id: picker
         onOpenChanged: if (open) { section.openId = ""; tester.close(); newType.open = false }
+        onStarted: section.page.bringIntoView(picker)
         // Lands on the App as a search does, which opens it in view.
         onPicked: id => Navigation.goToRow("writing", "appentry:" + id)
     }
@@ -238,7 +250,7 @@ Section {
         Accessible.description: foldDetail.text
         onClicked: section.typesOpen = !section.typesOpen
         SearchLanding { rowIds: ["appTypes"]; target: typesFold }
-        SearchLanding { rowIds: ["otherAppsProfile"]; target: typesFold; onLanded: section.openId = "apptype:general" }
+        SearchLanding { rowIds: ["otherAppsProfile"]; target: typesFold; onLanded: if (section.openId !== "apptype:general") section.toggle("apptype:general") }
         Icon {
             id: foldChevron
             anchors.verticalCenter: parent.verticalCenter

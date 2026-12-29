@@ -77,6 +77,7 @@ FocusScope {
         shown = true
         input.text = ""
         list.currentIndex = 0
+        pointer._at = null
         input.forceActiveFocus()
     }
     function close() {
@@ -172,7 +173,9 @@ FocusScope {
             // the choice. Beside the list, not in it, where a place would move
             // with the content.
             HoverHandler {
+                id: pointer
                 property var _at: null
+                onHoveredChanged: if (!hovered) _at = null
                 onPointChanged: {
                     const at = point.position
                     const moved = _at !== null && (at.x !== _at.x || at.y !== _at.y)

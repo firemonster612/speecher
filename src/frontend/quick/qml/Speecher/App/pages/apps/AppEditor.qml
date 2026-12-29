@@ -97,9 +97,10 @@ Item {
     function startEditing() {
         nameField.text = entry.name || ""
         draftMatches = (entry.matches || []).map(m => ({ kind: m.kind, value: m.value }))
-        matchForm.error = ""
         editing = true
     }
+    // Whether it can close without losing what is typed (InlineForm).
+    function leave() { return matchForm.leave() }
     function setDraft(index, change) {
         draftMatches = draftMatches.map((m, i) => i === index ? Object.assign({}, m, change) : m)
     }
@@ -178,8 +179,7 @@ Item {
             saveText: Words.save
             cancelText: Words.cancel
             canSave: editor.draftMatches.some(m => m.value.trim().length > 0)
-            changed: nameField.text !== (editor.entry.name || "")
-                     || JSON.stringify(editor.draftMatches) !== JSON.stringify((editor.entry.matches || []).map(m => ({ kind: m.kind, value: m.value })))
+            holds: JSON.stringify([nameField.text, editor.draftMatches])
             unsavedText: Words.saveOrCancelFirst
             onCancelled: editor.editing = false
             onSaved: {

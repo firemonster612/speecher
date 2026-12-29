@@ -76,7 +76,7 @@ Page {
     readonly property bool micOnly: Recording.plan.sources !== "both"
     findField: readingId ? (readerSlot.item as EntryReader)?.findField ?? null : inSettings ? null : transcript.open ? liveLines.findField : search
     objectName: "meetingsPage"
-    subtitle: micOnly ? page.t.subtitleMicOnly : Schema.page("meetings").subtitle
+    subtitle: !title ? "" : micOnly ? page.t.subtitleMicOnly : Schema.page("meetings").subtitle
 
     // The service's status under Run with says whether it is signed in.
     onOpened: { _land(Navigation.pendingRow); ModelText.checkUnknownSignIns() }
