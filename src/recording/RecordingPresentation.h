@@ -46,8 +46,8 @@ QString statusWatchText(const QString &dictationState, const RecordingStatus &re
 
 QString notRecordingText();
 QString alreadyRecordingText(const QString &path);
-// Why nothing can record: what was chosen for meetings doesn't send text as it
-// hears.
+// Why nothing can record: no model was chosen for meetings, or the one that was
+// doesn't send text as it hears.
 QString recordingNoServiceText();
 // Why a start stopped while it was connecting ended without a recording.
 QString recordingCancelledText();

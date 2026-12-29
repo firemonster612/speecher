@@ -17,6 +17,7 @@ EmptyState 1.0 EmptyState.qml
 OrderedList 1.0 OrderedList.qml
 Flag 1.0 Flag.qml
 FocusRing 1.0 FocusRing.qml
+FocusReturn 1.0 FocusReturn.qml
 FocusTrap 1.0 FocusTrap.qml
 FormField 1.0 FormField.qml
 HoverTip 1.0 HoverTip.qml

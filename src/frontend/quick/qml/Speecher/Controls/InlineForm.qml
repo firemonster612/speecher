@@ -28,23 +28,21 @@ Reveal {
     readonly property bool changed: holds !== _opened
     onChangedChanged: if (!changed && error === unsavedText) error = ""
     // Closing, what had the keys as it opened gets them back; off where the
-    // form stood in for a row, which takes them itself.
+    // form stood in for a row, which takes them itself if keysHeld().
     property bool returnsFocus: true
-    property Item _opener: null
+    function keysHeld() { return keys.held() }
     // The keys closed it, so what gets the focus back shows its ring.
     property bool byKeys: false
     signal saved()
     signal cancelled()
 
-    onOpenChanged: {
-        if (open) {
-            _opener = Window.activeFocusItem
-            _start()
-        } else if (returnsFocus && _opener) {
-            _opener.forceActiveFocus(byKeys ? Qt.TabFocusReason : Qt.MouseFocusReason)
-        }
+    FocusReturn { id: keys; scope: root }
+    onOpenChanged: if (open) _start(); else if (returnsFocus) keys.giveBack(byKeys)
+    function show() {
+        keys.remember()
+        byKeys = false
+        open ? _start() : open = true
     }
-    function show() { open ? _start() : open = true }
     function _start() {
         _opened = holds
         error = ""
@@ -57,9 +55,7 @@ Reveal {
         if (!open || !changed) return true
         error = unsavedText
         _bringIntoView()
-        let item = Window.activeFocusItem
-        while (item && item !== root) item = item.parent
-        if (!item) Qt.callLater(_focusFirst)
+        if (!keys.held()) Qt.callLater(_focusFirst)
         return false
     }
     function _bringIntoView() {

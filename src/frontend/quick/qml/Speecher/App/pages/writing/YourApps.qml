@@ -43,12 +43,14 @@ Section {
     readonly property string query: find.text.trim().toLowerCase()
     function _found(name) { return !query || name.toLowerCase().includes(query) }
     function _row(isType, value) { return { id: (isType ? "apptype:" : "appentry:") + value.id, isType: isType, value: value } }
-    readonly property var apps: Apps.entries.filter(e => !e.titleOnly && _found(e.name)).map(e => _row(false, e))
-    readonly property var titled: Apps.entries.filter(e => e.titleOnly && _found(e.name)).map(e => _row(false, e))
+    // The App that is open stays, with what is typed in its editor.
+    readonly property var _listed: Apps.entries.filter(e => _found(e.name) || openId === "appentry:" + e.id)
+    readonly property var apps: _listed.filter(e => !e.titleOnly).map(e => _row(false, e))
+    readonly property var titled: _listed.filter(e => e.titleOnly).map(e => _row(false, e))
     // A type is found by its name or by an app detected in it.
     readonly property var types: Apps.types.filter(o => _found(Library.appType(o.id).label) || detectedIn(o.id).some(a => _found(a.name)))
         .map(o => _row(true, o))
-    readonly property bool nothingFound: query.length > 0 && !apps.length && !titled.length && !types.length
+    readonly property bool nothingFound: query.length > 0 && !types.length && !Apps.entries.some(e => _found(e.name))
     // While finding, the types that match show without opening the fold.
     readonly property bool typesShown: typesOpen || (query.length > 0 && types.length > 0)
 

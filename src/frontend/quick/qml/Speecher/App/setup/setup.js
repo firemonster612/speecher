@@ -33,8 +33,8 @@ var text = {
     // again next time, which the line beside it says.
     finish: "Finish setup",
     finishForNow: "Finish for now",
-    stillMissing: titles => (titles.length > 1 ? titles.slice(0, -1).join(", ") + " and " + titles[titles.length - 1] + " still need"
-                                               : titles[0] + " still needs") + " attention, so setup opens again next time.",
+    stillMissing: titles => "Setup opens again next time, until "
+        + (titles.length > 1 ? titles.slice(0, -1).join(", ") + " and " + titles[titles.length - 1] + " are" : titles[0] + " is") + " ready.",
     almostReady: "Almost ready",
     notReady: "Not ready to dictate yet",
     notChosen: "Not chosen",

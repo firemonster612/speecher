@@ -108,7 +108,7 @@ Section {
             onEditedChanged: {
                 if (edited) { section._editedRow = slot; return }
                 if (section._editedRow === slot) section._editedRow = null
-                if (!ruleForm.open) row.takeFocus(ruleForm.byKeys)
+                if (!ruleForm.open && ruleForm.keysHeld()) row.takeFocus(ruleForm.byKeys)
             }
             Component.onDestruction: if (section._editedRow === slot) section._editedRow = null
             width: ListView.view.width

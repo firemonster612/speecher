@@ -5,7 +5,7 @@ import Speecher.Controls
 import Speecher.Backend
 import "HistoryWords.js" as T
 
-// Refine again for one History entry: start(profile) refines its Raw
+// Clean up again for one History entry: start(profile) refines its Raw
 // Transcript again, and this shows the new text with Keep this and Copy, or
 // why it couldn't. The menu that starts it lists profiles, the entry's own
 // first. A dictation's EntryDetail and a file's EntryReader both use it.

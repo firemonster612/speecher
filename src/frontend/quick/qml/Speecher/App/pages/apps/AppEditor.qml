@@ -92,12 +92,11 @@ Item {
 
     // Editing what the App is recognized by, and its name: a copy of its
     // matches, saved together.
-    property bool editing: false
     property var draftMatches: []
     function startEditing() {
         nameField.text = entry.name || ""
         draftMatches = (entry.matches || []).map(m => ({ kind: m.kind, value: m.value }))
-        editing = true
+        matchForm.show()
     }
     // Whether it can close without losing what is typed (InlineForm).
     function leave() { return matchForm.leave() }
@@ -158,7 +157,7 @@ Item {
             }
         }
         SettingRow {
-            shown: !editor.isType && !editor.editing
+            shown: !editor.isType && !matchForm.open
             title: editor.t.recognizedAs
             help: [(editor.entry.matches || []).map(m => editor.matchText(m)).join(", "),
                    editor.entry.titleOnly ? editor.t.titleOnlyFollows : "",
@@ -173,7 +172,6 @@ Item {
         InlineForm {
             id: matchForm
             objectName: "appMatchingForm"
-            open: editor.editing
             width: parent.width
             title: editor.t.editMatching
             saveText: Words.save
@@ -181,11 +179,11 @@ Item {
             canSave: editor.draftMatches.some(m => m.value.trim().length > 0)
             holds: JSON.stringify([nameField.text, editor.draftMatches])
             unsavedText: Words.saveOrCancelFirst
-            onCancelled: editor.editing = false
+            onCancelled: open = false
             onSaved: {
                 const refused = Apps.update(editor.entry.id, { name: nameField.text, matches: editor.draftMatches })
                 error = Schema.apps.refusals[refused] || ""
-                if (!refused) editor.editing = false
+                if (!refused) open = false
             }
             FormField {
                 label: editor.t.appName

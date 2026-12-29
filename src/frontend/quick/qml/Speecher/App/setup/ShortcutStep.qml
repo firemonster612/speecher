@@ -37,11 +37,14 @@ StepPage {
                 width: Math.min(parent.width - Theme.space6 * 2, 480)
                 height: 72
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: Theme.space4
+                y: caption.shown ? Theme.space4 : (parent.height - height) / 2
                 Accessible.name: hero.spec.label
             }
             Txt {
+                id: caption
                 objectName: "shortcutCaption"
+                // Keeps its place while the keys are being changed.
+                readonly property bool shown: hero.refused.length > 0 || recorder.keys.length > 0
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.top: recorder.bottom
                 anchors.topMargin: Theme.space3

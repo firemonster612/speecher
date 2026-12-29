@@ -164,7 +164,7 @@ QString alreadyRecordingText(const QString &path)
 
 QString recordingNoServiceText()
 {
-    return QStringLiteral("The model chosen for meetings can't write while people talk. Choose another on Models.");
+    return QStringLiteral("No model is set up to write while people talk. Choose one on Models.");
 }
 
 QString recordingCancelledText()

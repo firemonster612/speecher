@@ -12,7 +12,7 @@ import "HistoryWords.js" as T
 Item {
     id: root
     required property var entry
-    // The entry's Raw Transcript, which Refine again needs.
+    // The entry's Raw Transcript, which Clean up again needs.
     property string raw
     property bool spoken: false
     property bool playing: false

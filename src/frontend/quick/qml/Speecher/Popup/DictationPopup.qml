@@ -145,6 +145,7 @@ Item {
         liveLayer.renewing = renewing
         liveLayer.controls = controlsShown || !figureUp
         liveLayer.words = wordsShown
+        liveLayer.followUp = followingUp
     }
     Component.onCompleted: _layLive()
     onControlsWidthChanged: _layLive()
@@ -152,6 +153,7 @@ Item {
     onRenewingChanged: _layLive()
     onControlsShownChanged: _layLive()
     onWordsShownChanged: _layLive()
+    onFollowingUpChanged: _layLive()
     onPhaseChanged: {
         _layLive()
         if (phase === "transcribing" || phase === "refining") workPhase = phase
@@ -398,6 +400,7 @@ Item {
             property bool renewing: false
             property bool controls: false
             property bool words: false
+            property bool followUp: false
             readonly property bool timed: phase === "listening" || phase === "paused"
             // The voice, as the reflected range, or in the Level bars style as
             // level bars beside the record dot.
@@ -412,12 +415,12 @@ Item {
 
             LiveWords {
                 id: words
-                // Under a figure, as wide as the box is to be, so they
-                // don't wrap while it gets there, from their first word.
+                // As wide as the box is to be, so they don't wrap while
+                // it gets there or leaves.
                 readonly property real middle: (parent.width - width) / 2
                 x: !liveLayer.hung ? popup.contentX : popup.live ? Math.max(14, middle) : middle
                 y: !liveLayer.hung ? popup.wordsTop : popup.statusPill ? popup.barHeight : 9
-                width: liveLayer.hung ? popup.wordsWidth - 28 : parent.width - popup.contentX - 18
+                width: liveLayer.hung ? popup.wordsWidth - 28 : (liveLayer.followUp ? popup.widest : popup.liveWidth) - popup.contentX - 18
                 text: popup.liveText
                 maxWords: Settings.values.previewWords || 12
                 shimmer: popup.phase === "refining" && popup.source.refined.length === 0

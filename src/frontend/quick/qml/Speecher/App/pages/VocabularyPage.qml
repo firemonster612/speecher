@@ -108,6 +108,15 @@ Page {
     property Item _editedRow: null
     // Holds the editor while its entry's row is filtered out or far away.
     Item { id: parked; visible: false }
+    // An entry gone while it is edited leaves what was typed as a new one.
+    Connections {
+        target: Library
+        function onVocabularyChanged() {
+            if (!editor.open || !editor.entry || Library.vocabulary.some(e => e.id === editor.entry.id)) return
+            if (editor.changed) editor.entry = null
+            else editor.open = false
+        }
+    }
     Column {
         id: editing
         parent: page._editedRow ?? (editor.open && editor.entry ? parked : addSlot)
@@ -207,7 +216,7 @@ Page {
         onEditedChanged: {
             if (edited) { page._editedRow = editSlot; return }
             _leave()
-            if (!editor.open) row.takeFocus(editor.byKeys)
+            if (!editor.open && editor.keysHeld()) row.takeFocus(editor.byKeys)
         }
         function _leave() { if (page._editedRow === editSlot) page._editedRow = null }
         Component.onDestruction: _leave()
