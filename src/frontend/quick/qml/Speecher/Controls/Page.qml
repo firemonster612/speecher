@@ -83,13 +83,19 @@ Item {
     // the jump bar, and keeps it there while the page still places its
     // content, as one just opened does, until the person scrolls. The jump
     // bar then lights where it lands, not a link pressed before.
-    function reveal(item) {
+    function reveal(item) { _scrollTo(item, false) }
+    // Scrolls the least that shows item whole, or its top when it is taller
+    // than the view, as a form that opens low on the page.
+    function bringIntoView(item) { _scrollTo(item, true) }
+    function _scrollTo(item, least) {
         _jumped = -1
         _placeEndOf(item)
+        _least = least
         _revealed = item
         flickable.contentY = _revealTo()
         placing.restart()
     }
+    property bool _least: false
     // A list lays out its header above its first row and its footer under
     // its last only while it has built that row; far from it, the list
     // leaves them where its estimate of the rows between put them, which
@@ -102,15 +108,21 @@ Item {
         else if (_within(item, listView.footerItem) && !listView.itemAtIndex(listView.count - 1)) listView.positionViewAtEnd()
     }
     property Item _revealed: null
-    Timer { id: placing; interval: 300; onTriggered: page._revealed = null }
+    Timer { id: placing; interval: Theme.ms(300); onTriggered: page._revealed = null }
     Connections {
         target: page._revealed ? page.Window.window : null
         function onAfterAnimating() { page.flickable.contentY = page._revealTo() }
     }
     function _revealTo() {
         const flick = flickable
-        const p = _revealed.mapToItem(flick.contentItem, 0, 0)
-        return Math.max(flick.originY, Math.min(p.y - _revealGap, flick.originY + flick.contentHeight - flick.height))
+        const y = _least ? _leastTo(_revealed) : _revealed.mapToItem(flick.contentItem, 0, 0).y - _revealGap
+        return Math.max(flick.originY, Math.min(y, flick.originY + flick.contentHeight - flick.height))
+    }
+    // Clear of the jump bar, which lies over the top of the page.
+    function _leastTo(item) {
+        const above = jumps.length ? jumpStrip.height : 0
+        const top = item.mapToItem(flickable.contentItem, 0, 0).y
+        return Math.min(top - above, Math.max(flickable.contentY, top + item.height - flickable.height))
     }
     // The person scrolling on, as the page's WheelScroll says, unlights the
     // link pressed. The page moving as it lays out again, its content above
@@ -149,10 +161,13 @@ Item {
             id: column
             width: Math.min(Theme.contentMaxWidth, page.width - Theme.pageInset * 2)
             x: (parent.width - width) / 2
-            y: page.inDialog ? Theme.space1 : 28
+            // The dialog's header is right above; without a subtitle to follow
+            // its title, the first card keeps clear of it.
+            y: !page.inDialog ? 28 : heading.visible ? 0 : Theme.space3
             spacing: Theme.sectionGap
 
             Item {
+                id: heading
                 visible: page.inDialog ? page.subtitle.length > 0 || actions.children.length > 0 : page.title.length > 0
                 width: parent.width
                 height: Math.max(headText.implicitHeight, actions.childrenRect.height)
@@ -291,20 +306,11 @@ Item {
         if (moved && !_revealed) {
             // ListView only estimates a current row's position outside the cache.
             if (row) rowAt(row.index)
-            _bringIntoView(focused)
+            _placeEndOf(focused)
+            listView.contentY = _leastTo(focused)
         }
     }
     function _inList(item) { return _within(item, listView.contentItem) }
-    // Scrolls the list the least that shows item whole, or its top when
-    // it is taller than the view.
-    function _bringIntoView(item) {
-        _placeEndOf(item)
-        const top = item.mapToItem(listView.contentItem, 0, 0).y
-        let to = listView.contentY
-        if (top + item.height > to + listView.height) to = top + item.height - listView.height
-        if (top < to) to = top
-        listView.contentY = to
-    }
     // The row holding focus, or null, and the index of the entry it shows
     // while the list holds it for that entry, or -1.
     function _focusedRow() { return _rowOf(page.Window.activeFocusItem) }

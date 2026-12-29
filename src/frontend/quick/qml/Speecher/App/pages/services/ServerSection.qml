@@ -36,7 +36,7 @@ Section {
     }
     SchemaRow { rowId: section.speech ? "speechEndpointPath" : "refinementEndpointFormat" }
     SchemaRow { rowId: section.role + "EndpointApiKey" }
-    // The last verdict shows beside the button, where a new one rolls in.
+    // The last verdict shows beside the button.
     // The row is stacked, so a long verdict, such as an error, wraps there
     // with the row's width to itself, under the title and help.
     SchemaRow {

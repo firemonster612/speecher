@@ -60,7 +60,6 @@ var text = {
 // Your setup, the card of quick copies under the session.
 var setup = {
     title: "Your setup",
-    caption: "Quick copies of the choices you change most. Each one's own page has the rest.",
     speechModel: "Speech model",
     speechModelHelp: "Every model and sign-in is on Models.",
     // "Downloading, 42%"
@@ -273,7 +272,6 @@ function milestones(s) {
         status: m.state === "passed" ? "Passed" : m.state === "next" ? _num(m.words - s.allTimeWords) + " to go" : ""
     }))
 }
-function milestoneCaption(s) { return _count(s.allTimeWords, "word", "words") + " dictated in all." }
 
 // What dictation needs and doesn't have, ["microphone access", "a
 // microphone"], in one plain sentence; the rows name each problem and its

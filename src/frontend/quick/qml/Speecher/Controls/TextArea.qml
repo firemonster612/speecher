@@ -3,7 +3,8 @@ import QtQuick.Templates as T
 import Speecher.Theme
 
 // A multi-line text field that grows with its text. mono sets it in the
-// monospace face for prompts and snippets.
+// monospace face for prompts and snippets. Tab goes on to the next control, as
+// everywhere, rather than into the text.
 T.TextArea {
     id: control
 
@@ -25,6 +26,8 @@ T.TextArea {
     font.pixelSize: mono ? Theme.fontSmall : Theme.fontBody
     hoverEnabled: true
     opacity: enabled ? 1 : Theme.disabledOpacity
+    Keys.onTabPressed: nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason)
+    Keys.onBacktabPressed: nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason)
 
     // Templates draws no placeholder of its own.
     Txt {

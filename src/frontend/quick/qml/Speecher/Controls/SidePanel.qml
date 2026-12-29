@@ -61,7 +61,7 @@ FocusScope {
         scroll.contentY = Math.max(0, Math.min(_revealed.mapToItem(scroll.contentItem, 0, 0).y - Theme.space6,
                                                scroll.contentHeight - scroll.height))
     }
-    Timer { id: placing; interval: 300; onTriggered: panel._revealed = null }
+    Timer { id: placing; interval: Theme.ms(300); onTriggered: panel._revealed = null }
     Connections {
         target: panel._revealed ? panel.Window.window : null
         function onAfterAnimating() { panel._place() }

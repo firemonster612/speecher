@@ -101,7 +101,7 @@ QtObject {
                  models: [{ name: "GPT Live Transcribe", note: "Streams each phrase as you pause. Uses your ChatGPT plan." }] },
         "chatgpt-astra": { icon: "openai", help: astraPlanBilling, textShows: "Text after you stop",
                            signIn: chatGptSignIn,
-                           models: [{ name: astraName, note: "Text appears after you stop. " + astraSpeechPairing + " " + Schema.row("openAiAuthMode").shared }] },
+                           models: [{ name: astraName, note: "Text appears after you stop. It can clean up in the same request." }] },
         claude: { icon: "claude", help: "%1, automatic punctuation and numerals.",
                   signIn: "Sign in to Claude Code in its desktop app or with /login in the claude CLI, then check again.", textShows: "Words as you speak",
                   models: [{ name: "Deepgram Nova 3", note: "Writes your words as you speak." }] },

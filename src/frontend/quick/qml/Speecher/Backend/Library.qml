@@ -130,7 +130,7 @@ LibraryLists {
     })
     // The editor's rule lists, in order: the built-in groups, then yours.
     readonly property var ruleGroups: [
-        { id: "cleanup", label: "Cleanup" },
+        { id: "cleanup", label: "Wording" },
         { id: "formatting", label: "Formatting" },
         { id: "more", label: "More" },
         { id: "yours", label: "Yours" }
@@ -187,11 +187,11 @@ LibraryLists {
         // A model nobody chose: the one the service picks.
         serviceDefault: "its default",
         custom: "Custom",
-        speech: "Speech",
+        speech: "Speech service",
         ownSpeechHelp: "Tried first, then the speech order on Models.",
         defaultSpeechHelp: "The speech order on Models, first to last.",
         speechModel: "Speech model",
-        refinement: "Cleanup",
+        refinement: "Cleanup service",
         refinementSkipped: "This profile's cleanup is None.",
         defaultRefinementHelp: "The cleanup order on Models, first to last.",
         refinementModel: "Cleanup model"

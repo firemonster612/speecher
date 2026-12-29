@@ -47,7 +47,9 @@ Column {
     readonly property bool pressRelies: steps.some(s => s.on && s.needs.includes("virtualKeyboard"))
     readonly property var checks: System.checks.filter(c => Health.applies(c) && c.id !== "microphoneAccess"
                                                              && (c.id !== "virtualKeyboardHealth" || pressRelies))
-    function isNeeded(c) { return c.needed || (pastingNeeded && waitingChecks.includes(c.id)) }
+    function isNeeded(c) {
+        return c.needed || (pastingNeeded && waitingChecks.includes(c.id)) || (c.id === "globalShortcuts" && c.reason === "notSet")
+    }
     readonly property var neededChecks: checks.filter(c => isNeeded(c)).map(c => c.id)
     readonly property var optionalChecks: checks.filter(c => !isNeeded(c)).map(c => c.id)
 

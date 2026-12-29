@@ -60,6 +60,7 @@ QtObject {
     readonly property string resume: "Resume"
     // A shortcut field: unset, listening for keys, and its clear button.
     readonly property string notSet: "Not set"
+    readonly property string modelId: "Model ID"
     readonly property string setShortcut: "Set shortcut"
     // Where the desktop gives Speecher no shortcut, and why.
     readonly property string noShortcutHere: "Your desktop has no global shortcut service for apps, so start a dictation with the speecher command."

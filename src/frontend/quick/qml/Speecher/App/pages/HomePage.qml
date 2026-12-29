@@ -195,7 +195,6 @@ Page {
                     width: (parent.width - parent.spacing) / 2
                     minimumHeaderHeight: records.naturalHeaderHeight
                     title: page.t.milestones
-                    caption: page.summary ? T.milestoneCaption(page.summary) : ""
                     RowList {
                         id: milestoneList
                         values: page.summary ? T.milestones(page.summary) : []

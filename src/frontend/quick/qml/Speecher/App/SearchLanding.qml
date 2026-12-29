@@ -18,6 +18,8 @@ QtObject {
 
     // Scrolls the side panel the target is in, else its page.
     function _land() {
+        // Another landing took it while this one waited.
+        if (!rowIds.includes(Navigation.pendingRow)) return
         let p = target.parent
         while (p && !(p as SidePanel) && !(p as Page)) p = p.parent
         if (p as SidePanel) (p as SidePanel).reveal(target)

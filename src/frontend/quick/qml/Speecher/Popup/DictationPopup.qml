@@ -146,6 +146,7 @@ Item {
         liveLayer.controls = controlsShown || !figureUp
         liveLayer.words = wordsShown
     }
+    Component.onCompleted: _layLive()
     onControlsWidthChanged: _layLive()
     onFigureUpChanged: _layLive()
     onRenewingChanged: _layLive()

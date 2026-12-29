@@ -761,8 +761,8 @@ Layout:
   line (`DictationStatus`), which opens what fixes it (`fixPage`, `fixRow`,
   a service's panel on Models when a service is the problem), and Settings,
   marked while a setting there stops dictation.
-- Main builds each sidebar page once and keeps it. The page that goes fades
-  out behind a `PointerShield` and is then put away, out of the window, so
+- Main builds each sidebar page once and keeps it. The page that goes is
+  put away, out of the window, so
   nothing reaches it and it draws nothing; it comes back as the person left
   it, scrolled where they left it, its folds and fields as they were. A
   page is built when the person first opens it: built ahead between frames,
@@ -866,7 +866,8 @@ page. What does move:
 - Add motion only where the change is harder to follow without it, never
   because it would look nicer. Start with none.
 - Nothing in the interface overshoots, bounces, scales, rolls or spins, and
-  nothing passes 200 ms. The popup's voice animations are the exception.
+  nothing passes 200 ms, but for the wash that marks where a search landed.
+  The popup's voice animations are the exception.
 - What moves changes one thing, eases out, and never holds up input: drive it
   from a Behavior on a bound value, so a new change takes over.
 - Reduced motion keeps the fades and drops the travel: multiply every offset
@@ -900,7 +901,7 @@ hands the control plain values and options, and its wording too, since
 controls have no words of their own (`Words` has the shared ones). Choice
 controls show `currentId` and ask for a change through their signal; the
 caller sets `currentId`, from the store or from its own state. A disabled
-control fades to `Theme.disabledOpacity`.
+control dims to `Theme.disabledOpacity`.
 
 
 Layout and rows:
@@ -921,7 +922,7 @@ Layout and rows:
 - `SidePanel { title; status; statusTone; iconName; closeText; headerActions; open(); close(); reveal(item); closed() }`: a panel over the right of a page, in `Page.overlay`, with its own scrolling content. `open()` moves focus into it; closing gives focus back. `reveal(item)` scrolls to an item in it.
 - `JumpBar { labels; currentIndex; picked(index) }`: links to a long page's sections, the one in view lit; the page scrolls and follows the scroll. Tab reaches it once; Left and Right move within.
 - `FocusTrap`: keeps Tab inside something modal that is an item in the window (the Settings dialog, a SidePanel).
-- `PointerShield { color; around; takesHover; takesWheel; closeRequested() }`: a rectangle that takes every press, hover and wheel turn over it, leaving a press to the control on it that grabbed it: the scrim under the Settings dialog, the search palette, a fix sheet and a SidePanel, the pinned jump bar's strip, and a page leaving Main as it fades, which stays enabled so its controls don't dim. A left tap on it beside `around`, the card it lies around, says `closeRequested()`. The pinned jump bar's strip sets `takesWheel: false` and stops short of the scroll bar, so the page still scrolls under the pointer. A fix sheet, a `T.Popup` whose own modal handling already keeps hover and the wheel from the page, sets both `takesHover` and `takesWheel` to false.
+- `PointerShield { color; around; takesHover; takesWheel; closeRequested() }`: a rectangle that takes every press, hover and wheel turn over it, leaving a press to the control on it that grabbed it: the scrim under the Settings dialog, the search palette, a fix sheet and a SidePanel, and the pinned jump bar's strip. A left tap on it beside `around`, the card it lies around, says `closeRequested()`. The pinned jump bar's strip sets `takesWheel: false` and stops short of the scroll bar, so the page still scrolls under the pointer. A fix sheet, a `T.Popup` whose own modal handling already keeps hover and the wheel from the page, sets both `takesHover` and `takesWheel` to false.
 - `InlineForm { open; title; saveText; canSave; error }`: an add or edit form in place, instead of a dialog; `error` says why a save was refused.
 - `InlineConfirm { open; text; detail; confirmText; variant; leading }`: the question before an action that can't be undone: always a question and what it costs; leading (a check box) goes under them.
 - `EmptyState { iconName; title; text; compact }`: what an empty list says. compact on a card, centred elsewhere.

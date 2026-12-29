@@ -38,6 +38,7 @@ InlineForm {
         use.checked = e.enabled
         draftProfiles = e.profiles.slice(); draftApps = e.apps.slice()
         error = ""; open = true
+        say.forceActiveFocus()
     }
     function addApp(id) { if (!draftApps.includes(id)) draftApps = draftApps.concat([id]) }
     function _toggle(list, id) { return list.includes(id) ? list.filter(i => i !== id) : list.concat([id]) }

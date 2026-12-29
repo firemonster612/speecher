@@ -356,8 +356,7 @@ QtObject {
     // Most changes have none (docs/ui-guide.md): hover, press, focus, tabs,
     // pages, menus and text change at once. What does move uses these, which
     // include the time scale: fast for a fade or what leaves, base for
-    // something that opens or arrives, slow for the popup's box and a scroll
-    // to a place.
+    // something that opens or arrives, slow for the popup's box.
     readonly property int fast: 100 * timeScale
     readonly property int base: 150 * timeScale
     readonly property int slow: 200 * timeScale

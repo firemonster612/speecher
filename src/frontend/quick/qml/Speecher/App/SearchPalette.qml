@@ -167,6 +167,20 @@ FocusScope {
                 tone: "tertiary"
             }
 
+            // Only the pointer's own moves pick a result: ones that come under
+            // it as the query changes, or as the list scrolls, must not take
+            // the choice. Beside the list, not in it, where a place would move
+            // with the content.
+            HoverHandler {
+                property var _at: null
+                onPointChanged: {
+                    const at = point.position
+                    const moved = _at !== null && (at.x !== _at.x || at.y !== _at.y)
+                    _at = at
+                    const index = moved ? list.indexAt(at.x - list.x, at.y - list.y + list.contentY) : -1
+                    if (index >= 0) list.currentIndex = index
+                }
+            }
             ListView {
                 id: list
                 readonly property int rowHeight: 50
@@ -181,19 +195,6 @@ FocusScope {
                 acceptedButtons: Qt.NoButton
                 WheelScroll {}
                 T.ScrollBar.vertical: ScrollBar { id: bar }
-                // Only the pointer's own moves pick a result: ones that come
-                // under it as the query changes must not take the choice from
-                // the first.
-                HoverHandler {
-                    property var _at: null
-                    onPointChanged: {
-                        const at = point.position
-                        const moved = _at !== null && (at.x !== _at.x || at.y !== _at.y)
-                        _at = at
-                        const index = moved ? list.indexAt(at.x, at.y + list.contentY) : -1
-                        if (index >= 0) list.currentIndex = index
-                    }
-                }
                 highlightMoveDuration: 0
                 highlightMoveVelocity: -1
                 highlight: Rectangle {

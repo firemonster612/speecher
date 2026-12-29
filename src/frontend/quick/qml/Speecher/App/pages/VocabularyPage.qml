@@ -12,7 +12,7 @@ import "vocabulary"
 
 // The Vocabulary as one list: spellings, replacements and Learned
 // Corrections, with filters by kind and by what an entry is limited to, a
-// search, and and one editor for every kind. Below
+// search, and one editor for every kind. Below
 // it, how Speecher learns corrections. A search for a kind's row lands
 // on the list filtered to that kind; "vocab:<id>" opens an entry, and
 // "vocabularyFor:profile/<id>" or "vocabularyFor:app/<id>" (from Writing
@@ -41,6 +41,13 @@ Page {
         .concat(Apps.entries.map(a => "vocabularyFor:app/" + a.id))
         .concat(Library.vocabulary.map(e => "vocab:" + e.id))
 
+    function edit(entry) {
+        picker.close()
+        editor.startEdit(entry)
+        const index = shown.findIndex(e => e.id === entry.id)
+        if (index >= 0) rowAt(index)
+        bringIntoView(editing)
+    }
     function _land(rowId) {
         if (rowId.startsWith("vocabularyFor:")) {
             linkedLimit = limit = rowId.slice("vocabularyFor:".length)
@@ -48,7 +55,12 @@ Page {
             search.text = ""
         } else if (rowId.startsWith("vocab:")) {
             const entry = Library.vocabulary.find(e => "vocab:" + e.id === rowId)
-            if (entry) editor.startEdit(entry)
+            if (!entry) return
+            // Listed, whatever the filters, so it opens in its row's place.
+            filter = "all"
+            limit = ""
+            search.text = ""
+            edit(entry)
         } else if (kindRows.includes(rowId)) {
             filter = Schema.vocabulary.filterFor(rowId) || "all"
             limit = ""
@@ -110,7 +122,7 @@ Page {
             Button { objectName: "vocabularyAdd"; text: page.t.add; iconName: "plus"; size: "small"; onClicked: { picker.close(); editor.startAdd() } }
         ]
         SearchLanding { rowIds: page.kindRows; target: listSection }
-        SearchLanding { rowIds: page.linkRows; target: listSection }
+        SearchLanding { rowIds: page.linkRows; target: listSection; onLanded: rowId => { if (rowId.startsWith("vocab:")) page.bringIntoView(editing) } }
 
         // The card's top: the editor and the filters. The rows and the
         // card's end follow in the page's list.
@@ -121,8 +133,8 @@ Page {
             Item {
                 id: addSlot
                 width: parent.width
-                height: editing.parent === addSlot ? editing.height : 0
-                visible: height > 0
+                visible: editing.parent === addSlot
+                height: visible ? editing.height : 0
             }
 
             // The filters, while there is anything to filter.
@@ -178,7 +190,11 @@ Page {
         required property string key
         required property int index
         readonly property bool edited: editor.open && editor.entry?.id === key
-        onEditedChanged: edited ? page._editedRow = editSlot : _leave()
+        onEditedChanged: {
+            if (edited) { page._editedRow = editSlot; return }
+            _leave()
+            if (!editor.open) row.forceActiveFocus()
+        }
         function _leave() { if (page._editedRow === editSlot) page._editedRow = null }
         Component.onDestruction: _leave()
         width: ListView.view.width
@@ -194,15 +210,16 @@ Page {
             Item {
                 id: editSlot
                 width: parent.width
-                height: editing.parent === editSlot ? editing.height : 0
-                visible: height > 0
+                visible: editing.parent === editSlot
+                height: visible ? editing.height : 0
             }
             VocabularyRow {
+                id: row
                 visible: !listed.edited
                 entry: rows.entry(listed.key)
                 // The filters sit above every row.
                 first: false
-                onEditRequested: { picker.close(); editor.startEdit(entry) }
+                onEditRequested: page.edit(entry)
             }
         }
     }

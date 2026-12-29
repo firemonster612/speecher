@@ -36,7 +36,6 @@ Section {
     }
 
     title: t.title
-    caption: t.caption
 
     SettingRow {
         id: shortcutRow

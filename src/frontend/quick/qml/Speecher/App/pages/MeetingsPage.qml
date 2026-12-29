@@ -19,8 +19,8 @@ import "meetings/MeetingWords.js" as T
 // are for the next.
 Page {
     id: page
-    // The reader has a heading of its own.
-    title: readingId > 0 && !inSettings ? "" : Schema.page("meetings").title
+    // The reader and the settings have headings of their own.
+    title: readingId > 0 || inSettings ? "" : Schema.page("meetings").title
 
     readonly property var t: T.text
     readonly property bool running: Recording.state !== "off"
@@ -210,7 +210,12 @@ Page {
             when: page.inSettings
             sourceComponent: Column {
                 spacing: Theme.sectionGap
-                TextLink { objectName: "settingsBack"; text: page.t.back; iconName: "arrow-left"; onActivated: page.inSettings = false }
+                Column {
+                    width: parent.width
+                    spacing: Theme.space2
+                    TextLink { objectName: "settingsBack"; text: page.t.back; iconName: "arrow-left"; onActivated: page.inSettings = false }
+                    Txt { text: page.t.settings; variant: "display" }
+                }
                 Section {
                     caption: page.nextRecording
                     SettingRow {

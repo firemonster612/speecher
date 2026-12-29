@@ -103,6 +103,18 @@ QtObject {
         return p.signsIn && (p.state === "signedOut" || unchecked) ? "signIn" : ""
     }
 
+    // A ChatGPT sign-in in the browser is what the choice needs.
+    function browserLogin(role, service, model) {
+        const chosen = ModelText.order(role).includes(service) && ModelText.entryModel(role, service) === model
+        return needs(role, service, model) === "setUp" && ModelText.usesChatGpt(service) && Accounts.chatGpt.available
+            && (!chosen || ModelText.signInNeeded(role, service))
+    }
+    // Only its service's sign-in keeps a speech model from a job, which the
+    // group's heading on Models offers once for all its models.
+    function heldBySignIn(role, service, model) {
+        return role === "speech" && (needs(role, service, model) === "signIn" || browserLogin(role, service, model))
+    }
+
     // The chosen runner lists model, as Ollama does with ":latest" where
     // the name has no tag.
     function _listed(model) {

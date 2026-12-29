@@ -5,7 +5,7 @@ import Speecher.Controls
 import "words.js" as T
 
 // Dictations by hour of day: 24 small bars in faint ink, the peak hour and
-// the hovered one in pencil. Bars grow and shrink to a new period's counts.
+// the hovered one in pencil.
 Item {
     id: chart
 

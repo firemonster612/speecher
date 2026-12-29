@@ -9,7 +9,7 @@ var rows = [
       help: "Each profile has a cleanup level, a tone and the rules it turns on. An output language translates what you say.",
       keywords: "profile app per-app cleanup level tone rules translate language edit add" },
     { id: "profileCleanup", page: "writing", section: "Writing profiles", kind: "custom",
-      label: "Cleanup", help: "How much cleanup changes your words.",
+      label: "Cleanup level", help: "How much cleanup changes your words.",
       keywords: "cleanup level strength none light medium high polish" },
     { id: "profileTone", page: "writing", section: "Writing profiles", kind: "custom",
       label: "Tone", help: "The voice the text is written in.",

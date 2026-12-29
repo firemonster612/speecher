@@ -13,6 +13,7 @@ import "WritingWords.js" as T
 Section {
     id: section
 
+    required property Page page
     // The row being edited, whose place the form takes.
     property Item _editedRow: null
     function startAdd(profile) { ruleForm.startAdd(profile) }
@@ -32,8 +33,8 @@ Section {
     Item {
         id: addSlot
         width: parent.width
-        height: ruleForm.parent === addSlot ? ruleForm.height : 0
-        visible: height > 0
+        visible: ruleForm.parent === addSlot
+        height: visible ? ruleForm.height : 0
     }
     InlineForm {
         id: ruleForm
@@ -52,7 +53,12 @@ Section {
             ruleText.text = ""
             everyProfile.checked = false
             error = ""
+            _show()
+        }
+        function _show() {
             open = true
+            ruleName.forceActiveFocus()
+            section.page.bringIntoView(ruleForm)
         }
         function startEdit(id) {
             const rule = Library.rules.find(r => r.id === id)
@@ -63,7 +69,7 @@ Section {
             ruleText.text = rule.instruction
             everyProfile.checked = rule.everyProfile
             error = ""
-            open = true
+            _show()
         }
         title: editing ? Library.rulesText.editRule : Library.rulesText.newRule
         saveText: editing ? Words.save : Library.rulesText.addRule
@@ -102,7 +108,11 @@ Section {
             required property string key
             required property int index
             readonly property bool edited: ruleForm.open && ruleForm.editing === key
-            onEditedChanged: if (edited) section._editedRow = slot; else if (section._editedRow === slot) section._editedRow = null
+            onEditedChanged: {
+                if (edited) { section._editedRow = slot; return }
+                if (section._editedRow === slot) section._editedRow = null
+                if (!ruleForm.open) row.forceActiveFocus()
+            }
             Component.onDestruction: if (section._editedRow === slot) section._editedRow = null
             width: ListView.view.width
             height: edited ? ruleForm.height : row.height

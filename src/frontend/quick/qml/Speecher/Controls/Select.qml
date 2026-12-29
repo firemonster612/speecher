@@ -4,7 +4,7 @@ import QtQuick.Templates as T
 import Speecher.Theme
 
 // A dropdown. options: [{ id, label, help?, icon?, badge?, enabled? }]. The menu
-// grows open from the button's corner and each option can carry a line of
+// drops from the button and each option can carry a line of
 // help; its entries are the same MenuItem a Menu shows, greyed out and not
 // chosen when enabled is false. It shows currentId and only asks for a
 // change through chosen: the caller sets currentId. With wrap, a label too

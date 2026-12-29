@@ -48,14 +48,19 @@ Column {
     width: parent ? parent.width : 0
     spacing: Theme.space2
 
-    // The first model that only the service's sign-in holds back. The
-    // sign-in is the service's, so its one button is in the heading.
-    readonly property ModelRow heldRow: {
-        for (let i = 0; i < list.count; ++i) {
-            const row = list.itemAtIndex(i) as ModelRow
-            if (row && row.held) return row
-        }
-        return null
+    // The first model that only the service's sign-in holds back, or null.
+    readonly property var held: rows.find(r => ModelChoice.heldBySignIn(role, r.service, r.model)) ?? null
+    readonly property bool _browserLogin: !!held && ModelChoice.browserLogin(role, held.service, held.model)
+    // Signed out, the panel says how to sign in; otherwise a check may find
+    // it signed in.
+    readonly property bool _signsInPanel: _browserLogin || !!held && ModelText.serviceOf(role, held.service).state === "signedOut"
+    // Until then models with nothing to say but their names share a line.
+    readonly property bool namesOnly: rows.length > 1 && rows.every(r => !r.note && !r.bars && !r.languages.length
+                                                                         && ModelChoice.heldBySignIn(role, r.service, r.model))
+    function signInOrCheck() {
+        if (!_signsInPanel) { ModelText.checkSignIn(role, held.service); return }
+        panelRequested()
+        if (_browserLogin) Accounts.startChatGpt()
     }
     Item {
         width: parent.width
@@ -115,15 +120,14 @@ Column {
         Button {
             id: signIn
             objectName: "groupSignIn_" + group.groupId
-            visible: group.heldRow !== null
+            visible: group.held !== null
             anchors.right: parent.right
-            anchors.rightMargin: Theme.rowInset
             anchors.verticalCenter: parent.verticalCenter
             size: "small"
-            text: group.heldRow ? group.heldRow.actionText : ""
+            text: group._signsInPanel ? group.t.signIn : group.t.checkSignIn
             busy: group.groupState.busy
-            enabled: !busy && !Accounts.chatGpt.busy
-            onClicked: group.heldRow.act()
+            enabled: !busy && !(group._browserLogin && Accounts.chatGpt.busy)
+            onClicked: group.signInOrCheck()
         }
     }
 
@@ -150,7 +154,7 @@ Column {
         width: parent.width
         RowList {
             id: list
-            values: group.rows
+            values: group.namesOnly ? [] : group.rows
             keyOf: r => r.key
             delegate: ModelRow {
                 required property string key
@@ -163,6 +167,14 @@ Column {
                 onPanelRequested: group.panelRequested()
                 onLanguagesRequested: (at, codes) => group.languagesRequested(at, codes)
             }
+        }
+        SettingRow {
+            id: names
+            objectName: "modelNames_" + group.groupId
+            first: true
+            shown: group.namesOnly
+            title: group.rows.map(r => r.name).join(", ")
+            SearchLanding { rowIds: group.namesOnly ? group.rows.map(r => r.key) : []; target: names; onLanded: names.highlight() }
         }
         Reveal {
             open: group.rows.length === 0

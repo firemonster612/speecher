@@ -49,8 +49,7 @@ Item {
     readonly property bool downloading: progress !== undefined
     readonly property bool tooLarge: !!entry.local && entry.local.fit === "tooLarge" && !downloaded
     readonly property string need: ModelChoice.needs(role, service, entry.model)
-    readonly property bool browserLogin: need === "setUp" && ModelText.usesChatGpt(service) && Accounts.chatGpt.available
-        && (!chosen || ModelText.signInNeeded(role, service))
+    readonly property bool browserLogin: ModelChoice.browserLogin(role, service, entry.model)
     // A speech model has more than one job to take, which Use for… offers; a
     // line under its name says those it has.
     readonly property bool severalJobs: role === "speech"
@@ -71,10 +70,7 @@ Item {
     }
     // What a speech model needs before it can take a job.
     readonly property bool unusable: severalJobs && need !== ""
-    // Held back by its service's sign-in alone, which the group's heading
-    // offers once for all its rows.
-    readonly property bool held: unusable && (need === "signIn" || browserLogin)
-    readonly property bool signedOut: need === "signIn" && ModelText.serviceOf(role, service).state === "signedOut"
+    readonly property bool held: ModelChoice.heldBySignIn(role, service, entry.model)
     readonly property string problem: entry.download && !downloaded && !downloading ? ModelText.downloadProblem(entry.download) : ""
     readonly property bool cleanupOff: role === "refinement" && Settings.values.refinementEnabled === false
     readonly property string groupLabel: ModelText.groupLabel(role, service)
@@ -88,7 +84,7 @@ Item {
         : waiting && pending.job === "signIn" ? "checking"
         : tooLarge ? "tooLarge" : "button"
     readonly property string actionText: !severalJobs || unusable
-        ? unusable ? need === "download" ? t.download : browserLogin || signedOut ? t.signIn : need === "signIn" ? t.checkSignIn : t.setUp
+        ? unusable ? need === "download" ? t.download : t.setUp
             : browserLogin ? t.signInAndUse
             : need === "download" || need === "pull" ? t.downloadAndUse
             : need === "setUp" ? t.setUp : t.use
@@ -122,11 +118,7 @@ Item {
     function act() {
         if (unusable) {
             if (need === "download") Models.download(entry.download)
-            else if (need === "signIn" && !signedOut) ModelText.checkSignIn(role, service)
-            else {
-                panelRequested()
-                if (browserLogin) Accounts.startChatGpt()
-            }
+            else panelRequested()
             return
         }
         if (need !== "setUp") return ModelChoice.choose(role, service, entry.model)
@@ -436,7 +428,7 @@ Item {
             Deferred {
                 when: row.action === "tooLarge"
                 sourceComponent: Item {
-                    implicitWidth: tooLargeText.implicitWidth
+                    implicitWidth: Math.min(row._actionWidth, tooLargeText.implicitWidth)
                     implicitHeight: Math.max(Theme.controlHeight, tooLargeText.height)
                     Txt { id: tooLargeText; width: parent.width; anchors.verticalCenter: parent.verticalCenter
                           horizontalAlignment: Text.AlignRight; wrapMode: Text.WordWrap

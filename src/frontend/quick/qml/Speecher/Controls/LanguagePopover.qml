@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Templates as T
 import Speecher.Theme
 
-// Languages in a panel that grows from what opened it, each with its flag,
+// Languages in a panel under what opened it, each with its flag,
 // under a search field that filters as you type, by English name, the
 // language's own name or code. Up and Down move through them, Return takes
 // the highlighted one and Escape closes. With choosing, it is the Spoken

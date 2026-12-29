@@ -134,8 +134,8 @@ function accessibilityNotice(identifiesApps) {
 var accessibilityLink = "Turn it on from Home";
 var accessibilityLinkAbove = "Turn it on above";
 // What each card needs it for, by what the card does.
-var accessibilityUses = { learning: "Learning your corrections", writing: "Reading the text around the cursor",
-                          writingByApp: "Picking a profile by app and reading the text around the cursor" };
+var accessibilityUses = { learning: "Learning your corrections", context: "Reading the text around the cursor", profiles: "Picking a profile by app",
+                          both: "Picking a profile by app and reading the text around the cursor" };
 function accessibilityLine(what, reason, link) {
     const state = reason === "unsupported" ? "which this build of Speecher doesn't include."
                 : mac ? "which isn't granted. " + link : "which is off. " + link;

@@ -44,7 +44,7 @@ FocusScope {
     visible: shown || opacity > 0
     opacity: shown ? 1 : 0
     Behavior on opacity { Ease { duration: Theme.fast } }
-    onVisibleChanged: if (!visible) { stack.clear(T.StackView.Immediate); _page = ""; _fold = "" }
+    onVisibleChanged: if (!visible) { stack.leave(); stack.clear(T.StackView.Immediate); _page = ""; _fold = "" }
 
     onShownChanged: shown ? _open() : _close()
     Component.onCompleted: if (shown) { _open(); _sync() }
@@ -173,7 +173,7 @@ FocusScope {
             Item {
                 id: header
                 width: parent.width
-                height: titles.y + titles.height
+                height: titles.y + titles.height + Theme.space2
                 Column {
                     id: titles
                     x: Theme.pageInset
@@ -212,7 +212,6 @@ FocusScope {
                 // Where the page scrolls under the header.
                 Rectangle {
                     anchors.bottom: parent.bottom
-                    anchors.bottomMargin: -1
                     z: 1
                     width: parent.width
                     height: 1
@@ -239,6 +238,9 @@ FocusScope {
                 width: parent.width
                 clip: true
 
+                // A page replaced lives on until the engine collects it, and must
+                // not take a landing meant for the one in its place.
+                function leave() { if (currentItem) (currentItem as Page).showing = false }
                 function show(pageId, foldId) {
                     if (pageId === dialog._page && foldId === dialog._fold && depth > 0) return
                     dialog._page = pageId
@@ -246,7 +248,7 @@ FocusScope {
                     const url = Qt.resolvedUrl("pages/" + (foldId ? Schema.fold(foldId) : Schema.page(pageId)).file)
                     const properties = { inDialog: true }
                     if (depth === 0) push(url, properties, T.StackView.Immediate)
-                    else replace(null, url, properties, T.StackView.Immediate)
+                    else { leave(); replace(null, url, properties, T.StackView.Immediate) }
                 }
             }
         }

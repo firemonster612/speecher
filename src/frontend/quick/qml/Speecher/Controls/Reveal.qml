@@ -16,7 +16,9 @@ Item {
     height: implicitHeight
     implicitWidth: open ? body.implicitWidth : 0
     implicitHeight: open ? body.implicitHeight : 0
-    visible: open && width > 0.5 && height > 0.5
+    // Not by its size, which waits for a layout: Tab goes on to what just
+    // opened at once.
+    visible: open
 
     Column {
         id: body

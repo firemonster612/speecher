@@ -57,7 +57,8 @@ QtObject {
     // "Parakeet 0.6B during the call, then Cohere Transcribe 2 after it. No
     // audio leaves this computer."
     readonly property string summary: {
-        if (!during.service) return t.offDuring + "."
+        if (!during.service)
+            return t.offDuring + "." + (after.service ? " " + nameOf(after) + " writes it after the call." : "")
         const to = [sentTo(during), sentTo(after)].filter((name, i, all) => name && all.indexOf(name) === i)
         return nameOf(during) + " during the call" + (after.service ? ", then " + nameOf(after) + " after it. " : ". ")
             + (to.length ? t.sends(Words.list(to)) + "." : "No audio leaves this computer.")

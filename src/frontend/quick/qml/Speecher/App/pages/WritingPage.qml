@@ -83,7 +83,8 @@ Page {
     // doesn't recognize.
     AccessibilityNotice {
         inset: 0
-        what: Schema.pasting.accessibilityUses[System.identifiesAppsWithoutAccessibility ? "writing" : "writingByApp"]
+        shown: page.refines || !System.identifiesAppsWithoutAccessibility
+        what: Schema.pasting.accessibilityUses[System.identifiesAppsWithoutAccessibility ? "context" : page.refines ? "both" : "profiles"]
     }
 
     Section {
@@ -203,7 +204,7 @@ Page {
 
     YourApps { id: appsSection; page: page }
 
-    YourRules { id: rulesSection }
+    YourRules { id: rulesSection; page: page }
 
     // The system prompt, which few people change, folded away until opened
     // or searched for.

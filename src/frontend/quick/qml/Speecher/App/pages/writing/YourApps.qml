@@ -104,6 +104,8 @@ Section {
     SearchLanding { rowIds: ["addApp"]; target: section; onLanded: picker.start() }
 
     Item {
+        // The picker has a search of its own.
+        visible: !picker.open
         width: parent.width
         height: find.height + Theme.space3 * 2
         SearchField {
