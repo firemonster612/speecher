@@ -868,9 +868,11 @@ private slots:
             return row ? findItem(row, QStringLiteral("modelAction"))->property("text").toString() : QString();
         };
         QCOMPARE(action("local/parakeet"), QStringLiteral("Download"));
-        // Once the sign-in is checked, which a Mac's Keychain takes a moment for.
-        QTRY_VERIFY2(action("claude").contains(QStringLiteral("ign in")) || action("claude").contains(QStringLiteral("sign-in")),
-                     qPrintable(action("claude")));
+        // A sign-in is its service's, once it is checked, which a Mac's
+        // Keychain takes a moment for.
+        QQuickItem *signIn = findItem(models, QStringLiteral("groupSignIn_claude"));
+        QVERIFY(signIn);
+        QTRY_VERIFY(signIn->isVisible());
 
         useFor("claude", "during");
         QTRY_COMPARE(controller.settings()->snapshot().recording.first->service, QStringLiteral("claude"));
