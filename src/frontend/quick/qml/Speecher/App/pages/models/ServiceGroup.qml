@@ -54,9 +54,6 @@ Column {
     // Signed out, the panel says how to sign in; otherwise a check may find
     // it signed in.
     readonly property bool _signsInPanel: _browserLogin || !!held && ModelText.serviceOf(role, held.service).state === "signedOut"
-    // Until then models with nothing to say but their names share a line.
-    readonly property bool namesOnly: rows.length > 1 && rows.every(r => !r.note && !r.bars && !r.languages.length
-                                                                         && ModelChoice.heldBySignIn(role, r.service, r.model))
     function signInOrCheck() {
         if (!_signsInPanel) { ModelText.checkSignIn(role, held.service); return }
         panelRequested()
@@ -154,7 +151,7 @@ Column {
         width: parent.width
         RowList {
             id: list
-            values: group.namesOnly ? [] : group.rows
+            values: group.rows
             keyOf: r => r.key
             delegate: ModelRow {
                 required property string key
@@ -167,14 +164,6 @@ Column {
                 onPanelRequested: group.panelRequested()
                 onLanguagesRequested: (at, codes) => group.languagesRequested(at, codes)
             }
-        }
-        SettingRow {
-            id: names
-            objectName: "modelNames_" + group.groupId
-            first: true
-            shown: group.namesOnly
-            title: group.rows.map(r => r.name).join(", ")
-            SearchLanding { rowIds: group.namesOnly ? group.rows.map(r => r.key) : []; target: names; onLanded: names.highlight() }
         }
         Reveal {
             open: group.rows.length === 0
