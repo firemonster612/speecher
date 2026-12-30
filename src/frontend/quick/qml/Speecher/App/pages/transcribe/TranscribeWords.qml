@@ -28,7 +28,7 @@ QtObject {
     readonly property string partialName: "Transcript so far"
     readonly property string partialPlaceholder: "The transcript appears here as it is heard."
     readonly property string partialHelp: "Each part appears as soon as it is heard."
-    readonly property string refined: "Refined"
+    readonly property string refined: "Cleaned up"
     readonly property string raw: "As spoken"
     readonly property string copyAll: "Copy all"
     readonly property string exportAll: "Export all"
@@ -51,7 +51,7 @@ QtObject {
         reading: "Reading the audio…",
         transcribing: "Transcribing…",
         finishing: "Finishing the transcript…",
-        refining: "Refining…"
+        refining: "Cleaning up…"
     })
     readonly property var queueLabels: ({ done: "Done", failed: "Failed", waiting: "Waiting" })
     readonly property var destinations: [
@@ -125,7 +125,7 @@ QtObject {
         const finished = results.filter(r => !r.failed)
         if (!finished.length) return ""
         if (!finished.some(r => r.timings)) return "Subtitles need timings, and " + batch.speech + " returned none."
-        return batch.refines ? "Subtitles come from the Raw Transcript, since refinement rewrites the words its timings belong to."
+        return batch.refines ? "Subtitles come from the Raw Transcript, since cleanup rewrites the words its timings belong to."
                              : "Subtitles come from the Raw Transcript."
     }
 }

@@ -7,7 +7,7 @@ import Speecher.App
 
 // Where audio files arrive: a dashed outline that turns pencil while files
 // are dragged over it. Large while nothing is listed, a slim strip after;
-// the outline eases between the two while their contents cross-fade.
+// the outline is the same in both.
 Item {
     id: zone
 
@@ -21,7 +21,6 @@ Item {
         anchors.fill: parent
         radius: Theme.radiusLarge
         color: zone.over ? Theme.accentSoft : "transparent"
-        Behavior on color { EaseColor { duration: Theme.base } }
     }
     Shape {
         anchors.fill: parent
@@ -32,14 +31,12 @@ Item {
             strokeStyle: ShapePath.DashLine
             dashPattern: [4, 3]
             fillColor: "transparent"
-            Behavior on strokeColor { EaseColor { duration: Theme.base } }
             PathRectangle { x: 0.75; y: 0.75; width: zone.width - 1.5; height: zone.height - 1.5; radius: Theme.radiusLarge }
         }
     }
 
     Switcher {
         id: layouts
-        travel: 0
         currentIndex: zone.compact ? 1 : 0
 
         // Large: the icon, the line, the formats and the button.

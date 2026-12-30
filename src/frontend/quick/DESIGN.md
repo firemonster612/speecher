@@ -181,7 +181,7 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   `tryAgain(id)` transcribes it, `transcribing` while it does.
   `cleanUp(id)` cleans up a finished meeting's lines, which happens by itself
   while Clean up the transcript is on; each line then has `asSpoken` too, for
-  the reader's Refined and As spoken.
+  the reader's Cleaned up and As spoken.
 - `Recording` is the recording running, however it started (the page, the
   tray, the Recording Shortcut, `speecher meetings`): `state` (off,
   starting, recording, stopping), its name, file and `elapsedMs`, each
@@ -534,9 +534,8 @@ wallpaper does not read.
 
 Layout (General): Framed puts the page on a `Sheet` inset under the title
 strip; Split runs it edge to edge beside the sidebar, divided by a rule,
-with the page's content starting under the strip. `Sheet` eases between
-the two over `Theme.page` (at once under reduced motion), and setup
-follows the same setting.
+with the page's content starting under the strip. Setup follows the same
+setting.
 
 - Type is Atkinson Hyperlegible Next, one family, through `Txt { variant;
   tone; strong }`. Headings are bold; nothing is set in capitals or
@@ -687,31 +686,30 @@ Choosing:
 
 Press, hover, selection:
 
-- Hover and press are colour changes over `Theme.fast`: `fill` under the
+- Hover and press are colour changes, at once: `fill` under the
   pointer, `fillStrong` while pressed (`surfaceHover`/`surfacePressed` on
-  raised buttons and fields). Nothing grows under the pointer.
-- Only a button or a whole-card choice shrinks when pressed: text buttons
-  and chips to 0.965, icon buttons to 0.92, `ChoiceCard`s (`OptionCards`,
-  Writing's level cards) to 0.98, over `Theme.fast` springy.
-  Rows, menus, segments, fields and the header of a card that opens never
-  shrink.
+  raised buttons and fields). Nothing grows or shrinks under the pointer.
+- A row's trailing text ends on the card's inset at rest and makes room for
+  its actions (`ListRow { actions }`) under the pointer.
 - A card that opens is a `Card` whose header has the row wash and a chevron
-  that turns over `Theme.base`; its body slides open. Opening never selects
+  that turns. Opening never selects
   it. `SettingRow { clickable }` and `Disclosure` work this way.
-- A selection glides to the new item over `Theme.slow` springy. A selected
+- An entry edited in a form is edited in its row's place, as Vocabulary's
+  and Your rules' are; the top of the card is for a new one.
+- A selected
   card keeps its 1 px border and changes its colour and check.
-- A control that is disabled fades to `Theme.disabledOpacity`, easing. The
-  control owns the fade; a row fades its title and icon, not its help,
-  which says why it is off, and the control in it fades itself, so nothing
-  fades twice. Something inactive but still
+- A control that is disabled dims to `Theme.disabledOpacity`, except a
+  primary button, which loses its fill. The
+  control owns the dimming; a row's title goes to secondary ink, no quieter
+  than the help, which says why it is off, and the control in it dims
+  itself, so nothing
+  dims twice. Something inactive but still
   editable stays legible and says why in its help; it is not dimmed.
 - The focus ring shows for keyboard focus only: `visualFocus` on Templates
   controls, `FocusVisible` on custom ones. A text field shows its soft
   focus halo while it is being edited. A custom control that acts has Tab,
   Return and Space, and the right `Accessible.role`.
-- Exceptions, named by role: a slider's handle grows while held, a dragged
-  order row lifts to 1.02, a switch's knob stretches toward where it is
-  going while held and on a flip, and can be dragged, the popup's round
+- Exceptions, named by role: a switch's knob can be dragged, the popup's round
   buttons never take focus. Do not copy them elsewhere.
 
 Shape:
@@ -763,8 +761,8 @@ Layout:
   line (`DictationStatus`), which opens what fixes it (`fixPage`, `fixRow`,
   a service's panel on Models when a service is the problem), and Settings,
   marked while a setting there stops dictation.
-- Main builds each sidebar page once and keeps it. The page that goes fades
-  out behind a `PointerShield` and is then put away, out of the window, so
+- Main builds each sidebar page once and keeps it. The page that goes is
+  put away, out of the window, so
   nothing reaches it and it draws nothing; it comes back as the person left
   it, scrolled where they left it, its folds and fields as they were. A
   page is built when the person first opens it: built ahead between frames,
@@ -849,60 +847,49 @@ Things to avoid, because they read as generated:
 - Copy that sells or narrates ("Morning talker", "Your dictation, at a
   glance"). Say what something is or does.
 
-Motion: everything that changes, moves. Nothing appears or vanishes in one
-frame. The rules, after Emil Kowalski's "Great animations" and Benji
-Taylor's "Family Values":
+Motion: most changes have none. Hover, press, focus, selection, tabs, pages,
+folds, menus, tooltips, search, text and numbers change in one frame; a
+theme change is one repaint. `docs/ui-guide.md` says why, and how to judge a
+page. What does move:
 
-- Most motion is under 300 ms and eases out (`Theme.easeOut`). Springy
-  overshoot (`Theme.springy`) is for things that land: knobs, thumbs,
-  selections. Animate position, scale and opacity, not layout, except for
-  height on things that open and close.
-- Things fly rather than teleport. Tabs (`Switcher`) slide toward the side
-  that was picked; pages slide in the direction the sidebar moved; menus and
-  popovers grow from what opened them; selections glide to the new item.
-- Things that appear or disappear change height and opacity together:
-  `Reveal { open }` for blocks (`sideways` for a control in a row),
-  `SettingRow { shown }` for rows, `RowList` for lists. Never toggle
-  `visible` on something the person can see.
-- A page that has just loaded is simply there: sizes snap on the first
-  layout and ease after it (`Grow`), and a list's first rows do not fade
-  in.
-- When text or a number changes, keep what stays the same still and animate
-  only what changed.
-- Every animation can be interrupted: drive it from Behaviors and bound
-  targets so a new change retargets it, not from one-shot sequences.
-- Actions done from the keyboard many times a day (search, shortcuts) get
-  the fastest motion or none.
-- Delight goes to rare moments (finishing setup, a milestone, sending
-  settings to the phone), not to things seen every day.
+| What | How |
+|---|---|
+| A dialog or fix sheet | fades over `Theme.fast` |
+| `SidePanel` | slides 24 px and fades, `Theme.base` in, `Theme.fast` out |
+| `Toast` | rises 8 px and fades, `Theme.base` in, `Theme.fast` out |
+| A row that changes place in a `RowList` | slides there over `Theme.base` |
+| A `Switch`'s knob | slides over `Theme.fast` |
+| Where a search landed | a wash that fades after a moment |
+| The popup's box | fades in and out, and changes size over `Theme.slow` |
+| Live sound, progress, spinners, countdowns | move because what they show does |
+
+- Add motion only where the change is harder to follow without it, never
+  because it would look nicer. Start with none.
+- Nothing in the interface overshoots, bounces, scales, rolls or spins, and
+  nothing passes 200 ms, but for the wash that marks where a search landed.
+  The popup's voice animations are the exception.
+- What moves changes one thing, eases out, and never holds up input: drive it
+  from a Behavior on a bound value, so a new change takes over.
 - Reduced motion keeps the fades and drops the travel: multiply every offset
-  by `Theme.movement`, and pass every scale through `Theme.motionScale(s)`.
+  by `Theme.movement`.
+- What leaves the popup keeps saying what it said until it is gone.
 
-Every animation is an `Ease` (numbers) or `EaseColor` (colours), never a
-bare `NumberAnimation` or `ColorAnimation`, which fall back to Qt's linear
-curve: `Behavior on opacity { Ease {} }`, `Ease { duration: Theme.slow;
-curve: Theme.springy }`. A height or width that opens, closes or follows
-its content uses `Grow on implicitHeight {}`, which takes the values its
-item loads with at once; `Reveal` and `Switcher` snap until their window's
-first frame. Durations come from `Theme.fast`, `Theme.base`,
-`Theme.slow`, `Theme.page` or `Theme.ms(n)`, except a countdown's, which is
+An animation is an `Ease`, never a bare `NumberAnimation`, which falls back to
+Qt's linear curve, and colours have none. Durations come from `Theme.fast`,
+`Theme.base`, `Theme.slow` or `Theme.ms(n)`, except a countdown's, which is
 the real time it counts (the popup error's `error.dismissMs`); curves from
-`Theme.easeOut` (the default), `Theme.easeInOut`, `Theme.springy`,
-`Theme.easeIn`, `Theme.breathe` (loops that pulse) or `Theme.steady` (motion
-that never settles, such as a sweep, and a countdown draining). Timer
-intervals use `Theme.ms(n)` too.
-
-The shared controls already move; use them rather than animating by hand:
+`Theme.easeOut` (the default), `Theme.breathe` (loops that pulse) or
+`Theme.steady` (a sweep, or a countdown draining). Timer intervals use
+`Theme.ms(n)` too.
 
 | Change | Use |
 |---|---|
 | Tabs, or any one-of-several views | `Switcher { currentIndex }` beside a `SegmentedControl` |
 | A block that appears on demand | `Reveal { open }` (and `Disclosure`, `InlineForm`, `InlineConfirm`, which open through it) |
-| A control that folds away in a row | `Reveal { sideways; open }` |
+| A control that comes and goes in a row | `Reveal { sideways; open }` |
 | A settings row that comes and goes | `SettingRow { shown }` (SchemaRow's `hiddenWhen` does it for you) |
 | Rows added, removed, reordered | `RowList { values; keyOf }`: replacing the array moves rows instead of rebuilding them. A page's long list takes a `KeyedRows` as its `listModel` |
-| A number, word or note that changes in place | `MorphText` (`wrap` for text over several lines); `Section` titles and captions, `StatusText` and `Button` labels already use it |
-| A mode of a proof sample | `DiffText { mode }` cross-fades and eases its height |
+| A mode of a proof sample | `DiffText { mode }` |
 | Something finished out of sight | `Toaster.show(text, { icon, tone, actionText, action })`, or `actions: [{ text, action }, …]` for two buttons |
 
 ## Component catalogue
@@ -914,29 +901,30 @@ hands the control plain values and options, and its wording too, since
 controls have no words of their own (`Words` has the shared ones). Choice
 controls show `currentId` and ask for a change through their signal; the
 caller sets `currentId`, from the store or from its own state. A disabled
-control fades to `Theme.disabledOpacity`.
+control dims to `Theme.disabledOpacity`.
 
 
 Layout and rows:
 
-- `Page { title; subtitle; headerActions; overlay; jumps; afterList; inDialog; backText; backPicked(); showing; opened(); putAway() }`: a scrolling page. `showing` says whether the person has it open: Main shows and puts away the sidebar's pages, and a page nothing puts away, as in the Settings dialog, shows from when it is built. `Component.onCompleted` only sets a page up; what a page, or a part inside it, does because the person opened it, such as landing on `Navigation.pendingRow` or checking sign-ins, goes in `onOpened`, which comes each time the page shows, and the reverse in `onPutAway`. With no title the page brings its own heading. `backText` is the way back above the title, which Main sets from `Navigation.returnTo`. `inDialog` leaves out the title and the way back, for a page whose dialog names it. `overlay` holds what lies over the page without scrolling with it, such as a `SidePanel`; what lies there takes the presses, hover and wheel over it with a `PointerShield`, as SidePanel's scrim and the jump bar do, because Qt 6 still shows a press an item accepted to the pointer handlers under it. `jumps` (`[{ label, target }]`) names a long page's sections for its `JumpBar`. A page with more rows than it should build at once sets `listModel`, `listDelegate` and `listSection`: it then scrolls as a ListView (`list`), its content the list's header, and builds only the rows near the view. A row spans the list and centres its content `columnWidth` wide. The list keeps a row that scrolled away to reuse for another, and stacks what it has built in the order it shows it (`ShownOrder { list }`, in `host/`), so Tab goes from the content down through the rows to `afterList`. A row calls `Reuse.pooled(row)` on `ListView.onPooled`, which hides it so Tab passes it by, and `Reuse.reused(row)` on `ListView.onReused`, which shows it again and puts each `Reveal` in it, and each eased value, such as an app badge's colour, straight to its state, with no animation; a row resets the rest of its own state there. The row holding keyboard focus is the list's current row, which stays built while it scrolls away, so a row is a `FocusScope`. What a key moves focus to in the list, such as Tab, comes into view, and something in the content above the rows or in `afterList` comes into view with the rows next to it: far from them the list only estimates where its ends are, so the page first places the list at that end; a row that keeps focus while the person scrolls stays where they scroll it, and focus that comes back to the list from a popup, the Settings dialog or another window, to a row or to the content above the rows, leaves the list where it is. Tab out of a row goes to the row after it by index, and Shift+Tab to the row before, wherever the wheel has left the view: `rowAt(index)` builds a row the list has not and scrolls to it, as History's Down also uses. A list given other entries, as by a new search, takes focus off its rows. Rows that go with the one at the top of the view, as when History clears its newest entries while scrolled far, leave the row after them at the top. With a `KeyedRows` as `listModel`, the list keeps its place as entries change, and the rows it has built move as RowList's do; a new scope (`scopeOf`), such as a filter or a search, lists the rows afresh without motion, as animating most rows away would cost a keystroke more than it shows. Another model changes its rows without motion: History's rows come from its C++ model and simply appear; they move only with the content above them, as History's header eases shut once a cleared search takes away its count of matches. What goes under the rows, such as a section after a long list, goes in `afterList`, right under the last row; a card the rows sit on goes on through `CardSlice`s, as Vocabulary's does. A list's positions start at its `originY`, not 0, so scroll through `flickable` and `reveal(item)` rather than setting `contentY` to 0.
+- `Page { title; subtitle; subtitleLink; headerActions; overlay; jumps; afterList; inDialog; backText; backPicked(); showing; opened(); putAway() }`: a scrolling page. `showing` says whether the person has it open: Main shows and puts away the sidebar's pages, and a page nothing puts away, as in the Settings dialog, shows from when it is built. `Component.onCompleted` only sets a page up; what a page, or a part inside it, does because the person opened it, such as landing on `Navigation.pendingRow` or checking sign-ins, goes in `onOpened`, which comes each time the page shows, and the reverse in `onPutAway`. With no title the page brings its own heading. `backText` is the way back above the title, which Main sets from `Navigation.returnTo`. `inDialog` leaves out the title and the way back, for a page whose dialog names it. `overlay` holds what lies over the page without scrolling with it, such as a `SidePanel`; what lies there takes the presses, hover and wheel over it with a `PointerShield`, as SidePanel's scrim and the jump bar do, because Qt 6 still shows a press an item accepted to the pointer handlers under it. `jumps` (`[{ label, target }]`) names a long page's sections for its `JumpBar`. A page with more rows than it should build at once sets `listModel`, `listDelegate` and `listSection`: it then scrolls as a ListView (`list`), its content the list's header, and builds only the rows near the view. A row spans the list and centres its content `columnWidth` wide. The list keeps a row that scrolled away to reuse for another, and stacks what it has built in the order it shows it (`ShownOrder { list }`, in `host/`), so Tab goes from the content down through the rows to `afterList`. A row calls `Reuse.pooled(row)` on `ListView.onPooled`, which hides it so Tab passes it by, and `Reuse.reused(row)` on `ListView.onReused`, which shows it again; a row resets the rest of its own state there. The row holding keyboard focus is the list's current row, which stays built while it scrolls away, so a row is a `FocusScope`. What a key moves focus to in the list, such as Tab, comes into view, and something in the content above the rows or in `afterList` comes into view with the rows next to it: far from them the list only estimates where its ends are, so the page first places the list at that end; a row that keeps focus while the person scrolls stays where they scroll it, and focus that comes back to the list from a popup, the Settings dialog or another window, to a row or to the content above the rows, leaves the list where it is. Tab out of a row goes to the row after it by index, and Shift+Tab to the row before, wherever the wheel has left the view: `rowAt(index)` builds a row the list has not and scrolls to it, as History's Down also uses. A list given other entries, as by a new search, takes focus off its rows. Rows that go with the one at the top of the view, as when History clears its newest entries while scrolled far, leave the row after them at the top. With a `KeyedRows` as `listModel`, the list keeps its place as entries change; a new scope (`scopeOf`), such as a filter or a search, lists the rows afresh. What goes under the rows, such as a section after a long list, goes in `afterList`, right under the last row; a card the rows sit on goes on through `CardSlice`s, as Vocabulary's does. A list's positions start at its `originY`, not 0, so scroll through `flickable` and `reveal(item)` rather than setting `contentY` to 0.
 - `CardSlice { first; last }`: one row's stretch of a card, for a list row; stacked, slices read as one card.
 - `Section { title; caption; actions; plain; cardPadding }`: a heading over a raised card. Two side by side line up with `minimumHeaderHeight`/`minimumCardHeight` set from each other's `naturalHeaderHeight`/`naturalCardHeight`. Sections stacked outside a Page (in a Reveal or a Switcher view) go in a `Column { spacing: Theme.sectionGap }`.
 - `Card`: the raised card on its own. `Surface`: a floating panel (menus, palettes). `Plate`: the recessed panel a page's or setup step's picture sits on.
 - `SettingRow { title; help; helpLink; iconName; stacked; clickable; trailingText; shown; first; highlight() }`: one setting with its control on the right; `helpLink` makes that part of the help a link (`helpLinkActivated(at)`).
 - `SchemaRow { rowId }` (in Speecher.App): a SettingRow built from the schema.
-- `ListRow { title; detail; iconName; titleVariant; titleTone; wrapTitle; detailLines; first; clickable; selected; trailing; actions }`: a data row, not a setting. `trailing` always shows (a value, a status); `actions` are buttons that show on hover or focus. Rows that need more lay out their own content in the default slot. Return and Space with Ctrl, Alt or Meta held are left to the row's user, as History's rows use Ctrl+Return to paste again.
-- `RowList { values; keyOf; entry(key); first }`: a non-scrolling list of rows that animates adds, removes and moves. Delegates take `required property string key`, read `list.entry(key)` (still there while a row fades out) and set `first: index === 0 && list.first`.
-- `KeyedRows { values; keyOf; scopeOf; entry(key) }`: the model under a RowList, and under a page's long list: a new `values` array inserts, removes and moves rows by key instead of resetting them, and a new scope lists them afresh. `RowMotion` holds the motion both lists give their rows.
+- `ListRow { title; detail; iconName; titleVariant; titleTone; wrapTitle; detailLines; first; clickable; selected; trailing; actions }`: a data row, not a setting. `trailing` is a value or a status; `actions` are buttons that show beside it on hover or focus; `trailingStays` keeps their room, for a trailing that can be pressed. Rows that need more lay out their own content in the default slot. Return and Space with Ctrl, Alt or Meta held are left to the row's user, as History's rows use Ctrl+Return to paste again.
+- `RowList { values; keyOf; entry(key); first }`: a non-scrolling list of rows, which slide to a new place when their order changes. Delegates take `required property string key`, read `list.entry(key)` and set `first: index === 0 && list.first`.
+- `KeyedRows { values; keyOf; scopeOf; entry(key) }`: the model under a RowList, and under a page's long list: a new `values` array inserts, removes and moves rows by key instead of resetting them, and a new scope lists them afresh.
 - `Disclosure { title; help; trailingText; open; highlight() }`: a row that opens to more rows.
-- `Reveal { open; sideways }`: content that opens and closes in place. It takes its state at once until its window has laid it out once, so one built open, as a long list's row for an open entry, shows whole, and again while it is out of the window, as on a page put away. Rows inside draw their divider unless the Reveal starts its card, so no `first: false` is needed.
-- `Switcher { currentIndex }`: one of several views, sliding between them. Its size and its view are simply there until its window has laid it out once, and while it is out of the window, as a Reveal's are. `width: implicitWidth` sizes it to the current view, for buttons that swap in a row.
+- `Reveal { open; sideways }`: content that shows in place while open. Rows inside draw their divider unless the Reveal starts its card, so no `first: false` is needed.
+- `Switcher { currentIndex }`: one of several views. `width: implicitWidth` sizes it to the current view, for buttons that swap in a row.
 - `FormField { label; help }`: a label and help around one input in a form.
-- `SidePanel { title; status; statusTone; iconName; closeText; headerActions; open(); close(); reveal(item); closed() }`: a panel over the right of a page, in `Page.overlay`, with its own scrolling content. `open()` moves focus into it; closing gives focus back. `reveal(item)` scrolls to an item in it and follows it until it, and what holds it, have stopped growing, as a question does.
+- `SidePanel { title; status; statusTone; iconName; closeText; headerActions; open(); close(); reveal(item); closed() }`: a panel over the right of a page, in `Page.overlay`, with its own scrolling content. `open()` moves focus into it; closing gives focus back. `reveal(item)` scrolls to an item in it.
 - `JumpBar { labels; currentIndex; picked(index) }`: links to a long page's sections, the one in view lit; the page scrolls and follows the scroll. Tab reaches it once; Left and Right move within.
 - `FocusTrap`: keeps Tab inside something modal that is an item in the window (the Settings dialog, a SidePanel).
-- `PointerShield { color; around; takesHover; takesWheel; closeRequested() }`: a rectangle that takes every press, hover and wheel turn over it, leaving a press to the control on it that grabbed it: the scrim under the Settings dialog, the search palette, a fix sheet and a SidePanel, the pinned jump bar's strip, and a page leaving Main as it fades, which stays enabled so its controls don't dim. A left tap on it beside `around`, the card it lies around, says `closeRequested()`. The pinned jump bar's strip sets `takesWheel: false` and stops short of the scroll bar, so the page still scrolls under the pointer. A fix sheet, a `T.Popup` whose own modal handling already keeps hover and the wheel from the page, sets both `takesHover` and `takesWheel` to false.
-- `InlineForm { open; title; saveText; canSave; error; note }`: an add or edit form in place, instead of a dialog; `error` says why a save was refused, and `note` when its changes save (`Words.savesOnPress(saveText)`). An editor that saves each change at once says `Words.savesAsYouGo` instead.
+- `FocusReturn { scope; remember(); held(); giveBack(byKeys) }`: for something that opens in place (`InlineForm`, `AppPicker`): gives the keys back as it closes, unless the person has gone on to another control.
+- `PointerShield { color; around; takesHover; takesWheel; closeRequested() }`: a rectangle that takes every press, hover and wheel turn over it, leaving a press to the control on it that grabbed it: the scrim under the Settings dialog, the search palette, a fix sheet and a SidePanel, and the pinned jump bar's strip. A left tap on it beside `around`, the card it lies around, says `closeRequested()`. The pinned jump bar's strip sets `takesWheel: false` and stops short of the scroll bar, so the page still scrolls under the pointer. A fix sheet, a `T.Popup` whose own modal handling already keeps hover and the wheel from the page, sets both `takesHover` and `takesWheel` to false.
+- `InlineForm { open; title; saveText; canSave; error; holds; unsavedText; show(); leave() }`: an add or edit form in place, instead of a dialog; `error` says why a save was refused. Opening, it takes the keys and comes into view. Escape cancels. Given `holds`, what its fields hold as one string, it knows when something would be lost: Escape, and `leave()`, which a page asks before anything takes its place, then keep it open and say `unsavedText`.
 - `InlineConfirm { open; text; detail; confirmText; variant; leading }`: the question before an action that can't be undone: always a question and what it costs; leading (a check box) goes under them.
 - `EmptyState { iconName; title; text; compact }`: what an empty list says. compact on a card, centred elsewhere.
 
@@ -947,7 +935,7 @@ Choosing:
 - `Select { options; currentId; placeholder; emptyText; chosen(id) }`: a dropdown. Its menu, like every menu, is as wide as its widest option (up to `Theme.menuMaxWidth`, past which a label elides before the check); with no options it says `emptyText`.
 - `InheritSelect { inheritedText; choices; currentId; chosen(id) }`: the Select for a value a narrower place may change. Its first option, id "", is `inheritedText`, the wider place's value as `Words.sameAs(place, value)` words it, marked with a link; `choices` follow. Without `inheritedText` it is a plain Select, for the widest place.
 - `LanguageSelect { options; currentId; shownId; placeholder; searchText; clearText; emptyText; chosen(id) }`: the current language's flag and name, opening a `LanguagePopover` to choose from. `shownId` is what the button shows when the checked option stands for another language, as a later speech service's "Same as Spoken language" does.
-- `LanguagePopover { languages; currentId; choosing; searchText; clearText; emptyText; align; openFrom(item); chosen(id) }`: languages with their flags under a search field that filters by English name, own name or code; arrows, Return and Escape. `choosing` checks `currentId` and picks; without it the list only shows. It grows from what opened it, as menus do. An option's `icon` stands in for the flag (Automatic).
+- `LanguagePopover { languages; currentId; choosing; searchText; clearText; emptyText; align; openFrom(item); chosen(id) }`: languages with their flags under a search field that filters by English name, own name or code; arrows, Return and Escape. `choosing` checks `currentId` and picks; without it the list only shows. An option's `icon` stands in for the flag (Automatic).
 - `OptionCards { options; currentId; activated(id) }`: a few choices as cards with help, as tall as the tallest, each with its icon if it has one, and with a `sample` (what the choice makes of the same words) under a rule if it has one, as Writing's cleanup levels do. `ChoiceCard` is its card.
 - `Chip { text; iconName; checkable }`: small choices or snippet buttons in a Flow.
 - `OrderedList { ids; options; statusOf; rowControl; rowDetail; minCount; addLabel; allAddedText; emptyText }`: an ordered list to drag, reorder, add to and remove from; `rowControl` puts a control at each row's end, such as a Fix, and `rowDetail` a line of choices under its name; `minCount` rows always stay. An option's `help` shows under it in the add choices; once every option is listed, the add row says `allAddedText` instead.
@@ -971,7 +959,6 @@ Status and feedback:
 - `StatusDot { color; pulse }`, `Spinner`, `ProgressBar { value; indeterminate }`. What moves on its own, as these and `Waveform` and Transcribe's caret do, moves only while it is in a window, so a page put away costs no frames.
 - `Tip { text; detail }` for a control's tooltip, which goes when the person scrolls the page under the control, as a menu does, or `HoverTip { text; detail; shown; delay }`, which builds it the first time it shows, in a control a long list may hold many of, `PointTip { text; detail; shown; pointX; pointY }` for a chart's, both drawing `TipBody`.
 - `Toast` (one in the window) shows what `Toaster.show(...)` posts.
-- `MorphText { text; wrap; maximumLineCount; elide }`: text that animates only its changed characters, or fades when it runs over several lines.
 
 Pictures of speech:
 
@@ -983,7 +970,6 @@ Pictures of speech:
 
 Helpers:
 
-- `Grow on implicitHeight {}`: a size that eases after its item loads; `snapping` takes values at once.
 - `Deferred { when; sourceComponent }`: content hidden at rest, such as a folded editor, what a closed side panel holds or a view not chosen, built the first time `when` holds and kept from then on, so a page builds only what shows.
 - `ScrollWatch { item; active; scrolled() }`: says when the person scrolls a view item lies in while active, as that view's `WheelScroll` says: the page, a side panel, any Flickable holding item with a WheelScroll, but not a list that only lays out rows, such as a `RowList`. It closes a menu or tip opened from item.
 - `PageWatch { item; active; putAway() }`: says when Main starts to put away the page item lies on while active. A `MenuPopup` and a fix sheet close on it, so nothing stays open over the next page or opens again when the page comes back.
@@ -999,7 +985,7 @@ In Speecher.App, besides SchemaRow:
 - `ModelChoice` saves both orders and handles pending choices and Undo (see Wiring plan).
 - `CleanupLevel { current; off; options; choose(id) }`: Clean up my words as one choice, Off or a level, with the toast whose Undo puts back dropped rule switches. `options` is Off, then the levels, each with its label and help, which Home's segments and Writing's cards both show; `off` is whether cleanup is off.
 - `SearchLanding { rowIds; target; landed() }`: where a search for schema rows lands when no SchemaRow stands for them (a custom row, a Disclosure, a card or a section). Once the page it is on shows, it scrolls to target and emits landed so the target can flash or open. It opens nothing that hides target: a section folded away until a choice makes it apply opens for a search only where its page says so, as Writing's Custom system prompt does when a search lands in it.
-- `AccessibilityNotice { what; shown }`: one line at the top of a card whose rows need desktop accessibility, while it is off, saying what of the card needs it and linking to Home's row for it.
+- `AccessibilityNotice { what; shown; inset }`: one line at the top of a card (or, with `inset: 0`, once for a page) whose rows need desktop accessibility, while it is off, saying what of the card needs it and linking to Home's row for it.
 - `HealthRow { rowId; checkId }`: a schema row showing one of `System.checks` with its fix; items inside follow the fix button. `AccessibilityMenu` is the desktopAccessibility row's menu that stops keeping it on. `StateText { stateId }` words a sign-in or check state, and `States` (states.js) maps states to tones: a state to sign in to, turn on or set up is `warning`, one that failed or can't be used `negative`.
 - `ServiceOrderList { role }`: a job's Service Order, speech or refinement, on an `OrderedList`: each service with its status and a Fix while it can't run, its `ServiceChoiceRow` under it, saving as it changes.
 - `ServiceChoiceRow` shows the model and a later speech service's Spoken language with "Same as Spoken language" first. ChatGPT and Claude offer Thinking and Speed where supported. A Local Runner and an OpenAI-compatible server offer Thinking from None to High. When Astra handles both jobs in one request, cleanup sets Thinking and speech sets Speed. In `compact` mode it shows only the controls for Thinking, Speed and language and the notes about their values.

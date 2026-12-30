@@ -47,7 +47,6 @@ Section {
 
     Switcher {
         width: parent.width
-        travel: 0
         currentIndex: recorder.idle ? 0 : 1
 
         // Idle: the name, Record and what it will do.
@@ -197,13 +196,12 @@ Section {
                         width: parent.width - status.width - clock.implicitWidth - Theme.space3 * 2
                         anchors.verticalCenter: parent.verticalCenter
                     }
-                    MorphText {
+                    Txt {
                         id: clock
                         text: Words.clock(Recording.elapsedMs)
                         variant: "mono"
                         tone: "secondary"
-                        opacity: recorder.phase === "starting" ? 0 : 1
-                        Behavior on opacity { Ease {} }
+                        visible: recorder.phase !== "starting"
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }

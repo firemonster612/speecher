@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import Speecher.Theme
 import Speecher.Backend
 import Speecher.Controls
 import Speecher.Wording
@@ -109,13 +110,18 @@ Loader {
                 objectName: "claudeSpeech"
                 shown: card.fixRole !== "refinement"
                 readonly property var speech: ModelText.service("claude")
-                title: "Claude Voice, " + ModelText.status(speech)
+                title: "Claude Voice"
                 help: card.cliproxy ? "Speech uses your local CLI Proxy API account." : "Speech uses your Claude Voice sign-in."
-                Button {
-                    text: Words.checkAgain
-                    size: "small"
-                    busy: !!speechRow.speech.signInChecking
-                    onClicked: Models.checkSignIns()
+                Row {
+                    spacing: Theme.space1
+                    StateText { stateId: speechRow.speech.state; text: ModelText.status(speechRow.speech); anchors.verticalCenter: parent.verticalCenter }
+                    IconButton {
+                        iconName: "refresh-cw"
+                        tooltip: Words.checkAgain
+                        size: 26
+                        enabled: !speechRow.speech.signInChecking
+                        onClicked: Models.checkSignIns()
+                    }
                 }
             }
             SchemaRow { rowId: "anthropicAuthMode"; stacked: true }

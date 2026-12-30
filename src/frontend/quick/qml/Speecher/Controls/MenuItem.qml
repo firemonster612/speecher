@@ -26,14 +26,12 @@ T.ItemDelegate {
     rightPadding: 10
     hoverEnabled: true
     opacity: enabled ? 1 : Theme.disabledOpacity
-    Behavior on opacity { Ease {} }
     Accessible.role: Accessible.MenuItem
     Accessible.checked: current
 
     background: Rectangle {
         radius: Theme.radiusLarge - Theme.menuInset
         color: item.down ? Theme.fillStrong : item.highlighted || item.hovered ? Theme.fill : "transparent"
-        Behavior on color { EaseColor {} }
     }
     Rectangle {
         visible: item.ruled
@@ -47,13 +45,13 @@ T.ItemDelegate {
         Icon {
             id: glyph
             visible: item.iconName.length > 0
-            anchors.verticalCenter: parent.verticalCenter
+            y: textColumn.y + (labelRow.height - height) / 2
             name: item.iconName
             size: 15
         }
         Flag {
             visible: !glyph.visible && item.flagCode.length > 0
-            anchors.verticalCenter: parent.verticalCenter
+            y: textColumn.y + (labelRow.height - height) / 2
             code: item.flagCode
             size: 16
         }
@@ -92,10 +90,7 @@ T.ItemDelegate {
             name: "check"
             size: 15
             color: Theme.accent
-            opacity: item.current ? 1 : 0
-            scale: item.current ? 1 : Theme.motionScale(0.4)
-            Behavior on opacity { Ease { duration: Theme.fast } }
-            Behavior on scale { Ease { duration: Theme.slow; curve: Theme.springy } }
+            visible: item.current
         }
     }
 }

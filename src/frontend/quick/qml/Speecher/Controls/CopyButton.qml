@@ -4,7 +4,7 @@ import Speecher.Theme
 
 // A copy button that shows a tick for a moment after it is pressed. With
 // no text it is an icon button (give it a tooltip); with text it is a
-// Button whose label rolls to copiedText. copied fires on the press: the
+// Button whose label turns to copiedText. copied fires on the press: the
 // caller puts the text on the clipboard. In a list's row, give it what it
 // copies as subject, so the row reused for another entry shows no tick.
 Item {

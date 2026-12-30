@@ -37,8 +37,6 @@ Rectangle {
          : adds ? "transparent" : Theme.raised
     border.width: adds ? 0 : 1
     border.color: selected ? Theme.accent : hover.hovered ? Theme.borderStrong : Theme.border
-    Behavior on color { EaseColor {} }
-    Behavior on border.color { EaseColor {} }
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
     Accessible.name: name
@@ -60,7 +58,6 @@ Rectangle {
             strokeStyle: ShapePath.DashLine
             dashPattern: [4, 3]
             fillColor: "transparent"
-            Behavior on strokeColor { EaseColor {} }
             PathRectangle { x: 0.75; y: 0.75; width: card.width - 1.5; height: card.height - 1.5; radius: Theme.radiusLarge }
         }
     }

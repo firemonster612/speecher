@@ -24,7 +24,7 @@ var text = {
     noAppFound: query => "No app called “" + query + "” yet. Apps Speecher doesn't recognize write with Other apps' profile.",
     openOtherApps: "Open Other apps",
 
-    promptCaption: "A custom system prompt. Most people keep the built-in rules.",
+    promptCaption: "Replaces the built-in rules. Most people keep them.",
     customPrompt: "Custom prompt",
     contextCaption: "Context helps it spell names and match what you're writing."
 };

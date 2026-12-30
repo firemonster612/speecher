@@ -124,10 +124,6 @@ Column {
 
     spacing: Theme.space6
 
-    // Each newly chosen profile fades and slides in; the editor is the same
-    // item throughout, so this is the whole change between profiles. The
-    // first profile is simply there, and a switch while one is still coming
-    // in carries on from where it is rather than starting over.
     property string _shownId: profile.id || ""
     onProfileChanged: {
         confirmingDelete = false
@@ -135,16 +131,7 @@ Column {
         if (runMode || profile.id === _shownId) return
         refusal = ""
         _shownId = profile.id || ""
-        if (!swapIn.running) { opacity = 0.2; slide.x = 10 * Theme.movement }
-        swapIn.restart()
     }
-    transform: Translate { id: slide }
-    ParallelAnimation {
-        id: swapIn
-        Ease { target: editor; property: "opacity"; to: 1; duration: Theme.slow }
-        Ease { target: slide; property: "x"; to: 0; duration: Theme.page }
-    }
-
 
     // Header: the name (editable on your own profiles), where it's used, and
     // the question before deleting one.
@@ -209,7 +196,6 @@ Column {
                     wrapMode: Text.WordWrap
                     onActivated: Navigation.follow("vocabulary", "vocabularyFor:" + limit)
                 }
-                Txt { text: Words.savesAsYouGo; variant: "small"; tone: "tertiary" }
             }
             Row {
                 id: headActions
@@ -260,6 +246,7 @@ Column {
             // starts from its profile's.
             InheritSelect {
                 objectName: "profileCleanupLevel"
+                width: Math.min(340, parent.width)
                 inheritedText: editor.runMode
                     ? Words.sameAs(editor.inherited.profileName || "", Library.levelLabel(editor.inherited.cleanupLevel))
                     : Words.sameAs(Schema.page("writing").title, Library.levelLabel(Settings.values.cleanupLevel))
@@ -287,12 +274,12 @@ Column {
                 width: parent.width
                 height: previewText.height + Theme.space2
                 Rectangle { width: 2; height: parent.height; radius: 1; color: Theme.borderStrong }
-                MorphText {
+                Txt {
                     id: previewText
                     x: Theme.space4
                     y: Theme.space1
                     width: parent.width - x
-                    wrap: true
+                    wrapMode: Text.WordWrap
                     text: Library.cleanupSamples[editor.level.id] || ""
                     tone: editor.level.id === "none" ? "secondary" : "primary"
                 }
@@ -308,7 +295,7 @@ Column {
         // One tone from a list, so a menu. Skipped refinement leaves it
         // editable for later; the help says so.
         InheritSelect {
-            width: Math.min(implicitWidth, parent.width)
+            width: Math.min(340, parent.width)
             inheritedText: editor.runMode ? Words.sameAs(editor.inherited.profileName || "", Library.toneLabel(editor.inherited.tone)) : ""
             choices: editor.tones
             currentId: editor.runMode ? editor.profile.tone || "" : editor.tone.id
@@ -319,7 +306,7 @@ Column {
     FormField {
         id: languageField
         visible: !editor.runMode
-        width: parent.width * 0.4
+        width: Math.min(340, parent.width)
         label: Schema.row("profileLanguage").label
         help: Library.profilesText.languageHelp
         SearchLanding { rowIds: editor.landsOn(["profileLanguage"]); target: languageField }

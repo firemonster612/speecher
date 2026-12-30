@@ -3,7 +3,7 @@ import Speecher.Theme
 
 // A button that drops a menu of actions. items as Menu takes them. confirm
 // (text) swaps the caption for a short confirmation with a tick for a
-// moment, rolling the changed words in place.
+// moment.
 Button {
     id: root
 

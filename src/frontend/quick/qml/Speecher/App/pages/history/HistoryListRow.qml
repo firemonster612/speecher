@@ -46,9 +46,8 @@ FocusScope {
             height: Theme.sectionGap + heading.implicitHeight + Theme.space2
             Txt {
                 id: heading
-                x: 2
                 y: parent.height - Theme.space2 - implicitHeight
-                width: parent.width - 2
+                width: parent.width
                 text: T.dayHeading(listed.entry.day, Insights.today)
                 variant: "heading"
                 wrapMode: Text.WordWrap

@@ -12,8 +12,8 @@ var steps = [
       description: "Speak to check that Speecher hears you. If the level stays flat, choose another microphone below." },
     { id: "delivery", title: "Pasting",
       description: "Choose how your words get into the app you're using." },
-    { id: "refinement", title: "Refinement",
-      description: "Refinement cleans up what you said: punctuation, filler words and the formatting each app expects. Turn it off to paste your words as spoken." },
+    { id: "refinement", title: "Cleanup",
+      description: "Cleanup tidies what you said: punctuation, filler words and the formatting each app expects. Turn it off to paste your words as spoken." },
     { id: "shortcut", title: "Shortcut",
       description: "Choose what starts dictation: a key combination, or one key on its own, such as Right Alt. Then choose what pressing it does." },
     { id: "ready", title: "Ready to dictate", description: "" }
@@ -33,8 +33,8 @@ var text = {
     // again next time, which the line beside it says.
     finish: "Finish setup",
     finishForNow: "Finish for now",
-    stillMissing: titles => (titles.length > 1 ? titles.slice(0, -1).join(", ") + " and " + titles[titles.length - 1] + " still need"
-                                               : titles[0] + " still needs") + " attention, so setup opens again next time.",
+    stillMissing: titles => "Setup opens again next time, until "
+        + (titles.length > 1 ? titles.slice(0, -1).join(", ") + " and " + titles[titles.length - 1] + " are" : titles[0] + " is") + " ready.",
     almostReady: "Almost ready",
     notReady: "Not ready to dictate yet",
     notChosen: "Not chosen",

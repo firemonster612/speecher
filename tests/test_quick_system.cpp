@@ -611,6 +611,10 @@ private slots:
             if (!window || !QTest::qWaitForWindowExposed(window)) {
                 return shown;
             }
+            // Home folds what dictation works without.
+            if (auto *optional = window->findChild<QQuickItem *>(QStringLiteral("readinessOptional"))) {
+                optional->setProperty("open", true);
+            }
             QList<QQuickItem *> items{window->contentItem()};
             while (!items.isEmpty()) {
                 QQuickItem *item = items.takeLast();

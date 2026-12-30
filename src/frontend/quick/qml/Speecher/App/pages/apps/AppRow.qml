@@ -43,6 +43,8 @@ Column {
              : inherited.profileFrom === "fallback" ? Words.sameAs(Schema.apps.otherAppsProfile, name)
              : t.automatic(name)
     }
+    // Whether it can close without losing what is typed in its editor.
+    function leave() { return (editor.item as AppEditor)?.leave() ?? true }
     // Why the last change was refused, shown under the head, or empty.
     property string refusal
     // Saves patch, the editor's changes and Writes with alike.
@@ -71,7 +73,6 @@ Column {
             size: 16
             color: Theme.textSecondary
             rotation: root.open ? 90 : 0
-            Behavior on rotation { Ease { duration: Theme.base } }
         }
         AppIcon {
             id: icon
@@ -117,6 +118,7 @@ Column {
     Reveal {
         open: root.open
         Deferred {
+            id: editor
             when: root.open
             sourceComponent: AppEditor {
                 entry: root.entry

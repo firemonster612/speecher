@@ -41,6 +41,8 @@ Column {
 
     Section {
         title: TranscribeWords.audioFiles
+        // The drop zone is its own box until there is a list under it.
+        plain: files.count === 0
         caption: TranscribeWords.filesCaption(Transcription.files, Library.pipelineCaption(view.planned.service, view.planned.refiner, view.planned.refinerModel))
 
         RowList {
@@ -60,17 +62,13 @@ Column {
                 trailing: IconButton { iconName: "x"; size: 28; tooltip: Words.remove; onClicked: Transcription.removeFile(fileRow.key) }
             }
         }
-        // Inset on every side while it is the whole card, below the list after.
         Item {
-            property real gap: files.count ? 0 : Theme.space4
             width: parent.width
-            height: drop.height + Theme.space4 + gap
-            Behavior on gap { Ease { duration: Theme.slow } }
+            height: drop.height + (files.count ? Theme.space4 : 0)
             DropZone {
                 id: drop
-                x: Theme.rowInset
-                y: parent.gap
-                width: parent.width - 2 * Theme.rowInset
+                x: files.count ? Theme.rowInset : 0
+                width: parent.width - 2 * x
                 compact: files.count > 0
                 onChooseRequested: fileChooser.open()
             }

@@ -176,7 +176,7 @@ private slots:
         // Toggling mid-refinement cancels the refinement, so the action says
         // so; during stopping/delivering it does nothing.
         emit controller.stateChanged(DictationState::Refining);
-        QCOMPARE(toggle->text(), QStringLiteral("Cancel refinement"));
+        QCOMPARE(toggle->text(), QStringLiteral("Cancel cleanup"));
         QVERIFY(toggle->isEnabled());
 
         emit controller.stateChanged(DictationState::Stopping);

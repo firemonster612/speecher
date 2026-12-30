@@ -53,23 +53,15 @@ T.Popup {
     readonly property var _window: contentItem.Window.window
     y: parent ? Math.max((_window ? _window.margin : 0) + Theme.titleBarHeight + Theme.space4, (parent.height - height) / 3) : 0
     padding: Theme.space6
-    transformOrigin: Item.Center
 
-    enter: Transition {
-        Ease { property: "opacity"; from: 0; to: 1; duration: Theme.fast }
-        Ease { property: "scale"; from: Theme.motionScale(0.96); to: 1; duration: Theme.slow }
-    }
-    exit: Transition {
-        Ease { property: "opacity"; to: 0; duration: Theme.fast; curve: Theme.easeIn }
-        Ease { property: "scale"; to: Theme.motionScale(0.98); duration: Theme.fast; curve: Theme.easeIn }
-    }
+    enter: Transition { Ease { property: "opacity"; from: 0; to: 1; duration: Theme.fast } }
+    exit: Transition { Ease { property: "opacity"; to: 0; duration: Theme.fast } }
     // The sheet is a small page: page paper, so the card on it reads as one.
     background: Surface { color: Theme.sheet; radius: Theme.radiusPanel }
     T.Overlay.modal: PointerShield {
         color: Theme.scrim
         takesHover: false
         takesWheel: false
-        Behavior on opacity { Ease { duration: Theme.fast } }
     }
 
     contentItem: Column {

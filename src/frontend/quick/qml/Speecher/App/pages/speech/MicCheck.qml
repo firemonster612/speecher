@@ -83,8 +83,7 @@ Plate {
             }
         }
 
-        // No microphone: what to check, at its own height; the plate eases
-        // to the stage's when one appears.
+        // No microphone: what to check, at its own height.
         Item {
             implicitHeight: noMicrophone.implicitHeight
             Column {

@@ -52,11 +52,7 @@ Item {
     readonly property bool renewing: recording && source.renewing
     // The time and Pause show.
     readonly property bool timed: phase === "listening" || phase === "paused"
-    // The voice shows while listening and paused: as the reflected range, or
-    // in the Level bars style as level bars beside the record dot.
-    readonly property bool voiceShown: timed && !renewing
     readonly property bool barred: style === "bars"
-    readonly property bool rangeShown: !barred && voiceShown && !figureUp
     // The figure is up and follows the dictation, except under an edit being
     // followed up, whose bar shows the voice itself, and when Replace delivers
     // an edit, which the capsule has had since its review.
@@ -86,7 +82,7 @@ Item {
     // By where it is going: boxUp may not have been read again as it sets off.
     Behavior on out {
         id: coming
-        Ease { duration: coming.targetValue ? Theme.page : Theme.base; curve: coming.targetValue ? Theme.springy : Theme.easeIn }
+        Ease { duration: coming.targetValue ? Theme.base : Theme.fast }
     }
     readonly property int boxGap: 44
     // The box at its tallest under a figure, which stands over the room for
@@ -103,7 +99,7 @@ Item {
     // The box's width with the time and the buttons, or what it is doing
     // beside the buttons there are.
     readonly property int controlsWidth: recording && !renewing ? 136
-        : Math.ceil(labelX + doing.restingWidth) + 12 + (timed ? 108 : 36)
+        : Math.ceil(labelX + doing.implicitWidth) + 12 + (timed ? 108 : 36)
     readonly property int labelX: 18
     // What takes the pointer around the figure and its box, as wide as the
     // widest of the figure, the words and the buttons, whichever show, and,
@@ -138,16 +134,28 @@ Item {
     }
     // A new review opens folded; one followed up keeps its view.
     property bool wholeEdit: false
-    // Where the words and the buttons lie follows the dictation only while it
-    // goes on, so they fade out from where they were. By phase: live may not
-    // have followed it yet.
+    // What the words and the buttons show, and where they lie, follows the
+    // dictation only while it goes on, so they fade out as they were. By
+    // phase: live may not have followed it yet.
     function _layLive() {
         if (!_isLive(phase)) return
         liveLayer.hung = figureUp
         liveLayer.barWidth = controlsWidth
+        liveLayer.phase = phase
+        liveLayer.renewing = renewing
+        liveLayer.controls = controlsShown || !figureUp
+        liveLayer.words = wordsShown
+        liveLayer.text = liveText
+        liveLayer.followUp = followingUp
     }
+    Component.onCompleted: _layLive()
     onControlsWidthChanged: _layLive()
     onFigureUpChanged: _layLive()
+    onRenewingChanged: _layLive()
+    onControlsShownChanged: _layLive()
+    onWordsShownChanged: _layLive()
+    onLiveTextChanged: _layLive()
+    onFollowingUpChanged: _layLive()
     onPhaseChanged: {
         _layLive()
         if (phase === "transcribing" || phase === "refining") workPhase = phase
@@ -186,7 +194,7 @@ Item {
 
     readonly property var t: ({
         transcribing: "Transcribing…",
-        refining: "Refining…",
+        refining: "Cleaning up…",
         reviewTitle: "Edit to your selection",
         youSaid: said => "You said " + said,
         askForMore: "Ask for more changes",
@@ -226,7 +234,9 @@ Item {
         if (controlsShown) return Qt.size(Math.max(controlsWidth, wordsShown ? wordsWidth : 0),
                                           wordsShown ? underBar(words.implicitHeight) : barHeight)
         if (figureUp) return wordsShown ? Qt.size(Math.max(72, wordsWidth), words.implicitHeight + 18) : Qt.size(0, 0)
-        return Qt.size(showText ? liveWidth : Math.min(liveWidth, recording ? 280 : 220), liveHeight)
+        // As wide from the start as the words need, so it doesn't widen with
+        // the first of them.
+        return Qt.size(showText || textOn && !renewing ? liveWidth : Math.min(liveWidth, recording ? 280 : 220), liveHeight)
     }
     // The live bar, and the words above it when they show.
     readonly property real liveHeight: showText ? barHeight + wordsTop + words.implicitHeight - 4 : barHeight
@@ -269,11 +279,9 @@ Item {
         figured ? figure.middle + boxGap + boxMost + offerRoom : 0))
 
     // Where the capsule is drawn, in the popup's coordinates, frame by frame
-    // as it grows and shrinks between phases and with the scale (about its
-    // bottom centre) and lift it arrives and leaves with.
-    readonly property rect capsule: Qt.rect(holder.x + holder.width * (1 - holder.scale) / 2,
-                                            holder.y + holder.height * (1 - holder.scale) + lift.y,
-                                            holder.width * holder.scale, holder.height * holder.scale)
+    // as it grows and shrinks between phases and with the lift it arrives and
+    // leaves with.
+    readonly property rect capsule: Qt.rect(holder.x, holder.y + lift.y, holder.width, holder.height)
     // Room over the capsule for both offers (OfferChips), the update's and
     // What's New's.
     readonly property int offerGap: 10
@@ -309,12 +317,12 @@ Item {
         // Over the figure until it is gone. A chip that is up fades out and
         // in again there, rather than cross it; the others open there.
         property real overFigure: popup.figureLed || !figure.gone ? 1 : 0
-        Behavior on overFigure { enabled: offers.height > 0; Ease { curve: Theme.easeInOut } }
+        Behavior on overFigure { enabled: offers.height > 0; Ease {} }
         y: (overFigure > 0.5 ? figure.y + 16 : popup.capsule.y) - popup.offerGap - height
         opacity: Math.abs(overFigure * 3 - 1.5) - 0.5
         active: popup.source === Dictation && popup.shown && !popup.reviewShown
-        // Once a figure's ending has the call's pill back, that says it.
-        callRecording: popup.callRecording && !recordingPill.shown
+        // The call's pill says it while it is up.
+        callRecording: popup.callRecording && !recordingPill.visible
         // A receipt or an error says it itself.
         notice: popup.phase === "listening" && popup.source.notHearing ? popup.t.notHearing
               : popup.live ? popup.source.notice : ""
@@ -361,20 +369,13 @@ Item {
         // than it gets under the figure, and lines are added below: this
         // eases as the height does.
         anchors.bottomMargin: popup.figured ? Math.max(0, popup.boxMost - (popup.opensUp ? popup.barHeight : popup.target.height)) : 0
-        Behavior on anchors.bottomMargin { enabled: popup.out > 0; Ease { duration: Theme.page; curve: Theme.springy } }
-        // Closing past its size would squeeze what it holds.
-        Behavior on width {
-            id: widening
-            enabled: popup.out > 0
-            Ease { duration: Theme.page; curve: widening.targetValue > holder.width ? Theme.springy : Theme.easeOut }
-        }
-        Behavior on height { enabled: popup.out > 0; Ease { duration: Theme.page; curve: Theme.springy } }
+        Behavior on anchors.bottomMargin { enabled: popup.out > 0; Ease { duration: Theme.slow } }
+        Behavior on width { enabled: popup.out > 0; Ease { duration: Theme.slow } }
+        Behavior on height { enabled: popup.out > 0; Ease { duration: Theme.slow } }
 
-        // Arrives from below with a small overshoot, leaves quickly.
-        opacity: Math.min(1, popup.out)
-        scale: Theme.motionScale(0.86 + 0.14 * popup.out)
-        transform: Translate { id: lift; y: 18 * (1 - popup.out) * Theme.movement }
-        transformOrigin: Item.Bottom
+        // Arrives from just below.
+        opacity: popup.out
+        transform: Translate { id: lift; y: 8 * (1 - popup.out) * Theme.movement }
 
         // An error's countdown waits while the pointer rests on it.
         HoverHandler {
@@ -393,45 +394,54 @@ Item {
         // Live: words above, the control bar below ----------------------
         Item {
             id: liveLayer
-            // Laid out under a figure, and how wide the bar is there (_layLive).
+            // Set by _layLive: whether it is laid out under a figure, how wide
+            // the bar is there, and what it shows.
             property bool hung: false
             property real barWidth: popup.controlsWidth
+            property string phase: "starting"
+            property bool renewing: false
+            property bool controls: false
+            property bool words: false
+            property string text
+            property bool followUp: false
+            readonly property bool timed: phase === "listening" || phase === "paused"
+            // The voice, as the reflected range, or in the Level bars style as
+            // level bars beside the record dot.
+            readonly property bool voiceShown: timed && !renewing
             width: parent.width
             // Under the edit during a follow-up.
             height: popup.followingUp ? popup.liveHeight : parent.height
             anchors.bottom: parent.bottom
             opacity: popup.live ? 1 : 0
             visible: opacity > 0
-            Behavior on opacity { Ease { duration: popup.live ? Theme.base : Theme.fast } }
+            Behavior on opacity { Ease { duration: Theme.fast } }
 
             LiveWords {
                 id: words
-                // Under a figure, as wide as the box is to be, so they
-                // don't wrap while it gets there, from their first word.
+                // As wide as the box is to be, so they don't wrap while
+                // it gets there or leaves.
                 readonly property real middle: (parent.width - width) / 2
                 x: !liveLayer.hung ? popup.contentX : popup.live ? Math.max(14, middle) : middle
                 y: !liveLayer.hung ? popup.wordsTop : popup.statusPill ? popup.barHeight : 9
-                width: liveLayer.hung ? popup.wordsWidth - 28 : parent.width - popup.contentX - 18
-                text: popup.liveText
+                width: liveLayer.hung ? popup.wordsWidth - 28 : (liveLayer.followUp ? popup.widest : popup.liveWidth) - popup.contentX - 18
+                text: liveLayer.text
                 maxWords: Settings.values.previewWords || 12
                 shimmer: popup.phase === "refining" && popup.source.refined.length === 0
-                opacity: popup.wordsShown ? 1 : 0
-                Behavior on opacity { Ease {} }
+                visible: liveLayer.words
             }
 
             Item {
                 id: bar
                 // Under a figure it holds still over the words,
-                // however wide and tall they make the pill.
+                // however wide and tall they make the pill. It eases as the
+                // box does: not while that arrives.
                 property real ownWidth: liveLayer.barWidth
-                Behavior on ownWidth { Ease { duration: Theme.page; curve: Theme.springy } }
+                Behavior on ownWidth { enabled: popup.out > 0; Ease { duration: Theme.slow } }
                 width: liveLayer.hung ? Math.min(parent.width, ownWidth) : parent.width
                 height: popup.barHeight
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: liveLayer.hung ? 0 : parent.height - height
-                opacity: popup.controlsShown || !liveLayer.hung ? 1 : 0
-                visible: opacity > 0
-                Behavior on opacity { Ease { duration: Theme.fast } }
+                visible: liveLayer.controls
 
                 // The range takes the orb's place, so the orb shows nothing then.
                 VoiceOrb {
@@ -440,7 +450,7 @@ Item {
                     x: popup.orbX
                     size: popup.orbSize
                     anchors.verticalCenter: parent.verticalCenter
-                    phase: popup.rangeShown || liveLayer.hung ? "" : popup.phase === "delivering" ? popup.workPhase : popup.phase
+                    phase: range.visible || liveLayer.hung ? "" : liveLayer.phase === "delivering" ? popup.workPhase : liveLayer.phase
                     level: popup.source.level
                 }
 
@@ -462,9 +472,7 @@ Item {
                     clip: true
                     level: popup.source.level
                     active: popup.barred && popup.phase === "listening"
-                    opacity: popup.barred && popup.voiceShown ? 1 : 0
-                    visible: opacity > 0
-                    Behavior on opacity { Ease {} }
+                    visible: popup.barred && liveLayer.voiceShown
                 }
 
                 // From the orb's place to the clock, the bar's full
@@ -487,41 +495,34 @@ Item {
                     farColor: Theme.dark ? Qt.hsla(hue, 0.67, 0.54, 1) : Qt.hsla(hue, 0.6, 0.66, 1)
                     glowColor: Theme.dark ? Qt.hsla(hue, 0.85, 0.66, 1) : Qt.hsla(hue, 0.7, 0.8, 1)
                     pausedColor: Theme.textTertiary
-                    opacity: popup.rangeShown ? 1 : 0
-                    visible: opacity > 0
-                    Behavior on opacity { Ease { duration: Theme.fast } }
+                    visible: !popup.barred && liveLayer.voiceShown && !liveLayer.hung
                     FrameAnimation {
                         running: range.visible && range.moving
                         onTriggered: range.advance(frameTime)
                     }
                 }
 
-                MorphText {
+                Txt {
                     id: doing
                     x: liveLayer.hung ? popup.labelX : popup.contentX
                     color: Theme.text
                     anchors.verticalCenter: parent.verticalCenter
-                    // While recording only a renewal shows here, and holds
-                    // as it fades out.
-                    text: popup.recording ? popup.t.renewing : popup.workPhase === "refining" ? popup.t.refining : popup.t.transcribing
+                    // While recording only a renewal shows here.
+                    text: liveLayer.renewing ? popup.t.renewing : popup.workPhase === "refining" ? popup.t.refining : popup.t.transcribing
                     variant: "label"
                     strong: true
-                    opacity: popup.renewing || popup.phase === "transcribing" || popup.phase === "refining" || popup.phase === "delivering" ? 1 : 0
-                    // Hidden, it takes its next words at once.
-                    visible: opacity > 0
-                    Behavior on opacity { Ease {} }
+                    visible: liveLayer.renewing || !["starting", "listening", "paused"].includes(liveLayer.phase)
                 }
 
-                MorphText {
+                Txt {
                     id: clock
                     anchors.right: buttons.left
                     anchors.rightMargin: 10
                     anchors.verticalCenter: parent.verticalCenter
                     text: Math.floor(popup.source.elapsed / 60) + ":" + String(popup.source.elapsed % 60).padStart(2, "0")
                     variant: "mono"
-                    color: Theme.tone(popup.phase === "paused" ? "warning" : "secondary")
-                    opacity: popup.timed ? 1 : 0
-                    Behavior on opacity { Ease {} }
+                    color: Theme.tone(liveLayer.phase === "paused" ? "warning" : "secondary")
+                    visible: liveLayer.timed
                 }
 
                 // Each button's centre on the round right end's.
@@ -533,19 +534,19 @@ Item {
                     spacing: 6
                     Reveal {
                         sideways: true
-                        open: popup.timed
+                        open: liveLayer.timed
                         anchors.verticalCenter: parent.verticalCenter
                         CircleButton {
                             size: 28
-                            iconName: popup.phase === "paused" ? "play" : "pause"
-                            tooltip: popup.phase === "paused" ? Words.resume : Words.pause
+                            iconName: liveLayer.phase === "paused" ? "play" : "pause"
+                            tooltip: liveLayer.phase === "paused" ? Words.resume : Words.pause
                             onClicked: popup.source.pauseRequested()
                         }
                     }
                     // Delivering is past cancelling.
                     Reveal {
                         sideways: true
-                        open: popup.phase !== "delivering"
+                        open: liveLayer.phase !== "delivering"
                         anchors.verticalCenter: parent.verticalCenter
                         CircleButton {
                             size: 28
@@ -566,7 +567,7 @@ Item {
             spacing: popup.contentX - popup.orbX - popup.orbSize
             opacity: (popup.phase === "delivered" || popup.phase === "error") && !popup.endsWithFigure ? 1 : 0
             visible: opacity > 0
-            Behavior on opacity { Ease { duration: Theme.slow } }
+            Behavior on opacity { Ease { duration: Theme.fast } }
 
             VoiceOrb { id: receiptOrb; phase: popup.receiptMark; size: popup.orbSize; anchors.verticalCenter: parent.verticalCenter }
             Flickable {
@@ -656,7 +657,7 @@ Item {
             color: popup.noticeSaved ? Theme.textTertiary : Theme.soft(Theme.negative, 0.55)
             opacity: popup.phase === "error" && popup.source.error.dismissMs > 0 ? 1 : 0
             visible: opacity > 0
-            Behavior on opacity { Ease { duration: Theme.slow } }
+            Behavior on opacity { Ease { duration: Theme.fast } }
             // Core's real dismiss time, so not a Theme duration.
             Ease on remaining {
                 id: drain
@@ -683,7 +684,7 @@ Item {
             phase: "review"
             opacity: popup.reviewShown ? popup.followingUp ? popup.followUpDim : 1 : 0
             visible: opacity > 0
-            Behavior on opacity { Ease { duration: Theme.slow } }
+            Behavior on opacity { Ease { duration: Theme.fast } }
         }
         Column {
             id: review
@@ -694,7 +695,7 @@ Item {
             opacity: popup.reviewShown ? popup.followingUp ? popup.followUpDim : 1 : 0
             visible: opacity > 0
             enabled: !popup.followingUp
-            Behavior on opacity { Ease { duration: Theme.slow } }
+            Behavior on opacity { Ease { duration: Theme.fast } }
 
             Item {
                 id: reviewHeading

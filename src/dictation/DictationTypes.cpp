@@ -26,7 +26,7 @@ DictationToggleAction dictationToggleAction(DictationState state)
     case DictationState::Paused:
         return {QStringLiteral("Stop dictation"), true};
     case DictationState::Refining:
-        return {QStringLiteral("Cancel refinement"), true};
+        return {QStringLiteral("Cancel cleanup"), true};
     // As the Global Shortcut does then: a follow-up instruction.
     case DictationState::Reviewing:
         return {QStringLiteral("Ask for more changes"), true};
@@ -52,7 +52,7 @@ QString dictationStatusLabel(DictationState state, const QString &message)
     case DictationState::Stopping:
         return QStringLiteral("Transcribing…");
     case DictationState::Refining:
-        return QStringLiteral("Refining…");
+        return QStringLiteral("Cleaning up…");
     case DictationState::Delivering:
         return message.isEmpty() ? QStringLiteral("Delivering…") : message;
     case DictationState::Reviewing:

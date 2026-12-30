@@ -6,12 +6,15 @@ import Speecher.Wording
 import Speecher.App
 import "WritingWords.js" as T
 
-// Your rules, each saying which profiles it is on in, with the form that
-// adds or edits one (Save and Cancel) and Undo on delete. A profile's editor
+// Your rules, each saying which profiles it is on in, with Undo on delete.
+// The one form adds a rule at the top of the card and edits one in its row's
+// place. A profile's editor
 // asks for a new rule through startAdd(profile), which switches it on there.
 Section {
     id: section
 
+    // The row being edited, whose place the form takes.
+    property Item _editedRow: null
     function startAdd(profile) { ruleForm.startAdd(profile) }
     function startEdit(id) { ruleForm.startEdit(id) }
 
@@ -25,38 +28,48 @@ Section {
         onLanded: rowId => ruleForm.startEdit(rowId.slice("rule:".length))
     }
 
+    // Where the form lies while no rule is being edited.
+    Item {
+        id: addSlot
+        width: parent.width
+        visible: ruleForm.parent === addSlot
+        height: visible ? ruleForm.height : 0
+    }
     InlineForm {
         id: ruleForm
         objectName: "ruleForm"
+        parent: section._editedRow ?? addSlot
         cancelText: Words.cancel
         // The rule being edited, by id, or empty while adding.
         property string editing
         // The profile whose editor asked for the form, which a new
         // rule not on in every profile is switched on for; or empty.
         property string forProfile
+        holds: JSON.stringify([ruleName.text, ruleText.text, everyProfile.checked])
+        unsavedText: Words.saveOrCancelFirst
+        returnsFocus: !editing
         function startAdd(profile) {
+            if (!leave()) return
             editing = ""
             forProfile = profile
             ruleName.text = ""
             ruleText.text = ""
             everyProfile.checked = false
-            error = ""
-            open = true
+            show()
         }
         function startEdit(id) {
             const rule = Library.rules.find(r => r.id === id)
             if (!rule) return
+            if (!leave()) return
             editing = id
             forProfile = ""
             ruleName.text = rule.name
             ruleText.text = rule.instruction
             everyProfile.checked = rule.everyProfile
-            error = ""
-            open = true
+            show()
         }
         title: editing ? Library.rulesText.editRule : Library.rulesText.newRule
         saveText: editing ? Words.save : Library.rulesText.addRule
-        note: Words.savesOnPress(saveText)
         canSave: ruleName.text.trim().length > 0
         onCancelled: open = false
         onSaved: {
@@ -87,35 +100,52 @@ Section {
     RowList {
         id: rules
         values: Library.rules
-        delegate: ListRow {
-            id: row
+        delegate: Item {
+            id: slot
             required property string key
             required property int index
-            readonly property var rule: rules.entry(key)
-            readonly property var profilesOn: Library.profiles.filter(p => p.rules[rule.id])
-            width: ListView.view.width
-            first: index === 0 && rules.first
-            title: rule.name
-            detail: rule.instruction || ""
-            detailLines: 2
-            trailing: Txt {
-                text: T.ruleWhere(row.profilesOn.map(p => p.name), row.profilesOn.length === Library.profiles.length)
-                variant: "small"
-                tone: "secondary"
+            readonly property bool edited: ruleForm.open && ruleForm.editing === key
+            onEditedChanged: {
+                if (edited) { section._editedRow = slot; return }
+                // Asked first: leaving takes the form out of the row.
+                const held = ruleForm.keysHeld()
+                if (section._editedRow === slot) section._editedRow = null
+                if (!ruleForm.open && held) row.takeFocus(ruleForm.byKeys)
             }
-            actions: [
-                IconButton { iconName: "pencil"; size: 28; tooltip: Words.edit; onClicked: ruleForm.startEdit(row.rule.id) },
-                IconButton {
-                    iconName: "trash-2"
-                    size: 28
-                    tooltip: Words.delete_
-                    onClicked: {
-                        const name = row.rule.name
-                        const undo = Library.remove("rules", row.rule.id)
-                        if (undo >= 0) Toaster.show(Words.deleted(name), { icon: "trash-2", actionText: Words.undo, action: () => Library.undo(undo) })
-                    }
+            Component.onDestruction: if (section._editedRow === slot) section._editedRow = null
+            width: ListView.view.width
+            height: edited ? ruleForm.height : row.height
+            ListRow {
+                id: row
+                visible: !slot.edited
+                height: implicitHeight
+                readonly property var rule: rules.entry(slot.key)
+                readonly property var profilesOn: Library.profiles.filter(p => p.rules[rule.id])
+                first: slot.index === 0 && rules.first
+                title: rule.name
+                detail: rule.instruction || ""
+                detailLines: 2
+                clickable: true
+                onClicked: ruleForm.startEdit(slot.key)
+                trailing: Txt {
+                    text: T.ruleWhere(row.profilesOn.map(p => p.name), row.profilesOn.length === Library.profiles.length)
+                    variant: "small"
+                    tone: "secondary"
                 }
-            ]
+                actions: [
+                    IconButton { iconName: "pencil"; size: 28; tooltip: Words.edit; onClicked: ruleForm.startEdit(row.rule.id) },
+                    IconButton {
+                        iconName: "trash-2"
+                        size: 28
+                        tooltip: Words.delete_
+                        onClicked: {
+                            const name = row.rule.name
+                            const undo = Library.remove("rules", row.rule.id)
+                            if (undo >= 0) Toaster.show(Words.deleted(name), { icon: "trash-2", actionText: Words.undo, action: () => Library.undo(undo) })
+                        }
+                    }
+                ]
+            }
         }
     }
     Reveal {

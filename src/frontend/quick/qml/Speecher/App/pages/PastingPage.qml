@@ -58,11 +58,11 @@ Page {
     // Where the words end up, said once above the steps that decide it.
     Section {
         plain: true
-        MorphText {
+        Txt {
             objectName: "pastingOutcome"
             width: parent.width
             text: page._outcome
-            wrap: true
+            wrapMode: Text.WordWrap
         }
     }
 

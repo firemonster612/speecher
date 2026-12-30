@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Speecher.Theme
 import Speecher.Controls
+import Speecher.Backend
 import Speecher.Wording
 import Speecher.App
 
@@ -47,56 +48,83 @@ Column {
     width: parent ? parent.width : 0
     spacing: Theme.space2
 
-    // The heading, a button for the panel.
+    // The first model that only the service's account holds back, or null.
+    readonly property var held: rows.find(r => ModelChoice.heldByAccount(role, r.service, r.model)) ?? null
+    readonly property bool _browserLogin: !!held && ModelChoice.browserLogin(role, held.service, held.model)
+    readonly property string _heldState: held ? ModelText.serviceOf(role, held.service).state : ""
+    // A check may find it signed in; otherwise the panel says what to do.
+    readonly property bool _checks: _heldState === "unknown" && !_browserLogin
+    function signInOrCheck() {
+        if (_checks) { ModelText.checkSignIn(role, held.service); return }
+        panelRequested()
+        if (_browserLogin) Accounts.startChatGpt()
+    }
     Item {
-        id: heading
-        objectName: "groupHeading_" + group.groupId
-        width: Math.min(parent.width, headRow.width + Theme.space3 * 2)
-        height: Theme.controlHeight + Theme.space1 * 2
-        activeFocusOnTab: true
-        Accessible.role: Accessible.Button
-        Accessible.name: group.info.label
-        Accessible.description: group.groupState.text
-        Accessible.onPressAction: group.panelRequested()
-        Keys.onReturnPressed: { focusVisible.keyed(); group.panelRequested() }
-        Keys.onSpacePressed: { focusVisible.keyed(); group.panelRequested() }
-        FocusVisible { id: focusVisible }
+        width: parent.width
+        height: heading.height
+        // The heading, a button for the panel.
+        Item {
+            id: heading
+            objectName: "groupHeading_" + group.groupId
+            width: headRow.width
+            height: Theme.controlHeight + Theme.space1 * 2
+            activeFocusOnTab: true
+            Accessible.role: Accessible.Button
+            Accessible.name: group.info.label
+            Accessible.description: group.groupState.text
+            Accessible.onPressAction: group.panelRequested()
+            Keys.onReturnPressed: { focusVisible.keyed(); group.panelRequested() }
+            Keys.onSpacePressed: { focusVisible.keyed(); group.panelRequested() }
+            FocusVisible { id: focusVisible }
 
-        Rectangle {
-            id: wash
-            anchors.fill: parent
-            radius: Theme.radius
-            color: tap.pressed ? Theme.fillStrong : hover.hovered ? Theme.fill : "transparent"
-            Behavior on color { EaseColor {} }
-            FocusRing { target: wash; shown: focusVisible.shown }
-        }
-        HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
-        TapHandler { id: tap; onTapped: { focusVisible.pointed(); group.panelRequested() } }
-
-        Row {
-            id: headRow
-            x: Theme.space3
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: Theme.space2
-            Icon { name: group.info.icon; size: 18; color: Theme.text; anchors.verticalCenter: parent.verticalCenter }
-            Txt { id: name; text: group.info.label; variant: "heading"; strong: true; anchors.verticalCenter: parent.verticalCenter }
-            // A long state, such as a server's error, ends in an ellipsis
-            // before the chevron; the panel says it whole.
-            Txt { id: stateWords; visible: false; text: group.groupState.text; variant: "small" }
-            StatusText {
-                // Room for the spinner while busy; the heading draws no dot.
-                width: Math.min(Math.ceil(stateWords.implicitWidth) + (group.groupState.busy ? 19 : 0),
-                                group.width - Theme.space3 * 2 - 18 - name.width - 15 - headRow.spacing * 3)
-                wrap: true
-                maximumLineCount: 1
-                elide: Text.ElideRight
-                text: group.groupState.text
-                tone: group.groupState.tone
-                busy: group.groupState.busy
-                indicator: "none"
-                anchors.verticalCenter: parent.verticalCenter
+            Rectangle {
+                id: wash
+                anchors.fill: parent
+                anchors.leftMargin: -Theme.space2
+                anchors.rightMargin: -Theme.space2
+                radius: Theme.radius
+                color: tap.pressed ? Theme.fillStrong : hover.hovered ? Theme.fill : "transparent"
+                FocusRing { target: wash; shown: focusVisible.shown }
             }
-            Icon { name: "chevron-right"; size: 15; color: Theme.textTertiary; anchors.verticalCenter: parent.verticalCenter }
+            HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
+            TapHandler { id: tap; onTapped: { focusVisible.pointed(); group.panelRequested() } }
+
+            Row {
+                id: headRow
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Theme.space2
+                Icon { name: group.info.icon; size: 18; color: Theme.text; anchors.verticalCenter: parent.verticalCenter }
+                Txt { id: name; text: group.info.label; variant: "heading"; strong: true; anchors.verticalCenter: parent.verticalCenter }
+                // A long state, such as a server's error, ends in an ellipsis
+                // before the chevron; the panel says it whole.
+                Txt { id: stateWords; visible: false; text: group.groupState.text; variant: "small" }
+                StatusText {
+                    // Room for the spinner while busy; the heading draws no dot.
+                    width: Math.min(Math.ceil(stateWords.implicitWidth) + (group.groupState.busy ? 19 : 0),
+                                    group.width - (signIn.visible ? signIn.width + Theme.space4 : 0) - 18 - name.width - 15 - headRow.spacing * 3)
+                    wrap: true
+                    maximumLineCount: 1
+                    elide: Text.ElideRight
+                    text: group.groupState.text
+                    tone: group.groupState.tone
+                    busy: group.groupState.busy
+                    indicator: "none"
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Icon { name: "chevron-right"; size: 15; color: Theme.textTertiary; anchors.verticalCenter: parent.verticalCenter }
+            }
+        }
+        Button {
+            id: signIn
+            objectName: "groupSignIn_" + group.groupId
+            visible: group.held !== null
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            size: "small"
+            text: group._checks ? group.t.checkSignIn : ["noServer", "noKey"].includes(group._heldState) ? group.t.setUp : group.t.signIn
+            busy: group.groupState.busy
+            enabled: !busy && !(group._browserLogin && Accounts.chatGpt.busy)
+            onClicked: group.signInOrCheck()
         }
     }
 
@@ -112,8 +140,7 @@ Column {
     Txt {
         objectName: "computerRatedFor"
         visible: group.computerSpeech && ModelText.localSpeech
-        x: Theme.space3
-        width: parent.width - x
+        width: parent.width
         text: ModelText.ratedForLine
         variant: "small"
         tone: "secondary"

@@ -2,8 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Speecher.Theme
 
-// A row of mutually exclusive choices with a thumb that slides to the
-// chosen one. options: [{ id, label, icon? }]. It shows currentId and only
+// A row of mutually exclusive choices with a thumb under the chosen one. options: [{ id, label, icon? }]. It shows currentId and only
 // asks for a change through activated: the caller sets currentId.
 FocusScope {
     id: root
@@ -11,6 +10,7 @@ FocusScope {
     property var options: []
     property string currentId: options.length ? options[0].id : ""
     property bool stretch: false
+    property string size: "medium"   // small or medium, as Button's
     signal activated(string id)
 
     readonly property int currentIndex: Math.max(0, options.findIndex(o => o.id === currentId))
@@ -20,10 +20,9 @@ FocusScope {
     readonly property int _inset: 3
     readonly property int _innerRadius: Theme.radius - _inset
 
-    implicitHeight: 30
+    implicitHeight: size === "small" ? 26 : 30
     implicitWidth: row.implicitWidth + _inset * 2
     opacity: enabled ? 1 : Theme.disabledOpacity
-    Behavior on opacity { Ease {} }
     activeFocusOnTab: true
     Accessible.role: Accessible.PageTabList
 
@@ -36,9 +35,9 @@ FocusScope {
         id: track
         anchors.fill: parent
         radius: Theme.radius
-        color: Theme.fill
+        color: Theme.surface
         border.width: 1
-        border.color: Theme.rule
+        border.color: Theme.border
     }
 
     Rectangle {
@@ -49,12 +48,9 @@ FocusScope {
         y: root._inset
         height: root.height - root._inset * 2
         radius: root._innerRadius
-        color: Theme.raised
+        color: Theme.thumb
         border.width: 1
-        border.color: Theme.border
-        // Under reduced motion the thumb moves at once.
-        Behavior on x { enabled: Theme.movement > 0; Ease { duration: Theme.slow; curve: Theme.springy } }
-        Behavior on width { enabled: Theme.movement > 0; Ease { duration: Theme.slow } }
+        border.color: Theme.borderStrong
     }
     FocusRing { target: track; shown: focusVisible.shown }
 
@@ -86,9 +82,7 @@ FocusScope {
                     anchors.bottomMargin: root._inset
                     radius: root._innerRadius
                     color: tap.pressed ? Theme.fillStrong : Theme.fill
-                    opacity: (hover.hovered || tap.pressed) && !seg.selected ? 1 : 0
-                    Behavior on color { EaseColor { duration: Theme.fast } }
-                    Behavior on opacity { Ease { duration: Theme.fast } }
+                    visible: (hover.hovered || tap.pressed) && !seg.selected
                 }
 
                 Row {

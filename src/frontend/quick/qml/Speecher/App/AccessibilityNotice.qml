@@ -5,7 +5,7 @@ import Speecher.Backend
 import Speecher.Wording
 import Speecher.App
 
-// One line at the top of a card whose rows need desktop accessibility,
+// One line at the top of a card, or of a page (inset 0), whose rows need desktop accessibility,
 // while it is off or this computer has none: what of the card needs it
 // (what, such as "Learning your corrections"), and a link to Home's
 // readiness row for it, the one place that says everything it turns on and
@@ -16,6 +16,7 @@ Reveal {
     id: root
     property string what
     property bool shown: true
+    property int inset: Theme.rowInset
     // The link's words; Home, which holds the row, says it is above.
     property string linkText: Schema.pasting.accessibilityLink
     readonly property var _check: Health.find(System.checks, "desktopAccessibility")
@@ -23,10 +24,10 @@ Reveal {
     open: shown && (_check.reason === "off" || _check.reason === "unsupported")
     LinkedText {
         objectName: "accessibilityLink"
-        x: Theme.rowInset
-        width: parent.width - Theme.rowInset * 2
-        topPadding: Theme.space3
-        bottomPadding: Theme.space1
+        x: root.inset
+        width: parent.width - root.inset * 2
+        topPadding: root.inset > 0 ? Theme.space3 : 0
+        bottomPadding: root.inset > 0 ? Theme.space1 : 0
         plainText: Schema.pasting.accessibilityLine(root.what, root._check.reason, root.linkText)
         link: root._check.fix ? root.linkText : ""
         variant: "small"

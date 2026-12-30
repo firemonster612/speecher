@@ -7,12 +7,12 @@ import Speecher.Wording
 import "HistoryWords.js" as T
 
 // An opened dictation's actions, under its row: Refined or As spoken where
-// they differ, then Copy, Paste again, Play with where it is, Refine again
-// and Delete. Files and meetings open in EntryReader instead.
+// they differ, then Copy, Paste again, Play with where it is, Clean up again.
+// Delete is in the row's menu. Files and meetings open in EntryReader instead.
 Item {
     id: root
     required property var entry
-    // The entry's Raw Transcript, which Refine again needs.
+    // The entry's Raw Transcript, which Clean up again needs.
     property string raw
     property bool spoken: false
     property bool playing: false
@@ -22,14 +22,14 @@ Item {
     signal copyRequested()
     signal pasteRequested()
     signal playRequested()
-    signal deleteRequested()
 
     width: parent ? parent.width : implicitWidth
-    implicitHeight: column.implicitHeight + Theme.space3
+    implicitHeight: column.y + column.implicitHeight + Theme.space4
 
     Column {
         id: column
         x: Theme.rowInset
+        y: Theme.space2
         width: parent.width - 2 * Theme.rowInset
         spacing: Theme.space3
         Flow {
@@ -37,6 +37,7 @@ Item {
             spacing: Theme.space2
             SegmentedControl {
                 visible: root.entry.hasRaw
+                size: "small"
                 options: [{ id: "refined", label: T.text.refined }, { id: "spoken", label: T.text.spoken }]
                 currentId: root.spoken ? "spoken" : "refined"
                 onActivated: id => root.spokenPicked(id === "spoken")
@@ -58,13 +59,6 @@ Item {
                 enabled: !refine.refining
                 items: refine.profiles
                 onPicked: id => refine.start(id)
-            }
-            Button {
-                text: T.text.delete_
-                iconName: "trash-2"
-                size: "small"
-                variant: "danger"
-                onClicked: root.deleteRequested()
             }
         }
         RefineAgain { id: refine; entry: root.entry }

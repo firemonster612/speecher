@@ -5,17 +5,15 @@ import QtQuick
 // resetting them, so the view keeps its place and can animate the change.
 // keyOf picks an entry's key: its id by default, or the value itself for an
 // array of strings. Each row holds its key, and entry(key) gives its entry
-// back, even while the row is fading out. scopeOf gives what the rows
+// back. scopeOf gives what the rows
 // answer, such as a page's filter and search, read as values change: a new
-// scope lists the rows afresh, as a new search starts over, and
-// restarted() tells the list so, to show them without motion.
+// scope lists the rows afresh, as a new search starts over.
 ListModel {
     id: rows
 
     property var values: []
     property var keyOf: value => typeof value === "object" ? String(value.id) : String(value)
     property var scopeOf: () => ""
-    signal restarted()
 
     function entry(key) { return _entries[key] }
     // Moves a row without touching values, for a drag in progress; keys()
@@ -26,8 +24,8 @@ ListModel {
     }
     function keys() { return _keys.slice() }
 
-    // The entries by key. A removed key's entry stays, so a row fading out,
-    // or one a list keeps to reuse, still reads it; an entry that comes
+    // The entries by key. A removed key's entry stays, so a row
+    // a list keeps to reuse still reads it; an entry that comes
     // back replaces its old one.
     property var _entries: ({})
     // The rows' keys in the model's order.
@@ -47,7 +45,6 @@ ListModel {
         const scope = rows.scopeOf()
         if (scope !== _listedScope) {
             _listedScope = scope
-            restarted()
             _keys = next
             clear()
             append(next.map(key => ({ key })))

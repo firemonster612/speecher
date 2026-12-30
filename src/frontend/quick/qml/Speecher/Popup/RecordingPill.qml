@@ -84,7 +84,7 @@ Item {
 
     opacity: shown ? 1 : 0
     visible: shown || opacity > 0
-    Behavior on opacity { Ease { duration: Theme.base } }
+    Behavior on opacity { Ease { duration: Theme.fast } }
     HoverHandler { id: hover }
 
     Column {
@@ -92,9 +92,7 @@ Item {
         objectName: "pillConversation"
         width: parent.width
         anchors.bottom: bar.top
-        opacity: pill.open ? 1 : 0
-        visible: pill.open || opacity > 0
-        Behavior on opacity { Ease {} }
+        visible: pill.open
         Item {
             width: conversation.width
             implicitHeight: 48
@@ -189,7 +187,7 @@ Item {
                     opacity: pill.phase === "recording" || pill.over ? 1 : 0
                 }
             }
-            MorphText {
+            Txt {
                 objectName: "recordingPillText"
                 text: pill.over ? pill.t.saved
                     : pill.phase === "starting" ? pill.t.connecting

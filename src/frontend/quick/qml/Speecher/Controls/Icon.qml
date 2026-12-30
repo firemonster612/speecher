@@ -21,7 +21,6 @@ Item {
     height: size
     Accessible.ignored: true
 
-    Behavior on color { EaseColor {} }
 
     Text {
         visible: !icon._brand.length

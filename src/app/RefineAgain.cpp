@@ -36,11 +36,11 @@ void RefineAgain::refine(qint64 entryId, const QString &raw, const QString &writ
     m_pipeline = TranscriptPipeline::prepare(raw, plan, Target{}, plan.settings.speech.language);
     const QStringList chain = serviceChain(plan.settings.refinement);
     if (chain.isEmpty()) {
-        emit failed(entryId, QStringLiteral("No refinement service is set up. Add one on Models."));
+        emit failed(entryId, QStringLiteral("No cleanup service is set up. Add one on Models."));
         return;
     }
     if (m_pipeline.refinementSettings.style == QStringLiteral("none")) {
-        emit failed(entryId, QStringLiteral("This profile's cleanup is None, so there's nothing to refine."));
+        emit failed(entryId, QStringLiteral("This profile's cleanup is None, so there's nothing to clean up."));
         return;
     }
     if (m_pipeline.bindingResult.canSkipRefinement) {

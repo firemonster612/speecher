@@ -10,9 +10,10 @@ import Speecher.App
 // and download size, one action and a menu of the rest. Under the note,
 // each model in the order shows its own choices. Its place in the order
 // decides the action. A cleanup model reads In use, or Can't run with Fix,
-// or Use, or Download and use, or Check sign-in and use. A speech model has
-// several jobs, so it reads Use for… once it can run, and until then only what
-// it needs: Download, Sign in, Check sign-in or Set up. A download's progress
+// or Use, which checks the sign-in first where it is unknown, or Download and
+// use. A speech model has several jobs, so it reads Use for… once it can run,
+// and until then only what it needs: Download or Set up, or nothing while the
+// group's heading offers it for all. A download's progress
 // has Cancel beside it. The ratings
 // and the action stay on the right; in a narrow row the languages and size go
 // under the note. Its group decides which cells it shows and hands it the
@@ -48,8 +49,7 @@ Item {
     readonly property bool downloading: progress !== undefined
     readonly property bool tooLarge: !!entry.local && entry.local.fit === "tooLarge" && !downloaded
     readonly property string need: ModelChoice.needs(role, service, entry.model)
-    readonly property bool browserLogin: need === "setUp" && ModelText.usesChatGpt(service) && Accounts.chatGpt.available
-        && (!chosen || ModelText.signInNeeded(role, service))
+    readonly property bool browserLogin: ModelChoice.browserLogin(role, service, entry.model)
     // A speech model has more than one job to take, which Use for… offers; a
     // line under its name says those it has.
     readonly property bool severalJobs: role === "speech"
@@ -70,7 +70,7 @@ Item {
     }
     // What a speech model needs before it can take a job.
     readonly property bool unusable: severalJobs && need !== ""
-    readonly property bool signedOut: need === "signIn" && ModelText.serviceOf(role, service).state === "signedOut"
+    readonly property bool held: ModelChoice.heldByAccount(role, service, entry.model)
     readonly property string problem: entry.download && !downloaded && !downloading ? ModelText.downloadProblem(entry.download) : ""
     readonly property bool cleanupOff: role === "refinement" && Settings.values.refinementEnabled === false
     readonly property string groupLabel: ModelText.groupLabel(role, service)
@@ -78,12 +78,17 @@ Item {
     // The one action, in the order a model moves through them.
     readonly property string action: downloading ? "progress"
         : waiting && pending.job === "chatGpt" ? "checking"
-        : unusable && need === "signIn" && ModelText.checkingSignIn(role, ModelText.serviceOf(role, service)) ? "checking"
         : browserLogin || (unusable && !tooLarge) ? "button"
         : dictates && !runs && ModelText.firstCantRun(role) ? "cantRun"
         : !severalJobs && (dictates || runs) ? "inUse"
         : waiting && pending.job === "signIn" ? "checking"
         : tooLarge ? "tooLarge" : "button"
+    readonly property string actionText: !severalJobs || unusable
+        ? unusable ? need === "download" ? t.download : t.setUp
+            : browserLogin ? t.signInAndUse
+            : need === "download" || need === "pull" ? t.downloadAndUse
+            : need === "setUp" ? t.setUp : t.use
+        : MeetingModels.t.useFor
     readonly property var _actions: ["button", "inUse", "cantRun", "progress", "checking", "tooLarge"]
 
     // The menu: what else can be done with it here.
@@ -113,11 +118,7 @@ Item {
     function act() {
         if (unusable) {
             if (need === "download") Models.download(entry.download)
-            else if (need === "signIn" && !signedOut) ModelText.checkSignIn(role, service)
-            else {
-                panelRequested()
-                if (browserLogin) Accounts.startChatGpt()
-            }
+            else panelRequested()
             return
         }
         if (need !== "setUp") return ModelChoice.choose(role, service, entry.model)
@@ -145,7 +146,7 @@ Item {
     readonly property bool narrow: hasDetails && width - Theme.rowInset * 2 - _ratingsWidth - wideDetailsWidth - _wideActionWidth - Theme.space4 < Math.max(200, widestName)
 
     // The name column, or the ratings beside it where they are taller.
-    readonly property real _summaryHeight: Math.max(body.height, columns.ratings ? ratings.height : 0, actionSlot.height - Theme.space2)
+    readonly property real _summaryHeight: Math.max(body.y - Theme.space3 + body.height, columns.ratings ? ratings.height : 0, actionSlot.height - Theme.space2)
     readonly property real _contentHeight: _summaryHeight + controls.height + details.height
 
     width: parent ? parent.width : 0
@@ -170,21 +171,24 @@ Item {
         SequentialAnimation on opacity {
             id: flash
             running: false
-            Ease { to: 1; duration: Theme.base }
-            Ease { to: 0; duration: Theme.ms(900); curve: Theme.easeInOut }
+            PropertyAction { value: 1 }
+            PauseAnimation { duration: Theme.ms(900) }
+            Ease { to: 0; duration: Theme.ms(400) }
         }
     }
 
     Column {
         id: body
         x: Theme.rowInset
-        y: Theme.space3
+        // The name's line is centred on the action's.
+        y: Theme.space3 + Math.max(0, (24 - modelName.implicitHeight) / 2)
         width: row.width - Theme.rowInset * 2 - row._wideActionWidth - Theme.space4 - row._ratingsWidth - (row.narrow ? 0 : row.wideDetailsWidth)
         spacing: 2
         Flow {
             spacing: Theme.space2
             width: parent.width
             Txt {
+                id: modelName
                 width: Math.min(implicitWidth, parent.width)
                 text: row.entry.name
                 variant: "label"
@@ -242,7 +246,7 @@ Item {
     Reveal {
         id: controls
         x: Theme.rowInset
-        y: body.y + row._summaryHeight
+        y: Theme.space3 + row._summaryHeight
         width: row.width - Theme.rowInset * 2
         open: row.chosen && !!(choices.item as ServiceChoiceRow)?.hasControls
         Deferred {
@@ -275,7 +279,8 @@ Item {
         visible: row.columns.ratings
         x: cells.wideX - Theme.space3 - width
         y: Theme.space3
-        width: 164
+        // The measures, their pips and the scores (RatingBars, compact).
+        width: 178
         height: Math.max(bars.height, 20)
         RatingBars { id: bars; visible: !!row.entry.bars; bars: row.entry.bars || []; pipWidth: 6
                      color: row.action === "inUse" || row.jobs.length > 0 ? Theme.accent : Theme.textSecondary }
@@ -310,12 +315,30 @@ Item {
         }
     }
 
-    Row {
+    Item {
         id: actionSlot
         x: row.width - Theme.rowInset - width
-        y: Theme.space3 - 6
-        spacing: Theme.space1
+        y: Theme.space3 - 4
+        width: row._actionWidth
+        height: switcher.height
 
+        // Beside the action, which ends on the card's inset.
+        IconButton {
+            objectName: "modelMenu"
+            anchors.right: switcher.right
+            anchors.rightMargin: switcher.implicitWidth > 0 ? switcher.implicitWidth + Theme.space1 : -6
+            y: (Theme.controlHeight - height) / 2
+            visible: row.menuItems.length > 0
+            iconName: "ellipsis"
+            size: 28
+            tooltip: Words.more
+            onClicked: menu.open()
+            Menu {
+                id: menu
+                items: row.menuItems
+                onPicked: id => row.picked(id)
+            }
+        }
         Switcher {
             id: switcher
             width: row._actionWidth
@@ -323,7 +346,7 @@ Item {
             // The first two are what most rows show; the rest are built when a
             // row first needs them.
             Item {
-                implicitWidth: actionButton.width
+                implicitWidth: row.held ? 0 : actionButton.width
                 implicitHeight: Theme.controlHeight
                 Button {
                     id: actionButton
@@ -332,15 +355,9 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     size: "small"
                     enabled: !row.browserLogin || !Accounts.chatGpt.busy
+                    visible: !row.held
                     readonly property bool asks: row.severalJobs && !row.unusable
-                    text: asks ? MeetingModels.t.useFor
-                        : row.unusable ? row.need === "download" ? row.t.download
-                                       : row.browserLogin || row.signedOut ? row.t.signIn
-                                       : row.need === "signIn" ? row.t.checkSignIn : row.t.setUp
-                        : row.browserLogin ? row.t.signInAndUse
-                        : row.need === "download" || row.need === "pull" ? row.t.downloadAndUse
-                        : row.need === "signIn" ? row.t.checkAndUse
-                        : row.need === "setUp" ? row.t.setUp : row.t.use
+                    text: row.actionText
                     onClicked: !asks ? row.act() : jobMenu.visible ? jobMenu.close() : jobMenu.open()
                     Menu {
                         id: jobMenu
@@ -386,8 +403,6 @@ Item {
                     Item {
                         width: row._actionWidth
                         height: cancel.height
-                        // A plain line: it changes every tick, too often for
-                        // MorphText's roll to settle.
                         Txt { text: Words.percent(row.progress || 0); variant: "mono"; tone: "secondary"; anchors.verticalCenter: parent.verticalCenter }
                         Button {
                             id: cancel
@@ -413,30 +428,11 @@ Item {
             Deferred {
                 when: row.action === "tooLarge"
                 sourceComponent: Item {
-                    implicitWidth: tooLargeText.implicitWidth
+                    implicitWidth: Math.min(row._actionWidth, tooLargeText.implicitWidth)
                     implicitHeight: Math.max(Theme.controlHeight, tooLargeText.height)
                     Txt { id: tooLargeText; width: parent.width; anchors.verticalCenter: parent.verticalCenter
                           horizontalAlignment: Text.AlignRight; wrapMode: Text.WordWrap
                           text: ModelText.tooLarge; variant: "small"; tone: "tertiary" }
-                }
-            }
-        }
-        // An empty menu keeps its place, so the actions make a column.
-        Item {
-            width: 28
-            height: Theme.controlHeight
-            IconButton {
-                objectName: "modelMenu"
-                anchors.centerIn: parent
-                visible: row.menuItems.length > 0
-                iconName: "ellipsis"
-                size: 28
-                tooltip: Words.more
-                onClicked: menu.open()
-                Menu {
-                    id: menu
-                    items: row.menuItems
-                    onPicked: id => row.picked(id)
                 }
             }
         }
@@ -445,7 +441,7 @@ Item {
     // Delete download asks first, as This computer's library does.
     InlineConfirm {
         id: confirm
-        y: body.y + row._contentHeight + Theme.space3
+        y: Theme.space3 + row._contentHeight + Theme.space3
         width: parent.width
         open: row.confirmingDelete && row.downloaded
         text: ModelText.deleteQuestion(row.entry.name)

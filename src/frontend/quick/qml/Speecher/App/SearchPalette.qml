@@ -2,13 +2,12 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Window
 import QtQuick.Templates as T
-import QtQuick.Effects
 import Speecher.Theme
 import Speecher.Controls
 import Speecher.Backend
 import Speecher.Wording
 
-// Search everything: a root over a blurred window that finds pages and
+// Search everything: a palette over the window that finds pages and
 // individual settings by name, keyword, option or help text. Switches can be
 // flipped right in the results; Enter jumps to the setting and flashes it.
 // While open it keeps keyboard focus to itself, Tab included, Escape closes
@@ -16,8 +15,7 @@ import Speecher.Wording
 FocusScope {
     id: root
 
-    property Item backdrop
-    // The window's corners, which the paper under the blurred copy follows.
+    // The window's corners, which the scrim follows.
     property real cornerRadius
     property bool shown: false
     property alias query: input.text
@@ -79,6 +77,7 @@ FocusScope {
         shown = true
         input.text = ""
         list.currentIndex = 0
+        pointer._at = null
         input.forceActiveFocus()
     }
     function close() {
@@ -103,24 +102,9 @@ FocusScope {
         else Navigation.goToRow(r.page, r.id)
     }
 
-    visible: opacity > 0
-    opacity: shown ? 1 : 0
-    Behavior on opacity { Ease { duration: root.shown ? Theme.base : Theme.fast } }
+    visible: shown
 
-    // Blurred, dimmed copy of the window behind the root, on paper: with the
-    // window translucent the copy is too, and the sharp window would show
-    // through it.
-    Rectangle { anchors.fill: parent; radius: root.cornerRadius; color: Theme.paper }
-    MultiEffect {
-        anchors.fill: parent
-        source: root.backdrop
-        blurEnabled: true
-        blur: root.shown ? 0.7 : 0
-        blurMax: 48
-        saturation: -0.2
-        Behavior on blur { Ease { duration: Theme.slow } }
-    }
-    PointerShield { anchors.fill: parent; color: Theme.scrim; around: card; onCloseRequested: root.close() }
+    PointerShield { anchors.fill: parent; radius: root.cornerRadius; color: Theme.scrim; around: card; onCloseRequested: root.close() }
 
     Item {
         id: card
@@ -128,11 +112,7 @@ FocusScope {
         width: Math.min(620, parent.width - 80)
         height: field.height + listBox.height + footer.height
         x: (parent.width - width) / 2
-        y: parent.height * 0.13 + (root.shown ? 0 : -10 * Theme.movement)
-        scale: root.shown ? 1 : Theme.motionScale(0.96)
-        Behavior on y { Ease { duration: Theme.slow } }
-        Behavior on scale { Ease { duration: Theme.slow } }
-        Behavior on height { Ease {} }
+        y: parent.height * 0.13
 
         Surface { anchors.fill: parent; radius: Theme.radiusPanel }
 
@@ -147,7 +127,7 @@ FocusScope {
                 height: 32
                 verticalAlignment: TextInput.AlignVCenter
                 x: 50
-                width: parent.width - 110
+                width: parent.width - x - 20
                 anchors.verticalCenter: parent.verticalCenter
                 color: Theme.text
                 placeholderText: Words.shell.searchPlaceholder
@@ -162,7 +142,6 @@ FocusScope {
                 Keys.onReturnPressed: root.activate(list.currentIndex)
                 Keys.onEnterPressed: root.activate(list.currentIndex)
             }
-            KeyCap { text: "Esc"; size: "small"; anchors.right: parent.right; anchors.rightMargin: 18; anchors.verticalCenter: parent.verticalCenter }
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.rule }
         }
 
@@ -189,6 +168,24 @@ FocusScope {
                 tone: "tertiary"
             }
 
+            // Only the pointer's own moves pick a result: ones that come under
+            // it as the query changes, or as the list scrolls, must not take
+            // the choice. Beside the list, not in it, where a place would move
+            // with the content.
+            HoverHandler {
+                id: pointer
+                property var _at: null
+                onHoveredChanged: if (!hovered) _at = null
+                onPointChanged: {
+                    const at = point.position
+                    const moved = _at !== null && (at.x !== _at.x || at.y !== _at.y)
+                    _at = at
+                    const x = at.x - list.x, y = at.y - list.y
+                    const over = x >= 0 && x < list.width - bar.gutter && y >= 0 && y < list.height
+                    const index = moved && over ? list.indexAt(x, y + list.contentY) : -1
+                    if (index >= 0) list.currentIndex = index
+                }
+            }
             ListView {
                 id: list
                 readonly property int rowHeight: 50
@@ -197,14 +194,13 @@ FocusScope {
                 anchors.topMargin: !root._searching || root._matches === 0 ? 30 : 8
                 clip: true
                 model: root.results
-                opacity: root.results.length ? 1 : 0
-                Behavior on opacity { Ease { duration: Theme.fast } }
+                visible: root.results.length > 0
                 boundsBehavior: Flickable.StopAtBounds
                 // A mouse drags nothing on a desktop; touch still does.
                 acceptedButtons: Qt.NoButton
                 WheelScroll {}
-                T.ScrollBar.vertical: ScrollBar {}
-                highlightMoveDuration: Theme.fast
+                T.ScrollBar.vertical: ScrollBar { id: bar }
+                highlightMoveDuration: 0
                 highlightMoveVelocity: -1
                 highlight: Rectangle {
                     radius: Theme.radius
@@ -217,7 +213,7 @@ FocusScope {
                     required property var modelData
                     required property int index
                     readonly property var spec: modelData.type === "row" ? Schema.row(modelData.id) : null
-                    width: ListView.view.width
+                    width: ListView.view.width - bar.gutter
                     height: list.rowHeight
 
                     Icon {
@@ -288,16 +284,13 @@ FocusScope {
                             tone: "secondary"
                         }
                     }
-                    HoverHandler { onHoveredChanged: if (hovered) list.currentIndex = hit.index }
                     TapHandler { onTapped: root.activate(hit.index) }
                 }
             }
 
             EmptyState {
                 id: empty
-                opacity: root.results.length ? 0 : 1
-                visible: opacity > 0
-                Behavior on opacity { Ease { duration: Theme.fast } }
+                visible: root.results.length === 0
                 iconName: "search-x"
                 title: Words.noMatches(root.query)
                 text: Words.shell.searchTip
@@ -325,11 +318,12 @@ FocusScope {
                     }
                 }
             }
-            MorphText {
+            Txt {
                 anchors.right: parent.right
                 anchors.rightMargin: 18
                 anchors.verticalCenter: parent.verticalCenter
-                text: Words.results(root._searching ? root._matches : root.results.length)
+                visible: root._searching && root._matches > 0
+                text: Words.results(root._matches)
                 variant: "small"
                 tone: "tertiary"
             }

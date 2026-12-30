@@ -130,7 +130,7 @@ LibraryLists {
     })
     // The editor's rule lists, in order: the built-in groups, then yours.
     readonly property var ruleGroups: [
-        { id: "cleanup", label: "Cleanup" },
+        { id: "cleanup", label: "Wording" },
         { id: "formatting", label: "Formatting" },
         { id: "more", label: "More" },
         { id: "yours", label: "Yours" }
@@ -141,14 +141,14 @@ LibraryLists {
         editRule: "Edit rule",
         namePlaceholder: "Sign off with my name",
         instruction: "Instruction",
-        instructionHelp: "What refinement is told. Leave it empty and it is told the name.",
+        instructionHelp: "What cleanup is told. Leave it empty and it is told the name.",
         instructionPlaceholder: "End every email with Thanks and my first name, on a line of its own.",
         onEverywhere: "On in every profile",
         onEverywhereHelp: "Off, it is on only in the profiles that turn it on.",
         onlyIn: profile => "Off, it is on in " + profile + " and in the profiles that turn it on.",
         noRules: "No rules of your own",
-        rulesEmpty: "Write down something refinement should always do, such as how you sign off, then turn it on in the profiles that need it.",
-        skipped: "Cleanup None skips refinement, so rules have no effect.",
+        rulesEmpty: "Write down something cleanup should always do, such as how you sign off, then turn it on in the profiles that need it.",
+        skipped: "Cleanup is None, so rules have no effect.",
         customPrompt: "Your custom system prompt on Writing replaces the built-in rules. Tone and your rules still apply.",
         quickCleanup: "Quick cleanup follows two of these rules, filler words and digits, and skips the rest.",
         reset: "Reset"
@@ -174,7 +174,7 @@ LibraryLists {
         newProfile: "New profile",
         unused: "No app or app type uses it yet.",
         name: "Name",
-        toneSkipped: "Cleanup None skips refinement, so tone has no effect.",
+        toneSkipped: "Cleanup is None, so tone has no effect.",
         languageHelp: "Writes in this language, whatever you speak. Pick one or type any language, regional varieties too.",
         noRefiner: "Cleanup is off on Writing, so this profile's cleanup and output language have no effect.",
         everyProfile: "As for every profile.",
@@ -187,14 +187,14 @@ LibraryLists {
         // A model nobody chose: the one the service picks.
         serviceDefault: "its default",
         custom: "Custom",
-        speech: "Speech",
+        speech: "Speech service",
         ownSpeechHelp: "Tried first, then the speech order on Models.",
         defaultSpeechHelp: "The speech order on Models, first to last.",
         speechModel: "Speech model",
-        refinement: "Refinement",
-        refinementSkipped: "Cleanup None skips refinement for this profile.",
+        refinement: "Cleanup service",
+        refinementSkipped: "This profile's cleanup is None.",
         defaultRefinementHelp: "The cleanup order on Models, first to last.",
-        refinementModel: "Refinement model"
+        refinementModel: "Cleanup model"
     })
     // Cleanup None with an output language still translates, which takes
     // Light cleanup from the profile's provider.
@@ -212,15 +212,15 @@ LibraryLists {
     // Vocabulary ---------------------------------------------------------
 
     readonly property var spellings: vocabulary.filter(e => e.kind === "spelling")
-    // "3 of 100 key terms go to Claude. Refinement uses all 7 spellings."
+    // "3 of 100 key terms go to Claude. Cleanup uses all 7 spellings."
     readonly property string keyTermsText: {
         const service = Models.service(((Settings.values.speechServices || [])[0] || { service: "" }).service).label
         const speech = speechTakesKeyTerms ? keyTermsSent + " of " + keyTermLimit + " key terms go to " + service + "."
                                            : service + " takes no key terms."
         const n = spellings.length
-        const refinement = n > refinementTermLimit ? "Refinement uses the first " + Words.num(refinementTermLimit) + "."
-                         : n === 1 ? "Refinement uses your one spelling."
-                         : "Refinement uses all " + Words.num(n) + " spellings."
+        const refinement = n > refinementTermLimit ? "Cleanup uses the first " + Words.num(refinementTermLimit) + "."
+                         : n === 1 ? "Cleanup uses your one spelling."
+                         : "Cleanup uses all " + Words.num(n) + " spellings."
         return speech + " " + refinement
     }
     // Vocabulary's row on Models' Speech to text view, which the speech service reads too.

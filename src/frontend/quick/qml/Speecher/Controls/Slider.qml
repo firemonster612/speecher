@@ -2,8 +2,7 @@ import QtQuick
 import QtQuick.Templates as T
 import Speecher.Theme
 
-// A horizontal slider. The handle grows under the pointer and a bubble shows
-// the value while dragging. format turns the value into its label.
+// A horizontal slider. A bubble shows the value while dragging. format turns the value into its label.
 T.Slider {
     id: control
 
@@ -14,7 +13,6 @@ T.Slider {
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     opacity: enabled ? 1 : Theme.disabledOpacity
-    Behavior on opacity { Ease {} }
 
     background: Item {
         x: control.leftPadding
@@ -32,27 +30,21 @@ T.Slider {
 
     handle: Rectangle {
         id: handle
-        readonly property real grow: control.pressed ? 1.25 : control.hovered ? 1.1 : 1
         x: control.leftPadding + control.visualPosition * (control.availableWidth - width)
         y: control.topPadding + control.availableHeight / 2 - height / 2
         width: 16
         height: 16
         radius: width / 2
-        scale: Theme.motionScale(grow)
         color: Theme.sliderHandle
         border.width: 1
         border.color: Theme.knobEdge
-        Behavior on scale { Ease { duration: Theme.base; curve: Theme.springy } }
         FocusRing { target: handle; shown: control.visualFocus }
 
         TipBody {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: -height - (control.pressed ? 8 * Theme.movement : 0)
+            y: -height - 8
             text: control.format(control.value)
-            opacity: control.pressed ? 1 : 0
-            scale: 1 / handle.scale
-            Behavior on opacity { Ease { duration: Theme.fast } }
-            Behavior on y { Ease {} }
+            visible: control.pressed
         }
     }
 }

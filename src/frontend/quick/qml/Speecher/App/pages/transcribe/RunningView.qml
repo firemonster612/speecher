@@ -32,14 +32,14 @@ Row {
             Item {
                 width: parent.width
                 height: fileName.height
-                MorphText {
+                Txt {
                     id: fileName
                     width: parent.width - percent.width - Theme.space4
                     text: Transcription.current >= 0 ? view.batchFiles[Transcription.current].name : ""
                     variant: "heading"
                     elide: Text.ElideRight
                 }
-                MorphText {
+                Txt {
                     id: percent
                     anchors.right: parent.right
                     y: fileName.y + (fileName.height - height) / 2
@@ -104,13 +104,11 @@ Row {
                 acceptedButtons: Qt.NoButton
                 WheelScroll {}
                 clip: true
-                Behavior on contentY { enabled: Theme.movement > 0; Ease {} }
 
                 Txt {
                     text: TranscribeWords.partialPlaceholder
                     tone: "tertiary"
-                    opacity: live.length === 0 ? 1 : 0
-                    Behavior on opacity { Ease { duration: Theme.fast } }
+                    visible: live.length === 0
                 }
                 TextEdit {
                     id: live

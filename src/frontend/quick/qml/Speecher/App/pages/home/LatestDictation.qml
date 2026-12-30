@@ -5,7 +5,7 @@ import Speecher.Backend
 import Speecher.Wording
 import "words.js" as T
 
-// The latest thing said, set large, with where it went, History and Copy,
+// The latest thing said, set large, with where it went and Copy,
 // at the top of Your dictation; nothing before the first, where the
 // section's own empty row says so.
 Column {
@@ -14,7 +14,7 @@ Column {
 
     visible: !!latest
     width: parent ? parent.width : implicitWidth
-    padding: Theme.space5
+    padding: Theme.rowInset
     topPadding: Theme.space4
     bottomPadding: Theme.space3
     spacing: Theme.space2
@@ -38,14 +38,6 @@ Column {
             anchors.right: parent.right
             anchors.rightMargin: -Theme.space1
             spacing: Theme.space1
-            Button {
-                objectName: "latestHistory"
-                text: T.text.history
-                iconName: "history"
-                size: "small"
-                variant: "ghost"
-                onClicked: Navigation.go("history")
-            }
             CopyButton {
                 text: T.text.copy
                 copiedText: Words.copied

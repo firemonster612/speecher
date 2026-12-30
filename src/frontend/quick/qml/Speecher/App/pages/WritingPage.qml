@@ -78,6 +78,15 @@ Page {
         { label: T.text.jump.context, target: contextReveal }
     ].filter(j => j.target !== contextReveal || page.refines)
 
+    // Once for the page: what of it needs desktop accessibility. Without
+    // app detection every dictation takes the profile for apps Speecher
+    // doesn't recognize.
+    AccessibilityNotice {
+        inset: 0
+        shown: page.refines || !System.identifiesAppsWithoutAccessibility
+        what: Schema.pasting.accessibilityUses[System.identifiesAppsWithoutAccessibility ? "context" : page.refines ? "both" : "profiles"]
+    }
+
     Section {
         id: levelSection
         title: T.text.cleanupLevel
@@ -158,9 +167,6 @@ Page {
         Column {
             width: parent.width
             spacing: Theme.space3
-            // Without app detection, every dictation takes the profile for
-            // apps Speecher doesn't recognize.
-            AccessibilityNotice { shown: !System.identifiesAppsWithoutAccessibility; what: Schema.pasting.accessibilityUses.profiles }
             Grid {
                 id: cards
                 width: parent.width
@@ -247,7 +253,6 @@ Page {
         Section {
             title: Schema.row("targetContextControl").section
             caption: T.text.contextCaption
-            AccessibilityNotice { what: Schema.pasting.accessibilityUses.context }
             SchemaRow { rowId: "targetContextControl" }
             SchemaRow { id: screenshotRow; rowId: "includeScreenshotContext" }
             // macOS asks before Speecher captures the screen, a check only

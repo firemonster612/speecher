@@ -33,10 +33,16 @@ Reveal {
         Apps.refresh()
         matching = false
         Apps.cancelCapture()
+        keys.remember()
         open = true
         started()
     }
-    function close() { Apps.cancelCapture(); open = false }
+    function close(byKeys = false) {
+        Apps.cancelCapture()
+        if (open) keys.giveBack(byKeys)
+        open = false
+    }
+    FocusReturn { id: keys; scope: picker }
     function _choose(entry, app) {
         const id = entry || Apps.add(app).id
         if (id) { close(); picked(id) }
@@ -51,6 +57,7 @@ Reveal {
         return [[type, profile].filter(s => s).join(", "), also].filter(s => s).join(". ")
     }
 
+    Keys.onEscapePressed: close(true)
     PageWatch { item: picker; active: picker.open; onPutAway: picker.close() }
     Connections {
         target: picker.open ? Apps : null
@@ -100,7 +107,7 @@ Reveal {
                         clearText: Words.clear
                         placeholderText: picker.t.search
                     }
-                    Button { id: cancel; anchors.right: parent.right; text: Words.cancel; variant: "ghost"; onClicked: picker.close() }
+                    Button { id: cancel; anchors.right: parent.right; text: Words.cancel; variant: "ghost"; onClicked: picker.close(visualFocus) }
                 }
 
                 // The lists scroll in a frame of their own, so the ways to add

@@ -8,8 +8,8 @@ import "transcribe"
 
 // Transcribe files: add audio and set the batch's options, watch it run
 // with the transcript appearing live, then copy or export the results. The
-// steps along the top say where the batch is, the view under them slides
-// to the next step, and the one button in the header moves the batch on.
+// steps along the top say where the batch is, the view under them is
+// that step's, and the one button in the header moves the batch on.
 Page {
     id: page
 

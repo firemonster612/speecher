@@ -35,7 +35,6 @@ Item {
         height: rail.current * rail._rowHeight
         radius: 1
         color: Theme.accent
-        Behavior on height { Ease { duration: Theme.page; curve: Theme.easeInOut } }
     }
 
     Repeater {

@@ -57,7 +57,7 @@ Section {
             width: Theme.marginWidth
             spacing: 3
             Txt { text: T.text.timeOfDay; variant: "label" }
-            MorphText { width: parent.width; wrap: true; text: activity.summary ? T.hourText(activity.summary) : ""; variant: "small"; tone: "secondary" }
+            Txt { width: parent.width; wrapMode: Text.WordWrap; text: activity.summary ? T.hourText(activity.summary) : ""; variant: "small"; tone: "secondary" }
         }
         HourChart {
             id: hours

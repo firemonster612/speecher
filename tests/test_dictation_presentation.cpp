@@ -18,7 +18,7 @@ private slots:
         QCOMPARE(dictationStatusLabel(DictationState::Starting), QStringLiteral("Listening…"));
         QCOMPARE(dictationStatusLabel(DictationState::Listening), QStringLiteral("Listening…"));
         QCOMPARE(dictationStatusLabel(DictationState::Stopping), QStringLiteral("Transcribing…"));
-        QCOMPARE(dictationStatusLabel(DictationState::Refining), QStringLiteral("Refining…"));
+        QCOMPARE(dictationStatusLabel(DictationState::Refining), QStringLiteral("Cleaning up…"));
         QCOMPARE(dictationStatusLabel(DictationState::Delivering), QStringLiteral("Delivering…"));
         QCOMPARE(dictationStatusLabel(DictationState::Delivering, QStringLiteral("Copied")),
                  QStringLiteral("Copied"));
@@ -29,7 +29,7 @@ private slots:
 
         QCOMPARE(dictationToggleAction(DictationState::Idle).label, QStringLiteral("Start dictation"));
         QCOMPARE(dictationToggleAction(DictationState::Listening).label, QStringLiteral("Stop dictation"));
-        QCOMPARE(dictationToggleAction(DictationState::Refining).label, QStringLiteral("Cancel refinement"));
+        QCOMPARE(dictationToggleAction(DictationState::Refining).label, QStringLiteral("Cancel cleanup"));
         QVERIFY(dictationToggleAction(DictationState::Refining).enabled);
         QVERIFY(!dictationToggleAction(DictationState::Stopping).enabled);
         QVERIFY(!dictationToggleAction(DictationState::Delivering).enabled);

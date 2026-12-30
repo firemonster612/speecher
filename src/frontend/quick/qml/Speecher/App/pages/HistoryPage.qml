@@ -19,8 +19,11 @@ import "history/HistoryWords.js" as T
 // searched.
 Page {
     id: page
-    title: Schema.page("history").title
-    subtitle: Schema.page("history").subtitle
+    // The reader has a heading of its own, and Clear… is about them all.
+    title: readingId ? "" : Schema.page("history").title
+    subtitle: !title ? "" : T.keeping(keeps, Number(Settings.values.historyTextDays), Number(Settings.values.historyAudioDays)) + " " + t.settings
+    subtitleLink: t.settings
+    onSubtitleLinkActivated: openPrivacy()
 
     readonly property var t: T.text
     readonly property string keeps: Settings.values.historyKeeps ?? "stats"
@@ -183,14 +186,6 @@ Page {
 
         Column {
             spacing: Theme.sectionGap
-            // What History keeps, and where that is set.
-            Flow {
-                width: parent.width
-                spacing: Theme.space2
-                Txt { text: T.keeping(page.keeps, Number(Settings.values.historyTextDays), Number(Settings.values.historyAudioDays)); tone: "secondary" }
-                TextLink { text: page.t.settings; onActivated: page.openPrivacy() }
-            }
-
             ClearConfirm { id: clearConfirm; ruled: false; inset: 0 }
 
             Reveal {

@@ -15,7 +15,7 @@ import Speecher.Wording
 // the dialog closes: General's phone code and Audio's microphone test stop
 // when they go.
 // A page's fold (Schema.folds) shows in the page's place, under its title
-// and a way back to the page, as a page change moves. Its row on the page
+// and a way back to the page. Its row on the page
 // opens it, and so does landing on a row in it; Escape and the way back
 // return to the page, scrolled to the fold's row, and Settings opens the
 // dialog on the fold it showed
@@ -43,8 +43,8 @@ FocusScope {
 
     visible: shown || opacity > 0
     opacity: shown ? 1 : 0
-    Behavior on opacity { Ease { duration: dialog.shown ? Theme.base : Theme.fast } }
-    onVisibleChanged: if (!visible) { stack.clear(T.StackView.Immediate); _page = ""; _fold = "" }
+    Behavior on opacity { Ease { duration: Theme.fast } }
+    onVisibleChanged: if (!visible) { stack.leave(); stack.clear(T.StackView.Immediate); _page = ""; _fold = "" }
 
     onShownChanged: shown ? _open() : _close()
     Component.onCompleted: if (shown) { _open(); _sync() }
@@ -125,12 +125,9 @@ FocusScope {
         // field stays clear.
         readonly property real _top: Theme.titleBarHeight + Theme.space4
         width: Math.max(list.width + 320, Math.min(880, dialog.width - Theme.space8 * 2))
-        height: Math.max(side.needs, Math.min(640, dialog.height - _top - Theme.space4))
+        height: Math.max(side.needs, Math.min(760, dialog.height - _top - Theme.space4))
         x: (dialog.width - width) / 2
-        y: Math.max(_top, (dialog.height - height) / 2) + (dialog.shown ? 0 : 12 * Theme.movement)
-        scale: dialog.shown ? 1 : Theme.motionScale(0.97)
-        Behavior on y { Ease { duration: Theme.slow } }
-        Behavior on scale { Ease { duration: Theme.slow } }
+        y: Math.max(_top, (dialog.height - height) / 2)
 
         Surface { anchors.fill: parent; radius: Theme.radiusPanel; color: Theme.sheet }
 
@@ -176,12 +173,12 @@ FocusScope {
             Item {
                 id: header
                 width: parent.width
-                height: Math.max(60, titles.height + Theme.space4 * 2)
+                height: titles.y + titles.height + Theme.space2
                 Column {
                     id: titles
                     x: Theme.pageInset
+                    y: Theme.space5
                     width: parent.width - x - close.width - Theme.space5
-                    anchors.verticalCenter: parent.verticalCenter
                     Reveal {
                         open: dialog._fold !== ""
                         TextLink {
@@ -204,7 +201,7 @@ FocusScope {
                         }
                         Item { width: 1; height: Theme.space2 }
                     }
-                    MorphText {
+                    Txt {
                         objectName: "settingsTitle"
                         width: parent.width
                         text: dialog._fold ? Schema.fold(dialog._fold).title : Schema.page(dialog._page).title
@@ -212,12 +209,21 @@ FocusScope {
                         elide: Text.ElideRight
                     }
                 }
+                // Where the page scrolls under the header.
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    z: 1
+                    width: parent.width
+                    height: 1
+                    color: Theme.rule
+                    visible: ((stack.currentItem as Page)?.flickable.contentY ?? 0) > 0
+                }
                 IconButton {
                     id: close
                     objectName: "settingsClose"
                     anchors.right: parent.right
                     anchors.rightMargin: Theme.space4
-                    anchors.verticalCenter: parent.verticalCenter
+                    y: Theme.space5
                     iconName: "x"
                     tooltip: Words.shell.close
                     onClicked: Navigation.closeDialog()
@@ -232,32 +238,17 @@ FocusScope {
                 width: parent.width
                 clip: true
 
-                // Pages move the way the list does, as Main's do.
-                property int travel: 16
-                replaceEnter: Transition {
-                    ParallelAnimation {
-                        Ease { property: "opacity"; from: 0; to: 1; duration: Theme.base }
-                        Ease { property: "y"; from: stack.travel; to: 0; duration: Theme.slow }
-                    }
-                }
-                replaceExit: Transition {
-                    Ease { property: "opacity"; to: 0; duration: Theme.fast; curve: Theme.easeIn }
-                }
-
-                // Into a fold and down the list move one way, out of a fold
-                // and up the list the other.
+                // A page replaced lives on until the engine collects it, and must
+                // not take a landing meant for the one in its place.
+                function leave() { if (currentItem) (currentItem as Page).showing = false }
                 function show(pageId, foldId) {
                     if (pageId === dialog._page && foldId === dialog._fold && depth > 0) return
-                    const pages = Schema.dialogPages
-                    const from = pages.findIndex(p => p.id === dialog._page)
-                    const to = pages.findIndex(p => p.id === pageId)
-                    travel = ((to === from ? foldId !== "" : to > from) ? 16 : -16) * Theme.movement
                     dialog._page = pageId
                     dialog._fold = foldId
                     const url = Qt.resolvedUrl("pages/" + (foldId ? Schema.fold(foldId) : Schema.page(pageId)).file)
                     const properties = { inDialog: true }
                     if (depth === 0) push(url, properties, T.StackView.Immediate)
-                    else replace(null, url, properties)
+                    else { leave(); replace(null, url, properties, T.StackView.Immediate) }
                 }
             }
         }

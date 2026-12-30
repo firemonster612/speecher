@@ -569,8 +569,8 @@ private slots:
             return mask == QRegion(capsule);
 #endif
         };
-        // Listening with no words yet: the bare bar.
-        QTRY_VERIFY(capsuleIs(280, 44));
+        // Listening with no words yet: the bare bar, as wide as they will be.
+        QTRY_VERIFY(capsuleIs(460, 44));
         // The receipt's capsule hugs a short line, narrower than the bar.
         emit session->popupMessageRequested(QStringLiteral("Sent to the app"), PopupOutcome::Inserted);
         auto *capsule = window->findChild<QQuickItem *>(QStringLiteral("capsule"));

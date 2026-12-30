@@ -6,8 +6,7 @@ import Speecher.Controls
 // The period's figures in two columns on a card: what was counted, the
 // figure, and a note under it, with an optional tooltip on the note.
 // rows: [{ label, value, note, tip }], filled down the first column, then
-// the second. Rows are keyed by label, so a new period rolls the figures and
-// fades the notes while the rows hold still.
+// the second. Rows are keyed by label, so they stay as the period changes.
 Item {
     id: grid
 
@@ -69,10 +68,10 @@ Item {
                 y: Theme.space3 + 1
                 width: parent.width - x
                 spacing: 2
-                MorphText { text: cell.entry.value; variant: "label"; strong: true }
-                MorphText {
+                Txt { text: cell.entry.value; variant: "label"; strong: true }
+                Txt {
                     width: parent.width
-                    wrap: true
+                    wrapMode: Text.WordWrap
                     text: cell.entry.note
                     variant: "small"
                     tone: "secondary"

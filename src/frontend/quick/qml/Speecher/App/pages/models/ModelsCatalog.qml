@@ -39,7 +39,7 @@ QtObject {
         const withEntry = rows => {
             const model = ModelText.entryModel(role, id)
             const listed = !ModelText.order(role).includes(id) || rows.some(r => r.model === model) || !model && g.panel !== "servers"
-            return listed ? rows : rows.concat([row(model, model || ModelText.entryName(role, id),
+            return listed ? rows : rows.concat([row(model, model || (g.panel === "servers" ? words.serverDefault : ModelText.entryName(role, id)),
                                                     ModelText.astraSpeech(id, model) ? { bars: astraBars } : {})])
         }
         if (source === "localModel")
@@ -297,6 +297,7 @@ QtObject {
         catalogCaption: "Press a service's name for its account and options.",
         noAccount: "No account needed",
         notSetUp: "Not set up",
+        serverDefault: "Its default model",
         notInUse: "Not in use",
         unused: job => "None of its models is used for " + job.toLowerCase() + ".",
         noModels: "No models listed for this job yet.",
@@ -306,7 +307,6 @@ QtObject {
         // A row's action and its state.
         use: "Use",
         downloadAndUse: "Download and use",
-        checkAndUse: "Check sign-in and use",
         signInAndUse: "Sign in and use",
         signIn: "Sign in",
         checkSignIn: "Check sign-in",

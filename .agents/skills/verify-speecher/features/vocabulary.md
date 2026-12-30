@@ -25,7 +25,8 @@ Preconditions: baseline. Works on all three platforms, Windows included, because
 | Read back on Linux | `$S conf \| grep -A1 "^\[vocabulary\]"` | The saved entries include both terms with source `manual`. |
 | Duplicate | `$S cli vocabulary add zyxwordle` | stdout or stderr says `Already in the vocabulary: zyxwordle`, exit 0 |
 | Open the page | Linux desktop: click the AT-SPI `page tab` `Vocabulary`. macOS: click the `AXRadioButton` `Vocabulary`. Windows: click the sidebar row by pixel. | the page lists `Speecher CLI` and `Zyxwordle`, each `0 uses`, without a restart |
-| Add from the page | click `Add` (macOS id `...vocabularyAdd`), type `Qorbitel` into "When you say" (macOS id `...vocabularySay`; on Linux and Windows it has focus after Add), scroll down, click the form's `Add` beside Cancel | `Qorbitel` heads the list; the summary reads `Refinement uses all 3 spellings` |
+| Add from the page | click `Add` (macOS id `...vocabularyAdd`), type `Qorbitel` into "When you say" (macOS id `...vocabularySay`; on Linux and Windows it has focus after Add), scroll down, click the form's `Add` beside Cancel | `Qorbitel` heads the list; the summary reads `Cleanup uses all 3 spellings` |
+| Edit from the page | click an entry, type in "When you say", press Escape, clear what you typed, press Escape | the form opens in the row's place with focus; the first Escape says `Save or cancel this first.`; the second closes it and the row has the focus ring |
 | Side effect | Linux: `grep -o 'term[^,}]*' /tmp/spe-verify/config/io.github.firemonster612/speecher-verify.conf`. macOS: `defaults export com.io-github-firemonster612.speecher-verify - \| python3 -c 'import plistlib,sys,json;print([e["term"] for e in json.loads(plistlib.loads(sys.stdin.buffer.read())["vocabulary.entries"])])'`. Windows: `reg query "HKU\<admin SID>\Software\io.github.firemonster612\speecher-verify\vocabulary" /v entries` | all three terms, `"source":"manual"` |
 
 ## Gotchas

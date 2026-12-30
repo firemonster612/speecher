@@ -36,7 +36,6 @@ Item {
         anchors.fill: parent
         radius: Theme.radius
         color: entry.marked ? "transparent" : tap.pressed ? Theme.fillStrong : hover.hovered ? Theme.fill : "transparent"
-        Behavior on color { EaseColor {} }
     }
     FocusRing { target: wash; shown: entryFocus.shown }
     Row {
@@ -66,9 +65,7 @@ Item {
         name: "circle-alert"
         size: 16
         color: Theme.warning
-        opacity: entry.warning ? 1 : 0
-        visible: opacity > 0
-        Behavior on opacity { Ease {} }
+        visible: entry.warning
     }
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
     TapHandler { id: tap; onTapped: entry.activated() }

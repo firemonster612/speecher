@@ -1,8 +1,8 @@
 import QtQuick
 
 // A row that opens to show more rows under it, for settings few people
-// need. Clicking the row (or Space on it) turns the chevron and slides the
-// content open, and emits toggled. highlight() flashes the row, for a
+// need. Clicking the row (or Space on it) opens the content, and emits
+// toggled. highlight() flashes the row, for a
 // search that lands on it.
 Column {
     id: root

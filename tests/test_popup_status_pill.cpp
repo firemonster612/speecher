@@ -213,7 +213,7 @@ private slots:
         }
     }
 
-    // The box pops up and leaves quickly each time, not only the first.
+    // The box fades in and out each time, not only the first.
     void theBoxComesTheSameEachTime()
     {
         Popup popup(QStringLiteral("trace"), true, false);
@@ -221,19 +221,19 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(view));
         QQuickItem *box = popup.capsule();
         QTRY_VERIFY(popup.settled());
-        QList<qreal> scales;
-        connect(view, &QQuickWindow::afterAnimating, this, [&] { scales.append(box->scale()); });
+        QList<qreal> shades;
+        connect(view, &QQuickWindow::afterAnimating, this, [&] { shades.append(box->opacity()); });
         for (int time = 2; time <= 3; ++time) {
-            scales.clear();
+            shades.clear();
             emit popup.session()->stateChanged(DictationState::Idle);
             QTRY_VERIFY(!view->isVisible());
-            QVERIFY(std::is_sorted(scales.crbegin(), scales.crend()));
-            scales.clear();
+            QVERIFY(std::is_sorted(shades.crbegin(), shades.crend()));
+            shades.clear();
             emit popup.session()->stateChanged(DictationState::Starting);
             popup.window->show(time);
             QTRY_VERIFY(popup.settled());
-            // Past its size and back.
-            QVERIFY(*std::max_element(scales.cbegin(), scales.cend()) > 1);
+            QVERIFY(std::is_sorted(shades.cbegin(), shades.cend()));
+            QVERIFY(std::ranges::any_of(shades, [](qreal shade) { return shade > 0 && shade < 1; }));
         }
     }
 
@@ -473,6 +473,21 @@ private slots:
             emit session->popupErrorRequested(QStringLiteral("Couldn't reach Claude"), {ErrorFix::TryAgain, {}, true});
             QVERIFY(playThrough(popup.view()));
         }
+    }
+
+    // Renewing a sign-in mid-dictation, as a backup may need, cuts off none of
+    // the words already showing.
+    void renewingKeepsTheWords()
+    {
+        Popup popup(QStringLiteral("ridges"), true, true);
+        QVERIFY(QTest::qWaitForWindowExposed(popup.view()));
+        QTRY_VERIFY(seen(popup.words()) && popup.settled());
+        emit popup.session()->popupOAuthRefreshRequested();
+        QVERIFY(popup.dictation.property("renewing").toBool());
+        QTRY_VERIFY(popup.settled());
+        letSettle();
+        QVERIFY(seen(popup.words()));
+        QVERIFY(popup.drawn(popup.capsule()).contains(popup.drawn(popup.words())));
     }
 
     // Words that fill the last line the Live text length allows stay: none

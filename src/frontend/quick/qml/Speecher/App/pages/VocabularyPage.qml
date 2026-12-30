@@ -12,7 +12,7 @@ import "vocabulary"
 
 // The Vocabulary as one list: spellings, replacements and Learned
 // Corrections, with filters by kind and by what an entry is limited to, a
-// search, and the one editor for every kind at the top of the card. Below
+// search, and one editor for every kind. Below
 // it, how Speecher learns corrections. A search for a kind's row lands
 // on the list filtered to that kind; "vocab:<id>" opens an entry, and
 // "vocabularyFor:profile/<id>" or "vocabularyFor:app/<id>" (from Writing
@@ -41,6 +41,31 @@ Page {
         .concat(Apps.entries.map(a => "vocabularyFor:app/" + a.id))
         .concat(Library.vocabulary.map(e => "vocab:" + e.id))
 
+    function clearFilters() {
+        filter = "all"
+        limit = ""
+        search.text = ""
+    }
+    function add() {
+        if (!editor.leave()) return _showEditor()
+        picker.close()
+        editor.startAdd()
+    }
+    function edit(entry) {
+        if (editor.leave()) {
+            picker.close()
+            editor.startEdit(entry)
+        }
+        _showEditor()
+    }
+    // In the row of the entry it edits, listed again if a filter hides it
+    // and built if the list has not.
+    function _showEditor() {
+        if (editor.entry && !shown.some(e => e.id === editor.entry.id)) clearFilters()
+        const index = editor.entry ? shown.findIndex(e => e.id === editor.entry.id) : -1
+        if (index >= 0) rowAt(index)
+        bringIntoView(editing)
+    }
     function _land(rowId) {
         if (rowId.startsWith("vocabularyFor:")) {
             linkedLimit = limit = rowId.slice("vocabularyFor:".length)
@@ -48,18 +73,16 @@ Page {
             search.text = ""
         } else if (rowId.startsWith("vocab:")) {
             const entry = Library.vocabulary.find(e => "vocab:" + e.id === rowId)
-            if (entry) editor.startEdit(entry)
+            if (!entry) return
+            edit(entry)
         } else if (kindRows.includes(rowId)) {
             filter = Schema.vocabulary.filterFor(rowId) || "all"
             limit = ""
         }
     }
-    // Whether the page has applied the link it opened with, so the list
-    // loads with that filter rather than fading the other rows out.
-    property bool _opened: false
     // An empty state shows in the card's place of rows.
     readonly property bool _emptyShown: Library.vocabulary.length === 0 ? !editor.open : shown.length === 0
-    onOpened: { _land(Navigation.pendingRow); _opened = true }
+    onOpened: _land(Navigation.pendingRow)
     Connections { target: page.showing ? Navigation : null; function onPendingRowChanged() { page._land(Navigation.pendingRow) } }
 
     // Imports from a file the desktop's chooser picks: spellings from a CSV
@@ -79,6 +102,38 @@ Page {
         }
     }
 
+    // The one editor, for a new entry at the top of the card and for one
+    // there in its row's place. The page holds it, so what is typed outlasts
+    // a row the list sets aside.
+    property Item _editedRow: null
+    // Holds the editor while its entry's row is filtered out or far away.
+    Item { id: parked; visible: false }
+    // An entry gone while it is edited leaves what was typed as a new one.
+    Connections {
+        target: Library
+        function onVocabularyChanged() {
+            if (!editor.open || !editor.entry || Library.vocabulary.some(e => e.id === editor.entry.id)) return
+            if (editor.changed) editor.entry = null
+            else editor.open = false
+        }
+    }
+    Column {
+        id: editing
+        parent: page._editedRow ?? (editor.open && editor.entry ? parked : addSlot)
+        width: parent.width
+        VocabularyEditor {
+            id: editor
+            objectName: "vocabularyEditor"
+            onPickApp: { screen.closePicker(); picker.start() }
+            onOpenChanged: if (!open) picker.close()
+        }
+        AppPicker {
+            id: picker
+            onStarted: page.bringIntoView(picker)
+            onPicked: id => editor.addApp(id)
+        }
+    }
+
     Section {
         id: listSection
         // The card goes on in the list under it, a slice at a time.
@@ -86,26 +141,23 @@ Page {
         title: page.t.yourVocabulary
         caption: Library.spellings.length ? Library.keyTermsText : Schema.row("vocabularyEntries").help
         actions: [
-            Button { text: page.t.import_; iconName: "file-up"; size: "small"; onClicked: { editor.open = false; importChooser.open() } },
-            Button { objectName: "vocabularyAdd"; text: page.t.add; iconName: "plus"; size: "small"; onClicked: { picker.close(); editor.startAdd() } }
+            Button { text: page.t.import_; iconName: "file-up"; size: "small"; onClicked: if (!editor.leave()) page._showEditor(); else { editor.open = false; importChooser.open() } },
+            Button { objectName: "vocabularyAdd"; text: page.t.add; iconName: "plus"; size: "small"; onClicked: page.add() }
         ]
         SearchLanding { rowIds: page.kindRows; target: listSection }
-        SearchLanding { rowIds: page.linkRows; target: listSection }
+        SearchLanding { rowIds: page.linkRows; target: listSection; onLanded: rowId => { if (rowId.startsWith("vocab:")) page._showEditor() } }
 
         // The card's top: the editor and the filters. The rows and the
         // card's end follow in the page's list.
         CardSlice {
             first: true
             last: page.shown.length === 0 && !page._emptyShown
-            VocabularyEditor {
-                id: editor
-                objectName: "vocabularyEditor"
-                onPickApp: { screen.closePicker(); picker.start() }
-                onOpenChanged: if (!open) picker.close()
-            }
-            AppPicker {
-                id: picker
-                onPicked: id => editor.addApp(id)
+            // Where the editor lies unless the entry it edits has a row.
+            Item {
+                id: addSlot
+                width: parent.width
+                visible: editing.parent === addSlot
+                height: visible ? editing.height : 0
             }
 
             // The filters, while there is anything to filter.
@@ -152,29 +204,50 @@ Page {
     // otherwise build every row, each on its stretch of the card.
     listModel: KeyedRows {
         id: rows
-        values: page._opened ? page.shown : []
+        values: page.shown
         // A new filter, limit or search lists the rows afresh.
-        scopeOf: () => [page._opened, page.filter, page.limit, page.query].join("\n")
+        scopeOf: () => [page.filter, page.limit, page.query].join("\n")
     }
     listDelegate: FocusScope {
         id: listed
         required property string key
         required property int index
+        readonly property bool edited: editor.open && editor.entry?.id === key
+        onEditedChanged: {
+            if (edited) { page._editedRow = editSlot; return }
+            // Asked first: leaving takes the form out of the row.
+            const held = editor.keysHeld()
+            _leave()
+            if (!editor.open && held) row.takeFocus(editor.byKeys)
+        }
+        function _leave() { if (page._editedRow === editSlot) page._editedRow = null }
+        Component.onDestruction: _leave()
         width: ListView.view.width
         height: slice.height
-        ListView.onPooled: Reuse.pooled(listed)
-        ListView.onReused: Reuse.reused(listed)
+        ListView.onPooled: { _leave(); Reuse.pooled(listed) }
+        ListView.onReused: {
+            Reuse.reused(listed)
+            if (edited) page._editedRow = editSlot
+        }
         CardSlice {
             id: slice
             x: (listed.width - width) / 2
             width: page.columnWidth
             first: false
             last: listed.index === rows.count - 1
+            Item {
+                id: editSlot
+                width: parent.width
+                visible: editing.parent === editSlot
+                height: visible ? editing.height : 0
+            }
             VocabularyRow {
+                id: row
+                visible: !listed.edited
                 entry: rows.entry(listed.key)
                 // The filters sit above every row.
                 first: false
-                onEditRequested: { picker.close(); editor.startEdit(entry); page.reveal(editor) }
+                onEditRequested: page.edit(entry)
             }
         }
     }

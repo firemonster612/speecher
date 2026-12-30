@@ -1095,7 +1095,7 @@ private slots:
         QCOMPARE(rig.session->state(), DictationState::Error);
         QCOMPARE(rig.session->lastMessage(), secondRefiner == QStringLiteral("unavailable")
                                                   ? QStringLiteral("runner stopped")
-                                                  : QStringLiteral("The refinement model returned an unusable selection edit"));
+                                                  : QStringLiteral("The cleanup model returned an unusable selection edit"));
     }
 
     // Captured once at start because a refiner in the chain reads it, and

@@ -24,11 +24,8 @@ Rectangle {
     height: size
     radius: Math.round(size * 0.28)
     color: _imaged ? "transparent" : root._ink
-    Behavior on color { EaseColor {} }
     Txt {
-        visible: root.iconName.length === 0
-        opacity: root._imaged ? 0 : 1
-        Behavior on opacity { Ease {} }
+        visible: root.iconName.length === 0 && !root._imaged
         anchors.centerIn: parent
         text: root.name.length ? root.name[0].toUpperCase() : "?"
         font.pixelSize: Math.round(root.size * 0.46)
@@ -43,7 +40,6 @@ Rectangle {
         sourceSize: Qt.size(root.size * 2, root.size * 2)
         fillMode: Image.PreserveAspectFit
         smooth: true
-        opacity: root._imaged ? 1 : 0
-        Behavior on opacity { Ease {} }
+        visible: root._imaged
     }
 }

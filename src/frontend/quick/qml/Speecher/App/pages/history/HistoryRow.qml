@@ -61,6 +61,7 @@ Column {
         first: root.first
         clickable: true
         selected: root.open
+        trailingStays: root.unfinished
         Accessible.role: Accessible.ListItem
         Accessible.name: root.recording ? T.recordingTitle(root.entry) : root.opensReader ? T.fileName(root.entry)
                          : root.unfinished ? T.text.notTranscribed : root.entry.text
@@ -190,14 +191,14 @@ Column {
         }
         actions: [
             CopyButton {
-                visible: !root.unfinished
+                visible: !root.unfinished && !root.open
                 subject: root.entry.id
                 tooltip: T.text.copy
                 copiedText: T.text.copied
                 onCopied: History.copy(root.entry.id, root.spoken)
             },
             IconButton {
-                visible: root.entry.hasAudio
+                visible: root.entry.hasAudio && !root.open
                 iconName: root.playing ? "square" : "play"
                 size: 28
                 tooltip: root.playing ? T.text.stop : T.text.play
@@ -222,7 +223,7 @@ Column {
                         parent: moreButton
                         items: [root.opensReader ? { id: "open", label: T.text.open, icon: "file-text" }
                                                  : { id: "paste", label: T.text.pasteAgain, icon: "clipboard-paste" },
-                                { id: "delete", label: T.text.delete_, icon: "trash-2" }].slice(root.unfinished ? 1 : 0)
+                                { id: "delete", label: T.text.delete_, icon: "trash-2" }].slice(root.unfinished || root.open ? 1 : 0)
                         onPicked: id => id === "paste" ? root.pasteAgain() : id === "open" ? root.readRequested(-1) : root.deleteRequested()
                     }
                 }
@@ -244,7 +245,6 @@ Column {
                 onCopyRequested: root.copy()
                 onPasteRequested: root.pasteAgain()
                 onPlayRequested: root.togglePlay()
-                onDeleteRequested: root.deleteRequested()
             }
         }
     }

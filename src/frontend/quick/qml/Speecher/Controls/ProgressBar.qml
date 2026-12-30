@@ -25,7 +25,7 @@ Item {
             width: Math.max(height, parent.width * Math.max(0, Math.min(1, bar.value)))
             radius: height / 2
             color: bar.color
-            Behavior on width { Ease { duration: Theme.slow } }
+            Behavior on width { Ease { duration: Theme.base } }
         }
         Rectangle {
             id: sweep

@@ -6,9 +6,13 @@ import Speecher.Theme
 // and closes it on saved or cancelled. A faint fill sets it apart from the
 // rows around it. Fields go in the default slot, one per line, each a
 // FormField; put two in a Row with spacing Theme.space4 to set them side by
-// side. error says why the last save was refused, above the buttons; the
-// caller sets it and clears it. note says when the form's changes save,
-// beside the buttons, as every record editor says it.
+// side. error says why the last save was refused, beside the buttons; the
+// caller sets it.
+// Opening, it takes the keys and comes into view. Given holds, what its
+// fields hold as one string, it knows when there is something to lose: then
+// Escape, and leave(), which a page asks before anything takes the form's
+// place, keep it open and say unsavedText. show() opens it, or starts it
+// over for another entry.
 Reveal {
     id: root
 
@@ -17,10 +21,50 @@ Reveal {
     property string cancelText
     property bool canSave: true
     property string error
-    property string note
     default property alias fields: fieldColumn.data
+    property string holds
+    property string unsavedText
+    property string _opened
+    readonly property bool changed: holds !== _opened
+    onChangedChanged: if (!changed && error === unsavedText) error = ""
+    // Closing, what had the keys as it opened gets them back; off where the
+    // form stood in for a row, which takes them itself if keysHeld().
+    property bool returnsFocus: true
+    function keysHeld() { return keys.held() }
+    // The keys closed it, so what gets the focus back shows its ring.
+    property bool byKeys: false
     signal saved()
     signal cancelled()
+
+    FocusReturn { id: keys; scope: root }
+    onOpenChanged: if (open) _start(); else if (returnsFocus) keys.giveBack(byKeys)
+    function show() {
+        keys.remember()
+        byKeys = false
+        open ? _start() : open = true
+    }
+    function _start() {
+        _opened = holds
+        error = ""
+        _bringIntoView()
+        // Once it shows: the focus chain passes by what doesn't yet.
+        Qt.callLater(_focusFirst)
+    }
+    function _focusFirst() { if (open) fieldColumn.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason) }
+    function leave() {
+        if (!open || !changed) return true
+        error = unsavedText
+        _bringIntoView()
+        if (!keys.held()) Qt.callLater(_focusFirst)
+        return false
+    }
+    function _bringIntoView() {
+        let item = parent
+        while (item && !(item as Page) && !(item as SidePanel)) item = item.parent
+        if (item as Page) (item as Page).bringIntoView(root)
+        else if (item) (item as SidePanel).reveal(root)
+    }
+    Keys.onEscapePressed: { byKeys = true; if (leave()) cancelled() }
 
     Item {
         width: parent.width
@@ -45,19 +89,17 @@ Reveal {
                 width: parent.width
                 spacing: Theme.space4
             }
-            Txt { visible: text.length > 0; text: root.error; variant: "small"; tone: "negative"; width: parent.width; wrapMode: Text.WordWrap }
-            // The note sits left of the buttons, wrapping in the room they
-            // leave.
+            // The error sits beside the buttons, so it never moves them.
             Item {
                 width: parent.width
-                implicitHeight: Math.max(noteText.implicitHeight, buttons.implicitHeight)
+                implicitHeight: Math.max(why.implicitHeight, buttons.implicitHeight)
                 Txt {
-                    id: noteText
+                    id: why
                     width: parent.width - buttons.width - Theme.space4
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.note
+                    text: root.error
                     variant: "small"
-                    tone: "tertiary"
+                    tone: "negative"
                     wrapMode: Text.WordWrap
                 }
                 Row {
@@ -65,8 +107,8 @@ Reveal {
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: Theme.space2
-                    Button { text: root.cancelText; variant: "ghost"; onClicked: root.cancelled() }
-                    Button { text: root.saveText; variant: "primary"; enabled: root.canSave; onClicked: root.saved() }
+                    Button { text: root.cancelText; variant: "ghost"; onClicked: { root.byKeys = visualFocus; root.cancelled() } }
+                    Button { text: root.saveText; variant: "primary"; enabled: root.canSave; onClicked: { root.byKeys = visualFocus; root.saved() } }
                 }
             }
         }

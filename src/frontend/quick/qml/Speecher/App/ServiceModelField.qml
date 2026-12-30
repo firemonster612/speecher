@@ -41,10 +41,10 @@ Loader {
             suggestionsText: Words.suggestions
             text: field.value
             suggestions: field.choices
-            placeholderText: field.inheritedText
+            placeholderText: field.inheritedText || Words.modelId
             // Empty runs the inherited model, so at rest that reads as the
             // value, as an InheritSelect's does; editing, a hint.
-            placeholderTextColor: activeFocus ? Theme.textTertiary : Theme.text
+            placeholderTextColor: activeFocus || !field.inheritedText ? Theme.textTertiary : Theme.text
             onCommitted: v => { if (v.trim() !== field.value) field.chosen(v.trim()) }
         }
     }

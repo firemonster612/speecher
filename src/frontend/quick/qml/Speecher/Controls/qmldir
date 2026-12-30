@@ -13,14 +13,13 @@ Deferred 1.0 Deferred.qml
 DiffText 1.0 DiffText.qml
 Disclosure 1.0 Disclosure.qml
 Ease 1.0 Ease.qml
-EaseColor 1.0 EaseColor.qml
 EmptyState 1.0 EmptyState.qml
 OrderedList 1.0 OrderedList.qml
 Flag 1.0 Flag.qml
 FocusRing 1.0 FocusRing.qml
+FocusReturn 1.0 FocusReturn.qml
 FocusTrap 1.0 FocusTrap.qml
 FormField 1.0 FormField.qml
-Grow 1.0 Grow.qml
 HoverTip 1.0 HoverTip.qml
 Icon 1.0 Icon.qml
 IconButton 1.0 IconButton.qml
@@ -40,7 +39,6 @@ Menu 1.0 Menu.qml
 MenuButton 1.0 MenuButton.qml
 MenuItem 1.0 MenuItem.qml
 MenuPopup 1.0 MenuPopup.qml
-MorphText 1.0 MorphText.qml
 Notice 1.0 Notice.qml
 OptionCards 1.0 OptionCards.qml
 Page 1.0 Page.qml
@@ -53,7 +51,6 @@ RatingBars 1.0 RatingBars.qml
 Reveal 1.0 Reveal.qml
 RichText 1.0 richtext.js
 RowList 1.0 RowList.qml
-RowMotion 1.0 RowMotion.qml
 ScrollBar 1.0 ScrollBar.qml
 ScrollWatch 1.0 ScrollWatch.qml
 SearchField 1.0 SearchField.qml
@@ -61,7 +58,6 @@ Section 1.0 Section.qml
 SidePanel 1.0 SidePanel.qml
 SegmentedControl 1.0 SegmentedControl.qml
 Select 1.0 Select.qml
-Settle 1.0 Settle.qml
 SettingRow 1.0 SettingRow.qml
 ShortcutField 1.0 ShortcutField.qml
 Slider 1.0 Slider.qml

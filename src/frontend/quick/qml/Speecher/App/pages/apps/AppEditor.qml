@@ -92,14 +92,14 @@ Item {
 
     // Editing what the App is recognized by, and its name: a copy of its
     // matches, saved together.
-    property bool editing: false
     property var draftMatches: []
     function startEditing() {
         nameField.text = entry.name || ""
         draftMatches = (entry.matches || []).map(m => ({ kind: m.kind, value: m.value }))
-        matchForm.error = ""
-        editing = true
+        matchForm.show()
     }
+    // Whether it can close without losing what is typed (InlineForm).
+    function leave() { return matchForm.leave() }
     function setDraft(index, change) {
         draftMatches = draftMatches.map((m, i) => i === index ? Object.assign({}, m, change) : m)
     }
@@ -157,7 +157,7 @@ Item {
             }
         }
         SettingRow {
-            shown: !editor.isType && !editor.editing
+            shown: !editor.isType && !matchForm.open
             title: editor.t.recognizedAs
             help: [(editor.entry.matches || []).map(m => editor.matchText(m)).join(", "),
                    editor.entry.titleOnly ? editor.t.titleOnlyFollows : "",
@@ -172,18 +172,18 @@ Item {
         InlineForm {
             id: matchForm
             objectName: "appMatchingForm"
-            open: editor.editing
             width: parent.width
             title: editor.t.editMatching
             saveText: Words.save
             cancelText: Words.cancel
-            note: Words.savesOnPress(saveText)
             canSave: editor.draftMatches.some(m => m.value.trim().length > 0)
-            onCancelled: editor.editing = false
+            holds: JSON.stringify([nameField.text, editor.draftMatches])
+            unsavedText: Words.saveOrCancelFirst
+            onCancelled: open = false
             onSaved: {
                 const refused = Apps.update(editor.entry.id, { name: nameField.text, matches: editor.draftMatches })
                 error = Schema.apps.refusals[refused] || ""
-                if (!refused) editor.editing = false
+                if (!refused) open = false
             }
             FormField {
                 label: editor.t.appName
@@ -343,22 +343,13 @@ Item {
                 onClicked: Navigation.follow("vocabulary", "vocabularyFor:app/" + editor.entry.id)
             }
         }
-        Txt {
-            x: Theme.rowInset
-            width: parent.width - Theme.rowInset * 2
-            topPadding: Theme.space2
-            bottomPadding: Theme.space2
-            text: Words.savesAsYouGo
-            variant: "small"
-            tone: "tertiary"
-        }
         SettingRow {
             shown: !editor.isType || editor.isCustom
             title: editor.isCustom ? editor.t.removeType : editor.t.remove
             help: editor.isCustom ? editor.t.removeTypeHelp : editor.t.removeHelp
             Button {
                 objectName: "appRemove"
-                text: editor.isCustom ? editor.t.removeType : editor.t.remove
+                text: Words.remove
                 iconName: "trash-2"
                 variant: "danger"
                 size: "small"

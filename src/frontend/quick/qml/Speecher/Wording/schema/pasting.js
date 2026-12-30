@@ -134,13 +134,12 @@ function accessibilityNotice(identifiesApps) {
 var accessibilityLink = "Turn it on from Home";
 var accessibilityLinkAbove = "Turn it on above";
 // What each card needs it for, by what the card does.
-var accessibilityUses = { learning: "Learning your corrections", context: "Reading the text around the cursor",
-                          apps: "Telling which app you're in", inserting: "Inserting your words",
-                          profiles: "Picking a profile by app" };
+var accessibilityUses = { learning: "Learning your corrections", context: "Reading the text around the cursor", profiles: "Picking a profile by app",
+                          both: "Picking a profile by app and reading the text around the cursor" };
 function accessibilityLine(what, reason, link) {
     const state = reason === "unsupported" ? "which this build of Speecher doesn't include."
                 : mac ? "which isn't granted. " + link : "which is off. " + link;
-    return what + " needs " + needs.accessibility.label + ", " + state;
+    return what + (what.includes(" and ") ? " need " : " needs ") + needs.accessibility.label + ", " + state;
 }
 
 // The step rows are custom: the Pasting page draws each one's switch with
@@ -149,7 +148,7 @@ var rows = [
     { id: "insertThroughAccessibility", page: "pasting", section: "Steps", kind: "custom", step: "insert",
       label: stepLabels.insert, icon: "text-cursor-input",
       help: "Writes your words straight into the field you're in, through accessibility.",
-      keywords: "direct insertion type accessibility at-spi ui automation delivery output" },
+      keywords: "direct insertion type desktop accessibility permission at-spi ui automation delivery output" },
     { id: "pressPasteKeys", page: "pasting", section: "Steps", kind: "custom", step: "press",
       label: stepLabels.press, icon: "keyboard",
       help: "Copies your words and presses " + pasteKeys + ". With Keep off, your clipboard goes back to what it was.",

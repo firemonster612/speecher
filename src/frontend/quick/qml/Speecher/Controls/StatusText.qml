@@ -7,7 +7,6 @@ import Speecher.Theme
 // in the live-sound red beside text that stays secondary. tertiary is for
 // states that are only waiting their turn. indicator: auto (as described),
 // dot (a dot for every settled state, for lists read at a glance) or none.
-// Changes of wording roll in place and the indicator fades between kinds.
 // wrap sets the text to the width left beside the indicator, over several
 // lines; maximumLineCount and elide bound it. maximumWidth keeps it as wide
 // as its text up to that width, past which it wraps, as a long error beside
@@ -31,7 +30,7 @@ Row {
     readonly property bool _dot: !busy && indicator !== "none" && (_attention || _live || indicator === "dot")
 
     spacing: mark.width > 0 ? 7 : 0
-    width: maximumWidth > 0 ? Math.min(Math.ceil(words.restingWidth) + mark.width + spacing, maximumWidth) : implicitWidth
+    width: maximumWidth > 0 ? Math.min(Math.ceil(words.implicitWidth) + mark.width + spacing, maximumWidth) : implicitWidth
 
     Item {
         id: mark
@@ -40,29 +39,23 @@ Row {
         // Beside the first line when the text wraps, else the middle.
         anchors.verticalCenter: root._wraps ? undefined : parent.verticalCenter
         y: root._wraps ? Math.max(0, (words.implicitHeight / Math.max(1, words.lineCount) - height) / 2) : 0
-        Behavior on width { Ease {} }
         Spinner {
             anchors.centerIn: parent
             size: 12
-            opacity: root.busy ? 1 : 0
-            visible: opacity > 0
-            Behavior on opacity { Ease {} }
+            visible: root.busy
         }
         StatusDot {
             anchors.centerIn: parent
             size: 7
             color: root._live ? Theme.negative : Theme.tone(root.tone)
             pulse: root._live
-            opacity: root._dot ? 1 : 0
-            scale: root._dot ? 1 : Theme.motionScale(0.4)
-            Behavior on opacity { Ease {} }
-            Behavior on scale { Ease { duration: Theme.slow; curve: Theme.springy } }
+            visible: root._dot
         }
     }
-    MorphText {
+    Txt {
         id: words
         width: root._wraps ? root.width - mark.width - root.spacing : implicitWidth
-        wrap: root._wraps
+        wrapMode: root._wraps ? Text.WordWrap : Text.NoWrap
         text: root.text
         variant: root.variant
         color: root._attention || root.tone === "accent" || root.tone === "tertiary" ? Theme.tone(root.tone) : Theme.textSecondary

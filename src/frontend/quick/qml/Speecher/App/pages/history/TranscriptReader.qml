@@ -118,8 +118,7 @@ Column {
             id: found
             spacing: Theme.space1
             anchors.verticalCenter: parent.verticalCenter
-            opacity: reader.matches.length || find.text.length ? 1 : 0
-            Behavior on opacity { Ease {} }
+            visible: reader.matches.length > 0 || find.text.length > 0
             Txt {
                 text: W.foundOf(reader.matches.length ? reader.current + 1 : 0, reader.matches.length)
                 variant: "small"
@@ -156,9 +155,7 @@ Column {
             text: W.text.jumpToLatest
             iconName: "arrow-down"
             size: "small"
-            opacity: reader.live && !reader.following ? 1 : 0
-            visible: opacity > 0
-            Behavior on opacity { Ease {} }
+            visible: reader.live && !reader.following
             onClicked: reader.jumpToLatest()
         }
         delegate: Item {
@@ -176,7 +173,6 @@ Column {
                 anchors.rightMargin: Theme.washInset
                 radius: Theme.washRadius
                 color: line.matched ? Theme.fill : "transparent"
-                Behavior on color { EaseColor {} }
             }
             Txt {
                 id: time
@@ -199,7 +195,7 @@ Column {
                 guess: Voices.guesses[reader.entryId]?.[speaker] ?? ""
                 onActivated: who.ask(speaker, line.entry.speaker, reader.everyone(), reader.live ? null : line.entry.of || line.entry)
                 tone: "secondary"
-                strong: line.entry.speaker === "me"
+                strong: true
             }
             // A TextEdit, not a Txt, so its words can be selected and copied.
             TextEdit {
@@ -217,7 +213,7 @@ Column {
                 color: Theme.text
                 selectionColor: Theme.accent
                 selectedTextColor: Theme.accentText
-                font: Theme.textFont("transcript", line.entry.speaker === "me")
+                font: Theme.textFont("transcript", false)
             }
             IconButton {
                 id: play

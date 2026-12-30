@@ -26,8 +26,9 @@ Item {
         color: "transparent"
         border.width: 1.5
         border.color: Theme.negative
-        opacity: mark.phase === "listening" ? 0.25 + mark.level * 0.55 : 0
-        scale: Theme.motionScale(mark.phase === "listening" ? 0.75 + mark.level * 0.55 : 0.6)
+        visible: mark.phase === "listening"
+        opacity: 0.25 + mark.level * 0.55
+        scale: 0.75 + mark.level * 0.55 * Theme.movement
         Behavior on scale { Ease { duration: Theme.ms(90) } }
         Behavior on opacity { Ease { duration: Theme.ms(90) } }
     }
@@ -37,10 +38,7 @@ Item {
         height: width
         radius: width / 2
         color: Theme.negative
-        opacity: mark.phase === "listening" ? 1 : 0
-        scale: mark.phase === "listening" ? 1 : Theme.motionScale(0.3)
-        Behavior on opacity { Ease {} }
-        Behavior on scale { Ease { duration: Theme.slow; curve: Theme.springy } }
+        visible: mark.phase === "listening"
     }
 
     Spinner {
@@ -48,12 +46,10 @@ Item {
         size: mark.size * 0.62
         lineWidth: 2
         color: Theme.text
-        opacity: mark.phase === "starting" || mark.phase === "transcribing" ? 1 : 0
-        visible: opacity > 0
-        Behavior on opacity { Ease {} }
+        visible: mark.phase === "starting" || mark.phase === "transcribing"
     }
 
-    // One icon per later phase, popping in as the phase changes.
+    // One icon per later phase.
     Repeater {
         model: [
             { phase: "paused", icon: "pause", tint: "secondary" },
@@ -69,17 +65,11 @@ Item {
         Icon {
             id: phaseIcon
             required property var modelData
-            readonly property bool on: mark.phase === phaseIcon.modelData.phase
+            visible: mark.phase === phaseIcon.modelData.phase
             anchors.centerIn: parent
             name: phaseIcon.modelData.icon
             size: Math.round(mark.size * 0.6)
             color: Theme.tone(phaseIcon.modelData.tint)
-            opacity: on ? 1 : 0
-            scale: on ? 1 : Theme.motionScale(0.4)
-            rotation: on ? 0 : -30 * Theme.movement
-            Behavior on opacity { Ease {} }
-            Behavior on scale { Ease { duration: Theme.slow; curve: Theme.springy } }
-            Behavior on rotation { Ease { duration: Theme.slow; curve: Theme.springy } }
         }
     }
 }

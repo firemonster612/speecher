@@ -19,7 +19,7 @@ ListRow {
     AppIcon {
         id: icon
         anchors.verticalCenter: parent.verticalCenter
-        name: row.entry.typeIcon ? "" : row.entry.name
+        name: row.entry.name
         iconName: row.entry.typeIcon
         source: row.entry.icon ? "image://appicon/" + encodeURIComponent(row.entry.icon) : ""
         size: 28

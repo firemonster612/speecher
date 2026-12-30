@@ -6,7 +6,7 @@ import Speecher.Backend
 import Speecher.Wording
 
 // The window's sidebar: the app mark, the pages in one flat list with a
-// selection that glides between them, and at its foot the update note, the
+// selection under the one showing, and at its foot the update note, the
 // speech model in use with its state, and Settings, which opens the Settings
 // dialog on the page it showed last.
 // Tab reaches the pages and the foot; up and down arrows move between the
@@ -15,12 +15,9 @@ Item {
     id: sidebar
 
     // Scrolls the page list just enough to show item, which has focus.
-    function _keepInView(item) { navFlick.contentY = _viewY(item) }
-    // Where the page list scrolls to show item, moving as little as it can.
-    function _viewY(item) {
+    function _keepInView(item) {
         const top = item.mapToItem(nav, 0, 0).y
-        const y = Math.min(navFlick.contentY, top)
-        return Math.max(0, Math.max(y, top + item.height - navFlick.height))
+        navFlick.contentY = Math.max(0, top + item.height - navFlick.height, Math.min(navFlick.contentY, top))
     }
 
     // App mark ------------------------------------------------------------
@@ -59,20 +56,9 @@ Item {
             onActivated: pageId => Navigation.go(pageId)
             onEntryFocused: entry => sidebar._keepInView(entry)
             // A page opened from search or a link can be out of view.
-            onEntryMarked: entry => { showTarget.entry = entry; showTarget.restart() }
+            // Read once the list has laid out.
+            onEntryMarked: entry => Qt.callLater(sidebar._keepInView, entry)
         }
-        Timer {
-            id: showTarget
-            property Item entry
-            interval: Theme.slow
-            onTriggered: {
-                if (!entry) return
-                if (Theme.movement === 0) { sidebar._keepInView(entry); return }
-                scrollNav.to = sidebar._viewY(entry)
-                scrollNav.restart()
-            }
-        }
-        Ease { id: scrollNav; target: navFlick; property: "contentY"; duration: Theme.base }
     }
 
     // Foot ----------------------------------------------------------------
@@ -115,8 +101,6 @@ Item {
             color: statusTap.pressed ? Theme.fillStrong : statusHover.hovered ? Theme.fill : "transparent"
             border.width: 1
             border.color: statusHover.hovered ? Theme.borderStrong : Theme.border
-            Behavior on color { EaseColor {} }
-            Behavior on border.color { EaseColor {} }
 
             Column {
                 id: statusText
@@ -132,11 +116,11 @@ Item {
                     strong: true
                     elide: Text.ElideRight
                 }
-                MorphText {
+                Txt {
                     objectName: "dictationStatusLine"
                     width: parent.width
                     text: DictationStatus.stateLine
-                    wrap: true
+                    wrapMode: Text.WordWrap
                     variant: "small"
                     tone: DictationStatus.warns ? "warning" : "secondary"
                 }

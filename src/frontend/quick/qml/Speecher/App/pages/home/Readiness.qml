@@ -47,7 +47,11 @@ Column {
     readonly property bool pressRelies: steps.some(s => s.on && s.needs.includes("virtualKeyboard"))
     readonly property var checks: System.checks.filter(c => Health.applies(c) && c.id !== "microphoneAccess"
                                                              && (c.id !== "virtualKeyboardHealth" || pressRelies))
-    function isNeeded(c) { return c.needed || (pastingNeeded && waitingChecks.includes(c.id)) }
+    function isNeeded(c) {
+        return c.needed || (pastingNeeded && waitingChecks.includes(c.id)) || (c.id === "globalShortcuts" && noShortcut)
+    }
+    // One can be set and isn't.
+    readonly property bool noShortcut: Health.find(System.checks, "globalShortcuts").reason === "notSet"
     readonly property var neededChecks: checks.filter(c => isNeeded(c)).map(c => c.id)
     readonly property var optionalChecks: checks.filter(c => !isNeeded(c)).map(c => c.id)
 
@@ -94,11 +98,12 @@ Column {
     })
     readonly property bool pastingDegraded: toolsWaiting.length > 0
                                             || (System.pastingOutcome !== "delivers" && waitingChecks.length === 0)
+    readonly property int optionalOff: checks.filter(c => optionalChecks.includes(c.id) && !Health.passes(c)).length + optionalItems.length
     readonly property var neededItems: [microphoneItem, speechItem].concat(pastingDegraded && pastingNeeded ? [pastingItem] : [])
     readonly property var optionalItems: pastingDegraded && !pastingNeeded ? [pastingItem] : []
 
     // What dictation needs and doesn't have, as a caption names it, from the
-    // same results as the rows.
+    // same results as the rows. Not a shortcut: Start dictation needs none.
     readonly property var missing: checks.filter(c => c.needed && !Health.passes(c)).map(c => Schema.row(c.id).label.toLowerCase())
         .concat(accessFails ? [Schema.row("microphoneAccess").label.toLowerCase()] : [],
                 !Audio.hasMicrophones ? [t.aMicrophone] : Microphones.deviceMissing ? [t.yourMicrophone] : [],
@@ -111,22 +116,24 @@ Column {
     readonly property bool allPass: !blocked && checks.every(Health.passes) && microphoneItem.state === "ok"
                                     && speechState === "ok" && !pastingDegraded
 
+    // The fold opens for a landing on a row in it, which lands itself.
+    function _land() { if (optionalChecks.includes(Navigation.pendingRow)) optional.open = true }
+    Component.onCompleted: _land()
+    Connections { target: Navigation; function onPendingRowChanged() { root._land() } }
+
     width: parent ? parent.width : implicitWidth
 
-    component GroupLabel: Txt {
-        x: Theme.rowInset
-        width: root.width - 2 * Theme.rowInset
-        topPadding: Theme.space3
-        variant: "label"
-        tone: "secondary"
-    }
     component Checks: RowList {
+        id: checkList
+        // Nothing here stops dictation, so its states stay in plain ink.
+        property bool optional: false
         delegate: HealthRow {
             id: checkRow
             objectName: "readiness_" + key
             required property string key
             required property int index
-            first: checkRow.index === 0
+            first: checkRow.index === 0 && checkList.first
+            statusTone: checkList.optional || Health.settledHere(check) ? "neutral" : States.tone(check.state ?? "")
             rowId: checkRow.key
             clickable: true
             // Off, accessibility says everything it turns on, as the line
@@ -179,16 +186,17 @@ Column {
         open: !root.allPass
         Column {
             width: parent.width
-            GroupLabel { text: root.t.needsThese }
             Checks { values: root.neededChecks }
             Items { values: root.neededItems; first: root.neededChecks.length === 0 }
             Reveal {
                 open: root.optionalChecks.length + root.optionalItems.length > 0
-                Column {
-                    width: parent.width
-                    GroupLabel { text: root.t.worksWithout }
-                    Checks { values: root.optionalChecks }
-                    Items { values: root.optionalItems; first: root.optionalChecks.length === 0 }
+                Disclosure {
+                    id: optional
+                    objectName: "readinessOptional"
+                    title: root.t.optional
+                    trailingText: root.optionalOff > 0 ? root.t.off(root.optionalOff) : ""
+                    Checks { values: root.optionalChecks; optional: true }
+                    Items { values: root.optionalItems }
                 }
             }
             SettingRow {

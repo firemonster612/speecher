@@ -18,6 +18,8 @@ QtObject {
 
     // Scrolls the side panel the target is in, else its page.
     function _land() {
+        // Another landing took it while this one waited.
+        if (!rowIds.includes(Navigation.pendingRow)) return
         let p = target.parent
         while (p && !(p as SidePanel) && !(p as Page)) p = p.parent
         if (p as SidePanel) (p as SidePanel).reveal(target)
@@ -32,12 +34,12 @@ QtObject {
         console.info("search landing", step, String(landing), "rows:", rowIds,
                      "pending:", Navigation.pendingRow, "target:", target ? String(target) : "gone")
     }
-    // After the page has slid in and laid out. QML empties a landing it has
+    // After the page has laid out. QML empties a landing it has
     // begun destroying, and its Timer can still fire then; such a landing has
     // no _land, so it only logs. Nothing runs on destruction: QML can run
     // that after emptying the landing too, when even reading _wait warns.
     readonly property Timer _wait: Timer {
-        interval: Theme.ms(260)
+        interval: 0
         onTriggered: {
             if (!landing._land) {
                 console.info("search landing fired after QML emptied it; pending:", Navigation.pendingRow)

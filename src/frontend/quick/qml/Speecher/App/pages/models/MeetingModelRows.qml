@@ -22,6 +22,7 @@ Column {
         required property string rowId
         required property var choice
         required property string note
+        required property string offNote
         readonly property string file: MeetingModels.missing(choice)
         readonly property var progress: file ? Models.downloads[file] : undefined
         // A service to sign in to or set up; a Local Model has its download.
@@ -31,7 +32,7 @@ Column {
         default property alias extra: slot.data
         first: false
         title: off ? rows.t.off : MeetingModels.nameOf(choice)
-        help: off ? rows.t.offNote
+        help: off ? offNote
             : progress !== undefined ? rows.t.downloading(Words.percent(progress))
             : file ? ModelText.downloadProblem(file) || rows.t.notDownloaded(MeetingModels.sizeOf(file))
             : stuck ? ModelText.status(ModelText.service(choice.service))
@@ -56,6 +57,7 @@ Column {
         label: rows.t.during
         choice: MeetingModels.during
         note: rows.t.duringNote
+        offNote: rows.t.pickDuring
     }
     PassRow {
         id: after
@@ -64,6 +66,7 @@ Column {
         label: rows.t.after
         choice: MeetingModels.after
         note: rows.t.afterNote
+        offNote: rows.t.offAfter
         Button {
             objectName: "secondPassSwitch"
             text: after.off ? rows.t.turnOn : rows.t.turnOff

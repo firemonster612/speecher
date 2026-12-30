@@ -15,9 +15,6 @@ TextField {
         tooltip: field.clearText
         enabled: field.length > 0
         opacity: enabled ? 1 : 0
-        scale: enabled ? 1 : Theme.motionScale(0.6)
-        Behavior on opacity { Ease { duration: Theme.fast } }
-        Behavior on scale { Ease { duration: Theme.fast } }
         onClicked: { field.clear(); field.forceActiveFocus() }
     }
 }

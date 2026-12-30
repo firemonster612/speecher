@@ -19,7 +19,8 @@ import "meetings/MeetingWords.js" as T
 // are for the next.
 Page {
     id: page
-    title: Schema.page("meetings").title
+    // The reader and the settings have headings of their own.
+    title: readingId > 0 || inSettings ? "" : Schema.page("meetings").title
 
     readonly property var t: T.text
     readonly property bool running: Recording.state !== "off"
@@ -75,7 +76,7 @@ Page {
     readonly property bool micOnly: Recording.plan.sources !== "both"
     findField: readingId ? (readerSlot.item as EntryReader)?.findField ?? null : inSettings ? null : transcript.open ? liveLines.findField : search
     objectName: "meetingsPage"
-    subtitle: micOnly ? page.t.subtitleMicOnly : Schema.page("meetings").subtitle
+    subtitle: !title ? "" : micOnly ? page.t.subtitleMicOnly : Schema.page("meetings").subtitle
 
     // The service's status under Run with says whether it is signed in.
     onOpened: { _land(Navigation.pendingRow); ModelText.checkUnknownSignIns() }
@@ -162,7 +163,7 @@ Page {
                 Item {
                     width: parent.width
                     implicitHeight: search.implicitHeight
-                    Txt { x: 2; text: page.t.yours; variant: "heading"; anchors.verticalCenter: parent.verticalCenter }
+                    Txt { text: page.t.yours; variant: "heading"; anchors.verticalCenter: parent.verticalCenter }
                     SearchField {
                         id: search
                         objectName: "meetingSearch"
@@ -209,7 +210,12 @@ Page {
             when: page.inSettings
             sourceComponent: Column {
                 spacing: Theme.sectionGap
-                TextLink { objectName: "settingsBack"; text: page.t.back; iconName: "arrow-left"; onActivated: page.inSettings = false }
+                Column {
+                    width: parent.width
+                    spacing: Theme.space2
+                    TextLink { objectName: "settingsBack"; text: page.t.back; iconName: "arrow-left"; onActivated: page.inSettings = false }
+                    Txt { text: page.t.settings; variant: "display" }
+                }
                 Section {
                     caption: page.nextRecording
                     SettingRow {

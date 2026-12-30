@@ -17,8 +17,6 @@ Rectangle {
     color: tap.pressed ? Theme.surfacePressed : hover.hovered ? Theme.surfaceHover : Theme.raised
     border.width: 1
     border.color: hover.hovered ? Theme.borderStrong : Theme.border
-    Behavior on color { EaseColor {} }
-    Behavior on border.color { EaseColor {} }
 
     Row {
         x: 10

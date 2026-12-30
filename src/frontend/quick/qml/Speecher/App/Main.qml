@@ -29,8 +29,7 @@ ClientWindow {
     onSettingsDeletedChanged: if (settingsDeleted) { searchPalette.close(); Navigation.closeDialog() }
     onLeftToQuitChanged: if (leftToQuit) System.quit()
 
-    // What the search palette blurs. Clear while translucent, so the
-    // window's own paper shows the desktop.
+    // Clear while translucent, so the window's own paper shows the desktop.
     Rectangle {
         id: content
         anchors.fill: parent
@@ -49,10 +48,7 @@ ClientWindow {
             visible: !window.settingsDeleted
             side: sidebar
 
-            // The page showing. Not a StackView, which drops every press
-            // while a page moves (Qt 6.11's QQuickStackView filters its
-            // children's presses while busy), so a press on a page right
-            // after it appears reaches it.
+            // The page showing.
             Item {
                 id: stack
                 objectName: "mainStack"
@@ -61,70 +57,21 @@ ClientWindow {
                 clip: true
 
                 property Item currentItem: null
-                // Pages move the way the sidebar does: going down the list,
-                // the new page rises from below; going up, it drops in.
-                property int travel: 24
-                property int _index: 0
                 function show(pageId) {
-                    const index = Schema.sidebarPages.findIndex(p => p.id === pageId)
-                    travel = (index >= _index ? 24 : -24) * Theme.movement
-                    _index = index
                     const old = currentItem
                     const page = _page(pageId)
-                    // One still fading out turns back from where it is.
-                    const leaving = page.parent === stack
                     page.parent = stack
-                    page.z = 1
                     page.width = Qt.binding(() => stack.width)
                     page.height = Qt.binding(() => stack.height)
                     currentItem = page
-                    if (old) {
-                        arrive.stop()
+                    if (old && old !== page) {
                         // A control on it that has the keys gives them up.
                         for (let item = window.activeFocusItem; item; item = item.parent)
                             if (item === old) { stack.forceActiveFocus(); break }
-                        old.z = 0
                         old.showing = false
-                        leave.createObject(old, { page: old, travel: travel, faded: () => stack._putAway(old) })
-                        if (!leaving) { page.opacity = 0; page.y = travel }
-                        arrive.page = page
-                        arrive.start()
+                        _putAway(old)
                     }
                     page.showing = true
-                }
-                ParallelAnimation {
-                    id: arrive
-                    property Item page
-                    Ease { target: arrive.page; property: "opacity"; to: 1; duration: Theme.slow }
-                    Ease { target: arrive.page; property: "y"; to: 0; duration: Theme.page }
-                }
-                // Over the page as it goes, so the page stays as it was drawn
-                // while the pointer can't reach it. Then the page is put away,
-                // unless it shows again first.
-                Component {
-                    id: leave
-                    PointerShield {
-                        id: leaving
-                        required property Page page
-                        required property real travel
-                        // Called once the page has faded out, unless it showed again
-                        // first.
-                        required property var faded
-                        anchors.fill: parent
-                        // Over its overlay too.
-                        z: 2
-                        ParallelAnimation {
-                            id: fade
-                            running: true
-                            Ease { target: leaving.page; property: "opacity"; to: 0; duration: Theme.fast; curve: Theme.easeIn }
-                            Ease { target: leaving.page; property: "y"; to: -leaving.travel / 2; curve: Theme.easeIn }
-                            onFinished: { leaving.faded(); leaving.destroy() }
-                        }
-                        Connections {
-                            target: leaving.page
-                            function onOpened() { fade.stop(); leaving.destroy() }
-                        }
-                    }
                 }
 
                 // Each sidebar page Main has built, by page id. A page is
@@ -179,15 +126,12 @@ ClientWindow {
     // Search's field, centred over the page area between the sidebar and
     // the window buttons.
     titleContent: SearchTrigger {
-        visible: !window.settingsDeleted
         readonly property real _area: content.width - Theme.sidebarWidth
         width: Math.min(implicitWidth, _area - 2 * 120)
         x: Theme.sidebarWidth + (_area - width) / 2
         y: (window.titleBarHeight - height) / 2
         // The palette's own field takes its place while it is open.
-        opacity: searchPalette.shown ? 0 : 1
-        enabled: !searchPalette.shown
-        Behavior on opacity { Ease { duration: Theme.fast } }
+        visible: !window.settingsDeleted && !searchPalette.shown
         onActivated: searchPalette.open()
     }
 
@@ -202,7 +146,6 @@ ClientWindow {
         id: searchPalette
         objectName: "searchPalette"
         anchors.fill: parent
-        backdrop: content
         cornerRadius: window.cornerRadius
     }
 

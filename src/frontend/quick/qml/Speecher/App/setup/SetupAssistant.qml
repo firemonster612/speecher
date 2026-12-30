@@ -9,8 +9,7 @@ import "../pages/speech"
 import "../pages/text"
 
 // The first-run assistant: the steps down the side, the current one on a
-// panel beside them. Moving forward slides the next step in from the right,
-// going back slides it in from the left.
+// panel beside them.
 ClientWindow {
     id: window
     // Tall enough for the longest step, Refinement, to show whole, and
@@ -127,33 +126,14 @@ ClientWindow {
             anchors.margins: 1
             clip: true
 
-            // 1 moving forward, -1 moving back.
-            property int direction: 1
-            property int shown: -1
-
             function show() {
-                direction = window.step >= shown ? 1 : -1
-                shown = window.step
                 const info = window.steps[window.step]
                 const props = { info: info, choices: choices }
                 const page = window._steps[info.id]
                 if (depth === 0) push(page, props, T.StackView.Immediate)
-                else replace(null, page, props)
+                else replace(null, page, props, T.StackView.Immediate)
             }
             Component.onCompleted: show()
-
-            replaceEnter: Transition {
-                ParallelAnimation {
-                    Ease { property: "x"; from: 56 * stack.direction * Theme.movement; to: 0; duration: Theme.page }
-                    Ease { property: "opacity"; from: 0; to: 1; duration: Theme.slow }
-                }
-            }
-            replaceExit: Transition {
-                ParallelAnimation {
-                    Ease { property: "x"; to: -40 * stack.direction * Theme.movement; curve: Theme.easeIn }
-                    Ease { property: "opacity"; to: 0; duration: Theme.fast; curve: Theme.easeIn }
-                }
-            }
         }
 
         Item {
@@ -167,16 +147,14 @@ ClientWindow {
 
             // Skip setup saves the draft and closes, leaving setup to open
             // again while a needed step is open, else finishing it. On the
-            // last step, what still keeps setup from being done. Back fades where it stands rather than reflowing
-            // the footer; the main button's label rolls to its new wording.
+            // last step, what still keeps setup from being done.
             Row {
-                x: Theme.pageInset
+                // A ghost button's words, not its edge, line up with the page.
+                x: Theme.pageInset - (window._last ? 0 : 14)
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Theme.space4
                 Button {
-                    opacity: window._last ? 0 : 1
-                    visible: opacity > 0
-                    Behavior on opacity { Ease {} }
+                    visible: !window._last
                     text: Setup.text.skip
                     variant: "ghost"
                     anchors.verticalCenter: parent.verticalCenter
@@ -186,8 +164,7 @@ ClientWindow {
                     text: Setup.text.stillMissing(window._missing)
                     tone: "secondary"
                     anchors.verticalCenter: parent.verticalCenter
-                    opacity: window._last && window._missing.length ? 1 : 0
-                    Behavior on opacity { Ease {} }
+                    visible: window._last && window._missing.length > 0
                 }
             }
             Row {
@@ -197,10 +174,7 @@ ClientWindow {
                 spacing: Theme.space2
                 Button {
                     text: Setup.text.back
-                    enabled: window.step > 0
-                    opacity: enabled ? 1 : 0
-                    visible: opacity > 0
-                    Behavior on opacity { Ease {} }
+                    visible: window.step > 0
                     onClicked: window.go(window.step - 1)
                 }
                 Button {

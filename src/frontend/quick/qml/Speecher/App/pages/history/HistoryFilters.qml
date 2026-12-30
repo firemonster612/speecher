@@ -14,7 +14,7 @@ Flow {
     property string profile: ""
     property string when: "any"
     // Narrower than a settings row's, so the four fit on one line.
-    readonly property int selectWidth: 170
+    readonly property int selectWidth: 160
     readonly property bool active: kind !== "all" || app !== "" || profile !== "" || when !== "any"
 
     function reset() {

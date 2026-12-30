@@ -37,11 +37,11 @@ Column {
         width: parent.width
         spacing: 2
         Repeater {
-            model: panel.jobs
+            model: panel.jobs.map(job => ModelsCatalog.usedFor(job.id, panel.groupId))
             Txt {
-                required property var modelData
+                required property string modelData
                 width: parent ? parent.width : 0
-                text: ModelsCatalog.usedFor(modelData.id, panel.groupId)
+                text: modelData
                 variant: "small"
                 tone: "secondary"
                 wrapMode: Text.WordWrap
@@ -94,6 +94,7 @@ Column {
                     modelData: job.serviceId
                     place: job.place
                     compact: job.compact
+                    first: true
                     onEdited: (field, value) => ModelChoice.setField(job.role, job.serviceId, field, value)
                     onLanguagesRequested: (at, codes) => languages.show(at, codes)
                 }
@@ -151,13 +152,27 @@ Column {
             spacing: Theme.sectionGap
             Repeater {
                 model: [panel.view, panel.view === "speech" ? "refinement" : "speech"]
-                Column {
+                ServerSection {
                     id: server
                     required property string modelData
-                    width: parent.width
-                    spacing: Theme.sectionGap
-                    ServerSection { role: server.modelData }
-                    JobChoices { role: server.modelData; serviceId: "endpoint"; open: true }
+                    role: server.modelData
+                    Item {
+                        objectName: "jobChoices_" + server.role
+                        width: parent.width
+                        implicitHeight: model.implicitHeight + Theme.space4 * 2
+                        Rectangle { x: Theme.rowInset; width: parent.width - Theme.rowInset * 2; height: 1; color: Theme.rule }
+                        ServiceChoiceRow {
+                            id: model
+                            x: Theme.rowInset
+                            y: Theme.space4
+                            width: parent.width - Theme.rowInset * 2
+                            role: server.role
+                            modelData: "endpoint"
+                            place: ModelText.order(server.role).indexOf("endpoint")
+                            onEdited: (field, value) => ModelChoice.setField(server.role, "endpoint", field, value)
+                            onLanguagesRequested: (at, codes) => languages.show(at, codes)
+                        }
+                    }
                 }
             }
         }
