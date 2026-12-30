@@ -109,10 +109,13 @@ QtObject {
         return needs(role, service, model) === "setUp" && ModelText.usesChatGpt(service) && Accounts.chatGpt.available
             && (!chosen || ModelText.signInNeeded(role, service))
     }
-    // Only its service's sign-in keeps a speech model from a job, which the
-    // group's heading on Models offers once for all its models.
-    function heldBySignIn(role, service, model) {
-        return role === "speech" && (needs(role, service, model) === "signIn" || browserLogin(role, service, model))
+    // Only its service's account keeps a speech model from a job, which the
+    // group's heading on Models offers once for all its models. Gemini's needs
+    // a sign-in, a server or a key.
+    function heldByAccount(role, service, model) {
+        if (role !== "speech") return false
+        const need = needs(role, service, model)
+        return need === "signIn" || need === "setUp" && service === "gemini-ai" || browserLogin(role, service, model)
     }
 
     // The chosen runner lists model, as Ollama does with ":latest" where

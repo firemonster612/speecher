@@ -27,7 +27,7 @@
         "src/dictation/SessionSound.h": "017a6ad7e98cdf1a8b3c968ad639a0d6aba211ece650cb8601f72dd060b3ef3b",
         "src/dictation/SessionSound.cpp": "3083f7e9bc83da83e694b9d977c17fb94e9fd608e352327aefb8c6958a583d75",
         "src/dictation/DictationRefinement.h": "980dc7e4e2b5693ce5e0434da2727802453976ceeeafc9df3ff8c33e6ce7ae45",
-        "src/dictation/DictationRefinement.cpp": "06e8ae7dd450e623b806c98cb356fbe2db50cfd724ac7939c9d55891b86e218c",
+        "src/dictation/DictationRefinement.cpp": "96f4fa034e55970d07772b17d7e73408722a97480c3a0d67539b828006f69c24",
         "src/dictation/SessionRecording.h": "2de97e22afdc3353b900e92183a8c04ec7bffdcbdaf0301a83284379bbe2aac1",
         "src/dictation/SessionRecording.cpp": "3abb98ef66a3cd8d17dd8d7b91a5f09c351e359c08733206ea8d88efc8802db9",
         "src/dictation/SessionDelivery.h": "d88672da5e3524816b786a953e35ea9424d75fdca481d7f91a69e2c89d47ca6e",

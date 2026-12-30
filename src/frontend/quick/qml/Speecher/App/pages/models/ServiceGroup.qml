@@ -48,14 +48,14 @@ Column {
     width: parent ? parent.width : 0
     spacing: Theme.space2
 
-    // The first model that only the service's sign-in holds back, or null.
-    readonly property var held: rows.find(r => ModelChoice.heldBySignIn(role, r.service, r.model)) ?? null
+    // The first model that only the service's account holds back, or null.
+    readonly property var held: rows.find(r => ModelChoice.heldByAccount(role, r.service, r.model)) ?? null
     readonly property bool _browserLogin: !!held && ModelChoice.browserLogin(role, held.service, held.model)
-    // Signed out, the panel says how to sign in; otherwise a check may find
-    // it signed in.
-    readonly property bool _signsInPanel: _browserLogin || !!held && ModelText.serviceOf(role, held.service).state === "signedOut"
+    readonly property string _heldState: held ? ModelText.serviceOf(role, held.service).state : ""
+    // A check may find it signed in; otherwise the panel says what to do.
+    readonly property bool _checks: _heldState === "unknown" && !_browserLogin
     function signInOrCheck() {
-        if (!_signsInPanel) { ModelText.checkSignIn(role, held.service); return }
+        if (_checks) { ModelText.checkSignIn(role, held.service); return }
         panelRequested()
         if (_browserLogin) Accounts.startChatGpt()
     }
@@ -121,7 +121,7 @@ Column {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             size: "small"
-            text: group._signsInPanel ? group.t.signIn : group.t.checkSignIn
+            text: group._checks ? group.t.checkSignIn : ["noServer", "noKey"].includes(group._heldState) ? group.t.setUp : group.t.signIn
             busy: group.groupState.busy
             enabled: !busy && !(group._browserLogin && Accounts.chatGpt.busy)
             onClicked: group.signInOrCheck()

@@ -475,6 +475,21 @@ private slots:
         }
     }
 
+    // Renewing a sign-in mid-dictation, as a backup may need, cuts off none of
+    // the words already showing.
+    void renewingKeepsTheWords()
+    {
+        Popup popup(QStringLiteral("ridges"), true, true);
+        QVERIFY(QTest::qWaitForWindowExposed(popup.view()));
+        QTRY_VERIFY(seen(popup.words()) && popup.settled());
+        emit popup.session()->popupOAuthRefreshRequested();
+        QVERIFY(popup.dictation.property("renewing").toBool());
+        QTRY_VERIFY(popup.settled());
+        letSettle();
+        QVERIFY(seen(popup.words()));
+        QVERIFY(popup.drawn(popup.capsule()).contains(popup.drawn(popup.words())));
+    }
+
     // Words that fill the last line the Live text length allows stay: none
     // drop out, and the pill doesn't shrink again.
     void aFullLastLineKeepsTheFirst()

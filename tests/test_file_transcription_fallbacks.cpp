@@ -432,7 +432,7 @@ private slots:
         const TranscribeFileResult result = finished.first().first().value<QList<TranscribeFileResult>>().first();
         QCOMPARE(result.refined, QStringLiteral("heard 16000"));
         QCOMPARE(result.error,
-                 QStringLiteral("Refinement failed: Fake: offline; Local Runner: No model is downloaded"));
+                 QStringLiteral("Cleanup failed: Fake: offline; Local Runner: No model is downloaded"));
     }
 
     void theRefinerRenewsOnlyToRefine_data()

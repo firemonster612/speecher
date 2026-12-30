@@ -106,7 +106,7 @@ void DictationRefinement::run(const QString &rawTranscript, const QString &heard
         // A prestarted refiner never receives a prompt on these paths.
         m_chain->releaseRefiner();
         if (m_pipeline.editsSelection) {
-            emit editFailed(QStringLiteral("Selection editing requires refinement to be enabled"));
+            emit editFailed(QStringLiteral("Selection editing requires cleanup to be on"));
             return;
         }
         // Apply local replacements even when speech already cleaned up the text.
@@ -168,7 +168,7 @@ void DictationRefinement::complete(const std::optional<QString> &text)
     if (text) {
         emit refined(*text);
     } else if (m_pipeline.editsSelection) {
-        emit editFailed(QStringLiteral("The refinement model returned an unusable selection edit"));
+        emit editFailed(QStringLiteral("The cleanup model returned an unusable selection edit"));
     } else {
         // An unusable answer is not a missing service: no other refiner,
         // and the outcome is the plain receipt, as it always was.

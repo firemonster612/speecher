@@ -577,7 +577,7 @@ void FileTranscriptionSession::completeUnrefined()
                            ? message
                            : QStringLiteral("%1: %2").arg(m_providers->refinementProviderLabel(providerId), message));
     }
-    m_current.error = QStringLiteral("Refinement failed: %1").arg(reasons.join(QStringLiteral("; ")));
+    m_current.error = QStringLiteral("Cleanup failed: %1").arg(reasons.join(QStringLiteral("; ")));
     completeFile(m_pipeline.deliveryFallback);
 }
 

@@ -13,7 +13,7 @@ import Speecher.App
 // or Use, which checks the sign-in first where it is unknown, or Download and
 // use. A speech model has several jobs, so it reads Use for… once it can run,
 // and until then only what it needs: Download or Set up, or nothing while the
-// group's heading offers the sign-in. A download's progress
+// group's heading offers it for all. A download's progress
 // has Cancel beside it. The ratings
 // and the action stay on the right; in a narrow row the languages and size go
 // under the note. Its group decides which cells it shows and hands it the
@@ -70,7 +70,7 @@ Item {
     }
     // What a speech model needs before it can take a job.
     readonly property bool unusable: severalJobs && need !== ""
-    readonly property bool held: ModelChoice.heldBySignIn(role, service, entry.model)
+    readonly property bool held: ModelChoice.heldByAccount(role, service, entry.model)
     readonly property string problem: entry.download && !downloaded && !downloading ? ModelText.downloadProblem(entry.download) : ""
     readonly property bool cleanupOff: role === "refinement" && Settings.values.refinementEnabled === false
     readonly property string groupLabel: ModelText.groupLabel(role, service)

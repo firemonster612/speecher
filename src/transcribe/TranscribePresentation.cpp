@@ -22,7 +22,7 @@ QString transcribePhaseLabel(TranscribePhase phase)
     case TranscribePhase::Finishing:
         return QStringLiteral("Finishing the transcript\u2026");
     case TranscribePhase::Refining:
-        return QStringLiteral("Refining\u2026");
+        return QStringLiteral("Cleaning up\u2026");
     }
     return {};
 }

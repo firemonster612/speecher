@@ -236,7 +236,7 @@ Item {
         if (figureUp) return wordsShown ? Qt.size(Math.max(72, wordsWidth), words.implicitHeight + 18) : Qt.size(0, 0)
         // As wide from the start as the words need, so it doesn't widen with
         // the first of them.
-        return Qt.size(textOn && !renewing ? liveWidth : Math.min(liveWidth, recording ? 280 : 220), liveHeight)
+        return Qt.size(showText || textOn && !renewing ? liveWidth : Math.min(liveWidth, recording ? 280 : 220), liveHeight)
     }
     // The live bar, and the words above it when they show.
     readonly property real liveHeight: showText ? barHeight + wordsTop + words.implicitHeight - 4 : barHeight
