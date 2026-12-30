@@ -433,9 +433,10 @@ Item {
             Item {
                 id: bar
                 // Under a figure it holds still over the words,
-                // however wide and tall they make the pill.
+                // however wide and tall they make the pill. It eases as the
+                // box does: not while that arrives.
                 property real ownWidth: liveLayer.barWidth
-                Behavior on ownWidth { Ease { duration: Theme.slow } }
+                Behavior on ownWidth { enabled: popup.out > 0; Ease { duration: Theme.slow } }
                 width: liveLayer.hung ? Math.min(parent.width, ownWidth) : parent.width
                 height: popup.barHeight
                 anchors.horizontalCenter: parent.horizontalCenter
