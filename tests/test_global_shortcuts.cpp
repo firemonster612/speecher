@@ -18,6 +18,8 @@
 
 #include <QSignalSpy>
 
+#include <utility>
+
 using namespace speecher;
 using namespace speecher::test;
 
@@ -86,6 +88,8 @@ protected:
 
 class GlobalShortcutTests : public QObject {
     Q_OBJECT
+
+    enum class NextPress { Tap, Repeat, Hold, Toggle, PushToTalk, Silence, Cancel, Rebind };
 
 private slots:
     void init()
@@ -172,6 +176,91 @@ private slots:
         QTRY_COMPARE(session->state(), DictationState::Reviewing);
         controller.cancel();
         QCOMPARE(session->state(), DictationState::Idle);
+    }
+
+    void shortcutWhileStopping_data()
+    {
+        QTest::addColumn<NextPress>("gesture");
+        QTest::addColumn<bool>("restart");
+        QTest::newRow("tap") << NextPress::Tap << true;
+        QTest::newRow("repeated taps") << NextPress::Repeat << true;
+        QTest::newRow("silence") << NextPress::Silence << true;
+        QTest::newRow("released hold") << NextPress::Hold << false;
+        QTest::newRow("toggle ignores hold") << NextPress::Toggle << true;
+        QTest::newRow("released push-to-talk") << NextPress::PushToTalk << false;
+        QTest::newRow("cancel") << NextPress::Cancel << false;
+        QTest::newRow("rebind") << NextPress::Rebind << false;
+    }
+
+    void shortcutWhileStopping()
+    {
+        QFETCH(NextPress, gesture);
+        QFETCH(bool, restart);
+        const auto platform = std::make_shared<FakePlatformComposition>(platformComposition());
+        platform->fakeTarget = true;
+        platform->audioInputs = [](QObject *parent) { return new FakeAudioInput(parent); };
+        platform->textDeliveries = [](QObject *parent) { return new FakeDelivery(parent); };
+        ApplicationController controller(true, platform);
+        controller.settings()->edit([gesture](AppSettings &draft) {
+            draft.setupCompleted = true;
+            if (gesture == NextPress::Toggle) {
+                draft.shortcutActivationMode = ShortcutActivationMode::Toggle;
+            } else if (gesture == NextPress::PushToTalk) {
+                draft.shortcutActivationMode = ShortcutActivationMode::PushToTalk;
+            } else {
+                draft.shortcutActivationMode = ShortcutActivationMode::Hybrid;
+            }
+            draft.refinement.enabled = false;
+            return true;
+        });
+        FakeSpeechTranscriber *speech = nullptr;
+        registerFakeSpeechProvider(*controller.providerRegistry(), &speech);
+        DictationSession *session = controller.session();
+        QSignalSpy delivered(session, &DictationSession::transcriptDelivered);
+        session->startListening();
+        QTRY_COMPARE(session->state(), DictationState::Listening);
+        speech->autoCompleteOnFinish = false;
+        session->stopListening();
+        QTRY_COMPARE(speech->stopCalls, 1);
+        QCOMPARE(session->state(), DictationState::Stopping);
+
+        const int presses = gesture == NextPress::Repeat ? 4 : 1;
+        for (int i = 0; i < presses; ++i) {
+            emit platform->binder->activated();
+            if (gesture == NextPress::PushToTalk) {
+                QTest::qWait(300);
+            }
+            // As on a desktop where microphone permission is already granted.
+            if (platform->microphoneAnswer) {
+                std::exchange(platform->microphoneAnswer, {})(true);
+            }
+            const bool held = gesture == NextPress::Hold || gesture == NextPress::Toggle;
+            emit platform->binder->deactivated(held ? 410 : 80);
+        }
+        if (gesture == NextPress::Cancel) {
+            controller.cancel();
+            QCOMPARE(session->state(), DictationState::Idle);
+        } else if (gesture == NextPress::Silence) {
+            speech->emitCompletion();
+            QTRY_COMPARE(session->state(), DictationState::Error);
+        } else {
+            if (gesture == NextPress::Rebind) {
+                emit platform->binder->bindingChanged();
+            }
+            speech->emitFinalText(QStringLiteral("First sentence"));
+            speech->emitCompletion();
+            QTRY_COMPARE(delivered.size(), 1);
+            QCOMPARE(delivered.first().first().toString(), QStringLiteral("First sentence"));
+        }
+        QCoreApplication::processEvents();
+        if (restart) {
+            QTRY_VERIFY(platform->microphoneAnswer);
+            platform->microphoneAnswer(true);
+            QTRY_COMPARE(session->state(), DictationState::Listening);
+            controller.cancel();
+        } else {
+            QVERIFY(!platform->microphoneAnswer);
+        }
     }
 
     void shortcutReleasePreservesRecordingError()

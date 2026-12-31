@@ -109,6 +109,8 @@ Use a fresh screenshot to locate the tray menu on the current desktop.
 | Tray start | right-click the microphone icon in the panel, screenshot, click the `Start dictation` row by pixel | `$S cli status` prints `listening`; the menu then reads `Stop dictation` |
 | Tray stop | right-click again, click the same row | status passes `refining` and ends `idle` |
 | Shortcut | set a dictation shortcut in Settings → Shortcuts, focus the target, press it, wait, press again | `listening` after the first press, the sentence in the target after the second |
+| Tap while stopping | in hybrid mode, stop a dictation, then tap the shortcut once or several times during `stopping` | the first sentence arrives once, then `listening` resumes once if delivery finishes within five seconds of the last tap |
+| Release while stopping | hold the shortcut for 400 ms and release it while the previous dictation is still `stopping` | the first sentence arrives and the microphone stays off |
 
 ## Gotchas
 

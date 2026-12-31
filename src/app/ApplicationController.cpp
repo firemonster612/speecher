@@ -151,6 +151,7 @@ ApplicationController::ApplicationController(bool popupOnly,
                                          m_shortcuts->binders(), this),
                                      m_providers,
                                      this);
+    m_shortcutGesture->followSession(*m_session);
     connect(m_session, &DictationSession::pasted, m_screenLearning, &ScreenLearning::observe);
     // On an adapter of its own: the session counts the answers of its one.
     m_pasteAgain = new PasteAgain(*m_settings, targetProvider,
@@ -860,8 +861,7 @@ void ApplicationController::startListeningWith(const RunOverrides &overrides)
     startWithMicrophone([this, overrides] { m_session->startListeningWith(overrides); });
 }
 
-// A start still waiting for the push-to-talk delay or the microphone grant
-// must not begin after the session it belongs to was stopped or cancelled.
+// No deferred shortcut or microphone grant may outlive a stop or cancel.
 void ApplicationController::dropPendingStart()
 {
     m_shortcutGesture->dropDeferredStart();
