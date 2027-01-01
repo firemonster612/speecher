@@ -7,12 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
@@ -126,7 +120,12 @@ internal fun SpeechEndpointSettings(
             onChange(settings.copy(speechEndpoint = endpoint.copy(path = it)))
         }
         ApiKeyField(ApiKey.SpeechEndpoint, key) { key = it }
-        ModelField(endpoint.model, check?.models.orEmpty()) {
+        ModelField(
+            check?.models.orEmpty().associateWith { it },
+            endpoint.model,
+            "",
+            "Test the connection to list the server's models, or type one.",
+        ) {
             onChange(settings.copy(speechEndpoint = endpoint.copy(model = it)))
         }
         FilledTonalButton(::askAndTest) { Text("Test connection") }
@@ -205,41 +204,4 @@ internal fun ApiKeyField(
         isError = saveFailed,
         textObfuscationMode = TextObfuscationMode.Hidden,
     )
-}
-
-/** The model to ask for: typed, or picked from the [models] the last connection test listed. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ModelField(model: String, models: List<String>, onModelChange: (String) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded && models.isNotEmpty(), { expanded = it }) {
-        OutlinedTextField(
-            model,
-            onModelChange,
-            Modifier.fillMaxWidth()
-                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, models.isNotEmpty()),
-            label = { Text("Model") },
-            supportingText = {
-                Text("Test the connection to list the server's models, or type one.")
-            },
-            singleLine = true,
-            trailingIcon =
-                if (models.isEmpty()) null
-                else {
-                    { ExposedDropdownMenuDefaults.TrailingIcon(expanded) }
-                },
-            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-        )
-        ExposedDropdownMenu(expanded && models.isNotEmpty(), { expanded = false }) {
-            models.forEach {
-                DropdownMenuItem(
-                    { Text(it) },
-                    onClick = {
-                        onModelChange(it)
-                        expanded = false
-                    },
-                )
-            }
-        }
-    }
 }

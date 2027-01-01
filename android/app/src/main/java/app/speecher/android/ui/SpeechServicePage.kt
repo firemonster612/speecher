@@ -99,13 +99,15 @@ fun SpeechServicePage(
             if (service.models.isNotEmpty()) {
                 // What the service itself lists, once a test asked it, as on the desktop.
                 val listed = check?.models.orEmpty().associateWith { service.models[it] ?: it }
-                ModelField(
-                    listed.ifEmpty { service.models },
-                    choice.model.ifEmpty { service.defaultModel },
-                    service.defaultModel,
-                ) {
-                    val model = if (it == service.defaultModel) "" else it
-                    onChange(settings.withCloudSpeech(service, choice.copy(model = model)))
+                FormRow {
+                    ModelField(
+                        listed.ifEmpty { service.models },
+                        choice.model.ifEmpty { service.defaultModel },
+                        service.defaultModel,
+                    ) {
+                        val model = if (it == service.defaultModel) "" else it
+                        onChange(settings.withCloudSpeech(service, choice.copy(model = model)))
+                    }
                 }
             }
             FormRow { ConnectionTest(service, choice, key, check) { check = it } }

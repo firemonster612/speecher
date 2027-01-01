@@ -1,12 +1,10 @@
 package app.speecher.android.ui
 
 import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenuItem
@@ -15,6 +13,7 @@ import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -22,11 +21,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
@@ -87,8 +87,10 @@ private fun ColumnScope.ModelRows(
     onChange: (SpeecherSettings) -> Unit,
 ) {
     val choice = settings.refinement(provider)
-    ModelField(provider.refinementModels, choice.model, provider.defaultRefinement.model) {
-        onChange(settings.withRefinement(provider, choice.copy(model = it)))
+    FormRow {
+        ModelField(provider.refinementModels, choice.model, provider.defaultRefinement.model) {
+            onChange(settings.withRefinement(provider, choice.copy(model = it)))
+        }
     }
     val refusesNone = provider == Provider.ChatGpt && modelRefusesNoEffort(choice.model)
     DropdownRow(
@@ -144,9 +146,10 @@ private fun ColumnScope.ModelRows(
 }
 
 /**
- * A model as free text whose menu suggests [models], as the desktop's editable combo does: a
- * suggested model shows by name and saves as its id, any other id as typed. A cleared field saves
- * [default], since every request needs a model, and shows it once the field is left.
+ * A model picked from [models] (id to name), or any other id typed after "Other model ID", as the
+ * desktop's editable combo allows. Picking never opens the keyboard: the keyboard shrinks the
+ * window and moves the menu out from under the finger. Without [models] the field is plain text. A
+ * cleared field saves [default] and shows it once the field is left.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -154,54 +157,78 @@ internal fun ModelField(
     models: Map<String, String>,
     model: String,
     default: String,
+    hint: String = "Select a model or type another model ID.",
     onChange: (String) -> Unit,
 ) {
     val saved = models[model] ?: model
-    var text by rememberSaveable { mutableStateOf(saved) }
-    var expanded by remember { mutableStateOf(false) }
+    // What the user is typing and the model it is for, or null while the field shows the saved
+    // model. A model saved from elsewhere, such as a connection test's pick, ends the typing.
+    var draft by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val typed = draft?.takeIf { it.second == model }?.first
+    val typing = typed != null || models.isEmpty()
+    // A new list, such as a connection test's, closes the menu rather than changing it under a
+    // finger.
+    var expanded by remember(models) { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     fun edit(value: String) {
-        text = value
-        val typed = value.trim()
-        onChange(
-            if (typed.isEmpty()) default
-            else models.entries.firstOrNull { it.value == typed }?.key ?: typed,
-        )
+        val text = value.trim()
+        val id =
+            if (text.isEmpty()) default
+            else models.entries.firstOrNull { it.value == text }?.key ?: text
+        draft = value to id
+        onChange(id)
     }
-    ExposedDropdownMenuBox(
-        expanded,
-        { expanded = it },
-        Modifier.background(MaterialTheme.colorScheme.surfaceBright).padding(16.dp),
-    ) {
+    ExposedDropdownMenuBox(expanded && !typing, { expanded = it }) {
         OutlinedTextField(
-            text,
+            typed ?: saved,
             ::edit,
             Modifier.fillMaxWidth()
-                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable)
-                .onFocusChanged { if (!it.isFocused) text = saved },
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, !typing)
+                .onFocusChanged { if (!it.isFocused) draft = null },
+            readOnly = !typing,
             label = { Text("Model") },
-            supportingText = { Text("Select a model or type another model ID.") },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions =
-                KeyboardActions(
-                    onDone = {
-                        expanded = false
-                        focus.clearFocus()
-                    },
-                ),
+            supportingText = { Text(hint) },
+            trailingIcon =
+                when {
+                    !typing -> ({ ExposedDropdownMenuDefaults.TrailingIcon(expanded) })
+                    models.isEmpty() -> null
+                    // Back hides the keyboard but keeps focus, so this is the way back to the list.
+                    else -> ({
+                            IconButton(
+                                {
+                                    draft = null
+                                    focus.clearFocus()
+                                },
+                                Modifier.semantics {
+                                    contentDescription = "Back to the model list"
+                                },
+                            ) {
+                                ExposedDropdownMenuDefaults.TrailingIcon(false)
+                            }
+                        })
+                },
+            keyboardOptions =
+                KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
             singleLine = true,
         )
-        ExposedDropdownMenu(expanded, { expanded = false }) {
-            models.values.forEach { label ->
+        ExposedDropdownMenu(expanded && !typing, { expanded = false }) {
+            models.forEach { (id, label) ->
                 DropdownMenuItem(
                     text = { Text(label) },
                     onClick = {
                         expanded = false
-                        edit(label)
+                        onChange(id)
                     },
                 )
             }
+            DropdownMenuItem(
+                text = { Text("Other model ID") },
+                onClick = {
+                    expanded = false
+                    draft = "" to model
+                },
+            )
         }
     }
 }
