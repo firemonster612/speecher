@@ -117,6 +117,7 @@ QtObject {
     id: harness
     readonly property QtObject choice: ModelChoice
     readonly property bool cleansInSpeech: ModelText.cleansInSpeech
+    readonly property string cleanupSummary: ModelText.cleanupSummary
     property var toast: null
     readonly property string toastText: toast ? toast.text : ""
     readonly property Connections posts: Connections {
@@ -514,7 +515,9 @@ private slots:
         QCOMPARE(choosing.toast(), QStringLiteral("Deepgram Nova 3 is in use."));
     }
 
-    void geminiSpeechPairsTheChosenModelAndUndoRestoresBothJobs()
+    // Gemini's transcription has a model of its own, so choosing it leaves
+    // cleanup alone.
+    void geminiSpeechLeavesCleanupAlone()
     {
         Choosing choosing;
         QVERIFY(choosing.choice);
@@ -522,29 +525,49 @@ private slots:
         const QString cleanup = QStringLiteral("refinementServices");
         const QString gemini = QStringLiteral("gemini-ai");
         const QString neon = QStringLiteral("gemini-4-neon");
-        const QString helium = QStringLiteral("gemini-helium");
         choosing.settings.set(speech, test::serviceOrder({"claude"}));
         choosing.settings.set(cleanup, test::serviceOrder({"openai"}));
-        choosing.call("use", QStringLiteral("speech"), gemini, neon);
-        QCOMPARE(choosing.model(speech, gemini), neon);
-        QCOMPARE(choosing.order(cleanup), (QStringList{gemini, "openai"}));
-        QCOMPARE(choosing.model(cleanup, gemini), neon);
-        choosing.press(QStringLiteral("Undo"));
-        QCOMPARE(choosing.order(speech), QStringList{"claude"});
+        choosing.call("use", QStringLiteral("speech"), gemini, QString());
+        QCOMPARE(choosing.order(speech), QStringList{gemini});
+        QCOMPARE(choosing.model(speech, gemini), QString());
         QCOMPARE(choosing.order(cleanup), QStringList{"openai"});
-        const auto restored = choosing.controller.settings()->dictationSnapshot();
-        QCOMPARE(geminiModel(restored.speech.services), helium);
-        QCOMPARE(geminiModel(restored.refinement.services), helium);
+
+        choosing.call("use", QStringLiteral("refinement"), gemini, neon);
+        QCOMPARE(choosing.model(cleanup, gemini), neon);
+        QVERIFY(!choosing.harness->property("cleansInSpeech").toBool());
+        choosing.press(QStringLiteral("Undo"));
+        QCOMPARE(choosing.order(cleanup), QStringList{"openai"});
+        QCOMPARE(geminiModel(choosing.controller.settings()->dictationSnapshot().refinement.services),
+                 QStringLiteral("gemini-helium"));
+    }
+
+    void aGeminiModelForSpeechPairsCleanupAndUndoRestoresBothJobs()
+    {
+        Choosing choosing;
+        QVERIFY(choosing.choice);
+        const QString speech = QStringLiteral("speechServices");
+        const QString cleanup = QStringLiteral("refinementServices");
+        const QString gemini = QStringLiteral("gemini-ai");
+        const QString helium = QStringLiteral("gemini-helium");
+        choosing.settings.set(QStringLiteral("refinementEnabled"), true);
+        choosing.settings.set(speech, test::serviceOrder({gemini}));
+        choosing.settings.set(cleanup, test::serviceOrder({"openai"}));
+        choosing.controller.providerAvailability()->noteSignIn(gemini, true);
 
         choosing.call("use", QStringLiteral("speech"), gemini, helium);
-        choosing.call("use", QStringLiteral("refinement"), gemini, neon);
         QCOMPARE(choosing.model(speech, gemini), helium);
-        QCOMPARE(choosing.model(cleanup, gemini), neon);
-        choosing.call("use", QStringLiteral("speech"), gemini, neon);
-        QCOMPARE(choosing.model(speech, gemini), neon);
+        QCOMPARE(choosing.order(cleanup), (QStringList{gemini, "openai"}));
+        QCOMPARE(choosing.model(cleanup, gemini), helium);
+        QCOMPARE(choosing.toast(), QStringLiteral("Gemini Helium is in use for speech and cleanup."));
+        QVERIFY(choosing.harness->property("cleansInSpeech").toBool());
+        QCOMPARE(choosing.harness->property("cleanupSummary").toString(),
+                 QStringLiteral("Gemini Helium transcribes and cleans up in one request."));
+        choosing.call("use", QStringLiteral("refinement"), gemini, QStringLiteral("gemini-4-neon"));
+        QVERIFY(!choosing.harness->property("cleansInSpeech").toBool());
         choosing.press(QStringLiteral("Undo"));
-        QCOMPARE(choosing.model(speech, gemini), helium);
-        QCOMPARE(choosing.model(cleanup, gemini), neon);
+        choosing.call("use", QStringLiteral("speech"), gemini, QString());
+        QCOMPARE(choosing.toast(), QStringLiteral("Gemini transcription is in use."));
+        QVERIFY(!choosing.harness->property("cleansInSpeech").toBool());
     }
 
     void astraSpeechPairsBothOrdersAndUndoRestoresThem()
@@ -777,6 +800,35 @@ private slots:
         QVERIFY(choosing.pending(speech).isEmpty());
         placeDownloaded(choosing.controller, nano);
         QCOMPARE(choosing.settings.values().value(QStringLiteral("speechLocalModel")).toString(), medium);
+    }
+
+    // Claude's token route cleans up at the speed chosen, so the row offers it.
+    void claudesRowOffersItsSpeed()
+    {
+        Choosing choosing;
+        QQmlComponent component(&choosing.engine);
+        component.setData(R"(
+import QtQuick
+import Speecher.App
+ServiceChoiceRow {
+    width: 600
+    role: "refinement"
+    modelData: "anthropic"
+    place: 0
+}
+)",
+                          QUrl());
+        const std::unique_ptr<QObject> row(component.create());
+        QVERIFY2(row, qPrintable(component.errorString()));
+        QVERIFY(row->property("choosesSpeed").toBool());
+        const QObject *speed = row->findChild<QObject *>(QStringLiteral("serviceSpeed_anthropic"));
+        QVERIFY(speed);
+        QStringList offered;
+        for (const QVariant &option : speed->property("options").toList()) {
+            offered.append(option.toMap().value(QStringLiteral("label")).toString());
+        }
+        QCOMPARE(offered, (QStringList{QStringLiteral("Standard"), QStringLiteral("Fast")}));
+        QCOMPARE(speed->property("currentId").toString(), QStringLiteral("standard"));
     }
 
     // Each cloud service the host lists shows its company's mark, so a

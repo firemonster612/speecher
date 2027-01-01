@@ -2,7 +2,9 @@
 #include "common/test_auth.h"
 #include "common/test_http.h"
 
+#include "providers/ClaudeGrant.h"
 #include "providers/CliProxyCredentials.h"
+#include "providers/CodexGrant.h"
 
 #include <QDir>
 #include <QFile>
@@ -106,9 +108,9 @@ private slots:
                           + QByteArray::number(payload.size()) + "\r\nConnection: close\r\n\r\n" + payload);
             socket->flush();
         });
-        qputenv("SPEECHER_CLIPROXY_CLAUDE_TOKEN_URL",
+        qputenv("SPEECHER_CLAUDE_TOKEN_URL",
                 QStringLiteral("http://127.0.0.1:%1/v1/oauth/token").arg(server.serverPort()).toUtf8());
-        const auto restoreEnv = qScopeGuard([] { qunsetenv("SPEECHER_CLIPROXY_CLAUDE_TOKEN_URL"); });
+        const auto restoreEnv = qScopeGuard([] { qunsetenv("SPEECHER_CLAUDE_TOKEN_URL"); });
 
         QTemporaryDir dir;
         const QDateTime expired = QDateTime::currentDateTimeUtc().addSecs(-60);
@@ -120,7 +122,10 @@ private slots:
             CliProxyCredentials::loadWithRefresh(dir.path(), QStringLiteral("claude"), {});
         QVERIFY2(result.ok, qPrintable(result.error));
         QCOMPARE(result.accessToken, QStringLiteral("fresh-token"));
-        QVERIFY(requestBody.contains(QByteArrayLiteral("\"grant_type\":\"refresh_token\"")));
+        QCOMPARE(QJsonDocument::fromJson(requestBody).object(),
+                 (QJsonObject{{"grant_type", "refresh_token"}, {"refresh_token", "refresh-stale-token"},
+                              {"client_id", "9d1c250a-e61b-44d9-88ed-5944d1962f5e"},
+                              {"scope", "user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload"}}));
         QVERIFY2(requestHeaders.toLower().contains(QByteArrayLiteral("user-agent: axios/1.15.2")),
                  requestHeaders.constData());
         QVERIFY2(requestHeaders.toLower().contains(QByteArrayLiteral("accept: application/json, text/plain, */*")),
@@ -142,6 +147,47 @@ private slots:
                      qPrintable(timestamp));
         }
         QVERIFY(!CliProxyCredentials::accountNeedsRefresh(dir.path(), QStringLiteral("claude"), {}));
+    }
+
+    // CLI Proxy API's order: the token's own claim, then the file's fields.
+    void anAccountsExpiryIsFoundAsCliProxyApiFindsIt()
+    {
+        const QDateTime past = QDateTime::currentDateTimeUtc().addSecs(-60);
+        const QDateTime later = QDateTime::currentDateTimeUtc().addSecs(3600);
+        const auto expired = [](QJsonObject fields) {
+            QTemporaryDir dir;
+            fields.insert("type", "claude");
+            if (!fields.contains("access_token")) fields.insert("access_token", "opaque");
+            QFile file(dir.filePath(QStringLiteral("claude-a.json")));
+            return file.open(QIODevice::WriteOnly) && file.write(QJsonDocument(fields).toJson()) > 0 && file.flush()
+                && CliProxyCredentials::listAccounts(dir.path()).value(QStringLiteral("claude")).value(0).expired;
+        };
+        QVERIFY(expired({{"access_token", jwtWithExpiry(past)}, {"expired", later.toString(Qt::ISODate)}}));
+        QVERIFY(!expired({{"access_token", jwtWithExpiry(later)}, {"expired", past.toString(Qt::ISODate)}}));
+        QVERIFY(expired({{"expires_at", past.toSecsSinceEpoch()}}));
+        QVERIFY(expired({{"expiry", past.toMSecsSinceEpoch()}}));
+        QVERIFY(expired({{"expires_in", 30}, {"timestamp", past.toMSecsSinceEpoch()}}));
+        QVERIFY(!expired({{"expires_in", 3600}, {"timestamp", past.toMSecsSinceEpoch()}}));
+        QVERIFY(!expired({}));
+    }
+
+    // By email, with the file's name where two share one.
+    void accountsAreNamedByEmail()
+    {
+        QTemporaryDir dir;
+        for (const auto &[name, email] : {std::pair("claude-0a1b-me@example.com.json", "me@example.com"),
+                                          std::pair("claude-2c3d-me@example.com.json", "me@example.com"),
+                                          std::pair("renamed.json", "you@example.com")}) {
+            QFile file(dir.filePath(QLatin1String(name)));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(QJsonDocument(QJsonObject{{"type", "claude"}, {"access_token", "t"}, {"email", email}}).toJson());
+        }
+        QStringList labels;
+        for (const CliProxyAccount &account : CliProxyCredentials::listAccounts(dir.path()).value(QStringLiteral("claude"))) {
+            labels << account.label;
+        }
+        QCOMPARE(labels, (QStringList{"me@example.com (claude-0a1b-me@example.com.json)",
+                                      "me@example.com (claude-2c3d-me@example.com.json)", "you@example.com"}));
     }
 
     // Two renewals of one account that overlap, as a recording's microphone
@@ -192,13 +238,60 @@ private slots:
         QCOMPARE(requests, 1);
     }
 
+    void codexAccountsRenewWithAForm()
+    {
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        QByteArray request;
+        connect(&server, &QTcpServer::newConnection, this, [&] {
+            QTcpSocket *socket = server.nextPendingConnection();
+            request = readHttpRequest(socket, 1000);
+            socket->write(httpResponse("200 OK", "application/json", R"({"access_token":"fresh","expires_in":3600})"));
+            socket->flush();
+        });
+        qputenv("SPEECHER_CLIPROXY_CODEX_TOKEN_URL",
+                QStringLiteral("http://127.0.0.1:%1/token").arg(server.serverPort()).toUtf8());
+        const auto restoreEnv = qScopeGuard([] { qunsetenv("SPEECHER_CLIPROXY_CODEX_TOKEN_URL"); });
+        QVERIFY(refreshCodexAccountToken(QStringLiteral("refresh/1"), 2000).ok);
+        QVERIFY(headersOf(request).contains("\r\ncontent-type: application/x-www-form-urlencoded"));
+        QCOMPARE(request.mid(request.indexOf("\r\n\r\n") + 4),
+                 QByteArray("client_id=app_EMoamEEZ73f0CkXaXp7hrann&grant_type=refresh_token&refresh_token=refresh%2F1"
+                            "&scope=openid%20profile%20email"));
+    }
+
+    // A grant goes only to the address it is for.
+    void aTokenRequestFollowsNoRedirect()
+    {
+        FakeServer server;
+        server.route("POST /token", "HTTP/1.1 307 Temporary Redirect\r\nLocation: /elsewhere\r\nContent-Length: 0\r\n"
+                                    "Connection: close\r\n\r\n");
+        server.route("POST /elsewhere", httpResponse("200 OK", "application/json", R"({"access_token":"stray"})"));
+        const QByteArray tokenUrl = (server.origin() + QStringLiteral("/token")).toUtf8();
+        const QList<const char *> variables{"SPEECHER_CLIPROXY_CODEX_TOKEN_URL", "SPEECHER_CLAUDE_TOKEN_URL",
+                                            "CODEX_REFRESH_TOKEN_URL_OVERRIDE"};
+        for (const char *variable : variables) qputenv(variable, tokenUrl);
+        const auto restoreEnv = qScopeGuard([&variables] {
+            for (const char *variable : variables) qunsetenv(variable);
+        });
+        const QList<OauthRefreshResult> results{
+            refreshCodexAccountToken(QStringLiteral("r"), 2000),
+            refreshClaudeToken(QStringLiteral("r"), QStringLiteral("client"), QStringLiteral("scope"), 2000),
+            refreshCodexToken({{QStringLiteral("refresh_token"), QStringLiteral("r")}}, QStringLiteral("scheduled"), 2000)};
+        for (const OauthRefreshResult &result : results) {
+            QVERIFY(!result.ok);
+            QCOMPARE(result.kind, ProviderFailureKind::Unavailable);
+        }
+        QCOMPARE(server.requests.size(), 3);
+    }
+
     void tokenEndpointThatNeverAnswersTimesOut()
     {
         QTcpServer server;
         QVERIFY(server.listen(QHostAddress::LocalHost));
-        const OauthRefreshResult result = CliProxyCredentials::oauthRefresh(
-            QStringLiteral("http://127.0.0.1:%1/token").arg(server.serverPort()),
-            CliProxyCredentials::codexClientId(), QStringLiteral("refresh"), {}, 200);
+        qputenv("SPEECHER_CLIPROXY_CODEX_TOKEN_URL",
+                QStringLiteral("http://127.0.0.1:%1/token").arg(server.serverPort()).toUtf8());
+        const auto restoreEnv = qScopeGuard([] { qunsetenv("SPEECHER_CLIPROXY_CODEX_TOKEN_URL"); });
+        const OauthRefreshResult result = refreshCodexAccountToken(QStringLiteral("refresh"), 200);
         QVERIFY(!result.ok);
         QCOMPARE(result.kind, ProviderFailureKind::Timeout);
     }

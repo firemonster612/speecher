@@ -3,10 +3,12 @@
 #include "app/ProviderAvailability.h"
 #include "core/ProviderTable.h"
 #include "core/SettingsStore.h"
+#include "core/ProviderReadiness.h"
+#include "providers/AntigravityApi.h"
+#include "providers/AntigravityAuth.h"
+#include "providers/BrowserSignIn.h"
 #include "providers/ChatGptAccount.h"
-#include "providers/OpenAiAuthProvider.h"
 #include "providers/ProviderProbe.h"
-#include "providers/ProviderSignIn.h"
 
 #include <tuple>
 #include <utility>
@@ -18,43 +20,21 @@ namespace {
 constexpr SignInService services[] = {
     SignInService::OpenAi, SignInService::Anthropic, SignInService::Gemini, SignInService::CliProxy};
 
-// The refinement provider whose sign-in the service is, if any.
-std::optional<ProviderId> refinementProvider(SignInService service)
+// The providers a check of the service's sign-in answers for.
+QList<ProviderId> checkedProviders(SignInService service)
 {
     switch (service) {
     case SignInService::OpenAi:
-        return ProviderId::OpenAi;
+        return {ProviderId::OpenAi};
     case SignInService::Anthropic:
-        return ProviderId::Anthropic;
+        return {ProviderId::Claude, ProviderId::Anthropic};
     case SignInService::Gemini:
-        return ProviderId::Gemini;
+        return {ProviderId::Gemini};
     case SignInService::CliProxy:
         break;
     }
-    return std::nullopt;
+    return {};
 }
-
-const QString cliproxyAccountTypes[] = {QStringLiteral("codex"), QStringLiteral("claude")};
-
-// CLI Proxy API's account files. Parses each file: worker threads only.
-QList<Accounts::CliProxyAccountFile> readCliproxyAccounts(SettingsStore &store)
-{
-    const ProviderSignIn signIn(store);
-    QList<Accounts::CliProxyAccountFile> files;
-    for (const QString &type : cliproxyAccountTypes) {
-        for (const CliProxyAccount &account : signIn.accounts(type)) {
-            files.append({type, account});
-        }
-    }
-    return files;
-}
-
-// What a check's worker hands back.
-struct ServiceAnswer {
-    SignInCheck signIn;
-    // CLI Proxy API's account files, read for its own check only.
-    QList<Accounts::CliProxyAccountFile> accounts{};
-};
 
 // Which secrets a read found saved, and which wait for a refused clear to be
 // retried; a secret the keyring did not answer for is in neither.
@@ -63,34 +43,15 @@ struct SecretPresence {
     QMap<SecretStore::Secret, bool> pendingClears;
 };
 
-// Saves value, or clears the secret when it is empty, and returns the
-// request's number. The OpenAI key never falls back to the settings file, so
-// it goes through saveApiKey either way.
-quint64 storeSecret(SecretStore *secrets, SecretStore::Secret secret, const QString &value)
-{
-    return secret == SecretStore::Secret::OpenAiApiKey ? secrets->saveApiKey(value)
-                                                       : secrets->saveSecret(secret, value);
-}
-
 // Tells ProviderAvailability what a check found of a provider's sign-in, for
 // fallbacks and `speecher providers`. Only a definite answer counts: an
-// expired token dictation may still renew, or a keyring that did not answer,
-// says nothing.
-void noteSignIn(ProviderAvailability &availability, std::optional<ProviderId> provider, const SignInCheck &check)
+// expired token dictation may still renew says nothing.
+void noteSignIn(ProviderAvailability &availability, SignInService service, const SignInCheck &check)
 {
-    if (!provider || (check.state != SignInState::SignedIn && check.state != SignInState::Missing)) {
-        return;
+    if (check.state == SignInState::Expired) return;
+    for (const ProviderId provider : checkedProviders(service)) {
+        availability.noteSignIn(providerKey(provider), check.state == SignInState::SignedIn);
     }
-    availability.noteSignIn(providerKey(*provider), check.state == SignInState::SignedIn);
-}
-
-// The settings that trigger a check of all account services.
-QStringList signInSettings(const AppSettings &settings)
-{
-    const AccountSettings &accounts = settings.accounts;
-    return {openAiAuthModeName(accounts.openAiAuthMode), anthropicAuthModeName(accounts.anthropicAuthMode),
-            geminiAuthModeName(accounts.geminiAuthMode), accounts.geminiBaseUrl, accounts.anthropicCliproxyAccount,
-            accounts.cliproxyBaseUrl, accounts.claudeCredentialsPath};
 }
 
 } // namespace
@@ -103,10 +64,16 @@ Accounts::Accounts(SettingsStore &settings, ProviderAvailability &availability, 
 {
     auto *plan = ChatGptAccount::instance();
     connect(plan, &ChatGptAccount::accountChanged, this, [this, plan] {
-        if (m_started && !plan->busy() && OpenAiAuthProvider::usesChatGptPlan(m_settings.dictationSnapshot().accounts)) {
+        if (m_started && !plan->busy()) {
             run(SignInService::OpenAi, checkSignIn);
         }
     });
+    for (const auto &[signIn, service] : {std::pair(BrowserSignIn::gemini(), SignInService::Gemini),
+                                          std::pair(BrowserSignIn::claude(), SignInService::Anthropic)}) {
+        connect(signIn, &BrowserSignIn::changed, this, [this, signIn, service] {
+            if (m_started && !signIn->signingIn()) run(service, checkSignIn);
+        });
+    }
     connect(&settings, &SettingsStore::snapshotApplied, this, &Accounts::settingsSaved);
     connect(settings.secrets(), &SecretStore::saveFinished, this, &Accounts::secretSaveFinished);
 }
@@ -116,7 +83,6 @@ void Accounts::start()
     if (std::exchange(m_started, true)) {
         return;
     }
-    m_signInSettings = signInSettings(m_settings.dictationSnapshot());
     ChatGptAccount::instance()->check(m_settings.dictationSnapshot().accounts);
     readSavedSecrets();
     recheckAll();
@@ -139,16 +105,21 @@ void Accounts::recheck(SignInService service)
 
 void Accounts::observeSignIn(const QString &providerId, bool signedIn)
 {
-    if (providerId != providerKey(ProviderId::Gemini)) {
-        m_availability.noteSignIn(providerId, signedIn);
+    const std::optional<ProviderId> provider = parseProviderId(providerId);
+    if (isClaude(provider)) {
+        // Claude Voice and cleanup use one token.
+        m_availability.noteSignIn(providerKey(ProviderId::Claude), signedIn);
+        m_availability.noteSignIn(providerKey(ProviderId::Anthropic), signedIn);
         return;
     }
-    // Successful preparation alone can't prove an Antigravity login.
-    // Check changes with the CLI so the panel and both jobs stay in sync.
-    const auto service = SignInService::Gemini;
-    const auto expected = signedIn ? SignInState::SignedIn : SignInState::Missing;
-    const auto previous = signIn(service);
-    if (!previous || previous->state != expected) run(service, checkSignIn);
+    m_availability.noteSignIn(providerId, signedIn);
+    if (provider != ProviderId::Gemini) return;
+    // Keep the panel in step. A check reads only the saved sign-in, so Google
+    // is asked about one it turned down.
+    const auto shown = signIn(SignInService::Gemini);
+    if (signedIn == (shown && shown->state == SignInState::SignedIn)) return;
+    if (signedIn) run(SignInService::Gemini, checkSignIn);
+    else readGeminiModels();
 }
 
 void Accounts::renew(SignInService service)
@@ -158,52 +129,46 @@ void Accounts::renew(SignInService service)
 
 void Accounts::run(SignInService service, SignInRun signIn)
 {
-    if (service == SignInService::OpenAi && OpenAiAuthProvider::usesChatGptPlan(m_settings.dictationSnapshot().accounts)) {
-        // The helper already checked this account for speech. Discard any
-        // earlier keyring result when switching from API billing to the plan.
+    if (service == SignInService::OpenAi) {
+        // ChatGptAccount checks this account for speech, and its answer runs
+        // this again.
         auto *plan = ChatGptAccount::instance();
+        if (plan->busy()) {
+            m_pending.insert(service, ++m_lastCheck);
+            emit signInsChanged();
+            return;
+        }
         m_pending.remove(service);
         const SignInCheck check{plan->signedIn() ? SignInState::SignedIn : SignInState::Missing,
-                                plan->signedIn() ? plan->label() : plan->error(), {}, {}, QStringLiteral("chatgpt")};
+                                plan->signedIn() ? plan->label() : plan->error()};
         m_checks.insert(service, check);
-        noteSignIn(m_availability, ProviderId::OpenAi, check);
+        noteSignIn(m_availability, service, check);
         emit signInsChanged();
         return;
     }
     const quint64 number = ++m_lastCheck;
     m_pending.insert(service, number);
     emit signInsChanged();
-    runProviderProbe<ServiceAnswer>(
-        this,
-        this,
-        [service, signIn] {
-            // This thread's own store, so the keyring is read here and never
-            // through the daemon's cache.
-            SettingsStore store;
-            const AppSettings settings = store.dictationSnapshot();
-            ServiceAnswer answer{signIn(service, settings, store.secrets())};
-            if (service == SignInService::CliProxy) {
-                answer.accounts = readCliproxyAccounts(store);
-            }
-            return answer;
-        },
-        [this, service, number, renewing = signIn == renewSignIn](const ServiceAnswer &answer) {
+    runProviderProbe<SignInCheck>(
+        this, this,
+        [service, signIn, accounts = m_settings.dictationSnapshot().accounts] { return signIn(service, accounts); },
+        [this, service, number, renewing = signIn == renewSignIn](const SignInCheck &answer) {
             const bool latest = m_pending.value(service) == number;
             if (latest) {
                 m_pending.remove(service);
-                m_checks.insert(service, answer.signIn);
-                if (service == SignInService::CliProxy && answer.accounts != m_cliproxyAccounts) {
-                    m_cliproxyAccounts = answer.accounts;
-                    emit cliproxyAccountsChanged();
-                }
-                // A saved key says nothing about the Antigravity login.
-                if (service == SignInService::Gemini && answer.signIn.state == SignInState::Unknown) {
-                    m_availability.forgetSignIn(providerKey(ProviderId::Gemini));
-                } else if (service != SignInService::Gemini
-                           || m_settings.dictationSnapshot().accounts.geminiAuthMode == GeminiAuthMode::Antigravity) {
-                    noteSignIn(m_availability, refinementProvider(service), answer.signIn);
-                }
+                const bool filesChanged = service == SignInService::CliProxy && m_checks.value(service).files != answer.files;
+                m_checks.insert(service, answer);
+                if (filesChanged) emit cliproxyAccountsChanged();
+                noteSignIn(m_availability, service, answer);
                 emit signInsChanged();
+                if (service == SignInService::Gemini && answer.state == SignInState::SignedIn) {
+                    if (!answer.models.isEmpty()) {
+                        setGeminiModels(answer.models, true);
+                    } else {
+                        if (m_geminiRunsOnlyListed) setGeminiModels({});
+                        readGeminiModels();
+                    }
+                }
             }
             if (!renewing) {
                 return;
@@ -220,6 +185,36 @@ void Accounts::run(SignInService service, SignInRun signIn)
             }
             m_availability.checkSpeechSignIns(m_registry, m_settings.dictationSnapshot());
         });
+}
+
+// Asks Google, which also shows a sign-in it has since turned down.
+void Accounts::readGeminiModels()
+{
+    const AccountSettings accounts = m_settings.dictationSnapshot().accounts;
+    runProviderProbe<GeminiCatalog>(
+        this, this,
+        [accounts] {
+            const AntigravityAuthResult loaded = AntigravityAuth::load(accounts);
+            return loaded.failure ? GeminiCatalog{.failure = loaded.failure} : AntigravityApi::listModels(loaded.login);
+        },
+        [this, accounts](const GeminiCatalog &listed) {
+            if (!sameGeminiSignIn(accounts, m_settings.dictationSnapshot().accounts)) return;
+            if (listed.failure && listed.failure->kind == ProviderFailureKind::Authentication) {
+                const SignInCheck refused{SignInState::Missing, listed.failure->message};
+                m_checks.insert(SignInService::Gemini, refused);
+                noteSignIn(m_availability, SignInService::Gemini, refused);
+                emit signInsChanged();
+            }
+            if (!listed.models.isEmpty()) setGeminiModels(listed.models);
+        });
+}
+
+void Accounts::setGeminiModels(const QList<RefinementModel> &models, bool onlyThese)
+{
+    if (models == m_geminiModels && onlyThese == m_geminiRunsOnlyListed) return;
+    m_geminiModels = models;
+    m_geminiRunsOnlyListed = onlyThese;
+    emit geminiModelsChanged();
 }
 
 void Accounts::recheckAll()
@@ -312,7 +307,7 @@ bool Accounts::writeCloudKey(const QString &serviceId, const QString &key)
 
 void Accounts::write(SecretStore::Secret secret, const QString &value)
 {
-    m_saving.insert(secret, storeSecret(m_settings.secrets(), secret, value));
+    m_saving.insert(secret, m_settings.secrets()->saveSecret(secret, value));
 }
 
 // The store answers only a secret's newest request, so a field lets go of
@@ -382,9 +377,6 @@ void Accounts::finishWrite(SecretStore::Secret secret, bool done, bool saved, co
         m_writeFailures.insert(secret, {!saved, error});
     }
     emit secretsChanged();
-    if (done && m_started) {
-        recheckAll();
-    }
 }
 
 void Accounts::settingsSaved(const AppSettings &previous)
@@ -392,24 +384,30 @@ void Accounts::settingsSaved(const AppSettings &previous)
     const AppSettings settings = m_settings.dictationSnapshot();
     const AccountSettings &accounts = settings.accounts;
     const AccountSettings &before = previous.accounts;
-    if (accounts.geminiAuthMode != before.geminiAuthMode) {
+    const bool geminiChanged = !sameGeminiSignIn(accounts, before);
+    const bool claudeChanged = !sameClaudeSignIn(accounts, before) || accounts.claudeCredentialsPath != before.claudeCredentialsPath;
+    if (geminiChanged) {
         m_checks.remove(SignInService::Gemini);
+        setGeminiModels({});
         m_availability.forgetSignIn(providerKey(ProviderId::Gemini));
+    }
+    if (claudeChanged) {
+        m_checks.remove(SignInService::Anthropic);
+        m_availability.forgetSignIn(providerKey(ProviderId::Claude));
+        m_availability.forgetSignIn(providerKey(ProviderId::Anthropic));
     }
     if (!sameChatGptSignIn(accounts, before)) {
         m_availability.recheckChatGptSignIn(m_registry, settings);
     }
 
-    if (!m_started) {
-        return;
-    }
-    const QStringList signIns = signInSettings(settings);
-    if (signIns != m_signInSettings) {
-        m_signInSettings = signIns;
-        recheckAll();
-    } else if (accounts.cliproxyOauthDir != before.cliproxyOauthDir
-               || (accounts.chatGptSignIn == ChatGptSignIn::Cliproxy
-                   && before.chatGptSignIn != ChatGptSignIn::Cliproxy)) {
+    if (!m_started) return;
+    if (geminiChanged) run(SignInService::Gemini, checkSignIn);
+    if (claudeChanged) run(SignInService::Anthropic, checkSignIn);
+    if (accounts.cliproxyOauthDir != before.cliproxyOauthDir
+        || accounts.openAiCliproxyAccount != before.openAiCliproxyAccount
+        || accounts.anthropicCliproxyAccount != before.anthropicCliproxyAccount
+        || accounts.geminiCliproxyAccount != before.geminiCliproxyAccount
+        || (signInInUse(SignInService::CliProxy, settings) && !signInInUse(SignInService::CliProxy, previous))) {
         run(SignInService::CliProxy, checkSignIn);
     }
 }

@@ -4,8 +4,6 @@
 
 #include "core/AppSettings.h"
 #include "providers/AstraInlineAudio.h"
-#include "providers/OpenAiAuthProvider.h"
-#include "providers/ScreenCorrections.h"
 #include "providers/TranscriptRefinementPrompt.h"
 
 #include <QJsonArray>
@@ -84,7 +82,6 @@ OpenAiRefiner::OpenAiRefiner(QObject *parent,
     , m_stream(QStringLiteral("ChatGPT"), openAiEvent, openAiErrorMessage,
                requestTimeoutMs, absoluteDeadlineMs, this)
 {
-    connect(&m_stream, &StreamingRefinement::delta, this, &OpenAiRefiner::delta);
     connect(&m_stream, &StreamingRefinement::completed, this, &OpenAiRefiner::completed);
     connect(&m_stream, &StreamingRefinement::failed, this, &OpenAiRefiner::failed);
 }
@@ -103,49 +100,11 @@ QString openAiReasoningEffort(const QString &effort, const QString &model)
     return requested;
 }
 
-bool isPublicOpenAiApi(const QUrl &endpoint)
-{
-    return endpoint.host().compare(QStringLiteral("api.openai.com"), Qt::CaseInsensitive) == 0;
-}
-
-void OpenAiRefiner::refine(const QString &rawTranscript,
-                           const QStringList &vocabulary,
-                           const QString &bearerToken,
-                           const QString &organization,
-                           const QString &project,
-                           const QString &endpointBase,
-                           const QString &accountId,
-                           const QString &model,
-                           const QString &effort,
-                           const QString &speed,
-                           const QString &refinementStyle,
-                           const RefinementContext &context)
-{
-    const QString effectiveSpeed = effectiveOpenAiSpeed(speed, model);
-    const QString serviceTier = effectiveSpeed == QStringLiteral("ultrafast") ? QStringLiteral("ultrafast")
-        : effectiveSpeed == QStringLiteral("fast")                            ? QStringLiteral("priority")
-                                                                              : QString();
-    const OpenAiAuth auth{.ok = true, .bearerToken = bearerToken, .organization = organization, .project = project,
-                          .endpointBase = endpointBase, .accountId = accountId};
-    if (!context.learningFrames.isEmpty()) {
-        startResponses(auth, model, effort, screenCorrectionSystemPrompt(),
-                       screenCorrectionContent(rawTranscript, vocabulary, context.learningFrames,
-                                               ScreenImageFormat::OpenAiResponses),
-                       {}, StreamingRefinement::Input::ScreenLearning);
-        return;
-    }
-    const QString userMessage = transcriptRefinementUserMessage(rawTranscript, vocabulary, context);
-    QJsonValue content = userMessage;
-    if (context.hasScreenshot() && !context.editSelection) {
-        content = QJsonArray{textInput(userMessage), screenshotInput(context)};
-    }
-    startResponses(auth, model, effort, refinementSystemPrompt(refinementStyle, context), content, serviceTier);
-}
-
 void OpenAiRefiner::transcribe(const QByteArray &pcm,
                                const QString &language,
                                const QStringList &vocabulary,
-                               const OpenAiAuth &auth,
+                               const QString &apiKey,
+                               const QString &endpointBase,
                                const ServiceChoice &choice,
                                const QString &refinementStyle,
                                const RefinementContext &context,
@@ -171,50 +130,23 @@ void OpenAiRefiner::transcribe(const QByteArray &pcm,
     if (cleanUp && context.hasScreenshot()) {
         content.append(screenshotInput(context));
     }
-    // Audio requests opt into the public API's priority tier with explicit Fast.
-    const QString tier = choice.speed == QStringLiteral("fast") ? QStringLiteral("priority") : QString();
-    startResponses(auth, choice.model, choice.effort, audioTranscriptionSystemPrompt(refinementStyle, context, cleanUp),
-                   content, tier, StreamingRefinement::Input::Audio);
-}
-
-void OpenAiRefiner::startResponses(const OpenAiAuth &auth,
-                                   const QString &model,
-                                   const QString &effort,
-                                   const QString &instructions,
-                                   const QJsonValue &content,
-                                   const QString &serviceTier,
-                                   StreamingRefinement::Input input)
-{
-    QUrl endpoint(auth.endpointBase.isEmpty() ? QStringLiteral("https://api.openai.com/v1") : auth.endpointBase);
-    QString path = endpoint.path();
-    if (path.endsWith(u'/')) path.chop(1);
-    endpoint.setPath(path + QStringLiteral("/responses"));
-
-    QNetworkRequest request = endpointRequest(endpoint);
+    QNetworkRequest request = endpointRequest(QUrl(endpointBase + QStringLiteral("/responses")));
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
-    request.setRawHeader("Authorization", "Bearer " + auth.bearerToken.toUtf8());
-    if (!auth.organization.isEmpty()) {
-        request.setRawHeader("OpenAI-Organization", auth.organization.toUtf8());
-    }
-    if (!auth.project.isEmpty()) {
-        request.setRawHeader("OpenAI-Project", auth.project.toUtf8());
-    }
-    if (!auth.accountId.isEmpty()) {
-        request.setRawHeader("ChatGPT-Account-ID", auth.accountId.toUtf8());
-    }
+    request.setRawHeader("Authorization", "Bearer " + apiKey.toUtf8());
 
     const QJsonObject user{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("content"), content}};
     const QJsonObject body{
-        {QStringLiteral("model"), model},
-        {QStringLiteral("reasoning"), QJsonObject{{QStringLiteral("effort"), openAiReasoningEffort(effort, model)}}},
-        {QStringLiteral("instructions"), instructions},
+        {QStringLiteral("model"), choice.model},
+        {QStringLiteral("reasoning"),
+         QJsonObject{{QStringLiteral("effort"), openAiReasoningEffort(choice.effort, choice.model)}}},
+        {QStringLiteral("instructions"), audioTranscriptionSystemPrompt(refinementStyle, context, cleanUp)},
         {QStringLiteral("stream"), true},
         {QStringLiteral("store"), false},
         {QStringLiteral("input"), QJsonArray{user}},
     };
-    // The public API bills faster tiers at a higher rate. Only explicit audio opt-in asks for one.
-    const bool standardOnly = input == StreamingRefinement::Input::Text && isPublicOpenAiApi(endpoint);
-    const QString tier = standardOnly ? QString() : serviceTier;
+    // The public API bills its priority tier at a higher rate: only an
+    // explicit Fast asks for it.
+    const QString tier = choice.speed == QStringLiteral("fast") ? QStringLiteral("priority") : QString();
     m_stream.start([request, body, tier](bool fast)
                        -> std::optional<StreamingRefinement::Request> {
         if (fast) {
@@ -223,7 +155,7 @@ void OpenAiRefiner::startResponses(const OpenAiAuth &auth,
             return StreamingRefinement::Request{request, QJsonDocument(fastBody).toJson(QJsonDocument::Compact)};
         }
         return StreamingRefinement::Request{request, QJsonDocument(body).toJson(QJsonDocument::Compact)};
-    }, tier, input);
+    }, tier, StreamingRefinement::Input::Audio);
 }
 
 void OpenAiRefiner::cancel()

@@ -98,8 +98,10 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import java.time.LocalDateTime
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 
@@ -137,6 +139,11 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
             signInAfterPrompt?.let { signIn.start(this, it) }
             signInAfterPrompt = null
+        }
+
+    private val accountFile =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) signIn.importAccount(uri)
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -306,6 +313,7 @@ class MainActivity : ComponentActivity() {
                     signingIn = signIn.activeProvider,
                     signInError = signIn.error,
                     onPasteCode = signIn::paste,
+                    onImport = ::chooseAccountFile,
                 )
             Page.Insights -> InsightsPage(insights, settings, { open(Page.Privacy) }, close)
             Page.WhatsNew -> {
@@ -340,6 +348,7 @@ class MainActivity : ComponentActivity() {
                     signingIn = signIn.activeProvider,
                     signInError = signIn.error,
                     onPasteCode = signIn::paste,
+                    onImport = ::chooseAccountFile,
                 )
             Page.Speech ->
                 SpeechPage(
@@ -367,8 +376,17 @@ class MainActivity : ComponentActivity() {
                     close,
                 )
             }
-            Page.Cleanup ->
-                CleanupPage(settings, status.signedIn, ::changeSettings, ::signInFrom, close)
+            Page.Cleanup -> {
+                LaunchedEffect(Provider.Gemini in status.signedIn) { refreshGeminiModels() }
+                CleanupPage(
+                    settings,
+                    status.signedIn,
+                    ::changeSettings,
+                    ::signInFrom,
+                    close,
+                    status.geminiModels,
+                )
+            }
             Page.Panel -> PanelPage(settings, ::changeSettings, close)
             Page.Button ->
                 ButtonPage(
@@ -604,6 +622,11 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
 
+    private fun chooseAccountFile() {
+        // Any type, as a JSON file often comes labelled as something else.
+        accountFile.launch(arrayOf("*/*"))
+    }
+
     private fun refresh() {
         keyedServices = tokens.keyedCloudSpeech()
         status =
@@ -614,7 +637,17 @@ class MainActivity : ComponentActivity() {
                 keyboardEnabled = keyboardEnabled(),
                 chipEnabled = chipEnabled(),
                 ownServer = settings.transcribesWithoutAccount(keyedServices),
+                geminiModels = tokens.geminiModels(),
             )
+    }
+
+    /** Asks the Gemini account for its models; without an answer the last ones stay. */
+    private suspend fun refreshGeminiModels() {
+        if (Provider.Gemini !in status.signedIn) return
+        withContext(Dispatchers.IO) {
+            val _ = runCatching { tokens.refreshGeminiModels(sharedHttp) }
+        }
+        refresh()
     }
 
     private fun removeService(service: CloudSpeechService) {

@@ -12,6 +12,7 @@
 // native-to-Quick update ran through an updater. native-insights.jsonl is
 // that build's history format, also by hand.
 
+#include "common/fake_keyring.h"
 #include "common/test_secrets.h"
 #include "common/vocabulary_entries.h"
 #include "common/test_suites.h"
@@ -49,7 +50,6 @@ using namespace speecher;
 namespace {
 
 const QString fixtureDir = QStringLiteral(SPEECHER_SOURCE_DIR "/tests/migration/");
-const QString openAiKey = QStringLiteral("sk-fixture-openai-0001");
 const QString customProfile = QStringLiteral("custom_profile_fixture1");
 
 QString dataFolder()
@@ -159,7 +159,6 @@ QVariant readField(ApplicationController &controller, const QString &name)
         {QStringLiteral("terminalDelivery"), [&] { return delivery(terminal); }},
         {QStringLiteral("kateDelivery"), [&] { return delivery(kate); }},
         {QStringLiteral("unruledDelivery"), [&] { return delivery(unruled); }},
-        {QStringLiteral("cliproxyBaseUrl"), [&] { return settings.accounts.cliproxyBaseUrl; }},
         {QStringLiteral("openAiModel"), [&] { return settings.refinement.services.choice(QStringLiteral("openai")).model; }},
         {QStringLiteral("anthropicModel"), [&] { return settings.refinement.services.choice(QStringLiteral("anthropic")).model; }},
         {QStringLiteral("savedShortcut"), [&] { return store.raw().value(SettingsKeys::GlobalShortcut); }},
@@ -181,11 +180,6 @@ void checkFields(ApplicationController &controller, const QVariantMap &expected)
     for (auto it = expected.begin(); it != expected.end(); ++it) {
         QCOMPARE(readField(controller, it.key()).toString(), it.value().toString());
     }
-}
-
-bool keyringExpected()
-{
-    return qEnvironmentVariableIntValue("SPEECHER_TEST_PRIVATE_KEYRING") == 1;
 }
 
 } // namespace
@@ -212,19 +206,10 @@ private slots:
         }
     }
 
-    // A 0.2.0 user's file. Its OpenAI key is in the keyring when there is
-    // one, as 0.2.0 saved it, or else in the settings file.
+    // A 0.2.0 user's file.
     void masterSettingsSurviveTheUpdate()
     {
-        if (keyringExpected()) {
-            QVERIFY(savedSecret(SettingsStore().secrets(), SecretStore::Secret::OpenAiApiKey, openAiKey));
-        }
         loadSettingsFile(QStringLiteral("master-0.2.0.conf"));
-        if (!keyringExpected()) {
-            SettingsStore store;
-            store.raw().setValue(SettingsKeys::OpenAiApiKey, openAiKey);
-            store.raw().sync();
-        }
 
         auto controller = launch();
         checkMasterState(*controller);
@@ -234,11 +219,11 @@ private slots:
         controller = launch();
         checkMasterState(*controller);
         QCOMPARE(controller->settings()->snapshot().ui.colorScheme, QStringLiteral("fixture-scheme"));
-        // The edit saved the whole snapshot; the sign-in keys, which speech
-        // and refinement share, went back as the file had them.
+        // The edit saved the whole snapshot; the sign-in's accounts went back
+        // as the file had them.
         const QSettings fixture(fixtureDir + QStringLiteral("master-0.2.0.conf"), QSettings::IniFormat);
-        for (const char *key : {"openai/auth/mode", "anthropic/auth/mode", "openai/cliproxyAccount",
-                                "anthropic/cliproxyAccount", "cliproxy/oauthDir", "claude/credentialsPath"}) {
+        for (const char *key : {"openai/cliproxyAccount", "anthropic/cliproxyAccount", "cliproxy/oauthDir",
+                                "claude/credentialsPath"}) {
             QVERIFY2(fixture.contains(key), key);
             QCOMPARE(controller->settings()->raw().value(key).toString(), fixture.value(key).toString());
         }
@@ -300,9 +285,6 @@ private slots:
                            {QStringLiteral("terminalDelivery"), QStringLiteral("insert press")},
                            {QStringLiteral("kateDelivery"), QStringLiteral("insert press")},
                            {QStringLiteral("unruledDelivery"), QStringLiteral("keep")}};
-        QTest::newRow("proxy URL ending in /v1/")
-            << QVariantMap{{QStringLiteral("cliproxy/baseUrl"), QStringLiteral("http://127.0.0.1:8317/v1/")}}
-            << QVariantMap{{QStringLiteral("cliproxyBaseUrl"), QStringLiteral("http://127.0.0.1:8317")}};
         QTest::newRow("models chosen over the defaults")
             << QVariantMap{{QStringLiteral("openai/model"), QStringLiteral("gpt-6-sol")},
                            {QStringLiteral("anthropic/model"), QStringLiteral("claude-fable-5")}}
@@ -474,91 +456,6 @@ private slots:
         QCOMPARE(SettingsStore().snapshot().history.keeps, keeps);
     }
 
-    void openAiAuthUpgrade_data()
-    {
-        QTest::addColumn<QString>("savedMode");
-        QTest::addColumn<bool>("codexInstalled");
-        QTest::addColumn<bool>("codexData");
-        QTest::addColumn<OpenAiAuthMode>("cleanup");
-        QTest::addColumn<ChatGptSignIn>("speech");
-        const auto speecher = ChatGptSignIn::Speecher;
-        QTest::newRow("new install") << QString() << true << false << OpenAiAuthMode::Auto << speecher;
-#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
-        const auto noLoginFile = OpenAiAuthMode::ChatGpt; // A native sign-in can outlive the CLI.
-#else
-        const auto noLoginFile = OpenAiAuthMode::Auto;
-#endif
-        QTest::newRow("installed but signed out") << QStringLiteral("") << true << false << noLoginFile << speecher;
-        QTest::newRow("legacy Codex data") << QStringLiteral("codex_then_api_key") << false << true
-                                          << OpenAiAuthMode::ChatGpt << ChatGptSignIn::CodexCli;
-        QTest::newRow("no Codex") << QStringLiteral("auto") << false << false << noLoginFile << speecher;
-        QTest::newRow("explicit key") << QStringLiteral("api_key_env") << true << false << OpenAiAuthMode::Env << speecher;
-        QTest::newRow("explicit proxy") << QStringLiteral("cliproxy") << true << false << OpenAiAuthMode::Cliproxy
-                                        << ChatGptSignIn::Cliproxy;
-    }
-
-    void openAiAuthUpgrade()
-    {
-        QFETCH(QString, savedMode);
-        QFETCH(bool, codexInstalled);
-        QFETCH(bool, codexData);
-        QFETCH(OpenAiAuthMode, cleanup);
-        QFETCH(ChatGptSignIn, speech);
-        QDir(ChatGptProfile::path()).removeRecursively();
-        QTemporaryDir directory;
-        QVERIFY(directory.isValid());
-        const QString codexHome = directory.filePath(QStringLiteral("codex"));
-        if (codexInstalled || codexData) {
-            QVERIFY(QDir().mkpath(codexHome));
-        }
-        if (codexData) {
-            QVERIFY(writeFile(QDir(codexHome).filePath(QStringLiteral("auth.json")), "unread"));
-        }
-        const QByteArray oldInstalled = qgetenv("SPEECHER_TEST_CODEX_INSTALLED");
-        const QByteArray oldHome = qgetenv("CODEX_HOME");
-        const QByteArray oldKey = qgetenv("OPENAI_API_KEY");
-        const auto restore = qScopeGuard([&] {
-            oldInstalled.isNull() ? qunsetenv("SPEECHER_TEST_CODEX_INSTALLED") : qputenv("SPEECHER_TEST_CODEX_INSTALLED", oldInstalled);
-            oldHome.isNull() ? qunsetenv("CODEX_HOME") : qputenv("CODEX_HOME", oldHome);
-            oldKey.isNull() ? qunsetenv("OPENAI_API_KEY") : qputenv("OPENAI_API_KEY", oldKey);
-        });
-        qputenv("SPEECHER_TEST_CODEX_INSTALLED", codexInstalled ? "1" : "0");
-        qputenv("CODEX_HOME", codexHome.toUtf8());
-        qputenv("OPENAI_API_KEY", "sk-fake");
-        {
-            SettingsStore store;
-            store.raw().clear();
-            if (!savedMode.isNull()) {
-                store.raw().setValue(SettingsKeys::OpenAiCliproxyAccount, QStringLiteral("codex-a.json"));
-                if (!savedMode.isEmpty()) {
-                    store.raw().setValue(SettingsKeys::OpenAiAuthMode, savedMode);
-                }
-            }
-            store.raw().sync();
-        }
-        migrateSavedSettings();
-        const auto accounts = SettingsStore().dictationSnapshot().accounts;
-        QCOMPARE(accounts.openAiAuthMode, cleanup);
-        QCOMPARE(accounts.chatGptSignIn, speech);
-        if (cleanup == OpenAiAuthMode::ChatGpt) {
-            const auto auth = OpenAiAuthProvider::forRefinement(nullptr, accounts).resolve();
-            QVERIFY(!auth.ok);
-            QVERIFY(auth.bearerToken.isEmpty());
-            QCOMPARE(auth.status, QStringLiteral("Sign in to ChatGPT on Models."));
-        }
-        if (speech == ChatGptSignIn::Cliproxy) {
-            QCOMPARE(accounts.openAiCliproxyAccount, QStringLiteral("codex-a.json"));
-        }
-
-        SettingsStore().edit([](AppSettings &draft) {
-            draft.accounts.openAiAuthMode = OpenAiAuthMode::Auto;
-            return true;
-        });
-        migrateSavedSettings();
-        QCOMPARE(SettingsStore().dictationSnapshot().accounts.openAiAuthMode, OpenAiAuthMode::Auto);
-        QCOMPARE(SettingsStore().dictationSnapshot().accounts.chatGptSignIn, speech);
-    }
-
     void chatGptSignInUpgrade_data()
     {
         QTest::addColumn<QString>("codexDictation");
@@ -567,18 +464,19 @@ private slots:
         QTest::addColumn<QString>("codexInOrder");
         QTest::addColumn<bool>("planUsed");
         QTest::addColumn<bool>("codexLogin");
-        QTest::addColumn<ChatGptSignIn>("signIn");
+        QTest::addColumn<SignInMethod>("signIn");
         const QString codex = QStringLiteral("codex");
         const QString cliproxy = QStringLiteral("cliproxy");
         const QString order = QStringLiteral("order");
-        QTest::newRow("Speecher's sign-in was used") << cliproxy << order << true << true << ChatGptSignIn::Speecher;
+        QTest::newRow("Speecher's sign-in was used") << cliproxy << order << true << true << SignInMethod::Speecher;
         QTest::newRow("Codex dictation used CLI Proxy API") << cliproxy << order << false << true
-                                                            << ChatGptSignIn::Cliproxy;
-        QTest::newRow("Codex dictation in the order") << codex << order << false << false << ChatGptSignIn::CodexCli;
+                                                            << SignInMethod::Cliproxy;
+        QTest::newRow("Codex dictation in the order") << codex << order << false << false << SignInMethod::Cli;
         QTest::newRow("Codex dictation, before orders") << codex << QStringLiteral("legacy") << false << false
-                                                        << ChatGptSignIn::CodexCli;
-        QTest::newRow("Codex CLI login") << codex << QString() << false << true << ChatGptSignIn::CodexCli;
-        QTest::newRow("none of these") << codex << QString() << false << false << ChatGptSignIn::Speecher;
+                                                        << SignInMethod::Cli;
+        QTest::newRow("Codex CLI login") << codex << QString() << false << true << SignInMethod::Cli;
+        QTest::newRow("OpenAI used CLI Proxy API") << QString() << QString() << false << false << SignInMethod::Cliproxy;
+        QTest::newRow("none of these") << codex << QString() << false << false << SignInMethod::Speecher;
     }
 
     // The one ChatGPT sign-in an upgrade starts with, from the Codex
@@ -589,7 +487,7 @@ private slots:
         QFETCH(QString, codexInOrder);
         QFETCH(bool, planUsed);
         QFETCH(bool, codexLogin);
-        QFETCH(ChatGptSignIn, signIn);
+        QFETCH(SignInMethod, signIn);
         QTemporaryDir codexHome;
         QVERIFY(codexHome.isValid());
         if (codexLogin) {
@@ -603,13 +501,15 @@ private slots:
         qputenv("CODEX_HOME", QFile::encodeName(codexHome.path()));
         QDir(ChatGptProfile::path()).removeRecursively();
         if (planUsed) {
-            QVERIFY(writeFile(ChatGptProfile::planMarker(), {}));
+            QVERIFY(writeFile(ChatGptProfile::path() + QStringLiteral("/speecher-plan"), {}));
         }
         {
             SettingsStore store;
             store.raw().clear();
-            store.raw().setValue(SettingsKeys::OpenAiAuthMode, QStringLiteral("api_key_env"));
-            store.raw().setValue(SettingsKeys::CodexSpeechAuthMode, codexDictation);
+            // Before Codex dictation had a sign-in of its own, it used OpenAI's.
+            const bool shared = codexDictation.isNull();
+            store.raw().setValue(SettingsKeys::OpenAiAuthMode, shared ? QStringLiteral("cliproxy") : QStringLiteral("api_key_env"));
+            if (!shared) store.raw().setValue(SettingsKeys::CodexSpeechAuthMode, codexDictation);
             if (codexInOrder == QStringLiteral("order")) {
                 store.raw().setValue(SettingsKeys::SpeechServices, QByteArray(R"({"order":["claude","codex"]})"));
             } else if (codexInOrder == QStringLiteral("legacy")) {
@@ -621,13 +521,181 @@ private slots:
         QCOMPARE(SettingsStore().dictationSnapshot().accounts.chatGptSignIn, signIn);
         QVERIFY(!SettingsStore().raw().contains(SettingsKeys::CodexSpeechAuthMode));
 
-        const auto other = signIn == ChatGptSignIn::Cliproxy ? ChatGptSignIn::CodexCli : ChatGptSignIn::Cliproxy;
+        const auto other = signIn == SignInMethod::Cliproxy ? SignInMethod::Cli : SignInMethod::Cliproxy;
         SettingsStore().edit([other](AppSettings &draft) {
             draft.accounts.chatGptSignIn = other;
             return true;
         });
         migrateSavedSettings();
         QCOMPARE(SettingsStore().dictationSnapshot().accounts.chatGptSignIn, other);
+    }
+
+    void signInMethodsReplaceTheAuthModes_data()
+    {
+        QTest::addColumn<QString>("oldKey");
+        QTest::addColumn<QString>("oldValue");
+        QTest::addColumn<QString>("newKey");
+        QTest::addColumn<QString>("newValue");
+        const auto row = [](const char *oldKey, const char *oldValue, const char *newKey, const char *newValue) {
+            QTest::addRow("%s=%s", oldKey, oldValue) << QString(oldKey) << QString(oldValue) << QString(newKey) << QString(newValue);
+        };
+        row("openai/signIn", "speecher", "openai/signIn", "speecher");
+        row("openai/signIn", "codex", "openai/signIn", "cli");
+        row("openai/signIn", "cliproxy", "openai/signIn", "cliproxy");
+        row("anthropic/auth/mode", "oauth", "anthropic/signIn", "cli");
+        row("anthropic/auth/mode", "cliproxy", "anthropic/signIn", "cliproxy");
+        row("gemini/auth/mode", "antigravity", "gemini/signIn", "cli");
+        row("gemini/auth/mode", "cliproxy", "gemini/signIn", "cliproxy");
+        row("gemini/auth/mode", "apiKey", "gemini/signIn", "cli");
+    }
+
+    // Each provider's sign-in method as stored, from its old auth mode. The
+    // modes, and the keys and server they could name, go. Once is all it
+    // runs.
+    void signInMethodsReplaceTheAuthModes()
+    {
+        QFETCH(QString, oldKey);
+        QFETCH(QString, oldValue);
+        QFETCH(QString, newKey);
+        QFETCH(QString, newValue);
+        const QStringList retired{QStringLiteral("openai/auth/mode"), QStringLiteral("anthropic/auth/mode"),
+                                  QStringLiteral("gemini/auth/mode"), QStringLiteral("openai/apiKey"),
+                                  QStringLiteral("cliproxy/baseUrl"), QStringLiteral("cliproxy/apiKey"),
+                                  QStringLiteral("endpoint/refinement/useCliproxyKey")};
+        {
+            SettingsStore store;
+            store.raw().clear();
+            for (const QString &key : retired) {
+                store.raw().setValue(key, QStringLiteral("old"));
+            }
+            store.raw().setValue(oldKey, oldValue);
+            store.raw().sync();
+        }
+
+        migrateSavedSettings();
+
+        {
+            SettingsStore store;
+            QCOMPARE(store.raw().value(newKey).toString(), newValue);
+            for (const QString &key : retired) {
+                QVERIFY2(!store.raw().contains(key), qPrintable(key));
+            }
+            store.raw().setValue(newKey, QStringLiteral("cliproxy"));
+            store.raw().sync();
+        }
+        migrateSavedSettings();
+        QCOMPARE(SettingsStore().raw().value(newKey).toString(), QStringLiteral("cliproxy"));
+    }
+
+    void aServerOnTheProxyKeepsTheKeyItSent_data()
+    {
+        QTest::addColumn<QString>("server");
+        QTest::addColumn<QString>("ownKey");
+        QTest::addColumn<bool>("keyring");
+        QTest::addColumn<QString>("expected");
+        const QString proxy = QStringLiteral("http://proxy.example:8317/v1");
+        const QString other = QStringLiteral("http://other.example:8317/v1");
+        for (const bool keyring : {false, true}) {
+            const char *place = keyring ? "keyring" : "settings file";
+            QTest::addRow("%s", place) << proxy << QString() << keyring << QStringLiteral("proxy-key");
+            QTest::addRow("%s, a key of its own", place) << proxy << QStringLiteral("own-key") << keyring
+                                                         << QStringLiteral("own-key");
+            QTest::addRow("%s, another server", place) << other << QString() << keyring << QString();
+        }
+    }
+
+    // A refinement server at the CLI Proxy API server's address, with no key
+    // of its own, sent the proxy's. That key becomes its own, and nobody
+    // else's, before the proxy's goes.
+    void aServerOnTheProxyKeepsTheKeyItSent()
+    {
+        QFETCH(QString, server);
+        QFETCH(QString, ownKey);
+        QFETCH(bool, keyring);
+        QFETCH(QString, expected);
+        test::FakeKeyring stored;
+        {
+            SettingsStore store;
+            store.raw().clear();
+            store.raw().setValue(QStringLiteral("migration/serviceOrderVersion"), 2);
+            store.raw().setValue(QStringLiteral("cliproxy/baseUrl"), QStringLiteral("http://proxy.example:8317"));
+            store.raw().setValue(QStringLiteral("endpoint/refinement/baseUrl"), server);
+            QStringList entries;
+            const auto keep = [&](const QString &entry, const QString &setting, const QString &key) {
+                if (key.isEmpty()) return;
+                if (!keyring) {
+                    store.raw().setValue(setting, key);
+                    return;
+                }
+                stored.entries.insert(entry, key);
+                entries.append(entry);
+            };
+            keep(QStringLiteral("cliproxy-api-key"), QStringLiteral("cliproxy/apiKey"), QStringLiteral("proxy-key"));
+            keep(QStringLiteral("refinement-endpoint-key"), QStringLiteral("endpoint/refinement/apiKey"), ownKey);
+            if (keyring) store.raw().setValue(QStringLiteral("secrets/inKeyring"), entries);
+            store.raw().sync();
+        }
+
+        migrateSavedSettings();
+        // A keyring locked at the first start gives the key up at a later one.
+        if (keyring) {
+            stored.refuseReads = true;
+            ApplicationController locked(true);
+            QTest::qWait(50);
+            QVERIFY(stored.entries.contains(QStringLiteral("cliproxy-api-key")) || expected != QStringLiteral("proxy-key"));
+            stored.refuseReads = false;
+        }
+        ApplicationController controller(true);
+
+        QTRY_VERIFY(!stored.entries.contains(QStringLiteral("cliproxy-api-key")));
+        QTRY_COMPARE(stored.entries.value(QStringLiteral("refinement-endpoint-key")), expected);
+        SecretStore *secrets = controller.settings()->secrets();
+        QVERIFY(test::writesSettle(secrets));
+        QCOMPARE(readSecret(secrets, SecretStore::Secret::RefinementEndpointKey), expected);
+        for (const char *key : {"cliproxy/baseUrl", "cliproxy/apiKey"}) {
+            QTRY_VERIFY2(!controller.settings()->raw().contains(QLatin1String(key)), key);
+        }
+    }
+
+    void claudesInheritedFastGoes_data()
+    {
+        QTest::addColumn<QString>("mode");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("Claude Code") << "oauth" << "standard";
+        QTest::newRow("Claude Code, by default") << QString() << "standard";
+        QTest::newRow("CLI Proxy API server") << "cliproxy" << "fast";
+    }
+
+    // Fast was the default, saved with every order, and did nothing through
+    // Claude Code. Where it did something, it stays, as does one chosen since.
+    void claudesInheritedFastGoes()
+    {
+        QFETCH(QString, mode);
+        QFETCH(QString, expected);
+        const auto save = [](const QByteArray &services) {
+            SettingsStore().raw().setValue(QStringLiteral("refinement/services"), services);
+        };
+        const auto claude = [] { return SettingsStore().snapshot().refinement.services.choice(QStringLiteral("anthropic")); };
+        {
+            SettingsStore store;
+            store.raw().clear();
+            store.raw().setValue(QStringLiteral("migration/serviceOrderVersion"), 2);
+            if (!mode.isEmpty()) store.raw().setValue(QStringLiteral("anthropic/auth/mode"), mode);
+        }
+        const QByteArray fast = R"({"order":["openai"],"choices":{"anthropic":{"model":"claude-sonnet-5-5","effort":"high","speed":"fast"},"openai":{"speed":"fast"}}})";
+        save(fast);
+
+        migrateSavedSettings();
+        QCOMPARE(claude().speed, expected);
+        QCOMPARE(claude().model, QStringLiteral("claude-sonnet-5-5"));
+        QCOMPARE(claude().effort, QStringLiteral("high"));
+        const ServiceOrder services = SettingsStore().snapshot().refinement.services;
+        QCOMPARE(services.order, QStringList{QStringLiteral("openai")});
+        QCOMPARE(services.choice(QStringLiteral("openai")).speed, QStringLiteral("fast"));
+
+        save(fast);
+        migrateSavedSettings();
+        QCOMPARE(claude().speed, QStringLiteral("fast"));
     }
 
     // A new install saves recordings in the default, Documents/Speecher; one
@@ -742,8 +810,6 @@ private:
     void checkMasterState(ApplicationController &controller)
     {
         SettingsStore &store = *controller.settings();
-        // The main thread's snapshot only starts a keyring read.
-        readSecret(store.secrets(), SecretStore::Secret::CliproxyApiKey);
         const AppSettings settings = store.snapshot();
         QVERIFY(settings.setupCompleted);
         QVERIFY(settings.launchAtLogin);
@@ -827,21 +893,14 @@ private:
         // 0.2.0's default models move to the ones that replaced them.
         QCOMPARE(settings.refinement.services.choice(QStringLiteral("openai")).model, QStringLiteral("gpt-6-luna"));
         QCOMPARE(settings.refinement.services.choice(QStringLiteral("anthropic")).model, QStringLiteral("claude-opus-5-5"));
-        QCOMPARE(settings.accounts.openAiAuthMode, OpenAiAuthMode::Settings);
         QCOMPARE(settings.refinement.services.choice(QStringLiteral("openai")).effort, QStringLiteral("medium"));
         QCOMPARE(settings.refinement.services.choice(QStringLiteral("openai")).speed, QStringLiteral("standard"));
         QCOMPARE(settings.accounts.openAiCliproxyAccount, QStringLiteral("openai-fixture@example.com"));
-        QCOMPARE(settings.accounts.anthropicAuthMode, AnthropicAuthMode::Cliproxy);
+        QCOMPARE(settings.accounts.claudeSignIn, SignInMethod::Cliproxy);
         QCOMPARE(settings.refinement.services.choice(QStringLiteral("anthropic")).effort, QStringLiteral("high"));
         QCOMPARE(settings.refinement.services.choice(QStringLiteral("anthropic")).speed, QStringLiteral("standard"));
         QCOMPARE(settings.accounts.anthropicCliproxyAccount, QStringLiteral("claude-fixture@example.com"));
         QCOMPARE(settings.accounts.cliproxyOauthDirConfigured, QStringLiteral("/tmp/speecher-fixture-oauth"));
-        QCOMPARE(settings.accounts.cliproxyBaseUrl, QStringLiteral("http://127.0.0.1:8317"));
-
-        QCOMPARE(settings.accounts.cliproxyApiKey, QStringLiteral("fixture-proxy-key"));
-        QCOMPARE(readSecret(store.secrets(), SecretStore::Secret::OpenAiApiKey), openAiKey);
-        // A key moves out of the settings file only once the keyring holds it.
-        QCOMPARE(store.raw().contains(SettingsKeys::CliproxyApiKey), !keyringExpected());
 
         // Copying only leaves Keep alone on, which no rule can widen; restoring
         // the clipboard meant nothing without a paste.

@@ -1,35 +1,27 @@
 #include "providers/CliProxyCredentials.h"
 
-#include "providers/OauthTokenRequest.h"
+#include "providers/AntigravityGrant.h"
+#include "providers/ClaudeGrant.h"
+#include "providers/CodexGrant.h"
+#include "providers/CredentialLocks.h"
 
 #include <QDateTime>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QLockFile>
 #include <QSaveFile>
+#include <QTimeZone>
 
 #include <optional>
 
 namespace speecher {
 namespace {
 
-// The same public OAuth clients the CLIs themselves use; only the
-// refresh_token grant is exercised, never a login.
-constexpr auto codexOauthClientId = "app_EMoamEEZ73f0CkXaXp7hrann";
 constexpr int accountRefreshTimeoutMs = 10000;
-
-QString refreshTokenUrl(const QString &type)
-{
-    if (type == QStringLiteral("claude")) {
-        const QString override = qEnvironmentVariable("SPEECHER_CLIPROXY_CLAUDE_TOKEN_URL");
-        return override.isEmpty() ? QStringLiteral("https://platform.claude.com/v1/oauth/token") : override;
-    }
-    const QString override = qEnvironmentVariable("SPEECHER_CLIPROXY_CODEX_TOKEN_URL");
-    return override.isEmpty() ? QStringLiteral("https://auth.openai.com/oauth/token") : override;
-}
 
 QJsonObject readAccountObject(const QString &directory, const QString &fileName)
 {
@@ -40,23 +32,63 @@ QJsonObject readAccountObject(const QString &directory, const QString &fileName)
     return QJsonDocument::fromJson(file.readAll()).object();
 }
 
-QString accountLabel(const QString &fileName, const QString &type)
+const QString antigravityType = QStringLiteral("antigravity");
+
+bool isAntigravity(const QJsonObject &account)
 {
-    QString label = fileName;
-    label.remove(0, type.size() + 1);
-    label.chop(QStringLiteral(".json").size());
-    return label;
+    return account.value(QStringLiteral("type")).toString() == antigravityType;
 }
 
+// Files without an email are named for their account.
+QString accountLabel(const QString &fileName, const QString &type, const QJsonObject &account)
+{
+    const QString email = account.value(QStringLiteral("email")).toString();
+    if (!email.isEmpty()) return email;
+    const QString prefix = type + QLatin1Char('-');
+    return fileName.startsWith(prefix) ? fileName.sliced(prefix.size()).chopped(QStringLiteral(".json").size()) : fileName;
+}
+
+// A date, or seconds or milliseconds since 1970.
+QDateTime timeValue(const QJsonValue &value)
+{
+    bool number = value.isDouble();
+    const qint64 since = number ? value.toInteger() : value.toString().trimmed().toLongLong(&number);
+    if (!number) return QDateTime::fromString(value.toString().trimmed(), Qt::ISODate);
+    if (since <= 0) return {};
+    return QDateTime::fromMSecsSinceEpoch(since > 1'000'000'000'000 ? since : since * 1000, QTimeZone::UTC);
+}
+
+// As CLI Proxy API finds it: in the token where it is a JWT, then in the file.
 QDateTime accountExpiry(const QJsonObject &account)
 {
-    return QDateTime::fromString(account.value(QStringLiteral("expired")).toString(), Qt::ISODate);
+    if (const QDateTime expiry = jwtExpiry(account.value(QStringLiteral("access_token")).toString().trimmed()); expiry.isValid()) {
+        return expiry;
+    }
+    for (const char *key : {"expired", "expire", "expires_at", "expiresAt", "expiry", "expires"}) {
+        if (const QDateTime expiry = timeValue(account.value(QLatin1String(key))); expiry.isValid()) return expiry;
+    }
+    const qint64 seconds = account.value(QStringLiteral("expires_in")).toInteger();
+    const QDateTime issued = timeValue(account.value(QStringLiteral("timestamp")));
+    return seconds > 0 && issued.isValid() ? issued.addSecs(seconds) : QDateTime();
 }
 
-bool accountExpired(const QJsonObject &account)
+bool runsOutWithin(const QJsonObject &account, int seconds)
 {
     const QDateTime expiry = accountExpiry(account);
-    return expiry.isValid() && expiry <= QDateTime::currentDateTimeUtc();
+    return expiry.isValid() && expiry <= QDateTime::currentDateTimeUtc().addSecs(seconds);
+}
+
+// CLI Proxy API renews a Google token half an hour before its hour is up.
+bool renewalDue(const QJsonObject &account)
+{
+    return runsOutWithin(account, isAntigravity(account) ? antigravityRenewalLeadSeconds : 0);
+}
+
+// A Google account renews its token every hour, so one that can isn't expired.
+bool accountExpired(const QJsonObject &account)
+{
+    return runsOutWithin(account, 0)
+        && !(isAntigravity(account) && !account.value(QStringLiteral("refresh_token")).toString().isEmpty());
 }
 
 CliProxyCredentialResult accountToken(const QJsonObject &account)
@@ -67,7 +99,8 @@ CliProxyCredentialResult accountToken(const QJsonObject &account)
             {},
             ProviderFailureKind::Unavailable,
             0,
-            accountExpiry(account)};
+            accountExpiry(account),
+            account};
 }
 
 QString accountValidationError(const QString &directory,
@@ -88,7 +121,7 @@ QString accountValidationError(const QString &directory,
         return QStringLiteral("No access token in CLI Proxy API account %1").arg(fileName);
     }
     const QString expiredValue = account.value(QStringLiteral("expired")).toString();
-    if (!expiredValue.isEmpty() && !QDateTime::fromString(expiredValue, Qt::ISODate).isValid()) {
+    if (!expiredValue.isEmpty() && !accountExpiry(account).isValid()) {
         return QStringLiteral("Could not parse expiry \"%1\" in CLI Proxy API account %2").arg(expiredValue, fileName);
     }
     return {};
@@ -102,7 +135,7 @@ QString resolveAccountFileName(const QString &directory,
     if (!fileName.isEmpty()) {
         return fileName;
     }
-    const QList<CliProxyAccount> accounts = CliProxyCredentials::listAccounts(directory, type);
+    const QList<CliProxyAccount> accounts = CliProxyCredentials::listAccounts(directory).value(type);
     if (accounts.size() == 1) {
         return accounts.first().fileName;
     }
@@ -112,6 +145,17 @@ QString resolveAccountFileName(const QString &directory,
             : QStringLiteral("Multiple CLI Proxy API %1 accounts found; choose one on Models").arg(type);
     }
     return {};
+}
+
+OauthRefreshResult refreshTokens(const QString &type, const QString &refreshToken, const QJsonObject &account)
+{
+    if (type == antigravityType) {
+        return refreshAntigravityToken(refreshToken, antigravityClient(account), accountRefreshTimeoutMs);
+    }
+    if (type == QStringLiteral("claude")) {
+        return refreshClaudeToken(refreshToken, claudeOauthClientId, claudeScopes, accountRefreshTimeoutMs);
+    }
+    return refreshCodexAccountToken(refreshToken, accountRefreshTimeoutMs);
 }
 
 // Why the refresh failed, or nothing once the account file is current.
@@ -128,13 +172,7 @@ std::optional<ProviderFailure> refreshAccountFile(const QString &directory,
         return unavailable(QStringLiteral("CLI Proxy API account %1 has no refresh token; sign in again through CLI Proxy API").arg(fileName));
     }
 
-    const OauthRefreshResult refreshed = CliProxyCredentials::oauthRefresh(
-        refreshTokenUrl(type),
-        type == QStringLiteral("claude") ? CliProxyCredentials::claudeClientId()
-                                         : CliProxyCredentials::codexClientId(),
-        refreshToken,
-        type == QStringLiteral("codex") ? QStringLiteral("openid profile email") : QString(),
-        accountRefreshTimeoutMs);
+    const OauthRefreshResult refreshed = refreshTokens(type, refreshToken, account);
     if (!refreshed.ok) {
         return ProviderFailure{refreshed.kind,
                                QStringLiteral("Could not refresh the CLI Proxy API %1 token: %2").arg(type, refreshed.error),
@@ -142,8 +180,8 @@ std::optional<ProviderFailure> refreshAccountFile(const QString &directory,
     }
 
     // The request above can be outstanding for seconds while CLI Proxy API —
-    // which owns these files and does not share this lock protocol — rewrites
-    // or removes the account. Apply the rotated tokens to the document as it
+    // which owns these files and locks only Codex ones — rewrites or removes
+    // the account. Apply the rotated tokens to the document as it
     // is NOW, never to the pre-request snapshot: writing that snapshot back
     // would re-enable a disabled account, resurrect a deleted one, or clobber
     // a replaced login. The native Claude and Codex paths follow this same
@@ -169,6 +207,10 @@ std::optional<ProviderFailure> refreshAccountFile(const QString &directory,
     const QDateTime now = QDateTime::currentDateTimeUtc();
     updated.insert(QStringLiteral("expired"), now.addSecs(refreshed.expiresIn).toString(Qt::ISODate));
     updated.insert(QStringLiteral("last_refresh"), now.toString(Qt::ISODate));
+    if (type == antigravityType) {
+        updated.insert(QStringLiteral("expires_in"), refreshed.expiresIn);
+        updated.insert(QStringLiteral("timestamp"), now.toMSecsSinceEpoch());
+    }
 
     QSaveFile file(QDir(directory).filePath(fileName));
     const QString writeError = QStringLiteral("Could not write refreshed CLI Proxy API account %1").arg(fileName);
@@ -183,51 +225,6 @@ std::optional<ProviderFailure> refreshAccountFile(const QString &directory,
 }
 
 } // namespace
-
-QString CliProxyCredentials::claudeClientId()
-{
-    return QString::fromLatin1(claudeOauthClientId);
-}
-
-QString CliProxyCredentials::codexClientId()
-{
-    return QString::fromLatin1(codexOauthClientId);
-}
-
-OauthRefreshResult CliProxyCredentials::oauthRefresh(const QString &tokenUrl,
-                                                     const QString &clientId,
-                                                     const QString &refreshToken,
-                                                     const QString &scope,
-                                                     int timeoutMs)
-{
-    OauthRefreshResult result;
-    const HttpResult reply = postTokenRefresh(tokenUrl, clientId, refreshToken,
-                                              scope.isEmpty() ? std::nullopt : std::optional(scope), timeoutMs);
-    if (reply.timedOut) {
-        result.error = QStringLiteral("the token endpoint timed out");
-        result.kind = ProviderFailureKind::Timeout;
-        return result;
-    }
-    const QJsonObject response = QJsonDocument::fromJson(reply.body).object();
-    result.accessToken = response.value(QStringLiteral("access_token")).toString().trimmed();
-    if (!reply.error.isEmpty() || result.accessToken.isEmpty()) {
-        const QJsonValue errorValue = response.value(QStringLiteral("error"));
-        const QString detail = errorValue.isObject()
-            ? errorValue.toObject().value(QStringLiteral("message")).toString()
-            : errorValue.toString();
-        result.error = detail.isEmpty() ? QStringLiteral("the token endpoint rejected the refresh") : detail;
-        result.httpStatus = reply.status;
-        result.kind = refreshFailureKind(reply, response);
-        return result;
-    }
-    result.refreshToken = response.value(QStringLiteral("refresh_token")).toString().trimmed();
-    result.idToken = response.value(QStringLiteral("id_token")).toString().trimmed();
-    bool expiresInValid = false;
-    const int expiresIn = response.value(QStringLiteral("expires_in")).toVariant().toInt(&expiresInValid);
-    result.expiresIn = expiresInValid ? expiresIn : 3600;
-    result.ok = true;
-    return result;
-}
 
 bool CliProxyCredentials::accountNeedsRefresh(const QString &directory, const QString &type, const QString &fileName)
 {
@@ -252,12 +249,16 @@ CliProxyCredentialResult CliProxyCredentials::loadWithRefresh(const QString &dir
     if (!initialError.isEmpty()) {
         return {false, {}, {}, initialError, ProviderFailureKind::Unavailable, 0, accountExpiry(account)};
     }
-    if (!accountExpired(account)) {
+    if (!renewalDue(account)) {
         return accountToken(account);
     }
 
-    QLockFile lock(QDir(directory).filePath(resolved) + QStringLiteral(".lock"));
-    if (!lock.tryLock(refreshLockTimeoutMs(accountRefreshTimeoutMs))) {
+    const QString path = QFileInfo(QDir(directory).filePath(resolved)).canonicalFilePath();
+    if (path.isEmpty()) { // Removed since it was read.
+        return {false, {}, {}, accountValidationError(directory, type, resolved, {})};
+    }
+    FileLock lock(path + QStringLiteral(".lock"));
+    if (!lock.lock(refreshLockTimeoutMs(accountRefreshTimeoutMs))) {
         return {false, {}, {}, QStringLiteral("Could not lock CLI Proxy API account %1 for refresh").arg(resolved),
                 ProviderFailureKind::Timeout, 0, accountExpiry(account)};
     }
@@ -266,28 +267,44 @@ CliProxyCredentialResult CliProxyCredentials::loadWithRefresh(const QString &dir
     if (!lockedError.isEmpty()) {
         return {false, {}, {}, lockedError, ProviderFailureKind::Unavailable, 0, accountExpiry(account)};
     }
-    if (!accountExpired(account)) {
+    if (!renewalDue(account)) {
         return accountToken(account);
     }
     if (const std::optional<ProviderFailure> failure = refreshAccountFile(directory, type, resolved, account)) {
+        // Renewing early may fail while the token still works.
+        if (!runsOutWithin(account, 0)) {
+            return accountToken(account);
+        }
         return {false, {}, {}, failure->message, failure->kind, failure->httpStatus, accountExpiry(account)};
     }
     return load(directory, type, resolved);
 }
 
-QList<CliProxyAccount> CliProxyCredentials::listAccounts(const QString &directory, const QString &type)
+CliProxyAccounts CliProxyCredentials::listAccounts(const QString &directory)
 {
-    QList<CliProxyAccount> accounts;
-    const QStringList fileNames = QDir(directory).entryList({type + QStringLiteral("-*.json")}, QDir::Files, QDir::Name);
+    CliProxyAccounts byType;
+    // As CLI Proxy API finds them: in folders too, and by the type inside.
+    QStringList fileNames;
+    for (QDirIterator files(directory, {QStringLiteral("*.json")}, QDir::Files, QDirIterator::Subdirectories); files.hasNext();) {
+        fileNames.append(QDir(directory).relativeFilePath(files.next()));
+    }
+    fileNames.sort();
     for (const QString &fileName : fileNames) {
         const QJsonObject account = readAccountObject(directory, fileName);
-        if (account.value(QStringLiteral("type")).toString() != type) {
-            continue;
-        }
-        accounts.append({fileName, accountLabel(fileName, type), account.value(QStringLiteral("disabled")).toBool(),
+        const QString type = account.value(QStringLiteral("type")).toString();
+        if (type.isEmpty()) continue;
+        byType[type].append({fileName, accountLabel(fileName, type, account), account.value(QStringLiteral("disabled")).toBool(),
                          accountExpired(account), accountValidationError(directory, type, fileName, account)});
     }
-    return accounts;
+    // One email may have an account in each of its organizations.
+    for (QList<CliProxyAccount> &accounts : byType) {
+        QHash<QString, int> emails;
+        for (const auto &account : std::as_const(accounts)) ++emails[account.label];
+        for (auto &account : accounts) {
+            if (emails.value(account.label) > 1) account.label += QStringLiteral(" (%1)").arg(account.fileName);
+        }
+    }
+    return byType;
 }
 
 CliProxyCredentialResult CliProxyCredentials::load(const QString &directory, const QString &type, const QString &fileName)
@@ -307,7 +324,7 @@ CliProxyCredentialResult CliProxyCredentials::load(const QString &directory, con
     if (accountExpired(account)) {
         return {false, {}, {},
                 QStringLiteral("CLI Proxy API token for %1 is expired; run CLI Proxy API to refresh it").arg(resolved),
-                ProviderFailureKind::Unavailable, 0, accountExpiry(account)};
+                ProviderFailureKind::Unavailable, 0, accountExpiry(account), account};
     }
     return accountToken(account);
 }

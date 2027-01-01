@@ -24,7 +24,7 @@ Reveal {
     // Not before the first check answers: a sign-in nobody has seen is
     // unknown, not missing.
     open: serviceId !== "" && serviceId !== "none" && service.state !== "ready"
-          && ModelText.hasFix(service, ["missing", "expired", "unknown"].includes(account.found))
+          && ModelText.hasFix(service, ["missing", "expired"].includes(account.found))
 
     SettingRow {
         title: ModelText.status(status.service)

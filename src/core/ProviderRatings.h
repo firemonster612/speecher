@@ -74,9 +74,12 @@ QList<Rating> localModelRating(const LocalModel &model, const HardwareProfile &h
 struct RefinementModel {
     QString id;
     QString name;
+    // Whether it also takes a recording.
+    bool audio = false;
+    bool operator==(const RefinementModel &) const = default;
 };
 
-// The models OpenAI and Anthropic refinement suggest, their default first;
+// The models Gemini, OpenAI and Anthropic refinement suggest, their default first;
 // empty for any other provider. A person may type any other id.
 const QList<RefinementModel> &refinementServiceModels(const QString &providerId);
 

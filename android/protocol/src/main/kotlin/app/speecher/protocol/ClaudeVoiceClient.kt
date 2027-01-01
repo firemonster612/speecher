@@ -18,7 +18,7 @@ class ClaudeVoiceClient(
     vocabulary: List<String>,
     language: String,
     private val events: (SpeechEvent) -> Unit,
-    endpoint: String = "wss://claude.ai/api/ws/speech_to_text/voice_stream",
+    endpoint: String = "wss://api.anthropic.com/api/ws/speech_to_text/voice_stream",
     /** The time in nanoseconds, from any start. */
     clock: () -> Long = System::nanoTime,
 ) : WebSocketTransport.Listener, SpeechClient {

@@ -56,9 +56,6 @@ inline const QString SpeechFallbackProviders = QStringLiteral("stt/fallbackProvi
 // A group: one key per speech fallback's provider id, holding its Spoken Language.
 inline const QString SpeechFallbackLanguages = QStringLiteral("stt/fallbackLanguages");
 inline const QString CodexFinalRetranscribe = QStringLiteral("stt/codexFinalRetranscribe");
-// Retired: read only by the ChatGPT sign-in migration, which replaces it
-// with ChatGptSignIn and removes it.
-inline const QString CodexSpeechAuthMode = QStringLiteral("stt/codexAuthMode");
 inline const QString SpokenLanguage = QStringLiteral("stt/language");
 inline const QString LocalModelChosen = QStringLiteral("local/modelChosen");
 inline const QString LocalPendingDownloads = QStringLiteral("local/pendingDownloads");
@@ -131,31 +128,42 @@ inline const QString CustomTones = QStringLiteral("refinement/customTones");
 inline const QString CustomCleanupLevels = QStringLiteral("refinement/customCleanupLevels");
 inline const QString RefinementRules = QStringLiteral("refinement/rules");
 inline const QString OpenAiModel = QStringLiteral("openai/model");
-inline const QString OpenAiAuthMode = QStringLiteral("openai/auth/mode");
 inline const QString OpenAiEffort = QStringLiteral("openai/effort");
 // Replaced by OpenAiSpeed; read only when that is unset.
 inline const QString OpenAiFastMode = QStringLiteral("openai/fastMode");
 inline const QString OpenAiSpeed = QStringLiteral("openai/speed");
-inline const QString OpenAiApiKey = QStringLiteral("openai/apiKey");
 inline const QString OpenAiCliproxyAccount = QStringLiteral("openai/cliproxyAccount");
+// How Speecher signs in to each provider (signInMethodName).
 inline const QString ChatGptSignIn = QStringLiteral("openai/signIn");
-inline const QString AnthropicModel = QStringLiteral("anthropic/model");
-inline const QString GeminiAuthMode = QStringLiteral("gemini/auth/mode");
+inline const QString ClaudeSignIn = QStringLiteral("anthropic/signIn");
+inline const QString GeminiSignIn = QStringLiteral("gemini/signIn");
+// Retired: migrateSignIns turns the modes into the sign-ins above and removes
+// them all: the auth modes, the OpenAI API key, and the CLI Proxy API server
+// with its key. The server's address waits for SecretStore::moveProxyKey where
+// a key in the keyring still has to move.
+inline const QString CodexSpeechAuthMode = QStringLiteral("stt/codexAuthMode");
+inline const QString OpenAiAuthMode = QStringLiteral("openai/auth/mode");
 inline const QString AnthropicAuthMode = QStringLiteral("anthropic/auth/mode");
+inline const QString GeminiAuthMode = QStringLiteral("gemini/auth/mode");
+inline const QString OpenAiApiKey = QStringLiteral("openai/apiKey");
+inline const QString CliproxyBaseUrl = QStringLiteral("cliproxy/baseUrl");
+inline const QString CliproxyApiKey = QStringLiteral("cliproxy/apiKey");
+inline const QString RefinementEndpointUseCliproxyKey = QStringLiteral("endpoint/refinement/useCliproxyKey");
+inline const QString AnthropicModel = QStringLiteral("anthropic/model");
 inline const QString AnthropicEffort = QStringLiteral("anthropic/effort");
 inline const QString AnthropicFastMode = QStringLiteral("anthropic/fastMode");
 inline const QString AnthropicCliproxyAccount = QStringLiteral("anthropic/cliproxyAccount");
+inline const QString GeminiCliproxyAccount = QStringLiteral("gemini/cliproxyAccount");
 inline const QString CliproxyOauthDir = QStringLiteral("cliproxy/oauthDir");
-inline const QString CliproxyBaseUrl = QStringLiteral("cliproxy/baseUrl");
 // The settings-file copy of a secret is only a fallback for machines without
 // a keyring; SecretStore owns these keys.
-inline const QString CliproxyApiKey = QStringLiteral("cliproxy/apiKey");
 inline const QString SpeechEndpointApiKey = QStringLiteral("endpoint/speech/apiKey");
 inline const QString RefinementEndpointApiKey = QStringLiteral("endpoint/refinement/apiKey");
 // Every cloud speech service's key, as one JSON object by service id.
 inline const QString CloudSpeechKeys = QStringLiteral("cloud/speech/apiKeys");
 inline const QString VoicesKey = QStringLiteral("recording/voicesKey");
-// The keyring entries SecretStore has written besides the OpenAI key.
+// The keyring entries SecretStore has written, and retired ones it has yet to
+// delete (migrateSignIns).
 inline const QString SecretsInKeyring = QStringLiteral("secrets/inKeyring");
 inline const QString SpeechEndpointBaseUrl = QStringLiteral("endpoint/speech/baseUrl");
 inline const QString SpeechEndpointPath = QStringLiteral("endpoint/speech/path");
@@ -163,8 +171,6 @@ inline const QString SpeechEndpointModel = QStringLiteral("endpoint/speech/model
 // The addresses a person set for cloud speech services: a JSON object from
 // service id to origin.
 inline const QString CloudSpeechAddresses = QStringLiteral("cloud/speech/addresses");
-// Retired; removed on save.
-inline const QString RefinementEndpointUseCliproxyKey = QStringLiteral("endpoint/refinement/useCliproxyKey");
 inline const QString RefinementEndpointPreset = QStringLiteral("endpoint/refinement/preset");
 inline const QString RefinementEndpointFormat = QStringLiteral("endpoint/refinement/format");
 inline const QString RefinementEndpointBaseUrl = QStringLiteral("endpoint/refinement/baseUrl");
@@ -235,6 +241,7 @@ inline const QString RulesMigrationVersion = QStringLiteral("migration/rulesVers
 inline const QString HistoryMigrationVersion = QStringLiteral("migration/historyVersion");
 inline const QString RecordingMigrationVersion = QStringLiteral("migration/recordingVersion");
 inline const QString AstraCleanupMigrationVersion = QStringLiteral("migration/astraCleanupVersion");
+inline const QString SignInMigrationVersion = QStringLiteral("migration/signInVersion");
 inline const QString ClaudeCredentialsPath = QStringLiteral("claude/credentialsPath");
 inline const QString ClaudeEndpointBase = QStringLiteral("claude/endpointBase");
 inline const QString ClaudeVoicePath = QStringLiteral("claude/voicePath");

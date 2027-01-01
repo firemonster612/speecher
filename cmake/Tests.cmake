@@ -61,7 +61,6 @@ set(SPEECHER_TEST_SUITES
   screen_learning
   openai_refiner
   anthropic_refiner
-  refiner_auth
   vocabulary
   phone_transfer
   insights
@@ -69,6 +68,7 @@ set(SPEECHER_TEST_SUITES
   history_import
   claude_credentials
   cliproxy_credentials
+  antigravity
   openai_auth
   provider_sign_in
   claude_voice
@@ -252,7 +252,11 @@ if(UNIX AND NOT APPLE)
     add_test(NAME speecher_migration_keyring
       COMMAND ${SPEECHER_DBUS_RUN_SESSION} -- ${CMAKE_CURRENT_SOURCE_DIR}/tests/keyring/with_session_keyring.sh
               $<TARGET_FILE:speecher_tests> --suite migration)
-    set_tests_properties(speecher_migration_keyring PROPERTIES
+    # So does the ChatGPT sign-in suite, for a Codex login kept there.
+    add_test(NAME speecher_openai_auth_keyring
+      COMMAND ${SPEECHER_DBUS_RUN_SESSION} -- ${CMAKE_CURRENT_SOURCE_DIR}/tests/keyring/with_session_keyring.sh
+              $<TARGET_FILE:speecher_tests> --suite openai_auth)
+    set_tests_properties(speecher_migration_keyring speecher_openai_auth_keyring PROPERTIES
       ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
   endif()
 endif()

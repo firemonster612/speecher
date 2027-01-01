@@ -5,7 +5,6 @@
 #include "app/LocalSetup.h"
 #include "core/CloudSpeechServices.h"
 #include "core/EndpointSettings.h"
-#include "core/EndpointUrl.h"
 #include "core/SettingsStore.h"
 #include "frontend/quick/host/QmlValues.h"
 
@@ -161,6 +160,11 @@ std::optional<ServiceChoice> choiceOf(const QVariant &value)
     {rowId, [](const AppSettings &s) { return QVariant::fromValue(s.field); },      \
      [](AppSettings &s, const QVariant &v) { s.field = v.value<std::remove_cvref_t<decltype(s.field)>>(); }}
 
+// A provider's sign-in method, which an unknown id leaves as it was.
+#define SIGN_IN_ROW(rowId, field)                                                                \
+    {rowId, [](const AppSettings &s) { return QVariant(signInMethodName(s.accounts.field)); },  \
+     [](AppSettings &s, const QVariant &v) { s.accounts.field = signInMethodFromName(v.toString(), s.accounts.field); }}
+
 // Every row the UI saves, by the schema's row id. Secrets are Accounts' to
 // save.
 const SettingRow settingRows[] = {
@@ -298,24 +302,16 @@ const SettingRow settingRows[] = {
          s.output.format = outputFormatFromString(v.toString()).value_or(OutputFormat::PlainText);
      }},
 
-    {"openAiAuthMode", [](const AppSettings &s) { return QVariant(openAiAuthModeName(s.accounts.openAiAuthMode)); },
-     [](AppSettings &s, const QVariant &v) { s.accounts.openAiAuthMode = openAiAuthModeFromName(v.toString()); }},
-    {"chatGptSignIn", [](const AppSettings &s) { return QVariant(chatGptSignInName(s.accounts.chatGptSignIn)); },
-     [](AppSettings &s, const QVariant &v) { s.accounts.chatGptSignIn = chatGptSignInFromName(v.toString()); }},
-    {"geminiAuthMode",
-     [](const AppSettings &s) { return QVariant(geminiAuthModeName(s.accounts.geminiAuthMode)); },
-     [](AppSettings &s, const QVariant &v) { s.accounts.geminiAuthMode = geminiAuthModeFromName(v.toString()); }},
-    {"anthropicAuthMode",
-     [](const AppSettings &s) { return QVariant(anthropicAuthModeName(s.accounts.anthropicAuthMode)); },
-     [](AppSettings &s, const QVariant &v) { s.accounts.anthropicAuthMode = anthropicAuthModeFromName(v.toString()); }},
+    SIGN_IN_ROW("chatGptSignIn", chatGptSignIn),
+    SIGN_IN_ROW("claudeSignIn", claudeSignIn),
+    SIGN_IN_ROW("geminiSignIn", geminiSignIn),
     // A file name from Accounts.cliproxyAccounts.
     FIELD_ROW("openAiCliproxyAccount", accounts.openAiCliproxyAccount),
     FIELD_ROW("anthropicCliproxyAccount", accounts.anthropicCliproxyAccount),
+    FIELD_ROW("geminiCliproxyAccount", accounts.geminiCliproxyAccount),
     // What was typed, not the directory detected from it.
     {"cliproxyOauthDir", [](const AppSettings &s) { return QVariant(s.accounts.cliproxyOauthDirConfigured); },
      [](AppSettings &s, const QVariant &v) { s.accounts.cliproxyOauthDirConfigured = v.toString().trimmed(); }},
-    {"cliproxyBaseUrl", [](const AppSettings &s) { return QVariant(s.accounts.cliproxyBaseUrl); },
-     [](AppSettings &s, const QVariant &v) { s.accounts.cliproxyBaseUrl = endpointServerBase(v.toString()); }},
 
     {"localIdleUnload", [](const AppSettings &s) { return QVariant(QString::number(s.speech.local.idleUnloadMinutes)); },
      [](AppSettings &s, const QVariant &v) { s.speech.local.idleUnloadMinutes = v.toString().toInt(); }},
@@ -463,8 +459,6 @@ const struct ShortcutRow {
 };
 
 const QString runSetupAction = QStringLiteral("runSetup");
-// Points the refinement server at the CLI Proxy API server the sign-in names.
-const QString useCliproxyServerAction = QStringLiteral("useCliproxyServer");
 
 // The id of the shortcut row for role.
 QString shortcutRowId(GlobalShortcutRole role)
@@ -639,13 +633,6 @@ void QuickSettings::act(const QString &id)
 {
     if (id == runSetupAction) {
         m_controller->showSetup();
-        return;
-    }
-    if (id == useCliproxyServerAction) {
-        m_controller->settings()->edit([](AppSettings &draft) {
-            useCliproxyServer(draft);
-            return true;
-        });
         return;
     }
     if (desktopPicksKeys(id)) {

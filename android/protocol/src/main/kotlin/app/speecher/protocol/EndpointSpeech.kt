@@ -141,7 +141,15 @@ class SpeechUploadClient(
         events,
         mayWrite,
         { audio, cancellation, onText ->
-            send(http, upload, audio, cancellation, inactivityMillis, deadlineMillis, onText)
+            sendUpload(
+                http,
+                upload,
+                wavBody(audio),
+                cancellation,
+                inactivityMillis,
+                deadlineMillis,
+                onText,
+            )
         },
     )
 
@@ -209,22 +217,22 @@ internal const val UPLOAD_INACTIVITY_MILLIS = 60_000L
 
 internal const val UPLOAD_DEADLINE_MILLIS = 300_000L
 
-/** Sends [audio] as [upload] has it, and returns the words the service answers with. */
-private fun send(
+/** Sends [wav] as [upload] has it, and returns the words the service answers with. */
+internal fun sendUpload(
     http: OkHttpClient,
     upload: SpeechUpload,
-    audio: SpeechAudio,
+    wav: RequestBody,
     cancellation: Cancellation,
-    inactivityMillis: Long,
-    deadlineMillis: Long,
-    onText: (String) -> Unit,
+    inactivityMillis: Long = UPLOAD_INACTIVITY_MILLIS,
+    deadlineMillis: Long = UPLOAD_DEADLINE_MILLIS,
+    onText: (String) -> Unit = {},
 ): String {
     val call =
         serverHttp(http)
             .newBuilder()
             .readTimeout(inactivityMillis, TimeUnit.MILLISECONDS)
             .build()
-            .newCall(upload.request(wavBody(audio)))
+            .newCall(upload.request(wav))
     val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(deadlineMillis)
     return cancellation.request(call::cancel, deadline) {
         call.execute().use { response ->
@@ -334,7 +342,7 @@ private fun forEachServerSentEvent(reader: BufferedReader, onEvent: (String, Str
  * A trimmed segment as it follows [text]: after a space, the way Whisper spaces segments, except
  * next to a script written without spaces between words.
  */
-private fun spacedSegment(text: CharSequence, segment: String): String =
+internal fun spacedSegment(text: CharSequence, segment: String): String =
     if (
         text.isEmpty() ||
             segment.isEmpty() ||

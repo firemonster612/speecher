@@ -21,16 +21,10 @@ Card {
     property bool headShown: true
     // Looked up in services, so the card follows every check.
     readonly property var service: Accounts.services.find(s => s.id === serviceId)
-    // Signing in through ChatGPT or Claude Code, whose fixes the
-    // card can name; an API key or CLI Proxy API keeps core's words.
-    readonly property bool oauth: serviceId === "openai"
-        ? [Accounts.authModes.openAi.auto, Accounts.authModes.openAi.chatgpt].includes(Settings.values.openAiAuthMode)
-          || (Settings.values.openAiAuthMode === Accounts.authModes.openAi.cliproxy && !Settings.values.cliproxyBaseUrl)
-        : serviceId === "anthropic" && Settings.values.anthropicAuthMode === Accounts.authModes.anthropic.oauth
     // The line under the name: what Speecher found, or what to do. CLI
     // Proxy API nothing signs in through has nothing to say: where it looked
     // for account files is beside the point.
-    readonly property string detail: serviceId === "cliproxy" && !service.inUse ? "" : Words.signInDetail(service, oauth)
+    readonly property string detail: serviceId === "cliproxy" && !service.inUse ? "" : Words.signInDetail(service)
 
     Reveal {
         open: root.headShown
@@ -71,32 +65,9 @@ Card {
                     }
                 }
                 Txt { width: parent.width; text: root.detail; visible: text.length > 0; variant: "small"; tone: "secondary"; wrapMode: Text.WordWrap }
-                // The keyring's own reason it didn't answer, behind a Details
-                // link, so the card says one plain sentence.
-                Reveal {
-                    id: why
-                    property bool expanded: false
-                    open: root.service.state === "unknown" && !!root.service.detail && root.detail !== root.service.detail
-                    TextLink {
-                        text: Words.details
-                        iconName: why.expanded ? "chevron-down" : "chevron-right"
-                        onActivated: why.expanded = !why.expanded
-                    }
-                    Reveal {
-                        open: why.expanded
-                        Txt {
-                            topPadding: Theme.space1
-                            width: parent.width
-                            text: root.service.detail || ""
-                            variant: "small"
-                            tone: "secondary"
-                            wrapMode: Text.Wrap
-                        }
-                    }
-                }
                 Txt { width: parent.width; text: Words.serviceUses[root.service.id] || ""; variant: "small"; tone: "tertiary"; wrapMode: Text.WordWrap }
                 Reveal {
-                    open: root.service.state === "expired" && !(root.serviceId === "openai" && root.oauth)
+                    open: root.service.state === "expired"
                     Item {
                         width: parent.width
                         implicitHeight: signIn.height + Theme.space2

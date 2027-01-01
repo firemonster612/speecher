@@ -2,7 +2,6 @@ package app.speecher.protocol
 
 import java.io.BufferedReader
 import java.net.SocketTimeoutException
-import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -31,13 +30,19 @@ fun refineTranscript(
     tokens: OAuthTokens,
     rawTranscript: String,
     vocabulary: List<VocabularyWord>,
-    /** The API model id, and the effort sent as `reasoning.effort` or `output_config.effort`. */
+    /**
+     * The API model id, and the effort sent as `reasoning.effort`, `output_config.effort` or, for
+     * Gemini, `thinkingLevel`.
+     */
     model: String,
     effort: String,
     context: RefinementContext,
     endpointBase: String =
-        if (provider == OAuthProvider.Claude) "https://api.anthropic.com/v1"
-        else "https://chatgpt.com/backend-api/codex",
+        when (provider) {
+            OAuthProvider.Claude -> "https://api.anthropic.com/v1"
+            OAuthProvider.ChatGpt -> "https://chatgpt.com/backend-api/codex"
+            OAuthProvider.Gemini -> CLOUD_CODE_BASE
+        },
     /**
      * Non-null asks for fast mode while it holds true. A fast request the provider rejects is
      * retried at standard speed, and when that succeeds this is set false so later requests skip
@@ -174,8 +179,13 @@ fun sentEffort(model: String, effort: String): String =
     if (effort == "none" && modelRefusesNoEffort(model)) "low" else effort
 
 /** A refinement request the provider answered with a non-2xx [status]. */
-private fun refinementHttpFailure(status: Int) =
-    ProviderFailure(failureKindForHttpStatus(status), "Refinement failed with HTTP $status", status)
+private fun refinementHttpFailure(provider: OAuthProvider, status: Int) =
+    ProviderFailure(
+        if (provider == OAuthProvider.Gemini) geminiFailureKind(status)
+        else failureKindForHttpStatus(status),
+        "Refinement failed with HTTP $status",
+        status,
+    )
 
 /**
  * The provider ended the response itself (failed, incomplete, or an unexpected stop reason). The
@@ -210,27 +220,43 @@ private fun refineOnce(
     onText: (String) -> Unit,
 ): String {
     val base = endpointBase.trimEnd('/')
-    if (provider == OAuthProvider.Claude) {
+    if (provider != OAuthProvider.ChatGpt) {
+        val request =
+            if (provider == OAuthProvider.Gemini)
+                geminiRefinementRequest(
+                    tokens,
+                    model,
+                    effort,
+                    refinementSystemPrompt(context),
+                    refinementUserMessage(
+                        rawTranscript,
+                        vocabulary,
+                        context.bindingAliases,
+                        context.selectedText,
+                    ),
+                    context.screenshotJpeg,
+                    base,
+                )
+            else
+                claudeRequest(
+                    tokens.accessToken,
+                    rawTranscript,
+                    vocabulary,
+                    model,
+                    effort,
+                    context,
+                    fast,
+                    base,
+                )
         val call =
             http
                 .newBuilder()
                 .readTimeout(timing.inactivityMillis.toLong(), TimeUnit.MILLISECONDS)
                 .build()
-                .newCall(
-                    claudeRequest(
-                        tokens.accessToken,
-                        rawTranscript,
-                        vocabulary,
-                        model,
-                        effort,
-                        context,
-                        fast,
-                        base,
-                    ),
-                )
+                .newCall(request)
         return timing.cancellation.request(call::cancel, timing.deadlineNanos) {
             call.execute().use { response ->
-                if (!response.isSuccessful) throw refinementHttpFailure(response.code)
+                if (!response.isSuccessful) throw refinementHttpFailure(provider, response.code)
                 readRefinement(provider, response.body.charStream().buffered(), onText)
             }
         }
@@ -256,7 +282,7 @@ private fun refineOnce(
         cancellation = timing.cancellation,
         deadlineNanos = timing.deadlineNanos,
     ) { status, body ->
-        if (status !in 200..299) throw refinementHttpFailure(status)
+        if (status !in 200..299) throw refinementHttpFailure(provider, status)
         readRefinement(provider, body.bufferedReader(), onText)
     }
 }
@@ -470,7 +496,7 @@ private fun chatGptContent(message: String, context: RefinementContext): JsonEle
     }
 }
 
-private const val SCREENSHOT_MEDIA_TYPE = "image/jpeg"
+internal const val SCREENSHOT_MEDIA_TYPE = "image/jpeg"
 
 internal fun chatGptHeaders(tokens: OAuthTokens): Map<String, String> =
     listOfNotNull(
@@ -479,15 +505,12 @@ internal fun chatGptHeaders(tokens: OAuthTokens): Map<String, String> =
         )
         .toMap()
 
-private fun OAuthTokens.accountId(): String? = runCatching {
-    val claims = String(Base64.getUrlDecoder().decode(idToken.split('.')[1]))
-    val json = Json.parseToJsonElement(claims) as JsonObject
-    (json["https://api.openai.com/auth"] as? JsonObject)
+private fun OAuthTokens.accountId(): String? = accountId.ifEmpty {
+    (jwtClaims(idToken)?.get("https://api.openai.com/auth") as? JsonObject)
         ?.get("chatgpt_account_id")
         ?.jsonPrimitive
         ?.content
 }
-    .getOrNull()
 
 private fun appendEvent(
     provider: OAuthProvider,
@@ -497,6 +520,7 @@ private fun appendEvent(
 ): Boolean {
     val json =
         runCatching { Json.parseToJsonElement(data) as JsonObject }.getOrNull() ?: return false
+    if (provider == OAuthProvider.Gemini) return appendGeminiChunk(json, output)
     if (name == "error")
         throw ProviderFailure(
             streamedErrorKind(json["error"] as? JsonObject ?: json),

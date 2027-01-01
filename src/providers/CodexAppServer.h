@@ -18,21 +18,34 @@ namespace speecher {
 
 struct OpenAiAuth;
 
+// Which Codex a helper is.
+enum class CodexHost {
+    // Speecher's own, or an installed one standing in for it.
+    Bundled,
+    // The person's installed Codex on its real home, for the Codex CLI's
+    // sign-in: Codex reads and renews its login itself.
+    Installed,
+};
+
 // Runs one isolated Codex app-server over stdio and exchanges JSON-RPC
 // messages with it. start() also confirms the ChatGPT sign-in before turns.
-// Speecher's own sign-in runs the helper on its private profile, where Codex
-// keeps the browser login. The Codex CLI's and CLI Proxy API's run it on an
-// empty home of its own and hand it the tokens Speecher resolves, renewing
+// Speecher's own sign-in runs the bundled helper on its private profile, where
+// Codex keeps the browser login. The Codex CLI's and CLI Proxy API's run it on
+// an empty home of its own and hand it the tokens Speecher resolves, renewing
 // them when it asks.
 class CodexAppServer final : public QObject {
     Q_OBJECT
 public:
     static constexpr int requestTimeoutMs = 20000;
 
-    explicit CodexAppServer(QObject *parent = nullptr);
+    explicit CodexAppServer(QObject *parent = nullptr, CodexHost host = CodexHost::Bundled);
     ~CodexAppServer() override;
 
     static bool available();
+    // Has the installed Codex renew the login it keeps. Blocks: worker
+    // threads only.
+    static bool renewInstalledLogin(int timeoutMs);
+    CodexHost host() const { return m_host; }
     // Opens the helper for turns and emits ready once ChatGPT is signed in
     // with the accounts' sign-in. A helper already open keeps its own:
     // compare accounts() and stop it first to change it.
@@ -59,10 +72,12 @@ signals:
     void failed(const speecher::ProviderFailure &failure);
 
 private:
-    bool usesTokens() const { return m_accounts.chatGptSignIn != ChatGptSignIn::Speecher; }
+    bool ownSignIn() const { return m_accounts.chatGptSignIn == SignInMethod::Speecher; }
+    bool usesTokens() const { return m_host == CodexHost::Bundled && !ownSignIn(); }
     void openProfile();
     void openWithTokens(const OpenAiAuth &auth);
-    void launch(const QString &codexHome);
+    // No home starts the installed Codex on its own, which knows its base URL.
+    void launch(const QString &codexHome, const QString &baseUrl = {});
     void resolveTokens(bool renewExpired, std::function<void(const OpenAiAuth &)> done);
     void answerRefresh(const QJsonValue &id, const OpenAiAuth &auth);
     void initialized(const QJsonObject &result);
@@ -73,6 +88,7 @@ private:
     void readAccount(const QJsonObject &account);
     void fail(ProviderFailureKind kind, const QString &message);
 
+    const CodexHost m_host;
     QProcess *m_process = nullptr;
     QTemporaryDir m_directory;
     // The token helper's CODEX_HOME, fresh for each launch.

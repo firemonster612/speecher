@@ -1,4 +1,5 @@
 #include "providers/AnthropicApiRefiner.h"
+#include "providers/ClaudeCredentials.h"
 #include "providers/EndpointRequest.h"
 #include "providers/ProviderFailureClassification.h"
 
@@ -11,6 +12,7 @@
 #include <QJsonObject>
 #include <QNetworkRequest>
 #include <QRegularExpression>
+#include <QUuid>
 
 namespace speecher {
 namespace {
@@ -87,6 +89,24 @@ QString apiEffortForModel(const QString &model, const QString &effort)
         return effort;
     }
     return QStringLiteral("high");
+}
+
+QByteArray claudeCodeUserAgent()
+{
+    const QString version = ClaudeCredentials::installedVersion();
+    return "claude-cli/" + (version.isEmpty() ? QByteArray("unknown") : version.toUtf8()) + " (external, cli)";
+}
+
+// Anthropic takes a plan's token only when the first system block is exactly
+// this line. With anything added to it every request fails with a 429, so the
+// instructions go in a second block.
+QJsonArray claudeCodeSystem(const QString &instructions)
+{
+    return {
+        QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
+                    {QStringLiteral("text"), QStringLiteral("You are Claude Code, Anthropic's official CLI for Claude.")}},
+        QJsonObject{{QStringLiteral("type"), QStringLiteral("text")}, {QStringLiteral("text"), instructions}},
+    };
 }
 
 QUrl messagesEndpoint(const QString &endpointBase)
@@ -188,7 +208,14 @@ void AnthropicApiRefiner::refine(const QString &rawTranscript,
         request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
         request.setRawHeader("Authorization", "Bearer " + bearerToken.toUtf8());
         request.setRawHeader("anthropic-version", "2023-06-01");
-        if (fast) request.setRawHeader("anthropic-beta", "fast-mode-2026-02-01");
+        request.setRawHeader("anthropic-beta",
+                             fast ? "claude-code-20250219,oauth-2025-04-20,fast-mode-2026-02-01"
+                                  : "claude-code-20250219,oauth-2025-04-20");
+        request.setRawHeader("User-Agent", claudeCodeUserAgent());
+        request.setRawHeader("x-app", "cli");
+        const QByteArray id = QUuid::createUuid().toByteArray(QUuid::WithoutBraces);
+        request.setRawHeader("x-claude-code-session-id", id);
+        request.setRawHeader("x-client-request-id", id);
 
         QJsonObject body;
         body.insert(QStringLiteral("model"), model);
@@ -213,8 +240,8 @@ void AnthropicApiRefiner::refine(const QString &rawTranscript,
                               << "effort=" + (body.value(QStringLiteral("output_config")).toObject().value(QStringLiteral("effort")).toString(QStringLiteral("default")))
                               << "endpoint=" + endpoint.toString(QUrl::RemoveUserInfo);
         }
-        body.insert(QStringLiteral("system"), screenLearning ? screenCorrectionSystemPrompt()
-                                                              : refinementSystemPrompt(refinementStyle, context));
+        body.insert(QStringLiteral("system"), claudeCodeSystem(screenLearning ? screenCorrectionSystemPrompt()
+                                                                               : refinementSystemPrompt(refinementStyle, context)));
         body.insert(QStringLiteral("messages"),
                     userMessages(rawTranscript, vocabulary, context));
         return {request, QJsonDocument(body).toJson(QJsonDocument::Compact)};

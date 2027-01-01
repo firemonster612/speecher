@@ -70,108 +70,36 @@ inline ShortcutActivationMode shortcutActivationModeFromName(const QString &name
     return ShortcutActivationMode::Hybrid;
 }
 
-// Auto keeps Speecher's ChatGPT plan once used. Before then it looks for
-// OPENAI_API_KEY, then the saved key.
-// CodexOauth is the legacy dictation login, never used for text refinement.
-enum class OpenAiAuthMode {
-    Auto,
-    ChatGpt,
-    CodexOauth,
-    CodexApiKey,
-    Env,
-    Settings,
-    Cliproxy,
-};
-
-inline QString openAiAuthModeName(OpenAiAuthMode mode)
-{
-    switch (mode) {
-    case OpenAiAuthMode::ChatGpt:
-        return QStringLiteral("chatgpt");
-    case OpenAiAuthMode::CodexOauth:
-        return QStringLiteral("codex_oauth");
-    case OpenAiAuthMode::CodexApiKey:
-        return QStringLiteral("codex_api_key");
-    case OpenAiAuthMode::Env:
-        return QStringLiteral("env");
-    case OpenAiAuthMode::Settings:
-        return QStringLiteral("settings");
-    case OpenAiAuthMode::Cliproxy:
-        return QStringLiteral("cliproxy");
-    case OpenAiAuthMode::Auto:
-        break;
-    }
-    return QStringLiteral("auto");
-}
-
-// Anything unrecognised reads as Auto.
-inline OpenAiAuthMode openAiAuthModeFromName(const QString &name)
-{
-    if (name == QStringLiteral("api_key_env")) {
-        return OpenAiAuthMode::Env;
-    }
-    if (name == QStringLiteral("api_key_settings")) {
-        return OpenAiAuthMode::Settings;
-    }
-    for (const OpenAiAuthMode mode : {OpenAiAuthMode::ChatGpt, OpenAiAuthMode::CodexOauth, OpenAiAuthMode::CodexApiKey, OpenAiAuthMode::Env,
-                                      OpenAiAuthMode::Settings, OpenAiAuthMode::Cliproxy}) {
-        if (name == openAiAuthModeName(mode)) {
-            return mode;
-        }
-    }
-    return OpenAiAuthMode::Auto;
-}
-
-// The one ChatGPT sign-in every ChatGPT feature uses: Speecher's own browser
-// sign-in, the Codex CLI's login, or a CLI Proxy API account file.
-enum class ChatGptSignIn {
+// How Speecher signs in to ChatGPT, Claude or Gemini: a browser sign-in of its
+// own, the login of the provider's CLI, or a CLI Proxy API account file.
+enum class SignInMethod {
     Speecher,
-    CodexCli,
+    Cli,
     Cliproxy,
 };
 
-inline QString chatGptSignInName(ChatGptSignIn method)
+inline QString signInMethodName(SignInMethod method)
 {
     switch (method) {
-    case ChatGptSignIn::CodexCli:
-        return QStringLiteral("codex");
-    case ChatGptSignIn::Cliproxy:
+    case SignInMethod::Cli:
+        return QStringLiteral("cli");
+    case SignInMethod::Cliproxy:
         return QStringLiteral("cliproxy");
-    case ChatGptSignIn::Speecher:
+    case SignInMethod::Speecher:
         break;
     }
     return QStringLiteral("speecher");
 }
 
-// Anything unrecognised reads as Speecher.
-inline ChatGptSignIn chatGptSignInFromName(const QString &name)
+// Anything unrecognised reads as fallback, the provider's default.
+inline SignInMethod signInMethodFromName(const QString &name, SignInMethod fallback)
 {
-    for (const ChatGptSignIn method : {ChatGptSignIn::CodexCli, ChatGptSignIn::Cliproxy}) {
-        if (name == chatGptSignInName(method)) {
+    for (const SignInMethod method : {SignInMethod::Speecher, SignInMethod::Cli, SignInMethod::Cliproxy}) {
+        if (name == signInMethodName(method)) {
             return method;
         }
     }
-    return ChatGptSignIn::Speecher;
-}
-
-// Where Anthropic sign-ins come from: Claude Code's credentials, or a CLI
-// Proxy API account.
-enum class AnthropicAuthMode {
-    Oauth,
-    Cliproxy,
-};
-
-inline QString anthropicAuthModeName(AnthropicAuthMode mode)
-{
-    return mode == AnthropicAuthMode::Cliproxy ? QStringLiteral("cliproxy")
-                                               : QStringLiteral("oauth");
-}
-
-// Anything unrecognised reads as Oauth.
-inline AnthropicAuthMode anthropicAuthModeFromName(const QString &name)
-{
-    return name == QStringLiteral("cliproxy") ? AnthropicAuthMode::Cliproxy
-                                              : AnthropicAuthMode::Oauth;
+    return fallback;
 }
 
 // One Vocabulary Entry. A spelling (no replacement) is a term Speecher keeps
@@ -362,8 +290,6 @@ struct ServerSettings {
     QString path = QStringLiteral("/v1/audio/transcriptions");
     // Refinement only: "openai" (Chat Completions) or "anthropic" (Messages).
     QString format = QStringLiteral("openai");
-    // Refinement without one sends the CLI Proxy key while on the proxy's
-    // server (refinementEndpointKey).
     QString apiKey{};
 
     bool operator==(const ServerSettings &other) const = default;
@@ -495,30 +421,15 @@ struct RefinementSettings {
     bool operator==(const RefinementSettings &other) const = default;
 };
 
-enum class GeminiAuthMode { Antigravity, Cliproxy, ApiKey };
-
-inline QString geminiAuthModeName(GeminiAuthMode mode)
-{
-    if (mode == GeminiAuthMode::Cliproxy) return QStringLiteral("cliproxy");
-    if (mode == GeminiAuthMode::ApiKey) return QStringLiteral("apiKey");
-    return QStringLiteral("antigravity");
-}
-
-inline GeminiAuthMode geminiAuthModeFromName(const QString &name)
-{
-    if (name == QStringLiteral("cliproxy")) return GeminiAuthMode::Cliproxy;
-    if (name == QStringLiteral("apiKey")) return GeminiAuthMode::ApiKey;
-    return GeminiAuthMode::Antigravity;
-}
-
 struct AccountSettings {
-    OpenAiAuthMode openAiAuthMode = OpenAiAuthMode::Auto;
-    ChatGptSignIn chatGptSignIn = ChatGptSignIn::Speecher;
-    AnthropicAuthMode anthropicAuthMode = AnthropicAuthMode::Oauth;
+    SignInMethod chatGptSignIn = SignInMethod::Speecher;
+    SignInMethod claudeSignIn = SignInMethod::Cli;
+    SignInMethod geminiSignIn = SignInMethod::Cli;
     // The chosen CLI Proxy API Account file of each type, or empty while the
     // directory holds only one.
     QString openAiCliproxyAccount;
     QString anthropicCliproxyAccount;
+    QString geminiCliproxyAccount;
     // The CLI Proxy API account directory in use, detected when nothing was
     // typed.
     QString cliproxyOauthDir;
@@ -526,16 +437,7 @@ struct AccountSettings {
     // cliproxyOauthDir back would pin a detected path forever, so the
     // settings surface edits this one.
     QString cliproxyOauthDirConfigured;
-    // The CLI Proxy API server ChatGPT and Claude refinement go through in
-    // the cliproxy sign-in. Account files are only used for speech.
-    QString cliproxyBaseUrl;
-    QString cliproxyApiKey;
     QString claudeCredentialsPath;
-
-    GeminiAuthMode geminiAuthMode = GeminiAuthMode::Antigravity;
-    // The Google Gemini cloud key, shared with cleanup. Never persisted here.
-    QString geminiApiKey;
-    QString geminiBaseUrl;
 
     bool operator==(const AccountSettings &other) const = default;
 };

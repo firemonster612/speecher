@@ -118,7 +118,6 @@ var t = {
     cloud: name => name + " in the cloud",
     local: "the local runner on this computer",
     endpoint: url => url || "your configured server",
-    proxy: (name, url) => name + " through " + url,
     aRemovedApp: "a removed app"
 };
 

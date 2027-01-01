@@ -17,7 +17,7 @@ constexpr int answerTimeoutMs = 60000;
 const auto timeoutMessage = QStringLiteral("ChatGPT timed out.");
 const auto finalAnswer = QStringLiteral("final_answer");
 
-ProviderFailure turnFailure(const QJsonObject &error, const QString &fallbackMessage, ChatGptSignIn signIn)
+ProviderFailure turnFailure(const QJsonObject &error, const QString &fallbackMessage, SignInMethod signIn)
 {
     const auto info = error.value(QStringLiteral("codexErrorInfo"));
     const QString code = info.toString();
@@ -42,18 +42,19 @@ ProviderFailure turnFailure(const QJsonObject &error, const QString &fallbackMes
 
 } // namespace
 
-ChatGptTurn::ChatGptTurn(QObject *parent)
+ChatGptTurn::ChatGptTurn(CodexHost host, QObject *parent)
     : QObject(parent)
-    , m_server(new CodexAppServer(this))
+    , m_server(new CodexAppServer(this, host))
 {
     m_timeout.setSingleShot(true);
     connect(&m_timeout, &QTimer::timeout, this, [this] {
-        fail({ProviderFailureKind::Timeout, timeoutMessage});
+        failServer({ProviderFailureKind::Timeout, timeoutMessage});
     });
     connect(m_server, &CodexAppServer::ready, this, [this] {
-        if (m_audioModel.isEmpty()) return serverReady();
+        if (m_audioModel.isEmpty() && m_server->host() == CodexHost::Bundled) return serverReady();
         if (!m_timeout.isActive()) m_timeout.start(10000);
-        checkAudioModel();
+        m_models.clear();
+        listModels();
     });
     connect(m_server, &CodexAppServer::requestRejected, this, [this](const QJsonObject &error) {
         if (retryStandard(error)) return;
@@ -65,7 +66,7 @@ ChatGptTurn::ChatGptTurn(QObject *parent)
         const QString message = failure.kind == ProviderFailureKind::Authentication ? failure.message
             : failure.kind == ProviderFailureKind::Timeout ? timeoutMessage
             : QStringLiteral("ChatGPT could not communicate with Codex.");
-        fail({failure.kind, message, failure.httpStatus});
+        failServer({failure.kind, message, failure.httpStatus});
     });
 }
 
@@ -82,7 +83,7 @@ void ChatGptTurn::serverReady()
     emit ready();
 }
 
-void ChatGptTurn::checkAudioModel(const QString &cursor)
+void ChatGptTurn::listModels(const QString &cursor)
 {
     QJsonObject params{{"includeHidden", true}};
     if (!cursor.isEmpty()) params.insert("cursor", cursor);
@@ -133,6 +134,13 @@ void ChatGptTurn::start(const AccountSettings &accounts, const QString &model, c
          }},
     };
     if (!tier.isEmpty()) m_threadParams.insert(QStringLiteral("serviceTier"), tier);
+    if (m_server->host() == CodexHost::Installed) {
+        // Without the person's AGENTS.md, MCP servers, notify command and tools.
+        m_threadParams.insert(QStringLiteral("isolatedDynamicTools"), true);
+        m_threadParams.insert(QStringLiteral("dynamicTools"), QJsonArray());
+        m_threadParams.insert(QStringLiteral("environments"), QJsonArray());
+        m_threadParams.insert(QStringLiteral("developerInstructions"), QString());
+    }
     m_turnParams = {{QStringLiteral("input"), input}};
     if (!effort.isEmpty()) m_turnParams.insert(QStringLiteral("effort"), effort);
 
@@ -149,6 +157,12 @@ void ChatGptTurn::start(const AccountSettings &accounts, const QString &model, c
 void ChatGptTurn::cancel()
 {
     if (m_state == State::Idle || m_state == State::Ready) return;
+    if (m_server->host() == CodexHost::Installed && (m_state == State::Warming || m_state == State::WaitingForServer)) {
+        // Codex may be renewing its login as it starts; stopping it then
+        // could lose the new one.
+        clearRequest(State::Warming);
+        return;
+    }
     close();
 }
 
@@ -165,6 +179,13 @@ bool ChatGptTurn::active() const
 
 void ChatGptTurn::startThread()
 {
+    if (m_server->host() == CodexHost::Installed) {
+        const auto model = m_models.constFind(m_threadParams.value(QStringLiteral("model")).toString());
+        if (model == m_models.cend() || (m_hasAudio && !model->contains(QStringLiteral("audio")))) {
+            decline(QStringLiteral("The installed Codex doesn't offer this model."));
+            return;
+        }
+    }
     m_state = State::StartingThread;
     m_server->request(QStringLiteral("thread/start"), m_threadParams);
 }
@@ -198,21 +219,24 @@ bool ChatGptTurn::releaseThread()
 void ChatGptTurn::handleReply(const QString &method, const QJsonObject &result)
 {
     if (method == QStringLiteral("model/list")) {
-        const auto models = result.value("data").toArray();
-        for (const auto &entry : models) {
-            const auto model = entry.toObject();
-            if (model.value("model").toString() == m_audioModel && model.value("inputModalities").toArray().contains("audio"))
-                return serverReady();
+        for (const auto &entry : result.value("data").toArray()) {
+            const QJsonObject model = entry.toObject();
+            m_models.insert(model.value("model").toString(), model.value("inputModalities").toArray());
         }
         const QString cursor = result.value("nextCursor").toString();
-        if (!cursor.isEmpty()) return checkAudioModel(cursor);
-        fail({ProviderFailureKind::Unavailable, QStringLiteral("This ChatGPT account doesn't offer Astra speech.")});
+        if (!cursor.isEmpty()) return listModels(cursor);
+        if (m_audioModel.isEmpty() || m_models.value(m_audioModel).contains("audio")) return serverReady();
+        decline(QStringLiteral("This ChatGPT account doesn't offer Astra speech."));
         return;
     }
     if (method == QStringLiteral("thread/start") && m_state == State::StartingThread) {
         m_threadId = result.value(QStringLiteral("thread")).toObject().value(QStringLiteral("id")).toString();
         if (m_threadId.isEmpty()) {
             fail({ProviderFailureKind::Server, QStringLiteral("ChatGPT could not start a thread.")});
+            return;
+        }
+        if (m_server->host() == CodexHost::Installed && !result.value(QStringLiteral("isolatedDynamicTools")).toBool()) {
+            decline(QStringLiteral("The installed Codex is too old to keep a turn to itself."));
             return;
         }
         m_state = State::RunningTurn;
@@ -322,6 +346,21 @@ void ChatGptTurn::fail(const ProviderFailure &failure)
     clearRequest(State::Idle);
     m_server->stop();
     emit failed(failure);
+}
+
+void ChatGptTurn::failServer(ProviderFailure failure)
+{
+    if (m_server->host() == CodexHost::Installed && m_turnId.isEmpty()
+        && failure.kind != ProviderFailureKind::Authentication) {
+        failure.kind = ProviderFailureKind::Unavailable;
+    }
+    fail(failure);
+}
+
+void ChatGptTurn::decline(const QString &message)
+{
+    close();
+    emit declined({ProviderFailureKind::Unavailable, message});
 }
 
 } // namespace speecher

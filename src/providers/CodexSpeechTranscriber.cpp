@@ -40,15 +40,15 @@ QString transcribeEndpoint()
 
 std::optional<ProviderFailure> prepareCodex(const AccountSettings &accounts, QString *accessToken)
 {
-    const OpenAiAuth auth = OpenAiAuthProvider::forChatGptSignIn(accounts).resolve();
+    const OpenAiAuth auth = OpenAiAuthProvider(accounts).resolve();
     *accessToken = auth.ok ? auth.bearerToken : QString();
     if (auth.ok) {
         return std::nullopt;
     }
     // A CLI Proxy API account's error says which account, and Speecher's own
     // says to sign in on Models; the Codex CLI's needs saying where to sign in.
-    const QString message = accounts.chatGptSignIn == ChatGptSignIn::CodexCli
-        ? auth.status + QStringLiteral(". ") + OpenAiAuthProvider::signInMessage(ChatGptSignIn::CodexCli)
+    const QString message = accounts.chatGptSignIn == SignInMethod::Cli
+        ? auth.status + QStringLiteral(". ") + OpenAiAuthProvider::signInMessage(SignInMethod::Cli)
         : auth.status;
     return ProviderFailure{auth.kind, message, auth.httpStatus};
 }
@@ -62,7 +62,7 @@ CodexSpeechTranscriber::CodexSpeechTranscriber(QObject *parent)
 
 bool CodexSpeechTranscriber::requiresRefresh(const SpeechSettings &, const AccountSettings &accounts) const
 {
-    return OpenAiAuthProvider::forChatGptSignIn(accounts).codexOauthExpiredAsLastRead();
+    return OpenAiAuthProvider(accounts).expiredAsLastRead();
 }
 
 std::optional<PreparationJob> CodexSpeechTranscriber::createPrepareJob(

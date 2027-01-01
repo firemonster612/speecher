@@ -40,7 +40,8 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
     // Automatic; a Local Model's are the chosen model's), detects, whether it
     // offers Automatic, and spokenLanguage, the one it listens for in the
     // chain: the Spoken Language as the primary, its own as a fallback
-    // (chainSpeechSettings).
+    // (chainSpeechSettings). Gemini's also has model, as saved, and runs, what
+    // stands in where the sign-in doesn't offer that.
     Q_PROPERTY(QVariantList speechServices READ speechServices NOTIFY changed)
     // As speechServices, each with readsScreenshots.
     Q_PROPERTY(QVariantList refinementProviders READ refinementProviders NOTIFY changed)
@@ -142,7 +143,11 @@ class QuickModels final : public QObject, public HostSingleton<QuickModels> {
 
     // The OpenAI and Anthropic models refinement suggests, [{id, label}],
     // the default first.
-    Q_PROPERTY(QVariantList geminiModels READ geminiModels CONSTANT)
+    Q_PROPERTY(QVariantList geminiModels READ geminiModels NOTIFY geminiModelsChanged)
+    Q_PROPERTY(QVariantList geminiSpeechModels READ geminiSpeechModels NOTIFY geminiModelsChanged)
+    // Whether the Gemini sign-in has Antigravity's own transcription, which
+    // needs a Google login.
+    Q_PROPERTY(bool geminiTranscribes READ geminiTranscribes NOTIFY geminiModelsChanged)
     Q_PROPERTY(QVariantList openAiModels READ openAiModels CONSTANT)
     Q_PROPERTY(QVariantList anthropicModels READ anthropicModels CONSTANT)
     // Ollama, LM Studio and llama-server: [{id, label, running, models}],
@@ -192,6 +197,8 @@ public:
     QVariantMap speechEndpoint() const { return m_speechEndpoint; }
     QVariantMap refinementEndpoint() const { return m_refinementEndpoint; }
     QVariantList geminiModels() const;
+    QVariantList geminiSpeechModels() const;
+    bool geminiTranscribes() const;
     QVariantList openAiModels() const;
     QVariantList anthropicModels() const;
     QVariantList runners() const { return m_runners; }
@@ -250,6 +257,7 @@ public:
 
 signals:
     void changed();
+    void geminiModelsChanged();
     void downloadsChanged();
     void pullChanged();
 

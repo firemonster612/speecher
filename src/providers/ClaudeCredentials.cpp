@@ -1,207 +1,121 @@
 #include "providers/ClaudeCredentials.h"
-#include "providers/ClaudeCredentialStorage.h"
-#include "providers/OauthTokenRequest.h"
 
 #include "core/CliToolDiscovery.h"
+#include "core/ProviderReadiness.h"
+#include "providers/ClaudeCredentialStorage.h"
+#include "providers/ClaudeGrant.h"
+#include "providers/CredentialLocks.h"
 
+#include <QDebug>
+#include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QLockFile>
 #include <QMutex>
 #include <QMutexLocker>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QStandardPaths>
 #include <QTimeZone>
-
-#include <optional>
 
 namespace speecher {
 
 namespace {
 
-constexpr auto claudeOauthTokenUrl = "https://platform.claude.com/v1/oauth/token";
-constexpr int refreshTimeoutMs = 30000;
+// As Claude Code renews its sign-in.
+constexpr int renewalLeadSeconds = 5 * 60;
+constexpr int tokenTimeoutMs = 30000;
+constexpr int saveLockTimeoutMs = 10000;
+const QString oauthKey = QStringLiteral("claudeAiOauth");
 
-ClaudeCredentialResult readCredentials(const ClaudeCredentialStorage &storage)
+bool runsOutWithin(const ClaudeCredentialResult &login, int seconds)
 {
+    return login.expiresAt.isValid() && login.expiresAt <= QDateTime::currentDateTimeUtc().addSecs(seconds);
+}
+
+bool renewalDue(const ClaudeCredentialResult &login)
+{
+    return !login.refreshToken.isEmpty() && runsOutWithin(login, renewalLeadSeconds);
+}
+
+QString signInHelp(const QString &path)
+{
+    return claudeSignInHelp(path == ClaudeCredentials::ownPath() ? SignInMethod::Speecher : SignInMethod::Cli);
+}
+
+ClaudeCredentialResult readCredentials(ClaudeCredentialStorage &storage, const QString &path)
+{
+    const QJsonObject oauth = QJsonDocument::fromJson(storage.read()).object().value(oauthKey).toObject();
     ClaudeCredentialResult result;
-    const QByteArray bytes = storage.read(&result.error);
-    if (!result.error.isEmpty()) return result;
-
-    QJsonParseError parseError;
-    const QJsonDocument doc = QJsonDocument::fromJson(bytes, &parseError);
-    if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
-        result.error = QStringLiteral("Claude credentials are not valid JSON");
-        return result;
-    }
-
-    const QJsonObject oauth = doc.object().value(QStringLiteral("claudeAiOauth")).toObject();
     result.accessToken = oauth.value(QStringLiteral("accessToken")).toString();
     result.refreshToken = oauth.value(QStringLiteral("refreshToken")).toString();
-    result.subscriptionType = oauth.value(QStringLiteral("subscriptionType")).toString();
-    result.rateLimitTier = oauth.value(QStringLiteral("rateLimitTier")).toString();
-    const qint64 expires = static_cast<qint64>(oauth.value(QStringLiteral("expiresAt")).toDouble());
-    result.expiresAt = QDateTime::fromSecsSinceEpoch(expires / (expires > 9999999999LL ? 1000 : 1),
-                                                     QTimeZone::UTC);
+    if (const QJsonValue expires = oauth.value(QStringLiteral("expiresAt")); expires.isDouble()) {
+        result.expiresAt = QDateTime::fromMSecsSinceEpoch(expires.toInteger(), QTimeZone::UTC);
+    }
     for (const QJsonValue &scope : oauth.value(QStringLiteral("scopes")).toArray()) {
         result.scopes << scope.toString();
     }
-
-    if (result.accessToken.isEmpty()) {
-        result.error = QStringLiteral("Claude credentials do not contain claudeAiOauth.accessToken");
-        return result;
+    result.ok = !result.accessToken.isEmpty() && !runsOutWithin(result, 0);
+    if (!result.ok) {
+        result.error = signInHelp(path);
+        result.kind = ProviderFailureKind::Authentication;
     }
-    if (result.expiresAt.isValid() && result.expiresAt <= QDateTime::currentDateTimeUtc()) {
-        result.error = QStringLiteral("Claude login expired; run claude in a terminal and use the /login command");
-        return result;
-    }
-
-    result.ok = true;
     return result;
 }
 
-QString findClaudeExecutable()
+// What Claude Code asks for: everything it uses for a sign-in that may run
+// models. 2.1.358 added the last scope, and its own sign-in keeps it.
+QString refreshScope(const QStringList &stored, bool own)
 {
-    return CliToolDiscovery::claudeCodeExecutable();
+    if (!stored.isEmpty() && !stored.contains(QStringLiteral("user:inference"))) return stored.join(QLatin1Char(' '));
+    return own ? claudeScopes : claudeScopes + QStringLiteral(" user:plugins");
 }
 
-QStringList defaultOauthScopes()
+QJsonObject withTokens(QJsonObject oauth, const OauthRefreshResult &tokens, const QString &askedScope)
 {
-    return {
-        QStringLiteral("user:profile"),
-        QStringLiteral("user:inference"),
-        QStringLiteral("user:sessions:claude_code"),
-        QStringLiteral("user:mcp_servers"),
-        QStringLiteral("user:file_upload"),
-    };
-}
-
-QString tokenUrl()
-{
-    const QByteArray testUrl = qgetenv("SPEECHER_TEST_CLAUDE_TOKEN_URL");
-    if (!testUrl.isEmpty()) {
-        return QString::fromUtf8(testUrl);
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    oauth.insert(QStringLiteral("accessToken"), tokens.accessToken);
+    if (!tokens.refreshToken.isEmpty()) oauth.insert(QStringLiteral("refreshToken"), tokens.refreshToken);
+    oauth.insert(QStringLiteral("expiresAt"), now + tokens.expiresIn * 1000LL);
+    const QString scope = tokens.scope.isEmpty() ? askedScope : tokens.scope;
+    oauth.insert(QStringLiteral("scopes"),
+                 QJsonArray::fromStringList(scope.split(QLatin1Char(' '), Qt::SkipEmptyParts)));
+    // The old refresh token's end says nothing of the new one's.
+    oauth.remove(QStringLiteral("refreshTokenExpiresAt"));
+    if (tokens.refreshExpiresIn > 0) {
+        oauth.insert(QStringLiteral("refreshTokenExpiresAt"), now + tokens.refreshExpiresIn * 1000);
     }
-    return QString::fromLatin1(claudeOauthTokenUrl);
+    return oauth;
 }
 
-QJsonObject withClaudeOauth(QJsonObject root, const QString &accessToken, const QString &refreshToken,
-                            qint64 expiresAtMs, const QStringList &scopes)
+// Replaces only the sign-in, and only the one that was renewed: the rest of
+// the document, such as MCP servers' sign-ins, is Claude Code's.
+bool saveRenewed(ClaudeCredentialStorage &storage, const QString &before, const OauthRefreshResult &tokens,
+                 const QString &askedScope, QString *error)
 {
-    QJsonObject oauth = root.value(QStringLiteral("claudeAiOauth")).toObject();
-    oauth.insert(QStringLiteral("accessToken"), accessToken);
-    oauth.insert(QStringLiteral("refreshToken"), refreshToken);
-    oauth.insert(QStringLiteral("expiresAt"), double(expiresAtMs));
-    oauth.insert(QStringLiteral("scopes"), QJsonArray::fromStringList(scopes));
-    root.insert(QStringLiteral("claudeAiOauth"), oauth);
-    return root;
-}
-
-bool saveRefreshedCredentials(const ClaudeCredentialStorage &storage,
-                              const QString &sourceRefreshToken,
-                              const QString &accessToken,
-                              const QString &refreshToken,
-                              qint64 expiresAtMs,
-                              const QStringList &scopes,
-                              QString *error)
-{
-    const QByteArray bytes = storage.read(error);
-    if (!error->isEmpty()) return false;
-    QJsonParseError parseError;
-    QJsonDocument document = QJsonDocument::fromJson(bytes, &parseError);
-    if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
-        if (error) {
-            *error = QStringLiteral("Claude credentials changed during refresh and are no longer valid JSON");
-        }
+    DirectoryLock lock(storage.saveLocks());
+    if (!lock.lock(saveLockTimeoutMs)) {
+        *error = QStringLiteral("Claude Code is saving its sign-in");
         return false;
     }
-
-    QJsonObject root = document.object();
-    QJsonObject oauth = root.value(QStringLiteral("claudeAiOauth")).toObject();
-    if (oauth.value(QStringLiteral("refreshToken")).toString() != sourceRefreshToken) {
-        if (error) {
-            *error = QStringLiteral("Claude credentials changed during refresh; try again");
-        }
+    QJsonObject root = QJsonDocument::fromJson(storage.read()).object();
+    const QJsonObject oauth = root.value(oauthKey).toObject();
+    if (oauth.value(QStringLiteral("refreshToken")).toString() != before) {
+        *error = QStringLiteral("the sign-in changed meanwhile");
         return false;
     }
-    return storage.write(QJsonDocument(withClaudeOauth(root, accessToken, refreshToken, expiresAtMs, scopes))
-                             .toJson(QJsonDocument::Compact), error);
-}
-
-// Why the refresh failed, or nothing once it saved new credentials.
-std::optional<ProviderFailure> refreshClaudeAuth(const ClaudeCredentialStorage &storage,
-                                                 const ClaudeCredentialResult &credentials)
-{
-    const auto unavailable = [](const QString &message) {
-        return ProviderFailure{ProviderFailureKind::Unavailable, message};
-    };
-    if (credentials.refreshToken.isEmpty()) {
-        return unavailable(QStringLiteral("Claude login cannot be refreshed; run claude in a terminal and use the /login command"));
-    }
-
-    const QStringList requestedScopes = credentials.scopes.isEmpty()
-        ? defaultOauthScopes()
-        : credentials.scopes;
-    QString error;
-    const QByteArray current = storage.read(&error);
-    if (!error.isEmpty()) return unavailable(error);
-    const QJsonObject preflight = withClaudeOauth(QJsonDocument::fromJson(current).object(),
-        credentials.accessToken, credentials.refreshToken, QDateTime::currentMSecsSinceEpoch(), requestedScopes);
-    if (!storage.canWrite(QJsonDocument(preflight).toJson(QJsonDocument::Compact), &error)) return unavailable(error);
-
-    const HttpResult reply = postTokenRefresh(tokenUrl(), QString::fromLatin1(claudeOauthClientId),
-                                              credentials.refreshToken, requestedScopes.join(QLatin1Char(' ')),
-                                              refreshTimeoutMs);
-    if (reply.timedOut) {
-        return ProviderFailure{ProviderFailureKind::Timeout,
-                               QStringLiteral("Timed out refreshing Claude login; check the network and try again")};
-    }
-
-    QJsonParseError parseError;
-    const QJsonObject response = QJsonDocument::fromJson(reply.body, &parseError).object();
-    if (reply.status < 200 || reply.status >= 300 || !reply.error.isEmpty()) {
-        const QString message = response.value(QStringLiteral("error")).toString() == QStringLiteral("invalid_grant")
-            ? QStringLiteral("Claude login expired; run claude in a terminal and use the /login command")
-            : QStringLiteral("Could not refresh Claude login (HTTP %1); check the network and try again").arg(reply.status);
-        return ProviderFailure{refreshFailureKind(reply, response), message, reply.status};
-    }
-    if (parseError.error != QJsonParseError::NoError) {
-        return unavailable(QStringLiteral("Claude login refresh returned invalid JSON"));
-    }
-
-    const QString accessToken = response.value(QStringLiteral("access_token")).toString();
-    const QString refreshToken = response.value(QStringLiteral("refresh_token")).toString(credentials.refreshToken);
-    const qint64 expiresIn = qRound64(response.value(QStringLiteral("expires_in")).toDouble());
-    if (accessToken.isEmpty() || expiresIn <= 0) {
-        return unavailable(QStringLiteral("Claude login refresh response was incomplete"));
-    }
-
-    QStringList refreshedScopes = response.value(QStringLiteral("scope")).toString().split(
-        QRegularExpression(QStringLiteral("\\s+")),
-        Qt::SkipEmptyParts);
-    if (refreshedScopes.isEmpty()) {
-        refreshedScopes = requestedScopes;
-    }
-    if (!saveRefreshedCredentials(storage,
-                                  credentials.refreshToken,
-                                  accessToken,
-                                  refreshToken,
-                                  QDateTime::currentMSecsSinceEpoch() + expiresIn * 1000,
-                                  refreshedScopes,
-                                  &error)) {
-        return unavailable(error);
-    }
-    return std::nullopt;
+    root.insert(oauthKey, withTokens(oauth, tokens, askedScope));
+    return storage.write(QJsonDocument(root).toJson(QJsonDocument::Compact), error);
 }
 
 } // namespace
 
 QString ClaudeCredentials::installedVersion()
 {
-    const QString executable = findClaudeExecutable();
+    const QString executable = CliToolDiscovery::claudeCodeExecutable();
     if (executable.isEmpty()) {
         return {};
     }
@@ -253,48 +167,90 @@ QString ClaudeCredentials::installedVersion()
     return version;
 }
 
-ClaudeCredentialResult ClaudeCredentials::load(const QString &path, bool refreshExpired)
+QString ClaudeCredentials::ownPath()
 {
-    const ClaudeCredentialStorage storage(path);
-    ClaudeCredentialResult result = readCredentials(storage);
-    if (result.ok || !refreshExpired || !result.expiresAt.isValid()
-        || result.expiresAt > QDateTime::currentDateTimeUtc()) {
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation))
+        .filePath(QStringLiteral("claude-account.json"));
+}
+
+ClaudeCredentialResult ClaudeCredentials::load(const QString &path, bool refresh)
+{
+    const bool own = path == ownPath();
+    // Claude Code uses this token before any it stored.
+    if (const QString token = qEnvironmentVariable("CLAUDE_CODE_OAUTH_TOKEN"); !own && !token.isEmpty()) {
+        ClaudeCredentialResult result;
+        result.ok = true;
+        result.accessToken = token;
         return result;
     }
+    ClaudeCredentialStorage storage(path);
+    ClaudeCredentialResult result = readCredentials(storage, path);
+    if (!refresh || !renewalDue(result)) return result;
 
-    QLockFile lock(storage.lockPath());
-    if (!lock.tryLock(refreshLockTimeoutMs(refreshTimeoutMs))) {
-        result.error = QStringLiteral("Could not lock Claude credentials for refresh");
+    DirectoryLock lock(storage.refreshLocks());
+    const bool locked = lock.lock(refreshLockTimeoutMs(tokenTimeoutMs));
+    // Whoever held the lock has likely renewed it.
+    result = readCredentials(storage, path);
+    if (!renewalDue(result) || (!locked && result.ok)) return result;
+    if (!locked) {
+        result.error = QStringLiteral("Could not lock the Claude sign-in for renewal.");
         result.kind = ProviderFailureKind::Timeout;
         return result;
     }
 
-    result = readCredentials(storage);
-    if (result.ok || !result.expiresAt.isValid()
-        || result.expiresAt > QDateTime::currentDateTimeUtc()) {
+    const QString codesClientId = qEnvironmentVariable("CLAUDE_CODE_OAUTH_CLIENT_ID");
+    const QString clientId = own || codesClientId.isEmpty() ? claudeOauthClientId : codesClientId;
+    const QString scope = refreshScope(result.scopes, own);
+    const OauthRefreshResult renewed = refreshClaudeToken(result.refreshToken, clientId, scope, tokenTimeoutMs);
+    if (!renewed.ok) {
+        // The token may have minutes left, or someone may have signed in again.
+        result = readCredentials(storage, path);
+        if (result.ok) return result;
+        if (renewed.kind != ProviderFailureKind::Authentication) {
+            result.error = QStringLiteral("Could not renew the Claude sign-in: %1").arg(renewed.error);
+        }
+        result.kind = renewed.kind;
+        result.httpStatus = renewed.httpStatus;
         return result;
     }
-
-    if (const std::optional<ProviderFailure> failure = refreshClaudeAuth(storage, result)) {
-        result.error = failure->message;
-        result.kind = failure->kind;
-        result.httpStatus = failure->httpStatus;
-        return result;
+    QString error;
+    if (!saveRenewed(storage, result.refreshToken, renewed, scope, &error)) {
+        qWarning().noquote() << "could not save the renewed Claude sign-in:" << error;
+        // Someone signed in again meanwhile.
+        const ClaudeCredentialResult current = readCredentials(storage, path);
+        if (current.ok && current.refreshToken != result.refreshToken) return current;
     }
-
-    ClaudeCredentialResult refreshed = readCredentials(storage);
-    if (!refreshed.ok) {
-        refreshed.error = QStringLiteral("Claude login refresh did not produce valid credentials; %1").arg(refreshed.error);
-    }
-    return refreshed;
+    result.ok = true;
+    result.accessToken = renewed.accessToken;
+    if (!renewed.refreshToken.isEmpty()) result.refreshToken = renewed.refreshToken;
+    result.expiresAt = QDateTime::currentDateTimeUtc().addSecs(renewed.expiresIn);
+    return result;
 }
 
-bool ClaudeCredentials::requiresRefresh(const QString &path)
+SignInDocument ClaudeCredentials::exchangeCode(const QString &code, const QString &state,
+                                               const QString &codeVerifier, quint16 port)
 {
-    const ClaudeCredentialStorage storage(path);
-    const ClaudeCredentialResult result = readCredentials(storage);
-    return !result.ok && result.expiresAt.isValid()
-        && result.expiresAt <= QDateTime::currentDateTimeUtc();
+    const OauthRefreshResult tokens = exchangeClaudeCode(code, state, codeVerifier, port, tokenTimeoutMs);
+    if (!tokens.ok) {
+        return {.failure = ProviderFailure{tokens.kind, QStringLiteral("Claude sign-in failed: %1").arg(tokens.error),
+                                           tokens.httpStatus}};
+    }
+    const QJsonObject root{{oauthKey, withTokens({}, tokens, claudeScopes)}};
+    return {.bytes = QJsonDocument(root).toJson(QJsonDocument::Compact)};
+}
+
+std::optional<ProviderFailure> ClaudeCredentials::save(const QByteArray &login)
+{
+    QString error;
+    if (!ClaudeCredentialStorage(ownPath()).write(login, &error)) {
+        return ProviderFailure{ProviderFailureKind::Unavailable, error};
+    }
+    return std::nullopt;
+}
+
+bool ClaudeCredentials::signOut()
+{
+    return !QFile::exists(ownPath()) || QFile::remove(ownPath());
 }
 
 } // namespace speecher

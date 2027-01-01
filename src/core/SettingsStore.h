@@ -31,7 +31,7 @@ public:
     using LaunchAtLoginReconciler = std::function<bool(bool, QString *)>;
 
     explicit SettingsStore(QObject *parent = nullptr);
-    // Carries the saved endpoint, CLI Proxy API and cloud speech keys,
+    // Carries the saved endpoint and cloud speech keys,
     // reading each one the store hasn't as SecretStore::secret does: off the
     // main thread the read waits for the keyring (1.5 s at most), so the
     // snapshot has them all; on it, the read only starts, and the key stays
@@ -43,16 +43,16 @@ public:
     // Whether this provider, in this role, needs a key the snapshot has not
     // read from the keyring yet.
     static bool hasUnreadProviderSecrets(const AppSettings &settings, ProviderRole role, const QString &providerId);
-    // Reads those keys into settings, and no others, so one provider's
+    // Reads that key into settings, and no other, so one provider's
     // unreadable key never stops another. Run on the startup worker. Returns
-    // an error if one is unreadable.
+    // an error if it is unreadable.
     static QString resolveProviderSecrets(AppSettings &settings, ProviderRole role, const QString &providerId);
     // Saves the draft's stored fields, unless deleteAll ran. The rest are
     // ignored; edit refuses a change to one. The keys the draft changed go
     // through SecretStore::saveSecrets: one the keyring refuses is only
     // logged, and one asked for while a write of it waits on the keyring is
-    // saved after it. Moving the speech endpoint or the CLI Proxy API server
-    // to another server clears its key, unless the draft entered a new one.
+    // saved after it. Moving the speech endpoint to another server clears its
+    // key, unless the draft entered a new one.
     void applySnapshot(const AppSettings &draft);
     // Saves what change makes of a dictation snapshot, unless it returns
     // false; returns whether it saved. The snapshot leaves unread keyring

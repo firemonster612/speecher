@@ -1,7 +1,7 @@
 #pragma once
 
+#include "core/ProviderRatings.h"
 #include "core/SecretStore.h"
-#include "providers/CliProxyCredentials.h"
 #include "providers/SignInCheck.h"
 
 #include <QList>
@@ -28,13 +28,6 @@ class Accounts final : public QObject {
     Q_OBJECT
 
 public:
-    // One of CLI Proxy API's account files and the login it holds, codex or
-    // claude.
-    struct CliProxyAccountFile {
-        QString type;
-        CliProxyAccount account;
-        bool operator==(const CliProxyAccountFile &) const = default;
-    };
     // Why a save or clear of a secret did not go through.
     struct WriteFailure {
         bool clearing = false;
@@ -49,8 +42,8 @@ public:
              QObject *parent = nullptr);
 
     // Checks every sign-in, reads which secrets are saved, and from then on
-    // checks the sign-ins again whenever a setting they read is saved or a
-    // secret is written. Later calls do nothing.
+    // checks the sign-ins again whenever a setting they read is saved. Later
+    // calls do nothing.
     void start();
 
     // The service's latest answered check, or nothing before one answers.
@@ -58,8 +51,13 @@ public:
     // Whether a check of the service is on its way; its answer replaces
     // signIn's.
     bool checking(SignInService service) const { return m_pending.contains(service); }
-    // As CLI Proxy API's latest check read them.
-    const QList<CliProxyAccountFile> &cliproxyAccounts() const { return m_cliproxyAccounts; }
+    // The models the Gemini account can clean up with, or none before Google
+    // or the Antigravity CLI has listed them.
+    const QList<RefinementModel> &geminiModels() const { return m_geminiModels; }
+    // Whether those are all Gemini runs, as the Antigravity CLI offers them
+    // without a Google login: its own default first, and what stands in for a
+    // choice it doesn't offer.
+    bool geminiRunsOnlyListed() const { return m_geminiRunsOnlyListed; }
     // By secret: whether a value is saved. A secret the keyring has not
     // answered for is absent.
     const QMap<SecretStore::Secret, bool> &savedSecrets() const { return m_savedSecrets; }
@@ -80,8 +78,7 @@ public:
     // and the speech providers' sign-ins.
     void renew(SignInService service);
     // Saves a secret (trimmed; an empty value changes nothing) to the
-    // keychain, or for all but the OpenAI key to the settings file when no
-    // keychain works, then checks the sign-ins again.
+    // keychain, or to the settings file when no keychain works.
     void saveSecret(SecretStore::Secret secret, const QString &value);
     void clearSecret(SecretStore::Secret secret);
     // Saves or clears one cloud speech service's key in the secret that holds
@@ -105,6 +102,7 @@ signals:
     // A service's check started or answered.
     void signInsChanged();
     void cliproxyAccountsChanged();
+    void geminiModelsChanged();
     void secretsChanged();
     // The field is done with the value it submitted for the secret, which it
     // drops, though not what was typed since: the save went through with no
@@ -113,10 +111,12 @@ signals:
     void draftSettled(SecretStore::Secret secret);
 
 private:
-    using SignInRun = SignInCheck (*)(SignInService, AppSettings, SecretStore *);
+    using SignInRun = SignInCheck (*)(SignInService, const AccountSettings &);
 
     void run(SignInService service, SignInRun signIn);
     void recheckAll();
+    void readGeminiModels();
+    void setGeminiModels(const QList<RefinementModel> &models, bool onlyThese = false);
     void readSavedSecrets();
     // Saves value, or clears the secret when it is empty. The answer comes
     // with SecretStore::saveFinished.
@@ -138,7 +138,8 @@ private:
     // The check each service waits for, by its number.
     QMap<SignInService, quint64> m_pending;
     quint64 m_lastCheck = 0;
-    QList<CliProxyAccountFile> m_cliproxyAccounts;
+    QList<RefinementModel> m_geminiModels;
+    bool m_geminiRunsOnlyListed = false;
     QMap<SecretStore::Secret, bool> m_savedSecrets;
     QMap<SecretStore::Secret, bool> m_pendingClears;
     QMap<SecretStore::Secret, WriteFailure> m_writeFailures;
@@ -152,8 +153,6 @@ private:
     // number of the request each asked for last (SecretStore::saveSecret).
     QMap<SecretStore::Secret, quint64> m_saving;
     QStringList m_cloudKeyServices;
-    // The settings the sign-ins depend on, as last checked.
-    QStringList m_signInSettings;
 };
 
 } // namespace speecher

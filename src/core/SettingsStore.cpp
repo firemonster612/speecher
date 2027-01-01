@@ -2,7 +2,6 @@
 
 #include "core/ChatGptProfile.h"
 #include "core/CloudSpeechServices.h"
-#include "core/EndpointSettings.h"
 #include "core/EndpointUrl.h"
 #include "core/DeliverySteps.h"
 #include "core/ProviderTable.h"
@@ -89,55 +88,114 @@ bool hasCodexLoginFile()
     return QFileInfo(codexHome.filePath(QStringLiteral("auth.json"))).isFile();
 }
 
-bool couldHaveUsedCodexPlan()
+// The sign-in every ChatGPT feature uses. Settings from before there was one
+// get Speecher's own where it was ever used, else the sign-in Codex dictation
+// had.
+SignInMethod migratedChatGptSignIn(const QSettings &settings)
 {
-#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
-    // Native sign-ins can outlive both the CLI and its files. Automatic never
-    // saved the resolved source. Don't read another app's secrets to decide.
-    return true;
-#else
-    return hasCodexLoginFile();
-#endif
-}
-
-void migrateOpenAiAuth(QSettings &settings, bool existingInstall)
-{
-    if (settings.contains(SettingsKeys::CodexSpeechAuthMode) || settings.contains(SettingsKeys::ChatGptSignIn)) {
-        return;
+    if (settings.contains(SettingsKeys::ChatGptSignIn)) {
+        const QString name = settings.value(SettingsKeys::ChatGptSignIn).toString();
+        return name == QStringLiteral("codex") ? SignInMethod::Cli
+                                               : signInMethodFromName(name, SignInMethod::Speecher);
     }
-    const auto previous = openAiAuthModeFromName(settings.value(SettingsKeys::OpenAiAuthMode).toString());
-    if (existingInstall && previous == OpenAiAuthMode::Auto && couldHaveUsedCodexPlan()) {
-        settings.setValue(SettingsKeys::OpenAiAuthMode, openAiAuthModeName(OpenAiAuthMode::ChatGpt));
-    }
-}
-
-// The one ChatGPT sign-in replaces the Codex dictation one: Speecher's own
-// where it was ever used, else the sign-in Codex dictation had.
-ChatGptSignIn migratedChatGptSignIn(const QSettings &settings)
-{
-    if (ChatGptProfile::hasUsedPlan()) {
-        return ChatGptSignIn::Speecher;
+    // Older releases left this file once ChatGPT confirmed a sign-in.
+    if (QFileInfo(ChatGptProfile::path() + QStringLiteral("/speecher-plan")).isFile()) {
+        return SignInMethod::Speecher;
     }
     // Before Codex dictation had a sign-in of its own, it used OpenAI's.
     const QVariant codexDictation = settings.value(SettingsKeys::CodexSpeechAuthMode,
                                                    settings.value(SettingsKeys::OpenAiAuthMode));
-    if (codexDictation.toString() == openAiAuthModeName(OpenAiAuthMode::Cliproxy)) {
-        return ChatGptSignIn::Cliproxy;
+    if (codexDictation.toString() == QStringLiteral("cliproxy")) {
+        return SignInMethod::Cliproxy;
     }
     if (ServiceOrderSettingsCodec::speech(settings).order.contains(providerKey(ProviderId::Codex))
         || hasCodexLoginFile()) {
-        return ChatGptSignIn::CodexCli;
+        return SignInMethod::Cli;
     }
-    return ChatGptSignIn::Speecher;
+    return SignInMethod::Speecher;
 }
 
-void migrateChatGptSignIn(QSettings &settings)
+// A refinement server at the CLI Proxy API server's address with no key of its
+// own sent the proxy's, which becomes its own. One in the keyring moves at
+// startup (SecretStore::moveProxyKey), and the proxy's address stays until then
+// to say so.
+void keepProxyKey(QSettings &settings)
 {
-    if (settings.contains(SettingsKeys::ChatGptSignIn)) {
+    const auto hidden = [&settings](const QString &key) {
+        return settings.value(key + QStringLiteral("PendingDeletion")).toBool();
+    };
+    const QStringList inKeyring = settings.value(SettingsKeys::SecretsInKeyring).toStringList();
+    const QString own = SettingsKeys::RefinementEndpointApiKey;
+    const bool hasOwn = !hidden(own)
+        && (!settings.value(own).toString().trimmed().isEmpty()
+            || inKeyring.contains(QStringLiteral("refinement-endpoint-key")));
+    const bool sentProxyKey = !hasOwn && !hidden(SettingsKeys::CliproxyApiKey)
+        && sameOrigin(settings.value(SettingsKeys::RefinementEndpointBaseUrl).toString(),
+                      settings.value(SettingsKeys::CliproxyBaseUrl).toString());
+    const QString proxyKey = settings.value(SettingsKeys::CliproxyApiKey).toString().trimmed();
+    if (sentProxyKey && !proxyKey.isEmpty()) {
+        settings.setValue(own, proxyKey);
+        settings.remove(own + QStringLiteral("PendingDeletion"));
+    }
+    if (!sentProxyKey || !proxyKey.isEmpty() || !inKeyring.contains(QStringLiteral("cliproxy-api-key"))) {
+        settings.remove(SettingsKeys::CliproxyBaseUrl);
+    }
+}
+
+// Claude's Fast was the default, saved with every order, and did nothing
+// through Claude Code. Left on, it would spend usage credits nobody chose to
+// wherever the sign-in's token is used.
+void dropInheritedClaudeFast(QSettings &settings)
+{
+    if (!settings.contains(SettingsKeys::RefinementServices)
+        || settings.value(SettingsKeys::AnthropicAuthMode).toString() == QStringLiteral("cliproxy")) {
         return;
     }
-    settings.setValue(SettingsKeys::ChatGptSignIn, chatGptSignInName(migratedChatGptSignIn(settings)));
-    settings.remove(SettingsKeys::CodexSpeechAuthMode);
+    ServiceOrder refinement = ServiceOrderSettingsCodec::refinement(settings);
+    QString &speed = refinement.choice(providerKey(ProviderId::Anthropic)).speed;
+    if (speed == QStringLiteral("fast")) {
+        speed = QStringLiteral("standard");
+        ServiceOrderSettingsCodec::storeChosenRefinement(settings, refinement);
+    }
+}
+
+// Each provider's one sign-in method replaces its auth mode. The OpenAI API
+// key and the CLI Proxy API server, with its key, that a mode could name go.
+void migrateSignIns(QSettings &settings, bool existingInstall)
+{
+    constexpr int currentMigrationVersion = 1;
+    if (settings.value(SettingsKeys::SignInMigrationVersion).toInt() >= currentMigrationVersion) {
+        return;
+    }
+    settings.setValue(SettingsKeys::SignInMigrationVersion, currentMigrationVersion);
+    settings.setValue(SettingsKeys::ChatGptSignIn, signInMethodName(migratedChatGptSignIn(settings)));
+    const std::pair<QString, QString> modes[] = {{SettingsKeys::AnthropicAuthMode, SettingsKeys::ClaudeSignIn},
+                                                 {SettingsKeys::GeminiAuthMode, SettingsKeys::GeminiSignIn}};
+    for (const auto &[mode, signIn] : modes) {
+        if (settings.contains(mode)) {
+            const bool cliproxy = settings.value(mode).toString() == QStringLiteral("cliproxy");
+            settings.setValue(signIn, signInMethodName(cliproxy ? SignInMethod::Cliproxy : SignInMethod::Cli));
+        }
+    }
+    dropInheritedClaudeFast(settings);
+    keepProxyKey(settings);
+    for (const QString &key : {SettingsKeys::CodexSpeechAuthMode, SettingsKeys::OpenAiAuthMode,
+                               SettingsKeys::AnthropicAuthMode, SettingsKeys::GeminiAuthMode,
+                               SettingsKeys::RefinementEndpointUseCliproxyKey}) {
+        settings.remove(key);
+    }
+    for (const QString &key : {SettingsKeys::OpenAiApiKey, SettingsKeys::CliproxyApiKey}) {
+        settings.remove(key);
+        settings.remove(key + QStringLiteral("PendingDeletion"));
+    }
+    if (existingInstall) {
+        // Listed, they are deleted at startup (SecretStore::deleteRetiredEntries).
+        QStringList inKeyring = settings.value(SettingsKeys::SecretsInKeyring).toStringList();
+        for (const QString &entry : {QStringLiteral("openai-api-key"), QStringLiteral("cliproxy-api-key")}) {
+            if (!inKeyring.contains(entry)) inKeyring.append(entry);
+        }
+        settings.setValue(SettingsKeys::SecretsInKeyring, inKeyring);
+    }
 }
 
 // Keeps one-pass cleanup for installs that had Astra first in the speech Service Order.
@@ -284,7 +342,6 @@ void migrateSavedSettings()
     if (!migrateSettingsIdentity(newSettings, *older, &error)) {
         qWarning().noquote() << error;
     }
-    migrateOpenAiAuth(newSettings, existingInstall);
     migrateRefinementModels(newSettings);
     // Apps first: their paste rules deliver as they did under the output
     // settings migrateDeliverySteps removes.
@@ -297,8 +354,9 @@ void migrateSavedSettings()
     migrateRecording(newSettings);
     // After the model renames, which it carries into the orders.
     migrateServiceOrder(newSettings, existingInstall);
-    // After the order's, as it asks whether Codex dictation was in use.
-    migrateChatGptSignIn(newSettings);
+    // After the order's, which reads the CLI Proxy API server's address; this
+    // asks whether Codex dictation was in use.
+    migrateSignIns(newSettings, existingInstall);
     migrateAstraCleanup(newSettings);
 }
 
@@ -396,82 +454,51 @@ struct ProviderSecret {
     void (*fill)(AppSettings &, const QString &value);
 };
 
-void loadCloudKeys(AppSettings &settings, const QString &value)
-{
-    settings.speech.cloudKeys = parseCloudSpeechKeys(value);
-    const auto &gemini = *findCloudSpeechService(QStringLiteral("gemini"));
-    settings.accounts.geminiApiKey = cloudServiceKey(settings.speech, gemini.id);
-    settings.accounts.geminiBaseUrl = cloudServiceAddress(gemini, settings.speech);
-}
-
-// The keyring keys a provider reads in a role that the snapshot has not read.
-QList<ProviderSecret> unreadProviderSecrets(const AppSettings &settings, ProviderRole role,
-                                            const QString &providerId)
+// The keyring key a provider reads in a role, if it has one and the snapshot
+// has not read it.
+std::optional<ProviderSecret> unreadProviderSecret(const AppSettings &settings, ProviderRole role,
+                                                   const QString &providerId)
 {
     using Secret = SecretStore::Secret;
     const std::optional<ProviderId> provider = parseProviderId(providerId);
-    const bool endpoint = provider == ProviderId::Endpoint;
-    QList<ProviderSecret> secrets;
-    const bool gemini = provider == ProviderId::Gemini;
-    if (role == ProviderRole::Speech && endpoint) {
-        secrets.append({Secret::SpeechEndpointKey,
-                        [](AppSettings &s, const QString &value) { s.speech.server.apiKey = value; }});
+    std::optional<ProviderSecret> secret;
+    if (role == ProviderRole::Speech && provider == ProviderId::Endpoint) {
+        secret = {Secret::SpeechEndpointKey,
+                  [](AppSettings &s, const QString &value) { s.speech.server.apiKey = value; }};
+    } else if (role == ProviderRole::Speech && provider == ProviderId::Cloud) {
+        secret = {Secret::CloudSpeechKeys,
+                  [](AppSettings &s, const QString &value) { s.speech.cloudKeys = parseCloudSpeechKeys(value); }};
+    } else if (role == ProviderRole::Refinement && provider == ProviderId::Endpoint) {
+        secret = {Secret::RefinementEndpointKey,
+                  [](AppSettings &s, const QString &value) { s.refinement.server.apiKey = value; }};
     }
-    if ((role == ProviderRole::Speech && provider == ProviderId::Cloud)
-        || (gemini && settings.accounts.geminiAuthMode == GeminiAuthMode::ApiKey)) {
-        secrets.append({Secret::CloudSpeechKeys, &loadCloudKeys});
+    if (secret && !settings.unreadSecretKeys.contains(SecretStore::settingsKey(secret->secret))) {
+        return std::nullopt;
     }
-    const RefinementSettings &refinement = settings.refinement;
-    const bool refines = role == ProviderRole::Refinement;
-    const auto endpointKey = SecretStore::settingsKey(Secret::RefinementEndpointKey);
-    if (refines && endpoint) {
-        secrets.append({Secret::RefinementEndpointKey,
-                        [](AppSettings &s, const QString &value) { s.refinement.server.apiKey = value; }});
-    }
-    // The server needs the proxy's key only once its own is known to be
-    // empty, as refinementEndpointKey picks.
-    const bool endpointProxyKey =
-        endpoint && !settings.unreadSecretKeys.contains(endpointKey) && usesProxyKey(refinement, settings.accounts);
-    const bool remoteProxy = !settings.accounts.cliproxyBaseUrl.isEmpty()
-        && ((provider == ProviderId::OpenAi && settings.accounts.openAiAuthMode == OpenAiAuthMode::Cliproxy)
-            || (provider == ProviderId::Anthropic && settings.accounts.anthropicAuthMode == AnthropicAuthMode::Cliproxy));
-    if ((refines && (endpointProxyKey || remoteProxy))
-        || (gemini && settings.accounts.geminiAuthMode == GeminiAuthMode::Cliproxy)) {
-        secrets.append({Secret::CliproxyApiKey,
-                        [](AppSettings &s, const QString &value) { s.accounts.cliproxyApiKey = value; }});
-    }
-    secrets.removeIf([&settings](const ProviderSecret &secret) {
-        return !settings.unreadSecretKeys.contains(SecretStore::settingsKey(secret.secret));
-    });
-    return secrets;
+    return secret;
 }
 
 } // namespace
 
 bool SettingsStore::hasUnreadProviderSecrets(const AppSettings &settings, ProviderRole role, const QString &providerId)
 {
-    return !unreadProviderSecrets(settings, role, providerId).isEmpty();
+    return unreadProviderSecret(settings, role, providerId).has_value();
 }
 
 QString SettingsStore::resolveProviderSecrets(AppSettings &settings, ProviderRole role, const QString &providerId)
 {
-    if (!hasUnreadProviderSecrets(settings, role, providerId)) return {};
+    const std::optional<ProviderSecret> unread = unreadProviderSecret(settings, role, providerId);
+    if (!unread) return {};
 
     // Own QSettings and SecretStore in this worker; never access the GUI cache
     // or its in-flight prefetch jobs from another thread.
     SettingsStore source;
-    // One at a time: what one read finds decides the next, as the Custom
-    // endpoint's own key decides whether the proxy's is needed.
-    for (QList<ProviderSecret> unread = unreadProviderSecrets(settings, role, providerId); !unread.isEmpty();
-         unread = unreadProviderSecrets(settings, role, providerId)) {
-        const auto &[secret, fill] = unread.first();
-        const QString value = source.secrets()->secret(secret);
-        fill(settings, value);
-        if (const QString failure = source.secrets()->readFailure(secret); value.isEmpty() && !failure.isEmpty()) {
-            return failure;
-        }
-        settings.unreadSecretKeys.removeAll(SecretStore::settingsKey(secret));
+    const QString value = source.secrets()->secret(unread->secret);
+    unread->fill(settings, value);
+    if (const QString failure = source.secrets()->readFailure(unread->secret); value.isEmpty() && !failure.isEmpty()) {
+        return failure;
     }
+    settings.unreadSecretKeys.removeAll(SecretStore::settingsKey(unread->secret));
     return {};
 }
 
@@ -486,10 +513,9 @@ AppSettings SettingsStore::snapshotReading(bool waitForKeyring) const
         }
         return value;
     };
-    settings.accounts.cliproxyApiKey = read(SecretStore::Secret::CliproxyApiKey);
     settings.refinement.server.apiKey = read(SecretStore::Secret::RefinementEndpointKey);
     settings.speech.server.apiKey = read(SecretStore::Secret::SpeechEndpointKey);
-    loadCloudKeys(settings, read(SecretStore::Secret::CloudSpeechKeys));
+    settings.speech.cloudKeys = parseCloudSpeechKeys(read(SecretStore::Secret::CloudSpeechKeys));
     return settings;
 }
 
@@ -535,8 +561,6 @@ bool SettingsStore::applySnapshot(AppSettings draft, const AppSettings &previous
     const std::tuple<Secret, QString, QString, bool> keys[] = {
         {Secret::SpeechEndpointKey, draft.speech.server.apiKey, previous.speech.server.apiKey,
          moved(previous.speech.server.baseUrl, draft.speech.server.baseUrl)},
-        {Secret::CliproxyApiKey, draft.accounts.cliproxyApiKey, previous.accounts.cliproxyApiKey,
-         moved(previous.accounts.cliproxyBaseUrl, draft.accounts.cliproxyBaseUrl)},
         {Secret::RefinementEndpointKey, draft.refinement.server.apiKey, previous.refinement.server.apiKey, false},
     };
     QList<std::pair<Secret, QString>> secrets;

@@ -31,9 +31,9 @@ Preconditions: baseline (`up --daemon` is enough for headless). Needs the stub, 
 
 ### One-pass backup
 
-With an authorized Gemini connection, put a speech service missing its key first, Gemini Helium second and Helium first for cleanup. Transcribe a spoken WAV. The result should credit Gemini, show the cleaned text and omit **As spoken**. Select a different cleanup model for a separate pass and check that **As spoken** returns the original words.
+With a ChatGPT sign-in, put a speech service missing its key first, GPT-6.3 Astra second and Astra first for cleanup. Transcribe a spoken WAV. The result should credit ChatGPT, show the cleaned text and omit **As spoken**. Select a different cleanup model for a separate pass and check that **As spoken** returns the original words. Gemini does the same with one model for both jobs, and cleans up in a separate pass otherwise.
 
-Check a whole-phrase vocabulary replacement with separate cleanup. **As spoken** should still reveal the original phrase when the replacement skips cleanup. Then put Gemini first with a working backup and use a signed-out test CLI. Verify the backup receives the WAV once. A failure after the CLI receives the recording must not replay it to the backup.
+Check a whole-phrase vocabulary replacement with separate cleanup. **As spoken** should still reveal the original phrase when the replacement skips cleanup. Then put Gemini first, signed out, with a working backup. Verify the backup receives the WAV once.
 
 ## Gotchas
 

@@ -58,6 +58,7 @@ import app.speecher.android.history.HistorySettings
 import app.speecher.android.provider.Provider
 import app.speecher.android.provider.label
 import app.speecher.android.provider.providerOrder
+import app.speecher.protocol.GeminiModel
 
 /** The steps dictation needs, in the order setup lists them. */
 internal enum class SetupStep {
@@ -80,6 +81,8 @@ data class SetupStatus(
     val chipEnabled: Boolean,
     val sessionEnded: Set<Provider> = emptySet(),
     val ownServer: Boolean = false,
+    /** What the Gemini account can clean up with; empty until it has said. */
+    val geminiModels: List<GeminiModel> = emptyList(),
 ) {
     internal val finished: List<SetupStep>
         get() =
@@ -120,6 +123,7 @@ fun Onboarding(
     signingIn: Provider? = null,
     signInError: String? = null,
     onPasteCode: (String) -> Unit = {},
+    onImport: () -> Unit = {},
 ) {
     val finished = status.finished
     // Forgotten when a step finishes or an account joins, so the page moves on to the next one.
@@ -148,6 +152,7 @@ fun Onboarding(
                 onSignIn,
                 onUseServer,
                 onPasteCode,
+                onImport,
             )
             // Outside the step, so it shows whichever one is open.
             signInError?.let {
@@ -232,8 +237,8 @@ private fun DoneBar(complete: Boolean, onFinish: () -> Unit) {
 }
 
 /**
- * Sign-in is one step, not one per provider: either account is enough to finish setup, so the step
- * is done the moment one connects and the other is offered as an optional extra. A speech server of
+ * Sign-in is one step, not one per provider: any account is enough to finish setup, so the step is
+ * done the moment one connects and the other is offered as an optional extra. A speech server of
  * the person's own does without an account, so it is done by that too.
  */
 @Composable
@@ -245,9 +250,13 @@ private fun AccountStep(
     onSignIn: (Provider) -> Unit,
     onUseServer: () -> Unit,
     onPasteCode: (String) -> Unit,
+    onImport: () -> Unit,
 ) {
     val serverOnly = status.ownServer && status.signedIn.isEmpty()
     val remaining = providerOrder.filter { it !in status.signedIn }
+    val importAccount: @Composable () -> Unit = {
+        TextButton(onImport, Modifier.fillMaxWidth()) { Text("Import CLI Proxy API account") }
+    }
     val waiting: @Composable ColumnScope.() -> Unit = {
         Reveal(signingIn) {
             Text(
@@ -262,7 +271,7 @@ private fun AccountStep(
         SetupStep.Account,
         if (serverOnly) "Transcribe without an account" else "Sign in to one account",
         if (serverOnly) "Speecher transcribes with the speech service you set up."
-        else "Speecher transcribes with your own ChatGPT or Claude account. One is enough.",
+        else "Speecher transcribes with your own ChatGPT, Claude or Gemini account. One is enough.",
         status.finished,
         open,
         onOpen,
@@ -273,12 +282,14 @@ private fun AccountStep(
                     Text("Add ${provider.label} for a choice of provider")
                 }
             }
+            importAccount()
             waiting()
         },
     ) {
         remaining.forEach { provider ->
             StepButton("Sign in to ${provider.label}") { onSignIn(provider) }
         }
+        importAccount()
         TextButton(onUseServer, Modifier.fillMaxWidth()) { Text("Or use your own speech server") }
         waiting()
     }

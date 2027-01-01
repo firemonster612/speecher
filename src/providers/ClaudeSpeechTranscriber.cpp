@@ -12,12 +12,9 @@ namespace {
 
 std::optional<ProviderFailure> loadClaudeAccessToken(const AccountSettings &accounts, QString *accessToken)
 {
-    const AnthropicAuth auth = AnthropicAuthProvider::forSpeech(accounts).resolve(true);
-    // Warms the version cache the voice client reads as it connects, for
-    // Claude Code's own sign-in only.
-    if (accounts.anthropicAuthMode != AnthropicAuthMode::Cliproxy) {
-        ClaudeCredentials::installedVersion();
-    }
+    const AnthropicAuth auth = AnthropicAuthProvider(accounts).resolve(true);
+    // Read here once for the voice client's user agent, as it may run claude.
+    ClaudeCredentials::installedVersion();
     *accessToken = auth.accessToken;
     return auth.failure();
 }
@@ -31,7 +28,7 @@ ClaudeSpeechTranscriber::ClaudeSpeechTranscriber(QObject *parent)
 
 bool ClaudeSpeechTranscriber::requiresRefresh(const SpeechSettings &, const AccountSettings &accounts) const
 {
-    return AnthropicAuthProvider::forSpeech(accounts).expiredAsLastRead();
+    return AnthropicAuthProvider(accounts).expiredAsLastRead();
 }
 
 std::optional<PreparationJob> ClaudeSpeechTranscriber::createPrepareJob(const SpeechSettings &settings,

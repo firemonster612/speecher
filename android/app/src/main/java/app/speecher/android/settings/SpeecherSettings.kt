@@ -82,11 +82,13 @@ data class SpeecherSettings(
     val spokenLanguage: String = ENGLISH_LANGUAGE,
     val chatGptRefinement: RefinementChoice = Provider.ChatGpt.defaultRefinement,
     val claudeRefinement: RefinementChoice = Provider.Claude.defaultRefinement,
+    val geminiRefinement: RefinementChoice = Provider.Gemini.defaultRefinement,
     /**
-     * Ask each provider for its faster, slightly costlier tier; Fast by default, as on the desktop.
+     * Ask each provider for its faster, slightly costlier tier: ChatGPT by default, Claude only
+     * when chosen, as on the desktop.
      */
     val chatGptSpeed: OpenAiSpeed = OpenAiSpeed.Fast,
-    val claudeFastMode: Boolean = true,
+    val claudeFastMode: Boolean = false,
     val vocabulary: List<VocabularyWord> = emptyList(),
     /** Spoken phrases and the exact text, or Snippet, each inserts; only rules that can apply. */
     val replacements: List<Replacement> = emptyList(),
@@ -167,7 +169,8 @@ data class SpeecherSettings(
         when (val provider = transcriptionProvider) {
             SpeechProvider.ChatGpt,
             SpeechProvider.ChatGptAstra,
-            SpeechProvider.Claude -> false
+            SpeechProvider.Claude,
+            SpeechProvider.Gemini -> false
             SpeechProvider.Endpoint -> speechEndpoint.server.isNotEmpty()
             is SpeechProvider.Cloud -> cloudSpeechReady(provider.service, keyed)
         }
@@ -213,14 +216,25 @@ data class SpeecherSettings(
         get() = if (refinementEnabled) buttonLayout else ButtonLayout.InsertOnly
 
     fun refinement(provider: Provider): RefinementChoice =
-        if (provider == Provider.Claude) claudeRefinement else chatGptRefinement
+        when (provider) {
+            Provider.ChatGpt -> chatGptRefinement
+            Provider.Claude -> claudeRefinement
+            Provider.Gemini -> geminiRefinement
+        }
 
     fun withRefinement(provider: Provider, choice: RefinementChoice): SpeecherSettings =
-        if (provider == Provider.Claude) copy(claudeRefinement = choice)
-        else copy(chatGptRefinement = choice)
+        when (provider) {
+            Provider.ChatGpt -> copy(chatGptRefinement = choice)
+            Provider.Claude -> copy(claudeRefinement = choice)
+            Provider.Gemini -> copy(geminiRefinement = choice)
+        }
 
     fun fastMode(provider: Provider): Boolean =
-        if (provider == Provider.Claude) claudeFastMode else chatGptSpeed != OpenAiSpeed.Standard
+        when (provider) {
+            Provider.ChatGpt -> chatGptSpeed != OpenAiSpeed.Standard
+            Provider.Claude -> claudeFastMode
+            Provider.Gemini -> false
+        }
 
     /** Whether [SettingsStore.undoLastCorrection] has anything to remove. */
     val canUndoCorrection: Boolean

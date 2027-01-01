@@ -1,6 +1,7 @@
 #include "core/SecretStore.h"
 
 #include "core/CloudSpeechServices.h"
+#include "core/EndpointUrl.h"
 #include "core/SettingsStore.h"
 #include "core/settings/SettingsKeys.h"
 
@@ -31,6 +32,8 @@ namespace {
 
 constexpr int keyringTimeoutMs = 1500;
 constexpr int keyringRetryDelayMs = 5000;
+// Retired: the CLI Proxy API server's key (moveProxyKey).
+const QString proxyKeyEntry = QStringLiteral("cliproxy-api-key");
 
 struct SecretEntry {
     SecretStore::Secret secret;
@@ -40,8 +43,6 @@ struct SecretEntry {
 
 // In enum order, one row per Secret.
 const SecretEntry secretEntries[] = {
-    {SecretStore::Secret::OpenAiApiKey, "openai-api-key", SettingsKeys::OpenAiApiKey},
-    {SecretStore::Secret::CliproxyApiKey, "cliproxy-api-key", SettingsKeys::CliproxyApiKey},
     {SecretStore::Secret::SpeechEndpointKey, "speech-endpoint-key", SettingsKeys::SpeechEndpointApiKey},
     {SecretStore::Secret::RefinementEndpointKey, "refinement-endpoint-key", SettingsKeys::RefinementEndpointApiKey},
     {SecretStore::Secret::VoicesKey, "voices-key", SettingsKeys::VoicesKey},
@@ -189,7 +190,7 @@ void SecretStore::cacheValue(Secret secret, const QString &value) const
 void SecretStore::prefetch()
 {
     for (const SecretEntry &row : secretEntries) {
-        if (row.secret == Secret::OpenAiApiKey || isSecretKnown(row.secret) || !mayBeInKeyring(row.secret)
+        if (isSecretKnown(row.secret) || !mayBeInKeyring(row.secret)
             || !settingsFallback(row.secret).isEmpty() || keyringInUse() == Keyring::None) {
             continue;
         }
@@ -206,7 +207,7 @@ void SecretStore::startRead(Secret secret)
         return;
     }
     entry.reading = true;
-    askKeyring(this, KeyringRequest::Read, secret, {},
+    askKeyring(this, KeyringRequest::Read, keyringEntry(secret), {},
                [this, secret](const KeyringAnswer &answer) { finishRead(secret, answer); });
 }
 
@@ -234,24 +235,19 @@ QString SecretStore::settingsFallback(Secret secret) const
     return m_settings->raw().value(settingsKey(secret)).toString().trimmed();
 }
 
-// Every install has read the OpenAI key from the keyring, so that entry is
-// always looked up. The newer entries are read only once Speecher has written
-// them, so a locked keyring is not woken for a key nobody saved.
+// An entry is read only once Speecher has written it, so a locked keyring is
+// not woken for a key nobody saved.
 bool SecretStore::mayBeInKeyring(Secret secret) const
 {
-    return secret == Secret::OpenAiApiKey
-        || m_settings->raw().value(SettingsKeys::SecretsInKeyring).toStringList().contains(keyringEntry(secret));
+    return m_settings->raw().value(SettingsKeys::SecretsInKeyring).toStringList().contains(keyringEntry(secret));
 }
 
-void SecretStore::recordKeyringEntry(Secret secret, bool present) const
+void SecretStore::recordKeyringEntry(const QString &entry, bool present) const
 {
-    if (secret == Secret::OpenAiApiKey) {
-        return;
-    }
     QStringList entries = m_settings->raw().value(SettingsKeys::SecretsInKeyring).toStringList();
-    entries.removeAll(keyringEntry(secret));
+    entries.removeAll(entry);
     if (present) {
-        entries.append(keyringEntry(secret));
+        entries.append(entry);
     }
     if (entries.isEmpty()) {
         m_settings->raw().remove(SettingsKeys::SecretsInKeyring);
@@ -416,7 +412,7 @@ bool SecretStore::say(Secret secret, const FileSays &says)
         }
     }
     if (says.inKeyring != before.inKeyring) {
-        recordKeyringEntry(secret, says.inKeyring);
+        recordKeyringEntry(keyringEntry(secret), says.inKeyring);
     }
     changedInFile(secret);
     return true;
@@ -449,9 +445,9 @@ void SecretStore::writeNext(Secret secret)
         return;
     }
     if (request.value.isEmpty()) {
-        deleteKeyringEntry(secret, finish);
+        deleteKeyringEntry(keyringEntry(secret), deletionPending(secret), finish);
     } else {
-        askKeyring(this, KeyringRequest::Write, secret, request.value, finish,
+        askKeyring(this, KeyringRequest::Write, keyringEntry(secret), request.value, finish,
                    [this, secret, write = ++entry.keyringWrites, value = request.value](const KeyringAnswer &answer) {
                        if (answer.ok) keyringTookLate(secret, write, value);
                    });
@@ -473,7 +469,7 @@ void SecretStore::keyringTookLate(Secret secret, quint64 write, const QString &v
     if (settingsFallback(secret) == value) {
         store(secret, {value}, KeyringAnswer{true, {}, {}});
     } else if (!mayBeInKeyring(secret)) {
-        deleteKeyringEntry(secret, [](const KeyringAnswer &) {});
+        deleteKeyringEntry(keyringEntry(secret), deletionPending(secret), [](const KeyringAnswer &) {});
     }
 }
 
@@ -567,36 +563,33 @@ void SecretStore::settle(Secret secret, const Request &request, bool stored, con
     emit saveFinished(secret, request.number, cleared, stored, m_lastError);
 }
 
-// Whether storage holds the request where it allows, as this store and a new
-// process read it once the settings file saved it (commit), so it needs no
-// write: the keyring holds the value (as this store last wrote or read it)
-// and the settings file sends readers there, or the file keeps it where the
-// request allows. A refused deletion's marker always asks for another try.
+// Whether storage holds the request, as this store and a new process read it
+// once the settings file saved it (commit), so it needs no write: the keyring
+// holds the value (as this store last wrote or read it) and the settings file
+// sends readers there, or the file keeps it. A refused deletion's marker
+// always asks for another try.
 bool SecretStore::holds(Secret secret, const Request &request) const
 {
     if (state(secret).stored != request.value || deletionPending(secret)) {
         return false;
     }
-    // A copy in the settings file outranks the keyring, and won't do for a
-    // key only the keyring may keep.
+    // A copy in the settings file outranks the keyring.
     const QString copy = settingsFallback(secret);
-    return copy.isEmpty() ? request.value.isEmpty() || mayBeInKeyring(secret)
-                          : request.fallBack && copy == request.value;
+    return copy.isEmpty() ? request.value.isEmpty() || mayBeInKeyring(secret) : copy == request.value;
 }
 
 // Puts what the keyring did with the request in what the settings file is to
 // say (file) and in this store's memory: when it refused, the settings file
-// keeps the key if the request allows it, and a refused deletion hides the
-// key. Returns whether storage then holds the request (holds), else puts why
-// in lastError(). A migration's refused request changes neither.
+// keeps the key, and a refused deletion hides the key. Returns whether
+// storage then holds the request (holds), else puts why in lastError(). A
+// migration's refused request changes neither.
 bool SecretStore::keep(Secret secret, const Request &request, const KeyringAnswer &answer, FileSays &file)
 {
     m_lastError = answer.error;
     const QString &value = request.value;
     if (answer.ok) {
-        // A deleted entry is looked up no more, but for the OpenAI one,
-        // which always is (mayBeInKeyring).
-        file = {{}, false, !value.isEmpty() || secret == Secret::OpenAiApiKey};
+        // A deleted entry is looked up no more.
+        file = {{}, false, !value.isEmpty()};
         cacheValue(secret, value);
         return true;
     }
@@ -604,14 +597,9 @@ bool SecretStore::keep(Secret secret, const Request &request, const KeyringAnswe
         return false;
     }
     if (value.isEmpty()) {
-        // Hides the old key across restarts until a deletion goes through,
-        // even a key the request keeps out of the settings file: an older
-        // copy may be there.
+        // Hides the old key across restarts until a deletion goes through.
         file = file.withKeyHidden();
         cacheValue(secret, {});
-        return false;
-    }
-    if (!request.fallBack) {
         return false;
     }
     if (QString unsafe; !makeSettingsPrivate(m_settings->raw(), &unsafe)) {
@@ -693,33 +681,6 @@ void SecretStore::saveUnreadCloudKeys()
     queue(keysSecret, request);
 }
 
-QString SecretStore::apiKey()
-{
-    return secret(Secret::OpenAiApiKey);
-}
-
-quint64 SecretStore::saveApiKey(const QString &apiKey)
-{
-    return save(Secret::OpenAiApiKey, {apiKey.trimmed(), false});
-}
-
-QString SecretStore::status()
-{
-#ifdef SPEECHER_WITH_QKEYCHAIN
-    if (!apiKey().isEmpty()) {
-        return !settingsFallback(Secret::OpenAiApiKey).isEmpty()
-            ? QStringLiteral("API key saved in Speecher's settings file, not in the keyring")
-            : QStringLiteral("API key saved in the desktop keyring");
-    }
-    if (!m_lastError.isEmpty()) {
-        return QStringLiteral("The desktop keyring is not available: %1").arg(m_lastError);
-    }
-    return QStringLiteral("No API key saved");
-#else
-    return QStringLiteral("This build cannot save an API key in the desktop keyring");
-#endif
-}
-
 QString SecretStore::lastError() const
 {
     return m_lastError;
@@ -733,8 +694,8 @@ QString SecretStore::readFailure(Secret secret) const
     return QStringLiteral("Desktop keyring unavailable for %1: %2").arg(settingsKey(secret), m_lastError);
 }
 
-void SecretStore::askKeyring(const QObject *context, KeyringRequest request, Secret secret, const QString &value,
-                             KeyringDone done, KeyringDone late)
+void SecretStore::askKeyring(const QObject *context, KeyringRequest request, const QString &entry,
+                             const QString &value, KeyringDone done, KeyringDone late)
 {
     const Keyring keyring = keyringInUse();
     if (keyring == Keyring::None) {
@@ -748,7 +709,7 @@ void SecretStore::askKeyring(const QObject *context, KeyringRequest request, Sec
     // gets; an answer that comes after the timeout goes to late.
     const auto answered = std::make_shared<bool>(false);
     const KeyringBackend ask = keyring == Keyring::Test ? testKeyring() : KeyringBackend(askDesktopKeyring);
-    ask(context, request, keyringEntry(secret), value, [answered, done, late](const KeyringAnswer &answer) {
+    ask(context, request, entry, value, [answered, done, late](const KeyringAnswer &answer) {
         const KeyringDone &tell = std::exchange(*answered, true) ? late : done;
         if (tell) tell(answer);
     });
@@ -761,18 +722,41 @@ void SecretStore::askKeyring(const QObject *context, KeyringRequest request, Sec
 // deletion marker hides is gone, so that deletion stays to be retried by a
 // build that can. Where no marker says a key may be there, it has nothing to
 // delete.
-void SecretStore::deleteKeyringEntry(Secret secret, KeyringDone done)
+void SecretStore::deleteKeyringEntry(const QString &entry, [[maybe_unused]] bool hidden, KeyringDone done)
 {
 #ifndef SPEECHER_WITH_QKEYCHAIN
     // A test's keyring answers instead, as it does in a build with QtKeychain.
-    if (deletionPending(secret) && keyringInUse() == Keyring::Desktop) {
+    if (hidden && keyringInUse() == Keyring::Desktop) {
         QTimer::singleShot(0, this, [done] {
             done({false, {}, QStringLiteral("QtKeychain support was not compiled in")});
         });
         return;
     }
 #endif
-    askKeyring(this, KeyringRequest::Delete, secret, {}, std::move(done));
+    askKeyring(this, KeyringRequest::Delete, entry, {}, std::move(done));
+}
+
+// A secret Speecher no longer keeps is an entry still listed that no Secret
+// names (migrateSignIns). One the keyring won't delete stays listed for the
+// next start, and fails a removal under way.
+void SecretStore::deleteRetiredEntries()
+{
+    for (const QString &entry : m_settings->raw().value(SettingsKeys::SecretsInKeyring).toStringList()) {
+        const bool kept = std::ranges::any_of(
+            secretEntries, [&entry](const SecretEntry &row) { return entry == QLatin1String(row.keyringEntry); });
+        const bool moving = entry == proxyKeyEntry && m_removals.isEmpty()
+            && m_settings->raw().contains(SettingsKeys::CliproxyBaseUrl);
+        if (kept || moving) {
+            continue;
+        }
+        deleteKeyringEntry(entry, false, [this, entry](const KeyringAnswer &answer) {
+            if (answer.ok) {
+                recordKeyringEntry(entry, false);
+            } else if (!m_removals.isEmpty() && !m_removalError) {
+                m_removalError = answer.error;
+            }
+        });
+    }
 }
 
 // Off the main thread: QtKeychain's process-wide executor is not
@@ -790,7 +774,7 @@ SecretStore::KeyringAnswer SecretStore::waitForKeyring(Secret secret)
     const auto wait = std::make_shared<Wait>();
     QCoreApplication *app = QCoreApplication::instance();
     QMetaObject::invokeMethod(app, [app, wait, secret] {
-        askKeyring(app, KeyringRequest::Read, secret, {}, [wait](const KeyringAnswer &answer) {
+        askKeyring(app, KeyringRequest::Read, keyringEntry(secret), {}, [wait](const KeyringAnswer &answer) {
             wait->answer = answer;
             wait->answered.release();
         });
@@ -819,9 +803,10 @@ void SecretStore::deleteKeyringSecrets(std::function<void(bool deleted, const QS
         }
     }
     if (const std::optional<UnreadCloudKeys> unread = std::exchange(m_unreadCloudKeys, std::nullopt)) {
-        settle(Secret::CloudSpeechKeys, {storedCloudSpeechKeys(unread->keys), true, false, false, unread->number}, false,
+        settle(Secret::CloudSpeechKeys, {storedCloudSpeechKeys(unread->keys), false, false, unread->number}, false,
                writeRefusal());
     }
+    deleteRetiredEntries();
     removeNext(0);
 }
 
@@ -833,34 +818,17 @@ void SecretStore::removeNext(size_t index)
         return;
     }
     const Secret secret = secretEntries[index].secret;
-    deleteKeyringEntry(secret, [this, index, secret](const KeyringAnswer &answer) {
+    deleteKeyringEntry(keyringEntry(secret), deletionPending(secret), [this, index, secret](const KeyringAnswer &answer) {
         if (answer.ok) {
-            recordKeyringEntry(secret, false);
+            recordKeyringEntry(keyringEntry(secret), false);
             if (deletionPending(secret)) {
                 m_settings->raw().remove(pendingDeletionKey(secret));
                 changedInFile(secret);
             }
-            removeNext(index + 1);
-            return;
-        }
-        if (!m_removalError) {
+        } else if (!m_removalError) {
             m_removalError = answer.error;
         }
-        // Every start reads the OpenAI entry (mayBeInKeyring), so a key the
-        // keyring kept would come back after a reinstall; a marker hides it
-        // unless a read finds the entry gone. A keyring that can't be read
-        // may hold the key still, once it answers again.
-        if (secret != Secret::OpenAiApiKey) {
-            removeNext(index + 1);
-            return;
-        }
-        askKeyring(this, KeyringRequest::Read, secret, {}, [this, index, secret](const KeyringAnswer &read) {
-            if (!read.ok || !read.value.isEmpty()) {
-                m_settings->raw().setValue(pendingDeletionKey(secret), true);
-                changedInFile(secret);
-            }
-            removeNext(index + 1);
-        });
+        removeNext(index + 1);
     });
 }
 
@@ -893,19 +861,56 @@ QStringList SecretStore::deletionMarkers() const
 }
 
 // Keys an older Speecher (or a machine without a keyring) left in the
-// settings file move into the keyring once one accepts them, and a deletion
-// the keyring refused is tried again. CLI Proxy API keys were only ever
-// stored in the settings file. Neither reports a refusal: the settings file
-// keeps the key, or its deletion marker, as before.
+// settings file move into the keyring once one accepts them, a deletion the
+// keyring refused is tried again, and retired entries go. None reports a
+// refusal: the settings file keeps the key, or its deletion marker, as before.
 void SecretStore::migrateSettingsFallbacks()
 {
     for (const SecretEntry &row : secretEntries) {
         if (deletionPending(row.secret)) {
-            save(row.secret, {QString(), true, true});
+            save(row.secret, {QString(), true});
         } else if (const QString legacy = settingsFallback(row.secret); !legacy.isEmpty()) {
-            save(row.secret, {legacy, true, true});
+            save(row.secret, {legacy, true});
         }
     }
+    deleteRetiredEntries();
+    moveProxyKey();
+}
+
+// Gives the refinement server the CLI Proxy API server's key, which it sent
+// while it had none of its own, if it is still at the address migrateSignIns
+// left for this. The proxy's entry goes once the server's key is stored; a
+// start at which the keyring refuses leaves both to the next.
+void SecretStore::moveProxyKey()
+{
+    const QString address = m_settings->raw().value(SettingsKeys::CliproxyBaseUrl).toString();
+    if (address.isEmpty()) {
+        return;
+    }
+    askKeyring(this, KeyringRequest::Read, proxyKeyEntry, {}, [this, address](const KeyringAnswer &answer) {
+        if (!answer.ok || !writeRefusal().isEmpty()) {
+            return;
+        }
+        const auto finish = [this] {
+            m_settings->raw().remove(SettingsKeys::CliproxyBaseUrl);
+            deleteRetiredEntries();
+        };
+        const Secret server = Secret::RefinementEndpointKey;
+        const bool hasOwn = !isSecretKnown(server) ? mayBeInKeyring(server) : !cachedSecret(server).isEmpty();
+        if (answer.value.isEmpty() || hasOwn
+            || !sameOrigin(m_settings->raw().value(SettingsKeys::RefinementEndpointBaseUrl).toString(), address)) {
+            finish();
+            return;
+        }
+        auto *stored = new QObject(this);
+        connect(this, &SecretStore::saveFinished, stored,
+                [stored, finish](Secret saved, quint64, bool, bool kept, const QString &) {
+                    if (saved != Secret::RefinementEndpointKey) return;
+                    stored->deleteLater();
+                    if (kept) finish();
+                });
+        saveSecret(server, answer.value);
+    });
 }
 
 } // namespace speecher

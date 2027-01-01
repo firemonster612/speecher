@@ -1,22 +1,70 @@
 #include "common/test_prelude.h"
 #include "common/test_auth.h"
 #include "common/test_http.h"
+#include "providers/AnthropicTranscriptRefiner.h"
 #include "providers/ScreenCorrections.h"
 
 #include <QProcessEnvironment>
 
 using namespace speecher::test;
 
+#ifdef Q_OS_UNIX
+namespace {
+
+// A signed-in Claude Code that runs script, or can't start without one, and
+// an Anthropic that answers "Direct.".
+struct ClaudeFixture {
+    explicit ClaudeFixture(const QString &script)
+    {
+        server.route("POST /v1/messages", httpResponse("200 OK", "text/event-stream",
+            "event: content_block_delta\r\n"
+            "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"Direct.\"}}\r\n\r\n"
+            "event: message_stop\r\ndata: {\"type\":\"message_stop\"}\r\n\r\n"));
+        writeFakeClaudeScript(cli, QStringLiteral("[ \"$1\" = --version ] && echo 2.1.358 && exit\necho run >> \"$0.runs\"\n")
+                                       + script);
+        if (script.isEmpty()) {
+            QFile broken(cli);
+            QVERIFY(broken.open(QIODevice::WriteOnly) && broken.write("#!/nowhere/sh\n") > 0);
+        }
+        qputenv("SPEECHER_TEST_CLAUDE_EXECUTABLE", QFile::encodeName(cli));
+        accounts.claudeCredentialsPath = dir.filePath(QStringLiteral("credentials.json"));
+        QVERIFY(writeJsonCredentials(accounts.claudeCredentialsPath, QStringLiteral("plan-token"),
+                                     QDateTime::currentDateTimeUtc().addSecs(3600)));
+        settings.anthropicEndpointBase = server.origin() + QStringLiteral("/v1");
+    }
+    ~ClaudeFixture()
+    {
+        previous.isNull() ? qunsetenv("SPEECHER_TEST_CLAUDE_EXECUTABLE")
+                          : qputenv("SPEECHER_TEST_CLAUDE_EXECUTABLE", previous);
+    }
+    // How often it started.
+    qsizetype runs() const
+    {
+        QFile file(cli + QStringLiteral(".runs"));
+        return file.open(QIODevice::ReadOnly) ? file.readAll().count('\n') : 0;
+    }
+
+    const QByteArray previous = qgetenv("SPEECHER_TEST_CLAUDE_EXECUTABLE");
+    QTemporaryDir dir;
+    const QString cli = dir.filePath(QStringLiteral("claude"));
+    FakeServer server;
+    AccountSettings accounts;
+    RefinementSettings settings;
+};
+
+} // namespace
+#endif
+
 class AnthropicRefinerTests : public QObject {
     Q_OBJECT
 
 private slots:
-    void anthropicProxyUsesOnlyTheServerKey()
+    void aSelectionEditSendsTheDocument()
     {
         FakeServer server;
         server.route("POST /v1/messages", httpResponse("200 OK", "text/event-stream",
                                                        "event: content_block_delta\r\n"
-                                                       "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"proxy-ok\"}}\r\n\r\n"
+                                                       "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"edited\"}}\r\n\r\n"
                                                        "event: message_stop\r\n"
                                                        "data: {\"type\":\"message_stop\"}\r\n\r\n"));
 
@@ -51,16 +99,8 @@ private slots:
                        context);
 
         QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 2000);
-        QCOMPARE(completed.first().first().toString(), QStringLiteral("proxy-ok"));
+        QCOMPARE(completed.first().first().toString(), QStringLiteral("edited"));
         QCOMPARE(failed.size(), 0);
-
-        const QByteArray headers = headersOf(server.requests.first());
-        QVERIFY(headers.contains(QByteArrayLiteral("authorization: bearer test-token")));
-        QVERIFY(headers.contains(QByteArrayLiteral("anthropic-version: 2023-06-01")));
-        QVERIFY(!headers.contains("oauth"));
-        QVERIFY(!headers.contains("claude-cli"));
-        QVERIFY(!headers.contains("x-claude-code"));
-        QVERIFY(!headers.contains("x-app: cli"));
 
         const QJsonObject body = server.jsonBody(0);
         QCOMPARE(body.value(QStringLiteral("model")).toString(), QStringLiteral("claude-sonnet-5"));
@@ -72,7 +112,7 @@ private slots:
         QCOMPARE(body.value(QStringLiteral("stream")).toBool(), true);
         QVERIFY(!body.contains(QStringLiteral("speed")));
 
-        const QString system = body.value(QStringLiteral("system")).toString();
+        const QString system = body["system"][1]["text"].toString();
         QVERIFY(system.startsWith(QStringLiteral("You edit a document by voice.")));
         QVERIFY(!system.contains(QStringLiteral("You clean up dictation.")));
         QVERIFY(system.contains(QStringLiteral("\"writing_profile\":\"work\"")));
@@ -138,12 +178,93 @@ private slots:
         QVERIFY(!server.jsonBody(0).contains(QStringLiteral("speed")));
     }
 
+    // Cleanup with a plan's token, as Claude Code asks Anthropic, where Claude
+    // Code isn't there to ask.
+    void claudeCleansUpWithTheSignIn()
+    {
+        FakeServer server;
+        const QByteArray answer = httpResponse("200 OK", "text/event-stream",
+            "event: content_block_delta\r\n"
+            "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"Send it.\"}}\r\n\r\n"
+            "event: message_stop\r\ndata: {\"type\":\"message_stop\"}\r\n\r\n");
+        server.route("POST /v1/messages", answer);
+        QTemporaryDir dir;
+        AccountSettings accounts;
+        accounts.claudeCredentialsPath = dir.filePath(QStringLiteral("credentials.json"));
+        QVERIFY(writeJsonCredentials(accounts.claudeCredentialsPath, QStringLiteral("plan-token"),
+                                     QDateTime::currentDateTimeUtc().addSecs(3600)));
+        const QByteArray previous = qgetenv("SPEECHER_TEST_CLAUDE_EXECUTABLE");
+        const auto restore = qScopeGuard([&previous] {
+            previous.isNull() ? qunsetenv("SPEECHER_TEST_CLAUDE_EXECUTABLE")
+                              : qputenv("SPEECHER_TEST_CLAUDE_EXECUTABLE", previous);
+            qunsetenv("SPEECHER_TEST_CLAUDE_INSTALLED");
+        });
+        qputenv("SPEECHER_TEST_CLAUDE_INSTALLED", "0");
+        // Its version is in its name, so nothing runs it.
+        qputenv("SPEECHER_TEST_CLAUDE_EXECUTABLE", "/nowhere/2.1.358");
+        RefinementSettings settings;
+        settings.anthropicEndpointBase = server.origin() + QStringLiteral("/v1");
+        settings.services.choice(QStringLiteral("anthropic")) = {.service = QStringLiteral("anthropic"),
+                                                                 .model = QStringLiteral("claude-opus-5-5"),
+                                                                 .effort = QStringLiteral("low"),
+                                                                 .speed = QStringLiteral("fast")};
+
+        AnthropicTranscriptRefiner refiner;
+        QSignalSpy completed(&refiner, &TranscriptRefiner::completed);
+        QVERIFY(refiner.prepare(settings, accounts));
+        auto job = refiner.createRefreshJob(settings, accounts);
+        QVERIFY(job);
+        job->apply(job->run());
+        QVERIFY(!refiner.prepare(settings, accounts));
+        refiner.refine(QStringLiteral("um send it"), {}, {}, settings, accounts);
+        QTRY_COMPARE(completed.count(), 1);
+        QCOMPARE(completed.first().first().toString(), "Send it.");
+
+        const QByteArray headers = headersOf(server.requests.first()) + "\r\n";
+        for (const char *header : {"authorization: bearer plan-token", "anthropic-version: 2023-06-01",
+                                   "anthropic-beta: claude-code-20250219,oauth-2025-04-20,fast-mode-2026-02-01",
+                                   "user-agent: claude-cli/2.1.358 (external, cli)", "x-app: cli"}) {
+            QVERIFY2(headers.contains(QByteArray("\r\n") + header + "\r\n"), headers.constData());
+        }
+        QVERIFY(!headers.contains("x-api-key"));
+        const QJsonObject body = server.jsonBody(0);
+        QCOMPARE(body["model"], "claude-opus-5-5");
+        QCOMPARE(body["speed"], "fast");
+        QCOMPARE(body["output_config"]["effort"], "low");
+        QCOMPARE(body["system"].toArray().size(), 2);
+        QCOMPARE(body["system"][0].toObject(),
+                 (QJsonObject{{"type", "text"}, {"text", "You are Claude Code, Anthropic's official CLI for Claude."}}));
+        QVERIFY(body["system"][1]["text"].toString().startsWith("You clean up dictation."));
+        QVERIFY(body["messages"][0]["content"].toString().contains("um send it"));
+
+        // Screen learning sends its own rules and the frames.
+        RefinementContext learning;
+        learning.learningFrames = {"first", "middle", "last"};
+        refiner.refine(QStringLiteral("Open speaker"), {QStringLiteral("Speecher")}, learning, settings, accounts);
+        QTRY_COMPARE(completed.count(), 2);
+        const QJsonObject learned = server.jsonBody(1);
+        QCOMPARE(learned["system"][1]["text"].toString(), screenCorrectionSystemPrompt());
+        QCOMPARE(learned["messages"][0]["content"][1]["source"].toObject(),
+                 (QJsonObject{{"type", "base64"}, {"media_type", "image/jpeg"}, {"data", "Zmlyc3Q="}}));
+
+        // A CLI Proxy API account goes the same way.
+        QVERIFY(writeCliProxyAccount(dir.path(), QStringLiteral("claude-a@example.com.json"), QStringLiteral("claude"),
+                                     QStringLiteral("account-token"), QDateTime::currentDateTimeUtc().addSecs(3600)));
+        accounts.claudeSignIn = SignInMethod::Cliproxy;
+        accounts.cliproxyOauthDir = dir.path();
+        job = refiner.createRefreshJob(settings, accounts);
+        job->apply(job->run());
+        refiner.refine(QStringLiteral("um send it"), {}, {}, settings, accounts);
+        QTRY_COMPARE(completed.count(), 3);
+        QVERIFY(headersOf(server.requests.last()).contains("authorization: bearer account-token"));
+    }
+
 #ifdef Q_OS_UNIX
     void claudeCodeStartsEarlyAndIsolatesEachTranscript()
     {
         QTemporaryDir dir;
         const QString cli = writeFakeClaudeScript(dir.filePath(QStringLiteral("claude")), QStringLiteral(R"sh(
-[ -z "$ANTHROPIC_API_KEY$ANTHROPIC_BASE_URL$CLAUDE_CODE_OAUTH_TOKEN" ] || exit 1
+[ "$ANTHROPIC_API_KEY$ANTHROPIC_BASE_URL$CLAUDE_CODE_OAUTH_TOKEN" = unused-fixture ] || exit 1
 echo "$$ $*" >> "$0.starts"
 IFS= read -r line || exit 1
 printf '%s\n' "$line" >> "$0.prompts"
@@ -230,14 +351,89 @@ echo '{"type":"result","is_error":true,"error":"authentication_failed","result":
         QCOMPARE(failure.kind, ProviderFailureKind::Authentication);
         QVERIFY(!failure.message.contains(QStringLiteral("private details")));
 
+        // With no token to turn to.
+        qunsetenv("CLAUDE_CODE_OAUTH_TOKEN");
         for (const QString &answer : {QStringLiteral("echo malformed"), QStringLiteral("exit 0")}) {
-            failed.clear();
             QVERIFY(!writeFakeClaudeScript(cli, QStringLiteral("IFS= read -r line\n") + answer).isEmpty());
-            refiner.refine(QStringLiteral("another"), {}, {}, {}, {});
-            QTRY_COMPARE(failed.size(), 1);
-            QCOMPARE(completed.size(), 3);
-            QCOMPARE(failed.first().first().value<ProviderFailure>().kind, ProviderFailureKind::Server);
+            AnthropicTranscriptRefiner another;
+            QSignalSpy refused(&another, &TranscriptRefiner::failed);
+            another.refine(QStringLiteral("another"), {}, {}, {}, {});
+            QTRY_COMPARE(refused.size(), 1);
+            QCOMPARE(refused.first().first().value<ProviderFailure>().kind, ProviderFailureKind::Server);
         }
+    }
+
+    void claudeFallsBackBeforeTheAnswer_data()
+    {
+        QTest::addColumn<QString>("script");
+        QTest::addColumn<bool>("warmed");
+        QTest::newRow("missing model") << R"sh(IFS= read -r line
+echo '{"type":"assistant","error":"model_not_found","message":{"content":[]}}'
+echo '{"type":"result","subtype":"success","is_error":true,"result":"no such model"}')sh" << false;
+        QTest::newRow("can't start") << QString() << false;
+        QTest::newRow("can't start, warmed") << QString() << true;
+        QTest::newRow("turns down a flag") << "echo \"error: unknown option\" >&2; exit 1" << false;
+        QTest::newRow("exits during warm-up") << "exit 1" << true;
+        QTest::newRow("exits once prompted") << "IFS= read -r line; exit 1" << false;
+    }
+
+    void claudeFallsBackBeforeTheAnswer()
+    {
+        QFETCH(QString, script);
+        QFETCH(bool, warmed);
+        ClaudeFixture claude(script);
+        AnthropicTranscriptRefiner refiner;
+        QSignalSpy completed(&refiner, &TranscriptRefiner::completed);
+        QSignalSpy failed(&refiner, &TranscriptRefiner::failed);
+        if (warmed) {
+            QVERIFY(!refiner.createRefreshJob(claude.settings, claude.accounts));
+            QTest::qWait(200);
+        }
+        for (int dictation = 1; dictation <= 2; ++dictation) {
+            if (auto job = refiner.createRefreshJob(claude.settings, claude.accounts)) job->apply(job->run());
+            const auto failure = refiner.prepare(claude.settings, claude.accounts);
+            QVERIFY2(!failure, qPrintable(failure.value_or(ProviderFailure{}).message));
+            refiner.refine(QStringLiteral("um send it"), {}, {}, claude.settings, claude.accounts);
+            QTRY_COMPARE(completed.count() + failed.count(), dictation);
+            QCOMPARE(failed.count(), 0);
+            QCOMPARE(completed.last().first().toString(), "Direct.");
+        }
+        QCOMPARE(claude.server.requests.size(), 2);
+        QVERIFY(headersOf(claude.server.requests.first()).contains("authorization: bearer plan-token"));
+        QCOMPARE(claude.runs(), script.isEmpty() ? 0 : 1);
+    }
+
+    void claudeDoesNotReplayAnAcceptedPrompt_data()
+    {
+        QTest::addColumn<QString>("output");
+        QTest::newRow("took it") << R"({"type":"system","subtype":"init"})";
+        QTest::newRow("started answering")
+            << R"({"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Se"}}})";
+    }
+
+    void claudeDoesNotReplayAnAcceptedPrompt()
+    {
+        QFETCH(QString, output);
+        ClaudeFixture claude(QStringLiteral("IFS= read -r line; echo '%1'; exit 1").arg(output));
+        AnthropicTranscriptRefiner refiner;
+        QSignalSpy failed(&refiner, &TranscriptRefiner::failed);
+        refiner.refine(QStringLiteral("um send it"), {}, {}, claude.settings, claude.accounts);
+        QTRY_COMPARE(failed.count(), 1);
+        QCOMPARE(failed.first().first().value<ProviderFailure>().message,
+                 QStringLiteral("Claude Code exited before returning a result."));
+        QVERIFY(claude.server.requests.isEmpty());
+    }
+
+    // Without a token to turn to, the reason is Claude Code's.
+    void withoutATokenClaudeCodesOwnFailureShows()
+    {
+        ClaudeFixture claude(QString{});
+        QVERIFY(QFile::remove(claude.accounts.claudeCredentialsPath));
+        AnthropicTranscriptRefiner refiner;
+        QSignalSpy failed(&refiner, &TranscriptRefiner::failed);
+        refiner.refine(QStringLiteral("um send it"), {}, {}, claude.settings, claude.accounts);
+        QTRY_COMPARE(failed.count(), 1);
+        QCOMPARE(failed.first().first().value<ProviderFailure>().message, QStringLiteral("Could not start Claude Code."));
     }
 #endif
 };

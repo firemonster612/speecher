@@ -1,171 +1,51 @@
 #include "providers/OpenAiAuthProvider.h"
 
-#include "core/AppSettings.h"
 #include "core/ChatGptProfile.h"
-#include "core/EndpointUrl.h"
-
-#include "core/SecretStore.h"
+#include "core/CliToolDiscovery.h"
 #include "providers/CliProxyCredentials.h"
+#include "providers/CodexAppServer.h"
 #include "providers/CodexCredentialStorage.h"
-#include "providers/OauthTokenRequest.h"
+#include "providers/CodexGrant.h"
+#include "providers/CredentialLocks.h"
 #include "providers/SignInExpiry.h"
 
 #include <QDateTime>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QLockFile>
-#include <QProcessEnvironment>
-#include <QTimeZone>
+#include <QMutex>
+#include <QMutexLocker>
 
 #include <optional>
 
 namespace speecher {
 
-OpenAiAuthProvider::OpenAiAuthProvider(SecretStore *secretStore,
-                                       OpenAiAuthMode mode,
-                                       const QString &cliproxyAccount,
-                                       const QString &cliproxyDir,
-                                       const QString &settingsApiKey,
-                                       const QString &settingsStatus,
-                                       const QString &cliproxyBaseUrl,
-                                       const QString &cliproxyApiKey)
-    : m_secretStore(secretStore)
-    , m_mode(mode)
-    , m_cliproxyAccount(cliproxyAccount)
-    , m_cliproxyDir(cliproxyDir)
-    , m_settingsApiKey(settingsApiKey)
-    , m_settingsStatus(settingsStatus)
-    , m_cliproxyBaseUrl(cliproxyBaseUrl)
-    , m_cliproxyApiKey(cliproxyApiKey)
+// As long as Codex waits for it.
+constexpr int saveLockTimeoutMs = 5000;
+
+OpenAiAuthProvider::OpenAiAuthProvider(const AccountSettings &accounts)
+    : m_method(accounts.chatGptSignIn)
+    , m_cliproxyAccount(accounts.openAiCliproxyAccount)
+    , m_cliproxyDir(accounts.cliproxyOauthDir)
 {
 }
 
-QString OpenAiAuthProvider::signInMessage(ChatGptSignIn method)
+QString OpenAiAuthProvider::signInMessage(SignInMethod method)
 {
     switch (method) {
-    case ChatGptSignIn::CodexCli:
+    case SignInMethod::Cli:
         return QStringLiteral("Sign in with `codex login`, then check again.");
-    case ChatGptSignIn::Cliproxy:
+    case SignInMethod::Cliproxy:
         return QStringLiteral("Check your CLI Proxy API account.");
-    case ChatGptSignIn::Speecher:
+    case SignInMethod::Speecher:
         break;
     }
     return QStringLiteral("Sign in to ChatGPT on Models to use your plan.");
-}
-
-OpenAiAuthProvider OpenAiAuthProvider::forChatGptSignIn(const AccountSettings &accounts)
-{
-    if (accounts.chatGptSignIn == ChatGptSignIn::Cliproxy) {
-        return OpenAiAuthProvider(nullptr, OpenAiAuthMode::Cliproxy, accounts.openAiCliproxyAccount,
-                                  accounts.cliproxyOauthDir);
-    }
-    OpenAiAuthProvider provider(nullptr, OpenAiAuthMode::CodexOauth);
-    provider.m_speecherProfile = accounts.chatGptSignIn == ChatGptSignIn::Speecher;
-    return provider;
-}
-
-bool OpenAiAuthProvider::usesChatGptPlan(const AccountSettings &accounts)
-{
-    // Keep an existing plan profile on the plan even after sign-out. Losing
-    // access must never turn a dictation into an API charge.
-    const auto mode = accounts.openAiAuthMode;
-    return mode == OpenAiAuthMode::ChatGpt || mode == OpenAiAuthMode::CodexOauth
-        || (mode == OpenAiAuthMode::Cliproxy && accounts.cliproxyBaseUrl.isEmpty())
-        || (mode == OpenAiAuthMode::Auto && ChatGptProfile::hasUsedPlan());
-}
-
-OpenAiAuthProvider OpenAiAuthProvider::forRefinement(SecretStore *secretStore, const AccountSettings &accounts)
-{
-    const auto mode = usesChatGptPlan(accounts) ? OpenAiAuthMode::ChatGpt : accounts.openAiAuthMode;
-    return OpenAiAuthProvider(secretStore,
-                              mode,
-                              {},
-                              {},
-                              {},
-                              {},
-                              accounts.cliproxyBaseUrl,
-                              accounts.cliproxyApiKey);
-}
-
-struct ApiKeyCandidate {
-    QString key;
-    QString organization;
-    QString project;
-};
-
-static QString firstStringValue(const QJsonObject &object, const QStringList &keys)
-{
-    for (const QString &key : keys) {
-        const QString value = object.value(key).toString().trimmed();
-        if (!value.isEmpty()) {
-            return value;
-        }
-    }
-    return {};
-}
-
-static ApiKeyCandidate objectApiKeyCandidate(const QJsonObject &object)
-{
-    ApiKeyCandidate candidate;
-    for (const QString &key : {QStringLiteral("api_key"), QStringLiteral("key"), QStringLiteral("value")}) {
-        const QString value = object.value(key).toString().trimmed();
-        if (value.startsWith(QStringLiteral("sk-"))) {
-            candidate.key = value;
-            break;
-        }
-    }
-    candidate.organization = firstStringValue(object, {QStringLiteral("organization"), QStringLiteral("organization_id"), QStringLiteral("org_id")});
-    candidate.project = firstStringValue(object, {QStringLiteral("project"), QStringLiteral("project_id")});
-    return candidate;
-}
-
-static QString envValue(const QStringList &names)
-{
-    const QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    for (const QString &name : names) {
-        const QString value = env.value(name).trimmed();
-        if (!value.isEmpty()) {
-            return value;
-        }
-    }
-    return {};
-}
-
-static qint64 jwtExpirySecs(const QString &jwt)
-{
-    const QStringList parts = jwt.split(QLatin1Char('.'));
-    if (parts.size() < 2) {
-        return 0;
-    }
-    QJsonParseError parseError;
-    const QJsonDocument payload = QJsonDocument::fromJson(QByteArray::fromBase64(parts.at(1).toUtf8(), QByteArray::Base64UrlEncoding),
-                                                          &parseError);
-    if (parseError.error != QJsonParseError::NoError || !payload.isObject()) {
-        return 0;
-    }
-    return static_cast<qint64>(payload.object().value(QStringLiteral("exp")).toDouble());
-}
-
-static QDateTime jwtExpiry(const QString &jwt)
-{
-    const qint64 expires = jwtExpirySecs(jwt);
-    return expires > 0 ? QDateTime::fromSecsSinceEpoch(expires, QTimeZone::UTC) : QDateTime();
 }
 
 static bool jwtExpired(const QString &jwt)
 {
     const QDateTime expiry = jwtExpiry(jwt);
     return expiry.isValid() && expiry <= QDateTime::currentDateTimeUtc();
-}
-
-// The Codex app's sign-in, of which there is one wherever its storage is,
-// and Speecher's own in its helper profile.
-static const QString codexSignIn = QStringLiteral("codex");
-static const QString speecherSignIn = QStringLiteral("speecher");
-
-static QString cliproxySignIn(const QString &directory, const QString &account)
-{
-    return QStringLiteral("cliproxy:codex:%1/%2").arg(directory, account);
 }
 
 static int codexRefreshTimeoutMs()
@@ -192,281 +72,140 @@ static std::optional<ProviderFailure> refreshCodexAuth(const CodexCredentialStor
     const auto unavailable = [](const QString &message) {
         return ProviderFailure{ProviderFailureKind::Unavailable, message};
     };
-    // Refresh straight against the OAuth token endpoint instead of spawning
-    // the Codex CLI: `codex exec` pays CLI startup plus a full model request
-    // just to trigger the same refresh_token grant.
-    QLockFile lock(storage.lockPath());
-    if (!lock.tryLock(refreshLockTimeoutMs(codexRefreshTimeoutMs()))) {
-        return ProviderFailure{ProviderFailureKind::Timeout, QStringLiteral("Could not lock Codex credentials for refresh")};
-    }
+    // As in Codex, one renewal at a time in this process, such as a
+    // recording's microphone and system audio, and no file lock during the
+    // request.
+    static QMutex renewal;
+    const QMutexLocker renewing(&renewal);
 
     QString error;
     const QByteArray original = storage.read(&error);
     if (!error.isEmpty()) return unavailable(error);
-    QJsonObject root = QJsonDocument::fromJson(original).object();
-    QJsonObject tokens = root.value(QStringLiteral("tokens")).toObject();
-    if (!jwtExpired(tokens.value(QStringLiteral("access_token")).toString().trimmed())) {
-        return std::nullopt;
-    }
-    const QString refreshToken = tokens.value(QStringLiteral("refresh_token")).toString().trimmed();
-    if (refreshToken.isEmpty()) {
+    const QJsonObject login = QJsonDocument::fromJson(original).object();
+    const QJsonObject tokens = login.value(QStringLiteral("tokens")).toObject();
+    const QString reason = codexRenewalReason(login);
+    if (reason.isEmpty()) return std::nullopt;
+    if (tokens.value(QStringLiteral("refresh_token")).toString().trimmed().isEmpty()) {
         return unavailable(QStringLiteral("Codex login cannot be refreshed; sign in with codex login"));
     }
+    if (storage.codexMustWrite() && CliToolDiscovery::isCodexInstalled()) {
+        return CodexAppServer::renewInstalledLogin(codexRefreshTimeoutMs())
+            ? std::nullopt : std::optional(unavailable(QStringLiteral("Codex could not renew its sign-in; run codex login")));
+    }
+    if (!storage.canWrite(original, &error)) return unavailable(error);
 
-    root.insert(QStringLiteral("last_refresh"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
-    if (!storage.canWrite(QJsonDocument(root).toJson(QJsonDocument::Compact), &error)) return unavailable(error);
+    const OauthRefreshResult refreshed = refreshCodexToken(tokens, reason, codexRefreshTimeoutMs());
 
-    const QString overrideUrl = qEnvironmentVariable("SPEECHER_CODEX_TOKEN_URL");
-    const OauthRefreshResult refreshed = CliProxyCredentials::oauthRefresh(
-        overrideUrl.isEmpty() ? QStringLiteral("https://auth.openai.com/oauth/token") : overrideUrl,
-        CliProxyCredentials::codexClientId(),
-        refreshToken,
-        QStringLiteral("openid profile email"),
-        codexRefreshTimeoutMs());
+    FileLock homeLock(storage.homeLockPath());
+    FileLock fileLock(storage.fileLockPath());
+    const bool locked = homeLock.lock(saveLockTimeoutMs) && fileLock.lock(saveLockTimeoutMs);
+    // Codex can renew the login, or the user sign in or out, while the
+    // request is in flight. Leave that document alone and let the caller
+    // read it.
+    const QByteArray current = storage.read(&error);
+    if (!error.isEmpty()) return unavailable(error);
+    QJsonObject root = QJsonDocument::fromJson(current).object();
+    if (!sameCodexLogin(login, root)) return std::nullopt;
     if (!refreshed.ok) {
         return ProviderFailure{refreshed.kind,
                                QStringLiteral("Could not refresh the Codex OAuth token: %1").arg(refreshed.error),
                                refreshed.httpStatus};
     }
-
-    // A CLI login or logout can occur while the token request is in flight.
-    // Leave its document intact and let the caller read the current login.
-    const QByteArray current = storage.read(&error);
-    if (!error.isEmpty()) return unavailable(error);
-    const QJsonObject currentRoot = QJsonDocument::fromJson(current).object();
-    if (!sameCodexLogin(root, currentRoot)) return std::nullopt;
-    // Metadata and formatting edits do not supersede a rotated OAuth token.
-    root = currentRoot;
-    tokens = root.value(QStringLiteral("tokens")).toObject();
-
-    tokens.insert(QStringLiteral("access_token"), refreshed.accessToken);
-    if (!refreshed.refreshToken.isEmpty()) {
-        tokens.insert(QStringLiteral("refresh_token"), refreshed.refreshToken);
+    if (!locked) {
+        return ProviderFailure{ProviderFailureKind::Timeout, QStringLiteral("Could not lock Codex credentials to save them")};
     }
-    if (!refreshed.idToken.isEmpty()) {
-        tokens.insert(QStringLiteral("id_token"), refreshed.idToken);
-    }
-    root.insert(QStringLiteral("tokens"), tokens);
-    root.insert(QStringLiteral("last_refresh"),
-                QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
 
+    QJsonObject renewed = root.value(QStringLiteral("tokens")).toObject();
+    renewed.insert(QStringLiteral("access_token"), refreshed.accessToken);
+    if (!refreshed.refreshToken.isEmpty()) renewed.insert(QStringLiteral("refresh_token"), refreshed.refreshToken);
+    if (!refreshed.idToken.isEmpty()) renewed.insert(QStringLiteral("id_token"), refreshed.idToken);
+    // An undefined value removes the field.
+    renewed.insert(QStringLiteral("oauth_provenance"), renewedCodexProvenance(tokens));
+    root.insert(QStringLiteral("tokens"), renewed);
+    root.insert(QStringLiteral("last_refresh"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
     if (!storage.write(QJsonDocument(root).toJson(QJsonDocument::Compact), &error)) return unavailable(error);
     return std::nullopt;
 }
 
-static ApiKeyCandidate readCodexApiKeyCandidate(const CodexCredentialStorage &storage, QString *status)
-{
-    const QByteArray bytes = storage.read(status);
-    if (!status->isEmpty()) return {};
-    const QJsonObject root = QJsonDocument::fromJson(bytes).object();
-    const QJsonValue apiKey = root.value(QStringLiteral("OPENAI_API_KEY"));
-    ApiKeyCandidate candidate;
-    if (apiKey.isString()) {
-        candidate.key = apiKey.toString().trimmed();
-    } else if (apiKey.isObject()) {
-        candidate = objectApiKeyCandidate(apiKey.toObject());
-    }
-    if (candidate.organization.isEmpty()) {
-        candidate.organization = firstStringValue(root, {QStringLiteral("OPENAI_ORG_ID"), QStringLiteral("OPENAI_ORGANIZATION")});
-    }
-    if (candidate.project.isEmpty()) {
-        candidate.project = firstStringValue(root, {QStringLiteral("OPENAI_PROJECT_ID"), QStringLiteral("OPENAI_PROJECT")});
-    }
-    if (candidate.key.startsWith(QStringLiteral("sk-"))) {
-        if (status) {
-            *status = QStringLiteral("Codex API key found");
-        }
-        return candidate;
-    }
-    if (status) {
-        *status = QStringLiteral("No Codex API key found");
-    }
-    return {};
-}
-
-static OpenAiAuth authFromCandidate(const ApiKeyCandidate &candidate, const QString &status)
-{
-    return {true,
-            candidate.key,
-            status,
-            candidate.organization,
-            candidate.project,
-            QStringLiteral("https://api.openai.com/v1"),
-            {},
-            false};
-}
-
-static ApiKeyCandidate readEnvApiKey()
-{
-    ApiKeyCandidate candidate;
-    candidate.key = envValue({QStringLiteral("OPENAI_API_KEY")});
-    candidate.organization = envValue({QStringLiteral("OPENAI_ORG_ID"), QStringLiteral("OPENAI_ORGANIZATION")});
-    candidate.project = envValue({QStringLiteral("OPENAI_PROJECT_ID"), QStringLiteral("OPENAI_PROJECT")});
-    return candidate;
-}
-
 // signIn names the login for SignInExpiry. A missing message replaces the
 // storage's own when there is no login to read.
-static OpenAiAuth readCodexOauth(const CodexCredentialStorage &storage, bool refreshExpired,
-                                 const QString &signIn = codexSignIn, const QString &missing = {})
+static OpenAiAuth readCodexOauth(const CodexCredentialStorage &storage, bool refreshExpired, const QString &signIn,
+                                 const QString &missing = {})
 {
     QString error;
     const QByteArray bytes = storage.read(&error);
     if (!error.isEmpty()) {
-        return {false, {}, missing.isEmpty() ? error : missing, {}, {}, {}, {}, true};
+        return {.status = missing.isEmpty() ? error : missing};
     }
-    const QJsonObject tokens = QJsonDocument::fromJson(bytes).object().value(QStringLiteral("tokens")).toObject();
+    const QJsonObject login = QJsonDocument::fromJson(bytes).object();
+    const QJsonObject tokens = login.value(QStringLiteral("tokens")).toObject();
     const QString accessToken = tokens.value(QStringLiteral("access_token")).toString().trimmed();
     SignInExpiry::record(signIn, jwtExpiry(accessToken));
     if (accessToken.isEmpty()) {
-        return {false, {}, missing.isEmpty() ? QStringLiteral("The Codex app has no sign-in to reuse; sign in with codex login") : missing,
-                {}, {}, {}, {}, true};
+        return {.status = missing.isEmpty()
+                    ? QStringLiteral("The Codex app has no sign-in to reuse; sign in with codex login") : missing};
     }
-    if (jwtExpired(accessToken)) {
-        if (!refreshExpired) {
-            return {false, {}, QStringLiteral("Codex OAuth token expired"), {}, {}, {}, {}, true};
+    if (refreshExpired && !codexRenewalReason(login).isEmpty()) {
+        const std::optional<ProviderFailure> failure = refreshCodexAuth(storage);
+        // Renewing early may fail while the token still works.
+        if (failure && jwtExpired(accessToken)) {
+            return {.status = failure->message, .kind = failure->kind, .httpStatus = failure->httpStatus};
         }
-
-        if (const std::optional<ProviderFailure> failure = refreshCodexAuth(storage)) {
-            return {false, {}, failure->message, {}, {}, {}, {}, true,
-                    failure->kind, failure->httpStatus};
-        }
-        return readCodexOauth(storage, false, signIn, missing);
+        if (!failure) return readCodexOauth(storage, false, signIn, missing);
     }
-    const QString accountId = tokens.value(QStringLiteral("account_id")).toString().trimmed();
-    return {true,
-            accessToken,
-            QStringLiteral("Signed in with the Codex app"),
-            {},
-            {},
-            QStringLiteral("https://chatgpt.com/backend-api/codex"),
-            accountId,
-            true};
+    if (jwtExpired(accessToken)) return {.status = QStringLiteral("Codex OAuth token expired")};
+    return {.ok = true,
+            .bearerToken = accessToken,
+            .status = QStringLiteral("Signed in with the Codex app"),
+            .accountId = tokens.value(QStringLiteral("account_id")).toString().trimmed(),
+            .baseUrl = storage.baseUrl()};
 }
 
 OpenAiAuth OpenAiAuthProvider::resolve(bool refreshExpired) const
 {
-    QString status;
-    if (m_mode == OpenAiAuthMode::CodexApiKey) {
-        const CodexCredentialStorage storage;
-        const ApiKeyCandidate codexKey = readCodexApiKeyCandidate(storage, &status);
-        if (!codexKey.key.isEmpty()) {
-            return authFromCandidate(codexKey, status);
-        }
-        return {false, {}, status, {}, {}, {}, {}, false};
-    }
-    if (m_mode == OpenAiAuthMode::CodexOauth && m_speecherProfile) {
-        const QString profile = ChatGptProfile::path();
-        if (profile.isEmpty()) {
-            return {false, {}, signInMessage(ChatGptSignIn::Speecher), {}, {}, {}, {}, true};
-        }
-        return readCodexOauth(CodexCredentialStorage{profile}, refreshExpired, speecherSignIn, signInMessage(ChatGptSignIn::Speecher));
-    }
-    if (m_mode == OpenAiAuthMode::CodexOauth) {
-        return readCodexOauth(CodexCredentialStorage{}, refreshExpired);
-    }
-    if (m_mode == OpenAiAuthMode::Env) {
-        const ApiKeyCandidate envKey = readEnvApiKey();
-        if (envKey.key.startsWith(QStringLiteral("sk-"))) {
-            OpenAiAuth auth = authFromCandidate(envKey, QStringLiteral("OPENAI_API_KEY found"));
-            auth.endpointBase = QStringLiteral("https://api.openai.com/v1");
-            return auth;
-        }
-        return {false, {}, QStringLiteral("OPENAI_API_KEY not found"), {}, {}, {}, {}, false};
-    }
-    if (m_mode == OpenAiAuthMode::Cliproxy) {
-        // Remote proxy: authenticate with the CLI Proxy API server key; the
-        // server picks the account and refreshes its own oauth tokens.
-        if (!m_cliproxyBaseUrl.isEmpty()) {
-            if (m_cliproxyApiKey.isEmpty()) {
-                return {false, {}, QStringLiteral("CLI Proxy API key is not set (cliproxy/apiKey)"), {}, {}, {}, {},
-                        false};
-            }
-            return {true,
-                    m_cliproxyApiKey,
-                    QStringLiteral("Using CLI Proxy API at %1").arg(m_cliproxyBaseUrl),
-                    {},
-                    {},
-                    endpointApiBase(m_cliproxyBaseUrl),
-                    {},
-                    false};
-        }
+    switch (m_method) {
+    case SignInMethod::Cli:
+        return readCodexOauth(CodexCredentialStorage{}, refreshExpired, signInKey());
+    case SignInMethod::Cliproxy: {
         const CliProxyCredentialResult credentials = refreshExpired
-            ? CliProxyCredentials::loadWithRefresh(m_cliproxyDir, QStringLiteral("codex"),
-                                                   m_cliproxyAccount)
+            ? CliProxyCredentials::loadWithRefresh(m_cliproxyDir, QStringLiteral("codex"), m_cliproxyAccount)
             : CliProxyCredentials::load(m_cliproxyDir, QStringLiteral("codex"), m_cliproxyAccount);
-        SignInExpiry::record(cliproxySignIn(m_cliproxyDir, m_cliproxyAccount), credentials.expiresAt);
+        SignInExpiry::record(signInKey(), credentials.expiresAt);
         if (!credentials.ok) {
-            return {false, {}, credentials.error, {}, {}, {}, {}, true,
-                    credentials.kind, credentials.httpStatus};
+            return {.status = credentials.error, .kind = credentials.kind, .httpStatus = credentials.httpStatus};
         }
-        return {true,
-                credentials.accessToken,
-                QStringLiteral("CLI Proxy API Codex token found"),
-                {},
-                {},
-                QStringLiteral("https://chatgpt.com/backend-api/codex"),
-                credentials.accountId,
-                true};
+        return {.ok = true,
+                .bearerToken = credentials.accessToken,
+                .status = QStringLiteral("CLI Proxy API Codex token found"),
+                .accountId = credentials.accountId};
     }
-    if (m_mode == OpenAiAuthMode::Settings) {
-        const QString apiKey = m_secretStore ? m_secretStore->apiKey() : m_settingsApiKey;
-        if (apiKey.startsWith(QStringLiteral("sk-"))) {
-            return {true,
-                    apiKey,
-                    m_secretStore ? m_secretStore->status() : m_settingsStatus,
-                    {},
-                    {},
-                    QStringLiteral("https://api.openai.com/v1"),
-                    {},
-                    false};
-        }
-        return {false, {}, QStringLiteral("Settings API key not found"), {}, {}, {}, {}, false};
+    case SignInMethod::Speecher:
+        break;
     }
-
-    const OpenAiAuth signIn{.status = QStringLiteral("Sign in to ChatGPT on Models.")};
-    if (m_mode == OpenAiAuthMode::ChatGpt) {
-        return signIn;
-    }
-    const ApiKeyCandidate envKey = readEnvApiKey();
-    if (envKey.key.startsWith(QStringLiteral("sk-"))) {
-        OpenAiAuth auth = authFromCandidate(envKey, QStringLiteral("OPENAI_API_KEY found"));
-        auth.endpointBase = QStringLiteral("https://api.openai.com/v1");
-        auth.source = OpenAiAuthMode::Env;
-        return auth;
-    }
-    const QString settingsApiKey = m_secretStore ? m_secretStore->apiKey() : m_settingsApiKey;
-    if (settingsApiKey.startsWith(QStringLiteral("sk-"))) {
-        OpenAiAuth auth{true,
-                        settingsApiKey,
-                        m_secretStore ? m_secretStore->status() : m_settingsStatus,
-                        {},
-                        {},
-                        QStringLiteral("https://api.openai.com/v1"),
-                        {},
-                        false};
-        auth.source = OpenAiAuthMode::Settings;
-        return auth;
-    }
-    return signIn;
+    const QString profile = ChatGptProfile::path();
+    const QString missing = signInMessage(SignInMethod::Speecher);
+    return profile.isEmpty() ? OpenAiAuth{.status = missing}
+                             : readCodexOauth(CodexCredentialStorage{profile}, refreshExpired, signInKey(), missing);
 }
 
-bool OpenAiAuthProvider::codexOauthExpiredAsLastRead() const
+bool OpenAiAuthProvider::expiredAsLastRead() const
 {
-    if (m_mode == OpenAiAuthMode::CodexOauth) {
-        return SignInExpiry::lapsed(m_speecherProfile ? speecherSignIn : codexSignIn);
-    }
-    return m_mode == OpenAiAuthMode::Cliproxy && m_cliproxyBaseUrl.isEmpty()
-        && SignInExpiry::lapsed(cliproxySignIn(m_cliproxyDir, m_cliproxyAccount));
+    return SignInExpiry::lapsed(signInKey());
 }
 
-OpenAiAuthStatus OpenAiAuthProvider::status() const
+// The login's name in SignInExpiry. There is one Codex CLI login, wherever
+// its storage is.
+QString OpenAiAuthProvider::signInKey() const
 {
-    const OpenAiAuth auth = resolve(false);
-    if (!auth.status.isEmpty()) {
-        return {auth.status, auth.ok, auth.source};
+    switch (m_method) {
+    case SignInMethod::Cli:
+        return QStringLiteral("codex");
+    case SignInMethod::Cliproxy:
+        return QStringLiteral("cliproxy:codex:%1/%2").arg(m_cliproxyDir, m_cliproxyAccount);
+    case SignInMethod::Speecher:
+        break;
     }
-    return {auth.ok ? QStringLiteral("Signed in") : QStringLiteral("Not signed in"), auth.ok, auth.source};
+    return QStringLiteral("speecher");
 }
 
 } // namespace speecher

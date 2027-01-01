@@ -9,8 +9,7 @@ import Speecher.App
 // the refinement server, each a URL the person runs or rents for that job.
 // Its rows: the URL, the speech server's path or the refinement server's
 // format, the key, and the connection check, whose models that job's order
-// suggests. The CLI Proxy API server a sign-in names is offered as the
-// refinement server's URL. Each row saves as it changes.
+// suggests. Each row saves as it changes.
 Section {
     id: section
 
@@ -20,20 +19,7 @@ Section {
 
     title: Schema.row(role + "EndpointUrl").section
 
-    SchemaRow { id: urlRow; rowId: section.role + "EndpointUrl" }
-    // Fills in the proxy's address once, which then sends the proxy's key.
-    SettingRow {
-        readonly property string proxy: Settings.values.cliproxyBaseUrl || ""
-        shown: !section.speech && proxy.length > 0 && !(Settings.values.refinementEndpointUrl || "").startsWith(proxy)
-        title: urlRow.spec.cliproxyLabel || ""
-        help: urlRow.spec.cliproxyHelp ? urlRow.spec.cliproxyHelp.arg(proxy + "/v1") : ""
-        Button {
-            objectName: "useCliproxyServer"
-            text: Words.use
-            size: "small"
-            onClicked: Settings.act("useCliproxyServer")
-        }
-    }
+    SchemaRow { rowId: section.role + "EndpointUrl" }
     SchemaRow { rowId: section.speech ? "speechEndpointPath" : "refinementEndpointFormat" }
     SchemaRow { rowId: section.role + "EndpointApiKey" }
     // The last verdict shows beside the button.

@@ -24,8 +24,34 @@ namespace speecher {
 inline bool sameChatGptSignIn(const AccountSettings &a, const AccountSettings &b)
 {
     return a.chatGptSignIn == b.chatGptSignIn
-        && (a.chatGptSignIn != ChatGptSignIn::Cliproxy
+        && (a.chatGptSignIn != SignInMethod::Cliproxy
             || (a.cliproxyOauthDir == b.cliproxyOauthDir && a.openAiCliproxyAccount == b.openAiCliproxyAccount));
+}
+
+// The same for Gemini.
+inline bool sameGeminiSignIn(const AccountSettings &a, const AccountSettings &b)
+{
+    return a.geminiSignIn == b.geminiSignIn
+        && (a.geminiSignIn != SignInMethod::Cliproxy
+            || (a.cliproxyOauthDir == b.cliproxyOauthDir && a.geminiCliproxyAccount == b.geminiCliproxyAccount));
+}
+
+// The same for Claude.
+inline bool sameClaudeSignIn(const AccountSettings &a, const AccountSettings &b)
+{
+    return a.claudeSignIn == b.claudeSignIn
+        && (a.claudeSignIn != SignInMethod::Cliproxy
+            || (a.cliproxyOauthDir == b.cliproxyOauthDir && a.anthropicCliproxyAccount == b.anthropicCliproxyAccount));
+}
+
+// What to do about a missing Gemini or Claude sign-in of the method.
+QString geminiSignInHelp(SignInMethod method);
+QString claudeSignInHelp(SignInMethod method);
+
+// Claude Voice and Claude's cleanup, which share one sign-in.
+inline bool isClaude(std::optional<ProviderId> provider)
+{
+    return provider == ProviderId::Claude || provider == ProviderId::Anthropic;
 }
 
 // Whether providerId's sign-in, seen with accounts, says anything of the one

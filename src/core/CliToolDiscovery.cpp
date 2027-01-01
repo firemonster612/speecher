@@ -55,13 +55,6 @@ std::optional<bool> forcedAvailability(const char *name)
 
 } // namespace
 
-QString CliToolDiscovery::antigravityExecutable()
-{
-    return executableFromCandidates(QStringLiteral("agy"), QStringLiteral("SPEECHER_TEST_ANTIGRAVITY_EXECUTABLE"),
-                                    {QDir::homePath() + QStringLiteral("/.local/bin/agy"),
-                                     QStringLiteral("/usr/local/bin/agy"), QStringLiteral("/usr/bin/agy")});
-}
-
 QString CliToolDiscovery::codexExecutable()
 {
     return executableFromCandidates(QStringLiteral("codex"),
@@ -86,6 +79,17 @@ QString CliToolDiscovery::claudeCodeExecutable()
                                     QDir::homePath() + QStringLiteral("/.local/share/claude/versions"));
 }
 
+QString CliToolDiscovery::antigravityExecutable()
+{
+    return executableFromCandidates(QStringLiteral("agy"),
+                                    QStringLiteral("SPEECHER_TEST_ANTIGRAVITY_EXECUTABLE"),
+                                    {
+                                        QDir::homePath() + QStringLiteral("/.local/bin/agy"),
+                                        QStringLiteral("/usr/local/bin/agy"),
+                                        QStringLiteral("/usr/bin/agy"),
+                                    });
+}
+
 bool CliToolDiscovery::isCodexInstalled()
 {
     if (const std::optional<bool> forced = forcedAvailability("SPEECHER_TEST_CODEX_INSTALLED")) {
@@ -100,6 +104,14 @@ bool CliToolDiscovery::isClaudeCodeInstalled()
         return *forced;
     }
     return !claudeCodeExecutable().isEmpty();
+}
+
+bool CliToolDiscovery::isAntigravityInstalled()
+{
+    if (const std::optional<bool> forced = forcedAvailability("SPEECHER_TEST_ANTIGRAVITY_INSTALLED")) {
+        return *forced;
+    }
+    return !antigravityExecutable().isEmpty();
 }
 
 } // namespace speecher

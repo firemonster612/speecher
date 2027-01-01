@@ -22,10 +22,9 @@ EndpointTranscriptRefiner::EndpointTranscriptRefiner(const QString &label, QObje
     });
 }
 
-std::optional<ProviderFailure> EndpointTranscriptRefiner::prepare(const RefinementSettings &settings,
-                                                                  const AccountSettings &accounts)
+std::optional<ProviderFailure> EndpointTranscriptRefiner::prepare(const RefinementSettings &settings, const AccountSettings &)
 {
-    const RefinementEndpoint endpoint = resolvedRefinementEndpoint(settings, accounts);
+    const RefinementEndpoint endpoint = resolvedRefinementEndpoint(settings);
     if (endpoint.apiBase.isEmpty()) {
         return ProviderFailure{ProviderFailureKind::Unavailable, QStringLiteral("Set your server's URL.")};
     }
@@ -45,7 +44,7 @@ void EndpointTranscriptRefiner::refine(const QString &rawTranscript,
         emit failed(*failure);
         return;
     }
-    const RefinementEndpoint endpoint = resolvedRefinementEndpoint(settings, accounts);
+    const RefinementEndpoint endpoint = resolvedRefinementEndpoint(settings);
     if (!context.learningFrames.isEmpty() && endpoint.format != QStringLiteral("openai")
         && endpoint.format != QStringLiteral("anthropic")) {
         emit failed({ProviderFailureKind::Unavailable, QStringLiteral("The server format cannot read screen learning images.")});

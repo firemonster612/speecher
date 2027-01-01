@@ -1,16 +1,16 @@
 #include "providers/ClaudeCredentialStorage.h"
 #include "core/settings/SettingsCodecs.h"
+#include "providers/ClaudeCredentials.h"
 #include "providers/NativeCredentialStorage.h"
 
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
 #include <QSaveFile>
-#include <QStandardPaths>
 
 #ifdef Q_OS_MACOS
-#include <Security/Security.h>
 #include <pwd.h>
 #include <unistd.h>
 #endif
@@ -19,6 +19,7 @@ namespace speecher {
 
 ClaudeCredentialStorage::ClaudeCredentialStorage(const QString &path)
     : m_path(path)
+    , m_claudeCode(path != ClaudeCredentials::ownPath())
 {
 #ifdef Q_OS_MACOS
     // Claude Code keeps the sign-in of its config directory in the Keychain.
@@ -29,80 +30,70 @@ ClaudeCredentialStorage::ClaudeCredentialStorage(const QString &path)
         && absolutePath != QDir::homePath() + QStringLiteral("/.claude/.credentials.json")) return;
     m_path = defaultClaudeCredentialsPath();
 
-    // Claude Code hashes the raw config directory string, only when nonempty.
-    const QByteArray configDir = qgetenv("CLAUDE_CONFIG_DIR");
+    // Claude Code hashes the config directory as typed, in NFC, only when nonempty.
+    const QString configDir = qEnvironmentVariable("CLAUDE_CONFIG_DIR").normalized(QString::NormalizationForm_C);
     m_service = "Claude Code-credentials";
     if (!configDir.isEmpty()) {
-        m_service += '-' + QCryptographicHash::hash(configDir, QCryptographicHash::Sha256).toHex().left(8);
+        m_service += '-' + QCryptographicHash::hash(configDir.toUtf8(), QCryptographicHash::Sha256).toHex().left(8);
     }
     m_account = qgetenv("USER");
     if (m_account.isEmpty()) {
         if (const passwd *user = getpwuid(getuid())) m_account = user->pw_name;
         if (m_account.isEmpty()) m_account = "claude-code-user";
     }
-    SecKeychainItemRef item = nullptr;
-    const OSStatus status = SecKeychainFindGenericPassword(nullptr, m_service.size(), m_service.constData(),
-                                                          m_account.size(), m_account.constData(),
-                                                          nullptr, nullptr, &item);
-    if (item) CFRelease(item);
-    // Match Claude's plaintext fallback only when no Keychain item exists.
-    // Permission failures must not silently select some other login.
-    if (status == errSecItemNotFound && QFileInfo::exists(m_path)) {
-        m_service.clear();
-        m_account.clear();
-    }
 #endif
 }
 
-QByteArray ClaudeCredentialStorage::read(QString *error) const
+QByteArray ClaudeCredentialStorage::read()
 {
-#ifdef Q_OS_MACOS
     if (!m_service.isEmpty()) {
-        return readNativeCredential(m_service, m_account, error);
+        QString error;
+        const QByteArray stored = readNativeCredential(m_service, m_account, &error);
+        m_entryRead = m_entryRead || QJsonDocument::fromJson(stored).isObject();
+        if (m_entryRead) return stored;
+        // Claude Code reads the file whenever it can't read the entry.
+        m_service.clear();
     }
-#endif
     QFile file(m_path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        *error = QStringLiteral("Claude credentials not found at %1; run claude in a terminal and use the /login command").arg(m_path);
-        return {};
-    }
-    return file.readAll();
-}
-
-bool ClaudeCredentialStorage::canWrite(const QByteArray &bytes, QString *error) const
-{
-    return m_service.isEmpty() || canWriteNativeCredential(m_service, m_account, bytes, error);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
 
 bool ClaudeCredentialStorage::write(const QByteArray &bytes, QString *error) const
 {
-#ifdef Q_OS_MACOS
-    if (!m_service.isEmpty()) {
-        return writeNativeCredential(m_service, m_account, bytes, error);
-    }
-#endif
-    QSaveFile destination(m_path);
-    destination.setDirectWriteFallback(false);
-    if (!destination.open(QIODevice::WriteOnly)) {
-        *error = QStringLiteral("Could not safely save refreshed Claude credentials");
-        return false;
-    }
-    destination.setPermissions(QFileInfo(m_path).permissions());
-    if (destination.write(bytes) != bytes.size() || !destination.commit()) {
-        *error = QStringLiteral("Could not safely save refreshed Claude credentials");
+    if (m_service.isEmpty()) return writeFile(bytes, error);
+    if (writeNativeCredential(m_service, m_account, bytes, error)) return true;
+    // As Claude Code does: the file takes over, and the entry goes so that it
+    // no longer hides the file.
+    if (!writeFile(bytes, error)) return false;
+    removeNativeCredential(m_service, m_account);
+    return true;
+}
+
+bool ClaudeCredentialStorage::writeFile(const QByteArray &bytes, QString *error) const
+{
+    QDir().mkpath(QFileInfo(m_path).path());
+    QSaveFile file(m_path);
+    file.setDirectWriteFallback(false);
+    if (!file.open(QIODevice::WriteOnly) || !file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
+        || file.write(bytes) != bytes.size() || !file.commit()) {
+        *error = QStringLiteral("Could not save the Claude sign-in.");
         return false;
     }
     return true;
 }
 
-QString ClaudeCredentialStorage::lockPath() const
+// Claude Code 2.1.358 takes its own lock, then the one older versions take.
+QStringList ClaudeCredentialStorage::refreshLocks() const
 {
-    if (m_service.isEmpty()) return m_path + QStringLiteral(".lock");
-    const QString directory = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
-    QDir().mkpath(directory);
-    const QByteArray identity = m_service + '\0' + m_account;
-    return QDir(directory).filePath(QStringLiteral("claude-keychain-%1.lock").arg(
-        QString::fromLatin1(QCryptographicHash::hash(identity, QCryptographicHash::Sha256).toHex())));
+    if (!m_claudeCode) return {m_path + QStringLiteral(".lock")};
+    const QString directory = QFileInfo(m_path).absolutePath();
+    return {directory + QStringLiteral("/.oauth_refresh.lock"), directory + QStringLiteral(".lock")};
+}
+
+QStringList ClaudeCredentialStorage::saveLocks() const
+{
+    return m_claudeCode ? QStringList{QFileInfo(m_path).absolutePath() + QStringLiteral("/.storage-write.lock")}
+                        : QStringList();
 }
 
 } // namespace speecher

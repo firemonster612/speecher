@@ -114,6 +114,37 @@ class SignInTest {
     }
 
     @Test
+    fun `an expired account that can't be refreshed is refused and the login stays`() {
+        val login = OAuthTokens("access", "refresh", "", Long.MAX_VALUE, "")
+        tokens.save(OAuthProvider.Claude, login)
+
+        val refused =
+            assertThrows(IllegalArgumentException::class.java) {
+                importAccountFile(
+                    """{"type":"claude","access_token":"old","expired":"2020-01-01T00:00:00Z"}""",
+                    tokens,
+                )
+            }
+
+        assertEquals(
+            "That account has expired. Sign in again in CLI Proxy API, then import it.",
+            refused.message,
+        )
+        assertEquals(login, tokens.load(OAuthProvider.Claude))
+    }
+
+    @Test
+    fun `an imported business account stays on the business track`() {
+        importAccountFile(
+            """{"type":"antigravity","access_token":"a","refresh_token":"r",
+            "oauth_client":"unified","account_track":" Business "}""",
+            tokens,
+        )
+
+        assertTrue(tokens.load(OAuthProvider.Gemini)!!.businessTrack)
+    }
+
+    @Test
     fun `a pending attempt's verifier is saved encrypted and restored`() {
         val attempt = signIn.start(OAuthProvider.Claude, "Claude") {}
 

@@ -55,14 +55,8 @@ bool destinationChanged(const AppSettings &before, const AppSettings &after)
     if (provider != before.screenLearning.provider) return true;
     if (provider == u"local") return before.refinement.localRunner != after.refinement.localRunner;
     if (provider == u"endpoint") return before.refinement.server.baseUrl != after.refinement.server.baseUrl;
-    const auto &a = before.accounts;
-    const auto &b = after.accounts;
-    if (provider == u"openai") {
-        return a.openAiAuthMode != b.openAiAuthMode
-            || (b.openAiAuthMode == OpenAiAuthMode::Cliproxy && a.cliproxyBaseUrl != b.cliproxyBaseUrl);
-    }
-    return a.anthropicAuthMode != b.anthropicAuthMode
-        || (b.anthropicAuthMode == AnthropicAuthMode::Cliproxy && a.cliproxyBaseUrl != b.cliproxyBaseUrl);
+    const auto signIn = provider == u"openai" ? &AccountSettings::chatGptSignIn : &AccountSettings::claudeSignIn;
+    return before.accounts.*signIn != after.accounts.*signIn;
 }
 
 void analyze(QObject *owner, SettingsStore &store, ProviderRegistry &providers, AppSettings settings,

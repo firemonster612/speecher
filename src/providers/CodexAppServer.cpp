@@ -3,10 +3,12 @@
 #include "core/ChatGptProfile.h"
 #include "core/CliToolDiscovery.h"
 #include "providers/ChatGptAccount.h"
+#include "providers/CliSession.h"
 #include "providers/OpenAiAuthProvider.h"
 #include "providers/ProviderProbe.h"
 
 #include <QCoreApplication>
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -58,9 +60,44 @@ QObject *tokenWork()
     return owner;
 }
 
+QJsonObject initializeParams(bool experimental)
+{
+    QJsonObject params{{"clientInfo", QJsonObject{{"name", "speecher"}, {"title", "Speecher"},
+                                                  {"version", QCoreApplication::applicationVersion()}}}};
+    if (experimental) params.insert("capabilities", QJsonObject{{"experimentalApi", true}});
+    return params;
+}
+
+// A shell's default provider, API key or gateway must never switch where a
+// recording is sent or how it is billed. The installed Codex keeps what says
+// where its home is and how it renews its login.
+QProcessEnvironment codexEnvironment(CodexHost host)
+{
+    static const QStringList installedKeeps{
+        QStringLiteral("CODEX_HOME"), QStringLiteral("CODEX_SQLITE_HOME"), QStringLiteral("CODEX_CA_CERTIFICATE"),
+        QStringLiteral("CODEX_REFRESH_TOKEN_URL_OVERRIDE"), QStringLiteral("CODEX_APP_SERVER_LOGIN_CLIENT_ID")};
+    auto env = QProcessEnvironment::systemEnvironment();
+    for (const QString &key : env.keys()) {
+        if (host == CodexHost::Installed && installedKeeps.contains(key)) continue;
+        if (key.startsWith("OPENAI_") || key.startsWith("CODEX_") || key.startsWith("CHATGPT_")) env.remove(key);
+    }
+    return env;
+}
+
+// text as a TOML string.
+QString tomlString(QString text)
+{
+    text.replace(QLatin1Char('\\'), QStringLiteral("\\\\")).replace(QLatin1Char('"'), QStringLiteral("\\\""));
+    return QLatin1Char('"') + text + QLatin1Char('"');
+}
+
+// Give Codex time to finish writing to its own profile after EOF.
+constexpr int quitMs = 500;
+const QStringList installedArguments{QStringLiteral("app-server"), QStringLiteral("--stdio")};
+
 } // namespace
 
-CodexAppServer::CodexAppServer(QObject *parent) : QObject(parent)
+CodexAppServer::CodexAppServer(QObject *parent, CodexHost host) : QObject(parent), m_host(host)
 {
     m_timeout.setSingleShot(true);
     connect(&m_timeout, &QTimer::timeout, this, [this] {
@@ -78,13 +115,30 @@ bool CodexAppServer::available()
     return !helper().isEmpty() || !CliToolDiscovery::codexExecutable().isEmpty();
 }
 
+bool CodexAppServer::renewInstalledLogin(int timeoutMs)
+{
+    CliSession codex(QStringLiteral("speecher-codex"), nullptr);
+    codex.setProcessEnvironment(codexEnvironment(CodexHost::Installed));
+    codex.start(CliToolDiscovery::codexExecutable(), installedArguments);
+    for (const QJsonObject &message : {QJsonObject{{"id", 1}, {"method", "initialize"}, {"params", initializeParams(false)}},
+                                       QJsonObject{{"method", "initialized"}},
+                                       QJsonObject{{"id", 2}, {"method", "account/read"},
+                                                   {"params", QJsonObject{{"refreshToken", true}}}}}) {
+        codex.write(QJsonDocument(message).toJson(QJsonDocument::Compact) + '\n');
+    }
+    const auto result = codex.waitForResult(2, QDeadlineTimer(timeoutMs));
+    codex.closeWriteChannel();
+    if (codex.state() != QProcess::NotRunning) codex.waitForFinished(quitMs);
+    return result.isObject();
+}
+
 void CodexAppServer::start(const AccountSettings &accounts)
 {
     // An open helper keeps the sign-in it opened with.
     if (!m_process && !m_opening) m_accounts = accounts;
     auto *account = ChatGptAccount::instance();
-    if (!usesTokens() && account->signingOut()) {
-        fail(ProviderFailureKind::Authentication, OpenAiAuthProvider::signInMessage(ChatGptSignIn::Speecher));
+    if (ownSignIn() && account->signingOut()) {
+        fail(ProviderFailureKind::Authentication, OpenAiAuthProvider::signInMessage(SignInMethod::Speecher));
         return;
     }
     if (m_ready) {
@@ -93,28 +147,32 @@ void CodexAppServer::start(const AccountSettings &accounts)
         connect(account, &ChatGptAccount::sessionEnding, this, &CodexAppServer::invalidate, Qt::UniqueConnection);
         connect(account, &ChatGptAccount::identityChanged, this, &CodexAppServer::dropTokens, Qt::UniqueConnection);
         m_forTurns = true;
-        if (usesTokens() || QFileInfo::exists(ChatGptProfile::path())) open(accounts);
+        if (!ownSignIn() || QFileInfo::exists(ChatGptProfile::path())) open(accounts);
         else readAccount({});
     }
 }
 
 void CodexAppServer::invalidate()
 {
-    if (m_process && !usesTokens()) fail(ProviderFailureKind::Authentication, OpenAiAuthProvider::signInMessage(ChatGptSignIn::Speecher));
+    if (m_process && ownSignIn()) fail(ProviderFailureKind::Authentication, OpenAiAuthProvider::signInMessage(SignInMethod::Speecher));
 }
 
 void CodexAppServer::dropTokens()
 {
-    // Its tokens may be the account the sign-in no longer names; the next
-    // turn opens a helper with the current ones.
-    if ((m_process || m_opening) && usesTokens())
+    // It may hold the account the sign-in no longer names; the next turn
+    // opens a helper with the current one.
+    if ((m_process || m_opening) && !ownSignIn())
         fail(ProviderFailureKind::Authentication, OpenAiAuthProvider::signInMessage(m_accounts.chatGptSignIn));
 }
 
 void CodexAppServer::open(const AccountSettings &accounts)
 {
     m_accounts = accounts;
-    if (!usesTokens()) {
+    if (m_host == CodexHost::Installed) {
+        launch({});
+        return;
+    }
+    if (ownSignIn()) {
         openProfile();
         return;
     }
@@ -158,7 +216,7 @@ void CodexAppServer::openWithTokens(const OpenAiAuth &auth)
         return;
     }
     m_tokens = tokenParams(auth);
-    launch(m_tokenHome->path());
+    launch(m_tokenHome->path(), auth.baseUrl);
 }
 
 void CodexAppServer::resolveTokens(bool renewExpired, std::function<void(const OpenAiAuth &)> done)
@@ -168,7 +226,7 @@ void CodexAppServer::resolveTokens(bool renewExpired, std::function<void(const O
     runProviderProbe<OpenAiAuth>(
         tokenWork(), this,
         [accounts = m_accounts, renewExpired] {
-            return OpenAiAuthProvider::forChatGptSignIn(accounts).resolve(renewExpired);
+            return OpenAiAuthProvider(accounts).resolve(renewExpired);
         },
         [this, done = std::move(done), session = m_session](const OpenAiAuth &auth) {
             if (session == m_session) done(auth);
@@ -185,48 +243,53 @@ void CodexAppServer::answerRefresh(const QJsonValue &id, const OpenAiAuth &auth)
     send({{"id", id}, {"result", tokenParams(auth)}});
 }
 
-void CodexAppServer::launch(const QString &codexHome)
+void CodexAppServer::launch(const QString &codexHome, const QString &baseUrl)
 {
-    QString program = helper();
+    const bool installed = m_host == CodexHost::Installed;
+    QString program = installed ? QString() : helper();
     QStringList args;
     if (program.isEmpty()) {
         program = CliToolDiscovery::codexExecutable();
-        args << "app-server" << "--stdio";
+        args = installedArguments;
     }
     if (program.isEmpty()) {
         fail(ProviderFailureKind::Unavailable, unavailable);
         return;
     }
-    // A shell's default provider, API key or gateway must never switch where
-    // a recording is sent or how it is billed.
-    auto env = QProcessEnvironment::systemEnvironment();
-    for (const QString &key : env.keys()) {
-        if (key.startsWith("OPENAI_") || key.startsWith("CODEX_") || key.startsWith("CHATGPT_"))
-            env.remove(key);
+    QStringList overrides{"model_provider=\"openai\"", "features.shell_tool=false", "features.hooks=false",
+                          "features.multi_agent=false", "features.apps=false", "features.memories=false",
+                          "web_search=\"disabled\"", "project_doc_max_bytes=0", "history.persistence=\"none\""};
+    QProcess *process;
+    if (installed) {
+        auto *codex = new CliSession(QStringLiteral("speecher-codex"));
+        codex->setProcessEnvironment(codexEnvironment(m_host));
+        process = codex;
+        // Starting it must not update the person's plugins or add to their
+        // logs.
+        overrides << "features.plugins=false" << "log_dir=" + tomlString(QDir::toNativeSeparators(codex->directory.path()));
+    } else {
+        process = new QProcess(this);
+        process->setWorkingDirectory(m_directory.path());
+        process->setStandardErrorFile(QProcess::nullDevice());
+        auto env = codexEnvironment(m_host);
+        env.insert("CODEX_HOME", codexHome);
+        process->setProcessEnvironment(env);
+        if (!baseUrl.isEmpty()) overrides << "openai_base_url=" + tomlString(baseUrl);
     }
-    env.insert("CODEX_HOME", codexHome);
-    for (const auto *value : {"model_provider=\"openai\"", "features.shell_tool=false", "features.hooks=false",
-                              "features.multi_agent=false", "features.apps=false", "features.memories=false",
-                              "web_search=\"disabled\"", "project_doc_max_bytes=0", "history.persistence=\"none\""}) {
-        args << "-c" << value;
-    }
-    auto *process = new QProcess(this);
+    for (const QString &value : std::as_const(overrides)) args << "-c" << value;
     m_process = process;
-    process->setWorkingDirectory(m_directory.path());
-    process->setProcessEnvironment(env);
-    process->setStandardErrorFile(QProcess::nullDevice());
     connect(process, &QProcess::started, this, [this] {
-        QJsonObject params{{"clientInfo", QJsonObject{{"name", "speecher"}, {"title", "Speecher"},
-                                                      {"version", QCoreApplication::applicationVersion()}}}};
-        // Codex accepts external ChatGPT tokens only from an experimental client.
-        if (usesTokens()) params.insert("capabilities", QJsonObject{{"experimentalApi", true}});
-        request("initialize", params);
+        // Codex takes external ChatGPT tokens and starts isolated threads
+        // only for an experimental client.
+        request("initialize", initializeParams(!ownSignIn()));
     });
     connect(process, &QProcess::errorOccurred, this, [this] {
         fail(ProviderFailureKind::Unavailable, unavailable);
     });
     connect(process, &QProcess::finished, this, [this] {
-        fail(ProviderFailureKind::Server, QStringLiteral("ChatGPT closed unexpectedly."));
+        // One that never answered can't run as a helper at all.
+        fail(awaiting("initialize") ? ProviderFailureKind::Unavailable : ProviderFailureKind::Server,
+             QStringLiteral("ChatGPT closed unexpectedly."));
     });
     connect(process, &QProcess::readyReadStandardOutput, this, [this, process] {
         QPointer<CodexAppServer> self(this);
@@ -254,13 +317,17 @@ void CodexAppServer::stop()
     m_requests.clear();
     m_tokens = {};
     if (auto *process = std::exchange(m_process, nullptr)) {
-        process->disconnect(this);
-        if (process->state() != QProcess::NotRunning) {
-            process->kill();
-            // The profile can be deleted or reopened as soon as stop returns.
-            process->waitForFinished(250);
+        if (m_host == CodexHost::Installed) {
+            static_cast<CliSession *>(process)->retire(this, quitMs);
+        } else {
+            process->disconnect(this);
+            if (process->state() != QProcess::NotRunning) {
+                process->kill();
+                // The profile can be deleted or reopened as soon as stop returns.
+                process->waitForFinished(250);
+            }
+            process->deleteLater();
         }
-        process->deleteLater();
     }
     m_tokenHome.reset();
 }
@@ -352,12 +419,6 @@ void CodexAppServer::readAccount(const QJsonObject &info)
 {
     if (info.value("type").toString() != "chatgpt") {
         fail(ProviderFailureKind::Authentication, OpenAiAuthProvider::signInMessage(m_accounts.chatGptSignIn));
-        return;
-    }
-    // A plan request bills the plan: Automatic billing stays on it, or the
-    // request waits until it can.
-    if (!ChatGptProfile::recordPlanUse()) {
-        fail(ProviderFailureKind::Unavailable, QStringLiteral("Could not save your ChatGPT billing choice."));
         return;
     }
     m_timeout.stop();

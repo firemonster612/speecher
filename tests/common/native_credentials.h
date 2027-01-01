@@ -20,6 +20,13 @@
 #elif defined(Q_OS_WIN)
 #include <windows.h>
 #include <wincred.h>
+#else
+#include <QDBusArgument>
+#include <QDBusInterface>
+#include <QDBusMetaType>
+#include <QDBusObjectPath>
+#include <QDBusReply>
+#include <cstdlib>
 #endif
 
 namespace speecher::test {
@@ -114,9 +121,32 @@ public:
 };
 #endif
 
-#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
-// Independent dummy entry, using the target and UTF-16 password format of
-// Codex's Rust keyring. No test ever reads the user's Codex home.
+#ifdef Q_OS_LINUX
+// An entry's secret as the Secret Service API passes it, (oayays).
+struct DummySecret {
+    QDBusObjectPath session;
+    QByteArray parameters, value;
+    QString contentType;
+};
+inline QDBusArgument &operator<<(QDBusArgument &argument, const DummySecret &secret)
+{
+    argument.beginStructure();
+    argument << secret.session << secret.parameters << secret.value << secret.contentType;
+    argument.endStructure();
+    return argument;
+}
+inline const QDBusArgument &operator>>(const QDBusArgument &argument, DummySecret &secret)
+{
+    argument.beginStructure();
+    argument >> secret.session >> secret.parameters >> secret.value >> secret.contentType;
+    argument.endStructure();
+    return argument;
+}
+#endif
+
+// Independent dummy entry, as Codex's Rust keyring writes it. No test ever
+// reads the user's Codex home. On Linux it needs a run with a keyring of its
+// own (tests/keyring/with_session_keyring.sh).
 class DummyCodexNative {
 public:
     DummyCodexNative()
@@ -126,6 +156,7 @@ public:
         QDir().mkpath(home);
         qputenv("CODEX_HOME", QFile::encodeName(home));
         qunsetenv("SPEECHER_TEST_CODEX_AUTH_PATH");
+        useStore("keyring");
 #ifdef Q_OS_WIN
         // This fresh directory has no links. Rust canonicalize's spelling is
         // the absolute native path with the verbatim prefix, unlike Qt's path.
@@ -148,10 +179,46 @@ public:
         oldHome.isNull() ? qunsetenv("CODEX_HOME") : qputenv("CODEX_HOME", oldHome);
         oldPath.isNull() ? qunsetenv("SPEECHER_TEST_CODEX_AUTH_PATH") : qputenv("SPEECHER_TEST_CODEX_AUTH_PATH", oldPath);
     }
+    static bool available()
+    {
+#ifdef Q_OS_LINUX
+        return qEnvironmentVariableIsSet("SPEECHER_TEST_PRIVATE_KEYRING");
+#else
+        return true;
+#endif
+    }
+    // Where config.toml says Codex keeps its login, in the keyring itself
+    // rather than encrypted beside it.
+    void useStore(const QByteArray &store)
+    {
+        QFile config(QDir(qEnvironmentVariable("CODEX_HOME")).filePath(QStringLiteral("config.toml")));
+        if (config.open(QIODevice::WriteOnly)) {
+            config.write("cli_auth_credentials_store = \"" + store + "\"\n[features]\nsecret_auth_storage = false\n");
+        }
+    }
     bool write(const QByteArray &bytes)
     {
 #ifdef Q_OS_MACOS
         return keychain->write(bytes);
+#elif defined(Q_OS_LINUX)
+        qDBusRegisterMetaType<DummySecret>();
+        qDBusRegisterMetaType<QMap<QString, QString>>();
+        QDBusInterface service(secrets, QStringLiteral("/org/freedesktop/secrets"), secretInterface + QStringLiteral("Service"));
+        const auto session = service.call(QStringLiteral("OpenSession"), QStringLiteral("plain"),
+                                          QVariant::fromValue(QDBusVariant(QString()))).arguments().value(1).value<QDBusObjectPath>();
+        const QMap<QString, QString> attributes{{QStringLiteral("service"), QStringLiteral("Codex Auth")},
+                                                {QStringLiteral("username"), QString::fromUtf8(account)},
+                                                {QStringLiteral("target"), QStringLiteral("default")},
+                                                {QStringLiteral("application"), QStringLiteral("rust-keyring")}};
+        const QVariantMap properties{{secretInterface + QStringLiteral("Item.Label"), QStringLiteral("dummy")},
+                                     {secretInterface + QStringLiteral("Item.Attributes"), QVariant::fromValue(attributes)}};
+        QDBusInterface collection(secrets, QStringLiteral("/org/freedesktop/secrets/aliases/default"),
+                                  secretInterface + QStringLiteral("Collection"));
+        const QDBusReply<QDBusObjectPath> created =
+            collection.call(QStringLiteral("CreateItem"), properties,
+                            QVariant::fromValue(DummySecret{session, {}, bytes, QStringLiteral("text/plain")}), true);
+        item = created.value().path();
+        return created.isValid() && item.size() > 1;
 #else
         QString target = QString::fromUtf8(account) + QStringLiteral(".Codex Auth");
         QString username = QString::fromUtf8(account);
@@ -175,6 +242,10 @@ public:
             SecKeychainItemDelete(item);
             CFRelease(item);
         }
+#elif defined(Q_OS_LINUX)
+        if (!item.isEmpty()) {
+            QDBusInterface(secrets, std::exchange(item, {}), secretInterface + QStringLiteral("Item")).call(QStringLiteral("Delete"));
+        }
 #else
         const QString target = QString::fromUtf8(account) + QStringLiteral(".Codex Auth");
         CredDeleteW(reinterpret_cast<LPCWSTR>(target.utf16()), CRED_TYPE_GENERIC, 0);
@@ -185,8 +256,11 @@ public:
     QByteArray oldHome, oldPath, account;
 #ifdef Q_OS_MACOS
     std::unique_ptr<DummyClaudeKeychain> keychain;
+#elif defined(Q_OS_LINUX)
+    const QString secrets = QStringLiteral("org.freedesktop.secrets");
+    const QString secretInterface = QStringLiteral("org.freedesktop.Secret.");
+    QString item;
 #endif
 };
-#endif
 
 } // namespace speecher::test

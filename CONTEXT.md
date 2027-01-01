@@ -159,19 +159,23 @@ The first Stable Release in which a setting appears, used to include that settin
 _Avoid_: Added version, introduced version
 
 **CLI Proxy API Account**:
-One OAuth login (claude or codex) stored as a JSON file in CLI Proxy API's auth directory. ChatGPT, when its sign-in is CLI Proxy API, and Claude Voice use the selected local account file. Cleanup through a CLI Proxy API server uses the server URL and API key. Without a server, ChatGPT cleanup uses the ChatGPT sign-in. Claude Code handles its own sign-in for local cleanup.
+One OAuth login (claude, codex or antigravity) stored as a JSON file in CLI Proxy API's auth directory. ChatGPT, Gemini and Claude use the selected account file when their Sign-in Method is CLI Proxy API. A CLI Proxy API server is one of Your servers, not a sign-in.
 _Avoid_: Proxy token, cliproxy key
 
+**Sign-in Method**:
+How Speecher signs in to ChatGPT, Claude or Gemini, one per provider for all its models: Your browser (Speecher's own login), the provider's CLI (Codex CLI, Claude Code or Antigravity CLI), or a CLI Proxy API Account. API keys belong to Cloud Speech Services and Your servers.
+_Avoid_: Auth mode, text cleanup source, billing source
+
 **ChatGPT Sign-in**:
-The one sign-in every ChatGPT model uses (GPT-6.3 Astra, GPT Live Transcribe, plan text cleanup and `speecher live`), by one of three ways: Your browser (Speecher's own login), the Codex CLI's login, or a CLI Proxy API Account. How text cleanup is billed is a separate choice.
+The one sign-in every ChatGPT model uses (GPT-6.3 Astra, GPT Live Transcribe, text cleanup and `speecher live`), by any Sign-in Method. Text cleanup always runs on the ChatGPT plan.
 _Avoid_: Codex dictation sign-in, auth mode
 
 **Service**:
-Something that turns speech into text or cleans text up: ChatGPT (GPT-6.3 Astra and GPT Live Transcribe for speech), Claude, Quick cleanup, This computer (a Local Model for speech, a Local Runner for refinement), a Cloud Speech Service, or one of Your servers. Services that need an account or connection are set up in their panel on the Models page.
+Something that turns speech into text or cleans text up: Gemini (Antigravity's own transcription or a model that hears recordings, for speech), ChatGPT (GPT-6.3 Astra and GPT Live Transcribe for speech), Claude, Quick cleanup, This computer (a Local Model for speech, a Local Runner for refinement), a Cloud Speech Service, or one of Your servers. Services that need an account or connection are set up in their panel on the Models page.
 _Avoid_: Provider (in the UI), backend, engine
 
 **Service Order**:
-The services Speecher tries for one job, speech or refinement, first to last. The first is the main service; the others stand in when it is unavailable. Each entry carries its own model. ChatGPT and Claude have thinking and speed for refinement. A Local Runner or OpenAI-compatible Server has thinking too. A later speech entry can have its own Spoken Language. When Astra handles speech and refinement in one request, it uses the speech entry's speed and the refinement entry's thinking. An entry keeps its choices while it is out of the order. Refinement's order runs only while Clean up my words is on.
+The services Speecher tries for one job, speech or refinement, first to last. The first is the main service; the others stand in when it is unavailable. Each entry carries its own model. ChatGPT and Claude have thinking and speed for refinement. A Local Runner or OpenAI-compatible Server has thinking too. A later speech entry can have its own Spoken Language. Astra, or a Gemini model, that is first for both jobs handles speech and refinement in one request. Astra then uses the speech entry's speed and the refinement entry's thinking. An entry keeps its choices while it is out of the order. Refinement's order runs only while Clean up my words is on.
 _Avoid_: Fallback chain, primary and fallbacks, fallbacks
 
 **Clean up my words**:
@@ -203,7 +207,7 @@ A named speech-to-text service the user reaches with their own API key, such as 
 _Avoid_: Cloud provider (in the UI), vendor, BYOK provider
 
 **Server**:
-One of Your servers: a user-supplied URL that serves one job, one for speech (OpenAI's audio transcriptions API) and one for refinement (OpenAI Chat Completions or Anthropic Messages). Its model is its entry's in that job's Service Order. The refinement server can be pointed at the CLI Proxy API server, and then sends that server's key.
+One of Your servers: a user-supplied URL that serves one job, one for speech (OpenAI's audio transcriptions API) and one for refinement (OpenAI Chat Completions or Anthropic Messages). Its model is its entry's in that job's Service Order.
 _Avoid_: Custom Endpoint (retired), BYO endpoint, self-hosted provider
 
 **Hardware Tier**:

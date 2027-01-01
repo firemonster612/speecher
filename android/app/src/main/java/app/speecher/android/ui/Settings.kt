@@ -1,5 +1,6 @@
 package app.speecher.android.ui
 
+import android.icu.text.ListFormatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,8 +34,11 @@ import app.speecher.android.provider.resolveSpeech
 import app.speecher.android.settings.SpeecherSettings
 import app.speecher.android.update.UpdateState
 import app.speecher.android.update.versionDisplay
+import app.speecher.protocol.GeminiModel
 import app.speecher.protocol.SpeechEndpoint
+import app.speecher.protocol.geminiModelRequest
 import java.text.NumberFormat
+import java.util.Locale
 
 // The Settings tab: what dictation runs on, how it behaves on the phone, then the app itself. Each
 // row shows its current value and opens the page that changes it. And the Accounts page.
@@ -71,7 +75,7 @@ fun SettingsHome(
             }
             SettingRow(
                 "Cleanup model",
-                refinementSummary(settings, status.signedIn, status.sessionEnded),
+                refinementSummary(settings, status),
                 leading = { RowIcon(R.drawable.ic_cleanup) },
             ) {
                 onOpen(Page.Cleanup)
@@ -146,11 +150,14 @@ private val SetupStatus.needsSignIn: Boolean
 private fun accountsSummary(status: SetupStatus): String =
     if (status.signedIn.isEmpty()) "Not signed in"
     else
-        providerOrder
-            .filter { it in status.signedIn }
-            .joinToString(" and ") { it.accountLabel(status.sessionEnded) }
+        ListFormatter.getInstance(Locale.ENGLISH)
+            .format(
+                providerOrder
+                    .filter { it in status.signedIn }
+                    .map { it.accountLabel(status.sessionEnded) },
+            )
 
-/** ChatGPT and Claude: whether each is signed in, and the buttons that change it. */
+/** ChatGPT, Claude and Gemini: whether each is signed in, and the buttons that change it. */
 @Composable
 fun AccountsPage(
     status: SetupStatus,
@@ -160,9 +167,12 @@ fun AccountsPage(
     signingIn: Provider? = null,
     signInError: String? = null,
     onPasteCode: (String) -> Unit = {},
+    onImport: () -> Unit = {},
 ) {
     SpeecherScreen("Accounts", onBack) {
-        Note("Speecher transcribes with your own ChatGPT or Claude account. One is enough.")
+        Note(
+            "Speecher transcribes with your own ChatGPT, Claude or Gemini account. One is enough.",
+        )
         signInError?.let {
             Text(
                 it,
@@ -174,16 +184,13 @@ fun AccountsPage(
             providerOrder.forEach { provider ->
                 val signedIn = provider in status.signedIn
                 val ended = signedIn && provider in status.sessionEnded
-                val actions =
-                    @Composable {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (signedIn) TextButton({ onSignOut(provider) }) { Text("Sign out") }
-                            if (ended) Button({ onSignIn(provider) }) { Text("Sign in again") }
-                            if (!signedIn) Button({ onSignIn(provider) }) { Text("Sign in") }
-                        }
-                    }
                 SettingRow(
                     provider.label,
+                    when {
+                        ended -> "Session ended"
+                        signedIn -> "Signed in"
+                        else -> "Signed out"
+                    },
                     leading = {
                         RowIcon(
                             if (signedIn && !ended) R.drawable.ic_check else R.drawable.ic_account,
@@ -191,20 +198,13 @@ fun AccountsPage(
                             else if (signedIn) IconTone.Primary else IconTone.Secondary,
                         )
                     },
-                    supportingContent = {
-                        Column {
-                            Text(
-                                when {
-                                    ended -> "Session ended"
-                                    signedIn -> "Signed in"
-                                    else -> "Signed out"
-                                },
-                            )
-                            // Two buttons leave no room beside them for the name.
-                            if (ended) actions()
+                    trailing = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (signedIn) TextButton({ onSignOut(provider) }) { Text("Sign out") }
+                            if (!signedIn || ended)
+                                Button({ onSignIn(provider) }) { Text("Sign in") }
                         }
                     },
-                    trailing = actions.takeIf { !ended },
                 )
             }
             Reveal(signingIn) { provider ->
@@ -213,6 +213,13 @@ fun AccountsPage(
                     supportingContent = { PasteCode(onPasteCode) },
                 )
             }
+        }
+        RowGroup {
+            SettingRow(
+                "Import CLI Proxy API account",
+                leading = { RowIcon(R.drawable.ic_import_file, IconTone.Secondary) },
+                onClick = onImport,
+            )
         }
     }
 }
@@ -241,16 +248,23 @@ private fun transcriptionSummary(
     return listOfNotNull(shown.accountLabel(sessionEnded), model).joinToString()
 }
 
-private fun refinementSummary(
-    settings: SpeecherSettings,
-    signedIn: Set<Provider>,
-    sessionEnded: Set<Provider>,
-): String {
+private fun refinementSummary(settings: SpeecherSettings, status: SetupStatus): String {
     if (!settings.refinementEnabled) return "Off"
     val provider =
-        shownProvider(settings.refinementProvider.account, signedIn) ?: return "Not signed in"
-    val model = settings.refinement(provider).model
-    return "${provider.accountLabel(sessionEnded)}, ${provider.refinementModels[model] ?: model}"
+        shownProvider(settings.refinementProvider.account, status.signedIn)
+            ?: return "Not signed in"
+    val model = settings.refinementModel(provider, status.geminiModels)
+    val name = provider.refinementModels(status.geminiModels)[model] ?: model
+    return "${provider.accountLabel(status.sessionEnded)}, $name"
+}
+
+/** The model id [provider] cleans up with, which for Gemini depends on what the account has. */
+internal fun SpeecherSettings.refinementModel(
+    provider: Provider,
+    geminiModels: List<GeminiModel>,
+): String {
+    val chosen = refinement(provider).model
+    return if (provider == Provider.Gemini) geminiModelRequest(chosen, geminiModels).id else chosen
 }
 
 private fun panelSummary(settings: SpeecherSettings): String =

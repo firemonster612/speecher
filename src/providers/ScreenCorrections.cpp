@@ -74,8 +74,7 @@ QJsonArray screenCorrectionContent(const QString &pasted, const QStringList &voc
     const QJsonObject data{{QStringLiteral("pasted"), pasted},
                            {QStringLiteral("vocabulary"), QJsonArray::fromStringList(vocabulary)}};
     QJsonArray content{QJsonObject{
-        {QStringLiteral("type"), format == ScreenImageFormat::OpenAiResponses
-                                     ? QStringLiteral("input_text") : QStringLiteral("text")},
+        {QStringLiteral("type"), QStringLiteral("text")},
         {QStringLiteral("text"), QString::fromUtf8(QJsonDocument(data).toJson(QJsonDocument::Compact))},
     }};
     for (const QByteArray &frame : frames) {
@@ -92,13 +91,7 @@ QJsonArray screenCorrectionContent(const QString &pasted, const QStringList &voc
             continue;
         }
         const QString url = QStringLiteral("data:image/jpeg;base64,") + jpeg;
-        if (format == ScreenImageFormat::OpenAiResponses) {
-            content.append(QJsonObject{
-                {QStringLiteral("type"), QStringLiteral("input_image")},
-                {QStringLiteral("image_url"), url},
-                {QStringLiteral("detail"), QStringLiteral("high")},
-            });
-        } else if (format == ScreenImageFormat::CodexAppServer) {
+        if (format == ScreenImageFormat::CodexAppServer) {
             content.append(QJsonObject{
                 {QStringLiteral("type"), QStringLiteral("image")},
                 {QStringLiteral("url"), url},

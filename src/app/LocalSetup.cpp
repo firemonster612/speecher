@@ -50,7 +50,7 @@ std::optional<ServerSettings> speechEndpointInUse(const AppSettings &settings)
 
 std::optional<RefinementEndpoint> refinementEndpointInUse(const AppSettings &settings)
 {
-    const RefinementEndpoint endpoint = resolvedRefinementEndpoint(settings.refinement, settings.accounts);
+    const RefinementEndpoint endpoint = resolvedRefinementEndpoint(settings.refinement);
     if (!serviceChain(settings.refinement).contains(providerKey(ProviderId::Endpoint)) || endpoint.apiBase.isEmpty()) {
         return std::nullopt;
     }
@@ -291,7 +291,7 @@ LocalSetup::LocalSetup(SettingsStore &settings,
             [this] { checkSpeechEndpoint(m_settings.dictationSnapshot().speech.server); });
     connect(&m_refinementCheckDelay, &QTimer::timeout, this, [this] {
         const AppSettings settings = m_settings.dictationSnapshot();
-        checkRefinementEndpoint(resolvedRefinementEndpoint(settings.refinement, settings.accounts));
+        checkRefinementEndpoint(resolvedRefinementEndpoint(settings.refinement));
     });
     connect(&m_settings, &SettingsStore::snapshotApplied, this, [this](const AppSettings &previous) {
         const AppSettings current = m_settings.dictationSnapshot();
@@ -675,8 +675,7 @@ void LocalSetup::checkRefinementEndpoint(const RefinementEndpoint &endpoint)
                                         m_refinementEndpoint.checking = false;
                                         m_refinementEndpoint.result = check;
                                         const AppSettings saved = m_settings.dictationSnapshot();
-                                        const RefinementEndpoint endpoint =
-                                            resolvedRefinementEndpoint(saved.refinement, saved.accounts);
+                                        const RefinementEndpoint endpoint = resolvedRefinementEndpoint(saved.refinement);
                                         if (endpoint.model.isEmpty() && !check.models.isEmpty()
                                             && connection(endpoint) == m_checkedRefinement) {
                                             m_settings.edit([&check](AppSettings &settings) {
@@ -740,7 +739,7 @@ LiveFacts LocalSetup::liveFacts(const AppSettings &draft) const
         facts.speechEndpointChecking = m_speechEndpoint.checking;
         facts.speechEndpointOk = m_speechEndpoint.result.ok;
     }
-    if (m_checkedRefinement == connection(resolvedRefinementEndpoint(draft.refinement, draft.accounts))) {
+    if (m_checkedRefinement == connection(resolvedRefinementEndpoint(draft.refinement))) {
         facts.refinementEndpointStatus = endpointStatus(m_refinementEndpoint);
         facts.refinementEndpointModels = m_refinementEndpoint.result.models;
         facts.refinementEndpointChecking = m_refinementEndpoint.checking;

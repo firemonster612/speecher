@@ -18,6 +18,7 @@ public:
                                  int absoluteDeadlineMs = 120000,
                                  const QString &label = QStringLiteral("Claude"));
 
+    // With a Claude plan's token, asked for as Claude Code asks.
     void refine(const QString &rawTranscript,
                 const QStringList &vocabulary,
                 const QString &bearerToken,

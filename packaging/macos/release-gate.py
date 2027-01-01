@@ -379,28 +379,21 @@ def check_after_update(summary, evidence, candidate, csreq):
         update.run('open', '-a', update.APP)
         with contextlib.suppress(TimeoutError):
             update.wait_for(update.speecher_pids, 60, 'the new app did not start')
-    # The new app reads the saved keys when the ChatGPT panel on Models first
-    # opens and gives up on a Keychain read after 1.5 s, as it does on a prompt
-    # nobody answers; the OpenAI API key field reads "Saved" only when the read
-    # succeeded. It is the first text field after the row labelled ChatGPT API
-    # key; other secrets, such as the CLI Proxy API key, read "Saved" too.
-    # Pressing Models in the sidebar also closes the Settings dialog, which
-    # opens on What's new after an update.
-    update.cli('settings')
-    time.sleep(3)
-    opened = ui(evidence, 'press', 'Models')
-    time.sleep(2)
-    opened = opened and ui(evidence, 'press', 'ChatGPT')
-    time.sleep(5)
-    saved = opened and ui(evidence, 'field-after', 'ChatGPT API key', 'Saved')
+    # The new app no longer uses the OpenAI key and deletes its Keychain item as
+    # it starts, which must not ask the user anything.
+    # Attributes only, as in the setup.
+    def key_gone():
+        return run('security', 'find-generic-password', '-s', KEYCHAIN_SERVICE, '-a', KEYCHAIN_ACCOUNT).returncode != 0
+
+    with contextlib.suppress(TimeoutError):
+        update.wait_for(key_gone, 30, 'the Keychain item stayed')
+    gone = key_gone()
     inspected = run('osascript', '-e', 'tell application "System Events" to if exists process "SecurityAgent" '
                     'then return count windows of process "SecurityAgent"')
     prompt = inspected.stdout.strip()
     # A failed inspection proves nothing, so it fails the check.
     no_prompt = inspected.returncode == 0 and prompt in ('', '0')
     screenshot(evidence, 'key-check')
-    if not saved:
-        ui(evidence, 'dump')
     asked = ''
     if prompt not in ('', '0'):
         # What the Keychain dialog says: which app asks for which item.
@@ -409,9 +402,8 @@ def check_after_update(summary, evidence, candidate, csreq):
         (evidence / 'keychain-prompt.txt').write_text(asked + '\n')
     windows = (f'SecurityAgent windows {prompt or 0}' if inspected.returncode == 0
                else f'SecurityAgent not inspected: {inspected.stderr.strip()}')
-    summary.check('after.openai_key_without_prompt', saved and no_prompt,
-                  f'Models › ChatGPT panel {"opened" if opened else "not found"}; OpenAI API key field '
-                  f'{"reads Saved" if saved else "does not read Saved"}; {windows}'
+    summary.check('after.openai_key_gone_without_prompt', gone and no_prompt,
+                  f'Keychain item speecher/openai-api-key {"gone" if gone else "still there"}; {windows}'
                   + (f'; it says: {asked}' if asked else ''))
 
     # The shipped app had no History, so these lines are the candidate's: it

@@ -14,6 +14,7 @@ import app.speecher.android.provider.CleanupProvider
 import app.speecher.android.provider.Provider
 import app.speecher.android.provider.RefinementChoice
 import app.speecher.android.settings.SpeecherSettings
+import app.speecher.protocol.GeminiModel
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -64,6 +65,28 @@ class ModelFieldTest {
         field.performImeAction()
         compose.onNodeWithText("Claude Sonnet 5.5").assertIsDisplayed()
         compose.onNode(hasSetTextAction()).assertDoesNotExist()
+    }
+
+    @Test
+    fun `typing a Gemini model ID goes on past one that stands for another`() {
+        settings = SpeecherSettings(refinementProvider = CleanupProvider.Gemini)
+        val models =
+            listOf(
+                GeminiModel("gemini-helium-high", "Helium High"),
+                GeminiModel("gemini-helium-low", "Helium Low"),
+            )
+        compose.setContent {
+            CleanupPage(settings, setOf(Provider.Gemini), { settings = it }, {}, {}, models)
+        }
+        // The default, by the model the account runs it on.
+        click("Helium Low")
+        click("Other model ID")
+        val field = compose.onNode(hasSetTextAction())
+        field.performTextReplacement("gemini-helium")
+        field.performTextReplacement("gemini-helium-high")
+        assertEquals("gemini-helium-high", settings.geminiRefinement.model)
+        field.performImeAction()
+        compose.onNodeWithText("Helium High").assertIsDisplayed()
     }
 
     @Test

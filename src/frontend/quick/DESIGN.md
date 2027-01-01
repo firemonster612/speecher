@@ -102,7 +102,8 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   (`SpokenLanguages`, the catalog). `QuickModels.h` documents each field.
   `ModelText` (in Speecher.App) words all of it and looks entries up by id, so
   pages read `ModelText.service(id)` or `ModelText.catalogModel(id)` rather
-  than Models' lists. `ModelText.onePass` checks whether both jobs use Astra or the same Gemini model.
+  than Models' lists. `ModelText.onePass` checks whether both jobs use Astra or the same
+  Gemini model.
   `cleansInSpeech` checks the speech service a dictation starts with and the
   first enabled cleanup service. The Models page's own view model is
   `ModelsCatalog` (Speecher.App, `pages/models/`): `catalogRows(role, group)`
@@ -129,7 +130,7 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   ChatGPT's second pass.
   `ModelChoice` (Speecher.App) saves the Service Orders on Models and in
   setup. Use puts the model first and the old first leaves the order.
-  Switching to a Gemini model or Astra for speech puts that model first for
+  Switching to Astra or a Gemini model for speech puts it first for
   cleanup and keeps other services as backups. A later cleanup choice
   stays until the person switches speech models again. Undo restores
   the order the choice changed, or both orders if it paired them. Setup
@@ -141,7 +142,12 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   first time; the daemon never loads the speech engine's backends for that
   on its own. The Local Runner rows look for runners when they load, and
   setup's Transcription step rechecks speech sign-ins on each visit.
-  `Accounts` checks Antigravity for both jobs. `Models.checkSignIns()`
+  `Accounts` checks Gemini's and Claude's sign-ins for both jobs, then lists
+  the Google account's models, or those of an Antigravity CLI set up with an
+  API key, for cleanup (`Models.geminiModels`) and for speech
+  (`Models.geminiSpeechModels`). Without a Google login those lists are all
+  Gemini runs: `Models.geminiTranscribes` is false, and a Gemini service's
+  `runs` is what stands in for its saved `model`. `Models.checkSignIns()`
   checks the other speech services.
 - `Insights` carries core's summary of History for Home's period, and the
   latest dictation (this run's, else History's newest while it keeps
@@ -245,8 +251,7 @@ Backend is the C++ types in `host/` plus `Library.qml`.
   `refiners`, `withFirst`) is how pages read them; nothing else names a
   first service. Models' catalog shows each model's ratings (`RatingBars`,
   from `Models`), and setup's orders show them as a line
-  (`ModelText.ratingLine`). `Settings.act("useCliproxyServer")` points the refinement
-  server at the CLI Proxy API server a sign-in names.
+  (`ModelText.ratingLine`).
 - `Accounts` shows the daemon's `Accounts` (`app/Accounts`), which runs
   each service's sign-in check on a worker and queues secret writes; a
   secret row is write-only: `Accounts.saveSecret` and `clearSecret` go

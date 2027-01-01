@@ -22,7 +22,9 @@ ServiceOrder normalizedServiceOrder(ProviderRole role, ServiceOrder services)
 {
     services.order = serviceChain(role, services.order);
     const QString gemini = providerKey(ProviderId::Gemini);
-    if (services.order.contains(gemini)) services.choice(gemini).model = geminiModel(services);
+    if (role == ProviderRole::Refinement && services.order.contains(gemini)) {
+        services.choice(gemini).model = geminiModel(services);
+    }
     for (auto it = services.choices.begin(); it != services.choices.end();) {
         if (!isChainProviderId(role, it.key())) {
             it = services.choices.erase(it);
@@ -58,9 +60,10 @@ QStringList serviceChain(const RefinementSettings &refinement)
 QStringList onePassServices(const ServiceOrder &speech, const RefinementSettings &refinement)
 {
     const QString first = serviceChain(refinement).value(0);
-    if (first == providerKey(ProviderId::Gemini) && speech.order.contains(first)
-        && geminiModel(speech) == geminiModel(refinement.services)) {
-        return {first};
+    const QString gemini = providerKey(ProviderId::Gemini);
+    if (first == gemini && speech.order.contains(gemini)
+        && speech.choice(gemini).model == geminiModel(refinement.services)) {
+        return {gemini};
     }
     QStringList matches;
     if (first == providerKey(ProviderId::OpenAi) && isAstraModel(refinement.services.choice(first).model)) {

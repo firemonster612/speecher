@@ -28,9 +28,7 @@ Column {
         const values = Settings.values
         if (provider === "local") return t.local
         if (provider === "endpoint") return t.endpoint(values.refinementEndpointUrl)
-        const mode = provider === "openai" ? values.openAiAuthMode : values.anthropicAuthMode
-        const name = ModelText.groupLabel("refinement", provider)
-        return mode === "cliproxy" && values.cliproxyBaseUrl ? t.proxy(name, values.cliproxyBaseUrl) : t.cloud(name)
+        return t.cloud(ModelText.groupLabel("refinement", provider))
     }
 
     SchemaRow {

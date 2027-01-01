@@ -20,7 +20,10 @@ Loader {
     property string inheritedText
     signal chosen(string model)
 
-    readonly property var choices: ModelText.modelChoices(role, service)
+    // Empty is the inherited model where there is one, else the service's own
+    // where it lists one without an id.
+    readonly property var choices: ModelText.modelChoices(role, service).filter(m => m.id || !inheritedText)
+    readonly property string emptyRuns: inheritedText || choices.find(m => !m.id)?.label || ""
 
     sourceComponent: ModelText.modelSource(role, service) === "localModel" ? downloaded : typed
 
@@ -41,10 +44,10 @@ Loader {
             suggestionsText: Words.suggestions
             text: field.value
             suggestions: field.choices
-            placeholderText: field.inheritedText || Words.modelId
-            // Empty runs the inherited model, so at rest that reads as the
-            // value, as an InheritSelect's does; editing, a hint.
-            placeholderTextColor: activeFocus || !field.inheritedText ? Theme.textTertiary : Theme.text
+            placeholderText: field.emptyRuns || Words.modelId
+            // Empty runs a model too, so at rest that reads as the value, as
+            // an InheritSelect's does; editing, a hint.
+            placeholderTextColor: activeFocus || !field.emptyRuns ? Theme.textTertiary : Theme.text
             onCommitted: v => { if (v.trim() !== field.value) field.chosen(v.trim()) }
         }
     }

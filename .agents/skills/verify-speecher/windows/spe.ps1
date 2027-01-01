@@ -18,7 +18,7 @@ function Invoke-AsUser([string]$Line, [switch]$NoWait) {
     $id = [guid]::NewGuid().ToString('N').Substring(0, 8)
     $script = "$Run\task-$id.cmd"
     $out = "$Run\task-$id.out"
-    Set-Content $script -Encoding ascii -Value "@echo off`r`nset SPEECHER_INSTANCE=$Name`r`nset CLAUDE_CONFIG_DIR=$Run\claude`r`nset CODEX_HOME=$Run\codex`r`n$Line > `"$out`" 2>&1`r`nexit /b %ERRORLEVEL%"
+    Set-Content $script -Encoding ascii -Value "@echo off`r`nset SPEECHER_INSTANCE=$Name`r`nset CLAUDE_CONFIG_DIR=$Run\claude`r`nset CLAUDE_CODE_OAUTH_TOKEN=`r`nset CLAUDE_CODE_OAUTH_CLIENT_ID=`r`nset CODEX_HOME=$Run\codex`r`n$Line > `"$out`" 2>&1`r`nexit /b %ERRORLEVEL%"
     $task = "spe-$Name-$id"
     $action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c `"$script`""
     $principal = New-ScheduledTaskPrincipal -UserId $User -LogonType Interactive

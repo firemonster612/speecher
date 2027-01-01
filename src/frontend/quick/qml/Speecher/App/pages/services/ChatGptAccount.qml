@@ -12,7 +12,7 @@ import Speecher.App
 SettingRow {
     id: row
     readonly property var chat: Accounts.chatGpt
-    readonly property var words: Schema.row("openAiAuthMode")
+    readonly property var words: Schema.row("chatGptSignIn")
     readonly property bool own: Settings.values.chatGptSignIn === "speecher"
 
     objectName: "chatGptPlan"
@@ -22,8 +22,7 @@ SettingRow {
         : chat.signingOut ? words.signingOut
         : chat.busy ? ModelText.checking
         : chat.signedIn ? chat.account || Words.signInStates.signedIn
-        : !own ? chat.error || ModelText.chatGptSignIn
-        : Settings.values.openAiAuthMode === "auto" || ModelText.usesChatGpt("openai") ? words.shared : words.speechOnly
+        : own ? "" : chat.error || ModelText.chatGptSignIn
 
     Column {
         width: parent.width

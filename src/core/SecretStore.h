@@ -31,8 +31,6 @@ public:
     // One keychain entry each. Every entry also has a key in the settings
     // file: the insecure fallback that holds the value when no keychain can.
     enum class Secret {
-        OpenAiApiKey,
-        CliproxyApiKey,
         SpeechEndpointKey,
         RefinementEndpointKey,
         // What the voices remembered from meetings are encrypted with.
@@ -68,9 +66,8 @@ public:
     // Where the insecure fallback keeps a secret in the settings file.
     static QString settingsKey(Secret secret);
 
-    // Starts reading the keyring entries Speecher wrote, other than the
-    // OpenAI key, so a dictation that starts later finds them in memory. The
-    // OpenAI key keeps its deferred read (apiKey()).
+    // Starts reading the keyring entries Speecher wrote, so a dictation that
+    // starts later finds them in memory.
     void prefetch();
     // The value in memory, or the settings-file copy of a secret not in the
     // keyring, else the keyring's. On the main thread, whose event loop
@@ -110,11 +107,10 @@ public:
     // keychain is taking. Every save waiting its turn is refused, the answer
     // of a write under way is dropped, and saves asked for before done runs
     // are refused. A deleted entry's deletion marker goes, having nothing
-    // left to hide; an OpenAI key the keyring refuses to delete gets one,
-    // unless a read then finds the entry gone. The settings file's copies
-    // stay: SettingsStore::deleteAll removes them, after which every save is
-    // refused. done gets whether every entry went, else the first refusal's
-    // reason; a removal asked for while one runs finishes with it.
+    // left to hide. The settings file's copies stay: SettingsStore::deleteAll
+    // removes them, after which every save is refused. done gets whether every
+    // entry went, else the first refusal's reason; a removal asked for while
+    // one runs finishes with it.
     void deleteKeyringSecrets(std::function<void(bool deleted, const QString &error)> done);
     // Calls done once no save, clear or removal asked for is still under way
     // or waiting its turn, during this call when none is, replacing a done
@@ -136,10 +132,6 @@ public:
     // clear then, or a save when no read can start.
     std::optional<quint64> saveCloudSpeechKey(const QString &serviceId, const QString &key);
 
-    QString apiKey();
-    // Unlike saveSecret, refuses to fall back to the settings file.
-    quint64 saveApiKey(const QString &apiKey);
-    QString status();
     QString lastError() const;
     // Why the last read of the secret failed, naming the secret, or nothing
     // when it was read. Ask right after the read, or its answer on the main
@@ -165,8 +157,6 @@ private:
     // A save, or a clear when value is empty.
     struct Request {
         QString value;
-        // Whether the settings file keeps the value when the keyring refuses it.
-        bool fallBack = true;
         // A startup migration's: written though storage holds it, and
         // reporting nothing (migrateSettingsFallbacks).
         bool migrating = false;
@@ -237,14 +227,16 @@ private:
         FileSays withKeyHidden() const { return {{}, true, inKeyring}; }
     };
 
-    // Starts the request on the secret's keyring entry; call it on the main
+    // Starts the request on the named keyring entry; call it on the main
     // thread. done runs on context's thread with the keyring's answer, or a
     // timeout after 1.5 s, and never during this call. late, when given, runs
     // there with an answer the keyring gives after that timeout.
-    static void askKeyring(const QObject *context, KeyringRequest request, Secret secret, const QString &value,
+    static void askKeyring(const QObject *context, KeyringRequest request, const QString &entry, const QString &value,
                            KeyringDone done, KeyringDone late = {});
     static KeyringAnswer waitForKeyring(Secret secret);
-    void deleteKeyringEntry(Secret secret, KeyringDone done);
+    void deleteKeyringEntry(const QString &entry, bool hidden, KeyringDone done);
+    void deleteRetiredEntries();
+    void moveProxyKey();
 
     // Cloud keys asked to be saved before the keyring answered for the
     // others' (saveCloudSpeechKey), by service, and the request's number.
@@ -260,7 +252,7 @@ private:
     void finishRead(Secret secret, const KeyringAnswer &answer);
     QString settingsFallback(Secret secret) const;
     bool mayBeInKeyring(Secret secret) const;
-    void recordKeyringEntry(Secret secret, bool present) const;
+    void recordKeyringEntry(const QString &entry, bool present) const;
     QString writeRefusal() const;
     quint64 save(Secret secret, Request request);
     void queue(Secret secret, Request request);

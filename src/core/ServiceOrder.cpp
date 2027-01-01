@@ -33,17 +33,16 @@ ServiceChoice mergedServiceChoice(const ServiceChoice &base, const ServiceChoice
             pick(over.effort, base.effort), pick(over.speed, base.speed)};
 }
 
-QString geminiModel(const ServiceOrder &services)
+QString geminiModel(const ServiceOrder &refinement)
 {
-    const QString model = services.choice(providerKey(ProviderId::Gemini)).model;
+    const QString model = refinement.choice(providerKey(ProviderId::Gemini)).model;
     return model.isEmpty() ? kGeminiModel : model;
 }
 
 ServiceOrder defaultSpeechServices()
 {
     return {{QStringLiteral("gemini-ai")},
-            {{QStringLiteral("gemini-ai"), {QStringLiteral("gemini-ai"), kGeminiModel}},
-             {QStringLiteral("local"), {QStringLiteral("local"), QStringLiteral("parakeet")}}}};
+            {{QStringLiteral("local"), {QStringLiteral("local"), QStringLiteral("parakeet")}}}};
 }
 
 ServiceOrder defaultRefinementServices()
@@ -55,7 +54,7 @@ ServiceOrder defaultRefinementServices()
                              QStringLiteral("fast")}},
                            {QStringLiteral("anthropic"),
                             {QStringLiteral("anthropic"), QStringLiteral("claude-opus-5-5"), {}, QStringLiteral("low"),
-                             QStringLiteral("fast")}}}};
+                             QStringLiteral("standard")}}}};
 #ifdef SPEECHER_WITH_QUICK_CLEANUP
     services.order.append(QStringLiteral("quickcleanup"));
 #endif

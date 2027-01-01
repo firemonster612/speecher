@@ -149,19 +149,9 @@ private slots:
         resetProviders();
     }
 
-    void geminiUsesOneRequestOnlyForMatchingModels_data()
+    // Gemini hears the words with one service and cleans them up with another.
+    void geminiTranscribesThenCleansUp()
     {
-        QTest::addColumn<QString>("cleanupModel");
-        QTest::addColumn<bool>("separate");
-        QTest::newRow("Helium") << "gemini-helium" << false;
-        QTest::newRow("implicit Helium") << QString() << false;
-        QTest::newRow("Neon") << "gemini-4-neon" << true;
-    }
-
-    void geminiUsesOneRequestOnlyForMatchingModels()
-    {
-        QFETCH(QString, cleanupModel);
-        QFETCH(bool, separate);
         const QString service = QStringLiteral("gemini-ai");
         m_registry->registerSpeechProvider({service, "Gemini"}, [](QObject *parent) {
             return new GeminiSpeechTranscriber(parent);
@@ -170,16 +160,27 @@ private slots:
             return new GeminiTranscriptRefiner(parent);
         });
         FakeServer server;
-        server.route("POST /v1beta/models/gemini-helium:generateContent", httpResponse("200 OK", "application/json",
-            R"({"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"Heard by Helium."}]}}]})"));
-        server.route("POST /v1beta/models/gemini-4-neon:generateContent", httpResponse("200 OK", "application/json",
-            R"({"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"Cleaned by Neon."}]}}]})"));
+        server.route("POST /v1internal:fetchAvailableModels", httpResponse("200 OK", "application/json",
+            R"json({"models":{"gemini-4-neon-high":{"displayName":"Gemini Neon (High)"}}})json"));
+        server.route("POST /v1alpha/remote:transcribeAudio",
+                     httpResponse("200 OK", "application/json", R"({"text":"Heard by Gemini."})"));
+        server.route("POST /v1internal:streamGenerateContent?alt=sse", httpResponse("200 OK", "text/event-stream",
+            "data: {\"response\":{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Cleaned by Neon.\"}]},\"finishReason\":\"STOP\"}]}}\n\n"));
+        qputenv("SPEECHER_CLOUD_CODE_URL", server.origin().toUtf8());
+        qputenv("SPEECHER_AI_CODE_URL", server.origin().toUtf8());
+        const auto restore = qScopeGuard([] {
+            qunsetenv("SPEECHER_CLOUD_CODE_URL");
+            qunsetenv("SPEECHER_AI_CODE_URL");
+        });
+        QFile account(m_dir.filePath(QStringLiteral("antigravity-a.json")));
+        QVERIFY(account.open(QIODevice::WriteOnly));
+        account.write(R"({"type":"antigravity","access_token":"t","project_id":"file-project"})");
+        account.close();
         SettingsStore settings;
-        settings.raw().setValue(SettingsKeys::CliproxyApiKey, QStringLiteral("proxy-key"));
         QVERIFY(settings.edit([&](AppSettings &draft) {
-            draft.accounts.geminiAuthMode = GeminiAuthMode::Cliproxy;
-            draft.accounts.cliproxyBaseUrl = server.origin();
-            draft.refinement.services.choice(service).model = cleanupModel;
+            draft.accounts.geminiSignIn = SignInMethod::Cliproxy;
+            draft.accounts.cliproxyOauthDirConfigured = m_dir.path();
+            draft.refinement.services.choice(service).model = QStringLiteral("gemini-4-neon");
             return true;
         }));
         const QString audio = m_dir.filePath(QStringLiteral("gemini.wav"));
@@ -193,37 +194,38 @@ private slots:
         const auto results = finished.first().first().value<QList<TranscribeFileResult>>();
         QCOMPARE(results.size(), 1);
         QVERIFY2(!results.first().failed(), qPrintable(results.first().error));
-        QCOMPARE(server.requests.size(), separate ? 2 : 1);
-        QCOMPARE(refinesTranscripts(session.plan()), separate);
-        QCOMPARE(results.first().speechLabel, QStringLiteral("Gemini Helium"));
-        QCOMPARE(results.first().refinementLabel, separate ? QStringLiteral("Gemini 4 Neon") : QString());
-        QCOMPARE(results.first().raw.isEmpty(), !separate);
-        QCOMPARE(server.requests.first().contains("Rewrite for clarity and flow"), !separate);
-        QCOMPARE(shownTranscript(results.first(), false),
-                 separate ? QStringLiteral("Cleaned by Neon.") : QStringLiteral("Heard by Helium."));
-        if (separate) QVERIFY(server.requests.last().contains("Heard by Helium."));
+        QVERIFY(refinesTranscripts(session.plan()));
+        QCOMPARE(results.first().speechLabel, QStringLiteral("Gemini"));
+        QCOMPARE(results.first().refinementLabel, QStringLiteral("Gemini 4 Neon"));
+        QCOMPARE(results.first().raw, QStringLiteral("Heard by Gemini."));
+        QCOMPARE(results.first().refined, QStringLiteral("Cleaned by Neon."));
+        QCOMPARE(server.jsonBody(server.requests.size() - 1)["model"].toString(), QStringLiteral("gemini-4-neon-high"));
     }
 
-    void astraAppliesTheWritingProfileDuringSpeech_data()
+    void oneModelForBothJobsAppliesTheWritingProfileDuringSpeech_data()
     {
+        QTest::addColumn<QString>("service");
         QTest::addColumn<QString>("model");
         QTest::addColumn<QString>("cleanupModel");
         QTest::addColumn<bool>("onePass");
         QTest::addColumn<bool>("refinerCalled");
-        QTest::newRow("astra") << "gpt-6.3-astra" << "gpt-6.3-astra" << true << false;
-        QTest::newRow("verbatim") << "gpt-6.3-astra" << QString() << false << false;
-        QTest::newRow("luna cleanup") << "gpt-6.3-astra" << "gpt-6-luna" << false << true;
-        QTest::newRow("conventional") << "gpt-transcribe" << "gpt-6.3-astra" << false << true;
+        QTest::newRow("astra") << "openai-api" << "gpt-6.3-astra" << "gpt-6.3-astra" << true << false;
+        QTest::newRow("verbatim") << "openai-api" << "gpt-6.3-astra" << QString() << false << false;
+        QTest::newRow("luna cleanup") << "openai-api" << "gpt-6.3-astra" << "gpt-6-luna" << false << true;
+        QTest::newRow("conventional") << "openai-api" << "gpt-transcribe" << "gpt-6.3-astra" << false << true;
+        QTest::newRow("gemini model") << "gemini-ai" << "gemini-4-neon-low" << "gemini-4-neon-low" << true << false;
+        QTest::newRow("gemini models that differ") << "gemini-ai" << "gemini-4-neon-low" << "gemini-helium" << false << true;
+        QTest::newRow("gemini transcription") << "gemini-ai" << QString() << "gemini-helium" << false << true;
     }
 
-    void astraAppliesTheWritingProfileDuringSpeech()
+    void oneModelForBothJobsAppliesTheWritingProfileDuringSpeech()
     {
+        QFETCH(QString, service);
         QFETCH(QString, model);
         QFETCH(QString, cleanupModel);
         QFETCH(bool, onePass);
         QFETCH(bool, refinerCalled);
-        const QString service = QStringLiteral("openai-api");
-        m_registry->registerSpeechProvider({service, QStringLiteral("OpenAI API")}, [this](QObject *parent) {
+        m_registry->registerSpeechProvider({service, service}, [this](QObject *parent) {
             return new ScriptedTranscriber(&m_script, parent);
         });
         const QString audio = m_dir.filePath(QStringLiteral("astra.wav"));
@@ -242,7 +244,9 @@ private slots:
         QSignalSpy finished(&session, &FileTranscriptionSession::batchFinished);
         RunOverrides options = speechOnly(service);
         options.speech->model = model;
-        if (!cleanupModel.isEmpty()) options.refinement = ServiceChoice{QStringLiteral("openai"), cleanupModel};
+        if (!cleanupModel.isEmpty()) {
+            options.refinement = ServiceChoice{service == "gemini-ai" ? service : QStringLiteral("openai"), cleanupModel};
+        }
         options.cleanupLevel = QStringLiteral("strong_polish");
         options.tone = QStringLiteral("formal");
 

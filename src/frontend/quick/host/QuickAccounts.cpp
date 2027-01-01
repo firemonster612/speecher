@@ -6,6 +6,7 @@
 #include "core/CloudSpeechServices.h"
 #include "core/SettingsStore.h"
 #include "frontend/quick/host/QmlValues.h"
+#include "providers/BrowserSignIn.h"
 #include "providers/ChatGptAccount.h"
 #include "providers/CodexAppServer.h"
 
@@ -32,16 +33,22 @@ const struct SecretRow {
     const char *id;
     SecretStore::Secret secret;
 } secretRows[] = {
-    {"openAiApiKey", SecretStore::Secret::OpenAiApiKey},
-    {"cliproxyApiKey", SecretStore::Secret::CliproxyApiKey},
     {"speechEndpointApiKey", SecretStore::Secret::SpeechEndpointKey},
     {"refinementEndpointApiKey", SecretStore::Secret::RefinementEndpointKey},
+};
+
+// The services Speecher signs in to with the browser itself.
+const struct BrowserRow {
+    const char *id;
+    BrowserSignIn *(*signIn)();
+} browserRows[] = {
+    {"gemini-ai", &BrowserSignIn::gemini},
+    {"anthropic", &BrowserSignIn::claude},
 };
 
 constexpr IdPair<SignInState> signInStates[]{
     {SignInState::SignedIn, "signedIn"},
     {SignInState::Expired, "expired"},
-    {SignInState::Unknown, "unknown"},
     {SignInState::Missing, "missing"},
 };
 
@@ -81,6 +88,9 @@ QuickAccounts::QuickAccounts(ApplicationController *controller, QObject *parent)
     , m_accounts(controller->accounts())
 {
     connect(ChatGptAccount::instance(), &ChatGptAccount::accountChanged, this, &QuickAccounts::chatGptChanged);
+    for (const auto &browser : browserRows) {
+        connect(browser.signIn(), &BrowserSignIn::changed, this, &QuickAccounts::browserSignInsChanged);
+    }
     connect(m_accounts, &Accounts::signInsChanged, this, &QuickAccounts::readServices);
     connect(m_accounts, &Accounts::cliproxyAccountsChanged, this, &QuickAccounts::cliproxyAccountsChanged);
     connect(m_accounts, &Accounts::secretsChanged, this, &QuickAccounts::secretsChanged);
@@ -126,9 +136,7 @@ void QuickAccounts::readServices()
             {QStringLiteral("state"), checking ? QStringLiteral("checking") : idOf(signInStates, check.state)},
             {QStringLiteral("found"), found ? idOf(signInStates, check.state) : QString()},
             {QStringLiteral("detail"), check.detail},
-            {QStringLiteral("server"), check.server},
             {QStringLiteral("directory"), check.directory},
-            {QStringLiteral("source"), check.source},
             {QStringLiteral("inUse"), signInInUse(row.service, settings)},
         });
     }
@@ -141,13 +149,13 @@ void QuickAccounts::readServices()
 QVariantList QuickAccounts::cliproxyAccounts() const
 {
     QVariantList accounts;
-    for (const Accounts::CliProxyAccountFile &file : m_accounts->cliproxyAccounts()) {
-        accounts.append(QVariantMap{
-            {QStringLiteral("id"), file.account.fileName},
-            {QStringLiteral("type"), file.type},
-            {QStringLiteral("label"), file.account.label},
-            {QStringLiteral("state"), accountState(file.account)},
-        });
+    const auto check = m_accounts->signIn(SignInService::CliProxy);
+    if (!check) return {};
+    for (const auto &[type, files] : check->files.asKeyValueRange()) {
+        for (const auto &file : files) {
+            accounts.append(QVariantMap{{"id", file.fileName}, {"type", type}, {"label", file.label},
+                                        {"state", accountState(file)}});
+        }
     }
     return accounts;
 }
@@ -175,7 +183,7 @@ QVariantMap QuickAccounts::secretErrors() const
 QVariantMap QuickAccounts::chatGpt() const
 {
     auto *plan = ChatGptAccount::instance();
-    return {{"available", CodexAppServer::available()}, {"method", chatGptSignInName(plan->method())},
+    return {{"available", CodexAppServer::available()}, {"method", signInMethodName(plan->method())},
             {"signedIn", plan->signedIn()}, {"signingIn", plan->signingIn()}, {"signingOut", plan->signingOut()},
             {"account", plan->label()}, {"busy", plan->busy()}, {"error", plan->error()}};
 }
@@ -188,21 +196,29 @@ void QuickAccounts::startChatGpt() { ChatGptAccount::instance()->signIn(); }
 void QuickAccounts::cancelChatGpt() { ChatGptAccount::instance()->cancelSignIn(); }
 void QuickAccounts::signOutChatGpt() { ChatGptAccount::instance()->signOut(); }
 
-QVariantMap QuickAccounts::authModes() const
+QVariantMap QuickAccounts::browserSignIns() const
 {
-    return {
-        {QStringLiteral("openAi"),
-         QVariantMap{{QStringLiteral("auto"), openAiAuthModeName(OpenAiAuthMode::Auto)},
-                     {QStringLiteral("chatgpt"), openAiAuthModeName(OpenAiAuthMode::ChatGpt)},
-                     {QStringLiteral("codexOauth"), openAiAuthModeName(OpenAiAuthMode::CodexOauth)},
-                     {QStringLiteral("codexApiKey"), openAiAuthModeName(OpenAiAuthMode::CodexApiKey)},
-                     {QStringLiteral("env"), openAiAuthModeName(OpenAiAuthMode::Env)},
-                     {QStringLiteral("settings"), openAiAuthModeName(OpenAiAuthMode::Settings)},
-                     {QStringLiteral("cliproxy"), openAiAuthModeName(OpenAiAuthMode::Cliproxy)}}},
-        {QStringLiteral("anthropic"),
-         QVariantMap{{QStringLiteral("oauth"), anthropicAuthModeName(AnthropicAuthMode::Oauth)},
-                     {QStringLiteral("cliproxy"), anthropicAuthModeName(AnthropicAuthMode::Cliproxy)}}},
-    };
+    QVariantMap signIns;
+    for (const BrowserRow &row : browserRows) {
+        signIns.insert(QLatin1String(row.id),
+                       QVariantMap{{"signingIn", row.signIn()->signingIn()}, {"error", row.signIn()->error()}});
+    }
+    return signIns;
+}
+
+void QuickAccounts::startBrowserSignIn(const QString &id)
+{
+    if (const BrowserRow *row = findRow(browserRows, id)) row->signIn()->signIn();
+}
+
+void QuickAccounts::cancelBrowserSignIn(const QString &id)
+{
+    if (const BrowserRow *row = findRow(browserRows, id)) row->signIn()->cancelSignIn();
+}
+
+void QuickAccounts::signOutBrowser(const QString &id)
+{
+    if (const BrowserRow *row = findRow(browserRows, id)) row->signIn()->signOut();
 }
 
 QVariantMap QuickAccounts::cloudKeyErrors() const

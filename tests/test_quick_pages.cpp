@@ -546,20 +546,33 @@ private slots:
                                   QVERIFY(openServicePanel(main, navigation, QLatin1String(group)));
                               }});
             }
+            // CLI Proxy API brings the account choice and its directory.
+            for (const auto &[group, row] : {std::pair("chatgpt", "chatGptSignIn"), std::pair("claude", "claudeSignIn")}) {
+                steps.append({QLatin1String(group) + QStringLiteral(" CLI Proxy API"), [main, navigation, &settings, group, row] {
+                                  settings.set(QLatin1String(row), QStringLiteral("cliproxy"));
+                                  QVERIFY(openServicePanel(main, navigation, QLatin1String(group)));
+                              }});
+            }
+            steps.append({QStringLiteral("Claude browser sign-in"), [&settings] {
+                              settings.set(QStringLiteral("claudeSignIn"), QStringLiteral("speecher"));
+                          }});
             steps.append({QStringLiteral("models panel Gemini"), [main, navigation, &settings] {
                               const auto gemini = test::serviceOrder({QStringLiteral("gemini-ai")});
                               settings.set(QStringLiteral("speechServices"), gemini);
                               settings.set(QStringLiteral("refinementServices"), gemini);
                               QVERIFY(openServicePanel(main, navigation, QStringLiteral("gemini-ai")));
                           }});
-            for (const char *mode : {"cliproxy", "apiKey"}) {
-                steps.append({QStringLiteral("Gemini ") + QLatin1String(mode), [&settings, mode] {
-                                  settings.set(QStringLiteral("geminiAuthMode"), QString::fromLatin1(mode));
-                              }});
-            }
+            steps.append({QStringLiteral("Gemini browser sign-in"), [&settings] {
+                              settings.set(QStringLiteral("geminiSignIn"), QStringLiteral("speecher"));
+                          }});
+            steps.append({QStringLiteral("Gemini CLI Proxy API"), [&settings] {
+                              settings.set(QStringLiteral("geminiSignIn"), QStringLiteral("cliproxy"));
+                          }});
             steps.append({QStringLiteral("close models panel"), [main, &settings] {
                               QMetaObject::invokeMethod(findItem(main->contentItem(), QStringLiteral("servicePanel")), "close");
-                              settings.set(QStringLiteral("geminiAuthMode"), QStringLiteral("antigravity"));
+                              settings.set(QStringLiteral("chatGptSignIn"), QStringLiteral("speecher"));
+                              settings.set(QStringLiteral("claudeSignIn"), QStringLiteral("cli"));
+                              settings.set(QStringLiteral("geminiSignIn"), QStringLiteral("cli"));
                               settings.set(QStringLiteral("speechServices"), test::serviceOrder({"claude", "codex", "endpoint"}));
                               settings.set(QStringLiteral("refinementServices"), test::serviceOrder({"openai", "anthropic", "local"}));
                           }});

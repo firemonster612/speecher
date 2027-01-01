@@ -4,20 +4,10 @@
 
 namespace speecher {
 
-RefinementEndpoint resolvedRefinementEndpoint(const RefinementSettings &refinement, const AccountSettings &accounts)
+RefinementEndpoint resolvedRefinementEndpoint(const RefinementSettings &refinement)
 {
-    return {refinement.server.format, refinement.server.baseUrl, refinementEndpointKey(refinement, accounts),
+    return {refinement.server.format, refinement.server.baseUrl, refinement.server.apiKey,
             refinement.services.choice(providerKey(ProviderId::Endpoint)).model};
-}
-
-QString refinementEndpointKey(const RefinementSettings &refinement, const AccountSettings &accounts)
-{
-    return usesProxyKey(refinement, accounts) ? accounts.cliproxyApiKey : refinement.server.apiKey;
-}
-
-bool usesProxyKey(const RefinementSettings &refinement, const AccountSettings &accounts)
-{
-    return refinement.server.apiKey.isEmpty() && sameOrigin(refinement.server.baseUrl, accounts.cliproxyBaseUrl);
 }
 
 void editRefinementEndpoint(AppSettings &settings, const RefinementEndpointEdit &edit)
@@ -37,15 +27,6 @@ void editRefinementEndpoint(AppSettings &settings, const RefinementEndpointEdit 
     if (edit.baseUrl && edit.baseUrl->trimmed() != server.baseUrl) server.baseUrl = edit.baseUrl->trimmed();
     if (edit.format) server.format = *edit.format;
     if (edit.model) settings.refinement.services.choice(providerKey(ProviderId::Endpoint)).model = edit.model->trimmed();
-}
-
-void useCliproxyServer(AppSettings &settings)
-{
-    editRefinementEndpoint(settings, {.baseUrl = endpointApiBase(settings.accounts.cliproxyBaseUrl)});
-    // The proxy's own server takes the proxy's key, never one entered for
-    // another server at the same address.
-    settings.refinement.server.apiKey.clear();
-    settings.unreadSecretKeys.removeAll(SecretStore::settingsKey(SecretStore::Secret::RefinementEndpointKey));
 }
 
 } // namespace speecher

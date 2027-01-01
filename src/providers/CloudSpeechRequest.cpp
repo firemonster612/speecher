@@ -5,7 +5,6 @@
 #include "core/settings/SpokenLanguages.h"
 #include "providers/BlockingHttp.h"
 #include "providers/EndpointRequest.h"
-#include "providers/OpenAiAuthProvider.h"
 #include "providers/OpenAiRefiner.h"
 #include "providers/PcmWav.h"
 #include "providers/SpeechAudio.h"
@@ -346,8 +345,6 @@ void CloudSpeechTranscriber::postAudio(const QByteArray &pcm, const QString &con
             rejectUpload(failure);
         });
     }
-    const OpenAiAuth auth{.ok = true, .bearerToken = m_input.key,
-                          .endpointBase = m_input.address + QStringLiteral("/v1")};
     RefinementContext cleanupContext = m_cleanup ? m_cleanup->context : RefinementContext{};
     if (m_cleanup && m_cleanup->addScreenshotContext) {
         m_cleanup->addScreenshotContext(cleanupContext);
@@ -358,7 +355,8 @@ void CloudSpeechTranscriber::postAudio(const QByteArray &pcm, const QString &con
     }
     m_responding = true;
     m_astra->transcribe(pcm, requestedSpokenLanguage(m_input.spokenLanguage),
-                        m_cleanup ? m_cleanup->vocabulary : m_input.terms, auth, choice,
+                        m_cleanup ? m_cleanup->vocabulary : m_input.terms, m_input.key,
+                        m_input.address + QStringLiteral("/v1"), choice,
                         m_cleanup ? m_cleanup->style : QString(),
                         cleanupContext, m_cleanup.has_value());
 }

@@ -59,13 +59,13 @@ private slots:
     // A key no keyring takes goes to the settings file once the file and its
     // folder are the owner's alone, under a umask that opens new files to
     // everyone, and they stay so when the store writes its last changes as
-    // it closes. The OpenAI key never falls back there.
+    // it closes.
     void aKeyNoKeyringTakesGoesToASettingsFileOfTheOwnersAlone()
     {
         keyring().refuseWrites = true;
         const mode_t umaskBefore = umask(0);
         const auto restoreUmask = qScopeGuard([umaskBefore] { umask(umaskBefore); });
-        const auto proxy = SecretStore::Secret::CliproxyApiKey;
+        const auto refinement = SecretStore::Secret::RefinementEndpointKey;
         QString file;
         {
             SettingsStore settings;
@@ -75,11 +75,9 @@ private slots:
             QFile::setPermissions(QFileInfo(file).absolutePath(), openToOthers | QFile::ReadOwner
                                       | QFile::WriteOwner | QFile::ExeOwner);
 
-            QVERIFY(savedSecret(settings.secrets(), proxy, QStringLiteral("file-key")));
-            QVERIFY(!savedApiKey(settings.secrets(), QStringLiteral("api-key")));
+            QVERIFY(savedSecret(settings.secrets(), refinement, QStringLiteral("file-key")));
 
-            QCOMPARE(settings.raw().value(SecretStore::settingsKey(proxy)).toString(), QStringLiteral("file-key"));
-            QVERIFY(!settings.raw().contains(SecretStore::settingsKey(SecretStore::Secret::OpenAiApiKey)));
+            QCOMPARE(settings.raw().value(SecretStore::settingsKey(refinement)).toString(), QStringLiteral("file-key"));
             settings.raw().setValue(QStringLiteral("test/closing"), true);
         }
         QVERIFY(QSettings(file, QSettings::IniFormat).value(QStringLiteral("test/closing")).toBool());
@@ -94,7 +92,7 @@ private slots:
     {
         const mode_t umaskBefore = umask(0);
         const auto restoreUmask = qScopeGuard([umaskBefore] { umask(umaskBefore); });
-        const QString key = SecretStore::settingsKey(SecretStore::Secret::CliproxyApiKey);
+        const QString key = SecretStore::settingsKey(SecretStore::Secret::RefinementEndpointKey);
         QString file;
         {
             SettingsStore settings;
@@ -144,41 +142,20 @@ private slots:
     }
 #endif
 
-    // A save waiting behind a keyring-only save of the same key replaces the
-    // whole request, so one that may fall back to the settings file does.
-    void aQueuedSaveKeepsItsOwnFallback()
-    {
-        keyring().refuseWrites = true;
-        const auto openAi = SecretStore::Secret::OpenAiApiKey;
-        SettingsStore settings;
-        settings.raw().clear();
-        SecretStore *secrets = settings.secrets();
-
-        QVERIFY(storedAfter(secrets, openAi, [&] {
-            secrets->saveApiKey(QStringLiteral("new-key"));
-            secrets->saveSecret(openAi, QStringLiteral("new-key"));
-        }));
-
-        QCOMPARE(settings.raw().value(SecretStore::settingsKey(openAi)).toString(), QStringLiteral("new-key"));
-#ifdef SPEECHER_WITH_QKEYCHAIN
-        QCOMPARE(secrets->status(), QStringLiteral("API key saved in Speecher's settings file, not in the keyring"));
-#endif
-    }
-
     // Saving an empty key clears it, whether or not this store read it.
     void anEmptySaveClearsAKeyNeverRead()
     {
-        const auto proxy = SecretStore::Secret::CliproxyApiKey;
+        const auto refinement = SecretStore::Secret::RefinementEndpointKey;
         SettingsStore saved;
         saved.raw().clear();
-        QVERIFY(savedSecret(saved.secrets(), proxy, QStringLiteral("old-key")));
+        QVERIFY(savedSecret(saved.secrets(), refinement, QStringLiteral("old-key")));
 
         SettingsStore reopened;
-        QVERIFY(!reopened.secrets()->isSecretKnown(proxy));
-        QVERIFY(savedSecret(reopened.secrets(), proxy, {}));
+        QVERIFY(!reopened.secrets()->isSecretKnown(refinement));
+        QVERIFY(savedSecret(reopened.secrets(), refinement, {}));
 
         QVERIFY(keyring().entries.isEmpty());
-        QCOMPARE(readSecret(SettingsStore().secrets(), proxy), QString());
+        QCOMPARE(readSecret(SettingsStore().secrets(), refinement), QString());
     }
 
     // A save asked for while another write of the same key waits on the
@@ -203,72 +180,55 @@ private slots:
         QFETCH(QString, before);
         QFETCH(QString, nested);
         QFETCH(bool, nestedRefused);
-        const auto proxy = SecretStore::Secret::CliproxyApiKey;
+        const auto refinement = SecretStore::Secret::RefinementEndpointKey;
         SettingsStore settings;
         settings.raw().clear();
         SecretStore *secrets = settings.secrets();
         if (before.isEmpty()) {
-            QCOMPARE(secrets->secret(proxy), QString());
+            QCOMPARE(secrets->secret(refinement), QString());
         } else {
-            QVERIFY(savedSecret(secrets, proxy, before));
+            QVERIFY(savedSecret(secrets, refinement, before));
         }
         QSignalSpy finished(secrets, &SecretStore::saveFinished);
 
-        secrets->saveSecret(proxy, QStringLiteral("outer-key"));
+        secrets->saveSecret(refinement, QStringLiteral("outer-key"));
         keyring().refuseWrites = nestedRefused;
-        secrets->saveSecret(proxy, nested);
+        secrets->saveSecret(refinement, nested);
 
-        QCOMPARE(secrets->secret(proxy), nested);
+        QCOMPARE(secrets->secret(refinement), nested);
         QTRY_COMPARE(finished.count(), 1);
         QCOMPARE(finished.first().at(2).toBool(), nested.isEmpty());
         QVERIFY(finished.first().at(3).toBool());
-        QCOMPARE(secrets->secret(proxy), nested);
+        QCOMPARE(secrets->secret(refinement), nested);
         SettingsStore prefetched;
         prefetched.secrets()->prefetch();
-        QTRY_COMPARE(prefetched.secrets()->cachedSecret(proxy), nested);
-        compareInAnotherProcess(settings, proxy, nested);
+        QTRY_COMPARE(prefetched.secrets()->cachedSecret(refinement), nested);
+        compareInAnotherProcess(settings, refinement, nested);
     }
 
-    // A save or clear asked for while another write of the same key waits on
-    // the keyring answers for both, and its refusal is what saveFinished
-    // reports. The key keeps what storage held; a refused clear hides it
-    // until a deletion goes through.
-    void aRefusedQueuedSaveIsReported_data()
+    // A clear asked for while another write of the same key waits on the
+    // keyring answers for both, and its refusal is what saveFinished reports.
+    // It hides the key until a deletion goes through.
+    void aRefusedQueuedClearIsReported()
     {
-        QTest::addColumn<SecretStore::Secret>("secret");
-        QTest::addColumn<QString>("nested");
-        QTest::addColumn<QString>("kept");
-        QTest::newRow("api-key") << SecretStore::Secret::OpenAiApiKey << QStringLiteral("last-key")
-                                 << QStringLiteral("old-key");
-        QTest::newRow("clear") << SecretStore::Secret::CliproxyApiKey << QString() << QString();
-    }
-
-    void aRefusedQueuedSaveIsReported()
-    {
-        QFETCH(SecretStore::Secret, secret);
-        QFETCH(QString, nested);
-        QFETCH(QString, kept);
+        const auto secret = SecretStore::Secret::RefinementEndpointKey;
         SettingsStore settings;
         settings.raw().clear();
         SecretStore *secrets = settings.secrets();
-        // As QuickAccounts saves it: the OpenAI key only to the keyring.
-        const auto save = [secrets, secret](const QString &value) {
-            secret == SecretStore::Secret::OpenAiApiKey ? secrets->saveApiKey(value) : secrets->saveSecret(secret, value);
-        };
         QVERIFY(savedSecret(secrets, secret, QStringLiteral("old-key")));
         keyring().refuseWrites = true;
         keyring().refuseDeletes = true;
         QSignalSpy finished(secrets, &SecretStore::saveFinished);
 
-        save(QStringLiteral("middle-key"));
-        save(nested);
+        secrets->saveSecret(secret, QStringLiteral("middle-key"));
+        secrets->saveSecret(secret, {});
 
         QTRY_COMPARE(finished.count(), 1);
-        QCOMPARE(finished.first().at(2).toBool(), nested.isEmpty());
+        QVERIFY(finished.first().at(2).toBool());
         QVERIFY(!finished.first().at(3).toBool());
-        QCOMPARE(secrets->secret(secret), kept);
-        QCOMPARE(readSecret(SettingsStore().secrets(), secret), kept);
-        compareInAnotherProcess(settings, secret, kept);
+        QCOMPARE(secrets->secret(secret), QString());
+        QCOMPARE(readSecret(SettingsStore().secrets(), secret), QString());
+        compareInAnotherProcess(settings, secret, QString());
     }
 
     // A clear asked for while another clear of the same key is under way
@@ -276,23 +236,23 @@ private slots:
     // alone keeps is cleared with no keyring, twice (r382 Opus7).
     void twoClearsOfAKeyOnlyTheSettingsFileKeepsGoThrough()
     {
-        const auto proxy = SecretStore::Secret::CliproxyApiKey;
+        const auto refinement = SecretStore::Secret::RefinementEndpointKey;
         SettingsStore settings;
         settings.raw().clear();
         SecretStore *secrets = settings.secrets();
         keyring().refuseWrites = true;
-        QVERIFY(savedSecret(secrets, proxy, QStringLiteral("file-key")));
+        QVERIFY(savedSecret(secrets, refinement, QStringLiteral("file-key")));
         QSignalSpy finished(secrets, &SecretStore::saveFinished);
 
-        secrets->saveSecret(proxy, {});
-        const quint64 last = secrets->saveSecret(proxy, {});
+        secrets->saveSecret(refinement, {});
+        const quint64 last = secrets->saveSecret(refinement, {});
 
         QTRY_VERIFY(!finished.isEmpty() && finished.last().at(1).toULongLong() == last);
         for (const QList<QVariant> &answer : finished) {
             QVERIFY(answer.at(3).toBool());
         }
-        QVERIFY(!secrets->deletionPending(proxy));
-        QCOMPARE(readSecret(SettingsStore().secrets(), proxy), QString());
+        QVERIFY(!secrets->deletionPending(refinement));
+        QCOMPARE(readSecret(SettingsStore().secrets(), refinement), QString());
     }
 
     // A saveFinished handler's saves wait their turn behind the one it
@@ -332,21 +292,21 @@ private slots:
     // yet, so the key is what the next start reads (r382 Sol 3).
     void quittingWaitsForAKeySaveToSettle()
     {
-        const auto proxy = SecretStore::Secret::CliproxyApiKey;
+        const auto refinement = SecretStore::Secret::RefinementEndpointKey;
         SettingsStore().raw().clear();
         ApplicationController controller(true);
         SecretStore *secrets = controller.settings()->secrets();
         QSignalSpy quit(&controller, &ApplicationController::quitRequested);
         keyring().hold = true;
 
-        secrets->saveSecret(proxy, QStringLiteral("queued-key"));
+        secrets->saveSecret(refinement, QStringLiteral("queued-key"));
         controller.quitApplication();
         QCoreApplication::processEvents();
 
         QCOMPARE(quit.count(), 0);
         keyring().release();
         QTRY_COMPARE(quit.count(), 1);
-        QCOMPARE(readSecret(SettingsStore().secrets(), proxy), QStringLiteral("queued-key"));
+        QCOMPARE(readSecret(SettingsStore().secrets(), refinement), QStringLiteral("queued-key"));
     }
 
     // A read that waits on the keyring gets what the keyring held when it
@@ -365,26 +325,26 @@ private slots:
     {
         QFETCH(QString, nested);
         QFETCH(bool, writeRefused);
-        const auto proxy = SecretStore::Secret::CliproxyApiKey;
+        const auto refinement = SecretStore::Secret::RefinementEndpointKey;
         {
             SettingsStore saved;
             saved.raw().clear();
-            QVERIFY(savedSecret(saved.secrets(), proxy, QStringLiteral("old-key")));
+            QVERIFY(savedSecret(saved.secrets(), refinement, QStringLiteral("old-key")));
         }
         SettingsStore settings;
         SecretStore *secrets = settings.secrets();
         keyring().hold = true;
-        QCOMPARE(secrets->secret(proxy), QString());
-        QVERIFY(!secrets->isSecretKnown(proxy));
+        QCOMPARE(secrets->secret(refinement), QString());
+        QVERIFY(!secrets->isSecretKnown(refinement));
         keyring().refuseWrites = writeRefused;
         QSignalSpy finished(secrets, &SecretStore::saveFinished);
 
-        secrets->saveSecret(proxy, nested);
+        secrets->saveSecret(refinement, nested);
         keyring().release();
 
         QTRY_COMPARE(finished.count(), 1);
-        QCOMPARE(secrets->cachedSecret(proxy), nested);
-        QCOMPARE(readSecret(SettingsStore().secrets(), proxy), nested);
+        QCOMPARE(secrets->cachedSecret(refinement), nested);
+        QCOMPARE(readSecret(SettingsStore().secrets(), refinement), nested);
     }
 
     // A deletion marker that comes while a worker waits on the keyring hides
@@ -392,17 +352,17 @@ private slots:
     // worker that opened the settings before it (r382 Sol5).
     void aMarkerDuringAWorkersKeyringReadHidesTheKey()
     {
-        const auto openAi = SecretStore::Secret::OpenAiApiKey;
+        const auto speech = SecretStore::Secret::SpeechEndpointKey;
         SettingsStore settings;
         settings.raw().clear();
-        QVERIFY(savedApiKey(settings.secrets(), QStringLiteral("hidden-key")));
+        QVERIFY(savedSecret(settings.secrets(), speech, QStringLiteral("hidden-key")));
         keyring().hold = true;
         QString read = QStringLiteral("unread");
-        std::unique_ptr<QThread> worker(QThread::create([&read] { read = SettingsStore().secrets()->apiKey(); }));
+        std::unique_ptr<QThread> worker(QThread::create([&read] { read = SettingsStore().secrets()->secret(SecretStore::Secret::SpeechEndpointKey); }));
 
         worker->start();
         QTRY_COMPARE(keyring().requests, 2);
-        settings.raw().setValue(SecretStore::settingsKey(openAi) + QStringLiteral("PendingDeletion"), true);
+        settings.raw().setValue(SecretStore::settingsKey(speech) + QStringLiteral("PendingDeletion"), true);
         keyring().release();
 
         QTRY_VERIFY(worker->isFinished());
@@ -415,37 +375,37 @@ private slots:
     // deletes the entry and the marker goes.
     void aRefusedClearHidesTheKeyUntilADeletionGoesThrough()
     {
-        const auto proxy = SecretStore::Secret::CliproxyApiKey;
+        const auto refinement = SecretStore::Secret::RefinementEndpointKey;
         const auto speech = SecretStore::Secret::SpeechEndpointKey;
         {
             SettingsStore settings;
             settings.raw().clear();
             SecretStore *secrets = settings.secrets();
-            QVERIFY(savedSecret(secrets, proxy, QStringLiteral("old-key")));
+            QVERIFY(savedSecret(secrets, refinement, QStringLiteral("old-key")));
             keyring().refuseDeletes = true;
             QString reason;
             QObject handler;
             connect(secrets, &SecretStore::saveFinished, &handler, [&reason, secrets](SecretStore::Secret secret) {
-                if (secret == proxy) {
+                if (secret == refinement) {
                     reason = secrets->lastError();
                     secrets->saveSecret(speech, QStringLiteral("speech-key"));
                 }
             });
 
-            QVERIFY(!savedSecret(secrets, proxy, {}));
+            QVERIFY(!savedSecret(secrets, refinement, {}));
 
             QCOMPARE(reason, QStringLiteral("Keyring deletion denied"));
-            QVERIFY(secrets->deletionPending(proxy));
-            QCOMPARE(secrets->secret(proxy), QString());
-            QCOMPARE(readSecret(SettingsStore().secrets(), proxy), QString());
-            compareInAnotherProcess(settings, proxy, QString());
+            QVERIFY(secrets->deletionPending(refinement));
+            QCOMPARE(secrets->secret(refinement), QString());
+            QCOMPARE(readSecret(SettingsStore().secrets(), refinement), QString());
+            compareInAnotherProcess(settings, refinement, QString());
         }
         keyring().refuseDeletes = false;
 
         ApplicationController controller(true);
 
-        QTRY_VERIFY(!controller.settings()->secrets()->deletionPending(proxy));
-        QVERIFY(!keyring().entries.contains(QStringLiteral("cliproxy-api-key")));
+        QTRY_VERIFY(!controller.settings()->secrets()->deletionPending(refinement));
+        QVERIFY(!keyring().entries.contains(QStringLiteral("refinement-endpoint-key")));
     }
 
     // A wallet that first asks the person to create or unlock it takes the
@@ -466,11 +426,11 @@ private slots:
     {
         QFETCH(QString, meanwhile);
         QFETCH(QString, kept);
-        const auto secret = SecretStore::Secret::CliproxyApiKey;
+        const auto secret = SecretStore::Secret::RefinementEndpointKey;
         SettingsStore settings;
         settings.raw().clear();
         keyring().hold = true;
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("keeping cliproxy-api-key in the settings file")));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("keeping refinement-endpoint-key in the settings file")));
 
         QVERIFY(savedSecret(settings.secrets(), secret, QStringLiteral("late-key")));
         if (meanwhile == QStringLiteral("save")) {
@@ -481,10 +441,10 @@ private slots:
         }
         keyring().release();
 
-        QTRY_COMPARE(keyring().entries.value(QStringLiteral("cliproxy-api-key")), kept);
+        QTRY_COMPARE(keyring().entries.value(QStringLiteral("refinement-endpoint-key")), kept);
         QVERIFY(!settings.raw().contains(SecretStore::settingsKey(secret)));
         QCOMPARE(settings.raw().value(SettingsKeys::SecretsInKeyring).toStringList(),
-                 kept.isEmpty() ? QStringList() : QStringList{QStringLiteral("cliproxy-api-key")});
+                 kept.isEmpty() ? QStringList() : QStringList{QStringLiteral("refinement-endpoint-key")});
         QCOMPARE(readSecret(SettingsStore().secrets(), secret), kept);
     }
 
@@ -503,12 +463,12 @@ private slots:
     void aSaveIsStoredOnceTheSettingsFileSavesIt()
     {
         QFETCH(QByteArray, malformedLine);
-        const auto proxy = SecretStore::Secret::CliproxyApiKey;
+        const auto refinement = SecretStore::Secret::RefinementEndpointKey;
         QString file;
         {
             SettingsStore saved;
             saved.raw().clear();
-            saved.raw().setValue(SecretStore::settingsKey(proxy), QStringLiteral("old-key"));
+            saved.raw().setValue(SecretStore::settingsKey(refinement), QStringLiteral("old-key"));
             saved.raw().sync();
             file = saved.raw().fileName();
         }
@@ -522,50 +482,48 @@ private slots:
         const auto restore = qScopeGuard([&] { QFile::setPermissions(file, permissions); });
         QVERIFY(QFile::setPermissions(file, QFileDevice::ReadOwner));
 
-        QVERIFY(!savedSecret(secrets, proxy, QStringLiteral("new-key")));
+        QVERIFY(!savedSecret(secrets, refinement, QStringLiteral("new-key")));
         // The retry finds the key written and only the file left to save, so
         // it writes the key no second time.
         const int requests = keyring().requests;
-        QVERIFY(!savedSecret(secrets, proxy, QStringLiteral("new-key")));
+        QVERIFY(!savedSecret(secrets, refinement, QStringLiteral("new-key")));
         QCOMPARE(keyring().requests, requests);
-        compareInAnotherProcess(settings, proxy, QStringLiteral("old-key"));
-        // Clearing a key never saved changes nothing, nor does a key the
-        // settings file never keeps.
+        compareInAnotherProcess(settings, refinement, QStringLiteral("old-key"));
+        // Clearing a key never saved changes nothing.
         QVERIFY(savedSecret(secrets, SecretStore::Secret::SpeechEndpointKey, {}));
-        QVERIFY(savedApiKey(secrets, QStringLiteral("api-key")));
 
         QVERIFY(QFile::setPermissions(file, permissions));
-        QVERIFY(savedSecret(secrets, proxy, QStringLiteral("new-key")));
-        compareInAnotherProcess(settings, proxy, QStringLiteral("new-key"));
+        QVERIFY(savedSecret(secrets, refinement, QStringLiteral("new-key")));
+        compareInAnotherProcess(settings, refinement, QStringLiteral("new-key"));
     }
 
     // A save that leaves the settings file saying what its disk copy says is
     // stored though the file can't be saved, and leaves nothing for a later
-    // edit to report. Here a refused removal's marker comes and goes before
+    // edit to report. Here a refused clear's marker comes and goes before
     // reaching the disk (r389 Sol).
     void aSaveTheSettingsFileAlreadyHoldsIsStored()
     {
-        const auto openAi = SecretStore::Secret::OpenAiApiKey;
+        const auto speech = SecretStore::Secret::SpeechEndpointKey;
         SettingsStore settings;
         settings.raw().clear();
         SecretStore *secrets = settings.secrets();
         const QString file = settings.raw().fileName();
-        QVERIFY(savedSecret(secrets, openAi, QStringLiteral("alpha")));
+        QVERIFY(savedSecret(secrets, speech, QStringLiteral("alpha")));
         const QFileDevice::Permissions permissions = QFile::permissions(file);
         const auto restore = qScopeGuard([&] { QFile::setPermissions(file, permissions); });
         keyring().refuseDeletes = true;
         QVERIFY(QFile::setPermissions(file, QFileDevice::ReadOwner));
-        QVERIFY(!removedSecrets(secrets));
-        QVERIFY(secrets->deletionPending(openAi));
+        QVERIFY(!savedSecret(secrets, speech, {}));
+        QVERIFY(secrets->deletionPending(speech));
         keyring().refuseDeletes = false;
 
-        QVERIFY(savedSecret(secrets, openAi, QStringLiteral("alpha")));
+        QVERIFY(savedSecret(secrets, speech, QStringLiteral("alpha")));
 
         QVERIFY(QFile::setPermissions(file, permissions));
         QSignalSpy finished(secrets, &SecretStore::saveFinished);
         secrets->saveSecrets({});
         QCOMPARE(finished.count(), 0);
-        compareInAnotherProcess(settings, openAi, QStringLiteral("alpha"));
+        compareInAnotherProcess(settings, speech, QStringLiteral("alpha"));
     }
 
     // A save of the settings file stores every change made before it,
@@ -582,7 +540,7 @@ private slots:
     void aSaveOfTheSettingsFileStoresEveryEarlierChange()
     {
         QFETCH(bool, byAnotherKey);
-        const auto proxy = SecretStore::Secret::CliproxyApiKey;
+        const auto refinement = SecretStore::Secret::RefinementEndpointKey;
         const auto speech = SecretStore::Secret::SpeechEndpointKey;
         SettingsStore settings;
         settings.raw().clear();
@@ -593,7 +551,7 @@ private slots:
         const QFileDevice::Permissions permissions = QFile::permissions(file);
         const auto restore = qScopeGuard([&] { QFile::setPermissions(file, permissions); });
         QVERIFY(QFile::setPermissions(file, QFileDevice::ReadOwner));
-        QVERIFY(!savedSecret(secrets, proxy, QStringLiteral("proxy-key")));
+        QVERIFY(!savedSecret(secrets, refinement, QStringLiteral("refinement-key")));
         QVERIFY(QFile::setPermissions(file, permissions));
         if (byAnotherKey) {
             QVERIFY(savedSecret(secrets, speech, QStringLiteral("speech-key")));
@@ -603,9 +561,9 @@ private slots:
         QVERIFY(QFile::setPermissions(file, QFileDevice::ReadOwner));
         settings.raw().setValue(SettingsKeys::VocabularyEntries, QStringLiteral("another term"));
 
-        QVERIFY(savedSecret(secrets, proxy, QStringLiteral("proxy-key")));
+        QVERIFY(savedSecret(secrets, refinement, QStringLiteral("refinement-key")));
 
-        compareInAnotherProcess(settings, proxy, QStringLiteral("proxy-key"));
+        compareInAnotherProcess(settings, refinement, QStringLiteral("refinement-key"));
     }
 #endif
 
@@ -613,22 +571,22 @@ private slots:
     // keyring gives later in place.
     void unreadDraftSurvivesPrefetchCompletion()
     {
-        const auto proxy = SecretStore::Secret::CliproxyApiKey;
+        const auto refinement = SecretStore::Secret::RefinementEndpointKey;
         SettingsStore saved;
         saved.raw().clear();
-        QVERIFY(savedSecret(saved.secrets(), proxy, QStringLiteral("keep-me")));
+        QVERIFY(savedSecret(saved.secrets(), refinement, QStringLiteral("keep-me")));
         SettingsStore settings;
         keyring().refuseReads = true;
         const AppSettings draft = settings.snapshot();
-        QTRY_VERIFY(!settings.secrets()->readFailure(proxy).isEmpty());
+        QTRY_VERIFY(!settings.secrets()->readFailure(refinement).isEmpty());
         keyring().refuseReads = false;
-        QVERIFY(draft.accounts.cliproxyApiKey.isEmpty());
+        QVERIFY(draft.refinement.server.apiKey.isEmpty());
 
         settings.secrets()->prefetch();
-        QTRY_COMPARE(settings.secrets()->cachedSecret(proxy), QStringLiteral("keep-me"));
+        QTRY_COMPARE(settings.secrets()->cachedSecret(refinement), QStringLiteral("keep-me"));
         settings.applySnapshot(draft);
 
-        QCOMPARE(readSecret(SettingsStore().secrets(), proxy), QStringLiteral("keep-me"));
+        QCOMPARE(readSecret(SettingsStore().secrets(), refinement), QStringLiteral("keep-me"));
     }
 
     // Each provider's key is read on the worker when that provider is tried,
@@ -638,24 +596,20 @@ private slots:
     {
         QTest::addColumn<QString>("refiner");
         QTest::addColumn<QString>("speechProvider");
-        QTest::addColumn<bool>("remote");
         QTest::addColumn<QString>("unavailable");
-        const QString speech = QStringLiteral("speech");
-        const QString refinement = QStringLiteral("refinement");
-        QTest::newRow("openai-proxy") << QStringLiteral("openai") << QStringLiteral("claude") << true << refinement;
-        QTest::newRow("anthropic-proxy") << QStringLiteral("anthropic") << QStringLiteral("claude") << true << refinement;
-        QTest::newRow("inherited-proxy-key") << QStringLiteral("endpoint-inherited") << QStringLiteral("claude") << true << refinement;
-        QTest::newRow("speech-endpoint") << QStringLiteral("none") << QStringLiteral("endpoint") << true << speech;
-        QTest::newRow("none-inactive-proxy") << QStringLiteral("none") << QStringLiteral("claude") << true << QString();
-        QTest::newRow("local-inactive-proxy") << QStringLiteral("local") << QStringLiteral("claude") << true << QString();
-        QTest::newRow("local-account-files") << QStringLiteral("openai") << QStringLiteral("claude") << false << QString();
+        const QString claude = QStringLiteral("claude");
+        const QString endpoint = QStringLiteral("endpoint");
+        QTest::newRow("refinement endpoint") << endpoint << claude << QStringLiteral("refinement");
+        QTest::newRow("speech endpoint") << QStringLiteral("none") << endpoint << QStringLiteral("speech");
+        QTest::newRow("neither, no cleanup") << QStringLiteral("none") << claude << QString();
+        QTest::newRow("neither, local cleanup") << QStringLiteral("local") << claude << QString();
+        QTest::newRow("neither, ChatGPT cleanup") << QStringLiteral("openai") << claude << QString();
     }
 
     void dictationResolvesOnlySelectedSecretsOffThread()
     {
         QFETCH(QString, refiner);
         QFETCH(QString, speechProvider);
-        QFETCH(bool, remote);
         QFETCH(QString, unavailable);
         {
             SettingsStore reset;
@@ -663,19 +617,14 @@ private slots:
         }
         SettingsStore settings;
         settings.raw().setValue(SettingsKeys::SecretsInKeyring,
-            QStringList{QStringLiteral("cliproxy-api-key"), QStringLiteral("speech-endpoint-key")});
+            QStringList{QStringLiteral("refinement-endpoint-key"), QStringLiteral("speech-endpoint-key")});
         settings.edit([&](AppSettings &draft) {
-            const QString service = refiner == QStringLiteral("endpoint-inherited") ? QStringLiteral("endpoint") : refiner;
-            draft.refinement.enabled = service != kNoRefinementProvider;
-            draft.refinement.services.order = {service};
+            draft.refinement.enabled = refiner != kNoRefinementProvider;
+            draft.refinement.services.order = {refiner};
             draft.speech.services.order = {speechProvider};
-            draft.accounts.openAiAuthMode = OpenAiAuthMode::Cliproxy;
-            draft.accounts.anthropicAuthMode = AnthropicAuthMode::Cliproxy;
-            draft.accounts.cliproxyBaseUrl = remote ? QStringLiteral("http://proxy.example:8317") : QString();
             return true;
         });
-        // Inherited: a server without a key of its own, on the proxy's server.
-        settings.raw().setValue(SettingsKeys::RefinementEndpointBaseUrl, QStringLiteral("http://proxy.example:8317/v1"));
+        settings.raw().setValue(SettingsKeys::RefinementEndpointBaseUrl, QStringLiteral("http://cleanup.example/v1"));
         settings.raw().setValue(SettingsKeys::SpeechEndpointBaseUrl, QStringLiteral("http://speech.example"));
         settings.raw().sync();
         keyring().refuseReads = true;
@@ -688,8 +637,7 @@ private slots:
         registry.registerSpeechProvider({QStringLiteral("endpoint"), QStringLiteral("Endpoint")},
             [](QObject *parent) { return new EndpointSpeechTranscriber(parent); });
         FakeRefiner *fakeRefiner = nullptr;
-        registerFakeRefiner(registry, &fakeRefiner,
-                            refiner == QStringLiteral("endpoint-inherited") ? QStringLiteral("endpoint") : refiner);
+        registerFakeRefiner(registry, &fakeRefiner, refiner);
         DictationSession session(&settings, &audio, &media, &delivery, &registry);
         session.startListening();
         QVERIFY(settings.secrets()->lastError().isEmpty());
@@ -812,7 +760,7 @@ private slots:
         {
             SettingsStore settings;
             settings.raw().clear();
-            settings.raw().setValue(SettingsKeys::CliproxyApiKey, QStringLiteral("legacy-proxy-key"));
+            settings.raw().setValue(SettingsKeys::SpeechEndpointApiKey, QStringLiteral("legacy-key"));
             settings.raw().setValue(pendingDeletion, true);
             settings.raw().sync();
         }
@@ -820,29 +768,27 @@ private slots:
         SettingsStore settings;
 
         QCOMPARE(keyring().requests, 0);
-        QCOMPARE(settings.raw().value(SettingsKeys::CliproxyApiKey).toString(), QStringLiteral("legacy-proxy-key"));
+        QCOMPARE(settings.raw().value(SettingsKeys::SpeechEndpointApiKey).toString(), QStringLiteral("legacy-key"));
         QVERIFY(settings.raw().value(pendingDeletion).toBool());
         QVERIFY(!settings.raw().contains(SettingsKeys::SecretsInKeyring));
     }
 
-    // Existing CLI Proxy API users keep their key: it moves from the settings
-    // file to the keyring on controller startup when a keyring takes it, and
-    // stays in the file when none does.
-    void cliproxyKeyMigratesOutOfTheSettingsFile_data()
+    // A key kept in the settings file moves to the keyring on controller
+    // startup when a keyring takes it, and stays in the file when none does.
+    void aKeyMovesOutOfTheSettingsFile_data()
     {
         QTest::addColumn<bool>("taken");
         QTest::newRow("keyring takes it") << true;
         QTest::newRow("keyring refuses it") << false;
     }
 
-    void cliproxyKeyMigratesOutOfTheSettingsFile()
+    void aKeyMovesOutOfTheSettingsFile()
     {
         QFETCH(bool, taken);
         {
             SettingsStore settings;
             settings.raw().clear();
-            settings.raw().setValue(SettingsKeys::CliproxyBaseUrl, QStringLiteral("http://proxy.example:8317"));
-            settings.raw().setValue(SettingsKeys::CliproxyApiKey, QStringLiteral(" legacy-proxy-key "));
+            settings.raw().setValue(SettingsKeys::RefinementEndpointApiKey, QStringLiteral(" legacy-key "));
             settings.raw().sync();
         }
         keyring().refuseWrites = !taken;
@@ -850,12 +796,54 @@ private slots:
         ApplicationController controller(true);
 
         SettingsStore &settings = *controller.settings();
-        QCOMPARE(settings.secrets()->secret(SecretStore::Secret::CliproxyApiKey), QStringLiteral("legacy-proxy-key"));
-        QCOMPARE(settings.snapshot().accounts.cliproxyApiKey, QStringLiteral("legacy-proxy-key"));
+        QCOMPARE(settings.snapshot().refinement.server.apiKey, QStringLiteral("legacy-key"));
         QVERIFY(writesSettle(settings.secrets()));
-        QCOMPARE(settings.raw().contains(SettingsKeys::CliproxyApiKey), !taken);
-        QCOMPARE(keyring().entries.value(QStringLiteral("cliproxy-api-key")),
-                 taken ? QStringLiteral("legacy-proxy-key") : QString());
+        QCOMPARE(settings.raw().contains(SettingsKeys::RefinementEndpointApiKey), !taken);
+        QCOMPARE(keyring().entries.value(QStringLiteral("refinement-endpoint-key")),
+                 taken ? QStringLiteral("legacy-key") : QString());
+    }
+
+    // The OpenAI and CLI Proxy API keys an older Speecher saved leave the
+    // settings file and the keyring, at a later start when the keyring
+    // refuses at first. Every other key stays.
+    void retiredKeysLeaveTheKeyringAndTheSettingsFile()
+    {
+        const QStringList retired{QStringLiteral("openai-api-key"), QStringLiteral("cliproxy-api-key")};
+        for (const QString &entry : retired) {
+            keyring().entries.insert(entry, QStringLiteral("old-key"));
+        }
+        keyring().entries.insert(QStringLiteral("speech-endpoint-key"), QStringLiteral("speech-key"));
+        {
+            SettingsStore settings;
+            settings.raw().clear();
+            settings.raw().setValue(QStringLiteral("secrets/inKeyring"),
+                                    QStringList{QStringLiteral("cliproxy-api-key"), QStringLiteral("speech-endpoint-key")});
+            settings.raw().setValue(QStringLiteral("openai/apiKeyPendingDeletion"), true);
+            settings.raw().setValue(QStringLiteral("cliproxy/apiKey"), QStringLiteral("old-key"));
+            settings.raw().sync();
+        }
+        migrateSavedSettings();
+        {
+            SettingsStore settings;
+            QVERIFY(!settings.raw().contains(QStringLiteral("openai/apiKeyPendingDeletion")));
+            QVERIFY(!settings.raw().contains(QStringLiteral("cliproxy/apiKey")));
+        }
+
+        keyring().refuseDeletes = true;
+        {
+            ApplicationController controller(true);
+            QTRY_VERIFY(keyring().requests >= retired.size());
+            QCoreApplication::processEvents();
+            QVERIFY(!removedSecrets(controller.settings()->secrets()));
+        }
+        QCOMPARE(keyring().entries.size(), 3);
+        keyring().refuseDeletes = false;
+
+        ApplicationController controller(true);
+
+        QTRY_COMPARE(keyring().entries.keys(), QStringList{QStringLiteral("speech-endpoint-key")});
+        QTRY_COMPARE(controller.settings()->raw().value(QStringLiteral("secrets/inKeyring")).toStringList(),
+                     QStringList{QStringLiteral("speech-endpoint-key")});
     }
 
     // A cloud key saved before the keyring has answered for the other

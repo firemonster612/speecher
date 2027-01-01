@@ -32,11 +32,6 @@ inline bool savedSecret(SecretStore *secrets, SecretStore::Secret secret, const 
     return storedAfter(secrets, secret, [&] { secrets->saveSecret(secret, value); });
 }
 
-inline bool savedApiKey(SecretStore *secrets, const QString &value)
-{
-    return storedAfter(secrets, SecretStore::Secret::OpenAiApiKey, [&] { secrets->saveApiKey(value); });
-}
-
 // SecretStore::deleteKeyringSecrets, waited for: whether every entry went.
 inline bool removedSecrets(SecretStore *secrets)
 {

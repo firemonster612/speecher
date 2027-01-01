@@ -191,6 +191,11 @@ void StreamingRefinement::parseChunk(const QByteArray &chunk)
             if (generation != m_generation) return;
             break;
         case Event::Complete:
+            if (!event.text.isEmpty()) {
+                m_accumulated += event.text;
+                emit delta(event.text);
+                if (generation != m_generation) return;
+            }
             complete();
             return;
         case Event::Rejected:

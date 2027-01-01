@@ -4,8 +4,8 @@ import Speecher.Controls
 import Speecher.Backend
 import Speecher.Wording
 
-// Picks one of CLI Proxy API's saved accounts of a type (codex or claude)
-// for a row; an account that is not signed in says so in the menu, and a
+// Picks one of CLI Proxy API's saved accounts of a type (codex, claude
+// or antigravity) for a row; an account that is not signed in says so in the menu, and a
 // disabled one shows greyed out, as CLI Proxy API keeps it from use.
 Select {
     placeholder: Words.choose

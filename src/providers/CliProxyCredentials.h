@@ -3,12 +3,15 @@
 #include "core/ProviderFailure.h"
 
 #include <QDateTime>
+#include <QJsonObject>
 #include <QList>
+#include <QMap>
 #include <QString>
 
 namespace speecher {
 
 struct CliProxyAccount {
+    // Its path in the account directory, which may have folders.
     QString fileName;
     QString label;
     bool disabled = false;
@@ -16,10 +19,12 @@ struct CliProxyAccount {
     // Why load() refuses the file other than for its expiry (disabled, no
     // access token, an expiry it can't read), or nothing.
     QString problem{};
-    // A chosen account whose file is gone; see ProviderSignIn::accounts.
+    // A chosen account whose file is gone.
     bool missing = false;
     bool operator==(const CliProxyAccount &) const = default;
 };
+
+using CliProxyAccounts = QMap<QString, QList<CliProxyAccount>>;
 
 struct CliProxyCredentialResult {
     bool ok = false;
@@ -31,30 +36,12 @@ struct CliProxyCredentialResult {
     int httpStatus = 0;
     // When the account's token runs out, once its file was read.
     QDateTime expiresAt{};
-};
-
-struct OauthRefreshResult {
-    bool ok = false;
-    QString accessToken;
-    QString refreshToken;
-    QString idToken;
-    int expiresIn = 0;
-    QString error;
-    ProviderFailureKind kind = ProviderFailureKind::Unavailable;
-    int httpStatus = 0;
+    // The file's fields, once it loaded or only its token has run out.
+    QJsonObject account{};
 };
 
 class CliProxyCredentials {
 public:
-    // Standard OAuth refresh_token grant against the provider's token
-    // endpoint. Bounded nested event loop - worker threads only.
-    static OauthRefreshResult oauthRefresh(const QString &tokenUrl,
-                                           const QString &clientId,
-                                           const QString &refreshToken,
-                                           const QString &scope,
-                                           int timeoutMs);
-    static QString claudeClientId();
-    static QString codexClientId();
     // Fast, file-only check: does the selected account's token need a refresh?
     static bool accountNeedsRefresh(const QString &directory, const QString &type, const QString &fileName);
     // Like load(), but an expired token is refreshed against the provider's
@@ -65,7 +52,7 @@ public:
     static CliProxyCredentialResult loadWithRefresh(const QString &directory,
                                                     const QString &type,
                                                     const QString &fileName);
-    static QList<CliProxyAccount> listAccounts(const QString &directory, const QString &type);
+    static CliProxyAccounts listAccounts(const QString &directory);
     static CliProxyCredentialResult load(const QString &directory, const QString &type, const QString &fileName);
 };
 

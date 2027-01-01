@@ -7,13 +7,18 @@ import androidx.core.content.edit
 import app.speecher.android.provider.Provider
 import app.speecher.android.provider.oauth
 import app.speecher.protocol.CloudSpeechService
+import app.speecher.protocol.GeminiModel
 import app.speecher.protocol.OAuthHttpException
 import app.speecher.protocol.OAuthProvider
 import app.speecher.protocol.OAuthTokens
 import app.speecher.protocol.ProviderFailure
 import app.speecher.protocol.ProviderFailureKind
+import app.speecher.protocol.SignInSource
 import app.speecher.protocol.cloudSpeechServices
-import app.speecher.protocol.failureKindForHttpStatus
+import app.speecher.protocol.geminiModels
+import app.speecher.protocol.geminiProject
+import app.speecher.protocol.refreshFailureKind
+import app.speecher.protocol.refreshLeadMillis
 import app.speecher.protocol.refreshTokens
 import java.security.KeyStore
 import java.util.Base64
@@ -21,6 +26,7 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import org.json.JSONObject
 
@@ -47,7 +53,15 @@ class TokenStore(context: Context, secretKey: Lazy<SecretKey> = lazy(::keystoreK
     fun signedIn(): Set<Provider> =
         Provider.entries.filterTo(mutableSetOf()) { preferences.contains(it.oauth.name) }
 
-    fun save(provider: OAuthProvider, tokens: OAuthTokens) {
+    /** Saves a new sign-in in place of [provider]'s old one. */
+    fun save(provider: OAuthProvider, tokens: OAuthTokens) =
+        synchronized(signIns) {
+            if (provider == OAuthProvider.Gemini)
+                preferences.edit(commit = true) { remove(GEMINI_MODELS) }
+            write(provider, tokens)
+        }
+
+    private fun write(provider: OAuthProvider, tokens: OAuthTokens) {
         val value =
             encrypt(
                 JSONObject()
@@ -56,6 +70,11 @@ class TokenStore(context: Context, secretKey: Lazy<SecretKey> = lazy(::keystoreK
                     .put("id", tokens.idToken)
                     .put("expiry", tokens.expiresAtMillis)
                     .put("scope", tokens.scope)
+                    .put("source", tokens.source.name)
+                    .put("account", tokens.accountId)
+                    .put("project", tokens.projectId)
+                    .put("unified", tokens.unifiedClient)
+                    .put("business", tokens.businessTrack)
                     .toString(),
             )
         synchronized(signIns) {
@@ -76,6 +95,12 @@ class TokenStore(context: Context, secretKey: Lazy<SecretKey> = lazy(::keystoreK
                 data.getString("id"),
                 data.getLong("expiry"),
                 data.optString("scope"),
+                // A sign-in an earlier release saved has none of these.
+                SignInSource.valueOf(data.optString("source", SignInSource.Browser.name)),
+                data.optString("account"),
+                data.optString("project"),
+                data.optBoolean("unified", true),
+                data.optBoolean("business"),
             )
         } catch (_: Exception) {
             null
@@ -130,6 +155,7 @@ class TokenStore(context: Context, secretKey: Lazy<SecretKey> = lazy(::keystoreK
             preferences.edit(commit = true) {
                 remove(provider.name)
                 remove(sessionEndedKey(provider))
+                if (provider == OAuthProvider.Gemini) remove(GEMINI_MODELS)
             }
         }
 
@@ -160,40 +186,86 @@ class TokenStore(context: Context, secretKey: Lazy<SecretKey> = lazy(::keystoreK
     private fun sessionEndedKey(provider: OAuthProvider) = "${provider.name}-session-ended"
 
     /**
-     * Call on a worker thread before a provider request. A refresh the token endpoint turns down
-     * fails as a rejected sign-in; one that fails for no reason of its own still leaves no usable
-     * sign-in, as on the desktop, and a turned-down refresh ends the session. One refresh per
-     * provider runs at a time across every store, so a rotating refresh token is spent once; a
-     * sign-out or sign-in during it wins over its result.
+     * Call on a worker thread before a provider request. As on the desktop, a token that still
+     * works outlives a refresh that fails. Once it has run out, a refresh the token endpoint turns
+     * down fails as a rejected sign-in and ends the session; one that fails for no reason of its
+     * own leaves no usable sign-in. One refresh per provider runs at a time across every store, so
+     * a rotating refresh token is spent once; a sign-out or sign-in during it wins over its result.
+     * A Gemini account that came without its project gets it here.
      */
     fun validTokens(provider: OAuthProvider, http: OkHttpClient): OAuthTokens? {
         synchronized(refreshes.getValue(provider)) {
-            val stored = load(provider) ?: return null
-            if (stored.expiresAtMillis - 60_000 > System.currentTimeMillis()) return stored
-            val refreshed =
-                try {
-                    refreshTokens(http, provider, stored)
-                } catch (error: OAuthHttpException) {
-                    val kind =
-                        if (error.status == 400 || error.status == 401)
-                            ProviderFailureKind.Authentication
-                        else
-                            failureKindForHttpStatus(error.status).takeUnless {
-                                it == ProviderFailureKind.Other
-                            } ?: ProviderFailureKind.Unavailable
-                    if (kind == ProviderFailureKind.Authentication) endSession(provider, stored)
-                    throw ProviderFailure(kind, "Sign-in refresh failed", error.status, error)
-                }
-            synchronized(signIns) {
-                val now = load(provider)
-                if (now != stored) return now
-                save(provider, refreshed)
+            var tokens = load(provider) ?: return null
+            if (tokens.expiresAtMillis - provider.refreshLeadMillis <= System.currentTimeMillis())
+                tokens = replace(provider, tokens, refreshed(provider, tokens, http)) ?: return null
+            if (provider == OAuthProvider.Gemini && tokens.projectId.isEmpty()) {
+                val project = geminiProject(http, tokens)
+                tokens = replace(provider, tokens, tokens.copy(projectId = project)) ?: return null
             }
-            return refreshed
+            return tokens
         }
     }
 
+    /** New tokens for [stored], or itself while it still works and can't be refreshed. */
+    private fun refreshed(
+        provider: OAuthProvider,
+        stored: OAuthTokens,
+        http: OkHttpClient,
+    ): OAuthTokens {
+        fun works() = stored.expiresAtMillis > System.currentTimeMillis()
+        if (stored.refreshToken.isEmpty()) {
+            if (works()) return stored
+            throw ProviderFailure(
+                ProviderFailureKind.Unavailable,
+                "The sign-in ran out and has no refresh token",
+            )
+        }
+        return try {
+            refreshTokens(http, provider, stored)
+        } catch (error: Exception) {
+            if (works()) return stored
+            if (error !is OAuthHttpException) throw error
+            val kind = refreshFailureKind(error)
+            if (kind == ProviderFailureKind.Authentication) endSession(provider, stored)
+            throw ProviderFailure(kind, "Sign-in refresh failed", error.status, error)
+        }
+    }
+
+    /**
+     * Saves [next], where it is new, in place of [stored]; or returns what replaced that since,
+     * null if signed out.
+     */
+    private fun replace(
+        provider: OAuthProvider,
+        stored: OAuthTokens,
+        next: OAuthTokens,
+    ): OAuthTokens? =
+        synchronized(signIns) {
+            val now = load(provider)
+            if (now != stored || next == stored) return now
+            write(provider, next)
+            next
+        }
+
+    /** The models the Gemini account listed last; empty until it has. */
+    fun geminiModels(): List<GeminiModel> =
+        Json.decodeFromString(preferences.getString(GEMINI_MODELS, null) ?: "[]")
+
+    /** Asks the Gemini account for its models and keeps them. Call on a worker thread. */
+    fun refreshGeminiModels(http: OkHttpClient): List<GeminiModel> {
+        val tokens = validTokens(OAuthProvider.Gemini, http) ?: return emptyList()
+        val models = geminiModels(http, tokens)
+        synchronized(signIns) {
+            if (load(OAuthProvider.Gemini) == tokens)
+                preferences.edit(commit = true) {
+                    putString(GEMINI_MODELS, Json.encodeToString(models))
+                }
+        }
+        return models
+    }
+
     private companion object {
+        const val GEMINI_MODELS = "gemini-models"
         /** Held through each provider's refresh, its request included. */
         val refreshes = OAuthProvider.entries.associateWith { Any() }
         /**

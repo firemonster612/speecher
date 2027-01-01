@@ -157,7 +157,7 @@ private slots:
         const auto check = [&](AppSettings &snapshot) {
             snapshot.refinement.server.baseUrl = snapshot.speech.server.baseUrl;
             settings.applySnapshot(snapshot);
-            if (refinement) setup.checkRefinementEndpoint(resolvedRefinementEndpoint(snapshot.refinement, snapshot.accounts));
+            if (refinement) setup.checkRefinementEndpoint(resolvedRefinementEndpoint(snapshot.refinement));
             else setup.checkSpeechEndpoint(snapshot.speech.server);
         };
         auto snapshot = settings.snapshot();
@@ -713,7 +713,7 @@ private slots:
         blockedDirectory.close();
         LocalModelStore models(blockedDirectory.fileName(), QUrl());
         ProviderRegistry providers;
-        registerProviders(providers, nullptr, &models);
+        registerProviders(providers, &models);
         const QString id = quickCleanupModel().id;
         QSignalSpy failed(&models, &LocalModelStore::downloadFailed);
         {

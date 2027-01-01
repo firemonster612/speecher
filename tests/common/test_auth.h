@@ -21,7 +21,7 @@ inline bool writeJsonCredentials(const QString &path,
         QJsonObject oauth{
             {QStringLiteral("accessToken"), accessToken},
             {QStringLiteral("refreshToken"), refreshToken},
-            {QStringLiteral("expiresAt"), double(expiresAt.toSecsSinceEpoch())},
+            {QStringLiteral("expiresAt"), double(expiresAt.toMSecsSinceEpoch())},
         };
         file.write(QJsonDocument(QJsonObject{{QStringLiteral("claudeAiOauth"), oauth}}).toJson());
         return true;

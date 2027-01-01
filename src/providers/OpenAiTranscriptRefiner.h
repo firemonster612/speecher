@@ -1,19 +1,17 @@
 #pragma once
 
-#include "providers/OpenAiAuthProvider.h"
 #include "providers/TranscriptRefiner.h"
 
 namespace speecher {
 
-class ChatGptTurn;
-class OpenAiRefiner;
-class SecretStore;
+class ChatGptRoute;
 
+// Cleans up text on the person's ChatGPT plan, with the ChatGPT sign-in.
 class OpenAiTranscriptRefiner final : public TranscriptRefiner {
     Q_OBJECT
 
 public:
-    explicit OpenAiTranscriptRefiner(SecretStore *secretStore, QObject *parent = nullptr);
+    explicit OpenAiTranscriptRefiner(QObject *parent = nullptr);
 
     std::optional<PreparationJob> createRefreshJob(const RefinementSettings &settings,
                                                    const AccountSettings &accounts) override;
@@ -27,15 +25,8 @@ public:
     void cancel() override;
 
 private:
-    SecretStore *m_secretStore = nullptr;
-    OpenAiRefiner *m_refiner = nullptr;
-    ChatGptTurn *m_plan;
-    bool m_planRequest = false;
-    OpenAiAuth m_auth;
-    // The refresh job resolved m_auth on the worker, renewing what had
-    // expired; the next prepare() uses it rather than read the sign-in on
-    // this thread.
-    bool m_authResolvedByJob = false;
+    ChatGptRoute *m_chatGpt;
+    bool m_request = false;
 };
 
 } // namespace speecher

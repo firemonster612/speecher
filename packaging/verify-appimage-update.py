@@ -8,15 +8,12 @@ updater, on a disposable Linux desktop, and checks what an installed user keeps.
 
 Run it as the desktop user, inside the desktop session (KDE Plasma for the
 KGlobalAccel checks) with an unlocked keyring, with sudo or as root. It
-changes the machine: /etc/hosts sends github.com and api.openai.com to a local
-HTTPS server, a throwaway CA joins the system trust store, and the user's
+changes the machine: /etc/hosts sends github.com to a local HTTPS server, a throwaway CA joins the system trust store, and the user's
 Speecher state becomes tests/migration/master-0.2.0.conf with the command
 link, menu entry and icon 0.2.0's integration writes, and an OpenAI key and a
 CLI Proxy key made up for the run. With --keep-state the AppImage, settings,
 keyring and integration already there are used as they are, so a person can
-seed them through the old app first. Then the OpenAI key is proved only when
-SPEECHER_E2E_OPENAI_KEY names the one they saved, and the proxy key only when
-the settings file holds one; their auth modes are left as they are otherwise.
+seed them through the old app first.
 
 The released app has no feed override, so it fetches the real manifest URL,
 which the local server answers with the new AppImage and its SHA-256. An app
@@ -26,9 +23,9 @@ hold the key that app was built to trust (docs/adr/0011-signed-update-manifest.m
 app saves the OpenAI key in the keyring itself, then downloads, verifies and
 swaps the image on its own; the script presses the old window's own "Restart
 now" over AT-SPI. The new app's settings are compared with the old ones as the
-update should leave them (packaging/update_expectations.py), and the new
-binary's requests to stub OpenAI and proxy servers show it reads both keys,
-after the update and again after an edit and a restart. --extract-and-run
+update should leave them (packaging/update_expectations.py), with both keys,
+which the new app no longer uses, gone from the file and the keyring, after the
+update and again after an edit and a restart. --extract-and-run
 runs every AppImage invocation extracted, as APPIMAGE_EXTRACT_AND_RUN does
 where FUSE is missing. --keywatch-helper installs 0.2.0's key-watch helper
 first and binds F13 through it, then checks the new app takes the key from
@@ -42,7 +39,6 @@ import getpass
 import hashlib
 import http.server
 import json
-import math
 import os
 import re
 import secrets
@@ -54,7 +50,6 @@ import sys
 import tempfile
 import threading
 import time
-import wave
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -74,7 +69,6 @@ MANIFEST_PATH = '/firemonster612/speecher/releases/latest/download/update-manife
 SIGNED_MANIFEST_PATH = '/firemonster612/speecher/releases/latest/download/update-manifest.signed'
 IMAGE_PATH = '/firemonster612/speecher/releases/download/e2e/Speecher-x86_64.AppImage'
 STUB_TRANSCRIPT = 'speecher migration stub transcript'
-REFINED = 'speecher migration refined'
 KGLOBALACCEL = ['gdbus', 'call', '--session', '--dest', 'org.kde.kglobalaccel',
                 '--object-path', '/component/' + APP_ID.replace('.', '_')]
 KEY_A, KEY_Z, KEY_F13 = 30, 44, 183
@@ -163,25 +157,7 @@ def save_redacted(source, target):
     Path(target).write_text(text)
 
 
-# --- The servers: github.com, api.openai.com and the proxy, served here -----
-
-class Credentials:
-    """The key a request to each stub must carry, and which stubs have seen
-    theirs. Only the outcome is kept, never a key."""
-
-    def __init__(self, keys):
-        self.keys = keys  # stub name -> key
-        self.seen = set()
-
-    def note(self, name, headers):
-        if name not in self.keys:
-            return False
-        sent = ' '.join(headers.get(header, '') for header in ('Authorization', 'x-api-key'))
-        ok = self.keys[name] in sent
-        if ok:
-            self.seen.add(name)
-        return ok
-
+# --- The servers: github.com and a speech server, served here ---------------
 
 def trust_store_command(ca):
     if Path('/etc/pki/ca-trust/source/anchors').is_dir():
@@ -189,25 +165,23 @@ def trust_store_command(ca):
     return [['cp', str(ca), '/usr/local/share/ca-certificates/speecher-e2e.crt'], ['update-ca-certificates']]
 
 
-def serve_https(work, evidence, new_image, version, build, credentials):
-    """github.com's release feed, and api.openai.com's Responses endpoint,
-    which answers only a request with the OpenAI key."""
+def serve_https(work, evidence, new_image, version, build):
+    """github.com's release feed."""
     certs = work / 'certs'
     certs.mkdir()
     run('openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2',
         '-keyout', certs / 'ca-key.pem', '-out', certs / 'ca.pem', '-subj', '/CN=Speecher update E2E CA')
     run('openssl', 'req', '-newkey', 'rsa:2048', '-nodes', '-keyout', certs / 'key.pem',
         '-out', certs / 'server.csr', '-subj', '/CN=github.com')
-    (certs / 'server.ext').write_text('subjectAltName=DNS:github.com,DNS:api.openai.com\nextendedKeyUsage=serverAuth\n')
+    (certs / 'server.ext').write_text('subjectAltName=DNS:github.com\nextendedKeyUsage=serverAuth\n')
     run('openssl', 'x509', '-req', '-days', '2', '-sha256', '-in', certs / 'server.csr',
         '-CA', certs / 'ca.pem', '-CAkey', certs / 'ca-key.pem', '-CAcreateserial',
         '-out', certs / 'server.pem', '-extfile', certs / 'server.ext')
     for command in trust_store_command(certs / 'ca.pem'):
         sudo(*command)
     hosts = Path('/etc/hosts').read_text()
-    for host in ('github.com', 'api.openai.com'):
-        if f'{host} # speecher-e2e' not in hosts:
-            sudo('sh', '-c', f'printf "127.0.0.1 {host} # speecher-e2e\\n" >> /etc/hosts')
+    if 'github.com # speecher-e2e' not in hosts:
+        sudo('sh', '-c', 'printf "127.0.0.1 github.com # speecher-e2e\\n" >> /etc/hosts')
 
     manifest = json.dumps({
         'version': version,
@@ -220,8 +194,6 @@ def serve_https(work, evidence, new_image, version, build, credentials):
         run(sys.executable, str(REPO / 'scripts/sign-update-manifest.py'),
             str(evidence / 'update-manifest.json'), str(evidence / 'update-manifest.signed'))
         signed_manifest = (evidence / 'update-manifest.signed').read_bytes()
-    refined = b''.join(f'event: {name}\ndata: {json.dumps(dict(data, type=name))}\n\n'.encode() for name, data in (
-        ('response.output_text.delta', {'delta': REFINED}), ('response.completed', {'response': {}})))
     log = open(evidence / 'https-requests.log', 'a')
 
     class Server(http.server.BaseHTTPRequestHandler):
@@ -234,13 +206,6 @@ def serve_https(work, evidence, new_image, version, build, credentials):
                 self.reply(Path(new_image).read_bytes())
             else:
                 self.send_error(404)
-
-        def do_POST(self):
-            self.rfile.read(int(self.headers.get('Content-Length', 0)))
-            if self.path == '/v1/responses' and credentials.note('openai', self.headers):
-                self.reply(refined, 'text/event-stream')
-            else:
-                self.send_error(401)
 
         def reply(self, body, content_type='application/octet-stream'):
             self.send_response(200)
@@ -261,23 +226,6 @@ def serve_https(work, evidence, new_image, version, build, credentials):
     run('curl', '--fail', '--silent', '--output', '/dev/null', 'https://github.com' + MANIFEST_PATH)
 
 
-def serve_proxy(port, credentials):
-    """A CLI Proxy API server that only notes whether a request carries the
-    proxy key."""
-    class Proxy(http.server.BaseHTTPRequestHandler):
-        def do_POST(self):
-            self.rfile.read(int(self.headers.get('Content-Length', 0)))
-            self.send_error(502 if credentials.note('proxy', self.headers) else 401)
-
-        do_GET = do_POST
-
-        def log_message(self, format, *args):
-            pass
-
-    server = http.server.ThreadingHTTPServer(('127.0.0.1', port), Proxy)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-
-
 def serve_stub_transcriber():
     """An OpenAI-compatible transcription endpoint that hears STUB_TRANSCRIPT."""
     class Stub(http.server.BaseHTTPRequestHandler):
@@ -296,16 +244,6 @@ def serve_stub_transcriber():
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Stub)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server.server_address[1]
-
-
-def write_tone(path):
-    """A second of warbling tone, for a speech server to be asked about."""
-    with wave.open(str(path), 'wb') as audio:
-        audio.setnchannels(1)
-        audio.setsampwidth(2)
-        audio.setframerate(16000)
-        audio.writeframes(b''.join(struct.pack('<h', int(8000 * math.sin(i * (0.12 + 0.04 * math.sin(i / 800)))))
-                                   for i in range(16000)))
 
 
 # --- The installed app ------------------------------------------------------
@@ -480,17 +418,14 @@ def expected_state(evidence, label, before, written):
     return values
 
 
-def prove_keys(evidence, label, credentials, audio):
-    """The new binary, with no window, refines a transcript through each stub,
-    which takes the request only with the key the old app saved."""
-    for refine, name in (('openai', 'openai'), ('anthropic', 'proxy')):
-        if name not in credentials.keys:
-            continue
-        credentials.seen.discard(name)
-        result = run(str(INSTALLED), 'transcribe', '--model', 'endpoint', '--refine', refine,
-                     '--output', 'none', '--stdout', str(audio), check_status=False)
-        check(evidence, f'{label}.{name}_key_read', name in credentials.seen,
-              f'transcribe exit {result.returncode}: {result.stdout.strip()[-200:]}')
+def check_retired_keys(evidence, label):
+    """The new app deletes the keys it no longer uses as it starts."""
+    try:
+        wait_for(lambda: not update_expectations.retired_keys_left(read_settings()), 30, 'still there')
+        check(evidence, f'{label}.retired_keys_gone', True)
+    except TimeoutError as error:
+        check(evidence, f'{label}.retired_keys_gone', False,
+              f'{error}: {update_expectations.retired_keys_left(read_settings())}')
 
 
 def main():
@@ -525,23 +460,16 @@ def main():
     new_sha = sha256(options.new)
 
     quit_speecher()
-    if options.keep_state:
-        keys = {}
-        if os.environ.get('SPEECHER_E2E_OPENAI_KEY'):
-            keys['openai'] = os.environ['SPEECHER_E2E_OPENAI_KEY']
-        if read_settings().get('cliproxy/apiKey'):
-            keys['proxy'] = read_settings()['cliproxy/apiKey']
-    else:
+    if not options.keep_state:
         INSTALLED.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(options.old, INSTALLED)
         INSTALLED.chmod(0o755)
         SETTINGS.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(REPO / 'tests/migration/master-0.2.0.conf', SETTINGS)
-        # 0.2.0 moves the OpenAI key into the keyring as it starts; the proxy
-        # key it keeps in its file, for the new app to move.
-        keys = {'openai': 'sk-e2e-' + secrets.token_hex(16), 'proxy': 'e2e-proxy-' + secrets.token_hex(12)}
-        write_setting('openai/apiKey', keys['openai'])
-        write_setting('cliproxy/apiKey', keys['proxy'])
+        # 0.2.0 moves the OpenAI key into the keyring as it starts and keeps
+        # the proxy key in its file; the new app deletes both.
+        write_setting('openai/apiKey', 'sk-e2e-' + secrets.token_hex(16))
+        write_setting('cliproxy/apiKey', 'e2e-proxy-' + secrets.token_hex(12))
     if not options.keep_state or not DESKTOP.exists():
         install_desktop_integration(INSTALLED, work)
     # Checked at startup, and installed without asking.
@@ -564,13 +492,7 @@ def main():
     old_sha = sha256(INSTALLED)
     check(evidence, 'old.installed', old_sha != new_sha, f'{INSTALLED} sha256 {old_sha}')
 
-    credentials = Credentials(keys)
-    serve_https(work, evidence, options.new.resolve(), version, build, credentials)
-    proxy = re.match(r'http://(127\.0\.0\.1|localhost):(\d+)', before.get('cliproxy/baseUrl', ''))
-    if 'proxy' in keys and proxy:
-        serve_proxy(int(proxy[2]), credentials)
-    else:
-        keys.pop('proxy', None)
+    serve_https(work, evidence, options.new.resolve(), version, build)
     old_pid = launch(INSTALLED, old=True)
     check(evidence, 'old.running', True, f'pid {old_pid} {os.readlink(f"/proc/{old_pid}/exe")}')
     if not options.keep_state:
@@ -623,6 +545,7 @@ def main():
     check(evidence, 'status', state.get('state') == 'idle', json.dumps(state))
 
     written = {}
+    check_retired_keys(evidence, 'first_launch')
     expected_state(evidence, 'first_launch', before, written)
     check(evidence, 'sentinel_kept', (DATA / 'sentinel.txt').read_text() == 'kept\n')
     check(evidence, 'desktop_entry_kept', DESKTOP.read_text() == desktop_before
@@ -638,22 +561,11 @@ def main():
         active = run(*KGLOBALACCEL, '--method', 'org.kde.kglobalaccel.Component.isActive', check_status=False).stdout
         check(evidence, 'shortcut_active', 'true' in active, active.strip())
 
-    # The keys, read by the new binary on its own. Transcribing a file needs
-    # a speech server, which a stub is.
     quit_speecher()
-    audio = work / 'tone.wav'
-    write_tone(audio)
     written.update({'endpoint/speech/baseUrl': f'http://127.0.0.1:{serve_stub_transcriber()}/v1',
                     'endpoint/speech/model': 'stub'})
-    # Each key through the sign-in that uses it, chosen only for a key this
-    # run proves.
-    if 'openai' in keys:
-        written['openai/auth/mode'] = 'settings'
-    if 'proxy' in keys:
-        written['anthropic/auth/mode'] = 'cliproxy'
     for key, value in written.items():
         write_setting(key, value)
-    prove_keys(evidence, 'after_update', credentials, audio)
 
     # One edit through the running app, then a restart from the menu entry.
     # The CLI's vocabulary add saves only the vocabulary; the whole snapshot a
@@ -666,8 +578,8 @@ def main():
     values = expected_state(evidence, 'after_edit_and_restart', before, written)
     terms = [entry['term'] for entry in update_expectations.vocabulary(values)]
     check(evidence, 'edit_saved', 'migration e2e term' in terms)
+    check_retired_keys(evidence, 'after_edit_and_restart')
     quit_speecher()
-    prove_keys(evidence, 'after_edit_and_restart', credentials, audio)
 
     # The global shortcut toggles dictation, and dictation reaches the stub
     # speech service.

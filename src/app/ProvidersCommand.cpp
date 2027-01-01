@@ -83,7 +83,7 @@ QList<ProviderReport> localProviderReports()
     SettingsStore settings;
     LocalModelStore localModels;
     ProviderRegistry providers;
-    registerProviders(providers, settings.secrets(), &localModels);
+    registerProviders(providers, &localModels);
     LocalSetup local(settings, providers, localModels);
     NetworkReachability reachability;
     reachability.watchSystem();

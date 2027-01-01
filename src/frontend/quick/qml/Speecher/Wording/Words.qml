@@ -79,42 +79,15 @@ QtObject {
         signedIn: "Signed in", expired: "Expired", missing: "Not signed in", unknown: "Sign-in unknown",
         disabled: "Disabled", unusable: "Unusable", checking: "Checking"
     })
-    // A service's line in its panel on Models: what to do when the keyring didn't
-    // answer or, signing in through ChatGPT or Claude Code (oauth),
-    // a sign-in is missing or expired; else core's own words, else where
+    // A service's line in its panel on Models: core's own words, else where
     // its last check found the sign-in (Accounts.services).
-    function signInDetail(service, oauth) {
-        if (service.id === "gemini-ai" && service.state === "unknown")
-            return service.detail || "Could not check the Gemini sign-in."
-        if (service.id === "anthropic" && oauth && service.detail) return service.detail
-        if (service.state === "unknown") return keychainUnreadable(service)
-        const fix = oauth && ({
-            openai: { missing: "Sign in with ChatGPT or choose an API key for text cleanup.",
-                      expired: "Your ChatGPT sign-in has expired. Continue with ChatGPT to sign in again." },
-            anthropic: { missing: "Install Claude Code and use /login in the CLI.",
-                         expired: "Claude Code's sign-in has expired. Sign in again, or use /login in the claude CLI." }
-        }[service.id] || {})[service.state]
-        if (fix) return fix
+    function signInDetail(service) {
         if (service.detail) return service.detail
-        if (service.server) return "Using CLI Proxy API at " + service.server
-        if (service.id === "anthropic" && service.found === "signedIn")
-            return "Signed in with Claude Code"
         if (service.id !== "cliproxy" || !service.directory) return ""
         const found = { signedIn: "CLI Proxy API accounts found in %1", expired: "Every CLI Proxy API account in %1 is expired",
                         missing: "No CLI Proxy API accounts found in %1" }[service.found]
         return found ? found.arg(service.directory) : ""
     }
-    // The keyring didn't answer for the key a sign-in needs: which key and
-    // how to get it answering here; a locked keyring is the usual cause. The
-    // keyring's own reason (core's detail) goes behind Details.
-    function keychainUnreadable(service) {
-        const key = service.id === "cliproxy" ? "the CLI Proxy API server key" : "the OpenAI API key"
-        const unlock = ({ osx: "Unlock your login keychain", windows: "Check Windows Credential Manager" })[Qt.platform.os]
-                       || "Unlock your keyring (GNOME Keyring or KWallet)"
-        return "Couldn't read " + key + " from the system keychain. " + unlock + ", then check again or choose another sign-in."
-    }
-    // The link to a failure's own words, under its plain sentence.
-    readonly property string details: "Details"
     readonly property string disabledInCliproxy: "Disabled in CLI Proxy API"
     readonly property string checkAll: "Check all"
     readonly property string signInAgain: "Sign in again"

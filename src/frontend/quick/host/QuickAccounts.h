@@ -21,21 +21,19 @@ class QuickAccounts final : public QObject, public HostSingleton<QuickAccounts> 
     Q_OBJECT
     QML_NAMED_ELEMENT(Accounts)
     QML_SINGLETON
-    // [{ id, name, state, found, detail, server, directory, source, inUse }] for
-    // openai, anthropic, gemini-ai and cliproxy. state is signedIn, expired, missing,
-    // unknown (the keyring did not answer) or checking. found is the last
-    // check's state, which the rest describe: detail is core's line, server
-    // the CLI Proxy API server the sign-in goes through, directory the account
-    // directory it reads, and source where OpenAI's Automatic found its
-    // sign-in (an openAiAuthMode option id), each possibly empty; they stay
+    // [{ id, name, state, found, detail, directory, inUse }] for openai,
+    // anthropic, gemini-ai and cliproxy. state is signedIn, expired, missing
+    // or checking. found is the last check's
+    // state, which the rest describe: detail is core's line and directory the
+    // CLI Proxy API account directory it reads, each possibly empty; they stay
     // until the next check answers. inUse says the settings sign in through
     // it (signInInUse).
     // The speech providers' sign-ins (Codex, Claude Voice) are
     // ProviderAvailability's, which Models shows; renewing a service checks
     // those again.
     Q_PROPERTY(QVariantList services READ services NOTIFY servicesChanged)
-    // [{ id, type, label, state }]: the file name, codex or claude, the
-    // account it holds, and signedIn, expired, disabled, unusable (a file
+    // [{ id, type, label, state }]: the file name, codex, claude or
+    // antigravity, the account it holds, and signedIn, expired, disabled, unusable (a file
     // dictation would refuse) or missing (chosen but gone).
     Q_PROPERTY(QVariantList cliproxyAccounts READ cliproxyAccounts NOTIFY cliproxyAccountsChanged)
     // By secret row id: whether a value is saved. A secret the keyring could
@@ -56,13 +54,12 @@ class QuickAccounts final : public QObject, public HostSingleton<QuickAccounts> 
     Q_PROPERTY(QVariantMap cloudKeyErrors READ cloudKeyErrors NOTIFY secretsChanged)
     // The cloud speech services whose key a save under way carries.
     Q_PROPERTY(QStringList cloudKeysSaving READ cloudKeysSaving NOTIFY secretsChanged)
-    // The names Settings.values holds for each auth mode, for QML to compare
-    // against: { openAi: { auto, codexOauth, codexApiKey, env, settings,
-    // cliproxy }, anthropic: { oauth, cliproxy } }.
-    Q_PROPERTY(QVariantMap authModes READ authModes CONSTANT)
     // The ChatGPT sign-in's account: { available, method (as chatGptSignIn
     // names it), signedIn, signingIn, signingOut, account, busy, error }.
     Q_PROPERTY(QVariantMap chatGpt READ chatGpt NOTIFY chatGptChanged)
+    // Speecher's own sign-ins under way, by service id (gemini-ai and
+    // anthropic): { signingIn, error }. services says which are signed in.
+    Q_PROPERTY(QVariantMap browserSignIns READ browserSignIns NOTIFY browserSignInsChanged)
 
 public:
     explicit QuickAccounts(ApplicationController *controller, QObject *parent = nullptr);
@@ -77,12 +74,15 @@ public:
     QVariantMap savedSecrets() const;
     QVariantMap pendingClears() const;
     QVariantMap secretErrors() const;
-    QVariantMap authModes() const;
     QVariantMap chatGpt() const;
     Q_INVOKABLE void checkChatGptSignIn();
     Q_INVOKABLE void startChatGpt();
     Q_INVOKABLE void cancelChatGpt();
     Q_INVOKABLE void signOutChatGpt();
+    QVariantMap browserSignIns() const;
+    Q_INVOKABLE void startBrowserSignIn(const QString &id);
+    Q_INVOKABLE void cancelBrowserSignIn(const QString &id);
+    Q_INVOKABLE void signOutBrowser(const QString &id);
     QVariantMap cloudKeyErrors() const;
     QStringList cloudKeysSaving() const;
 
@@ -100,6 +100,7 @@ public:
 
 signals:
     void chatGptChanged();
+    void browserSignInsChanged();
     void servicesChanged();
     void cliproxyAccountsChanged();
     void secretsChanged();

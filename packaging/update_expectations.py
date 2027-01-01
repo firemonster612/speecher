@@ -33,6 +33,11 @@ REPLACED_MODELS = [
 KEYBOARD_ONLY = {'ydotool', 'mac-paste', 'win-paste'}
 INSERT_ONLY = {'direct_insert'}
 COPY_ONLY = {'wl-copy', 'clipboard', 'qt-clipboard', 'qt'}
+# The settings the sign-in methods replaced, which the new app removes
+# (migrateSignIns), and the keys that went with them.
+RETIRED = ('openai/auth/mode', 'stt/codexAuthMode', 'anthropic/auth/mode', 'gemini/auth/mode', 'cliproxy/baseUrl',
+           'endpoint/refinement/useCliproxyKey')
+RETIRED_KEYS = {'openai/apiKey': 'openai-api-key', 'cliproxy/apiKey': 'cliproxy-api-key'}
 # macOS presses ⌘V in terminals too, so Terminal paste rules mean nothing there.
 TERMINAL_KEYS_DIFFER = sys.platform != 'darwin'
 
@@ -75,7 +80,21 @@ def migrated(before):
             after[key] = new
     if 'output/method' in before or 'output/restoreClipboardAfterTyping' in before:
         _delivery_steps(before, after)
+    for provider in ('anthropic', 'gemini'):
+        if f'{provider}/auth/mode' in before:
+            proxy = before[f'{provider}/auth/mode'] == 'cliproxy'
+            after[f'{provider}/signIn'] = 'cliproxy' if proxy else 'cli'
+    if before.get('openai/signIn') == 'codex':
+        after['openai/signIn'] = 'cli'
+    after.update({key: None for key in RETIRED if key in before})
     return after
+
+
+def retired_keys_left(values):
+    """The API keys the new app should have deleted that the settings still
+    hold, or still list as in the keyring."""
+    listed = values.get('secrets/inKeyring') or ''
+    return [key for key, entry in RETIRED_KEYS.items() if key in values or entry in listed]
 
 
 def _comparable(value):

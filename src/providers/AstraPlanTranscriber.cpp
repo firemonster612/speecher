@@ -3,7 +3,7 @@
 #include "core/VocabularyLimit.h"
 #include "core/settings/SpokenLanguages.h"
 #include "providers/AstraInlineAudio.h"
-#include "providers/ChatGptTurn.h"
+#include "providers/ChatGptRoute.h"
 #include "providers/CodexAppServer.h"
 #include "providers/OpenAiRefiner.h"
 #include "providers/TranscriptRefinementPrompt.h"
@@ -23,15 +23,15 @@ constexpr int answerTimeoutMs = 60000;
 
 AstraPlanTranscriber::AstraPlanTranscriber(QObject *parent)
     : UploadSpeechTranscriber(QStringLiteral("ChatGPT"), parent, answerTimeoutMs, answerTimeoutMs)
-    , m_turn(new ChatGptTurn(this))
+    , m_turn(new ChatGptRoute(this))
 {
-    connect(m_turn, &ChatGptTurn::ready, this, [this] { finishPreparation(std::nullopt); });
-    connect(m_turn, &ChatGptTurn::failed, this, [this](const ProviderFailure &failure) {
+    connect(m_turn, &ChatGptRoute::ready, this, [this] { finishPreparation(std::nullopt); });
+    connect(m_turn, &ChatGptRoute::failed, this, [this](const ProviderFailure &failure) {
         const bool wasUploading = std::exchange(m_uploading, false);
         if (!wasUploading || m_preparation) finishPreparation(failure);
         if (wasUploading) rejectUpload(failure);
     });
-    connect(m_turn, &ChatGptTurn::completed, this, [this](const QString &text) {
+    connect(m_turn, &ChatGptRoute::completed, this, [this](const QString &text) {
         m_uploading = false;
         acceptTranscript(text.trimmed() == kSilenceMarker ? QString() : text);
     });
@@ -49,7 +49,7 @@ std::optional<PreparationJob> AstraPlanTranscriber::createPrepareJob(const Speec
     pending.start();
     auto result = pending.future();
     m_accounts = accounts;
-    m_turn->warm(m_accounts, kAstraModel);
+    m_turn->warm(m_accounts, kAstraModel, true);
     return PreparationJob{.run = [result]() mutable -> std::optional<ProviderFailure> {
         result.waitForFinished();
         if (result.isCanceled()) return ProviderFailure{ProviderFailureKind::Cancelled, {}};
@@ -74,7 +74,7 @@ std::optional<ProviderFailure> AstraPlanTranscriber::prepare(const SpeechSetting
     }
     m_prepareFailure.reset();
     m_accounts = accounts;
-    m_turn->warm(m_accounts, kAstraModel);
+    m_turn->warm(m_accounts, kAstraModel, true);
     return std::exchange(m_prepareFailure, std::nullopt);
 }
 

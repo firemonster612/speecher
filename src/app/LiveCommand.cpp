@@ -528,8 +528,8 @@ int runLiveCommand([[maybe_unused]] const LiveOptions &options, [[maybe_unused]]
                    [[maybe_unused]] std::ostream &out, std::ostream &err)
 {
 #ifdef SPEECHER_WITH_GPT_LIVE
-    const OpenAiAuth auth = OpenAiAuthProvider::forChatGptSignIn(settings->dictationSnapshot().accounts).resolve();
-    if (!auth.ok || !auth.chatgptBackend) {
+    const OpenAiAuth auth = OpenAiAuthProvider(settings->dictationSnapshot().accounts).resolve();
+    if (!auth.ok) {
         err << "GPT-Live needs the ChatGPT sign-in chosen on Models"
             << (auth.status.isEmpty() ? std::string() : ": " + auth.status.toStdString()) << "\n";
         return 1;
