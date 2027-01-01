@@ -10,6 +10,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -31,12 +32,13 @@ class AstraSpeechTest {
             Cancellation(),
         )
 
-    private fun answering(text: String) =
+    private fun answering(text: String, before: String = "") =
         MockWebServer().apply {
             enqueue(
                 MockResponse.Builder()
                     .body(
-                        "event: response.output_text.delta\ndata: {\"delta\":\"$text\"}\n\n" +
+                        before +
+                            "event: response.output_text.delta\ndata: {\"delta\":\"$text\"}\n\n" +
                             "event: response.completed\ndata: {}\n\n",
                     )
                     .build(),
@@ -74,8 +76,25 @@ class AstraSpeechTest {
     }
 
     @Test
-    fun `hears nothing in silence`() {
-        answering("[SPEECHER_NO_SPEECH]").use { assertEquals("", transcribe(it, ByteArray(3_200))) }
+    fun `hears nothing in silence, and names no language for Automatic`() {
+        answering("[SPEECHER_NO_SPEECH]").use { server ->
+            assertEquals("", transcribe(server, ByteArray(3_200), language = "auto"))
+            assertFalse("\\\"spoken_language\\\"" in server.takeRequest().body!!.utf8())
+        }
+    }
+
+    @Test
+    fun `a remark before the answer is not part of it`() {
+        val remark = "{\"delta\":\"Let me listen.\"}"
+        val done =
+            "{\"item\":{\"type\":\"message\",\"phase\":\"commentary\"," +
+                "\"content\":[{\"type\":\"output_text\",\"text\":\"Let me listen.\"}]}}"
+        answering(
+                "Hallo.",
+                "event: response.output_text.delta\ndata: $remark\n\n" +
+                    "event: response.output_item.done\ndata: $done\n\n",
+            )
+            .use { assertEquals("Hallo.", transcribe(it, ByteArray(3_200))) }
     }
 
     @Test

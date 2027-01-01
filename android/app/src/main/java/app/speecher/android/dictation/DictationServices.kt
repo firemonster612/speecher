@@ -231,10 +231,11 @@ class DictationServices(
                 )
             }
             SpeechProvider.ChatGptAstra -> {
-                val tokens = token(Provider.ChatGpt)
+                // Fails now when signed out. The upload asks again, as this one may expire by then.
+                token(Provider.ChatGpt)
                 SpeechUploadClient(context.cacheDir, events, mayWrite) { audio, cancellation, _ ->
                     transcribeWithAstra(
-                        tokens,
+                        token(Provider.ChatGpt),
                         audio,
                         terms,
                         settings.spokenLanguage,

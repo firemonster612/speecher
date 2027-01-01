@@ -148,7 +148,6 @@ class SpeechUploadClient(
     /** Used only under its own lock until [stopped]. */
     private val recording = SpeechAudio(newRecording(cacheDir), mayWrite = mayWrite)
     private val cancellation = Cancellation()
-    private var heard = ""
     private var stopped = false
     @Volatile private var cancelled = false
 
@@ -183,6 +182,7 @@ class SpeechUploadClient(
             emit(SpeechEvent.Completed)
             return
         }
+        var heard = ""
         try {
             val text =
                 transcribe(recording, cancellation) {

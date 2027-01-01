@@ -113,7 +113,9 @@ fun <T> httpPostStreaming(
                         null,
                     )
                 else null
-            val output = tls?.outputStream ?: socket.getOutputStream()
+            // Each write to the TLS stream is a record of its own, and Base64 writes single bytes
+            // before Android 14.
+            val output = (tls?.outputStream ?: socket.getOutputStream()).buffered()
             val path = uri.rawPath.ifEmpty { "/" } + (uri.rawQuery?.let { "?$it" } ?: "")
             output.write(
                 ("POST $path HTTP/1.1\r\n" +

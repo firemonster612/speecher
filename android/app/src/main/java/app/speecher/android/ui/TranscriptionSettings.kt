@@ -70,7 +70,8 @@ fun SpeechPage(
                     account.takeIf { it !in signedIn },
                     onSignIn,
                 ) {
-                    if (account != provider.account) choose(account.speech)
+                    // Another account may stand in for the one chosen, so compare with the choice.
+                    if (account != settings.transcriptionProvider.account) choose(account.speech)
                 }
                 Reveal(
                     provider.takeIf { account == Provider.ChatGpt && it in chatGptSpeechModels },

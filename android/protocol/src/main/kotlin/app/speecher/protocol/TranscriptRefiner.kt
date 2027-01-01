@@ -7,6 +7,7 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -519,6 +520,15 @@ private fun appendEvent(
                 "Refinement stopped before completion",
             )
         }
+    }
+    // ChatGPT may remark on the task before it answers; that text, just streamed, is no part of it.
+    val item = (json["item"] as? JsonObject).takeIf { name == "response.output_item.done" }
+    if ((item?.get("phase") as? JsonPrimitive)?.content == "commentary") {
+        val remark =
+            (item["content"] as? JsonArray).orEmpty().joinToString("") {
+                ((it as? JsonObject)?.get("text") as? JsonPrimitive)?.content.orEmpty()
+            }
+        if (output.endsWith(remark)) output.setLength(output.length - remark.length)
     }
     val delta =
         if (provider == OAuthProvider.Claude && name == "content_block_delta") {

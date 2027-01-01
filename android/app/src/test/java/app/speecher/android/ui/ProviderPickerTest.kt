@@ -73,6 +73,25 @@ class ProviderPickerTest {
     }
 
     @Test
+    fun `tapping the account standing in for a signed-out one chooses it`() {
+        var settings by
+            mutableStateOf(SpeecherSettings(transcriptionProvider = SpeechProvider.ChatGptAstra))
+        compose.setContent {
+            SpeechPage(
+                settings,
+                setOf(Provider.Claude),
+                emptySet(),
+                { settings = it },
+                {},
+                {},
+                {},
+            )
+        }
+        compose.onNodeWithText("Claude").assertIsSelected().performClick()
+        assertEquals(SpeechProvider.Claude, settings.transcriptionProvider)
+    }
+
+    @Test
     fun `without an account, transcription offers only your own server`() {
         var settings by mutableStateOf(SpeecherSettings())
         compose.setContent {
